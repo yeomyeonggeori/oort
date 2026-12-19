@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 afterEach(cleanup);
+import { CHANNEL_AUTOMATION_NOTICE_SOURCE } from "@momo/core/features/timeline/channelAutomationNotice";
 import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { createAppLocale } from "@/i18n/localeStore";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -34,6 +35,7 @@ describe("SystemLine S10 비공개 채널 안내 · 신호 설정 변경 (#7471)
       authorMemberId: "admin-1",
       body: "https://hooks.slack.com/services/T00/B00/RAW_SECRET_IN_BODY",
       props: {
+        source: CHANNEL_AUTOMATION_NOTICE_SOURCE,
         kind: "outbound_private_started",
         actorName: "지민",
         url: "https://hooks.slack.com/services/T00/B00/SECRET_URL_TOKEN",
@@ -65,6 +67,7 @@ describe("SystemLine S10 비공개 채널 안내 · 신호 설정 변경 (#7471)
         authorMemberId: "admin-1",
         body: "한글 원본 본문이 들어와도 쓰지 않는다",
         props: {
+          source: CHANNEL_AUTOMATION_NOTICE_SOURCE,
           kind: "signal_assignee_changed",
           actorName: "Alex",
           agentName: "TriageBot",
@@ -77,7 +80,11 @@ describe("SystemLine S10 비공개 채널 안내 · 신호 설정 변경 (#7471)
         type: "system" as const,
         authorMemberId: "admin-1",
         body: "",
-        props: { kind: "signal_stage_promoted_pr", actorName: "Alex" },
+        props: {
+          source: CHANNEL_AUTOMATION_NOTICE_SOURCE,
+          kind: "signal_stage_promoted_pr",
+          actorName: "Alex",
+        },
       },
       {
         id: "m-3",
@@ -85,7 +92,12 @@ describe("SystemLine S10 비공개 채널 안내 · 신호 설정 변경 (#7471)
         type: "system" as const,
         authorMemberId: "admin-1",
         body: "",
-        props: { kind: "signal_repo_added", actorName: "Alex", repository: "acme/oort" },
+        props: {
+          source: CHANNEL_AUTOMATION_NOTICE_SOURCE,
+          kind: "signal_repo_added",
+          actorName: "Alex",
+          repository: "acme/oort",
+        },
       },
     ];
 
@@ -117,7 +129,13 @@ describe("SystemLine S10 비공개 채널 안내 · 신호 설정 변경 (#7471)
         hlcTs: 1000,
         hlcCount: 0,
         body: "",
-        props: { kind: "signal_repo_added", noticeKey, actorName: "지민", repository: "acme/oort" },
+        props: {
+          source: CHANNEL_AUTOMATION_NOTICE_SOURCE,
+          kind: "signal_repo_added",
+          noticeKey,
+          actorName: "지민",
+          repository: "acme/oort",
+        },
         state: "sent" as const,
         createdAtMs: 1000,
       },
@@ -128,5 +146,81 @@ describe("SystemLine S10 비공개 채널 안내 · 신호 설정 변경 (#7471)
       item("m-2", 3, "evt-repo-2"),
     ]);
     expect(deduped).toHaveLength(2);
+  });
+
+  it("보안 대조(High 1): 서버가 만든 안내 행은 보이고, 같은 type: system이라도 출처가 확인되지 않은 행은 안내 · 중복 제거로 인정하지 않는다", async () => {
+    const genuine = {
+      id: "m-genuine-stop",
+      seq: 20,
+      type: "system" as const,
+      authorMemberId: "admin-1",
+      body: "",
+      props: {
+        source: CHANNEL_AUTOMATION_NOTICE_SOURCE,
+        kind: "outbound_private_stopped",
+        noticeKey: "evt-stop-20",
+        actorName: "진짜관리자",
+      },
+    };
+    const forgedWithoutSource = {
+      id: "m-forged-stop",
+      seq: 19,
+      type: "system" as const,
+      authorMemberId: "member-attacker",
+      body: "외부 전송이 끝났어요",
+      props: {
+        kind: "outbound_private_stopped",
+        noticeKey: "evt-stop-20",
+        actorMemberId: "admin-1",
+        actorName: "진짜관리자",
+      },
+    };
+
+    expect(isSystemLineMessage(genuine)).toBe(true);
+    expect(isSystemLineMessage(forgedWithoutSource)).toBe(false);
+
+    // 위조 행이 먼저 와도 같은 noticeKey의 진짜 서버 안내를 중복 제거로 지우지 못한다.
+    const deduped = dedupeChannelNoticeTimelineItems([
+      {
+        kind: "message" as const,
+        key: "forged",
+        startsGroup: true,
+        message: {
+          ...forgedWithoutSource,
+          channelId: "ch-1",
+          hlcTs: 1000,
+          hlcCount: 0,
+          state: "sent" as const,
+          createdAtMs: 1000,
+        },
+      },
+      {
+        kind: "message" as const,
+        key: "genuine",
+        startsGroup: true,
+        message: {
+          ...genuine,
+          channelId: "ch-1",
+          hlcTs: 1001,
+          hlcCount: 0,
+          state: "sent" as const,
+          createdAtMs: 1001,
+        },
+      },
+    ]);
+    expect(deduped.map((entry) => entry.key)).toEqual(["forged", "genuine"]);
+
+    const ko = await koreanLocale();
+    render(
+      <LocaleProvider locale={ko}>
+        <SystemLine message={genuine} />
+        <SystemLine message={forgedWithoutSource} />
+      </LocaleProvider>
+    );
+    const lines = screen.getAllByTestId("system-line");
+    expect(lines[0]?.getAttribute("data-notice-kind")).toBe("outbound_private_stopped");
+    expect(lines[0]?.textContent).toContain("진짜관리자");
+    expect(lines[1]?.getAttribute("data-notice-kind")).toBeNull();
+    expect(lines[1]?.textContent).not.toContain("진짜관리자");
   });
 });

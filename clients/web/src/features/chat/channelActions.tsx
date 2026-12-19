@@ -1,7 +1,9 @@
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import type { ServerInboxPage } from "@momo/core/features/inbox/serverInbox";
+import { omitChannelSignalsFromPage } from "@momo/core/features/inbox/signalInbox";
 import {
   Bell,
   BellOff,
@@ -361,6 +363,27 @@ export function useChannelActions({
     client.setQueryData<Channel[]>(["channels", workspaceId], (current) =>
       current?.filter((c) => !uuidEq(c.id, channel.id))
     );
+    // 채널을 떠난 직후 이전 받은함 캐시에 남은 해당 채널의 신호·항목도 즉시 빼고 다시 읽는다(#7471 보안 수리).
+    void client.cancelQueries({ queryKey: ["inbox", workspaceId] });
+    client.setQueriesData<InfiniteData<ServerInboxPage>>(
+      { queryKey: ["inbox", workspaceId] },
+      (data) =>
+        data === undefined || !Array.isArray(data.pages)
+          ? data
+          : {
+              ...data,
+              pages: data.pages.map((page) => {
+                const prunedSignals = omitChannelSignalsFromPage(page, channel.id);
+                const nextItems = Array.isArray(prunedSignals.items)
+                  ? prunedSignals.items.filter((item) => !uuidEq(item.channel.id, channel.id))
+                  : prunedSignals.items;
+                return nextItems === prunedSignals.items
+                  ? prunedSignals
+                  : { ...prunedSignals, items: nextItems };
+              }),
+            }
+    );
+    void client.invalidateQueries({ queryKey: ["inbox", workspaceId] });
     void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
     // 명부의 channelIds 도 이 편집으로 바뀌었다.
     void client.invalidateQueries({ queryKey: ["roster", workspaceId] });

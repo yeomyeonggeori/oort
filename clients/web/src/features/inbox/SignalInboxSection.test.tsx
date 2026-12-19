@@ -27,6 +27,7 @@ async function englishLocale() {
 const NOW = Date.UTC(2026, 11, 19, 12, 0, 0);
 const ASSIGNEE = "member-assignee-1";
 const HANGUL = /[\uAC00-\uD7A3]/;
+const QA_CHANNEL = { id: "ch-qa", kind: "private", name: "qa-signals" } as const;
 
 function makeSignal(overrides: Partial<ServerInboxSignalItem> = {}): ServerInboxSignalItem {
   return {
@@ -60,6 +61,10 @@ describe("SignalInboxSection (S11 · #7471)", () => {
     const items = projectSignalInboxItems([makeSignal()], {
       viewerMemberId: ASSIGNEE,
       viewerRole: "member",
+      viewerMemberKind: "human",
+      rosterReady: true,
+      accessibleChannels: [QA_CHANNEL],
+      channelsReady: true,
       nowMs: NOW,
     });
     const onClaim = vi.fn().mockResolvedValue(undefined);
@@ -101,6 +106,10 @@ describe("SignalInboxSection (S11 · #7471)", () => {
     const items = projectSignalInboxItems([pausedSignal], {
       viewerMemberId: ASSIGNEE,
       viewerRole: "member",
+      viewerMemberKind: "human",
+      rosterReady: true,
+      accessibleChannels: [QA_CHANNEL],
+      channelsReady: true,
       nowMs: NOW,
     });
 
@@ -132,6 +141,10 @@ describe("SignalInboxSection (S11 · #7471)", () => {
     const items = projectSignalInboxItems([pausedSignal], {
       viewerMemberId: ASSIGNEE,
       viewerRole: "admin",
+      viewerMemberKind: "human",
+      rosterReady: true,
+      accessibleChannels: [QA_CHANNEL],
+      channelsReady: true,
       nowMs: NOW,
     });
     const onOpenAddress = vi.fn();
@@ -171,6 +184,10 @@ describe("SignalInboxSection (S11 · #7471)", () => {
       {
         viewerMemberId: ASSIGNEE,
         viewerRole: "member",
+        viewerMemberKind: "human",
+        rosterReady: true,
+        accessibleChannels: [QA_CHANNEL],
+        channelsReady: true,
         nowMs: NOW,
       }
     );
@@ -197,5 +214,74 @@ describe("SignalInboxSection (S11 · #7471)", () => {
     expect(document.activeElement).toBe(cardB);
     fireEvent.keyDown(cardB, { key: "ArrowUp" });
     expect(document.activeElement).toBe(cardA);
+  });
+
+  it("보안 대조(High 2): 같은 사람 관리자가 비공개 채널을 떠난 뒤 이전 신호 자료가 남아도 카드 · 요약 · PR 링크 · 주소 조작이 모두 사라진다", async () => {
+    const pausedPrivateSignal = makeSignal({
+      signalId: "sig-priv-leave",
+      channelId: QA_CHANNEL.id,
+      channelName: "qa-signals",
+      status: "paused",
+      automationPaused: true,
+      summary: "비공개 채널 결제 오류",
+      prUrl: "https://github.com/acme/oort/pull/888",
+    });
+
+    const ko = await koreanLocale();
+    const joinedItems = projectSignalInboxItems([pausedPrivateSignal], {
+      viewerMemberId: ASSIGNEE,
+      viewerRole: "admin",
+      viewerMemberKind: "human",
+      rosterReady: true,
+      accessibleChannels: [QA_CHANNEL],
+      channelsReady: true,
+      nowMs: NOW,
+    });
+    const { rerender } = render(
+      <LocaleProvider locale={ko}>
+        <SignalInboxSection
+          items={joinedItems}
+          nowMs={NOW}
+          onClaim={vi.fn()}
+          onOpenSignal={vi.fn()}
+          onOpenAddress={vi.fn()}
+          onResumeAutomation={vi.fn()}
+        />
+      </LocaleProvider>
+    );
+
+    expect(screen.getByTestId("inbox-signal-card-sig-priv-leave")).toBeTruthy();
+    expect(screen.getByTestId("inbox-signal-open-pr-sig-priv-leave")).toBeTruthy();
+    expect(screen.getByTestId("inbox-signal-open-address-sig-priv-leave")).toBeTruthy();
+    expect(screen.getByTestId("inbox-signal-resume-sig-priv-leave")).toBeTruthy();
+
+    // 비공개 채널을 떠난 뒤(채널 목록에서 빠짐) 이전 신호 자료를 그대로 넘겨도 즉시 0건.
+    const afterLeaveItems = projectSignalInboxItems([pausedPrivateSignal], {
+      viewerMemberId: ASSIGNEE,
+      viewerRole: "admin",
+      viewerMemberKind: "human",
+      rosterReady: true,
+      accessibleChannels: [],
+      channelsReady: true,
+      nowMs: NOW,
+    });
+    rerender(
+      <LocaleProvider locale={ko}>
+        <SignalInboxSection
+          items={afterLeaveItems}
+          nowMs={NOW}
+          onClaim={vi.fn()}
+          onOpenSignal={vi.fn()}
+          onOpenAddress={vi.fn()}
+          onResumeAutomation={vi.fn()}
+        />
+      </LocaleProvider>
+    );
+
+    expect(screen.queryByTestId("inbox-signal-section")).toBeNull();
+    expect(screen.queryByTestId("inbox-signal-card-sig-priv-leave")).toBeNull();
+    expect(screen.queryByTestId("inbox-signal-open-pr-sig-priv-leave")).toBeNull();
+    expect(screen.queryByTestId("inbox-signal-open-address-sig-priv-leave")).toBeNull();
+    expect(screen.queryByTestId("inbox-signal-resume-sig-priv-leave")).toBeNull();
   });
 });

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { Message } from "../../lib/api";
 import { createLocaleService, resolveLocaleContext } from "../../i18n";
 import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import {
+  CHANNEL_AUTOMATION_NOTICE_SOURCE,
   dedupeChannelAutomationNotices,
   formatChannelAutomationNotice,
   isChannelAutomationNotice,
@@ -28,15 +30,21 @@ const HANGUL = /[\uAC00-\uD7A3]/;
 function makeMessage(overrides: Partial<{
   id: string;
   seq: number;
-  type: string;
+  type: Message["type"];
   props: Record<string, unknown>;
   authorMemberId: string;
+  includeSource: boolean;
 }> = {}) {
+  const props = overrides.props ?? {};
+  const includeSource = overrides.includeSource ?? true;
   return {
     id: overrides.id ?? "msg-1",
     seq: overrides.seq ?? 10,
     type: overrides.type ?? "system",
-    props: overrides.props ?? {},
+    props:
+      includeSource && !("source" in props)
+        ? { source: CHANNEL_AUTOMATION_NOTICE_SOURCE, ...props }
+        : props,
     authorMemberId: overrides.authorMemberId ?? "member-admin-1",
   };
 }
@@ -142,6 +150,105 @@ describe("channelAutomationNotice (S10 · #7471)", () => {
     });
     expect(parseChannelAutomationNotice(spoofed)).toBeNull();
     expect(isChannelAutomationNotice(spoofed)).toBe(false);
+  });
+
+  it("보안 대조(High 1): 같은 type: system이라도 서버 출처가 확인되지 않은 행은 안내 · 중복 제거에서 제외한다", () => {
+    const genuine = makeMessage({
+      id: "m-genuine",
+      seq: 11,
+      props: {
+        kind: "outbound_private_stopped",
+        noticeKey: "evt-stop-1",
+      },
+    });
+    const missingSource = makeMessage({
+      id: "m-no-source",
+      seq: 10,
+      includeSource: false,
+      props: {
+        kind: "outbound_private_stopped",
+        noticeKey: "evt-stop-1",
+        actorMemberId: "member-admin-1",
+        actorName: "사칭관리자",
+      },
+    });
+    const wrongSources = [
+      "external_webhook",
+      "user",
+      "server.other.notice.v1",
+      "SERVER.channel_automation.notice.v1",
+      ` ${CHANNEL_AUTOMATION_NOTICE_SOURCE} `,
+    ];
+
+    expect(parseChannelAutomationNotice(genuine)).not.toBeNull();
+    expect(parseChannelAutomationNotice(missingSource)).toBeNull();
+    expect(isChannelAutomationNotice(missingSource)).toBe(false);
+
+    for (const source of wrongSources) {
+      const spoofed = makeMessage({
+        id: `m-bad-${source}`,
+        props: {
+          source,
+          kind: "outbound_private_stopped",
+        },
+      });
+      expect(parseChannelAutomationNotice(spoofed)).toBeNull();
+      expect(isChannelAutomationNotice(spoofed)).toBe(false);
+    }
+
+    // 위조 행이 같은 noticeKey를 먼저 써도 서버 안내 중복 제거에 끼어들어 진짜 서버 안내를 가리지 못한다.
+    const deduped = dedupeChannelAutomationNotices([missingSource, genuine]);
+    expect(deduped.map((m) => m.id)).toEqual(["m-no-source", "m-genuine"]);
+  });
+
+  it("보안 대조(High 1): 서버가 보호하지 않는 별칭 kind는 출처가 있어도 거부하고, 설정한 사람은 실제 작성자 authorMemberId를 우선한다", () => {
+    const unguardedAliases = [
+      "private_outbound_started",
+      "event_subscription.private_started",
+      "event_subscription_private_started",
+      "private_outbound_stopped",
+      "event_subscription.private_stopped",
+      "webhook_signal.assignee_changed",
+      "signal_handler_changed",
+      "webhook_signal.pr_stage_enabled",
+      "signal_pr_stage_enabled",
+      "signal_stage_changed",
+      "webhook_signal.stage_changed",
+      "webhook_signal.repo_added",
+      "signal_allowlist_repo_added",
+    ];
+    for (const alias of unguardedAliases) {
+      const msg = makeMessage({
+        props: {
+          kind: alias,
+          automationStage: "pull_request",
+        },
+      });
+      expect(parseChannelAutomationNotice(msg)).toBeNull();
+    }
+
+    const ko = makeLocale("ko-KR");
+    const withMismatchedPropsActor = makeMessage({
+      authorMemberId: "member-real-actor",
+      props: {
+        kind: "outbound_private_stopped",
+        actorMemberId: "member-other-admin",
+        configuredByMemberId: "member-other-admin",
+        actorName: "다른관리자",
+      },
+    });
+    const parsed = parseChannelAutomationNotice(withMismatchedPropsActor);
+    expect(parsed?.actorMemberId).toBe("member-real-actor");
+    const formatted = formatChannelAutomationNotice(parsed!, ko.formatMessage, {
+      resolveMemberName: (id) =>
+        id === "member-real-actor"
+          ? "실제작성자"
+          : id === "member-other-admin"
+            ? "다른관리자"
+            : undefined,
+    });
+    expect(formatted).toContain("실제작성자");
+    expect(formatted).not.toContain("다른관리자");
   });
 
   it("담당 변경 · PR까지 올림 · 저장소 추가 안내를 다시 읽어도 중복 0건으로 1줄씩만 남긴다", () => {

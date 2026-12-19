@@ -422,15 +422,32 @@ export function InboxRoute() {
     row?.focus({ preventScroll: true });
   }, [listHidden, showDetail]);
 
-  const viewerRole = memberFor(context.directory, session.member.id)?.role;
+  const viewerMember = memberFor(context.directory, session.member.id);
+  const viewerRole = viewerMember?.role;
+  const viewerMemberKind =
+    session.member.kind === "human" ? viewerMember?.kind : session.member.kind;
   const projectedSignals = useMemo(
     () =>
       projectSignalInboxItems(mailbox.signalItems ?? [], {
         viewerMemberId: session.member.id,
         viewerRole,
+        viewerMemberKind,
+        rosterReady: context.rosterReady ?? false,
+        rosterError: context.rosterError,
+        accessibleChannels: context.channels,
+        channelsReady: context.channelsReady ?? false,
         nowMs: Date.now(),
       }),
-    [mailbox.signalItems, session.member.id, viewerRole]
+    [
+      mailbox.signalItems,
+      session.member.id,
+      viewerRole,
+      viewerMemberKind,
+      context.rosterReady,
+      context.rosterError,
+      context.channels,
+      context.channelsReady,
+    ]
   );
   const visibleSignals =
     filter === "task" || filter === "all" ? projectedSignals : [];
@@ -453,12 +470,17 @@ export function InboxRoute() {
     [session.member.workspaceId, mailbox, openSignalConversation]
   );
 
-  const handleOpenSignalAddress = useCallback(() => {
-    navigate(`/w/${session.member.workspaceId}/settings`);
-  }, [navigate, session.member.workspaceId]);
+  const handleOpenSignalAddress = useCallback(
+    (item: ProjectedSignalInboxItem) => {
+      if (!item.addressPolicy.canOpenAddress) return;
+      navigate(`/w/${session.member.workspaceId}/settings`);
+    },
+    [navigate, session.member.workspaceId]
+  );
 
   const handleResumeSignalAutomation = useCallback(
     async (item: ProjectedSignalInboxItem) => {
+      if (!item.addressPolicy.canResumeAutomation) return;
       await resumeSignalAutomation(session.member.workspaceId, item.installationId);
       mailbox.refetch();
     },

@@ -1,5 +1,5 @@
 import {useMemo} from 'react';
-import type {MembershipRole} from '@momo/core/lib/api';
+import type {Member, MembershipRole} from '@momo/core/lib/api';
 import {relativeLabel} from '@momo/core/features/inbox/model';
 import {
   projectSignalInboxItems,
@@ -8,6 +8,7 @@ import {
   type ServerInboxSignalItem,
   type SignalEscalationKind,
 } from '@momo/core/features/inbox/signalInbox';
+import type {VisibleChannelFact} from '@momo/core/features/webhooks/readonlyStatus';
 import type {LocaleService} from '@momo/core/i18n/context';
 
 import type {FeedLeadSpec} from '../../design/feedRowParts';
@@ -30,6 +31,8 @@ export interface InboxSignalItem {
   kind: InboxSignalKind;
   /** 줄 제목(웹훅 이름 또는 에이전트 표시 이름). */
   title: string;
+  /** 출처 채널 id(현재 채널 멤버십 확인용, #7471). */
+  channelId?: string;
   /** 출처의 채널 이름(앞 `#` 없이 또는 그대로 — 출처에 묶음 제목을 반복하지 않는다). */
   channelName: string;
   /** 본문 미리보기 한 줄. */
@@ -42,6 +45,8 @@ export interface InboxSignalItem {
   settled?: boolean;
   /** 세부 에스컬레이션 사유(실패 등 출처 문구 구분용). */
   escalation?: SignalEscalationKind;
+  /** 사람 관리자 자격 + 채널 접근권이 모두 확인된 경우에만 true. */
+  canManageAddress?: boolean;
   /** 줄 본문 탭 동작. */
   onPress?: () => void;
   /** R12 안 집힌 신호: 「내가 맡을게요」. */
@@ -70,13 +75,18 @@ export interface UseInboxSignalsInput {
   serverSignals?: readonly ServerInboxSignalItem[];
   viewerMemberId?: string;
   viewerRole?: MembershipRole;
+  viewerMemberKind?: Member['kind'] | null;
+  rosterReady?: boolean;
+  rosterError?: unknown;
+  accessibleChannels?: readonly VisibleChannelFact[];
+  channelsReady?: boolean;
   nowMs?: number;
   handlers?: MobileInboxSignalHandlers;
 }
 
 /**
  * 코어 `projectSignalInboxItems` 결과를 폰 `InboxSignalItem`으로 옮긴다(#7471).
- * 15분 초과 미수령 · 실패 · 멈춤의 중복 제거(신호당 1건)와 비관리자 경계는 코어 판정을 따른다.
+ * 15분 초과 미수령 · 실패 · 멈춤의 중복 제거(신호당 1건)와 비관리자 · 채널 접근 경계는 코어 판정을 따른다.
  */
 export function toMobileInboxSignals(
   projected: readonly ProjectedSignalInboxItem[],
@@ -87,11 +97,13 @@ export function toMobileInboxSignals(
     kind: item.uiKind,
     escalation: item.escalation,
     title: item.title,
+    channelId: item.channelId,
     channelName: item.channelName,
     preview: item.summary,
     atMs: item.atMs,
     unread: item.unread,
     settled: item.settled,
+    canManageAddress: item.addressPolicy.canOpenAddress,
     onPress: handlers.onOpen ? () => handlers.onOpen?.(item) : undefined,
     onClaim: handlers.onClaim ? () => handlers.onClaim?.(item) : undefined,
     onOpen: handlers.onOpen ? () => handlers.onOpen?.(item) : undefined,
@@ -110,12 +122,17 @@ export function toMobileInboxSignals(
 /**
  * #7471 신호 줄 단일 연결점.
  * `serverSignals`가 없으면 빈 목록을 돌려 가짜 네트워크 호출을 막고,
- * 주어지면 코어 투영(`projectSignalInboxItems`)으로 담당 사람 몫만 신호당 1건씩 반환한다.
+ * 주어지면 코어 투영(`projectSignalInboxItems`)으로 담당 사람 몫이자 현재 접근 가능한 채널의 신호만 반환한다.
  */
 export function useInboxSignals(input?: UseInboxSignalsInput): readonly InboxSignalItem[] {
   const serverSignals = input?.serverSignals;
   const viewerMemberId = input?.viewerMemberId;
   const viewerRole = input?.viewerRole;
+  const viewerMemberKind = input?.viewerMemberKind;
+  const rosterReady = input?.rosterReady ?? false;
+  const rosterError = input?.rosterError;
+  const accessibleChannels = input?.accessibleChannels;
+  const channelsReady = input?.channelsReady ?? false;
   const nowMs = input?.nowMs ?? Date.now();
   const handlers = input?.handlers;
 
@@ -124,19 +141,53 @@ export function useInboxSignals(input?: UseInboxSignalsInput): readonly InboxSig
     const projected = projectSignalInboxItems(serverSignals, {
       viewerMemberId,
       viewerRole,
+      viewerMemberKind,
+      rosterReady,
+      rosterError,
+      accessibleChannels,
+      channelsReady,
       nowMs,
     });
     if (projected.length === 0) return EMPTY_SIGNALS;
     return toMobileInboxSignals(projected, handlers);
-  }, [serverSignals, viewerMemberId, viewerRole, nowMs, handlers]);
+  }, [
+    serverSignals,
+    viewerMemberId,
+    viewerRole,
+    viewerMemberKind,
+    rosterReady,
+    rosterError,
+    accessibleChannels,
+    channelsReady,
+    nowMs,
+    handlers,
+  ]);
+}
+
+export interface CanActOnSignalAddressOptions {
+  memberKind?: Member['kind'] | null;
+  hasChannelAccess?: boolean;
+  rosterReady?: boolean;
+  rosterError?: unknown;
 }
 
 /**
  * R14 「주소가 멈춤」의 「주소 보기」 · 「자동 실행 다시 켜기」 조작 권한.
- * 소유자·관리자만 주소를 조작할 수 있고, 비관리자(member · guest · 미확인)에게는 0개다.
+ * 사람(`human`) 소유자·관리자이면서 채널 접근과 명부 확인이 모두 통과한 경우에만 허용하고,
+ * 비관리자 · 에이전트 · 채널 이탈 · 미확인 명부에서는 0개다.
  */
-export function canActOnSignalAddress(role: MembershipRole | undefined): boolean {
-  return signalAddressActionPolicy(role).canOpenAddress;
+export function canActOnSignalAddress(
+  role: MembershipRole | undefined,
+  options?: CanActOnSignalAddressOptions,
+): boolean {
+  return signalAddressActionPolicy({
+    role,
+    memberKind:
+      options !== undefined && 'memberKind' in options ? options.memberKind : 'human',
+    hasChannelAccess: options?.hasChannelAccess ?? true,
+    rosterReady: options?.rosterReady ?? true,
+    rosterError: options?.rosterError,
+  }).canOpenAddress;
 }
 
 /**

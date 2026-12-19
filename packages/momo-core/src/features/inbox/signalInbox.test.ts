@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "../../lib/api";
 import { parseInboxPage } from "./serverInbox";
 import {
+  filterAccessibleSignalItems,
+  hasAccessibleSignalChannel,
+  omitChannelSignalsFromPage,
   projectSignalInboxItems,
+  pruneInaccessibleSignalsFromPage,
   safeSignalPrUrl,
   SIGNAL_UNCLAIMED_ESCALATION_MS,
   signalAddressActionPolicy,
@@ -11,6 +16,8 @@ import {
 const NOW = Date.UTC(2026, 11, 19, 12, 0, 0);
 const ASSIGNEE = "member-assignee-1";
 const OTHER_MEMBER = "member-other-2";
+const QA_CHANNEL = { id: "ch-qa", kind: "private", name: "qa-signals" } as const;
+const PUB_CHANNEL = { id: "ch-pub", kind: "public", name: "general" } as const;
 
 function makeSignal(overrides: Partial<ServerInboxSignalItem> = {}): ServerInboxSignalItem {
   return {
@@ -66,6 +73,10 @@ describe("signalInbox (S11 · #7471)", () => {
     const items = projectSignalInboxItems([overdue, failed, paused], {
       viewerMemberId: ASSIGNEE,
       viewerRole: "member",
+      viewerMemberKind: "human",
+      rosterReady: true,
+      accessibleChannels: [QA_CHANNEL],
+      channelsReady: true,
       nowMs: NOW,
     });
     expect(items).toHaveLength(1);
@@ -102,6 +113,10 @@ describe("signalInbox (S11 · #7471)", () => {
       {
         viewerMemberId: ASSIGNEE,
         viewerRole: "admin",
+        viewerMemberKind: "human",
+        rosterReady: true,
+        accessibleChannels: [QA_CHANNEL],
+        channelsReady: true,
         nowMs: NOW,
       }
     );
@@ -116,24 +131,137 @@ describe("signalInbox (S11 · #7471)", () => {
     const forOther = projectSignalInboxItems([overdue], {
       viewerMemberId: OTHER_MEMBER,
       viewerRole: "admin",
+      viewerMemberKind: "human",
+      rosterReady: true,
+      accessibleChannels: [QA_CHANNEL],
+      channelsReady: true,
       nowMs: NOW,
     });
     expect(forOther).toHaveLength(0);
   });
 
-  it("역할 경계: 관리자는 주소 열기 · 자동 실행 다시 켜기 허용, 비관리자는 0개이고 관리자 안내만", () => {
-    expect(signalAddressActionPolicy("owner")).toEqual({
+  it("보안 대조(High 2): 비공개 채널을 나가거나 채널 목록이 미확인·보관 상태면 해당 신호를 즉시 숨기고 이전 자료에서도 뺀다", () => {
+    const privateSignal = makeSignal({
+      signalId: "sig-private",
+      channelId: QA_CHANNEL.id,
+      channelName: "qa-signals",
+      status: "paused",
+      automationPaused: true,
+      prUrl: "https://github.com/acme/oort/pull/777",
+    });
+    const publicSignal = makeSignal({
+      signalId: "sig-public",
+      channelId: PUB_CHANNEL.id,
+      channelName: "general",
+      status: "failed",
+    });
+
+    // 양성 대조: 현재 비공개 채널 멤버인 사람 관리자에게는 둘 다 보이고 주소 조작도 허용된다.
+    const whileJoined = projectSignalInboxItems([privateSignal, publicSignal], {
+      viewerMemberId: ASSIGNEE,
+      viewerRole: "admin",
+      viewerMemberKind: "human",
+      rosterReady: true,
+      accessibleChannels: [QA_CHANNEL, PUB_CHANNEL],
+      channelsReady: true,
+      nowMs: NOW,
+    });
+    expect(whileJoined.map((item) => item.signalId)).toEqual(["sig-private", "sig-public"]);
+    expect(whileJoined[0]?.addressPolicy.canOpenAddress).toBe(true);
+    expect(whileJoined[0]?.addressPolicy.canResumeAutomation).toBe(true);
+
+    // 음성 대조: 같은 계정으로 비공개 채널을 떠난 뒤(채널 목록에서 빠짐) 이전 신호 자료가 남아도 즉시 숨긴다.
+    const afterLeave = projectSignalInboxItems([privateSignal, publicSignal], {
+      viewerMemberId: ASSIGNEE,
+      viewerRole: "admin",
+      viewerMemberKind: "human",
+      rosterReady: true,
+      accessibleChannels: [PUB_CHANNEL],
+      channelsReady: true,
+      nowMs: NOW,
+    });
+    expect(afterLeave.map((item) => item.signalId)).toEqual(["sig-public"]);
+    expect(hasAccessibleSignalChannel([PUB_CHANNEL], true, QA_CHANNEL.id)).toBe(false);
+
+    // 채널 목록이 로딩/오류(`channelsReady: false`)이거나 보관된 채널이면 닫힌 쪽으로 0건이다.
+    expect(
+      projectSignalInboxItems([privateSignal], {
+        viewerMemberId: ASSIGNEE,
+        viewerRole: "admin",
+        viewerMemberKind: "human",
+        rosterReady: true,
+        accessibleChannels: [QA_CHANNEL],
+        channelsReady: false,
+        nowMs: NOW,
+      })
+    ).toHaveLength(0);
+    expect(
+      projectSignalInboxItems([privateSignal], {
+        viewerMemberId: ASSIGNEE,
+        viewerRole: "admin",
+        viewerMemberKind: "human",
+        rosterReady: true,
+        accessibleChannels: [{ ...QA_CHANNEL, archivedAtMs: NOW - 1_000 }],
+        channelsReady: true,
+        nowMs: NOW,
+      })
+    ).toHaveLength(0);
+
+    // 캐시된 받은함 페이지 정리 보조 함수도 나간 채널 신호만 즉시 제거한다.
+    const cachedPage = { items: [], nextCursor: null, unreadCount: 2, signalItems: [privateSignal, publicSignal] };
+    expect(omitChannelSignalsFromPage(cachedPage, QA_CHANNEL.id).signalItems?.map((s) => s.signalId)).toEqual([
+      "sig-public",
+    ]);
+    expect(
+      pruneInaccessibleSignalsFromPage(cachedPage, [PUB_CHANNEL], true).signalItems?.map((s) => s.signalId)
+    ).toEqual(["sig-public"]);
+    expect(filterAccessibleSignalItems([privateSignal, publicSignal], [PUB_CHANNEL], true).map((s) => s.signalId)).toEqual([
+      "sig-public",
+    ]);
+  });
+
+  it("역할 · 사람 · 채널 접근 경계: 사람 관리자와 채널 접근이 모두 확인될 때만 주소 조작을 허용한다", () => {
+    expect(
+      signalAddressActionPolicy({
+        role: "owner",
+        memberKind: "human",
+        hasChannelAccess: true,
+        rosterReady: true,
+      })
+    ).toEqual({
       canOpenAddress: true,
       canResumeAutomation: true,
       showAdminOnlyNotice: false,
     });
-    expect(signalAddressActionPolicy("admin")).toEqual({
+    expect(
+      signalAddressActionPolicy({
+        role: "admin",
+        memberKind: "human",
+        hasChannelAccess: true,
+        rosterReady: true,
+      })
+    ).toEqual({
       canOpenAddress: true,
       canResumeAutomation: true,
       showAdminOnlyNotice: false,
     });
-    for (const nonAdmin of ["member", "guest", undefined] as const) {
-      expect(signalAddressActionPolicy(nonAdmin)).toEqual({
+    for (const deniedInput of [
+      { role: "admin" as const, memberKind: "human" as const, hasChannelAccess: false, rosterReady: true },
+      { role: "owner" as const, memberKind: "agent" as const, hasChannelAccess: true, rosterReady: true },
+      { role: "admin" as const, memberKind: "agent" as const, hasChannelAccess: true, rosterReady: true },
+      { role: "admin" as const, memberKind: "human" as const, hasChannelAccess: true, rosterReady: false },
+      {
+        role: "owner" as const,
+        memberKind: "human" as const,
+        hasChannelAccess: true,
+        rosterReady: true,
+        rosterError: new ApiError(403, "forbidden"),
+      },
+      { role: "member" as const, memberKind: "human" as const, hasChannelAccess: true, rosterReady: true },
+      { role: "guest" as const, memberKind: "human" as const, hasChannelAccess: true, rosterReady: true },
+      { role: undefined, memberKind: "human" as const, hasChannelAccess: true, rosterReady: true },
+    ]) {
+      expect(signalAddressActionPolicy(deniedInput)).toEqual({
         canOpenAddress: false,
         canResumeAutomation: false,
         showAdminOnlyNotice: true,

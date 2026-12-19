@@ -94,6 +94,7 @@ import {
   type InboxTodoEntry,
   type MailboxView,
 } from '../features/inbox/inboxSections';
+import {hasAccessibleSignalChannel} from '@momo/core/features/inbox/signalInbox';
 import {
   claimSignalHandoff,
   resumeSignalAutomation,
@@ -264,8 +265,23 @@ export default function InboxScreen({
     () => [...channelsQuery.groups.channels, ...channelsQuery.groups.dms],
     [channelsQuery.groups],
   );
-  const viewerRole = memberFor(directoryQuery.directory, member.id)?.role;
-  const canManageSignalAddress = canActOnSignalAddress(viewerRole);
+  const viewerMember = memberFor(directoryQuery.directory, member.id);
+  const viewerRole = viewerMember?.role;
+  const viewerMemberKind =
+    member.kind === 'human' ? viewerMember?.kind : member.kind;
+  const rosterReady = !directoryQuery.isPending && !directoryQuery.isError;
+  const rosterError = directoryQuery.error;
+  const channelsReady = !channelsQuery.isPending && !channelsQuery.isError;
+  const accessibleChannels = useMemo(
+    () => channelsQuery.data ?? [],
+    [channelsQuery.data],
+  );
+  const canManageSignalAddress = canActOnSignalAddress(viewerRole, {
+    memberKind: viewerMemberKind,
+    hasChannelAccess: channelsReady,
+    rosterReady,
+    rosterError,
+  });
   const nowMs = useNow();
 
   const availableFilters = useMemo(
@@ -334,22 +350,58 @@ export default function InboxScreen({
         }
       },
       onResumeAutomation: item => {
-        if (!canManageSignalAddress) return;
+        if (
+          !item.addressPolicy.canResumeAutomation ||
+          !canActOnSignalAddress(viewerRole, {
+            memberKind: viewerMemberKind,
+            hasChannelAccess: hasAccessibleSignalChannel(
+              accessibleChannels,
+              channelsReady,
+              item.channelId,
+            ),
+            rosterReady,
+            rosterError,
+          })
+        ) {
+          return;
+        }
         void resumeSignalAutomation(workspaceId, item.installationId)
           .then(() => mailbox.refetch())
           .catch(() => {});
       },
     }),
-    [workspaceId, mailbox, onOpenConversation, canManageSignalAddress],
+    [
+      workspaceId,
+      mailbox,
+      onOpenConversation,
+      viewerRole,
+      viewerMemberKind,
+      accessibleChannels,
+      channelsReady,
+      rosterReady,
+      rosterError,
+    ],
   );
   const hookSignals = useInboxSignals({
     serverSignals: mailbox.signalItems,
     viewerMemberId: member.id,
     viewerRole,
+    viewerMemberKind,
+    rosterReady,
+    rosterError,
+    accessibleChannels,
+    channelsReady,
     nowMs,
     handlers: signalHandlers,
   });
-  const signalItems = signals ?? hookSignals;
+  const signalItems = useMemo(() => {
+    if (signals === undefined) return hookSignals;
+    return signals.filter(
+      signal =>
+        signal.channelId === undefined ||
+        hasAccessibleSignalChannel(accessibleChannels, channelsReady, signal.channelId),
+    );
+  }, [signals, hookSignals, accessibleChannels, channelsReady]);
 
   const tabs = useMemo<InboxTab[]>(
     () => inboxTabsFor({source: mailbox.source, availableFilters}),
@@ -770,11 +822,20 @@ export default function InboxScreen({
         );
       }
       if (todo.kind === 'signal') {
+        const canManageThisSignal =
+          canManageSignalAddress &&
+          (todo.signal.canManageAddress ?? true) &&
+          (todo.signal.channelId === undefined ||
+            hasAccessibleSignalChannel(
+              accessibleChannels,
+              channelsReady,
+              todo.signal.channelId,
+            ));
         return (
           <SignalRow
             key={todo.key}
             signal={todo.signal}
-            canManageAddress={canManageSignalAddress}
+            canManageAddress={canManageThisSignal}
             nowMs={nowMs}
           />
         );
@@ -809,8 +870,10 @@ export default function InboxScreen({
       );
     },
     [
+      accessibleChannels,
       allChannels,
       canManageSignalAddress,
+      channelsReady,
       directoryQuery.directory,
       markItemRead,
       markTeamMemoryNoticeRead,

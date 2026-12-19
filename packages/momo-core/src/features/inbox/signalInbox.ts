@@ -1,5 +1,8 @@
-import type { MembershipRole } from "../../lib/api";
-import { isTeamMemoryAdminRole } from "../memory/agentGrantsModel";
+import type { Member, MembershipRole } from "../../lib/api";
+import {
+  canViewExternalWebhooks,
+  type VisibleChannelFact,
+} from "../webhooks/readonlyStatus";
 
 // =============================================================================
 // 담당 사람 받은함 「처리할 일」 신호 투영 모델 (#7471, wh-U4, S11).
@@ -101,18 +104,115 @@ export interface ProjectedSignalInboxItem {
   addressPolicy: SignalAddressActionPolicy;
 }
 
+export interface SignalAddressActionPolicyInput {
+  role: MembershipRole | undefined;
+  memberKind: Member["kind"] | null | undefined;
+  hasChannelAccess: boolean;
+  rosterReady: boolean;
+  rosterError?: unknown;
+}
+
+function normalizedId(id: string): string {
+  return id.trim().toLowerCase();
+}
+
+function accessibleSignalChannelIds(
+  channels: readonly VisibleChannelFact[] | undefined
+): Set<string> {
+  const ids = new Set<string>();
+  if (!channels) return ids;
+  for (const channel of channels) {
+    if (channel.archivedAtMs !== undefined) continue;
+    if (channel.kind !== "public" && channel.kind !== "private") continue;
+    const key = normalizedId(channel.id);
+    if (key !== "") ids.add(key);
+  }
+  return ids;
+}
+
 /**
- * 비관리자에게 주소 열기 · 자동 실행 다시 켜기는 0개이고 관리자 안내만 보인다.
- * 소유자(`owner`) · 관리자(`admin`)만 주소를 열고 자동 실행을 다시 켤 수 있다.
+ * 현재 뷰어가 해당 채널의 활성 멤버(public/private, 미보관)인지 확인한다.
+ * 채널 목록이 아직 준비되지 않았거나 오류(`channelsReady === false`)이면 닫힌 쪽(`false`)을 돌려준다.
+ */
+export function hasAccessibleSignalChannel(
+  accessibleChannels: readonly VisibleChannelFact[] | undefined,
+  channelsReady: boolean,
+  channelId: string
+): boolean {
+  if (!channelsReady || !accessibleChannels) return false;
+  const target = normalizedId(channelId);
+  if (target === "") return false;
+  return accessibleSignalChannelIds(accessibleChannels).has(target);
+}
+
+/**
+ * 현재 활성 채널 멤버십이 확인된 신호만 남긴다(채널 이탈 · 보관 · 조회 실패 시 즉시 숨김).
+ */
+export function filterAccessibleSignalItems(
+  signals: readonly ServerInboxSignalItem[],
+  accessibleChannels: readonly VisibleChannelFact[] | undefined,
+  channelsReady: boolean
+): ServerInboxSignalItem[] {
+  if (!channelsReady || !accessibleChannels || signals.length === 0) return [];
+  const allowed = accessibleSignalChannelIds(accessibleChannels);
+  if (allowed.size === 0) return [];
+  return signals.filter((signal) => allowed.has(normalizedId(signal.channelId)));
+}
+
+/**
+ * 채널을 떠난 직후 캐시된 받은함 페이지에서 해당 채널의 신호 항목을 즉시 뺀다.
+ */
+export function omitChannelSignalsFromPage<
+  T extends { signalItems?: readonly ServerInboxSignalItem[] },
+>(page: T, channelId: string): T {
+  if (!page.signalItems || page.signalItems.length === 0) return page;
+  const target = normalizedId(channelId);
+  const filtered = page.signalItems.filter(
+    (signal) => normalizedId(signal.channelId) !== target
+  );
+  if (filtered.length === page.signalItems.length) return page;
+  return { ...page, signalItems: filtered };
+}
+
+/**
+ * 현재 채널 목록에서 빠진 채널의 신호를 캐시된 받은함 페이지에서 정리한다.
+ */
+export function pruneInaccessibleSignalsFromPage<
+  T extends { signalItems?: readonly ServerInboxSignalItem[] },
+>(
+  page: T,
+  accessibleChannels: readonly VisibleChannelFact[],
+  channelsReady: boolean
+): T {
+  if (!channelsReady || !page.signalItems || page.signalItems.length === 0) return page;
+  const filtered = filterAccessibleSignalItems(
+    page.signalItems,
+    accessibleChannels,
+    channelsReady
+  );
+  if (filtered.length === page.signalItems.length) return page;
+  return { ...page, signalItems: filtered };
+}
+
+/**
+ * 비관리자 · 에이전트 · 채널 접근권 상실 · 미확인 명부에서는 주소 열기 · 자동 실행 다시 켜기가 0개이고 관리자 안내만 보인다.
+ * 사람(`memberKind === "human"`) 소유자(`owner`) · 관리자(`admin`)이면서 현재 채널 접근권이 확인된 경우에만 허용한다.
  */
 export function signalAddressActionPolicy(
-  role: MembershipRole | undefined
+  input: SignalAddressActionPolicyInput
 ): SignalAddressActionPolicy {
-  const isAdmin = isTeamMemoryAdminRole(role);
+  const canManage =
+    input.hasChannelAccess &&
+    canViewExternalWebhooks({
+      rosterReady: input.rosterReady,
+      rosterError: input.rosterError,
+      memberKind: input.memberKind,
+      role: input.role,
+    });
   return {
-    canOpenAddress: isAdmin,
-    canResumeAutomation: isAdmin,
-    showAdminOnlyNotice: !isAdmin,
+    canOpenAddress: canManage,
+    canResumeAutomation: canManage,
+    showAdminOnlyNotice: !canManage,
   };
 }
 
@@ -201,12 +301,22 @@ function toUiKind(escalation: SignalEscalationKind): SignalInboxUiKind {
 export interface ProjectSignalInboxOptions {
   viewerMemberId: string | undefined;
   viewerRole: MembershipRole | undefined;
+  /** 현재 멤버 종류. 사람(`human`) 소유자·관리자만 주소 조작을 허용한다. */
+  viewerMemberKind: Member["kind"] | null | undefined;
+  /** 명부 조회 완료 여부. 미완료·오류이면 주소 조작을 차단한다(fail-closed). */
+  rosterReady: boolean;
+  rosterError?: unknown;
+  /** 현재 가입된 활성 채널 목록. 이탈·보관·미확인 채널의 신호는 즉시 숨긴다(fail-closed). */
+  accessibleChannels: readonly VisibleChannelFact[] | undefined;
+  /** 채널 목록 조회 완료 여부. 미완료·오류이면 신호 0건(fail-closed). */
+  channelsReady: boolean;
   nowMs: number;
 }
 
 /**
  * 담당 사람의 받은함 「처리할 일」에 올릴 신호 목록을 투영한다.
  * - 담당 사람 본인(`assignedHumanId === viewerMemberId`)이 아닌 신호는 제외(채널 전체 재알림 0회).
+ * - 현재 채널 멤버 자격을 잃었거나 보관된 채널, 채널 목록 미확인 상태의 신호는 즉시 숨긴다(fail-closed).
  * - 15분 미만 미수령 · 단순 알림(`notify_only` / `info`)은 0건.
  * - 같은 `signalId`가 미수령 · 실패 · 멈춤 등 여러 사건으로 들어와도 **단 1건**으로 병합한다.
  */
@@ -216,19 +326,34 @@ export function projectSignalInboxItems(
 ): ProjectedSignalInboxItem[] {
   const viewer = options.viewerMemberId?.trim().toLowerCase();
   if (!viewer) return [];
+  if (!options.channelsReady || !options.accessibleChannels) return [];
 
-  const addressPolicy = signalAddressActionPolicy(options.viewerRole);
+  const allowedChannels = accessibleSignalChannelIds(options.accessibleChannels);
+  if (allowedChannels.size === 0) return [];
+
   const bySignalId = new Map<string, ProjectedSignalInboxItem>();
 
   for (const signal of signals) {
     // 담당 사람 본인만 받는다(다른 멤버·채널 전체 재알림 0회).
     if (signal.assignedHumanId.trim().toLowerCase() !== viewer) continue;
 
+    // 현재 채널 멤버 자격을 잃었거나 보관된 채널의 신호는 즉시 숨긴다.
+    const hasChannelAccess = allowedChannels.has(normalizedId(signal.channelId));
+    if (!hasChannelAccess) continue;
+
     const classified = classifySignalEscalation(signal, options.nowMs);
     if (classified === null) continue;
 
     const key = signal.signalId.trim().toLowerCase();
     if (key === "") continue;
+
+    const addressPolicy = signalAddressActionPolicy({
+      role: options.viewerRole,
+      memberKind: options.viewerMemberKind,
+      hasChannelAccess,
+      rosterReady: options.rosterReady,
+      rosterError: options.rosterError,
+    });
 
     const prUrl = safeSignalPrUrl(signal.prUrl);
     const candidate: ProjectedSignalInboxItem = {

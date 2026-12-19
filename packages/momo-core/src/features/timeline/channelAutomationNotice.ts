@@ -15,14 +15,25 @@ import { record, str } from "../../lib/wire";
 //   - 저장소 추가: 설정한 사람 이름 + 저장소(owner/repo).
 //
 // 보안 불변식:
-//   1. `type === "system"` 행만 인정한다. 일반 글이 `props.kind`를 흉내 내도 null.
-//   2. `message.body`를 그대로 출력하지 않고 구조화 필드 + 7개 언어 사전으로 조립한다.
-//   3. 받는 호스트 칸에 전체 URL·토큰·경로·쿼리·userinfo가 들어와도 호스트명만 추출하고,
+//   1. `type === "system"`이고 서버만 붙일 수 있는 출처 표식(`props.source === CHANNEL_AUTOMATION_NOTICE_SOURCE`,
+//      `messages.rs` `SERVER_SOURCE_PREFIXES`: `server.*`)과 정본 5종 `props.kind`가 모두 확인된 행만 인정한다.
+//      일반 글·미보호 별칭·출처 없는 시스템 글은 안내와 중복 제거에서 모두 제외한다.
+//   2. 설정한 사람은 서버 인증이 찍은 실제 작성자(`message.authorMemberId`)를 `props`보다 먼저 쓴다.
+//   3. `message.body`를 그대로 출력하지 않고 구조화 필드 + 7개 언어 사전으로 조립한다.
+//   4. 받는 호스트 칸에 전체 URL·토큰·경로·쿼리·userinfo가 들어와도 호스트명만 추출하고,
 //      파싱 불가 또는 비밀 토큰 꼴이면 호스트를 비워 전체 주소·비밀 0건을 강제한다.
-//   4. 같은 사건을 다시 읽어도(재조회·재연결·중복 행) 1줄만 남긴다.
+//   5. 같은 사건을 다시 읽어도(재조회·재연결·중복 행) 1줄만 남긴다.
 // =============================================================================
 
 type FormatMessage = LocaleService["formatMessage"];
+
+/**
+ * 서버만 붙일 수 있는 S10 채널 자동화 보안 안내 출처 표식.
+ * `server-rust/bins/momo-server/src/routes/messages.rs`의 `SERVER_SOURCE_PREFIXES`(`server.*`)가
+ * 클라이언트 REST 전송 및 외부 웹훅 입력에서 `source: "server.*"`를 걷어 내므로,
+ * 일반 채널 멤버가 `type: "system"`과 `props.kind`를 함께 보내도 이 출처 표식은 위조할 수 없다.
+ */
+export const CHANNEL_AUTOMATION_NOTICE_SOURCE = "server.channel_automation.notice.v1";
 
 export type ChannelAutomationNoticeKind =
   | "outbound_private_started"
@@ -44,29 +55,7 @@ export const CHANNEL_AUTOMATION_NOTICE_KINDS: readonly ChannelAutomationNoticeKi
   "signal_repo_added",
 ] as const;
 
-const KIND_ALIASES: Readonly<Record<string, ChannelAutomationNoticeKind>> = {
-  outbound_private_started: "outbound_private_started",
-  private_outbound_started: "outbound_private_started",
-  "event_subscription.private_started": "outbound_private_started",
-  event_subscription_private_started: "outbound_private_started",
-
-  outbound_private_stopped: "outbound_private_stopped",
-  private_outbound_stopped: "outbound_private_stopped",
-  "event_subscription.private_stopped": "outbound_private_stopped",
-  event_subscription_private_stopped: "outbound_private_stopped",
-
-  signal_assignee_changed: "signal_assignee_changed",
-  "webhook_signal.assignee_changed": "signal_assignee_changed",
-  signal_handler_changed: "signal_assignee_changed",
-
-  signal_stage_promoted_pr: "signal_stage_promoted_pr",
-  "webhook_signal.pr_stage_enabled": "signal_stage_promoted_pr",
-  signal_pr_stage_enabled: "signal_stage_promoted_pr",
-
-  signal_repo_added: "signal_repo_added",
-  "webhook_signal.repo_added": "signal_repo_added",
-  signal_allowlist_repo_added: "signal_repo_added",
-};
+const CANONICAL_NOTICE_KINDS: ReadonlySet<string> = new Set(CHANNEL_AUTOMATION_NOTICE_KINDS);
 
 export interface ChannelAutomationNotice {
   kind: ChannelAutomationNoticeKind;
@@ -187,7 +176,8 @@ function firstString(
 
 /**
  * 이 메시지가 S10 비공개 채널 외부 알림 · 신호 설정 변경 서버 안내 한 줄인가.
- * 반드시 `type === "system"`인 경우에만 인정한다(일반 글의 `props.kind` 스푸핑 차단).
+ * `type === "system"`, 서버 전용 출처(`props.source === CHANNEL_AUTOMATION_NOTICE_SOURCE`),
+ * 정본 5종 `props.kind`가 모두 일치할 때만 인정한다(미검증 출처·일반 글·미보호 별칭 스푸핑 차단).
  */
 export function parseChannelAutomationNotice(
   message: Pick<Message, "id" | "seq" | "type" | "props" | "authorMemberId">
@@ -196,27 +186,24 @@ export function parseChannelAutomationNotice(
   const props = record(message.props);
   if (props === null) return null;
 
-  const rawKind = str(props, "kind");
-  if (rawKind === undefined) return null;
+  // 서버가 REST·웹훅 입력에서 걷어 내는 `server.*` 출처 표식을 정확히 확인한다.
+  if (str(props, "source") !== CHANNEL_AUTOMATION_NOTICE_SOURCE) return null;
 
-  let kind: ChannelAutomationNoticeKind | undefined = KIND_ALIASES[rawKind];
+  const rawKind = str(props, "kind");
+  if (rawKind === undefined || !CANONICAL_NOTICE_KINDS.has(rawKind)) return null;
+  const kind = rawKind as ChannelAutomationNoticeKind;
+
   const stage = normalizeStage(
     firstString(props, ["automationStage", "automation_stage", "stage"])
   );
 
-  // `signal_stage_changed`는 PR까지 올림일 때만 S10 PR 승격 안내로 정규화한다.
-  if (kind === undefined && (rawKind === "signal_stage_changed" || rawKind === "webhook_signal.stage_changed")) {
-    if (stage === "pull_request") {
-      kind = "signal_stage_promoted_pr";
-    }
-  }
-  if (kind === undefined) return null;
-
+  // 설정한 사람은 서버 인증이 찍은 실제 작성자(`authorMemberId`)를 props보다 먼저 쓴다.
+  const actualAuthorId =
+    typeof message.authorMemberId === "string" && message.authorMemberId.trim() !== ""
+      ? message.authorMemberId.trim()
+      : null;
   const actorMemberId =
-    firstString(props, ["actorMemberId", "actor_member_id", "configuredByMemberId"]) ??
-    (message.authorMemberId && message.authorMemberId.trim() !== ""
-      ? message.authorMemberId
-      : null);
+    actualAuthorId ?? firstString(props, ["actorMemberId", "actor_member_id"]) ?? null;
   const actorName = firstString(props, ["actorName", "actor_name", "configuredByName"]) ?? null;
 
   const destinationHost =
