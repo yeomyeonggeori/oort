@@ -50,6 +50,17 @@ pub async fn load_native_ingress(
     installation_id: Uuid,
     key_id: Uuid,
 ) -> Result<Option<IngressTarget>, DbError> {
+    load_native_ingress_at(conn, workspace_id, installation_id, key_id, None).await
+}
+
+/// [`load_native_ingress`] at `as_of` (or DB `now()` when `None`).
+pub async fn load_native_ingress_at(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    installation_id: Uuid,
+    key_id: Uuid,
+    as_of: Option<DateTime<Utc>>,
+) -> Result<Option<IngressTarget>, DbError> {
     let row = sqlx::query(
         "SELECT wi.channel_id, wi.author_member_id, wi.label, \
                 wi.ingress_status, wi.automation_paused, \
@@ -66,13 +77,14 @@ pub async fn load_native_ingress(
             AND wsk.id = $3 \
             AND wsk.mode = 'native' \
             AND wsk.revoked_at IS NULL \
-            AND wsk.valid_from <= now() \
-            AND (wsk.valid_until IS NULL OR wsk.valid_until > now()) \
+            AND wsk.valid_from <= COALESCE($4, now()) \
+            AND (wsk.valid_until IS NULL OR wsk.valid_until > COALESCE($4, now())) \
           FOR SHARE",
     )
     .bind(installation_id)
     .bind(workspace_id)
     .bind(key_id)
+    .bind(as_of)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else {
@@ -109,6 +121,16 @@ pub async fn load_url_token_ingress(
     workspace_id: Uuid,
     token_hash: &str,
 ) -> Result<Option<IngressTarget>, DbError> {
+    load_url_token_ingress_at(conn, workspace_id, token_hash, None).await
+}
+
+/// [`load_url_token_ingress`] at `as_of` (or DB `now()` when `None`).
+pub async fn load_url_token_ingress_at(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    token_hash: &str,
+    as_of: Option<DateTime<Utc>>,
+) -> Result<Option<IngressTarget>, DbError> {
     let row = sqlx::query(
         "SELECT wi.id, wi.channel_id, wi.author_member_id, wi.label, wi.mode, \
                 wi.ingress_status, wi.automation_paused, \
@@ -122,14 +144,15 @@ pub async fn load_url_token_ingress(
             AND wsk.mode IN ('slack_compatible', 'raw_json') \
             AND wsk.token_hash = $2 \
             AND wsk.revoked_at IS NULL \
-            AND wsk.valid_from <= now() \
-            AND (wsk.valid_until IS NULL OR wsk.valid_until > now()) \
+            AND wsk.valid_from <= COALESCE($3, now()) \
+            AND (wsk.valid_until IS NULL OR wsk.valid_until > COALESCE($3, now())) \
             AND wi.mode = wsk.mode \
             AND wi.revoked_at IS NULL \
           FOR SHARE",
     )
     .bind(workspace_id)
     .bind(token_hash)
+    .bind(as_of)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else {

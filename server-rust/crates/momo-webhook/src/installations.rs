@@ -658,6 +658,11 @@ pub async fn agent_eligible_for_webhook_channel(
                              AND ms.member_id = m.id AND ms.left_at IS NULL \
           WHERE m.workspace_id = $1 AND m.id = $3 \
             AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
+            AND a.invocation_scope <> 'owner_only' \
+            AND NOT a.uses_owner_key \
+            AND NOT a.personal_agent \
+            AND a.connector_owner_human_id IS NULL \
+            AND a.personal_external_owner_id IS NULL \
             AND (COALESCE(a.config->>'execution_mode', '') <> 'hosted_dial_in' \
                  OR EXISTS ( \
                       SELECT 1 FROM hosted_agent_connection hc \

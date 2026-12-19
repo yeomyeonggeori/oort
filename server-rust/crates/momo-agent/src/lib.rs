@@ -398,7 +398,7 @@ pub use app_tool_grants::{
 };
 pub use dm::{
     load_dm_audience_in_tx, resolve_dm_addressing, stamp_addressing, Addressing,
-    ChannelParticipant, DmAddressing, DmAudience,
+    ChannelParticipant, DmAddressing, DmAudience, SIGNAL_WAKE_REASON,
 };
 pub use effort::{
     known_level, ledger_effort, supported_efforts, supports, EFFORT_LEVELS, FALLBACK_EFFORTS,
