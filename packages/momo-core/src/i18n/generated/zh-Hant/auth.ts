@@ -56,6 +56,208 @@ export const catalog: MessageCatalog = {
       "value": "管理員已關閉此工具設定。請聯絡工作區管理員。"
     }
   ],
+  "auth.devAccessGuide.antigravityOverwriteWarning": [
+    {
+      "type": 0,
+      "value": "agy mcp add 在遇到同名項目時會直接覆蓋。請先執行 agy mcp list 確認沒有衝突。"
+    }
+  ],
+  "auth.devAccessGuide.claudeEnvWarning": [
+    {
+      "type": 0,
+      "value": "同一終端機啟動的其他程式也會繼承環境變數，用完後請關閉該終端機。.mcp.json 包含伺服器位址，請勿提交到儲存庫。"
+    }
+  ],
+  "auth.devAccessGuide.cliAddLabel": [
+    {
+      "type": 0,
+      "value": "加入工具"
+    }
+  ],
+  "auth.devAccessGuide.cliListHint": [
+    {
+      "type": 0,
+      "value": "執行前請先執行 "
+    },
+    {
+      "type": 1,
+      "value": "listCommand"
+    },
+    {
+      "type": 0,
+      "value": " 確認尚未存在 oort 項目。"
+    }
+  ],
+  "auth.devAccessGuide.cliLoginLabel": [
+    {
+      "type": 0,
+      "value": "先登入 oort"
+    }
+  ],
+  "auth.devAccessGuide.cliSectionDescription": [
+    {
+      "type": 0,
+      "value": "先透過 oort 命令列工具登入，再執行下方一行指令連線。設定檔中不會保存任何密鑰。"
+    }
+  ],
+  "auth.devAccessGuide.cliSectionTitle": [
+    {
+      "type": 0,
+      "value": "使用 oort mcp 連線"
+    }
+  ],
+  "auth.devAccessGuide.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "執行前請先備份 ~/.codex/config.toml。codex mcp add 可能會覆寫該檔案並遺漏其他設定行。"
+    }
+  ],
+  "auth.devAccessGuide.envAddLabel": [
+    {
+      "type": 0,
+      "value": "2. 使用官方一行指令加入"
+    }
+  ],
+  "auth.devAccessGuide.envConfigLabel": [
+    {
+      "type": 0,
+      "value": "或直接加入設定檔 ("
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "auth.devAccessGuide.envSummary": [
+    {
+      "type": 0,
+      "value": "透過環境變數連線"
+    }
+  ],
+  "auth.devAccessGuide.envTokenLabel": [
+    {
+      "type": 0,
+      "value": "1. 將連線值讀入環境變數"
+    }
+  ],
+  "auth.devAccessGuide.openDocs": [
+    {
+      "type": 0,
+      "value": "查看程式工具連線文件"
+    }
+  ],
+  "auth.devAccessGuide.promptLabel": [
+    {
+      "type": 0,
+      "value": "貼到程式工具的提示詞"
+    }
+  ],
+  "auth.devAccessGuide.promptWithCli": [
+    {
+      "type": 0,
+      "value": "請將團隊通訊工具 oort 連線到此程式工具。按以下步驟依序執行，只要有任一步失敗就立即停止，並只告訴我失敗了什麼。\n\n規則\n- 不要向我索取權杖或密碼，也不要將其輸出到畫面、檔案或指令參數中。我會自己在瀏覽器中完成登入。\n- 不要直接修改工具的設定檔，只使用該工具的官方命令列。\n- 如果已存在名為 oort 的 MCP 項目，不要覆蓋，先停止並詢問我。\n- 只要有任一步失敗，立即停止並只回報失敗原因。\n\n步驟\n1. 執行 oort --version 檢查是否已安裝 oort CLI。如未安裝，請停止並告訴我尚未安裝。\n2. 執行 oort whoami。若提示需要登入，請執行 oort login --server "
+    },
+    {
+      "type": 1,
+      "value": "serverUrl"
+    },
+    {
+      "type": 0,
+      "value": " 並等待我在瀏覽器中核准。\n3. 使用該工具的官方清單指令 (claude mcp list、codex mcp list 或 agy mcp list) 檢查是否已存在 oort 項目。若已存在，不要覆蓋，請停止並詢問我。\n4. 若尚無 oort 項目，請使用對應工具的一行官方指令加入。未列在下方的工具尚未提供指引，請停止並告知我。\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Antigravity: "
+    },
+    {
+      "type": 1,
+      "value": "antigravityAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n5. 在新工作階段中呼叫 oort_me_whoami 工具驗證連線，並用一行告訴我目前連線身分與權限範圍。"
+    }
+  ],
+  "auth.devAccessGuide.promptWithoutCli": [
+    {
+      "type": 0,
+      "value": "請將團隊通訊工具 oort 連線到此程式工具。我的權杖已經放在環境變數 "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnv"
+    },
+    {
+      "type": 0,
+      "value": " 中。請按以下規則與步驟執行，只要有任一步失敗就立即停止，並只告訴我失敗了什麼。\n\n規則\n- 不要向我索取權杖或密碼。不要讀取、列印或將 "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnv"
+    },
+    {
+      "type": 0,
+      "value": " 的值寫入任何檔案或指令參數，只能使用變數名稱或參照語法。\n- 不要直接修改設定檔 (.mcp.json、~/.codex/config.toml 等)，只使用該工具的官方命令列。\n- 如果已存在名為 oort 的 MCP 項目，不要覆蓋，先停止並詢問我。\n- 只要有任一步失敗，立即停止並只回報失敗原因。\n\n步驟\n1. 使用該工具的官方清單指令 (claude mcp list 或 codex mcp list) 檢查是否已存在 oort 項目。若已存在，不要覆蓋，請停止並詢問我。\n2. 若尚無 oort 項目，請使用對應工具的一行官方指令加入。未列在下方的工具 (如 Grok Build、Antigravity) 尚無無密鑰 HTTP 指引，請停止並告知我。\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n     (請保留單引號，避免 "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnvRef"
+    },
+    {
+      "type": 0,
+      "value": " 被 Shell 提前展開。)\n3. 在新工作階段中呼叫 oort_me_whoami 工具驗證連線，並用一行告訴我目前連線身分與權限範圍。"
+    }
+  ],
+  "auth.devAccessGuide.unverifiedAntigravity": [
+    {
+      "type": 0,
+      "value": "尚未驗證 Antigravity 在無 CLI 時的無密鑰 HTTP 連線方式。oort CLI 發布後會在此處提供指引。"
+    }
+  ],
+  "auth.devAccessGuide.unverifiedGrok": [
+    {
+      "type": 0,
+      "value": "尚未驗證 Grok Build 的無密鑰官方連線指令。確認後會在此處顯示。"
+    }
+  ],
+  "auth.devAccessGuide.unverifiedTitle": [
+    {
+      "type": 0,
+      "value": "尚未驗證"
+    }
+  ],
   "auth.devAccessPhone.adminNote": [
     {
       "type": 0,
