@@ -2,7 +2,13 @@ import type { LocaleService } from "@momo/core/i18n";
 import type { LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import type { MemoryNotice } from "@momo/core/features/memory/model";
-import type { RosterMember } from "@momo/core/lib/api";
+import type {
+  MembershipRole,
+  RosterAgentOverviewGroupId,
+  RosterMember,
+  WorkspaceRosterMeta,
+} from "@momo/core/lib/api";
+import { projectAgentRosterView, redactForeignPersonalConnection } from "@momo/core/features/ai/agentRosterView";
 import type { PermissionScope } from "@/design/ui/permission-indicator";
 import {
   AI_HUB_MEMORY_PATH,
@@ -36,6 +42,11 @@ export interface HubChip {
 
 export type HubCardId = AiHubSectionId | "memory";
 
+export interface OverviewAgentPreview {
+  member: RosterMember;
+  group: RosterAgentOverviewGroupId;
+}
+
 export interface HubCardView {
   id: HubCardId;
   /** 카드 이름. */
@@ -45,6 +56,8 @@ export interface HubCardView {
   /** 이름 옆 수 칩(「3명」 · 「6개」) 또는 범위 칩(「나만 써요」). 없으면 null. */
   badge: string | null;
   chips: HubChip[];
+  /** 개요 에이전트 카드 미리보기(허용 대상 0·1·4명 → 0·1·3명, 내 것→팀 것→팀원의 것 순). */
+  agentPreviews?: readonly OverviewAgentPreview[];
   /** 칩으로 못 담는 사실 한 줄(권한, 읽기 실패). */
   note: string | null;
   /** 권한 표시 몫(서버 `operator` 또는 워크스페이스 `workspaceAdmin`). 없으면 null. */
@@ -222,10 +235,14 @@ export function teamKeysCard(
 
 export function agentsCard(
   input: {
-    /** 명부를 읽은 결과. 값은 에이전트 멤버만. */
+    /** 명부를 읽은 결과. 값은 에이전트 멤버만(또는 전체 명부 행 — 내부에서 활성 에이전트만 중복 없이 거른다). */
     roster: Read<readonly RosterMember[]>;
     /** 호스티드 연결 목록. 못 읽으면 쓰는 AI를 모른다. */
     connections: Read<readonly HostedAgentConnection[]>;
+    workspaceId?: string | null;
+    viewerHumanId?: string | null;
+    viewerRole?: MembershipRole;
+    serverMeta?: WorkspaceRosterMeta | null;
   },
   formatMessage: LocaleService["formatMessage"]
 ): HubCardView {
@@ -235,6 +252,7 @@ export function agentsCard(
     meaning: formatMessage("aiHub.overview.agentsDescription"),
     linkLabel: formatMessage("aiHub.overview.open"),
     permission: null as PermissionScope | null,
+    agentPreviews: [] as OverviewAgentPreview[],
   };
   if (input.roster.state === "loading") {
     return {
@@ -242,6 +260,14 @@ export function agentsCard(
       badge: null,
       chips: [{ text: formatMessage("aiHub.overview.chipChecking"), tone: "neutral" }],
       note: null,
+    };
+  }
+  if (input.roster.state === "denied") {
+    return {
+      ...base,
+      badge: null,
+      chips: [],
+      note: formatMessage("aiHub.overview.agentsForbidden"),
     };
   }
   if (input.roster.state !== "ok") {
@@ -252,18 +278,31 @@ export function agentsCard(
       note: null,
     };
   }
-  const agents = input.roster.value;
+  const connectionsKnown = input.connections.state === "ok";
+  const projected = projectAgentRosterView({
+    members: input.roster.value,
+    workspaceId: input.workspaceId,
+    viewerHumanId: input.viewerHumanId,
+    viewerRole: input.viewerRole,
+    connections: input.connections.state === "ok" ? input.connections.value : null,
+    serverMeta: input.serverMeta,
+  });
+  const agents = projected.agents;
+  const agentPreviews: OverviewAgentPreview[] = projected.overview.items.map((item) => ({
+    member: item.agent,
+    group: item.group,
+  }));
   const badge = formatMessage("aiHub.overview.countPeople", { count: agents.length });
   if (input.connections.state === "loading") {
     return {
       ...base,
       badge,
+      agentPreviews,
       chips: [{ text: formatMessage("aiHub.overview.chipChecking"), tone: "neutral" }],
       note: null,
     };
   }
   const byAgent = new Map<string, HostedAgentConnection>();
-  const connectionsKnown = input.connections.state === "ok";
   if (input.connections.state === "ok") {
     for (const conn of input.connections.value) byAgent.set(conn.agentMemberId.toLowerCase(), conn);
   }
@@ -271,13 +310,16 @@ export function agentsCard(
   let everyone = 0;
   let unknown = 0;
   for (const agent of agents) {
-    const conn = byAgent.get(agent.id.toLowerCase());
+    const rawConn = byAgent.get(agent.id.toLowerCase());
+    const conn = redactForeignPersonalConnection(agent, input.viewerHumanId, rawConn);
     const c = classifyAiAgent({
-      ownerHumanId: agent.ownerHumanId,
+      brain: agent.brain,
+      callableBy: agent.callableBy,
+      ownerHumanId: agent.ownerHumanId ?? agent.owner?.id,
       invocationScope: conn?.invocationScope,
       subscriptionHarness: conn?.subscriptionHarness,
       // 목록을 읽었고 연결이 없으면 팀 키, 목록을 못 읽었으면 모른다.
-      hostedConnection: connectionsKnown ? conn !== undefined : undefined,
+      hostedConnection: connectionsKnown ? rawConn !== undefined : undefined,
     });
     if (c.callableBy === "owner") onlyMe += 1;
     else if (c.callableBy === "everyone") everyone += 1;
@@ -302,7 +344,7 @@ export function agentsCard(
       tone: "neutral",
     });
   }
-  return { ...base, badge, chips, note: null };
+  return { ...base, badge, agentPreviews, chips, note: null };
 }
 
 // ---- 답하는 에이전트 줄 (머리 카드 공용: 비운영자 머리 · 운영자 「다른 에이전트」) -----

@@ -1,7 +1,12 @@
-import type { RosterMember } from "@momo/core/lib/api";
+import type {
+  MembershipRole,
+  RosterAgentSectionId,
+  RosterAgentSectionStatus,
+  RosterMember,
+  WorkspaceRosterMeta,
+} from "@momo/core/lib/api";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
-import { agentMembers } from "@momo/core/features/agents/hubModel";
-import type { LocaleService } from "@momo/core/i18n";
+import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import {
   AI_AGENTS_PANE_KEYS as KEYS,
   AI_HUB_KEYS,
@@ -11,6 +16,12 @@ import {
   type AiAgentFacts,
   type AiAgentLabels,
 } from "@momo/core/features/ai/aiHubModel";
+import {
+  projectAgentRosterView,
+  redactForeignPersonalConnection,
+  resolveAgentExecutionPlaceKind,
+  type AgentExecutionPlaceKind,
+} from "@momo/core/features/ai/agentRosterView";
 
 // =============================================================================
 // 「에이전트」 구획의 표와 만들기 3종 (AIH-7, #3428). React 없음.
@@ -30,16 +41,47 @@ export interface AgentStatusView {
   detail: string | null;
 }
 
+export const ROSTER_SECTION_LABEL_KEYS: Readonly<Record<RosterAgentSectionId, PlainMessageKey>> = {
+  local_machine: "aiHub.agents.sectionLocalMachine",
+  our_space: "aiHub.agents.sectionOurSpace",
+  teammate_agents: "aiHub.agents.sectionTeammateAgents",
+  team_agents: "aiHub.agents.sectionTeamAgents",
+  external: "aiHub.agents.sectionExternal",
+};
+
 export interface AgentTableRow {
   id: string;
   name: string;
   handle: string;
   /** 로고 칸 한 글자: 하니스(C/X) 또는 이름 첫 글자. */
   mark: string;
+  section: RosterAgentSectionId;
+  /** 팀원에게 보이는 주인/팀 표시(게스트에게 가려진 주인은 null). */
+  ownerLabel: string | null;
+  /** 팀원에게 보이는 실행 자리 표시(ADR-0228 D1). */
+  executionPlaceLabel: string | null;
+  /** 팀원에게 보이는 하는 일(tagline 또는 roleLabel, 평문). */
+  workSummary: string | null;
+  /** 현재 보는 사람이 이 줄에서 호출할 수 있는가(주인 전용 남의 줄은 항상 false). */
+  callableAllowedForViewer: boolean;
   classification: AiAgentClassification;
   labels: AiAgentLabels;
   /** 모르면 null: 칸에 「상태를 볼 수 없어요」. */
   status: AgentStatusView | null;
+}
+
+export interface AgentSectionView {
+  section: RosterAgentSectionId;
+  label: string;
+  status: RosterAgentSectionStatus;
+  count: number;
+  rows: AgentTableRow[];
+}
+
+export interface AgentRosterSectionsOptions {
+  workspaceId?: string | null;
+  viewerRole?: MembershipRole;
+  serverMeta?: WorkspaceRosterMeta | null;
 }
 
 /** 화면 언어의 문장 함수(#6831): 표의 칸은 코어 사전 키를 이 함수로 푼다. */
@@ -62,7 +104,14 @@ export function agentStatus(
   return null;
 }
 
-function factsFor(agent: RosterMember, conn: HostedAgentConnection | undefined, connectionsKnown: boolean): AiAgentFacts {
+function factsFor(
+  agent: RosterMember,
+  rawConn: HostedAgentConnection | undefined,
+  connectionsKnown: boolean,
+  viewerHumanId: string
+): AiAgentFacts {
+  // 남의 개인 에이전트 연결 정보(개인 하니스 등)는 본인 외 독자에게 넘기지 않는다(R04 · ADR-0228 D5).
+  const conn = redactForeignPersonalConnection(agent, viewerHumanId, rawConn);
   return {
     brain: agent.brain,
     callableBy: agent.callableBy,
@@ -73,43 +122,154 @@ function factsFor(agent: RosterMember, conn: HostedAgentConnection | undefined, 
     invocationScope: conn?.invocationScope,
     subscriptionHarness: conn?.subscriptionHarness,
     // 목록을 읽었고 연결이 없으면 팀 키, 목록을 못 읽었으면 모른다.
-    hostedConnection: connectionsKnown ? conn !== undefined : undefined,
+    hostedConnection: connectionsKnown ? rawConn !== undefined : undefined,
   };
+}
+
+function executionPlaceLabelFor(
+  formatMessage: FormatMessage,
+  kind: AgentExecutionPlaceKind | null,
+  classification: AiAgentClassification
+): string | null {
+  switch (kind) {
+    case "local_machine":
+      if (classification.ownership === "other" && classification.ownerName) {
+        return formatMessage("aiHub.agents.placeOwnerComputer", { owner: classification.ownerName });
+      }
+      return formatMessage("aiHub.agents.placeLocalMachine");
+    case "shared_runner":
+      return formatMessage("aiHub.agents.placeSharedRunner");
+    case "dedicated_runner":
+      return formatMessage("aiHub.agents.placeDedicatedRunner");
+    case "same_server":
+      return formatMessage("aiHub.agents.placeSameServer");
+    case "external_connection":
+      return formatMessage("aiHub.agents.placeExternalConnection");
+    default:
+      return null;
+  }
+}
+
+function ownerLabelFor(
+  formatMessage: FormatMessage,
+  classification: AiAgentClassification,
+  section: RosterAgentSectionId
+): string | null {
+  if (classification.ownership === "mine") {
+    return formatMessage("aiHub.agents.ownerMe");
+  }
+  if (classification.ownerName) {
+    return formatMessage("aiHub.agents.ownerNamed", { owner: classification.ownerName });
+  }
+  if (section === "team_agents") {
+    return formatMessage("aiHub.agents.ownerTeam");
+  }
+  return null;
+}
+
+function buildAgentRow(
+  formatMessage: FormatMessage,
+  agent: RosterMember,
+  section: RosterAgentSectionId,
+  conn: HostedAgentConnection | undefined,
+  connectionsKnown: boolean,
+  viewerHumanId: string
+): AgentTableRow {
+  const classification = classifyAiAgent(
+    factsFor(agent, conn, connectionsKnown, viewerHumanId),
+    { humanId: viewerHumanId }
+  );
+  const labels = aiAgentLabels(formatMessage, classification);
+  const mark = classification.harness
+    ? classification.harness === "codex"
+      ? "X"
+      : "C"
+    : ([...agent.displayName.trim()][0] ?? "?").toUpperCase();
+  const workSummary = agent.tagline?.trim() || agent.roleLabel?.trim() || null;
+  const executionPlaceLabel = executionPlaceLabelFor(
+    formatMessage,
+    resolveAgentExecutionPlaceKind(agent, section),
+    classification
+  );
+  const ownerLabel = ownerLabelFor(formatMessage, classification, section);
+  // 주인만 부를 수 있는 줄에서 다른 팀원에게는 호출이 허용되지 않는다(0건).
+  const callableAllowedForViewer =
+    !labels.lockedForViewer &&
+    classification.callableBy !== "unknown" &&
+    !(classification.callableBy === "owner" && classification.ownership !== "mine");
+  return {
+    id: agent.id,
+    name: agent.displayName,
+    handle: agent.handle,
+    mark,
+    section,
+    ownerLabel,
+    executionPlaceLabel,
+    workSummary,
+    callableAllowedForViewer,
+    classification,
+    labels,
+    status: agentStatus(formatMessage, agent, labels, classification),
+  };
+}
+
+/**
+ * 명부를 다섯 갈래(`local_machine` · `our_space` · `teammate_agents` · `team_agents` · `external`)로
+ * 중복 없이 나누고, 각 갈래의 빈 상태(`ok`, `count: 0`)와 권한 부족(`forbidden`)을 구별한다.
+ */
+export function agentSectionViews(
+  formatMessage: FormatMessage,
+  members: readonly RosterMember[],
+  connections: readonly HostedAgentConnection[] | null,
+  viewerHumanId: string,
+  options: AgentRosterSectionsOptions = {}
+): AgentSectionView[] {
+  const byAgent = new Map<string, HostedAgentConnection>();
+  for (const conn of connections ?? []) byAgent.set(conn.agentMemberId.toLowerCase(), conn);
+  const projected = projectAgentRosterView({
+    members,
+    workspaceId: options.workspaceId,
+    viewerHumanId,
+    viewerRole: options.viewerRole,
+    connections,
+    serverMeta: options.serverMeta,
+  });
+  return projected.sections.map((section) => ({
+    section: section.section,
+    label: formatMessage(ROSTER_SECTION_LABEL_KEYS[section.section]),
+    status: section.status,
+    count: section.agents.length,
+    rows:
+      section.status === "ok"
+        ? section.agents.map((agent) =>
+            buildAgentRow(
+              formatMessage,
+              agent,
+              section.section,
+              byAgent.get(agent.id.toLowerCase()),
+              connections !== null,
+              viewerHumanId
+            )
+          )
+        : [],
+  }));
 }
 
 /**
  * 명부와 호스티드 연결 목록 → 표 행. `connections` 가 null 이면 목록을 못 읽은 것이다(권한 없음 포함):
  * 서버가 brain 을 직접 내려준 행은 그대로 읽고, 아닌 행은 「쓰는 AI를 아직 몰라요」가 된다.
+ * 다섯 갈래 프로젝션과 같은 중복 제거 · 공간 필터를 공유한다.
  */
 export function agentTableRows(
   formatMessage: FormatMessage,
   members: readonly RosterMember[],
   connections: readonly HostedAgentConnection[] | null,
-  viewerHumanId: string
+  viewerHumanId: string,
+  options: AgentRosterSectionsOptions = {}
 ): AgentTableRow[] {
-  const byAgent = new Map<string, HostedAgentConnection>();
-  for (const conn of connections ?? []) byAgent.set(conn.agentMemberId.toLowerCase(), conn);
-  return agentMembers(members).map((agent) => {
-    const classification = classifyAiAgent(
-      factsFor(agent, byAgent.get(agent.id.toLowerCase()), connections !== null),
-      { humanId: viewerHumanId }
-    );
-    const labels = aiAgentLabels(formatMessage, classification);
-    const mark = classification.harness
-      ? classification.harness === "codex"
-        ? "X"
-        : "C"
-      : ([...agent.displayName.trim()][0] ?? "?").toUpperCase();
-    return {
-      id: agent.id,
-      name: agent.displayName,
-      handle: agent.handle,
-      mark,
-      classification,
-      labels,
-      status: agentStatus(formatMessage, agent, labels, classification),
-    };
-  });
+  return agentSectionViews(formatMessage, members, connections, viewerHumanId, options).flatMap(
+    (section) => section.rows
+  );
 }
 
 // ---- 만들기 2종 (구독 에이전트 만들기는 ADR-0198로 걷었다. 구독은 「내 도구」) ----
@@ -176,6 +336,6 @@ export function rosterStatusView(
   agent: RosterMember,
   viewerHumanId: string
 ): AgentStatusView | null {
-  const classification = classifyAiAgent(factsFor(agent, undefined, false), { humanId: viewerHumanId });
+  const classification = classifyAiAgent(factsFor(agent, undefined, false, viewerHumanId), { humanId: viewerHumanId });
   return agentStatus(formatMessage, agent, aiAgentLabels(formatMessage, classification), classification);
 }

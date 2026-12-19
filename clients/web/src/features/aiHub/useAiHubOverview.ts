@@ -8,7 +8,8 @@ import {
   isSurfaceProvided,
   serverSaysAbsent,
 } from "@momo/core/features/capabilities/serverSurfaces";
-import { ApiError, listPlugins } from "@momo/core/lib/api";
+import { ApiError, getRosterMeta, listPlugins } from "@momo/core/lib/api";
+import { memberFor } from "@momo/core/features/workspace/directory";
 import type { MemoryNotice } from "@momo/core/features/memory/model";
 import { useSession } from "@/app/session";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
@@ -146,7 +147,7 @@ export interface AiHubOverview {
  * (같은 캐시를 공유하므로 허브에서 본 값과 구획에서 본 값이 갈라지지 않는다).
  */
 export function useAiHubOverview(): AiHubOverview {
-  const { workspaceId } = useSession();
+  const { workspaceId, session } = useSession();
   const formatMessage = useFormatMessage();
   const directory = useDirectory(workspaceId);
   const cohosted = useGuardedCachedQuery({
@@ -165,14 +166,29 @@ export function useAiHubOverview(): AiHubOverview {
   const accountsInput: AccountsInput = useOverviewToolsInput();
 
   {
-    const members = directory.directory?.members ?? [];
+    const members = directory.isError ? [] : (directory.directory?.members ?? []);
+    const rosterForbidden = directory.error instanceof ApiError && directory.error.status === 403;
     const roster: Read<ReturnType<typeof agentMembers>> = directory.isPending
       ? READ_LOADING
       : directory.isError
-        ? { state: "error" }
+        ? rosterForbidden
+          ? { state: "denied" }
+          : { state: "error" }
         : { state: "ok", value: agentMembers(members) };
+    const viewerRole = memberFor(directory.directory, session.member.id)?.role;
+    const serverMeta = directory.isError ? undefined : getRosterMeta(directory.data);
     const connections = toRead(hosted, (rows) => rows);
-    const agents = agentsCard({ roster, connections }, formatMessage);
+    const agents = agentsCard(
+      {
+        roster,
+        connections,
+        workspaceId,
+        viewerHumanId: session.member.id,
+        viewerRole,
+        serverMeta,
+      },
+      formatMessage
+    );
     const teamKeys = teamKeysCard(
       toRead(providerLink, (link) => ({ configured: link.configured, format: link.format ?? null })),
       formatMessage
