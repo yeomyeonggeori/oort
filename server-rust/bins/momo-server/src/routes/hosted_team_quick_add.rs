@@ -286,17 +286,24 @@ pub(crate) fn parse_approve_body(bytes: &[u8]) -> Result<String, ApiError> {
 
 /// Single confidential-channel predicate for quick-add (`list_addable` · `approve`).
 ///
-/// ADR-0231 열이 생기면 여기서 읽는다 (`channel.is_confidential` 또는 ADR-0231 D7
-/// `channel_file_policy` 기밀 열). 현재 `channel` 표에 기밀 열이 아직 착륙하지 않아
-/// `false`를 반환하며, 기밀 열이 생기면 `hosted_team_quick_add_pg`의
-/// `information_schema` 가드 시험과 `unit_suite` 정적 가드가 실패해 이 함수를
-/// 실제 열 읽기로 잇도록 강제한다.
+/// ADR-0231 D5 · D7 (#7679): reads `channel_file_policy.is_confidential` inside the caller's
+/// tenant transaction (`false` when no policy row exists yet).
 async fn channel_is_confidential(
-    _conn: &mut PgConnection,
-    _workspace_id: Uuid,
-    _channel_id: Uuid,
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
 ) -> Result<bool, DbError> {
-    Ok(false)
+    let confidential: Option<bool> = sqlx::query_scalar(
+        "SELECT is_confidential \
+           FROM channel_file_policy \
+          WHERE workspace_id = $1 \
+            AND channel_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(confidential.unwrap_or(false))
 }
 
 /// Classification & personal-connection visibility verdict for quick-add `approve`.
