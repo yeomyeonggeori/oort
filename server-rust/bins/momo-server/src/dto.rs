@@ -7338,6 +7338,10 @@ pub struct WebhookInstallationDto {
     pub label: String,
     /// `active` | `revoked`.
     pub status: String,
+    /// `active` | `paused` | `revoked` (ADR-0115 증보 1 · ADR-0235 D2).
+    pub ingress_status: String,
+    /// `false` | `true` (ADR-0235 D2 · D9).
+    pub automation_paused: bool,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -7362,6 +7366,21 @@ pub struct CreateWebhookRequest {
 pub struct RotateWebhookRequest {
     #[serde(default)]
     pub overlap_seconds: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateWebhookRequest {
+    #[serde(default)]
+    pub ingress_status: Option<String>,
+    #[serde(default)]
+    pub automation_paused: Option<bool>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookUpdateResponse {
+    pub installation: WebhookInstallationDto,
 }
 
 /// The one-time reveal, from create (201) and rotate (200).

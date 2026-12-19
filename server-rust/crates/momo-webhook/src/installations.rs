@@ -38,6 +38,7 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::crypto;
+use crate::ingress::IngressStatus;
 
 /// The server-owned reference plugin migration 014 seeds. An installation is
 /// always an install of *this* plugin; there is no other id a caller may name.
@@ -104,6 +105,10 @@ pub struct InstallationRow {
     pub label: String,
     /// `active` | `revoked`, derived from `revoked_at`.
     pub status: String,
+    /// `active` | `paused` | `revoked` (ADR-0115 증보 1 · ADR-0235 D2).
+    pub ingress_status: IngressStatus,
+    /// `false` | `true` (ADR-0235 D2 · D9).
+    pub automation_paused: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -114,11 +119,17 @@ impl InstallationRow {
     }
 }
 
-const PROJECTION: &str =
-    "id, channel_id, author_member_id, mode, label, revoked_at, created_at, updated_at";
+const PROJECTION: &str = "id, channel_id, author_member_id, mode, label, revoked_at, \
+    ingress_status, automation_paused, created_at, updated_at";
 
 fn decode(row: &sqlx::postgres::PgRow) -> Result<InstallationRow, sqlx::Error> {
     let revoked_at: Option<DateTime<Utc>> = row.try_get("revoked_at")?;
+    let ingress_status_raw: String = row.try_get("ingress_status")?;
+    let ingress_status = if revoked_at.is_some() {
+        IngressStatus::Revoked
+    } else {
+        IngressStatus::parse(&ingress_status_raw).unwrap_or(IngressStatus::Revoked)
+    };
     Ok(InstallationRow {
         id: row.try_get("id")?,
         channel_id: row.try_get("channel_id")?,
@@ -131,6 +142,8 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<InstallationRow, sqlx::Error> {
             "revoked"
         }
         .to_string(),
+        ingress_status,
+        automation_paused: row.try_get("automation_paused")?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
@@ -586,7 +599,7 @@ pub async fn revoke_installation(
     let row = sqlx::query(&format!(
         "UPDATE webhook_installation \
             SET revoked_at = now(), revoked_by = $3, revoked_audit_id = $4, \
-                updated_at = now() \
+                ingress_status = 'revoked', updated_at = now() \
           WHERE id = $1 AND workspace_id = $2 \
         RETURNING {PROJECTION}"
     ))
@@ -605,6 +618,53 @@ pub async fn revoke_installation(
     .bind(workspace_id)
     .bind(installation.id)
     .execute(&mut *conn)
+    .await?;
+
+    decode(&row).map_err(DbError::from)
+}
+
+/// Update `ingress_status` (`active` | `paused`) and/or `automation_paused` on a non-revoked
+/// installation, recording one audit row with zero credential material.
+pub async fn update_installation_controls(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    installation: &InstallationRow,
+    ingress_status: IngressStatus,
+    automation_paused: bool,
+    actor_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+) -> Result<InstallationRow, DbError> {
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, "webhook.updated")
+            .by(actor_member_id)
+            .target("webhook_installation", installation.id)
+            .via_token(via_token_id)
+            .with_schema(
+                "momo.webhook.updated.v1",
+                serde_json::json!({
+                    "channel_id": installation.channel_id.to_string(),
+                    "mode": installation.mode,
+                    "from_ingress_status": installation.ingress_status.as_db_label(),
+                    "to_ingress_status": ingress_status.as_db_label(),
+                    "from_automation_paused": installation.automation_paused,
+                    "to_automation_paused": automation_paused,
+                }),
+            ),
+    )
+    .await?;
+
+    let row = sqlx::query(&format!(
+        "UPDATE webhook_installation \
+            SET ingress_status = $3, automation_paused = $4, updated_at = now() \
+          WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL \
+        RETURNING {PROJECTION}"
+    ))
+    .bind(installation.id)
+    .bind(workspace_id)
+    .bind(ingress_status.as_db_label())
+    .bind(automation_paused)
+    .fetch_one(&mut *conn)
     .await?;
 
     decode(&row).map_err(DbError::from)

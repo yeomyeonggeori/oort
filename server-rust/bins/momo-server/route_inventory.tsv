@@ -242,6 +242,7 @@ PATCH	/v1/workspaces/{ws}/notification-rules/push-kinds	routes::notification_rul
 PATCH	/v1/workspaces/{ws}/reminders/{id}	routes::reminders::update	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/scheduled-messages/{id}	routes::scheduled_messages::update	auth::require_principal	member_write(rate_limit::MemberWrite::ScheduledWrite)
 PATCH	/v1/workspaces/{ws}/settings	routes::workspace_settings::patch	auth::require_principal	-
+PATCH	/v1/workspaces/{ws}/webhooks/{installation}	routes::webhooks::update	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/work-items/{number}	routes::work_items::update	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 PATCH	/v1/workspaces/{ws}/work-sessions/{session}	routes::work_sessions::end	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/work-sessions/{session}/share	routes::work_session_share::share	auth::require_principal	-
