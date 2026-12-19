@@ -388,6 +388,58 @@ export const messageKeys = [
   "settings.bubble.tokenOk",
   "settings.bubble.tokenSignal",
   "settings.bubble.tokenWarn",
+  "settings.claudeAssist.cancelAction",
+  "settings.claudeAssist.cardDesc",
+  "settings.claudeAssist.cardTitle",
+  "settings.claudeAssist.checking",
+  "settings.claudeAssist.cleanupServerFailed",
+  "settings.claudeAssist.cleanupStoreFailed",
+  "settings.claudeAssist.connectAction",
+  "settings.claudeAssist.connectedAnnounce",
+  "settings.claudeAssist.connectedSummary",
+  "settings.claudeAssist.connecting",
+  "settings.claudeAssist.dialogDesc",
+  "settings.claudeAssist.dialogTitle",
+  "settings.claudeAssist.disconnectAction",
+  "settings.claudeAssist.disconnectCliFailed",
+  "settings.claudeAssist.disconnectCliRemoved",
+  "settings.claudeAssist.disconnectCliSkipped",
+  "settings.claudeAssist.disconnectedNotice",
+  "settings.claudeAssist.disconnecting",
+  "settings.claudeAssist.disconnectPartialNotice",
+  "settings.claudeAssist.disconnectServerFailed",
+  "settings.claudeAssist.disconnectServerRemoved",
+  "settings.claudeAssist.disconnectStoreFailed",
+  "settings.claudeAssist.disconnectStoreRemoved",
+  "settings.claudeAssist.disconnectStoreSkipped",
+  "settings.claudeAssist.itemCommandLabel",
+  "settings.claudeAssist.itemCommandNote",
+  "settings.claudeAssist.itemPasswordLabel",
+  "settings.claudeAssist.itemRevokeLabel",
+  "settings.claudeAssist.itemRevokeValue",
+  "settings.claudeAssist.itemScopeLabel",
+  "settings.claudeAssist.itemScopeValue",
+  "settings.claudeAssist.itemStorageLabel",
+  "settings.claudeAssist.itemStorageValue",
+  "settings.claudeAssist.itemToolLabel",
+  "settings.claudeAssist.itemToolValue",
+  "settings.claudeAssist.manualFailedTitle",
+  "settings.claudeAssist.manualGuidance",
+  "settings.claudeAssist.manualToggle",
+  "settings.claudeAssist.openAction",
+  "settings.claudeAssist.reasonApprovalMissing",
+  "settings.claudeAssist.reasonAssistDisabled",
+  "settings.claudeAssist.reasonCliFailed",
+  "settings.claudeAssist.reasonCliMissing",
+  "settings.claudeAssist.reasonCliTimeout",
+  "settings.claudeAssist.reasonEndpointNotAllowed",
+  "settings.claudeAssist.reasonHelperPathNotAllowed",
+  "settings.claudeAssist.reasonLegacyNotRetired",
+  "settings.claudeAssist.reasonPreviewPathChanged",
+  "settings.claudeAssist.reasonStoreFailed",
+  "settings.claudeAssist.reasonUnsupported",
+  "settings.claudeAssist.reasonUserCancelled",
+  "settings.claudeAssist.unverifiedNote",
   "settings.connection.noServer",
   "settings.connectionLog.cappedToday",
   "settings.connectionLog.clear",
@@ -2089,6 +2141,64 @@ export const argumentSpecs = {
   "settings.bubble.tokenOk": {},
   "settings.bubble.tokenSignal": {},
   "settings.bubble.tokenWarn": {},
+  "settings.claudeAssist.cancelAction": {},
+  "settings.claudeAssist.cardDesc": {},
+  "settings.claudeAssist.cardTitle": {},
+  "settings.claudeAssist.checking": {},
+  "settings.claudeAssist.cleanupServerFailed": {},
+  "settings.claudeAssist.cleanupStoreFailed": {},
+  "settings.claudeAssist.connectAction": {},
+  "settings.claudeAssist.connectedAnnounce": {},
+  "settings.claudeAssist.connectedSummary": {},
+  "settings.claudeAssist.connecting": {},
+  "settings.claudeAssist.dialogDesc": {},
+  "settings.claudeAssist.dialogTitle": {},
+  "settings.claudeAssist.disconnectAction": {},
+  "settings.claudeAssist.disconnectCliFailed": {},
+  "settings.claudeAssist.disconnectCliRemoved": {},
+  "settings.claudeAssist.disconnectCliSkipped": {},
+  "settings.claudeAssist.disconnectedNotice": {},
+  "settings.claudeAssist.disconnecting": {},
+  "settings.claudeAssist.disconnectPartialNotice": {},
+  "settings.claudeAssist.disconnectServerFailed": {},
+  "settings.claudeAssist.disconnectServerRemoved": {},
+  "settings.claudeAssist.disconnectStoreFailed": {},
+  "settings.claudeAssist.disconnectStoreRemoved": {},
+  "settings.claudeAssist.disconnectStoreSkipped": {},
+  "settings.claudeAssist.itemCommandLabel": {},
+  "settings.claudeAssist.itemCommandNote": {
+    "placeholder": "string"
+  },
+  "settings.claudeAssist.itemPasswordLabel": {},
+  "settings.claudeAssist.itemRevokeLabel": {},
+  "settings.claudeAssist.itemRevokeValue": {},
+  "settings.claudeAssist.itemScopeLabel": {},
+  "settings.claudeAssist.itemScopeValue": {
+    "days": "string"
+  },
+  "settings.claudeAssist.itemStorageLabel": {},
+  "settings.claudeAssist.itemStorageValue": {},
+  "settings.claudeAssist.itemToolLabel": {},
+  "settings.claudeAssist.itemToolValue": {},
+  "settings.claudeAssist.manualFailedTitle": {
+    "reason": "string"
+  },
+  "settings.claudeAssist.manualGuidance": {},
+  "settings.claudeAssist.manualToggle": {},
+  "settings.claudeAssist.openAction": {},
+  "settings.claudeAssist.reasonApprovalMissing": {},
+  "settings.claudeAssist.reasonAssistDisabled": {},
+  "settings.claudeAssist.reasonCliFailed": {},
+  "settings.claudeAssist.reasonCliMissing": {},
+  "settings.claudeAssist.reasonCliTimeout": {},
+  "settings.claudeAssist.reasonEndpointNotAllowed": {},
+  "settings.claudeAssist.reasonHelperPathNotAllowed": {},
+  "settings.claudeAssist.reasonLegacyNotRetired": {},
+  "settings.claudeAssist.reasonPreviewPathChanged": {},
+  "settings.claudeAssist.reasonStoreFailed": {},
+  "settings.claudeAssist.reasonUnsupported": {},
+  "settings.claudeAssist.reasonUserCancelled": {},
+  "settings.claudeAssist.unverifiedNote": {},
   "settings.connection.noServer": {},
   "settings.connectionLog.cappedToday": {},
   "settings.connectionLog.clear": {},
@@ -3926,6 +4036,58 @@ export interface MessageArgs {
   "settings.bubble.tokenOk": Record<string, never>;
   "settings.bubble.tokenSignal": Record<string, never>;
   "settings.bubble.tokenWarn": Record<string, never>;
+  "settings.claudeAssist.cancelAction": Record<string, never>;
+  "settings.claudeAssist.cardDesc": Record<string, never>;
+  "settings.claudeAssist.cardTitle": Record<string, never>;
+  "settings.claudeAssist.checking": Record<string, never>;
+  "settings.claudeAssist.cleanupServerFailed": Record<string, never>;
+  "settings.claudeAssist.cleanupStoreFailed": Record<string, never>;
+  "settings.claudeAssist.connectAction": Record<string, never>;
+  "settings.claudeAssist.connectedAnnounce": Record<string, never>;
+  "settings.claudeAssist.connectedSummary": Record<string, never>;
+  "settings.claudeAssist.connecting": Record<string, never>;
+  "settings.claudeAssist.dialogDesc": Record<string, never>;
+  "settings.claudeAssist.dialogTitle": Record<string, never>;
+  "settings.claudeAssist.disconnectAction": Record<string, never>;
+  "settings.claudeAssist.disconnectCliFailed": Record<string, never>;
+  "settings.claudeAssist.disconnectCliRemoved": Record<string, never>;
+  "settings.claudeAssist.disconnectCliSkipped": Record<string, never>;
+  "settings.claudeAssist.disconnectedNotice": Record<string, never>;
+  "settings.claudeAssist.disconnecting": Record<string, never>;
+  "settings.claudeAssist.disconnectPartialNotice": Record<string, never>;
+  "settings.claudeAssist.disconnectServerFailed": Record<string, never>;
+  "settings.claudeAssist.disconnectServerRemoved": Record<string, never>;
+  "settings.claudeAssist.disconnectStoreFailed": Record<string, never>;
+  "settings.claudeAssist.disconnectStoreRemoved": Record<string, never>;
+  "settings.claudeAssist.disconnectStoreSkipped": Record<string, never>;
+  "settings.claudeAssist.itemCommandLabel": Record<string, never>;
+  "settings.claudeAssist.itemCommandNote": { placeholder: string };
+  "settings.claudeAssist.itemPasswordLabel": Record<string, never>;
+  "settings.claudeAssist.itemRevokeLabel": Record<string, never>;
+  "settings.claudeAssist.itemRevokeValue": Record<string, never>;
+  "settings.claudeAssist.itemScopeLabel": Record<string, never>;
+  "settings.claudeAssist.itemScopeValue": { days: string };
+  "settings.claudeAssist.itemStorageLabel": Record<string, never>;
+  "settings.claudeAssist.itemStorageValue": Record<string, never>;
+  "settings.claudeAssist.itemToolLabel": Record<string, never>;
+  "settings.claudeAssist.itemToolValue": Record<string, never>;
+  "settings.claudeAssist.manualFailedTitle": { reason: string };
+  "settings.claudeAssist.manualGuidance": Record<string, never>;
+  "settings.claudeAssist.manualToggle": Record<string, never>;
+  "settings.claudeAssist.openAction": Record<string, never>;
+  "settings.claudeAssist.reasonApprovalMissing": Record<string, never>;
+  "settings.claudeAssist.reasonAssistDisabled": Record<string, never>;
+  "settings.claudeAssist.reasonCliFailed": Record<string, never>;
+  "settings.claudeAssist.reasonCliMissing": Record<string, never>;
+  "settings.claudeAssist.reasonCliTimeout": Record<string, never>;
+  "settings.claudeAssist.reasonEndpointNotAllowed": Record<string, never>;
+  "settings.claudeAssist.reasonHelperPathNotAllowed": Record<string, never>;
+  "settings.claudeAssist.reasonLegacyNotRetired": Record<string, never>;
+  "settings.claudeAssist.reasonPreviewPathChanged": Record<string, never>;
+  "settings.claudeAssist.reasonStoreFailed": Record<string, never>;
+  "settings.claudeAssist.reasonUnsupported": Record<string, never>;
+  "settings.claudeAssist.reasonUserCancelled": Record<string, never>;
+  "settings.claudeAssist.unverifiedNote": Record<string, never>;
   "settings.connection.noServer": Record<string, never>;
   "settings.connectionLog.cappedToday": Record<string, never>;
   "settings.connectionLog.clear": Record<string, never>;

@@ -478,6 +478,18 @@ export const messageKeys = [
   "timeline.message.openProfile",
   "timeline.message.pausedRepeat",
   "timeline.message.resending",
+  "timeline.notice.outboundPrivateStarted",
+  "timeline.notice.outboundPrivateStartedUnknownHost",
+  "timeline.notice.outboundPrivateStopped",
+  "timeline.notice.signalAssigneeChanged",
+  "timeline.notice.signalRepoAdded",
+  "timeline.notice.signalStagePromotedPr",
+  "timeline.notice.stageNotifyOnly",
+  "timeline.notice.stagePullRequest",
+  "timeline.notice.stageTriageAndWork",
+  "timeline.notice.unknownActor",
+  "timeline.notice.unknownAgent",
+  "timeline.notice.unknownRepo",
   "timeline.pending.me",
   "timeline.pinList.retry",
   "timeline.pins.actionPin",
@@ -1515,6 +1527,34 @@ export const argumentSpecs = {
     "count": "string"
   },
   "timeline.message.resending": {},
+  "timeline.notice.outboundPrivateStarted": {
+    "actor": "string",
+    "host": "string"
+  },
+  "timeline.notice.outboundPrivateStartedUnknownHost": {
+    "actor": "string"
+  },
+  "timeline.notice.outboundPrivateStopped": {
+    "actor": "string"
+  },
+  "timeline.notice.signalAssigneeChanged": {
+    "actor": "string",
+    "agent": "string",
+    "stage": "string"
+  },
+  "timeline.notice.signalRepoAdded": {
+    "actor": "string",
+    "repo": "string"
+  },
+  "timeline.notice.signalStagePromotedPr": {
+    "actor": "string"
+  },
+  "timeline.notice.stageNotifyOnly": {},
+  "timeline.notice.stagePullRequest": {},
+  "timeline.notice.stageTriageAndWork": {},
+  "timeline.notice.unknownActor": {},
+  "timeline.notice.unknownAgent": {},
+  "timeline.notice.unknownRepo": {},
   "timeline.pending.me": {},
   "timeline.pinList.retry": {},
   "timeline.pins.actionPin": {},
@@ -2585,6 +2625,18 @@ export interface MessageArgs {
   "timeline.message.openProfile": { name: string };
   "timeline.message.pausedRepeat": { count: string };
   "timeline.message.resending": Record<string, never>;
+  "timeline.notice.outboundPrivateStarted": { actor: string; host: string };
+  "timeline.notice.outboundPrivateStartedUnknownHost": { actor: string };
+  "timeline.notice.outboundPrivateStopped": { actor: string };
+  "timeline.notice.signalAssigneeChanged": { actor: string; agent: string; stage: string };
+  "timeline.notice.signalRepoAdded": { actor: string; repo: string };
+  "timeline.notice.signalStagePromotedPr": { actor: string };
+  "timeline.notice.stageNotifyOnly": Record<string, never>;
+  "timeline.notice.stagePullRequest": Record<string, never>;
+  "timeline.notice.stageTriageAndWork": Record<string, never>;
+  "timeline.notice.unknownActor": Record<string, never>;
+  "timeline.notice.unknownAgent": Record<string, never>;
+  "timeline.notice.unknownRepo": Record<string, never>;
   "timeline.pending.me": Record<string, never>;
   "timeline.pinList.retry": Record<string, never>;
   "timeline.pins.actionPin": Record<string, never>;

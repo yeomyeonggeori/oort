@@ -211,5 +211,13 @@
   "inbox.signal.open": "신호 열기",
   "inbox.signal.openPr": "PR 열기",
   "inbox.signal.viewAddress": "주소 보기",
-  "inbox.signal.adminOnlyNotice": "관리자만 주소를 확인하고 다시 켤 수 있어요."
+  "inbox.signal.adminOnlyNotice": "관리자만 주소를 확인하고 다시 켤 수 있어요.",
+  "inbox.signal.sourceFailed": "신호 실패 · {channel}",
+  "inbox.signal.openAddress": "주소 열기",
+  "inbox.signal.resumeAutomation": "자동 실행 다시 켜기",
+  "inbox.signal.claimedReceipt": "내가 맡았어요.",
+  "inbox.signal.resumedReceipt": "자동 실행을 다시 켰어요.",
+  "inbox.signal.actionFailed": "요청을 처리하지 못했어요. 잠시 뒤에 다시 시도해 주세요.",
+  "inbox.signal.sectionLabel": "처리할 신호",
+  "inbox.signal.unclaimedOverdueHint": "15분 넘게 집히지 않았어요."
 }

@@ -1682,6 +1682,338 @@ export const catalog: MessageCatalog = {
       "value": "注意"
     }
   ],
+  "settings.claudeAssist.cancelAction": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "settings.claudeAssist.cardDesc": [
+    {
+      "type": 0,
+      "value": "許可画面で確認して押したときだけ、この Mac の Claude Code に読み取り専用接続を追加します。"
+    }
+  ],
+  "settings.claudeAssist.cardTitle": [
+    {
+      "type": 0,
+      "value": "Claude Code にすぐ接続"
+    }
+  ],
+  "settings.claudeAssist.checking": [
+    {
+      "type": 0,
+      "value": "この Mac の Claude Code を確認しています。"
+    }
+  ],
+  "settings.claudeAssist.cleanupServerFailed": [
+    {
+      "type": 0,
+      "value": "作成したサーバー接続を自動で削除できませんでした。下の接続一覧から手動で削除してください。"
+    }
+  ],
+  "settings.claudeAssist.cleanupStoreFailed": [
+    {
+      "type": 0,
+      "value": "この Mac に一時保存した項目を自動で削除できませんでした。"
+    }
+  ],
+  "settings.claudeAssist.connectAction": [
+    {
+      "type": 0,
+      "value": "接続"
+    }
+  ],
+  "settings.claudeAssist.connectedAnnounce": [
+    {
+      "type": 0,
+      "value": "Claude Code に読み取り接続を追加しました。"
+    }
+  ],
+  "settings.claudeAssist.connectedSummary": [
+    {
+      "type": 0,
+      "value": "この Mac の Claude Code に読み取り接続が設定されています。"
+    }
+  ],
+  "settings.claudeAssist.connecting": [
+    {
+      "type": 0,
+      "value": "接続中"
+    }
+  ],
+  "settings.claudeAssist.dialogDesc": [
+    {
+      "type": 0,
+      "value": "下の 7 項目を確認し、接続を押したときだけ実行されます。"
+    }
+  ],
+  "settings.claudeAssist.dialogTitle": [
+    {
+      "type": 0,
+      "value": "Claude Code に読み取り接続を追加"
+    }
+  ],
+  "settings.claudeAssist.disconnectAction": [
+    {
+      "type": 0,
+      "value": "接続を切る"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code: 設定から項目を削除できませんでした。"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code: アプリが追加した項目を削除しました。"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code: 変更していません。"
+    }
+  ],
+  "settings.claudeAssist.disconnectedNotice": [
+    {
+      "type": 0,
+      "value": "Claude Code との接続を切りました。"
+    }
+  ],
+  "settings.claudeAssist.disconnecting": [
+    {
+      "type": 0,
+      "value": "切断中"
+    }
+  ],
+  "settings.claudeAssist.disconnectPartialNotice": [
+    {
+      "type": 0,
+      "value": "一部の整理が完了しませんでした。下のサーバー・アプリ保存領域・ツールの結果を確認してください。"
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "サーバー: 接続を失効できませんでした。下の接続一覧を確認してください。"
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "サーバー: 接続を失効しました。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "アプリ保存領域: この Mac の保存項目を削除できませんでした。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "アプリ保存領域: この Mac の保存項目を削除しました。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "アプリ保存領域: 変更していません。"
+    }
+  ],
+  "settings.claudeAssist.itemCommandLabel": [
+    {
+      "type": 0,
+      "value": "実行するコマンド"
+    }
+  ],
+  "settings.claudeAssist.itemCommandNote": [
+    {
+      "type": 0,
+      "value": "接続を押すと生成される接続 ID が "
+    },
+    {
+      "type": 1,
+      "value": "placeholder"
+    },
+    {
+      "type": 0,
+      "value": " に入ります。秘密の値はコマンドに含まれません。"
+    }
+  ],
+  "settings.claudeAssist.itemPasswordLabel": [
+    {
+      "type": 0,
+      "value": "現在のパスワードを確認"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeLabel": [
+    {
+      "type": 0,
+      "value": "切断する方法"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeValue": [
+    {
+      "type": 0,
+      "value": "このカードの「接続を切る」（サーバー・アプリ保存領域・アプリが追加した Claude Code 項目の削除）、下の接続一覧からの削除、またはパスワード変更でいつでも切断できます。"
+    }
+  ],
+  "settings.claudeAssist.itemScopeLabel": [
+    {
+      "type": 0,
+      "value": "この接続でできること"
+    }
+  ],
+  "settings.claudeAssist.itemScopeValue": [
+    {
+      "type": 0,
+      "value": "読み取りのみ · 全チャンネル · "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "日後に期限切れ（送信・編集・削除は不可）"
+    }
+  ],
+  "settings.claudeAssist.itemStorageLabel": [
+    {
+      "type": 0,
+      "value": "値の保存場所"
+    }
+  ],
+  "settings.claudeAssist.itemStorageValue": [
+    {
+      "type": 0,
+      "value": "この Mac の oort アプリデータフォルダ（このアカウントのみ読み取り可能なファイル）に保存します。Claude Code の設定には値ではなくヘルパーコマンドのみが入り、同じアカウントの他プロセスはヘルパーを呼び出して値を読むことができます。"
+    }
+  ],
+  "settings.claudeAssist.itemToolLabel": [
+    {
+      "type": 0,
+      "value": "ツールと実行ファイルパス"
+    }
+  ],
+  "settings.claudeAssist.itemToolValue": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "settings.claudeAssist.manualFailedTitle": [
+    {
+      "type": 0,
+      "value": "自動設定できませんでした: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.claudeAssist.manualGuidance": [
+    {
+      "type": 0,
+      "value": "下の「新しい接続を作成」で読み取り専用接続を作成し、案内に沿って Claude Code へ手動で追加してください。"
+    }
+  ],
+  "settings.claudeAssist.manualToggle": [
+    {
+      "type": 0,
+      "value": "手動で行うには"
+    }
+  ],
+  "settings.claudeAssist.openAction": [
+    {
+      "type": 0,
+      "value": "Claude Code に接続する"
+    }
+  ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "明示的な許可がないため自動接続を実行しませんでした。"
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "実機確認が終わるまでこのビルドでは自動接続を実行できません。"
+    }
+  ],
+  "settings.claudeAssist.reasonCliFailed": [
+    {
+      "type": 0,
+      "value": "同じ名前（oort）の項目がすでにあるか、Claude Code がコマンドを拒否しました。"
+    }
+  ],
+  "settings.claudeAssist.reasonCliMissing": [
+    {
+      "type": 0,
+      "value": "この Mac で Claude Code の実行ファイルが見つかりませんでした。"
+    }
+  ],
+  "settings.claudeAssist.reasonCliTimeout": [
+    {
+      "type": 0,
+      "value": "Claude Code コマンドが制限時間内に完了しませんでした。"
+    }
+  ],
+  "settings.claudeAssist.reasonEndpointNotAllowed": [
+    {
+      "type": 0,
+      "value": "暗号化されていない外部サーバーアドレスでは自動接続を実行しません。"
+    }
+  ],
+  "settings.claudeAssist.reasonHelperPathNotAllowed": [
+    {
+      "type": 0,
+      "value": "アプリの実行ファイルパスが安全ルールを満たしませんでした。"
+    }
+  ],
+  "settings.claudeAssist.reasonLegacyNotRetired": [
+    {
+      "type": 0,
+      "value": "以前の接続の整理がまだ完了していません。"
+    }
+  ],
+  "settings.claudeAssist.reasonPreviewPathChanged": [
+    {
+      "type": 0,
+      "value": "プレビューと実行の間で実行ファイルパスが変わったため停止しました。"
+    }
+  ],
+  "settings.claudeAssist.reasonStoreFailed": [
+    {
+      "type": 0,
+      "value": "この Mac のアプリ保存領域に接続値を書き込めませんでした。"
+    }
+  ],
+  "settings.claudeAssist.reasonUnsupported": [
+    {
+      "type": 0,
+      "value": "この環境では Claude Code 自動接続に対応していません。"
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "確認ダイアログでキャンセルされたため接続しませんでした。"
+    }
+  ],
+  "settings.claudeAssist.unverifiedNote": [
+    {
+      "type": 0,
+      "value": "実機呼び出しの確認が終わるまで自動接続ボタンは開きません。下から手動で接続を作成してください。"
+    }
+  ],
   "settings.desktopNotif.approvalDesc": [
     {
       "type": 0,

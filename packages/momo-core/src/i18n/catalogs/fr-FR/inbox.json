@@ -35,5 +35,13 @@
   "inbox.signal.open": "Ouvrir le signal",
   "inbox.signal.openPr": "Ouvrir la PR",
   "inbox.signal.viewAddress": "Voir l'adresse",
-  "inbox.signal.adminOnlyNotice": "Seuls les administrateurs peuvent consulter et réactiver cette adresse."
+  "inbox.signal.adminOnlyNotice": "Seuls les administrateurs peuvent consulter et réactiver cette adresse.",
+  "inbox.signal.sourceFailed": "Échec du signal · {channel}",
+  "inbox.signal.openAddress": "Ouvrir l'adresse",
+  "inbox.signal.resumeAutomation": "Relancer l'automatisation",
+  "inbox.signal.claimedReceipt": "Vous avez pris en charge ce signal.",
+  "inbox.signal.resumedReceipt": "L'automatisation a été relancée.",
+  "inbox.signal.actionFailed": "Impossible de traiter la demande. Réessayez dans un instant.",
+  "inbox.signal.sectionLabel": "Signaux à traiter",
+  "inbox.signal.unclaimedOverdueHint": "Non pris en charge depuis plus de 15 minutes."
 }

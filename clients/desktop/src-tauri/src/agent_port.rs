@@ -410,6 +410,10 @@ impl Store {
         self.dir.join(RETIRED_MARKER)
     }
 
+    pub fn is_legacy_retired(&self) -> bool {
+        self.retired_marker_path().exists()
+    }
+
     fn retire_attempts_path(&self) -> PathBuf {
         self.dir.join(RETIRE_ATTEMPTS)
     }
