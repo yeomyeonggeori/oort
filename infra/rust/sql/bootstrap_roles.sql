@@ -3066,4 +3066,16 @@ BEGIN
 END $$;
 -- END dev-credential-call-lockdown
 
+-- BEGIN live-activity-discovery-lockdown (#7522, ADR-0204 LA1-4).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_notifier')
+     AND EXISTS (SELECT 1 FROM pg_attribute
+                  WHERE attrelid = to_regclass('public.live_activity_registration')
+                    AND attname = 'delivery_check_at' AND NOT attisdropped) THEN
+    GRANT SELECT (workspace_id, ended_at) ON public.live_activity_registration TO momo_notifier;
+  END IF;
+END $$;
+-- END live-activity-discovery-lockdown
+
 COMMIT;
