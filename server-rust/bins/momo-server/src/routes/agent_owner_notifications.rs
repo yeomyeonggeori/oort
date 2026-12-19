@@ -26,7 +26,10 @@ use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use chrono::{DateTime, Utc};
 use momo_agent::approval::is_active_human_member_in_tx;
-use momo_agent::{load_agent_subject_any_status_in_tx, member_qualification_in_tx};
+use momo_agent::{
+    load_agent_subject_any_status_in_tx, member_qualification_in_tx,
+    resolve_team_co_owner_notice_in_tx, TeamCoOwnerNoticeResolution,
+};
 use momo_auth::Principal;
 use momo_db::sqlx::{self, Row};
 use momo_db::{DbError, PgConnection};
@@ -60,30 +63,43 @@ pub enum OwnerNoticeAction {
     Paused,
     Suspended,
     Removed,
+    ProfileChanged,
 }
 
 impl OwnerNoticeAction {
+    /// Complete closed set of `agent_owner_notification.action` values, kept in
+    /// lockstep with DB CHECK and `docs/api/openapi.yaml`.
+    pub const ALL: [Self; 4] = [
+        Self::Paused,
+        Self::Suspended,
+        Self::Removed,
+        Self::ProfileChanged,
+    ];
+
     pub const fn as_db_label(self) -> &'static str {
         match self {
             Self::Paused => "paused",
             Self::Suspended => "suspended",
             Self::Removed => "removed",
+            Self::ProfileChanged => "profile_changed",
         }
     }
 }
 
-/// Resolution result for whether a personal-agent admin action should notify
-/// an owner, evaluated inside the same tenant transaction as the state change.
+/// Resolution result for whether an admin action should notify an agent owner,
+/// evaluated inside the same tenant transaction as the state change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OwnerNotificationTarget {
     /// Target is not a `Classified + Personal` agent (Team or Pending).
     SkipNotPersonal,
-    /// Actor is the personal agent's own owner (0 self-notifications).
+    /// Target is not a `Classified + Team` agent (Personal or Pending).
+    SkipNotTeam,
+    /// Actor is the agent's own active owner (0 self-notifications).
     SkipSelfAction,
-    /// Target is a `Personal` agent owned by someone else, but that owner is
-    /// absent, suspended, or departed — record absence in audit and still proceed.
+    /// Target has no active, eligible owner to notify (absent, suspended,
+    /// departed, guest, or transferred) — record absence in audit and proceed.
     SkipOwnerAbsentOrInactive { owner_member_id: Option<Uuid> },
-    /// Active non-deleted human owner distinct from `actor_member_id`.
+    /// Active eligible human owner distinct from `actor_member_id`.
     Notify {
         recipient_member_id: Uuid,
         agent_display_name: String,
@@ -95,7 +111,7 @@ impl OwnerNotificationTarget {
     /// `owner_notification_reason`) to merge into the same-tx audit entry.
     pub fn audit_fields(&self) -> Option<Value> {
         match self {
-            Self::SkipNotPersonal => None,
+            Self::SkipNotPersonal | Self::SkipNotTeam => None,
             Self::SkipSelfAction => Some(json!({
                 "owner_notified": false,
                 "owner_notification_reason": "self_action",
@@ -116,22 +132,164 @@ impl OwnerNotificationTarget {
     }
 }
 
+/// Merge `target.audit_fields()` into an existing JSON audit `detail` object
+/// without clobbering an already-present `owner_member_id` key.
+pub fn merge_owner_notice_audit_fields(detail: &mut Value, target: &OwnerNotificationTarget) {
+    if let Some(extra) = target.audit_fields() {
+        if let (Some(dst), Some(src)) = (detail.as_object_mut(), extra.as_object()) {
+            for (key, value) in src {
+                if key == "owner_member_id" && dst.contains_key("owner_member_id") {
+                    continue;
+                }
+                dst.insert(key.clone(), value.clone());
+            }
+        }
+    }
+}
+
+/// Maximum UTF-8 byte length allowed by `agent_owner_notification_summary_ck`.
+pub const MAX_OWNER_NOTICE_SUMMARY_BYTES: usize = 280;
+
+/// Single changed profile facet for a team-agent owner notification (#7681).
+/// Only the public display name carries before/after values; instructions,
+/// model, connection, and other fields record only the fact of change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TeamProfileChangedItem {
+    DisplayName { before: String, after: String },
+    Instructions,
+    Model,
+    Connection,
+    Tools,
+    Triggers,
+    ThreadReplyWake,
+    Reactions,
+    Tagline,
+    RoleLabel,
+    Avatar,
+    Status,
+}
+
+impl TeamProfileChangedItem {
+    pub const fn audit_key(&self) -> &'static str {
+        match self {
+            Self::DisplayName { .. } => "display_name",
+            Self::Instructions => "instructions",
+            Self::Model => "model",
+            Self::Connection => "connection",
+            Self::Tools => "tools",
+            Self::Triggers => "triggers",
+            Self::ThreadReplyWake => "thread_reply_wake",
+            Self::Reactions => "agent_reactions",
+            Self::Tagline => "tagline",
+            Self::RoleLabel => "role_label",
+            Self::Avatar => "avatar",
+            Self::Status => "status",
+        }
+    }
+
+    const fn korean_label(&self) -> &'static str {
+        match self {
+            Self::DisplayName { .. } => "이름",
+            Self::Instructions => "지시",
+            Self::Model => "모델",
+            Self::Connection => "연결",
+            Self::Tools => "도구",
+            Self::Triggers => "호출 규칙",
+            Self::ThreadReplyWake => "스레드 답장",
+            Self::Reactions => "반응",
+            Self::Tagline => "소개",
+            Self::RoleLabel => "역할 라벨",
+            Self::Avatar => "프로필 사진",
+            Self::Status => "상태",
+        }
+    }
+}
+
+fn sanitize_public_label(raw: &str, max_chars: usize, fallback: &str) -> String {
+    let cleaned: String = raw.chars().filter(|ch| !ch.is_control()).collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        fallback.to_string()
+    } else {
+        trimmed.chars().take(max_chars).collect()
+    }
+}
+
+fn clamp_utf8_bytes(text: String, max_bytes: usize) -> String {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let ellipsis = "…";
+    let budget = max_bytes.saturating_sub(ellipsis.len());
+    let mut end = 0;
+    for (idx, ch) in text.char_indices() {
+        let next = idx + ch.len_utf8();
+        if next > budget {
+            break;
+        }
+        end = next;
+    }
+    let mut out = text[..end].to_string();
+    out.push_str(ellipsis);
+    out
+}
+
+/// Build the single secret-free summary line stored in
+/// `agent_owner_notification.summary_line` (`<= 280` UTF-8 bytes) for a
+/// team-agent profile change (#7681 · ADR-0186 증보 v11 Q2).
+pub fn team_agent_profile_owner_notice_line(
+    agent_display_name: &str,
+    changes: &[TeamProfileChangedItem],
+) -> String {
+    let mut rename: Option<(&str, &str)> = None;
+    let mut labels: Vec<&'static str> = Vec::new();
+    for item in changes {
+        match item {
+            TeamProfileChangedItem::DisplayName { before, after } => {
+                rename = Some((before.as_str(), after.as_str()));
+            }
+            other => {
+                let label = other.korean_label();
+                if !labels.contains(&label) {
+                    labels.push(label);
+                }
+            }
+        }
+    }
+    let line = match (rename, labels.is_empty()) {
+        (Some((before, after)), true) => {
+            let old_name = sanitize_public_label(before, 24, "팀 에이전트");
+            let new_name = sanitize_public_label(after, 24, "팀 에이전트");
+            format!("관리자가 팀 에이전트 이름을 「{old_name}」에서 「{new_name}」으로 바꿨어요")
+        }
+        (Some((before, after)), false) => {
+            let old_name = sanitize_public_label(before, 20, "팀 에이전트");
+            let new_name = sanitize_public_label(after, 20, "팀 에이전트");
+            let joined = labels.join(" · ");
+            format!(
+                "관리자가 팀 에이전트 이름을 「{old_name}」에서 「{new_name}」으로 바꾸고 프로필을 바꿨어요 ({joined})"
+            )
+        }
+        (None, false) => {
+            let short_name = sanitize_public_label(agent_display_name, 32, "팀 에이전트");
+            let joined = labels.join(" · ");
+            format!("관리자가 팀 에이전트 「{short_name}」 프로필을 바꿨어요 ({joined})")
+        }
+        (None, true) => {
+            let short_name = sanitize_public_label(agent_display_name, 32, "팀 에이전트");
+            format!("관리자가 팀 에이전트 「{short_name}」 프로필을 바꿨어요")
+        }
+    };
+    clamp_utf8_bytes(line, MAX_OWNER_NOTICE_SUMMARY_BYTES)
+}
+
 /// Build the single secret-free summary line stored in
 /// `agent_owner_notification.summary_line` (`<= 280` UTF-8 bytes).
 pub fn personal_agent_owner_notice_line(
     action: OwnerNoticeAction,
     agent_display_name: &str,
 ) -> String {
-    let cleaned: String = agent_display_name
-        .chars()
-        .filter(|ch| !ch.is_control())
-        .collect::<String>();
-    let trimmed = cleaned.trim();
-    let short_name: String = if trimmed.is_empty() {
-        "개인 에이전트".to_string()
-    } else {
-        trimmed.chars().take(48).collect()
-    };
+    let short_name = sanitize_public_label(agent_display_name, 48, "개인 에이전트");
     match action {
         OwnerNoticeAction::Paused => {
             format!("관리자가 개인 에이전트 「{short_name}」의 응답을 멈췄어요")
@@ -141,6 +299,48 @@ pub fn personal_agent_owner_notice_line(
         }
         OwnerNoticeAction::Removed => {
             format!("관리자가 개인 에이전트 「{short_name}」을 공간에서 내보냈어요")
+        }
+        OwnerNoticeAction::ProfileChanged => {
+            format!("관리자가 팀 에이전트 「{short_name}」 프로필을 바꿨어요")
+        }
+    }
+}
+
+/// Determine whether a team-agent profile mutation by `actor_member_id` should
+/// notify the team agent's active co-managing owner (#7681 · ADR-0229 R10 · D3).
+/// Separate from [`resolve_owner_notification_target_in_tx`] (personal branch).
+pub async fn resolve_team_profile_owner_notification_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<OwnerNotificationTarget, DbError> {
+    match resolve_team_co_owner_notice_in_tx(conn, workspace_id, agent_member_id, actor_member_id)
+        .await?
+    {
+        TeamCoOwnerNoticeResolution::NotTeam => Ok(OwnerNotificationTarget::SkipNotTeam),
+        TeamCoOwnerNoticeResolution::SelfAction { .. } => {
+            Ok(OwnerNotificationTarget::SkipSelfAction)
+        }
+        TeamCoOwnerNoticeResolution::NoActiveCoOwner {
+            recorded_co_owner_id,
+        } => Ok(OwnerNotificationTarget::SkipOwnerAbsentOrInactive {
+            owner_member_id: recorded_co_owner_id,
+        }),
+        TeamCoOwnerNoticeResolution::Notify {
+            recipient_member_id,
+        } => {
+            let agent_display_name: Option<String> = sqlx::query_scalar(
+                "SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(agent_member_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+            Ok(OwnerNotificationTarget::Notify {
+                recipient_member_id,
+                agent_display_name: agent_display_name.unwrap_or_default(),
+            })
         }
     }
 }
@@ -262,6 +462,50 @@ async fn emit_owner_notification_frame_in_tx(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
+async fn insert_and_emit_owner_notification_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    recipient_member_id: Uuid,
+    actor_member_id: Uuid,
+    action: OwnerNoticeAction,
+    audit_log_id: Uuid,
+    summary_line: &str,
+) -> Result<Option<Uuid>, DbError> {
+    let inserted: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO agent_owner_notification \
+           (workspace_id, agent_member_id, recipient_member_id, actor_member_id, \
+            action, audit_log_id, summary_line) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7) \
+         ON CONFLICT (workspace_id, audit_log_id, recipient_member_id) DO NOTHING \
+         RETURNING id",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(recipient_member_id)
+    .bind(actor_member_id)
+    .bind(action.as_db_label())
+    .bind(audit_log_id)
+    .bind(summary_line)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(notification_id) = inserted {
+        emit_owner_notification_frame_in_tx(
+            conn,
+            workspace_id,
+            notification_id,
+            agent_member_id,
+            actor_member_id,
+            recipient_member_id,
+            action,
+            audit_log_id,
+        )
+        .await?;
+    }
+    Ok(inserted)
+}
+
 /// Insert one `agent_owner_notification` row and emit one thin realtime frame
 /// on the owner's personal channel in the **same transaction** as the state
 /// change and its `audit_log` row (#6651 · ADR-0229 D1-3 · R06).
@@ -286,37 +530,54 @@ pub async fn record_personal_agent_owner_notification_in_tx(
         return Ok(None);
     };
     let summary_line = personal_agent_owner_notice_line(action, agent_display_name);
-    let inserted: Option<Uuid> = sqlx::query_scalar(
-        "INSERT INTO agent_owner_notification \
-           (workspace_id, agent_member_id, recipient_member_id, actor_member_id, \
-            action, audit_log_id, summary_line) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7) \
-         ON CONFLICT (workspace_id, audit_log_id, recipient_member_id) DO NOTHING \
-         RETURNING id",
+    insert_and_emit_owner_notification_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        *recipient_member_id,
+        actor_member_id,
+        action,
+        audit_log_id,
+        &summary_line,
     )
-    .bind(workspace_id)
-    .bind(agent_member_id)
-    .bind(*recipient_member_id)
-    .bind(actor_member_id)
-    .bind(action.as_db_label())
-    .bind(audit_log_id)
-    .bind(&summary_line)
-    .fetch_optional(&mut *conn)
-    .await?;
-    if let Some(notification_id) = inserted {
-        emit_owner_notification_frame_in_tx(
-            conn,
-            workspace_id,
-            notification_id,
-            agent_member_id,
-            actor_member_id,
-            *recipient_member_id,
-            action,
-            audit_log_id,
-        )
-        .await?;
+    .await
+}
+
+/// Insert one `agent_owner_notification` row (`action = 'profile_changed'`) and
+/// emit one thin realtime frame on the team agent's active co-managing owner's
+/// personal channel in the **same transaction** as the profile mutation and its
+/// `audit_log` row (#7681 · ADR-0186 증보 v11 Q2 · ADR-0229 R10 · D3).
+pub async fn record_team_profile_owner_notification_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    actor_member_id: Uuid,
+    audit_log_id: Uuid,
+    target: &OwnerNotificationTarget,
+    changes: &[TeamProfileChangedItem],
+) -> Result<Option<Uuid>, DbError> {
+    if changes.is_empty() {
+        return Ok(None);
     }
-    Ok(inserted)
+    let OwnerNotificationTarget::Notify {
+        recipient_member_id,
+        agent_display_name,
+    } = target
+    else {
+        return Ok(None);
+    };
+    let summary_line = team_agent_profile_owner_notice_line(agent_display_name, changes);
+    insert_and_emit_owner_notification_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        *recipient_member_id,
+        actor_member_id,
+        OwnerNoticeAction::ProfileChanged,
+        audit_log_id,
+        &summary_line,
+    )
+    .await
 }
 
 fn clamp_limit(raw: Option<i64>) -> i64 {
@@ -540,5 +801,134 @@ mod tests {
         assert_eq!(frame["data"]["payload"]["action"], "paused");
         assert!(frame["data"]["payload"].get("summaryLine").is_none());
         assert!(frame["data"]["payload"].get("instructions").is_none());
+    }
+
+    #[test]
+    fn openapi_agent_owner_notification_action_enum_matches_server_closed_list() {
+        let spec = include_str!("../../../../../docs/api/openapi.yaml");
+        let schema_pos = spec
+            .find("    AgentOwnerNotification:\n")
+            .expect("AgentOwnerNotification schema in openapi.yaml");
+        let block = &spec[schema_pos..];
+        let action_pos = block
+            .find("        action:\n")
+            .expect("action property in AgentOwnerNotification");
+        let enum_line = block[action_pos..]
+            .lines()
+            .take(5)
+            .find(|line| line.trim_start().starts_with("enum:"))
+            .expect("enum line under AgentOwnerNotification.action");
+        let raw_list = enum_line
+            .split_once('[')
+            .and_then(|(_, rest)| rest.rsplit_once(']'))
+            .map(|(inside, _)| inside)
+            .expect("inline enum list [..]");
+        let openapi_values: Vec<&str> = raw_list
+            .split(',')
+            .map(|item| item.trim().trim_matches('"').trim_matches('\''))
+            .filter(|item| !item.is_empty())
+            .collect();
+        let server_values: Vec<&str> = OwnerNoticeAction::ALL
+            .iter()
+            .map(|action| action.as_db_label())
+            .collect();
+        assert_eq!(
+            openapi_values, server_values,
+            "OpenAPI AgentOwnerNotification.action enum drifted from OwnerNoticeAction::ALL"
+        );
+    }
+
+    #[test]
+    fn team_profile_notice_line_includes_public_rename_and_hides_secrets_within_280_bytes() {
+        let rename_only = team_agent_profile_owner_notice_line(
+            "새 비서",
+            &[TeamProfileChangedItem::DisplayName {
+                before: "옛 비서".into(),
+                after: "새 비서".into(),
+            }],
+        );
+        assert!(rename_only.contains("옛 비서"), "{rename_only}");
+        assert!(rename_only.contains("새 비서"), "{rename_only}");
+        assert!(rename_only.len() <= MAX_OWNER_NOTICE_SUMMARY_BYTES);
+
+        let mixed = team_agent_profile_owner_notice_line(
+            "팀 도우미",
+            &[
+                TeamProfileChangedItem::Instructions,
+                TeamProfileChangedItem::Model,
+                TeamProfileChangedItem::Connection,
+                TeamProfileChangedItem::Tools,
+            ],
+        );
+        for expected in ["팀 도우미", "지시", "모델", "연결", "도구"] {
+            assert!(mixed.contains(expected), "{expected} missing in {mixed}");
+        }
+        assert!(mixed.len() <= MAX_OWNER_NOTICE_SUMMARY_BYTES);
+
+        // Extreme multi-byte UTF-8 input stays within 280 bytes and strips control chars.
+        let extreme = team_agent_profile_owner_notice_line(
+            &"가".repeat(200),
+            &[
+                TeamProfileChangedItem::DisplayName {
+                    before: format!("{}\n\t", "가".repeat(200)),
+                    after: "나".repeat(200),
+                },
+                TeamProfileChangedItem::Tagline,
+                TeamProfileChangedItem::RoleLabel,
+                TeamProfileChangedItem::Avatar,
+                TeamProfileChangedItem::Status,
+            ],
+        );
+        assert!(!extreme.is_empty());
+        assert!(
+            extreme.len() <= MAX_OWNER_NOTICE_SUMMARY_BYTES,
+            "exceeded 280 bytes: {}",
+            extreme.len()
+        );
+        assert!(!extreme.chars().any(char::is_control));
+
+        // Realtime frame for profile_changed carries IDs and action only.
+        let frame = owner_notification_broadcast_payload(
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Uuid::from_u128(3),
+            Uuid::from_u128(4),
+            Uuid::from_u128(5),
+            OwnerNoticeAction::ProfileChanged,
+            Uuid::from_u128(6),
+            1_700_000_000_000,
+        );
+        assert_eq!(frame["data"]["payload"]["action"], "profile_changed");
+        assert!(frame["data"]["payload"].get("summaryLine").is_none());
+    }
+
+    #[test]
+    fn merge_owner_notice_audit_fields_preserves_existing_owner_member_id() {
+        let existing = Uuid::from_u128(0xaa);
+        let co_owner = Uuid::from_u128(0xbb);
+        let mut detail = json!({ "owner_member_id": existing.to_string() });
+        merge_owner_notice_audit_fields(
+            &mut detail,
+            &OwnerNotificationTarget::SkipOwnerAbsentOrInactive {
+                owner_member_id: None,
+            },
+        );
+        assert_eq!(detail["owner_member_id"], existing.to_string());
+        assert_eq!(detail["owner_notified"], false);
+        assert_eq!(
+            detail["owner_notification_reason"],
+            "owner_absent_or_inactive"
+        );
+
+        let mut fresh = json!({});
+        merge_owner_notice_audit_fields(
+            &mut fresh,
+            &OwnerNotificationTarget::Notify {
+                recipient_member_id: co_owner,
+                agent_display_name: "팀 도우미".into(),
+            },
+        );
+        assert_eq!(fresh["owner_notified"], true);
+        assert_eq!(fresh["owner_member_id"], co_owner.to_string());
     }
 }

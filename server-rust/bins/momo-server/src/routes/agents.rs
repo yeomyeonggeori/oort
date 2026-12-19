@@ -89,8 +89,10 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::agent_owner_notifications::{
-    record_personal_agent_owner_notification_in_tx, resolve_owner_notification_target_in_tx,
-    OwnerNoticeAction,
+    merge_owner_notice_audit_fields, record_personal_agent_owner_notification_in_tx,
+    record_team_profile_owner_notification_in_tx, resolve_owner_notification_target_in_tx,
+    resolve_team_profile_owner_notification_target_in_tx, OwnerNoticeAction,
+    TeamProfileChangedItem,
 };
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
@@ -100,6 +102,74 @@ use crate::AppState;
 
 fn spec_error(invalid: AgentSpecInvalid) -> ApiError {
     ApiError::bad_request(invalid.to_string())
+}
+
+/// Compute which profile facets actually changed between the pre-write state
+/// and the stored `AgentProfile` (#7681). Returns an empty vector on a no-op
+/// save so duplicate/unchanged PUTs emit 0 owner notifications.
+fn diff_agent_profile_changes(
+    before: Option<&AgentProfile>,
+    before_agent_flags: Option<&(ModelSource, bool, Option<String>)>,
+    after: &AgentProfile,
+) -> Vec<TeamProfileChangedItem> {
+    let default_triggers = json!({ "mention": true });
+    let (
+        prev_instructions,
+        prev_model_pref,
+        prev_effort_pref,
+        prev_tools,
+        prev_triggers,
+        prev_model_source,
+        prev_wake,
+        prev_reactions,
+    ) = match before {
+        Some(prev) => (
+            prev.instructions.as_str(),
+            prev.model_pref.as_deref(),
+            prev.effort_pref.as_deref(),
+            prev.enabled_tools.as_slice(),
+            &prev.triggers,
+            prev.model_source,
+            prev.thread_reply_wake,
+            prev.agent_reactions.as_deref(),
+        ),
+        None => {
+            let (src, wake, react) = match before_agent_flags {
+                Some((src, wake, react)) => (*src, *wake, react.as_deref()),
+                None => (after.model_source, after.thread_reply_wake, None),
+            };
+            ("", None, None, &[][..], &default_triggers, src, wake, react)
+        }
+    };
+    let mut items = Vec::new();
+    if prev_instructions != after.instructions.as_str() {
+        items.push(TeamProfileChangedItem::Instructions);
+    }
+    if prev_model_pref != after.model_pref.as_deref()
+        || prev_effort_pref != after.effort_pref.as_deref()
+    {
+        items.push(TeamProfileChangedItem::Model);
+    }
+    if prev_model_source != after.model_source {
+        items.push(TeamProfileChangedItem::Connection);
+    }
+    let prev_tool_set: std::collections::BTreeSet<&str> =
+        prev_tools.iter().map(String::as_str).collect();
+    let after_tool_set: std::collections::BTreeSet<&str> =
+        after.enabled_tools.iter().map(String::as_str).collect();
+    if prev_tool_set != after_tool_set {
+        items.push(TeamProfileChangedItem::Tools);
+    }
+    if prev_triggers != &after.triggers {
+        items.push(TeamProfileChangedItem::Triggers);
+    }
+    if prev_wake != after.thread_reply_wake {
+        items.push(TeamProfileChangedItem::ThreadReplyWake);
+    }
+    if prev_reactions != after.agent_reactions.as_deref() {
+        items.push(TeamProfileChangedItem::Reactions);
+    }
+    items
 }
 
 fn profile_dto(profile: &AgentProfile) -> AgentProfileDto {
@@ -555,6 +625,20 @@ pub async fn rename(
                     // (`all`, `admin`, `모두`, …) — the write refused it before touching anything.
                     Err(rejected) => return Ok(Err(ApiError::bad_request(rejected.to_string()))),
                 };
+                let name_changed = applied.previous_display_name != applied.member.display_name;
+                let team_notice_target = if name_changed {
+                    Some(
+                        resolve_team_profile_owner_notification_target_in_tx(
+                            conn,
+                            workspace_id,
+                            agent_member_id,
+                            actor_member_id,
+                        )
+                        .await?,
+                    )
+                } else {
+                    None
+                };
                 let mut detail = json!({
                     "old": applied.previous_display_name,
                     "new": applied.member.display_name,
@@ -564,7 +648,10 @@ pub async fn rename(
                 if let Some(alias) = &applied.alias_sync {
                     detail["alias"] = alias.audit_detail();
                 }
-                write_audit(
+                if let Some(target) = &team_notice_target {
+                    merge_owner_notice_audit_fields(&mut detail, target);
+                }
+                let audit_log_id = write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, "member.renamed")
                         .by(actor_member_id)
@@ -574,6 +661,21 @@ pub async fn rename(
                         .with_schema("momo.member.renamed.v1", detail),
                 )
                 .await?;
+                if let Some(target) = &team_notice_target {
+                    record_team_profile_owner_notification_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                        actor_member_id,
+                        audit_log_id,
+                        target,
+                        &[TeamProfileChangedItem::DisplayName {
+                            before: applied.previous_display_name,
+                            after: applied.member.display_name.clone(),
+                        }],
+                    )
+                    .await?;
+                }
                 Ok(Ok(SelfMemberResponse {
                     member: MemberDto {
                         id: applied.member.id.to_string(),
@@ -708,6 +810,22 @@ pub async fn put_profile(
                 {
                     return Ok(Err(rejection));
                 }
+                let previous_profile =
+                    load_agent_profile_in_tx(conn, workspace_id, agent_member_id).await?;
+                let previous_agent_flags = if previous_profile.is_none() {
+                    momo_db::sqlx::query_as::<_, (String, bool, Option<String>)>(
+                        "SELECT model_source, thread_reply_wake, agent_reactions \
+                           FROM agent WHERE workspace_id = $1 AND member_id = $2",
+                    )
+                    .bind(workspace_id)
+                    .bind(agent_member_id)
+                    .fetch_optional(&mut *conn)
+                    .await
+                    .map_err(momo_db::DbError::from)?
+                    .map(|(src, wake, react)| (ModelSource::from_column(&src), wake, react))
+                } else {
+                    None
+                };
                 if let Some(model_pref) = spec.model_pref.as_deref() {
                     let Some((base, settings)) =
                         load_agent_model_policy_in_tx(conn, workspace_id, agent_member_id).await?
@@ -768,6 +886,24 @@ pub async fn put_profile(
                 else {
                     return Ok(Err(ApiError::not_found("agent profile target not found")));
                 };
+                let changed_items = diff_agent_profile_changes(
+                    previous_profile.as_ref(),
+                    previous_agent_flags.as_ref(),
+                    &stored,
+                );
+                let team_notice_target = if !changed_items.is_empty() {
+                    Some(
+                        resolve_team_profile_owner_notification_target_in_tx(
+                            conn,
+                            workspace_id,
+                            agent_member_id,
+                            actor_member_id,
+                        )
+                        .await?,
+                    )
+                } else {
+                    None
+                };
                 // Swift :247 — the action is derived from the version the write
                 // returned, so an operator reading the audit log can tell the
                 // first configuration from the tenth edit.
@@ -776,28 +912,46 @@ pub async fn put_profile(
                 } else {
                     "agent.profile.updated"
                 };
-                write_audit(
+                let changed_keys: Vec<&'static str> = changed_items
+                    .iter()
+                    .map(TeamProfileChangedItem::audit_key)
+                    .collect();
+                let mut detail = json!({
+                    "version": stored.version,
+                    "enabled_tool_count": stored.enabled_tools.len(),
+                    "has_model_pref": stored.model_pref.is_some(),
+                    "has_effort_pref": stored.effort_pref.is_some(),
+                    "model_source": stored.model_source.as_str(),
+                    "mention_enabled": true,
+                    "thread_reply_wake": stored.thread_reply_wake,
+                    "agent_reactions_changed": agent_reactions.is_some(),
+                    "changed_fields": changed_keys,
+                });
+                if let Some(target) = &team_notice_target {
+                    merge_owner_notice_audit_fields(&mut detail, target);
+                }
+                let audit_log_id = write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, action)
                         .by(actor_member_id)
                         .about(agent_member_id)
                         .target("agent_profile", agent_member_id)
                         .via_token(via_token_id)
-                        .with_schema(
-                            "momo.agent_profile.updated.v1",
-                            json!({
-                                "version": stored.version,
-                                "enabled_tool_count": stored.enabled_tools.len(),
-                                "has_model_pref": stored.model_pref.is_some(),
-                                "has_effort_pref": stored.effort_pref.is_some(),
-                                "model_source": stored.model_source.as_str(),
-                                "mention_enabled": true,
-                                "thread_reply_wake": stored.thread_reply_wake,
-                                "agent_reactions_changed": agent_reactions.is_some(),
-                            }),
-                        ),
+                        .with_schema("momo.agent_profile.updated.v1", detail),
                 )
                 .await?;
+                if let Some(target) = &team_notice_target {
+                    record_team_profile_owner_notification_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                        actor_member_id,
+                        audit_log_id,
+                        target,
+                        &changed_items,
+                    )
+                    .await?;
+                }
                 Ok(Ok(stored))
             })
         })
@@ -1527,5 +1681,47 @@ mod tests {
         assert_eq!(editor["profile"]["modelSource"], json!("agent"));
         assert_eq!(editor["profile"]["paused"], json!(true));
         assert_eq!(editor["profile"]["pausedByAdmin"], json!(true));
+    }
+
+    #[test]
+    fn diff_agent_profile_changes_detects_each_facet_and_returns_empty_on_noop() {
+        let base = AgentProfile {
+            agent_member_id: Uuid::from_u128(1),
+            workspace_id: Uuid::from_u128(2),
+            instructions: "초기 지시".into(),
+            model_pref: Some("model-a".into()),
+            effort_pref: Some("medium".into()),
+            enabled_tools: vec!["search".into(), "read".into()],
+            triggers: json!({ "mention": true }),
+            paused: false,
+            paused_by_admin: false,
+            version: 1,
+            updated_by: Uuid::from_u128(3),
+            updated_at_ms: 1_700_000_000_000,
+            model_source: ModelSource::Agent,
+            thread_reply_wake: true,
+            agent_reactions: None,
+        };
+
+        // Identical (including reordered tools) -> empty diff (0 notifications).
+        let mut reordered = base.clone();
+        reordered.enabled_tools = vec!["read".into(), "search".into()];
+        assert!(diff_agent_profile_changes(Some(&base), None, &reordered).is_empty());
+
+        // Changing instructions + model + model_source + reactions detects every facet.
+        let mut edited = base.clone();
+        edited.instructions = "새 지시".into();
+        edited.model_pref = Some("model-b".into());
+        edited.model_source = ModelSource::InstanceDefault;
+        edited.agent_reactions = Some("status".into());
+        assert_eq!(
+            diff_agent_profile_changes(Some(&base), None, &edited),
+            vec![
+                TeamProfileChangedItem::Instructions,
+                TeamProfileChangedItem::Model,
+                TeamProfileChangedItem::Connection,
+                TeamProfileChangedItem::Reactions,
+            ]
+        );
     }
 }
