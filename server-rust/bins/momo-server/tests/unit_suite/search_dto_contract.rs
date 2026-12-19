@@ -55,6 +55,7 @@ fn search_pages_use_camel_case_and_omit_an_absent_cursor() {
             match_offset: 1,
         }],
         next_cursor: Some("a+b".into()),
+        total_count: None,
     };
     assert_eq!(
         serde_json::to_value(page).unwrap(),
@@ -69,8 +70,18 @@ fn search_pages_use_camel_case_and_omit_an_absent_cursor() {
     let last = WorkspaceMessageSearchResponse {
         hits: vec![],
         next_cursor: None,
+        total_count: None,
     };
     assert_eq!(serde_json::to_value(last).unwrap(), json!({"hits": []}));
+    let counted = WorkspaceMessageSearchResponse {
+        hits: vec![],
+        next_cursor: None,
+        total_count: Some(0),
+    };
+    assert_eq!(
+        serde_json::to_value(counted).unwrap(),
+        json!({"hits": [], "totalCount": 0})
+    );
 }
 
 #[tokio::test]
@@ -90,6 +101,12 @@ async fn invalid_search_parameters_return_the_same_error_body_before_db_access()
     for (raw, message) in [
         ("", "q must contain at least 2 characters"),
         ("q=ab&channel=bad", "invalid channel id"),
+        ("q=ab&author=bad", "invalid author id"),
+        ("q=ab&from=abc", "invalid from timestamp"),
+        ("q=ab&from=-1", "invalid from timestamp"),
+        ("q=ab&to=-5", "invalid to timestamp"),
+        ("q=ab&from=1000&to=1000", "from must be earlier than to"),
+        ("q=ab&from=2000&to=1000", "from must be earlier than to"),
         ("q=ab&cursor=%25%25%25", "invalid cursor"),
     ] {
         let response = routes::search::messages(
