@@ -1240,3 +1240,135 @@ async fn channel_scope_validation_auth_switch_and_workspace_cap() {
             .unwrap();
     assert_eq!(final_count, 20);
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + the #7720 migration"]
+async fn message_created_switch_format_and_include_body_audit() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let http = reqwest::Client::new();
+    let base_off = start_server(app.clone()).await;
+    let owner = login(&http, &base_off, fx.workspace, &fx.owner_email).await;
+    let url = format!(
+        "{base_off}/v1/workspaces/{}/event-subscriptions",
+        fx.workspace
+    );
+
+    // Default switch OFF refuses message.created with 409.
+    let resp = http
+        .post(&url)
+        .bearer_auth(&owner)
+        .json(&json!({"url": "https://example.com/hook", "eventKinds": ["message.created"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(
+        body["error"]["code"],
+        "event_subscription_message_created_disabled"
+    );
+
+    // Server with switch ON: slack refused (400), oort created with includeBody=false default.
+    let state_on = AppState::new(
+        app.clone(),
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_webhook(WebhookSettings {
+        ingress_master_key: TEST_INGRESS_MASTER_KEY.to_string(),
+        outbound_master_key: TEST_OUTBOUND_MASTER_KEY.to_string(),
+        allow_development_http: true,
+        doorbell_enabled: false,
+        per_installation_limit: 60,
+    })
+    .with_message_created_events_enabled(true);
+    let base_on = serve_state(state_on).await;
+    let url_on = format!(
+        "{base_on}/v1/workspaces/{}/event-subscriptions",
+        fx.workspace
+    );
+    let slack_resp = http
+        .post(&url_on)
+        .bearer_auth(&owner)
+        .json(&json!({
+            "url": "https://hooks.slack.com/services/T11111111/B22222222/sample-secret-1",
+            "format": "slack",
+            "eventKinds": ["message.created"]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(slack_resp.status(), StatusCode::BAD_REQUEST);
+    let slack_body: Value = slack_resp.json().await.unwrap();
+    assert_eq!(
+        slack_body["error"]["code"],
+        "event_subscription_message_created_unsupported"
+    );
+
+    let created_resp = http
+        .post(&url_on)
+        .bearer_auth(&owner)
+        .json(&json!({"url": "https://example.com/mc", "eventKinds": ["message.created"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(created_resp.status(), StatusCode::CREATED);
+    let created: Value = created_resp.json().await.unwrap();
+    assert_eq!(created["eventSubscription"]["includeBody"], false);
+    let sub_id = created["eventSubscription"]["id"].as_str().unwrap();
+    assert_eq!(
+        audits(&su, fx.workspace, "event_subscription.include_body_changed")
+            .await
+            .len(),
+        0
+    );
+
+    // Toggle includeBody true -> 1 audit row; toggle false -> 2nd audit row.
+    for expected in [true, false] {
+        let put_resp = http
+            .put(format!("{url_on}/{sub_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"includeBody": expected}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(put_resp.status(), StatusCode::OK);
+        let updated: Value = put_resp.json().await.unwrap();
+        assert_eq!(updated["eventSubscription"]["includeBody"], expected);
+    }
+    let body_audits = audits(&su, fx.workspace, "event_subscription.include_body_changed").await;
+    assert_eq!(body_audits.len(), 2);
+    assert_eq!(body_audits[0]["previous"], false);
+    assert_eq!(body_audits[0]["include_body"], true);
+    assert_eq!(body_audits[1]["previous"], true);
+    assert_eq!(body_audits[1]["include_body"], false);
+
+    // Legacy v0 subscription cannot opt into message.created via PUT.
+    let v0_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO event_subscription \
+           (workspace_id, url, secret_ref, event_kinds, created_by, updated_by, envelope_version) \
+         VALUES ($1, 'https://example.com/v0', $2, ARRAY['mention'], $3, $3, 'v0') RETURNING id",
+    )
+    .bind(fx.workspace)
+    .bind(momo_webhook::random_reference())
+    .bind(fx.owner)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let v0_resp = http
+        .put(format!("{url_on}/{v0_id}"))
+        .bearer_auth(&owner)
+        .json(&json!({"eventKinds": ["message.created"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(v0_resp.status(), StatusCode::BAD_REQUEST);
+    let v0_body: Value = v0_resp.json().await.unwrap();
+    assert_eq!(
+        v0_body["error"]["code"],
+        "event_subscription_message_created_unsupported"
+    );
+}

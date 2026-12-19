@@ -369,6 +369,7 @@ async fn install_sealed_subscription(
         },
         &[],
         &kinds_vec,
+        false,
         true,
         tenant.member,
     )
@@ -923,6 +924,7 @@ async fn legacy_oort_subscription_keeps_signed_verbatim_delivery_and_safe_transp
         },
         &[],
         &["mention".to_string()],
+        false,
         false,
         tenant.member,
     )

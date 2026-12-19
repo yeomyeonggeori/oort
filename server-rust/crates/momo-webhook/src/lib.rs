@@ -140,10 +140,12 @@ pub use signal_run_counts::{
 pub use subscriptions::{
     all_channels_eligible, channel_subscriptions_enabled, create_subscription, delete_subscription,
     extract_delivery_event_scope, is_delivery_eligible, list_subscriptions, load_delivery_target,
-    load_subscription_format, lock_and_count_subscriptions, props_has_connector_marker,
-    record_delivery_audit, register_delivery_failure, reset_delivery_failures, update_subscription,
-    validated_channel_ids, validated_kinds, DeliveryEventKind, DeliveryEventScope,
-    DeliveryScopeRejection, DeliveryTarget, EventKind, RegisteredFailure, SubscriptionDestination,
-    SubscriptionFormat, SubscriptionRow, UpdateDestination, DISABLED_REASON_DESTINATION_GONE,
-    EVENT_KINDS, MAX_SUBSCRIPTIONS_PER_WORKSPACE, MAX_SUBSCRIPTION_CHANNELS, SUBSCRIPTION_FORMATS,
+    load_subscription_format, load_subscription_meta, lock_and_count_subscriptions,
+    props_has_connector_marker, record_delivery_audit, register_delivery_failure,
+    reset_delivery_failures, update_subscription, validated_channel_ids, validated_kinds,
+    DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget, EventKind,
+    RegisteredFailure, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
+    UpdateDestination, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS,
+    MAX_SUBSCRIPTIONS_PER_WORKSPACE, MAX_SUBSCRIPTION_CHANNELS, MESSAGE_CREATED_EVENT_KIND,
+    SUBSCRIPTION_FORMATS,
 };

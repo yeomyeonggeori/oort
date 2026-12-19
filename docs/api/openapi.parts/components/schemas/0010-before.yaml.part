@@ -11683,7 +11683,7 @@
 
     EventSubscriptionKind:
       type: string
-      enum: [mention, approval_request, work.status_changed]
+      enum: [mention, approval_request, work.status_changed, message.created]
 
     EventSubscriptionFormat:
       type: string
@@ -11699,7 +11699,7 @@
       type: object
       additionalProperties: false
       required:
-        [id, workspaceId, format, scope, channelIds, url, eventKinds, enabled, deliveryFailureCount,
+        [id, workspaceId, format, scope, channelIds, url, eventKinds, includeBody, enabled, deliveryFailureCount,
          createdBy, updatedBy, createdAtMs, updatedAtMs]
       properties:
         id: {type: string, format: uuid}
@@ -11722,9 +11722,13 @@
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 4
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
+        includeBody:
+          type: boolean
+          default: false
+          description: Include message body on opt-in event kinds such as message.created (default false).
         enabled: {type: boolean}
         deliveryFailureCount: {type: integer, minimum: 0}
         disabledAtMs: {type: integer, format: int64}
@@ -11745,9 +11749,10 @@
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 4
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
+        includeBody: {type: boolean, default: false}
         enabled: {type: boolean, default: true}
         format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
         scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
@@ -11761,9 +11766,10 @@
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 3
+          maxItems: 4
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
+        includeBody: {type: boolean}
         enabled: {type: boolean}
         scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
         channelIds: {type: array, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}

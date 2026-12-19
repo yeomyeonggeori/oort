@@ -409,6 +409,19 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 )
                 .await;
         }
+        if event_kind == momo_webhook::MESSAGE_CREATED_EVENT_KIND
+            && !self.config.message_created_enabled
+        {
+            return self
+                .settle_without_send(
+                    &row,
+                    &log,
+                    &event_kind,
+                    Terminal::Done("message.created disabled".to_string()),
+                    Settlement::Skipped,
+                )
+                .await;
+        }
 
         // #6690 send-time double-check, for every row that carries an event from a
         // conversation. A test delivery is exempt and only it: the check above
@@ -627,13 +640,13 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 "work.status_changed" => "work.session.status_changed",
                 other => other,
             };
-            let data = &event["data"];
-            event = serde_json::json!({
-                "schema": "oort.event.v1", "id": occurrence_id, "type": wire_kind,
-                "workspace_id": target.workspace_id, "occurred_at": event["occurred_at"],
-                "channel": data.get("channel_id").map(|id| serde_json::json!({"id":id,"kind":"public"})),
-                "actor": context["actor"], "origin": context["origin"], "seq": data["seq"], "data": data,
-            });
+            event = build_v1_envelope(
+                target.workspace_id,
+                wire_kind,
+                occurrence_id,
+                &event,
+                &context,
+            );
         }
         let formatted = match format_delivery_body(target.format, &event) {
             Ok(formatted) => formatted,
@@ -1474,6 +1487,39 @@ async fn heartbeat_loop(pool: PgPool, mut stop: watch::Receiver<bool>) {
     }
 }
 
+fn build_v1_envelope(
+    workspace_id: Uuid,
+    wire_kind: &str,
+    occurrence_id: Option<Uuid>,
+    event: &serde_json::Value,
+    context: &serde_json::Value,
+) -> serde_json::Value {
+    let raw = &event["data"];
+    let data = if wire_kind == momo_webhook::MESSAGE_CREATED_EVENT_KIND {
+        let mut obj = serde_json::Map::new();
+        for key in ["message_id", "channel_id", "seq"] {
+            if let Some(value) = raw.get(key) {
+                obj.insert(key.to_string(), value.clone());
+            }
+        }
+        if let Some(body) = context
+            .get("message_body")
+            .filter(|value| value.is_string())
+        {
+            obj.insert("body".to_string(), body.clone());
+        }
+        serde_json::Value::Object(obj)
+    } else {
+        raw.clone()
+    };
+    serde_json::json!({
+        "schema": "oort.event.v1", "id": occurrence_id, "type": wire_kind,
+        "workspace_id": workspace_id, "occurred_at": event["occurred_at"],
+        "channel": raw.get("channel_id").map(|id| serde_json::json!({"id":id,"kind":"public"})),
+        "actor": context["actor"], "origin": context["origin"], "seq": raw["seq"], "data": data,
+    })
+}
+
 /// How often the running loop sweeps expired `processing` rows so a live
 /// replica reclaims a crashed peer's stuck rows without restarting.
 pub fn reclaim_poll_interval(processing_timeout: Duration) -> Duration {
@@ -1618,5 +1664,51 @@ mod tests {
             source.contains("        if let Some(status) = result.delivered_status() {"),
             "verify_webhook_rust.sh red-proof audit anchor must stay intact"
         );
+    }
+
+    #[test]
+    fn v1_message_created_omits_body_unless_context_supplies_it() {
+        let ws = Uuid::from_u128(1);
+        let occ = Uuid::from_u128(2);
+        let msg = Uuid::from_u128(3);
+        let ch = Uuid::from_u128(4);
+        let raw_event = serde_json::json!({
+            "occurred_at": "2026-12-20T00:00:00Z",
+            "data": {
+                "message_id": msg, "channel_id": ch, "seq": 9,
+                "body": "FORGED_BODY_MARKER_7720"
+            }
+        });
+        let off = build_v1_envelope(
+            ws,
+            momo_webhook::MESSAGE_CREATED_EVENT_KIND,
+            Some(occ),
+            &raw_event,
+            &serde_json::json!({
+                "actor": {"member_id": Uuid::from_u128(5), "kind": "human"},
+                "origin": null,
+                "message_body": null
+            }),
+        );
+        assert!(
+            !off.to_string().contains("FORGED_BODY_MARKER_7720"),
+            "{off}"
+        );
+        assert_eq!(
+            off["data"],
+            serde_json::json!({"message_id": msg, "channel_id": ch, "seq": 9})
+        );
+        let on = build_v1_envelope(
+            ws,
+            momo_webhook::MESSAGE_CREATED_EVENT_KIND,
+            Some(occ),
+            &raw_event,
+            &serde_json::json!({
+                "actor": {"member_id": Uuid::from_u128(5), "kind": "human"},
+                "origin": null,
+                "message_body": "OPTED_IN_BODY_7720"
+            }),
+        );
+        assert_eq!(on["data"]["body"], "OPTED_IN_BODY_7720");
     }
 }

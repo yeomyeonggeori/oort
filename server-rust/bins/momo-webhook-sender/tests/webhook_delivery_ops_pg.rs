@@ -891,6 +891,7 @@ async fn gone_adapter_endpoint_once(rule: DisableRule) {
             },
             &[],
             &["mention".to_string()],
+            false,
             true,
             tenant.member,
         )
@@ -1115,6 +1116,7 @@ async fn a_send_that_fails_before_it_starts_closes_its_pending_log_line() {
             },
             &[],
             &["mention".to_string()],
+            false,
             true,
             tenant.member,
         )

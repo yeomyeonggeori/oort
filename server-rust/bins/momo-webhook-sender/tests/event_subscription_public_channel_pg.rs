@@ -1553,3 +1553,424 @@ async fn acc_channel_scope_filtering_switch_conversion_and_rls() {
         );
     }
 }
+
+
+struct MessageCreatedEnvGuard(Option<String>);
+impl MessageCreatedEnvGuard {
+    fn set(val: &str) -> Self {
+        let prev = std::env::var(momo_outbox::MESSAGE_CREATED_ENABLED_ENV).ok();
+        std::env::set_var(momo_outbox::MESSAGE_CREATED_ENABLED_ENV, val);
+        Self(prev)
+    }
+}
+impl Drop for MessageCreatedEnvGuard {
+    fn drop(&mut self) {
+        match self.0.as_deref() {
+            Some(v) => std::env::set_var(momo_outbox::MESSAGE_CREATED_ENABLED_ENV, v),
+            None => std::env::remove_var(momo_outbox::MESSAGE_CREATED_ENABLED_ENV),
+        }
+    }
+}
+
+fn sender_for_mc(pool: PgPool, enabled: bool) -> WebhookSender<LoopbackTransport> {
+    let mut config = SenderConfig::for_target(database_url(), TEST_MASTER_KEY)
+        .with_message_created_enabled(enabled);
+    config.allow_development_http = true;
+    WebhookSender::new(pool, LoopbackTransport, config)
+}
+
+#[tokio::test]
+#[ignore = "requires isolated Postgres 18 with #7720 migration"]
+async fn acc_message_created_tx_body_controls_switch_conversion_and_rls() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clear_other_pending_webhooks(&su).await;
+    let app = momo_app_pool().await;
+    let ws = seed_workspace(&su, "mc7720").await;
+    let members = [ws.owner, ws.peer_a, ws.peer_b];
+    let pub_ch = seed_channel(&su, &ws, "public", Some("mc-pub"), None, false, &members).await;
+    let priv_ch = seed_channel(&su, &ws, "private", Some("mc-priv"), None, false, &members).await;
+    let dm_ch = seed_channel(
+        &su,
+        &ws,
+        "dm",
+        None,
+        Some("dm:a:b"),
+        false,
+        &[ws.owner, ws.peer_a],
+    )
+    .await;
+    let gdm_ch = seed_channel(&su, &ws, "dm", None, Some("group:a:b:c"), false, &members).await;
+    let arch_ch = seed_channel(&su, &ws, "public", Some("mc-arch"), None, true, &members).await;
+    let conv_priv = seed_channel(&su, &ws, "public", Some("mc-cpriv"), None, false, &members).await;
+    let conv_arch = seed_channel(&su, &ws, "public", Some("mc-carch"), None, false, &members).await;
+
+    let _env = MessageCreatedEnvGuard::set("true");
+    // 0 subscribers -> 0 outbox rows.
+    let sent0 = with_tenant_tx(&app, ws.workspace, move |conn| {
+        Box::pin(async move {
+            momo_messaging::send_message_in_tx(
+                conn,
+                ws.workspace,
+                momo_messaging::NewMessage::text(pub_ch, ws.owner, "zero-subs"),
+            )
+            .await
+        })
+    })
+    .await
+    .unwrap();
+    let mc_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'webhook_delivery'",
+    )
+    .bind(ws.workspace)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        mc_count, 0,
+        "0 subscribers must enqueue 0 rows (sent {})",
+        sent0.message.id
+    );
+
+    // Two v1 oort subscriptions: default include_body=false, opt-in include_body=true.
+    let (sub_off, rx_off) = install_subscription(&su, &ws, &["message.created"]).await;
+    let (sub_on, rx_on) = install_subscription(&su, &ws, &["message.created"]).await;
+    sqlx::query("UPDATE event_subscription SET include_body = true WHERE id = $1")
+        .bind(sub_on)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    // RLS (own ws reads include_body; foreign ws reads 0 rows) + CHECK (v0 & slack rejected).
+    for (tenant, expected) in [(ws.workspace, Some(true)), (Uuid::new_v4(), None)] {
+        let got: Option<bool> = with_tenant_tx(&app, tenant, move |conn| {
+            Box::pin(async move {
+                Ok(
+                    sqlx::query_scalar("SELECT include_body FROM event_subscription WHERE id = $1")
+                        .bind(sub_on)
+                        .fetch_optional(conn)
+                        .await?,
+                )
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(got, expected);
+    }
+    let bad_v0 = sqlx::query(
+        "INSERT INTO event_subscription (workspace_id,url,secret_ref,event_kinds,created_by,updated_by,envelope_version) \
+         SELECT workspace_id,url,secret_ref,event_kinds,created_by,updated_by,'v0' FROM event_subscription WHERE id=$1",
+    )
+    .bind(sub_off)
+    .execute(&su)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        bad_v0.as_database_error().unwrap().code().as_deref(),
+        Some("23514")
+    );
+
+    // Switch OFF -> 0 new rows, subscriptions remain.
+    std::env::set_var(momo_outbox::MESSAGE_CREATED_ENABLED_ENV, "false");
+    with_tenant_tx(&app, ws.workspace, move |conn| {
+        Box::pin(async move {
+            momo_messaging::send_message_in_tx(
+                conn,
+                ws.workspace,
+                momo_messaging::NewMessage::text(pub_ch, ws.owner, "switch-off"),
+            )
+            .await
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(outbox_rows(&su, sub_off).await.len(), 0);
+    assert_eq!(outbox_rows(&su, sub_on).await.len(), 0);
+    std::env::set_var(momo_outbox::MESSAGE_CREATED_ENABLED_ENV, "true");
+
+    // Atomic rollback -> 0 outbox rows.
+    let mut tx = su.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+        .bind(ws.workspace)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    momo_messaging::send_message_in_tx(
+        &mut tx,
+        ws.workspace,
+        momo_messaging::NewMessage::text(pub_ch, ws.owner, "rolled-back"),
+    )
+    .await
+    .unwrap();
+    tx.rollback().await.unwrap();
+    assert_eq!(outbox_rows(&su, sub_off).await.len(), 0);
+
+    // 5 negative controls: private, 1:1 DM, group DM, archived, connector-marked -> 0 rows.
+    for (ch, props) in [
+        (priv_ch, json!({})),
+        (dm_ch, json!({})),
+        (gdm_ch, json!({})),
+        (
+            pub_ch,
+            json!({"appsUsed": [{"pluginId": "gmail", "tool": "read", "calls": 1}]}),
+        ),
+    ] {
+        with_tenant_tx(&app, ws.workspace, move |conn| {
+            Box::pin(async move {
+                let mut msg = momo_messaging::NewMessage::text(ch, ws.owner, "neg-ctrl");
+                msg.props = props;
+                momo_messaging::send_message_in_tx(conn, ws.workspace, msg).await
+            })
+        })
+        .await
+        .unwrap();
+    }
+    let arch_msg = insert_mention_direct(&su, &ws, arch_ch, "neg-arch", json!({})).await;
+    let mut arch_conn = su.acquire().await.unwrap();
+    assert_eq!(
+        momo_outbox::enqueue_message_created_in_tx(
+            &mut arch_conn,
+            ws.workspace,
+            arch_msg,
+            arch_ch,
+            1,
+            chrono::Utc::now(),
+            true
+        )
+        .await
+        .unwrap(),
+        0
+    );
+    assert_eq!(outbox_rows(&su, sub_off).await.len(), 0);
+    assert_eq!(outbox_rows(&su, sub_on).await.len(), 0);
+
+    // Positive public send + edit/delete/reaction produce 0 extra rows.
+    const MARKER: &str = "MC_BODY_MARKER_7720";
+    let sent = with_tenant_tx(&app, ws.workspace, move |conn| {
+        Box::pin(async move {
+            momo_messaging::send_message_in_tx(
+                conn,
+                ws.workspace,
+                momo_messaging::NewMessage::text(pub_ch, ws.owner, MARKER),
+            )
+            .await
+        })
+    })
+    .await
+    .unwrap();
+    let msg_id = sent.message.id;
+    with_tenant_tx(&app, ws.workspace, move |conn| {
+        Box::pin(async move {
+            momo_messaging::edit_message_in_tx(
+                conn,
+                ws.workspace,
+                msg_id,
+                ws.owner,
+                MARKER,
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(false),
+            )
+            .await?
+            .unwrap();
+            momo_messaging::set_reaction_in_tx(
+                conn,
+                ws.workspace,
+                msg_id,
+                ws.owner,
+                "👍",
+                momo_messaging::ReactionAction::Added,
+            )
+            .await?
+            .unwrap();
+            Ok::<(), momo_db::DbError>(())
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(outbox_rows(&su, sub_off).await.len(), 1);
+    assert_eq!(outbox_rows(&su, sub_on).await.len(), 1);
+    let outbox_body_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'webhook_delivery' \
+           AND payload::text LIKE $2",
+    )
+    .bind(ws.workspace)
+    .bind(format!("%{MARKER}%"))
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        outbox_body_hits, 0,
+        "outbox must not store message.created body"
+    );
+
+    let stats = sender_for_mc(momo_relay_pool().await, true)
+        .drain_to_empty()
+        .await;
+    assert_eq!(stats.delivered, 2, "{stats:?}");
+    let off_log = rx_off.log.lock().unwrap().clone();
+    let on_log = rx_on.log.lock().unwrap().clone();
+    assert_eq!(off_log.len(), 1);
+    assert_eq!(on_log.len(), 1);
+    assert_eq!(off_log[0].1, "message.created");
+    assert_eq!(off_log[0].2["id"], on_log[0].2["id"]);
+    assert!(
+        !off_log[0].2.to_string().contains(MARKER),
+        "include_body=false leaked body"
+    );
+    assert_eq!(
+        off_log[0].2["data"],
+        json!({"message_id": msg_id, "channel_id": pub_ch, "seq": sent.message.seq})
+    );
+    assert_eq!(on_log[0].2["data"]["body"], MARKER);
+
+    // Delete after delivery -> 0 new rows; delivery audit & log contain 0 body markers.
+    with_tenant_tx(&app, ws.workspace, move |conn| {
+        Box::pin(async move {
+            momo_messaging::delete_message_in_tx(conn, ws.workspace, msg_id, ws.owner)
+                .await?
+                .unwrap();
+            Ok::<(), momo_db::DbError>(())
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(outbox_rows(&su, sub_off).await.len(), 1);
+    for audit in delivery_audits(&su, ws.workspace).await {
+        assert!(!audit.to_string().contains(MARKER));
+    }
+    let deliv_body_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM event_subscription_delivery WHERE workspace_id = $1 \
+           AND row_to_json(event_subscription_delivery)::text LIKE $2",
+    )
+    .bind(ws.workspace)
+    .bind(format!("%{MARKER}%"))
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(deliv_body_hits, 0);
+
+    // Post-enqueue conversion to private & archived -> 0 sends at drain time.
+    for ch in [conv_priv, conv_arch] {
+        with_tenant_tx(&app, ws.workspace, move |conn| {
+            Box::pin(async move {
+                momo_messaging::send_message_in_tx(
+                    conn,
+                    ws.workspace,
+                    momo_messaging::NewMessage::text(ch, ws.owner, "later-blocked"),
+                )
+                .await
+            })
+        })
+        .await
+        .unwrap();
+    }
+    sqlx::query("UPDATE channel SET kind = 'private' WHERE id = $1")
+        .bind(conv_priv)
+        .execute(&su)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(conv_arch)
+        .execute(&su)
+        .await
+        .unwrap();
+    let stats = sender_for_mc(momo_relay_pool().await, true)
+        .drain_to_empty()
+        .await;
+    assert_eq!(stats.delivered, 0, "{stats:?}");
+    assert_eq!(stats.skipped, 4, "{stats:?}");
+
+    // Sender switch OFF skips queued message.created without deleting subscriptions.
+    with_tenant_tx(&app, ws.workspace, move |conn| {
+        Box::pin(async move {
+            momo_messaging::send_message_in_tx(
+                conn,
+                ws.workspace,
+                momo_messaging::NewMessage::text(pub_ch, ws.owner, "sender-off"),
+            )
+            .await
+        })
+    })
+    .await
+    .unwrap();
+    let stats = sender_for_mc(momo_relay_pool().await, false)
+        .drain_to_empty()
+        .await;
+    assert_eq!(stats.delivered, 0, "{stats:?}");
+    assert_eq!(stats.skipped, 2, "{stats:?}");
+    let subs_left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM event_subscription WHERE workspace_id = $1 AND enabled",
+    )
+    .bind(ws.workspace)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(subs_left, 2);
+}
+
+#[tokio::test]
+#[ignore = "requires isolated Postgres 18 with #7720 migration; prints 0/1/20 send latencies"]
+async fn bench_message_created_send_latency_pg() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clear_other_pending_webhooks(&su).await;
+    let app = momo_app_pool().await;
+    let ws = seed_workspace(&su, "bench7720").await;
+    let pub_ch = seed_channel(&su, &ws, "public", Some("bench"), None, false, &[ws.owner]).await;
+    let _env = MessageCreatedEnvGuard::set("true");
+    let mut results = Vec::new();
+    for target_subs in [0usize, 1, 20] {
+        let existing: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM event_subscription WHERE workspace_id = $1")
+                .bind(ws.workspace)
+                .fetch_one(&su)
+                .await
+                .unwrap();
+        for _ in (existing as usize)..target_subs {
+            install_subscription(&su, &ws, &["message.created"]).await;
+        }
+        let mut samples = Vec::with_capacity(20);
+        for i in 0..20 {
+            let started = std::time::Instant::now();
+            with_tenant_tx(&app, ws.workspace, move |conn| {
+                Box::pin(async move {
+                    momo_messaging::send_message_in_tx(
+                        conn,
+                        ws.workspace,
+                        momo_messaging::NewMessage::text(
+                            pub_ch,
+                            ws.owner,
+                            format!("bench-{target_subs}-{i}"),
+                        ),
+                    )
+                    .await
+                })
+            })
+            .await
+            .unwrap();
+            samples.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        samples.sort_by(|a, b| a.total_cmp(b));
+        let p50 = samples[samples.len() / 2];
+        let p95 = samples[(samples.len() * 19) / 20];
+        results.push((target_subs, p50, p95));
+    }
+    let settled = sqlx::query(
+        "UPDATE outbox SET status = 'done', processed_at = now(), last_error = 'bench cleanup' \
+          WHERE workspace_id = $1 AND kind = 'webhook_delivery' AND status = 'pending'",
+    )
+    .bind(ws.workspace)
+    .execute(&su)
+    .await
+    .expect("settle benchmark pending webhook rows")
+    .rows_affected();
+    assert_eq!(
+        settled, 420,
+        "bench must enqueue and settle 20*(0+1+20)=420 webhook_delivery rows"
+    );
+    println!(
+        "message_created_send_latency_ms: subs=0 p50={:.2} p95={:.2} | subs=1 p50={:.2} p95={:.2} | subs=20 p50={:.2} p95={:.2}",
+        results[0].1, results[0].2, results[1].1, results[1].2, results[2].1, results[2].2
+    );
+}

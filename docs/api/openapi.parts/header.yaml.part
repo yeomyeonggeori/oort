@@ -151,6 +151,7 @@ tags:
       Actor kind is human, agent or service. Origin and message seq are nullable.
       Subscription filters mention, approval_request and work.status_changed map to
       mention.created, approval.requested and work.session.status_changed in v1.
+      v1 oort subscriptions may also select message.created (id-only by default; body included only when includeBody is true).
 
       | Header | Value |
       |---|---|
