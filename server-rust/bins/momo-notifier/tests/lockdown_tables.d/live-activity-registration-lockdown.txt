@@ -1,0 +1,6 @@
+# live-activity-registration-lockdown (#7520, ADR-0204 증보 8 LA-E1)
+# Only momo_app can register activities and record APNs token purposes.
+live_activity_registration
+apns_token_purpose
+allow live_activity_registration momo_app SELECT,INSERT,UPDATE,DELETE
+allow apns_token_purpose momo_app SELECT,INSERT
