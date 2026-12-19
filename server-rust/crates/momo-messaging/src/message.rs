@@ -1859,6 +1859,7 @@ pub async fn patch_and_prune_message_props_in_tx(
 ///
 /// No new message row, no `channel_seq` increment, no `inbox_item`, and no push
 /// candidate is emitted.
+#[allow(clippy::too_many_arguments)]
 pub async fn settle_hosted_seat_request_card_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1867,6 +1868,7 @@ pub async fn settle_hosted_seat_request_card_in_tx(
     status: &str,
     decided_at: chrono::DateTime<chrono::Utc>,
     body: Option<&str>,
+    refs_policy: crate::EditedFrameRefs,
 ) -> Result<bool, DbError> {
     let decided_at_rfc3339 = decided_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let patch = serde_json::json!({
@@ -1896,13 +1898,7 @@ pub async fn settle_hosted_seat_request_card_in_tx(
     let Some(message_id) = message_id else {
         return Ok(false);
     };
-    crate::emit_message_edited_in_tx(
-        conn,
-        workspace_id,
-        message_id,
-        crate::EditedFrameRefs::IncludeIfEnabled(false),
-    )
-    .await?;
+    crate::emit_message_edited_in_tx(conn, workspace_id, message_id, refs_policy).await?;
     Ok(true)
 }
 

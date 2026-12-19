@@ -1829,6 +1829,7 @@ pub async fn withdraw_own_seat_request(
 
     let actor = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
 
     let outcome = momo_db::with_tenant_tx_prelude(
         &state.pool,
@@ -1859,6 +1860,7 @@ pub async fn withdraw_own_seat_request(
                             SEAT_REQUEST_STATUS_WITHDRAWN,
                             row.decided_at,
                             Some(SEAT_REQUEST_CARD_WITHDRAWN_BODY),
+                            momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
                         )
                         .await?;
                         write_audit(
@@ -1945,6 +1947,7 @@ pub async fn decide_seat_request(
     }
     let actor = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
     let status = settle_db(
         "hosted_agent_connections.decide_seat_request",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -2045,6 +2048,7 @@ pub async fn decide_seat_request(
                     } else {
                         SEAT_REQUEST_CARD_DECLINED_BODY
                     }),
+                    momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
                 )
                 .await?;
                 write_audit(

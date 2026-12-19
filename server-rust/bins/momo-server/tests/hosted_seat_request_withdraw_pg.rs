@@ -1117,6 +1117,7 @@ async fn ac5_two_workspaces_rls_force_and_failure_rollback() {
                     SEAT_REQUEST_STATUS_WITHDRAWN,
                     row.decided_at,
                     Some("simulated rollback"),
+                    momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
                 )
                 .await?;
                 // Simulate mid-transaction failure (e.g. audit write failure) -> must roll back!
