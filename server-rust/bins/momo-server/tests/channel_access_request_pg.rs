@@ -2271,6 +2271,24 @@ async fn high2_notifications_recheck_active_member_guest_demotion_admin_loss_and
     let fb_req_id = created_fb["request"]["id"].as_str().unwrap().to_string();
 
     // Trigger execution-place-moved-outside notification for `channel_admin`.
+    // `PersonalConvertibleSub` has `invocation_scope = 'owner_only'` without
+    // `uses_owner_key` or an active hosted connection, so a human caller is
+    // refused by `is_human_callable_agent_in_channel` (ADR-0229 R23 / #2924).
+    // Raise the card via the assigned-agent proposal path, then revoke the
+    // temporary bearer before in-place conversion, matching `ac11`.
+    let tok_agent_mv = bearer_for_agent(&su, actors.ws, agent_mv).await;
+    let trigger_mv = seed_message_at(
+        &su,
+        actors.ws,
+        ch_move,
+        actors.owner.id,
+        "trigger-high2",
+        None,
+        json!({}),
+        Utc::now(),
+    )
+    .await;
+    let run_mv = seed_active_run(&su, actors.ws, ch_move, agent_mv, trigger_mv).await;
     let (st, created_mv) = api(
         &client,
         Method::POST,
@@ -2278,11 +2296,11 @@ async fn high2_notifications_recheck_active_member_guest_demotion_admin_loss_and
             "{base}/v1/workspaces/{}/channels/{ch_move}/agents/{agent_mv}/access-requests",
             actors.ws
         ),
-        &tok_owner,
-        Some(json!({ "requestedTier": "since_approved" })),
+        &tok_agent_mv,
+        Some(json!({ "requestedTier": "since_approved", "runId": run_mv })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(st, StatusCode::CREATED, "create mv req: {created_mv}");
     let mv_req_id = created_mv["request"]["id"].as_str().unwrap();
     let (st, _) = api(
         &client,
@@ -2296,6 +2314,15 @@ async fn high2_notifications_recheck_active_member_guest_demotion_admin_loss_and
     )
     .await;
     assert_eq!(st, StatusCode::OK);
+    sqlx::query(
+        "UPDATE token SET revoked_at = now() \
+          WHERE workspace_id = $1 AND actor_member_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(actors.ws)
+    .bind(agent_mv)
+    .execute(&su)
+    .await
+    .expect("revoke agent token before conversion");
     let (st, _) = api(
         &client,
         Method::POST,
