@@ -154,6 +154,22 @@ export const catalog: MessageCatalog = {
       "value": "더 오래된 결과"
     }
   ],
+  "mobile.convSearch.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "mobile.convSearch.clearFilter": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " 지우기"
+    }
+  ],
   "mobile.convSearch.clearInput": [
     {
       "type": 0,
@@ -164,6 +180,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "검색 닫기"
+    }
+  ],
+  "mobile.convSearch.continueSearch": [
+    {
+      "type": 0,
+      "value": "계속 찾기"
+    }
+  ],
+  "mobile.convSearch.datePickerClear": [
+    {
+      "type": 0,
+      "value": "날짜 지우기"
+    }
+  ],
+  "mobile.convSearch.datePickerClose": [
+    {
+      "type": 0,
+      "value": "날짜 선택 닫기"
+    }
+  ],
+  "mobile.convSearch.datePickerNextMonth": [
+    {
+      "type": 0,
+      "value": "다음 달"
+    }
+  ],
+  "mobile.convSearch.datePickerPrevMonth": [
+    {
+      "type": 0,
+      "value": "이전 달"
+    }
+  ],
+  "mobile.convSearch.datePickerTitle": [
+    {
+      "type": 0,
+      "value": "날짜로 찾기"
+    }
+  ],
+  "mobile.convSearch.datePickerToday": [
+    {
+      "type": 0,
+      "value": "오늘"
     }
   ],
   "mobile.convSearch.dayYesterday": [
@@ -204,6 +262,38 @@ export const catalog: MessageCatalog = {
       "value": "검색하지 못했어요."
     }
   ],
+  "mobile.convSearch.filterDate": [
+    {
+      "type": 0,
+      "value": "날짜로 찾기"
+    }
+  ],
+  "mobile.convSearch.filterDateActive": [
+    {
+      "type": 0,
+      "value": "날짜로 찾기: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "mobile.convSearch.filterPerson": [
+    {
+      "type": 0,
+      "value": "사람으로 찾기"
+    }
+  ],
+  "mobile.convSearch.filterPersonActive": [
+    {
+      "type": 0,
+      "value": "사람으로 찾기: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "mobile.convSearch.idleHint": [
     {
       "type": 0,
@@ -222,10 +312,40 @@ export const catalog: MessageCatalog = {
       "value": "불러오는 중이에요"
     }
   ],
+  "mobile.convSearch.noMatches": [
+    {
+      "type": 0,
+      "value": "결과 없음"
+    }
+  ],
   "mobile.convSearch.open": [
     {
       "type": 0,
       "value": "대화 검색"
+    }
+  ],
+  "mobile.convSearch.personPickerAll": [
+    {
+      "type": 0,
+      "value": "모든 사람"
+    }
+  ],
+  "mobile.convSearch.personPickerClose": [
+    {
+      "type": 0,
+      "value": "사람 선택 닫기"
+    }
+  ],
+  "mobile.convSearch.personPickerPlaceholder": [
+    {
+      "type": 0,
+      "value": "이름으로 찾기"
+    }
+  ],
+  "mobile.convSearch.personPickerTitle": [
+    {
+      "type": 0,
+      "value": "사람으로 찾기"
     }
   ],
   "mobile.convSearch.placeholderChannel": [
@@ -247,7 +367,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " / "
+      "value": "/"
     },
     {
       "type": 1,
@@ -261,7 +381,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " / "
+      "value": "/"
     },
     {
       "type": 1,
@@ -400,6 +520,12 @@ export const catalog: MessageCatalog = {
       "value": "이 대화의 결과 · 최근 순"
     }
   ],
+  "mobile.convSearch.retryShort": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
   "mobile.convSearch.searchAll": [
     {
       "type": 0,
@@ -430,6 +556,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "2자 이상 입력하면 찾기 시작해요."
+    }
+  ],
+  "mobile.convSearch.tooShortShort": [
+    {
+      "type": 0,
+      "value": "2자 이상"
     }
   ],
   "mobile.fileCard.announceDownloaded": [
