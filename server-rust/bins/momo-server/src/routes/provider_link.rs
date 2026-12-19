@@ -66,8 +66,8 @@ use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::with_provider_link_admin_tx;
 use momo_provider_probe::{ModelVaultSealClient, ProviderProbe, SealClientError};
 use momo_settings::{
-    delete_all_chain_entries, delete_link, known_envelope_format, masked_tail, read_chain,
-    read_chain_masks, read_link, read_link_mask, redacted_endpoint_label,
+    delete_all_chain_entries, delete_link, known_envelope_format, masked_tail, read_chain_masks,
+    read_chain_metadata, read_link_mask, read_link_metadata, redacted_endpoint_label,
     requires_strict_external_provider, resolve_link, validated_base_url, CascadeSource,
     ChainEntryInput, DecryptedProviderLink, LinkCredential, ModelCredentialPurpose,
     ModelEnvelopeColumns, ModelVaultProbeRequest, ModelVaultSealRequest, ModelVaultSealResponse,
@@ -247,24 +247,6 @@ pub(crate) fn map_seal_client_error(context: &'static str, error: SealClientErro
             )
         }
     }
-}
-
-/// The master key, for the one remaining route gated on it until vault ②-3: the
-/// DELETE gate. Reads answer from recorded masked state, writes go through the
-/// worker's seal door, and connection checks go through the worker's probe door
-/// (#6665, #7235, #7436).
-fn master_key(state: &AppState) -> Result<&str, ApiError> {
-    state
-        .settings
-        .provider_link_master_key
-        .as_deref()
-        .ok_or_else(|| {
-            ApiError::new(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "이 서버에는 PROVIDER_LINK_MASTER_KEY가 설정되어 있지 않아 AI 계정 연결을 \
-                 저장하거나 읽을 수 없어요. 인스턴스 운영자에게 문의해 주세요.",
-            )
-        })
 }
 
 /// Swift `resolvedMode` (:379-392): absent means `external-hermes`, because
@@ -566,7 +548,7 @@ pub async fn get(
     let (stored, mask) =
         with_provider_link_admin_tx(&state.pool, principal.workspace_id, move |conn| {
             Box::pin(async move {
-                let link = read_link(conn).await?;
+                let link = read_link_metadata(conn).await?;
                 let mask = read_link_mask(conn).await?;
                 Ok((link, mask))
             })
@@ -768,10 +750,7 @@ pub async fn delete(
     Extension(principal): Extension<Principal>,
 ) -> Result<Json<ProviderLinkResponse>, ApiError> {
     require_instance_operator(&state, &principal).await?;
-    // The key is still required: a DELETE on an instance that cannot open the
-    // row is an operator acting blind, and the surface reports 503 uniformly
-    // rather than letting one verb through.
-    master_key(&state)?;
+    // Revocation uses operator authority and the row identity only.
 
     let workspace_id = principal.workspace_id;
     let member_id = principal.member_id;
@@ -1137,8 +1116,8 @@ pub async fn test(
     let (stored_link, stored_chain) =
         with_provider_link_admin_tx(&state.pool, principal.workspace_id, move |conn| {
             Box::pin(async move {
-                let link = read_link(conn).await?;
-                let chain = read_chain(conn).await?;
+                let link = read_link_metadata(conn).await?;
+                let chain = read_chain_metadata(conn).await?;
                 Ok((link, chain))
             })
         })
@@ -1220,9 +1199,9 @@ pub async fn get_chain(
     let (stored_link, link_mask, stored_chain, chain_masks) =
         with_provider_link_admin_tx(&state.pool, principal.workspace_id, move |conn| {
             Box::pin(async move {
-                let link = read_link(conn).await?;
+                let link = read_link_metadata(conn).await?;
                 let link_mask = read_link_mask(conn).await?;
-                let chain = read_chain(conn).await?;
+                let chain = read_chain_metadata(conn).await?;
                 let chain_masks = read_chain_masks(conn).await?;
                 Ok((link, link_mask, chain, chain_masks))
             })
@@ -1322,7 +1301,7 @@ pub async fn delete_chain(
                     )
                     .await?;
                 }
-                let link = read_link(conn).await?;
+                let link = read_link_metadata(conn).await?;
                 let mask = read_link_mask(conn).await?;
                 Ok((link, mask))
             })

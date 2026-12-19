@@ -175,7 +175,6 @@ async fn metrics_mount_only_when_switched_on_with_a_token() {
         "jwt-signing-secret-for-metrics-unit-tests-0123456789",
         &webhook,
         None,
-        None,
         &RealtimeSettings::default(),
         &EphemeralSettings::default(),
         &AgentGatewaySettings::default(),

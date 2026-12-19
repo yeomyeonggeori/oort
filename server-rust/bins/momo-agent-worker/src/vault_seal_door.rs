@@ -726,6 +726,13 @@ async fn handle_photo(
     if request.workspace_id.is_nil() {
         return invalid();
     }
+    if state.provider_link_master_key.is_none() {
+        return refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_vault_closed",
+            "model vault master key is not configured on worker",
+        );
+    }
     let target = match read_photo_target(
         &state.pool,
         state.provider_link_master_key.as_deref(),
@@ -881,6 +888,13 @@ async fn handle_probe(
         return refuse(status, err.code(), &err.to_string());
     }
 
+    if state.provider_link_master_key.is_none() {
+        return refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_vault_closed",
+            "model vault master key is not configured on worker",
+        );
+    }
     let (stored_link, stored_chain) = {
         let Ok(mut tx) = state.pool.begin().await else {
             return refuse(
@@ -2444,6 +2458,29 @@ mod tests {
             positions: vec![0],
         };
         let good_body = serde_json::to_vec(&make_req(INST_ID, None)).unwrap();
+        // With a valid signature but no master, close before the DB, cache or provider.
+        let mut closed = state.clone();
+        closed.provider_link_master_key = None;
+        let auth = sign_seal_request(
+            AUTH_KEY,
+            "POST",
+            MODEL_VAULT_PROBE_PATH,
+            FIXED_NOW,
+            FIXED_NOW + 30,
+            &generate_seal_nonce().unwrap(),
+            INST_ID,
+            &good_body,
+        );
+        let res = handle_probe(
+            State(closed),
+            signed_headers(&auth),
+            Bytes::from(good_body.clone()),
+        )
+        .await;
+        assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = axum::body::to_bytes(res.into_body(), 4096).await.unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("model_vault_closed"));
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
 
         // 1. Missing signature / auth headers -> 401, 0 provider calls.
         let mut missing = HeaderMap::new();

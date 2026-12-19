@@ -268,10 +268,17 @@ the api seats one team AI member (코메토, handle `kometto`) in that workspace
 default channel. Unset, blank or exactly `true` keeps this on; any other value
 (for example `MOMO_DEFAULT_IDENTITY_SEAT=false`) turns it off, read once at api
 start. Existing workspaces never change either way. The password path
-(`MOMO_INITIAL_OWNER_PASSWORD`) does not seat it. Give the api and the
-agent-worker the same `HERMES_API_KEY` and `PROVIDER_LINK_MASTER_KEY`: the
-api records whether the team key opens when it seats, and the worker answers
-by the same rule.
+(`MOMO_INITIAL_OWNER_PASSWORD`) does not seat it. Use the same `HERMES_API_KEY` on api and agent-worker for an environment provider.
+
+**Model master storage (ADR-0228 D4).** On first install the installer generates 32 random bytes once.
+It writes one `PROVIDER_LINK_MASTER_KEY` assignment to `<shared env path>.model.secrets.env`
+owned by the installer account with mode 0600. On upgrade, `scripts/oort upgrade` moves the
+existing value out of the shared env, keeping the same generation and sealed rows. Conflicting
+files stop the upgrade with both originals intact. Use `scripts/self_host_env.sh --compose`
+to supply this file only to agent-worker. Back it up separately from the database. Keep rendered
+Compose configuration and container inspection output private. A missing, empty, short
+(under 32 bytes), placeholder or reused key disables model operations only. Restore the original
+file for this installation before restarting the worker. Generating a replacement loses access to stored keys.
 
 ## 4. Sign in
 
@@ -928,9 +935,8 @@ channel subscriptions arrive in follow-up slices.
   `scripts/oort upgrade` backfills it (add-only, never overwrites a value you
   set, never printed). It is **optional**: when it is empty only the GitHub
   surface answers 503 and every other route is unaffected. It must differ from
-  `JWT_HMAC`, both webhook master keys and `PROVIDER_LINK_MASTER_KEY`; reuse
-  makes the api refuse to boot and `oort doctor` reports it as a blocker.
-  It reaches **api only** — never agent-worker or the Hermes service.
+  `JWT_HMAC` and both webhook master keys or api refuses to boot. Reusing the
+  model master disables model calls. Only api and agent-worker receive the GitHub key.
 
 **Permissions the App asks for** (exactly five lines, ADR-0205 amendment
 2026-12-10): `metadata`, `issues` and `checks` **read**; `contents` and
@@ -1094,7 +1100,7 @@ is refused ([two checkouts](#using-two-checkouts-at-once)).
 | Sign-in says `invalid credentials` | Use the values step 2 told you (`grep MOMO_INITIAL_OWNER infra/rust/local.secrets.env`). To change the password, the rotate command below. |
 | The screen comes up but messages do not arrive in realtime | Check outbox first (query below). `broadcast \| done` means the server side is finished; look at the browser (`oort logs api`). `pending`/`failed` is relay (`oort logs relay`). |
 | Settings → AI link is **403** | This instance has no listed operator. `grep PLATFORM_ADMIN_EMAILS infra/rust/local.secrets.env` — if the line is missing, re-run `scripts/self_host_env.sh --local-build` (or the mode you chose) and it appends only that line. Then restart api with `oort up -d`. [§5](#5-make-an-agent-answer-ai-link). |
-| Settings → AI link is **503** | api came up without `PROVIDER_LINK_MASTER_KEY`. The env step 2 wrote has it — if you are using a hand-made env, fill that line and `oort up -d`. |
+| Settings → AI link is **503** | Check the original worker file, its permissions and the internal authentication key, then run `oort up -d`. |
 | `api` or `agent-worker` refuses to boot on `MOMO_INSTANCE_ID` / `MODEL_VAULT_*` | Trailing newlines (`\r`/`\n`) or control characters in `MOMO_INSTANCE_ID`, `MODEL_VAULT_MASTER_KEY_REF`, or `MODEL_VAULT_WRAP_GENERATION` now stop boot instead of falling back to defaults; strip them (LF line endings, no control chars) and restart both services together. |
 | You created an agent and it does not answer | You have not put the key in yet (§5), or the endpoint you put in does not respond. If the channel shows a 「응답하지 못했습니다」-style message, it is the latter (`oort logs agent-worker`). |
 | `--compose up` refuses because another checkout uses the same project/volume | `down` on that checkout (leave the volume), or change this clone's `COMPOSE_PROJECT_NAME` and `DB_VOLUME_NAME` **together**. [Two checkouts](#using-two-checkouts-at-once). |

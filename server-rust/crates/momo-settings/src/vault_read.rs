@@ -2,11 +2,8 @@
 //!
 //! Four structural guarantees hold on every statement here:
 //!
-//! 1. **Zero ciphertext transfer, zero decryption.** Installation queries inspect
-//!    at most `get_byte(bearer_ciphertext, 0)` and `octet_length(bearer_ciphertext)`
-//!    inside PostgreSQL to classify the envelope format without moving ciphertext
-//!    bytes into Rust memory or calling [`crate::crypto::open_bearer`]. Workspace
-//!    and personal queries never mention `bearer_ciphertext` at all.
+//! 1. **Zero ciphertext access, zero decryption.** Read only the generated format verdict.
+//!    The API role cannot inspect a sealed header or establish worker readiness.
 //! 2. **Zero fingerprints.** `personal_provider_link.key_fingerprint` is never
 //!    selected by any statement in this module.
 //! 3. **Personal aliases stay owner-only.** `read_workspace_legacy_assigned_keys_in_tx`
@@ -20,7 +17,7 @@ use momo_db::DbError;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::crypto::{classify_sealed_box_header, EnvelopeFormatKind};
+use crate::crypto::EnvelopeFormatKind;
 use crate::provider::redacted_endpoint_label;
 
 /// Installation-operator metadata for the singleton `provider_link` row.
@@ -220,17 +217,17 @@ impl SelfLegacyAssignedKeys {
     }
 }
 
-fn classify_sql_header(version_byte: Option<i32>, byte_len: i64) -> EnvelopeFormatKind {
-    let version = version_byte.and_then(|value| u8::try_from(value).ok());
-    let len = usize::try_from(byte_len).unwrap_or(0);
-    classify_sealed_box_header(version, len)
+fn recorded_format(format: i16) -> EnvelopeFormatKind {
+    match format {
+        crate::MODEL_ENVELOPE_FORMAT_LEGACY => EnvelopeFormatKind::LegacyV1,
+        _ => EnvelopeFormatKind::Unknown,
+    }
 }
 
-type InstallationPrimaryRow = (String, String, Option<i32>, i64, i64);
-type InstallationBackupRow = (Uuid, i32, String, String, bool, Option<i32>, i64, i64);
+type InstallationPrimaryRow = (String, String, i16, i64);
+type InstallationBackupRow = (Uuid, i32, String, String, bool, i16, i64);
 
-/// Read installation-level server-configured team key metadata and 1-byte
-/// envelope header classifications.
+/// Read non-secret installation-level server key metadata (ADR-0228 D4).
 ///
 /// Call only after verifying installation-operator authority, inside
 /// [`momo_db::with_provider_link_admin_readonly_tx`].
@@ -240,10 +237,7 @@ pub async fn read_installation_vault_team_keys_in_tx(
     let primary_row: Option<InstallationPrimaryRow> = sqlx::query_as(
         "SELECT base_url, \
                 mode, \
-                CASE WHEN octet_length(bearer_ciphertext) > 0 \
-                     THEN get_byte(bearer_ciphertext, 0)::int \
-                     ELSE NULL END, \
-                octet_length(bearer_ciphertext)::bigint, \
+                vault_status_format, \
                 floor(extract(epoch from updated_at) * 1000)::bigint \
            FROM provider_link \
           WHERE id = true \
@@ -258,10 +252,7 @@ pub async fn read_installation_vault_team_keys_in_tx(
                 base_url, \
                 mode, \
                 enabled, \
-                CASE WHEN octet_length(bearer_ciphertext) > 0 \
-                     THEN get_byte(bearer_ciphertext, 0)::int \
-                     ELSE NULL END, \
-                octet_length(bearer_ciphertext)::bigint, \
+                vault_status_format, \
                 floor(extract(epoch from updated_at) * 1000)::bigint \
            FROM provider_link_chain \
           ORDER BY position ASC",
@@ -269,26 +260,27 @@ pub async fn read_installation_vault_team_keys_in_tx(
     .fetch_all(&mut *conn)
     .await?;
 
-    let primary = primary_row.map(|(base_url, mode, version_byte, byte_len, updated_at_ms)| {
-        InstallationPrimaryKeyMeta {
-            endpoint_label: redacted_endpoint_label(&base_url),
-            mode,
-            envelope_format: classify_sql_header(version_byte, byte_len),
-            updated_at_ms,
-        }
-    });
+    let primary =
+        primary_row.map(
+            |(base_url, mode, format, updated_at_ms)| InstallationPrimaryKeyMeta {
+                endpoint_label: redacted_endpoint_label(&base_url),
+                mode,
+                envelope_format: recorded_format(format),
+                updated_at_ms,
+            },
+        );
 
     let backups = backup_rows
         .into_iter()
         .map(
-            |(id, position, base_url, mode, enabled, version_byte, byte_len, updated_at_ms)| {
+            |(id, position, base_url, mode, enabled, format, updated_at_ms)| {
                 InstallationBackupKeyMeta {
                     id,
                     position,
                     endpoint_label: redacted_endpoint_label(&base_url),
                     mode,
                     enabled,
-                    envelope_format: classify_sql_header(version_byte, byte_len),
+                    envelope_format: recorded_format(format),
                     updated_at_ms,
                 }
             },
@@ -488,6 +480,26 @@ mod tests {
             .find(end)
             .unwrap_or_else(|| panic!("missing end marker `{end}`"));
         &rest[..start.len() + to]
+    }
+
+    // Reference for the stored format verdict. The PG conformance test also
+    // counts a malformed v1 row as unknown under the restricted API role.
+    use crate::crypto::classify_sealed_box_header;
+
+    fn classify_sql_header(version_byte: Option<i32>, byte_len: i64) -> EnvelopeFormatKind {
+        let version = version_byte.and_then(|value| u8::try_from(value).ok());
+        let len = usize::try_from(byte_len).unwrap_or(0);
+        classify_sealed_box_header(version, len)
+    }
+
+    #[test]
+    fn api_metadata_only_uses_the_recorded_format() {
+        let src = production_source();
+        for forbidden in ["bearer_ciphertext", "sealed_envelope"] {
+            assert!(!src.contains(forbidden));
+        }
+        assert_eq!(recorded_format(1), EnvelopeFormatKind::LegacyV1);
+        assert_eq!(recorded_format(99), EnvelopeFormatKind::Unknown);
     }
 
     #[test]
