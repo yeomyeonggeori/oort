@@ -390,20 +390,38 @@ describe("세 대화 상자 실제 브라우저 계산값 · 높이 600 · 키�
                 const metrics = await page.evaluate(
                   ({ dialogId, calId, commitId }) => {
                     const dialog = document.querySelector<HTMLElement>(`[data-testid="${dialogId}"]`)!;
+                    const header = dialog.querySelector<HTMLElement>("[data-dialog-header]")!;
+                    const headerContent = header.firstElementChild as HTMLElement;
+                    const scrollport = dialog.querySelector<HTMLElement>("[data-dialog-scrollport]")!;
+                    const bodyContent = dialog.querySelector<HTMLElement>("[data-dialog-body-content]")!;
+                    const footer = dialog.querySelector<HTMLElement>("[data-dialog-footer]")!;
+                    const footerContent = footer.lastElementChild as HTMLElement;
                     const cal = document.querySelector<HTMLElement>(`[data-testid="${calId}"]`)!;
                     const commit = document.querySelector<HTMLElement>(`[data-testid="${commitId}"]`)!;
                     const dRect = dialog.getBoundingClientRect();
                     const dStyle = getComputedStyle(dialog);
+                    const innerTop = dRect.top + parseFloat(dStyle.borderTopWidth);
+                    const innerRight = dRect.right - parseFloat(dStyle.borderRightWidth);
+                    const innerBottom = dRect.bottom - parseFloat(dStyle.borderBottomWidth);
+                    const innerLeft = dRect.left + parseFloat(dStyle.borderLeftWidth);
+                    const hRect = headerContent.getBoundingClientRect();
+                    const bcRect = bodyContent.getBoundingClientRect();
+                    const fRect = footerContent.getBoundingClientRect();
+                    const bodyScrollbar = scrollport.offsetWidth - scrollport.clientWidth;
                     const cRect = cal.getBoundingClientRect();
                     const bRect = commit.getBoundingClientRect();
                     const days = [...dialog.querySelectorAll<HTMLElement>("button[data-calendar-day]")];
                     return {
                       nativeInputs: dialog.querySelectorAll('input[type="date"], input[type="time"]').length,
                       dialogWidth: Math.round(dRect.width),
-                      paddingTop: parseFloat(dStyle.paddingTop),
-                      paddingRight: parseFloat(dStyle.paddingRight),
-                      paddingBottom: parseFloat(dStyle.paddingBottom),
-                      paddingLeft: parseFloat(dStyle.paddingLeft),
+                      headerInsetTop: Math.round(hRect.top - innerTop),
+                      headerInsetLeft: Math.round(hRect.left - innerLeft),
+                      headerInsetRight: Math.round(innerRight - hRect.right),
+                      bodyInsetLeft: Math.round(bcRect.left - innerLeft),
+                      bodyInsetRight: Math.round(innerRight - bodyScrollbar - bcRect.right),
+                      footerInsetBottom: Math.round(innerBottom - fRect.bottom),
+                      footerInsetLeft: Math.round(fRect.left - innerLeft),
+                      footerInsetRight: Math.round(innerRight - fRect.right),
                       calWidth: Math.round(cRect.width),
                       daySizeOk: days.every((el) => {
                         const r = el.getBoundingClientRect();
@@ -422,10 +440,14 @@ describe("세 대화 상자 실제 브라우저 계산값 · 높이 600 · 키�
 
                 expect(metrics.nativeInputs, `${label} native date/time 0`).toBe(0);
                 expect(metrics.dialogWidth, `${label} dialog width 560`).toBe(560);
-                expect(metrics.paddingTop, `${label} dialog paddingTop 24`).toBe(24);
-                expect(metrics.paddingRight, `${label} dialog paddingRight 24`).toBe(24);
-                expect(metrics.paddingBottom, `${label} dialog paddingBottom 24`).toBe(24);
-                expect(metrics.paddingLeft, `${label} dialog paddingLeft 24`).toBe(24);
+                expect(metrics.headerInsetTop, `${label} header top inset 24`).toBe(24);
+                expect(metrics.headerInsetLeft, `${label} header left inset 24`).toBe(24);
+                expect(metrics.headerInsetRight, `${label} header right inset 24`).toBe(24);
+                expect(metrics.bodyInsetLeft, `${label} body left inset 24`).toBe(24);
+                expect(metrics.bodyInsetRight, `${label} body right inset 24`).toBe(24);
+                expect(metrics.footerInsetBottom, `${label} footer bottom inset 24`).toBe(24);
+                expect(metrics.footerInsetLeft, `${label} footer left inset 24`).toBe(24);
+                expect(metrics.footerInsetRight, `${label} footer right inset 24`).toBe(24);
                 expect(metrics.calWidth, `${label} calendar 252`).toBe(252);
                 expect(metrics.daySizeOk, `${label} day 36x36`).toBe(true);
                 expect(metrics.commitInsideViewport, `${label} height 600 commit visible`).toBe(true);
@@ -483,9 +505,13 @@ describe("세 대화 상자 실제 브라우저 계산값 · 높이 600 · 키�
                   );
 
                 // 열림 · 선택 직후 자리에서 실제 Tab으로 달력의 고른 날까지 진입한다.
+                // WebKit은 컨트롤 이동에 Alt+Tab이 필요하지만, Radix FocusScope의 끝→처음 순환은
+                // 수식 키 없는 Tab에서만 일어난다(testkit/keyboard.browser.ts).
                 let reachedStartDay = (await activeTestId()) === item.startDay;
                 for (let step = 0; step < 12 && !reachedStartDay; step += 1) {
-                  await page.keyboard.press(tabKey);
+                  const before = await activeTestId();
+                  const key = engine === "webkit" && before === item.commitId ? "Tab" : tabKey;
+                  await page.keyboard.press(key);
                   if ((await activeTestId()) === item.startDay) {
                     reachedStartDay = true;
                   }
