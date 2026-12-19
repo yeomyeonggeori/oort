@@ -1,0 +1,26 @@
+"live_activity.status.queued" = "Queued";
+"live_activity.status.running" = "Working";
+"live_activity.status.paused" = "Paused";
+"live_activity.status.awaiting_approval" = "Approval needed";
+"live_activity.status.delayed" = "Check for updates";
+"live_activity.status.succeeded" = "Done";
+"live_activity.status.failed" = "Failed";
+"live_activity.status.timed_out" = "Timed out";
+"live_activity.status.cancelled" = "Cancelled";
+"live_activity.status.ended" = "Ended";
+
+"live_activity.note.queued" = "Waiting to start this task.";
+"live_activity.note.running" = "Your selected task is in progress.";
+"live_activity.note.paused" = "This task is currently paused.";
+"live_activity.note.awaiting_approval" = "Review and decide in the app.";
+"live_activity.note.delayed" = "Could not confirm the latest status.";
+"live_activity.note.succeeded" = "This task has finished.";
+"live_activity.note.failed" = "Open the app to see what happened.";
+"live_activity.note.timed_out" = "The task stopped after reaching the time limit.";
+"live_activity.note.cancelled" = "This task was cancelled.";
+
+"live_activity.action.open" = "Open";
+"live_activity.action.check_in_app" = "Check in app";
+
+"live_activity.a11y.approval_mark" = "Approval needed";
+"live_activity.a11y.paused_mark" = "Paused";
