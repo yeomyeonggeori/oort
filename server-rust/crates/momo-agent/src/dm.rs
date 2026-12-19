@@ -64,7 +64,12 @@ pub enum Addressing {
     /// opened ([`crate::thread_wake`]). Nobody typed a mention here either; the
     /// label is the run's 「트리거 표시」 (W2).
     ThreadReply,
+    /// ADR-0235 D4 · ADR-0162 증보 10 (#7742): an inbound webhook signal.
+    Signal,
 }
+
+/// `agent_job.payload.wake_reason` (`work.wakeReason` on Agent Port) for a signal job.
+pub const SIGNAL_WAKE_REASON: &str = "signal";
 
 impl Addressing {
     /// The durable label. `dm_implicit` rather than `dm`, because the fact worth
@@ -74,6 +79,7 @@ impl Addressing {
             Addressing::Mention => "mention",
             Addressing::DirectMessage => "dm_implicit",
             Addressing::ThreadReply => "thread_reply",
+            Addressing::Signal => SIGNAL_WAKE_REASON,
         }
     }
 }

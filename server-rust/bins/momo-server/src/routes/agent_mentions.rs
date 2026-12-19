@@ -151,6 +151,8 @@ const THREAD_WAKE_SKIPPED_ACTION: &str = "agent.thread_wake.skipped";
 /// `dm_implicit` run instead of starting a second one.
 const DM_COALESCED_ACTION: &str = "agent.dm.coalesced";
 const THREAD_WAKE_COALESCED_ACTION: &str = "agent.thread_wake.coalesced";
+/// ADR-0235 D4 (#7742): signal run + job queued through the shared mention path.
+const SIGNAL_QUEUED_ACTION: &str = "agent.signal.queued";
 
 /// Everything the routing needs about the message that triggered it.
 #[derive(Debug, Clone, Copy)]
@@ -734,6 +736,7 @@ pub(crate) async fn route_agent_mentions_in_tx(
                 queued_action: MENTION_QUEUED_ACTION,
                 announce_offline_queue: true,
                 invoker,
+                signal: None,
             },
             hosted_connection_id,
             &routing,
@@ -862,6 +865,7 @@ async fn message_gate_in_tx(
         Addressing::Mention => Entry::Mention,
         Addressing::DirectMessage => Entry::DirectMessage,
         Addressing::ThreadReply => Entry::ThreadReply,
+        Addressing::Signal => return Ok(delivery_gate(agent, send)),
     };
     let call = call_in_tx(
         conn,
@@ -1012,6 +1016,123 @@ struct Turn<'a> {
     /// connection's job, from stored facts only. `None` for every other agent, so a
     /// team connection's job payload is byte-for-byte what it was.
     invoker: Option<TurnInvoker>,
+    /// ADR-0235 D4 (#7742): server-owned signal metadata attached to run input and job payload.
+    signal: Option<SignalTurnMeta>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SignalTurnMeta {
+    pub signal_id: Uuid,
+    pub address_id: Uuid,
+    pub group_key: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct SignalTurnInput<'a> {
+    pub workspace_id: Uuid,
+    pub channel_id: Uuid,
+    pub message_id: Uuid,
+    pub message_seq: i64,
+    pub author_member_id: Uuid,
+    pub agent_member_id: Uuid,
+    pub body: &'a str,
+    pub hlc_ts: i64,
+    pub gateway_enabled: bool,
+    pub hosted_delivery_enabled: bool,
+    pub context_max_messages: i64,
+    pub signal: SignalTurnMeta,
+}
+
+/// ADR-0235 불변식 6 · ADR-0193 D4 · ADR-0113 증보 2 E3 · ADR-0198 증보 1 D7 (#7742):
+/// signal turns never run on an `owner_only` (personal API key or subscription), `personal_agent`,
+/// `connector_owner`, or `personal_external` agent regardless of caller identity.
+fn signal_agent_allowed(agent: &MentionCandidate) -> bool {
+    agent.owner_only.is_none()
+        && agent.connector_owner.is_none()
+        && agent.personal_external.is_none()
+}
+
+/// Enqueue one signal run + `agent_job` + inbox reference + audit row in the receive transaction
+/// by reusing [`enqueue_turn_in_tx`] directly (ADR-0235 D4, #7742).
+pub(crate) async fn enqueue_signal_turn_in_tx(
+    conn: &mut PgConnection,
+    req: SignalTurnInput<'_>,
+) -> Result<Option<QueuedMention>, DbError> {
+    let candidates =
+        load_mention_candidates_in_tx(&mut *conn, req.workspace_id, req.channel_id).await?;
+    let Some(agent) = candidates
+        .iter()
+        .find(|candidate| candidate.member_id == req.agent_member_id)
+    else {
+        return Ok(None);
+    };
+    let connector_trial = momo_agent::ConnectorTrialAttest::default();
+    let send = MentionSend {
+        workspace_id: req.workspace_id,
+        channel_id: req.channel_id,
+        message_id: req.message_id,
+        message_seq: req.message_seq,
+        root_id: None,
+        author_member_id: req.author_member_id,
+        author_is_agent: false,
+        author_is_human: false,
+        body: req.body,
+        hlc_ts: req.hlc_ts,
+        via_token_id: None,
+        gateway_enabled: req.gateway_enabled,
+        hosted_delivery_enabled: req.hosted_delivery_enabled,
+        subscription_agents_enabled: false,
+        claude_subscription_agents_enabled: false,
+        connector_trial: &connector_trial,
+        context_max_messages: req.context_max_messages,
+        inplace_grant_enabled: false,
+        routing: None,
+    };
+    if !signal_agent_allowed(agent) {
+        return Ok(None);
+    }
+    let DeliveryGate::Open {
+        hosted_connection_id,
+    } = delivery_gate(agent, &send)
+    else {
+        return Ok(None);
+    };
+    let Ok(routing) = resolve_mention_routing(agent, None) else {
+        return Ok(None);
+    };
+    let trigger = MentionTrigger {
+        workspace_id: req.workspace_id,
+        channel_id: req.channel_id,
+        message_id: req.message_id,
+        message_seq: req.message_seq,
+        author_member_id: req.author_member_id,
+        body: req.body,
+        hlc_ts: req.hlc_ts,
+    };
+    let mut context_window = None;
+    enqueue_turn_in_tx(
+        conn,
+        &send,
+        &trigger,
+        agent,
+        Turn {
+            trigger: RunTrigger::Signal {
+                message_id: req.message_id,
+                agent_member_id: agent.member_id,
+            },
+            addressing: Addressing::Signal,
+            requested: None,
+            wake_reason: Some(momo_agent::SIGNAL_WAKE_REASON),
+            queued_action: SIGNAL_QUEUED_ACTION,
+            announce_offline_queue: false,
+            invoker: None,
+            signal: Some(req.signal),
+        },
+        hosted_connection_id,
+        &routing,
+        &mut context_window,
+    )
+    .await
 }
 
 /// The server-filled invoker fields of one job (PX3).
@@ -1107,6 +1228,20 @@ async fn enqueue_turn_in_tx(
         turn.requested,
     );
     stamp_addressing(&mut input, turn.addressing);
+    if let (Some(meta), Some(object)) = (turn.signal.as_ref(), input.as_object_mut()) {
+        object.insert(
+            "wake_reason".into(),
+            Value::String(momo_agent::SIGNAL_WAKE_REASON.to_string()),
+        );
+        object.insert(
+            "signal".into(),
+            serde_json::json!({
+                "id": meta.signal_id.to_string(),
+                "address_id": meta.address_id.to_string(),
+                "group_key": meta.group_key,
+            }),
+        );
+    }
     let created = create_agent_run_in_tx(
         &mut *conn,
         send.workspace_id,
@@ -1148,10 +1283,22 @@ async fn enqueue_turn_in_tx(
         "worker"
     };
     let mut payload = mention_job_payload(trigger, agent, routing, created.id, window, 0, delivery);
-    attach_app_tool_grants_in_tx(&mut *conn, send.workspace_id, trigger, agent, &mut payload)
-        .await?;
+    if turn.signal.is_none() {
+        attach_app_tool_grants_in_tx(&mut *conn, send.workspace_id, trigger, agent, &mut payload)
+            .await?;
+    }
     if let (Some(reason), Some(object)) = (turn.wake_reason, payload.as_object_mut()) {
         object.insert("wake_reason".into(), Value::String(reason.to_string()));
+    }
+    if let (Some(meta), Some(object)) = (turn.signal.as_ref(), payload.as_object_mut()) {
+        object.insert(
+            "signal".into(),
+            serde_json::json!({
+                "id": meta.signal_id.to_string(),
+                "address_id": meta.address_id.to_string(),
+                "group_key": meta.group_key,
+            }),
+        );
     }
     // #6760 (PX3): only a personal external connection's job gets the invoker fields.
     if let Some(invoker) = turn.invoker.as_ref() {
@@ -1541,6 +1688,7 @@ async fn wake_thread_opener_in_tx(
             queued_action: THREAD_WAKE_QUEUED_ACTION,
             announce_offline_queue: false,
             invoker,
+            signal: None,
         },
         hosted_connection_id,
         &routing,
@@ -2970,6 +3118,7 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
             queued_action: MENTION_QUEUED_ACTION,
             announce_offline_queue: false,
             invoker: None,
+            signal: None,
         },
         hosted_connection_id,
         &routing,
@@ -3083,6 +3232,7 @@ pub(crate) async fn enqueue_forwarded_teammate_job_in_tx(
                 display_name: requester_name,
                 forwarded_by: Some(personal.owner_display_name.clone()),
             }),
+            signal: None,
         },
         hosted_connection_id,
         &routing,
@@ -3996,5 +4146,116 @@ mod tests {
         }
         // A team connection does not read the switch.
         assert!(check(&hosted, &send_for(owner)));
+    }
+
+    #[test]
+    fn signal_gate_blocks_owner_only_personal_connector_and_personal_external_agents() {
+        let owner = Uuid::from_u128(101);
+        let webhook_author = Uuid::from_u128(102);
+        let conn_id = Uuid::from_u128(103);
+        let trial = momo_agent::ConnectorTrialAttest::default();
+        let make_send = |author: Uuid| MentionSend {
+            workspace_id: Uuid::from_u128(1),
+            channel_id: Uuid::from_u128(2),
+            message_id: Uuid::from_u128(3),
+            message_seq: 1,
+            root_id: None,
+            author_member_id: author,
+            author_is_agent: false,
+            author_is_human: false,
+            body: "signal",
+            hlc_ts: 1,
+            via_token_id: None,
+            gateway_enabled: false,
+            hosted_delivery_enabled: true,
+            subscription_agents_enabled: false,
+            claude_subscription_agents_enabled: false,
+            connector_trial: &trial,
+            context_max_messages: 20,
+            inplace_grant_enabled: false,
+            routing: None,
+        };
+        let allows = |agent: &MentionCandidate, author: Uuid| {
+            let send = make_send(author);
+            signal_agent_allowed(agent)
+                && matches!(delivery_gate(agent, &send), DeliveryGate::Open { .. })
+        };
+
+        // Positive controls: regular team managed and team hosted agents pass.
+        let managed = candidate(Uuid::from_u128(201), "team-managed");
+        assert!(allows(&managed, webhook_author));
+
+        let mut hosted = candidate(Uuid::from_u128(202), "team-hosted");
+        hosted.hosted_delivery_disabled = true;
+        hosted.hosted_active_connection_id = Some(conn_id);
+        hosted.hosted_channel_approved = true;
+        assert!(allows(&hosted, webhook_author));
+
+        // 1. owner_only with uses_owner_key = true (personal API key).
+        let mut owner_key = managed.clone();
+        owner_key.classification = Some(momo_agent::AgentClassification::Personal);
+        owner_key.owner_only = Some(momo_agent::OwnerOnlyScope {
+            owner_member_id: owner,
+            owner_display_name: "owner".into(),
+            harness: momo_agent::SubscriptionHarness::Codex,
+            recently_seen: true,
+            reconnectable: false,
+            uses_owner_key: true,
+            personal_agent: false,
+        });
+        assert!(!allows(&owner_key, webhook_author));
+        assert!(!allows(&owner_key, owner));
+
+        // 2. owner_only subscription agent (active hosted connection).
+        let mut sub_agent = hosted.clone();
+        sub_agent.classification = Some(momo_agent::AgentClassification::Personal);
+        sub_agent.owner_only = Some(momo_agent::OwnerOnlyScope {
+            owner_member_id: owner,
+            owner_display_name: "owner".into(),
+            harness: momo_agent::SubscriptionHarness::Codex,
+            recently_seen: true,
+            reconnectable: false,
+            uses_owner_key: false,
+            personal_agent: false,
+        });
+        assert!(!allows(&sub_agent, webhook_author));
+        assert!(!allows(&sub_agent, owner));
+
+        // 3. personal_agent = true.
+        let mut personal = sub_agent.clone();
+        personal.owner_only.as_mut().unwrap().personal_agent = true;
+        assert!(!allows(&personal, webhook_author));
+        assert!(!allows(&personal, owner));
+
+        // 4. connector_owner agent.
+        let mut connector = managed.clone();
+        connector.connector_owner = Some(momo_agent::ConnectorOwner {
+            owner_member_id: owner,
+            owner_display_name: "owner".into(),
+            trial: None,
+        });
+        assert!(!allows(&connector, webhook_author));
+        assert!(!allows(&connector, owner));
+
+        // 5. personal_external agent (active hosted connection).
+        let mut personal_ext = hosted.clone();
+        personal_ext.classification = Some(momo_agent::AgentClassification::Personal);
+        personal_ext.personal_external = Some(momo_agent::teammate_call::PersonalExternal {
+            owner_member_id: owner,
+            owner_display_name: "owner".into(),
+            owner_standing: true,
+            channel_value: None,
+        });
+        assert!(!allows(&personal_ext, webhook_author));
+        assert!(!allows(&personal_ext, owner));
+
+        // Also ensure delivery_gate itself refuses non-member, paused, and unapproved hosted agents.
+        let mut paused = managed.clone();
+        paused.paused = true;
+        assert!(!allows(&paused, webhook_author));
+
+        let mut unapproved = hosted.clone();
+        unapproved.hosted_channel_approved = false;
+        assert!(!allows(&unapproved, webhook_author));
     }
 }
