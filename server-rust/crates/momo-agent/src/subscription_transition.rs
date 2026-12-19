@@ -670,6 +670,12 @@ async fn apply_in_tx(
 
     match transition {
         Transition::Convert => {
+            let previous_place = crate::channel_access_request::load_agent_execution_place_in_tx(
+                conn,
+                workspace_id,
+                i.agent_member_id,
+            )
+            .await?;
             let (owner_id, _) = i
                 .owner
                 .as_ref()
@@ -712,6 +718,17 @@ async fn apply_in_tx(
                         "agent stopped being convertible mid-run; rolled back",
                     ))
                 }
+            }
+            if let Some(prev) = previous_place {
+                crate::channel_access_request::notify_approvers_on_execution_place_moved_outside_in_tx(
+                    conn,
+                    workspace_id,
+                    i.agent_member_id,
+                    prev,
+                    crate::classification::AgentExecutionPlace::LocalMachine,
+                    "subscription_transition_convert",
+                )
+                .await?;
             }
         }
         Transition::Retire => {

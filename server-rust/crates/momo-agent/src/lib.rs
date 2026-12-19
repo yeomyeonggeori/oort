@@ -147,6 +147,7 @@ pub mod approval;
 pub mod approval_outcome;
 pub mod approval_sentence;
 pub mod card_suggest;
+pub mod channel_access_request;
 pub mod channel_read_grant;
 pub mod classification;
 pub mod connector_trial;
@@ -238,11 +239,34 @@ pub use card_suggest::{
     SuggestableCommand, SuggestionRefusal, SuggestionRequester, ValidatedSuggestion,
     COMMAND_AI_CONNECT, SUGGESTABLE_COMMANDS,
 };
+pub use channel_access_request::{
+    attach_access_request_card_message_in_tx, channel_access_notification_realtime_payload,
+    channel_access_request_card_props, execution_place_moved_outside_notice_line,
+    fallback_decision_notice_line, find_latest_access_request_in_tx,
+    find_pending_access_request_in_tx, insert_access_request_in_tx, is_blocked_by_decline_cooldown,
+    is_human_callable_agent_in_channel, judge_access_request_decider,
+    list_channel_access_notifications_in_tx, load_access_request_in_tx,
+    load_agent_execution_place_in_tx, load_channel_access_card_facts_in_tx,
+    lock_access_request_for_update_in_tx, lock_access_request_slot_in_tx,
+    notify_approvers_on_execution_place_moved_outside_in_tx,
+    notify_fallback_workspace_admins_in_tx, parse_requestable_read_tier,
+    settle_access_request_in_tx, should_notify_approver_on_execution_place_change,
+    AccessRequestDecisionAuthority, AccessRequestRequesterKind, AccessRequestStatus,
+    AgentChannelAccessRequest, ChannelAccessCardFacts, ChannelAccessNotification,
+    ACCESS_NOTIF_KIND_EXECUTION_MOVED_OUTSIDE, ACCESS_NOTIF_KIND_FALLBACK_DECISION,
+    AUDIT_CHANNEL_ACCESS_REQUEST_APPROVED, AUDIT_CHANNEL_ACCESS_REQUEST_CREATED,
+    AUDIT_CHANNEL_ACCESS_REQUEST_CREATED_SCHEMA, AUDIT_CHANNEL_ACCESS_REQUEST_DECISION_SCHEMA,
+    AUDIT_CHANNEL_ACCESS_REQUEST_DECLINED, AUDIT_CHANNEL_READ_GRANT_EXECUTION_MOVED_OUTSIDE,
+    AUDIT_CHANNEL_READ_GRANT_EXECUTION_MOVED_OUTSIDE_SCHEMA, CHANNEL_ACCESS_ADMIN_NOTIFIED_EVENT,
+    CHANNEL_ACCESS_REQUEST_CARD_SOURCE, CODE_ACCESS_REQUEST_ALREADY_DECIDED,
+    CODE_ACCESS_REQUEST_DECLINED_REQUIRES_HUMAN, CODE_AGENT_NOT_CALLABLE_IN_CHANNEL,
+    CODE_AGENT_NOT_IN_CHANNEL, CODE_AGENT_RUN_REQUIRED, CODE_READ_TIER_ALREADY_SATISFIED,
+};
 pub use channel_read_grant::{
     agent_port_read_floor, can_agent_read_channel_message, classify_raw_channel_read_grant,
-    downgrade_channel_read_grant_in_tx, insert_direct_add_channel_read_grant_in_tx,
-    judge_channel_read_grant_manager_access, judge_direct_add_grant_authority,
-    judge_tier_downgrade, load_channel_read_grant_state_in_tx,
+    downgrade_channel_read_grant_in_tx, insert_access_request_channel_read_grant_in_tx,
+    insert_direct_add_channel_read_grant_in_tx, judge_channel_read_grant_manager_access,
+    judge_direct_add_grant_authority, judge_tier_downgrade, load_channel_read_grant_state_in_tx,
     load_raw_channel_read_grant_for_quick_add_in_tx, lock_live_channel_read_grant_in_tx,
     migrate_workspace_agent_channel_read_grants_in_tx, revoke_channel_read_grant_in_tx,
     worker_read_floor, worker_read_floor_in_tx, AgentChannelReadGrant, AgentPortReadFloor,
