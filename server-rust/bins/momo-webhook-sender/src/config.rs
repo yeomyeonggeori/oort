@@ -168,6 +168,7 @@ pub struct SenderConfig {
     /// `true`; set `MOMO_EVENT_SUBSCRIPTION_ADAPTERS_ENABLED=false` to pause
     /// adapter deliveries without deleting subscriptions.
     pub adapters_enabled: bool,
+    pub channel_subscriptions_enabled: bool,
     /// Minimum spacing between consecutive deliveries to the same Slack/Discord
     /// subscription (ADR-0233 D10, default 1,000 ms — Slack's 1 msg/sec/channel).
     pub adapter_min_interval: Duration,
@@ -175,6 +176,9 @@ pub struct SenderConfig {
     /// one throttled subscription never blocks other subscriptions. Defaults to
     /// `0 ms` (non-blocking defer across tenants; tests or operators may raise).
     pub adapter_max_inline_wait: Duration,
+    /// ADR-0233 (#7720): operator switch for `message.created` deliveries
+    /// (`MOMO_EVENT_SUBSCRIPTION_MESSAGE_CREATED_ENABLED=true`, default off).
+    pub message_created_enabled: bool,
     /// ADR-0171 증보 (#6712): narrow automatic doorbell wakes to delegated work
     /// (`agent_job`) and run notices (`agent_run`), ignoring plain channel
     /// messages. Default ON (`MOMO_DOORBELL_WORK_ONLY` unset/blank/`true`); any
@@ -208,6 +212,11 @@ impl std::fmt::Debug for SenderConfig {
             .field("doorbell_cooldown", &self.doorbell_cooldown)
             .field("doorbell_urgent_gap", &self.doorbell_urgent_gap)
             .field("adapters_enabled", &self.adapters_enabled)
+            .field(
+                "channel_subscriptions_enabled",
+                &self.channel_subscriptions_enabled,
+            )
+            .field("message_created_enabled", &self.message_created_enabled)
             .field("adapter_min_interval", &self.adapter_min_interval)
             .field("doorbell_work_only", &self.doorbell_work_only)
             .field("doorbell_hourly_cap", &self.doorbell_hourly_cap)
@@ -306,6 +315,8 @@ impl SenderConfig {
             adapters_enabled: !env("MOMO_EVENT_SUBSCRIPTION_ADAPTERS_ENABLED")
                 .as_deref()
                 .is_some_and(|value| value.trim().eq_ignore_ascii_case("false")),
+            channel_subscriptions_enabled: momo_webhook::channel_subscriptions_enabled(),
+            message_created_enabled: momo_outbox::message_created_enabled_from_env(),
             adapter_min_interval: Duration::from_millis(
                 env_number("WEBHOOK_ADAPTER_MIN_INTERVAL_MS", 1_000u64)?.min(60_000),
             ),
@@ -351,6 +362,8 @@ impl SenderConfig {
             doorbell_timeout: Duration::from_secs(10),
             doorbell_retries: 2,
             adapters_enabled: true,
+            channel_subscriptions_enabled: false,
+            message_created_enabled: false,
             adapter_min_interval: Duration::from_secs(1),
             adapter_max_inline_wait: Duration::ZERO,
             doorbell_work_only: true,
@@ -365,6 +378,16 @@ impl SenderConfig {
 
     pub fn with_adapters_enabled(mut self, enabled: bool) -> SenderConfig {
         self.adapters_enabled = enabled;
+        self
+    }
+
+    pub fn with_channel_subscriptions_enabled(mut self, enabled: bool) -> SenderConfig {
+        self.channel_subscriptions_enabled = enabled;
+        self
+    }
+
+    pub fn with_message_created_enabled(mut self, enabled: bool) -> SenderConfig {
+        self.message_created_enabled = enabled;
         self
     }
 

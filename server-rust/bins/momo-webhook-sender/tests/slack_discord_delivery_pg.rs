@@ -367,7 +367,9 @@ async fn install_sealed_subscription(
             url_sealed: &sealed,
             url_masked: &masked,
         },
+        &[],
         &kinds_vec,
+        false,
         true,
         tenant.member,
     )
@@ -920,7 +922,9 @@ async fn legacy_oort_subscription_keeps_signed_verbatim_delivery_and_safe_transp
             url: &format!("http://{oort_addr}/mock"),
             secret_ref: &secret_ref,
         },
+        &[],
         &["mention".to_string()],
+        false,
         false,
         tenant.member,
     )

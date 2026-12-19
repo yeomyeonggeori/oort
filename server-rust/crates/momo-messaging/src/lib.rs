@@ -81,6 +81,8 @@ pub mod dm_leave;
 pub mod error;
 /// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
 pub mod file_collection;
+/// ADR-0231 D2 · D4 · D5 · D7 (#7679) — per-channel file policy storage, defaults, and authority.
+pub mod file_policy;
 pub mod hosted_inbox;
 pub mod huddle;
 pub mod huddle_sweep;
@@ -277,6 +279,12 @@ pub use file_collection::{
     VaultFileOriginRef, VaultFileOriginalFilters, VaultFileOriginalPage, VaultFileOriginalView,
     VaultFileSource, VaultOriginalPublishError, CHANNEL_FILES_TOTAL_CAP, FILE_LIST_PAGE_DEFAULT,
     FILE_LIST_PAGE_MAX, FILE_SEARCH_QUERY_MAX_CHARS,
+};
+pub use file_policy::{
+    apply_policy_patch_slice1, can_edit_channel_file_policy, get_channel_file_policy_in_tx,
+    update_channel_file_policy_in_tx, ChannelFilePolicy, ChannelFilePolicyError,
+    ChannelFilePolicyPatch, ChannelPolicyEditAuth, FileContentReadCeiling, FileExportScope,
+    FileOrganizeMode,
 };
 pub use hosted_inbox::{
     append_job_reference_in_tx, append_message_reference_in_tx, append_run_reference_in_tx,

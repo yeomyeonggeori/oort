@@ -152,6 +152,11 @@ use crate::routes::actions::{
     ResolvedConnection, ResolvedMember, ResolvedMessage, ResolvedPlugin, SettingPatch,
     SettingsBefore, StatusIntent,
 };
+use crate::routes::agent_owner_notifications::{
+    merge_owner_notice_audit_fields, record_team_profile_owner_notification_in_tx,
+    resolve_team_profile_owner_notification_target_in_tx, OwnerNotificationTarget,
+    TeamProfileChangedItem,
+};
 use crate::routes::agents::require_profile_editor_in_tx;
 use crate::routes::invites::require_admin;
 use crate::routes::shared::{
@@ -2298,6 +2303,14 @@ enum ExpressionOutcome {
     Set(Value),
 }
 
+/// Team-agent owner notice queued by `agent.rename` / `agent.profile.update`
+/// and written in the shared tail once the domain `audit_log_id` exists (#7681).
+struct PendingTeamOwnerNotice {
+    agent_member_id: Uuid,
+    target: OwnerNotificationTarget,
+    changes: Vec<TeamProfileChangedItem>,
+}
+
 /// An executor either ran, or refused **before its first write**.
 enum Execution {
     Ran(Executed),
@@ -3028,6 +3041,7 @@ async fn execute_workspace_action(
     }
 
     // ---- 3. the action's own executor --------------------------------------
+    let mut pending_team_owner_notice: Option<PendingTeamOwnerNotice> = None;
     let mut executed = match &resolved.validated.args {
         ActionArgs::WorkspaceSettingsUpdate {
             welcome_prompt,
@@ -3096,8 +3110,11 @@ async fn execute_workspace_action(
             target: Some(target),
             ..
         } => match execute_agent_rename(conn, approval, input, now, display_name, target).await? {
-            Execution::Ran(executed) => executed,
-            Execution::Refused(decision) => return Ok(Ok(decision)),
+            (Execution::Ran(executed), notice) => {
+                pending_team_owner_notice = notice;
+                executed
+            }
+            (Execution::Refused(decision), _) => return Ok(Ok(decision)),
         },
         ActionArgs::AgentRename { target: None, .. } => {
             return Err(protocol_error("agent.rename resolved without a target"));
@@ -3128,8 +3145,11 @@ async fn execute_workspace_action(
         )
         .await?
         {
-            Execution::Ran(executed) => executed,
-            Execution::Refused(decision) => return Ok(Ok(decision)),
+            (Execution::Ran(executed), notice) => {
+                pending_team_owner_notice = notice;
+                executed
+            }
+            (Execution::Refused(decision), _) => return Ok(Ok(decision)),
         },
         ActionArgs::AgentProfileUpdate { .. } => {
             return Err(protocol_error(
@@ -3414,6 +3434,7 @@ async fn execute_workspace_action(
     // action is recorded as what it did, once, rather than as a decision plus a
     // coincidence.
     let action_ref_value = action_ref(executed.ref_type, executed.ref_id);
+    let mut last_domain_audit_id: Option<Uuid> = None;
     for entry in &executed.audits {
         // An unasked card's rows say so (`origin`); every other card's are written as they were.
         let stamped = AuditEntry {
@@ -3426,7 +3447,19 @@ async fn execute_workspace_action(
             ),
             ..entry.clone()
         };
-        write_audit(conn, &stamped).await?;
+        last_domain_audit_id = Some(write_audit(conn, &stamped).await?);
+    }
+    if let (Some(notice), Some(audit_log_id)) = (&pending_team_owner_notice, last_domain_audit_id) {
+        record_team_profile_owner_notification_in_tx(
+            conn,
+            input.workspace_id,
+            notice.agent_member_id,
+            input.member_id,
+            audit_log_id,
+            &notice.target,
+            &notice.changes,
+        )
+        .await?;
     }
     write_audit(
         conn,
@@ -4686,7 +4719,7 @@ async fn execute_agent_rename(
     now: chrono::DateTime<Utc>,
     display_name: &str,
     target: &ResolvedAgentTarget,
-) -> Result<Execution, momo_db::DbError> {
+) -> Result<(Execution, Option<PendingTeamOwnerNotice>), momo_db::DbError> {
     let applied =
         match rename_agent_display_name_in_tx(conn, input.workspace_id, target.id, display_name)
             .await?
@@ -4702,9 +4735,10 @@ async fn execute_agent_rename(
             // also catches a spaced-out spelling (`a l l`) it lets through, and answers like any
             // card whose arguments went stale. Nothing has been written.
             Err(_) => {
-                return Ok(Execution::Refused(args_invalid_refusal(
-                    approval, input, now,
-                )))
+                return Ok((
+                    Execution::Refused(args_invalid_refusal(approval, input, now)),
+                    None,
+                ))
             }
         };
 
@@ -4729,6 +4763,26 @@ async fn execute_agent_rename(
             );
         }
     }
+    let pending_notice = if applied.previous_display_name != applied.member.display_name {
+        let notice_target = resolve_team_profile_owner_notification_target_in_tx(
+            conn,
+            input.workspace_id,
+            target.id,
+            input.member_id,
+        )
+        .await?;
+        merge_owner_notice_audit_fields(&mut detail, &notice_target);
+        Some(PendingTeamOwnerNotice {
+            agent_member_id: target.id,
+            target: notice_target,
+            changes: vec![TeamProfileChangedItem::DisplayName {
+                before: applied.previous_display_name.clone(),
+                after: applied.member.display_name.clone(),
+            }],
+        })
+    } else {
+        None
+    };
     let audit = AuditEntry::new(input.workspace_id, AUDIT_MEMBER_RENAMED)
         .by(input.member_id)
         .about(target.id)
@@ -4737,23 +4791,26 @@ async fn execute_agent_rename(
         .run(approval.run_id)
         .with_schema(AUDIT_MEMBER_RENAMED_SCHEMA, detail);
 
-    Ok(Execution::Ran(Executed {
-        audits: vec![audit],
-        ref_type: REF_TYPE_AGENT,
-        ref_id: target.id,
-        result_body: agent_rename_result_body(
-            &applied.previous_display_name,
-            &applied.member.display_name,
-        ),
-        result_rows: momo_agent::actions::agent_rename_rows(
-            &applied.previous_display_name,
-            &target.handle,
-            &applied.member.display_name,
-        ),
-        secret_once: None,
-        next: None,
-        expression: None,
-    }))
+    Ok((
+        Execution::Ran(Executed {
+            audits: vec![audit],
+            ref_type: REF_TYPE_AGENT,
+            ref_id: target.id,
+            result_body: agent_rename_result_body(
+                &applied.previous_display_name,
+                &applied.member.display_name,
+            ),
+            result_rows: momo_agent::actions::agent_rename_rows(
+                &applied.previous_display_name,
+                &target.handle,
+                &applied.member.display_name,
+            ),
+            secret_once: None,
+            next: None,
+            expression: None,
+        }),
+        pending_notice,
+    ))
 }
 
 /// `agent.invite` (증보 v3 V3-3): the **approver** — an admin, judged by the gate
@@ -4864,7 +4921,7 @@ async fn execute_agent_profile_update(
     change: AgentProfileChange<'_>,
     target: &ResolvedAgentTarget,
     before: &AgentCard,
-) -> Result<Execution, momo_db::DbError> {
+) -> Result<(Execution, Option<PendingTeamOwnerNotice>), momo_db::DbError> {
     // The very diff the card showed (the pins proved `before` is still current).
     let changes = profile_changes(
         &target.current_display_name,
@@ -4901,9 +4958,10 @@ async fn execute_agent_profile_update(
         ));
     };
     if locked_name != target.current_display_name || &locked_card != before {
-        return Ok(Execution::Refused(args_invalid_refusal(
-            approval, input, now,
-        )));
+        return Ok((
+            Execution::Refused(args_invalid_refusal(approval, input, now)),
+            None,
+        ));
     }
     let via_agent = approval.requested_by.to_string();
     let mut audits = Vec::new();
@@ -4923,9 +4981,10 @@ async fn execute_agent_profile_update(
                     }
                     // Reserved for the team AI (ADR-0201 증보 v3 B10-5): nothing has been written.
                     Err(_) => {
-                        return Ok(Execution::Refused(args_invalid_refusal(
-                            approval, input, now,
-                        )))
+                        return Ok((
+                            Execution::Refused(args_invalid_refusal(approval, input, now)),
+                            None,
+                        ))
                     }
                 };
             new_name = applied.member.display_name.clone();
@@ -4991,9 +5050,10 @@ async fn execute_agent_profile_update(
             )
             .await?
             {
-                return Ok(Execution::Refused(args_invalid_refusal(
-                    approval, input, now,
-                )));
+                return Ok((
+                    Execution::Refused(args_invalid_refusal(approval, input, now)),
+                    None,
+                ));
             }
             let meta = read_avatar_image_in_tx(conn, input.workspace_id, *image_id)
                 .await?
@@ -5065,6 +5125,32 @@ async fn execute_agent_profile_update(
             );
         }
     }
+    let notice_target = resolve_team_profile_owner_notification_target_in_tx(
+        conn,
+        input.workspace_id,
+        target.id,
+        input.member_id,
+    )
+    .await?;
+    merge_owner_notice_audit_fields(&mut detail, &notice_target);
+    let notice_changes: Vec<TeamProfileChangedItem> = labels
+        .iter()
+        .map(|label| match *label {
+            "이름" => TeamProfileChangedItem::DisplayName {
+                before: target.current_display_name.clone(),
+                after: new_name.clone(),
+            },
+            "소개" => TeamProfileChangedItem::Tagline,
+            "역할 라벨" => TeamProfileChangedItem::RoleLabel,
+            "프로필 사진" => TeamProfileChangedItem::Avatar,
+            _ => TeamProfileChangedItem::Status,
+        })
+        .collect();
+    let pending_notice = Some(PendingTeamOwnerNotice {
+        agent_member_id: target.id,
+        target: notice_target,
+        changes: notice_changes,
+    });
     if let Some(avatar_detail) = avatar_audit {
         let mut avatar_detail = avatar_detail;
         if let Some(object) = avatar_detail.as_object_mut() {
@@ -5092,20 +5178,23 @@ async fn execute_agent_profile_update(
             .with_schema(AUDIT_AGENT_PROFILE_UPDATED_SCHEMA, detail),
     );
 
-    Ok(Execution::Ran(Executed {
-        audits,
-        ref_type: REF_TYPE_AGENT,
-        ref_id: target.id,
-        result_body: agent_profile_update_result_body(&labels),
-        result_rows: momo_agent::actions::agent_profile_update_rows(
-            &new_name,
-            &target.handle,
-            &changes,
-        ),
-        secret_once: None,
-        next: None,
-        expression: None,
-    }))
+    Ok((
+        Execution::Ran(Executed {
+            audits,
+            ref_type: REF_TYPE_AGENT,
+            ref_id: target.id,
+            result_body: agent_profile_update_result_body(&labels),
+            result_rows: momo_agent::actions::agent_profile_update_rows(
+                &new_name,
+                &target.handle,
+                &changes,
+            ),
+            secret_once: None,
+            next: None,
+            expression: None,
+        }),
+        pending_notice,
+    ))
 }
 
 /// `member.avatar.set` (ADR-0186 증보 v4): put the staged image on the **decider's own**

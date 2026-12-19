@@ -345,6 +345,9 @@ pub struct AppState {
     /// once at start-up (`MEMORY_TOPIC_READ_ENABLED=true` opens it); off, none of the four routes
     /// are mounted and all answer the same 404 as an unknown path.
     pub memory_topic_read_enabled: bool,
+    /// ADR-0233 (#7720) — operator switch for `message.created` outbound event subscriptions.
+    /// **Off** by default (`MOMO_EVENT_SUBSCRIPTION_MESSAGE_CREATED_ENABLED=true` opens it).
+    pub message_created_events_enabled: bool,
     /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
     /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
     /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off** by default and are read through
@@ -428,6 +431,7 @@ pub struct AppState {
     /// derivation has a defined fallback and the strict URL policy is the safe
     /// end of its own axis.
     pub webhook: Arc<WebhookSettings>,
+    pub channel_subscriptions_enabled: bool,
     /// The key `ephemeral_grant`s are signed and verified with, derived once at
     /// startup from the app JWT secret (`momo_auth::ephemeral_grant_key`).
     ///
@@ -577,6 +581,7 @@ impl AppState {
             )),
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
+            message_created_events_enabled: false,
             memory_operator_switches: momo_agent::MemoryOperatorSwitches::default(),
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             scheduler_health: Arc::new(scheduler::SchedulerHealth::default()),
@@ -593,6 +598,7 @@ impl AppState {
             cors: Arc::new(CorsConfig::default()),
             ephemeral: Arc::new(EphemeralState::default()),
             webhook: Arc::new(WebhookSettings::default()),
+            channel_subscriptions_enabled: momo_webhook::channel_subscriptions_enabled(),
             drive: Arc::new(momo_drive::UnavailableDriveArchive),
             drive_local_base: Arc::new(DriveLocalBase::Fixed(String::new())),
             livekit: None,
@@ -1108,6 +1114,12 @@ impl AppState {
         self
     }
 
+    /// Set the `message.created` outbound subscription switch (ADR-0233, #7720). Default: off.
+    pub fn with_message_created_events_enabled(mut self, enabled: bool) -> Self {
+        self.message_created_events_enabled = enabled;
+        self
+    }
+
     /// Set the memory read-tools and off-server-delivery operator switches (ADR-0196 증보 ·
     /// ADR-0229 D3, #7377). Default: both off.
     pub fn with_memory_operator_switches(
@@ -1156,6 +1168,11 @@ impl AppState {
     /// Attach the operator's webhook configuration (#1222).
     pub fn with_webhook(mut self, settings: WebhookSettings) -> Self {
         self.webhook = Arc::new(settings);
+        self
+    }
+
+    pub fn with_channel_subscriptions_enabled(mut self, enabled: bool) -> Self {
+        self.channel_subscriptions_enabled = enabled;
         self
     }
 }
@@ -1481,6 +1498,11 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/file-collections",
             get(routes::file_collections::list_channel_collections),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/file-policy",
+            get(routes::file_collections::get_channel_file_policy)
+                .patch(routes::file_collections::patch_channel_file_policy),
         )
         .route(
             "/v1/workspaces/{ws}/file-collections",
