@@ -2466,15 +2466,15 @@ fn worker_migration_path() -> PathBuf {
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| {
-            path.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
-                n.ends_with("_mem_run_stats.sql") || n.ends_with("_mem_run_read_scope.sql")
-            })
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.ends_with("_mem_run_read_scope_checks.sql"))
         })
         .collect();
     matches.sort();
     matches.pop().unwrap_or_else(|| {
         panic!(
-            "expected a *_mem_run_stats.sql or *_mem_run_read_scope.sql migration in {}",
+            "expected a *_mem_run_read_scope_checks.sql migration in {}",
             dir.display()
         )
     })
@@ -2657,7 +2657,7 @@ async fn lock_block_also_locks_views_and_materialized_views() {
 
 /// L-1 / L-9: the SECURITY DEFINER functions owned by mem_definer are exactly this list, by **full signature**
 /// (`regprocedure` text): an overload that sneaks in under an allowed name is a stranger too (#3200 L-9).
-const DEFINER_ALLOW_LIST: [&str; 94] = [
+const DEFINER_ALLOW_LIST: [&str; 96] = [
     "mem_accept_proposal(uuid)",
     "mem_add_item(uuid,text,text,text,uuid[],real,boolean,text,text)",
     "mem_adjust_tokens(bigint)",
@@ -2721,6 +2721,8 @@ const DEFINER_ALLOW_LIST: [&str; 94] = [
     "mem_reset_workspace(bigint)",
     "mem_reserve_tokens(bigint,bigint)",
     "mem_revert_consolidation(uuid)",
+    "mem_run_read_outside_answer(uuid)",
+    "mem_run_read_scope_valid(uuid,uuid)",
     "mem_run_read_tools_gate(uuid,boolean,boolean,uuid)",
     "mem_search_items(text,integer,uuid,text)",
     "mem_search_items_core(uuid,text,integer,uuid,boolean,uuid,text)",

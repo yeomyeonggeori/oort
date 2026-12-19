@@ -1007,6 +1007,36 @@ pub async fn record_run_tool_reads(
     )
 }
 
+/// Whether any recorded reference is outside the run's own answer channel, including
+/// automatic serving. Call in a memory transaction. An unknown run is an error, never a narrow read.
+pub async fn run_read_outside_answer(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT public.mem_run_read_outside_answer($1)")
+            .bind(run_id)
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
+/// Check the recorded scope against the current audience in a memory transaction.
+/// The intended destination must match the run. Only `Ok(true)` permits use of this context.
+pub async fn run_read_scope_valid(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    answer_channel_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT public.mem_run_read_scope_valid($1, $2)")
+            .bind(run_id)
+            .bind(answer_channel_id)
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
 /// Purge `mem_run_read_scope` rows belonging to runs finished past `retention_days` (same window
 /// as [`crate::run_event::RUN_EVENT_RETENTION_DAYS`], #7380). Runs inside a `momo_memory` memory
 /// transaction.
