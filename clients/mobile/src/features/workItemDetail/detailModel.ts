@@ -40,6 +40,7 @@ export interface WorkItemDetailExtras {
   dueMs: number | null;
   claim: ClaimCard | null;
   plan: PlanDraftCard | null;
+  startedFrom?: 'signal' | 'cli' | null;
 }
 export const EMPTY_DETAIL_EXTRAS: WorkItemDetailExtras = {description: null, dueMs: null, claim: null, plan: null};
 
