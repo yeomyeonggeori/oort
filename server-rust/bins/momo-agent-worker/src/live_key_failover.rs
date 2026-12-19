@@ -18,9 +18,10 @@
 //!    * Provider success → [`settle_model_key_attempt_in_worker_tx`] once (`reserved` → `settled`).
 //!    * Confirmed pre-execution rejection → [`release_model_key_attempt_in_worker_tx`] once
 //!      (`reserved` → `released`).
-//!    * Unknown outcome / partial output / timeout / bare 429 / 5xx → reservation stays
-//!      unreleased (marking unknown & 4th-unknown hold belong to the follow-up issue), 0
-//!      failover transmissions, 0 outbox retries.
+//!    * Unknown outcome / partial output / timeout / bare 429 / 5xx on a priced reservation →
+//!      [`mark_unknown_model_key_attempt_in_worker_tx`] once (`reserved` → `unknown`, stamping
+//!      immutable `unknown_marked_at` for the 15-minute cooldown), 0 failover transmissions,
+//!      0 outbox retries (ADR-0147 D2 4 · 6, #7701).
 //! 4. **Post-failure failover gate**: uses ONLY [`evaluate_after_attempt_failure`] (which
 //!    gates strictly on `allows_next_candidate_after_send()` — `PreExecutionInsufficientBalance`
 //!    only). Enforces max 1 alternate-key transmission per job, carries forward the job's
@@ -38,14 +39,16 @@ use momo_db::{with_tenant_tx, with_worker_key_ledger_tx};
 use momo_outbox::ClaimedAgentJob;
 use momo_settings::{
     decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link, decrypt_link_for_vault,
-    evaluate_after_attempt_failure, evaluate_candidates, is_unsafe_secret, read_chain, read_link,
-    read_model_key_period_state_in_worker_tx, read_model_rate_card_in_tx,
-    read_workspace_and_task_caps_in_tx, release_model_key_attempt_in_worker_tx,
-    reserve_model_key_attempt_in_worker_tx, settle_model_key_attempt_in_worker_tx, url_host,
-    ActualUsageInput, BillingOrg, BudgetWindowState, CandidateEvaluationInput,
-    FailoverPriorConsent, JobFailoverContext, KeyCandidate, KeyCandidateSource, KeyLimitScope,
-    KeyUsagePurpose, LinkCredential, LiveCallFailure, MaxCostEstimateInput, ModelCallKind,
-    ModelKeyDbCaps, ProviderFormat, ProviderSource, ReserveAttemptRequest, ReserveTransmitRight,
+    evaluate_after_attempt_failure, evaluate_candidates, is_unsafe_secret,
+    mark_unknown_model_key_attempt_in_worker_tx, read_chain, read_link,
+    read_model_key_period_state_in_worker_tx, read_model_key_unknown_state_in_worker_tx,
+    read_model_rate_card_in_tx, read_workspace_and_task_caps_in_tx,
+    release_model_key_attempt_in_worker_tx, reserve_model_key_attempt_in_worker_tx,
+    settle_model_key_attempt_in_worker_tx, url_host, ActualUsageInput, AttemptCostState,
+    BillingOrg, BudgetWindowState, CandidateEvaluationInput, FailoverPriorConsent,
+    JobFailoverContext, KeyCandidate, KeyCandidateSource, KeyLimitScope, KeyUsagePurpose,
+    LinkCredential, LiveCallFailure, MaxCostEstimateInput, ModelCallKind, ModelKeyDbCaps,
+    ProviderFormat, ProviderSource, ReserveAttemptRequest, ReserveTransmitRight,
     SelectedEntitlement, SettleAttemptRequest, StoredChainEntry, StoredProviderLink,
     TeamCostAttribution, TeamLimitMode,
 };
@@ -185,7 +188,49 @@ fn build_task_budget_window(cap_micro_usd: Option<i64>) -> Option<BudgetWindowSt
     })
 }
 
+fn should_mark_attempt_unknown(
+    cost_state: AttemptCostState,
+    confirmed_pre_execution_rejection: bool,
+) -> bool {
+    cost_state == AttemptCostState::Priced && !confirmed_pre_execution_rejection
+}
+
 impl AgentWorker {
+    async fn mark_attempt_unknown_if_priced(
+        &self,
+        outbox_id: i64,
+        workspace_id: Uuid,
+        run_id: Uuid,
+        attempt_id: Uuid,
+        cost_state: AttemptCostState,
+        requester_member_id: Option<Uuid>,
+    ) {
+        if !should_mark_attempt_unknown(cost_state, false) {
+            return;
+        }
+        if let Err(mark_err) = with_worker_key_ledger_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                mark_unknown_model_key_attempt_in_worker_tx(
+                    conn,
+                    workspace_id,
+                    run_id,
+                    attempt_id,
+                    requester_member_id,
+                )
+                .await
+            })
+        })
+        .await
+        {
+            tracing::warn!(
+                outbox_id,
+                run_id = %run_id,
+                attempt_id = %attempt_id,
+                error = %mark_err,
+                "model key attempt mark_unknown failed after lost response"
+            );
+        }
+    }
     fn open_primary_for_failover(&self, stored: &StoredProviderLink) -> Option<ResolvedTransport> {
         let master_key = self.config.provider_link_master_key.as_deref()?;
         let decrypted = if stored.is_confirmed_unmigrated() {
@@ -282,21 +327,42 @@ impl AgentWorker {
         &self,
         workspace_id: Uuid,
         run_id: Uuid,
+        requester_member_id: Option<Uuid>,
         eval_input: &mut CandidateEvaluationInput,
     ) -> Result<ModelKeyDbCaps, momo_db::DbError> {
+        let mut latest_server_now_ms: Option<i64> = None;
         for cand in &mut eval_input.candidates {
             let key_id = cand.key_id;
-            let state = with_worker_key_ledger_tx(&self.pool, workspace_id, move |conn| {
-                Box::pin(async move {
-                    read_model_key_period_state_in_worker_tx(conn, workspace_id, key_id, "UTC")
-                        .await
+            let (state, unknown_state) =
+                with_worker_key_ledger_tx(&self.pool, workspace_id, move |conn| {
+                    Box::pin(async move {
+                        let state = read_model_key_period_state_in_worker_tx(
+                            conn,
+                            workspace_id,
+                            key_id,
+                            "UTC",
+                        )
+                        .await?;
+                        let unknown = read_model_key_unknown_state_in_worker_tx(
+                            conn,
+                            workspace_id,
+                            key_id,
+                            requester_member_id,
+                        )
+                        .await?;
+                        Ok((state, unknown))
+                    })
                 })
-            })
-            .await?;
+                .await?;
             cand.optional_limit_micro_usd = state.optional_limit.as_opt_micro_usd();
             cand.confirmed_spent_micro_usd = state.confirmed_spent_micro_usd;
             cand.active_reserved_micro_usd = state.active_reserved_micro_usd;
             cand.unknown_reserved_micro_usd = state.unknown_reserved_micro_usd;
+            cand.unknown_count = u32::try_from(unknown_state.pending_unknown_count).unwrap_or(0);
+            cand.last_unknown_at_ms = unknown_state
+                .last_unknown_at
+                .map(|ts| ts.timestamp_millis());
+            latest_server_now_ms = Some(unknown_state.server_now.timestamp_millis());
         }
 
         let db_caps = with_tenant_tx(&self.pool, workspace_id, move |conn| {
@@ -311,7 +377,7 @@ impl AgentWorker {
             &eval_input.candidates,
         );
         eval_input.task_budget = build_task_budget_window(db_caps.task_limit_micro_usd);
-        eval_input.now_ms = now_ms();
+        eval_input.now_ms = latest_server_now_ms.unwrap_or_else(now_ms);
         Ok(db_caps)
     }
 
@@ -523,6 +589,11 @@ impl AgentWorker {
 
         // 3. Build entitlement, purpose, and prior consent.
         let caller_member_id = payload.approved_by.or(payload.author_member_id);
+        let ledger_requester_id = if payload.is_welcome() {
+            None
+        } else {
+            caller_member_id
+        };
         let attribution = if payload.is_welcome() {
             TeamCostAttribution::WorkspaceOwned
         } else if let Some(member_id) = caller_member_id {
@@ -622,7 +693,12 @@ impl AgentWorker {
         };
 
         let mut db_caps = match self
-            .refresh_candidate_ledger_states(workspace_id, run_id, &mut eval_input)
+            .refresh_candidate_ledger_states(
+                workspace_id,
+                run_id,
+                ledger_requester_id,
+                &mut eval_input,
+            )
             .await
         {
             Ok(caps) => caps,
@@ -792,7 +868,18 @@ impl AgentWorker {
                     .await
                     {
                         Ok(result) => result,
-                        Err(_) => return LiveCallExecution::LoopTimedOut,
+                        Err(_) => {
+                            self.mark_attempt_unknown_if_priced(
+                                job.id,
+                                workspace_id,
+                                run_id,
+                                attempt_id,
+                                reserve_res.cost_state,
+                                ledger_requester_id,
+                            )
+                            .await;
+                            return LiveCallExecution::LoopTimedOut;
+                        }
                     }
                 } else {
                     self.provider
@@ -926,6 +1013,16 @@ impl AgentWorker {
                                 "model key attempt release failed after pre-execution rejection"
                             );
                         }
+                    } else if should_mark_attempt_unknown(reserve_res.cost_state, false) {
+                        self.mark_attempt_unknown_if_priced(
+                            job.id,
+                            workspace_id,
+                            run_id,
+                            attempt_id,
+                            reserve_res.cost_state,
+                            ledger_requester_id,
+                        )
+                        .await;
                     }
 
                     if failure == LiveCallFailure::PreExecutionInsufficientBalance {
@@ -946,7 +1043,12 @@ impl AgentWorker {
                     }
 
                     if let Ok(refreshed_caps) = self
-                        .refresh_candidate_ledger_states(workspace_id, run_id, &mut eval_input)
+                        .refresh_candidate_ledger_states(
+                            workspace_id,
+                            run_id,
+                            ledger_requester_id,
+                            &mut eval_input,
+                        )
                         .await
                     {
                         db_caps = refreshed_caps;
@@ -1055,5 +1157,19 @@ mod tests {
         assert!(!saw.load(Ordering::SeqCst));
         sink.text_delta("hi");
         assert!(saw.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn should_mark_attempt_unknown_gates_on_priced_and_lost_response() {
+        assert!(should_mark_attempt_unknown(AttemptCostState::Priced, false));
+        assert!(!should_mark_attempt_unknown(AttemptCostState::Priced, true));
+        assert!(!should_mark_attempt_unknown(
+            AttemptCostState::UnknownUnpriced,
+            false
+        ));
+        assert!(!should_mark_attempt_unknown(
+            AttemptCostState::UnknownUnpriced,
+            true
+        ));
     }
 }

@@ -81,13 +81,15 @@ fn live_failover_wiring_calls_policy_and_ledger_in_production_and_blocks_union_g
     let policy_raw = include_str!("../../../crates/momo-settings/src/model_key_policy.rs");
     let policy_prod = production_code_only(policy_raw);
 
-    // AC9: deleting any of these calls from the live path breaks this test.
+    // AC9 & #7701 AC1: deleting any of these calls from the live path breaks this test.
     for required_call in [
         "evaluate_candidates(",
         "evaluate_after_attempt_failure(",
         "reserve_model_key_attempt_in_worker_tx(",
         "settle_model_key_attempt_in_worker_tx(",
         "release_model_key_attempt_in_worker_tx(",
+        "mark_unknown_model_key_attempt_in_worker_tx(",
+        "read_model_key_unknown_state_in_worker_tx(",
     ] {
         assert!(
             failover_src.matches(required_call).count() >= 1,
@@ -898,11 +900,17 @@ async fn ac3_five_forbidden_cases_never_fail_over_and_create_zero_duplicate_repl
         let attempts = attempt_statuses(&su, run_id).await;
         assert_eq!(
             attempts,
-            vec![(1, primary_id, "reserved".to_string())],
+            vec![(1, primary_id, "unknown".to_string())],
             "case={tag}"
         );
         let (status, _) = run_status_and_error(&su, run_id).await;
         assert_eq!(status, "failed", "case={tag}");
+        // Clear this subcase's unknown row so the next independent subcase is not gated by 15m cooldown.
+        sqlx::query("DELETE FROM model_key_attempt WHERE workspace_id = $1")
+            .bind(ws.workspace_id)
+            .execute(&su)
+            .await
+            .expect("clear subcase unknown");
     }
 
     // Case 2: Partial output before balance error -> 0 fallback sends, 0 releases, 0 duplicate replies.
@@ -936,7 +944,12 @@ async fn ac3_five_forbidden_cases_never_fail_over_and_create_zero_duplicate_repl
         assert_eq!(provider.call_slots(), vec!["primary"]);
         assert_eq!(usage_billed_rows(&su, run_id).await, 0);
         let attempts = attempt_statuses(&su, run_id).await;
-        assert_eq!(attempts, vec![(1, primary_id, "reserved".to_string())]);
+        assert_eq!(attempts, vec![(1, primary_id, "unknown".to_string())]);
+        sqlx::query("DELETE FROM model_key_attempt WHERE workspace_id = $1")
+            .bind(ws.workspace_id)
+            .execute(&su)
+            .await
+            .expect("clear partial unknown");
     }
 
     // Case 3: Cap exceeded (task limit = 1 micro-USD) -> 0 sends to primary and fallback.
@@ -1527,5 +1540,296 @@ async fn ac7_two_cost_account_budgets_and_prior_consent_gate_failover() {
         );
     }
 
+    reset_instance(&su).await;
+}
+
+// ---------------------------------------------------------------------------
+// #7701 (로18 ③ 앞) — 워커 불명 묶기 · 불명 시각 899s/900s 쉼 · 요청자×키 범위
+// ---------------------------------------------------------------------------
+
+async fn add_human_member(su: &PgPool, ws: &WorkspaceFixture, tag: &str) -> Uuid {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'human', 'active', $3, $4)",
+    )
+    .bind(id)
+    .bind(ws.workspace_id)
+    .bind(tag)
+    .bind(format!("{tag}-{}", &id.simple().to_string()[..8]))
+    .execute(su)
+    .await
+    .expect("member");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'member')",
+    )
+    .bind(ws.workspace_id)
+    .bind(id)
+    .execute(su)
+    .await
+    .expect("workspace_membership");
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)")
+        .bind(ws.workspace_id)
+        .bind(ws.channel_id)
+        .bind(id)
+        .execute(su)
+        .await
+        .expect("channel membership");
+    id
+}
+
+async fn enqueue_turn_by(
+    su: &PgPool,
+    ws: &WorkspaceFixture,
+    author_id: Uuid,
+    prompt: &str,
+) -> Uuid {
+    let other_ws = WorkspaceFixture {
+        workspace_id: ws.workspace_id,
+        owner_id: author_id,
+        agent_id: ws.agent_id,
+        channel_id: ws.channel_id,
+    };
+    enqueue_turn(su, &other_ws, PRICED_MODEL, prompt, None, None).await
+}
+
+async fn seed_unknown_attempt_ago(
+    su: &PgPool,
+    ws: &WorkspaceFixture,
+    key_ref_id: Uuid,
+    requester_id: Uuid,
+    seconds_ago: i64,
+) {
+    let run_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_run (id, workspace_id, agent_member_id, channel_id, status) \
+         VALUES ($1, $2, $3, $4, 'failed')",
+    )
+    .bind(run_id)
+    .bind(ws.workspace_id)
+    .bind(ws.agent_id)
+    .bind(ws.channel_id)
+    .execute(su)
+    .await
+    .expect("seed run");
+    sqlx::query(
+        "INSERT INTO model_key_period_balance \
+           (workspace_id, key_ref_id, period_tz, period_start, period_end, unknown_reserved_micro_usd) \
+         SELECT $1, $2, 'UTC', pb.period_start, pb.period_end, 100 \
+           FROM model_key_ledger_period_bounds('UTC', now()) pb \
+         ON CONFLICT (workspace_id, key_ref_id, period_start) DO NOTHING",
+    )
+    .bind(ws.workspace_id)
+    .bind(key_ref_id)
+    .execute(su)
+    .await
+    .expect("seed balance");
+    sqlx::query(
+        "INSERT INTO model_key_attempt ( \
+           workspace_id, run_id, call_seq, attempt_no, idempotency_key, \
+           key_ref_id, key_scope, model, pricing_version, \
+           input_pico_usd_per_token, output_pico_usd_per_token, \
+           cache_write_pico_usd_per_token, cache_read_pico_usd_per_token, \
+           period_tz, period_start, period_end, max_output_tokens, \
+           cost_state, max_reserved_micro_usd, status, unknown_marked_at, requester_member_id \
+         ) SELECT $1, $2, 1, 1, $3, $4, 'team', $5, 'v1', 1, 1, 1, 1, \
+                  'UTC', pb.period_start, pb.period_end, 16, 'priced', 100, \
+                  'unknown', now() - ($6::bigint * interval '1 second'), $7 \
+             FROM model_key_ledger_period_bounds('UTC', now()) pb",
+    )
+    .bind(ws.workspace_id)
+    .bind(run_id)
+    .bind(format!("seed-unk-{}", Uuid::new_v4()))
+    .bind(key_ref_id)
+    .bind(PRICED_MODEL)
+    .bind(seconds_ago)
+    .bind(requester_id)
+    .execute(su)
+    .await
+    .expect("seed unknown attempt");
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (#7701 AC1 · AC2 · AC6 · AC10)"]
+async fn ac_unknown_mark_and_cooldown_899s_blocked_900s_open_scoped_by_requester_and_key() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+
+    let ws = seed_workspace(&su, "unk-main", PRICED_MODEL).await;
+    let member_b = add_human_member(&su, &ws, "req-b").await;
+    let (primary_id, fb_ids) = seed_primary_and_chain(
+        &su,
+        &ws,
+        vec![(1, "https://api.openai.com/v1", KEY_FB1, true)],
+    )
+    .await;
+    let meta = vec![
+        (primary_id, LiveKeyFailoverMeta::consented("org-alpha")),
+        (fb_ids[0], LiveKeyFailoverMeta::consented("org-beta")),
+    ];
+    let captured_logs = Arc::new(Mutex::new(String::new()));
+
+    // 1. Timeout marks exactly 1 unknown attempt with unknown_marked_at + requester_member_id.
+    let provider_to = Arc::new(ScriptedKeyProvider::new(vec![
+        (
+            "primary",
+            KEY_PRIMARY,
+            KeyBehavior::Fail(ProviderError::TimedOut(format!(
+                "lost response {KEY_PRIMARY}"
+            ))),
+        ),
+        ("fb1", KEY_FB1, KeyBehavior::Succeed("never".to_string())),
+    ]));
+    let worker_to = AgentWorker::new(
+        momo_worker_pool().await,
+        provider_to.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta.clone()),
+    );
+    let run_to = enqueue_turn(&su, &ws, PRICED_MODEL, "timeout-1", None, None).await;
+    let _ = worker_to
+        .drain_once()
+        .with_subscriber(LogCapture(Arc::clone(&captured_logs)))
+        .await
+        .expect("drain timeout");
+    assert_eq!(provider_to.call_slots(), vec!["primary"]);
+    let (st, marked_at, req_id): (String, Option<chrono::DateTime<chrono::Utc>>, Option<Uuid>) =
+        sqlx::query_as(
+            "SELECT status, unknown_marked_at, requester_member_id \
+               FROM model_key_attempt WHERE run_id = $1",
+        )
+        .bind(run_to)
+        .fetch_one(&su)
+        .await
+        .expect("attempt row");
+    assert_eq!(st, "unknown");
+    assert!(marked_at.is_some(), "unknown_marked_at must be stored");
+    assert_eq!(req_id, Some(ws.owner_id));
+
+    // 2. Same requester + same key immediately blocked by 15m cooldown (0 sends, 0 fallback).
+    let provider_cd = Arc::new(ScriptedKeyProvider::new(vec![
+        (
+            "primary",
+            KEY_PRIMARY,
+            KeyBehavior::Succeed("blocked".into()),
+        ),
+        ("fb1", KEY_FB1, KeyBehavior::Succeed("blocked".into())),
+    ]));
+    let worker_cd = AgentWorker::new(
+        momo_worker_pool().await,
+        provider_cd.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta.clone()),
+    );
+    let _ = enqueue_turn(&su, &ws, PRICED_MODEL, "blocked-by-cd", None, None).await;
+    let _ = worker_cd.drain_once().await.expect("drain cd");
+    assert!(provider_cd.call_slots().is_empty());
+
+    // 3. Different requester (member_b) on same team key succeeds (settled, unknown_marked_at NULL).
+    let provider_b = Arc::new(ScriptedKeyProvider::new(vec![(
+        "primary",
+        KEY_PRIMARY,
+        KeyBehavior::Succeed("other-requester-ok".into()),
+    )]));
+    let worker_b = AgentWorker::new(
+        momo_worker_pool().await,
+        provider_b.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta.clone()),
+    );
+    let run_b = enqueue_turn_by(&su, &ws, member_b, "member-b-ok").await;
+    let stats_b = worker_b.drain_once().await.expect("drain member_b");
+    assert_eq!(stats_b.answered, 1);
+    assert_eq!(provider_b.call_slots(), vec!["primary"]);
+    let (st_b, ts_b): (String, Option<chrono::DateTime<chrono::Utc>>) =
+        sqlx::query_as("SELECT status, unknown_marked_at FROM model_key_attempt WHERE run_id = $1")
+            .bind(run_b)
+            .fetch_one(&su)
+            .await
+            .expect("member_b attempt");
+    assert_eq!(st_b, "settled");
+    assert!(ts_b.is_none());
+
+    // 4. Same requester (owner) on a different key (pinned to fb1) succeeds (AC6).
+    with_provider_link_admin_tx(&su, ws.workspace_id, move |conn| {
+        Box::pin(async move {
+            upsert_agent_pin(
+                conn,
+                ws.workspace_id,
+                ws.agent_id,
+                PinKind::TeamLink,
+                Some(1),
+                Some(&redacted_endpoint_label("https://api.openai.com/v1")),
+                ws.owner_id,
+            )
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect("pin to fb1");
+    let provider_other_key = Arc::new(ScriptedKeyProvider::new(vec![(
+        "fb1",
+        KEY_FB1,
+        KeyBehavior::Succeed("other-key-ok".into()),
+    )]));
+    let worker_other_key = AgentWorker::new(
+        momo_worker_pool().await,
+        provider_other_key.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta.clone()),
+    );
+    let _ = enqueue_turn(&su, &ws, PRICED_MODEL, "other-key", None, None).await;
+    let stats_ok = worker_other_key
+        .drain_once()
+        .await
+        .expect("drain other key");
+    assert_eq!(stats_ok.answered, 1);
+    assert_eq!(provider_other_key.call_slots(), vec!["fb1"]);
+
+    // 5. Stored unknown_marked_at boundary: 899s ago -> blocked (0 sends); 900s ago -> open (1 send).
+    let ws_899 = seed_workspace(&su, "unk-899", PRICED_MODEL).await;
+    let provider_899 = Arc::new(ScriptedKeyProvider::new(vec![
+        (
+            "primary",
+            KEY_PRIMARY,
+            KeyBehavior::Succeed("too-early".into()),
+        ),
+        ("fb1", KEY_FB1, KeyBehavior::Succeed("no-fallback".into())),
+    ]));
+    let worker_899 = AgentWorker::new(
+        momo_worker_pool().await,
+        provider_899.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta.clone()),
+    );
+    let _ = enqueue_turn(&su, &ws_899, PRICED_MODEL, "at-899s", None, None).await;
+    seed_unknown_attempt_ago(&su, &ws_899, primary_id, ws_899.owner_id, 899).await;
+    let _ = worker_899.drain_once().await.expect("drain 899s");
+    assert!(
+        provider_899.call_slots().is_empty(),
+        "899s after unknown_marked_at must remain blocked"
+    );
+
+    let ws_900 = seed_workspace(&su, "unk-900", PRICED_MODEL).await;
+    seed_unknown_attempt_ago(&su, &ws_900, primary_id, ws_900.owner_id, 900).await;
+    let provider_900 = Arc::new(ScriptedKeyProvider::new(vec![(
+        "primary",
+        KEY_PRIMARY,
+        KeyBehavior::Succeed("opened-at-900s".into()),
+    )]));
+    let worker_900 = AgentWorker::new(
+        momo_worker_pool().await,
+        provider_900.clone() as Arc<dyn ChatProvider>,
+        failover_worker_config(true, meta),
+    );
+    let _ = enqueue_turn(&su, &ws_900, PRICED_MODEL, "at-900s", None, None).await;
+    let stats_900 = worker_900.drain_once().await.expect("drain 900s");
+    assert_eq!(stats_900.answered, 1);
+    assert_eq!(
+        provider_900.call_slots(),
+        vec!["primary"],
+        "900s after unknown_marked_at must open"
+    );
+
+    let logs = captured_logs.lock().expect("logs lock").clone();
+    assert_no_test_key_leak(&logs, "unknown mark tracing logs");
     reset_instance(&su).await;
 }
