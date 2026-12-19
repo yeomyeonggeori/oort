@@ -511,7 +511,9 @@ export function signalGroupingKey(row: {
   props?: Message["props"];
   state?: Message["state"];
   id?: string;
+  signalGroupKey?: string | null;
 }): string | null {
+  if (row.signalGroupKey !== undefined) return row.signalGroupKey;
   const sig = parseSignalMessage({ props: row.props, state: row.state, id: row.id });
   if (sig === null) return null;
   return `${sig.originKind}|${sig.addressId}|${sig.addressLabel}|${sig.isTest ? "1" : "0"}`;

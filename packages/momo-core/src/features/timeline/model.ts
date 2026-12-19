@@ -649,6 +649,8 @@ export function isStrictlyOrdered(messages: Message[]): boolean {
 export type GroupingRow = Pick<Message, "authorMemberId" | "createdAtMs"> & {
   props?: Message["props"];
   state?: Message["state"];
+  /** Precomputed `signalGroupingKey(message)` so surfaces like mobile do not read `message.props`. */
+  signalGroupKey?: string | null;
 };
 
 /** Local-day key, used for the day separator and to force a group break. */

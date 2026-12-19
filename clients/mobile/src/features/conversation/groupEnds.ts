@@ -1,6 +1,6 @@
 import type {bubbleLayout, BubbleLayoutRow} from '@momo/core/features/timeline/bubbleLayout';
 import {uuidEq, type Message} from '@momo/core/lib/api';
-import {isSignalMessage} from '@momo/core/features/timeline/signal';
+import {signalGroupingKey} from '@momo/core/features/timeline/signal';
 import {hasRenderableBody} from '@momo/core/features/timeline/bodySlot';
 import {isPlainText, parseMarkdown} from '@momo/core/features/timeline/markdown';
 import {rowPresentation} from '@momo/core/features/timeline/rowModel';
@@ -164,7 +164,7 @@ export function withGroupEnds<T extends EndCandidate>(
           ...core,
           conversation: layout.conversation,
           mine:
-            !isSignalMessage({props: row.props, state: row.state}) &&
+            signalGroupingKey(row) === null &&
             uuidEq(row.authorMemberId, layout.myMemberId),
         }
       : undefined;

@@ -15,6 +15,7 @@ import {isPinned, type PinMap} from '@momo/core/features/timeline/pins';
 import type {UnfurlMap} from '@momo/core/features/timeline/unfurl';
 import {
   lookupMessageSignalState,
+  signalGroupingKey,
   type SignalStateSnapshot,
 } from '@momo/core/features/timeline/signal';
 import type {Directory, DmGroupFacts} from '@momo/core/features/workspace/directory';
@@ -1630,8 +1631,7 @@ function TimelineInner({
       const {card, artifact} = rowPresentation(message, memberFor(directory, authorMemberId)?.kind);
       return {
         kind, startsGroup, authorMemberId, createdAtMs,
-        props: message.props,
-        state: message.state,
+        signalGroupKey: signalGroupingKey(message),
         content: bubbleContent(message.body ?? '', !!card || !!artifact),
         hasReactions: chipsFor(reactions ?? NO_REACTIONS, id, myMemberId).length > 0,
         hasThreadRow: showRollup && rollupFor(message, threads, myMemberId,

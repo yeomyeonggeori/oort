@@ -29,6 +29,7 @@ import {
   resolveSignalViewerMembership,
   safeSignalSourceUrl,
   signalAvailableActions,
+  signalGroupingKey,
   SIGNAL_DETAIL_MAX_CHARS,
   SIGNAL_HEADLINE_MAX_CHARS,
   SIGNAL_RAW_RETENTION_MS,
@@ -883,6 +884,39 @@ describe("signal message model (#7468 wh-U1)", () => {
       expect(layout[1]?.showName).toBe(true);
       expect(layout[0]?.shapePosition).toBe("single");
       expect(layout[1]?.shapePosition).toBe("single");
+
+      // Precomputed signalGroupKey (mobile path, without touching message.props) yields identical breaks.
+      const precomputedLayout = bubbleLayout({
+        rows: [
+          {
+            kind: "message",
+            authorMemberId: prodSig.authorMemberId,
+            createdAtMs: prodSig.createdAtMs,
+            signalGroupKey: signalGroupingKey(prodSig),
+          },
+          {
+            kind: "message",
+            authorMemberId: testSig.authorMemberId,
+            createdAtMs: testSig.createdAtMs,
+            signalGroupKey: signalGroupingKey(testSig),
+          },
+          {
+            kind: "message",
+            authorMemberId: normalMsg.authorMemberId,
+            createdAtMs: normalMsg.createdAtMs,
+            signalGroupKey: signalGroupingKey(normalMsg),
+          },
+        ],
+        viewerMemberId: "m-self",
+        conversation: "channel",
+        screen: "phone",
+      });
+      expect(precomputedLayout[0]?.showName).toBe(true);
+      expect(precomputedLayout[1]?.showName).toBe(true);
+      expect(precomputedLayout[2]?.showName).toBe(false);
+      expect(precomputedLayout[0]?.shapePosition).toBe("single");
+      expect(precomputedLayout[1]?.shapePosition).toBe("single");
+      expect(precomputedLayout[2]?.shapePosition).toBe("single");
     });
 
     it("Medium 2: silences info/notice in a followed thread while notifying normal, and keeps raw markers out of real search, push, and memory projections", async () => {
