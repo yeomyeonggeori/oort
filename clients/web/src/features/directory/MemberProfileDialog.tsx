@@ -55,6 +55,7 @@ import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { useOpenAgentProfile } from "@/features/routing/useAgentProfile";
+import { AgentTeamMemoryProfileRow } from "@/features/memory/AgentTeamMemoryProfileRow";
 import { ProfileAvatar } from "@/features/settings/shell/ProfileAvatar";
 import { CustomStatusMark } from "@/features/sidebar/CustomStatusMark";
 import { useCustomStatusView } from "@/features/sidebar/useCustomStatusView";
@@ -1099,6 +1100,17 @@ function ReadyProfile({
               )}
 
               <InfoGroup member={member} email={email} owner={owner} t={t} />
+
+              {member.kind === "agent" && (
+                <AgentTeamMemoryProfileRow
+                  workspaceId={workspaceId}
+                  agent={member}
+                  viewerMemberId={session.member.id}
+                  viewerRole={viewerRole}
+                  offline={offline}
+                  offlineReasonId={OFFLINE_REASON_ID}
+                />
+              )}
 
               {canManage && (
                 <ManageSection labels={labels} t={t}>
