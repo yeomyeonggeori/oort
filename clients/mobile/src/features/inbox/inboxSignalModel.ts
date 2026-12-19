@@ -1,6 +1,13 @@
+import {useMemo} from 'react';
 import type {MembershipRole} from '@momo/core/lib/api';
 import {relativeLabel} from '@momo/core/features/inbox/model';
-import {isTeamMemoryAdminRole} from '@momo/core/features/memory/agentGrantsModel';
+import {
+  projectSignalInboxItems,
+  signalAddressActionPolicy,
+  type ProjectedSignalInboxItem,
+  type ServerInboxSignalItem,
+  type SignalEscalationKind,
+} from '@momo/core/features/inbox/signalInbox';
 import type {LocaleService} from '@momo/core/i18n/context';
 
 import type {FeedLeadSpec} from '../../design/feedRowParts';
@@ -33,6 +40,8 @@ export interface InboxSignalItem {
   unread: boolean;
   /** 처리 완료 여부. true면 처리할 일 칩의 「끝난 일」에 선다. */
   settled?: boolean;
+  /** 세부 에스컬레이션 사유(실패 등 출처 문구 구분용). */
+  escalation?: SignalEscalationKind;
   /** 줄 본문 탭 동작. */
   onPress?: () => void;
   /** R12 안 집힌 신호: 「내가 맡을게요」. */
@@ -43,40 +52,111 @@ export interface InboxSignalItem {
   onOpenPr?: () => void;
   /** R14 주소가 멈춤: 「주소 보기」(관리자만 노출). */
   onViewAddress?: () => void;
+  /** R14 주소가 멈춤: 「자동 실행 다시 켜기」(관리자만 노출). */
+  onResumeAutomation?: () => void;
 }
 
 const EMPTY_SIGNALS: readonly InboxSignalItem[] = [];
 
-/**
- * #7471이 착륙하면 이 훅 한 곳에서만 신호 원천 쿼리를 연결한다.
- * 그 전까지는 빈 목록을 돌려주어 가짜 네트워크 호출이나 신호 로직 재구현을 막는다.
- */
-export function useInboxSignals(): readonly InboxSignalItem[] {
-  return EMPTY_SIGNALS;
+export interface MobileInboxSignalHandlers {
+  onClaim?: (item: ProjectedSignalInboxItem) => void;
+  onOpen?: (item: ProjectedSignalInboxItem) => void;
+  onOpenPr?: (item: ProjectedSignalInboxItem) => void;
+  onViewAddress?: (item: ProjectedSignalInboxItem) => void;
+  onResumeAutomation?: (item: ProjectedSignalInboxItem) => void;
+}
+
+export interface UseInboxSignalsInput {
+  serverSignals?: readonly ServerInboxSignalItem[];
+  viewerMemberId?: string;
+  viewerRole?: MembershipRole;
+  nowMs?: number;
+  handlers?: MobileInboxSignalHandlers;
 }
 
 /**
- * R14 「주소가 멈춤」의 「주소 보기」 조작 권한.
+ * 코어 `projectSignalInboxItems` 결과를 폰 `InboxSignalItem`으로 옮긴다(#7471).
+ * 15분 초과 미수령 · 실패 · 멈춤의 중복 제거(신호당 1건)와 비관리자 경계는 코어 판정을 따른다.
+ */
+export function toMobileInboxSignals(
+  projected: readonly ProjectedSignalInboxItem[],
+  handlers: MobileInboxSignalHandlers = {},
+): InboxSignalItem[] {
+  return projected.map(item => ({
+    id: item.signalId,
+    kind: item.uiKind,
+    escalation: item.escalation,
+    title: item.title,
+    channelName: item.channelName,
+    preview: item.summary,
+    atMs: item.atMs,
+    unread: item.unread,
+    settled: item.settled,
+    onPress: handlers.onOpen ? () => handlers.onOpen?.(item) : undefined,
+    onClaim: handlers.onClaim ? () => handlers.onClaim?.(item) : undefined,
+    onOpen: handlers.onOpen ? () => handlers.onOpen?.(item) : undefined,
+    onOpenPr: item.prUrl !== null && handlers.onOpenPr ? () => handlers.onOpenPr?.(item) : undefined,
+    onViewAddress:
+      item.addressPolicy.canOpenAddress && handlers.onViewAddress
+        ? () => handlers.onViewAddress?.(item)
+        : undefined,
+    onResumeAutomation:
+      item.addressPolicy.canResumeAutomation && handlers.onResumeAutomation
+        ? () => handlers.onResumeAutomation?.(item)
+        : undefined,
+  }));
+}
+
+/**
+ * #7471 신호 줄 단일 연결점.
+ * `serverSignals`가 없으면 빈 목록을 돌려 가짜 네트워크 호출을 막고,
+ * 주어지면 코어 투영(`projectSignalInboxItems`)으로 담당 사람 몫만 신호당 1건씩 반환한다.
+ */
+export function useInboxSignals(input?: UseInboxSignalsInput): readonly InboxSignalItem[] {
+  const serverSignals = input?.serverSignals;
+  const viewerMemberId = input?.viewerMemberId;
+  const viewerRole = input?.viewerRole;
+  const nowMs = input?.nowMs ?? Date.now();
+  const handlers = input?.handlers;
+
+  return useMemo(() => {
+    if (!serverSignals || serverSignals.length === 0) return EMPTY_SIGNALS;
+    const projected = projectSignalInboxItems(serverSignals, {
+      viewerMemberId,
+      viewerRole,
+      nowMs,
+    });
+    if (projected.length === 0) return EMPTY_SIGNALS;
+    return toMobileInboxSignals(projected, handlers);
+  }, [serverSignals, viewerMemberId, viewerRole, nowMs, handlers]);
+}
+
+/**
+ * R14 「주소가 멈춤」의 「주소 보기」 · 「자동 실행 다시 켜기」 조작 권한.
  * 소유자·관리자만 주소를 조작할 수 있고, 비관리자(member · guest · 미확인)에게는 0개다.
  */
 export function canActOnSignalAddress(role: MembershipRole | undefined): boolean {
-  return isTeamMemoryAdminRole(role);
+  return signalAddressActionPolicy(role).canOpenAddress;
 }
 
 /**
- * S11 신호 3종의 출처 문자열.
+ * S11 신호 출처 문자열.
  * 묶음 머리(「처리할 일」)가 위에 서므로 출처 앞에 묶음 제목을 반복하지 않는다.
  */
 export function signalSourceText(
   kind: InboxSignalKind,
   channelName: string,
   formatMessage: FormatMessage,
+  escalation?: SignalEscalationKind,
 ): string {
   const normalized = channelName.trim().replace(/^#/, '');
   const channel =
     normalized === ''
       ? formatMessage('inbox.source.channelUnknown')
       : normalized;
+  if (escalation === 'failed') {
+    return formatMessage('inbox.signal.sourceFailed', {channel});
+  }
   switch (kind) {
     case 'unclaimed':
       return formatMessage('inbox.signal.sourceUnclaimed', {channel});
@@ -93,7 +173,12 @@ export function signalRowView(input: {
   formatMessage: FormatMessage;
 }): FeedRowPresentation {
   const {signal, nowMs, formatMessage} = input;
-  const source = signalSourceText(signal.kind, signal.channelName, formatMessage);
+  const source = signalSourceText(
+    signal.kind,
+    signal.channelName,
+    formatMessage,
+    signal.escalation,
+  );
   const time = relativeLabel(formatMessage, signal.atMs, nowMs);
   const settled = signal.settled === true;
 

@@ -10,6 +10,7 @@ import {
   type Message,
 } from '@momo/core/lib/api';
 import {apiBase} from '@momo/core/runtime/host';
+import type {ServerInboxSignalItem} from '@momo/core/features/inbox/signalInbox';
 import type {
   InboxServerFilter,
   ServerInboxPage,
@@ -87,6 +88,8 @@ export interface Mailbox {
   entries: MailboxEntry[];
   /** 서버 투영 첫 페이지의 팀 기억 관리자 알림(#7381 · #7411). 구 서버·비어 있으면 `[]`. */
   teamMemoryNotices: TeamMemoryAdminNotice[];
+  /** 서버 투영 첫 페이지의 담당 사람 처리할 신호 항목(#7471). 구 서버·비어 있으면 `[]`. */
+  signalItems?: ServerInboxSignalItem[];
   hasMore: boolean;
   isFetchingMore: boolean;
   fetchMore: () => void;
@@ -211,6 +214,10 @@ export function useMailbox(
     () => query.data?.pages?.[0]?.teamMemoryNotices ?? [],
     [query.data],
   );
+  const signalItems = useMemo<ServerInboxSignalItem[]>(
+    () => query.data?.pages?.[0]?.signalItems ?? [],
+    [query.data],
+  );
 
   const refetch = useCallback((): Promise<unknown> => {
     return Promise.all([
@@ -226,6 +233,7 @@ export function useMailbox(
     // 투영이 답하지 못했는데 승인만 그리면 그것이 인박스 전부로 읽힌다: 오류를 말한다.
     entries: serverOn && !(query.isError && !query.data) ? entries : [],
     teamMemoryNotices: serverOn && !(query.isError && !query.data) ? teamMemoryNotices : [],
+    signalItems: serverOn && !(query.isError && !query.data) ? signalItems : [],
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
     fetchMore: () => void query.fetchNextPage(),
@@ -521,6 +529,7 @@ function useComposedMailbox(
     fetchMore: () => undefined,
     entries,
     teamMemoryNotices: [],
+    signalItems: [],
     isLoading:
       enabled &&
       (context.isLoading ||

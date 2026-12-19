@@ -30,6 +30,7 @@ import {
   AccessibilityInfo,
   FlatList,
   Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -94,10 +95,15 @@ import {
   type MailboxView,
 } from '../features/inbox/inboxSections';
 import {
+  claimSignalHandoff,
+  resumeSignalAutomation,
+} from '@momo/core/features/inbox/signalInboxApi';
+import {
   canActOnSignalAddress,
   signalRowView,
   useInboxSignals,
   type InboxSignalItem,
+  type MobileInboxSignalHandlers,
 } from '../features/inbox/inboxSignalModel';
 import {ShellConnectionStrip} from '../features/connection/ShellConnectionStrip';
 import {APPROVAL_OFFLINE_KEY, useOnline} from '../features/inbox/useOnline';
@@ -309,7 +315,40 @@ export default function InboxScreen({
     mailboxActive || (!mailboxActive && filter === 'needs-action'),
     isMailboxViewTab(tab) ? tab : 'all',
   );
-  const hookSignals = useInboxSignals();
+  const signalHandlers = useMemo<MobileInboxSignalHandlers>(
+    () => ({
+      onClaim: item => {
+        void claimSignalHandoff(workspaceId, item.signalId)
+          .then(() => {
+            void mailbox.refetch();
+            onOpenConversation(item.channelId, item.messageId);
+          })
+          .catch(() => {});
+      },
+      onOpen: item => {
+        onOpenConversation(item.channelId, item.messageId);
+      },
+      onOpenPr: item => {
+        if (item.prUrl) {
+          void Linking.openURL(item.prUrl).catch(() => {});
+        }
+      },
+      onResumeAutomation: item => {
+        if (!canManageSignalAddress) return;
+        void resumeSignalAutomation(workspaceId, item.installationId)
+          .then(() => mailbox.refetch())
+          .catch(() => {});
+      },
+    }),
+    [workspaceId, mailbox, onOpenConversation, canManageSignalAddress],
+  );
+  const hookSignals = useInboxSignals({
+    serverSignals: mailbox.signalItems,
+    viewerMemberId: member.id,
+    viewerRole,
+    nowMs,
+    handlers: signalHandlers,
+  });
   const signalItems = signals ?? hookSignals;
 
   const tabs = useMemo<InboxTab[]>(
@@ -1316,6 +1355,15 @@ function SignalRow({
             onPress={() => signal.onOpen?.()}
             testID={`inbox-signal-open-${signal.id}`}
           />
+          {signal.onOpenPr !== undefined && (
+            <OutlineButton
+              size="small"
+              onCard
+              label={formatMessage('inbox.signal.openPr')}
+              onPress={() => signal.onOpenPr?.()}
+              testID={`inbox-signal-open-pr-${signal.id}`}
+            />
+          )}
         </View>
       );
     } else if (signal.kind === 'review_waiting') {
@@ -1340,6 +1388,15 @@ function SignalRow({
               onPress={() => signal.onViewAddress?.()}
               testID={`inbox-signal-view-address-${signal.id}`}
             />
+            {signal.onResumeAutomation !== undefined && (
+              <OutlineButton
+                size="small"
+                onCard
+                label={formatMessage('inbox.signal.resumeAutomation')}
+                onPress={() => signal.onResumeAutomation?.()}
+                testID={`inbox-signal-resume-${signal.id}`}
+              />
+            )}
           </View>
         );
       } else {

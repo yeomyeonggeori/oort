@@ -1,4 +1,5 @@
 import type { TimelineItem } from "@momo/core/features/timeline/model";
+import { parseChannelAutomationNotice } from "@momo/core/features/timeline/channelAutomationNotice";
 import { isRunCancelledNotice } from "@momo/core/features/timeline/runCancelNotice";
 import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
 import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
@@ -27,8 +28,20 @@ function isHuddleKindMessage(message: Pick<Message, "type" | "props">): boolean 
  * 것 — 모르는 `v` · 어긋난 모양 · 카드를 못 그리는 맥락(받은 편지함 창) — 은 서버가 쓴 평문 본문 그대로의 시스템 줄로 떨어진다(D-H5).
  */
 export function isSystemLineMessage(
-  message: Pick<Message, "type" | "props" | "body">
+  message: Pick<Message, "type" | "props" | "body"> &
+    Partial<Pick<Message, "id" | "seq" | "authorMemberId">>
 ): boolean {
+  if (
+    parseChannelAutomationNotice({
+      id: message.id ?? "",
+      seq: message.seq ?? 0,
+      type: message.type,
+      props: message.props,
+      authorMemberId: message.authorMemberId ?? "",
+    }) !== null
+  ) {
+    return true;
+  }
   return (
     (isRunCancelledNotice(message) || isHuddleKindMessage(message)) &&
     (message.body ?? "").trim() !== ""
@@ -36,8 +49,35 @@ export function isSystemLineMessage(
 }
 
 /** 이 행은 말풍선이 아니라 줄 · 카드로 그려진다(작성자 묶음을 끊는 행). */
-export function isRowlessSystemMessage(message: Pick<Message, "type" | "props" | "body" | "state">): boolean {
+export function isRowlessSystemMessage(
+  message: Pick<Message, "type" | "props" | "body" | "state"> &
+    Partial<Pick<Message, "id" | "seq" | "authorMemberId">>
+): boolean {
   return isSystemLineMessage(message) || huddleRecordOf(message) !== null || hostedSeatRequestCard(message) !== null;
+}
+
+/**
+ * 다시 읽거나 재연결 합치기 때 같은 비공개 알림 · 신호 설정 변경 서버 안내가
+ * 타임라인에 두 번 서지 않도록 `dedupeKey` 기준 1줄만 남긴다 (#7471).
+ */
+export function dedupeChannelNoticeTimelineItems<T extends TimelineItem>(items: T[]): T[] {
+  const seen = new Set<string>();
+  let changed = false;
+  const out: T[] = [];
+  for (const item of items) {
+    if (item.kind === "message") {
+      const notice = parseChannelAutomationNotice(item.message);
+      if (notice !== null) {
+        if (seen.has(notice.dedupeKey)) {
+          changed = true;
+          continue;
+        }
+        seen.add(notice.dedupeKey);
+      }
+    }
+    out.push(item);
+  }
+  return changed ? out : items;
 }
 
 /**

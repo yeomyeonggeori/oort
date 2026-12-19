@@ -212,6 +212,12 @@ export const catalog: MessageCatalog = {
       "value": "今天"
     }
   ],
+  "inbox.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "无法处理请求，请稍后再试。"
+    }
+  ],
   "inbox.signal.adminOnlyNotice": [
     {
       "type": 0,
@@ -224,10 +230,22 @@ export const catalog: MessageCatalog = {
       "value": "我来负责"
     }
   ],
+  "inbox.signal.claimedReceipt": [
+    {
+      "type": 0,
+      "value": "已接手此信号。"
+    }
+  ],
   "inbox.signal.open": [
     {
       "type": 0,
       "value": "打开信号"
+    }
+  ],
+  "inbox.signal.openAddress": [
+    {
+      "type": 0,
+      "value": "打开地址"
     }
   ],
   "inbox.signal.openPr": [
@@ -236,10 +254,38 @@ export const catalog: MessageCatalog = {
       "value": "打开 PR"
     }
   ],
+  "inbox.signal.resumeAutomation": [
+    {
+      "type": 0,
+      "value": "重新开启自动执行"
+    }
+  ],
+  "inbox.signal.resumedReceipt": [
+    {
+      "type": 0,
+      "value": "已重新开启自动执行。"
+    }
+  ],
+  "inbox.signal.sectionLabel": [
+    {
+      "type": 0,
+      "value": "待处理信号"
+    }
+  ],
   "inbox.signal.sourceAddressPaused": [
     {
       "type": 0,
       "value": "地址已暂停 · "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.signal.sourceFailed": [
+    {
+      "type": 0,
+      "value": "信号失败 · "
     },
     {
       "type": 1,
@@ -264,6 +310,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "channel"
+    }
+  ],
+  "inbox.signal.unclaimedOverdueHint": [
+    {
+      "type": 0,
+      "value": "已超过 15 分钟未被认领。"
     }
   ],
   "inbox.signal.viewAddress": [

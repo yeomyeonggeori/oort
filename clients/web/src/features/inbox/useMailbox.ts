@@ -20,6 +20,7 @@ import {
   type ReadState,
 } from "@momo/core/lib/api";
 import { apiBase } from "@momo/core/runtime/host";
+import type { ServerInboxSignalItem } from "@momo/core/features/inbox/signalInbox";
 import type {
   InboxServerFilter,
   ServerInboxPage,
@@ -109,6 +110,8 @@ export type MailboxSource = "probing" | "server" | "composed";
 export interface Mailbox {
   source: MailboxSource;
   entries: MailboxEntry[];
+  /** 서버 경로: 담당 사람에게 올라온 처리할 신호 항목(#7471). 구 서버에서는 빈 배열. */
+  signalItems?: ServerInboxSignalItem[];
   /** 서버 경로: 보이는 안 읽음 전체 수(필터 무관, 서버 상한 1000). */
   serverUnreadCount: number | null;
   /** 서버 경로: 다음 쪽이 있는가. */
@@ -355,6 +358,11 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     needsAction.refetch();
   }, [surface, query, needsAction]);
 
+  const signalItems = useMemo<ServerInboxSignalItem[]>(
+    () => query.data?.pages[0]?.signalItems ?? [],
+    [query.data]
+  );
+
   if (absent) return { ...composed, source: "composed" };
 
   // 투영이 답하지 못했는데 승인만 그리면 그것이 인박스 전부로 읽힌다: 오류를 말한다.
@@ -363,6 +371,7 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
   return {
     source: serverOn ? "server" : "probing",
     entries: listed ? entries : [],
+    signalItems: listed ? signalItems : [],
     serverUnreadCount: serverUnreadOf(query.data?.pages[0]?.unreadCount, staleItems.length),
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
@@ -617,6 +626,7 @@ function useComposedMailbox(
     moreError: false,
     fetchMore: () => undefined,
     entries,
+    signalItems: [],
     isLoading:
       enabled &&
       (context.isLoading ||
