@@ -34,13 +34,22 @@ use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use momo_agent_worker::egress::SystemLookup;
 use momo_agent_worker::github_gate::{
-    GateAnswer, GateCaller, GateJob, GateRefusal, GithubGate, GithubGateConfig, RepoReadInput,
-    MAX_REPO_FILE_BYTES,
+    BranchRulesInput, BranchRulesSummary, GateAnswer, GateCaller, GateJob, GateRefusal, GithubGate,
+    GithubGateConfig, RepoReadInput, DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS,
+    GITHUB_GATE_JOB_RETENTION_DAYS, MAX_REPO_FILE_BYTES,
 };
-use momo_db::PgPool;
+use momo_db::{with_tenant_tx, PgPool};
 use momo_settings::github_app::{seal_github_secret, GithubSecretSlot};
+use momo_settings::github_gate_job::{
+    claim_github_gate_job, complete_github_gate_job_failure, complete_github_gate_job_success,
+    enqueue_github_gate_job, purge_completed_github_gate_jobs_before, read_github_gate_job,
+    GithubGateJobAnswer, GithubGateJobInput, GithubGateJobState, GithubGateOutcomeCode,
+};
 use momo_settings::EgressPolicy;
-use momo_test_support::{ensure_schema_and_roles, momo_worker_pool, superuser_pool, test_lock};
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool, momo_worker_pool, momo_worker_pool_with_max,
+    superuser_pool, test_lock,
+};
 use serde_json::{json, Value};
 use sqlx::Row;
 use uuid::Uuid;
@@ -116,12 +125,20 @@ enum ContentsReply {
     Missing,
 }
 
+#[derive(Clone)]
+enum BranchRulesReply {
+    Json(Value),
+    Missing,
+    Redirect,
+}
+
 struct MockState {
     base: Mutex<String>,
     token: String,
     granted: Value,
     installation_permissions: Value,
     contents: ContentsReply,
+    branch_rules: BranchRulesReply,
     requests: Mutex<Vec<(String, String)>>,
     mint_bodies: Mutex<Vec<Value>>,
     jwt_seen: Mutex<usize>,
@@ -258,6 +275,20 @@ async fn handle(
         if presented != state.token {
             return StatusCode::UNAUTHORIZED.into_response();
         }
+        if path.contains("/rules/branches/") {
+            return match &state.branch_rules {
+                BranchRulesReply::Json(body) => axum::Json(body.clone()).into_response(),
+                BranchRulesReply::Missing => StatusCode::NOT_FOUND.into_response(),
+                BranchRulesReply::Redirect => {
+                    let location = format!("{}/followed", state.base.lock().unwrap());
+                    (
+                        StatusCode::FOUND,
+                        [(axum::http::header::LOCATION, location)],
+                    )
+                        .into_response()
+                }
+            };
+        }
         return match state.contents {
             ContentsReply::File => (
                 [(
@@ -297,6 +328,7 @@ struct MockSpec {
     granted: Value,
     installation_permissions: Value,
     contents: ContentsReply,
+    branch_rules: BranchRulesReply,
 }
 
 impl Default for MockSpec {
@@ -306,6 +338,7 @@ impl Default for MockSpec {
             granted: json!({"contents": "read", "metadata": "read"}),
             installation_permissions: json!({"metadata": "read", "contents": "read"}),
             contents: ContentsReply::File,
+            branch_rules: BranchRulesReply::Json(json!([])),
         }
     }
 }
@@ -317,6 +350,7 @@ async fn mock(spec: MockSpec) -> Mock {
         granted: spec.granted,
         installation_permissions: spec.installation_permissions,
         contents: spec.contents,
+        branch_rules: spec.branch_rules,
         requests: Mutex::new(Vec::new()),
         mint_bodies: Mutex::new(Vec::new()),
         jwt_seen: Mutex::new(0),
@@ -393,6 +427,7 @@ async fn exec(su: &PgPool, sql: &str) {
 
 async fn seed(su: &PgPool) -> World {
     for table in [
+        "github_gate_job",
         "github_installation_repository",
         "github_channel_subscription",
         "github_app_installation",
@@ -423,24 +458,27 @@ async fn seed(su: &PgPool) -> World {
     .execute(su)
     .await
     .expect("github_app");
-    // 501 → A · 502 → B · 503 unlinked · 504 → A but suspended.
-    for (id, workspace, suspended) in [
-        (501_i64, Some(a), false),
-        (502, Some(b), false),
-        (503, None, false),
-        (504, Some(a), true),
+    // 501 → A · 502 → B · 503 unlinked · 504 → A but suspended · 505 → A but removed.
+    for (id, workspace, suspended, removed) in [
+        (501_i64, Some(a), false, false),
+        (502, Some(b), false, false),
+        (503, None, false, false),
+        (504, Some(a), true, false),
+        (505, Some(a), false, true),
     ] {
         sqlx::query(
             "INSERT INTO github_app_installation (installation_id, account_login, account_type, \
-               repository_selection, workspace_id, linked_at, suspended_at) \
+               repository_selection, workspace_id, linked_at, suspended_at, removed_at) \
              VALUES ($1, $2, 'Organization', 'selected', $3, \
                      CASE WHEN $3::uuid IS NULL THEN NULL ELSE now() END, \
-                     CASE WHEN $4 THEN now() ELSE NULL END)",
+                     CASE WHEN $4 THEN now() ELSE NULL END, \
+                     CASE WHEN $5 THEN now() ELSE NULL END)",
         )
         .bind(id)
         .bind(format!("acct-{id}"))
         .bind(workspace)
         .bind(suspended)
+        .bind(removed)
         .execute(su)
         .await
         .expect("installation");
@@ -450,6 +488,7 @@ async fn seed(su: &PgPool) -> World {
         (502, 9002, "other/secret"),
         (503, 9003, "loose/repo"),
         (504, 9004, "acme/paused"),
+        (505, 9005, "acme/gone"),
     ] {
         sqlx::query(
             "INSERT INTO github_installation_repository (installation_id, repo_id, full_name, private) \
@@ -540,6 +579,7 @@ async fn stored_text(su: &PgPool) -> String {
         "SELECT coalesce(string_agg(action || ' ' || detail::text, E'\n'), '') FROM audit_log",
         "SELECT coalesce(string_agg(t::text, E'\n'), '') FROM github_app_installation t",
         "SELECT coalesce(string_agg(t::text, E'\n'), '') FROM github_installation_repository t",
+        "SELECT coalesce(string_agg(t::text, E'\n'), '') FROM github_gate_job t",
     ] {
         let text: String = sqlx::query_scalar(sql).fetch_one(su).await.expect(sql);
         all.push_str(&text);
@@ -1030,5 +1070,586 @@ async fn a_call_whose_audit_line_cannot_be_written_is_refused() {
             .await
             .err(),
         Some(GateRefusal::Unavailable)
+    );
+}
+
+fn rules_job(repository: &str, branch: &str) -> GateJob {
+    GateJob::BranchRules(BranchRulesInput {
+        repository: repository.to_string(),
+        branch: branch.to_string(),
+    })
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn branch_rules_mints_metadata_read_token_returns_closed_summary_and_revokes() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    const BYPASS_MARKER: &str = "BYPASS-MARKER-7676";
+    const RAW_MARKER: &str = "RAW-RULE-MARKER-7676";
+    for token in [fixed_token(), variable_token()] {
+        let world = seed(&su).await;
+        let mock = mock(MockSpec {
+            token: token.clone(),
+            granted: json!({"metadata": "read"}),
+            branch_rules: BranchRulesReply::Json(json!([
+                {
+                    "type": "pull_request",
+                    "bypass_actors": [{"actor_id": 11, "note": BYPASS_MARKER}],
+                    "parameters": {
+                        "required_approving_review_count": 2,
+                        "raw_note": RAW_MARKER
+                    }
+                }
+            ])),
+            ..MockSpec::default()
+        })
+        .await;
+        // Branch rules check works even with the repo-read switch off.
+        let gate = gate(&mock, Some(MASTER), false).await;
+        let (logs, _guard) = capture_logs();
+        let caller = GateCaller {
+            workspace_id: world.a,
+            run_id: Some(world.run_a),
+        };
+        let answer = gate
+            .run(&caller, rules_job("acme/widgets", "main"))
+            .await
+            .expect("branch rules");
+        let GateAnswer::BranchRules(summary) = &answer else {
+            panic!("branch rules answer: {answer:?}");
+        };
+        assert_eq!(
+            *summary,
+            BranchRulesSummary {
+                pull_request_required: true,
+                required_approving_review_count: 2,
+                no_rules: false,
+            }
+        );
+        assert_eq!(
+            mock.requests(),
+            vec![
+                (
+                    "POST".to_string(),
+                    "/app/installations/501/access_tokens".to_string()
+                ),
+                (
+                    "GET".to_string(),
+                    "/repos/acme/widgets/rules/branches/main".to_string()
+                ),
+                ("DELETE".to_string(), "/installation/token".to_string()),
+            ]
+        );
+        assert_eq!(
+            mock.mint_bodies(),
+            vec![json!({"repository_ids": [9001], "permissions": {"metadata": "read"}})]
+        );
+        assert_eq!(mock.revoked_with(), vec![token.clone()]);
+        assert!(mock.state.jwt_problems.lock().unwrap().is_empty());
+
+        let rows = audit_rows(&su, world.a).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, "github.gate.branch_rules");
+        assert_eq!(rows[0].2["outcome"], "ok");
+        assert_eq!(rows[0].2["repo_id"], 9001);
+
+        let stored = stored_text(&su).await;
+        let log_text = logs.text();
+        let answer_text = format!("{answer:?}");
+        for (place, text) in [
+            ("stored", stored.as_str()),
+            ("logs", log_text.as_str()),
+            ("answer", answer_text.as_str()),
+        ] {
+            assert_no_secret(place, text, &token);
+            assert!(!text.contains(BYPASS_MARKER), "{place} carries bypass list");
+            assert!(!text.contains(RAW_MARKER), "{place} carries raw rule text");
+        }
+    }
+
+    // Empty rules array -> no_rules = true, pull_request_required = false, count = 0.
+    let world = seed(&su).await;
+    let empty_mock = mock(MockSpec {
+        granted: json!({"metadata": "read"}),
+        branch_rules: BranchRulesReply::Json(json!([])),
+        ..MockSpec::default()
+    })
+    .await;
+    let empty_gate = gate(&empty_mock, Some(MASTER), false).await;
+    let caller = GateCaller {
+        workspace_id: world.a,
+        run_id: None,
+    };
+    let GateAnswer::BranchRules(empty_summary) = empty_gate
+        .run(&caller, rules_job("acme/widgets", "main"))
+        .await
+        .expect("empty rules")
+    else {
+        panic!("branch rules answer");
+    };
+    assert_eq!(
+        empty_summary,
+        BranchRulesSummary {
+            pull_request_required: false,
+            required_approving_review_count: 0,
+            no_rules: true,
+        }
+    );
+
+    // Negative controls: wider grant, 404, redirect all revoke and refuse cleanly.
+    for (spec, expected, expected_calls) in [
+        (
+            MockSpec {
+                granted: json!({"contents": "read", "metadata": "read"}),
+                ..MockSpec::default()
+            },
+            GateRefusal::Upstream,
+            0usize,
+        ),
+        (
+            MockSpec {
+                granted: json!({"metadata": "read"}),
+                branch_rules: BranchRulesReply::Missing,
+                ..MockSpec::default()
+            },
+            GateRefusal::NotFound,
+            1usize,
+        ),
+        (
+            MockSpec {
+                granted: json!({"metadata": "read"}),
+                branch_rules: BranchRulesReply::Redirect,
+                ..MockSpec::default()
+            },
+            GateRefusal::Upstream,
+            1usize,
+        ),
+    ] {
+        let world = seed(&su).await;
+        let m = mock(spec).await;
+        let g = gate(&m, Some(MASTER), false).await;
+        let caller = GateCaller {
+            workspace_id: world.a,
+            run_id: None,
+        };
+        assert_eq!(
+            g.run(&caller, rules_job("acme/widgets", "main"))
+                .await
+                .err(),
+            Some(expected)
+        );
+        assert_eq!(m.revoked_with(), vec![fixed_token()]);
+        assert_eq!(*m.state.followed.lock().unwrap(), 0);
+        assert_eq!(
+            m.state.contents_bearers.lock().unwrap().len(),
+            expected_calls
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn branch_rules_refuses_foreign_unlinked_suspended_removed_and_audit_failure() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let world = seed(&su).await;
+    let mock = mock(MockSpec {
+        granted: json!({"metadata": "read"}),
+        ..MockSpec::default()
+    })
+    .await;
+    let gate = gate(&mock, Some(MASTER), false).await;
+    let caller = GateCaller {
+        workspace_id: world.a,
+        run_id: None,
+    };
+    for repo in [
+        "other/secret",
+        "loose/repo",
+        "acme/paused",
+        "acme/gone",
+        "nobody/there",
+    ] {
+        assert_eq!(
+            gate.run(&caller, rules_job(repo, "main")).await.err(),
+            Some(GateRefusal::NotPermitted),
+            "{repo}"
+        );
+    }
+    assert_eq!(
+        gate.run(&caller, rules_job("acme/widgets", "main?x=1"))
+            .await
+            .err(),
+        Some(GateRefusal::InvalidInput)
+    );
+    assert!(mock.requests().is_empty(), "{:?}", mock.requests());
+
+    let ghost = GateCaller {
+        workspace_id: Uuid::new_v4(),
+        run_id: None,
+    };
+    assert_eq!(
+        gate.run(&ghost, rules_job("acme/widgets", "main"))
+            .await
+            .err(),
+        Some(GateRefusal::Unavailable)
+    );
+    assert!(mock.requests().is_empty());
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn delegated_jobs_enforce_rls_single_claim_under_concurrency_and_closed_results() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let world = seed(&su).await;
+    let app_pool = momo_app_pool().await;
+    let worker_pool = momo_worker_pool_with_max(4).await;
+    let token = variable_token();
+    const BYPASS_MARKER: &str = "DELEGATED-BYPASS-7676";
+    let mock = mock(MockSpec {
+        token: token.clone(),
+        granted: json!({"metadata": "read"}),
+        installation_permissions: json!({
+            "metadata": "read",
+            "issues": "read",
+            "checks": "read",
+            "contents": "write",
+            "pull_requests": "write"
+        }),
+        branch_rules: BranchRulesReply::Json(json!([
+            {
+                "type": "pull_request",
+                "bypass_actors": [{"actor_id": 5, "note": BYPASS_MARKER}],
+                "parameters": {"required_approving_review_count": 1}
+            }
+        ])),
+        ..MockSpec::default()
+    })
+    .await;
+
+    // 1. API (momo_app under with_tenant_tx) enqueues an installation permissions check.
+    let perm_id = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            enqueue_github_gate_job(
+                conn,
+                world.a,
+                &GithubGateJobInput::InstallationPermissions {
+                    installation_id: 501,
+                },
+            )
+            .await
+            .map_err(|_| momo_db::DbError::Sqlx(sqlx::Error::RowNotFound))
+        })
+    })
+    .await
+    .expect("enqueue permissions job");
+
+    // Cross-tenant RLS checks as momo_app: B sees 0 rows and cannot insert for A.
+    let seen_by_b = with_tenant_tx(&app_pool, world.b, move |conn| {
+        Box::pin(async move { read_github_gate_job(conn, world.a, perm_id).await })
+    })
+    .await
+    .expect("tenant B select");
+    assert!(seen_by_b.is_none(), "foreign workspace must read 0 rows");
+    let cross_insert = with_tenant_tx(&app_pool, world.b, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO github_gate_job (workspace_id, job_kind, installation_id) \
+                 VALUES ($1, 'installation_permissions', 501)",
+            )
+            .bind(world.a)
+            .execute(&mut *conn)
+            .await
+            .map_err(momo_db::DbError::from)
+        })
+    })
+    .await;
+    assert!(cross_insert.is_err(), "foreign workspace INSERT must fail");
+
+    // momo_app cannot UPDATE or DELETE github_gate_job, nor INSERT a pre-succeeded row.
+    let app_update = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            sqlx::query("UPDATE github_gate_job SET state = 'failed' WHERE id = $1")
+                .bind(perm_id)
+                .execute(&mut *conn)
+                .await
+                .map_err(momo_db::DbError::from)
+        })
+    })
+    .await;
+    assert!(app_update.is_err(), "momo_app UPDATE must be refused");
+    let app_forged = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO github_gate_job (workspace_id, job_kind, installation_id, state, outcome_code, answer, completed_at) \
+                 VALUES ($1, 'installation_permissions', 501, 'succeeded', 'ok', '{\"installation_id\":501,\"writes_accepted\":true}'::jsonb, now())",
+            )
+            .bind(world.a)
+            .execute(&mut *conn)
+            .await
+            .map_err(momo_db::DbError::from)
+        })
+    })
+    .await;
+    assert!(app_forged.is_err(), "momo_app cannot insert succeeded row");
+
+    // 2. Two concurrent worker connections race to claim the single queued job -> 0 duplicates.
+    let mut c1 = worker_pool.acquire().await.unwrap();
+    let mut c2 = worker_pool.acquire().await.unwrap();
+    let (r1, r2) = tokio::join!(
+        claim_github_gate_job(&mut c1, DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS),
+        claim_github_gate_job(&mut c2, DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS),
+    );
+    let claimed = [r1.unwrap(), r2.unwrap()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+    assert_eq!(claimed.len(), 1, "exactly one worker claims the row");
+    assert_eq!(claimed[0].id, perm_id);
+    // Reset to queued so GithubGate::process_one_delegated_job drives the full end-to-end flow.
+    sqlx::query("DELETE FROM github_gate_job WHERE id = $1")
+        .bind(perm_id)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    // 3. Full API enqueue -> worker lease + gate + complete -> API read for both job kinds + refusal.
+    let perm_id = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            enqueue_github_gate_job(
+                conn,
+                world.a,
+                &GithubGateJobInput::InstallationPermissions {
+                    installation_id: 501,
+                },
+            )
+            .await
+            .map_err(|_| momo_db::DbError::Sqlx(sqlx::Error::RowNotFound))
+        })
+    })
+    .await
+    .unwrap();
+    let rules_id = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            enqueue_github_gate_job(
+                conn,
+                world.a,
+                &GithubGateJobInput::BranchRules {
+                    repository: "acme/widgets".into(),
+                    branch: "main".into(),
+                },
+            )
+            .await
+            .map_err(|_| momo_db::DbError::Sqlx(sqlx::Error::RowNotFound))
+        })
+    })
+    .await
+    .unwrap();
+    let foreign_id = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            enqueue_github_gate_job(
+                conn,
+                world.a,
+                &GithubGateJobInput::InstallationPermissions {
+                    installation_id: 502,
+                },
+            )
+            .await
+            .map_err(|_| momo_db::DbError::Sqlx(sqlx::Error::RowNotFound))
+        })
+    })
+    .await
+    .unwrap();
+
+    let gate = gate(&mock, Some(MASTER), false).await;
+    assert!(gate
+        .process_one_delegated_job(DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS)
+        .await
+        .unwrap());
+    assert!(gate
+        .process_one_delegated_job(DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS)
+        .await
+        .unwrap());
+    assert!(gate
+        .process_one_delegated_job(DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS)
+        .await
+        .unwrap());
+    assert!(!gate
+        .process_one_delegated_job(DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS)
+        .await
+        .unwrap());
+
+    let perm_row = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move { read_github_gate_job(conn, world.a, perm_id).await })
+    })
+    .await
+    .unwrap()
+    .expect("perm row");
+    assert_eq!(perm_row.state, GithubGateJobState::Succeeded);
+    assert_eq!(perm_row.outcome_code, Some(GithubGateOutcomeCode::Ok));
+    match perm_row.answer {
+        Some(GithubGateJobAnswer::InstallationPermissions(grant)) => {
+            assert_eq!(grant.installation_id, 501);
+            assert!(grant.writes_accepted);
+        }
+        other => panic!("expected permissions answer, got {other:?}"),
+    }
+
+    let rules_row = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move { read_github_gate_job(conn, world.a, rules_id).await })
+    })
+    .await
+    .unwrap()
+    .expect("rules row");
+    assert_eq!(rules_row.state, GithubGateJobState::Succeeded);
+    assert_eq!(rules_row.outcome_code, Some(GithubGateOutcomeCode::Ok));
+    assert_eq!(
+        rules_row.answer,
+        Some(GithubGateJobAnswer::BranchRules(BranchRulesSummary {
+            pull_request_required: true,
+            required_approving_review_count: 1,
+            no_rules: false,
+        }))
+    );
+
+    let foreign_row = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move { read_github_gate_job(conn, world.a, foreign_id).await })
+    })
+    .await
+    .unwrap()
+    .expect("foreign row");
+    assert_eq!(foreign_row.state, GithubGateJobState::Failed);
+    assert_eq!(
+        foreign_row.outcome_code,
+        Some(GithubGateOutcomeCode::NotPermitted)
+    );
+    assert!(foreign_row.answer.is_none());
+
+    // No secret, no bypass list, no raw response anywhere in DB.
+    let stored = stored_text(&su).await;
+    assert_no_secret("stored", &stored, &token);
+    assert!(!stored.contains(BYPASS_MARKER));
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn delegated_job_lease_loss_writes_zero_rows_and_expired_lease_closes_failed() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let world = seed(&su).await;
+    let app_pool = momo_app_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    let mock = mock(MockSpec::default()).await;
+    let gate = gate(&mock, Some(MASTER), false).await;
+
+    let job_id = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            enqueue_github_gate_job(
+                conn,
+                world.a,
+                &GithubGateJobInput::BranchRules {
+                    repository: "acme/widgets".into(),
+                    branch: "main".into(),
+                },
+            )
+            .await
+            .map_err(|_| momo_db::DbError::Sqlx(sqlx::Error::RowNotFound))
+        })
+    })
+    .await
+    .unwrap();
+
+    let mut wconn = worker_pool.acquire().await.unwrap();
+    let leased = claim_github_gate_job(&mut wconn, 30)
+        .await
+        .unwrap()
+        .expect("claimed");
+    assert_eq!(leased.id, job_id);
+
+    // Wrong lease token writes 0 rows.
+    let wrong = complete_github_gate_job_success(
+        &mut wconn,
+        world.a,
+        job_id,
+        Uuid::new_v4(),
+        &GithubGateJobAnswer::BranchRules(BranchRulesSummary {
+            pull_request_required: true,
+            required_approving_review_count: 1,
+            no_rules: false,
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(!wrong, "mismatched lease_token must update 0 rows");
+
+    // Simulate lease expiry: stale worker completion writes 0 rows.
+    sqlx::query(
+        "UPDATE github_gate_job SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
+    )
+    .bind(job_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    let late = complete_github_gate_job_success(
+        &mut wconn,
+        world.a,
+        job_id,
+        leased.lease_token,
+        &GithubGateJobAnswer::BranchRules(BranchRulesSummary {
+            pull_request_required: true,
+            required_approving_review_count: 1,
+            no_rules: false,
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(!late, "expired lease must update 0 rows");
+
+    // Expiry sweep closes the row with github_lease_expired.
+    assert_eq!(gate.expire_stale_delegated_jobs().await.unwrap(), 1);
+    let expired_row = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move { read_github_gate_job(conn, world.a, job_id).await })
+    })
+    .await
+    .unwrap()
+    .expect("expired row");
+    assert_eq!(expired_row.state, GithubGateJobState::Failed);
+    assert_eq!(
+        expired_row.outcome_code,
+        Some(GithubGateOutcomeCode::LeaseExpired)
+    );
+    assert!(expired_row.answer.is_none());
+
+    // Post-expiry completion attempt also updates 0 rows.
+    let late_fail = complete_github_gate_job_failure(
+        &mut wconn,
+        world.a,
+        job_id,
+        leased.lease_token,
+        GithubGateOutcomeCode::Upstream,
+    )
+    .await
+    .unwrap();
+    assert!(!late_fail, "terminal job must update 0 rows");
+
+    // Retention purge keeps fresh completed rows (7-day window) and deletes rows past cutoff.
+    assert_eq!(
+        gate.purge_completed_delegated_jobs(GITHUB_GATE_JOB_RETENTION_DAYS, 100)
+            .await
+            .unwrap(),
+        0
+    );
+    let future_cutoff = chrono::Utc::now() + chrono::Duration::seconds(60);
+    assert_eq!(
+        purge_completed_github_gate_jobs_before(&mut wconn, future_cutoff, 100)
+            .await
+            .unwrap(),
+        1
     );
 }
