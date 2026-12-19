@@ -86,7 +86,7 @@ Send what happens in the workspace to an HTTPS address of yours. A subscription 
 | `work.status_changed` | A run changes state |
 | `message.created` | A message is posted in a public channel (v1 oort subscriptions; id-only by default, body included only when `includeBody` is enabled) |
 
-Only live public channels qualify. Delivery is **at least once, with no ordering guarantee**.
+Only live public channels qualify. Delivery is at least once, with no ordering guarantee.
 Existing subscriptions keep `momo.event.v0` and the names above. New oort subscriptions use `oort.event.v1` and, respectively, `mention.created`, `approval.requested` and `work.session.status_changed`.
 The fields are `schema`, `id`, `type`, `workspace_id`, `occurred_at`, `channel`, `actor`, `origin`, `seq` and `data`. The `actor.kind` is `human`, `agent` or `service`. Without an external source, `origin` is `null`. Only channel posts have a non-null `seq`.
 
