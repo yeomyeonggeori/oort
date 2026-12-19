@@ -230,10 +230,138 @@ export const catalog: MessageCatalog = {
       "value": "연결이 끊겼어요. 마지막으로 받은 내용을 보여 줘요."
     }
   ],
+  "aiHub.agents.ownerMe": [
+    {
+      "type": 0,
+      "value": "주인: 나"
+    }
+  ],
+  "aiHub.agents.ownerNamed": [
+    {
+      "type": 0,
+      "value": "주인: "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.agents.ownerTeam": [
+    {
+      "type": 0,
+      "value": "팀"
+    }
+  ],
   "aiHub.agents.paused": [
     {
       "type": 0,
       "value": "일시정지"
+    }
+  ],
+  "aiHub.agents.placeDedicatedRunner": [
+    {
+      "type": 0,
+      "value": "전용 실행 자리"
+    }
+  ],
+  "aiHub.agents.placeExternalConnection": [
+    {
+      "type": 0,
+      "value": "바깥 연결"
+    }
+  ],
+  "aiHub.agents.placeLocalMachine": [
+    {
+      "type": 0,
+      "value": "내 컴퓨터"
+    }
+  ],
+  "aiHub.agents.placeOwnerComputer": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님의 컴퓨터"
+    }
+  ],
+  "aiHub.agents.placeSameServer": [
+    {
+      "type": 0,
+      "value": "같은 서버"
+    }
+  ],
+  "aiHub.agents.placeSharedRunner": [
+    {
+      "type": 0,
+      "value": "공동 실행기"
+    }
+  ],
+  "aiHub.agents.rosterForbiddenDetail": [
+    {
+      "type": 0,
+      "value": "지금 계정 권한으로는 이 공간의 에이전트 명부를 열 수 없어요."
+    }
+  ],
+  "aiHub.agents.rosterForbiddenTitle": [
+    {
+      "type": 0,
+      "value": "에이전트 명부를 볼 권한이 없어요."
+    }
+  ],
+  "aiHub.agents.sectionAll": [
+    {
+      "type": 0,
+      "value": "전체"
+    }
+  ],
+  "aiHub.agents.sectionEmpty": [
+    {
+      "type": 0,
+      "value": "이 갈래에는 아직 에이전트가 없어요."
+    }
+  ],
+  "aiHub.agents.sectionExternal": [
+    {
+      "type": 0,
+      "value": "다른 곳"
+    }
+  ],
+  "aiHub.agents.sectionForbidden": [
+    {
+      "type": 0,
+      "value": "이 갈래를 볼 권한이 없어요."
+    }
+  ],
+  "aiHub.agents.sectionLocalMachine": [
+    {
+      "type": 0,
+      "value": "내 컴퓨터"
+    }
+  ],
+  "aiHub.agents.sectionOurSpace": [
+    {
+      "type": 0,
+      "value": "우리 공간"
+    }
+  ],
+  "aiHub.agents.sectionsNavLabel": [
+    {
+      "type": 0,
+      "value": "명부 갈래"
+    }
+  ],
+  "aiHub.agents.sectionTeamAgents": [
+    {
+      "type": 0,
+      "value": "팀 에이전트"
+    }
+  ],
+  "aiHub.agents.sectionTeammateAgents": [
+    {
+      "type": 0,
+      "value": "팀원의 에이전트"
     }
   ],
   "aiHub.agents.statusUnknown": [
@@ -2286,6 +2414,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "@로 부르는 AI 멤버예요."
+    }
+  ],
+  "aiHub.overview.agentsForbidden": [
+    {
+      "type": 0,
+      "value": "이 공간의 에이전트 명부를 볼 권한이 없어요."
+    }
+  ],
+  "aiHub.overview.agentsPreviewLabel": [
+    {
+      "type": 0,
+      "value": "볼 수 있는 에이전트"
     }
   ],
   "aiHub.overview.callableEveryone": [
