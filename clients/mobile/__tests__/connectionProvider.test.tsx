@@ -233,7 +233,7 @@ describe('결정 ④ — 1초까지 조용히, 10초까지 「연결 중」, 그
 describe('결정 ② — 셸 띠는 기기 오프라인·서버에 닿지 못함일 때만 (홈·받은함·에이전트)', () => {
   beforeEach(() => { mountHost(); });
 
-  it('장면 1 기기 오프라인: 곧바로 서고(기다림 없음), 마크는 멈추고, 단추가 없다. 대화 화면 띠도 같은 원인을 말한다', async () => {
+  it('장면 1 기기 오프라인: 셸 띠는 곧바로 서고(기다림 없음) 마크는 멈추며 단추가 없다. 대화 머리 띠는 「연결 중…」을 보인다 (#6027)', async () => {
     await healthy();
     await emitNet(false);
     expect(strip()).toHaveTextContent('오프라인이에요', {exact: false});
@@ -242,7 +242,10 @@ describe('결정 ② — 셸 띠는 기기 오프라인·서버에 닿지 못함
     expect(within(strip()!).queryByTestId('shell-connection-strip-action')).toBeNull();
     const satellite = screen.getByTestId('shell-connection-strip-loader-satellite', {includeHiddenElements: true});
     expect(JSON.stringify(satellite.props.style)).toContain('-45deg');
-    expect(header()).toHaveTextContent('오프라인이에요', {exact: false});
+    expect(header()).toHaveTextContent('연결 중…');
+    expect(header()!.props.accessibilityRole).toBe('text');
+    expect(within(header()!).queryByTestId('connection-banner-action')).toBeNull();
+    expect(within(header()!).getByTestId('connection-loader', {includeHiddenElements: true})).toBeTruthy();
   });
 
   it('장면 2 서버에 닿지 못함: 서로 다른 요청 셋이 연달아 실패해야 서고, 단추를 누르면 다시 연결을 부른다. 응답 한 건에 걷힌다', async () => {
