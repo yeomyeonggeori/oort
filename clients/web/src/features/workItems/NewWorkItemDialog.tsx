@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { CalendarDays, ChevronDown, Hash, ListChecks, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
@@ -11,7 +11,7 @@ import { memberFor } from "@momo/core/features/workspace/directory";
 import { useSession } from "@/app/session";
 import { PRIMARY_ACTION_SHORTCUT } from "@/app/keyboardShortcuts";
 import { Button } from "@/design/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/design/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/design/ui/dropdown-menu";
 import { IconButton } from "@/design/ui/icon-button";
 import { Input } from "@/design/ui/input";
@@ -31,6 +31,7 @@ const pill = "inline-flex h-control-sm items-center gap-1 rounded-full bg-surfac
 
 export function NewWorkItemDialog() {
   const formatMessage = useFormatMessage();
+  const formId = useId();
   const { workspaceId, session } = useSession();
   const { directory } = useDirectory(workspaceId);
   const { groups } = useChannels(workspaceId);
@@ -123,7 +124,7 @@ export function NewWorkItemDialog() {
   return (
     <Dialog open={open} onOpenChange={(next) => void (!next && close())}>
       <DialogContent aria-describedby={undefined} data-testid="new-work-item">
-        <form onSubmit={onSubmit} onKeyDown={onKey} className="flex flex-col gap-3 p-6">
+        <DialogHeader>
           <div className="flex items-center gap-2">
             <ListChecks aria-hidden className="size-4 text-icon" />
             <DialogTitle className="me-auto">{formatMessage("workItems.create.title")}</DialogTitle>
@@ -131,66 +132,72 @@ export function NewWorkItemDialog() {
               <X aria-hidden className="size-4" />
             </IconButton>
           </div>
-          <Input autoFocus value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} aria-label={formatMessage("workItems.create.titleLabel")} placeholder={formatMessage("workItems.create.titleLabel")} data-testid="new-work-item-title" />
-          {WORK_ITEM_EDIT_ENABLED && (
-            // 공용 여러 줄 입력 부품이 아직 없어 한 줄 그릇(Input)으로 둔다 — 손 textarea는 잔량 천장(#6017)에 걸린다.
-            <Input value={description} maxLength={4000} onChange={(e) => setDescription(e.target.value)} aria-label={formatMessage("workItems.create.descriptionPlaceholder")} placeholder={formatMessage("workItems.create.descriptionPlaceholder")} data-testid="new-work-item-description" />
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger className={pill} aria-label={formatMessage("workItems.field.channel")} data-testid="new-work-item-channel">
-                <Hash aria-hidden className="size-4 text-icon" />
-                {channelName ?? formatMessage("workItems.field.channel")}
-                <ChevronDown aria-hidden className="size-4 text-icon" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuRadioGroup value={channelId ?? ""} onValueChange={setChosen}>
-                  {mine.map((c) => (
-                    <DropdownMenuRadioItem key={c.id} value={c.id} data-testid={`new-work-item-channel-${c.id}`}>
-                      <Hash aria-hidden className="size-4 text-icon" />
-                      <span className="truncate">{c.name}</span>
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {WORK_ITEM_EDIT_ENABLED ? (
+        </DialogHeader>
+        <DialogBody>
+          <form id={formId} onSubmit={onSubmit} onKeyDown={onKey} className="flex flex-col gap-3">
+            <Input autoFocus value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} aria-label={formatMessage("workItems.create.titleLabel")} placeholder={formatMessage("workItems.create.titleLabel")} data-testid="new-work-item-title" />
+            {WORK_ITEM_EDIT_ENABLED && (
+              // 공용 여러 줄 입력 부품이 아직 없어 한 줄 그릇(Input)으로 둔다 — 손 textarea는 잔량 천장(#6017)에 걸린다.
+              <Input value={description} maxLength={4000} onChange={(e) => setDescription(e.target.value)} aria-label={formatMessage("workItems.create.descriptionPlaceholder")} placeholder={formatMessage("workItems.create.descriptionPlaceholder")} data-testid="new-work-item-description" />
+            )}
+            <div className="flex flex-wrap items-center gap-2">
               <DropdownMenu>
-                <DropdownMenuTrigger className={pill} aria-label={formatMessage("workItems.field.status")}>
-                  {formatMessage(status === "planned" ? "workItems.group.planned" : "workItems.group.inProgress")}
+                <DropdownMenuTrigger className={pill} aria-label={formatMessage("workItems.field.channel")} data-testid="new-work-item-channel">
+                  <Hash aria-hidden className="size-4 text-icon" />
+                  {channelName ?? formatMessage("workItems.field.channel")}
                   <ChevronDown aria-hidden className="size-4 text-icon" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
-                  <DropdownMenuRadioGroup value={status} onValueChange={(v) => setStatus(v === "in_progress" ? "in_progress" : "planned")}>
-                    <DropdownMenuRadioItem value="planned">{formatMessage("workItems.group.planned")}</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="in_progress">{formatMessage("workItems.group.inProgress")}</DropdownMenuRadioItem>
+                  <DropdownMenuRadioGroup value={channelId ?? ""} onValueChange={setChosen}>
+                    {mine.map((c) => (
+                      <DropdownMenuRadioItem key={c.id} value={c.id} data-testid={`new-work-item-channel-${c.id}`}>
+                        <Hash aria-hidden className="size-4 text-icon" />
+                        <span className="truncate">{c.name}</span>
+                      </DropdownMenuRadioItem>
+                    ))}
                   </DropdownMenuRadioGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
-            ) : (
-              <span className={pill} data-testid="new-work-item-status">{formatMessage("workItems.group.planned")}</span>
-            )}
-            {WORK_ITEM_EDIT_ENABLED && (
-              <label className="inline-flex items-center gap-1">
-                <CalendarDays aria-hidden className="size-4 text-icon" />
-                <span className="sr-only">{formatMessage("workItems.field.due")}</span>
-                <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} data-testid="new-work-item-due" />
-              </label>
-            )}
-          </div>
-          <div className="flex items-center justify-end gap-2">
-            {failure && <p role="alert" className="me-auto text-meta text-danger" data-testid="new-work-item-error">{formatMessage(failure)}</p>}
-            <Button type="button" variant="ghost" onClick={close}>{formatMessage("workItems.create.cancel")}</Button>
-            {offline ? (
-              <span className="text-meta text-ink-muted" data-testid="new-work-item-offline">{formatMessage("workItems.offline.writeLater")}</span>
-            ) : (
-              <Button type="submit" disabled={!ready} busy={pending} data-testid="new-work-item-submit">
-                {formatMessage("workItems.create.submit")}
-                <kbd className="font-mono text-meta opacity-70">⌘↵</kbd>
-              </Button>
-            )}
-          </div>
-        </form>
+              {WORK_ITEM_EDIT_ENABLED ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger className={pill} aria-label={formatMessage("workItems.field.status")}>
+                    {formatMessage(status === "planned" ? "workItems.group.planned" : "workItems.group.inProgress")}
+                    <ChevronDown aria-hidden className="size-4 text-icon" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuRadioGroup value={status} onValueChange={(v) => setStatus(v === "in_progress" ? "in_progress" : "planned")}>
+                      <DropdownMenuRadioItem value="planned">{formatMessage("workItems.group.planned")}</DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="in_progress">{formatMessage("workItems.group.inProgress")}</DropdownMenuRadioItem>
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <span className={pill} data-testid="new-work-item-status">{formatMessage("workItems.group.planned")}</span>
+              )}
+              {WORK_ITEM_EDIT_ENABLED && (
+                <label className="inline-flex items-center gap-1">
+                  <CalendarDays aria-hidden className="size-4 text-icon" />
+                  <span className="sr-only">{formatMessage("workItems.field.due")}</span>
+                  <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} data-testid="new-work-item-due" />
+                </label>
+              )}
+            </div>
+          </form>
+        </DialogBody>
+        <DialogFooter
+          leading={failure ? <p role="alert" className="text-meta text-danger" data-testid="new-work-item-error">{formatMessage(failure)}</p> : undefined}
+          cancelLabel={formatMessage("workItems.create.cancel")}
+          onCancel={close}
+        >
+          {offline ? (
+            <span className="text-meta text-ink-muted" data-testid="new-work-item-offline">{formatMessage("workItems.offline.writeLater")}</span>
+          ) : (
+            <Button type="submit" form={formId} disabled={!ready} busy={pending} data-testid="new-work-item-submit">
+              {formatMessage("workItems.create.submit")}
+              <kbd className="font-mono text-meta opacity-70">⌘↵</kbd>
+            </Button>
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

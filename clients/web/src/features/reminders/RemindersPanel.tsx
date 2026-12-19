@@ -7,9 +7,10 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import {
@@ -229,44 +230,41 @@ export function RemindersPanel() {
               }
             }}
           >
-            <DialogContent data-testid="reminder-delete-dialog" className="gap-3 p-4">
-              <DialogTitle>{formatMessage("reminders.delete.title")}</DialogTitle>
-              <DialogDescription>
-                {formatMessage("reminders.delete.detail")}
-              </DialogDescription>
-              {actionError && (
-                <InlineBanner message={actionError} testId="reminder-delete-error" />
-              )}
-              <div className="flex justify-end gap-2 pt-1">
-                <Button
-                  variant="secondary"
-                  data-testid="reminder-delete-cancel"
-                  onClick={() => {
-                    setDeleteTarget(null);
-                    setActionErrorKey(null);
-                  }}
-                >
-                  {formatMessage("common.action.cancel")}
-                </Button>
-                <Button
-                  variant="destructive"
-                  data-testid="reminder-delete-commit"
-                  disabled={mutations.remove.isPending || offline}
-                  onClick={() => {
-                    if (deleteTarget === null) return;
-                    const id = deleteTarget.id;
-                    void run(() => mutations.remove.mutateAsync(id), "delete").then(
-                      (ok) => {
-                        if (ok) setDeleteTarget(null);
-                      }
-                    );
-                  }}
-                >
-                  {mutations.remove.isPending
+            <DialogContent data-testid="reminder-delete-dialog">
+              <DialogHeader
+                title={formatMessage("reminders.delete.title")}
+                description={formatMessage("reminders.delete.detail")}
+              />
+              <DialogBody>
+                {actionError && (
+                  <InlineBanner message={actionError} testId="reminder-delete-error" />
+                )}
+              </DialogBody>
+              <DialogFooter
+                cancelLabel={formatMessage("common.action.cancel")}
+                cancelTestId="reminder-delete-cancel"
+                onCancel={() => {
+                  setDeleteTarget(null);
+                  setActionErrorKey(null);
+                }}
+                primaryLabel={
+                  mutations.remove.isPending
                     ? formatMessage("reminders.delete.pending")
-                    : formatMessage(REMINDER_DELETE_KEY)}
-                </Button>
-              </div>
+                    : formatMessage(REMINDER_DELETE_KEY)
+                }
+                primaryTone="destructive"
+                primaryDisabled={mutations.remove.isPending || offline}
+                primaryTestId="reminder-delete-commit"
+                onPrimary={() => {
+                  if (deleteTarget === null) return;
+                  const id = deleteTarget.id;
+                  void run(() => mutations.remove.mutateAsync(id), "delete").then(
+                    (ok) => {
+                      if (ok) setDeleteTarget(null);
+                    }
+                  );
+                }}
+              />
             </DialogContent>
           </Dialog>
           <Dialog
@@ -278,48 +276,44 @@ export function RemindersPanel() {
               }
             }}
           >
-            <DialogContent
-              data-testid="reminder-complete-dialog"
-              className="gap-3 p-4"
-            >
-              <DialogTitle>{formatMessage(REMINDER_COMPLETE_CONFIRM_TITLE_KEY)}</DialogTitle>
-              <DialogDescription>{formatMessage(REMINDER_COMPLETE_CONFIRM_DETAIL_KEY)}</DialogDescription>
-              {actionError && (
-                <InlineBanner
-                  message={actionError}
-                  testId="reminder-complete-error"
-                />
-              )}
-              <div className="flex justify-end gap-2 pt-1">
-                <Button
-                  variant="secondary"
-                  data-testid="reminder-complete-cancel"
-                  onClick={() => {
-                    setCompleteTarget(null);
-                    setActionErrorKey(null);
-                  }}
-                >
-                  {formatMessage("common.action.cancel")}
-                </Button>
-                <Button
-                  data-testid="reminder-complete-commit"
-                  disabled={mutations.complete.isPending || offline}
-                  onClick={() => {
-                    if (completeTarget === null) return;
-                    const id = completeTarget.id;
-                    void run(
-                      () => mutations.complete.mutateAsync(id),
-                      "complete"
-                    ).then((ok) => {
-                      if (ok) setCompleteTarget(null);
-                    });
-                  }}
-                >
-                  {mutations.complete.isPending
+            <DialogContent data-testid="reminder-complete-dialog">
+              <DialogHeader
+                title={formatMessage(REMINDER_COMPLETE_CONFIRM_TITLE_KEY)}
+                description={formatMessage(REMINDER_COMPLETE_CONFIRM_DETAIL_KEY)}
+              />
+              <DialogBody>
+                {actionError && (
+                  <InlineBanner
+                    message={actionError}
+                    testId="reminder-complete-error"
+                  />
+                )}
+              </DialogBody>
+              <DialogFooter
+                cancelLabel={formatMessage("common.action.cancel")}
+                cancelTestId="reminder-complete-cancel"
+                onCancel={() => {
+                  setCompleteTarget(null);
+                  setActionErrorKey(null);
+                }}
+                primaryLabel={
+                  mutations.complete.isPending
                     ? formatMessage("reminders.complete.pending")
-                    : formatMessage(REMINDER_COMPLETE_KEY)}
-                </Button>
-              </div>
+                    : formatMessage(REMINDER_COMPLETE_KEY)
+                }
+                primaryDisabled={mutations.complete.isPending || offline}
+                primaryTestId="reminder-complete-commit"
+                onPrimary={() => {
+                  if (completeTarget === null) return;
+                  const id = completeTarget.id;
+                  void run(
+                    () => mutations.complete.mutateAsync(id),
+                    "complete"
+                  ).then((ok) => {
+                    if (ok) setCompleteTarget(null);
+                  });
+                }}
+              />
             </DialogContent>
           </Dialog>
         </div>
