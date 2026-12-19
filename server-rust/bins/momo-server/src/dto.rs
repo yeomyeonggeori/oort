@@ -7457,7 +7457,7 @@ pub struct WebhookUpdateResponse {
 /// *inside* `url`, which is why the client treats the two identically. Every
 /// optional field is omitted rather than null, matching Swift's
 /// `encodeIfPresent`.
-#[derive(Debug, Serialize)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WebhookSecretResponse {
     pub installation: WebhookInstallationDto,
@@ -7472,6 +7472,21 @@ pub struct WebhookSecretResponse {
     pub algorithm: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overlap_seconds: Option<i64>,
+}
+
+impl std::fmt::Debug for WebhookSecretResponse {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("WebhookSecretResponse")
+            .field("installation", &self.installation)
+            .field("key_id", &self.key_id)
+            .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
+            .field("url", &"<redacted>")
+            .field("signature_version", &self.signature_version)
+            .field("algorithm", &self.algorithm)
+            .field("overlap_seconds", &self.overlap_seconds)
+            .finish()
+    }
 }
 
 /// `revoked: false` with a 200 would be a server saying it did not do the

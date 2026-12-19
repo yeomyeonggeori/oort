@@ -177,6 +177,8 @@ pub struct A2aGateSnapshot {
     /// refusal does not share a failure with the routing's own check. An agent
     /// is never that owner, so no agent may start it.
     pub target_connector_owner: bool,
+    /// ADR-0235 D4 · 불변식 8 (#7742): mentions written by a signal run never spawn another agent.
+    pub source_is_signal: bool,
 }
 
 /// Why a delegation did not happen. Each variant carries the numbers that
@@ -215,6 +217,8 @@ pub enum A2aBlock {
     /// so no agent ever may (ADR-0113 증보 2 E3, #3938). Audit only, no line:
     /// nobody called, and the line would announce a person's connected agent.
     ConnectorOwnerTarget,
+    /// ADR-0235 D4 · 불변식 8 (#7742): a signal run cannot spawn another agent via `@mention`.
+    SignalRunSource,
 }
 
 impl A2aBlock {
@@ -235,6 +239,7 @@ impl A2aBlock {
             A2aBlock::SelfMention => "a2a_self_mention",
             A2aBlock::OwnerOnlyTarget => "a2a_owner_only_target",
             A2aBlock::ConnectorOwnerTarget => "a2a_connector_owner_target",
+            A2aBlock::SignalRunSource => "a2a_signal_run_source",
         }
     }
 
@@ -250,7 +255,8 @@ impl A2aBlock {
             A2aBlock::ChainBudget { .. }
             | A2aBlock::SelfMention
             | A2aBlock::OwnerOnlyTarget
-            | A2aBlock::ConnectorOwnerTarget => None,
+            | A2aBlock::ConnectorOwnerTarget
+            | A2aBlock::SignalRunSource => None,
         }
     }
 
@@ -266,7 +272,10 @@ impl A2aBlock {
     pub fn is_visible(&self) -> bool {
         !matches!(
             self,
-            A2aBlock::SelfMention | A2aBlock::OwnerOnlyTarget | A2aBlock::ConnectorOwnerTarget
+            A2aBlock::SelfMention
+                | A2aBlock::OwnerOnlyTarget
+                | A2aBlock::ConnectorOwnerTarget
+                | A2aBlock::SignalRunSource
         )
     }
 
@@ -319,6 +328,9 @@ impl A2aBlock {
             A2aBlock::ConnectorOwnerTarget => {
                 format!("{head}. 앱을 붙인 에이전트는 위임 대상이 아니에요.")
             }
+            A2aBlock::SignalRunSource => {
+                format!("{head}. 신호 실행에서는 다른 에이전트를 부르지 못해요.")
+            }
         }
     }
 
@@ -370,7 +382,10 @@ impl A2aBlock {
                 detail.insert("chain_tokens".into(), json!(chain_tokens));
                 detail.insert("chain_cost_micro_usd".into(), json!(chain_cost_micro_usd));
             }
-            A2aBlock::SelfMention | A2aBlock::OwnerOnlyTarget | A2aBlock::ConnectorOwnerTarget => {}
+            A2aBlock::SelfMention
+            | A2aBlock::OwnerOnlyTarget
+            | A2aBlock::ConnectorOwnerTarget
+            | A2aBlock::SignalRunSource => {}
         }
         Value::Object(detail)
     }
@@ -383,6 +398,10 @@ impl A2aBlock {
 /// a runaway agent chain stops. The DB half ([`load_a2a_gate_snapshot_in_tx`])
 /// only fetches the numbers it reads.
 pub fn evaluate_a2a_spawn(snapshot: &A2aGateSnapshot, limits: &A2aLimits) -> Result<(), A2aBlock> {
+    // ADR-0235 D4 · 불변식 8 (#7742): a signal run never spawns another agent via `@mention`.
+    if snapshot.source_is_signal {
+        return Err(A2aBlock::SignalRunSource);
+    }
     // ADR-0193 D4 (#2897) — first, and not a cap: no budget or streak makes a
     // person's subscription agent something another agent may start.
     if snapshot.target_owner_only {
@@ -483,7 +502,14 @@ pub async fn load_a2a_gate_snapshot_in_tx(
     limits: &A2aLimits,
 ) -> Result<Option<A2aGateSnapshot>, DbError> {
     let source = sqlx::query(
-        "SELECT depth, step_count, max_steps, channel_id FROM agent_run \
+        "SELECT depth, step_count, max_steps, channel_id, \
+                COALESCE( \
+                  idempotency_key LIKE 'signal:%' \
+                  OR input->>'wake_reason' = 'signal' \
+                  OR input->>'addressing' = 'signal', \
+                  false \
+                ) AS source_is_signal \
+           FROM agent_run \
           WHERE id = $1 AND workspace_id = $2",
     )
     .bind(source_run_id)
@@ -496,6 +522,7 @@ pub async fn load_a2a_gate_snapshot_in_tx(
     let source_depth: i32 = source.try_get("depth").map_err(DbError::from)?;
     let source_step_count: i32 = source.try_get("step_count").map_err(DbError::from)?;
     let source_max_steps: i32 = source.try_get("max_steps").map_err(DbError::from)?;
+    let source_is_signal: bool = source.try_get("source_is_signal").map_err(DbError::from)?;
 
     // G1's two halves. `agent.max_concurrent_runs` is the per-agent cap; the
     // count excludes stale `running` rows (a crashed worker's residue) exactly
@@ -570,6 +597,7 @@ pub async fn load_a2a_gate_snapshot_in_tx(
         chain_cost_micro_usd: chain.cost_micro_usd,
         target_owner_only,
         target_connector_owner,
+        source_is_signal,
     }))
 }
 
@@ -589,7 +617,21 @@ mod tests {
             chain_cost_micro_usd: 0,
             target_owner_only: false,
             target_connector_owner: false,
+            source_is_signal: false,
         }
+    }
+
+    #[test]
+    fn a_signal_run_cannot_spawn_another_agent() {
+        let limits = A2aLimits::default();
+        let signal = A2aGateSnapshot {
+            source_is_signal: true,
+            ..clear()
+        };
+        let block = evaluate_a2a_spawn(&signal, &limits).expect_err("signal source refused");
+        assert_eq!(block, A2aBlock::SignalRunSource);
+        assert_eq!(block.reason_code(), "a2a_signal_run_source");
+        assert!(!block.is_visible());
     }
 
     /// #2897: an owner-only target is refused by the policy itself, whatever
@@ -788,6 +830,7 @@ mod tests {
             chain_cost_micro_usd: i64::MAX / 2,
             target_owner_only: false,
             target_connector_owner: false,
+            source_is_signal: false,
         };
         assert!(matches!(
             evaluate_a2a_spawn(&all, &limits),

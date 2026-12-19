@@ -280,7 +280,9 @@ pub async fn rotate(
                 {
                     return Ok(Err(ApiError::not_found("webhook installation not found")));
                 }
-                let Some(mode) = WebhookMode::parse(&row.mode).filter(|_| row.is_active()) else {
+                let Some(mode) = WebhookMode::parse(&row.mode)
+                    .filter(|_| row.is_active() && row.ingress_status != IngressStatus::Revoked)
+                else {
                     // A revoked installation is a 409, not a 404: it exists, and
                     // saying so is what tells the panel to stop offering rotate.
                     return Ok(Err(ApiError::new(
@@ -961,5 +963,21 @@ mod tests {
         assert_eq!(obj["bodyBytes"], 128);
         assert_eq!(obj["redactedCount"], 2);
         assert_eq!(obj["signalId"], sig.to_string());
+    }
+
+    #[test]
+    fn secret_response_debug_never_prints_credentials_in_logs() {
+        let (ws, key) = (Uuid::from_u128(1), Uuid::from_u128(9));
+        let cases = [
+            (WebhookMode::Native, Some("sample-ref"), None),
+            (WebhookMode::SlackCompatible, None, Some("momo_hook_v1.w.s")),
+            (WebhookMode::RawJson, None, Some("momo_hook_v1.w.r")),
+        ];
+        for (mode, sref, tok) in cases {
+            let resp = secret_response(JWT_SECRET, ws, dto(), key, mode, sref, tok, Some(86_400));
+            let dbg = format!("{resp:?}");
+            let shown = resp.secret.as_deref().unwrap_or(resp.url.as_str());
+            assert!(!dbg.contains(shown) && dbg.contains("<redacted>"));
+        }
     }
 }

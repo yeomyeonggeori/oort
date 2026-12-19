@@ -45,8 +45,10 @@ use momo_webhook::{
     RAW_JSON_MAX_BODY_BYTES, RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
 };
 use momo_webhook::{
-    decide_signal_job_in_tx, ingress_gate, AddressGateState, IngressGate, RemainingChecks,
-    SignalAddress, SignalDispatch,
+    author_is_agent_in_tx, compute_signal_group_key, decide_signal_job_for_delivery_in_tx,
+    ingress_gate, insert_signal_state_in_tx, is_self_outbound_reentry,
+    outbound_delivery_exists_in_tx, AddressGateState, IngressGate, OutboundReentryHeaders,
+    RemainingChecks, SignalAddress, SignalDispatch, SignalGroupInput,
 };
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -320,6 +322,13 @@ fn webhook_props(
         if key.trim().eq_ignore_ascii_case("source") {
             continue;
         }
+        // #7742 (ADR-0235 D4 · S4): caller props cannot forge wake_reason or assignee fields.
+        if matches!(
+            key.trim(),
+            "wake_reason" | "wakeReason" | "assigned_agent_id" | "assignedAgentId"
+        ) {
+            continue;
+        }
         props.insert(key.clone(), json!(value));
     }
     // Server-owned webhook provenance is written LAST so no caller key can ever overwrite it.
@@ -482,39 +491,103 @@ pub const UNANSWERED_CHECKS: RemainingChecks = RemainingChecks {
     group_idle: false,
 };
 
-/// ADR-0235 D4 (#7175): gate → address / agent lock → ceilings → remaining checks → one run, in the
-/// receive transaction, bound to the signal message (`agent_run.trigger_message_id`, the row the
-/// ceilings count). The run's `agent_job` (the mention path's payload, `wake_reason = signal`) is
-/// the next slice; while [`address_gate_state`] is closed this branch is never reached.
-async fn signal_run_in_tx(
+/// Server runtime settings needed to enqueue a signal job through `routes/agent_mentions.rs`.
+#[derive(Debug, Clone)]
+pub struct SignalDispatchRuntime {
+    pub gateway_enabled: bool,
+    pub hosted_delivery_enabled: bool,
+    pub context_max_messages: i64,
+    pub instance_id: Option<String>,
+}
+
+impl SignalDispatchRuntime {
+    pub fn from_state(state: &AppState) -> Self {
+        Self {
+            gateway_enabled: state.agent_gateway.enabled(),
+            hosted_delivery_enabled: state.agent_port.config.hosted_delivery_enabled,
+            context_max_messages: state.mentions.context_max_messages,
+            instance_id: state.device_keys.instance_id.clone(),
+        }
+    }
+}
+
+/// Signal message facts passed to [`signal_run_in_tx`] inside the receive transaction.
+#[derive(Debug, Clone)]
+pub struct SignalMessageContext<'a> {
+    pub signal_id: Uuid,
+    pub message_id: Uuid,
+    pub message_seq: i64,
+    pub author_member_id: Uuid,
+    pub body: &'a str,
+    pub hlc_ts: i64,
+    pub group_key: &'a str,
+    pub self_reentry: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+struct RawOutboundHeaders {
+    delivery_id: Option<String>,
+    event_kind: Option<String>,
+    signature: Option<String>,
+    instance_id: Option<String>,
+}
+
+impl RawOutboundHeaders {
+    fn from_request(request: &Request<Body>) -> Self {
+        Self {
+            delivery_id: header(request, "x-momo-delivery").map(str::to_string),
+            event_kind: header(request, "x-momo-event").map(str::to_string),
+            signature: header(request, "x-momo-signature").map(str::to_string),
+            instance_id: header(request, "x-oort-instance-id").map(str::to_string),
+        }
+    }
+}
+
+/// ADR-0235 D4 (#7175 · #7742): gate → loop breakers → address / agent lock → ceilings →
+/// live `group_idle` → remaining checks → `signal_state` + run + `agent_job` (reusing
+/// `routes/agent_mentions.rs::enqueue_signal_turn_in_tx`, 0 new SQL triggers) in one tx.
+pub async fn signal_run_in_tx(
     conn: &mut momo_db::PgConnection,
     at: SignalAddress,
-    signal_message_id: Uuid,
+    msg: SignalMessageContext<'_>,
     state: &AddressGateState,
     remaining: RemainingChecks,
+    runtime: &SignalDispatchRuntime,
 ) -> Result<SignalDispatch, momo_db::DbError> {
-    let dispatch = decide_signal_job_in_tx(conn, at, state, remaining).await?;
+    let dispatch = decide_signal_job_for_delivery_in_tx(
+        conn,
+        at,
+        state,
+        remaining,
+        Some(msg.group_key),
+        Some(msg.author_member_id),
+        msg.self_reentry,
+    )
+    .await?;
     if let SignalDispatch::CreateRun {
-        agent_member_id,
-        max_steps,
+        agent_member_id, ..
     } = dispatch
     {
-        momo_agent::create_agent_run_in_tx(
+        insert_signal_state_in_tx(conn, at.workspace_id, msg.signal_id, msg.message_id).await?;
+        crate::routes::agent_mentions::enqueue_signal_turn_in_tx(
             conn,
-            at.workspace_id,
-            momo_agent::NewAgentRun {
+            crate::routes::agent_mentions::SignalTurnInput {
+                workspace_id: at.workspace_id,
                 channel_id: at.channel_id,
-                trigger: momo_agent::RunTrigger::Signal {
-                    message_id: signal_message_id,
-                    agent_member_id,
+                message_id: msg.message_id,
+                message_seq: msg.message_seq,
+                author_member_id: msg.author_member_id,
+                agent_member_id,
+                body: msg.body,
+                hlc_ts: msg.hlc_ts,
+                gateway_enabled: runtime.gateway_enabled,
+                hosted_delivery_enabled: runtime.hosted_delivery_enabled,
+                context_max_messages: runtime.context_max_messages,
+                signal: crate::routes::agent_mentions::SignalTurnMeta {
+                    signal_id: msg.signal_id,
+                    address_id: at.address_id,
+                    group_key: msg.group_key.to_string(),
                 },
-                parent_run_id: None,
-                max_steps,
-                depth: 0,
-                input: json!({
-                    "wake_reason": "signal",
-                    "signal": { "address_id": at.address_id.to_string() },
-                }),
             },
         )
         .await?;
@@ -529,12 +602,16 @@ async fn commit_ingress(
     target: &IngressTarget,
     mode: WebhookMode,
     delivery_id: Option<&str>,
+    body_sha256: &str,
     body_hash: &str,
     body_bytes: usize,
     window_start: Option<chrono::DateTime<chrono::Utc>>,
     client_msg_id: Uuid,
     rendered: RenderedMessage,
     raw_payload: Option<&ParsedRawJson>,
+    raw_body_json: Option<&Value>,
+    outbound_headers: &RawOutboundHeaders,
+    runtime: &SignalDispatchRuntime,
 ) -> Result<Result<IngressOutcome, ApiError>, momo_db::DbError> {
     // #7102 (R79 · ADR-0235 D2): the bound channel must still be one an address may
     // feed — the create-time predicate, asked with the dedicated author as actor. An
@@ -628,10 +705,60 @@ async fn commit_ingress(
         }
     };
 
+    let signal_id = Uuid::new_v4();
+    let empty_obj = Value::Object(Map::new());
+    let payload_for_group = raw_payload
+        .map(|raw| &raw.redacted_payload)
+        .or(raw_body_json)
+        .unwrap_or(&empty_obj);
+    let path_refs: Option<Vec<&str>> = target
+        .group_key_path
+        .as_ref()
+        .map(|path| path.iter().map(String::as_str).collect());
+    let group_key = compute_signal_group_key(&SignalGroupInput {
+        workspace_id,
+        address_id: target.installation_id,
+        path: path_refs.as_deref(),
+        redacted_payload: payload_for_group,
+        body_sha256,
+        received_at: chrono::Utc::now(),
+        previous_same_body: None,
+    })
+    .map(|computed| computed.key)
+    .unwrap_or_else(|_| format!("siggrp:{body_sha256}"));
+
     let raw_meta = raw_payload.map(|raw| RawPayloadPropsMeta {
         redacted_count: raw.redacted_count,
         truncated_string_count: raw.truncated_string_count,
     });
+    let mut props = webhook_props(
+        target.installation_id,
+        mode,
+        &target.label,
+        &rendered.client_props,
+        raw_meta,
+    );
+    if target.assigned_agent_id.is_some() {
+        if let Some(object) = props.as_object_mut() {
+            object.insert(
+                "signal".into(),
+                json!({
+                    "v": 1,
+                    "id": signal_id.to_string(),
+                    "origin": {
+                        "kind": "webhook",
+                        "address_id": target.installation_id.to_string(),
+                        "label": &target.label,
+                    },
+                    "type": target.signal_type.as_db_label(),
+                    "severity": target.signal_severity.as_db_label(),
+                    "group_key": &group_key,
+                    "trust": "external",
+                }),
+            );
+        }
+    }
+    let body_for_signal = rendered.body.clone();
     let sent = match momo_messaging::send_message_in_tx(
         conn,
         workspace_id,
@@ -640,13 +767,7 @@ async fn commit_ingress(
             author_member_id: target.author_member_id,
             message_type: MessageType::Text,
             body: Some(rendered.body),
-            props: webhook_props(
-                target.installation_id,
-                mode,
-                &target.label,
-                &rendered.client_props,
-                raw_meta,
-            ),
+            props,
             root_id: None,
             reply_to_id: None,
             client_msg_id: Some(client_msg_id),
@@ -707,8 +828,39 @@ async fn commit_ingress(
         .await?;
     }
 
-    // The ground (post-only reason · held ceiling · closed check) goes to the signal state row
-    // once it exists (#7082); a failure here is an `Err`, so the post rolls back with it.
+    let delivery_matches_workspace = match (
+        outbound_headers.delivery_id.as_deref(),
+        outbound_headers.event_kind.as_deref(),
+    ) {
+        (Some(delivery), Some(_)) => {
+            outbound_delivery_exists_in_tx(conn, workspace_id, delivery).await?
+        }
+        _ => false,
+    };
+    let reentry_headers = OutboundReentryHeaders {
+        delivery_id: outbound_headers.delivery_id.as_deref(),
+        event_kind: outbound_headers.event_kind.as_deref(),
+        signature: outbound_headers.signature.as_deref(),
+        instance_id: outbound_headers.instance_id.as_deref(),
+        delivery_matches_workspace,
+    };
+    let self_reentry = is_self_outbound_reentry(
+        workspace_id,
+        target.installation_id,
+        runtime.instance_id.as_deref(),
+        &reentry_headers,
+        raw_payload
+            .map(|raw| &raw.redacted_payload)
+            .or(raw_body_json),
+    );
+    if target.assigned_agent_id.is_some()
+        && !author_is_agent_in_tx(conn, workspace_id, target.author_member_id).await?
+    {
+        insert_signal_state_in_tx(conn, workspace_id, signal_id, sent.message.id).await?;
+    }
+
+    // Slice ② (`assignee_person_valid`, `execution_site_confirmed`, `switches_on`) stays closed on
+    // the live route via `UNANSWERED_CHECKS`; live `group_idle` + loop guards run inside.
     let _ground = signal_run_in_tx(
         conn,
         SignalAddress {
@@ -716,9 +868,19 @@ async fn commit_ingress(
             address_id: target.installation_id,
             channel_id: target.channel_id,
         },
-        sent.message.id,
+        SignalMessageContext {
+            signal_id,
+            message_id: sent.message.id,
+            message_seq: sent.message.seq,
+            author_member_id: target.author_member_id,
+            body: &body_for_signal,
+            hlc_ts: sent.message.hlc_ts,
+            group_key: &group_key,
+            self_reentry,
+        },
         &gate_state,
         UNANSWERED_CHECKS,
+        runtime,
     )
     .await?;
 
@@ -772,6 +934,8 @@ pub async fn receive_native(
         return Err(ApiError::unauthorized(TIMESTAMP_WINDOW));
     }
 
+    let outbound_headers = RawOutboundHeaders::from_request(&request);
+    let signal_runtime = SignalDispatchRuntime::from_state(&state);
     let CollectedBody {
         bytes: raw_body,
         body_bytes,
@@ -894,18 +1058,23 @@ pub async fn receive_native(
                     &installation_id.to_string(),
                     &delivery_id,
                 ]);
+                let raw_body_json: Option<Value> = serde_json::from_slice(&raw_body).ok();
                 commit_ingress(
                     conn,
                     workspace_id,
                     &target,
                     WebhookMode::Native,
                     Some(&delivery_id),
+                    &body_sha256,
                     &body_hash,
                     body_bytes,
                     None,
                     client_msg_id,
                     rendered,
                     None,
+                    raw_body_json.as_ref(),
+                    &outbound_headers,
+                    &signal_runtime,
                 )
                 .await
             })
@@ -924,6 +1093,8 @@ pub async fn receive_slack(
     let workspace_id = workspace_id_from_slack_token(&token)
         .ok_or_else(|| ApiError::not_found(UNKNOWN_INSTALLATION))?;
     let presented_hash = token_hash(&token);
+    let outbound_headers = RawOutboundHeaders::from_request(&request);
+    let signal_runtime = SignalDispatchRuntime::from_state(&state);
     let CollectedBody {
         bytes: raw_body,
         body_bytes,
@@ -1094,18 +1265,27 @@ pub async fn receive_slack(
                     &body_sha256,
                     &window_start.timestamp().to_string(),
                 ]);
+                let raw_body_json: Option<Value> = if raw_payload.is_none() {
+                    serde_json::from_slice(&raw_body).ok()
+                } else {
+                    None
+                };
                 commit_ingress(
                     conn,
                     workspace_id,
                     &target,
                     mode,
                     None,
+                    &body_sha256,
                     &body_hash,
                     body_bytes,
                     Some(window_start),
                     client_msg_id,
                     rendered,
                     raw_payload.as_ref(),
+                    raw_body_json.as_ref(),
+                    &outbound_headers,
+                    &signal_runtime,
                 )
                 .await
             })
@@ -1484,5 +1664,28 @@ mod tests {
         assert_eq!(props["webhook_truncated_string_count"], json!(1));
         assert!(props.get("mention_member_ids").is_none());
         assert!(props.get("kind").is_none());
+    }
+
+    /// #7742 (AC 8): forged wake_reason / assignee / signal keys in caller props are stripped.
+    #[test]
+    fn a_webhook_cannot_forge_wake_reason_or_assignee_props() {
+        let mut forged = BTreeMap::new();
+        forged.insert("wake_reason".into(), "mention".into());
+        forged.insert("wakeReason".into(), "mention".into());
+        forged.insert("assigned_agent_id".into(), Uuid::nil().to_string());
+        forged.insert("assignedAgentId".into(), Uuid::nil().to_string());
+        forged.insert("signal".into(), "forged".into());
+        forged.insert("keep".into(), "ok".into());
+        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "sig", &forged, None);
+        for key in [
+            "wake_reason",
+            "wakeReason",
+            "assigned_agent_id",
+            "assignedAgentId",
+            "signal",
+        ] {
+            assert!(props.get(key).is_none(), "{key} must be stripped: {props}");
+        }
+        assert_eq!(props["keep"], json!("ok"));
     }
 }
