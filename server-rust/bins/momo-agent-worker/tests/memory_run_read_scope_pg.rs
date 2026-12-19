@@ -40,6 +40,9 @@ use serde_json::{json, Value};
 use sqlx::Row;
 use uuid::Uuid;
 
+#[path = "memory_run_read_scope_pg/checks.rs"]
+mod checks;
+
 /// Functions introduced or updated by this slice.
 const OWNED_FUNCTIONS: [&str; 5] = [
     "mem_record_auto_serve_reads(",
