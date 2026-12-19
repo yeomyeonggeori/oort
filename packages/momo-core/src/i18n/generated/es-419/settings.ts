@@ -2242,6 +2242,24 @@ export const catalog: MessageCatalog = {
       "value": "Herramienta"
     }
   ],
+  "settings.devAccess.guideDescription": [
+    {
+      "type": 0,
+      "value": "Puedes volver a copiar aqui los comandos y prompts verificados para cada herramienta, incluso despues de crear la conexion. Nunca incluyen tokens ni contrasenas reales."
+    }
+  ],
+  "settings.devAccess.guideTabsLabel": [
+    {
+      "type": 0,
+      "value": "Guia de conexion por herramienta de codigo"
+    }
+  ],
+  "settings.devAccess.guideTitle": [
+    {
+      "type": 0,
+      "value": "Como conectar herramientas de codigo"
+    }
+  ],
   "settings.devAccess.howToAddHeading": [
     {
       "type": 0,

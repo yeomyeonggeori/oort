@@ -1568,5 +1568,8 @@
   "settings.thisMac.errorRegisterFailed": "The server did not accept the registration. Check your network and sign-in status, then try again.",
   "settings.thisMac.errorForgetFailed": "Could not clear this Mac's registration. Reopen the app and try again.",
   "settings.thisMac.errorUnsupportedPlatform": "The work host can only be turned on in the macOS app.",
-  "settings.thisMac.errorDefault": "Could not update the work host. Please try again shortly."
+  "settings.thisMac.errorDefault": "Could not update the work host. Please try again shortly.",
+  "settings.devAccess.guideTitle": "Coding tool setup",
+  "settings.devAccess.guideDescription": "Copy verified commands and prompts for each tool anytime, even after creating a connection. No actual token or password is included.",
+  "settings.devAccess.guideTabsLabel": "Connection guide by coding tool"
 }

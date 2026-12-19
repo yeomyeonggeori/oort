@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { Clock, KeyRound, ShieldCheck, Tag, Wrench } from "lucide-react";
+import { Clock, ExternalLink, KeyRound, ShieldCheck, Tag, Wrench } from "lucide-react";
 import type { FilterTabsSpec } from "@momo/core/features/common/filterTabs";
 import { formatDay } from "@momo/core/features/settings/model";
 import type { CreatedDevCredential, DevTool } from "@momo/core/features/auth/devAccess";
+import {
+  codingToolsDocUrl,
+  DEV_REVEAL_TOOLS,
+  devGuideForTool,
+  isDevGuideTool,
+} from "@momo/core/features/auth/devAccessGuide";
 import {
   commandTabsFor,
   DEV_COMMANDS_UNAVAILABLE_KEY,
   DEV_ONE_TIME_COPY,
   DEV_TERMINAL_LABEL_KEY,
-  DEV_TOOL_CHOICES,
   devExpiry,
   devScopeDetail,
   devScopeKind,
@@ -31,6 +36,7 @@ import {
 import { FilterTabs } from "@/features/common/FilterTabs";
 import { holdGlobalShortcuts } from "@/app/globalShortcutHold";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { CopyButton } from "./SettingsFields";
 
@@ -63,7 +69,7 @@ import { CopyButton } from "./SettingsFields";
 // =============================================================================
 
 const COMMAND_TABS_BASE: Omit<FilterTabsSpec<DevTool>, "label" | "labelFor"> = {
-  values: DEV_TOOL_CHOICES,
+  values: DEV_REVEAL_TOOLS,
   tabId: (tool) => `dev-command-tab-${tool}`,
   panelId: (tool) => `dev-command-panel-${tool}`,
   testId: (tool) => `dev-command-tab-${tool}`,
@@ -71,7 +77,7 @@ const COMMAND_TABS_BASE: Omit<FilterTabsSpec<DevTool>, "label" | "labelFor"> = {
 
 /** 만든 사람이 고른 도구의 탭에서 시작한다. 고르지 않는 값(기타)이면 직접 명령이다. */
 function initialTool(tool: DevTool): DevTool {
-  return DEV_TOOL_CHOICES.includes(tool) ? tool : "cli";
+  return DEV_REVEAL_TOOLS.includes(tool) ? tool : "cli";
 }
 
 export function DevAccessReveal({
@@ -87,6 +93,7 @@ export function DevAccessReveal({
   onDone: () => void;
 }) {
   const formatMessage = useFormatMessage();
+  const localeService = useLocaleService();
   const commandTabs: FilterTabsSpec<DevTool> = {
     ...COMMAND_TABS_BASE,
     label: formatMessage("settings.devAccess.commandTabsLabel"),
@@ -95,10 +102,17 @@ export function DevAccessReveal({
   const [tool, setTool] = useState<DevTool>(() => initialTool(created.tool));
   const contentRef = useRef<HTMLDivElement | null>(null);
   const secretCardRef = useRef<HTMLDivElement | null>(null);
-  const options = commandTabsFor(tool, {
-    serverOrigin: absoluteApiBase(),
-    workspaceId,
-  });
+  const serverOrigin = absoluteApiBase();
+  const toolGuide = isDevGuideTool(tool) ? devGuideForTool(tool, serverOrigin) : null;
+  const unverifiedGuide = toolGuide?.status === "unverified" ? toolGuide : null;
+  const options =
+    unverifiedGuide !== null
+      ? []
+      : commandTabsFor(tool, {
+          serverOrigin,
+          workspaceId,
+        });
+  const docUrl = codingToolsDocUrl(localeService.context.messageLocale);
 
   // 값이 떠 있는 동안 창의 이동 단축키(⌘⇧A·⌘K·⌘⇧K·⌥↑↓)를 멈춘다: 모달은 창의 keydown 을 막지 않아서, 키 한 번이
   // 설정 라우트를 내리고 다시 볼 수 없는 값이 사라졌다(`globalShortcutHold`). 풀리는 때는 이 화면이 사라질 때다.
@@ -249,7 +263,29 @@ export function DevAccessReveal({
               data-testid="dev-command-panel"
               data-tool={tool}
             >
-              {options.length === 0 ? (
+              {unverifiedGuide !== null ? (
+                <div
+                  className="flex min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-hover p-3"
+                  data-testid="dev-command-unverified"
+                >
+                  <p className="break-keep text-body font-medium text-ink">
+                    {formatMessage("auth.devAccessGuide.unverifiedTitle")}
+                  </p>
+                  <p className="break-keep text-body text-ink-muted">
+                    {formatMessage(unverifiedGuide.reasonKey)}
+                  </p>
+                  <a
+                    href={docUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex w-fit items-center gap-1.5 break-keep text-body font-medium text-accent underline underline-offset-4 hover:opacity-80 focus-visible:focus-ring"
+                    data-testid="dev-command-docs-link"
+                  >
+                    <span>{formatMessage("auth.devAccessGuide.openDocs")}</span>
+                    <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </a>
+                </div>
+              ) : options.length === 0 ? (
                 <p className="break-keep text-body text-ink-muted" data-testid="dev-command-unavailable">
                   {formatMessage(DEV_COMMANDS_UNAVAILABLE_KEY)}
                 </p>

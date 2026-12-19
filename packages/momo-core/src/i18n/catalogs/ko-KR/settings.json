@@ -1568,5 +1568,8 @@
   "settings.thisMac.errorRegisterFailed": "서버가 등록을 받지 않았어요. 네트워크와 로그인 상태를 확인하고 다시 시도하세요.",
   "settings.thisMac.errorForgetFailed": "이 맥의 등록 정보를 지우지 못했어요. 앱을 다시 연 뒤 시도하세요.",
   "settings.thisMac.errorUnsupportedPlatform": "작업 호스트는 macOS 앱에서만 켤 수 있어요.",
-  "settings.thisMac.errorDefault": "작업 호스트를 바꾸지 못했어요. 잠시 뒤 다시 시도하세요."
+  "settings.thisMac.errorDefault": "작업 호스트를 바꾸지 못했어요. 잠시 뒤 다시 시도하세요.",
+  "settings.devAccess.guideTitle": "코딩 도구 연결 방법",
+  "settings.devAccess.guideDescription": "연결을 만든 뒤에도 도구별로 확인된 명령과 프롬프트를 여기서 다시 복사할 수 있어요. 실제 토큰이나 비밀번호는 들어가지 않아요.",
+  "settings.devAccess.guideTabsLabel": "코딩 도구별 연결 안내"
 }

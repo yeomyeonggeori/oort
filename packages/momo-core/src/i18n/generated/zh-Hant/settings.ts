@@ -2238,6 +2238,24 @@ export const catalog: MessageCatalog = {
       "value": "使用的工具"
     }
   ],
+  "settings.devAccess.guideDescription": [
+    {
+      "type": 0,
+      "value": "建立連線後也可以隨時在這裡重新複製各工具已驗證的指令與提示詞。不包含實際權杖或密碼。"
+    }
+  ],
+  "settings.devAccess.guideTabsLabel": [
+    {
+      "type": 0,
+      "value": "依程式工具查看連線指引"
+    }
+  ],
+  "settings.devAccess.guideTitle": [
+    {
+      "type": 0,
+      "value": "程式工具連線方法"
+    }
+  ],
   "settings.devAccess.howToAddHeading": [
     {
       "type": 0,

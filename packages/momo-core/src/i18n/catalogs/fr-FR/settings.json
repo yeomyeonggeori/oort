@@ -976,5 +976,8 @@
   "settings.thisMac.errorRegisterFailed": "Le serveur n'a pas accepté l'enregistrement. Vérifiez votre réseau et votre connexion puis réessayez.",
   "settings.thisMac.errorForgetFailed": "Impossible d'effacer l'enregistrement de ce Mac. Rouvrez l'application et réessayez.",
   "settings.thisMac.errorUnsupportedPlatform": "L'hôte de travail ne peut être activé que dans l'application macOS.",
-  "settings.thisMac.errorDefault": "Impossible de modifier l'hôte de travail. Veuillez réessayer dans un instant."
+  "settings.thisMac.errorDefault": "Impossible de modifier l'hôte de travail. Veuillez réessayer dans un instant.",
+  "settings.devAccess.guideTitle": "Connexion des outils de code",
+  "settings.devAccess.guideDescription": "Copiez a nouveau les commandes et prompts verifies pour chaque outil, meme apres avoir cree une connexion. Aucun jeton ni mot de passe reel n'y figure.",
+  "settings.devAccess.guideTabsLabel": "Guide de connexion par outil de code"
 }

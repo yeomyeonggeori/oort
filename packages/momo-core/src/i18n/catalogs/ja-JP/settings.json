@@ -976,5 +976,8 @@
   "settings.thisMac.errorRegisterFailed": "サーバーが登録を受け付けませんでした。ネットワークとログイン状態を確認してもう一度お試しください。",
   "settings.thisMac.errorForgetFailed": "このMacの登録情報を消去できませんでした。アプリを開き直してからお試しください。",
   "settings.thisMac.errorUnsupportedPlatform": "作業ホストはmacOSアプリでのみオンにできます。",
-  "settings.thisMac.errorDefault": "作業ホストを変更できませんでした。しばらくしてからもう一度お試しください。"
+  "settings.thisMac.errorDefault": "作業ホストを変更できませんでした。しばらくしてからもう一度お試しください。",
+  "settings.devAccess.guideTitle": "コーディングツールの接続方法",
+  "settings.devAccess.guideDescription": "接続を作成した後でも、ツールごとの確認済みコマンドとプロンプトをここから再コピーできます。実際のトークンやパスワードは含まれません。",
+  "settings.devAccess.guideTabsLabel": "コーディングツール別の接続案内"
 }

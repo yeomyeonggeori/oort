@@ -976,5 +976,8 @@
   "settings.thisMac.errorRegisterFailed": "服务器未接受此次注册。请检查网络和登录状态后重试。",
   "settings.thisMac.errorForgetFailed": "未能清除此 Mac 的注册信息。请重新打开应用后再试。",
   "settings.thisMac.errorUnsupportedPlatform": "仅可在 macOS 应用中开启工作主机。",
-  "settings.thisMac.errorDefault": "未能更新工作主机。请稍后重试。"
+  "settings.thisMac.errorDefault": "未能更新工作主机。请稍后重试。",
+  "settings.devAccess.guideTitle": "编程工具连接方法",
+  "settings.devAccess.guideDescription": "创建连接后也可以随时在这里重新复制各工具已验证的命令和提示词。不包含实际令牌或密码。",
+  "settings.devAccess.guideTabsLabel": "按编程工具查看连接指引"
 }

@@ -976,5 +976,8 @@
   "settings.thisMac.errorRegisterFailed": "伺服器未接受此次註冊。請檢查網路和登入狀態後重試。",
   "settings.thisMac.errorForgetFailed": "未能清除此 Mac 的註冊資訊。請重新開啟應用程式後再試。",
   "settings.thisMac.errorUnsupportedPlatform": "僅可在 macOS 應用程式中開啟工作主機。",
-  "settings.thisMac.errorDefault": "未能更新工作主機。請稍後重試。"
+  "settings.thisMac.errorDefault": "未能更新工作主機。請稍後重試。",
+  "settings.devAccess.guideTitle": "程式工具連線方法",
+  "settings.devAccess.guideDescription": "建立連線後也可以隨時在這裡重新複製各工具已驗證的指令與提示詞。不包含實際權杖或密碼。",
+  "settings.devAccess.guideTabsLabel": "依程式工具查看連線指引"
 }
