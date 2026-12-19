@@ -153,7 +153,6 @@ async fn start_server(pool: PgPool, enabled: Option<bool>) -> String {
         "ws://127.0.0.1:8000/connection/websocket".to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: None,
         env_provider: momo_settings::ProviderConfig::default(),
         platform_admin_emails: vec![],
         environment: "local".to_string(),

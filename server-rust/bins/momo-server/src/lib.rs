@@ -307,6 +307,9 @@ pub struct AppState {
     /// Off by default; while off, new archive transitions are refused while existing archived agents
     /// remain archived and closed across every door.
     pub team_agent_archive_enabled: bool,
+    /// ADR-0228 「상한과 끄는 값」 (#7702): shared-runner personal profile creation switch
+    /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, default **off**). Creator list reads stay open.
+    pub shared_runner_profiles_enabled: bool,
     /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
     /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
@@ -569,6 +572,7 @@ impl AppState {
             default_identity_seat_enabled: false,
             channel_archive_enabled: false,
             team_agent_archive_enabled: false,
+            shared_runner_profiles_enabled: false,
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
             hosted_quick_add_preview_key: Arc::new(hosted_quick_add_preview_key),
@@ -1056,6 +1060,13 @@ impl AppState {
     /// (`MOMO_TEAM_AGENT_ARCHIVE_ENABLED`, ADR-0229 D3 · R18, #7658).
     pub fn with_team_agent_archive_enabled(mut self, enabled: bool) -> Self {
         self.team_agent_archive_enabled = enabled;
+        self
+    }
+
+    /// Enable or disable shared-runner personal profile creation
+    /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, ADR-0228, #7702). Default: off.
+    pub fn with_shared_runner_profiles_enabled(mut self, enabled: bool) -> Self {
+        self.shared_runner_profiles_enabled = enabled;
         self
     }
 
@@ -2817,6 +2828,17 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/cohosted-agent/model",
             put(routes::cohosted_agent::put_model),
         )
+        // #7702 (ADR-0228 D2 · ADR-0229 R73) — workspace admin designates active non-guest
+        // humans allowed to create one personal shared-runner profile. Full human app session only.
+        .route(
+            "/v1/workspaces/{ws}/shared-runner/profile-creators",
+            get(routes::shared_runner_profiles::list_creators),
+        )
+        .route(
+            "/v1/workspaces/{ws}/shared-runner/profile-creators/{member}",
+            put(routes::shared_runner_profiles::designate_creator)
+                .delete(routes::shared_runner_profiles::revoke_creator),
+        )
         // #3873 (ADR-0147 증보 2026-10-16) — which AI link an agent is pinned to.
         // Instance operator only (both verbs); absent from the agent-route
         // allow-list, so an agent bearer cannot reach it.
@@ -3156,6 +3178,22 @@ pub fn build_app(state: AppState) -> Router {
             routes::hosted_team_quick_add::no_store_middleware,
         ));
 
+    // #7527 (AI-E3) — the requester withdraws one of their own still-pending personal
+    // hosted seat requests. Mounted in its own sub-router so `no_store_middleware` wraps
+    // both `require_principal` and the handler (`Cache-Control: no-store` on every outcome).
+    let hosted_seat_request_withdraw = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests/{request}/withdraw",
+            post(routes::hosted_agent_connections::withdraw_own_seat_request),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::hosted_team_quick_add::no_store_middleware,
+        ));
+
     // ADR-0204 증보 8 (#7520, LA-E1) — per-device Live Activity token registration & status
     // reduction. Mounted in its own sub-router so `no_store_middleware` wraps BOTH
     // `require_principal` (401/403) and the handlers (200/201/4xx/5xx), guaranteeing
@@ -3468,6 +3506,7 @@ pub fn build_app(state: AppState) -> Router {
         )
         .merge(protected)
         .merge(hosted_team_quick_add)
+        .merge(hosted_seat_request_withdraw)
         .merge(live_activity)
         .merge(human_mcp);
 

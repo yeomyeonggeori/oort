@@ -439,20 +439,7 @@ const FORBIDDEN_API_OPEN_CALLS: &[&str] = &[
 /// piece. `None` exempts the whole file. A `true` flag makes the function's own name forbidden
 /// outside the listed spans, so a new caller of an exempt opener is caught too. Remove an entry when
 /// its piece lands — the stale check below fails until you do.
-const API_OPEN_EXCEPTIONS: &[(&str, Option<&str>, &str, bool)] = &[
-    (
-        "config.rs",
-        None,
-        "loads and separation-checks the master (vault ②-3)",
-        false,
-    ),
-    (
-        "routes/provider_link.rs",
-        Some("master_key"),
-        "DELETE gate (vault ②-3)",
-        false,
-    ),
-];
+const API_OPEN_EXCEPTIONS: &[(&str, Option<&str>, &str, bool)] = &[];
 
 /// Byte span of `fn <name>(…) { … }` (any visibility / asyncness) in stripped code.
 fn fn_span(code: &str, fn_name: &str) -> Option<(usize, usize)> {
@@ -476,8 +463,7 @@ fn fn_span(code: &str, fn_name: &str) -> Option<(usize, usize)> {
     None
 }
 
-/// Openers found in `code`: open calls, the vault reader, the master's value (anything but
-/// `.is_some()`), and the names of exempt openers called from outside their own spans.
+/// Detect direct opens, full-row reads and any access to a master setting.
 fn opens_in(code: &str) -> Vec<String> {
     let mut found: Vec<String> = FORBIDDEN_API_OPEN_CALLS
         .iter()
@@ -493,15 +479,15 @@ fn opens_in(code: &str) -> Vec<String> {
     if code.contains(".reader(") {
         found.push(".reader(".to_string());
     }
-    let master = "provider_link_master_key";
-    let mut start = 0;
-    while let Some(pos) = code[start..].find(master) {
-        let after = start + pos + master.len();
-        if !code[after..].trim_start().starts_with(".is_some()") {
-            found.push(format!("{master} (value)"));
-            break;
+    for name in [
+        "provider_link_master_key",
+        "read_link",
+        "read_chain",
+        "read_owner_key_for_agent",
+    ] {
+        if contains_identifier(code, name) {
+            found.push(name.to_string());
         }
-        start = after;
     }
     found
 }
@@ -520,9 +506,12 @@ fn api_source_opens_no_model_key_envelope_outside_listed_exceptions() {
             .unwrap_or(file)
             .to_string_lossy()
             .replace('\\', "/");
-        let mut prod = strip_cfg_test_items(&strip_comments_and_strings(
-            &fs::read_to_string(file).unwrap_or_else(|e| panic!("read {rel}: {e}")),
-        ));
+        let raw = fs::read_to_string(file).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        assert!(
+            !raw.contains("\"PROVIDER_LINK_MASTER_KEY"),
+            "master input in {rel}"
+        );
+        let mut prod = strip_cfg_test_items(&strip_comments_and_strings(&raw));
         for &(path, function, piece, _) in API_OPEN_EXCEPTIONS {
             if path != rel {
                 continue;

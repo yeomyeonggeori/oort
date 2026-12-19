@@ -400,9 +400,16 @@ EOF
   fi
 
   if ! oort_doctor_has PROVIDER_LINK_MASTER_KEY; then
-    oort_doctor_record env.provider_link_master_key blocker fail \
-      "PROVIDER_LINK_MASTER_KEY 없음 — AI 연결 503" \
-      "생성기가 넣는 키다. 손으로 만든 env면 그 줄을 채우고 api·agent-worker 재시작."
+    local worker_path
+    worker_path="$(SELF_HOST_ENV_FILE="$OORT_DOCTOR_ENV" "$OORT_ROOT/scripts/self_host_env.sh" --worker-env-path 2>/dev/null)" || worker_path=""
+    if [ -n "$worker_path" ]; then
+      oort_doctor_record env.provider_link_master_key minor pass \
+        "agent-worker 전용 파일 확인 — 키 품질은 시작할 때 검사" ""
+    else
+      oort_doctor_record env.provider_link_master_key minor info \
+        "agent-worker 전용 파일을 쓸 수 없으면 모델 기능만 닫힌다" \
+        "전용 파일의 권한과 원본 보관본을 확인하라. 공용 env에 키를 넣지 않는다."
+    fi
   else
     value="$(oort_doctor_get PROVIDER_LINK_MASTER_KEY)"
     class="$(oort_doctor_length_class "$value")"
@@ -410,7 +417,7 @@ EOF
     if [ -z "$value" ]; then
       oort_doctor_record env.provider_link_master_key blocker fail \
         "PROVIDER_LINK_MASTER_KEY empty — AI 연결 503" \
-        "openssl rand -hex 24 로 채우고 agent-worker를 재시작하라."
+        "전용 파일 원본을 복구하고 agent-worker를 재시작하라."
     else
       oort_doctor_record env.provider_link_master_key blocker pass \
         "PROVIDER_LINK_MASTER_KEY present (${class}, ${verdict})" ""
@@ -427,7 +434,7 @@ EOF
   elif oort_doctor_has PROVIDER_LINK_MASTER_KEY &&
     [ "$(oort_doctor_get MODEL_VAULT_INTERNAL_AUTH_KEY)" = "$(oort_doctor_get PROVIDER_LINK_MASTER_KEY)" ]; then
     oort_doctor_record env.model_vault_internal_auth_key blocker fail \
-      "MODEL_VAULT_INTERNAL_AUTH_KEY 가 PROVIDER_LINK_MASTER_KEY 를 재사용한다 — api · agent-worker 기동 거부" \
+      "MODEL_VAULT_INTERNAL_AUTH_KEY 가 PROVIDER_LINK_MASTER_KEY 를 재사용한다 — 모델 기능 닫힘" \
       "MODEL_VAULT_INTERNAL_AUTH_KEY 줄을 지우고 scripts/self_host_env.sh --ensure-managed-keys 로 새로 만든 뒤 api · agent-worker 를 재시작하라."
   else
     oort_doctor_record env.model_vault_internal_auth_key minor pass \
@@ -443,8 +450,7 @@ EOF
   # blocker: 두 키가 서로 같고 JWT 와도 다르면 회전이 두 방향을 한 값으로
   #   합친 것이다. 서버도 이 조합은 기동을 거부한다.
   # blocker: PROVIDER_LINK_MASTER_KEY 가 JWT_HMAC 이나 웹훅 키 둘 중 하나를
-  #   재사용하면 api 는 기동하지 않는다(SettingsConfig::boot_error 3분기).
-  #   doctor 가 이 조합을 보지 않으면 verdict PASS 인데 부팅이 실패한다.
+  #   재사용한 종전 설치는 모델 기능이 닫힌다.
   oort_doctor_check_webhook_master_keys
 
   # ADR-0205 D1 / #3947 — GitHub 앱 봉인 키 + 공개 HTTPS 주소.
@@ -572,15 +578,7 @@ oort_doctor_check_webhook_master_keys() {
     return 0
   fi
 
-  # The provider master key may not reuse another master key — `SettingsConfig`
-  # `::boot_error` (server-rust/bins/momo-server/src/config.rs) refuses the boot
-  # on all three arms, and #2066 added two of them. Checked here because this is
-  # where both webhook values are already in hand; `env.provider_link_master_key`
-  # keeps its single presence record so the check-id count does not move.
-  #
-  # Fatal outranks the D2(a) transition window below: when the provider key
-  # equals a webhook key that is still the JWT copy, the api refuses the boot
-  # (`must not reuse JWT_HMAC`) — "rotate when you get a chance" would be a lie.
+  # Before upgrade, also diagnose reuse in the legacy shared file.
   plink=""
   if oort_doctor_has PROVIDER_LINK_MASTER_KEY; then
     plink="$(oort_doctor_get PROVIDER_LINK_MASTER_KEY)"
@@ -588,14 +586,14 @@ oort_doctor_check_webhook_master_keys() {
   if [ -n "$plink" ]; then
     if [ -n "$jwt" ] && [ "$plink" = "$jwt" ]; then
       oort_doctor_record env.webhook_master_keys blocker fail \
-        "PROVIDER_LINK_MASTER_KEY 가 JWT_HMAC 을 재사용한다 — api 기동 거부" \
-        "provider 마스터키는 다른 마스터키와 같을 수 없다(provider bearer 유출이 곧 토큰 서명 유출이 된다). PROVIDER_LINK_MASTER_KEY 만 openssl rand -hex 24 로 새로 만들고 api·agent-worker 를 재시작하라. 저장된 provider 자격증명은 재입력이 필요하다."
+        "PROVIDER_LINK_MASTER_KEY 가 JWT_HMAC 을 재사용한다 — 모델 기능 닫힘" \
+        "공용 env에 새 마스터를 넣지 않는다. 원본을 보존하고 전용 파일 및 키 분리를 확인하라."
       return 0
     fi
     if [ "$plink" = "$ingress" ] || [ "$plink" = "$outbound" ]; then
       oort_doctor_record env.webhook_master_keys blocker fail \
-        "PROVIDER_LINK_MASTER_KEY 가 웹훅 마스터키를 재사용한다 — api 기동 거부" \
-        "provider 마스터키는 다른 마스터키와 같을 수 없다. PROVIDER_LINK_MASTER_KEY 만 openssl rand -hex 24 로 새로 만들고 api·agent-worker 를 재시작하라(웹훅 키를 바꾸면 발급된 webhook secret 이 무효가 된다). 저장된 provider 자격증명은 재입력이 필요하다."
+        "PROVIDER_LINK_MASTER_KEY 가 웹훅 마스터키를 재사용한다 — 모델 기능 닫힘" \
+        "공용 env에 새 마스터를 넣지 않는다. 원본을 보존하고 전용 파일 및 키 분리를 확인하라."
       return 0
     fi
   fi
@@ -660,7 +658,7 @@ oort_doctor_check_github_app_master_key() {
     other="$(oort_doctor_get "$other_key")"
     if [ -n "$other" ] && [ "$value" = "$other" ]; then
       oort_doctor_record env.github_app_master_key blocker fail \
-        "GITHUB_APP_MASTER_KEY 가 ${other_key} 를 재사용한다 — api 기동 거부" \
+        "GITHUB_APP_MASTER_KEY 가 ${other_key} 를 재사용한다" \
         "GitHub 마스터키는 다른 마스터키와 같을 수 없다(한 키 유출이 GitHub 자격증명 유출이 된다). GITHUB_APP_MASTER_KEY 만 openssl rand -hex 24 로 새로 만들고 api 를 재시작하라. 이미 봉인해 둔 GitHub 앱 자격증명은 다시 등록해야 한다."
       return 0
     fi

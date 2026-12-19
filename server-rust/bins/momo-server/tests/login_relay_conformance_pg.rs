@@ -46,7 +46,6 @@ use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::util::SubscriberInitExt;
 use uuid::Uuid;
 
-const TEST_PROVIDER_MASTER_KEY: &str = "login-relay-conformance-provider-master-key";
 const HERMES_KEY: &str = "sk-hermes-chat-key-4079-0002";
 const RELAY_KEY: &str = "relay-key-4079-0123456789abcdef0123456789abcdef";
 /// The one-time authorization code the operator pastes. Must be in 0 places after the login.
@@ -421,7 +420,6 @@ async fn start_server(pool: PgPool, d: Declared<'_>) -> String {
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(TEST_PROVIDER_MASTER_KEY.to_string()),
         env_provider: ProviderConfig {
             mode: ProviderMode::ExternalHermes,
             base_url: format!("http://127.0.0.1:{}/v1", d.hermes_port),
@@ -1891,7 +1889,6 @@ async fn start_relay_switch_server(
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(TEST_PROVIDER_MASTER_KEY.to_string()),
         env_provider: ProviderConfig {
             mode: ProviderMode::ExternalHermes,
             base_url: "http://127.0.0.1:9/v1".to_string(),
