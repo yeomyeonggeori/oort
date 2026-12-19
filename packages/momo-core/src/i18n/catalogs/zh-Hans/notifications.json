@@ -1,1 +1,8 @@
-{}
+{
+  "notifications.liveActivity.unavailable": "找不到此实时活动指向的工作记录。",
+  "notifications.liveActivity.wrongAccount": "当前登录的账号或工作区无法打开此工作。",
+  "notifications.liveActivity.noAccess": "您没有权限查看此工作，或记录已不存在。",
+  "notifications.liveActivity.alreadyDecided": "此审批请求已处理。",
+  "notifications.liveActivity.noApprovalPermission": "您没有权限处理此审批请求。",
+  "notifications.liveActivity.sessionRequired": "请重新登录以打开此工作。"
+}

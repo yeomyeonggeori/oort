@@ -5,11 +5,17 @@ import {
   WEB_APPEARANCE_ENTRY_V1,
   WEB_LEGACY_SCHEME_ENTRY,
   changeAppearance,
+  hasChosenAppearance,
   readWebAppearance,
   serializeAppearance,
   type SchemeChoice,
   type WebAppearance,
 } from "@momo/core/design/appearance";
+import {
+  resolveWorkspaceDefaultForWeb,
+  workspaceDefaultAppearanceEqual,
+  type WorkspaceDefaultAppearance,
+} from "@momo/core/design/workspaceDefaultAppearance";
 import { normalizeFontName } from "@momo/core/design/fontName";
 import {
   STAMPED_ATTRIBUTES,
@@ -295,7 +301,7 @@ function replay(base: AppearanceState, steps: readonly { fields: AppearancePatch
 /** 쓰기 직전의 최신 기록: 저장소의 기록 + 이 탭이 아직 못 쓴 고침. 저장소를 읽을 수 없으면 이 탭의 기록이다. */
 function latestAppearance(): AppearanceState {
   const stored = readStored();
-  return stored === null ? appearance : replay(stored, unsaved);
+  return stored === null ? localAppearance : replay(stored, unsaved);
 }
 
 /**
@@ -314,7 +320,7 @@ function withoutGoneTheme(fields: AppearancePatch): AppearancePatch {
  */
 function persistNow(): void {
   const stored = readStored();
-  const next = stored === null ? replay(appearance, unsaved) : replay(stored, unsaved.map((step) => ({ ...step, fields: withoutGoneTheme(step.fields) })));
+  const next = stored === null ? replay(localAppearance, unsaved) : replay(stored, unsaved.map((step) => ({ ...step, fields: withoutGoneTheme(step.fields) })));
   if (stored !== null) {
     try {
       if (next !== stored) localStorage.setItem(APPEARANCE_STORAGE_KEY, serializeAppearance(next));
@@ -324,7 +330,7 @@ function persistNow(): void {
       // 다음 쓰기에 다시 합쳐진다. 그 외에는 아무것도 나빠지지 않으므로 사람에게 알릴 실패가 아니다.
     }
   }
-  if (serializeAppearance(next) !== serializeAppearance(appearance)) adopt(next);
+  if (serializeAppearance(next) !== serializeAppearance(localAppearance)) adopt(next);
 }
 
 let persistQueued = false;
@@ -352,11 +358,54 @@ function persist(): void {
   );
 }
 
-let appearance: AppearanceState = readStorage();
+let localAppearance: AppearanceState = readStorage();
+let workspaceDefault: { workspaceId: string; value: WorkspaceDefaultAppearance } | null = null;
+let effectiveAppearance: AppearanceState = localAppearance;
+let followingWorkspaceDefault = false;
 const listeners = new Set<() => void>();
 
 function notify(): void {
   for (const listener of listeners) listener();
+}
+
+function syncEffective(forceApply: boolean): void {
+  const resolved = resolveWorkspaceDefaultForWeb(localAppearance, workspaceDefault?.value);
+  const prevEffective = effectiveAppearance;
+  const prevFollowing = followingWorkspaceDefault;
+  const lookChanged = lookKeyOf(prevEffective) !== lookKeyOf(resolved.effective);
+  const stateChanged =
+    prevFollowing !== resolved.following ||
+    serializeAppearance(prevEffective) !== serializeAppearance(resolved.effective);
+  if (!forceApply && !stateChanged) return;
+  effectiveAppearance = resolved.effective;
+  followingWorkspaceDefault = resolved.following;
+  applyAppearance(effectiveAppearance);
+  if (lookChanged) dropThemeCache();
+  notify();
+}
+
+/**
+ * 현재 활성 워크스페이스의 기본 모양을 반영한다(ADR-0174 증보 W, #7478).
+ * 개인 설정 저장소에는 절대 쓰지 않으며, 직접 고른 기기(`hasChosenAppearance`)에는 닿지 않는다.
+ * `workspaceId`가 `null`(로그아웃 · 로그인 전)이거나 `value`가 없으면 공간 기본을 즉시 비운다.
+ */
+export function setWorkspaceDefaultAppearance(
+  workspaceId: string | null,
+  value: WorkspaceDefaultAppearance | undefined
+): void {
+  const next = workspaceId && value ? { workspaceId, value } : null;
+  if (
+    workspaceDefault?.workspaceId === next?.workspaceId &&
+    workspaceDefaultAppearanceEqual(workspaceDefault?.value, next?.value)
+  ) {
+    return;
+  }
+  workspaceDefault = next;
+  syncEffective(false);
+}
+
+export function isFollowingWorkspaceDefault(): boolean {
+  return followingWorkspaceDefault;
 }
 
 /**
@@ -366,12 +415,24 @@ function notify(): void {
  */
 function commit(patch: AppearancePatch): void {
   const latest = latestAppearance();
-  const fields = "theme" in patch ? { ...patch, theme: normalizeThemeRef(patch.theme) } : patch;
+  const baseFields: AppearancePatch =
+    !hasChosenAppearance(latest) && workspaceDefault !== null
+      ? (() => {
+          const shown = resolveWorkspaceDefaultForWeb(latest, workspaceDefault.value).effective;
+          return {
+            theme: shown.theme,
+            signal: shown.signal,
+            ...(shown.wallpaper ? { wallpaper: shown.wallpaper } : {}),
+          };
+        })()
+      : {};
+  const mergedPatch: AppearancePatch = { ...baseFields, ...patch };
+  const fields = "theme" in mergedPatch ? { ...mergedPatch, theme: normalizeThemeRef(mergedPatch.theme) } : mergedPatch;
   const at = Date.now();
   const normalized = changeAppearance(latest, fields, "self", at);
   if (normalized === latest) {
     // 저장된 기록에서는 바뀔 것이 없다. 이 탭의 기록이 낡았으면(다른 탭이 썼다) 저장된 기록을 따른다.
-    if (latest !== appearance && serializeAppearance(latest) !== serializeAppearance(appearance)) adopt(latest);
+    if (latest !== localAppearance && serializeAppearance(latest) !== serializeAppearance(localAppearance)) adopt(latest);
     return;
   }
   unsaved = [...unsaved, { fields, at }];
@@ -381,11 +442,8 @@ function commit(patch: AppearancePatch): void {
 
 /** 이 탭의 기록을 `next`로 바꾸고 화면에 적용한다(쓰기는 부르는 쪽이 이미 했다). */
 function adopt(next: AppearanceState): void {
-  const prev = appearance;
-  appearance = next;
-  applyAppearance(next);
-  if (lookKeyOf(prev) !== lookKeyOf(next)) dropThemeCache();
-  notify();
+  localAppearance = next;
+  syncEffective(true);
 }
 
 /**
@@ -425,28 +483,28 @@ export function subscribeTheme(listener: () => void): () => void {
 }
 
 export function getTheme(): ThemeChoice {
-  return appearance.scheme;
+  return effectiveAppearance.scheme;
 }
 
 /** 옛 액센트 id(ADR-0174). 신호가 프리셋이면 그 id, 아니면 기본(새벽). */
 export function getAccent(): AccentId {
-  return accentOfSignal(appearance.signal);
+  return accentOfSignal(effectiveAppearance.signal);
 }
 
 export function getAppearance(): AppearanceState {
-  return appearance;
+  return effectiveAppearance;
 }
 
 export function getThemeRef(): ThemeRef {
-  return appearance.theme;
+  return effectiveAppearance.theme;
 }
 
 function getFontSans(): string | undefined {
-  return appearance.fontSans;
+  return effectiveAppearance.fontSans;
 }
 
 function getFontMono(): string | undefined {
-  return appearance.fontMono;
+  return effectiveAppearance.fontMono;
 }
 
 /**
@@ -495,7 +553,7 @@ export function resetUserFonts(): void {
  * 적용이다.
  */
 export function initTheme(): void {
-  applyAppearance(appearance);
+  applyAppearance(effectiveAppearance);
 }
 
 export function useThemeChoice(): ThemeChoice {
@@ -523,12 +581,19 @@ export function useThemeRef(): ThemeRef {
   return useSyncExternalStore(subscribeTheme, getThemeRef, getThemeRef);
 }
 
+export function useFollowingWorkspaceDefault(): boolean {
+  return useSyncExternalStore(subscribeTheme, isFollowingWorkspaceDefault, isFollowingWorkspaceDefault);
+}
+
 /** 시험이 저장소와 모듈 상태를 같은 자리에서 다시 읽게 한다. */
 export function reloadAppearanceForTest(): void {
   unsaved = [];
   persistQueued = false;
-  appearance = readStorage();
-  applyAppearance(appearance);
+  workspaceDefault = null;
+  localAppearance = readStorage();
+  effectiveAppearance = localAppearance;
+  followingWorkspaceDefault = false;
+  applyAppearance(effectiveAppearance);
   notify();
 }
 

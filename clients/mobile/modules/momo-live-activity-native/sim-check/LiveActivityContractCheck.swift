@@ -103,13 +103,15 @@ assertEqual(decoded.map(\.aps.contentState.status), [.running, .awaiting_approva
 assertEqual(decoded.map(\.aps.contentState.selectedAt), [1797340800, 1797340800, 1797340800, 0], "wire selected_at")
 assertEqual(decoded.map(\.aps.contentState.lastConfirmedAt), [1797340920, 1797341040, 1797341500, 0], "wire last_confirmed_at")
 
-// 2. 4KB ActivityKit budget with real static attributes + worst-case ContentState
+// 2. 4KB ActivityKit budget with real static attributes (including opaque linkKey) + worst-case ContentState
+let sampleLinkKey = String(repeating: "a", count: 32)
 let baseAttrs = MomoWorkActivityAttributes(
     workspaceId: "019b2c10-4b2a-7c10-8a11-000000000001",
     channelId: "019b2c10-4b2a-7c10-8a11-000000000002",
     runId: "019b2c10-4b2a-7c10-8a11-000000000003",
     logoKey: "kometto",
-    canApprove: true
+    canApprove: true,
+    linkKey: sampleLinkKey
 )
 let encoder = JSONEncoder()
 let fixedBytes = try encoder.encode(baseAttrs).count
@@ -312,6 +314,116 @@ let a11yLayout = MomoLiveActivityLockScreenLayout.resolve(isAccessibilitySize: t
 assertEqual(a11yLayout.showsDetailNote, false, "large text hides detail note")
 assertEqual(a11yLayout.clockPlacement, .belowTitle, "large text moves clock below title")
 assertEqual(a11yLayout.maxHeightPt, 160, "large text caps height at 160pt")
+
+// 5. LA-P2 Opaque deep-link contract (AC3: zero workspace/channel/run/approval IDs in URL)
+let builtURL = MomoLiveActivityDeepLink.url(linkKey: sampleLinkKey)
+assertEqual(builtURL?.absoluteString, "oort://live-activity?k=\(sampleLinkKey)", "opaque widgetURL format")
+assertEqual(builtURL.flatMap(MomoLiveActivityDeepLink.parseLinkKey(from:)), sampleLinkKey, "parse valid oort URL")
+assertEqual(
+    MomoLiveActivityDeepLink.parseLinkKey(from: URL(string: "momo://live-activity?k=\(sampleLinkKey)")!),
+    sampleLinkKey,
+    "parse valid legacy momo URL"
+)
+assertEqual(MomoLiveActivityDeepLink.url(linkKey: ""), nil, "blank linkKey produces nil URL")
+assertEqual(MomoLiveActivityDeepLink.url(linkKey: "short"), nil, "short linkKey produces nil URL")
+assertEqual(
+    MomoLiveActivityDeepLink.parseLinkKey(from: URL(string: "oort://live-activity?k=\(sampleLinkKey)&runId=123")!),
+    nil,
+    "extra query params rejected"
+)
+assertEqual(
+    MomoLiveActivityDeepLink.parseLinkKey(from: URL(string: "https://evil.example/live-activity?k=\(sampleLinkKey)")!),
+    nil,
+    "non-oort scheme rejected"
+)
+
+// 6. LA-P2 Observer state machine (AC1, AC2: single activity, delayed/rotated/replaced tokens, swipe dismiss, 0 auto-restart)
+var observer = MomoLiveActivityObserverState()
+assertEqual(observer.beginActivity(activityId: "act-a"), [], "first activity starts cleanly")
+// Delayed initial token arrives
+assertEqual(
+    observer.receivePushToken(activityId: "act-a", tokenHex: "AABBCCDD00112233"),
+    .register(tokenHex: "aabbccdd00112233", isInitial: true),
+    "initial delayed token registers"
+)
+// Duplicate token ignored
+assertEqual(
+    observer.receivePushToken(activityId: "act-a", tokenHex: "aabbccdd00112233"),
+    .ignoreDuplicateToken,
+    "duplicate token ignored"
+)
+// Rotated token for same activity registers
+assertEqual(
+    observer.receivePushToken(activityId: "act-a", tokenHex: "eeff001122334455"),
+    .register(tokenHex: "eeff001122334455", isInitial: false),
+    "rotated token registers"
+)
+// Replacement with act-b immediately ends act-a
+assertEqual(observer.beginActivity(activityId: "act-b"), ["act-a"], "replacement returns old activity to end")
+// Late token from replaced act-a is ignored
+assertEqual(
+    observer.receivePushToken(activityId: "act-a", tokenHex: "9988776655443322"),
+    .ignoreStaleActivity,
+    "late token from replaced activity ignored"
+)
+// Current act-b token registers
+assertEqual(
+    observer.receivePushToken(activityId: "act-b", tokenHex: "1122334455667788"),
+    .register(tokenHex: "1122334455667788", isInitial: true),
+    "replacement activity token registers"
+)
+// Swipe-dismiss clears currentActivityId and emits ended notification (0 auto-restart)
+assertEqual(
+    observer.receiveActivityState(activityId: "act-b", state: .dismissed),
+    .notifyEnded(.dismissed),
+    "swipe dismiss notifies end"
+)
+assertEqual(observer.currentActivityId, nil, "dismissal clears current activity")
+assertEqual(
+    observer.receivePushToken(activityId: "act-b", tokenHex: "deadbeef00112233"),
+    .ignoreStaleActivity,
+    "post-dismissal late token ignored"
+)
+// Adopting multiple surviving activities keeps newest and ends extras; dismissed ones are never restarted
+let snapOld = MomoLiveActivityDeviceSnapshot(
+    activityId: "act-old",
+    workspaceId: "w1",
+    channelId: "c1",
+    runId: "r1",
+    logoKey: "kometto",
+    canApprove: false,
+    linkKey: sampleLinkKey,
+    state: .active,
+    contentState: .init(status: .running, selectedAt: 100, lastConfirmedAt: 100),
+    pushTokenHex: nil
+)
+let snapNew = MomoLiveActivityDeviceSnapshot(
+    activityId: "act-new",
+    workspaceId: "w1",
+    channelId: "c1",
+    runId: "r2",
+    logoKey: "kometto",
+    canApprove: true,
+    linkKey: "sample-link-key-2",
+    state: .active,
+    contentState: .init(status: .running, selectedAt: 200, lastConfirmedAt: 200),
+    pushTokenHex: nil
+)
+let snapDismissed = MomoLiveActivityDeviceSnapshot(
+    activityId: "act-gone",
+    workspaceId: "w1",
+    channelId: "c1",
+    runId: "r3",
+    logoKey: "kometto",
+    canApprove: false,
+    linkKey: "sample-link-key-3",
+    state: .dismissed,
+    contentState: .init(status: .ended, selectedAt: 0, lastConfirmedAt: 0),
+    pushTokenHex: nil
+)
+let adoption = observer.adoptDeviceActivities([snapOld, snapNew, snapDismissed])
+assertEqual(adoption.adoptedActivityId, "act-new", "adopts newest active activity")
+assertEqual(adoption.extraActivityIdsToEnd, ["act-old"], "marks older extra activity to end")
 
 print("OK: LA-P1 Swift contract check passed (fixed=\(fixedBytes)B maxState=\(maxStateBytes)B total=\(fixedBytes + maxStateBytes)B/4096B)")
     }

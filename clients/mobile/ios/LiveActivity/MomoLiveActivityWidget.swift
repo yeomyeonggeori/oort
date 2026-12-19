@@ -29,9 +29,11 @@ struct MomoLiveActivityWidgetBundle: WidgetBundle {
 struct MomoLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: MomoWorkActivityAttributes.self) { context in
+            let presentation = Self.presentation(for: context)
             MomoLockScreenActivityView(context: context)
                 .activityBackgroundTint(Color(.secondarySystemBackground))
                 .activitySystemActionForegroundColor(Color.primary)
+                .widgetURL(Self.tapURL(for: context, presentation: presentation))
         } dynamicIsland: { context in
             let presentation = Self.presentation(for: context)
 
@@ -82,8 +84,19 @@ struct MomoLiveActivityWidget: Widget {
                     MomoMinimalIndicator(presentation: presentation)
                 }
             }
+            .widgetURL(Self.tapURL(for: context, presentation: presentation))
             .keylineTint(MomoActivityTone.accentColor(for: presentation.effectiveStatus, onDark: true))
         }
+    }
+
+    static func tapURL(
+        for context: ActivityViewContext<MomoWorkActivityAttributes>,
+        presentation: MomoLiveActivityPresentation
+    ) -> URL? {
+        guard !presentation.isHidden else {
+            return nil
+        }
+        return MomoLiveActivityDeepLink.url(linkKey: context.attributes.linkKey)
     }
 
     static func presentation(

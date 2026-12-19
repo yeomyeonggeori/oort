@@ -48,6 +48,12 @@ import {clearQueuedReplies} from '../push/queuedReplies';
 import {clearPresentationState} from '../push/presentation';
 import {clearPushOptOut} from '../push/pushOptOut';
 import {registeredPushDeviceId} from '../push/registration';
+import {
+  clearLiveActivityOnSessionEnd,
+  revokeLiveActivityOnSignOut,
+} from '../liveActivity/controller';
+import {hasPersistedLiveActivityState} from '../liveActivity/bindings';
+import {dropPendingLiveActivityTapOnSignedOut} from '../liveActivity/linkInbox';
 import {GuardedSessionKey} from '../query/useGuardedQuery';
 import {purgeExternalWebhooksQueries} from '../features/webhooks/queries';
 
@@ -232,6 +238,9 @@ export function useAuthGate(): AuthGateState {
       forgetMeasuredSizes();
       // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
       forgetAttachmentContent();
+      // Live Activity 표시·불투명 키·대기 탭은 세션 경계에서 즉시 정리한다(#7524, LA-P2 AC2·AC4).
+      dropPendingLiveActivityTapOnSignedOut();
+      clearLiveActivityOnSessionEnd();
     }
   }, [leftSession]);
 
@@ -285,6 +294,9 @@ export function SessionProvider({
       void clearPresentationState();
       // 공간·계정이 바뀌면 이전 외부 연결 주소·알림 기록을 캐시에서 즉시 비운다(#7473).
       purgeExternalWebhooksQueries(queryClient);
+      // 세션 종료·계정 전환·권한 회수 경계에서 이전 계정의 Live Activity와 불투명 키를 즉시 정리한다(#7524).
+      dropPendingLiveActivityTapOnSignedOut();
+      clearLiveActivityOnSessionEnd();
     };
   }, [attachmentSessionKey, queryClient]);
 
@@ -324,12 +336,28 @@ export function SessionProvider({
     // 때 등록을 스스로 끝내므로 이 호출은 보조다 — 옛 셀프호스트 서버에서도 같은
     // 결과를 내고, 어느 쪽이든 서버의 기록을 곧바로 참으로 만든다.
     const deviceId = registeredPushDeviceId();
+    const hadLiveActivity = hasPersistedLiveActivityState();
+    // 로그아웃 즉시 로컬 Live Activity와 대기 탭·불투명 키를 정리한다(#7524, LA-P2 AC2·AC4).
+    dropPendingLiveActivityTapOnSignedOut();
+    clearLiveActivityOnSessionEnd();
     void logout(
       deviceId === null
         ? {}
         : {
-            beforeRevoke: (accessToken, base) =>
-              revokeDevice(workspaceId, deviceId, accessToken, base),
+            beforeRevoke: hadLiveActivity
+              ? async (accessToken, base) => {
+                  await Promise.allSettled([
+                    revokeLiveActivityOnSignOut(
+                      workspaceId,
+                      deviceId,
+                      accessToken,
+                      base,
+                    ),
+                    revokeDevice(workspaceId, deviceId, accessToken, base),
+                  ]);
+                }
+              : (accessToken, base) =>
+                  revokeDevice(workspaceId, deviceId, accessToken, base),
           },
     );
     // Every cached answer in here was fetched with the credential that was just

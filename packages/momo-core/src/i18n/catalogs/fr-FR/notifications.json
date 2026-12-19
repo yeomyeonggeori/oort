@@ -1,1 +1,8 @@
-{}
+{
+  "notifications.liveActivity.unavailable": "Impossible de trouver le travail pointé par cette activité en direct.",
+  "notifications.liveActivity.wrongAccount": "Ce travail appartient à un autre compte ou espace de travail et ne peut pas être ouvert ici.",
+  "notifications.liveActivity.noAccess": "Vous n’avez plus accès à ce travail ou il a été supprimé.",
+  "notifications.liveActivity.alreadyDecided": "Cette demande d’approbation a déjà été traitée.",
+  "notifications.liveActivity.noApprovalPermission": "Vous n’avez pas l’autorisation de traiter cette demande d’approbation.",
+  "notifications.liveActivity.sessionRequired": "Reconnectez-vous pour ouvrir ce travail."
+}
