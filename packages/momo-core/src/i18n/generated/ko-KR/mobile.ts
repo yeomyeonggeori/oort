@@ -160,6 +160,18 @@ export const catalog: MessageCatalog = {
       "value": "취소"
     }
   ],
+  "mobile.convSearch.chipDate": [
+    {
+      "type": 0,
+      "value": "날짜"
+    }
+  ],
+  "mobile.convSearch.chipPerson": [
+    {
+      "type": 0,
+      "value": "사람"
+    }
+  ],
   "mobile.convSearch.clearFilter": [
     {
       "type": 1,
@@ -168,6 +180,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 지우기"
+    }
+  ],
+  "mobile.convSearch.clearFilters": [
+    {
+      "type": 0,
+      "value": "조건 지우기"
     }
   ],
   "mobile.convSearch.clearInput": [
@@ -224,6 +242,48 @@ export const catalog: MessageCatalog = {
       "value": "오늘"
     }
   ],
+  "mobile.convSearch.datePresetLast30Days": [
+    {
+      "type": 0,
+      "value": "지난 30일"
+    }
+  ],
+  "mobile.convSearch.datePresetLast7Days": [
+    {
+      "type": 0,
+      "value": "지난 7일"
+    }
+  ],
+  "mobile.convSearch.datePresetToday": [
+    {
+      "type": 0,
+      "value": "오늘"
+    }
+  ],
+  "mobile.convSearch.datePresetYesterday": [
+    {
+      "type": 0,
+      "value": "어제"
+    }
+  ],
+  "mobile.convSearch.dateRangeEndHint": [
+    {
+      "type": 0,
+      "value": "끝 날짜를 고르세요"
+    }
+  ],
+  "mobile.convSearch.dateRangeStartHint": [
+    {
+      "type": 0,
+      "value": "시작 날짜를 고르세요"
+    }
+  ],
+  "mobile.convSearch.dateRangeToggle": [
+    {
+      "type": 0,
+      "value": "기간 선택"
+    }
+  ],
   "mobile.convSearch.dayYesterday": [
     {
       "type": 0,
@@ -234,6 +294,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다른 말로 다시 찾아 보세요."
+    }
+  ],
+  "mobile.convSearch.emptyFilterGuide": [
+    {
+      "type": 1,
+      "value": "filters"
+    },
+    {
+      "type": 0,
+      "value": " 조건에 맞는 결과가 없어요."
     }
   ],
   "mobile.convSearch.emptyHeadline": [
@@ -248,6 +318,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "’ 검색 결과가 없어요."
+    }
+  ],
+  "mobile.convSearch.emptyQueryGuide": [
+    {
+      "type": 0,
+      "value": "다른 말로 찾아보세요."
     }
   ],
   "mobile.convSearch.errorDetail": [
@@ -367,7 +443,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "/"
+      "value": " / "
     },
     {
       "type": 1,
@@ -381,7 +457,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "/"
+      "value": " / "
     },
     {
       "type": 1,

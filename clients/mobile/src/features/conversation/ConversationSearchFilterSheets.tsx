@@ -6,9 +6,10 @@ import {
 } from '@momo/core/features/workspace/directory';
 import {uuidEq} from '@momo/core/lib/api';
 import React, {useMemo, useState} from 'react';
-import {FlatList, Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE, OutlineButton, QuietButton} from '../../design/atoms';
+import {FeedChip} from '../../design/feedRowParts';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS, HOME_ICON_SIZE, SHELL_ICONS} from '../../design/icons';
 import {PageSheet, usePageSheetAction, usePageSheetScrollProps} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
@@ -19,13 +20,24 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useLocaleService} from '../../i18n/useLocaleService';
 import {matchName} from '../search/localSearch';
 import {Avatar} from './Avatar';
-import {buildMonthGrid, dateFilterToEpochMs, type SearchDateFilter} from './conversationSearchModel';
+import {
+  buildMonthGrid,
+  calendarDayFromEpoch,
+  compareCalendarDays,
+  dateFilterToEpochMs,
+  normalizeDateRange,
+  SEARCH_DATE_PRESETS,
+  type CalendarDay,
+  type SearchDateFilter,
+  type SearchDatePreset,
+} from './conversationSearchModel';
 
 // =============================================================================
-// 대화 안 검색의 좁히기 시트 둘 (#6028) — 「사람으로 찾기」와 「날짜로 찾기」.
+// 대화 안 검색의 좁히기 시트 둘 (#6028 · #7515) — 「사람으로 찾기」와 「날짜로 찾기」.
 //
 // `ConversationPickerSheet` 와 같은 가족이다(`PageSheet` + `SheetHeader` + `ChoiceRow`).
-// 외부 네이티브 날짜 선택기 의존을 늘리지 않고 순수 React Native 달력 격자로 그려 iOS · Android · Jest 가 같은 트리다.
+// 사람 시트에는 ‘모든 사람’과 나를 포함한 이 대화 멤버만 보여 주며 대화 밖 멤버는 0명이다.
+// 날짜 시트는 오늘 · 어제 · 지난 7일 · 지난 30일 4개 빠른 선택과 순수 RN 달력(하루 · 기간)을 제공한다.
 // =============================================================================
 
 export interface PersonChoice {
@@ -180,6 +192,22 @@ function PersonPickerBody({
 
 const MONTH_BTN_SLOP = slopTo(TOUCH_TARGET);
 
+const PRESET_LABEL_KEY: Record<SearchDatePreset,
+  | 'mobile.convSearch.datePresetToday'
+  | 'mobile.convSearch.datePresetYesterday'
+  | 'mobile.convSearch.datePresetLast7Days'
+  | 'mobile.convSearch.datePresetLast30Days'
+> = {
+  today: 'mobile.convSearch.datePresetToday',
+  yesterday: 'mobile.convSearch.datePresetYesterday',
+  last7Days: 'mobile.convSearch.datePresetLast7Days',
+  last30Days: 'mobile.convSearch.datePresetLast30Days',
+};
+
+export function datePresetLabelKey(preset: SearchDatePreset) {
+  return PRESET_LABEL_KEY[preset];
+}
+
 export function ConversationSearchDateSheet({
   selectedDate,
   nowMs,
@@ -216,17 +244,24 @@ function DatePickerBody({
   const palette = usePalette();
   const formatMessage = useFormatMessage();
   const locale = useLocaleService();
+  const sheetScroll = usePageSheetScrollProps();
   const afterClose = usePageSheetAction();
 
-  const today = useMemo<SearchDateFilter>(() => {
-    const d = new Date(nowMs);
-    return {year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate()};
-  }, [nowMs]);
+  const today = useMemo<CalendarDay>(() => calendarDayFromEpoch(nowMs), [nowMs]);
+
+  const initialAnchor = useMemo<CalendarDay>(() => {
+    if (selectedDate === null) return today;
+    if (selectedDate.kind === 'day') return selectedDate.day;
+    if (selectedDate.kind === 'range') return selectedDate.end;
+    return today;
+  }, [selectedDate, today]);
 
   const [cursor, setCursor] = useState<{year: number; month: number}>(() => ({
-    year: selectedDate?.year ?? today.year,
-    month: selectedDate?.month ?? today.month,
+    year: initialAnchor.year,
+    month: initialAnchor.month,
   }));
+  const [rangeMode, setRangeMode] = useState(() => selectedDate?.kind === 'range');
+  const [draftStart, setDraftStart] = useState<CalendarDay | null>(null);
 
   const weekStartsOn = locale.context.weekStartsOn;
   const cells = useMemo(
@@ -265,13 +300,81 @@ function DatePickerBody({
     );
   };
 
+  const normalizedSelectedRange =
+    selectedDate?.kind === 'range'
+      ? normalizeDateRange(selectedDate.start, selectedDate.end)
+      : null;
+
+  const handleDayPress = (cell: CalendarDay) => {
+    if (!rangeMode) {
+      afterClose(() => onPick({kind: 'day', day: cell}));
+      return;
+    }
+    if (draftStart === null) {
+      setDraftStart(cell);
+      return;
+    }
+    const {start, end} = normalizeDateRange(draftStart, cell);
+    afterClose(() => onPick({kind: 'range', start, end}));
+  };
+
   return (
-    <View style={styles.dateBody}>
+    <ScrollView
+      {...sheetScroll}
+      contentContainerStyle={styles.dateBody}
+      keyboardShouldPersistTaps="handled">
       <SheetHeader
         title={formatMessage('mobile.convSearch.datePickerTitle')}
         closeLabel={formatMessage('mobile.convSearch.datePickerClose')}
         closeTestID="conversation-search-date-close"
       />
+
+      {/* 빠른 선택 4개: 오늘 · 어제 · 지난 7일 · 지난 30일 (#7515). */}
+      <View style={styles.presetsRow} testID="conversation-search-date-presets">
+        {SEARCH_DATE_PRESETS.map(preset => {
+          const active = selectedDate?.kind === 'preset' && selectedDate.preset === preset;
+          const label = formatMessage(PRESET_LABEL_KEY[preset]);
+          return (
+            <FeedChip
+              key={preset}
+              label={label}
+              selected={active}
+              tone={active ? 'signal' : 'default'}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              onPress={() => afterClose(() => onPick({kind: 'preset', preset}))}
+              testID={`conversation-search-date-preset-${preset}`}
+            />
+          );
+        })}
+      </View>
+
+      <View style={styles.rangeBar}>
+        <FeedChip
+          label={formatMessage('mobile.convSearch.dateRangeToggle')}
+          selected={rangeMode}
+          tone={rangeMode ? 'signal' : 'default'}
+          accessibilityRole="button"
+          onPress={() => {
+            setRangeMode(prev => !prev);
+            setDraftStart(null);
+          }}
+          testID="conversation-search-date-range-toggle"
+        />
+        {rangeMode ? (
+          <Text
+            style={styles.rangeHint}
+            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+            testID="conversation-search-date-range-hint">
+            {formatMessage(
+              draftStart === null
+                ? 'mobile.convSearch.dateRangeStartHint'
+                : 'mobile.convSearch.dateRangeEndHint',
+            )}
+          </Text>
+        ) : null}
+      </View>
+
       <View style={styles.monthBar}>
         <Pressable
           accessibilityRole="button"
@@ -285,7 +388,10 @@ function DatePickerBody({
             style={[styles.monthIcon, {tintColor: palette.text}]}
           />
         </Pressable>
-        <Text style={styles.monthTitle} testID="conversation-search-date-month">
+        <Text
+          style={styles.monthTitle}
+          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+          testID="conversation-search-date-month">
           {monthTitle}
         </Text>
         <Pressable
@@ -323,17 +429,22 @@ function DatePickerBody({
           if (cell === null) {
             return <View key={`empty-${idx}`} style={styles.dayCell} />;
           }
-          const isSelected =
-            selectedDate !== null &&
-            selectedDate.year === cell.year &&
-            selectedDate.month === cell.month &&
-            selectedDate.day === cell.day;
-          const isToday =
-            today.year === cell.year && today.month === cell.month && today.day === cell.day;
-          const isFuture =
-            cell.year > today.year ||
-            (cell.year === today.year && cell.month > today.month) ||
-            (cell.year === today.year && cell.month === today.month && cell.day > today.day);
+          const isSingleSelected =
+            selectedDate?.kind === 'day' && compareCalendarDays(selectedDate.day, cell) === 0;
+          const isDraftStart = draftStart !== null && compareCalendarDays(draftStart, cell) === 0;
+          const isRangeEndpoint =
+            normalizedSelectedRange !== null &&
+            draftStart === null &&
+            (compareCalendarDays(normalizedSelectedRange.start, cell) === 0 ||
+              compareCalendarDays(normalizedSelectedRange.end, cell) === 0);
+          const isInRange =
+            normalizedSelectedRange !== null &&
+            draftStart === null &&
+            compareCalendarDays(cell, normalizedSelectedRange.start) > 0 &&
+            compareCalendarDays(cell, normalizedSelectedRange.end) < 0;
+          const isSelected = isSingleSelected || isDraftStart || isRangeEndpoint;
+          const isToday = compareCalendarDays(today, cell) === 0;
+          const isFuture = compareCalendarDays(cell, today) > 0;
           const dateKey = `${cell.year}-${String(cell.month).padStart(2, '0')}-${String(cell.day).padStart(2, '0')}`;
           const spoken = locale.formatDate(dateFilterToEpochMs(cell), {
             year: 'numeric',
@@ -345,21 +456,23 @@ function DatePickerBody({
               key={dateKey}
               accessibilityRole="button"
               accessibilityLabel={spoken}
-              accessibilityState={{selected: isSelected, disabled: isFuture}}
+              accessibilityState={{selected: isSelected || isInRange, disabled: isFuture}}
               disabled={isFuture}
-              onPress={() => afterClose(() => onPick(cell))}
+              onPress={() => handleDayPress(cell)}
               style={({pressed}) => [styles.dayCell, pressed && styles.pressedOpacity]}
               testID={`conversation-search-date-day-${dateKey}`}>
               <View
                 style={[
                   styles.dayPill,
                   isToday && !isSelected && styles.dayToday,
+                  isInRange && styles.dayInRange,
                   isSelected && styles.daySelected,
                 ]}>
                 <Text
                   style={[
                     styles.dayText,
                     isFuture && styles.dayFuture,
+                    isInRange && styles.dayTextInRange,
                     isSelected && styles.dayTextSelected,
                   ]}
                   maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
@@ -374,7 +487,7 @@ function DatePickerBody({
       <View style={styles.dateFooter}>
         <OutlineButton
           label={formatMessage('mobile.convSearch.datePickerToday')}
-          onPress={() => afterClose(() => onPick(today))}
+          onPress={() => afterClose(() => onPick({kind: 'preset', preset: 'today'}))}
           testID="conversation-search-date-today"
         />
         {selectedDate !== null ? (
@@ -386,7 +499,7 @@ function DatePickerBody({
           />
         ) : null}
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -405,6 +518,23 @@ const buildStyles = (color: Palette) =>
     },
     allIcon: {width: HOME_ICON_SIZE.user, height: HOME_ICON_SIZE.user},
     dateBody: {paddingHorizontal: SAFE_GUTTER, paddingBottom: space.xl, gap: space.md},
+    presetsRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: space.xs,
+    },
+    rangeBar: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    rangeHint: {
+      flexShrink: 1,
+      fontSize: font.label,
+      lineHeight: line.label,
+      color: color.textMuted,
+    },
     monthBar: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -437,14 +567,18 @@ const buildStyles = (color: Palette) =>
       justifyContent: 'center',
     },
     dayToday: {borderWidth: 1, borderColor: color.accentText},
+    dayInRange: {backgroundColor: color.accentSurface},
     daySelected: {backgroundColor: color.accent},
     dayText: {fontSize: font.body, lineHeight: line.body, color: color.text},
+    dayTextInRange: {color: color.accentText, fontWeight: '600'},
     dayFuture: {color: color.textFaint},
     dayTextSelected: {color: color.onAccent, fontWeight: '700'},
     dateFooter: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'center',
       justifyContent: 'space-between',
+      gap: space.sm,
       paddingTop: space.xs,
     },
     pressedOpacity: {opacity: PRESSED_OPACITY},

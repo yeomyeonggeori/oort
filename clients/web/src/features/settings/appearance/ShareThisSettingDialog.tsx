@@ -8,7 +8,7 @@ import { isCurrentSession, sessionStamp, type SessionStamp } from "@momo/core/li
 import { useSession } from "@/app/session";
 import { getAppearance, useAppearance } from "@/design/theme";
 import { Button } from "@/design/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
 import { ListGroup, ListRow } from "@/design/ui/list-row";
 import { useUserThemes } from "@/design/userThemes";
@@ -179,66 +179,69 @@ function ShareForm({ name, onClose, onSent, onBusy }: ShareProps & { onBusy: (bu
 
   return (
     <>
-      <DialogTitle className="px-4 pt-4">{t("settings.thisSetting.shareTitle")}</DialogTitle>
-      {/* 폼 제출(검색 칸 · 한마디 칸의 Enter)은 아무것도 보내지 않는다: 전송은 「보내기」 단추를 직접 작동할 때만이다. */}
-      <form className="flex min-h-0 flex-col gap-3 px-4 pb-4 pt-3" onSubmit={(event) => event.preventDefault()}>
-        <p className="break-keep text-meta text-ink-muted">{t("settings.thisSetting.shareBody")}</p>
-        <Input
-          id={searchId}
-          value={query}
-          onChange={(event) => {
-            const next = event.currentTarget.value;
-            setQuery(next);
-            // 고른 곳이 걸러져 안 보이게 되면 선택을 푼다(안 보이는 곳으로 보내지 않는다).
-            const chosen = picked === null ? null : ([...channels, ...dms].find((channel) => channel.id === picked) ?? null);
-            if (chosen !== null && !matches(labelOf(chosen), next)) setPicked(null);
-          }}
-          placeholder={t("settings.thisSetting.shareSearch")}
-          aria-label={t("settings.thisSetting.shareSearch")}
-          data-testid={THIS_SETTING_TEST_ID.shareSearch}
-        />
-        <div className="flex max-h-pane-sm min-h-0 flex-col gap-3 overflow-y-auto">
-          {shownChannels.length > 0 ? (
-            <ListGroup surface="sheet" label={t("settings.thisSetting.shareChannels")}>
-              {shownChannels.map(row)}
-            </ListGroup>
-          ) : null}
-          {shownDms.length > 0 ? (
-            <ListGroup surface="sheet" label={t("settings.thisSetting.sharePeople")}>
-              {shownDms.map(row)}
-            </ListGroup>
-          ) : null}
-          {shownChannels.length === 0 && shownDms.length === 0 ? (
-            <p className="break-keep text-meta text-ink-muted" role="status">
-              {channelsQuery.isPending ? t("settings.thisSetting.shareLoading") : t("settings.thisSetting.shareEmpty")}
+      <DialogHeader title={t("settings.thisSetting.shareTitle")} />
+      <DialogBody>
+        {/* 폼 제출(검색 칸 · 한마디 칸의 Enter)은 아무것도 보내지 않는다: 전송은 「보내기」 단추를 직접 작동할 때만이다. */}
+        <form className="flex min-h-0 flex-col gap-3" onSubmit={(event) => event.preventDefault()}>
+          <p className="break-keep text-meta text-ink-muted">{t("settings.thisSetting.shareBody")}</p>
+          <Input
+            id={searchId}
+            value={query}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setQuery(next);
+              // 고른 곳이 걸러져 안 보이게 되면 선택을 푼다(안 보이는 곳으로 보내지 않는다).
+              const chosen = picked === null ? null : ([...channels, ...dms].find((channel) => channel.id === picked) ?? null);
+              if (chosen !== null && !matches(labelOf(chosen), next)) setPicked(null);
+            }}
+            placeholder={t("settings.thisSetting.shareSearch")}
+            aria-label={t("settings.thisSetting.shareSearch")}
+            data-testid={THIS_SETTING_TEST_ID.shareSearch}
+          />
+          <div className="flex max-h-pane-sm min-h-0 flex-col gap-3 overflow-y-auto">
+            {shownChannels.length > 0 ? (
+              <ListGroup surface="sheet" label={t("settings.thisSetting.shareChannels")}>
+                {shownChannels.map(row)}
+              </ListGroup>
+            ) : null}
+            {shownDms.length > 0 ? (
+              <ListGroup surface="sheet" label={t("settings.thisSetting.sharePeople")}>
+                {shownDms.map(row)}
+              </ListGroup>
+            ) : null}
+            {shownChannels.length === 0 && shownDms.length === 0 ? (
+              <p className="break-keep text-meta text-ink-muted" role="status">
+                {channelsQuery.isPending ? t("settings.thisSetting.shareLoading") : t("settings.thisSetting.shareEmpty")}
+              </p>
+            ) : null}
+          </div>
+          <label htmlFor={noteId} className="text-meta font-semibold text-ink-muted">
+            {t("settings.thisSetting.shareNote")}
+          </label>
+          <Input
+            id={noteId}
+            value={note}
+            onChange={(event) => setNote(event.currentTarget.value)}
+            maxLength={500}
+            data-testid={THIS_SETTING_TEST_ID.shareWords}
+          />
+          {photo ? <p className="break-keep text-meta text-ink">{t("settings.thisSetting.photoLeftOut")}</p> : null}
+          {error ? (
+            <p className="break-keep text-meta text-danger" role="alert" data-testid={THIS_SETTING_TEST_ID.shareError}>
+              {error}
             </p>
           ) : null}
-        </div>
-        <label htmlFor={noteId} className="text-meta font-semibold text-ink-muted">
-          {t("settings.thisSetting.shareNote")}
-        </label>
-        <Input
-          id={noteId}
-          value={note}
-          onChange={(event) => setNote(event.currentTarget.value)}
-          maxLength={500}
-          data-testid={THIS_SETTING_TEST_ID.shareWords}
-        />
-        {photo ? <p className="break-keep text-meta text-ink">{t("settings.thisSetting.photoLeftOut")}</p> : null}
-        {error ? (
-          <p className="break-keep text-meta text-danger" role="alert" data-testid={THIS_SETTING_TEST_ID.shareError}>
-            {error}
-          </p>
-        ) : null}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
-            {t("settings.myTheme.cancel")}
-          </Button>
-          <Button type="button" onClick={() => void send()} disabled={target === null || busy} aria-busy={busy || undefined} data-testid={THIS_SETTING_TEST_ID.shareSend}>
-            {t("settings.thisSetting.shareSend")}
-          </Button>
-        </div>
-      </form>
+        </form>
+      </DialogBody>
+      <DialogFooter
+        cancelLabel={t("settings.myTheme.cancel")}
+        cancelDisabled={busy}
+        onCancel={onClose}
+      >
+        <Button type="button" onClick={() => void send()} disabled={target === null || busy} aria-busy={busy || undefined} data-testid={THIS_SETTING_TEST_ID.shareSend}>
+          {t("settings.thisSetting.shareSend")}
+        </Button>
+      </DialogFooter>
     </>
   );
 }

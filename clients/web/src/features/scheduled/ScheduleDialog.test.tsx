@@ -179,7 +179,9 @@ describe("처음 값 · 구성 · 빠른 시각 칩 · 굵은 결과 문장", ()
     await mount(propsOf());
     const dialog = need("schedule-dialog");
     expect(dialog.className).toContain("max-w-pane-calendar");
-    expect(dialog.className).toContain("p-6");
+    expect(dialog.querySelector("[data-dialog-header]")?.className).toContain("px-6");
+    expect(dialog.querySelector("[data-dialog-footer]")?.className).toContain("p-6");
+    expect(dialog.querySelector("[data-dialog-footer]")?.className).not.toContain("border-t");
     expect(textOf("schedule-dialog")).toContain("보낼 시각 고르기");
     expect(textOf("schedule-dialog")).toContain("고른 시각에 이 메시지를 보내요. 내 기기가 꺼져 있어도 보내요.");
     expect(textOf("schedule-dialog-place")).toBe("#일반");

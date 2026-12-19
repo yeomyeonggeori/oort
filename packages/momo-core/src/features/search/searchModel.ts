@@ -242,18 +242,46 @@ export function searchScopeParams(
  * 워크스페이스 id를 소문자로 눕히는 것은 기존 규칙 그대로다(대소문자만 다른 두
  * 문자열이 같은 워크스페이스의 캐시를 둘로 쪼개지 않게).
  */
+export interface SearchFilters {
+  authorMemberId?: string;
+  /** 시작 시각(포함, epoch ms). */
+  fromMs?: number;
+  /** 끝 시각(미포함, epoch ms). */
+  toMs?: number;
+}
+
 export function searchQueryKey(
   workspaceId: string,
   query: string,
-  channelId: string | undefined
+  channelId: string | undefined,
+  filters?: SearchFilters
 ): readonly unknown[] {
-  return [
+  const base = [
     "message-search",
     workspaceId.toLowerCase(),
     query,
     // `undefined`가 아니라 `null`이다: tanstack의 키 직렬화는 `undefined`를
     // 가진 자리를 지우므로, 그러면 워크스페이스 범위 키와 3원소 옛 키가 같아진다.
     channelId === undefined ? null : channelId.toLowerCase(),
+  ] as const;
+  if (
+    filters === undefined ||
+    (filters.authorMemberId === undefined &&
+      filters.fromMs === undefined &&
+      filters.toMs === undefined)
+  ) {
+    return base;
+  }
+  return [
+    ...base,
+    {
+      author:
+        filters.authorMemberId === undefined
+          ? null
+          : filters.authorMemberId.toLowerCase(),
+      from: filters.fromMs ?? null,
+      to: filters.toMs ?? null,
+    },
   ];
 }
 

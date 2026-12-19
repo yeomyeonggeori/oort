@@ -44,9 +44,10 @@ import { Button } from "@/design/ui/button";
 import { Calendar, TimePicker } from "@/design/ui/calendar";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { ListboxSelect } from "@/design/ui/listbox-select";
@@ -166,6 +167,7 @@ export function SetStatusDialog({
   const { formatMessage } = locale;
   const client = useQueryClient();
   const offline = useOffline();
+  const formId = useId();
   const textId = useId();
   const expiryId = useId();
   const expiryLabelId = useId();
@@ -346,23 +348,21 @@ export function SetStatusDialog({
           opener={opener}
           data-testid="set-status-dialog"
           className={cn(
-            "gap-3 overflow-hidden p-6",
+            "overflow-hidden",
             expiry === "custom" && "max-w-pane-calendar"
           )}
         >
-          <div className="flex shrink-0 flex-col gap-1">
-            <DialogTitle>{formatMessage(CUSTOM_STATUS_DIALOG_TITLE_KEY)}</DialogTitle>
-            <DialogDescription>{formatMessage(CUSTOM_STATUS_DIALOG_DESCRIPTION_KEY)}</DialogDescription>
-          </div>
+          <DialogHeader
+            title={formatMessage(CUSTOM_STATUS_DIALOG_TITLE_KEY)}
+            description={formatMessage(CUSTOM_STATUS_DIALOG_DESCRIPTION_KEY)}
+          />
 
-          <form
-            className="flex min-h-0 flex-1 flex-col gap-3"
-            onSubmit={save}
-            noValidate
-          >
-            <div
-              className="scrollbar-visible flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
-              data-testid="set-status-dialog-body"
+          <DialogBody scrollClassName="scrollbar-visible" data-testid="set-status-dialog-body">
+            <form
+              id={formId}
+              className="flex min-w-0 flex-col gap-3"
+              onSubmit={save}
+              noValidate
             >
               {offline && (
                 <InlineBanner
@@ -553,59 +553,51 @@ export function SetStatusDialog({
                   />
                 </div>
               ) : null}
-            </div>
+            </form>
+          </DialogBody>
 
-            <div
-              className={cn(
-                "flex shrink-0 flex-col gap-2",
-                expiry === "custom" ? "border-t border-line pt-3" : "pt-1"
-              )}
-              data-testid="set-status-dialog-footer"
+          {customError ? (
+            <p
+              className="shrink-0 px-6 pt-3 text-meta text-danger"
+              role="alert"
+              data-testid="set-status-custom-error"
             >
-              {customError ? (
-                <p
-                  className="text-meta text-danger"
-                  role="alert"
-                  data-testid="set-status-custom-error"
-                >
-                  {customError}
-                </p>
-              ) : null}
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  data-testid="set-status-cancel"
-                  onClick={() => onOpenChange(false)}
-                >
-                  {formatMessage(CUSTOM_STATUS_CANCEL_LABEL_KEY)}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy || !canClear}
-                  data-testid="set-status-clear"
-                  onClick={() =>
-                    void commit(
-                      clearCustomStatusWrite(declared),
-                      formatMessage(customStatusClearFailureKey())
-                    )
-                  }
-                >
-                  {formatMessage(CUSTOM_STATUS_CLEAR_LABEL_KEY)}
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={busy}
-                  data-testid="set-status-save"
-                >
-                  {mutation.isPending
-                    ? formatMessage(CUSTOM_STATUS_SAVING_LABEL_KEY)
-                    : formatMessage(CUSTOM_STATUS_SAVE_LABEL_KEY)}
-                </Button>
-              </div>
-            </div>
-          </form>
+              {customError}
+            </p>
+          ) : null}
+
+          <DialogFooter
+            data-testid="set-status-dialog-footer"
+            className={customError ? "pt-3" : undefined}
+            cancelLabel={formatMessage(CUSTOM_STATUS_CANCEL_LABEL_KEY)}
+            cancelTestId="set-status-cancel"
+            onCancel={() => onOpenChange(false)}
+          >
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy || !canClear}
+              data-testid="set-status-clear"
+              onClick={() =>
+                void commit(
+                  clearCustomStatusWrite(declared),
+                  formatMessage(customStatusClearFailureKey())
+                )
+              }
+            >
+              {formatMessage(CUSTOM_STATUS_CLEAR_LABEL_KEY)}
+            </Button>
+            <Button
+              type="submit"
+              form={formId}
+              disabled={busy}
+              data-testid="set-status-save"
+            >
+              {mutation.isPending
+                ? formatMessage(CUSTOM_STATUS_SAVING_LABEL_KEY)
+                : formatMessage(CUSTOM_STATUS_SAVE_LABEL_KEY)}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
