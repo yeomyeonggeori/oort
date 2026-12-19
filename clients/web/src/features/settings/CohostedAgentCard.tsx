@@ -20,7 +20,7 @@ import { isOperatorDenied } from "@momo/core/features/settings/model";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { CardHead } from "@/design/ui/card-head";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import { PermissionIndicator } from "@/design/ui/permission-indicator";
 import { StatusChip } from "@/design/ui/status-chip";
 import { useSession } from "@/app/session";
@@ -400,33 +400,27 @@ function CohostedPromptDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open && (
-        <DialogContent className="gap-3 p-4" data-testid="ai-cohosted-prompt">
-          <DialogTitle className="text-title font-bold break-keep">{COPY.promptTitle}</DialogTitle>
-          <DialogDescription className="break-keep text-body text-ink-muted">
-            {COPY.foundDetail} {formatMessage(COHOSTED_PROMPT_LATER_NOTE_KEY)}
-          </DialogDescription>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              className="tap-target"
-              onClick={() => onOpenChange(false)}
-              data-testid="ai-cohosted-prompt-later"
-            >
-              {COPY.promptLater}
-            </Button>
-            <Button
-              type="button"
-              className="tap-target"
-              onClick={() => {
-                onOpenChange(false);
-                onConnect();
-              }}
-              data-testid="ai-cohosted-prompt-connect"
-            >
-              {COPY.promptConnect}
-            </Button>
-          </div>
+        <DialogContent data-testid="ai-cohosted-prompt">
+          <DialogHeader
+            title={COPY.promptTitle}
+            description={
+              <>
+                {COPY.foundDetail} {formatMessage(COHOSTED_PROMPT_LATER_NOTE_KEY)}
+              </>
+            }
+          />
+          <DialogBody />
+          <DialogFooter
+            cancelLabel={COPY.promptLater}
+            cancelTestId="ai-cohosted-prompt-later"
+            onCancel={() => onOpenChange(false)}
+            primaryLabel={COPY.promptConnect}
+            primaryTestId="ai-cohosted-prompt-connect"
+            onPrimary={() => {
+              onOpenChange(false);
+              onConnect();
+            }}
+          />
         </DialogContent>
       )}
     </Dialog>

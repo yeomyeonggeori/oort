@@ -193,7 +193,9 @@ describe("RemindDialog 달력 · 시각 부품 (#6567)", () => {
     expect(dialog.querySelectorAll('input[type="date"], input[type="time"]')).toHaveLength(0);
     expect(dialog.className).toContain("max-w-pane-calendar");
     expect(dialog.className).toContain("overflow-hidden");
-    expect(need("remind-dialog-body").className).toContain("overflow-y-auto");
+    expect(
+      need("remind-dialog-body").querySelector("[data-dialog-scrollport]")?.className
+    ).toContain("overflow-y-auto");
     expect(need("remind-dialog-footer").className).toContain("shrink-0");
 
     expect(need("remind-custom-date").getAttribute("data-value")).toBe("2026-10-23");
