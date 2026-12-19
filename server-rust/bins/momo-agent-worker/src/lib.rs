@@ -1032,6 +1032,20 @@ impl AgentWorker {
             }
         }
 
+        // ADR-0229 D1-8 · R18 (#7658) — a job queued for a team agent that has
+        // since been archived is closed here before any delivery, model call, or
+        // app/tool use: the run `cancelled`, the job `done`. Fail closed on read error.
+        match self.agent_archived(&job, &payload).await {
+            Ok(false) => {}
+            Ok(true) => return self.settle_agent_archived(&job, &payload).await,
+            Err(error) => {
+                let endpoint = self.resolve_transport().await.endpoint;
+                return self
+                    .settle_retryable(&job, &format!("agent-archived check: {error}"), &endpoint)
+                    .await;
+            }
+        }
+
         // ADR-0229 D3 · 검증 표 「접근 회수·기록」 (#7023 · #7437) — the queued conversation
         // snapshot is held to the agent's stored read tier as it stands now, before anything reads
         // it (memory serving, the context window). The captured floor snapshot is re-checked right
@@ -1959,6 +1973,22 @@ impl AgentWorker {
             // also **not streamed** so the final answer is buffered in full and
             // published once at `commit_turn` (allowing the follow-up pre-publish
             // re-check to withhold the reply before any byte reaches the channel).
+            // ADR-0229 D1-8 · R18 (#7658) — re-verify the agent was not archived
+            // right before calling the model provider (0 model calls while archived).
+            match self.agent_archived(&job, &payload).await {
+                Ok(false) => {}
+                Ok(true) => return self.settle_agent_archived(&job, &payload).await,
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("agent-archived pre-model check: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
+            }
+
             let no_stream = door_turn.is_some() || used_private_tool || private_tools_offered;
             let prompt_chars: usize = request
                 .messages
@@ -2451,6 +2481,22 @@ impl AgentWorker {
                     channel_id: payload.channel_id,
                     agent_member_id: payload.agent_member_id,
                 };
+                // ADR-0229 D1-8 · R18 (#7658) — re-verify the agent was not archived
+                // before executing any tool call (0 tool/app calls while archived).
+                match self.agent_archived(&job, &payload).await {
+                    Ok(false) => {}
+                    Ok(true) => return self.settle_agent_archived(&job, &payload).await,
+                    Err(error) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                &format!("agent-archived pre-tool check: {error}"),
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                }
+
                 let enabled_names = payload.enabled_tool_names();
                 let step_ceiling = self.config.a2a.clamped().max_steps;
                 let disposition = match private_tools::execute_private_tool_call_with_options(
@@ -3788,6 +3834,12 @@ impl AgentWorker {
                     close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
                     return Ok(TurnCommit::Suppressed(SUPPRESSED_CHANNEL_ARCHIVED));
                 }
+                // ADR-0229 D1-8 · R18 (#7658) — re-read right before posting the answer:
+                // the team agent may have been archived while the model was answering.
+                if momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await? {
+                    close_run_for_archived_agent_in_tx(conn, workspace_id, run_id).await?;
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_TEAM_AGENT_ARCHIVED));
+                }
                 // ADR-0229 D1-5 · 위협 표 「회수 · 보관 뒤에도 읽기 · 전달 · 게시가 이어짐」
                 // (#7437) — re-check the agent's channel read floor right before publishing:
                 // if the tier was downgraded (e.g. ③ → ②) or revoked while the answer was
@@ -5091,6 +5143,51 @@ impl AgentWorker {
                 .await;
         }
         self.settle_done(job.id, Some(CHANNEL_ARCHIVED_CLOSED))
+            .await;
+        Settlement::Skipped
+    }
+
+    /// ADR-0229 D1-8 · R18 (#7658): is the job's agent an archived team agent?
+    async fn agent_archived(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Result<bool, momo_db::DbError> {
+        let (workspace_id, agent_member_id) = (job.workspace_id, payload.agent_member_id);
+        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await
+            })
+        })
+        .await
+    }
+
+    /// ADR-0229 D1-8 · R18 (#7658): close a job whose team agent was archived:
+    /// the run `cancelled` (`team_agent_archived`), its status eye off, the job `done`.
+    /// Zero model calls, zero tool calls, nothing posted.
+    async fn settle_agent_archived(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let run_id = payload.run_id;
+        let closed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Some(run_id) = run_id {
+                    close_run_for_archived_agent_in_tx(conn, workspace_id, run_id).await?;
+                }
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = closed {
+            let endpoint = self.resolve_transport().await.endpoint;
+            return self
+                .settle_retryable(job, &format!("agent-archived close: {error}"), &endpoint)
+                .await;
+        }
+        self.settle_done(job.id, Some(TEAM_AGENT_ARCHIVED_CLOSED))
             .await;
         Settlement::Skipped
     }
@@ -6863,6 +6960,28 @@ async fn close_run_for_archived_channel_in_tx(
         workspace_id,
         run_id,
         &json!({"code": CHANNEL_ARCHIVED_CLOSED, "reason": "the channel was archived"}),
+    )
+    .await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    Ok(())
+}
+
+/// ADR-0229 D1-8 · R18 (#7658) — suppression reason when a team agent is archived mid-turn.
+const SUPPRESSED_TEAM_AGENT_ARCHIVED: &str = "team agent archived";
+/// ADR-0229 D1-8 · R18 (#7658) — `agent_run.error.code` and outbox `last_error` when closed for archive.
+const TEAM_AGENT_ARCHIVED_CLOSED: &str = momo_agent::TEAM_AGENT_ARCHIVED_RUN_CODE;
+
+/// ADR-0229 D1-8 · R18 (#7658): close a run whose team agent was archived.
+async fn close_run_for_archived_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_agent::cancel_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        &json!({"code": TEAM_AGENT_ARCHIVED_CLOSED, "reason": "the team agent was archived"}),
     )
     .await?;
     momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;

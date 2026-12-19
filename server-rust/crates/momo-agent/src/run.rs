@@ -1385,6 +1385,12 @@ pub async fn is_active_agent_in_tx(
             AND m.kind = 'agent' \
             AND m.status = 'active' \
             AND m.deleted_at IS NULL \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id = m.workspace_id \
+                 AND tal.agent_member_id = m.id \
+                 AND tal.archived_at IS NOT NULL \
+            ) \
           LIMIT 1",
     )
     .bind(workspace_id)

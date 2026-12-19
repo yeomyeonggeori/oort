@@ -1064,7 +1064,13 @@ async fn attach_app_tool_grants_in_tx(
     .await?;
     let grants = match delegated_app_user(agent, trigger.author_member_id) {
         Some(member) if sent_by_person => {
-            momo_agent::load_app_tool_grants_in_tx(&mut *conn, workspace_id, member).await?
+            momo_agent::load_app_tool_grants_for_agent_in_tx(
+                &mut *conn,
+                workspace_id,
+                agent.member_id,
+                member,
+            )
+            .await?
         }
         _ => Vec::new(),
     };

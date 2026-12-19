@@ -903,12 +903,13 @@ pub async fn redeliver(
                     .get("id")
                     .and_then(serde_json::Value::as_str)
                     .and_then(|raw| Uuid::parse_str(raw).ok());
+                let event_id = failed.occurrence_id.or(event_id);
                 let new_id = momo_outbox::enqueue_single_webhook_delivery_in_tx(
                     conn,
                     workspace_id,
                     subscription_id,
                     &failed.event,
-                    Some(failed.id),
+                    Some(&failed),
                     false,
                 )
                 .await?;

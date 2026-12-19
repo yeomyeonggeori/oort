@@ -183,6 +183,7 @@ pub mod subscription;
 pub mod subscription_transition;
 pub mod team_ai_roles;
 pub mod team_ai_task;
+pub mod team_lifecycle;
 pub mod team_memory_grant;
 pub mod teammate_call;
 pub mod thread_wake;
@@ -259,19 +260,28 @@ pub use channel_read_grant::{
 pub use classification::{
     active_co_managing_owner_in_tx, admin_can_manage_personal_agent_owner,
     agent_connection_manager_authorizes, agent_editor_allows_in_tx, agent_editor_authorizes,
-    authorize_agent_registration, classify_legacy_agent_row, co_managing_owner_authorizes,
-    decide_personal_agent_pause, invocation_widening_blocked_for_connection_in_tx,
+    authorize_agent_registration, authorize_pending_list_viewer,
+    classification_settlement_audit_detail, classify_legacy_agent_row,
+    co_managing_owner_authorizes, confirm_agent_classification_in_tx, decide_personal_agent_pause,
+    evaluate_classification_settlement, invocation_widening_blocked_for_connection_in_tx,
     invocation_widening_blocked_in_tx, is_active_co_managing_owner_in_tx,
-    is_active_non_guest_human_in_tx, load_agent_classification_in_tx,
-    load_agent_edit_subject_in_tx, load_agent_subject_any_status_in_tx, member_qualification_in_tx,
-    parse_stored_classification, pending_guard_allows, registrant_qualifies, resolve_agent_axes,
-    resolve_auth_location, resolve_execution_place, AgentAuthLocation, AgentAuthLocationInput,
-    AgentAxisInput, AgentClassification, AgentClassificationStatus, AgentEditSubject,
-    AgentExecutionPlace, AgentInvocationScope, AgentReadAxes, AgentRegistrationMetadata,
-    AgentRegistrationPlan, ClassificationPendingReason, ClassificationSource, LegacyAgentEvidence,
-    LegacyClassificationDecision, MemberQualificationFacts, PendingBlockedAction,
-    PersonalPauseDecision, RegistrationCallerRole, RegistrationRefusal,
-    CODE_CLASSIFICATION_PENDING, CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
+    is_active_non_guest_human_in_tx, list_pending_classifications_in_tx,
+    load_agent_classification_in_tx, load_agent_edit_subject_in_tx,
+    load_agent_subject_any_status_in_tx, member_qualification_in_tx, parse_stored_classification,
+    pending_guard_allows, registrant_qualifies, resolve_agent_axes, resolve_auth_location,
+    resolve_caller_confirmation_role, resolve_execution_place, AgentAuthLocation,
+    AgentAuthLocationInput, AgentAxisInput, AgentClassification, AgentClassificationStatus,
+    AgentEditSubject, AgentExecutionPlace, AgentInvocationScope, AgentReadAxes,
+    AgentRegistrationMetadata, AgentRegistrationPlan, ClassificationConfirmRefusal,
+    ClassificationConfirmationOutcome, ClassificationConfirmationRecord, ClassificationEvidence,
+    ClassificationPendingReason, ClassificationSource, ConfirmationRole, ConfirmationState,
+    LegacyAgentEvidence, LegacyClassificationDecision, MemberQualificationFacts,
+    PendingBlockedAction, PendingClassificationAgentView, PersonalPauseDecision,
+    QualifiedConfirmation, RegistrationCallerRole, RegistrationRefusal, SettlementVerdict,
+    AUDIT_ACTION_AGENT_CLASSIFICATION_SETTLED, AUDIT_SCHEMA_AGENT_CLASSIFICATION_SETTLED,
+    CODE_CLASSIFICATION_ALREADY_SETTLED, CODE_CLASSIFICATION_EVIDENCE_MISMATCH,
+    CODE_CLASSIFICATION_OWNER_REQUIRED, CODE_CLASSIFICATION_PENDING,
+    CODE_CLASSIFICATION_REVERT_NOT_ALLOWED, CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
     CODE_PERSONAL_AGENT_ADMIN_PAUSED, CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY,
     COHOSTED_HERMES_BASE_URL, EXECUTION_MODE_DEDICATED_RUNNER, EXECUTION_MODE_HOSTED_DIAL_IN,
     EXECUTION_MODE_MEMBER_HOST,
@@ -288,6 +298,15 @@ pub use memory_read_tools_gate::{
 pub use memory_switches::{
     MemoryOperatorSwitchError, MemoryOperatorSwitches, MEMORY_OFF_SERVER_DELIVERY_ENV,
     MEMORY_READ_TOOLS_ENV,
+};
+pub use team_lifecycle::{
+    apply_team_agent_archive_in_tx, apply_team_agent_restore_in_tx, decide_team_agent_lifecycle,
+    is_agent_archived_in_tx, lock_team_agent_lifecycle_in_tx,
+    retire_pending_runs_for_archived_agent_in_tx, sync_team_agent_rest_lifecycle_in_tx,
+    LockedTeamAgentLifecycle, TeamAgentLifecycleAction, TeamAgentLifecycleDecision,
+    TeamAgentLifecycleRow, TeamAgentLifecycleSnapshot, TeamAgentLifecycleStatus,
+    CODE_TEAM_AGENT_ARCHIVED, CODE_TEAM_AGENT_HIGHER_STOP_ACTIVE, CODE_TEAM_AGENT_REQUIRED,
+    TEAM_AGENT_ARCHIVED_RUN_CODE,
 };
 pub use team_memory_grant::{
     apply_admin_team_memory_grant_in_tx, apply_owner_team_memory_opt_out_in_tx,
@@ -347,8 +366,9 @@ pub use app_notice::{
     SERVER_OWNED_APP_PROPS_KEYS, SUMMARY_ONLY_INSTRUCTION,
 };
 pub use app_tool_grants::{
-    attach_tool_grants, granted_apps_from_payload, host_app_tools, load_app_tool_grants_in_tx,
-    AppToolGrant, TOOL_GRANTS_KEY,
+    attach_tool_grants, granted_apps_from_payload, host_app_tools,
+    load_app_tool_grants_for_agent_in_tx, load_app_tool_grants_in_tx, AppToolGrant,
+    TOOL_GRANTS_KEY,
 };
 pub use dm::{
     load_dm_audience_in_tx, resolve_dm_addressing, stamp_addressing, Addressing,

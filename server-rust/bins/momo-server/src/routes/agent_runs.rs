@@ -197,6 +197,13 @@ pub async fn create(
                 // created and then closed without a word. It is a 409 with its own code instead, before
                 // any write: the channel agent was found (a stranger still gets the 404 above), and
                 // nothing about the helper is revealed to someone who could not address it anyway.
+                if momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await? {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        momo_agent::CODE_TEAM_AGENT_ARCHIVED,
+                        "team agent is archived; restore it first",
+                    )));
+                }
                 if momo_workspace_actions::team_ai::read_state_in_tx(conn, workspace_id)
                     .await?
                     .is_team_ai(agent_member_id)
