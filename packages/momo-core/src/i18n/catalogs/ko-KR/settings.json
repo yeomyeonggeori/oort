@@ -1631,6 +1631,7 @@
   "settings.buttonShape.samplePrimary": "저장",
   "settings.buttonShape.persistNote": "테마를 바꿔도 단추 모양은 그대로 남아요.",
   "settings.buttonShape.reset": "처음 값으로",
+  "settings.buttonShape.phoneNote": "머리의 둥근 유리 단추와 말풍선은 그대로예요.",
   "settings.devAccess.guideTitle": "코딩 도구 연결 방법",
   "settings.devAccess.guideDescription": "연결을 만든 뒤에도 도구별로 확인된 명령과 프롬프트를 여기서 다시 복사할 수 있어요. 실제 토큰이나 비밀번호는 들어가지 않아요.",
   "settings.devAccess.guideTabsLabel": "코딩 도구별 연결 안내"

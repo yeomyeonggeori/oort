@@ -1722,6 +1722,12 @@ export const catalog: MessageCatalog = {
       "value": "更换主题后，按钮形状仍会保持不变。"
     }
   ],
+  "settings.buttonShape.phoneNote": [
+    {
+      "type": 0,
+      "value": "顶部的圆形玻璃按钮和消息气泡保持不变。"
+    }
+  ],
   "settings.buttonShape.pill": [
     {
       "type": 0,

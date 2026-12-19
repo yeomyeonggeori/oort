@@ -1631,6 +1631,7 @@
   "settings.buttonShape.samplePrimary": "Save",
   "settings.buttonShape.persistNote": "Your button shape stays the same even if you switch themes.",
   "settings.buttonShape.reset": "Reset to default",
+  "settings.buttonShape.phoneNote": "Round glass header buttons and message bubbles stay the same.",
   "settings.devAccess.guideTitle": "Coding tool setup",
   "settings.devAccess.guideDescription": "Copy verified commands and prompts for each tool anytime, even after creating a connection. No actual token or password is included.",
   "settings.devAccess.guideTabsLabel": "Connection guide by coding tool"
