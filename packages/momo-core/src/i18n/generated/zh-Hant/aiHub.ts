@@ -14,6 +14,134 @@ export const catalog: MessageCatalog = {
       "value": "僅你在此 Mac 上使用的訂閱。請使用各服務的官方命令列工具登入。"
     }
   ],
+  "aiHub.agents.ownerMe": [
+    {
+      "type": 0,
+      "value": "擁有者：我"
+    }
+  ],
+  "aiHub.agents.ownerNamed": [
+    {
+      "type": 0,
+      "value": "擁有者："
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.agents.ownerTeam": [
+    {
+      "type": 0,
+      "value": "團隊"
+    }
+  ],
+  "aiHub.agents.placeDedicatedRunner": [
+    {
+      "type": 0,
+      "value": "專用執行環境"
+    }
+  ],
+  "aiHub.agents.placeExternalConnection": [
+    {
+      "type": 0,
+      "value": "外部連線"
+    }
+  ],
+  "aiHub.agents.placeLocalMachine": [
+    {
+      "type": 0,
+      "value": "我的電腦"
+    }
+  ],
+  "aiHub.agents.placeOwnerComputer": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的電腦"
+    }
+  ],
+  "aiHub.agents.placeSameServer": [
+    {
+      "type": 0,
+      "value": "同一伺服器"
+    }
+  ],
+  "aiHub.agents.placeSharedRunner": [
+    {
+      "type": 0,
+      "value": "共用執行器"
+    }
+  ],
+  "aiHub.agents.rosterForbiddenDetail": [
+    {
+      "type": 0,
+      "value": "目前的帳號權限無法開啟此空間的代理名冊。"
+    }
+  ],
+  "aiHub.agents.rosterForbiddenTitle": [
+    {
+      "type": 0,
+      "value": "沒有權限查看代理名冊。"
+    }
+  ],
+  "aiHub.agents.sectionAll": [
+    {
+      "type": 0,
+      "value": "全部"
+    }
+  ],
+  "aiHub.agents.sectionEmpty": [
+    {
+      "type": 0,
+      "value": "此分組中還沒有代理。"
+    }
+  ],
+  "aiHub.agents.sectionExternal": [
+    {
+      "type": 0,
+      "value": "外部"
+    }
+  ],
+  "aiHub.agents.sectionForbidden": [
+    {
+      "type": 0,
+      "value": "沒有權限查看此分組。"
+    }
+  ],
+  "aiHub.agents.sectionLocalMachine": [
+    {
+      "type": 0,
+      "value": "我的電腦"
+    }
+  ],
+  "aiHub.agents.sectionOurSpace": [
+    {
+      "type": 0,
+      "value": "我們的空間"
+    }
+  ],
+  "aiHub.agents.sectionsNavLabel": [
+    {
+      "type": 0,
+      "value": "名冊分組"
+    }
+  ],
+  "aiHub.agents.sectionTeamAgents": [
+    {
+      "type": 0,
+      "value": "團隊代理"
+    }
+  ],
+  "aiHub.agents.sectionTeammateAgents": [
+    {
+      "type": 0,
+      "value": "成員的代理"
+    }
+  ],
   "aiHub.agents.tagline": [
     {
       "type": 0,
@@ -1084,6 +1212,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可用 @ 呼叫的 AI 成員。"
+    }
+  ],
+  "aiHub.overview.agentsForbidden": [
+    {
+      "type": 0,
+      "value": "沒有權限查看此空間的代理名冊。"
+    }
+  ],
+  "aiHub.overview.agentsPreviewLabel": [
+    {
+      "type": 0,
+      "value": "可見代理"
     }
   ],
   "aiHub.overview.callableEveryone": [

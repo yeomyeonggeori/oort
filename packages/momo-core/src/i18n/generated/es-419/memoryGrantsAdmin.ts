@@ -246,6 +246,64 @@ export const catalog: MessageCatalog = {
       "value": "Propietario del agente"
     }
   ],
+  "memoryGrantsAdmin.notice.openListAction": [
+    {
+      "type": 0,
+      "value": "Abrir lista de acceso"
+    }
+  ],
+  "memoryGrantsAdmin.notice.revokeButton": [
+    {
+      "type": 0,
+      "value": "Revocar acceso"
+    }
+  ],
+  "memoryGrantsAdmin.notice.revokedDone": [
+    {
+      "type": 0,
+      "value": "Acceso a la memoria del equipo revocado."
+    }
+  ],
+  "memoryGrantsAdmin.notice.revoking": [
+    {
+      "type": 0,
+      "value": "Revocando"
+    }
+  ],
+  "memoryGrantsAdmin.notice.sectionLabel": [
+    {
+      "type": 0,
+      "value": "Avisos de acceso a memoria del equipo"
+    }
+  ],
+  "memoryGrantsAdmin.notice.teammateCallTitle": [
+    {
+      "type": 0,
+      "value": "Ahora los compañeros pueden llamar al agente "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.notice.teammateCallTitleWithOwner": [
+    {
+      "type": 0,
+      "value": "Ahora los compañeros pueden llamar al agente "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
   "memoryGrantsAdmin.operator.bothOff": [
     {
       "type": 0,
@@ -262,6 +320,104 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "El operador del servidor desactivó las herramientas de lectura de memoria. Hasta que se activen, los agentes aprobados solo reciben la memoria incluida con cada solicitud."
+    }
+  ],
+  "memoryGrantsAdmin.profile.loadError": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar el estado de memoria del equipo. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.profile.loading": [
+    {
+      "type": 0,
+      "value": "Cargando estado de memoria del equipo."
+    }
+  ],
+  "memoryGrantsAdmin.profile.lockedNotGranted": [
+    {
+      "type": 0,
+      "value": "Desactivado hasta que un propietario o administrador del espacio de trabajo permita el acceso."
+    }
+  ],
+  "memoryGrantsAdmin.profile.lockedReadOnly": [
+    {
+      "type": 0,
+      "value": "Solo el propietario del agente puede cambiar este ajuste."
+    }
+  ],
+  "memoryGrantsAdmin.profile.offPersonalNote": [
+    {
+      "type": 0,
+      "value": "Antes de permitir el acceso o mientras esté desactivado, tampoco se incluye memoria personal en conversaciones 1 a 1."
+    }
+  ],
+  "memoryGrantsAdmin.profile.onSummary": [
+    {
+      "type": 0,
+      "value": "Permitido por un administrador y recibiendo memoria del equipo."
+    }
+  ],
+  "memoryGrantsAdmin.profile.optedOutSummary": [
+    {
+      "type": 0,
+      "value": "Permitido por un administrador, pero lo desactivaste. Puedes volver a activarlo."
+    }
+  ],
+  "memoryGrantsAdmin.profile.resumeFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo volver a activar la memoria del equipo para "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.profile.switchAria": [
+    {
+      "type": 0,
+      "value": "Recibir memoria del equipo para "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.profile.title": [
+    {
+      "type": 0,
+      "value": "Recibir memoria del equipo"
+    }
+  ],
+  "memoryGrantsAdmin.profile.turnOffFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo desactivar la memoria del equipo para "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "memoryGrantsAdmin.section.description": [

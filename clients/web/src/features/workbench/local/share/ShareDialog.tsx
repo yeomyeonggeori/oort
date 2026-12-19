@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import { ChoiceRadios, type RadioChoice } from "@/features/settings/SettingsFields";
 import { SHARE_NAME_MAX, type HostReadiness, type PaneShare, type SharePrepared, type ShareRefusal } from "./paneShare";
 import { refusalLine, SHARE_COPY } from "./shareCopy";
@@ -129,76 +129,76 @@ export function ShareDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="gap-4 p-4" data-testid="share-dialog" data-intent={intent}>
-        <div className="flex flex-col gap-1">
-          <DialogTitle>{title}</DialogTitle>
-          {/* 호스트가 막혔으면 공유를 권하는 문장은 거짓이 된다: 등록 안내 한 줄만 남긴다. */}
-          {hostBlocked ? null : <DialogDescription className="break-keep">{lead}</DialogDescription>}
-        </div>
-        {prepError ? (
-          <p role="alert" className="text-body text-ink" data-testid="share-dialog-prepare-error">
-            {SHARE_COPY.prepareFailed}
-          </p>
-        ) : prep === null ? (
-          <p role="status" className="text-body text-ink-muted" data-testid="share-dialog-preparing">
-            {SHARE_COPY.preparing}
-          </p>
-        ) : hostBlocked ? (
-          <p role="status" className="break-keep text-body text-ink" data-testid="share-dialog-host">
-            {hostLine}
-          </p>
-        ) : locked !== null ? (
-          <p className="break-keep text-body text-ink" data-testid="share-dialog-locked">
-            {SHARE_COPY.lockedHome(nameOf(locked) ?? "채널")}
-          </p>
-        ) : choices.length === 0 ? (
-          <p role="status" className="text-body text-ink-muted" data-testid="share-dialog-no-channels">
-            {SHARE_COPY.noChannels}
-          </p>
-        ) : (
-          <div className="max-h-60 overflow-y-auto" data-testid="share-dialog-channels">
-            <ChoiceRadios
-              name="share-channel"
-              legend={SHARE_COPY.pickerLegend}
-              choices={choices}
-              value={pick ?? ""}
-              onChange={setPick}
-              busy={busy}
-              hint={pick === null ? SHARE_COPY.pickerFirst : undefined}
-            />
-          </div>
-        )}
-        {prep !== null && !hostBlocked && locked === null && !prepError ? (
-          <div className="flex flex-col gap-1">
-            <label htmlFor={nameId} className="text-meta text-ink-muted">
-              {SHARE_COPY.nameLabel}
-            </label>
-            <Input
-              id={nameId}
-              value={name}
-              maxLength={SHARE_NAME_MAX}
-              disabled={busy}
-              onChange={(event) => setName(event.target.value)}
-              data-testid="share-dialog-name"
-            />
-            {name.trim() === "" ? (
-              <p role="status" className="text-meta text-ink" data-testid="share-dialog-name-empty">
-                {SHARE_COPY.nameEmpty}
-              </p>
-            ) : null}
-            <p className="break-keep text-meta text-ink-muted">{SHARE_COPY.nameHint}</p>
-          </div>
-        ) : null}
-        {hostBlocked ? null : <p className="break-keep text-meta text-ink-muted">{SHARE_COPY.never}</p>}
-        {refusal && !hostBlocked ? (
-          <p role="alert" className="text-body text-danger" data-testid="share-dialog-error">
-            {refusalLine(refusal)}
-          </p>
-        ) : null}
-        <div className="flex items-center justify-end gap-2">
-          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onClose}>
-            {SHARE_COPY.cancel}
-          </Button>
+      <DialogContent data-testid="share-dialog" data-intent={intent}>
+        {/* 호스트가 막혔으면 공유를 권하는 문장은 거짓이 된다: 등록 안내 한 줄만 남긴다. */}
+        <DialogHeader title={title} description={hostBlocked ? undefined : lead} />
+        <DialogBody>
+          {prepError ? (
+            <p role="alert" className="text-body text-ink" data-testid="share-dialog-prepare-error">
+              {SHARE_COPY.prepareFailed}
+            </p>
+          ) : prep === null ? (
+            <p role="status" className="text-body text-ink-muted" data-testid="share-dialog-preparing">
+              {SHARE_COPY.preparing}
+            </p>
+          ) : hostBlocked ? (
+            <p role="status" className="break-keep text-body text-ink" data-testid="share-dialog-host">
+              {hostLine}
+            </p>
+          ) : locked !== null ? (
+            <p className="break-keep text-body text-ink" data-testid="share-dialog-locked">
+              {SHARE_COPY.lockedHome(nameOf(locked) ?? "채널")}
+            </p>
+          ) : choices.length === 0 ? (
+            <p role="status" className="text-body text-ink-muted" data-testid="share-dialog-no-channels">
+              {SHARE_COPY.noChannels}
+            </p>
+          ) : (
+            <div className="max-h-60 overflow-y-auto" data-testid="share-dialog-channels">
+              <ChoiceRadios
+                name="share-channel"
+                legend={SHARE_COPY.pickerLegend}
+                choices={choices}
+                value={pick ?? ""}
+                onChange={setPick}
+                busy={busy}
+                hint={pick === null ? SHARE_COPY.pickerFirst : undefined}
+              />
+            </div>
+          )}
+          {prep !== null && !hostBlocked && locked === null && !prepError ? (
+            <div className="flex flex-col gap-1">
+              <label htmlFor={nameId} className="text-meta text-ink-muted">
+                {SHARE_COPY.nameLabel}
+              </label>
+              <Input
+                id={nameId}
+                value={name}
+                maxLength={SHARE_NAME_MAX}
+                disabled={busy}
+                onChange={(event) => setName(event.target.value)}
+                data-testid="share-dialog-name"
+              />
+              {name.trim() === "" ? (
+                <p role="status" className="text-meta text-ink" data-testid="share-dialog-name-empty">
+                  {SHARE_COPY.nameEmpty}
+                </p>
+              ) : null}
+              <p className="break-keep text-meta text-ink-muted">{SHARE_COPY.nameHint}</p>
+            </div>
+          ) : null}
+          {hostBlocked ? null : <p className="break-keep text-meta text-ink-muted">{SHARE_COPY.never}</p>}
+          {refusal && !hostBlocked ? (
+            <p role="alert" className="text-body text-danger" data-testid="share-dialog-error">
+              {refusalLine(refusal)}
+            </p>
+          ) : null}
+        </DialogBody>
+        <DialogFooter
+          cancelLabel={SHARE_COPY.cancel}
+          cancelDisabled={busy}
+          onCancel={onClose}
+        >
           {prepError ? (
             <Button type="button" size="sm" data-testid="share-dialog-retry" onClick={() => setAttempt((n) => n + 1)}>
               {SHARE_COPY.prepareRetry}
@@ -218,7 +218,7 @@ export function ShareDialog({
               {busy ? SHARE_COPY.submitting : intent === "copy" ? SHARE_COPY.submitCopy : SHARE_COPY.submitShare}
             </Button>
           )}
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

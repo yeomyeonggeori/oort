@@ -9,9 +9,10 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
   restoreDialogOpenerFocus,
   useRestoreFocusOnClose,
 } from "@/design/ui/dialog";
@@ -224,7 +225,6 @@ function ChannelGithubContent({
     <Dialog open={open} onOpenChange={requestClose}>
       <DialogContent
         opener={opener.current}
-        className="max-h-pane-lg gap-4 overflow-y-auto p-4"
         data-testid="channel-github-dialog"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -246,135 +246,139 @@ function ChannelGithubContent({
           restoreDialogOpenerFocus(opener.current);
         }}
       >
-        <div className="flex min-w-0 flex-col gap-1">
-          <DialogTitle>{CHANNEL_GITHUB_LABEL}</DialogTitle>
-          <DialogDescription className="break-keep">
-            {channelTitle} 채널에 저장소 소식이 「GitHub」 이름으로 와요. 사람이 쓴 글이 아니라 GitHub가 보낸 알림이에요.
-          </DialogDescription>
-        </div>
+        <DialogHeader
+          title={CHANNEL_GITHUB_LABEL}
+          description={
+            <>
+              {channelTitle} 채널에 저장소 소식이 「GitHub」 이름으로 와요. 사람이 쓴 글이 아니라 GitHub가 보낸 알림이에요.
+            </>
+          }
+        />
 
-        {loadError === null && data === undefined ? (
-          <Skeleton ready={false} rows={3} />
-        ) : data === undefined ? (
-          <GithubLoadFailure
-            error={loadError}
-            onRetry={onRetry}
-            testId="channel-github-load"
-          />
-        ) : (
-          <>
-            {loadError !== null && (
-              <GithubLoadFailure
-                error={loadError}
-                onRetry={onRetry}
-                testId="channel-github-load"
-              />
-            )}
-            {usableOverview !== undefined ? (
-              <div key={revision} className="flex min-w-0 flex-col gap-4">
-                <section className="flex min-w-0 flex-col gap-1" aria-label="이 채널의 구독">
-                  <h3 className="text-body font-semibold text-ink">이 채널의 구독</h3>
-                  {mine.length === 0 ? (
-                    <p className="break-keep text-meta text-ink-muted" data-testid="channel-github-empty">
-                      아직 구독한 저장소가 없어요. 아래에서 저장소를 골라 더해요.
-                    </p>
-                  ) : (
-                    <GithubSubscriptionList
-                      subscriptions={mine}
-                      onRemove={(subscription) => startRemove(subscription.id)}
-                      onReconfirm={(subscription) => startReconfirm(subscription)}
-                      reconfirmingId={reconfirmingId}
-                      removingId={removingId}
+        <DialogBody>
+          {loadError === null && data === undefined ? (
+            <Skeleton ready={false} rows={3} />
+          ) : data === undefined ? (
+            <GithubLoadFailure
+              error={loadError}
+              onRetry={onRetry}
+              testId="channel-github-load"
+            />
+          ) : (
+            <>
+              {loadError !== null && (
+                <GithubLoadFailure
+                  error={loadError}
+                  onRetry={onRetry}
+                  testId="channel-github-load"
+                />
+              )}
+              {usableOverview !== undefined ? (
+                <div key={revision} className="flex min-w-0 flex-col gap-4">
+                  <section className="flex min-w-0 flex-col gap-1" aria-label="이 채널의 구독">
+                    <h3 className="text-body font-semibold text-ink">이 채널의 구독</h3>
+                    {mine.length === 0 ? (
+                      <p className="break-keep text-meta text-ink-muted" data-testid="channel-github-empty">
+                        아직 구독한 저장소가 없어요. 아래에서 저장소를 골라 더해요.
+                      </p>
+                    ) : (
+                      <GithubSubscriptionList
+                        subscriptions={mine}
+                        onRemove={(subscription) => startRemove(subscription.id)}
+                        onReconfirm={(subscription) => startReconfirm(subscription)}
+                        reconfirmingId={reconfirmingId}
+                        removingId={removingId}
+                        offline={offline}
+                      />
+                    )}
+                    {removeError !== null && (
+                      <InlineBanner message={removeError} testId="channel-github-remove-error" />
+                    )}
+                  </section>
+                  <section className="flex min-w-0 flex-col gap-2" aria-label="저장소 더하기">
+                    <h3 className="text-body font-semibold text-ink">저장소 더하기</h3>
+                    <GithubSubscribeFields
+                      flow={subscribe}
+                      channel={channel}
+                      channelTitle={channelTitle}
+                      overview={usableOverview}
                       offline={offline}
                     />
-                  )}
-                  {removeError !== null && (
-                    <InlineBanner message={removeError} testId="channel-github-remove-error" />
-                  )}
-                </section>
-                <section className="flex min-w-0 flex-col gap-2" aria-label="저장소 더하기">
-                  <h3 className="text-body font-semibold text-ink">저장소 더하기</h3>
-                  <GithubSubscribeFields
-                    flow={subscribe}
-                    channel={channel}
-                    channelTitle={channelTitle}
-                    overview={usableOverview}
-                    offline={offline}
-                  />
-                </section>
-              </div>
-            ) : !data.appRegistered ? (
-              <EmptyInvite
-                className="px-0"
-                headline="이 서버에는 아직 GitHub 앱이 없어요"
-                detail="서버를 관리하는 분이 먼저 앱을 만들어야 해요."
-                actions={
-                  <Button asChild variant="secondary" size="sm">
-                    <Link
-                      to={GITHUB_PANE_PATH}
-                      aria-disabled={dialogBusy || undefined}
-                      className={cn(dialogBusy && "opacity-50 hover:opacity-50")}
-                      onClick={(event) => {
-                        if (isBusy()) {
-                          event.preventDefault();
-                          return;
-                        }
-                        requestClose(false);
-                      }}
-                    >
-                      GitHub 설정 열기
-                    </Link>
-                  </Button>
-                }
-                testId="channel-github-no-app"
-              />
-            ) : (
-              <EmptyInvite
-                className="px-0"
-                headline="연결된 GitHub 계정이 없어요"
-                detail="먼저 이 워크스페이스에 GitHub 계정을 연결해야 저장소를 고를 수 있어요."
-                actions={
-                  <Button asChild variant="secondary" size="sm">
-                    <Link
-                      to={GITHUB_PANE_PATH}
-                      aria-disabled={dialogBusy || undefined}
-                      className={cn(dialogBusy && "opacity-50 hover:opacity-50")}
-                      onClick={(event) => {
-                        if (isBusy()) {
-                          event.preventDefault();
-                          return;
-                        }
-                        requestClose(false);
-                      }}
-                    >
-                      GitHub 연결하러 가기
-                    </Link>
-                  </Button>
-                }
-                testId="channel-github-no-installation"
-              />
-            )}
-          </>
-        )}
+                  </section>
+                </div>
+              ) : !data.appRegistered ? (
+                <EmptyInvite
+                  className="px-0"
+                  headline="이 서버에는 아직 GitHub 앱이 없어요"
+                  detail="서버를 관리하는 분이 먼저 앱을 만들어야 해요."
+                  actions={
+                    <Button asChild variant="secondary" size="sm">
+                      <Link
+                        to={GITHUB_PANE_PATH}
+                        aria-disabled={dialogBusy || undefined}
+                        className={cn(dialogBusy && "opacity-50 hover:opacity-50")}
+                        onClick={(event) => {
+                          if (isBusy()) {
+                            event.preventDefault();
+                            return;
+                          }
+                          requestClose(false);
+                        }}
+                      >
+                        GitHub 설정 열기
+                      </Link>
+                    </Button>
+                  }
+                  testId="channel-github-no-app"
+                />
+              ) : (
+                <EmptyInvite
+                  className="px-0"
+                  headline="연결된 GitHub 계정이 없어요"
+                  detail="먼저 이 워크스페이스에 GitHub 계정을 연결해야 저장소를 고를 수 있어요."
+                  actions={
+                    <Button asChild variant="secondary" size="sm">
+                      <Link
+                        to={GITHUB_PANE_PATH}
+                        aria-disabled={dialogBusy || undefined}
+                        className={cn(dialogBusy && "opacity-50 hover:opacity-50")}
+                        onClick={(event) => {
+                          if (isBusy()) {
+                            event.preventDefault();
+                            return;
+                          }
+                          requestClose(false);
+                        }}
+                      >
+                        GitHub 연결하러 가기
+                      </Link>
+                    </Button>
+                  }
+                  testId="channel-github-no-installation"
+                />
+              )}
+            </>
+          )}
 
-        {!showingManagementView && subscribe.busy && (
-          <p
-            className="break-keep text-meta text-ink-muted"
-            role="status"
-            data-testid="channel-github-subscribe-pending"
-          >
-            {formatMessage("common.state.saving")}
-          </p>
-        )}
-        {!showingManagementView && subscription.kind === "error" && (
-          <InlineBanner message={subscription.message} testId="github-subscribe-error" />
-        )}
-        {!showingManagementView && subscription.kind === "done" && <GithubSubscribeDone />}
-        {!showingManagementView && removeError !== null && (
-          <InlineBanner message={removeError} testId="channel-github-remove-error" />
-        )}
+          {!showingManagementView && subscribe.busy && (
+            <p
+              className="break-keep text-meta text-ink-muted"
+              role="status"
+              data-testid="channel-github-subscribe-pending"
+            >
+              {formatMessage("common.state.saving")}
+            </p>
+          )}
+          {!showingManagementView && subscription.kind === "error" && (
+            <InlineBanner message={subscription.message} testId="github-subscribe-error" />
+          )}
+          {!showingManagementView && subscription.kind === "done" && <GithubSubscribeDone />}
+          {!showingManagementView && removeError !== null && (
+            <InlineBanner message={removeError} testId="channel-github-remove-error" />
+          )}
+        </DialogBody>
 
-        <div className="flex justify-end">
+        <DialogFooter>
           <Button
             ref={closeRef}
             type="button"
@@ -387,7 +391,7 @@ function ChannelGithubContent({
           >
             닫기
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

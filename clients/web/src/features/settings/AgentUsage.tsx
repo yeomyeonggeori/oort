@@ -60,10 +60,19 @@ export function AgentUsageLine({ agentId, className, compact = false }: { agentI
 }
 
 /** Count only, independent of the roster's identities and never a derived cost. */
-export function HiddenAgentUsage({ workspaceId }: { workspaceId: string }) {
+export function HiddenAgentUsage({
+  workspaceId,
+  suppressHiddenCount = false,
+}: {
+  workspaceId: string;
+  suppressHiddenCount?: boolean;
+}) {
   const formatMessage = useFormatMessage();
   const query = useAgentUsage(workspaceId);
-  const label = query.data && hiddenUsageLabel(formatMessage, query.data.hiddenPersonalAgents);
+  const label =
+    !suppressHiddenCount && query.data
+      ? hiddenUsageLabel(formatMessage, query.data.hiddenPersonalAgents)
+      : null;
   const message = query.fetchStatus === "paused" ? formatMessage("settings.agentUsage.offline")
     : query.isError ? formatMessage("settings.agentUsage.error")
     : query.isPending ? formatMessage("settings.agentUsage.loading")

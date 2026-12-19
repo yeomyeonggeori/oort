@@ -234,6 +234,64 @@ export const catalog: MessageCatalog = {
       "value": "エージェントの所有者"
     }
   ],
+  "memoryGrantsAdmin.notice.openListAction": [
+    {
+      "type": 0,
+      "value": "許可一覧を開く"
+    }
+  ],
+  "memoryGrantsAdmin.notice.revokeButton": [
+    {
+      "type": 0,
+      "value": "許可を取り消す"
+    }
+  ],
+  "memoryGrantsAdmin.notice.revokedDone": [
+    {
+      "type": 0,
+      "value": "チーム記憶の許可を取り消しました。"
+    }
+  ],
+  "memoryGrantsAdmin.notice.revoking": [
+    {
+      "type": 0,
+      "value": "取り消し中"
+    }
+  ],
+  "memoryGrantsAdmin.notice.sectionLabel": [
+    {
+      "type": 0,
+      "value": "チーム記憶許可のお知らせ"
+    }
+  ],
+  "memoryGrantsAdmin.notice.teammateCallTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "エージェントはチームメンバーからも呼べるようになりました"
+    }
+  ],
+  "memoryGrantsAdmin.notice.teammateCallTitleWithOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "さんの"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "エージェントはチームメンバーからも呼べるようになりました"
+    }
+  ],
   "memoryGrantsAdmin.operator.bothOff": [
     {
       "type": 0,
@@ -250,6 +308,96 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "サーバー運営者が記憶を読み取るツールをオフにしています。オンになるまで、許可されたエージェントもリクエスト時に渡された記憶のみを使います。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.loadError": [
+    {
+      "type": 0,
+      "value": "チーム記憶の状態を読み込めませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.profile.loading": [
+    {
+      "type": 0,
+      "value": "チーム記憶の状態を読み込んでいます。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.lockedNotGranted": [
+    {
+      "type": 0,
+      "value": "ワークスペースの所有者または管理者がまだ許可していないためオフです。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.lockedReadOnly": [
+    {
+      "type": 0,
+      "value": "この設定はエージェントの所有者のみ変更できます。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.offPersonalNote": [
+    {
+      "type": 0,
+      "value": "許可前またはオフのときは、1対1の会話でも呼び出した人の個人記憶は渡されません。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.onSummary": [
+    {
+      "type": 0,
+      "value": "管理者が許可しており、現在はチーム記憶を受け取っています。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.optedOutSummary": [
+    {
+      "type": 0,
+      "value": "管理者が許可していますが、現在はオフにしています。再びオンにできます。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.resumeFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のチーム記憶の受け取りを再びオンにできませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.profile.switchAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のチーム記憶を受け取る"
+    }
+  ],
+  "memoryGrantsAdmin.profile.title": [
+    {
+      "type": 0,
+      "value": "チーム記憶を受け取る"
+    }
+  ],
+  "memoryGrantsAdmin.profile.turnOffFailed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のチーム記憶の受け取りをオフにできませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "memoryGrantsAdmin.section.description": [

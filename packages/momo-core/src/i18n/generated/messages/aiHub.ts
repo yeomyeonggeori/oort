@@ -32,7 +32,27 @@ export const messageKeys = [
   "aiHub.agents.locked",
   "aiHub.agents.manageLine",
   "aiHub.agents.offline",
+  "aiHub.agents.ownerMe",
+  "aiHub.agents.ownerNamed",
+  "aiHub.agents.ownerTeam",
   "aiHub.agents.paused",
+  "aiHub.agents.placeDedicatedRunner",
+  "aiHub.agents.placeExternalConnection",
+  "aiHub.agents.placeLocalMachine",
+  "aiHub.agents.placeOwnerComputer",
+  "aiHub.agents.placeSameServer",
+  "aiHub.agents.placeSharedRunner",
+  "aiHub.agents.rosterForbiddenDetail",
+  "aiHub.agents.rosterForbiddenTitle",
+  "aiHub.agents.sectionAll",
+  "aiHub.agents.sectionEmpty",
+  "aiHub.agents.sectionExternal",
+  "aiHub.agents.sectionForbidden",
+  "aiHub.agents.sectionLocalMachine",
+  "aiHub.agents.sectionOurSpace",
+  "aiHub.agents.sectionsNavLabel",
+  "aiHub.agents.sectionTeamAgents",
+  "aiHub.agents.sectionTeammateAgents",
   "aiHub.agents.statusUnknown",
   "aiHub.agents.tableLabel",
   "aiHub.agents.tagline",
@@ -267,6 +287,8 @@ export const messageKeys = [
   "aiHub.notice.nonOwnerTeamNamed",
   "aiHub.notice.willNotAnswer",
   "aiHub.overview.agentsDescription",
+  "aiHub.overview.agentsForbidden",
+  "aiHub.overview.agentsPreviewLabel",
   "aiHub.overview.callableEveryone",
   "aiHub.overview.callableOnePerson",
   "aiHub.overview.chipChecking",
@@ -439,7 +461,31 @@ export const argumentSpecs = {
   "aiHub.agents.locked": {},
   "aiHub.agents.manageLine": {},
   "aiHub.agents.offline": {},
+  "aiHub.agents.ownerMe": {},
+  "aiHub.agents.ownerNamed": {
+    "owner": "string"
+  },
+  "aiHub.agents.ownerTeam": {},
   "aiHub.agents.paused": {},
+  "aiHub.agents.placeDedicatedRunner": {},
+  "aiHub.agents.placeExternalConnection": {},
+  "aiHub.agents.placeLocalMachine": {},
+  "aiHub.agents.placeOwnerComputer": {
+    "owner": "string"
+  },
+  "aiHub.agents.placeSameServer": {},
+  "aiHub.agents.placeSharedRunner": {},
+  "aiHub.agents.rosterForbiddenDetail": {},
+  "aiHub.agents.rosterForbiddenTitle": {},
+  "aiHub.agents.sectionAll": {},
+  "aiHub.agents.sectionEmpty": {},
+  "aiHub.agents.sectionExternal": {},
+  "aiHub.agents.sectionForbidden": {},
+  "aiHub.agents.sectionLocalMachine": {},
+  "aiHub.agents.sectionOurSpace": {},
+  "aiHub.agents.sectionsNavLabel": {},
+  "aiHub.agents.sectionTeamAgents": {},
+  "aiHub.agents.sectionTeammateAgents": {},
   "aiHub.agents.statusUnknown": {},
   "aiHub.agents.tableLabel": {},
   "aiHub.agents.tagline": {},
@@ -757,6 +803,8 @@ export const argumentSpecs = {
   },
   "aiHub.notice.willNotAnswer": {},
   "aiHub.overview.agentsDescription": {},
+  "aiHub.overview.agentsForbidden": {},
+  "aiHub.overview.agentsPreviewLabel": {},
   "aiHub.overview.callableEveryone": {
     "count": "number"
   },
@@ -957,7 +1005,27 @@ export interface MessageArgs {
   "aiHub.agents.locked": Record<string, never>;
   "aiHub.agents.manageLine": Record<string, never>;
   "aiHub.agents.offline": Record<string, never>;
+  "aiHub.agents.ownerMe": Record<string, never>;
+  "aiHub.agents.ownerNamed": { owner: string };
+  "aiHub.agents.ownerTeam": Record<string, never>;
   "aiHub.agents.paused": Record<string, never>;
+  "aiHub.agents.placeDedicatedRunner": Record<string, never>;
+  "aiHub.agents.placeExternalConnection": Record<string, never>;
+  "aiHub.agents.placeLocalMachine": Record<string, never>;
+  "aiHub.agents.placeOwnerComputer": { owner: string };
+  "aiHub.agents.placeSameServer": Record<string, never>;
+  "aiHub.agents.placeSharedRunner": Record<string, never>;
+  "aiHub.agents.rosterForbiddenDetail": Record<string, never>;
+  "aiHub.agents.rosterForbiddenTitle": Record<string, never>;
+  "aiHub.agents.sectionAll": Record<string, never>;
+  "aiHub.agents.sectionEmpty": Record<string, never>;
+  "aiHub.agents.sectionExternal": Record<string, never>;
+  "aiHub.agents.sectionForbidden": Record<string, never>;
+  "aiHub.agents.sectionLocalMachine": Record<string, never>;
+  "aiHub.agents.sectionOurSpace": Record<string, never>;
+  "aiHub.agents.sectionsNavLabel": Record<string, never>;
+  "aiHub.agents.sectionTeamAgents": Record<string, never>;
+  "aiHub.agents.sectionTeammateAgents": Record<string, never>;
   "aiHub.agents.statusUnknown": Record<string, never>;
   "aiHub.agents.tableLabel": Record<string, never>;
   "aiHub.agents.tagline": Record<string, never>;
@@ -1192,6 +1260,8 @@ export interface MessageArgs {
   "aiHub.notice.nonOwnerTeamNamed": { agent: string; josa: string; kind: string; owner: string; team: string };
   "aiHub.notice.willNotAnswer": Record<string, never>;
   "aiHub.overview.agentsDescription": Record<string, never>;
+  "aiHub.overview.agentsForbidden": Record<string, never>;
+  "aiHub.overview.agentsPreviewLabel": Record<string, never>;
   "aiHub.overview.callableEveryone": { count: number };
   "aiHub.overview.callableOnePerson": { count: number };
   "aiHub.overview.chipChecking": Record<string, never>;

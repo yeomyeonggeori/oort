@@ -6,7 +6,7 @@ import type { PlainMessageKey } from "@momo/core/i18n";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { OPEN_DIALOG_SELECTOR } from "@/design/ui/escapeLayer";
-import { Dialog, DialogContent, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
 import {
   OPEN_SHORTCUT_HELP_SHORTCUT,
   SHORTCUT_HELP_GROUPS,
@@ -166,9 +166,8 @@ function ShortcutHelpBody({
 
   return (
     <>
-      <div className="flex flex-col gap-3 px-6 pt-6">
-        <DialogTitle>{formatMessage("app.shortcutHelp.title")}</DialogTitle>
-        <div className="relative">
+      <DialogHeader title={formatMessage("app.shortcutHelp.title")}>
+        <div className="relative mt-2">
           <Search
             aria-hidden="true"
             className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
@@ -194,13 +193,13 @@ function ShortcutHelpBody({
             data-testid="shortcut-help-search"
           />
         </div>
-      </div>
+      </DialogHeader>
       {/* 낭독 전용. 노드가 처음부터 문서에 있어야 내용 바뀜(결과 수 · 0건)이 낭독된다. */}
       <p className="sr-only" role="status" aria-live="polite" data-testid="shortcut-help-status">
         {statusText}
       </p>
 
-      <div className="@container min-h-0 flex-1 overflow-y-auto px-4 pb-2 pt-4">
+      <DialogBody scrollClassName="@container px-4 pb-2">
         {groups.length === 0 ? (
           <p className="px-2 py-3 text-label text-ink-muted" data-testid="shortcut-help-empty">
             {formatMessage("app.shortcutHelp.empty")}
@@ -239,25 +238,29 @@ function ShortcutHelpBody({
             ))}
           </div>
         )}
-      </div>
+      </DialogBody>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4 pt-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onChangeShortcuts}
-          data-testid="shortcut-help-change"
-        >
-          {formatMessage("app.shortcutHelp.change")}
-          <ArrowRight aria-hidden="true" />
-        </Button>
+      <DialogFooter
+        className="px-4 pb-4 pt-2"
+        leading={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onChangeShortcuts}
+            data-testid="shortcut-help-change"
+          >
+            {formatMessage("app.shortcutHelp.change")}
+            <ArrowRight aria-hidden="true" />
+          </Button>
+        }
+      >
         <p className="flex items-center gap-1 pe-2 text-meta text-ink-muted">
           {reopenBefore}
           <Keycaps keycaps={OPEN_SHORTCUT_HELP_SHORTCUT.keycaps} variant="inline" />
           {reopenAfter}
         </p>
-      </div>
+      </DialogFooter>
     </>
   );
 }

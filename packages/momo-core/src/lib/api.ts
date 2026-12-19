@@ -343,8 +343,9 @@ function sanitizeRosterMember(value: unknown): unknown {
     const { statusText: _bad, ...rest } = row;
     row = rest;
   }
-  // v3 agent profile text, and the human's email (#5780): a non-string drops the column, never the member.
-  for (const key of ["tagline", "roleLabel", "avatarPreset", "email"] as const) {
+  // v3 agent profile text, execution/auth placement (ADR-0228), and the human's email (#5780):
+  // a non-string drops the column, never the member.
+  for (const key of ["tagline", "roleLabel", "avatarPreset", "email", "executionPlace", "authLocation"] as const) {
     if (key in row && typeof row[key] !== "string") {
       const { [key]: _bad, ...rest } = row;
       row = rest;
@@ -2664,6 +2665,137 @@ export function openDirectMessage(
   );
 }
 
+/** Closed five-section partition of visible active agents (ADR-0229 「아8·아9 · 명부」, #7424). */
+export type RosterAgentSectionId =
+  | "local_machine"
+  | "our_space"
+  | "teammate_agents"
+  | "team_agents"
+  | "external";
+
+export type RosterAgentSectionStatus = "ok" | "forbidden";
+
+export interface RosterAgentSectionDto {
+  section: RosterAgentSectionId;
+  status: RosterAgentSectionStatus;
+  count: number;
+  agentMemberIds: string[];
+}
+
+/** Closed three-group overview order (ADR-0229 「아8·아9 · 명부」, #7424): mine → team → teammates. */
+export type RosterAgentOverviewGroupId = "mine" | "team" | "teammates";
+
+export interface RosterAgentOverviewItemDto {
+  agentMemberId: string;
+  group: RosterAgentOverviewGroupId;
+}
+
+export interface RosterAgentOverviewGroupDto {
+  group: RosterAgentOverviewGroupId;
+  count: number;
+  agentMemberIds: string[];
+}
+
+export interface RosterAgentOverviewDto {
+  totalCount: number;
+  maxCards: number;
+  items: RosterAgentOverviewItemDto[];
+  groups: RosterAgentOverviewGroupDto[];
+}
+
+export interface WorkspaceRosterMeta {
+  agentSections?: RosterAgentSectionDto[];
+  agentOverview?: RosterAgentOverviewDto;
+}
+
+const VALID_ROSTER_SECTIONS = new Set<string>([
+  "local_machine",
+  "our_space",
+  "teammate_agents",
+  "team_agents",
+  "external",
+]);
+
+const VALID_OVERVIEW_GROUPS = new Set<string>(["mine", "team", "teammates"]);
+
+const rosterMetaByResult = new WeakMap<readonly RosterMember[], WorkspaceRosterMeta>();
+
+/** Read additive `#7424` roster projection metadata attached to a `fetchRoster` result, if present. */
+export function getRosterMeta(
+  members: readonly RosterMember[] | undefined
+): WorkspaceRosterMeta | undefined {
+  return members ? rosterMetaByResult.get(members) : undefined;
+}
+
+function parseRosterAgentSections(raw: unknown): RosterAgentSectionDto[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const parsed: RosterAgentSectionDto[] = [];
+  for (const item of raw) {
+    const rec = record(item);
+    if (!rec) continue;
+    const section = str(rec, "section");
+    const status = str(rec, "status");
+    const count = num(rec, "count");
+    const ids = arrayField(rec, "agentMemberIds");
+    if (
+      !section ||
+      !VALID_ROSTER_SECTIONS.has(section) ||
+      (status !== "ok" && status !== "forbidden") ||
+      count === undefined ||
+      !ids
+    ) {
+      continue;
+    }
+    const agentMemberIds = ids.filter((id): id is string => typeof id === "string" && id.trim() !== "");
+    parsed.push({
+      section: section as RosterAgentSectionId,
+      status,
+      count: Math.max(0, Math.floor(count)),
+      agentMemberIds,
+    });
+  }
+  return parsed.length > 0 ? parsed : undefined;
+}
+
+function parseRosterAgentOverview(raw: unknown): RosterAgentOverviewDto | undefined {
+  const rec = record(raw);
+  if (!rec) return undefined;
+  const totalCount = num(rec, "totalCount");
+  const maxCards = num(rec, "maxCards");
+  const rawItems = arrayField(rec, "items");
+  const rawGroups = arrayField(rec, "groups");
+  if (totalCount === undefined || maxCards === undefined || !rawItems || !rawGroups) return undefined;
+  const items: RosterAgentOverviewItemDto[] = [];
+  for (const entry of rawItems) {
+    const item = record(entry);
+    if (!item) continue;
+    const agentMemberId = str(item, "agentMemberId");
+    const group = str(item, "group");
+    if (!agentMemberId || !group || !VALID_OVERVIEW_GROUPS.has(group)) continue;
+    items.push({ agentMemberId, group: group as RosterAgentOverviewGroupId });
+  }
+  const groups: RosterAgentOverviewGroupDto[] = [];
+  for (const entry of rawGroups) {
+    const item = record(entry);
+    if (!item) continue;
+    const group = str(item, "group");
+    const count = num(item, "count");
+    const ids = arrayField(item, "agentMemberIds");
+    if (!group || !VALID_OVERVIEW_GROUPS.has(group) || count === undefined || !ids) continue;
+    groups.push({
+      group: group as RosterAgentOverviewGroupId,
+      count: Math.max(0, Math.floor(count)),
+      agentMemberIds: ids.filter((id): id is string => typeof id === "string" && id.trim() !== ""),
+    });
+  }
+  return {
+    totalCount: Math.max(0, Math.floor(totalCount)),
+    maxCards: Math.max(0, Math.floor(maxCards)),
+    items,
+    groups,
+  };
+}
+
 /**
  * Active workspace members, humans and agents alike (agents are members).
  *
@@ -2675,15 +2807,27 @@ export function openDirectMessage(
  */
 export async function fetchRoster(
   workspaceId: string,
-  options: { includeSuspended?: boolean } = {}
+  options: { includeSuspended?: boolean; section?: RosterAgentSectionId } = {}
 ): Promise<RosterMember[]> {
-  const query = options.includeSuspended === true ? "?include=suspended" : "";
-  const res = await request<{ members: RosterMember[] }>(
-    `/v1/workspaces/${encodeURIComponent(workspaceId)}/roster${query}`
-  );
-  return (arrayField(res, "members") ?? [])
+  const params = new URLSearchParams();
+  if (options.includeSuspended === true) params.set("include", "suspended");
+  if (options.section) params.set("section", options.section);
+  const qs = params.toString();
+  const query = qs ? `?${qs}` : "";
+  const res = await request<{
+    members: RosterMember[];
+    agentSections?: unknown;
+    agentOverview?: unknown;
+  }>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/roster${query}`);
+  const members = (arrayField(res, "members") ?? [])
     .map(sanitizeRosterMember)
     .filter(isRosterMember);
+  const agentSections = parseRosterAgentSections(record(res)?.agentSections);
+  const agentOverview = parseRosterAgentOverview(record(res)?.agentOverview);
+  if (agentSections || agentOverview) {
+    rosterMetaByResult.set(members, { agentSections, agentOverview });
+  }
+  return members;
 }
 
 // ---- Presence (ADR-0160, 사용자 프레즌스 6b) -------------------------------
@@ -3904,6 +4048,8 @@ export interface MessageSearchPage {
   hits: MessageSearchHit[];
   /** 다음 페이지가 없으면 서버가 이 키를 아예 빼고 보낸다. */
   nextCursor?: string;
+  /** 조건이 적용된 서버 전체 건수(나27 계약). 구형 서버에서는 생략된다. */
+  totalCount?: number;
 }
 
 function searchHitFromWire(value: unknown): MessageSearchHit | null {
@@ -3950,6 +4096,9 @@ export async function searchMessages(
     limit?: number;
     cursor?: string;
     channelId?: string;
+    authorMemberId?: string;
+    fromMs?: number;
+    toMs?: number;
     signal?: AbortSignal;
   } = {}
 ): Promise<MessageSearchPage> {
@@ -3957,6 +4106,9 @@ export async function searchMessages(
   params.set("limit", String(options.limit ?? SEARCH_LIMIT_DEFAULT));
   if (options.cursor !== undefined) params.set("cursor", options.cursor);
   if (options.channelId !== undefined) params.set("channel", options.channelId);
+  if (options.authorMemberId !== undefined) params.set("author", options.authorMemberId);
+  if (options.fromMs !== undefined) params.set("from", String(Math.trunc(options.fromMs)));
+  if (options.toMs !== undefined) params.set("to", String(Math.trunc(options.toMs)));
   const res = await request<unknown>(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId
@@ -3966,11 +4118,17 @@ export async function searchMessages(
   const source = responseRecord(res);
   const hits = arrayField<unknown>(source, "hits") ?? [];
   const nextCursor = str(source, "nextCursor");
+  const rawTotal = num(source, "totalCount");
+  const totalCount =
+    rawTotal !== undefined && Number.isInteger(rawTotal) && rawTotal >= 0
+      ? rawTotal
+      : undefined;
   return {
     hits: hits
       .map(searchHitFromWire)
       .filter((hit): hit is MessageSearchHit => hit !== null),
     ...(nextCursor === undefined ? {} : { nextCursor }),
+    ...(totalCount === undefined ? {} : { totalCount }),
   };
 }
 

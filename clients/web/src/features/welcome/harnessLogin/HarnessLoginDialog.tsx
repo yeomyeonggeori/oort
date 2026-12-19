@@ -41,7 +41,7 @@ import {
 import { keyPlatformOf } from "@momo/core/features/workbench/keymap";
 import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { Button } from "@/design/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/design/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
 import { KomettoGuide } from "@/features/onboarding/guide/KomettoGuide";
 import { loadBrowserMirror } from "@/features/workbench/local/localSessions";
@@ -346,7 +346,7 @@ function LoginDialogBody({
   if (stage === "register" && register !== null) {
     return (
       <DialogContent
-        className="harness-login gap-4 p-6"
+        className="harness-login"
         data-testid="harness-login-dialog"
         data-phase="register"
         onEscapeKeyDown={(event) => {
@@ -359,23 +359,25 @@ function LoginDialogBody({
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <DialogTitle className="sr-only">{formatMessage(loginDialogTitleKey(harness))}</DialogTitle>
-        <RegisterStepBody
-          onGuard={(guarded) => {
-            guardRef.current = guarded;
-          }}
-          harness={harness}
-          context={register}
-          onClose={onClose}
-          fixture={fixture?.register ?? null}
-          showLoggedIn={startAt !== "register"}
-        />
+        <DialogBody className="py-6">
+          <RegisterStepBody
+            onGuard={(guarded) => {
+              guardRef.current = guarded;
+            }}
+            harness={harness}
+            context={register}
+            onClose={onClose}
+            fixture={fixture?.register ?? null}
+            showLoggedIn={startAt !== "register"}
+          />
+        </DialogBody>
       </DialogContent>
     );
   }
 
   return (
     <DialogContent
-      className="harness-login gap-4 p-6"
+      className="harness-login"
       aria-describedby={lineId}
       data-testid="harness-login-dialog"
       data-phase={status.phase}
@@ -404,80 +406,93 @@ function LoginDialogBody({
       }}
     >
       <DialogTitle className="sr-only">{formatMessage(loginDialogTitleKey(harness))}</DialogTitle>
-      <KomettoGuide
-        expression={guide.expression}
-        line={guide.line}
-        detail={guide.detail}
-        lineId={lineId}
-        lineTestId="harness-login-line"
-      />
-      {/* 어느 계정 폴더에 로그인하는지(프로필이 둘 이상이면 헷갈린다). */}
-      {profile !== null && (
-        <p className="break-keep text-meta text-ink-muted [overflow-wrap:anywhere]" data-testid="harness-login-profile">
-          {remote ? remoteProfileLoginLine(harness, profile) : profileLoginLine(harness, profile)}
-        </p>
-      )}
-
-      {/* 보조 링크 한 묶음(design-review L4). */}
-      <div className="flex min-w-0 flex-col gap-2">
-        {showCode && <CodeField onSubmit={(code) => controller?.submitCode(code)} />}
-
-        {spawnFailed && profile === null && (
-          <FallbackRow
-            harness={harness}
-            onStarted={() => {
-              onFallbackStarted(harness);
-              onClose();
-            }}
-          />
+      <DialogBody className="pt-6">
+        <KomettoGuide
+          expression={guide.expression}
+          line={guide.line}
+          detail={guide.detail}
+          lineId={lineId}
+          lineTestId="harness-login-line"
+        />
+        {/* 어느 계정 폴더에 로그인하는지(프로필이 둘 이상이면 헷갈린다). */}
+        {profile !== null && (
+          <p className="break-keep text-meta text-ink-muted [overflow-wrap:anywhere]" data-testid="harness-login-profile">
+            {remote ? remoteProfileLoginLine(harness, profile) : profileLoginLine(harness, profile)}
+          </p>
         )}
 
-        {canShowTerminal && (
-          <div className="flex min-w-0 flex-col gap-2">
-            <button
-              type="button"
-              className="harness-login-disclosure press focus-visible:focus-ring"
-              aria-expanded={terminalOpen}
-              aria-controls={terminalOpen ? `${lineId}-terminal` : undefined}
-              onClick={() => setTerminalOpen((open) => !open)}
-              data-testid="harness-login-terminal-toggle"
-            >
-              {formatMessage(terminalOpen ? LOGIN_TERMINAL_HIDE_KEY : LOGIN_TERMINAL_SHOW_KEY)}
-            </button>
-            {terminalOpen && controller !== null && (
-              <div
-                id={`${lineId}-terminal`}
-                className="harness-login-terminal"
-                data-testid="harness-login-terminal"
+        {/* 보조 링크 한 묶음(design-review L4). */}
+        <div className="flex min-w-0 flex-col gap-2">
+          {showCode && <CodeField onSubmit={(code) => controller?.submitCode(code)} />}
+
+          {spawnFailed && profile === null && (
+            <FallbackRow
+              harness={harness}
+              onStarted={() => {
+                onFallbackStarted(harness);
+                onClose();
+              }}
+            />
+          )}
+
+          {canShowTerminal && (
+            <div className="flex min-w-0 flex-col gap-2">
+              <button
+                type="button"
+                className="harness-login-disclosure press focus-visible:focus-ring"
+                aria-expanded={terminalOpen}
+                aria-controls={terminalOpen ? `${lineId}-terminal` : undefined}
+                onClick={() => setTerminalOpen((open) => !open)}
+                data-testid="harness-login-terminal-toggle"
               >
-                <LocalTerminalPane
-                  key={live.paneId}
-                  pane={{ id: live.paneId, index: 1, focused: true, maximized: false }}
-                  platform={keyPlatformOf(navigator.platform || navigator.userAgent)}
-                  sessions={controller.sessions}
-                  label={formatMessage("onboarding.harnessLogin.terminalAria", {
-                    title: formatMessage(loginDialogTitleKey(harness)),
-                  })}
-                  restartable={false}
-                />
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+                {formatMessage(terminalOpen ? LOGIN_TERMINAL_HIDE_KEY : LOGIN_TERMINAL_SHOW_KEY)}
+              </button>
+              {terminalOpen && controller !== null && (
+                <div
+                  id={`${lineId}-terminal`}
+                  className="harness-login-terminal"
+                  data-testid="harness-login-terminal"
+                >
+                  <LocalTerminalPane
+                    key={live.paneId}
+                    pane={{ id: live.paneId, index: 1, focused: true, maximized: false }}
+                    platform={keyPlatformOf(navigator.platform || navigator.userAgent)}
+                    sessions={controller.sessions}
+                    label={formatMessage("onboarding.harnessLogin.terminalAria", {
+                      title: formatMessage(loginDialogTitleKey(harness)),
+                    })}
+                    restartable={false}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </DialogBody>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-        {deviceAvailable && (
-          <Button
-            type="button"
-            variant="ghost"
-            className="mr-auto"
-            onClick={() => retry("device")}
-            data-testid="harness-login-device"
-          >
-            {formatMessage(LOGIN_DEVICE_KEY)}
-          </Button>
-        )}
+      <DialogFooter
+        leading={
+          deviceAvailable ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => retry("device")}
+              data-testid="harness-login-device"
+            >
+              {formatMessage(LOGIN_DEVICE_KEY)}
+            </Button>
+          ) : status.phase !== "connected" && status.phase !== "failed" && external !== null && onCancel ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onClose}
+              data-testid="harness-login-detach"
+            >
+              {formatMessage(LOGIN_DETACH_KEY)}
+            </Button>
+          ) : undefined
+        }
+      >
         {status.phase === "connected" ? (
           <Button ref={primaryRef} type="button" onClick={onClose} data-testid="harness-login-done">
             {formatMessage(LOGIN_DONE_KEY)}
@@ -506,18 +521,6 @@ function LoginDialogBody({
             )}
           </>
         ) : (
-          <>
-            {external !== null && onCancel && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="mr-auto"
-                onClick={onClose}
-                data-testid="harness-login-detach"
-              >
-                {formatMessage(LOGIN_DETACH_KEY)}
-              </Button>
-            )}
           <Button
             ref={primaryRef}
             type="button"
@@ -533,9 +536,8 @@ function LoginDialogBody({
           >
             {formatMessage(LOGIN_CANCEL_KEY)}
           </Button>
-          </>
         )}
-      </div>
+      </DialogFooter>
     </DialogContent>
   );
 }
