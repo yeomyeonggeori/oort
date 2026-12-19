@@ -1471,6 +1471,11 @@ pub fn build_app(state: AppState) -> Router {
             get(routes::file_collections::list_channel_collections),
         )
         .route(
+            "/v1/workspaces/{ws}/channels/{ch}/file-policy",
+            get(routes::file_collections::get_channel_file_policy)
+                .patch(routes::file_collections::patch_channel_file_policy),
+        )
+        .route(
             "/v1/workspaces/{ws}/file-collections",
             get(routes::file_collections::list_workspace_collections),
         )

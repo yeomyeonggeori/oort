@@ -29,6 +29,7 @@ route	GET /v1/workspaces/{ws}/channels/{ch}/attachments	routes::attachments::lis
 route	GET /v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/poster	routes::attachment_media::poster	closed_to_agent:absent from required_agent_scope
 route	GET /v1/workspaces/{ws}/channels/{ch}/files	routes::file_collections::list_channel_files	closed_to_agent:absent from required_agent_scope
 route	GET /v1/workspaces/{ws}/channels/{ch}/file-collections	routes::file_collections::list_channel_collections	closed_to_agent:absent from required_agent_scope
+route	GET /v1/workspaces/{ws}/channels/{ch}/file-policy	routes::file_collections::get_channel_file_policy	closed_to_agent:require_human + absent from required_agent_scope
 route	GET /v1/workspaces/{ws}/file-collections	routes::file_collections::list_workspace_collections	closed_to_agent:absent from required_agent_scope
 route	GET /v1/workspaces/{ws}/file-vault/originals	routes::file_collections::list_vault_originals	closed_to_agent:absent from required_agent_scope
 route	GET /v1/workspaces/{ws}/file-vault/originals/{original}	routes::file_collections::get_vault_original	closed_to_agent:absent from required_agent_scope

@@ -103,6 +103,7 @@ GET	/v1/workspaces/{ws}/channels/{ch}/attachments	routes::attachments::list	auth
 GET	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/content	routes::attachments::content	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/poster	routes::attachment_media::poster	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/file-collections	routes::file_collections::list_channel_collections	auth::require_principal	-
+GET	/v1/workspaces/{ws}/channels/{ch}/file-policy	routes::file_collections::get_channel_file_policy	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/files	routes::file_collections::list_channel_files	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/huddles/active	routes::huddles::active	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/memory/digests	routes::memory::list_digests	auth::require_principal	-
@@ -224,6 +225,7 @@ PATCH	/v1/workspaces/{ws}	routes::workspaces::rename	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/agents/{agent}	routes::agents::rename	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/channels/{ch}	routes::channels::update	auth::require_principal	member_write(rate_limit::MemberWrite::ChannelEdit)
 PATCH	/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant	routes::channels::downgrade_agent_read_grant	auth::require_principal	-
+PATCH	/v1/workspaces/{ws}/channels/{ch}/file-policy	routes::file_collections::patch_channel_file_policy	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/channels/{ch}/members/{member}/role	routes::member_lifecycle::change_channel_role	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/channels/{ch}/memory/settings	routes::memory::patch_channel_settings	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/dev-access	routes::dev_access::update_policy	auth::require_principal	-

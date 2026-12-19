@@ -3101,4 +3101,25 @@ BEGIN
 END $$;
 -- END agent-classification-confirmation-lockdown
 
+-- BEGIN channel-file-policy-lockdown (#7679, ADR-0231 D5 · D7).
+DO $$
+DECLARE
+  r text;
+BEGIN
+  IF to_regclass('public.channel_file_policy') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.channel_file_policy FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN (
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin',
+    'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ) LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.channel_file_policy FROM %I', r);
+    IF r = 'momo_app' THEN
+      GRANT SELECT, INSERT, UPDATE ON TABLE public.channel_file_policy TO momo_app;
+    END IF;
+  END LOOP;
+END $$;
+-- END channel-file-policy-lockdown
+
 COMMIT;

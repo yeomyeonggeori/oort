@@ -2232,6 +2232,93 @@
           format: int64
           minimum: 0
 
+    ChannelFilePolicyResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - channelId
+        - exportScope
+        - contentReadCeiling
+        - isConfidential
+        - organizeMode
+        - organizerAgentMemberId
+        - newAttachmentMetadataRead
+        - allowExceptionRequests
+        - weeklyDigestEnabled
+        - revision
+        - updatedByMemberId
+        - updatedAtMs
+      description: Effective per-channel file policy (ADR-0231 D2 · D4 · D5 · D7, #7679).
+      properties:
+        channelId:
+          type: string
+          format: uuid
+        exportScope:
+          type: string
+          enum: [workspace, channel_only]
+        contentReadCeiling:
+          type: string
+          enum: [none, granted_collections, all_attachments]
+        isConfidential:
+          type: boolean
+        organizeMode:
+          type: string
+          enum: [off, on_ask, suggest_confirm, auto_collect, suggest_by_name]
+        organizerAgentMemberId:
+          type: string
+          format: uuid
+          nullable: true
+        newAttachmentMetadataRead:
+          type: boolean
+        allowExceptionRequests:
+          type: boolean
+        weeklyDigestEnabled:
+          type: boolean
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+        updatedByMemberId:
+          type: string
+          format: uuid
+          nullable: true
+        updatedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    UpdateChannelFilePolicyRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision]
+      description: Partial update for `updateChannelFilePolicy` (#7679).
+      properties:
+        expectedRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        exportScope:
+          type: string
+          enum: [workspace, channel_only]
+        contentReadCeiling:
+          type: string
+          enum: [none, granted_collections, all_attachments]
+        isConfidential:
+          type: boolean
+        organizeMode:
+          type: string
+          enum: [off, on_ask, suggest_confirm, auto_collect, suggest_by_name]
+        organizerAgentMemberId:
+          type: string
+          format: uuid
+          nullable: true
+        newAttachmentMetadataRead:
+          type: boolean
+        allowExceptionRequests:
+          type: boolean
+        weeklyDigestEnabled:
+          type: boolean
+
     MessageAttachment:
       type: object
       required: [id, name, mime, sizeBytes]
