@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, KeyRound, MoreHorizontal, Plus, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, ChevronRight, KeyRound, MoreHorizontal, Plus, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { Card } from "@/design/ui/card";
 import { CardHead } from "@/design/ui/card-head";
@@ -119,6 +120,7 @@ interface PaneProps {
 }
 
 export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null }: PaneProps) {
+  const navigate = useNavigate();
   const client = useQueryClient();
   const localeService = useLocaleService();
   const { formatMessage } = localeService;
@@ -604,6 +606,24 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
       {link && !denied && !linkQuery.isError && !linkQuery.isPending && (
         <PersonalKeysOperatorSection workspaceId={workspaceId} offline={offline} link={link} />
       )}
+
+      {/* ADR-0228 D5: 금고(L5)는 설정 › 보안에 두고 AI 화면에서 잇는다. */}
+      <Card className="flex min-w-0 flex-wrap items-center justify-between gap-2 p-card">
+        <span className="break-keep text-body font-semibold text-ink">
+          {formatMessage("settings.navD.sectionSecurity")}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="tap-target"
+          onClick={() => navigate("/settings?section=security")}
+          data-testid="ai-team-keys-open-security-vault"
+        >
+          {formatMessage("settings.security.openFromAiHub")}
+          <ArrowUpRight aria-hidden="true" />
+        </Button>
+      </Card>
     </div>
   );
 }
