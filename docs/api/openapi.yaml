@@ -22199,6 +22199,66 @@ paths:
         '403': {description: An active human DM participant is required.}
         '404': {description: No current consented agent seat visible to this participant.}
 
+  /v1/workspaces/{workspace}/shared-runner/profile-creators:
+    get:
+      operationId: listSharedRunnerProfileCreators
+      summary: List workspace members designated to create personal shared-runner profiles (ADR-0228 D2, ADR-0229 R73).
+      description: >
+        Workspace owner or admin full human app session only. Readable even while
+        MOMO_SHARED_RUNNER_PROFILES_ENABLED is off.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Active designated creators and creation switch state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileCreatorListResponse'}
+        '401': {description: Authentication required.}
+        '403': {description: Workspace admin full human app session required.}
+
+  /v1/workspaces/{workspace}/shared-runner/profile-creators/{member}:
+    put:
+      operationId: designateSharedRunnerProfileCreator
+      summary: Designate an active non-guest human to create a personal shared-runner profile (ADR-0229 R73).
+      description: >
+        Workspace owner or admin full human app session only. Target must be an active
+        non-guest human of the same workspace. Idempotent: repeating an active designation
+        writes zero additional audit rows.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: member, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Member designated (or already designated).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileCreatorMutationResponse'}
+        '400': {description: Target is not an active non-guest human (invalid_shared_runner_profile_creator).}
+        '401': {description: Authentication required.}
+        '403': {description: Workspace admin full human app session required.}
+        '404': {description: Target member not found in this workspace.}
+    delete:
+      operationId: revokeSharedRunnerProfileCreator
+      summary: Revoke a member's designation to create a personal shared-runner profile (ADR-0229 R73).
+      description: >
+        Workspace owner or admin full human app session only. Idempotent: repeating a
+        revocation writes zero additional audit rows.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: member, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Designation revoked (or already absent).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileCreatorMutationResponse'}
+        '401': {description: Authentication required.}
+        '403': {description: Workspace admin full human app session required.}
+
 components:
   securitySchemes:
     bearerAuth:
@@ -40561,3 +40621,36 @@ components:
         activityId: {type: string, minLength: 1, maxLength: 128}
         endReason: {type: string, enum: [stopped_by_user]}
         reason: {type: string, enum: [already_ended_or_replaced]}
+
+    SharedRunnerProfileCreatorDto:
+      type: object
+      additionalProperties: false
+      required: [memberId, displayName, handle, designatedAtMs]
+      properties:
+        memberId: {type: string, format: uuid}
+        displayName: {type: string}
+        handle: {type: string}
+        designatedByMemberId: {type: string, format: uuid, nullable: true}
+        designatedAtMs: {type: integer, format: int64}
+
+    SharedRunnerProfileCreatorListResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, creationEnabled, items]
+      properties:
+        schema: {type: string, enum: [momo.shared_runner.profile_creators.v1]}
+        creationEnabled: {type: boolean}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/SharedRunnerProfileCreatorDto'}
+
+    SharedRunnerProfileCreatorMutationResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, memberId, designated, changed]
+      properties:
+        schema: {type: string, enum: [momo.shared_runner.profile_creator.v1]}
+        memberId: {type: string, format: uuid}
+        designated: {type: boolean}
+        changed: {type: boolean}
+        designatedAtMs: {type: integer, format: int64}

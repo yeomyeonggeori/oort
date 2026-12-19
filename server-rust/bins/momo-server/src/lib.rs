@@ -307,6 +307,9 @@ pub struct AppState {
     /// Off by default; while off, new archive transitions are refused while existing archived agents
     /// remain archived and closed across every door.
     pub team_agent_archive_enabled: bool,
+    /// ADR-0228 「상한과 끄는 값」 (#7702): shared-runner personal profile creation switch
+    /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, default **off**). Creator list reads stay open.
+    pub shared_runner_profiles_enabled: bool,
     /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
     /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
@@ -569,6 +572,7 @@ impl AppState {
             default_identity_seat_enabled: false,
             channel_archive_enabled: false,
             team_agent_archive_enabled: false,
+            shared_runner_profiles_enabled: false,
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
             hosted_quick_add_preview_key: Arc::new(hosted_quick_add_preview_key),
@@ -1056,6 +1060,13 @@ impl AppState {
     /// (`MOMO_TEAM_AGENT_ARCHIVE_ENABLED`, ADR-0229 D3 · R18, #7658).
     pub fn with_team_agent_archive_enabled(mut self, enabled: bool) -> Self {
         self.team_agent_archive_enabled = enabled;
+        self
+    }
+
+    /// Enable or disable shared-runner personal profile creation
+    /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, ADR-0228, #7702). Default: off.
+    pub fn with_shared_runner_profiles_enabled(mut self, enabled: bool) -> Self {
+        self.shared_runner_profiles_enabled = enabled;
         self
     }
 
@@ -2809,6 +2820,17 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/cohosted-agent/model",
             put(routes::cohosted_agent::put_model),
+        )
+        // #7702 (ADR-0228 D2 · ADR-0229 R73) — workspace admin designates active non-guest
+        // humans allowed to create one personal shared-runner profile. Full human app session only.
+        .route(
+            "/v1/workspaces/{ws}/shared-runner/profile-creators",
+            get(routes::shared_runner_profiles::list_creators),
+        )
+        .route(
+            "/v1/workspaces/{ws}/shared-runner/profile-creators/{member}",
+            put(routes::shared_runner_profiles::designate_creator)
+                .delete(routes::shared_runner_profiles::revoke_creator),
         )
         // #3873 (ADR-0147 증보 2026-10-16) — which AI link an agent is pinned to.
         // Instance operator only (both verbs); absent from the agent-route
