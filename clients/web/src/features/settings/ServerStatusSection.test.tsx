@@ -7,6 +7,7 @@ import { fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
+import { WireShapeError } from "@momo/core/lib/wire";
 import * as installationStatusApi from "@momo/core/features/settings/installationStatus";
 import { AiExternalPane } from "@/features/aiHub/AiExternalPane";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -139,11 +140,18 @@ afterEach(() => {
   host = null;
 });
 
-function mountSection(locale?: AppLocale): HTMLElement {
+function mountSection(locale?: AppLocale, providedClient?: QueryClient): {
+  host: HTMLElement;
+  client: QueryClient;
+} {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client =
+    providedClient ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 30_000 } },
+    });
   const inner = createElement(
     QueryClientProvider,
     { client },
@@ -154,14 +162,21 @@ function mountSection(locale?: AppLocale): HTMLElement {
       locale ? createElement(LocaleProvider, { locale, children: inner }) : inner
     )
   );
-  return host;
+  return { host, client };
 }
 
-function mountExternalPane(initialEntry = "/ai/external"): HTMLElement {
+function mountExternalPane(initialEntry = "/ai/external", providedClient?: QueryClient): {
+  host: HTMLElement;
+  client: QueryClient;
+} {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client =
+    providedClient ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 30_000 } },
+    });
   act(() =>
     root?.render(
       createElement(LocaleProvider, {
@@ -189,7 +204,7 @@ function mountExternalPane(initialEntry = "/ai/external"): HTMLElement {
       })
     )
   );
-  return host;
+  return { host, client };
 }
 
 describe("ServerStatusSection & AI 외부 연결 운영자 입구 (#7472)", () => {
@@ -198,7 +213,7 @@ describe("ServerStatusSection & AI 외부 연결 운영자 입구 (#7472)", () =
     vi.mocked(installationStatusApi.fetchInstallationAlertConfig).mockRejectedValue(
       new ApiError(403, "instance operator required")
     );
-    const deniedEl = mountExternalPane("/ai/external");
+    const { host: deniedEl } = mountExternalPane("/ai/external");
     await waitFor(() =>
       expect(vi.mocked(installationStatusApi.fetchInstallationAlertConfig)).toHaveBeenCalled()
     );
@@ -209,7 +224,7 @@ describe("ServerStatusSection & AI 외부 연결 운영자 입구 (#7472)", () =
     // 직접 URL 진입 시에도 상세 요청 0건 · 변경 폼 0건
     act(() => root?.unmount());
     deniedEl.remove();
-    const directEl = mountExternalPane("/ai/external/status");
+    const { host: directEl } = mountExternalPane("/ai/external/status");
     await waitFor(() =>
       expect(directEl.querySelector('[data-testid="server-status-denied"]')).not.toBeNull()
     );
@@ -227,7 +242,7 @@ describe("ServerStatusSection & AI 외부 연결 운영자 입구 (#7472)", () =
       deadMansSwitchConfigured: false,
       deadMansSwitchMaskedTarget: null,
     });
-    const opEl = mountExternalPane("/ai/external");
+    const { host: opEl } = mountExternalPane("/ai/external");
     await waitFor(() =>
       expect(opEl.querySelector('[data-testid="ai-external-row-server-status"]')).not.toBeNull()
     );
@@ -252,7 +267,7 @@ describe("ServerStatusSection & AI 외부 연결 운영자 입구 (#7472)", () =
       checkedAt: "2026-12-19T05:30:00Z",
     });
 
-    const el = mountSection(koLocale);
+    const { host: el } = mountSection(koLocale);
     await waitFor(() =>
       expect(el.querySelector('[data-testid="server-status-overall-chip"]')?.textContent).toBe(
         "중단"
@@ -295,7 +310,7 @@ describe("ServerStatusSection & AI 외부 연결 운영자 입구 (#7472)", () =
       })
       .mockResolvedValueOnce(DETAILED_SNAPSHOT);
 
-    const el = mountSection(koLocale);
+    const { host: el } = mountSection(koLocale);
     await waitFor(() =>
       expect(el.querySelector('[data-testid="server-status-token-input"]')).not.toBeNull()
     );
@@ -311,6 +326,10 @@ describe("ServerStatusSection & AI 외부 연결 운영자 입구 (#7472)", () =
     await waitFor(() =>
       expect(el.querySelector('[data-testid="server-status-components"]')).not.toBeNull()
     );
+
+    // 적용한 상태 토큰은 입력칸에서 즉시 비워지고 화면 텍스트에도 0건
+    expect(tokenInput.value).toBe("");
+    expect(el.querySelector('[data-testid="server-status-token-clear"]')).not.toBeNull();
 
     const senderCard = el.querySelector('[data-testid="server-status-component-webhook-sender"]')!;
     expect(senderCard.textContent).toContain("알림 전송");
@@ -343,7 +362,7 @@ describe("ServerStatusSection & AI 외부 연결 운영자 입구 (#7472)", () =
       checkedAt: "2026-12-19T05:30:00Z",
     });
 
-    const el = mountSection(koLocale);
+    const { host: el, client } = mountSection(koLocale);
     await waitFor(() =>
       expect(el.querySelector('[data-testid="server-status-sender-warning"]')).not.toBeNull()
     );
@@ -387,10 +406,175 @@ describe("ServerStatusSection & AI 외부 연결 운영자 입구 (#7472)", () =
       { format: "oort", url: secretUrl },
       { hasOperatorSession: true, usingStatusTokenOnly: false }
     );
-    // 저장 뒤 입력칸이 비워지고 비밀 원문이 DOM 어디에도 남지 않는다
+    // 저장 뒤 입력칸이 비워지고 비밀 원문이 DOM · React Query 변경 기록 어디에도 남지 않는다
     expect(urlInput.value).toBe("");
     expect(el.textContent).toContain("hooks.slack.com/…");
     expect(el.textContent).not.toContain("SECRET_ALERT_PATH");
+    const mutationStates = JSON.stringify(
+      client.getMutationCache().getAll().map((m) => m.state)
+    );
+    expect(mutationStates).not.toContain("SECRET_ALERT_PATH");
+  });
+
+  it("H3: 같은 앱 캐시(staleTime 30s)로 목록에서 상세 이동 시 매번 재확인하고, 재확인 거절 시 즉시 닫힌다", async () => {
+    const sharedClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, refetchOnWindowFocus: false, staleTime: 30_000 },
+      },
+    });
+    const allowedConfig: installationStatusApi.InstallationAlertConfig = {
+      configured: false,
+      format: null,
+      maskedTarget: null,
+      updatedAt: null,
+      deadMansSwitchConfigured: false,
+      deadMansSwitchMaskedTarget: null,
+    };
+    vi.mocked(installationStatusApi.fetchInstallationAlertConfig)
+      .mockResolvedValueOnce(allowedConfig)
+      .mockResolvedValueOnce(allowedConfig)
+      .mockResolvedValueOnce(allowedConfig)
+      .mockRejectedValueOnce(new ApiError(403, "operator revoked"));
+    vi.mocked(installationStatusApi.fetchInstallationStatus).mockResolvedValue({
+      kind: "public",
+      status: "ok",
+      checkedAt: "2026-12-19T05:30:00Z",
+    });
+
+    const { host: el } = mountExternalPane("/ai/external", sharedClient);
+    await waitFor(() =>
+      expect(el.querySelector('[data-testid="ai-external-open-server-status"]')).not.toBeNull()
+    );
+    expect(vi.mocked(installationStatusApi.fetchInstallationAlertConfig)).toHaveBeenCalledTimes(1);
+
+    // 같은 캐시에서 즉시 상세로 이동 -> 새 재확인이 실행되어 확인 중에 멈추지 않고 열린다
+    fireEvent.click(el.querySelector('[data-testid="ai-external-open-server-status"]')!);
+    await waitFor(() =>
+      expect(el.querySelector('[data-testid="server-status-section"]')).not.toBeNull()
+    );
+    expect(el.querySelector('[data-testid="server-status-checking"]')).toBeNull();
+    expect(vi.mocked(installationStatusApi.fetchInstallationAlertConfig)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(installationStatusApi.fetchInstallationStatus)).toHaveBeenCalledTimes(1);
+
+    // 목록으로 돌아갔다가 다시 상세로 진입 시 서버가 403으로 거절 -> 즉시 닫히고 상태 조회 0회 추가
+    fireEvent.click(el.querySelector('[data-testid="ai-external-back"]')!);
+    await waitFor(() =>
+      expect(el.querySelector('[data-testid="ai-external-open-server-status"]')).not.toBeNull()
+    );
+    expect(vi.mocked(installationStatusApi.fetchInstallationAlertConfig)).toHaveBeenCalledTimes(3);
+
+    fireEvent.click(el.querySelector('[data-testid="ai-external-open-server-status"]')!);
+    await waitFor(() =>
+      expect(el.querySelector('[data-testid="server-status-denied"]')).not.toBeNull()
+    );
+    expect(el.querySelector('[data-testid="server-status-alert-form"]')).toBeNull();
+    expect(vi.mocked(installationStatusApi.fetchInstallationAlertConfig)).toHaveBeenCalledTimes(4);
+    expect(vi.mocked(installationStatusApi.fetchInstallationStatus)).toHaveBeenCalledTimes(1);
+  });
+
+  it("Medium 2: 저장·삭제·시험 발송의 운영자 권한 거절은 폼을 닫고 비밀을 비우며, 읽기 토큰 401과 구별한다", async () => {
+    const configuredConfig: installationStatusApi.InstallationAlertConfig = {
+      configured: true,
+      format: "slack",
+      maskedTarget: "hooks.slack.com/…",
+      updatedAt: "2026-12-19T05:35:00Z",
+      deadMansSwitchConfigured: false,
+      deadMansSwitchMaskedTarget: null,
+    };
+    vi.mocked(installationStatusApi.fetchInstallationAlertConfig).mockResolvedValue(
+      configuredConfig
+    );
+    vi.mocked(installationStatusApi.fetchInstallationStatus)
+      .mockResolvedValueOnce({
+        kind: "public",
+        status: "ok",
+        checkedAt: "2026-12-19T05:30:00Z",
+      })
+      .mockRejectedValueOnce(new ApiError(401, "bad status token"));
+
+    // 1) 읽기 토큰 자체가 401로 거절돼도 운영자 세션 승인과 폼은 유지된다
+    const { host: el1 } = mountSection(koLocale);
+    await waitFor(() =>
+      expect(el1.querySelector('[data-testid="server-status-token-input"]')).not.toBeNull()
+    );
+    const tokenInput = el1.querySelector(
+      '[data-testid="server-status-token-input"]'
+    ) as HTMLInputElement;
+    fireEvent.change(tokenInput, { target: { value: "wrong-read-token-123" } });
+    fireEvent.submit(el1.querySelector('[data-testid="server-status-token-form"]')!);
+    await waitFor(() =>
+      expect(el1.querySelector('[data-testid="server-status-read-error"]')).not.toBeNull()
+    );
+    expect(tokenInput.value).toBe("");
+    expect(el1.querySelector('[data-testid="server-status-alert-form"]')).not.toBeNull();
+    expect(el1.querySelector('[data-testid="server-status-denied"]')).toBeNull();
+
+    // 2) 경보 저장이 403으로 거절되면 폼과 상세 읽기를 즉시 닫고 비밀과 변경 기록을 비운다
+    vi.mocked(installationStatusApi.saveInstallationAlertConfig).mockRejectedValueOnce(
+      new ApiError(403, "operator session required")
+    );
+    const urlInput = el1.querySelector(
+      '[data-testid="server-status-alert-url-input"]'
+    ) as HTMLInputElement;
+    fireEvent.change(urlInput, {
+      target: { value: "https://hooks.slack.com/services/T1/B2/REVOKED_SECRET" },
+    });
+    fireEvent.submit(el1.querySelector('[data-testid="server-status-alert-form"]')!);
+    await waitFor(() =>
+      expect(el1.querySelector('[data-testid="server-status-denied"]')).not.toBeNull()
+    );
+    expect(el1.querySelector('[data-testid="server-status-alert-form"]')).toBeNull();
+    expect(el1.textContent).not.toContain("REVOKED_SECRET");
+
+    // 3) 경보 삭제가 403으로 거절돼도 즉시 닫힌다
+    act(() => root?.unmount());
+    el1.remove();
+    vi.mocked(installationStatusApi.fetchInstallationStatus).mockResolvedValue({
+      kind: "public",
+      status: "ok",
+      checkedAt: "2026-12-19T05:30:00Z",
+    });
+    vi.mocked(installationStatusApi.deleteInstallationAlertConfig).mockRejectedValueOnce(
+      new ApiError(403, "operator session revoked")
+    );
+    const { host: elDel } = mountSection(koLocale);
+    await waitFor(() =>
+      expect(elDel.querySelector('[data-testid="server-status-alert-remove"]')).not.toBeNull()
+    );
+    fireEvent.click(elDel.querySelector('[data-testid="server-status-alert-remove"]')!);
+    fireEvent.click(elDel.querySelector('[data-testid="server-status-alert-remove-confirm"]')!);
+    await waitFor(() =>
+      expect(elDel.querySelector('[data-testid="server-status-denied"]')).not.toBeNull()
+    );
+    expect(elDel.querySelector('[data-testid="server-status-alert-form"]')).toBeNull();
+
+    // 4) 시험 발송 403 거절 시에도 즉시 닫힌다
+    act(() => root?.unmount());
+    elDel.remove();
+    vi.mocked(installationStatusApi.sendTestInstallationAlert).mockRejectedValueOnce(
+      new ApiError(403, "operator session revoked")
+    );
+    const { host: el2 } = mountSection(koLocale);
+    await waitFor(() =>
+      expect(el2.querySelector('[data-testid="server-status-alert-test"]')).not.toBeNull()
+    );
+    fireEvent.click(el2.querySelector('[data-testid="server-status-alert-test"]')!);
+    await waitFor(() =>
+      expect(el2.querySelector('[data-testid="server-status-denied"]')).not.toBeNull()
+    );
+    expect(el2.querySelector('[data-testid="server-status-alert-form"]')).toBeNull();
+
+    // 5) 계약 밖 응답(WireShapeError)도 fail-closed로 입구와 상세를 닫는다
+    act(() => root?.unmount());
+    el2.remove();
+    vi.mocked(installationStatusApi.fetchInstallationAlertConfig).mockRejectedValueOnce(
+      new WireShapeError()
+    );
+    const { host: el3 } = mountExternalPane("/ai/external");
+    await waitFor(() =>
+      expect(vi.mocked(installationStatusApi.fetchInstallationAlertConfig)).toHaveBeenCalled()
+    );
+    expect(el3.querySelector('[data-testid="ai-external-row-server-status"]')).toBeNull();
   });
 
   it("Acceptance 5: 영어 화면(en-US)에서 새 한글 문구가 0개다", async () => {
@@ -405,7 +589,7 @@ describe("ServerStatusSection & AI 외부 연결 운영자 입구 (#7472)", () =
     vi.mocked(installationStatusApi.fetchInstallationStatus).mockResolvedValue(DETAILED_SNAPSHOT);
 
     // LocaleProvider를 감싸지 않으면 기본 en-US 카탈로그로 렌더된다.
-    const el = mountSection();
+    const { host: el } = mountSection();
     await waitFor(() =>
       expect(el.querySelector('[data-testid="server-status-section"]')).not.toBeNull()
     );

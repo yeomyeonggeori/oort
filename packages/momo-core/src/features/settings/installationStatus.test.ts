@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AccountOriginRefused } from "../../lib/accountSet";
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { AuthRedirectRefused, NetworkError } from "../../lib/http";
+import { WireShapeError } from "../../lib/wire";
 import { installCoreHost, resetCoreHost } from "../../runtime/host";
 import {
   STATUS_TOKEN_HEADER,
@@ -14,6 +16,7 @@ import {
   parseDetailedInstallationStatus,
   parseInstallationAlertConfig,
   parsePublicInstallationStatus,
+  parseRfc3339Timestamp,
   sanitizeMaskedTarget,
   saveInstallationAlertConfig,
   sendTestInstallationAlert,
@@ -139,20 +142,114 @@ describe("installationStatus (ADR-0234 · #7472)", () => {
       // Invalid status word must throw WireShapeError
       expect(() =>
         parsePublicInstallationStatus({ status: "healthy", checked_at: "2026-12-19T05:10:00Z" })
-      ).toThrow();
+      ).toThrow(WireShapeError);
     });
 
-    it("GET /v1/status는 Authorization 헤더를 절대 싣지 않고 상태 토큰만 전용 헤더로 보낸다", async () => {
+    it("H4: HTTP 상태 코드와 본문 상태·확인 시각이 어긋나면 공개·상세 모두 확인 실패(WireShapeError)가 된다", async () => {
+      // 503 + ok (public) -> reject
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ status: "ok", checked_at: "2026-12-19T05:10:00Z" }, 503)
+      );
+      await expect(fetchInstallationStatus()).rejects.toBeInstanceOf(WireShapeError);
+
+      // 503 + degraded (public) -> reject
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ status: "degraded", checked_at: "2026-12-19T05:10:00Z" }, 503)
+      );
+      await expect(fetchInstallationStatus()).rejects.toBeInstanceOf(WireShapeError);
+
+      // 200 + down (public) -> reject
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ status: "down", checked_at: "2026-12-19T05:10:00Z" }, 200)
+      );
+      await expect(fetchInstallationStatus()).rejects.toBeInstanceOf(WireShapeError);
+
+      // 503 + ok (detailed) -> reject
+      fetchMock.mockResolvedValueOnce(jsonResponse(DETAILED_OK_PAYLOAD, 503));
+      await expect(
+        fetchInstallationStatus({ statusToken: "status-token-32bytes-secret" })
+      ).rejects.toBeInstanceOf(WireShapeError);
+
+      // 200 + down (detailed) -> reject
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ ...DETAILED_OK_PAYLOAD, status: "down" }, 200)
+      );
+      await expect(
+        fetchInstallationStatus({ statusToken: "status-token-32bytes-secret" })
+      ).rejects.toBeInstanceOf(WireShapeError);
+
+      // 503 + down (detailed) -> valid
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ ...DETAILED_OK_PAYLOAD, status: "down" }, 503)
+      );
+      const detailedDown = await fetchInstallationStatus({
+        statusToken: "status-token-32bytes-secret",
+      });
+      expect(detailedDown.kind).toBe("detailed");
+      expect(detailedDown.status).toBe("down");
+
+      // Unparseable or impossible checked_at -> reject (both public and detailed)
+      for (const badTs of ["not-a-date", "2026-02-31T00:00:00Z", "2026-13-01T00:00:00Z", "   "]) {
+        expect(parseRfc3339Timestamp(badTs)).toBeNull();
+        fetchMock.mockResolvedValueOnce(jsonResponse({ status: "ok", checked_at: badTs }, 200));
+        await expect(fetchInstallationStatus()).rejects.toBeInstanceOf(WireShapeError);
+
+        fetchMock.mockResolvedValueOnce(
+          jsonResponse({ ...DETAILED_OK_PAYLOAD, checked_at: badTs }, 200)
+        );
+        await expect(
+          fetchInstallationStatus({ statusToken: "status-token-32bytes-secret" })
+        ).rejects.toBeInstanceOf(WireShapeError);
+      }
+    });
+
+    it("H1: GET /v1/status는 Authorization 없이 상태 토큰만 승인된 출처로 보내고, 다른 출처·리다이렉트는 거절한다", async () => {
       fetchMock.mockResolvedValueOnce(jsonResponse(DETAILED_OK_PAYLOAD, 200));
 
-      const detail = await fetchInstallationStatus({ statusToken: "status-token-32bytes-secret" });
+      const detail = await fetchInstallationStatus({
+        statusToken: "status-token-32bytes-secret",
+        pinnedOrigin: "https://oort.example.com",
+      });
       expect(detail.kind).toBe("detailed");
       expect(fetchMock).toHaveBeenCalledTimes(1);
 
-      const [, init] = fetchMock.mock.calls[0]!;
+      const [reqUrl, init] = fetchMock.mock.calls[0]!;
+      expect(reqUrl).toBe("https://oort.example.com/v1/status");
       const headers = new Headers(init?.headers);
       expect(headers.get(STATUS_TOKEN_HEADER)).toBe("status-token-32bytes-secret");
       expect(headers.get("Authorization")).toBeNull();
+      expect(init?.redirect).toBe("manual");
+
+      // Different baseUrl origin -> refused before network
+      await expect(
+        fetchInstallationStatus({
+          statusToken: "status-token-32bytes-secret",
+          baseUrl: "https://evil.example.com",
+        })
+      ).rejects.toBeInstanceOf(AccountOriginRefused);
+
+      // Mismatched pinnedOrigin -> refused before network
+      await expect(
+        fetchInstallationStatus({
+          statusToken: "status-token-32bytes-secret",
+          pinnedOrigin: "https://other-approved.example.com",
+        })
+      ).rejects.toBeInstanceOf(AccountOriginRefused);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // Redirect response -> refused as NetworkError(cause: AuthRedirectRefused)
+      fetchMock.mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://evil.example.com/steal" },
+        })
+      );
+      const redirectErr = await fetchInstallationStatus({
+        statusToken: "status-token-32bytes-secret",
+      }).catch((err: unknown) => err);
+      expect(redirectErr).toBeInstanceOf(NetworkError);
+      expect((redirectErr as NetworkError).cause).toBeInstanceOf(AuthRedirectRefused);
     });
 
     it("상세 파서는 공간·채널 이름, 오류 원문, URL, 토큰을 모두 폐기하고 모르는 오류 코드는 닫힌 플래그로 접는다", () => {
@@ -230,7 +327,7 @@ describe("installationStatus (ADR-0234 · #7472)", () => {
       }
     });
 
-    it("parseInstallationAlertConfig는 원문 url/secret/token을 버리고 호스트만 남긴다", () => {
+    it("parseInstallationAlertConfig는 원문 url/secret/token을 버리고 호스트만 남기며, 모호한 값은 숨긴다", () => {
       const parsed = parseInstallationAlertConfig({
         configured: true,
         format: "slack",
@@ -244,9 +341,84 @@ describe("installationStatus (ADR-0234 · #7472)", () => {
       expect(parsed.format).toBe("slack");
       expect(parsed.maskedTarget).toBe("hooks.slack.com/…");
       expect(JSON.stringify(parsed)).not.toContain("SHOULD_NOT_APPEAR");
+
+      // Without protocol: path and query secrets are stripped, host only remains
       expect(sanitizeMaskedTarget("hooks.discord.com/api/webhooks/123?token=abc")).toBe(
-        "hooks.discord.com/api/webhooks/123"
+        "hooks.discord.com/…"
       );
+      expect(sanitizeMaskedTarget("discord.com/…")).toBe("discord.com/…");
+      // Ambiguous, path-only, credential-bearing, or non-host values are hidden (null)
+      expect(sanitizeMaskedTarget("/api/webhooks/123/secret")).toBeNull();
+      expect(sanitizeMaskedTarget("secret-token-without-host")).toBeNull();
+      expect(sanitizeMaskedTarget("user:pass@hooks.discord.com/api")).toBeNull();
+      expect(sanitizeMaskedTarget("https://user:pass@hooks.discord.com/api")).toBeNull();
+      expect(sanitizeMaskedTarget("ftp://hooks.discord.com/api")).toBeNull();
+      expect(sanitizeMaskedTarget("hooks.discord.com extra text")).toBeNull();
+    });
+
+    it("H2: 빈 JSON 객체나 계약 밖 응답은 조회·저장·삭제·시험 발송 모두 실패(WireShapeError)로 처리한다", async () => {
+      // GET {} -> WireShapeError (never opens operator gate)
+      fetchMock.mockResolvedValueOnce(jsonResponse({}, 200));
+      await expect(fetchInstallationAlertConfig()).rejects.toBeInstanceOf(WireShapeError);
+
+      // Missing/invalid format or timestamp -> WireShapeError
+      expect(() => parseInstallationAlertConfig({})).toThrow(WireShapeError);
+      expect(() => parseInstallationAlertConfig({ configured: true })).toThrow(WireShapeError);
+      expect(() =>
+        parseInstallationAlertConfig({ configured: false, format: "slack" })
+      ).toThrow(WireShapeError);
+      expect(() =>
+        parseInstallationAlertConfig({
+          configured: true,
+          format: "slack",
+          maskedTarget: "hooks.slack.com/…",
+          updatedAt: "not-a-timestamp",
+        })
+      ).toThrow(WireShapeError);
+
+      // PUT {} or { configured: false } -> WireShapeError (never reports save success)
+      fetchMock.mockResolvedValueOnce(jsonResponse({}, 200));
+      await expect(
+        saveInstallationAlertConfig(
+          { format: "slack", url: "https://hooks.slack.com/services/T1/B2/SECRET" },
+          { hasOperatorSession: true }
+        )
+      ).rejects.toBeInstanceOf(WireShapeError);
+
+      fetchMock.mockResolvedValueOnce(jsonResponse({ configured: false }, 200));
+      await expect(
+        saveInstallationAlertConfig(
+          { format: "slack", url: "https://hooks.slack.com/services/T1/B2/SECRET" },
+          { hasOperatorSession: true }
+        )
+      ).rejects.toBeInstanceOf(WireShapeError);
+
+      // DELETE {} -> WireShapeError; { configured: false } -> succeeds
+      fetchMock.mockResolvedValueOnce(jsonResponse({}, 200));
+      await expect(
+        deleteInstallationAlertConfig({ hasOperatorSession: true })
+      ).rejects.toBeInstanceOf(WireShapeError);
+
+      fetchMock.mockResolvedValueOnce(jsonResponse({ configured: false }, 200));
+      await expect(
+        deleteInstallationAlertConfig({ hasOperatorSession: true })
+      ).resolves.toBeUndefined();
+
+      // POST /test {} or missing boolean `sent` -> WireShapeError; explicit boolean respected
+      fetchMock.mockResolvedValueOnce(jsonResponse({}, 200));
+      await expect(
+        sendTestInstallationAlert({ hasOperatorSession: true })
+      ).rejects.toBeInstanceOf(WireShapeError);
+
+      fetchMock.mockResolvedValueOnce(jsonResponse({ sent: false }, 200));
+      await expect(sendTestInstallationAlert({ hasOperatorSession: true })).resolves.toEqual({
+        sent: false,
+      });
+
+      fetchMock.mockResolvedValueOnce(jsonResponse({ sent: true }, 200));
+      await expect(sendTestInstallationAlert({ hasOperatorSession: true })).resolves.toEqual({
+        sent: true,
+      });
     });
   });
 

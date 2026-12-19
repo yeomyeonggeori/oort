@@ -30,6 +30,8 @@ export function installationAlertConfigQuery(enabled = true) {
     queryFn: ({ signal }: { signal: AbortSignal }): Promise<InstallationAlertConfig> =>
       fetchInstallationAlertConfig(signal),
     retry: false,
+    staleTime: 0,
+    refetchOnMount: "always" as const,
     enabled,
   };
 }
@@ -43,7 +45,8 @@ export function installationStatusQuery(
   enabled: boolean,
   hasToken: boolean,
   revision: number,
-  readToken: () => string
+  readToken: () => string,
+  readPinnedOrigin?: () => string | null
 ) {
   return {
     queryKey: [
@@ -55,6 +58,7 @@ export function installationStatusQuery(
     queryFn: ({ signal }: { signal: AbortSignal }): Promise<InstallationStatusSnapshot> =>
       fetchInstallationStatus({
         statusToken: hasToken ? readToken() : undefined,
+        pinnedOrigin: hasToken && readPinnedOrigin ? readPinnedOrigin() : undefined,
         signal,
       }),
     retry: false,
@@ -74,29 +78,34 @@ export type InstallationOperatorGateState =
  * Server-authoritative installation operator gate.
  * Space admins and regular members receive 403 -> `denied` (entry, detail status, alert writes = 0).
  */
-export function useInstallationOperatorGate(enabled = true): InstallationOperatorGateState & {
+export function useInstallationOperatorGate(
+  enabled = true,
+  options?: { onDenied?: (error: unknown) => void }
+): InstallationOperatorGateState & {
   refetch: () => Promise<unknown>;
+  deny: (error: unknown, status: number) => void;
 } {
   const query = useGuardedCachedQuery({
     ...installationAlertConfigQuery(enabled),
     freshOnly: true,
+    onDenied: options?.onDenied,
   });
 
   if (!enabled) {
-    return { state: "denied", refetch: query.refetch };
+    return { state: "denied", refetch: query.refetch, deny: query.deny };
   }
   if (query.isPending) {
-    return { state: "loading", refetch: query.refetch };
+    return { state: "loading", refetch: query.refetch, deny: query.deny };
   }
   if (query.isError || query.data === undefined) {
     if (serverSaysAbsent(query.error)) {
-      return { state: "unavailable", refetch: query.refetch };
+      return { state: "unavailable", refetch: query.refetch, deny: query.deny };
     }
     if (query.error instanceof ApiError && (query.error.status === 401 || query.error.status === 403)) {
-      return { state: "denied", refetch: query.refetch };
+      return { state: "denied", refetch: query.refetch, deny: query.deny };
     }
-    // Fail closed: any unknown/network error never opens the operator entry.
-    return { state: "denied", refetch: query.refetch };
+    // Fail closed: any unknown/network/shape error never opens the operator entry.
+    return { state: "denied", refetch: query.refetch, deny: query.deny };
   }
-  return { state: "allowed", config: query.data, refetch: query.refetch };
+  return { state: "allowed", config: query.data, refetch: query.refetch, deny: query.deny };
 }

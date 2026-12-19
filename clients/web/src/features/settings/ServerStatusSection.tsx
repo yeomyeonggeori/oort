@@ -8,11 +8,14 @@
 // - 토큰과 비밀 경보 주소 원문은 localStorage · URL · queryKey · 로그 · 에러 문구에 남기지 않는다.
 // =============================================================================
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { StatusChip, type StatusChipTone } from "@/design/ui/status-chip";
+import { originOfBase } from "@momo/core/lib/accountSet";
+import { ApiError } from "@momo/core/lib/api";
+import { currentPin } from "@momo/core/lib/requestBinding";
 import {
   ALERT_DELIVERY_FORMATS,
   INSTALLATION_COMPONENT_KEYS,
@@ -286,30 +289,21 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
   const locale = localeService.context.formatLocale;
   const queryClient = useQueryClient();
 
-  const gate = useInstallationOperatorGate(true);
-  const isApprovedOperator = gate.state === "allowed";
+  const tokenInputId = useId();
+  const alertUrlInputId = useId();
+  const saveMutationKey = useMemo(
+    () => ["server-status-alert", "save", alertUrlInputId] as const,
+    [alertUrlInputId]
+  );
 
-  // Keep status token in a ref so it never enters React Query keys, localStorage, or URLs.
+  // Keep status token, its bound origin, and the pending alert URL in refs so
+  // secrets never enter React Query keys, mutation variables, localStorage, or URLs.
   const tokenRef = useRef("");
+  const tokenOriginRef = useRef<string | null>(null);
+  const pendingAlertUrlRef = useRef("");
   const [tokenDraft, setTokenDraft] = useState("");
   const [hasAppliedToken, setHasAppliedToken] = useState(false);
   const [statusRevision, setStatusRevision] = useState(0);
-
-  // Clear in-memory token on unmount.
-  useEffect(() => {
-    return () => {
-      tokenRef.current = "";
-    };
-  }, []);
-
-  const statusQuery = useGuardedCachedQuery(
-    installationStatusQuery(
-      isApprovedOperator,
-      hasAppliedToken,
-      statusRevision,
-      () => tokenRef.current
-    )
-  );
 
   // Alert destination form state
   const [alertFormat, setAlertFormat] = useState<AlertDeliveryFormat>("oort");
@@ -323,6 +317,56 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
   } | null>(null);
 
   const syncedFormatRef = useRef(false);
+
+  const clearSecrets = useCallback(() => {
+    tokenRef.current = "";
+    tokenOriginRef.current = null;
+    pendingAlertUrlRef.current = "";
+    setTokenDraft("");
+    setHasAppliedToken(false);
+    setAlertUrl("");
+    setAlertValidationError(null);
+    setAlertFeedback(null);
+    syncedFormatRef.current = false;
+    queryClient.removeQueries({ queryKey: ["settings", "installation-status"] });
+    const cache = queryClient.getMutationCache();
+    for (const mutation of cache.findAll({ mutationKey: saveMutationKey, exact: true })) {
+      cache.remove(mutation);
+    }
+  }, [queryClient, saveMutationKey]);
+
+  const gate = useInstallationOperatorGate(true, { onDenied: clearSecrets });
+  const isApprovedOperator = gate.state === "allowed";
+
+  useEffect(() => {
+    if (gate.state === "denied" || gate.state === "unavailable") {
+      clearSecrets();
+    }
+  }, [gate.state, clearSecrets]);
+
+  // Clear in-memory secrets and pending mutation entries on unmount.
+  useEffect(() => {
+    return () => {
+      tokenRef.current = "";
+      tokenOriginRef.current = null;
+      pendingAlertUrlRef.current = "";
+      const cache = queryClient.getMutationCache();
+      for (const mutation of cache.findAll({ mutationKey: saveMutationKey, exact: true })) {
+        cache.remove(mutation);
+      }
+    };
+  }, [queryClient, saveMutationKey]);
+
+  const statusQuery = useGuardedCachedQuery(
+    installationStatusQuery(
+      isApprovedOperator,
+      hasAppliedToken,
+      statusRevision,
+      () => tokenRef.current,
+      () => tokenOriginRef.current
+    )
+  );
+
   useEffect(() => {
     if (gate.state === "allowed" && gate.config.format && !syncedFormatRef.current) {
       syncedFormatRef.current = true;
@@ -330,17 +374,40 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
     }
   }, [gate]);
 
-  const tokenInputId = useId();
-  const alertUrlInputId = useId();
+  const handleOperatorAuthDenial = (err: unknown): boolean => {
+    if (
+      err instanceof ApiError &&
+      (err.status === 401 || err.status === 403) &&
+      err.code !== "status_token_read_only"
+    ) {
+      clearSecrets();
+      queryClient
+        .getQueryCache()
+        .find({ queryKey: INSTALLATION_ALERT_CONFIG_QUERY_KEY })
+        ?.setState({ data: undefined, dataUpdatedAt: 0, isInvalidated: true });
+      gate.deny(err, err.status);
+      return true;
+    }
+    return false;
+  };
 
   const saveMutation = useMutation({
-    mutationFn: async (input: { format: AlertDeliveryFormat; url: string }) =>
-      saveInstallationAlertConfig(input, {
-        hasOperatorSession: isApprovedOperator,
-        usingStatusTokenOnly: false,
-      }),
+    mutationKey: saveMutationKey,
+    networkMode: "always",
+    mutationFn: async (input: { format: AlertDeliveryFormat }) => {
+      const url = pendingAlertUrlRef.current;
+      pendingAlertUrlRef.current = "";
+      return saveInstallationAlertConfig(
+        { format: input.format, url },
+        {
+          hasOperatorSession: isApprovedOperator,
+          usingStatusTokenOnly: false,
+        }
+      );
+    },
     onSuccess: (updated) => {
       // Immediately clear raw webhook URL from memory after save.
+      pendingAlertUrlRef.current = "";
       setAlertUrl("");
       setAlertValidationError(null);
       setAlertFeedback({
@@ -350,6 +417,8 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
       queryClient.setQueryData(INSTALLATION_ALERT_CONFIG_QUERY_KEY, updated);
     },
     onError: (err) => {
+      pendingAlertUrlRef.current = "";
+      if (handleOperatorAuthDenial(err)) return;
       const kind = classifyAlertWriteFailure(err);
       const msgKey: PlainMessageKey =
         kind === "status_token_read_only"
@@ -366,12 +435,14 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
   });
 
   const deleteMutation = useMutation({
+    networkMode: "always",
     mutationFn: async () =>
       deleteInstallationAlertConfig({
         hasOperatorSession: isApprovedOperator,
         usingStatusTokenOnly: false,
       }),
     onSuccess: () => {
+      pendingAlertUrlRef.current = "";
       setAlertUrl("");
       setAlertValidationError(null);
       setAlertFeedback({
@@ -381,6 +452,7 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
       void queryClient.invalidateQueries({ queryKey: INSTALLATION_ALERT_CONFIG_QUERY_KEY });
     },
     onError: (err) => {
+      if (handleOperatorAuthDenial(err)) return;
       const kind = classifyAlertWriteFailure(err);
       const msgKey: PlainMessageKey =
         kind === "forbidden"
@@ -393,6 +465,7 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
   });
 
   const testMutation = useMutation({
+    networkMode: "always",
     mutationFn: async () =>
       sendTestInstallationAlert({
         hasOperatorSession: isApprovedOperator,
@@ -406,7 +479,8 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
         ),
       });
     },
-    onError: () => {
+    onError: (err) => {
+      if (handleOperatorAuthDenial(err)) return;
       setAlertFeedback({
         tone: "error",
         text: formatMessage("serverStatus.alert.testFailed"),
@@ -451,6 +525,7 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
   }
 
   const statusUrl = buildInstallationStatusUrl();
+  const approvedOrigin = originOfBase(statusUrl) ?? currentPin().origin;
   const snapshot = statusQuery.data;
   const readFailed = statusQuery.isError;
   const readFailureKind = readFailed ? classifyStatusReadFailure(statusQuery.error) : null;
@@ -492,13 +567,17 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
   const handleApplyToken = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = tokenDraft.trim();
+    if (!trimmed) return;
     tokenRef.current = trimmed;
-    setHasAppliedToken(trimmed.length > 0);
+    tokenOriginRef.current = approvedOrigin;
+    setTokenDraft("");
+    setHasAppliedToken(true);
     setStatusRevision((n) => n + 1);
   };
 
   const handleClearToken = () => {
     tokenRef.current = "";
+    tokenOriginRef.current = null;
     setTokenDraft("");
     setHasAppliedToken(false);
     setStatusRevision((n) => n + 1);
@@ -517,7 +596,8 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
       return;
     }
     setAlertValidationError(null);
-    saveMutation.mutate({ format: alertFormat, url: check.normalizedUrl });
+    pendingAlertUrlRef.current = check.normalizedUrl;
+    saveMutation.mutate({ format: alertFormat });
   };
 
   const alertBusy = saveMutation.isPending || deleteMutation.isPending || testMutation.isPending;

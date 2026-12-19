@@ -12,9 +12,15 @@
 //      접지 않는다.
 // =============================================================================
 
+import { AccountOriginRefused, originOfBase } from "../../lib/accountSet";
 import { ApiError } from "../../lib/api";
 import { fetchWithDeadline, NetworkError } from "../../lib/http";
-import { absoluteApiBase } from "../../runtime/host";
+import {
+  AUTHED_REDIRECT,
+  assertOwnOrigin,
+  bindingOfAccount,
+} from "../../lib/requestBinding";
+import { absoluteApiBase, coreSession } from "../../runtime/host";
 import { WireShapeError } from "../../lib/wire";
 import { settingsRequest } from "./api";
 
@@ -222,6 +228,46 @@ function optionalNonNegativeInt(value: unknown): number | null {
 
 const SAFE_VERSION_RE = /^[A-Za-z0-9._+-]{1,48}$/;
 const SAFE_BACKEND_RE = /^[a-z0-9_-]{1,24}$/;
+const RFC3339_TIMESTAMP_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:[Zz]|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+const SAFE_MASKED_HOSTNAME_RE =
+  /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) {
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    return leap ? 29 : 28;
+  }
+  if (month === 4 || month === 6 || month === 9 || month === 11) return 30;
+  return 31;
+}
+
+/**
+ * Validates an RFC3339 timestamp string (rejecting empty, non-date, or impossible calendar dates).
+ */
+export function parseRfc3339Timestamp(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  const match = RFC3339_TIMESTAMP_RE.exec(trimmed);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  if (month < 1 || month > 12) return null;
+  if (day < 1 || day > daysInMonth(year, month)) return null;
+  if (hour > 23 || minute > 59 || second > 60) return null;
+  if (!Number.isFinite(Date.parse(trimmed))) return null;
+  return trimmed;
+}
+
+function assertStatusMatchesHttp(status: OverallStatus, httpStatus: number): void {
+  if (httpStatus === 200 && (status === "ok" || status === "degraded")) return;
+  if (httpStatus === 503 && status === "down") return;
+  throw new WireShapeError();
+}
 
 function sanitizeSafeToken(value: unknown, pattern: RegExp): string | null {
   if (typeof value !== "string") return null;
@@ -230,43 +276,59 @@ function sanitizeSafeToken(value: unknown, pattern: RegExp): string | null {
 }
 
 /**
- * Masks any target summary so a full webhook URL, path secret, or query string
- * can never leak onto the screen even if an upstream field is overly verbose.
+ * Masks any target summary so only a cleanly separated hostname (`<host>/…`)
+ * is ever shown. Paths, query strings, credentials, and ambiguous values are
+ * dropped completely (`null`) so secrets can never leak onto the screen.
  */
 export function sanitizeMaskedTarget(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
-  if (!trimmed) return null;
+  if (!trimmed || /[\s\\@]/.test(trimmed)) return null;
+
+  let candidate: string;
   if (/^https?:\/\//i.test(trimmed)) {
-    try {
-      const parsed = new URL(trimmed);
-      return parsed.hostname ? `${parsed.hostname}/…` : null;
-    } catch {
+    candidate = trimmed;
+  } else {
+    // Reject non-http(s) schemes and scheme-relative or path-only values.
+    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) || trimmed.startsWith("/")) {
       return null;
     }
+    candidate = `https://${trimmed}`;
   }
-  // Strip any query/fragment or whitespace, keep short host-style display only.
-  const withoutQuery = trimmed.split(/[?#\s]/)[0] ?? "";
-  if (!withoutQuery) return null;
-  return withoutQuery.length > 64 ? `${withoutQuery.slice(0, 61)}…` : withoutQuery;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return null;
+  }
+  if (parsed.username || parsed.password) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (!host || !SAFE_MASKED_HOSTNAME_RE.test(host)) return null;
+  return `${host}/…`;
 }
 
 // --- Pure parsers (allow-list only; zero tenant names / raw errors) ----------
 
 /**
  * Parses an unauthenticated `GET /v1/status` payload.
- * Throws `WireShapeError` on invalid shape so a failure is never rendered as `ok`.
+ * Throws `WireShapeError` on invalid shape, unparseable `checked_at`, or
+ * HTTP status/body mismatch (`200` -> `ok|degraded`, `503` -> `down`).
  */
-export function parsePublicInstallationStatus(raw: unknown): PublicInstallationStatus {
+export function parsePublicInstallationStatus(
+  raw: unknown,
+  httpStatus?: number
+): PublicInstallationStatus {
   if (!isPlainRecord(raw)) {
     throw new WireShapeError();
   }
   const status = asOverallStatus(raw.status);
-  const checkedAt = typeof raw.checked_at === "string" && raw.checked_at.trim() !== ""
-    ? raw.checked_at.trim()
-    : null;
+  const checkedAt = parseRfc3339Timestamp(raw.checked_at);
   if (!status || !checkedAt) {
     throw new WireShapeError();
+  }
+  if (httpStatus !== undefined) {
+    assertStatusMatchesHttp(status, httpStatus);
   }
   return { kind: "public", status, checkedAt };
 }
@@ -328,8 +390,11 @@ function parseStorageComponent(raw: unknown): StorageComponentStatus {
  * Strict allow-list: any unexpected keys (workspace names, channel names, raw errors,
  * URLs, tokens) are dropped completely.
  */
-export function parseDetailedInstallationStatus(raw: unknown): DetailedInstallationStatus {
-  const summary = parsePublicInstallationStatus(raw);
+export function parseDetailedInstallationStatus(
+  raw: unknown,
+  httpStatus?: number
+): DetailedInstallationStatus {
+  const summary = parsePublicInstallationStatus(raw, httpStatus);
   const rec = raw as Record<string, unknown>;
   if (!isPlainRecord(rec.components)) {
     throw new WireShapeError();
@@ -354,29 +419,49 @@ export function parseDetailedInstallationStatus(raw: unknown): DetailedInstallat
 
 /**
  * Parses `GET /v1/installation/alert-config` / `PUT /v1/installation/alert-config` response.
+ * Fail-closed: rejects empty/unknown JSON objects (missing boolean `configured`, invalid format,
+ * or invalid timestamps) so unrecognized responses never grant operator entry or report save success.
  * Never reads raw `url`, `secret`, or `token` fields.
  */
 export function parseInstallationAlertConfig(raw: unknown): InstallationAlertConfig {
   if (!isPlainRecord(raw)) {
     throw new WireShapeError();
   }
-  const configured = raw.configured === true;
+  if (typeof raw.configured !== "boolean") {
+    throw new WireShapeError();
+  }
+  const configured = raw.configured;
   const format = asAlertFormat(raw.format);
+  if (configured && format === null) {
+    throw new WireShapeError();
+  }
+  if (!configured && raw.format !== undefined && raw.format !== null) {
+    throw new WireShapeError();
+  }
   const maskedTarget = sanitizeMaskedTarget(
     raw.maskedTarget ?? raw.masked_target ?? raw.targetHost ?? raw.target_host
   );
   const updatedAtRaw = raw.updatedAt ?? raw.updated_at;
-  const updatedAt =
-    typeof updatedAtRaw === "string" && updatedAtRaw.trim() !== ""
-      ? updatedAtRaw.trim()
-      : null;
-  const dmsConfigured =
-    raw.deadMansSwitchConfigured === true || raw.dead_mans_switch_configured === true;
+  let updatedAt: string | null = null;
+  if (updatedAtRaw !== undefined && updatedAtRaw !== null) {
+    updatedAt = parseRfc3339Timestamp(updatedAtRaw);
+    if (updatedAt === null) {
+      throw new WireShapeError();
+    }
+  }
+  const dmsRaw =
+    raw.deadMansSwitchConfigured !== undefined
+      ? raw.deadMansSwitchConfigured
+      : raw.dead_mans_switch_configured;
+  if (dmsRaw !== undefined && dmsRaw !== null && typeof dmsRaw !== "boolean") {
+    throw new WireShapeError();
+  }
+  const dmsConfigured = dmsRaw === true;
   const dmsMasked = sanitizeMaskedTarget(
     raw.deadMansSwitchMaskedTarget ?? raw.dead_mans_switch_masked_target
   );
   return {
-    configured: configured && format !== null,
+    configured,
     format: configured ? format : null,
     maskedTarget: configured ? maskedTarget : null,
     updatedAt: configured ? updatedAt : null,
@@ -495,9 +580,30 @@ export async function fetchInstallationStatus(options: {
   statusToken?: string;
   signal?: AbortSignal;
   baseUrl?: string;
+  pinnedOrigin?: string | null;
 } = {}): Promise<InstallationStatusSnapshot> {
   const trimmedToken = options.statusToken?.trim() ?? "";
   const hasToken = trimmedToken.length > 0;
+  const bound = bindingOfAccount(coreSession());
+  const rawBase = options.baseUrl !== undefined ? options.baseUrl : bound.base;
+  const url = `${rawBase.replace(/\/+$/, "")}${INSTALLATION_STATUS_PATH}`;
+
+  if (hasToken) {
+    assertOwnOrigin(url, bound.pin);
+    if (options.pinnedOrigin !== undefined) {
+      if (!options.pinnedOrigin) {
+        throw new AccountOriginRefused();
+      }
+      assertOwnOrigin(url, { origin: options.pinnedOrigin, pageOrigin: bound.pin.pageOrigin });
+    } else if (bound.pin.origin === null && (!url.startsWith("/") || url.startsWith("//"))) {
+      const fallbackOrigin = originOfBase(bound.base);
+      if (!fallbackOrigin) {
+        throw new AccountOriginRefused();
+      }
+      assertOwnOrigin(url, { origin: fallbackOrigin, pageOrigin: bound.pin.pageOrigin });
+    }
+  }
+
   const headers = new Headers();
   headers.set("Accept", "application/json");
   if (hasToken) {
@@ -506,11 +612,11 @@ export async function fetchInstallationStatus(options: {
   // Explicitly guarantee Authorization is absent even if defaults ever change.
   headers.delete("Authorization");
 
-  const url = buildInstallationStatusUrl(options.baseUrl);
   const res = await fetchWithDeadline(url, {
     method: "GET",
     headers,
     signal: options.signal,
+    ...(hasToken ? { redirect: AUTHED_REDIRECT } : {}),
   });
 
   // HTTP 200 (ok | degraded) and HTTP 503 (down) both carry valid status JSON per ADR-0234 D1.
@@ -518,9 +624,9 @@ export async function fetchInstallationStatus(options: {
     const parsed = res.jsonOrNull<unknown>();
     if (parsed !== null) {
       if (hasToken) {
-        return parseDetailedInstallationStatus(parsed);
+        return parseDetailedInstallationStatus(parsed, res.status);
       }
-      return parsePublicInstallationStatus(parsed);
+      return parsePublicInstallationStatus(parsed, res.status);
     }
     throw new WireShapeError();
   }
@@ -570,7 +676,11 @@ export async function saveInstallationAlertConfig(
       url: check.normalizedUrl,
     }),
   });
-  return parseInstallationAlertConfig(raw);
+  const parsed = parseInstallationAlertConfig(raw);
+  if (!parsed.configured || parsed.format !== input.format) {
+    throw new WireShapeError();
+  }
+  return parsed;
 }
 
 /** Clears the saved installation alert configuration using the approved operator session. */
@@ -578,9 +688,17 @@ export async function deleteInstallationAlertConfig(
   auth: InstallationAlertWriteAuthContext
 ): Promise<void> {
   assertInstallationAlertWriteAllowed(auth);
-  await settingsRequest<unknown>(INSTALLATION_ALERT_CONFIG_PATH, {
+  const raw = await settingsRequest<unknown>(INSTALLATION_ALERT_CONFIG_PATH, {
     method: "DELETE",
   });
+  if (!isPlainRecord(raw)) {
+    throw new WireShapeError();
+  }
+  if (raw.deleted === true) return;
+  const parsed = parseInstallationAlertConfig(raw);
+  if (parsed.configured !== false) {
+    throw new WireShapeError();
+  }
 }
 
 /** Sends one test alert through the saved installation alert target using the operator session. */
@@ -592,10 +710,10 @@ export async function sendTestInstallationAlert(
     method: "POST",
     body: JSON.stringify({}),
   });
-  if (isPlainRecord(raw) && raw.sent === false) {
-    return { sent: false };
+  if (!isPlainRecord(raw) || typeof raw.sent !== "boolean") {
+    throw new WireShapeError();
   }
-  return { sent: true };
+  return { sent: raw.sent };
 }
 
 // --- Error classification (no raw error text, no secret leakage) -------------
