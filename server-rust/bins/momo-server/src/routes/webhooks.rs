@@ -31,13 +31,15 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
-use momo_messaging::begin_preview_snapshot;
+use momo_messaging::{begin_preview_snapshot, send_message_in_tx, MessageType, NewMessage};
 use momo_webhook::{
-    channel_accepts_installation_by, create_installation, list_installations_visible_to,
-    load_installation_for_update, load_readable_raw_payload_in_tx, normalized_label, receive_url,
-    revoke_installation, rotate_installation_secret, update_installation_controls,
-    validated_overlap_seconds, IngressStatus, InstallationRow, NewInstallation, StoredRawPayload,
-    WebhookMode,
+    agent_eligible_for_webhook_channel, channel_accepts_installation_by, create_installation,
+    default_automation_stage, list_installations_visible_to, load_installation_for_update,
+    load_readable_raw_payload_in_tx, normalized_label, receive_url, revoke_installation,
+    rotate_installation_secret, update_installation_settings, validated_group_key_path,
+    validated_overlap_seconds, AutomationStage, IngressStatus, InstallationRow,
+    InstallationSettingsUpdate, NewInstallation, SignalSeverity, SignalType, StoredRawPayload,
+    WebhookMode, WEBHOOK_SETTINGS_NOTICE_KIND,
 };
 use uuid::Uuid;
 
@@ -68,6 +70,11 @@ fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
         status: row.status,
         ingress_status: row.ingress_status.as_db_label().to_string(),
         automation_paused: row.automation_paused,
+        assigned_agent_id: row.assigned_agent_id.map(|id| id.to_string()),
+        signal_type: row.signal_type.as_db_label().to_string(),
+        signal_severity: row.signal_severity.as_db_label().to_string(),
+        group_key_path: row.group_key_path,
+        automation_stage: row.automation_stage.as_db_label().to_string(),
         created_at_ms: epoch_ms(row.created_at),
         updated_at_ms: epoch_ms(row.updated_at),
     }
@@ -393,7 +400,58 @@ pub async fn update(
         None => None,
     };
     let target_auto = request.automation_paused;
-    if target_status.is_none() && target_auto.is_none() {
+    let target_agent = match request.assigned_agent_id {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(raw)) => Some(Some(path_uuid(&raw, "invalid assignedAgentId")?)),
+    };
+    let target_type = match request.signal_type.as_deref() {
+        None => None,
+        Some(raw) => Some(SignalType::parse(raw).ok_or_else(|| {
+            ApiError::bad_request("signalType must be feedback, support, alert, or other")
+        })?),
+    };
+    let target_severity = match request.signal_severity.as_deref() {
+        None => None,
+        Some(raw) => Some(SignalSeverity::parse(raw).ok_or_else(|| {
+            ApiError::bad_request("signalSeverity must be info, normal, or urgent")
+        })?),
+    };
+    let target_path = match request.group_key_path {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(raw)) => {
+            Some(Some(validated_group_key_path(&raw).ok_or_else(|| {
+                ApiError::bad_request("invalid groupKeyPath")
+            })?))
+        }
+    };
+    let target_stage = match request.automation_stage.as_deref() {
+        None => None,
+        Some(raw) => {
+            let parsed = AutomationStage::parse(raw).ok_or_else(|| {
+                ApiError::bad_request(
+                    "automationStage must be notify_only, open_work, or pull_request",
+                )
+            })?;
+            if parsed == AutomationStage::PullRequest {
+                return Err(ApiError::coded(
+                    StatusCode::BAD_REQUEST,
+                    "pull_request_stage_requires_repo_allowlist",
+                    "pull_request stage requires a repository allowlist",
+                ));
+            }
+            Some(parsed)
+        }
+    };
+    if target_status.is_none()
+        && target_auto.is_none()
+        && target_agent.is_none()
+        && target_type.is_none()
+        && target_severity.is_none()
+        && target_path.is_none()
+        && target_stage.is_none()
+    {
         return Err(ApiError::bad_request(
             "at least one setting must be provided",
         ));
@@ -421,21 +479,91 @@ pub async fn update(
                         "webhook installation is revoked",
                     )));
                 }
+                if let Some(Some(agent_id)) = target_agent {
+                    if !agent_eligible_for_webhook_channel(
+                        conn,
+                        workspace_id,
+                        row.channel_id,
+                        agent_id,
+                    )
+                    .await?
+                    {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::BAD_REQUEST,
+                            "invalid_assigned_agent",
+                            "assigned agent is not eligible for this channel",
+                        )));
+                    }
+                }
                 let next_status = target_status.unwrap_or(row.ingress_status);
                 let next_auto = target_auto.unwrap_or(row.automation_paused);
-                if next_status == row.ingress_status && next_auto == row.automation_paused {
+                let next_agent = target_agent.unwrap_or(row.assigned_agent_id);
+                let next_type = target_type.unwrap_or(row.signal_type);
+                let next_severity = target_severity.unwrap_or(row.signal_severity);
+                let next_path = target_path.unwrap_or_else(|| row.group_key_path.clone());
+                let next_stage = match target_stage {
+                    Some(stage) => stage,
+                    None if target_agent.is_some() => default_automation_stage(next_agent),
+                    None => row.automation_stage,
+                };
+                if next_status == row.ingress_status
+                    && next_auto == row.automation_paused
+                    && next_agent == row.assigned_agent_id
+                    && next_type == row.signal_type
+                    && next_severity == row.signal_severity
+                    && next_path == row.group_key_path
+                    && next_stage == row.automation_stage
+                {
                     return Ok(Ok(row));
                 }
-                Ok(Ok(update_installation_controls(
+                let updated = update_installation_settings(
                     conn,
                     workspace_id,
                     &row,
-                    next_status,
-                    next_auto,
+                    &InstallationSettingsUpdate {
+                        ingress_status: next_status,
+                        automation_paused: next_auto,
+                        assigned_agent_id: next_agent,
+                        signal_type: next_type,
+                        signal_severity: next_severity,
+                        group_key_path: next_path.as_deref(),
+                        automation_stage: next_stage,
+                    },
                     member_id,
                     via_token,
                 )
-                .await?))
+                .await?;
+                if next_agent != row.assigned_agent_id
+                    || next_stage.rank() > row.automation_stage.rank()
+                {
+                    send_message_in_tx(
+                        conn,
+                        workspace_id,
+                        NewMessage {
+                            channel_id: row.channel_id,
+                            author_member_id: member_id,
+                            message_type: MessageType::System,
+                            body: None,
+                            props: serde_json::json!({
+                                "kind": WEBHOOK_SETTINGS_NOTICE_KIND,
+                                "installation_id": row.id.to_string(),
+                                "actor_member_id": member_id.to_string(),
+                                "from_assigned_agent_id": row.assigned_agent_id.map(|id| id.to_string()),
+                                "to_assigned_agent_id": next_agent.map(|id| id.to_string()),
+                                "from_automation_stage": row.automation_stage.as_db_label(),
+                                "to_automation_stage": next_stage.as_db_label(),
+                            }),
+                            root_id: None,
+                            reply_to_id: None,
+                            client_msg_id: None,
+                            run_id: None,
+                            hlc_ts: None,
+                            hlc_count: None,
+                        },
+                    )
+                    .await?;
+                }
+                Ok(Ok(updated))
             })
         })
         .await;
@@ -581,6 +709,11 @@ mod tests {
             status: "active".into(),
             ingress_status: "active".into(),
             automation_paused: false,
+            assigned_agent_id: None,
+            signal_type: "other".into(),
+            signal_severity: "normal".into(),
+            group_key_path: None,
+            automation_stage: "notify_only".into(),
             created_at_ms: 1,
             updated_at_ms: 2,
         }
@@ -693,16 +826,36 @@ mod tests {
     }
 
     #[test]
-    fn update_request_accepts_controls_and_rejects_unknown_fields() {
-        let ok: UpdateWebhookRequest =
-            serde_json::from_str(r#"{"ingressStatus":"paused","automationPaused":true}"#)
-                .expect("valid controls");
+    fn update_request_accepts_signal_settings_and_rejects_multi_agent_or_unknown() {
+        let ok: UpdateWebhookRequest = serde_json::from_str(
+            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work"}"#,
+        )
+        .expect("valid settings");
         assert_eq!(ok.ingress_status.as_deref(), Some("paused"));
         assert_eq!(ok.automation_paused, Some(true));
-        assert!(
-            serde_json::from_str::<UpdateWebhookRequest>(r#"{"ingressStatus":"paused","extra":1}"#)
-                .is_err(),
-            "unknown fields must be rejected"
+        assert_eq!(ok.assigned_agent_id, Some(None));
+        assert_eq!(ok.signal_type.as_deref(), Some("feedback"));
+        assert_eq!(ok.signal_severity.as_deref(), Some("urgent"));
+        assert_eq!(
+            ok.group_key_path,
+            Some(Some(vec!["ticket".into(), "id".into()]))
         );
+        assert_eq!(ok.automation_stage.as_deref(), Some("open_work"));
+
+        let absent: UpdateWebhookRequest =
+            serde_json::from_str(r#"{"signalType":"alert"}"#).expect("partial");
+        assert_eq!(absent.assigned_agent_id, None);
+        assert_eq!(absent.group_key_path, None);
+
+        for bad in [
+            r#"{"ingressStatus":"paused","extra":1}"#,
+            r#"{"assignedAgentId":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
+            r#"{"assignedAgentIds":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<UpdateWebhookRequest>(bad).is_err(),
+                "must reject: {bad}"
+            );
+        }
     }
 }
