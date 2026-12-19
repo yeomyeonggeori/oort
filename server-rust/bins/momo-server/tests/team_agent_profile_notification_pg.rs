@@ -67,9 +67,37 @@ fn openapi_action_enum_matches_server_owner_notice_action_closed_list() {
         openapi_values, server_values,
         "OpenAPI AgentOwnerNotification.action enum must match OwnerNoticeAction::ALL"
     );
-    assert!(
-        server_values.contains(&"profile_changed"),
-        "closed action list must include profile_changed"
+    let migration =
+        include_str!("../../../../server/Migrations/274_team_agent_profile_owner_notification.sql");
+    let check_pos = migration
+        .find("CHECK (action IN (")
+        .expect("274 migration must define CHECK (action IN (...))");
+    let after_check = &migration[check_pos + "CHECK (action IN (".len()..];
+    let inside_check = after_check
+        .split_once(')')
+        .map(|(inside, _)| inside)
+        .expect("closing parenthesis on CHECK (action IN (...))");
+    let migration_values: Vec<&str> = inside_check
+        .split(',')
+        .map(|entry| entry.trim().trim_matches('\''))
+        .filter(|entry| !entry.is_empty())
+        .collect();
+    assert_eq!(
+        migration_values, server_values,
+        "274 migration CHECK (action IN (...)) must match OwnerNoticeAction::ALL"
+    );
+    assert_eq!(
+        server_values,
+        vec![
+            "paused",
+            "resumed",
+            "archived",
+            "restored",
+            "suspended",
+            "removed",
+            "profile_changed",
+        ],
+        "closed action list must preserve all 6 upstream actions plus profile_changed"
     );
 }
 
