@@ -150,7 +150,6 @@ async fn start_server(
         "ws://127.0.0.1:8000/connection/websocket".to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(MASTER_KEY.to_string()),
         env_provider,
         platform_admin_emails,
         environment: "local".to_string(),

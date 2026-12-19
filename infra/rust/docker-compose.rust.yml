@@ -226,10 +226,6 @@ services:
   # They come back with the batch that implements the feature. (HERMES_*/AGENT_*
   # came back with #3883 / #4072: see the `hermes` service and the block below.)
   #
-  # #1534 removed `provider` from that list: `routes/provider_link.rs` does
-  # consume PROVIDER_LINK_MASTER_KEY, so withholding it was not minimalism but a
-  # 503 nobody had measured. See the block beside the two keys below.
-  #
   # B4 adds the two Centrifugo keys the api reads for *authorization*:
   # CENT_TOKEN_HMAC signs connection tokens and CENT_PROXY_SECRET authenticates
   # the subscribe callback. Neither can publish anything.
@@ -372,19 +368,6 @@ services:
       MOMO_LIVEKIT_API_KEY: ${MOMO_LIVEKIT_API_KEY:-}
       MOMO_LIVEKIT_API_SECRET: ${MOMO_LIVEKIT_API_SECRET:-}
       MOMO_LIVEKIT_URL: ${MOMO_LIVEKIT_URL:-}
-      # #1534 — the two keys the 설정 › AI 연결 family needs on the *api*, both
-      # absent here until now. The header above says the provider master key is
-      # withheld because "no route consumes them yet"; that sentence stopped
-      # being true when `routes/provider_link.rs` landed, and the gap is what
-      # made the self-host path unable to reach a first agent answer at all
-      # (#1526 실측 F1/F1a: `PUT /v1/provider/link` 403, and after the gate opens,
-      # 503).
-      #
-      #   PROVIDER_LINK_MASTER_KEY — encrypts the stored operator bearer at rest
-      #     (ADR-0004 증보 1). Absent ⇒ the six AI-연결 routes answer 503, because
-      #     a 200 would have to invent a bearer state (provider_link.rs:85). The
-      #     agent-worker below already gets it from the same variable, so api and
-      #     worker cannot disagree about which key opened the row.
       #   PLATFORM_ADMIN_EMAILS — the MOMO-583 instance-operator allow-list,
       #     comma-separated and compared lowercased against a *verified* address
       #     (`routes/shared.rs::require_instance_operator`). Empty grants the
@@ -394,15 +377,6 @@ services:
       #     very operator who installed the instance. `scripts/self_host_env.sh`
       #     now writes this line with the first owner's address.
       #
-      # Both use the optional `:-` form: an un-updated deployment that sets
-      # neither keeps exactly its current behaviour (503 / 403), and the deploy
-      # overlay `t3.override.yml` still restates PLATFORM_ADMIN_EMAILS as
-      # required for the platform surfaces it opens.
-      #
-      # Changing the allow-list needs an api **restart** — it is process env, not
-      # a row. The provider key itself does not: it lives in the database and the
-      # worker re-reads it within its 2 s cache window (docs/SELF_HOST.md §5).
-      PROVIDER_LINK_MASTER_KEY: ${PROVIDER_LINK_MASTER_KEY:-}
       # ADR-0146 / ADR-0228 D4 (#6476): shared installation identifier read by both
       # api and agent-worker through `momo_settings::ModelVaultConfig::from_env()`.
       # Optional `:-`: empty keeps installation_id unset; the exact same expression
@@ -667,6 +641,11 @@ services:
   agent-worker:
     image: *rust-image
     command: ["agent-worker"]
+    # ADR-0228 D4. Compose reads the host owner's 0600 file for this service
+    # alone. Never default to a different installation's secret.
+    env_file:
+      - path: ${OORT_MODEL_VAULT_ENV_FILE:-/dev/null}
+        required: false
     mem_limit: ${MOMO_AGENT_WORKER_MEM_LIMIT:-512m}
     labels: *momo-janitor-labels
     restart: unless-stopped
@@ -682,9 +661,8 @@ services:
       MOMO_DRIVE_SA_KEY_PATH: ${MOMO_DRIVE_SA_KEY_PATH:-}
       MOMO_DRIVE_SHARED_DRIVE_ID: ${MOMO_DRIVE_SHARED_DRIVE_ID:-}
       MOMO_DRIVE_LOCAL_DIR: ${MOMO_DRIVE_LOCAL_DIR:-}
-      PROVIDER_LINK_MASTER_KEY: ${PROVIDER_LINK_MASTER_KEY:?set PROVIDER_LINK_MASTER_KEY}
       # ADR-0228 D4 (#6476): exact same installation identifier source as api above
-      # so model vault v2 envelopes sealed by api open identically in agent-worker.
+      # for authenticated requests to the worker and model vault v2 bindings.
       MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}
       # ADR-0228 D4 금1 ②-1 (#6665): private internal-only model vault seal door
       # listening on the `private` network only (0 published ports; host-network

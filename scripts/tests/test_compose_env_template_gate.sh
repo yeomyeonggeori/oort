@@ -78,13 +78,13 @@ fi
 # table is infra/rust, so the fixture deletes keys from rust-smoke.env.example.
 # =============================================================================
 tree="$(new_tree reintroduce-1246)"
-for key in JWT_HMAC CENT_TOKEN_HMAC PROVIDER_LINK_MASTER_KEY; do
+for key in JWT_HMAC CENT_TOKEN_HMAC CENT_PROXY_SECRET; do
   sed -i.bak "/^${key}=/d" "$tree/infra/rust/rust-smoke.env.example"
 done
 rm -f "$tree/infra/rust/rust-smoke.env.example.bak"
 run_guard "$tree" --skip-docker
 expect_red "#1246 reintroduced" "rust base stack"
-for key in JWT_HMAC CENT_TOKEN_HMAC PROVIDER_LINK_MASTER_KEY; do
+for key in JWT_HMAC CENT_TOKEN_HMAC CENT_PROXY_SECRET; do
   case "$GUARD_OUT" in
     *"- $key   required at infra/rust/docker-compose.rust.yml:"*) ;;
     *) fail "#1246 reintroduced: $key was not reported with its compose location

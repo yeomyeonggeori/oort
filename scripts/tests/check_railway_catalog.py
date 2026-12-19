@@ -276,7 +276,7 @@ COMPOSE_TWINS: dict[str, tuple[list[tuple[str, str]], set[str]]] = {
     ),
     "relay": ([("docker-compose.rust.yml", "relay")], set()),
     "webhook-sender": ([("docker-compose.rust.yml", "webhook-sender")], set()),
-    "agent-worker": ([("docker-compose.rust.yml", "agent-worker")], set()),
+    "agent-worker": ([("docker-compose.rust.yml", "agent-worker")], {"PROVIDER_LINK_MASTER_KEY"}),
     # compose mounts config.yaml and lockgate.py read-only; Railway has no bind mount, so
     # both arrive as base64 variables the start command decodes.
     "hermes": ([("docker-compose.rust.yml", "hermes")], set(hermes_b64_names())),
@@ -1350,6 +1350,33 @@ def model_vault_seal_errors(services: dict, compose: str, repo_root: Path) -> li
     api_vars = services["api"].get("variables") or {}
     worker_vars = worker.get("variables") or {}
 
+    master = "PROVIDER_LINK_MASTER_KEY"
+    if worker_vars.get(master) != "<sealed: independent agent-worker model master>":
+        errors.append("agent-worker requires a service-local sealed model master")
+    for name, service in services.items():
+        for key, value in (service.get("variables") or {}).items():
+            if master in str(value) or (master in key and name != "agent-worker"):
+                errors.append(f"{name}: model master must reach agent-worker only")
+
+    # Check renamed references and the T3 overlay too. Rendered service
+    # environments are checked independently in test_self_host_env_modes.sh.
+    readers = []
+    for source in (compose, (repo_root / "infra/rust/t3.override.yml").read_text()):
+        service = None
+        for raw in source.splitlines():
+            line = raw.split("#", 1)[0].rstrip()
+            match = re.fullmatch(r"  ([\w-]+):", line)
+            if match:
+                service = match.group(1)
+            if master in line:
+                errors.append(f"compose {service}: model master must not come from shared env")
+            if "OORT_MODEL_VAULT_ENV_FILE" in line or ".model.secrets.env" in line:
+                readers.append(service)
+    if readers != ["agent-worker"] or not re.search(
+        r"(?m)^    env_file:\n      - path: \$\{OORT_MODEL_VAULT_ENV_FILE:-/dev/null\}\n        required: false$", compose
+    ):
+        errors.append("compose worker-only model file missing or exposed")
+
     if worker.get("public") is not False:
         errors.append("agent-worker public must be strictly false (internal seal door must never be public, #6665)")
     worker_host = worker.get("privateHostname")
@@ -1681,8 +1708,9 @@ def collect_errors(
         for var, value in (svc.get("variables") or {}).items():
             value = str(value)
             if value.startswith(PLACEHOLDER_PREFIXES):
-                if value.startswith("<sealed:") and name not in SEALED_SERVICES:
-                    errors.append("%s %s: sealed values belong only to push-relay/notifier" % (name, var))
+                if (value.startswith("<sealed:") and name not in SEALED_SERVICES
+                        and (name, var) != ("agent-worker", "PROVIDER_LINK_MASTER_KEY")):
+                    errors.append("%s %s: unexpected sealed variable" % (name, var))
                 hand_rows_needed.add((name, var))
                 continue
             refs = REF_RE.findall(value)
@@ -2125,6 +2153,10 @@ def mutate_catalog(kind: str, data: dict) -> None:
         del api["variables"][SEAL_ORIGIN_VAR]
     elif kind == "api-seal-origin-public-edge":
         api["variables"][SEAL_ORIGIN_VAR] = PUBLIC_BASE_VALUE
+    elif kind == "api-model-master":
+        api["variables"]["PROVIDER_LINK_MASTER_KEY"] = "${{shared.PROVIDER_LINK_MASTER_KEY}}"
+    elif kind == "worker-model-master-shared":
+        services["agent-worker"]["variables"]["PROVIDER_LINK_MASTER_KEY"] = "${{shared.PROVIDER_LINK_MASTER_KEY}}"
     elif kind == "api-seal-auth-key-dropped":
         del api["variables"][SEAL_AUTH_VAR]
     elif kind == "worker-seal-auth-key-dropped":
@@ -2260,6 +2292,8 @@ CATALOG_MUTATIONS: tuple[tuple[str, str], ...] = (
     ("worker-public-seal-door", "agent-worker public must be strictly false"),
     ("api-seal-origin-dropped", "api MODEL_VAULT_SEAL_ORIGIN"),
     ("api-seal-origin-public-edge", "api MODEL_VAULT_SEAL_ORIGIN"),
+    ("api-model-master", "api: model master must reach agent-worker only"),
+    ("worker-model-master-shared", "agent-worker requires a service-local sealed model master"),
     ("api-seal-auth-key-dropped", "api MODEL_VAULT_INTERNAL_AUTH_KEY"),
     ("worker-seal-auth-key-dropped", "agent-worker MODEL_VAULT_INTERNAL_AUTH_KEY"),
     ("api-seal-auth-key-reuses-master", "api MODEL_VAULT_INTERNAL_AUTH_KEY"),
@@ -2297,6 +2331,8 @@ COMPOSE_MUTATIONS: tuple[tuple[str, str], ...] = (
      "compose api/agent-worker MODEL_VAULT_INTERNAL_AUTH_KEY must be set on both services"),
     ("compose-worker-seal-auth-key-differs",
      "compose api and agent-worker must declare the same expression for MODEL_VAULT_INTERNAL_AUTH_KEY"),
+    ("compose-api-model-master", "compose api: model master must not come from shared env"),
+    ("compose-api-model-file", "compose worker-only model file missing or exposed"),
     ("compose-worker-public-ports",
      "compose agent-worker must publish 0 ports"),
     ("compose-centrifugo-compression",
@@ -2357,6 +2393,10 @@ def mutate_compose(kind: str, text: str) -> str:
         return edit_compose_service(text, "agent-worker", line(SEAL_AUTH_VAR), "", kind)
     if kind == "compose-worker-seal-auth-key-differs":
         return edit_compose_service(text, "agent-worker", "${%s:-}" % SEAL_AUTH_VAR, "${%s:-drift}" % SEAL_AUTH_VAR, kind)
+    if kind == "compose-api-model-master":
+        return edit_compose_service(text, "api", line(apps), line(apps) + line("PROVIDER_LINK_MASTER_KEY"), kind)
+    if kind == "compose-api-model-file":
+        return edit_compose_service(text, "api", "    environment:", "    env_file: ${OORT_MODEL_VAULT_ENV_FILE}\n    environment:", kind)
     if kind == "compose-worker-public-ports":
         return edit_compose_service(
             text,

@@ -631,7 +631,7 @@ pub(crate) fn seat_outcome_is_seated(
 pub(crate) async fn record_seat_time_key_verdict(state: &AppState, workspace_id: Uuid) {
     let stored = with_provider_link_admin_readonly_tx(&state.pool, workspace_id, |conn| {
         Box::pin(async move {
-            let link = momo_settings::read_link(conn).await?;
+            let link = momo_settings::read_link_metadata(conn).await?;
             let mask = momo_settings::read_link_mask(conn).await?;
             Ok((link, mask))
         })

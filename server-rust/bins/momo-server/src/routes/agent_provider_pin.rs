@@ -49,8 +49,9 @@ use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::with_provider_link_admin_tx;
 use momo_settings::{
-    delete_agent_pin, read_agent_pin, read_chain, read_link, redacted_endpoint_label,
-    upsert_agent_pin, PinKind, StoredAgentPin, StoredChainEntry, StoredProviderLink,
+    delete_agent_pin, read_agent_pin, read_chain_metadata, read_link_metadata,
+    redacted_endpoint_label, upsert_agent_pin, PinKind, StoredAgentPin, StoredChainEntry,
+    StoredProviderLink,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -281,8 +282,8 @@ pub async fn get(
                 let pin = read_agent_pin(conn, workspace_id, agent_member_id)
                     .await
                     .map_err(pin_read_error)?;
-                let link = read_link(conn).await?;
-                let chain = read_chain(conn).await?;
+                let link = read_link_metadata(conn).await?;
+                let chain = read_chain_metadata(conn).await?;
                 Ok(Ok((pin, link, chain)))
             })
         })
@@ -354,8 +355,8 @@ pub async fn put(
                     if !facts.allows_operator(actor) {
                         return Ok(Err(Refusal::OwnerRequired));
                     }
-                    let link = read_link(conn).await?;
-                    let chain = read_chain(conn).await?;
+                    let link = read_link_metadata(conn).await?;
+                    let chain = read_chain_metadata(conn).await?;
                     let before = read_agent_pin(conn, workspace_id, agent_member_id)
                         .await
                         .map_err(pin_read_error)?;

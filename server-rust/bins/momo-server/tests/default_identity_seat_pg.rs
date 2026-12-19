@@ -73,7 +73,7 @@ struct Server {
     seat: bool,
     operator_email: Option<String>,
     env_key: bool,
-    /// The provider-link master key, the same one the worker is given in [`worker`].
+    /// Whether the worker seal door has the same test key as [`worker`].
     master_key: bool,
 }
 
@@ -93,7 +93,6 @@ async fn start(pool: PgPool, server: Server) -> String {
         ..RateLimitConfig::default()
     })
     .with_settings(SettingsConfig {
-        provider_link_master_key: server.master_key.then(|| MASTER_KEY.to_string()),
         env_provider,
         platform_admin_emails: server
             .operator_email
@@ -105,7 +104,10 @@ async fn start(pool: PgPool, server: Server) -> String {
     .with_default_identity_seat_enabled(server.seat);
     // The team key is sealed by the worker's seal door since #6665; with no sealer attached the
     // save answers 503 `model_vault_sealer_unavailable`. Attached only when `master_key` is set.
-    serve_state_with_connect_info(common::with_real_worker_sealer(state).await).await
+    serve_state_with_connect_info(
+        common::with_real_worker_sealer(state, server.master_key.then_some(MASTER_KEY)).await,
+    )
+    .await
 }
 
 /// The instance-global key rows and any worker job another test left behind: this suite judges

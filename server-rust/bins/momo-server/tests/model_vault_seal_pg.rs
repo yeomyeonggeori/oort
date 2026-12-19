@@ -15,7 +15,7 @@
 //!   `momo-agent-worker` to complete one real agent turn per path.
 //! - Acceptance #3: When the worker seal door is unreachable, all 3 paths fail
 //!   closed (503 `model_vault_sealer_unavailable`) with 0 DB changes and 0
-//!   API-sealed rows (even when API still holds `PROVIDER_LINK_MASTER_KEY`).
+//!   API-sealed rows (API cannot hold a master).
 //! - Acceptance #4: Missing internal credential, wrong credential, expired
 //!   request, and other `installation_id` are all rejected with 0 seals; valid
 //!   credential succeeds.
@@ -65,13 +65,14 @@ use momo_server::AppState;
 use momo_settings::{
     decrypt_chain_entry_for_vault, decrypt_link_for_vault, decrypt_personal_link_for_vault,
     generate_seal_nonce, open_bearer, read_chain, read_link, read_owner_key_for_agent,
-    redacted_endpoint_label, sign_seal_request, upsert_agent_pin, EgressPolicy, LinkCredential,
-    ModelCredentialPurpose, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
-    ModelVaultProbeRequest, ModelVaultProbeResponse, ModelVaultSealRequest, ModelVaultSealResponse,
-    PinKind, ProviderConfig, ProviderMode, SealAuditContext, SealPayload, SealPlaintext,
-    MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, MODEL_VAULT_PROBE_PATH,
-    MODEL_VAULT_SEAL_PATH, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
-    VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
+    redacted_endpoint_label, seal_bearer, sign_seal_request, upsert_agent_pin, EgressPolicy,
+    LinkCredential, ModelCredentialPurpose, ModelVaultConfig, ModelVaultPhotoRequest,
+    ModelVaultPhotoResponse, ModelVaultProbeRequest, ModelVaultProbeResponse,
+    ModelVaultSealRequest, ModelVaultSealResponse, PinKind, ProviderConfig, ProviderMode,
+    SealAuditContext, SealPayload, SealPlaintext, MODEL_ENVELOPE_FORMAT_LEGACY,
+    MODEL_ENVELOPE_FORMAT_V2, MODEL_VAULT_PROBE_PATH, MODEL_VAULT_SEAL_PATH, VAULT_SEAL_EXP_HEADER,
+    VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_SIG_HEADER,
+    VAULT_SEAL_TS_HEADER,
 };
 use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
@@ -429,6 +430,74 @@ fn build_worker(
     AgentWorker::new(worker_pool, provider as Arc<dyn ChatProvider>, cfg)
 }
 
+async fn assert_two_worker_restarts(
+    worker_pool: &PgPool,
+    fx: &Fixture,
+    vault_cfg: &ModelVaultConfig,
+    [primary, backup, personal]: [&str; 3],
+) {
+    // Restart twice in the deployed read-only rollout mode. The writer
+    // switch is not needed to open an existing row or its original generation.
+    for _ in 0..2 {
+        let read_config = ModelVaultConfig {
+            new_envelope_write_enabled: false,
+            ..vault_cfg.clone()
+        };
+        // The integration runner passes the actual installer output. Normal
+        // cargo-only runs retain the fixed test key and need no installer.
+        let master = match std::env::var_os("OORT_TEST_MOVED_MODEL_FILE") {
+            Some(path) => {
+                let line = std::fs::read_to_string(path).expect("worker env file");
+                let value = line
+                    .trim_end()
+                    .strip_prefix("PROVIDER_LINK_MASTER_KEY=")
+                    .unwrap();
+                assert!(value == MASTER_KEY, "upgrade changed the master");
+                value.to_owned()
+            }
+            None => MASTER_KEY.to_owned(),
+        };
+        let mut config =
+            WorkerConfig::for_target(database_url()).with_model_vault(read_config.clone());
+        config.provider_link_master_key = Some(master.clone());
+        let restarted = AgentWorker::new(
+            worker_pool.clone(),
+            Arc::new(MockChatProvider::echo()),
+            config,
+        );
+        assert_eq!(restarted.resolve_transport().await.endpoint.bearer, primary);
+        // Worker opens all 3 rows cleanly.
+        let reader = read_config.reader(&master).unwrap();
+        let mut conn = worker_pool.acquire().await.unwrap();
+        let stored_link = read_link(&mut conn).await.unwrap().expect("primary row");
+        assert_eq!(
+            decrypt_link_for_vault(&stored_link, &reader)
+                .unwrap()
+                .credential
+                .presentable_bearer(),
+            primary
+        );
+        let stored_chain = read_chain(&mut conn).await.unwrap();
+        assert_eq!(
+            decrypt_chain_entry_for_vault(&stored_chain[0], &reader)
+                .unwrap()
+                .bearer,
+            backup
+        );
+        let stored_personal = read_owner_key_for_agent(&mut conn, fx.workspace, fx.personal_agent)
+            .await
+            .unwrap()
+            .expect("personal row");
+        assert_eq!(
+            decrypt_personal_link_for_vault(&stored_personal, fx.workspace, &reader)
+                .unwrap()
+                .credential
+                .presentable_bearer(),
+            personal
+        );
+    }
+}
+
 async fn spawn_door_from_worker(worker: &AgentWorker) -> (String, VaultSealDoorState) {
     let door_state = worker.vault_seal_door_state();
     let router = build_vault_seal_router(door_state.clone());
@@ -445,7 +514,6 @@ async fn spawn_door_from_worker(worker: &AgentWorker) -> (String, VaultSealDoorS
 async fn boot_api_with_sealer(
     app_pool: PgPool,
     operator_email: &str,
-    api_master_key: Option<&str>,
     model_vault: ModelVaultConfig,
     sealer: Option<Arc<dyn ModelVaultSealClient>>,
 ) -> String {
@@ -455,7 +523,6 @@ async fn boot_api_with_sealer(
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: api_master_key.map(str::to_string),
         env_provider: ProviderConfig::default(),
         platform_admin_emails: vec![operator_email.to_ascii_lowercase()],
         environment: "local".to_string(),
@@ -569,16 +636,10 @@ async fn three_paths_seal_via_worker_complete_real_turns_dedup_and_leak_zero_can
         .expect("seal client"),
     );
 
-    // API has `provider_link_master_key: None`! Registration & response building
+    // API has no master setting! Registration & response building
     // MUST succeed without API ever touching the master key.
-    let api_base = boot_api_with_sealer(
-        app_pool.clone(),
-        &fx.email,
-        None,
-        vault_cfg.clone(),
-        Some(client),
-    )
-    .await;
+    let api_base =
+        boot_api_with_sealer(app_pool.clone(), &fx.email, vault_cfg.clone(), Some(client)).await;
     let http = reqwest::Client::new();
     let token = login(&http, &api_base, fx.workspace, &fx.email).await;
 
@@ -762,6 +823,14 @@ async fn three_paths_seal_via_worker_complete_real_turns_dedup_and_leak_zero_can
         );
     }
 
+    assert_two_worker_restarts(
+        &worker_pool,
+        &fx,
+        &vault_cfg,
+        [PRIMARY_SECRET, FALLBACK_SECRET, PERSONAL_SECRET],
+    )
+    .await;
+
     // --- Acceptance #2: Worker opens all 3 rows and executes 1 real turn per path ---
     // Pin `pinned_agent` to chain position 1 (`FALLBACK_URL`).
     {
@@ -835,7 +904,7 @@ async fn three_paths_seal_via_worker_complete_real_turns_dedup_and_leak_zero_can
 
 /// Acceptance #3: When the worker seal door is unreachable, ALL 3 registration
 /// paths fail closed (503 `model_vault_sealer_unavailable`) with 0 DB changes
-/// and 0 API-sealed rows — even when API still holds `PROVIDER_LINK_MASTER_KEY`.
+/// and 0 API-sealed rows — API cannot hold a master.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn unreachable_worker_fails_all_three_paths_with_zero_db_writes() {
@@ -867,16 +936,9 @@ async fn unreachable_worker_fails_all_three_paths_with_zero_db_writes() {
         .expect("dead client"),
     );
 
-    // Give API `PROVIDER_LINK_MASTER_KEY` on purpose to prove API NEVER falls
-    // back to sealing locally when the worker is down.
-    let api_base = boot_api_with_sealer(
-        app_pool.clone(),
-        &fx.email,
-        Some(MASTER_KEY),
-        vault_cfg,
-        Some(dead_client),
-    )
-    .await;
+    // No local fallback when the worker is down.
+    let api_base =
+        boot_api_with_sealer(app_pool.clone(), &fx.email, vault_cfg, Some(dead_client)).await;
     let http = reqwest::Client::new();
     let token = login(&http, &api_base, fx.workspace, &fx.email).await;
 
@@ -1267,14 +1329,8 @@ async fn switch_on_creates_v2_envelopes_for_all_three_paths_and_worker_opens_the
         .unwrap(),
     );
 
-    let api_base = boot_api_with_sealer(
-        app_pool.clone(),
-        &fx.email,
-        None,
-        vault_cfg.clone(),
-        Some(client),
-    )
-    .await;
+    let api_base =
+        boot_api_with_sealer(app_pool.clone(), &fx.email, vault_cfg.clone(), Some(client)).await;
     let http = reqwest::Client::new();
     let token = login(&http, &api_base, fx.workspace, &fx.email).await;
 
@@ -1365,35 +1421,13 @@ async fn switch_on_creates_v2_envelopes_for_all_three_paths_and_worker_opens_the
         );
     }
 
-    // Worker opens all 3 v2 rows cleanly.
-    let reader = vault_cfg.reader(MASTER_KEY).unwrap();
-    let mut conn = worker_pool.acquire().await.unwrap();
-    let stored_link = read_link(&mut conn).await.unwrap().expect("v2 primary row");
-    assert_eq!(
-        decrypt_link_for_vault(&stored_link, &reader)
-            .unwrap()
-            .credential
-            .presentable_bearer(),
-        V2_PRIMARY
-    );
-    let stored_chain = read_chain(&mut conn).await.unwrap();
-    assert_eq!(
-        decrypt_chain_entry_for_vault(&stored_chain[0], &reader)
-            .unwrap()
-            .bearer,
-        V2_FALLBACK
-    );
-    let stored_personal = read_owner_key_for_agent(&mut conn, fx.workspace, fx.personal_agent)
-        .await
-        .unwrap()
-        .expect("v2 personal row");
-    assert_eq!(
-        decrypt_personal_link_for_vault(&stored_personal, fx.workspace, &reader)
-            .unwrap()
-            .credential
-            .presentable_bearer(),
-        V2_PERSONAL
-    );
+    assert_two_worker_restarts(
+        &worker_pool,
+        &fx,
+        &vault_cfg,
+        [V2_PRIMARY, V2_FALLBACK, V2_PERSONAL],
+    )
+    .await;
 
     // And worker completes a real turn using the v2 primary row.
     let run_id = enqueue_mention(&su, &fx, fx.team_agent, "team-model").await;
@@ -1457,14 +1491,8 @@ async fn team_key_reads_answer_from_recorded_masked_state_without_any_master() {
         )
         .expect("seal client"),
     );
-    let api_base = boot_api_with_sealer(
-        app_pool.clone(),
-        &fx.email,
-        None,
-        vault_cfg.clone(),
-        Some(client),
-    )
-    .await;
+    let api_base =
+        boot_api_with_sealer(app_pool.clone(), &fx.email, vault_cfg.clone(), Some(client)).await;
     let http = reqwest::Client::new();
     let token = login(&http, &api_base, fx.workspace, &fx.email).await;
 
@@ -1733,13 +1761,15 @@ async fn team_key_reads_answer_from_recorded_masked_state_without_any_master() {
 /// opening and live provider reads to `momo-agent-worker`'s signed probe door.
 ///
 /// Covers:
-/// - Acceptance #3: succeeds when API has `provider_link_master_key: None` (positive), and fails
+/// - Acceptance #3: succeeds when API has no master setting (positive), and fails
 ///   closed (`503 model_vault_sealer_unavailable`, 0 provider calls) when the door is shut down.
-/// - Acceptance #4: 0 door requests on `hop_disabled`, `not_external_provider`, and
-///   `provider_not_configured`; exactly 1 provider read per live hop.
+/// - Acceptance #4: 0 door requests on local configuration verdicts (`hop_disabled`,
+///   legacy/env `not_external_provider`, `provider_not_configured`), while an enabled v2
+///   non-external row still reaches the door (0 provider calls; tampered v2 closes 503
+///   `model_vault_closed`, #7436 r1 Medium-3); exactly 1 provider read per live hop.
 /// - Acceptance #5: per-operator 6/min rate limit (7th -> 429) and 20 s per-link reuse cache
 ///   (second check -> 0 provider calls, `cached: true`).
-/// - Acceptance #6: response status and vocabulary match identically with vs without API master.
+/// - Acceptance #6: response status and vocabulary agree across separate API instances.
 /// - Acceptance #7: tampered v2 closes with `503 model_vault_closed` and 0 provider calls.
 /// - Acceptance #8: missing sig, other installation id, workspace scope, and replayed nonce on
 ///   `POST /internal/v1/model-vault/probe` are refused with 0 provider calls.
@@ -1865,7 +1895,7 @@ async fn connection_check_runs_through_worker_door_without_api_master_and_enforc
         probe_calls: Arc::clone(&door_probe_calls),
     });
 
-    // Boot API with NO master key (`None`) and unconfigured external env_provider so we can verify
+    // Boot API with no master setting and unconfigured external env_provider so we can verify
     // `provider_not_configured`, `hop_disabled`, and `not_external_provider` make 0 door calls.
     let unconfigured_env = ProviderConfig {
         mode: ProviderMode::ExternalHermes,
@@ -1880,7 +1910,6 @@ async fn connection_check_runs_through_worker_door_without_api_master_and_enforc
             DEFAULT_REALTIME_URL.to_string(),
         )
         .with_settings(SettingsConfig {
-            provider_link_master_key: None,
             env_provider: unconfigured_env.clone(),
             platform_admin_emails: vec![fx.email.to_ascii_lowercase()],
             environment: "local".to_string(),
@@ -1897,7 +1926,9 @@ async fn connection_check_runs_through_worker_door_without_api_master_and_enforc
     let token = login(&http, &api_no_master, fx.workspace, &fx.email).await;
     let mut observed_responses = String::new();
 
-    // -- 1. Three configuration verdicts -> 0 worker door calls, 0 provider calls ---------------
+    // -- 1. Configuration verdicts: enabled v2 non-external must reach the door (#7436 r1
+    // Medium-3), while unconfigured env, disabled v2 hop, and legacy v1 non-external hop
+    // decide locally with 0 worker door calls and 0 provider calls -----------------------------
     let put_verdicts = http
         .put(format!("{api_no_master}/v1/provider/link/chain"))
         .bearer_auth(&token)
@@ -1911,6 +1942,97 @@ async fn connection_check_runs_through_worker_door_without_api_master_and_enforc
         .await
         .unwrap();
     assert_eq!(put_verdicts.status().as_u16(), 200);
+
+    // Separate API instance + counter so `api_no_master`'s 6/min budget and 0-call check stay exact.
+    let v2_mock_door_calls = Arc::new(AtomicUsize::new(0));
+    let v2_mock_client: Arc<dyn ModelVaultSealClient> = Arc::new(CountingDoorClient {
+        inner: Arc::clone(&raw_client),
+        probe_calls: Arc::clone(&v2_mock_door_calls),
+    });
+    let api_v2_mock = serve_state(
+        AppState::new(
+            app_pool.clone(),
+            TEST_JWT_SECRET.to_string(),
+            DEFAULT_REALTIME_URL.to_string(),
+        )
+        .with_settings(SettingsConfig {
+            env_provider: unconfigured_env.clone(),
+            platform_admin_emails: vec![fx.email.to_ascii_lowercase()],
+            environment: "local".to_string(),
+        })
+        .with_model_vault(vault_cfg.clone())
+        .with_model_vault_sealer(v2_mock_client),
+    )
+    .await;
+    let token_v2_mock = login(&http, &api_v2_mock, fx.workspace, &fx.email).await;
+    let r_v2_mock = http
+        .post(format!("{api_v2_mock}/v1/provider/link/test"))
+        .bearer_auth(&token_v2_mock)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_v2_mock.status().as_u16(), 200);
+    let v2_mock_text = r_v2_mock.text().await.unwrap();
+    observed_responses.push_str(&v2_mock_text);
+    let v2_mock_json: Value = serde_json::from_str(&v2_mock_text).unwrap();
+    assert_eq!(
+        v2_mock_json["entries"][2]["reason"],
+        json!("not_external_provider")
+    );
+    assert_eq!(
+        v2_mock_door_calls.load(Ordering::SeqCst),
+        1,
+        "enabled v2 non-external row must reach the worker door (#7436 r1 Medium-3)"
+    );
+    assert_eq!(provider_hits.load(Ordering::SeqCst), 0);
+
+    // Tampering that enabled v2 non-external row must close as 503 `model_vault_closed`.
+    sqlx::query(
+        "UPDATE provider_link_chain \
+            SET sealed_envelope = set_byte(sealed_envelope, octet_length(sealed_envelope) - 1, \
+                                           get_byte(sealed_envelope, octet_length(sealed_envelope) - 1) # 1) \
+          WHERE position = 2",
+    )
+    .execute(&su)
+    .await
+    .unwrap();
+    let r_v2_mock_closed = http
+        .post(format!("{api_v2_mock}/v1/provider/link/test"))
+        .bearer_auth(&token_v2_mock)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_v2_mock_closed.status().as_u16(), 503);
+    let v2_mock_closed_text = r_v2_mock_closed.text().await.unwrap();
+    observed_responses.push_str(&v2_mock_closed_text);
+    let v2_mock_closed_json: Value = serde_json::from_str(&v2_mock_closed_text).unwrap();
+    assert_eq!(
+        v2_mock_closed_json["error"]["code"],
+        json!(MODEL_VAULT_CLOSED_CODE)
+    );
+    assert_eq!(v2_mock_door_calls.load(Ordering::SeqCst), 2);
+    assert_eq!(provider_hits.load(Ordering::SeqCst), 0);
+
+    // Convert position 2 to a legacy v1 `local-mock` hop so all three local configuration
+    // verdicts (`provider_not_configured`, `hop_disabled`, legacy `not_external_provider`)
+    // stay on the API without calling the worker door.
+    let legacy_fallback = seal_bearer(FALLBACK_KEY, MASTER_KEY).expect("legacy v1 fallback");
+    sqlx::query(
+        "UPDATE provider_link_chain \
+            SET envelope_format = $1, \
+                bearer_ciphertext = $2, \
+                sealed_envelope = NULL, \
+                envelope_body_generation = NULL, \
+                envelope_wrap_generation = NULL, \
+                envelope_master_key_ref = NULL \
+          WHERE position = 2",
+    )
+    .bind(MODEL_ENVELOPE_FORMAT_LEGACY)
+    .bind(&legacy_fallback)
+    .execute(&su)
+    .await
+    .unwrap();
+
     let r_cfg = http
         .post(format!("{api_no_master}/v1/provider/link/test"))
         .bearer_auth(&token)
@@ -2006,15 +2128,14 @@ async fn connection_check_runs_through_worker_door_without_api_master_and_enforc
         "reuse window must send 0 provider calls"
     );
 
-    // -- 4. Golden parity: API WITH master key produces identical status & vocabulary -----------
-    let api_with_master = serve_state(
+    // -- 4. Golden parity: a second API instance produces identical status & vocabulary -----------
+    let api_second = serve_state(
         AppState::new(
             app_pool.clone(),
             TEST_JWT_SECRET.to_string(),
             DEFAULT_REALTIME_URL.to_string(),
         )
         .with_settings(SettingsConfig {
-            provider_link_master_key: Some(MASTER_KEY.to_string()),
             env_provider: unconfigured_env.clone(),
             platform_admin_emails: vec![fx.email.to_ascii_lowercase()],
             environment: "local".to_string(),
@@ -2023,15 +2144,15 @@ async fn connection_check_runs_through_worker_door_without_api_master_and_enforc
         .with_model_vault_sealer(Arc::clone(&raw_client) as Arc<dyn ModelVaultSealClient>),
     )
     .await;
-    let token_master = login(&http, &api_with_master, fx.workspace, &fx.email).await;
-    let r_master = http
-        .post(format!("{api_with_master}/v1/provider/link/test"))
-        .bearer_auth(&token_master)
+    let token_second = login(&http, &api_second, fx.workspace, &fx.email).await;
+    let r_second = http
+        .post(format!("{api_second}/v1/provider/link/test"))
+        .bearer_auth(&token_second)
         .send()
         .await
         .unwrap();
-    assert_eq!(r_master.status().as_u16(), 200);
-    let master_json: Value = r_master.json().await.unwrap();
+    assert_eq!(r_second.status().as_u16(), 200);
+    let second_json: Value = r_second.json().await.unwrap();
     for field in [
         "schema",
         "ok",
@@ -2042,11 +2163,11 @@ async fn connection_check_runs_through_worker_door_without_api_master_and_enforc
         "cascadeOk",
     ] {
         assert_eq!(
-            master_json[field], cached_json[field],
+            second_json[field], cached_json[field],
             "golden mismatch on `{field}`"
         );
     }
-    assert_eq!(master_json["entries"], cached_json["entries"]);
+    assert_eq!(second_json["entries"], cached_json["entries"]);
 
     // -- 5. Four door negatives directly on POST /internal/v1/model-vault/probe -> 0 hits -------
     let probe_url = format!("{door_origin}{MODEL_VAULT_PROBE_PATH}");
@@ -2243,7 +2364,6 @@ async fn connection_check_runs_through_worker_door_without_api_master_and_enforc
             DEFAULT_REALTIME_URL.to_string(),
         )
         .with_settings(SettingsConfig {
-            provider_link_master_key: None,
             env_provider: unconfigured_env,
             platform_admin_emails: vec![fx.email.to_ascii_lowercase()],
             environment: "local".to_string(),
@@ -2302,4 +2422,190 @@ async fn connection_check_runs_through_worker_door_without_api_master_and_enforc
     assert_zero_canaries_in_db_audit_and_queues(&su, &canaries).await;
 
     clear_tables(&su).await;
+}
+
+#[tokio::test]
+#[ignore = "needs isolated deployment roles"]
+async fn only_worker_can_select_model_bodies() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    for (role, pool) in [
+        ("momo_app", momo_app_pool().await),
+        ("momo_relay", momo_test_support::momo_relay_pool().await),
+        (
+            "momo_notifier",
+            momo_test_support::momo_notifier_pool().await,
+        ),
+        ("momo_worker", momo_worker_pool().await),
+    ] {
+        let login: (String, String) =
+            sqlx::query_as("SELECT current_user::text, session_user::text")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(login, (role.to_owned(), role.to_owned()));
+        for table in [
+            "provider_link",
+            "provider_link_chain",
+            "personal_provider_link",
+        ] {
+            if role == "momo_app" {
+                sqlx::query(&format!(
+                    "SELECT id, envelope_format FROM public.{table} LIMIT 0"
+                ))
+                .execute(&pool)
+                .await
+                .expect("metadata remains readable");
+            }
+            for column in ["bearer_ciphertext", "sealed_envelope"] {
+                let result = sqlx::query(&format!("SELECT {column} FROM public.{table} LIMIT 0"))
+                    .execute(&pool)
+                    .await;
+                if role == "momo_worker" {
+                    result.expect("worker must read both formats");
+                } else {
+                    let err = result.expect_err("only the worker may read sealed columns");
+                    assert_eq!(
+                        err.as_database_error().unwrap().code().as_deref(),
+                        Some("42501"),
+                        "{role} {table}.{column}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs isolated deployment roles"]
+async fn boot_master_controls_provider_calls_and_preserves_messaging() {
+    // Start the real environment parser in a fresh process per sample. Hold the
+    // shared database lock only in the parent, including across child restarts.
+    const CASE: &str = "OORT_TEST_MODEL_BOOT_7662";
+    const ENV_KEY: &str = "independent-provider-credential-7662";
+    let Ok(case) = std::env::var(CASE) else {
+        let _guard = test_lock().await;
+        ensure_schema_and_roles();
+        for (tag, key) in [
+            ("missing", None),
+            ("empty", Some("")),
+            ("short", Some("0123456789abcdef0123456789abcde")),
+            ("placeholder", Some("change-me-provider-link-master-key")),
+            ("reused", Some(ENV_KEY)),
+            ("valid", Some("0123456789abcdef0123456789abcdef")),
+        ] {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "boot_master_controls_provider_calls_and_preserves_messaging",
+                    "--nocapture",
+                ])
+                .env_clear()
+                .env(CASE, tag)
+                .env("DATABASE_URL", database_url())
+                .env("MOMO_APP_PASSWORD", momo_test_support::momo_app_password())
+                .env(
+                    "MOMO_WORKER_PASSWORD",
+                    momo_test_support::momo_worker_password(),
+                )
+                .env("MOMO_INSTANCE_ID", INSTALLATION_ID)
+                .env("MODEL_VAULT_INTERNAL_AUTH_KEY", INTERNAL_AUTH_KEY)
+                .env("AGENT_PROVIDER_MODE", "external-hermes")
+                .env("HERMES_BASE_URL", "https://env-7662.example.com/v1")
+                .env("HERMES_API_KEY", ENV_KEY);
+            if let Some(key) = key {
+                child.env("PROVIDER_LINK_MASTER_KEY", key);
+            }
+            let output = child.output().unwrap();
+            let logs = String::from_utf8_lossy(&output.stdout).to_string()
+                + &String::from_utf8_lossy(&output.stderr);
+            for secret in [ENV_KEY, INTERNAL_AUTH_KEY, key.unwrap_or_default()] {
+                assert!(
+                    secret.is_empty() || !logs.contains(secret),
+                    "secret in {tag} output"
+                );
+            }
+            assert!(
+                output.status.success() && logs.contains("test result: ok. 1 passed"),
+                "{tag}: {logs}"
+            );
+        }
+        return;
+    };
+    let config = WorkerConfig::from_env().expect("other features must still boot");
+    let valid = case == "valid";
+    assert_eq!(config.provider_link_master_key.is_some(), valid);
+    let su = superuser_pool().await;
+    clear_tables(&su).await;
+    let fx = seed_fixture(&su, &case).await;
+    let provider = Arc::new(MockChatProvider::echo());
+    let vault = config.model_vault.clone();
+    let worker = AgentWorker::new(momo_worker_pool().await, provider.clone(), config);
+    if case == "missing" {
+        let (origin, _state) = spawn_door_from_worker(&worker).await;
+        let client = HttpModelVaultSealClient::new(
+            &origin,
+            INSTALLATION_ID,
+            INTERNAL_AUTH_KEY,
+            DEFAULT_VAULT_SEAL_TIMEOUT,
+        )
+        .unwrap();
+        let api = serve_state(
+            AppState::new(
+                momo_app_pool().await,
+                TEST_JWT_SECRET.to_string(),
+                DEFAULT_REALTIME_URL.to_string(),
+            )
+            .with_settings(SettingsConfig {
+                env_provider: ProviderConfig::from_env(|name| std::env::var(name).ok()),
+                platform_admin_emails: vec![fx.email.clone()],
+                environment: "local".into(),
+            })
+            .with_model_vault(vault)
+            .with_model_vault_sealer(Arc::new(client)),
+        )
+        .await;
+        let http = reqwest::Client::new();
+        let token = login(&http, &api, fx.workspace, &fx.email).await;
+        let path = format!(
+            "{api}/v1/workspaces/{}/channels/{}/messages",
+            fx.workspace, fx.channel
+        );
+        let sent = http
+            .post(&path)
+            .bearer_auth(&token)
+            .json(&json!({"clientMsgId": Uuid::new_v4(), "body":"ordinary-7662"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(sent.status().as_u16(), 201);
+        let read = http.get(&path).bearer_auth(&token).send().await.unwrap();
+        assert_eq!(read.status().as_u16(), 200);
+        assert!(read.text().await.unwrap().contains("ordinary-7662"));
+        let probe = http
+            .post(format!("{api}/v1/provider/link/test"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(probe.status().as_u16(), 503);
+        let closed = probe.text().await.unwrap();
+        assert!(!closed.contains(ENV_KEY));
+        assert_eq!(
+            serde_json::from_str::<Value>(&closed).unwrap()["error"]["code"],
+            MODEL_VAULT_CLOSED_CODE
+        );
+    }
+    let run = enqueue_mention(&su, &fx, fx.team_agent, "team-model").await;
+    let stats = drain_jobs(&worker).await;
+    assert!(stats.claimed > 0);
+    let status: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+        .bind(run)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(provider.calls().len(), usize::from(valid));
+    assert_eq!(status, if valid { "succeeded" } else { "failed" });
 }

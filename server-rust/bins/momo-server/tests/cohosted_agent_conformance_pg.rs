@@ -45,7 +45,6 @@ use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::util::SubscriberInitExt;
 use uuid::Uuid;
 
-const TEST_PROVIDER_MASTER_KEY: &str = "cohosted-conformance-provider-master-key";
 const ENV_KEY: &str = "sk-cohost-env-3883-0002";
 /// Text the mock agent puts in every body: it must never reach a client, a log or an audit row.
 const BODY_MARKER: &str = "agent-body-marker-3883";
@@ -288,7 +287,6 @@ async fn start_server_in(pool: PgPool, d: Declared<'_>, environment: Environment
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(TEST_PROVIDER_MASTER_KEY.to_string()),
         env_provider: ProviderConfig {
             mode: ProviderMode::ExternalHermes,
             base_url: d.env_url,

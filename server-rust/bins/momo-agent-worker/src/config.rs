@@ -12,9 +12,8 @@
 //!   `AGENT_PROVIDER_ALLOW_LOCAL_LOOPBACK` — read through
 //!   [`momo_settings::ProviderConfig::from_env`] so the worker and the server's
 //!   settings surface resolve the same posture from the same keys.
-//! * `PROVIDER_LINK_MASTER_KEY` — optional. Unset means the worker cannot open
-//!   the operator's sealed bearer and keeps the env transport, which is the
-//!   backward-compatible behaviour Swift documents (`Config.swift:35-40`).
+//! * `PROVIDER_LINK_MASTER_KEY` — worker-only. A missing or rejected key
+//!   closes model use, including the environment fallback.
 //! * `WORKER_POLL_INTERVAL_MS` (300), `WORKER_CLAIM_BATCH` (8),
 //!   `WORKER_MAX_ATTEMPTS` (8), `AGENT_MODEL`, `AGENT_MAX_OUTPUT_TOKENS` (1024),
 //!   `AGENT_CONTEXT_MAX_CHARS` (24000), `PROVIDER_REQUEST_TIMEOUT_MS` (120000 —
@@ -51,7 +50,7 @@ pub enum ConfigError {
     InvalidMemorySwitch(#[from] momo_agent::MemoryOperatorSwitchError),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct WorkerConfig {
     /// Connection string for the BYPASSRLS worker role. Never logged.
     pub database_url: String,
@@ -1020,6 +1019,66 @@ fn model_vault_from_lookup_os(
         .map_err(|err| ConfigError::InvalidModelVault(err.static_message()))
 }
 
+impl std::fmt::Debug for WorkerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WorkerConfig")
+            .field(
+                "provider_link_key_configured",
+                &self.provider_link_master_key.is_some(),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
+// Never forward an API-only secret to the worker just to compare it. The
+// installer checks cross-service reuse. Here check every root present at boot.
+const OTHER_KEYS: &[&str] = &[
+    "MODEL_VAULT_INTERNAL_AUTH_KEY",
+    "GITHUB_APP_MASTER_KEY",
+    "HERMES_API_KEY",
+    "HERMES_LOGIN_RELAY_KEY",
+    "JWT_HMAC",
+    "MOMO_JWT_SECRET",
+    "WEBHOOK_INGRESS_MASTER_KEY",
+    "OUTBOUND_WEBHOOK_MASTER_KEY",
+    "OORT_STATUS_TOKEN",
+    "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET",
+    "CENT_API_KEY",
+    "CENT_TOKEN_HMAC",
+    "CENT_PROXY_SECRET",
+    "AGENT_GATEWAY_SECRET",
+    "MOMO_LIVEKIT_API_SECRET",
+    "MOMO_TURN_STATIC_AUTH_SECRET",
+    "WORKER_POSTGRES_PASSWORD",
+];
+
+fn model_master(lookup: impl Fn(&str) -> Option<String>) -> Result<String, &'static str> {
+    let key = lookup("PROVIDER_LINK_MASTER_KEY").ok_or("missing")?;
+    if key.trim().is_empty() {
+        return Err("empty");
+    }
+    if key.len() < 32 {
+        return Err("short");
+    }
+    if momo_settings::is_unsafe_secret(&key) || key.contains("${") || key.starts_with('<') {
+        return Err("placeholder");
+    }
+    if OTHER_KEYS
+        .iter()
+        .any(|name| lookup(name).as_deref() == Some(key.as_str()))
+        || ["WORKER_DATABASE_URL", "RELAY_DATABASE_URL", "DATABASE_URL"]
+            .iter()
+            .any(|name| {
+                lookup(name)
+                    .and_then(|dsn| reqwest::Url::parse(&dsn).ok())
+                    .is_some_and(|url| url.password() == Some(key.as_str()))
+            })
+    {
+        return Err("reused");
+    }
+    Ok(key)
+}
+
 fn model_vault_seal_from_env(
     provider_link_master_key: Option<&str>,
 ) -> Result<ModelVaultSealServerConfig, ConfigError> {
@@ -1062,14 +1121,26 @@ impl WorkerConfig {
             .ok_or(ConfigError::MissingDatabaseUrl)?;
         let poll_ms: u64 = env_number("WORKER_POLL_INTERVAL_MS", 300u64)?;
         let timeout_ms: u64 = env_number("PROVIDER_REQUEST_TIMEOUT_MS", 120_000u64)?;
-        let provider = ProviderConfig::from_env(env);
+        let mut provider = ProviderConfig::from_env(env);
+        let provider_link_master_key = match model_master(|name| std::env::var(name).ok()) {
+            Ok(master) => Some(master),
+            Err(reason) => {
+                // Close both the env fallback and operator_env pins. A valid
+                // but mismatched master on an unmigrated row retains ADR-0228 D4.
+                provider.bearer.clear();
+                tracing::warn!(
+                    reason,
+                    "PROVIDER_LINK_MASTER_KEY rejected, model calls disabled"
+                );
+                None
+            }
+        };
         let egress = egress_policy(
             &provider,
             env("HERMES_BASE_URL").is_some(),
             momo_settings::EgressPolicy::from_env,
         );
         let model_vault = model_vault_from_env()?;
-        let provider_link_master_key = env("PROVIDER_LINK_MASTER_KEY");
         let model_vault_seal = model_vault_seal_from_env(provider_link_master_key.as_deref())?;
 
         Ok(WorkerConfig {
@@ -1451,9 +1522,20 @@ mod tests {
         if std::env::var_os(PROBE_MARKER).is_none() {
             return; // the parent test drives this one
         }
+        // Capture real startup warnings in the isolated process as well as Debug.
+        tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_writer(std::io::stderr)
+            .init();
         // `--nocapture` appends a test's output to the harness's `test … ... ` line: start a new one.
         match WorkerConfig::from_env() {
             Ok(config) => {
+                println!(
+                    "\nmodel_master={} provider={} {config:?}",
+                    config.provider_link_master_key.is_some(),
+                    config.provider.key_configured()
+                );
                 println!("\n{PROBE_LINE}{}", config.hosted_media_strict);
                 println!(
                     "\n{CAPS_PROBE_LINE}hermes={:?} tokens={:?} searches={:?}",
@@ -1982,6 +2064,87 @@ mod tests {
     }
 
     #[test]
+    fn model_master_quality_and_separation_at_worker_boot() {
+        use std::ffi::OsStr;
+        let valid = "0123456789abcdef0123456789abcdef";
+        let other = "independent-operator-provider-credential";
+        for (key, rejection) in [
+            (None, Some("missing")),
+            (Some(""), Some("empty")),
+            (Some("                                 "), Some("empty")),
+            (Some(&valid[..31]), Some("short")),
+            (
+                Some("change-me-provider-link-master-key"),
+                Some("placeholder"),
+            ),
+            (
+                Some("placeholder-model-master-0123456789abcdef"),
+                Some("placeholder"),
+            ),
+            (
+                Some("${{shared.PROVIDER_LINK_MASTER_KEY}}"),
+                Some("placeholder"),
+            ),
+            (Some(other), Some("reused")),
+            (Some(valid), None),
+            (Some("strong-credential-more-than-32-bytes"), None),
+        ] {
+            let decision = model_master(|name| match name {
+                "PROVIDER_LINK_MASTER_KEY" => key.map(str::to_owned),
+                "HERMES_API_KEY" => Some(other.to_owned()),
+                _ => None,
+            });
+            assert_eq!(decision.err(), rejection);
+            let expected = rejection.is_none();
+            let mut vars = vec![("HERMES_API_KEY", OsStr::new(other))];
+            if let Some(v) = key {
+                vars.push(("PROVIDER_LINK_MASTER_KEY", OsStr::new(v)));
+            }
+            let (stdout, stderr) = probe_in_a_child(&vars);
+            assert!(stdout.contains(&format!("model_master={expected} provider={expected}")));
+            assert_eq!(
+                stderr.contains("PROVIDER_LINK_MASTER_KEY rejected"),
+                !expected
+            );
+            for canary in [key.unwrap_or_default(), other] {
+                if !canary.is_empty() {
+                    assert!(!stdout.contains(canary) && !stderr.contains(canary));
+                }
+            }
+        }
+        assert_eq!(
+            model_master(|name| match name {
+                "PROVIDER_LINK_MASTER_KEY" => Some(valid.to_owned()),
+                "WORKER_DATABASE_URL" => Some(format!("postgres://worker:{valid}@localhost/db")),
+                _ => None,
+            })
+            .err(),
+            Some("reused")
+        );
+        // Independent of the production list: former API separation checks
+        // (JWT, both webhooks, GitHub, status, preview, seal) move here.
+        for reused in [
+            "JWT_HMAC",
+            "WEBHOOK_INGRESS_MASTER_KEY",
+            "OUTBOUND_WEBHOOK_MASTER_KEY",
+            "GITHUB_APP_MASTER_KEY",
+            "MODEL_VAULT_INTERNAL_AUTH_KEY",
+            "OORT_STATUS_TOKEN",
+            "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET",
+            "HERMES_API_KEY",
+        ] {
+            assert!(
+                model_master(
+                    |name| (name == "PROVIDER_LINK_MASTER_KEY" || name == reused)
+                        .then(|| valid.to_owned())
+                )
+                .is_err(),
+                "{reused}"
+            );
+        }
+    }
+
+    #[test]
     fn model_vault_seal_config_validates_and_enforces_key_separation() {
         let auth_key_owned = ["mv-auth-", &"a1b2".repeat(10)].concat();
         let auth_key = auth_key_owned.as_str();
@@ -2003,12 +2166,13 @@ mod tests {
         assert_eq!(ok.internal_auth_key.as_deref(), Some(auth_key));
         assert!(!format!("{ok:?}").contains(auth_key));
 
-        // Same value as PROVIDER_LINK_MASTER_KEY must fail boot.
+        // A caller passing two equal accepted secrets is still refused. At
+        // boot the model validator has already discarded the reused master.
         let same_err = model_vault_seal_from_lookup_os(
             |k| (k == momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV).then(|| master_key.into()),
             Some(master_key),
         )
-        .expect_err("reusing PROVIDER_LINK_MASTER_KEY must refuse worker boot");
+        .expect_err("reject equal accepted secrets");
         assert!(same_err
             .to_string()
             .contains("MODEL_VAULT_INTERNAL_AUTH_KEY"));

@@ -173,7 +173,6 @@ fn vault_status_path_schemas_and_role_exclusions_match_openapi_spec() {
         workspace_role: combined_caps.workspace_role,
         observed_at_ms: now,
         env_provider: &env_provider,
-        master_key_configured: true,
         installation: combined_caps.installation_scope(&inst),
         workspace: combined_caps.workspace_scope(&ws_srv, &ws_leg),
         self_legacy_keys: &self_leg,
@@ -187,7 +186,6 @@ fn vault_status_path_schemas_and_role_exclusions_match_openapi_spec() {
         workspace_role: WorkspaceRole::Admin,
         observed_at_ms: now,
         env_provider: &env_provider,
-        master_key_configured: true,
         installation: InstallationScopeInput::NoPermission,
         workspace: WorkspaceScopeInput::Allowed {
             server_team_keys: &ws_srv,

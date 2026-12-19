@@ -280,6 +280,22 @@ fn from_row(row: ProviderLinkRow) -> StoredProviderLink {
     }
 }
 
+/// API projection. Keep the row layout, but neither secret column appears in SQL.
+pub async fn read_link_metadata(
+    conn: &mut PgConnection,
+) -> Result<Option<StoredProviderLink>, DbError> {
+    let row: Option<ProviderLinkRow> = sqlx::query_as(
+        "SELECT credential_id, base_url, ''::bytea, mode, provider_format, \
+                envelope_format, envelope_body_generation, envelope_wrap_generation, \
+                envelope_master_key_ref, NULL::bytea, updated_by, \
+                floor(extract(epoch from updated_at) * 1000)::bigint \
+           FROM provider_link WHERE id = true LIMIT 1",
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.map(from_row))
+}
+
 /// Read the singleton, or `None` when the operator has configured no link.
 pub async fn read_link(conn: &mut PgConnection) -> Result<Option<StoredProviderLink>, DbError> {
     let row: Option<ProviderLinkRow> = sqlx::query_as(&format!(

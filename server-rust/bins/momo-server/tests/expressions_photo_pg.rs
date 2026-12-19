@@ -528,10 +528,7 @@ async fn boot_all(
     )
     .with_drive(archive)
     // #7223: the API is given no master key; only the door opens the team key.
-    .with_settings(SettingsConfig {
-        provider_link_master_key: None,
-        ..SettingsConfig::default()
-    })
+    .with_settings(SettingsConfig::default())
     .with_model_vault(vault_config())
     .with_model_vault_sealer(door.clone())
     .with_team_keys(Arc::new(CountingKeys(key_reads.clone())))
@@ -657,7 +654,8 @@ impl World {
             mode.to_string(),
             self.owner.actor.member,
         );
-        momo_db::with_provider_link_admin_tx(&self.api, self.ws, move |conn| {
+        let worker = momo_test_support::momo_worker_pool().await;
+        momo_db::with_provider_link_admin_tx(&worker, self.ws, move |conn| {
             Box::pin(async move {
                 momo_settings::upsert_link(conn, &base_url, &sealed, &mode, member).await?;
                 Ok(())

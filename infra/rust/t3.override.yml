@@ -24,9 +24,9 @@
 # able to open it by accident, and it must not be able to open it to nobody
 # either.
 #
-# ## Why three keys the base compose already sets are repeated
+# ## Why two keys the base compose already sets are repeated
 #
-# `CENT_TOKEN_HMAC`, `CENT_PROXY_SECRET` and `PROVIDER_LINK_MASTER_KEY` are
+# `CENT_TOKEN_HMAC` and `CENT_PROXY_SECRET` are
 # already on the api in `docker-compose.rust.yml`. The live file repeats them
 # and so does this one — deliberately, because the repetition is what the
 # server actually runs and because both files interpolate the SAME variable
@@ -61,7 +61,6 @@ services:
       # rendered values are identical by construction.
       CENT_TOKEN_HMAC: ${CENT_TOKEN_HMAC:?set CENT_TOKEN_HMAC}
       CENT_PROXY_SECRET: ${CENT_PROXY_SECRET:?set CENT_PROXY_SECRET}
-      PROVIDER_LINK_MASTER_KEY: ${PROVIDER_LINK_MASTER_KEY:?set PROVIDER_LINK_MASTER_KEY}
       # LIVE-5a ephemeral TURN (#1792 deferred host runbook §6-3). All three
       # default to empty ON PURPOSE, unlike every `${VAR:?}` above: config.rs's
       # `env()` treats blank as unset and `turn_policy_from_env` answers
