@@ -595,6 +595,40 @@ export const messageKeys = [
   "timeline.sentPlaces.viewMessage",
   "timeline.sentVia.dev",
   "timeline.sentVia.devTooltip",
+  "timeline.signal.actionCloseRaw",
+  "timeline.signal.actionOpenEarlierSignal",
+  "timeline.signal.actionPause",
+  "timeline.signal.actionRevertDecision",
+  "timeline.signal.actionTakeOver",
+  "timeline.signal.actionViewRaw",
+  "timeline.signal.agentReportTag",
+  "timeline.signal.externalBadge",
+  "timeline.signal.fallbackSummary",
+  "timeline.signal.phoneRawNotice",
+  "timeline.signal.rawExpired30d",
+  "timeline.signal.rawFailed",
+  "timeline.signal.rawLoading",
+  "timeline.signal.rawMaskedCount",
+  "timeline.signal.rawMaskedNone",
+  "timeline.signal.rawSourceUrlLabel",
+  "timeline.signal.rawTitle",
+  "timeline.signal.rawTruncated16k",
+  "timeline.signal.rawUnauthorized",
+  "timeline.signal.statusAwaitingMerge",
+  "timeline.signal.statusDismissedDuplicate",
+  "timeline.signal.statusDismissedNotTask",
+  "timeline.signal.statusFailed",
+  "timeline.signal.statusHandedOff",
+  "timeline.signal.statusPausedAutomation",
+  "timeline.signal.statusPausedLimit",
+  "timeline.signal.statusPrOpened",
+  "timeline.signal.statusReceived",
+  "timeline.signal.statusResolvedMerged",
+  "timeline.signal.statusTriaging",
+  "timeline.signal.statusWorking",
+  "timeline.signal.statusWorkingStep",
+  "timeline.signal.statusWorkOpened",
+  "timeline.signal.testBadge",
   "timeline.spawnHost.candidateWithReason",
   "timeline.spawnHost.choiceLabel",
   "timeline.spawnHost.noEligibleHost",
@@ -1719,6 +1753,64 @@ export const argumentSpecs = {
   "timeline.sentPlaces.viewMessage": {},
   "timeline.sentVia.dev": {},
   "timeline.sentVia.devTooltip": {},
+  "timeline.signal.actionCloseRaw": {},
+  "timeline.signal.actionOpenEarlierSignal": {},
+  "timeline.signal.actionPause": {},
+  "timeline.signal.actionRevertDecision": {},
+  "timeline.signal.actionTakeOver": {},
+  "timeline.signal.actionViewRaw": {},
+  "timeline.signal.agentReportTag": {},
+  "timeline.signal.externalBadge": {},
+  "timeline.signal.fallbackSummary": {
+    "label": "string"
+  },
+  "timeline.signal.phoneRawNotice": {},
+  "timeline.signal.rawExpired30d": {},
+  "timeline.signal.rawFailed": {},
+  "timeline.signal.rawLoading": {},
+  "timeline.signal.rawMaskedCount": {
+    "count": "number"
+  },
+  "timeline.signal.rawMaskedNone": {},
+  "timeline.signal.rawSourceUrlLabel": {},
+  "timeline.signal.rawTitle": {},
+  "timeline.signal.rawTruncated16k": {},
+  "timeline.signal.rawUnauthorized": {},
+  "timeline.signal.statusAwaitingMerge": {
+    "assignee": "string"
+  },
+  "timeline.signal.statusDismissedDuplicate": {},
+  "timeline.signal.statusDismissedNotTask": {
+    "reason": "string"
+  },
+  "timeline.signal.statusFailed": {
+    "reason": "string"
+  },
+  "timeline.signal.statusHandedOff": {
+    "assignee": "string"
+  },
+  "timeline.signal.statusPausedAutomation": {},
+  "timeline.signal.statusPausedLimit": {},
+  "timeline.signal.statusPrOpened": {
+    "number": "string"
+  },
+  "timeline.signal.statusReceived": {},
+  "timeline.signal.statusResolvedMerged": {},
+  "timeline.signal.statusTriaging": {
+    "agent": "string"
+  },
+  "timeline.signal.statusWorking": {
+    "agent": "string"
+  },
+  "timeline.signal.statusWorkingStep": {
+    "agent": "string",
+    "step": "string"
+  },
+  "timeline.signal.statusWorkOpened": {
+    "assignee": "string",
+    "number": "string"
+  },
+  "timeline.signal.testBadge": {},
   "timeline.spawnHost.candidateWithReason": {
     "name": "string",
     "reason": "string"
@@ -2702,6 +2794,40 @@ export interface MessageArgs {
   "timeline.sentPlaces.viewMessage": Record<string, never>;
   "timeline.sentVia.dev": Record<string, never>;
   "timeline.sentVia.devTooltip": Record<string, never>;
+  "timeline.signal.actionCloseRaw": Record<string, never>;
+  "timeline.signal.actionOpenEarlierSignal": Record<string, never>;
+  "timeline.signal.actionPause": Record<string, never>;
+  "timeline.signal.actionRevertDecision": Record<string, never>;
+  "timeline.signal.actionTakeOver": Record<string, never>;
+  "timeline.signal.actionViewRaw": Record<string, never>;
+  "timeline.signal.agentReportTag": Record<string, never>;
+  "timeline.signal.externalBadge": Record<string, never>;
+  "timeline.signal.fallbackSummary": { label: string };
+  "timeline.signal.phoneRawNotice": Record<string, never>;
+  "timeline.signal.rawExpired30d": Record<string, never>;
+  "timeline.signal.rawFailed": Record<string, never>;
+  "timeline.signal.rawLoading": Record<string, never>;
+  "timeline.signal.rawMaskedCount": { count: number };
+  "timeline.signal.rawMaskedNone": Record<string, never>;
+  "timeline.signal.rawSourceUrlLabel": Record<string, never>;
+  "timeline.signal.rawTitle": Record<string, never>;
+  "timeline.signal.rawTruncated16k": Record<string, never>;
+  "timeline.signal.rawUnauthorized": Record<string, never>;
+  "timeline.signal.statusAwaitingMerge": { assignee: string };
+  "timeline.signal.statusDismissedDuplicate": Record<string, never>;
+  "timeline.signal.statusDismissedNotTask": { reason: string };
+  "timeline.signal.statusFailed": { reason: string };
+  "timeline.signal.statusHandedOff": { assignee: string };
+  "timeline.signal.statusPausedAutomation": Record<string, never>;
+  "timeline.signal.statusPausedLimit": Record<string, never>;
+  "timeline.signal.statusPrOpened": { number: string };
+  "timeline.signal.statusReceived": Record<string, never>;
+  "timeline.signal.statusResolvedMerged": Record<string, never>;
+  "timeline.signal.statusTriaging": { agent: string };
+  "timeline.signal.statusWorking": { agent: string };
+  "timeline.signal.statusWorkingStep": { agent: string; step: string };
+  "timeline.signal.statusWorkOpened": { assignee: string; number: string };
+  "timeline.signal.testBadge": Record<string, never>;
   "timeline.spawnHost.candidateWithReason": { name: string; reason: string };
   "timeline.spawnHost.choiceLabel": Record<string, never>;
   "timeline.spawnHost.noEligibleHost": Record<string, never>;

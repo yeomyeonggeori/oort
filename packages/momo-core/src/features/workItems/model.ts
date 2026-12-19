@@ -35,6 +35,8 @@ export interface WorkItem {
   /** H7(#7264): 날짜만(`YYYY-MM-DD`) · 사람이 쓴 설명. 서버가 싣지 않으면 null. */
   dueDate?: string | null;
   description?: string | null;
+  /** ADR-0235 D6 · #7468: 신호 또는 명령줄 시작 출처. */
+  startedFrom?: "signal" | "cli" | null;
 }
 
 const EVENT_KINDS: readonly WorkItemEventKind[] = ["prompt", "thought", "action", "elicitation", "response", "error"];
@@ -82,6 +84,12 @@ export function workItemFromWire(value: unknown): WorkItem | null {
     dots: dotsFromWire(str(value, "activity")),
     dueDate: str(value, "dueDate") ?? null,
     description: str(value, "description") ?? null,
+    startedFrom: (() => {
+      const sf = str(value, "startedFrom");
+      if (sf === "signal" || sf === "cli") return sf;
+      if (str(value, "signalId") !== undefined || str(value, "signal_id") !== undefined) return "signal";
+      return null;
+    })(),
   };
 }
 

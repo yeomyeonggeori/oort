@@ -96,6 +96,17 @@ export function timeLabel(atMs: number): string {
 // 시트를 겹치지 않고, X 는 빠른 행동 목록으로 돌아온다. 고르면 기존 닫는 길 뒤에 반응을 쓴다.
 // =============================================================================
 
+export interface SignalSheetActions {
+  canPause: boolean;
+  canTakeOver: boolean;
+  canRevertDecision: boolean;
+  earlierSignalMessageId: string | null;
+  onPause?: () => void;
+  onTakeOver?: () => void;
+  onRevertDecision?: () => void;
+  onJumpToEarlierSignal?: (messageId: string) => void;
+}
+
 interface MessageActionSheetProps {
   message: Message;
   chips: ReactionChip[];
@@ -138,6 +149,8 @@ interface MessageActionSheetProps {
   /** 「고치기」. 시트가 미끄러져 내리고 iOS 가 그 Modal 을 **다 내린 뒤에** `onClose` 다음으로 불린다(#5417) - 편집 시트처럼 다른 Modal 을 곧바로 세워도 된다. */
   onEdit: () => void;
   onDelete: () => void;
+  /** 신호 글 전용 길게 누르기 조작 + 웹/맥 원문 안내 1줄 (ADR-0235 D3 · D5, #7468). */
+  signalSheetActions?: SignalSheetActions;
 }
 
 export function MessageActionSheet(
@@ -182,6 +195,7 @@ function SheetBody({
   onPin,
   onEdit,
   onDelete,
+  signalSheetActions,
 }: MessageActionSheetProps & {
   pickerOpen: boolean;
   setPickerOpen: (open: boolean) => void;
@@ -407,6 +421,60 @@ function SheetBody({
                   </GroupCard>
                 ) : null}
                 {rows.length > 0 ? <GroupCard>{rows}</GroupCard> : null}
+                {signalSheetActions ? (
+                  <>
+                    {(signalSheetActions.canPause ||
+                      signalSheetActions.canTakeOver ||
+                      signalSheetActions.canRevertDecision ||
+                      (signalSheetActions.earlierSignalMessageId !== null &&
+                        signalSheetActions.onJumpToEarlierSignal !== undefined)) ? (
+                      <GroupCard>
+                        {signalSheetActions.canPause && signalSheetActions.onPause ? (
+                          <ListRow
+                            title={locale.formatMessage('timeline.signal.actionPause')}
+                            onPress={() => afterClose(() => signalSheetActions.onPause?.())}
+                            testID="sheet-signal-pause"
+                          />
+                        ) : null}
+                        {signalSheetActions.canTakeOver && signalSheetActions.onTakeOver ? (
+                          <ListRow
+                            title={locale.formatMessage('timeline.signal.actionTakeOver')}
+                            onPress={() => afterClose(() => signalSheetActions.onTakeOver?.())}
+                            testID="sheet-signal-take-over"
+                          />
+                        ) : null}
+                        {signalSheetActions.canRevertDecision && signalSheetActions.onRevertDecision ? (
+                          <ListRow
+                            title={locale.formatMessage('timeline.signal.actionRevertDecision')}
+                            onPress={() => afterClose(() => signalSheetActions.onRevertDecision?.())}
+                            testID="sheet-signal-revert"
+                          />
+                        ) : null}
+                        {signalSheetActions.earlierSignalMessageId !== null &&
+                        signalSheetActions.onJumpToEarlierSignal ? (
+                          <ListRow
+                            title={locale.formatMessage('timeline.signal.actionOpenEarlierSignal')}
+                            onPress={() =>
+                              afterClose(() =>
+                                signalSheetActions.onJumpToEarlierSignal?.(
+                                  signalSheetActions.earlierSignalMessageId!,
+                                ),
+                              )
+                            }
+                            testID="sheet-signal-jump-earlier"
+                          />
+                        ) : null}
+                      </GroupCard>
+                    ) : null}
+                    <GroupCard>
+                      <View style={styles.signalNoticeRow} testID="sheet-signal-raw-notice">
+                        <Text style={styles.signalNoticeText}>
+                          {locale.formatMessage('timeline.signal.phoneRawNotice')}
+                        </Text>
+                      </View>
+                    </GroupCard>
+                  </>
+                ) : null}
                 {availability.delete ? (
                   <GroupCard>
                     <ListRow
@@ -475,5 +543,15 @@ const buildStyles = (color: Palette) =>
     },
     // 이모지 한 글자의 도형 크기 — 역할 표의 「화면·시트 제목」(22)과 같다.
     reactionGlyph: {fontSize: font.title},
+    signalNoticeRow: {
+      paddingHorizontal: space.md,
+      paddingVertical: space.sm,
+    },
+    signalNoticeText: {
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+      flexShrink: 1,
+    },
     pressed: {opacity: PRESSED_OPACITY},
   });
