@@ -6645,6 +6645,53 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Not a human workspace member, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
+  /v1/workspaces/{workspaceId}/personal-agents/{agentMemberId}/teammate-calls:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - {name: agentMemberId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [agents]
+      operationId: readServerPersonalAgentTeammateCalls
+      summary: Read the owner's server personal agent call setting (ADR-0229 R07).
+      security: [{bearerAuth: []}]
+      responses:
+        "200":
+          description: Current setting and who pays for model use.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/ServerPersonalAgentTeammateCalls"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Full human session in this workspace required.}
+        "404": {description: "error.code `server_teammate_call_unavailable` for unknown, ineligible or unowned agents."}
+    put:
+      tags: [agents]
+      operationId: setServerPersonalAgentTeammateCalls
+      summary: Allow or stop teammate calls to a server personal agent (ADR-0229 R07/R08).
+      description: >
+        Only the active non-guest owner may change this setting. Repeating the same value
+        has no effect. Disabling retires pending teammate requests. Edit rights, app consent,
+        device aliases and per-channel settings for external connections remain independent.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: {type: boolean}
+      responses:
+        "200":
+          description: Current setting and who pays for model use.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/ServerPersonalAgentTeammateCalls"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Full human session in this workspace required.}
+        "404": {description: "error.code `server_teammate_call_unavailable` for unknown, ineligible or unowned agents."}
+
   /v1/workspaces/{workspaceId}/personal-agents/{agentMemberId}/disable:
     post:
       tags: [agents]
@@ -28868,6 +28915,15 @@ components:
       properties:
         agent: {$ref: "#/components/schemas/PersonalAgentSummary"}
         reused: {type: boolean}
+
+    ServerPersonalAgentTeammateCalls:
+      type: object
+      required: [enabled, ownerPays]
+      properties:
+        enabled: {type: boolean, default: false}
+        ownerPays:
+          type: boolean
+          description: True for the owner's subscription or personal key, false for a team key.
 
     DisablePersonalAgentResponse:
       type: object

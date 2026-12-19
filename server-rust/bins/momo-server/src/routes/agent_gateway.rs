@@ -113,6 +113,7 @@ pub async fn pending_jobs(
 
     let limit = clamp_claim_limit(query.limit());
     let access_layer_enabled = state.channel_access_layer_enabled;
+    let refs = state.message_refs_enabled;
     let jobs = settle_db(
         "agent_gateway.pending_jobs",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -149,6 +150,39 @@ pub async fn pending_jobs(
                 .await?;
                 let mut jobs = Vec::with_capacity(claimed.len());
                 for mut job in claimed {
+                    let run = Uuid::parse_str(job.run_id_field()).ok();
+                    if personal_call_closed(conn, workspace_id, agent_id, run).await? {
+                        if let Some(run_id) = run {
+                            settle_gateway_job_in_tx(
+                                conn,
+                                workspace_id,
+                                run_id,
+                                GatewayLeaseBinding {
+                                    job_id: job.id,
+                                    lease_id: job.lease_id,
+                                },
+                                Some("personal agent call closed"),
+                            )
+                            .await?;
+                            if let Some(snapshot) =
+                                lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
+                            {
+                                if snapshot.agent_member_id == agent_id {
+                                    super::agent_runs::cancel_run_and_cleanup_in_tx(
+                                        conn,
+                                        workspace_id,
+                                        snapshot.channel_id,
+                                        agent_id,
+                                        run_id,
+                                        &json!({"code":"teammate_call_closed"}),
+                                        refs,
+                                    )
+                                    .await?;
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     hold_gateway_snapshot_to_read_floor_in_tx(
                         conn,
                         workspace_id,
@@ -173,6 +207,16 @@ pub async fn pending_jobs(
     )?;
 
     Ok(Json(AgentGatewayPendingJobsResponse { jobs }))
+}
+
+async fn personal_call_closed(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    agent: Uuid,
+    run: Option<Uuid>,
+) -> Result<bool, momo_db::DbError> {
+    use momo_agent::teammate_call::server::{queued_call_in_tx, Call};
+    Ok(queued_call_in_tx(conn, ws, agent, run).await? == Call::Closed)
 }
 
 /// #7014 (ADR-0229 D3): a gateway job's queued snapshot (`payload.recent_messages`) goes out held
@@ -471,6 +515,13 @@ pub(crate) async fn record_gateway_event_in_tx(
         hosted_lease,
     )
     .await?
+    {
+        return Ok(Err(lease_rejected()));
+    }
+
+    if !hosted_lease
+        && !run.status.is_terminal()
+        && personal_call_closed(conn, workspace_id, run.agent_member_id, Some(run_id)).await?
     {
         return Ok(Err(lease_rejected()));
     }
@@ -872,6 +923,13 @@ pub(crate) async fn complete_gateway_run_in_tx(
         hosted_lease,
     )
     .await?
+    {
+        return Ok(Err(lease_rejected()));
+    }
+
+    if !hosted_lease
+        && !run.status.is_terminal()
+        && personal_call_closed(conn, workspace_id, run.agent_member_id, Some(run_id)).await?
     {
         return Ok(Err(lease_rejected()));
     }
