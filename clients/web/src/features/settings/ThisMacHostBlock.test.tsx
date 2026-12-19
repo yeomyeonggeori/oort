@@ -160,20 +160,26 @@ async function render(
       })
     );
   });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
+  await flush();
 }
 
 const state = () => container.querySelector("[data-testid=this-mac]")?.getAttribute("data-this-mac-state");
 const byTestId = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-async function click(element: HTMLElement | null) {
-  expect(element).not.toBeNull();
+async function flush() {
   await act(async () => {
-    element!.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
+}
+
+async function click(element: HTMLElement | null) {
+  expect(element).not.toBeNull();
+  // 첫 act에서 비동기 핸들러·TanStack Query 마이크로태스크를 먼저 비워 notifyManager의
+  // setTimeout(0)을 큐에 올린 뒤, 다음 flush의 setTimeout(0)이 그 뒤에 서게 한다.
+  await act(async () => {
+    element!.click();
+  });
+  await flush();
 }
 
 describe("이 맥 — 네 상태가 서로 다른 문장과 행동을 갖는다", () => {
@@ -496,8 +502,8 @@ describe("허용 도구 줄과 다시 맞추기 (#7704)", () => {
 
     await act(async () => {
       rejectSync("sync_tools_empty");
-      await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    await flush();
     expect(byTestId("this-mac-tools-error")?.textContent).toContain("허용 목록을 바꾸지 않았어요");
 
     // 맞춘 뒤
