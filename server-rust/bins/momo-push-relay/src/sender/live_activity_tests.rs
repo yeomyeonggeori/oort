@@ -357,3 +357,35 @@ fn live_activity_swift_default_decoder_reads_all_examples() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[tokio::test]
+async fn live_activity_approval_recheck_is_low_priority_only_after_four_minutes() {
+    let (base, seen) = relay(ApnsEnvironment::Sandbox, 4).await;
+    let post = |value: Value| {
+        let bytes = serde_json::to_vec(&value).unwrap();
+        reqwest::Client::new()
+            .post(format!("{base}{PATH}"))
+            .header(SERVER_ID_HEADER, "srv-01")
+            .header(
+                SIGNATURE_HEADER,
+                momo_wire::sign_base64(&SEED, &bytes).unwrap(),
+            )
+            .header("X-Momo-Activity-Recheck", "1")
+            .body(bytes)
+            .send()
+    };
+    let mut body = request(1, "sandbox");
+    assert_eq!(post(body.clone()).await.unwrap().status(), 400);
+    body["priority"] = json!(5);
+    assert_eq!(signed(&base, PATH, &body).await, 400);
+    let mut early = body.clone();
+    early["content_state"]["selected_at"] = json!(1797340801);
+    assert_eq!(post(early).await.unwrap().status(), 400);
+    assert_eq!(post(request(2, "sandbox")).await.unwrap().status(), 400);
+    assert_eq!(post(body).await.unwrap().status(), 200);
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].1["apns-priority"], "5");
+    let aps: Value = serde_json::from_slice(&seen[0].2).unwrap();
+    assert_eq!(aps["aps"]["content-state"]["status"], "awaiting_approval");
+}
