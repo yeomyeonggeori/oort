@@ -73,6 +73,7 @@ GET	/v1/workspaces/{ws}/agent-runs	routes::agent_runs::active	auth::require_prin
 GET	/v1/workspaces/{ws}/agent-runs/{run}	routes::agent_runs::detail	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-runs/{run}/events	routes::agent_runs::events	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-runs/{run}/memory-receipt	routes::memory::get_receipt	auth::require_principal	-
+GET	/v1/workspaces/{ws}/agents/pending-classifications	routes::agent_classification::list_pending	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agents/{agent}/allowed-models	routes::agents::allowed_models	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agents/{agent}/app-login	routes::login_relay::app_targets	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}	routes::login_relay::app_poll	auth::require_principal	-
@@ -275,6 +276,7 @@ POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/events	routes::agent_gateway::
 POST	/v1/workspaces/{ws}/agents	routes::agents::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/app-login	routes::login_relay::app_start	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}/complete	routes::login_relay::app_complete	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agents/{agent}/classification-confirmations	routes::agent_classification::confirm	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/credentials	routes::agent_credentials::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/credentials/{credential}/revoke	routes::agent_credentials::revoke	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/gateway/jobs/{job}/lease/release	routes::agent_gateway::release_lease	auth::require_principal	-

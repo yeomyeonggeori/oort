@@ -2,6 +2,8 @@
 
 /// ADR-0186 D1 — the workspace action catalog and its argument normaliser.
 pub mod actions;
+/// #7659 (ADR-0229 D1-2 · R01 · R02 · ADR-0198 증보 3 D8) — joint confirmation of pending legacy agent classifications.
+pub mod agent_classification;
 pub mod agent_connector_owner;
 pub mod agent_credentials;
 pub mod agent_gateway;
