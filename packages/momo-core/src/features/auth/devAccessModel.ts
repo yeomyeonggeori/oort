@@ -783,7 +783,50 @@ const MCP_PATH = "/v1/mcp/me";
 
 /** An origin is scheme, host and optional port or path. No quote, space or shell metacharacter. */
 const ORIGIN_PATTERN = /^https?:\/\/[A-Za-z0-9[][A-Za-z0-9.\-_~:/[\]]*$/;
+const IPV4_LOOPBACK_PATTERN =
+  /^127\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 const WORKSPACE_ID_PATTERN = /^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/;
+
+function isLoopbackHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === "localhost" ||
+    lower === "[::1]" ||
+    lower === "::1" ||
+    IPV4_LOOPBACK_PATTERN.test(lower)
+  );
+}
+
+/**
+ * Validates and normalises a server origin for token-bearing setup guidance (ADR-0216 D10 · R18,
+ * RFC 6750 §5.2).
+ *
+ * Accepts `https://` for any valid host and `http://` only for local loopback addresses
+ * (`localhost`, `127.0.0.0/8`, `[::1]`). Rejects non-loopback `http://`, userinfo, query/fragment,
+ * relative paths, other schemes and shell metacharacters.
+ */
+export function normalizeDevServerOrigin(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!ORIGIN_PATTERN.test(trimmed)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.username !== "" || parsed.password !== "") return null;
+  if (parsed.search !== "" || parsed.hash !== "") return null;
+  if (parsed.hostname === "") return null;
+  if (parsed.protocol === "http:") {
+    if (!isLoopbackHostname(parsed.hostname)) return null;
+  } else if (parsed.protocol !== "https:") {
+    return null;
+  }
+  const path = parsed.pathname.replace(/\/+$/, "");
+  const normalized = `${parsed.origin}${path}`;
+  if (!ORIGIN_PATTERN.test(normalized)) return null;
+  return normalized;
+}
 
 interface Endpoints {
   origin: string;
@@ -792,8 +835,8 @@ interface Endpoints {
 }
 
 function endpoints(context: DevCommandContext): Endpoints | null {
-  const origin = context.serverOrigin.trim().replace(/\/+$/, "");
-  if (!ORIGIN_PATTERN.test(origin)) return null;
+  const origin = normalizeDevServerOrigin(context.serverOrigin);
+  if (origin === null) return null;
   if (!WORKSPACE_ID_PATTERN.test(context.workspaceId)) return null;
   return {
     origin,
@@ -844,8 +887,12 @@ function curlWithHeader(valueExpression: string, url: string): string {
   );
 }
 
-function stdioOption(tool: DevTool, e: Endpoints): DevCommandOption | null {
-  if (tool !== "claude_code" && tool !== "codex") return null;
+function stdioOption(
+  tool: DevTool,
+  e: Endpoints,
+  cliVerified: boolean
+): DevCommandOption | null {
+  if (tool !== "claude_code" && tool !== "codex" && tool !== "antigravity") return null;
   const steps: DevCommandStep[] = [
     prose({ key: "auth.devAccessCommand.stdioLogin" }),
     code(
@@ -856,9 +903,9 @@ function stdioOption(tool: DevTool, e: Endpoints): DevCommandOption | null {
   if (tool === "claude_code") {
     steps.push(
       prose({ key: "auth.devAccessCommand.stdioClaude", values: { command: "oort mcp" } }),
-      code("claude mcp add oort -- oort mcp", TERMINAL_LABEL)
+      code("claude mcp add --scope user oort -- oort mcp", TERMINAL_LABEL)
     );
-  } else {
+  } else if (tool === "codex") {
     steps.push(
       prose({
         key: "auth.devAccessCommand.stdioCodex",
@@ -866,17 +913,27 @@ function stdioOption(tool: DevTool, e: Endpoints): DevCommandOption | null {
       }),
       code('[mcp_servers.oort]\ncommand = "oort"\nargs = ["mcp"]', file(CODEX_CONFIG_PATH))
     );
+  } else {
+    steps.push(
+      prose({ key: "auth.devAccessGuide.cliAddLabel" }),
+      code("agy mcp add oort oort mcp", TERMINAL_LABEL)
+    );
   }
   return {
     id: "stdio",
     rank: 1,
-    available: OORT_CLI_VERIFIED,
+    available: cliVerified,
     titleKey: "auth.devAccessCommand.stdioTitle",
     steps,
   };
 }
 
-function helperOption(tool: DevTool, e: Endpoints): DevCommandOption {
+function helperOption(
+  tool: DevTool,
+  e: Endpoints,
+  cliVerified: boolean
+): DevCommandOption | null {
+  if (tool === "grok_build" || tool === "antigravity") return null;
   const login = [
     prose({ key: "auth.devAccessCommand.helperLogin" }),
     code(
@@ -919,13 +976,14 @@ function helperOption(tool: DevTool, e: Endpoints): DevCommandOption {
   return {
     id: "helper",
     rank: 2,
-    available: OORT_CLI_VERIFIED,
+    available: cliVerified,
     titleKey: "auth.devAccessCommand.helperTitle",
     steps,
   };
 }
 
-function envOption(tool: DevTool, e: Endpoints): DevCommandOption {
+function envOption(tool: DevTool, e: Endpoints): DevCommandOption | null {
+  if (tool === "grok_build" || tool === "antigravity") return null;
   const steps = readIntoEnvironment();
   if (tool === "claude_code") {
     const mcpFile = {
@@ -964,24 +1022,42 @@ function envOption(tool: DevTool, e: Endpoints): DevCommandOption {
   };
 }
 
+export interface DevCommandOptionsConfig {
+  /** Overrides `OORT_CLI_VERIFIED` for post-release verification and tests. */
+  cliVerified?: boolean;
+}
+
 /**
  * Every way in for a tool, best first, with the ones that must not be shown yet marked
- * `available: false`. Empty when the origin is not an absolute http(s) address or the
- * workspace id is not an id: there is nothing safe to write then, and a relative address
- * in a config file would be a silent bug.
+ * `available: false`. Empty when the origin is not an `https://` or local loopback `http://`
+ * address or the workspace id is not an id: there is nothing safe to write then, and a relative
+ * or plaintext remote address in a config file would leak credentials or silently break.
  *
  * No step ever holds a secret. A secret on a command line or in a config file is exposed
  * by the file, the process list and the shell history, so every snippet names an
  * environment variable or feeds the header through standard input.
  */
-export function devCommandOptions(tool: DevTool, context: DevCommandContext): DevCommandOption[] {
+export function devCommandOptions(
+  tool: DevTool,
+  context: DevCommandContext,
+  options?: DevCommandOptionsConfig
+): DevCommandOption[] {
   const e = endpoints(context);
   if (e === null) return [];
-  const options = [stdioOption(tool, e), helperOption(tool, e), envOption(tool, e)];
-  return options.filter((option): option is DevCommandOption => option !== null);
+  const cliVerified = options?.cliVerified ?? OORT_CLI_VERIFIED;
+  const list = [
+    stdioOption(tool, e, cliVerified),
+    helperOption(tool, e, cliVerified),
+    envOption(tool, e),
+  ];
+  return list.filter((option): option is DevCommandOption => option !== null);
 }
 
 /** What the screen shows: only the options that are available. */
-export function commandTabsFor(tool: DevTool, context: DevCommandContext): DevCommandOption[] {
-  return devCommandOptions(tool, context).filter((option) => option.available);
+export function commandTabsFor(
+  tool: DevTool,
+  context: DevCommandContext,
+  options?: DevCommandOptionsConfig
+): DevCommandOption[] {
+  return devCommandOptions(tool, context, options).filter((option) => option.available);
 }

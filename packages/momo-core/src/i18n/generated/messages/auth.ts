@@ -80,6 +80,25 @@ export const messageKeys = [
   "auth.devAccessGate.membersOpen",
   "auth.devAccessGate.off",
   "auth.devAccessGate.open",
+  "auth.devAccessGuide.antigravityOverwriteWarning",
+  "auth.devAccessGuide.claudeEnvWarning",
+  "auth.devAccessGuide.cliAddLabel",
+  "auth.devAccessGuide.cliListHint",
+  "auth.devAccessGuide.cliLoginLabel",
+  "auth.devAccessGuide.cliSectionDescription",
+  "auth.devAccessGuide.cliSectionTitle",
+  "auth.devAccessGuide.codexBackupWarning",
+  "auth.devAccessGuide.envAddLabel",
+  "auth.devAccessGuide.envConfigLabel",
+  "auth.devAccessGuide.envSummary",
+  "auth.devAccessGuide.envTokenLabel",
+  "auth.devAccessGuide.openDocs",
+  "auth.devAccessGuide.promptLabel",
+  "auth.devAccessGuide.promptWithCli",
+  "auth.devAccessGuide.promptWithoutCli",
+  "auth.devAccessGuide.unverifiedAntigravity",
+  "auth.devAccessGuide.unverifiedGrok",
+  "auth.devAccessGuide.unverifiedTitle",
   "auth.devAccessKind.card",
   "auth.devAccessKind.session",
   "auth.devAccessList.all",
@@ -522,6 +541,39 @@ export const argumentSpecs = {
   "auth.devAccessGate.membersOpen": {},
   "auth.devAccessGate.off": {},
   "auth.devAccessGate.open": {},
+  "auth.devAccessGuide.antigravityOverwriteWarning": {},
+  "auth.devAccessGuide.claudeEnvWarning": {},
+  "auth.devAccessGuide.cliAddLabel": {},
+  "auth.devAccessGuide.cliListHint": {
+    "listCommand": "string"
+  },
+  "auth.devAccessGuide.cliLoginLabel": {},
+  "auth.devAccessGuide.cliSectionDescription": {},
+  "auth.devAccessGuide.cliSectionTitle": {},
+  "auth.devAccessGuide.codexBackupWarning": {},
+  "auth.devAccessGuide.envAddLabel": {},
+  "auth.devAccessGuide.envConfigLabel": {
+    "path": "string"
+  },
+  "auth.devAccessGuide.envSummary": {},
+  "auth.devAccessGuide.envTokenLabel": {},
+  "auth.devAccessGuide.openDocs": {},
+  "auth.devAccessGuide.promptLabel": {},
+  "auth.devAccessGuide.promptWithCli": {
+    "antigravityAddCommand": "string",
+    "claudeAddCommand": "string",
+    "codexAddCommand": "string",
+    "serverUrl": "string"
+  },
+  "auth.devAccessGuide.promptWithoutCli": {
+    "claudeAddCommand": "string",
+    "codexAddCommand": "string",
+    "tokenEnv": "string",
+    "tokenEnvRef": "string"
+  },
+  "auth.devAccessGuide.unverifiedAntigravity": {},
+  "auth.devAccessGuide.unverifiedGrok": {},
+  "auth.devAccessGuide.unverifiedTitle": {},
   "auth.devAccessKind.card": {},
   "auth.devAccessKind.session": {},
   "auth.devAccessList.all": {},
@@ -1001,6 +1053,25 @@ export interface MessageArgs {
   "auth.devAccessGate.membersOpen": Record<string, never>;
   "auth.devAccessGate.off": Record<string, never>;
   "auth.devAccessGate.open": Record<string, never>;
+  "auth.devAccessGuide.antigravityOverwriteWarning": Record<string, never>;
+  "auth.devAccessGuide.claudeEnvWarning": Record<string, never>;
+  "auth.devAccessGuide.cliAddLabel": Record<string, never>;
+  "auth.devAccessGuide.cliListHint": { listCommand: string };
+  "auth.devAccessGuide.cliLoginLabel": Record<string, never>;
+  "auth.devAccessGuide.cliSectionDescription": Record<string, never>;
+  "auth.devAccessGuide.cliSectionTitle": Record<string, never>;
+  "auth.devAccessGuide.codexBackupWarning": Record<string, never>;
+  "auth.devAccessGuide.envAddLabel": Record<string, never>;
+  "auth.devAccessGuide.envConfigLabel": { path: string };
+  "auth.devAccessGuide.envSummary": Record<string, never>;
+  "auth.devAccessGuide.envTokenLabel": Record<string, never>;
+  "auth.devAccessGuide.openDocs": Record<string, never>;
+  "auth.devAccessGuide.promptLabel": Record<string, never>;
+  "auth.devAccessGuide.promptWithCli": { antigravityAddCommand: string; claudeAddCommand: string; codexAddCommand: string; serverUrl: string };
+  "auth.devAccessGuide.promptWithoutCli": { claudeAddCommand: string; codexAddCommand: string; tokenEnv: string; tokenEnvRef: string };
+  "auth.devAccessGuide.unverifiedAntigravity": Record<string, never>;
+  "auth.devAccessGuide.unverifiedGrok": Record<string, never>;
+  "auth.devAccessGuide.unverifiedTitle": Record<string, never>;
   "auth.devAccessKind.card": Record<string, never>;
   "auth.devAccessKind.session": Record<string, never>;
   "auth.devAccessList.all": Record<string, never>;

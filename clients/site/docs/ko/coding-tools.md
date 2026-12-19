@@ -147,8 +147,8 @@ oort(우리 팀 메신저)를 이 코딩 도구에 연결해 줘. 아래 차례�
 - 한 단계라도 실패하면 바로 멈추고 실패한 이유만 알려 줘.
 
 차례
-1. oort --version 으로 명령줄 도구가 있는지 확인해. 없으면 거기서 멈추고 oort 명령줄 도구가 아직 설치되지 않았다고 알려 줘.
-2. oort whoami 를 돌려. 로그인이 필요하다고 나오면 oort login --server <서버 주소> 를 돌리고, 내가 브라우저에서 승인할 때까지 기다려.
+1. oort --version으로 명령줄 도구가 있는지 확인해. 없으면 거기서 멈추고 oort 명령줄 도구가 아직 설치되지 않았다고 알려 줘.
+2. oort whoami를 돌려. 로그인이 필요하다고 나오면 oort login --server <서버 주소>를 돌리고, 내가 브라우저에서 승인할 때까지 기다려.
 3. 이 도구의 공식 MCP 목록 명령(claude mcp list, codex mcp list, agy mcp list)으로 oort 항목이 이미 있는지 먼저 확인해. 이미 있으면 덮어쓰지 말고 멈춰서 나에게 물어봐.
 4. oort 항목이 없으면 이 도구에 맞는 공식 명령 한 줄로 더해. 아래에 없는 도구는 아직 안내하지 않으니 멈추고 알려 줘.
    - Claude Code: claude mcp add --scope user oort -- oort mcp
@@ -162,10 +162,10 @@ oort(우리 팀 메신저)를 이 코딩 도구에 연결해 줘. 아래 차례�
 먼저 사람이 설정 › 앱·연결 › 명령줄·AI 도구에서 연결을 만들고, 터미널에서 `read -rs OORT_TOKEN && export OORT_TOKEN`으로 값을 넣은 뒤 그 터미널에서 Claude Code나 Codex CLI를 띄워요. Codex CLI를 쓴다면 실행 전에 `~/.codex/config.toml`을 백업해 두세요. 그다음 아래 프롬프트를 붙여 넣어요.
 
 ```text
-oort(우리 팀 메신저)를 이 코딩 도구에 연결해 줘. 토큰은 이미 환경 변수 OORT_TOKEN 에 들어 있어. 아래 규칙과 차례대로 하고, 한 단계라도 실패하면 거기서 멈추고 무엇이 실패했는지만 알려 줘.
+oort(우리 팀 메신저)를 이 코딩 도구에 연결해 줘. 토큰은 이미 환경 변수 OORT_TOKEN에 들어 있어. 아래 규칙과 차례대로 하고, 한 단계라도 실패하면 거기서 멈추고 무엇이 실패했는지만 알려 줘.
 
 지킬 것
-- 토큰이나 비밀번호를 나에게 묻지 마. 환경 변수 OORT_TOKEN 의 값을 읽거나 출력하거나 파일, 명령 인자에 적지도 말고, 변수 이름이나 참조 표기만 써.
+- 토큰이나 비밀번호를 나에게 묻지 마. 환경 변수 OORT_TOKEN의 값을 읽거나 출력하거나 파일, 명령 인자에 적지도 말고, 변수 이름이나 참조 표기만 써.
 - 도구의 설정 파일(.mcp.json, ~/.codex/config.toml 등)을 직접 고치지 말고, 이 도구의 공식 명령만 써.
 - oort라는 이름의 MCP 항목이 이미 있으면 덮어쓰지 말고 거기서 멈춰서 나에게 물어봐.
 - 한 단계라도 실패하면 바로 멈추고 실패한 이유만 알려 줘.
@@ -175,7 +175,7 @@ oort(우리 팀 메신저)를 이 코딩 도구에 연결해 줘. 토큰은 이�
 2. oort 항목이 없으면 이 도구에 맞는 공식 명령 한 줄로 더해. 아래에 없는 도구(Grok Build, Antigravity 등)는 아직 비밀 없이 붙이는 길을 안내하지 않으니 멈추고 알려 줘.
    - Codex CLI: codex mcp add oort --url <서버 주소>/v1/mcp/me --bearer-token-env-var OORT_TOKEN
    - Claude Code: claude mcp add-json --scope project oort '{"type":"http","url":"<서버 주소>/v1/mcp/me","headers":{"Authorization":"Bearer ${OORT_TOKEN}"}}'
-     (작은따옴표를 그대로 써서 ${OORT_TOKEN} 이 셸에서 풀리지 않게 해.)
+     (작은따옴표를 그대로 써서 ${OORT_TOKEN}이 셸에서 풀리지 않게 해.)
 3. 새 세션에서 oort_me_whoami 도구를 불러 연결을 확인하고, 내가 누구로 어떤 범위로 붙었는지 한 줄로 알려 줘.
 ```
 
