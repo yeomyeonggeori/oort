@@ -52,6 +52,7 @@ import {
   type SurfaceId,
   type WorkHostPresenceFact,
 } from '@momo/core/features/capabilities/serverSurfaces';
+import type {AgentRunProgress} from '@momo/core/lib/api';
 import type {NotificationLanding} from '../push/tapArrival';
 
 /**
@@ -125,6 +126,16 @@ export function workConsoleAvailable(
  * would make the header flicker from "다이렉트 메시지" to a name every time the
  * roster query refetched.
  */
+/**
+ * Live Activity 탭으로 열릴 때 해당 실행의 작업 기록 시트를 함께 띄운다(#7524, LA-P2 AC3).
+ * `token` 은 탭마다 새로 서서 같은 실행을 다시 눌러도 시트가 다시 열린다.
+ */
+export interface OpenLiveActivityRun {
+  runId: string;
+  progress: AgentRunProgress;
+  token: number;
+}
+
 export interface OpenConversation {
   channelId: string;
   /** Already disambiguated by `@momo/core/features/workspace/directory`. */
@@ -143,6 +154,8 @@ export interface OpenConversation {
    * 메시지를 가리키는 두 번의 탭이 두 번 착지한다.
    */
   notification?: NotificationLanding;
+  /** Live Activity 탭으로 열렸을 때 함께 열 작업 기록(#7524). */
+  liveActivityRun?: OpenLiveActivityRun;
 }
 
 /**

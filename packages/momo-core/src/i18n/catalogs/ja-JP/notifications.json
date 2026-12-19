@@ -1,1 +1,8 @@
-{}
+{
+  "notifications.liveActivity.unavailable": "このライブアクティビティが指す作業記録が見つかりませんでした。",
+  "notifications.liveActivity.wrongAccount": "現在ログイン中のアカウントまたはワークスペースではこの作業を開けません。",
+  "notifications.liveActivity.noAccess": "この作業を見る権限がないか、記録が削除されました。",
+  "notifications.liveActivity.alreadyDecided": "この承認リクエストはすでに決定済みです。",
+  "notifications.liveActivity.noApprovalPermission": "この承認リクエストを決定する権限がありません。",
+  "notifications.liveActivity.sessionRequired": "この作業を開くにはもう一度ログインしてください。"
+}

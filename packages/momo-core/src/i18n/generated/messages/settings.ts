@@ -952,6 +952,7 @@ export const messageKeys = [
   "settings.linkedDevices.title",
   "settings.macHost.adaptersLabel",
   "settings.macHost.adaptersNone",
+  "settings.macHost.adaptersUnknown",
   "settings.macHost.description",
   "settings.macHost.elsewhereChip",
   "settings.macHost.elsewhereDetail",
@@ -977,6 +978,12 @@ export const messageKeys = [
   "settings.macHost.registerNote",
   "settings.macHost.restartAction",
   "settings.macHost.restarting",
+  "settings.macHost.resyncCancelAction",
+  "settings.macHost.resyncedTools",
+  "settings.macHost.resyncingTools",
+  "settings.macHost.resyncRunningConfirm",
+  "settings.macHost.resyncToolsAction",
+  "settings.macHost.resyncUnknownRunningConfirm",
   "settings.macHost.revokedChip",
   "settings.macHost.revokedDetail",
   "settings.macHost.revokedHeadline",
@@ -1392,14 +1399,18 @@ export const messageKeys = [
   "settings.themeCard.styleUnavailable",
   "settings.thisMac.changed",
   "settings.thisMac.errorAlreadyRegistered",
+  "settings.thisMac.errorConfigUnreadable",
   "settings.thisMac.errorDefault",
   "settings.thisMac.errorDisplayNameInvalid",
   "settings.thisMac.errorForgetFailed",
   "settings.thisMac.errorNoAcpAdapter",
+  "settings.thisMac.errorNotRegistered",
   "settings.thisMac.errorNotSignedIn",
+  "settings.thisMac.errorOtherAccount",
   "settings.thisMac.errorRegisterFailed",
   "settings.thisMac.errorServerUrlInvalid",
   "settings.thisMac.errorSidecarMissing",
+  "settings.thisMac.errorSyncToolsEmpty",
   "settings.thisMac.errorTimeout",
   "settings.thisMac.errorUnsupportedPlatform",
   "settings.thisMac.orphanDetail",
@@ -2892,6 +2903,7 @@ export const argumentSpecs = {
   "settings.linkedDevices.title": {},
   "settings.macHost.adaptersLabel": {},
   "settings.macHost.adaptersNone": {},
+  "settings.macHost.adaptersUnknown": {},
   "settings.macHost.description": {},
   "settings.macHost.elsewhereChip": {},
   "settings.macHost.elsewhereDetail": {},
@@ -2917,6 +2929,14 @@ export const argumentSpecs = {
   "settings.macHost.registerNote": {},
   "settings.macHost.restartAction": {},
   "settings.macHost.restarting": {},
+  "settings.macHost.resyncCancelAction": {},
+  "settings.macHost.resyncedTools": {},
+  "settings.macHost.resyncingTools": {},
+  "settings.macHost.resyncRunningConfirm": {
+    "count": "number"
+  },
+  "settings.macHost.resyncToolsAction": {},
+  "settings.macHost.resyncUnknownRunningConfirm": {},
   "settings.macHost.revokedChip": {},
   "settings.macHost.revokedDetail": {},
   "settings.macHost.revokedHeadline": {},
@@ -3441,14 +3461,18 @@ export const argumentSpecs = {
   "settings.themeCard.styleUnavailable": {},
   "settings.thisMac.changed": {},
   "settings.thisMac.errorAlreadyRegistered": {},
+  "settings.thisMac.errorConfigUnreadable": {},
   "settings.thisMac.errorDefault": {},
   "settings.thisMac.errorDisplayNameInvalid": {},
   "settings.thisMac.errorForgetFailed": {},
   "settings.thisMac.errorNoAcpAdapter": {},
+  "settings.thisMac.errorNotRegistered": {},
   "settings.thisMac.errorNotSignedIn": {},
+  "settings.thisMac.errorOtherAccount": {},
   "settings.thisMac.errorRegisterFailed": {},
   "settings.thisMac.errorServerUrlInvalid": {},
   "settings.thisMac.errorSidecarMissing": {},
+  "settings.thisMac.errorSyncToolsEmpty": {},
   "settings.thisMac.errorTimeout": {},
   "settings.thisMac.errorUnsupportedPlatform": {},
   "settings.thisMac.orphanDetail": {},
@@ -4798,6 +4822,7 @@ export interface MessageArgs {
   "settings.linkedDevices.title": Record<string, never>;
   "settings.macHost.adaptersLabel": Record<string, never>;
   "settings.macHost.adaptersNone": Record<string, never>;
+  "settings.macHost.adaptersUnknown": Record<string, never>;
   "settings.macHost.description": Record<string, never>;
   "settings.macHost.elsewhereChip": Record<string, never>;
   "settings.macHost.elsewhereDetail": Record<string, never>;
@@ -4823,6 +4848,12 @@ export interface MessageArgs {
   "settings.macHost.registerNote": Record<string, never>;
   "settings.macHost.restartAction": Record<string, never>;
   "settings.macHost.restarting": Record<string, never>;
+  "settings.macHost.resyncCancelAction": Record<string, never>;
+  "settings.macHost.resyncedTools": Record<string, never>;
+  "settings.macHost.resyncingTools": Record<string, never>;
+  "settings.macHost.resyncRunningConfirm": { count: number };
+  "settings.macHost.resyncToolsAction": Record<string, never>;
+  "settings.macHost.resyncUnknownRunningConfirm": Record<string, never>;
   "settings.macHost.revokedChip": Record<string, never>;
   "settings.macHost.revokedDetail": Record<string, never>;
   "settings.macHost.revokedHeadline": Record<string, never>;
@@ -5238,14 +5269,18 @@ export interface MessageArgs {
   "settings.themeCard.styleUnavailable": Record<string, never>;
   "settings.thisMac.changed": Record<string, never>;
   "settings.thisMac.errorAlreadyRegistered": Record<string, never>;
+  "settings.thisMac.errorConfigUnreadable": Record<string, never>;
   "settings.thisMac.errorDefault": Record<string, never>;
   "settings.thisMac.errorDisplayNameInvalid": Record<string, never>;
   "settings.thisMac.errorForgetFailed": Record<string, never>;
   "settings.thisMac.errorNoAcpAdapter": Record<string, never>;
+  "settings.thisMac.errorNotRegistered": Record<string, never>;
   "settings.thisMac.errorNotSignedIn": Record<string, never>;
+  "settings.thisMac.errorOtherAccount": Record<string, never>;
   "settings.thisMac.errorRegisterFailed": Record<string, never>;
   "settings.thisMac.errorServerUrlInvalid": Record<string, never>;
   "settings.thisMac.errorSidecarMissing": Record<string, never>;
+  "settings.thisMac.errorSyncToolsEmpty": Record<string, never>;
   "settings.thisMac.errorTimeout": Record<string, never>;
   "settings.thisMac.errorUnsupportedPlatform": Record<string, never>;
   "settings.thisMac.orphanDetail": Record<string, never>;

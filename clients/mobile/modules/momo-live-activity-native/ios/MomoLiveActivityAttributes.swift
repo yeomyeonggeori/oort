@@ -77,19 +77,81 @@ public struct MomoWorkActivityAttributes: MomoActivityAttributesBase, Sendable {
     public let logoKey: String
     /// Local capability flag: when `false`, `awaiting_approval` renders as `running`.
     public let canApprove: Bool
+    /// Locally generated opaque link key used in `.widgetURL` so tapping never embeds
+    /// workspace/channel/run/approval IDs or names in the URL (LA-P2 AC3).
+    public let linkKey: String
 
     public init(
         workspaceId: String,
         channelId: String,
         runId: String,
         logoKey: String = MomoLiveActivityLogo.fallbackKey,
-        canApprove: Bool = false
+        canApprove: Bool = false,
+        linkKey: String = ""
     ) {
         self.workspaceId = workspaceId
         self.channelId = channelId
         self.runId = runId
         self.logoKey = logoKey
         self.canApprove = canApprove
+        self.linkKey = linkKey
+    }
+}
+
+/// Opaque deep-link builder/parser shared between Widget Extension and host app (LA-P2 AC3).
+/// Carries only an opaque local key (`oort://live-activity?k=<key>`): zero workspace,
+/// channel, run, approval IDs, tokens, or names.
+public enum MomoLiveActivityDeepLink {
+    public static let scheme = "oort"
+    public static let legacyScheme = "momo"
+    public static let host = "live-activity"
+    public static let keyQueryName = "k"
+    public static let minKeyLength = 16
+    public static let maxKeyLength = 128
+
+    public static func isValidLinkKey(_ raw: String) -> Bool {
+        let count = raw.utf8.count
+        guard count >= minKeyLength, count <= maxKeyLength else {
+            return false
+        }
+        return raw.utf8.allSatisfy { byte in
+            (byte >= 48 && byte <= 57)     // 0-9
+            || (byte >= 65 && byte <= 90)  // A-Z
+            || (byte >= 97 && byte <= 122) // a-z
+            || byte == 45                  // -
+            || byte == 95                  // _
+        }
+    }
+
+    public static func url(linkKey: String) -> URL? {
+        guard isValidLinkKey(linkKey) else {
+            return nil
+        }
+        var components = URLComponents()
+        components.scheme = scheme
+        components.host = host
+        components.queryItems = [URLQueryItem(name: keyQueryName, value: linkKey)]
+        return components.url
+    }
+
+    public static func parseLinkKey(from url: URL) -> String? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let rawScheme = components.scheme?.lowercased(),
+              rawScheme == scheme || rawScheme == legacyScheme,
+              components.host?.lowercased() == host,
+              components.path.isEmpty || components.path == "/"
+        else {
+            return nil
+        }
+        let items = components.queryItems ?? []
+        guard items.count == 1,
+              items[0].name == keyQueryName,
+              let value = items[0].value,
+              isValidLinkKey(value)
+        else {
+            return nil
+        }
+        return value
     }
 }
 

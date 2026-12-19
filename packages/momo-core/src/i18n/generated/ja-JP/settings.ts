@@ -3979,6 +3979,12 @@ export const catalog: MessageCatalog = {
       "value": "なし"
     }
   ],
+  "settings.macHost.adaptersUnknown": [
+    {
+      "type": 0,
+      "value": "確認できません"
+    }
+  ],
   "settings.macHost.description": [
     {
       "type": 0,
@@ -4127,6 +4133,50 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "再起動中"
+    }
+  ],
+  "settings.macHost.resyncCancelAction": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "settings.macHost.resyncedTools": [
+    {
+      "type": 0,
+      "value": "許可ツールを再同期しました。"
+    }
+  ],
+  "settings.macHost.resyncingTools": [
+    {
+      "type": 0,
+      "value": "同期中"
+    }
+  ],
+  "settings.macHost.resyncRunningConfirm": [
+    {
+      "type": 0,
+      "value": "実行中のリモート作業が"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件あります。再同期すると作業ホストが再起動され、進行中のリモート作業が中断されることがあります。続けますか？"
+    }
+  ],
+  "settings.macHost.resyncToolsAction": [
+    {
+      "type": 0,
+      "value": "再同期"
+    }
+  ],
+  "settings.macHost.resyncUnknownRunningConfirm": [
+    {
+      "type": 0,
+      "value": "実行中のリモート作業を確認できませんでした。再同期すると作業ホストが再起動されます。続けますか？"
     }
   ],
   "settings.macHost.revokedChip": [
@@ -6690,6 +6740,12 @@ export const catalog: MessageCatalog = {
       "value": "このMacはすでにホストとして登録されています。一覧を再読み込みしてください。"
     }
   ],
+  "settings.thisMac.errorConfigUnreadable": [
+    {
+      "type": 0,
+      "value": "この Mac の作業ホスト設定ファイルを読み込めませんでした。登録情報を消去して再登録してください。"
+    }
+  ],
   "settings.thisMac.errorDefault": [
     {
       "type": 0,
@@ -6714,10 +6770,22 @@ export const catalog: MessageCatalog = {
       "value": "ACPアダプターが見つかりませんでした。claude-agent-acpまたはcodex-acpをインストールして再確認してください。"
     }
   ],
+  "settings.thisMac.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "この Mac はまだ作業ホストとして登録されていません。"
+    }
+  ],
   "settings.thisMac.errorNotSignedIn": [
     {
       "type": 0,
       "value": "ログインの有効期限が切れました。再度ログインしてから登録してください。"
+    }
+  ],
+  "settings.thisMac.errorOtherAccount": [
+    {
+      "type": 0,
+      "value": "この Mac を登録したアカウントでのみ変更できます。"
     }
   ],
   "settings.thisMac.errorRegisterFailed": [
@@ -6736,6 +6804,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このビルドには作業ホストプログラムが含まれていません。"
+    }
+  ],
+  "settings.thisMac.errorSyncToolsEmpty": [
+    {
+      "type": 0,
+      "value": "対応ツールが見つからなかったため、許可リストは変更しませんでした。ツールをインストールしてから再同期してください。"
     }
   ],
   "settings.thisMac.errorTimeout": [

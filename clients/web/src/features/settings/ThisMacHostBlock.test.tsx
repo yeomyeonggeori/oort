@@ -6,8 +6,9 @@ import { QueryClient, QueryClientProvider, type UseQueryResult } from "@tanstack
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkHost } from "@momo/core/features/settings/api";
 import type { LocalWorkHostStatus } from "@momo/core/features/settings/thisMacHost";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
@@ -30,8 +31,10 @@ const bridge = vi.hoisted(() => ({
   start: vi.fn(),
   stop: vi.fn(),
   forget: vi.fn(),
+  syncTools: vi.fn(),
 }));
 const revoke = vi.hoisted(() => vi.fn());
+const fetchWorkSessionsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/tauri", () => ({ desktopWorkHost: bridge, isDesktop: () => true }));
 // The account on screen and the device's ledger (ADR-0227 마3-23). Slot 1 = one sign-in.
@@ -66,6 +69,10 @@ vi.mock("@momo/core/features/settings/api", async (importOriginal) => ({
   resolveServerBaseUrl: () => ORIGIN,
   revokeWorkHost: revoke,
 }));
+vi.mock("@momo/core/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
+  fetchWorkSessions: (...args: unknown[]) => fetchWorkSessionsMock(...args),
+}));
 
 import { ThisMacHostBlock } from "./ThisMacHostBlock";
 
@@ -79,6 +86,7 @@ function local(over: Partial<LocalWorkHostStatus> = {}): LocalWorkHostStatus {
       { key: "claude", executable: "/opt/homebrew/bin/claude-agent-acp", found: true },
       { key: "codex", executable: "codex-acp", found: false },
     ],
+    allowedTools: ["claude"],
     workFolder: "/Users/me/oort-work",
     displayNameSuggestion: "지후의 MacBook Pro",
     ...over,
@@ -118,6 +126,8 @@ beforeEach(() => {
   calls.length = 0;
   for (const fn of Object.values(bridge)) fn.mockReset();
   revoke.mockReset();
+  fetchWorkSessionsMock.mockReset();
+  fetchWorkSessionsMock.mockResolvedValue([]);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -128,14 +138,20 @@ afterEach(() => {
   container.remove();
 });
 
-async function render(status: LocalWorkHostStatus, hosts: WorkHost[] | undefined, offline = false, workspaceId = WS) {
+async function render(
+  status: LocalWorkHostStatus,
+  hosts: WorkHost[] | undefined,
+  offline = false,
+  workspaceId = WS,
+  locale: AppLocale = ko
+) {
   bridge.status.mockResolvedValue(status);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const query = { data: hosts } as UseQueryResult<WorkHost[], unknown>;
   await act(async () => {
     root.render(
       createElement(LocaleProvider, {
-        locale: ko,
+        locale,
         children: createElement(
           QueryClientProvider,
           { client },
@@ -144,20 +160,26 @@ async function render(status: LocalWorkHostStatus, hosts: WorkHost[] | undefined
       })
     );
   });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
+  await flush();
 }
 
 const state = () => container.querySelector("[data-testid=this-mac]")?.getAttribute("data-this-mac-state");
 const byTestId = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-async function click(element: HTMLElement | null) {
-  expect(element).not.toBeNull();
+async function flush() {
   await act(async () => {
-    element!.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
+}
+
+async function click(element: HTMLElement | null) {
+  expect(element).not.toBeNull();
+  // 첫 act에서 비동기 핸들러·TanStack Query 마이크로태스크를 먼저 비워 notifyManager의
+  // setTimeout(0)을 큐에 올린 뒤, 다음 flush의 setTimeout(0)이 그 뒤에 서게 한다.
+  await act(async () => {
+    element!.click();
+  });
+  await flush();
 }
 
 describe("이 맥 — 네 상태가 서로 다른 문장과 행동을 갖는다", () => {
@@ -402,5 +424,161 @@ describe("이 맥의 등록 — 판정한 등록 · 서버 · 읽지 못한 기�
     await click(byTestId("this-mac-revoked-forget"));
     await confirmForget();
     expect(bridge.forget).toHaveBeenCalledWith({ slot: 1, generation: "g1", workspaceId: WS, memberId: "m1", origin: ORIGIN, hostId: HOST }, false);
+  });
+});
+
+// #7704: 설정 › 기기 「이 맥」의 허용 도구 줄과 「다시 맞추기」
+describe("허용 도구 줄과 다시 맞추기 (#7704)", () => {
+  const bothFound = [
+    { key: "claude", executable: "/opt/homebrew/bin/claude-agent-acp", found: true },
+    { key: "codex", executable: "/opt/homebrew/bin/codex-acp", found: true },
+  ];
+
+  it("등록된 허용 도구만 보이고, 찾았지만 허용 목록에 없는 도구가 있으면 「다시 맞추기」가 선다", async () => {
+    await render(local({ adapters: bothFound, allowedTools: ["claude"] }), [row()]);
+    expect(byTestId("this-mac-allowed-tools")?.textContent).toBe("claude");
+    expect(byTestId("this-mac-sync-tools")?.textContent).toBe("다시 맞추기");
+    // 화면 열기 · 상태 읽기만으로는 0번 호출된다.
+    expect(bridge.syncTools).toHaveBeenCalledTimes(0);
+  });
+
+  it("모든 찾은 도구가 이미 허용 목록에 있으면 「다시 맞추기」가 서지 않는다", async () => {
+    await render(local({ adapters: bothFound, allowedTools: ["claude", "codex"] }), [row()]);
+    expect(byTestId("this-mac-allowed-tools")?.textContent).toBe("claude, codex");
+    expect(byTestId("this-mac-sync-tools")).toBeNull();
+    expect(bridge.syncTools).toHaveBeenCalledTimes(0);
+  });
+
+  it("등록 전 화면은 찾은 도구를 보이고 「다시 맞추기」는 서지 않는다", async () => {
+    await render(local({ registered: null, adapters: bothFound, allowedTools: null }), []);
+    expect(byTestId("this-mac-allowed-tools")?.textContent).toBe("claude, codex");
+    expect(byTestId("this-mac-sync-tools")).toBeNull();
+  });
+
+  it("불러오는 중 상태에서는 뼈대가 서고 「다시 맞추기」가 호출되지 않는다", async () => {
+    bridge.status.mockReturnValue(new Promise(() => {}));
+    const pendingClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => {
+      root.render(
+        createElement(LocaleProvider, {
+          locale: ko,
+          children: createElement(
+            QueryClientProvider,
+            { client: pendingClient },
+            createElement(ThisMacHostBlock, {
+              workspaceId: WS,
+              hosts: { data: [row()] } as UseQueryResult<WorkHost[], unknown>,
+              offline: false,
+            })
+          ),
+        })
+      );
+    });
+    expect(byTestId("this-mac-card")).not.toBeNull();
+    expect(bridge.syncTools).toHaveBeenCalledTimes(0);
+  });
+
+  it("맞추는 중 · 실패 · 맞춘 뒤 상태가 서고, 사람이 누를 때만 호출된다", async () => {
+    await render(local({ adapters: bothFound, allowedTools: ["claude"] }), [row()]);
+    let rejectSync!: (reason: unknown) => void;
+    bridge.syncTools.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          rejectSync = reject;
+        })
+    );
+    await click(byTestId("this-mac-sync-tools"));
+    expect(bridge.syncTools).toHaveBeenCalledTimes(1);
+    expect(bridge.syncTools).toHaveBeenCalledWith({
+      slot: 1,
+      generation: "g1",
+      workspaceId: WS,
+      memberId: "m1",
+      origin: ORIGIN,
+      hostId: HOST,
+    });
+    expect(byTestId("this-mac-sync-tools")?.textContent).toBe("맞추는 중");
+    expect(byTestId("this-mac-sync-tools")?.getAttribute("aria-busy")).toBe("true");
+
+    await act(async () => {
+      rejectSync("sync_tools_empty");
+    });
+    await flush();
+    expect(byTestId("this-mac-tools-error")?.textContent).toContain("허용 목록을 바꾸지 않았어요");
+
+    // 맞춘 뒤
+    bridge.status.mockResolvedValue(local({ adapters: bothFound, allowedTools: ["claude", "codex"] }));
+    bridge.syncTools.mockResolvedValue({ allowedTools: ["claude", "codex"], running: true });
+    await click(byTestId("this-mac-sync-tools"));
+    expect(bridge.syncTools).toHaveBeenCalledTimes(2);
+    expect(byTestId("this-mac-allowed-tools")?.textContent).toBe("claude, codex");
+    expect(byTestId("this-mac-sync-tools")).toBeNull();
+    expect(byTestId("this-mac-tools-synced")?.textContent).toBe("허용 도구를 다시 맞췄어요.");
+  });
+
+  it("돌고 있는 원격 작업이 있으면 먼저 알리고 확인을 받은 뒤에만 다시 맞춘다", async () => {
+    fetchWorkSessionsMock.mockResolvedValue([
+      { id: "s1", hostId: HOST, status: "running", origin: "host" },
+    ]);
+    await render(local({ adapters: bothFound, allowedTools: ["claude"] }), [row()]);
+    await click(byTestId("this-mac-sync-tools"));
+    expect(bridge.syncTools).toHaveBeenCalledTimes(0);
+    expect(byTestId("this-mac-sync-tools-confirm-box")?.textContent).toContain("돌고 있는 원격 작업이 1개 있어요");
+
+    // 취소하면 여전히 0번
+    await click(byTestId("this-mac-sync-tools-cancel"));
+    expect(byTestId("this-mac-sync-tools-confirm-box")).toBeNull();
+    expect(bridge.syncTools).toHaveBeenCalledTimes(0);
+
+    // 다시 눌러 확인하면 1번 호출
+    bridge.status.mockResolvedValue(local({ adapters: bothFound, allowedTools: ["claude", "codex"] }));
+    bridge.syncTools.mockResolvedValue({ allowedTools: ["claude", "codex"], running: true });
+    await click(byTestId("this-mac-sync-tools"));
+    await click(byTestId("this-mac-sync-tools-confirm"));
+    expect(bridge.syncTools).toHaveBeenCalledTimes(1);
+  });
+
+  it("원격 작업 조회가 실패하면 안전하게 먼저 묻고, 확인 상자가 열린 중 위 단추 재클릭을 막으며, 확인 뒤 실패 시 상자를 닫는다", async () => {
+    fetchWorkSessionsMock.mockRejectedValue(new Error("network down"));
+    await render(local({ adapters: bothFound, allowedTools: ["claude"] }), [row()]);
+    await click(byTestId("this-mac-sync-tools"));
+    expect(fetchWorkSessionsMock).toHaveBeenCalledTimes(1);
+    expect(bridge.syncTools).toHaveBeenCalledTimes(0);
+    expect(byTestId("this-mac-sync-tools-confirm-box")?.textContent).toContain(
+      "돌고 있는 원격 작업이 있는지 확인하지 못했어요"
+    );
+
+    // 확인 상자가 이미 열려 있을 때 위 단추를 다시 눌러도 재조회·재진입하지 않는다
+    await click(byTestId("this-mac-sync-tools"));
+    expect(fetchWorkSessionsMock).toHaveBeenCalledTimes(1);
+    expect(bridge.syncTools).toHaveBeenCalledTimes(0);
+    expect(byTestId("this-mac-sync-tools-confirm-box")).not.toBeNull();
+
+    // 확인 눌러 실행한 syncTools가 실패하면 확인 상자가 닫히고 오류 문구가 선다
+    bridge.syncTools.mockRejectedValue("start_failed");
+    await click(byTestId("this-mac-sync-tools-confirm"));
+    expect(bridge.syncTools).toHaveBeenCalledTimes(1);
+    expect(byTestId("this-mac-sync-tools-confirm-box")).toBeNull();
+    expect(byTestId("this-mac-tools-error")).not.toBeNull();
+  });
+
+  it("영어 화면에는 새 문구에 한글이 0글자다", async () => {
+    const en = await createAppLocale(
+      {
+        readPreference: () => "en-US",
+        writePreference: () => undefined,
+        readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+      },
+      { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+    );
+    fetchWorkSessionsMock.mockResolvedValue([
+      { id: "s1", hostId: HOST, status: "running", origin: "host" },
+    ]);
+    await render(local({ adapters: bothFound, allowedTools: ["claude"] }), [row()], false, WS, en);
+    expect(byTestId("this-mac-sync-tools")?.textContent).toBe("Sync again");
+    expect(byTestId("this-mac-tools-row")?.textContent ?? "").not.toMatch(/[가-힣]/);
+
+    await click(byTestId("this-mac-sync-tools"));
+    expect(byTestId("this-mac-sync-tools-confirm-box")?.textContent ?? "").not.toMatch(/[가-힣]/);
   });
 });
