@@ -1,0 +1,8 @@
+# team-agent-lifecycle-lockdown (#7658; ADR-0229 D1-8 · R17 · R18 · D3): momo_app holds
+# SELECT/INSERT/UPDATE (no DELETE); momo_worker, momo_relay, and momo_helper_read hold
+# SELECT only; all other runtime roles hold nothing.
+team_agent_lifecycle
+allow team_agent_lifecycle momo_app SELECT,INSERT,UPDATE
+allow team_agent_lifecycle momo_worker SELECT
+allow team_agent_lifecycle momo_relay SELECT
+allow team_agent_lifecycle momo_helper_read SELECT
