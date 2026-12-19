@@ -52,6 +52,7 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   "icon-button.tsx": "filled",
   // 세그먼트(트랙 `surface-muted` + 고른 칸 `surface` 채움)와 스위치(켬 잉크 채움, 끔
   // `line-strong` 채움 3:1)도 어포던스가 경계가 아니라 채움이다(#3578 S1).
+  "radio-tile.tsx": "filled",
   "segmented-control.tsx": "filled",
   "switch.tsx": "filled",
   // 슬라이더도 같다(AP-3 #4190): 채움이 값을 말한다(트랙의 잉크 채움, 빈 트랙은 `line-strong`

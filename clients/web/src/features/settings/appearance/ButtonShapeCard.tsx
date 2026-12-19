@@ -10,6 +10,7 @@ import {
   type ButtonShape,
 } from "@/design/buttonShape";
 import { Button } from "@/design/ui/button";
+import { RadioTile } from "@/design/ui/radio-tile";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { SettingsRow } from "../shell/SettingsRow";
 import { SettingsSection } from "../shell/SettingsSection";
@@ -77,26 +78,21 @@ export function ButtonShapeCard() {
                 const selected = shape === option;
                 const optionLabel = t(SHAPE_LABEL_KEY[option]);
                 return (
-                  <label
+                  <RadioTile
                     key={option}
-                    className="button-shape-option radio-cover press"
+                    name="appearance-button-shape"
+                    value={option}
+                    checked={selected}
+                    onSelect={() => selectShape(option)}
+                    onKeyDown={(event) => handleRadioKeyDown(index, event)}
+                    inputRef={(el) => {
+                      radioRefs.current[option] = el;
+                    }}
+                    inputTestId={`button-shape-radio-${option}`}
+                    className="button-shape-option"
                     data-shape={option}
-                    data-selected={selected ? "" : undefined}
                     data-testid={`button-shape-option-${option}`}
                   >
-                    <input
-                      ref={(el) => {
-                        radioRefs.current[option] = el;
-                      }}
-                      type="radio"
-                      name="appearance-button-shape"
-                      value={option}
-                      checked={selected}
-                      onChange={() => selectShape(option)}
-                      onKeyDown={(event) => handleRadioKeyDown(index, event)}
-                      className="peer"
-                      data-testid={`button-shape-radio-${option}`}
-                    />
                     <span
                       aria-hidden="true"
                       className="button-shape-box"
@@ -115,7 +111,7 @@ export function ButtonShapeCard() {
                     >
                       {optionLabel}
                     </span>
-                  </label>
+                  </RadioTile>
                 );
               })}
             </div>
