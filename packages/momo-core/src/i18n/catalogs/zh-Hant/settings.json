@@ -1028,5 +1028,15 @@
   "settings.claudeAssist.reasonStoreFailed": "無法將連線值寫入這台 Mac 的應用程式儲存區。",
   "settings.claudeAssist.reasonUnsupported": "目前環境不支援 Claude Code 自動連線。",
   "settings.claudeAssist.reasonUserCancelled": "已在確認對話方塊中取消，未繼續連線。",
-  "settings.claudeAssist.unverifiedNote": "在實際呼叫驗證完成前，自動連線按鈕保持關閉。請在下方手動建立連線。"
+  "settings.claudeAssist.unverifiedNote": "在實際呼叫驗證完成前，自動連線按鈕保持關閉。請在下方手動建立連線。",
+  "settings.buttonShape.title": "元件形狀",
+  "settings.buttonShape.label": "按鈕形狀",
+  "settings.buttonShape.description": "套用於按鈕、圖示按鈕與傳送按鈕的邊角。",
+  "settings.buttonShape.groupLegend": "按鈕形狀",
+  "settings.buttonShape.pill": "膠囊",
+  "settings.buttonShape.rounded": "圓角",
+  "settings.buttonShape.square": "方角",
+  "settings.buttonShape.samplePrimary": "儲存",
+  "settings.buttonShape.persistNote": "更換主題後，按鈕形狀仍會保持不變。",
+  "settings.buttonShape.reset": "恢復預設"
 }

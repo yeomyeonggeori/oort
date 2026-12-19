@@ -92,7 +92,7 @@ describe("AppearanceJumpBar — 구조와 사전", () => {
     expect(nav?.tagName).toBe("NAV");
     expect(nav?.getAttribute("aria-label")).toBe("모양 설정 건너뛰기");
     const koLabels = [...koHost.querySelectorAll('button[data-testid^="appearance-jump-"]')].map((el) => el.textContent);
-    expect(koLabels).toEqual(["이 세팅", "색상", "배경", "글꼴", "대화 표시", "내 테마"]);
+    expect(koLabels).toEqual(["이 세팅", "색상", "배경", "글꼴", "대화 표시", "부품 모양", "내 테마"]);
     expect(buttonOf(koHost, "thisSetting").getAttribute("aria-current")).toBe("location");
     expect(buttonOf(koHost, "myThemes").getAttribute("aria-current")).toBeNull();
 
@@ -105,19 +105,19 @@ describe("AppearanceJumpBar — 구조와 사전", () => {
     const enNav = enHost.querySelector<HTMLElement>('[data-testid="appearance-jump-bar"]');
     expect(enNav?.getAttribute("aria-label")).toBe("Jump to appearance section");
     const enLabels = [...enHost.querySelectorAll('button[data-testid^="appearance-jump-"]')].map((el) => el.textContent);
-    expect(enLabels).toEqual(["This setup", "Colors", "Background", "Font", "Display", "My themes"]);
+    expect(enLabels).toEqual(["This setup", "Colors", "Background", "Font", "Display", "Component shape", "My themes"]);
   });
 
-  it("한국어 화면에서 여섯 묶음의 제목이 옛 글자 그대로다", () => {
+  it("한국어 화면에서 일곱 묶음의 제목이 정해진 글자 그대로다", () => {
     const koHost = mountKorean();
-    const ids: AppearanceCardId[] = ["thisSetting", "color", "backdrop", "font", "display", "myThemes"];
+    const ids: AppearanceCardId[] = ["thisSetting", "color", "backdrop", "font", "display", "componentShape", "myThemes"];
     const headings = ids.map((id) => sectionHeadingOf(koHost, id).textContent);
-    expect(headings).toEqual(["이 세팅", "색상", "배경", "글꼴", "대화 표시", "내 테마"]);
+    expect(headings).toEqual(["이 세팅", "색상", "배경", "글꼴", "대화 표시", "부품 모양", "내 테마"]);
   });
 
   it("영어 화면에서 건너뛰기 줄의 알약 이름과 도착한 묶음 제목의 말이 모두 같다", () => {
     const enHost = mount(createElement(AppearanceSection));
-    const ids: AppearanceCardId[] = ["thisSetting", "color", "backdrop", "font", "display", "myThemes"];
+    const ids: AppearanceCardId[] = ["thisSetting", "color", "backdrop", "font", "display", "componentShape", "myThemes"];
     for (const id of ids) {
       const btn = buttonOf(enHost, id);
       act(() => {
@@ -128,7 +128,7 @@ describe("AppearanceJumpBar — 구조와 사전", () => {
       expect(heading.textContent, `english title matches jump pill for ${id}`).toBe(btn.textContent);
     }
     const enHeadings = ids.map((id) => sectionHeadingOf(enHost, id).textContent);
-    expect(enHeadings).toEqual(["This setup", "Colors", "Background", "Font", "Display", "My themes"]);
+    expect(enHeadings).toEqual(["This setup", "Colors", "Background", "Font", "Display", "Component shape", "My themes"]);
   });
 
   it("항목이 비어 있으면 건너뛰기 줄을 그리지 않는다", () => {
@@ -145,7 +145,7 @@ describe("AppearanceJumpBar — 포인터와 자판 도착 · 처음·마지막 
     };
 
     const page = mountKorean();
-    const ids: AppearanceCardId[] = ["thisSetting", "color", "backdrop", "font", "display", "myThemes"];
+    const ids: AppearanceCardId[] = ["thisSetting", "color", "backdrop", "font", "display", "componentShape", "myThemes"];
     for (const id of ids) {
       const btn = buttonOf(page, id);
       act(() => {

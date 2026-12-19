@@ -1620,5 +1620,15 @@
   "settings.claudeAssist.reasonStoreFailed": "Could not write the connection value to the app store on this Mac.",
   "settings.claudeAssist.reasonUnsupported": "Automatic Claude Code setup is not supported in this environment.",
   "settings.claudeAssist.reasonUserCancelled": "Setup was cancelled in the confirmation dialog.",
-  "settings.claudeAssist.unverifiedNote": "The automatic connect button stays closed until live call verification is complete. Create a connection manually below."
+  "settings.claudeAssist.unverifiedNote": "The automatic connect button stays closed until live call verification is complete. Create a connection manually below.",
+  "settings.buttonShape.title": "Component shape",
+  "settings.buttonShape.label": "Button shape",
+  "settings.buttonShape.description": "Applies to buttons, icon buttons, and send buttons.",
+  "settings.buttonShape.groupLegend": "Button shape",
+  "settings.buttonShape.pill": "Pill",
+  "settings.buttonShape.rounded": "Rounded",
+  "settings.buttonShape.square": "Square",
+  "settings.buttonShape.samplePrimary": "Save",
+  "settings.buttonShape.persistNote": "Your button shape stays the same even if you switch themes.",
+  "settings.buttonShape.reset": "Reset to default"
 }

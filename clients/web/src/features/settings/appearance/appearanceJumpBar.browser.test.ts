@@ -298,7 +298,7 @@ describe.skipIf(missing !== null)("모양 건너뛰기 줄 — 실제 컴포넌�
           }, APPEARANCE_SECTION_ID.thisSetting);
 
           expect(layout, label).toEqual({
-            pillCount: 6,
+            pillCount: 7,
             pillOverlaps: 0,
             headerToNavOverlap: 0,
             navToCardOverlap: 0,
@@ -408,14 +408,14 @@ describe.skipIf(missing !== null)("모양 건너뛰기 줄 — 실제 컴포넌�
     }
   }, 120_000);
 
-  it("영어 화면에서 건너뛰기 줄 알약 이름과 실제 도착한 묶음 제목이 여섯 묶음 모두 같다", async () => {
+  it("영어 화면에서 건너뛰기 줄 알약 이름과 실제 도착한 묶음 제목이 일곱 묶음 모두 같다", async () => {
     const { page, errors, close } = await openScene({
       theme: "light",
       locale: "en-US",
       viewport: { width: 1280, height: 800 },
     });
     try {
-      const ids = ["thisSetting", "color", "backdrop", "font", "display", "myThemes"] as const;
+      const ids = ["thisSetting", "color", "backdrop", "font", "display", "componentShape", "myThemes"] as const;
       const pairs: Array<{ pill: string | null; arrived: string | null }> = [];
       for (const id of ids) {
         await page.click(`[data-testid="appearance-jump-${id}"]`);
@@ -434,7 +434,7 @@ describe.skipIf(missing !== null)("모양 건너뛰기 줄 — 실제 컴포넌�
         expect(pair.arrived, `en-US arrived heading for ${id}`).toBe(pair.pill);
         pairs.push(pair);
       }
-      expect(pairs.map((p) => p.pill)).toEqual(["This setup", "Colors", "Background", "Font", "Display", "My themes"]);
+      expect(pairs.map((p) => p.pill)).toEqual(["This setup", "Colors", "Background", "Font", "Display", "Component shape", "My themes"]);
       expect(errors, "en-US pageerror").toEqual([]);
     } finally {
       await close();
