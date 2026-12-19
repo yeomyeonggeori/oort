@@ -1,10 +1,13 @@
 import type {RosterMember} from '@momo/core/lib/api';
 import {ApiError} from '@momo/core/lib/api';
-import type {WorkItem, WorkItemEvent} from '@momo/core/features/workItems/model';
+import {workItemFromWire, type WorkItem, type WorkItemEvent} from '@momo/core/features/workItems/model';
 import type {ClaimCard, PlanDraftCard} from '@momo/core/features/workItems/cards';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react-native';
 import React from 'react';
+import * as ReactNative from 'react-native';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 
 import {
   activityEntries,
@@ -524,6 +527,102 @@ describe('화면 네 상태', () => {
     expect(await screen.findByText('업무 제목 하나')).toBeTruthy();
     expect(screen.getByTestId('work-item-field-status')).toBeTruthy();
     expect(screen.queryByTestId('work-item-offline')).toBeNull();
+  });
+
+  const wireItem = (extra: Record<string, unknown> = {}) =>
+    workItemFromWire({
+      id: 'wi-142',
+      number: 142,
+      title: '업무 제목 하나',
+      homeChannelId: CH,
+      state: 'open',
+      assigneeMemberId: ME,
+      doerMemberId: null,
+      requestedByMemberId: ME,
+      onBehalfOfMemberId: ME,
+      createdAtMs: 0,
+      closedAtMs: null,
+      ...extra,
+    });
+
+  test('createdVia=dev는 요청 칸에 「명령줄에서 만듦」 1개이고, 낭독 순서가 요청 → 값이며 새로 열어도 같다 (#7458)', async () => {
+    mockGet.mockResolvedValue(wireItem({createdVia: 'dev'}));
+    const first = withQuery(<WorkItemDetailScreen number={142} active onBack={jest.fn()} />);
+    await act(async () => {});
+    await act(async () => {});
+    const requestRow = await first.findByTestId('work-item-field-request');
+    expect(within(requestRow).getAllByText('명령줄에서 만듦')).toHaveLength(1);
+    const rowTexts = within(requestRow)
+      .getAllByText(/.+/)
+      .map(node => node.props.children);
+    expect(rowTexts).toEqual(['요청', '명령줄에서 만듦']);
+    first.unmount();
+    client?.clear();
+
+    const reopened = withQuery(<WorkItemDetailScreen number={142} active onBack={jest.fn()} />);
+    await act(async () => {});
+    await act(async () => {});
+    expect(within(await reopened.findByTestId('work-item-field-request')).getAllByText('명령줄에서 만듦')).toHaveLength(1);
+  });
+
+  test.each([
+    ['앱 생성(null)', {createdVia: null}],
+    ['필드 누락', {}],
+    ['닫은 길만 dev', {state: 'done', createdVia: null, closedVia: 'dev'}],
+  ])('createdVia 음성 대조(%s): 「명령줄에서 만듦」 표식 0개 (#7458)', async (_label, extra) => {
+    mockGet.mockResolvedValue(wireItem(extra));
+    await screenWith();
+    const negRow = await screen.findByTestId('work-item-field-request');
+    expect(within(negRow).queryByText('명령줄에서 만듦')).toBeNull();
+  });
+
+  test('신호에서 시작한 업무는 createdVia=dev여도 「신호에서 시작」만 1개(겹친 줄 0개, #7458)', async () => {
+    mockGet.mockResolvedValue(wireItem({createdVia: 'dev'}));
+    withQuery(<WorkItemDetailScreen number={142} active onBack={jest.fn()} extras={{...EMPTY_DETAIL_EXTRAS, startedFrom: 'signal'}} />);
+    await act(async () => {});
+    await act(async () => {});
+    const signalRow = await screen.findByTestId('work-item-field-request');
+    expect(within(signalRow).getAllByText('신호에서 시작')).toHaveLength(1);
+    expect(within(signalRow).queryByText('명령줄에서 만듦')).toBeNull();
+  });
+
+  test('큰 글자(AX)에서 요청 칸 값이 잘리지 않고 세로 배치된다 (#7458)', async () => {
+    const dimSpy = jest
+      .spyOn(ReactNative, 'useWindowDimensions')
+      .mockReturnValue({width: 390, height: 844, scale: 3, fontScale: 2.0});
+    try {
+      mockGet.mockResolvedValue(item({createdVia: 'dev'}));
+      await screenWith();
+      const stackedValue = await screen.findByTestId('work-item-field-request-value');
+      expect(stackedValue.props.children).toBe('명령줄에서 만듦');
+      expect(stackedValue.props.allowFontScaling).not.toBe(false);
+    } finally {
+      dimSpy.mockRestore();
+    }
+  });
+
+  test('영어 화면에서 createdVia가 dev인 요청 칸은 영문이고 새 한글 문구는 0개다 (#7458)', async () => {
+    mockGet.mockResolvedValue(item({title: 'CLI work item', createdVia: 'dev'}));
+    withQuery(
+      <MobileLocaleProvider
+        createController={() =>
+          createMobileLocaleController({
+            port: {
+              readPreference: () => 'en-US',
+              writePreference: () => {},
+              readDevice: () => ({languages: ['en-US']}),
+            },
+            initializeIntl: () => {},
+          })
+        }>
+        <WorkItemDetailScreen number={142} active onBack={jest.fn()} />
+      </MobileLocaleProvider>,
+    );
+    await act(async () => {});
+    await act(async () => {});
+    const enRow = await screen.findByTestId('work-item-field-request');
+    const enLabel = within(enRow).getByText('Created from the command line');
+    expect(enLabel.props.children).not.toMatch(/[가-힣]/);
   });
 });
 

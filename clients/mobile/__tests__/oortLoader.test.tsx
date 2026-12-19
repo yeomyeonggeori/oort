@@ -857,6 +857,7 @@ describe('배선 — 연결 띠(대화 머리)와 첫 로딩(Booting)', () => {
   it.each([
     ['연결 중', connectingScene, '연결 중…'],
     ['실시간만 끊김', realtimeDownScene, '실시간 연결이 끊겼어요'],
+    ['기기 오프라인', offlineScene, '연결 중…'],
   ] as const)(
     '연결 띠(%s): 곁에서 로더가 돈다 — 옛 8pt 점은 없다',
     async (_name, make, sentence) => {
@@ -874,23 +875,44 @@ describe('배선 — 연결 띠(대화 머리)와 첫 로딩(Booting)', () => {
     },
   );
 
-  it('기기가 오프라인이면 같은 마크가 멈춘다 — 웹 browser-offline 과 같은 규칙. 문장은 「오프라인이에요」로 원인을 말한다(#5222)', async () => {
+  it('기기 오프라인 상태 전환에서도 대화 머리는 「연결 중…」으로 회전 로더 하나만 유지하고 연결되면 사라진다(#6027)', async () => {
     reduceMotion(false);
-    const {handles} = spyOnLoop();
+    const {handles, timings} = spyOnLoop();
     const view = header(realtimeDownScene());
     await settle();
     expect(live(handles)).toHaveLength(1);
+    const running = live(handles)[0]!;
+    const beforeCount = handles.length;
+
     view.rerender(headerElement(offlineScene()));
     await settle();
-    // 도는 반복은 멈췄고(정지), 띠의 문장은 원인을 말한다. 위성은 홈에 꽂힌 자세(-45deg)다.
-    expect(live(handles)).toHaveLength(0);
-    expect(screen.getByTestId('connection-banner')).toHaveTextContent('오프라인이에요');
+    // 대화 머리에서는 오프라인에도 회전이 하나만 이어지고(중복 시작 없음), 문장은 「연결 중…」이다.
+    expect(screen.getByTestId('connection-banner')).toHaveTextContent('연결 중…');
+    expect(live(handles)).toHaveLength(1);
+    expect(live(handles)[0]).toBe(running);
+    expect(handles).toHaveLength(beforeCount);
+    const clock = timings.at(-1)!.value;
+    act(() => clock.setValue(0.5));
     const satellite = flatten(screen.getByTestId('connection-loader-satellite', HIDDEN).props.style);
-    expect((satellite.transform as Array<Record<string, unknown>>)[0]).toEqual({rotate: '-45deg'});
-    // 다시 온라인이면(실시간만 끊김으로 돌아오면) 다시 돈다.
+    const angle = parseFloat(((satellite.transform as Array<Record<string, string>>)[0]!).rotate!);
+    expect(angle).toBeGreaterThan(-45);
+    expect(angle).toBeLessThan(315);
+
+    // 다시 온라인(실시간만 끊김)으로 돌아와도 같은 회전이 하나만 유지된다.
     view.rerender(headerElement(realtimeDownScene()));
     await settle();
+    expect(screen.getByTestId('connection-banner')).toHaveTextContent('실시간 연결이 끊겼어요');
     expect(live(handles)).toHaveLength(1);
+    expect(live(handles)[0]).toBe(running);
+    expect(handles).toHaveLength(beforeCount);
+
+    // 연결이 끝나면 띠·로더가 사라지고 살아 있던 반복도 멈춘다.
+    view.rerender(headerElement(connectedScene()));
+    await settle();
+    expect(screen.queryByTestId('connection-banner')).toBeNull();
+    expect(screen.queryByTestId('connection-loader', HIDDEN)).toBeNull();
+    expect(running.stop).toHaveBeenCalledTimes(1);
+    expect(live(handles)).toHaveLength(0);
   });
 
   it('연결됐으면 띠도 로더도 없다', async () => {
@@ -903,16 +925,26 @@ describe('배선 — 연결 띠(대화 머리)와 첫 로딩(Booting)', () => {
     expect(handles).toHaveLength(0);
   });
 
-  it('연결되면 띠가 사라지면서 로더의 반복이 멈춘다(떠 있는 반복이 남지 않는다)', async () => {
-    reduceMotion(false);
-    const {handles} = spyOnLoop();
-    const view = header(connectingScene());
-    await settle();
-    expect(live(handles)).toHaveLength(1);
-    view.rerender(headerElement(connectedScene()));
-    await settle();
-    expect(live(handles)).toHaveLength(0);
-  });
+  it.each([
+    ['연결 중', connectingScene],
+    ['기기 오프라인', offlineScene],
+  ] as const)(
+    '연결되면 띠가 사라지면서 로더의 반복이 멈춘다(%s → 연결됨, 떠 있는 반복이 남지 않는다)',
+    async (_name, make) => {
+      reduceMotion(false);
+      const {handles} = spyOnLoop();
+      const view = header(make());
+      await settle();
+      expect(live(handles)).toHaveLength(1);
+      const running = live(handles)[0]!;
+      view.rerender(headerElement(connectedScene()));
+      await settle();
+      expect(screen.queryByTestId('connection-banner')).toBeNull();
+      expect(screen.queryByTestId('connection-loader', HIDDEN)).toBeNull();
+      expect(running.stop).toHaveBeenCalledTimes(1);
+      expect(live(handles)).toHaveLength(0);
+    },
+  );
 
   it('첫 로딩(Booting): 로더가 서고(56pt, 꼬리 점 포함), 문장·testID 는 그대로다', async () => {
     reduceMotion(false);

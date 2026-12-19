@@ -49,6 +49,7 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
   const muted = (key: PlainMessageKey) => <span className="text-ink-muted">{formatMessage(key)}</span>;
   const marker = requestMarker({
     startedFrom: extras.startedFrom ?? item.startedFrom ?? null,
+    createdVia: item.createdVia,
     requesterIsAgent: memberFor(directory, item.requestedByMemberId)?.kind === "agent",
     onBehalfOfMemberId: item.onBehalfOfMemberId,
   });
@@ -70,7 +71,7 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
       {item.pendingHandoff && (
         <InlineBanner variant="band" tone="warn" className="mx-4 mt-3" message={formatMessage("workItems.handoff.assigneeLeft")} testId="work-item-handoff" />
       )}
-      <div className="flex min-h-0 flex-1 overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto sm:flex-row">
         <div className="min-w-0 flex-1 px-6 py-4">
           <h1 id="work-item-title" className="break-keep text-title font-semibold text-ink">{item.title}</h1>
           {extras.description && <p className="mt-2 whitespace-pre-wrap break-keep text-label text-ink">{extras.description}</p>}
@@ -86,7 +87,7 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
               : extras.runs.map((run) => <RunRow key={run.runId} run={run} agent={memberFor(directory, run.agentMemberId)} agentName={nameOf(run.agentMemberId)} day={day} />)}
           </Section>
         </div>
-        <aside className="w-work-item-props shrink-0 border-l border-line px-3 py-3">
+        <aside className="w-full shrink-0 border-t border-line px-3 py-3 sm:w-work-item-props sm:border-l sm:border-t-0">
           <div className="flex flex-col gap-1 text-label" data-testid="work-item-props">
           <dl className="flex flex-col gap-1">
             <Prop k={formatMessage("workItems.field.status")} testId="prop-status">
@@ -122,9 +123,9 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
             <Prop k={formatMessage("workItems.field.request")} testId="prop-request">
               <span className="flex min-w-0 flex-col" data-marker={marker.kind}>
                 <span className="flex items-center gap-1">
-                  {marker.kind === "signal" && <Radio className="size-4 text-ink-muted" aria-hidden="true" />}
-                  {marker.kind === "cli" && <Terminal className="size-4 text-ink-muted" aria-hidden="true" />}
-                  {marker.kind === "agentOpened" && <Bot className="size-4 text-ink-muted" aria-hidden="true" />}
+                  {marker.kind === "signal" && <Radio className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />}
+                  {marker.kind === "cli" && <Terminal className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />}
+                  {marker.kind === "agentOpened" && <Bot className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />}
                   {marker.kind === "onBehalf"
                     ? formatMessage("workItems.request.onBehalf", { name: nameOf(marker.memberId) })
                     : formatMessage(plain(REQUEST_MARKER_KEY[marker.kind]))}

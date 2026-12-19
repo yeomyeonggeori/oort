@@ -11,6 +11,7 @@ export const WORK_ITEMS_LEDGER_ENABLED = false;
 
 export type WorkItemStatus = "planned" | "inProgress" | "done" | "cancelled";
 export type WorkItemOrigin = "server" | "agent" | "human" | "external";
+export type WorkItemCreatedVia = "dev";
 export type WorkItemEventKind = "prompt" | "thought" | "action" | "elicitation" | "response" | "error";
 export interface WorkItemDots { inProgress: boolean; approvalRequested: boolean }
 export interface WorkItemParticipant { memberId: string; kind: "human" | "agent" }
@@ -37,6 +38,8 @@ export interface WorkItem {
   description?: string | null;
   /** ADR-0235 D6 · #7468: 신호 또는 명령줄 시작 출처. */
   startedFrom?: "signal" | "cli" | null;
+  /** 만든 길(ADR-0216 D24 · #7452 · #7458): 개발자 연결 생성은 `"dev"`, 앱 · 누락 · 모르는 값은 null. */
+  createdVia?: WorkItemCreatedVia | null;
 }
 
 const EVENT_KINDS: readonly WorkItemEventKind[] = ["prompt", "thought", "action", "elicitation", "response", "error"];
@@ -90,6 +93,7 @@ export function workItemFromWire(value: unknown): WorkItem | null {
       if (str(value, "signalId") !== undefined || str(value, "signal_id") !== undefined) return "signal";
       return null;
     })(),
+    createdVia: str(value, "createdVia") === "dev" ? "dev" : null,
   };
 }
 

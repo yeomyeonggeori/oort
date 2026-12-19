@@ -147,6 +147,7 @@ function fieldValues(
   const requester = directory.byId.get(idKey(item.requestedByMemberId));
   const marker = requestMarker({
     startedFrom: extras.startedFrom ?? item.startedFrom ?? null,
+    createdVia: item.createdVia,
     requesterIsAgent: requester?.kind === 'agent',
     onBehalfOfMemberId: item.onBehalfOfMemberId,
   });

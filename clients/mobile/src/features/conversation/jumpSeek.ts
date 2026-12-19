@@ -61,6 +61,29 @@ const SEEK_CONTEXT_ROWS = 20;
 export const SEEK_MAX_ROWS = 300;
 
 /**
+ * 대화 안 검색에서 300줄 경계 밖의 오래된 결과로 갈 때, 목적지 주변만 한 창으로 띄우는 크기(#6028).
+ *
+ * 목록 전체를 수백 줄 이어 합치지 않고 목적지 아래 20줄 · 위 6줄(합 27줄)만 `before=` 한 번으로 받는다.
+ * 합친 줄이 작아 `FlatList` 가 즉시 목적지를 앉히고 강조한다.
+ */
+export const AROUND_ABOVE_ROWS = 6;
+export const AROUND_BELOW_ROWS = 20;
+export const AROUND_MAX_PAGES = 3;
+
+/** `targetSeq` 주변 창을 읽기 시작할 첫 `before` 커서(`seq < cursor` 이므로 +1). */
+export function seekAroundStartCursor(targetSeq: number): number {
+  return targetSeq + AROUND_BELOW_ROWS + 1;
+}
+
+/** 주변 창 읽기에서 다음 쪽에 요청할 줄 수. 남은 거리 + 위쪽 맥락 줄이되 서버 최대를 넘지 않는다. */
+export function seekAroundPageLimit(cursor: number, untilSeq: number): number {
+  return Math.min(
+    SEEK_PAGE_LIMIT,
+    Math.max(1, cursor - untilSeq + AROUND_ABOVE_ROWS),
+  );
+}
+
+/**
  * 읽기 계획. `Read` 만 실제로 읽는다.
  *
  * 문자열이 아니라 숫자 상수 객체인 이유: 사용자 문구가 아닌 상태 이름을 문자열 리터럴로 두면 직접 문구

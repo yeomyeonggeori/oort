@@ -4,11 +4,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { catalog as en } from "@momo/core/i18n/generated/en-US";
 import type { WorkItem } from "@momo/core/features/workItems/model";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { RosterMember } from "@momo/core/lib/api";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { WorkItemDetail } from "./WorkItemDetail";
 import { EMPTY_EXTRAS, type WorkItemDetailExtras } from "./workItemDetailModel";
@@ -32,9 +33,18 @@ const base: WorkItem = {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let ko: AppLocale;
+let enLocale: AppLocale;
 beforeAll(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   ko = await koreanLocale();
+  enLocale = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+    },
+    { loadCatalog: async () => en, applyLang: () => undefined },
+  );
 });
 afterEach(() => {
   if (root) act(() => root?.unmount());
@@ -43,14 +53,14 @@ afterEach(() => {
   host = null;
 });
 
-function mount(item: Partial<WorkItem> = {}, extras: Partial<WorkItemDetailExtras> = {}) {
+function mount(item: Partial<WorkItem> = {}, extras: Partial<WorkItemDetailExtras> = {}, locale: AppLocale = ko) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   const onClose = vi.fn();
   act(() => {
     root?.render(createElement(QueryClientProvider, { client: new QueryClient() },
-      createElement(MemoryRouter, null, createElement(LocaleProvider, { locale: ko, children:
+      createElement(MemoryRouter, null, createElement(LocaleProvider, { locale, children:
         createElement(WorkItemDetail, { item: { ...base, ...item }, extras: { ...EMPTY_EXTRAS, ...extras },
           directory, selfMemberId: ME, channelName: "채널-하나", onClose }) }))));
   });
@@ -81,6 +91,39 @@ describe("오른쪽 칸", () => {
     const text = mount({}, { startedFrom: "signal" }).$("prop-request")?.textContent ?? "";
     expect(text).toContain("신호에서 시작");
     expect(text).toContain("담당 멤버 하나");
+  });
+  it("createdVia가 dev인 업무는 요청 칸에 「명령줄에서 만듦」 1개, 앱/누락/닫은 길만 dev는 0개 (#7458)", () => {
+    const { $ } = mount({ createdVia: "dev" });
+    const req = $("prop-request")!;
+    expect(req.querySelectorAll('[data-marker="cli"]').length).toBe(1);
+    expect(req.textContent?.match(/명령줄에서 만듦/g)?.length).toBe(1);
+    expect(req.textContent).not.toContain("님 요청으로");
+    expect(req.textContent).not.toContain("신호에서 시작");
+    act(() => root?.unmount()); root = null;
+
+    for (const negative of [
+      { createdVia: null as WorkItem["createdVia"] },
+      {},
+      { status: "done" as const, createdVia: null as WorkItem["createdVia"] },
+    ]) {
+      const negReq = mount(negative).$("prop-request")!;
+      expect(negReq.querySelectorAll('[data-marker="cli"]').length).toBe(0);
+      expect(negReq.textContent).not.toContain("명령줄에서 만듦");
+      act(() => root?.unmount()); root = null;
+    }
+  });
+  it("신호에서 시작한 업무는 createdVia가 dev여도 「신호에서 시작」만 1줄(겹친 줄 0개, #7458)", () => {
+    const req = mount({ createdVia: "dev" }, { startedFrom: "signal" }).$("prop-request")!;
+    expect(req.querySelectorAll('[data-marker="signal"]').length).toBe(1);
+    expect(req.querySelectorAll('[data-marker="cli"]').length).toBe(0);
+    expect(req.textContent).toContain("신호에서 시작");
+    expect(req.textContent).not.toContain("명령줄에서 만듦");
+  });
+  it("영어 화면에서 createdVia가 dev인 요청 칸은 영문이고 새 한글 문구가 0개다 (#7458)", () => {
+    const req = mount({ createdVia: "dev" }, {}, enLocale).$("prop-request")!;
+    expect(req.querySelectorAll('[data-marker="cli"]').length).toBe(1);
+    expect(req.textContent).toContain("Created from the command line");
+    expect(req.textContent).not.toMatch(/[가-힣]/);
   });
   it("함께는 겹친 원 + 「이름 외 n」", () => {
     const { $ } = mount({ participants: [{ memberId: PEER, kind: "human" }, { memberId: BOT, kind: "agent" }] });
