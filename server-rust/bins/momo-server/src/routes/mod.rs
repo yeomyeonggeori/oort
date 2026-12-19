@@ -40,6 +40,8 @@ pub(crate) mod attachment_bytes;
 pub mod attachment_media;
 pub mod attachments;
 pub mod auth_routes;
+/// ADR-0229 R23 · R24 (#7663) — in-channel agent access request cards, approval/decline, and admin notices.
+pub mod channel_access_requests;
 pub mod channels;
 /// ADR-0166 / T-1 — public first-owner claim (unauthenticated write).
 pub mod claim;

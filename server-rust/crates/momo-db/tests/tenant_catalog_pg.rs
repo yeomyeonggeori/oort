@@ -358,6 +358,8 @@ async fn the_real_database_momo_app_executes_only_the_listed_security_definers()
 /// `ws_isolation` policy. One table per line, sorted (#6811): a new lockdown adds its own line.
 #[rustfmt::skip]
 const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
+    ("agent_channel_access_notification", &["SELECT", "INSERT", "UPDATE"], "#7663"),
+    ("agent_channel_access_request", &["SELECT", "INSERT", "UPDATE"], "#7663"),
     ("agent_channel_read_grant", &["SELECT", "INSERT", "UPDATE"], "#6646"),
     ("agent_channel_read_migration", &["SELECT", "INSERT"], "#6646"),
     ("agent_team_memory_grant", &["SELECT", "INSERT", "UPDATE"], "#6668"),
