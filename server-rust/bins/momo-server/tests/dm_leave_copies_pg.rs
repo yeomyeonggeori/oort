@@ -1050,6 +1050,10 @@ async fn team_ai_and_team_memory_do_not_reach_a_human_one_to_one() {
 /// holds of the messages below their floor.
 const COPY_TABLES: &[(&str, &str)] = &[
     (
+        "agent_channel_access_request",
+        "in-channel access request card id only (no message body copy; non-DM public/private channels only, enforced by trigger; #7663)",
+    ),
+    (
         "agent_run",
         "agent runs; no agent sits in a human 1:1 (D20)",
     ),

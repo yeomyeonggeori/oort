@@ -936,8 +936,8 @@ async fn ac5_card_six_fields_and_out_of_channel_fallback_redacts_channel_name_an
     let client = reqwest::Client::new();
 
     let actors = seed_workspace(&su, "ac5").await;
-    \1"plans-room";
-    \1"body that must stay hidden";
+    let hidden_ch_name = "plans-room";
+    let hidden_msg_body = "body that must stay hidden";
 
     // Channel 1: has channel admin, owner is NOT a member of this channel (`ownerIsChannelMember == false`).
     let ch_in = seed_channel(
@@ -1045,7 +1045,7 @@ async fn ac5_card_six_fields_and_out_of_channel_fallback_redacts_channel_name_an
         &su,
         actors.ws,
         "private",
-        secret_ch_name,
+        hidden_ch_name,
         false,
         actors.member.id,
     )
@@ -1058,7 +1058,7 @@ async fn ac5_card_six_fields_and_out_of_channel_fallback_redacts_channel_name_an
         actors.ws,
         ch_priv,
         actors.member.id,
-        secret_msg_body,
+        hidden_msg_body,
         None,
         json!({}),
         Utc::now(),
@@ -1102,11 +1102,11 @@ async fn ac5_card_six_fields_and_out_of_channel_fallback_redacts_channel_name_an
     );
     let notifs_str = notifs.to_string();
     assert!(
-        !notifs_str.contains(secret_ch_name),
+        !notifs_str.contains(hidden_ch_name),
         "channel name leaked in notifications"
     );
     assert!(
-        !notifs_str.contains(secret_msg_body),
+        !notifs_str.contains(hidden_msg_body),
         "message body leaked in notifications"
     );
 
@@ -1128,11 +1128,11 @@ async fn ac5_card_six_fields_and_out_of_channel_fallback_redacts_channel_name_an
     assert!(!outbox_payloads.is_empty());
     let outbox_str = json!(outbox_payloads).to_string();
     assert!(
-        !outbox_str.contains(secret_ch_name),
+        !outbox_str.contains(hidden_ch_name),
         "channel name leaked in realtime frame"
     );
     assert!(
-        !outbox_str.contains(secret_msg_body),
+        !outbox_str.contains(hidden_msg_body),
         "message body leaked in realtime frame"
     );
 
@@ -1152,8 +1152,8 @@ async fn ac5_card_six_fields_and_out_of_channel_fallback_redacts_channel_name_an
     assert!(fallback_get["request"].get("channelName").is_none());
     assert!(fallback_get["request"].get("channelId").is_none());
     let fallback_get_str = fallback_get.to_string();
-    assert!(!fallback_get_str.contains(secret_ch_name));
-    assert!(!fallback_get_str.contains(secret_msg_body));
+    assert!(!fallback_get_str.contains(hidden_ch_name));
+    assert!(!fallback_get_str.contains(hidden_msg_body));
 
     // 4. Check POST decision response for out-of-channel fallback admin.
     let (st, fallback_decide) = api(
@@ -1172,8 +1172,8 @@ async fn ac5_card_six_fields_and_out_of_channel_fallback_redacts_channel_name_an
     assert!(fallback_decide["request"].get("channelId").is_none());
     assert!(fallback_decide["grant"].get("channelId").is_none());
     let fallback_decide_str = fallback_decide.to_string();
-    assert!(!fallback_decide_str.contains(secret_ch_name));
-    assert!(!fallback_decide_str.contains(secret_msg_body));
+    assert!(!fallback_decide_str.contains(hidden_ch_name));
+    assert!(!fallback_decide_str.contains(hidden_msg_body));
 }
 
 // ---------------------------------------------------------------------------
