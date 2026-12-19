@@ -13,6 +13,11 @@ import {
 import {chipsFor, type ReactionMap} from '@momo/core/features/timeline/reactions';
 import {isPinned, type PinMap} from '@momo/core/features/timeline/pins';
 import type {UnfurlMap} from '@momo/core/features/timeline/unfurl';
+import {
+  lookupMessageSignalState,
+  signalGroupingKey,
+  type SignalStateSnapshot,
+} from '@momo/core/features/timeline/signal';
 import type {Directory, DmGroupFacts} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {
@@ -982,6 +987,7 @@ function TimelineInner({
   reactions,
   pins,
   unfurls,
+  signalStates,
   approvalGates,
   approvalReceipts,
   approvalOffline,
@@ -1318,6 +1324,8 @@ function TimelineInner({
    * (앱 전부) 아무것도 쌓지 않고 아무도 읽지 않는다.
    */
   scrollLogRef?: React.MutableRefObject<ScrollLogEntry[] | null>;
+  /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1, #7468). */
+  signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
   /** Same seam: lets the harness put the reader mid-history before measuring. */
   listRef?: React.MutableRefObject<FlatList<TimelineStreamItem> | null>;
 }): React.JSX.Element {
@@ -1632,6 +1640,7 @@ function TimelineInner({
       const {card, artifact} = rowPresentation(message, memberFor(directory, authorMemberId)?.kind);
       return {
         kind, startsGroup, authorMemberId, createdAtMs,
+        signalGroupKey: signalGroupingKey(message),
         content: bubbleContent(message.body ?? '', !!card || !!artifact),
         hasReactions: chipsFor(reactions ?? NO_REACTIONS, id, myMemberId).length > 0,
         hasThreadRow: showRollup && rollupFor(message, threads, myMemberId,
@@ -3481,9 +3490,11 @@ function TimelineInner({
       if (requestThoughts && channelKind === 'dm' && uuidEq(item.message.authorMemberId, myMemberId) &&
         Date.now() - item.message.createdAtMs < 15_000) reservedRequests.current.add(requestKey);
       const thinking = requestThoughts && (requestRuns.length > 0 || requestRootId === item.message.id || reservedRequests.current.has(requestKey));
+      const rowSignalState = lookupMessageSignalState(item.message, signalStates);
       const row = (
         <MessageRow
           message={item.message}
+          signalState={rowSignalState}
           startsGroup={item.startsGroup}
           shape={item.shape}
           endsGroup={item.endsGroup}
@@ -3561,6 +3572,7 @@ function TimelineInner({
       reactions,
       pins,
       unfurls,
+      signalStates,
       myMemberId,
       nowMs,
       onResend,
