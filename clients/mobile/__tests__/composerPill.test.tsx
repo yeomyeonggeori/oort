@@ -367,9 +367,8 @@ describe('#4790 도크 8pt', () => {
         expect(composerFloat(width, fontScale)).toBe(8);
         expect(composerTextColumn(width, fontScale)).toBe(width - 16 - COMPOSER_CHROME_X);
         expect(flat(screen.getByTestId('composer-pill').props.style).marginHorizontal).toBe(8);
-        for (const id of ['composer-offline', 'composer-dm-hint']) {
-          expect(flat(screen.getByTestId(id).props.style).paddingHorizontal).toBe(8);
-        }
+        expect(screen.queryByTestId('composer-offline')).toBeNull();
+        expect(flat(screen.getByTestId('composer-dm-hint').props.style).paddingHorizontal).toBe(8);
         view.unmount();
       }
     }
