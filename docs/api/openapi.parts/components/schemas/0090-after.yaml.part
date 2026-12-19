@@ -3384,6 +3384,28 @@
           type: string
           enum: [active, paused]
         automationPaused: {type: boolean}
+        assignedAgentId:
+          type: string
+          format: uuid
+          nullable: true
+        signalType:
+          type: string
+          enum: [feedback, support, alert, other]
+        signalSeverity:
+          type: string
+          enum: [info, normal, urgent]
+        groupKeyPath:
+          type: array
+          nullable: true
+          minItems: 1
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+        automationStage:
+          type: string
+          enum: [notify_only, open_work, pull_request]
 
     WebhookUpdateResponse:
       type: object
@@ -3394,7 +3416,7 @@
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -3416,6 +3438,21 @@
           type: string
           enum: [active, paused, revoked]
         automationPaused: {type: boolean}
+        assignedAgentId:
+          type: string
+          format: uuid
+        signalType:
+          type: string
+          enum: [feedback, support, alert, other]
+        signalSeverity:
+          type: string
+          enum: [info, normal, urgent]
+        groupKeyPath:
+          type: array
+          items: {type: string}
+        automationStage:
+          type: string
+          enum: [notify_only, open_work, pull_request]
         createdAtMs:
           type: integer
           format: int64

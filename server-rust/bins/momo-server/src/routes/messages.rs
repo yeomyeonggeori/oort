@@ -274,7 +274,7 @@ pub(crate) fn is_server_provenance_entry(key: &str, value: &str) -> bool {
 /// **Keeping it whole.** A kind the server starts writing onto a message joins this list in the
 /// same change; `every_kind_the_server_writes_is_server_only` pins each writer this list was drawn
 /// from, and the PG suite `props_kind_forgery_conformance_pg` holds its own copy of the list.
-pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 21] = [
+pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 22] = [
     // Cards the core draws.
     "completion_report", // the worker's report (`momo_agent_worker::completion_report`)
     momo_agent::approval::LOGIN_HANDOFF_PROPS_KIND, // an approval card variant (LIVE-4)
@@ -298,6 +298,7 @@ pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 21] = [
     "a2a_blocked",                    // the worker's A2A refusal line
     "team_ai.delegate.v1",            // the helper's fallback line (`team_ai::fallback_props`)
     momo_messaging::huddle::HUDDLE_RECORD_KIND, // a huddle's record line (ADR-0122 D-H5, #2762)
+    momo_webhook::WEBHOOK_SETTINGS_NOTICE_KIND, // webhook agent/stage change notice (ADR-0235 D2, #7729)
 ];
 
 /// `momo.instruction` — see [`crate::routes::work_instructions`].
@@ -2907,6 +2908,10 @@ mod tests {
             (
                 "huddle record line (#2762)",
                 Value::from(momo_messaging::huddle::HUDDLE_RECORD_KIND),
+            ),
+            (
+                "webhook settings notice (#7729)",
+                Value::from(momo_webhook::WEBHOOK_SETTINGS_NOTICE_KIND),
             ),
             (
                 "dm agent membership line (#4792)",

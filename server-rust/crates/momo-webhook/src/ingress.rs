@@ -10,6 +10,7 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::crypto;
+use crate::raw_json::{RAW_JSON_MAX_DEPTH, RAW_JSON_MAX_KEY_CHARS};
 use crate::WebhookMode;
 
 /// What a verified native, Slack-compatible, or raw-JSON installation needs to write.
@@ -22,6 +23,11 @@ pub struct IngressTarget {
     pub mode: WebhookMode,
     pub ingress_status: IngressStatus,
     pub automation_paused: bool,
+    pub assigned_agent_id: Option<Uuid>,
+    pub signal_type: SignalType,
+    pub signal_severity: SignalSeverity,
+    pub group_key_path: Option<Vec<String>>,
+    pub automation_stage: AutomationStage,
     /// Native only. `None` on URL-token paths (`slack_compatible`, `raw_json`),
     /// where the URL token is the credential and there is no HMAC secret.
     pub secret_ref: Option<String>,
@@ -46,7 +52,9 @@ pub async fn load_native_ingress(
 ) -> Result<Option<IngressTarget>, DbError> {
     let row = sqlx::query(
         "SELECT wi.channel_id, wi.author_member_id, wi.label, \
-                wi.ingress_status, wi.automation_paused, wsk.secret_ref \
+                wi.ingress_status, wi.automation_paused, \
+                wi.assigned_agent_id, wi.signal_type, wi.signal_severity, \
+                wi.group_key_path, wi.automation_stage, wsk.secret_ref \
            FROM webhook_installation wi \
            JOIN webhook_secret_key wsk \
              ON wsk.workspace_id = wi.workspace_id \
@@ -71,6 +79,9 @@ pub async fn load_native_ingress(
         return Ok(None);
     };
     let ingress_status_raw: String = row.try_get("ingress_status")?;
+    let signal_type_raw: String = row.try_get("signal_type")?;
+    let signal_severity_raw: String = row.try_get("signal_severity")?;
+    let automation_stage_raw: String = row.try_get("automation_stage")?;
     Ok(Some(IngressTarget {
         installation_id,
         channel_id: row.try_get("channel_id")?,
@@ -79,6 +90,13 @@ pub async fn load_native_ingress(
         mode: WebhookMode::Native,
         ingress_status: IngressStatus::parse(&ingress_status_raw).unwrap_or(IngressStatus::Revoked),
         automation_paused: row.try_get("automation_paused")?,
+        assigned_agent_id: row.try_get("assigned_agent_id")?,
+        signal_type: SignalType::parse(&signal_type_raw).unwrap_or(SignalType::Other),
+        signal_severity: SignalSeverity::parse(&signal_severity_raw)
+            .unwrap_or(SignalSeverity::Normal),
+        group_key_path: row.try_get("group_key_path")?,
+        automation_stage: AutomationStage::parse(&automation_stage_raw)
+            .unwrap_or(AutomationStage::NotifyOnly),
         secret_ref: Some(row.try_get("secret_ref")?),
     }))
 }
@@ -93,7 +111,9 @@ pub async fn load_url_token_ingress(
 ) -> Result<Option<IngressTarget>, DbError> {
     let row = sqlx::query(
         "SELECT wi.id, wi.channel_id, wi.author_member_id, wi.label, wi.mode, \
-                wi.ingress_status, wi.automation_paused \
+                wi.ingress_status, wi.automation_paused, \
+                wi.assigned_agent_id, wi.signal_type, wi.signal_severity, \
+                wi.group_key_path, wi.automation_stage \
            FROM webhook_secret_key wsk \
            JOIN webhook_installation wi \
              ON wi.workspace_id = wsk.workspace_id \
@@ -120,6 +140,9 @@ pub async fn load_url_token_ingress(
         return Ok(None);
     };
     let ingress_status_raw: String = row.try_get("ingress_status")?;
+    let signal_type_raw: String = row.try_get("signal_type")?;
+    let signal_severity_raw: String = row.try_get("signal_severity")?;
+    let automation_stage_raw: String = row.try_get("automation_stage")?;
     Ok(Some(IngressTarget {
         installation_id: row.try_get("id")?,
         channel_id: row.try_get("channel_id")?,
@@ -128,6 +151,13 @@ pub async fn load_url_token_ingress(
         mode,
         ingress_status: IngressStatus::parse(&ingress_status_raw).unwrap_or(IngressStatus::Revoked),
         automation_paused: row.try_get("automation_paused")?,
+        assigned_agent_id: row.try_get("assigned_agent_id")?,
+        signal_type: SignalType::parse(&signal_type_raw).unwrap_or(SignalType::Other),
+        signal_severity: SignalSeverity::parse(&signal_severity_raw)
+            .unwrap_or(SignalSeverity::Normal),
+        group_key_path: row.try_get("group_key_path")?,
+        automation_stage: AutomationStage::parse(&automation_stage_raw)
+            .unwrap_or(AutomationStage::NotifyOnly),
         secret_ref: None,
     }))
 }
@@ -327,13 +357,122 @@ impl IngressStatus {
     }
 }
 
-/// How far an address may automate (ADR-0235 D2). Only the decision input;
-/// the stored labels are owned by the slice that persists address settings.
+/// Default signal category on an inbound address (ADR-0235 D1 · D2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalType {
+    Feedback,
+    Support,
+    Alert,
+    Other,
+}
+
+impl SignalType {
+    pub fn as_db_label(self) -> &'static str {
+        match self {
+            SignalType::Feedback => "feedback",
+            SignalType::Support => "support",
+            SignalType::Alert => "alert",
+            SignalType::Other => "other",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "feedback" => Some(SignalType::Feedback),
+            "support" => Some(SignalType::Support),
+            "alert" => Some(SignalType::Alert),
+            "other" => Some(SignalType::Other),
+            _ => None,
+        }
+    }
+}
+
+/// Default signal severity on an inbound address (ADR-0235 D1 · D2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalSeverity {
+    Info,
+    Normal,
+    Urgent,
+}
+
+impl SignalSeverity {
+    pub fn as_db_label(self) -> &'static str {
+        match self {
+            SignalSeverity::Info => "info",
+            SignalSeverity::Normal => "normal",
+            SignalSeverity::Urgent => "urgent",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "info" => Some(SignalSeverity::Info),
+            "normal" => Some(SignalSeverity::Normal),
+            "urgent" => Some(SignalSeverity::Urgent),
+            _ => None,
+        }
+    }
+}
+
+/// How far an address may automate (ADR-0235 D2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutomationStage {
     NotifyOnly,
     OpenWork,
     PullRequest,
+}
+
+impl AutomationStage {
+    pub fn as_db_label(self) -> &'static str {
+        match self {
+            AutomationStage::NotifyOnly => "notify_only",
+            AutomationStage::OpenWork => "open_work",
+            AutomationStage::PullRequest => "pull_request",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "notify_only" => Some(AutomationStage::NotifyOnly),
+            "open_work" => Some(AutomationStage::OpenWork),
+            "pull_request" => Some(AutomationStage::PullRequest),
+            _ => None,
+        }
+    }
+
+    pub fn rank(self) -> u8 {
+        match self {
+            AutomationStage::NotifyOnly => 0,
+            AutomationStage::OpenWork => 1,
+            AutomationStage::PullRequest => 2,
+        }
+    }
+}
+
+/// Default stage when omitted on save (ADR-0235 D2, #7729): no agent -> `notify_only`,
+/// assigned agent -> `open_work` (PR stage requires a repository allowlist).
+pub fn default_automation_stage(assigned_agent_id: Option<Uuid>) -> AutomationStage {
+    if assigned_agent_id.is_some() {
+        AutomationStage::OpenWork
+    } else {
+        AutomationStage::NotifyOnly
+    }
+}
+
+/// Validate a signal group-key path using the exact bounds [`crate::raw_json::compute_signal_group_key`]
+/// accepts (`1..=RAW_JSON_MAX_DEPTH` segments, each `1..=RAW_JSON_MAX_KEY_CHARS`, no control chars).
+pub fn validated_group_key_path(raw: &[String]) -> Option<Vec<String>> {
+    if raw.is_empty()
+        || raw.len() > RAW_JSON_MAX_DEPTH
+        || raw.iter().any(|k| {
+            k.is_empty()
+                || k.chars().count() > RAW_JSON_MAX_KEY_CHARS
+                || k.chars().any(char::is_control)
+        })
+    {
+        return None;
+    }
+    Some(raw.to_vec())
 }
 
 /// The address settings the receive gate reads, and nothing else. There is
@@ -509,5 +648,58 @@ mod tests {
             automation_stage: AutomationStage::PullRequest,
         };
         assert_eq!(pinned(&state), IngressGate::PostOnly);
+    }
+
+    #[test]
+    fn signal_setting_parsers_defaults_and_group_key_path_bounds() {
+        for (raw, expected) in [
+            ("feedback", SignalType::Feedback),
+            ("support", SignalType::Support),
+            ("alert", SignalType::Alert),
+            ("other", SignalType::Other),
+        ] {
+            assert_eq!(SignalType::parse(raw), Some(expected));
+            assert_eq!(expected.as_db_label(), raw);
+        }
+        assert_eq!(SignalType::parse("bug"), None);
+
+        for (raw, expected) in [
+            ("info", SignalSeverity::Info),
+            ("normal", SignalSeverity::Normal),
+            ("urgent", SignalSeverity::Urgent),
+        ] {
+            assert_eq!(SignalSeverity::parse(raw), Some(expected));
+            assert_eq!(expected.as_db_label(), raw);
+        }
+        assert_eq!(SignalSeverity::parse("critical"), None);
+
+        for (raw, expected, rank) in [
+            ("notify_only", AutomationStage::NotifyOnly, 0),
+            ("open_work", AutomationStage::OpenWork, 1),
+            ("pull_request", AutomationStage::PullRequest, 2),
+        ] {
+            assert_eq!(AutomationStage::parse(raw), Some(expected));
+            assert_eq!(expected.as_db_label(), raw);
+            assert_eq!(expected.rank(), rank);
+        }
+        assert_eq!(AutomationStage::parse("auto_merge"), None);
+        assert_eq!(default_automation_stage(None), AutomationStage::NotifyOnly);
+        assert_eq!(default_automation_stage(agent()), AutomationStage::OpenWork);
+
+        assert_eq!(
+            validated_group_key_path(&["ticket".into(), "id".into()]),
+            Some(vec!["ticket".into(), "id".into()])
+        );
+        assert_eq!(validated_group_key_path(&[]), None);
+        assert_eq!(validated_group_key_path(&[String::new()]), None);
+        assert_eq!(validated_group_key_path(&["a\0b".into()]), None);
+        assert_eq!(
+            validated_group_key_path(&["x".repeat(RAW_JSON_MAX_KEY_CHARS + 1)]),
+            None
+        );
+        assert_eq!(
+            validated_group_key_path(&vec!["k".into(); RAW_JSON_MAX_DEPTH + 1]),
+            None
+        );
     }
 }

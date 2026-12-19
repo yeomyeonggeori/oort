@@ -24,6 +24,7 @@ mod common;
 
 use common::{login, serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
+use momo_db::sqlx::Row;
 use momo_db::PgPool;
 use momo_server::config::WebhookSettings;
 use momo_server::AppState;
@@ -1363,4 +1364,253 @@ async fn paused_address_rejects_after_auth_before_size_and_automation_pause_post
     assert_eq!(posted.status(), 201);
     assert_eq!(channel_message_count(&su, fx.channel).await, 2);
     assert_eq!(runs(fx.workspace).await, 0);
+}
+
+/// #7729 (ADR-0235 D2 · D6 · 불변식 1 · S8): receive path reads stored agent/stage (`NextChecks`
+/// -> `Blocked(AssigneePerson)`, 0 runs), delivery body cannot mutate stored settings, and an
+/// assigned agent leaving the channel or being suspended posts only without reaching remaining checks.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn inbound_reads_stored_signal_settings_blocks_departed_agent_and_ignores_body_overrides() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su, "inbound-sig").await;
+    let base = start_server(app.clone(), 60).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, fx.workspace, &fx.owner_email).await;
+
+    let agent = Uuid::new_v4();
+    let handle = format!("sig-ag-{}", agent.simple());
+    sqlx::query("INSERT INTO member (id, workspace_id, kind, status, display_name, handle) VALUES ($1,$2,'agent','active',$3,$3)")
+        .bind(agent).bind(fx.workspace).bind(&handle).execute(&su).await.unwrap();
+    sqlx::query("INSERT INTO agent (member_id, workspace_id, model, base_url) VALUES ($1,$2,'test-model','http://127.0.0.1:9/v1')")
+        .bind(agent).bind(fx.workspace).execute(&su).await.unwrap();
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1,$2,$3)")
+        .bind(fx.workspace)
+        .bind(fx.channel)
+        .bind(agent)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    let native = create_install(
+        &http,
+        &base,
+        &token,
+        fx.workspace,
+        fx.channel,
+        "native",
+        "sig-n",
+    )
+    .await;
+    let raw = create_install(
+        &http,
+        &base,
+        &token,
+        fx.workspace,
+        fx.channel,
+        "raw_json",
+        "sig-r",
+    )
+    .await;
+    let creds = native_creds(fx.workspace, &native);
+    let raw_id = raw["installation"]["id"].as_str().unwrap().to_string();
+    let raw_url = format!("{base}{}", raw["url"].as_str().unwrap());
+    let patch_url = |id: &str| format!("{base}/v1/workspaces/{}/webhooks/{id}", fx.workspace);
+
+    let eval_native = || {
+        let app = app.clone();
+        async move {
+            momo_db::with_tenant_tx(&app, fx.workspace, move |conn| {
+                Box::pin(async move {
+                    let target = momo_webhook::load_native_ingress(
+                        conn,
+                        fx.workspace,
+                        creds.installation,
+                        creds.key_id,
+                    )
+                    .await?
+                    .expect("native target");
+                    let gate = momo_server::routes::webhook_ingress::address_gate_state(&target);
+                    let g = momo_webhook::ingress_gate(&gate);
+                    let d = momo_webhook::decide_signal_job_in_tx(
+                        conn,
+                        momo_webhook::SignalAddress {
+                            workspace_id: fx.workspace,
+                            address_id: target.installation_id,
+                            channel_id: target.channel_id,
+                        },
+                        &gate,
+                        momo_server::routes::webhook_ingress::UNANSWERED_CHECKS,
+                    )
+                    .await?;
+                    Ok((g, d))
+                })
+            })
+            .await
+            .unwrap()
+        }
+    };
+
+    // Unassigned default: PostOnly (AC-7).
+    assert_eq!(
+        eval_native().await,
+        (
+            momo_webhook::IngressGate::PostOnly,
+            momo_webhook::SignalDispatch::PostOnly(momo_webhook::PostOnlyReason::NoAssignedAgent)
+        )
+    );
+
+    // Assign agent + settings (default stage -> open_work) on both native & raw_json.
+    for id in [creds.installation.to_string(), raw_id.clone()] {
+        let r = http.patch(patch_url(&id)).bearer_auth(&token)
+            .json(&json!({"assignedAgentId": agent, "signalType": "feedback", "signalSeverity": "urgent", "groupKeyPath": ["ticket", "id"]}))
+            .send().await.unwrap();
+        assert_eq!(r.status(), 200);
+    }
+
+    // Receive path reads stored values -> NextChecks -> Blocked(AssigneePerson), 0 runs (AC-7, AC-11).
+    assert_eq!(
+        eval_native().await,
+        (
+            momo_webhook::IngressGate::NextChecks,
+            momo_webhook::SignalDispatch::Blocked(momo_webhook::SignalCheck::AssigneePerson)
+        )
+    );
+
+    // Delivery body carrying agent/type/severity/stage -> 201, 0 runs, 0 changes to stored settings (AC-8).
+    let forged_native = json!({
+        "text": "override attempt",
+        "metadata": {
+            "assignedAgentId": Uuid::new_v4().to_string(),
+            "signalType": "alert",
+            "signalSeverity": "info",
+            "automationStage": "pull_request"
+        }
+    });
+    let forged_raw = json!({
+        "text": "override attempt",
+        "assignedAgentId": Uuid::new_v4(),
+        "signalType": "alert",
+        "signalSeverity": "info",
+        "automationStage": "pull_request",
+        "groupKeyPath": ["evil"]
+    });
+    assert_eq!(
+        post_native(
+            &http,
+            &base,
+            &creds,
+            "sig-override-1",
+            unix_now(),
+            serde_json::to_vec(&forged_native).unwrap(),
+            None
+        )
+        .await
+        .status(),
+        201
+    );
+    assert_eq!(
+        http.post(&raw_url)
+            .json(&forged_raw)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        201
+    );
+    for id in [creds.installation.to_string(), raw_id.clone()] {
+        let row = sqlx::query("SELECT assigned_agent_id, signal_type, signal_severity, group_key_path, automation_stage FROM webhook_installation WHERE id = $1::uuid")
+            .bind(&id).fetch_one(&su).await.unwrap();
+        assert_eq!(row.get::<Option<Uuid>, _>(0), Some(agent));
+        assert_eq!(row.get::<String, _>(1), "feedback");
+        assert_eq!(row.get::<String, _>(2), "urgent");
+        assert_eq!(
+            row.get::<Option<Vec<String>>, _>(3),
+            Some(vec!["ticket".into(), "id".into()])
+        );
+        assert_eq!(row.get::<String, _>(4), "open_work");
+    }
+
+    // NotifyOnly -> PostOnly even with assigned agent (AC-7).
+    assert_eq!(
+        http.patch(patch_url(&creds.installation.to_string()))
+            .bearer_auth(&token)
+            .json(&json!({"automationStage": "notify_only"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        eval_native().await,
+        (
+            momo_webhook::IngressGate::PostOnly,
+            momo_webhook::SignalDispatch::PostOnly(momo_webhook::PostOnlyReason::NotifyOnly)
+        )
+    );
+    assert_eq!(
+        http.patch(patch_url(&creds.installation.to_string()))
+            .bearer_auth(&token)
+            .json(&json!({"automationStage": "open_work"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+
+    // Agent leaves channel or is suspended -> post succeeds, does NOT reach AssigneePerson, 0 runs (AC-10).
+    for (close_sql, reopen_sql, delivery) in [
+        (
+            "UPDATE membership SET left_at = now() WHERE member_id = $1",
+            "UPDATE membership SET left_at = NULL WHERE member_id = $1",
+            "sig-left",
+        ),
+        (
+            "UPDATE member SET status = 'suspended' WHERE id = $1",
+            "UPDATE member SET status = 'active' WHERE id = $1",
+            "sig-susp",
+        ),
+    ] {
+        sqlx::query(close_sql)
+            .bind(agent)
+            .execute(&su)
+            .await
+            .unwrap();
+        assert_eq!(
+            eval_native().await.1,
+            momo_webhook::SignalDispatch::Blocked(momo_webhook::SignalCheck::AgentNotInChannel),
+            "{close_sql}"
+        );
+        assert_eq!(
+            post_native(
+                &http,
+                &base,
+                &creds,
+                delivery,
+                unix_now(),
+                br#"{"text":"still posts"}"#.to_vec(),
+                None
+            )
+            .await
+            .status(),
+            201
+        );
+        sqlx::query(reopen_sql)
+            .bind(agent)
+            .execute(&su)
+            .await
+            .unwrap();
+    }
+
+    let runs: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM agent_run WHERE workspace_id = $1")
+            .bind(fx.workspace)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(runs, 0);
 }
