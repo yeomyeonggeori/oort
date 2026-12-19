@@ -392,6 +392,7 @@ export const messageKeys = [
   "settings.buttonShape.groupLegend",
   "settings.buttonShape.label",
   "settings.buttonShape.persistNote",
+  "settings.buttonShape.phoneNote",
   "settings.buttonShape.pill",
   "settings.buttonShape.reset",
   "settings.buttonShape.rounded",
@@ -2169,6 +2170,7 @@ export const argumentSpecs = {
   "settings.buttonShape.groupLegend": {},
   "settings.buttonShape.label": {},
   "settings.buttonShape.persistNote": {},
+  "settings.buttonShape.phoneNote": {},
   "settings.buttonShape.pill": {},
   "settings.buttonShape.reset": {},
   "settings.buttonShape.rounded": {},
@@ -4090,6 +4092,7 @@ export interface MessageArgs {
   "settings.buttonShape.groupLegend": Record<string, never>;
   "settings.buttonShape.label": Record<string, never>;
   "settings.buttonShape.persistNote": Record<string, never>;
+  "settings.buttonShape.phoneNote": Record<string, never>;
   "settings.buttonShape.pill": Record<string, never>;
   "settings.buttonShape.reset": Record<string, never>;
   "settings.buttonShape.rounded": Record<string, never>;

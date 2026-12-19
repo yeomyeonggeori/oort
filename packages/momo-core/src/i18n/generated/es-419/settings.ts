@@ -1730,6 +1730,12 @@ export const catalog: MessageCatalog = {
       "value": "La forma de los botones se mantiene aunque cambies de tema."
     }
   ],
+  "settings.buttonShape.phoneNote": [
+    {
+      "type": 0,
+      "value": "Los botones redondos de vidrio del encabezado y las burbujas no cambian."
+    }
+  ],
   "settings.buttonShape.pill": [
     {
       "type": 0,

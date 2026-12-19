@@ -2885,6 +2885,12 @@ export const catalog: MessageCatalog = {
       "value": "Your button shape stays the same even if you switch themes."
     }
   ],
+  "settings.buttonShape.phoneNote": [
+    {
+      "type": 0,
+      "value": "Round glass header buttons and message bubbles stay the same."
+    }
+  ],
   "settings.buttonShape.pill": [
     {
       "type": 0,

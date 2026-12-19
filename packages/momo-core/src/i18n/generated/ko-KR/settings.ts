@@ -2775,6 +2775,12 @@ export const catalog: MessageCatalog = {
       "value": "테마를 바꿔도 단추 모양은 그대로 남아요."
     }
   ],
+  "settings.buttonShape.phoneNote": [
+    {
+      "type": 0,
+      "value": "머리의 둥근 유리 단추와 말풍선은 그대로예요."
+    }
+  ],
   "settings.buttonShape.pill": [
     {
       "type": 0,
