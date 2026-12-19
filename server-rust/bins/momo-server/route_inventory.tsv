@@ -204,6 +204,7 @@ GET	/v1/workspaces/{ws}/usage/agents	routes::usage::agents	auth::require_princip
 GET	/v1/workspaces/{ws}/usage/summary	routes::usage::summary	auth::require_principal	-
 GET	/v1/workspaces/{ws}/vault/status	routes::vault_status::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/webhooks	routes::webhooks::list	auth::require_principal	-
+GET	/v1/workspaces/{ws}/webhooks/{installation}/receipts	routes::webhooks::list_receipts	auth::require_principal	-
 GET	/v1/workspaces/{ws}/work-auto-approvals	routes::work_controls::list_auto_approvals	auth::require_principal	-
 GET	/v1/workspaces/{ws}/work-hosts	routes::work_hosts::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/work-hosts/cloud/{provision}	routes::cloud_hosts::get_cloud_host	auth::require_principal	-

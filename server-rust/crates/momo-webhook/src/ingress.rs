@@ -323,6 +323,128 @@ pub async fn attach_receipt_message(
     Ok(())
 }
 
+/// Maximum rows returned by one receive-log read (newest first, ADR-0115 증보 1 · #7740).
+pub const RECEIPT_LOG_LIMIT: i64 = 50;
+
+/// Closed result codes stored in `webhook_ingress_log.outcome` (#7740).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptOutcome {
+    Accepted,
+    Paused,
+    BodyTooLarge,
+    RateLimited,
+    Duplicate,
+    InvalidPayload,
+}
+
+impl ReceiptOutcome {
+    pub fn as_db_label(self) -> &'static str {
+        match self {
+            ReceiptOutcome::Accepted => "accepted",
+            ReceiptOutcome::Paused => "paused",
+            ReceiptOutcome::BodyTooLarge => "body_too_large",
+            ReceiptOutcome::RateLimited => "rate_limited",
+            ReceiptOutcome::Duplicate => "duplicate",
+            ReceiptOutcome::InvalidPayload => "invalid_payload",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "accepted" => Some(ReceiptOutcome::Accepted),
+            "paused" => Some(ReceiptOutcome::Paused),
+            "body_too_large" => Some(ReceiptOutcome::BodyTooLarge),
+            "rate_limited" => Some(ReceiptOutcome::RateLimited),
+            "duplicate" => Some(ReceiptOutcome::Duplicate),
+            "invalid_payload" => Some(ReceiptOutcome::InvalidPayload),
+            _ => None,
+        }
+    }
+}
+
+/// Metadata-only insert payload for `webhook_ingress_log` (#7740).
+/// Deliberately has no body, header, URL-token, or secret field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NewIngressLog {
+    pub installation_id: Uuid,
+    pub outcome: ReceiptOutcome,
+    pub body_bytes: i32,
+    pub redacted_count: i32,
+    pub signal_id: Option<Uuid>,
+}
+
+/// One receive-log row (five fields only: time, outcome, size, redacted count, optional signal id).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IngressLogRow {
+    pub received_at: DateTime<Utc>,
+    pub outcome: ReceiptOutcome,
+    pub body_bytes: i32,
+    pub redacted_count: i32,
+    pub signal_id: Option<Uuid>,
+}
+
+/// Record one accepted or post-auth rejected ingress attempt in `webhook_ingress_log`.
+pub async fn insert_ingress_log(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    entry: NewIngressLog,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO webhook_ingress_log \
+           (workspace_id, installation_id, outcome, body_bytes, redacted_count, signal_id) \
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(workspace_id)
+    .bind(entry.installation_id)
+    .bind(entry.outcome.as_db_label())
+    .bind(entry.body_bytes.max(0))
+    .bind(entry.redacted_count.max(0))
+    .bind(entry.signal_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Read up to `limit` (clamped to `1..=50`) newest receive-log rows for one installation.
+pub async fn list_ingress_logs(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    installation_id: Uuid,
+    limit: i64,
+) -> Result<Vec<IngressLogRow>, DbError> {
+    let bounded = limit.clamp(1, RECEIPT_LOG_LIMIT);
+    let rows = sqlx::query(
+        "SELECT received_at, outcome, body_bytes, redacted_count, signal_id \
+           FROM webhook_ingress_log \
+          WHERE workspace_id = $1 \
+            AND installation_id = $2 \
+          ORDER BY received_at DESC, id DESC \
+          LIMIT $3",
+    )
+    .bind(workspace_id)
+    .bind(installation_id)
+    .bind(bounded)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let raw_outcome: String = row.try_get("outcome")?;
+        let outcome = ReceiptOutcome::parse(&raw_outcome).ok_or_else(|| {
+            DbError::Sqlx(sqlx::Error::Decode(
+                format!("unexpected webhook_ingress_log.outcome: {raw_outcome}").into(),
+            ))
+        })?;
+        out.push(IngressLogRow {
+            received_at: row.try_get("received_at")?,
+            outcome,
+            body_bytes: row.try_get("body_bytes")?,
+            redacted_count: row.try_get("redacted_count")?,
+            signal_id: row.try_get("signal_id")?,
+        });
+    }
+    Ok(out)
+}
+
 /// Native HMAC secret for a stored reference, derived from the same master
 /// the admin create/rotate path uses (`JWT_HMAC`).
 pub fn native_hmac_secret(master_key: &str, secret_ref: &str) -> String {
@@ -701,5 +823,22 @@ mod tests {
             validated_group_key_path(&vec!["k".into(); RAW_JSON_MAX_DEPTH + 1]),
             None
         );
+    }
+
+    #[test]
+    fn receipt_outcome_labels_and_limit_are_closed() {
+        assert_eq!(RECEIPT_LOG_LIMIT, 50);
+        for (raw, expected) in [
+            ("accepted", ReceiptOutcome::Accepted),
+            ("paused", ReceiptOutcome::Paused),
+            ("body_too_large", ReceiptOutcome::BodyTooLarge),
+            ("rate_limited", ReceiptOutcome::RateLimited),
+            ("duplicate", ReceiptOutcome::Duplicate),
+            ("invalid_payload", ReceiptOutcome::InvalidPayload),
+        ] {
+            assert_eq!(ReceiptOutcome::parse(raw), Some(expected));
+            assert_eq!(expected.as_db_label(), raw);
+        }
+        assert_eq!(ReceiptOutcome::parse("unauthorized"), None);
     }
 }

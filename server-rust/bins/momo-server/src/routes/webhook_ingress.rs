@@ -35,13 +35,14 @@ use momo_db::audit::{write_audit, AuditEntry};
 use momo_messaging::{MessageType, NewMessage};
 use momo_webhook::{
     attach_receipt_message, canonical_signature_base, channel_accepts_installation_by,
-    deterministic_client_message_id, ingress_signature, insert_raw_json_unfurl_tombstone_in_tx,
-    insert_raw_payload_in_tx, insert_receipt, load_native_ingress, load_native_receipt,
-    load_url_token_ingress, load_url_token_receipt, parse_native, parse_raw_json,
-    parse_slack_compatible, signatures_equal, slack_dedupe_window_start, token_hash,
-    valid_delivery_id, workspace_id_from_slack_token, BodyHasher, IngressReceipt, IngressTarget,
-    NewRawPayload, ParsedRawJson, PayloadError, RawJsonError, RenderedMessage, WebhookMode,
-    MAXIMUM_BODY_BYTES, RAW_JSON_MAX_BODY_BYTES, RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
+    deterministic_client_message_id, ingress_signature, insert_ingress_log,
+    insert_raw_json_unfurl_tombstone_in_tx, insert_raw_payload_in_tx, insert_receipt,
+    load_native_ingress, load_native_receipt, load_url_token_ingress, load_url_token_receipt,
+    parse_native, parse_raw_json, parse_slack_compatible, signatures_equal,
+    slack_dedupe_window_start, token_hash, valid_delivery_id, workspace_id_from_slack_token,
+    BodyHasher, IngressReceipt, IngressTarget, NewIngressLog, NewRawPayload, ParsedRawJson,
+    PayloadError, RawJsonError, ReceiptOutcome, RenderedMessage, WebhookMode, MAXIMUM_BODY_BYTES,
+    RAW_JSON_MAX_BODY_BYTES, RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
 };
 use momo_webhook::{
     decide_signal_job_in_tx, ingress_gate, AddressGateState, IngressGate, RemainingChecks,
@@ -163,8 +164,35 @@ const HARD_INGRESS_BODY_BYTES: usize = 2 * 1024 * 1024;
 
 struct CollectedBody {
     bytes: axum::body::Bytes,
+    body_bytes: usize,
     oversized: bool,
     sha256_hex: String,
+}
+
+fn body_bytes_i32(n: usize) -> i32 {
+    i32::try_from(n).unwrap_or(i32::MAX)
+}
+
+async fn record_ingress_log(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    installation_id: Uuid,
+    outcome: ReceiptOutcome,
+    body_bytes: usize,
+    redacted_count: usize,
+) -> Result<(), momo_db::DbError> {
+    insert_ingress_log(
+        conn,
+        workspace_id,
+        NewIngressLog {
+            installation_id,
+            outcome,
+            body_bytes: body_bytes_i32(body_bytes),
+            redacted_count: body_bytes_i32(redacted_count),
+            signal_id: None,
+        },
+    )
+    .await
 }
 
 async fn collect_body_hashed(request: Request<Body>) -> Result<CollectedBody, ApiError> {
@@ -199,30 +227,59 @@ async fn collect_body_hashed(request: Request<Body>) -> Result<CollectedBody, Ap
     }
     Ok(CollectedBody {
         bytes: axum::body::Bytes::from(buf),
+        body_bytes: total,
         oversized,
         sha256_hex: hasher.finish_hex(),
     })
 }
 
+enum NativeGateRejection {
+    Unauthenticated(ApiError),
+    Authenticated(ReceiptOutcome, ApiError),
+}
+
 /// Native verification order (ADR-0115 증보 1): signature -> receive status -> body size.
+fn check_native_auth_then_gate(
+    expected_sig: &str,
+    presented_sig: &str,
+    gate_state: &AddressGateState,
+    oversized: bool,
+) -> Result<(), NativeGateRejection> {
+    let sig_ok = signatures_equal(expected_sig, presented_sig);
+    let rejected = ingress_gate(gate_state) == IngressGate::Reject;
+    if !sig_ok {
+        return Err(NativeGateRejection::Unauthenticated(
+            ApiError::unauthorized(INVALID_AUTH),
+        ));
+    }
+    if rejected {
+        return Err(NativeGateRejection::Authenticated(
+            ReceiptOutcome::Paused,
+            ApiError::new(StatusCode::NOT_FOUND, ADDRESS_NOT_RECEIVING),
+        ));
+    }
+    if oversized {
+        return Err(NativeGateRejection::Authenticated(
+            ReceiptOutcome::BodyTooLarge,
+            body_too_large(),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
 fn verify_native_auth_then_gate(
     expected_sig: &str,
     presented_sig: &str,
     gate_state: &AddressGateState,
     oversized: bool,
 ) -> Result<(), ApiError> {
-    let sig_ok = signatures_equal(expected_sig, presented_sig);
-    let rejected = ingress_gate(gate_state) == IngressGate::Reject;
-    if !sig_ok {
-        return Err(ApiError::unauthorized(INVALID_AUTH));
-    }
-    if rejected {
-        return Err(ApiError::new(StatusCode::NOT_FOUND, ADDRESS_NOT_RECEIVING));
-    }
-    if oversized {
-        return Err(body_too_large());
-    }
-    Ok(())
+    check_native_auth_then_gate(expected_sig, presented_sig, gate_state, oversized).map_err(|r| {
+        match r {
+            NativeGateRejection::Unauthenticated(err)
+            | NativeGateRejection::Authenticated(_, err) => err,
+        }
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -473,6 +530,7 @@ async fn commit_ingress(
     mode: WebhookMode,
     delivery_id: Option<&str>,
     body_hash: &str,
+    body_bytes: usize,
     window_start: Option<chrono::DateTime<chrono::Utc>>,
     client_msg_id: Uuid,
     rendered: RenderedMessage,
@@ -550,7 +608,18 @@ async fn commit_ingress(
                 }
             };
             return Ok(match existing {
-                Some(existing) => Ok(IngressOutcome::Duplicate(existing)),
+                Some(existing) => {
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::Duplicate,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
+                    Ok(IngressOutcome::Duplicate(existing))
+                }
                 None => Err(ApiError::new(
                     StatusCode::CONFLICT,
                     "webhook receipt conflict",
@@ -653,6 +722,16 @@ async fn commit_ingress(
     )
     .await?;
 
+    record_ingress_log(
+        conn,
+        workspace_id,
+        target.installation_id,
+        ReceiptOutcome::Accepted,
+        body_bytes,
+        raw_payload.map_or(0, |raw| raw.redacted_count),
+    )
+    .await?;
+
     Ok(Ok(IngressOutcome::Fresh {
         receipt_id,
         message_id: sent.message.id,
@@ -695,6 +774,7 @@ pub async fn receive_native(
 
     let CollectedBody {
         bytes: raw_body,
+        body_bytes,
         oversized,
         sha256_hex: body_sha256,
     } = collect_body_hashed(request).await?;
@@ -728,10 +808,24 @@ pub async fn receive_native(
                 let expected =
                     ingress_signature(&momo_webhook::native_secret(&master, secret_ref), &base);
                 // #1265-order: signature check (must stay above parse)
-                if let Err(err) =
-                    verify_native_auth_then_gate(&expected, &signature, &gate_state, oversized)
+                if let Err(rejection) =
+                    check_native_auth_then_gate(&expected, &signature, &gate_state, oversized)
                 {
-                    return Ok(Err(err));
+                    return Ok(Err(match rejection {
+                        NativeGateRejection::Unauthenticated(err) => err,
+                        NativeGateRejection::Authenticated(outcome, err) => {
+                            record_ingress_log(
+                                conn,
+                                workspace_id,
+                                target.installation_id,
+                                outcome,
+                                body_bytes,
+                                0,
+                            )
+                            .await?;
+                            err
+                        }
+                    }));
                 }
                 if let Some(denial) = check_install_rate(
                     &limiter.limiter,
@@ -744,6 +838,15 @@ pub async fn receive_native(
                         target.installation_id,
                         &denial,
                     );
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::RateLimited,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
                     return Ok(Ok(deny_with_audit(
                         conn,
                         workspace_id,
@@ -759,12 +862,32 @@ pub async fn receive_native(
                 if let Some(existing) =
                     load_native_receipt(conn, workspace_id, installation_id, &delivery_id).await?
                 {
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::Duplicate,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
                     return Ok(Ok(IngressOutcome::Duplicate(existing)));
                 }
                 // #1265-order: parse
                 let rendered = match parse_native(&raw_body) {
                     Ok(rendered) => rendered,
-                    Err(error) => return Ok(Err(payload_error(error))),
+                    Err(error) => {
+                        record_ingress_log(
+                            conn,
+                            workspace_id,
+                            target.installation_id,
+                            ReceiptOutcome::InvalidPayload,
+                            body_bytes,
+                            0,
+                        )
+                        .await?;
+                        return Ok(Err(payload_error(error)));
+                    }
                 };
                 let client_msg_id = deterministic_client_message_id(&[
                     &workspace_id.to_string(),
@@ -778,6 +901,7 @@ pub async fn receive_native(
                     WebhookMode::Native,
                     Some(&delivery_id),
                     &body_hash,
+                    body_bytes,
                     None,
                     client_msg_id,
                     rendered,
@@ -802,6 +926,7 @@ pub async fn receive_slack(
     let presented_hash = token_hash(&token);
     let CollectedBody {
         bytes: raw_body,
+        body_bytes,
         oversized,
         sha256_hex: body_sha256,
     } = collect_body_hashed(request).await?;
@@ -826,6 +951,15 @@ pub async fn receive_slack(
                 let mode = target.mode;
                 let gate_state = address_gate_state(&target);
                 if ingress_gate(&gate_state) == IngressGate::Reject {
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::Paused,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
                     return Ok(Err(ApiError::new(
                         StatusCode::NOT_FOUND,
                         ADDRESS_NOT_RECEIVING,
@@ -833,9 +967,27 @@ pub async fn receive_slack(
                 }
                 // #6711-order: 2) mode-specific body size check (before rate limit, replay, parse)
                 if oversized {
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::BodyTooLarge,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
                     return Ok(Err(body_too_large()));
                 }
                 if mode == WebhookMode::RawJson && raw_body.len() > RAW_JSON_MAX_BODY_BYTES {
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::BodyTooLarge,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
                     return Ok(Err(raw_json_error(RawJsonError::BodyTooLarge)));
                 }
                 // #6711-order: 3) per-installation rate limit
@@ -850,6 +1002,15 @@ pub async fn receive_slack(
                         target.installation_id,
                         &denial,
                     );
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::RateLimited,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
                     return Ok(Ok(deny_with_audit(
                         conn,
                         workspace_id,
@@ -872,13 +1033,33 @@ pub async fn receive_slack(
                 )
                 .await?
                 {
+                    record_ingress_log(
+                        conn,
+                        workspace_id,
+                        target.installation_id,
+                        ReceiptOutcome::Duplicate,
+                        body_bytes,
+                        0,
+                    )
+                    .await?;
                     return Ok(Ok(IngressOutcome::Duplicate(existing)));
                 }
                 // #6711-order: 5) parse (bounds + redact + truncate + summarize for raw_json)
                 let (rendered, raw_payload) = match mode {
                     WebhookMode::SlackCompatible => match parse_slack_compatible(&raw_body) {
                         Ok(rendered) => (rendered, None),
-                        Err(error) => return Ok(Err(payload_error(error))),
+                        Err(error) => {
+                            record_ingress_log(
+                                conn,
+                                workspace_id,
+                                target.installation_id,
+                                ReceiptOutcome::InvalidPayload,
+                                body_bytes,
+                                0,
+                            )
+                            .await?;
+                            return Ok(Err(payload_error(error)));
+                        }
                     },
                     WebhookMode::RawJson => match parse_raw_json(&raw_body, &target.label) {
                         Ok(parsed) => {
@@ -888,7 +1069,18 @@ pub async fn receive_slack(
                             };
                             (rendered, Some(parsed))
                         }
-                        Err(error) => return Ok(Err(raw_json_error(error))),
+                        Err(error) => {
+                            record_ingress_log(
+                                conn,
+                                workspace_id,
+                                target.installation_id,
+                                ReceiptOutcome::InvalidPayload,
+                                body_bytes,
+                                0,
+                            )
+                            .await?;
+                            return Ok(Err(raw_json_error(error)));
+                        }
                     },
                     WebhookMode::Native => {
                         return Ok(Err(ApiError::bad_request(
@@ -909,6 +1101,7 @@ pub async fn receive_slack(
                     mode,
                     None,
                     &body_hash,
+                    body_bytes,
                     Some(window_start),
                     client_msg_id,
                     rendered,
@@ -1031,6 +1224,24 @@ mod tests {
         assert_eq!(active_big.status, StatusCode::PAYLOAD_TOO_LARGE);
         assert_eq!(active_big.message, BODY_TOO_LARGE);
         assert!(verify_native_auth_then_gate(sig, sig, &active, false).is_ok());
+        assert!(matches!(
+            check_native_auth_then_gate(sig, wrong, &paused, true),
+            Err(NativeGateRejection::Unauthenticated(_))
+        ));
+        assert!(matches!(
+            check_native_auth_then_gate(sig, sig, &paused, true),
+            Err(NativeGateRejection::Authenticated(
+                ReceiptOutcome::Paused,
+                _
+            ))
+        ));
+        assert!(matches!(
+            check_native_auth_then_gate(sig, sig, &active, true),
+            Err(NativeGateRejection::Authenticated(
+                ReceiptOutcome::BodyTooLarge,
+                _
+            ))
+        ));
     }
 
     /// #4054 — an external sender cannot print a blocked-app sentence or a 「쓴 앱」

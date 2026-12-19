@@ -2976,6 +2976,10 @@ pub fn build_app(state: AppState) -> Router {
             patch(routes::webhooks::update).delete(routes::webhooks::revoke),
         )
         .route(
+            "/v1/workspaces/{ws}/webhooks/{installation}/receipts",
+            get(routes::webhooks::list_receipts),
+        )
+        .route(
             "/v1/workspaces/{ws}/event-subscriptions",
             get(routes::event_subscriptions::list).post(routes::event_subscriptions::create),
         )

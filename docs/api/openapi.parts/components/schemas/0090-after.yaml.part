@@ -3593,6 +3593,43 @@
           $ref: "#/components/schemas/WebhookInstallation"
         revoked: {type: boolean}
 
+    WebhookReceipt:
+      type: object
+      additionalProperties: false
+      description: >
+        Metadata-only receive-log entry for an incoming webhook (#7740).
+        Contains strictly five fields; never carries request body, headers,
+        URL token, or signing secret.
+      required: [receivedAtMs, outcome, bodyBytes, redactedCount]
+      properties:
+        receivedAtMs:
+          type: integer
+          format: int64
+        outcome:
+          type: string
+          enum: [accepted, paused, body_too_large, rate_limited, duplicate, invalid_payload]
+        bodyBytes:
+          type: integer
+          format: int32
+          minimum: 0
+        redactedCount:
+          type: integer
+          format: int32
+          minimum: 0
+        signalId:
+          type: string
+          format: uuid
+
+    WebhookReceiptListResponse:
+      type: object
+      required: [receipts]
+      properties:
+        receipts:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/WebhookReceipt"
+
     WebhookIngressResponse:
       type: object
       required: [receiptId, messageId, seq, duplicate]
