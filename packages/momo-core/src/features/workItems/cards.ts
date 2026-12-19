@@ -1,5 +1,5 @@
 import type { MessageKey } from "../../i18n/generated/messages";
-import type { WorkItemParticipant } from "./model";
+import type { WorkItemCreatedVia, WorkItemParticipant } from "./model";
 
 // =============================================================================
 // 업무 상세의 카드 · 칸 모형(증보 H2 ~ H4, 시안 W1c · W1d · W7 · W12).
@@ -21,10 +21,15 @@ export const REQUEST_MARKER_KEY: Record<RequestMarker["kind"], MessageKey> = {
   onBehalf: "workItems.request.onBehalf",
 };
 
-/** 신호 → 명령줄 → 에이전트가 연 업무 → 「○○ 님 요청으로」 차례. 시작점 칸은 서버가 아직 싣지 않는다. */
-export function requestMarker(f: { startedFrom: "signal" | "cli" | null; requesterIsAgent: boolean; onBehalfOfMemberId: string }): RequestMarker {
+/** 신호 → 명령줄(`startedFrom: "cli"` 또는 `createdVia: "dev"`) → 에이전트가 연 업무 → 「○○ 님 요청으로」 차례. */
+export function requestMarker(f: {
+  startedFrom: "signal" | "cli" | null;
+  createdVia?: WorkItemCreatedVia | null;
+  requesterIsAgent: boolean;
+  onBehalfOfMemberId: string;
+}): RequestMarker {
   if (f.startedFrom === "signal") return { kind: "signal" };
-  if (f.startedFrom === "cli") return { kind: "cli" };
+  if (f.startedFrom === "cli" || f.createdVia === "dev") return { kind: "cli" };
   if (f.requesterIsAgent) return { kind: "agentOpened" };
   return { kind: "onBehalf", memberId: f.onBehalfOfMemberId };
 }
