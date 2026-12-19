@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { createElement } from "react";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { ApiError } from "@momo/core/lib/api";
+import { createDeferred } from "@momo/core/testkit";
 import { loadMessageCatalog } from "@momo/core/i18n";
 import {
   ADMIN_AUDIT_ITEM_IDS,
@@ -13,6 +15,7 @@ import {
   VAULT_STATUS_SCHEMA,
   fetchVaultStatus,
   parseVaultStatus,
+  vaultStatusQueryKey,
   type SecurityAuditContext,
   type VaultStatusSnapshot,
 } from "@momo/core/features/settings/vaultStatus";
@@ -289,15 +292,17 @@ function renderSection({
   memberId = ADMIN_ID,
   offline = false,
   auditContext,
+  queryClient,
 }: {
   locale?: "ko-KR" | "en-US";
   memberId?: string;
   offline?: boolean;
   auditContext?: SecurityAuditContext;
+  queryClient?: QueryClient;
 } = {}) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = queryClient ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const appLocale = locale === "ko-KR" ? koLocale : enLocale;
-  return render(
+  const view = render(
     <QueryClientProvider client={qc}>
       <LocaleProvider locale={appLocale}>
         <MemoryRouter initialEntries={["/settings?section=security"]}>
@@ -321,6 +326,7 @@ function renderSection({
       </LocaleProvider>
     </QueryClientProvider>
   );
+  return { ...view, queryClient: qc };
 }
 
 describe("SecuritySection (L5 Vault + L6 Read-Only Audit, #7475)", () => {
@@ -471,5 +477,94 @@ describe("SecuritySection (L5 Vault + L6 Read-Only Audit, #7475)", () => {
     await user.keyboard("{Enter}");
     expect(screen.getByTestId("location-probe").textContent).toBe("/settings?section=devTools");
     expect(revokePersonalKey).not.toHaveBeenCalled();
+  });
+
+  it("clears prior vault content, wipes cache, and closes open revoke dialog immediately on 403 after 200", async () => {
+    const user = userEvent.setup();
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    vi.mocked(fetchVaultStatus).mockResolvedValueOnce(makeAdminSnapshot());
+
+    renderSection({ queryClient: qc });
+    await screen.findByTestId("security-team-vault");
+    expect(screen.getByTestId("security-page").textContent).toContain("내 업무 키");
+
+    // Open the revoke confirmation dialog while granted:
+    await user.click(screen.getByTestId("security-personal-key-revoke"));
+    expect(await screen.findByTestId("ai-personal-revoke-dialog")).toBeTruthy();
+
+    // Next read loses permission (403): prior vault UI, cache, and dialog must clear immediately.
+    vi.mocked(fetchVaultStatus).mockRejectedValueOnce(new ApiError(403, "forbidden"));
+    await act(async () => {
+      await qc.refetchQueries({ queryKey: vaultStatusQueryKey(WS) });
+    });
+
+    await screen.findByTestId("security-forbidden");
+    expect(screen.queryByTestId("security-personal-vault")).toBeNull();
+    expect(screen.queryByTestId("security-team-vault")).toBeNull();
+    expect(screen.queryByTestId("security-audit")).toBeNull();
+    expect(screen.queryByTestId("ai-personal-revoke-dialog")).toBeNull();
+    expect(screen.getByTestId("security-page").textContent).not.toContain("내 업무 키");
+    expect(qc.getQueryData(vaultStatusQueryKey(WS))).toBeUndefined();
+
+    // Even if a later fresh read succeeds (200), the revoked dialog state stays cleared via onDenied:
+    vi.mocked(fetchVaultStatus).mockResolvedValueOnce(makeAdminSnapshot());
+    await act(async () => {
+      await qc.refetchQueries({ queryKey: vaultStatusQueryKey(WS) });
+    });
+    await screen.findByTestId("security-personal-vault");
+    expect(screen.queryByTestId("ai-personal-revoke-dialog")).toBeNull();
+  });
+
+  it("enforces freshOnly and staleTime: 0 even when QueryClient defaults to staleTime: 30_000", async () => {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    // Pre-populate stale admin snapshot in cache before mount:
+    qc.setQueryData(vaultStatusQueryKey(WS), makeAdminSnapshot());
+
+    const fresh = createDeferred<VaultStatusSnapshot>();
+    vi.mocked(fetchVaultStatus).mockReturnValueOnce(fresh.promise);
+
+    renderSection({ memberId: MEMBER_ID, queryClient: qc });
+
+    // Must NOT display the stale cached admin snapshot while the fresh fetch is in flight:
+    expect(screen.queryByTestId("security-personal-vault")).toBeNull();
+    expect(screen.queryByTestId("security-team-vault")).toBeNull();
+    expect(screen.getByTestId("security-page").textContent).not.toContain("내 업무 키");
+    await waitFor(() => expect(fetchVaultStatus).toHaveBeenCalledTimes(1));
+
+    // Resolve fresh member snapshot — only the fresh member view renders:
+    await act(async () => {
+      fresh.resolve(makeMemberSnapshot());
+    });
+    await screen.findByTestId("security-personal-vault");
+    expect(screen.queryByTestId("security-team-vault")).toBeNull();
+    expect(screen.getByTestId("security-personal-vault").textContent).toContain("My Own Alias");
+  });
+
+  it("drops cached vault snapshot on unmount (gcTime: 0) and refetches on remount", async () => {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    vi.mocked(fetchVaultStatus).mockResolvedValueOnce(makeAdminSnapshot());
+
+    const first = renderSection({ queryClient: qc });
+    await screen.findByTestId("security-team-vault");
+    expect(fetchVaultStatus).toHaveBeenCalledTimes(1);
+
+    // Unmount: gcTime: 0 drops the cached snapshot immediately (no-store contract):
+    first.unmount();
+    await waitFor(() => {
+      expect(qc.getQueryData(vaultStatusQueryKey(WS))).toBeUndefined();
+    });
+
+    // Remount within 30s must fetch fresh data rather than reusing a cached snapshot:
+    vi.mocked(fetchVaultStatus).mockResolvedValueOnce(makeMemberSnapshot());
+    renderSection({ memberId: MEMBER_ID, queryClient: qc });
+    await screen.findByTestId("security-personal-vault");
+    expect(fetchVaultStatus).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("security-team-vault")).toBeNull();
   });
 });

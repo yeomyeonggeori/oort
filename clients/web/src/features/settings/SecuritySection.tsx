@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -39,6 +39,7 @@ import { personalKeysQueryPrefix } from "@/features/aiHub/personalKeysShared";
 import { formatMoment } from "@/features/settings/oauthGrant";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useLocaleService } from "@/i18n/useLocaleService";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { SettingsRow } from "./shell/SettingsRow";
 import { SettingsSection } from "./shell/SettingsSection";
 
@@ -119,10 +120,18 @@ export function SecuritySection({
   const { formatMessage } = localeService;
   const formatLocale = localeService.context.formatLocale;
 
-  const statusQuery = useQuery({
+  const [revoking, setRevoking] = useState<RevokeTarget | null>(null);
+  const revokeOpener = useRef<HTMLButtonElement | null>(null);
+
+  const statusQuery = useGuardedCachedQuery({
     queryKey: vaultStatusQueryKey(workspaceId),
     queryFn: () => fetchVaultStatus(workspaceId),
     retry: false,
+    freshOnly: true,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: "always",
+    onDenied: () => setRevoking(null),
   });
   const directory = useDirectory(workspaceId);
   const roster = useMemo(() => directory.data ?? [], [directory.data]);
@@ -132,9 +141,6 @@ export function SecuritySection({
     const found = roster.find((member) => member.id.toLowerCase() === normalized);
     return found?.displayName ?? formatMessage("settings.security.holderUnknown");
   };
-
-  const [revoking, setRevoking] = useState<RevokeTarget | null>(null);
-  const revokeOpener = useRef<HTMLButtonElement | null>(null);
 
   const revokeMutation = useMutation({
     mutationFn: (keyRef: string) => revokePersonalKey(workspaceId, keyRef),
