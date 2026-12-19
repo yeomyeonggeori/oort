@@ -670,25 +670,27 @@ async fn dispatch(
     //     opt-out, channel permission loss) close the very next call with 0 chars.
     let gate = registry.gate_of(canonical_name).unwrap_or_default();
     if gate.is_memory_read() {
-        let target_channel_id = match extract_target_channel_id(&call.arguments) {
-            Ok(id) => id,
-            Err(_) => {
-                let duration_ms = elapsed_ms_clamped(started);
-                record_private_tool_ledger_row(
-                    pool,
-                    context,
+        let (target_channel_id, malformed_target_channel) =
+            if matches!(canonical_name, MEMORY_SEARCH | MEMORY_TOPICS) {
+                // Built-in memory tools validate their closed schema in `memory_tools::read`.
+                // Malformed arguments (such as a non-UUID `channel_id`, or any argument passed to
+                // `oort_memory_topics`) check the run-level gate with `target_channel_id = None`
+                // first so unauthorized runs still fail with `NotAuthorized`, while authorized
+                // runs reach `memory_tools::read` and record `invalid_arguments` without closing
+                // all memory tools for the rest of the run.
+                match momo_agent::memory_tools::valid_target_channel_id(
                     canonical_name,
-                    duration_ms,
-                    PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
-                )
-                .await?;
-                return Ok(PrivateToolCallDisposition::NotAuthorized {
-                    canonical_name,
-                    verdict_code: MemoryReadToolVerdictCode::InvalidTargetChannel,
-                    duration_ms,
-                });
-            }
-        };
+                    &call.arguments,
+                ) {
+                    Some(channel) => (channel, false),
+                    None => (None, false),
+                }
+            } else {
+                match extract_target_channel_id(&call.arguments) {
+                    Ok(id) => (id, false),
+                    Err(_) => (None, true),
+                }
+            };
         let verdict = evaluate_memory_read_tools_gate(
             pool,
             context.workspace_id,
@@ -717,6 +719,18 @@ async fn dispatch(
             return Ok(PrivateToolCallDisposition::NotAuthorized {
                 canonical_name,
                 verdict_code,
+                duration_ms,
+            });
+        }
+        if malformed_target_channel {
+            let duration_ms = elapsed_ms_clamped(started);
+            let code = PrivateToolErrorCode::InvalidArguments.as_str();
+            record_private_tool_ledger_row(pool, context, canonical_name, duration_ms, code)
+                .await?;
+            return Ok(PrivateToolCallDisposition::Executed {
+                canonical_name,
+                result: ToolResult::error(&call.call_id, ""),
+                code,
                 duration_ms,
             });
         }

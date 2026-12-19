@@ -1,4 +1,4 @@
--- <NNN>_mem_run_tools.sql — #7395 서버 실행의 기억 찾기·주제 목차와 내용 없는 호출 기록
+-- 268_mem_run_tools.sql — #7395 서버 실행의 기억 찾기·주제 목차와 내용 없는 호출 기록
 -- ADR-0196 (2026-12-02, D17/D25), ADR-0229 R57
 CREATE TABLE IF NOT EXISTS public.mem_tool_call (
   workspace_id uuid NOT NULL,
@@ -29,7 +29,7 @@ CREATE OR REPLACE FUNCTION public.mem_tool_candidates(
   p_run_id uuid, p_answer uuid, p_agent uuid, p_enabled boolean, p_tool text,
   p_query text, p_channel uuid, p_topic uuid, p_days integer
 )
-RETURNS TABLE(available integer, item_id uuid, topic_id uuid, entry jsonb)
+RETURNS TABLE(available integer, item_ids uuid[], topic_id uuid, entry jsonb)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
@@ -55,55 +55,103 @@ BEGIN
     INTO v_left
     FROM public.mem_tool_call c WHERE c.workspace_id = v_ws AND c.run_id = p_run_id;
   IF v_left <= 0 THEN
-    RETURN QUERY SELECT 0, NULL::uuid, NULL::uuid, NULL::jsonb;
+    RETURN QUERY SELECT 0, NULL::uuid[], NULL::uuid, NULL::jsonb;
     RETURN;
   END IF;
 
   -- Gate and content use a single snapshot. Only server workers reach this function;
   -- co-hosted calls are rejected by the shared verdict before dispatch.
-  RETURN QUERY
-  WITH gate AS MATERIALIZED (
-    SELECT g.requester_member_id AS viewer, g.answer_channel_id AS answer,
-           NOT g.allow_outside_answer_channel AS restricted
-      FROM public.mem_run_read_tools_gate(p_run_id, p_enabled, false, p_channel) g
-      JOIN public.agent_run r ON r.workspace_id = v_ws AND r.id = p_run_id
-       AND r.agent_member_id = p_agent AND r.channel_id = p_answer
-     WHERE g.allowed AND g.code = 'allowed' AND g.answer_channel_id = p_answer
-       AND g.requester_member_id IS NOT NULL
-  )
-  SELECT v_left, hit.iid, hit.tid, hit.data
-    FROM gate g
-    LEFT JOIN LATERAL (
-      (SELECT i.id AS iid, NULL::uuid AS tid,
-              jsonb_build_object('ref', i.id, 'channel_id', i.channel_id, 'text', i.body) AS data,
-              i.recorded_at AS at_time, i.id AS sort_id
-         FROM public.mem_item i
-        WHERE p_tool = 'oort_memory_search' AND i.workspace_id = v_ws
-          AND i.retired_at IS NULL AND i.valid_to IS NULL AND NOT i.stale
-          AND (p_channel IS NULL OR i.channel_id = p_channel)
-          AND (p_days IS NULL OR i.recorded_at >= statement_timestamp() - p_days * interval '24 hours')
-          AND (p_topic IS NULL OR (i.topic_id = p_topic AND EXISTS (
-                SELECT 1 FROM public.mem_read_topics_core(
-                  g.viewer, p_channel, p_topic, g.answer, g.restricted, NULL, NULL, 1
-                ) t WHERE t.topic_id = p_topic)))
-          AND strpos(lower(i.body), lower(p_query)) > 0
-          AND public.mem_topic_item_visible(i.id, g.viewer, g.answer, g.restricted, true)
-        ORDER BY i.recorded_at DESC, i.id DESC
-        LIMIT 10)
-      UNION ALL
-      (SELECT (t.evidence->0->>'itemId')::uuid, t.topic_id,
-              jsonb_build_object('topic_id', t.topic_id, 'channel_id', t.channel_id,
-                'label', t.label, 'count', t.item_count, 'summary', t.summary,
-                'ref', t.evidence->0->>'itemId'),
-              t.latest_item_at, t.topic_id
-         FROM public.mem_read_topics_core(
-           g.viewer, NULL, NULL, g.answer, g.restricted, NULL, NULL, 10
-         ) t
-        WHERE p_tool = 'oort_memory_topics' AND t.topic_id IS NOT NULL
-          AND t.item_count > 0 AND t.evidence->0->>'itemId' IS NOT NULL)
-    ) hit ON true
-   ORDER BY hit.at_time DESC, hit.sort_id DESC
-   LIMIT 10;
+  IF p_tool = 'oort_memory_search' THEN
+    RETURN QUERY
+    WITH gate AS MATERIALIZED (
+      SELECT g.requester_member_id AS viewer, g.answer_channel_id AS answer,
+             NOT g.allow_outside_answer_channel AS restricted
+        FROM public.mem_run_read_tools_gate(p_run_id, p_enabled, false, p_channel) g
+        JOIN public.agent_run r ON r.workspace_id = v_ws AND r.id = p_run_id
+         AND r.agent_member_id = p_agent AND r.channel_id = p_answer
+       WHERE g.allowed AND g.code = 'allowed' AND g.answer_channel_id = p_answer
+         AND g.requester_member_id IS NOT NULL
+    )
+    SELECT v_left, hit.iids, NULL::uuid, hit.data
+      FROM gate g
+      LEFT JOIN LATERAL (
+        SELECT ARRAY[i.id] AS iids,
+               jsonb_build_object('ref', i.id, 'channel_id', i.channel_id, 'text', i.body) AS data,
+               i.recorded_at AS at_time, i.id AS sort_id
+          FROM public.mem_item i
+         WHERE i.workspace_id = v_ws
+           AND i.retired_at IS NULL AND i.valid_to IS NULL AND NOT i.stale
+           AND (p_channel IS NULL OR i.channel_id = p_channel)
+           AND (p_days IS NULL OR i.recorded_at >= statement_timestamp() - p_days * interval '24 hours')
+           AND (p_topic IS NULL OR (i.topic_id = p_topic AND EXISTS (
+                 SELECT 1 FROM public.mem_read_topics_core(
+                   g.viewer, p_channel, p_topic, g.answer, g.restricted, NULL, NULL, 1
+                 ) t WHERE t.topic_id = p_topic)))
+           AND strpos(lower(i.body), lower(p_query)) > 0
+           AND public.mem_topic_item_visible(i.id, g.viewer, g.answer, g.restricted, true)
+         ORDER BY i.recorded_at DESC, i.id DESC
+         LIMIT 10
+      ) hit ON true
+     ORDER BY hit.at_time DESC, hit.sort_id DESC
+     LIMIT 10;
+  ELSE
+    RETURN QUERY
+    WITH gate AS MATERIALIZED (
+      SELECT g.requester_member_id AS viewer, g.answer_channel_id AS answer,
+             NOT g.allow_outside_answer_channel AS restricted
+        FROM public.mem_run_read_tools_gate(p_run_id, p_enabled, false, p_channel) g
+        JOIN public.agent_run r ON r.workspace_id = v_ws AND r.id = p_run_id
+         AND r.agent_member_id = p_agent AND r.channel_id = p_answer
+       WHERE g.allowed AND g.code = 'allowed' AND g.answer_channel_id = p_answer
+         AND g.requester_member_id IS NOT NULL
+    )
+    SELECT v_left, hit.iids, hit.tid, hit.data
+      FROM gate g
+      LEFT JOIN LATERAL (
+        SELECT ARRAY(
+                 WITH RECURSIVE chain(id, parent_id, created_by_item_id, hops) AS (
+                   SELECT mt.id, mt.parent_id, mt.created_by_item_id, 1
+                     FROM public.mem_topic mt
+                    WHERE mt.workspace_id = v_ws AND mt.id = t.topic_id
+                   UNION ALL
+                   SELECT p.id, p.parent_id, p.created_by_item_id, c.hops + 1
+                     FROM chain c
+                     JOIN public.mem_topic p ON p.workspace_id = v_ws AND p.id = c.parent_id
+                    WHERE c.parent_id IS NOT NULL AND c.hops < 4
+                 )
+                 SELECT DISTINCT ref_id
+                   FROM (
+                     SELECT (t.evidence->0->>'itemId')::uuid AS ref_id
+                     UNION ALL
+                     SELECT c.created_by_item_id
+                       FROM chain c
+                      WHERE c.created_by_item_id IS NOT NULL
+                     UNION ALL
+                     SELECT si.id
+                       FROM public.mem_topic_summary s
+                       CROSS JOIN LATERAL pg_catalog.unnest(s.item_ids) AS si(id)
+                      WHERE t.summary IS NOT NULL AND btrim(t.summary) <> ''
+                        AND s.workspace_id = v_ws
+                        AND s.topic_id = t.topic_id
+                        AND s.channel_id = t.channel_id
+                   ) refs
+                  WHERE ref_id IS NOT NULL
+                  ORDER BY ref_id
+               ) AS iids,
+               t.topic_id AS tid,
+               jsonb_build_object('topic_id', t.topic_id, 'channel_id', t.channel_id,
+                 'label', t.label, 'count', t.item_count, 'summary', t.summary,
+                 'ref', t.evidence->0->>'itemId') AS data,
+               t.latest_item_at AS at_time, t.topic_id AS sort_id
+          FROM public.mem_read_topics_core(
+            g.viewer, NULL, NULL, g.answer, g.restricted, NULL, NULL, 10
+          ) t
+         WHERE t.topic_id IS NOT NULL
+           AND t.item_count > 0 AND t.evidence->0->>'itemId' IS NOT NULL
+      ) hit ON true
+     ORDER BY hit.at_time DESC, hit.sort_id DESC
+     LIMIT 10;
+  END IF;
 END
 $$;
 

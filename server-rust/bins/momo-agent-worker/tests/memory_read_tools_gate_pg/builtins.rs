@@ -301,11 +301,13 @@ async fn red_intersection(f: &Fixture, ctx: &PrivateToolContext, can_read: bool,
             "public.mem_read_topics_core(uuid,uuid,uuid,uuid,boolean,timestamptz,uuid,integer)",
             "AND ms.member_id = p_viewer",
             "AND true",
+            1usize,
         ));
         edits.push((
             "public.mem_member_can_read(uuid,uuid)",
             "AND ms.member_id = p_member_id",
             "AND true",
+            1usize,
         ));
     }
     if !can_answer {
@@ -313,15 +315,16 @@ async fn red_intersection(f: &Fixture, ctx: &PrivateToolContext, can_read: bool,
             "public.mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer)",
             "g.answer_channel_id AS answer",
             "NULL::uuid AS answer",
+            2usize,
         ));
     }
-    for (signature, guard, replacement) in edits {
+    for (signature, guard, replacement, expected_matches) in edits {
         let original: String = sqlx::query_scalar("SELECT pg_get_functiondef($1::regprocedure)")
             .bind(signature)
             .fetch_one(&mut *tx)
             .await
             .unwrap();
-        assert_eq!(original.matches(guard).count(), 1);
+        assert_eq!(original.matches(guard).count(), expected_matches);
         sqlx::query(&original.replace(guard, replacement))
             .execute(&mut *tx)
             .await
@@ -660,5 +663,309 @@ async fn t7395_real_search_twice_counts_two_and_only_reaches_model() {
         .await
         .unwrap();
     assert_eq!(messages, ["확인했어요."]);
+    f.assert_private(run).await;
+}
+
+#[tokio::test]
+#[ignore = "isolated pgvector/pg18 with memory roles"]
+async fn t7395_topics_record_summary_and_label_lineage_items_in_read_scope() {
+    let _guard = test_lock().await;
+    let f = Fixture::new().await;
+    let worker = f.worker(true, Arc::new(MockChatProvider::echo()));
+
+    // Verify M2: search and topics paths are branched in PL/pgSQL rather than UNION ALL.
+    let def: String = sqlx::query_scalar(
+        "SELECT pg_get_functiondef(\
+         'public.mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer)'::regprocedure)",
+    )
+    .fetch_one(&f.su)
+    .await
+    .unwrap();
+    assert!(def.contains("IF p_tool = 'oort_memory_search' THEN"));
+    assert!(!def.contains("WHERE p_tool = 'oort_memory_topics'"));
+
+    // Build a 2-level topic tree where root label creator, leaf label creator,
+    // second summary item, and representative item are four distinct items with
+    // four distinct evidence messages.
+    let root_msg = f.evidence(f.home).await;
+    let (root_creator, root_topic) = f
+        .item(
+            f.home,
+            root_msg,
+            &format!("{QUERY} 루트근거"),
+            "루트주제",
+            3,
+        )
+        .await;
+    let child_msg = f.evidence(f.home).await;
+    let child_creator = Uuid::new_v4();
+    let child_topic = Uuid::new_v4();
+    let msg_a = f.evidence(f.home).await;
+    let summary_a = Uuid::new_v4();
+    let msg_b = f.evidence(f.home).await;
+    let summary_b = Uuid::new_v4();
+
+    sqlx::query("UPDATE mem_item SET topic_id=NULL WHERE id=$1")
+        .bind(root_creator)
+        .execute(&f.su)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO mem_topic (id,workspace_id,channel_id,parent_id,depth,label,label_key,created_by_item_id) \
+         VALUES ($1,$2,$3,$4,1,$5,$6,$7)",
+    )
+    .bind(child_topic)
+    .bind(f.ws)
+    .bind(f.home)
+    .bind(root_topic)
+    .bind(LABEL)
+    .bind(LABEL)
+    .bind(child_creator)
+    .execute(&f.su)
+    .await
+    .unwrap();
+
+    for (item_id, msg_id, body, age) in [
+        (child_creator, child_msg, format!("{QUERY} 리프근거"), 2),
+        (summary_a, msg_a, format!("{QUERY} 요약항목A"), 1),
+        (summary_b, msg_b, format!("{QUERY} 요약항목B"), 0),
+    ] {
+        sqlx::query(
+            "INSERT INTO mem_item (id,workspace_id,space_kind,channel_id,topic_id,kind,body,valid_from,recorded_at,content_hash,extractor_version,source_count) \
+             VALUES ($1,$2,'channel',$3,$4,'fact',$5,now(),now()-make_interval(days => $6),$7,'test',1)",
+        )
+        .bind(item_id)
+        .bind(f.ws)
+        .bind(f.home)
+        .bind(child_topic)
+        .bind(body)
+        .bind(age)
+        .bind(item_id.to_string())
+        .execute(&f.su)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO mem_evidence (workspace_id,item_id,message_id,channel_id) \
+             VALUES ($1,$2,$3,$4)",
+        )
+        .bind(f.ws)
+        .bind(item_id)
+        .bind(msg_id)
+        .bind(f.home)
+        .execute(&f.su)
+        .await
+        .unwrap();
+    }
+
+    let saved = mem::with_memory_tx(&f.wp, f.ws, move |conn| {
+        Box::pin(async move {
+            momo_agent::memory_cons::topic_set_summary(
+                conn,
+                child_topic,
+                SUMMARY,
+                &[summary_a, summary_b],
+                "fixture",
+            )
+            .await
+        })
+    })
+    .await
+    .unwrap();
+    assert!(saved);
+
+    // Run 1: summary is visible -> topic + all 4 items + all 4 evidence messages are recorded.
+    let ctx_with_summary = f.run(f.reader, f.home).await;
+    let index = call(&worker, &ctx_with_summary, TOPICS, json!({})).await;
+    let rows = entries(&index);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["topic_id"], json!(child_topic));
+    assert_eq!(rows[0]["count"], 3);
+    assert_eq!(rows[0]["summary"], SUMMARY);
+    assert_eq!(rows[0]["ref"], json!(summary_b));
+
+    let call_count: i32 = sqlx::query_scalar(
+        "SELECT result_count FROM mem_tool_call WHERE run_id=$1 AND tool=$2 AND code='ok'",
+    )
+    .bind(ctx_with_summary.run_id)
+    .bind(TOPICS)
+    .fetch_one(&f.su)
+    .await
+    .unwrap();
+    assert_eq!(call_count, 1);
+
+    let mut scope: Vec<(String, Uuid)> = sqlx::query_as(
+        "SELECT kind, ref_id FROM mem_run_read_scope \
+         WHERE run_id=$1 AND source='tool' ORDER BY kind, ref_id",
+    )
+    .bind(ctx_with_summary.run_id)
+    .fetch_all(&f.su)
+    .await
+    .unwrap();
+    scope.sort();
+    let mut expected = vec![
+        ("topic".to_owned(), child_topic),
+        ("item".to_owned(), root_creator),
+        ("item".to_owned(), child_creator),
+        ("item".to_owned(), summary_a),
+        ("item".to_owned(), summary_b),
+        ("message".to_owned(), root_msg),
+        ("message".to_owned(), child_msg),
+        ("message".to_owned(), msg_a),
+        ("message".to_owned(), msg_b),
+    ];
+    expected.sort();
+    assert_eq!(scope, expected);
+
+    // Run 2: when one summary item becomes stale so summary is withheld (NULL),
+    // mem_topic_summary.item_ids is NOT recorded, while representative + label lineage remain.
+    sqlx::query("UPDATE mem_item SET stale=true WHERE id=$1")
+        .bind(summary_a)
+        .execute(&f.su)
+        .await
+        .unwrap();
+    let ctx_no_summary = f.run(f.reader, f.home).await;
+    let index = call(&worker, &ctx_no_summary, TOPICS, json!({})).await;
+    let rows = entries(&index);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["summary"], Value::Null);
+    assert_eq!(rows[0]["ref"], json!(summary_b));
+
+    let mut scope_no_summary: Vec<(String, Uuid)> = sqlx::query_as(
+        "SELECT kind, ref_id FROM mem_run_read_scope \
+         WHERE run_id=$1 AND source='tool' ORDER BY kind, ref_id",
+    )
+    .bind(ctx_no_summary.run_id)
+    .fetch_all(&f.su)
+    .await
+    .unwrap();
+    scope_no_summary.sort();
+    let mut expected_no_summary = vec![
+        ("topic".to_owned(), child_topic),
+        ("item".to_owned(), root_creator),
+        ("item".to_owned(), child_creator),
+        ("item".to_owned(), summary_b),
+        ("message".to_owned(), root_msg),
+        ("message".to_owned(), child_msg),
+        ("message".to_owned(), msg_b),
+    ];
+    expected_no_summary.sort();
+    assert_eq!(scope_no_summary, expected_no_summary);
+}
+
+#[tokio::test]
+#[ignore = "isolated pgvector/pg18 with memory roles"]
+async fn t7395_invalid_channel_id_is_invalid_arguments_and_keeps_tools_open() {
+    let _guard = test_lock().await;
+    let f = Fixture::new().await;
+    settle_residual_worker_jobs(&f.su).await;
+    f.sample().await;
+    let worker = f.worker(true, Arc::new(MockChatProvider::echo()));
+    let ctx = f.run(f.reader, f.home).await;
+
+    for (name, args) in [
+        (SEARCH, json!({"query": QUERY, "channel_id": "not-a-uuid"})),
+        (TOPICS, json!({"channel_id": f.home})),
+        (TOPICS, json!({"channel_id": "not-a-uuid"})),
+    ] {
+        let denied = call(&worker, &ctx, name, args).await;
+        assert!(
+            matches!(denied, PrivateToolCallDisposition::Executed { .. }),
+            "malformed channel_id must be Executed(invalid_arguments), not NotAuthorized: {denied:?}"
+        );
+        assert_eq!(
+            (denied.code(), denied.output_str()),
+            ("invalid_arguments", "")
+        );
+    }
+    let call_codes: Vec<String> =
+        sqlx::query_scalar("SELECT code FROM mem_tool_call WHERE run_id=$1 ORDER BY recorded_at")
+            .bind(ctx.run_id)
+            .fetch_all(&f.su)
+            .await
+            .unwrap();
+    assert_eq!(
+        call_codes,
+        vec![
+            "invalid_arguments",
+            "invalid_arguments",
+            "invalid_arguments"
+        ]
+    );
+    let ledger_codes: Vec<String> = sqlx::query_scalar(
+        "SELECT code FROM agent_run_event \
+         WHERE run_id=$1 AND kind='tool_call' ORDER BY seq",
+    )
+    .bind(ctx.run_id)
+    .fetch_all(&f.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        ledger_codes,
+        vec![
+            "invalid_arguments",
+            "invalid_arguments",
+            "invalid_arguments"
+        ]
+    );
+
+    // Valid UUID of an inaccessible channel stays NotAuthorized (existence hidden).
+    let secret_ch = seed_channel(&f.su, f.ws, "private", &[f.other, f.agent]).await;
+    let secret_ctx = f.run(f.reader, f.home).await;
+    let denied = call(
+        &worker,
+        &secret_ctx,
+        SEARCH,
+        json!({"query": QUERY, "channel_id": secret_ch}),
+    )
+    .await;
+    assert!(matches!(
+        denied,
+        PrivateToolCallDisposition::NotAuthorized { .. }
+    ));
+    assert_eq!((denied.code(), denied.output_str()), ("not_authorized", ""));
+
+    // Full worker loop: malformed channel_id on turn 1 must NOT strip memory tools from turn 2.
+    let (run, msg, seq) =
+        create_human_mention_run(&f.wp, f.ws, f.home, f.reader, f.agent, "표본 요청").await;
+    let provider = Arc::new(HookedScriptedProvider::new(vec![
+        (
+            None,
+            tool_call_completion(SEARCH, json!({"query": QUERY, "channel_id": "not-a-uuid"})),
+        ),
+        (None, tool_call_completion(SEARCH, json!({"query": QUERY}))),
+        (None, text_completion("확인했어요.")),
+    ]));
+    let loop_worker = f.worker(true, provider.clone());
+    enqueue_worker_job(
+        &f.wp,
+        f.ws,
+        f.home,
+        f.agent,
+        f.reader,
+        run,
+        Some(msg),
+        Some(seq),
+        "표본 요청",
+        &[SEARCH, TOPICS],
+    )
+    .await;
+    loop_worker.drain_once().await.unwrap();
+    let requests = provider.observed();
+    assert_eq!(requests.len(), 3);
+    assert!(
+        requests[1].momo_tools.iter().any(|def| def.name == SEARCH),
+        "malformed channel_id must not strip memory tools from the next turn"
+    );
+    assert!(
+        requests[1].momo_tools.iter().any(|def| def.name == TOPICS),
+        "malformed channel_id must not strip other memory tools from the next turn"
+    );
+    assert!(
+        requests[2]
+            .messages
+            .iter()
+            .any(|m| m.content.contains(RESULT)),
+        "follow-up valid search in the same run must succeed"
+    );
     f.assert_private(run).await;
 }
