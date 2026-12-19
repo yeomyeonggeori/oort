@@ -370,3 +370,129 @@ async fn same_channel_memory_is_narrow_but_still_requires_a_grant() {
     )
     .await;
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn hardening_rechecks_topic_summary_outside_trigger_window_channel_and_digest_switch() {
+    // M-1: a leaf topic with a summary fails if any summary source item disappears even when another
+    // item keeps the topic label alive.
+    let s = Sample::new(true).await;
+    let a = post_in(&s.worker, s.fx.ws, s.fx.hr, s.fx.alice, "source one").await;
+    let b = post_in(&s.worker, s.fx.ws, s.fx.hr, s.fx.alice, "source two").await;
+    let c = post_in(&s.worker, s.fx.ws, s.fx.hr, s.fx.alice, "source three").await;
+    let digest = write_digest_over(&s.worker, s.fx.ws, s.fx.hr, &[a, b, c], "source digest").await;
+    let item_a = add_item_over(&s.worker, s.fx.ws, digest, vec![a.0], "release schedule").await;
+    let item_b = add_item_over(&s.worker, s.fx.ws, digest, vec![b.0, c.0], "rollback owner").await;
+    let topic = mem::with_memory_tx(&s.worker, s.fx.ws, move |conn| {
+        Box::pin(async move {
+            let tid =
+                momo_agent::memory_cons::topic_assign(conn, item_a, None, Some("release plan"), 60)
+                    .await?
+                    .expect("new topic");
+            momo_agent::memory_cons::topic_assign(conn, item_b, Some(tid), None, 60).await?;
+            let saved = momo_agent::memory_cons::topic_set_summary(
+                conn,
+                tid,
+                "Release schedule and rollback ownership.",
+                &[item_a, item_b],
+                "test-model",
+            )
+            .await?;
+            assert!(saved);
+            Ok(tid)
+        })
+    })
+    .await
+    .unwrap();
+    s.tool(RunReadKind::Topic, topic).await;
+    assert_eq!(s.verdict().await, (true, true));
+    s.rejects(
+        "topic_summary_source",
+        "UPDATE mem_item SET retired_at = now(), retired_reason = 'decayed' WHERE id = $1",
+        item_b,
+        "t.summary IS NOT NULL",
+        "true",
+    )
+    .await;
+
+    // M-2: an outside-answer run with no window reads (e.g. external port) must still reject if
+    // its trigger message is deleted.
+    let (trigger_only, _) = post_in(&s.worker, s.fx.ws, s.fx.dm, s.fx.alice, "direct ask").await;
+    let port_run: Uuid = sqlx::query_scalar(
+        "INSERT INTO agent_run (workspace_id, agent_member_id, channel_id, trigger_message_id) \
+         VALUES ($1, $2, $3, $4) RETURNING id",
+    )
+    .bind(s.fx.ws)
+    .bind(s.fx.agent)
+    .bind(s.fx.dm)
+    .bind(trigger_only)
+    .fetch_one(&s.su)
+    .await
+    .unwrap();
+    let port = Sample {
+        su: s.su.clone(),
+        worker: s.worker.clone(),
+        fx: Fx {
+            ws: s.fx.ws,
+            alice: s.fx.alice,
+            agent: s.fx.agent,
+            dm: s.fx.dm,
+            hr: s.fx.hr,
+        },
+        answer: s.fx.dm,
+        run: port_run,
+        first: trigger_only,
+    };
+    port.tool(RunReadKind::Message, c.0).await;
+    assert_eq!(port.verdict().await, (true, true));
+    port.rejects(
+        "outside_trigger_deleted",
+        "UPDATE message SET deleted_at = now(), state = 'deleted' WHERE id = $1",
+        trigger_only,
+        "tm.deleted_at IS NULL AND tm.state <> 'deleted'",
+        "true",
+    )
+    .await;
+
+    // M-3a: an off-channel message recorded as source='window' cannot bypass channel memory switch.
+    let off_ch = new_channel(&s.su, s.fx.ws, "private", &[s.fx.alice, s.fx.agent]).await;
+    let (off_msg, _) = post_in(&s.worker, s.fx.ws, off_ch, s.fx.alice, "secret off-ch").await;
+    let count = mem::with_memory_tx(&s.worker, s.fx.ws, move |conn| {
+        Box::pin(async move { mem::record_run_window_reads(conn, port_run, &[off_msg]).await })
+    })
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
+    port.rejects(
+        "window_off_channel_switch",
+        "INSERT INTO mem_settings (workspace_id, scope, channel_id, excluded) \
+         SELECT workspace_id, 'channel', id, true FROM channel WHERE id = $1",
+        off_ch,
+        "s.source = 'window' AND m.channel_id = v_answer",
+        "s.source = 'window'",
+    )
+    .await;
+
+    // M-3b: WHEN 'digest' checks mem_channel_switch directly even without evidence message rows.
+    let s_dig = Sample::new(true).await;
+    let (dig_only, _) = s_dig.memory().await;
+    s_dig.tool(RunReadKind::Digest, dig_only).await;
+    sqlx::query(
+        "DELETE FROM mem_run_read_scope WHERE run_id = $1 AND kind = 'message' AND source = 'tool'",
+    )
+    .bind(s_dig.run)
+    .execute(&s_dig.su)
+    .await
+    .unwrap();
+    assert_eq!(s_dig.verdict().await, (true, true));
+    s_dig
+        .rejects(
+            "digest_channel_switch",
+            "INSERT INTO mem_settings (workspace_id, scope, channel_id, excluded) \
+             SELECT workspace_id, 'channel', id, true FROM channel WHERE id = $1",
+            s_dig.fx.hr,
+            "AND public.mem_channel_switch(d.channel_id)",
+            "",
+        )
+        .await;
+}

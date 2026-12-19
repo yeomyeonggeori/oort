@@ -81,6 +81,8 @@ BEGIN
            JOIN public.message tm ON tm.workspace_id = r.workspace_id AND tm.id = r.trigger_message_id
           WHERE r.workspace_id = v_ws AND r.id = p_run_id
             AND tm.channel_id = v_answer AND tm.author_member_id = v_req
+            AND tm.deleted_at IS NULL AND tm.state <> 'deleted'
+            AND tm.run_id IS NULL AND tm.sent_via IS DISTINCT FROM 'server_template'
        )
      ) THEN
     RETURN false;
@@ -115,7 +117,7 @@ BEGIN
                                WHERE sm.workspace_id = v_ws AND sm.message_id = m.id)
               AND (reader.history_from_seq IS NULL OR m.seq >= reader.history_from_seq)
               AND (m.channel_id <> v_answer OR v_guest_floor IS NULL OR m.seq >= v_guest_floor)
-              AND (s.source = 'window' OR (
+              AND ((s.source = 'window' AND m.channel_id = v_answer) OR (
                 public.mem_channel_switch(m.channel_id)
                 AND (src.kind <> 'dm' OR public.mem_channel_eligible(m.channel_id))
               ))
@@ -128,12 +130,27 @@ BEGIN
          WHEN 'digest' THEN EXISTS (
            SELECT 1 FROM public.mem_digest d
             WHERE d.workspace_id = v_ws AND d.id = s.ref_id AND d.channel_id = s.channel_id
+              AND public.mem_channel_switch(d.channel_id)
               AND public.mem_digest_audience_ok(d.id, v_answer, v_req)
          )
          WHEN 'topic' THEN EXISTS (
            SELECT 1 FROM public.mem_read_topics_core(
              v_req, s.channel_id, s.ref_id, v_answer, v_restricted, NULL, NULL, 1
-           ) t WHERE t.topic_id = s.ref_id
+           ) t
+           WHERE t.topic_id = s.ref_id
+             AND (
+               t.summary IS NOT NULL
+               OR NOT EXISTS (
+                 SELECT 1 FROM public.mem_topic_summary ts
+                  WHERE ts.workspace_id = v_ws
+                    AND ts.channel_id = s.channel_id
+                    AND ts.topic_id = s.ref_id
+                    AND NOT EXISTS (
+                      SELECT 1 FROM public.mem_topic child
+                       WHERE child.workspace_id = v_ws AND child.parent_id = s.ref_id
+                    )
+               )
+             )
          )
          ELSE false
        END) IS NOT TRUE
