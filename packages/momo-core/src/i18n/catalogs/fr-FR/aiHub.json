@@ -192,5 +192,17 @@
   "aiHub.externalRow.externalAgentsSummary": "Ajoutez un agent exécuté à l’externe comme membre. Les informations de connexion n’apparaissent qu’une seule fois, juste après émission.",
   "aiHub.externalRow.externalAgentsDetail1": "Ajoutez un agent exécuté à l’externe comme membre de cet espace.",
   "aiHub.externalRow.externalAgentsDetail2": "Les informations de connexion n’apparaissent qu’une seule fois, juste après émission. La déconnexion n’est terminée que lorsque le serveur la confirme.",
-  "aiHub.command.teamKeysStatus": "Aller aux clés API d’équipe"
+  "aiHub.command.teamKeysStatus": "Aller aux clés API d’équipe",
+  "aiHub.teamKeys.shortDate": "{day, number}/{month, number}",
+  "aiHub.teamKeys.retry": "Réessayer",
+  "aiHub.teamKeys.savedAt": "Enregistrée le {date}",
+  "aiHub.teamKeys.checkedAt": "Vérifiée à {time}",
+  "aiHub.teamKeys.checking": "Vérification",
+  "aiHub.teamKeys.recheck": "Vérifier à nouveau",
+  "aiHub.teamKeys.checkConnection": "Vérifier la connexion",
+  "aiHub.teamKeys.changeKey": "Changer la clé",
+  "aiHub.teamKeys.disconnect": "Déconnecter",
+  "aiHub.teamKeys.hopOn": "Activée",
+  "aiHub.teamKeys.hopOff": "Désactivée",
+  "aiHub.teamKeys.addTeamKey": "Ajouter une clé API d’équipe"
 }

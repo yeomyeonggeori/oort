@@ -1492,10 +1492,44 @@ export const catalog: MessageCatalog = {
       "value": "Resumen"
     }
   ],
+  "aiHub.teamKeys.addTeamKey": [
+    {
+      "type": 0,
+      "value": "Agregar clave de API del equipo"
+    }
+  ],
+  "aiHub.teamKeys.changeKey": [
+    {
+      "type": 0,
+      "value": "Cambiar clave"
+    }
+  ],
+  "aiHub.teamKeys.checkConnection": [
+    {
+      "type": 0,
+      "value": "Verificar conexión"
+    }
+  ],
+  "aiHub.teamKeys.checkedAt": [
+    {
+      "type": 0,
+      "value": "Verificada a las "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "aiHub.teamKeys.checkFirst": [
     {
       "type": 0,
       "value": "Comprueba la conexión para ver los modelos disponibles para cada función."
+    }
+  ],
+  "aiHub.teamKeys.checking": [
+    {
+      "type": 0,
+      "value": "Verificando"
     }
   ],
   "aiHub.teamKeys.columnCompany": [
@@ -1504,10 +1538,28 @@ export const catalog: MessageCatalog = {
       "value": "Servicio de IA"
     }
   ],
+  "aiHub.teamKeys.disconnect": [
+    {
+      "type": 0,
+      "value": "Desconectar"
+    }
+  ],
   "aiHub.teamKeys.emptyLine": [
     {
       "type": 0,
       "value": "Aún no hay clave API del equipo. Los agentes del equipo necesitan una para responder."
+    }
+  ],
+  "aiHub.teamKeys.hopOff": [
+    {
+      "type": 0,
+      "value": "Desactivada"
+    }
+  ],
+  "aiHub.teamKeys.hopOn": [
+    {
+      "type": 0,
+      "value": "Activada"
     }
   ],
   "aiHub.teamKeys.keysHeading": [
@@ -1548,6 +1600,12 @@ export const catalog: MessageCatalog = {
       "value": "."
     }
   ],
+  "aiHub.teamKeys.recheck": [
+    {
+      "type": 0,
+      "value": "Verificar de nuevo"
+    }
+  ],
   "aiHub.teamKeys.requestHeading": [
     {
       "type": 0,
@@ -1564,6 +1622,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No hay ningún propietario del espacio disponible para contactar. Pide ayuda al operador del servidor."
+    }
+  ],
+  "aiHub.teamKeys.retry": [
+    {
+      "type": 0,
+      "value": "Intentar de nuevo"
+    }
+  ],
+  "aiHub.teamKeys.savedAt": [
+    {
+      "type": 0,
+      "value": "Guardada el "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "aiHub.teamKeys.shortDate": [
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
     }
   ]
 };

@@ -549,6 +549,7 @@ describe("개인 에이전트로 쓰기", () => {
     expect(q("tool-card-claude-personal-badge")).toBeNull();
     click(q("tool-card-claude-personal-switch"));
     const input = (await until(() => q("tool-card-claude-alias-input"))) as HTMLInputElement;
+    expect(input.placeholder).toBe("my-claude");
     type(input, "My-Claude");
     click(q("tool-card-claude-alias-submit"));
     await until(() => card("claude")?.getAttribute("data-personal") === "on");
@@ -565,6 +566,7 @@ describe("개인 에이전트로 쓰기", () => {
     await until(() => q("tool-card-codex-personal")?.getAttribute("data-read") === "ok");
     click(q("tool-card-codex-personal-switch"));
     const input = (await until(() => q("tool-card-codex-alias-input"))) as HTMLInputElement;
+    expect(input.placeholder).toBe("my-codex");
     type(input, "한글 별칭");
     click(q("tool-card-codex-alias-submit"));
     await until(() => q("tool-card-codex-personal-error"));
