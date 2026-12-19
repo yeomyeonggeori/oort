@@ -5382,7 +5382,7 @@
         actorMemberId: {type: string, format: uuid}
         action:
           type: string
-          enum: [paused, resumed, archived, restored, suspended, removed]
+          enum: [paused, resumed, archived, restored, suspended, removed, profile_changed]
         auditLogId: {type: string, format: uuid}
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
