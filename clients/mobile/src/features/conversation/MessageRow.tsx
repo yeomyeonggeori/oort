@@ -4368,7 +4368,13 @@ function MessageRowInner({
 
         {/* 상태 줄은 말풍선 보기에서 알약 아래, 줄 보기에서 칩 위에 선다. */}
         {requestThinking ? (
-          <RequestThinkingLine progress={requestRun ?? runStatus?.[0]} directory={directory} nowMs={nowMs} end={sideMine ? mineMax : undefined} />
+          <RequestThinkingLine
+            progress={requestRun ?? runStatus?.[0]}
+            directory={directory}
+            nowMs={nowMs}
+            end={sideMine ? mineMax : undefined}
+            requesterId={message.authorMemberId}
+          />
         ) :
         // 예외 줄(#4620 D): 서는지는 코어 `runException`이 정한다(없으면 아무것도 그리지 않는다). 칩이 「받음」인데 깨우는 신호가
         // 닿지 않은 run 도 줄이 서므로 칩의 종류로 미리 거르지 않는다.

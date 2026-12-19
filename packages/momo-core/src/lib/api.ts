@@ -8094,12 +8094,13 @@ export function agentRunActivePageFromWire(value: unknown): AgentRunActivePage {
 /** 「지금 실행 중」 한 쪽을 읽는다. 구 서버는 404/405/501 — 호출자는 `serverSaysAbsent`로 접는다. */
 export async function fetchActiveAgentRuns(
   workspaceId: string,
-  options: { limit?: number; cursor?: string } = {}
+  options: { limit?: number; cursor?: string; scope?: "team" | "mine" } = {}
 ): Promise<AgentRunActivePage> {
   const query = new URLSearchParams({
     state: "active",
     limit: String(options.limit ?? ACTIVE_RUN_PAGE_LIMIT),
   });
+  if (options.scope !== undefined) query.set("scope", options.scope);
   if (options.cursor !== undefined) query.set("cursor", options.cursor);
   return agentRunActivePageFromWire(
     await request<unknown>(
@@ -8117,7 +8118,11 @@ export async function fetchActiveAgentRuns(
  */
 export async function fetchAllActiveAgentRuns(
   workspaceId: string,
-  options: { maxPages?: number; fetchPage?: typeof fetchActiveAgentRuns } = {}
+  options: {
+    maxPages?: number;
+    scope?: "team" | "mine";
+    fetchPage?: typeof fetchActiveAgentRuns;
+  } = {}
 ): Promise<{ runs: AgentRunProgress[]; truncated: boolean; pages: number }> {
   const fetchPage = options.fetchPage ?? fetchActiveAgentRuns;
   const maxPages = Math.max(1, options.maxPages ?? 3);
@@ -8127,6 +8132,7 @@ export async function fetchAllActiveAgentRuns(
   for (let pages = 1; ; pages += 1) {
     const page = await fetchPage(workspaceId, {
       limit: ACTIVE_RUN_PAGE_LIMIT,
+      ...(options.scope === undefined ? {} : { scope: options.scope }),
       ...(cursor === undefined ? {} : { cursor }),
     });
     for (const run of page.runs) {

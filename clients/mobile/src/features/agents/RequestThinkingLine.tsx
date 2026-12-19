@@ -133,12 +133,15 @@ export function RequestThinkingLine({
   directory,
   nowMs,
   end,
+  requesterId,
 }: {
   progress?: AgentRunProgress;
   directory: Directory;
   nowMs: number;
   /** 내 글에 딸릴 때(#6413): 말풍선과 같은 오른쪽 끝에 서는 폭 상한. 없으면 예전 그대로(폭 전체). */
   end?: number;
+  /** 트리거 메시지 작성자. 작업 기록 시트의 따라보기 자격 판정에 전달한다. */
+  requesterId?: string;
 }): React.JSX.Element {
   const {fontScale} = useWindowDimensions();
   // Dynamic Type가 바뀔 때 한 번만 새 예약 높이가 돼요. 국면·단계는 높이를 바꾸지 않아요.
@@ -158,6 +161,7 @@ export function RequestThinkingLine({
           nowMs={nowMs}
           height={height}
           end={end !== undefined}
+          requesterId={requesterId}
         />
       ) : null}
     </View>
@@ -170,12 +174,14 @@ function ThinkingBody({
   nowMs,
   height,
   end,
+  requesterId,
 }: {
   progress: AgentRunProgress;
   directory: Directory;
   nowMs: number;
   height: number;
   end: boolean;
+  requesterId?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -351,6 +357,7 @@ function ThinkingBody({
         <RunLedgerSheet
           progress={progress}
           directory={directory}
+          requesterId={requesterId}
           onClose={() => setRecordOpen(false)}
         />
       ) : null}

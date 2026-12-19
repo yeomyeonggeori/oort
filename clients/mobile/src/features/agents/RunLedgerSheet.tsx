@@ -43,6 +43,7 @@ import {
   type Palette,
 } from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {RunLedgerLiveActivitySection} from '../../liveActivity/LiveActivityControls';
 import {useRealtime} from '../../realtime/RealtimeProvider';
 import {useSession} from '../../session/useSession';
 import {useRunRow} from './agentRunProgressStore';
@@ -94,11 +95,17 @@ export function RunLedgerSheet({
   progress,
   directory,
   onClose,
+  requesterId,
+  isMine,
 }: {
   /** 연 순간의 run. 스토어가 더 새 답을 갖고 있으면 그것을 쓴다. */
   progress: AgentRunProgress;
   directory: Directory;
   onClose: () => void;
+  /** 트리거 메시지 작성자(알고 있을 때). 내 작업 따라보기 스위치 노출 판정에 쓴다. */
+  requesterId?: string;
+  /** 명시적 내 작업 판정(알고 있을 때). */
+  isMine?: boolean;
 }): React.JSX.Element {
   return (
     <PageSheet
@@ -106,7 +113,13 @@ export function RunLedgerSheet({
       accessibilityLabel={RUN_LEDGER_SHEET_TITLE}
       scrimLabel={RUN_LEDGER_CLOSE_LABEL}
       testID="run-ledger-sheet">
-      <SheetBody progress={progress} directory={directory} onClose={onClose} />
+      <SheetBody
+        progress={progress}
+        directory={directory}
+        onClose={onClose}
+        requesterId={requesterId}
+        isMine={isMine}
+      />
     </PageSheet>
   );
 }
@@ -115,10 +128,14 @@ export function SheetBody({
   progress: opened,
   directory,
   onClose,
+  requesterId,
+  isMine,
 }: {
   progress: AgentRunProgress;
   directory: Directory;
   onClose: () => void;
+  requesterId?: string;
+  isMine?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -246,6 +263,18 @@ export function SheetBody({
             ) : null}
           </View>
         </GroupCard>
+
+        <RunLedgerLiveActivitySection
+          workspaceId={workspaceId}
+          channelId={progress.channelId}
+          runId={progress.id}
+          agentMemberId={progress.agentMemberId}
+          agentName={name}
+          phase={progress.phase}
+          requesterId={requesterId}
+          isMine={isMine}
+          systemRun={progress.system}
+        />
 
         <View style={styles.section} testID="run-ledger-record">
           <GroupLabel>기록</GroupLabel>

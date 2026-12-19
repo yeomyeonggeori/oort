@@ -251,6 +251,12 @@ export const NON_SECRET_KEYS = {
    * 카드가 한 번 더 설 뿐이다(`features/onboarding/phoneOnboardingMarks.ts`).
    */
   phoneMacAgentCardClosed: 'momo.mobile.onboarding.mac-agent-card-closed.v1',
+  /**
+   * 잠금 화면 따라보기 첫 시작 안내(#7525, LA-P3)를 이미 본 계정 (멤버 id 목록의 JSON, 정원 있음).
+   * 보이는 상태·시간, 숨기는 이름·내용, 최대 8시간, 앱 안 승인 안내를 첫 시작 때만 보여 주기 위한 비비밀 표시다.
+   * 로그아웃이 지우지 않으며 잃으면 첫 시작 안내를 한 번 더 볼 뿐이다.
+   */
+  liveActivityDisclosureSeen: 'momo.mobile.live-activity.disclosure-seen.v1',
 } as const;
 
 export type NonSecretKey = (typeof NON_SECRET_KEYS)[keyof typeof NON_SECRET_KEYS];

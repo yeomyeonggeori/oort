@@ -7,6 +7,50 @@ export const messageKeys = [
   "notifications.banner.dismiss",
   "notifications.banner.secret",
   "notifications.inviteLink.fallback",
+  "notifications.liveActivity.a11yFollowHint",
+  "notifications.liveActivity.a11yOpenSettingsHint",
+  "notifications.liveActivity.a11yReplaceHint",
+  "notifications.liveActivity.a11yStopHint",
+  "notifications.liveActivity.actionFollow",
+  "notifications.liveActivity.actionFollowAgain",
+  "notifications.liveActivity.actionFollowing",
+  "notifications.liveActivity.actionOpenSettings",
+  "notifications.liveActivity.announceReplaced",
+  "notifications.liveActivity.announceStarted",
+  "notifications.liveActivity.announceStopped",
+  "notifications.liveActivity.detailExpired",
+  "notifications.liveActivity.detailOff",
+  "notifications.liveActivity.detailOn",
+  "notifications.liveActivity.detailOtherActive",
+  "notifications.liveActivity.detailStarting",
+  "notifications.liveActivity.detailStopping",
+  "notifications.liveActivity.disabledDetail",
+  "notifications.liveActivity.disclosureApprovalDetail",
+  "notifications.liveActivity.disclosureApprovalLabel",
+  "notifications.liveActivity.disclosureCancel",
+  "notifications.liveActivity.disclosureClose",
+  "notifications.liveActivity.disclosureConfirm",
+  "notifications.liveActivity.disclosureDurationDetail",
+  "notifications.liveActivity.disclosureDurationLabel",
+  "notifications.liveActivity.disclosureHeadline",
+  "notifications.liveActivity.disclosureHiddenDetail",
+  "notifications.liveActivity.disclosureHiddenLabel",
+  "notifications.liveActivity.disclosureTitle",
+  "notifications.liveActivity.disclosureVisibleDetail",
+  "notifications.liveActivity.disclosureVisibleLabel",
+  "notifications.liveActivity.errorStart",
+  "notifications.liveActivity.errorStop",
+  "notifications.liveActivity.generalAlertOffDetail",
+  "notifications.liveActivity.generalAlertOffTitle",
+  "notifications.liveActivity.railControlLabel",
+  "notifications.liveActivity.replaceCancel",
+  "notifications.liveActivity.replaceClose",
+  "notifications.liveActivity.replaceConfirm",
+  "notifications.liveActivity.replaceDetail",
+  "notifications.liveActivity.replaceDetailNamed",
+  "notifications.liveActivity.replaceHeadline",
+  "notifications.liveActivity.replaceTitle",
+  "notifications.liveActivity.title",
   "notifications.phoneSwitch.checking",
   "notifications.phoneSwitch.denied",
   "notifications.phoneSwitch.off",
@@ -42,6 +86,55 @@ export const argumentSpecs = {
   "notifications.banner.dismiss": {},
   "notifications.banner.secret": {},
   "notifications.inviteLink.fallback": {},
+  "notifications.liveActivity.a11yFollowHint": {},
+  "notifications.liveActivity.a11yOpenSettingsHint": {},
+  "notifications.liveActivity.a11yReplaceHint": {},
+  "notifications.liveActivity.a11yStopHint": {},
+  "notifications.liveActivity.actionFollow": {},
+  "notifications.liveActivity.actionFollowAgain": {},
+  "notifications.liveActivity.actionFollowing": {},
+  "notifications.liveActivity.actionOpenSettings": {},
+  "notifications.liveActivity.announceReplaced": {},
+  "notifications.liveActivity.announceStarted": {},
+  "notifications.liveActivity.announceStopped": {},
+  "notifications.liveActivity.detailExpired": {},
+  "notifications.liveActivity.detailOff": {},
+  "notifications.liveActivity.detailOn": {},
+  "notifications.liveActivity.detailOtherActive": {},
+  "notifications.liveActivity.detailStarting": {},
+  "notifications.liveActivity.detailStopping": {},
+  "notifications.liveActivity.disabledDetail": {},
+  "notifications.liveActivity.disclosureApprovalDetail": {},
+  "notifications.liveActivity.disclosureApprovalLabel": {},
+  "notifications.liveActivity.disclosureCancel": {},
+  "notifications.liveActivity.disclosureClose": {},
+  "notifications.liveActivity.disclosureConfirm": {},
+  "notifications.liveActivity.disclosureDurationDetail": {},
+  "notifications.liveActivity.disclosureDurationLabel": {},
+  "notifications.liveActivity.disclosureHeadline": {},
+  "notifications.liveActivity.disclosureHiddenDetail": {},
+  "notifications.liveActivity.disclosureHiddenLabel": {},
+  "notifications.liveActivity.disclosureTitle": {},
+  "notifications.liveActivity.disclosureVisibleDetail": {},
+  "notifications.liveActivity.disclosureVisibleLabel": {},
+  "notifications.liveActivity.errorStart": {},
+  "notifications.liveActivity.errorStop": {},
+  "notifications.liveActivity.generalAlertOffDetail": {},
+  "notifications.liveActivity.generalAlertOffTitle": {},
+  "notifications.liveActivity.railControlLabel": {
+    "agent": "string"
+  },
+  "notifications.liveActivity.replaceCancel": {},
+  "notifications.liveActivity.replaceClose": {},
+  "notifications.liveActivity.replaceConfirm": {},
+  "notifications.liveActivity.replaceDetail": {},
+  "notifications.liveActivity.replaceDetailNamed": {
+    "current": "string",
+    "next": "string"
+  },
+  "notifications.liveActivity.replaceHeadline": {},
+  "notifications.liveActivity.replaceTitle": {},
+  "notifications.liveActivity.title": {},
   "notifications.phoneSwitch.checking": {},
   "notifications.phoneSwitch.denied": {},
   "notifications.phoneSwitch.off": {},
@@ -81,6 +174,50 @@ export interface MessageArgs {
   "notifications.banner.dismiss": Record<string, never>;
   "notifications.banner.secret": Record<string, never>;
   "notifications.inviteLink.fallback": Record<string, never>;
+  "notifications.liveActivity.a11yFollowHint": Record<string, never>;
+  "notifications.liveActivity.a11yOpenSettingsHint": Record<string, never>;
+  "notifications.liveActivity.a11yReplaceHint": Record<string, never>;
+  "notifications.liveActivity.a11yStopHint": Record<string, never>;
+  "notifications.liveActivity.actionFollow": Record<string, never>;
+  "notifications.liveActivity.actionFollowAgain": Record<string, never>;
+  "notifications.liveActivity.actionFollowing": Record<string, never>;
+  "notifications.liveActivity.actionOpenSettings": Record<string, never>;
+  "notifications.liveActivity.announceReplaced": Record<string, never>;
+  "notifications.liveActivity.announceStarted": Record<string, never>;
+  "notifications.liveActivity.announceStopped": Record<string, never>;
+  "notifications.liveActivity.detailExpired": Record<string, never>;
+  "notifications.liveActivity.detailOff": Record<string, never>;
+  "notifications.liveActivity.detailOn": Record<string, never>;
+  "notifications.liveActivity.detailOtherActive": Record<string, never>;
+  "notifications.liveActivity.detailStarting": Record<string, never>;
+  "notifications.liveActivity.detailStopping": Record<string, never>;
+  "notifications.liveActivity.disabledDetail": Record<string, never>;
+  "notifications.liveActivity.disclosureApprovalDetail": Record<string, never>;
+  "notifications.liveActivity.disclosureApprovalLabel": Record<string, never>;
+  "notifications.liveActivity.disclosureCancel": Record<string, never>;
+  "notifications.liveActivity.disclosureClose": Record<string, never>;
+  "notifications.liveActivity.disclosureConfirm": Record<string, never>;
+  "notifications.liveActivity.disclosureDurationDetail": Record<string, never>;
+  "notifications.liveActivity.disclosureDurationLabel": Record<string, never>;
+  "notifications.liveActivity.disclosureHeadline": Record<string, never>;
+  "notifications.liveActivity.disclosureHiddenDetail": Record<string, never>;
+  "notifications.liveActivity.disclosureHiddenLabel": Record<string, never>;
+  "notifications.liveActivity.disclosureTitle": Record<string, never>;
+  "notifications.liveActivity.disclosureVisibleDetail": Record<string, never>;
+  "notifications.liveActivity.disclosureVisibleLabel": Record<string, never>;
+  "notifications.liveActivity.errorStart": Record<string, never>;
+  "notifications.liveActivity.errorStop": Record<string, never>;
+  "notifications.liveActivity.generalAlertOffDetail": Record<string, never>;
+  "notifications.liveActivity.generalAlertOffTitle": Record<string, never>;
+  "notifications.liveActivity.railControlLabel": { agent: string };
+  "notifications.liveActivity.replaceCancel": Record<string, never>;
+  "notifications.liveActivity.replaceClose": Record<string, never>;
+  "notifications.liveActivity.replaceConfirm": Record<string, never>;
+  "notifications.liveActivity.replaceDetail": Record<string, never>;
+  "notifications.liveActivity.replaceDetailNamed": { current: string; next: string };
+  "notifications.liveActivity.replaceHeadline": Record<string, never>;
+  "notifications.liveActivity.replaceTitle": Record<string, never>;
+  "notifications.liveActivity.title": Record<string, never>;
   "notifications.phoneSwitch.checking": Record<string, never>;
   "notifications.phoneSwitch.denied": Record<string, never>;
   "notifications.phoneSwitch.off": Record<string, never>;

@@ -48,6 +48,7 @@ import {
 } from '../nav/state';
 import {DeviceKeyLinkGate} from '../features/deviceKey/DeviceKeyLinkSheet';
 import {NotificationPrimerGate} from '../features/onboarding/NotificationPrimer';
+import {LiveActivityProvider} from '../liveActivity/LiveActivityProvider';
 import PushPresentationSync from '../push/PushPresentationSync';
 import PushProvider from '../push/PushProvider';
 import {useNotificationTapRouting} from '../push/useNotificationTapRouting';
@@ -154,22 +155,24 @@ export default function AppShell({
     // for it (goal RN-N1).
     <SessionProvider member={member}>
       <PushProvider>
-        <RealtimeProvider>
-          <ExpressionProvider>
-            {/* 허들 통화 하나의 수명은 셸이 진다(#2768). 통화 런타임이 없는 판(1단계)에서는 아무것도 그리지 않는다. */}
-            <HuddleRoot>
-              <Shell initialNav={initialNav} />
-            </HuddleRoot>
-          </ExpressionProvider>
-          {/* iOS 공유 시트가 떠 있는 동안(과 막 걷힌 직후) 뒤 화면으로 새는 터치를 삼킨다 — 시트를 닫는 탭이 시트 뒤의 줄·단추를 누르지 않게(#5207). 평소엔 아무것도 그리지 않는다. */}
-          <ShareSheetTouchShield />
-          {/* M3 알림 미리 안내(#2820). 권한이 아직 안 물어졌을 때만 셸 위에 선다. */}
-          <NotificationPrimerGate />
-          {/* QR 연결 직후 기기 키 등록과 맥 승인 대기(#3026). M3 뒤에 선다. */}
-          <DeviceKeyLinkGate />
-          {/* 알림 확장에게 건네는 것: 설정 둘, 채널 이름(#4316). 화면은 없다. */}
-          <PushPresentationSync />
-        </RealtimeProvider>
+        <LiveActivityProvider>
+          <RealtimeProvider>
+            <ExpressionProvider>
+              {/* 허들 통화 하나의 수명은 셸이 진다(#2768). 통화 런타임이 없는 판(1단계)에서는 아무것도 그리지 않는다. */}
+              <HuddleRoot>
+                <Shell initialNav={initialNav} />
+              </HuddleRoot>
+            </ExpressionProvider>
+            {/* iOS 공유 시트가 떠 있는 동안(과 막 걷힌 직후) 뒤 화면으로 새는 터치를 삼킨다 — 시트를 닫는 탭이 시트 뒤의 줄·단추를 누르지 않게(#5207). 평소엔 아무것도 그리지 않는다. */}
+            <ShareSheetTouchShield />
+            {/* M3 알림 미리 안내(#2820). 권한이 아직 안 물어졌을 때만 셸 위에 선다. */}
+            <NotificationPrimerGate />
+            {/* QR 연결 직후 기기 키 등록과 맥 승인 대기(#3026). M3 뒤에 선다. */}
+            <DeviceKeyLinkGate />
+            {/* 알림 확장에게 건네는 것: 설정 둘, 채널 이름(#4316). 화면은 없다. */}
+            <PushPresentationSync />
+          </RealtimeProvider>
+        </LiveActivityProvider>
       </PushProvider>
     </SessionProvider>
   );
