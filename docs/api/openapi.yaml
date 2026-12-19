@@ -13128,7 +13128,9 @@ paths:
         member-scoped (remote) host the poll also withholds every control but
         `kill` whose requester is not the host's owner — so every agent
         `input`/`read`/`spawn` — and every shell spawn (ADR-0188 R0.1: rows
-        dispatched before R0 are not delivered). A withheld control stays
+        dispatched before R0 are not delivered). This check uses the original
+        requester even for Codex and Claude, regardless of the shared-host
+        Claude setting (ADR-0188 D3, #7319). A withheld control stays
         `dispatched`; the poll writes nothing. Since R0.1 (A′) the decision
         route and the spawn tool no longer create such rows, so the withholding
         is the defence for rows made before.
@@ -13434,14 +13436,22 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: >
-            Active channel membership required, or (`error.code: personal_host_only_tool` (ADR-0188 §8.14 X4, #7238): the tool is Grok Build or Antigravity and the host is a shared (workspace-scoped or cloud) host, or a member-scoped host whose owner is not the requester — refused whatever this server's switches).
+            Active channel membership and an unrevoked host are required.
+            On a member-scoped host only its owner may start work, including
+            Codex and Claude (ADR-0188 D3, #7319). A different session owner
+            gets `error.code: remote_host_owner_required` and `error.message:
+            개인 실행 자리에서는 주인만 세션을 만들 수 있어요.` before any slot or card.
+            Grok Build and Antigravity keep `error.code: personal_host_only_tool`
+            on shared hosts and other members' hosts (ADR-0188 §8.14 X4).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: >
-            No session was created. error.message is the stable machine-readable
+            A signed create requires a dispatch eligible for the signing host.
+            An agent dispatch cannot start a session on a member-scoped host.
+            For capacity refusals, error.message is the stable machine-readable
             reason pool_exhausted or member_limit. v0 does not enqueue or emit an
             outbox event; automatic queue start and waiting-card UX are follow-ups.
           content:
@@ -13871,10 +13881,13 @@ paths:
             Caller is not an active member of the source session's anchor
             channel (ADR-0143 D3 — eligibility is channel membership, not the
             source member_id), or the target is a member-scoped work host owned
-            by somebody else, or (ADR-0188 R0, `error.code:
+            by somebody else (`error.code: remote_host_owner_required`,
+            ADR-0188 D3, #7319), or (ADR-0188 R0, `error.code:
             remote_host_shell_refused`) the session is a shell and the target is
             a member-scoped host — refused even for its owner, because a resume
-            writes a spawn and a remote host never spawns a shell, or (`error.code: personal_host_only_tool` (ADR-0188 §8.14 X4, #7238): the tool is Grok Build or Antigravity and the host is a shared (workspace-scoped or cloud) host, or a member-scoped host whose owner is not the requester — refused whatever this server's switches).
+            writes a spawn and a remote host never spawns a shell. A shared
+            target refuses Grok Build and Antigravity with `error.code:
+            personal_host_only_tool` (ADR-0188 §8.14 X4, #7238).
           content:
             application/json:
               schema:
@@ -15030,9 +15043,13 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: >
-            Human bearer, wrong agent/run lineage, member-host owner mismatch,
+            Human bearer, wrong agent/run lineage, member-host owner mismatch
+            (`error.code: remote_host_owner_required`, ADR-0188 D3, #7319),
             or (ADR-0188 R0, `error.code: remote_host_kill_only`) an
-            input/read/spawn addressed to a member-scoped host, or (`error.code: personal_host_only_tool` (ADR-0188 §8.14 X4, #7238): the tool is Grok Build or Antigravity and the host is a shared (workspace-scoped or cloud) host, or a member-scoped host whose owner is not the requester — refused whatever this server's switches), or (ADR-0190 D4,
+            input/read/spawn addressed to a member-scoped host, or a spawn
+            or input for Grok Build or Antigravity on a shared host
+            (`error.code: personal_host_only_tool`, ADR-0188 §8.14 X4, #7238),
+            or (ADR-0190 D4,
             `error.code: local_session_no_control`) any control naming a shared
             local session (`origin=local_pty`), judged before the host-scope rule.
           content:
