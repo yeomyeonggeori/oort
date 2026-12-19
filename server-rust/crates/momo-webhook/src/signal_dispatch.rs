@@ -14,6 +14,7 @@
 //! exactly what [`count_signal_runs`] counts.
 
 use momo_db::DbError;
+use serde_json::Value;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
@@ -70,6 +71,150 @@ pub enum SignalCheck {
     ExecutionSite,
     Switches,
     GroupRunning,
+    /// ADR-0235 D4 · 불변식 8 (#7742): an agent-authored message never starts a signal run.
+    LoopAgentAuthor,
+    /// ADR-0235 D4 · 불변식 8 (#7742): an outbound event re-entering this installation posts only.
+    LoopOutboundReentry,
+}
+
+/// Headers inspected to detect this installation's outbound events re-entering an inbound address.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OutboundReentryHeaders<'a> {
+    pub delivery_id: Option<&'a str>,
+    pub event_kind: Option<&'a str>,
+    pub signature: Option<&'a str>,
+    pub instance_id: Option<&'a str>,
+    pub delivery_matches_workspace: bool,
+}
+
+/// Pure loop check (ADR-0235 D4 · 불변식 8, #7742): true when the request is an outbound event
+/// emitted by this installation (v1 `oort.event.v1` or v0 `momo.event.v0` envelope / headers).
+pub fn is_self_outbound_reentry(
+    workspace_id: Uuid,
+    address_id: Uuid,
+    instance_id: Option<&str>,
+    headers: &OutboundReentryHeaders<'_>,
+    body_json: Option<&Value>,
+) -> bool {
+    let inst = instance_id.filter(|s| !s.is_empty());
+    if let Some(obj) = body_json.and_then(Value::as_object) {
+        let schema = obj.get("schema").and_then(Value::as_str);
+        if matches!(schema, Some("oort.event.v1" | "momo.event.v0")) {
+            let same_ws = obj
+                .get("workspace_id")
+                .and_then(Value::as_str)
+                .and_then(|s| Uuid::parse_str(s).ok())
+                == Some(workspace_id);
+            let same_origin_addr = obj
+                .get("origin")
+                .and_then(Value::as_object)
+                .filter(|o| o.get("kind").and_then(Value::as_str) == Some("webhook"))
+                .and_then(|o| o.get("address_id").and_then(Value::as_str))
+                .and_then(|s| Uuid::parse_str(s).ok())
+                == Some(address_id);
+            let same_inst = inst.is_some()
+                && (obj.get("instance_id").and_then(Value::as_str) == inst
+                    || obj
+                        .get("origin")
+                        .and_then(|o| o.get("instance_id"))
+                        .and_then(Value::as_str)
+                        == inst);
+            if same_ws || same_origin_addr || same_inst {
+                return true;
+            }
+        }
+    }
+    let has_outbound_headers = headers.delivery_id.is_some_and(|s| !s.is_empty())
+        && headers.event_kind.is_some_and(|s| !s.is_empty())
+        && headers.signature.is_some_and(|s| s.starts_with("v1="));
+    if has_outbound_headers
+        && (headers.delivery_matches_workspace || (inst.is_some() && headers.instance_id == inst))
+    {
+        return true;
+    }
+    false
+}
+
+pub async fn outbound_delivery_exists_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    delivery_id_header: &str,
+) -> Result<bool, DbError> {
+    let Ok(outbox_id) = delivery_id_header.trim().parse::<i64>() else {
+        return Ok(false);
+    };
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM event_subscription_delivery \
+          WHERE workspace_id = $1 AND outbox_id = $2)",
+    )
+    .bind(workspace_id)
+    .bind(outbox_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
+pub async fn author_is_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<bool, DbError> {
+    // Dedicated webhook authors use `member.kind = 'agent'` with no `agent` row
+    // (`installations.rs`), so only members backed by an `agent` row are AI agents.
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM member m \
+           JOIN agent a ON a.workspace_id = m.workspace_id AND a.member_id = m.id \
+          WHERE m.workspace_id = $1 AND m.id = $2 AND m.kind = 'agent')",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// True when no non-terminal signal run for `(workspace_id, address_id, group_key)` is in flight.
+pub async fn is_signal_group_idle_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    address_id: Uuid,
+    group_key: &str,
+) -> Result<bool, DbError> {
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS ( \
+           SELECT 1 FROM agent_run r \
+            WHERE r.workspace_id = $1 \
+              AND r.status::text IN ('queued', 'running', 'awaiting_approval', 'paused') \
+              AND r.input->'signal'->>'address_id' = $2 \
+              AND r.input->'signal'->>'group_key' = $3 \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(address_id.to_string())
+    .bind(group_key)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// Insert the initial `received` row in `signal_state` (idempotent per message).
+pub async fn insert_signal_state_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    signal_id: Uuid,
+    message_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO signal_state (workspace_id, signal_id, message_id, status) \
+         VALUES ($1, $2, $3, 'received') \
+         ON CONFLICT (workspace_id, message_id) DO NOTHING",
+    )
+    .bind(workspace_id)
+    .bind(signal_id)
+    .bind(message_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,24 +241,32 @@ pub struct SignalAddress {
 
 const AGENT_IN_CHANNEL: &str = "\
 SELECT a.max_run_steps, \
-       (EXISTS (SELECT 1 FROM membership ms \
-                 WHERE ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
-                   AND ms.member_id = m.id AND ms.left_at IS NULL) \
-        AND (COALESCE(a.config->>'execution_mode', '') <> 'hosted_dial_in' \
-             OR EXISTS ( \
-                  SELECT 1 FROM hosted_agent_connection hc \
-                    JOIN token t ON t.workspace_id = hc.workspace_id \
-                                AND t.id = hc.active_token_id \
-                   WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
-                     AND hc.status = 'active' AND hc.proved_at IS NOT NULL \
-                     AND t.kind = 'agent_bearer' \
-                     AND t.credential_class IN ('hosted_active', 'hosted_oauth_access') \
-                     AND t.revoked_at IS NULL \
-                     AND (t.expires_at IS NULL OR t.expires_at > now()) \
-                     AND t.hosted_connection_id = hc.id \
-                     AND t.actor_member_id = hc.agent_member_id \
-                     AND t.audience = '/v1/mcp/agent-port' \
-                     AND c.id = ANY(hc.approved_channel_ids)))) AS in_channel \
+       COALESCE( \
+         a.member_id IS NOT NULL \
+         AND a.invocation_scope <> 'owner_only' \
+         AND NOT a.uses_owner_key \
+         AND NOT a.personal_agent \
+         AND a.connector_owner_human_id IS NULL \
+         AND a.personal_external_owner_id IS NULL \
+         AND EXISTS (SELECT 1 FROM membership ms \
+                      WHERE ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
+                        AND ms.member_id = m.id AND ms.left_at IS NULL) \
+         AND (COALESCE(a.config->>'execution_mode', '') <> 'hosted_dial_in' \
+              OR EXISTS ( \
+                   SELECT 1 FROM hosted_agent_connection hc \
+                     JOIN token t ON t.workspace_id = hc.workspace_id \
+                                 AND t.id = hc.active_token_id \
+                    WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
+                      AND hc.status = 'active' AND hc.proved_at IS NOT NULL \
+                      AND t.kind = 'agent_bearer' \
+                      AND t.credential_class IN ('hosted_active', 'hosted_oauth_access') \
+                      AND t.revoked_at IS NULL \
+                      AND (t.expires_at IS NULL OR t.expires_at > now()) \
+                      AND t.hosted_connection_id = hc.id \
+                      AND t.actor_member_id = hc.agent_member_id \
+                      AND t.audience = '/v1/mcp/agent-port' \
+                      AND c.id = ANY(hc.approved_channel_ids))), \
+         false) AS in_channel \
   FROM channel c \
   LEFT JOIN member m \
     ON m.workspace_id = c.workspace_id AND m.id = $3 \
@@ -136,6 +289,20 @@ pub async fn decide_signal_job_in_tx(
     state: &AddressGateState,
     remaining: RemainingChecks,
 ) -> Result<SignalDispatch, DbError> {
+    decide_signal_job_for_delivery_in_tx(conn, at, state, remaining, None, None, false).await
+}
+
+/// Full delivery decision including loop breakers and live per-address `group_key` idle check
+/// evaluated under the address advisory lock (ADR-0235 D4 · 불변식 8, #7742).
+pub async fn decide_signal_job_for_delivery_in_tx(
+    conn: &mut PgConnection,
+    at: SignalAddress,
+    state: &AddressGateState,
+    remaining: RemainingChecks,
+    group_key: Option<&str>,
+    author_member_id: Option<Uuid>,
+    self_reentry: bool,
+) -> Result<SignalDispatch, DbError> {
     match (ingress_gate(state), post_only_reason(state)) {
         (IngressGate::Reject, _) => return Ok(SignalDispatch::Reject),
         (IngressGate::PostOnly, reason) => {
@@ -148,6 +315,14 @@ pub async fn decide_signal_job_in_tx(
         return Ok(SignalDispatch::PostOnly(PostOnlyReason::NoAssignedAgent));
     };
     let ws = at.workspace_id;
+    if let Some(author) = author_member_id {
+        if author_is_agent_in_tx(conn, ws, author).await? {
+            return Ok(SignalDispatch::Blocked(SignalCheck::LoopAgentAuthor));
+        }
+    }
+    if self_reentry {
+        return Ok(SignalDispatch::Blocked(SignalCheck::LoopOutboundReentry));
+    }
     lock(conn, format!("signal-address:{ws}:{}", at.address_id)).await?;
     lock(conn, format!("signal-agent:{ws}:{agent}")).await?;
     let counts = count_signal_runs(conn, ws, at.address_id, agent).await?;
@@ -168,6 +343,10 @@ pub async fn decide_signal_job_in_tx(
     let Some(max_steps) = max_steps.filter(|_| in_channel) else {
         return Ok(SignalDispatch::Blocked(SignalCheck::AgentNotInChannel));
     };
+    let live_group_idle = match group_key {
+        Some(key) => is_signal_group_idle_in_tx(conn, ws, at.address_id, key).await?,
+        None => true,
+    };
     let RemainingChecks {
         assignee_person_valid,
         execution_site_confirmed,
@@ -178,7 +357,7 @@ pub async fn decide_signal_job_in_tx(
         (assignee_person_valid, SignalCheck::AssigneePerson),
         (execution_site_confirmed, SignalCheck::ExecutionSite),
         (switches_on, SignalCheck::Switches),
-        (group_idle, SignalCheck::GroupRunning),
+        (group_idle && live_group_idle, SignalCheck::GroupRunning),
     ]
     .into_iter()
     .find(|(open, _)| !open);
@@ -248,5 +427,82 @@ mod tests {
         }
         // Active only: paused 6, then no agent 3 (of the 6 unpaused), then notify-only 1.
         assert_eq!(seen, [6, 3, 1]);
+    }
+
+    #[test]
+    fn self_outbound_reentry_catches_v1_v0_and_headers_but_allows_external() {
+        let ws = Uuid::from_u128(1);
+        let other_ws = Uuid::from_u128(2);
+        let addr = Uuid::from_u128(3);
+        let none = OutboundReentryHeaders::default();
+        let v1_same_ws = serde_json::json!({"schema": "oort.event.v1", "workspace_id": ws});
+        let v1_origin = serde_json::json!({
+            "schema": "oort.event.v1", "workspace_id": other_ws,
+            "origin": {"kind": "webhook", "address_id": addr}
+        });
+        let v0_same_ws = serde_json::json!({"schema": "momo.event.v0", "workspace_id": ws});
+        let v1_other = serde_json::json!({"schema": "oort.event.v1", "workspace_id": other_ws});
+        let external = serde_json::json!({"ticket": {"id": "T-1"}, "text": "alert"});
+        assert!(is_self_outbound_reentry(
+            ws,
+            addr,
+            None,
+            &none,
+            Some(&v1_same_ws)
+        ));
+        assert!(is_self_outbound_reentry(
+            ws,
+            addr,
+            None,
+            &none,
+            Some(&v1_origin)
+        ));
+        assert!(is_self_outbound_reentry(
+            ws,
+            addr,
+            None,
+            &none,
+            Some(&v0_same_ws)
+        ));
+        assert!(!is_self_outbound_reentry(
+            ws,
+            addr,
+            None,
+            &none,
+            Some(&v1_other)
+        ));
+        assert!(!is_self_outbound_reentry(
+            ws,
+            addr,
+            None,
+            &none,
+            Some(&external)
+        ));
+        let hdr = OutboundReentryHeaders {
+            delivery_id: Some("42"),
+            event_kind: Some("message.created"),
+            signature: Some("v1=abcd"),
+            instance_id: Some("inst-1"),
+            delivery_matches_workspace: true,
+        };
+        assert!(is_self_outbound_reentry(
+            ws,
+            addr,
+            Some("inst-1"),
+            &hdr,
+            Some(&external)
+        ));
+        let foreign_hdr = OutboundReentryHeaders {
+            delivery_matches_workspace: false,
+            instance_id: Some("inst-2"),
+            ..hdr
+        };
+        assert!(!is_self_outbound_reentry(
+            ws,
+            addr,
+            Some("inst-1"),
+            &foreign_hdr,
+            Some(&external)
+        ));
     }
 }

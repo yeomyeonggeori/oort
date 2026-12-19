@@ -99,6 +99,44 @@ const MIN_REDACTABLE_SECRET_CHARS: usize = 16;
 // jobs: claim / renew / release
 // ---------------------------------------------------------------------------
 
+/// ADR-0235 D4 (#7742) · ADR-0200 증보 8 L4: reclaim expired signal gateway jobs, fail any
+/// 3rd-expiry `agent_run` rows, and remove their status reactions in the same transaction.
+pub async fn reclaim_expired_signal_jobs_and_runs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<momo_outbox::SignalLeaseSweep, momo_db::DbError> {
+    let (sweep, failed_run_ids) = momo_outbox::reclaim_expired_signal_jobs_with_runs_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+    )
+    .await
+    .map_err(momo_db::DbError::from)?;
+    if !failed_run_ids.is_empty() {
+        momo_db::sqlx::query(
+            "UPDATE agent_run \
+                SET status = 'failed'::run_status, \
+                    error = jsonb_build_object('code', 'signal_lease_expired', 'reason', $3::text), \
+                    deadline_at = NULL, updated_at = now(), finished_at = now() \
+              WHERE workspace_id = $1 AND id = ANY($2) \
+                AND status IN ('queued', 'running', 'paused')",
+        )
+        .bind(workspace_id)
+        .bind(&failed_run_ids)
+        .bind(momo_outbox::SIGNAL_LEASE_EXPIRED_LAST_ERROR)
+        .execute(&mut *conn)
+        .await?;
+        momo_messaging::status_reaction::on_runs_terminal_in_tx(
+            conn,
+            workspace_id,
+            &failed_run_ids,
+        )
+        .await?;
+    }
+    Ok(sweep)
+}
+
 /// `GET …/agents/{agent}/gateway/jobs/pending` — claim work, with a lease.
 pub async fn pending_jobs(
     State(state): State<AppState>,
@@ -137,6 +175,7 @@ pub async fn pending_jobs(
                 if !is_active_agent_in_tx(conn, workspace_id, agent_id).await? {
                     return Ok(Err(ApiError::not_found("active agent not found")));
                 }
+                reclaim_expired_signal_jobs_and_runs_in_tx(conn, workspace_id, agent_id).await?;
                 let claimed = claim_gateway_jobs_in_tx(conn, workspace_id, agent_id, limit)
                     .await
                     .map_err(momo_db::DbError::from)?;
