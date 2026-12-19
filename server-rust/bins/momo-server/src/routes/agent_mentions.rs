@@ -151,6 +151,8 @@ const THREAD_WAKE_SKIPPED_ACTION: &str = "agent.thread_wake.skipped";
 /// `dm_implicit` run instead of starting a second one.
 const DM_COALESCED_ACTION: &str = "agent.dm.coalesced";
 const THREAD_WAKE_COALESCED_ACTION: &str = "agent.thread_wake.coalesced";
+/// ADR-0235 D4 (#7742): signal run + job queued through the shared mention path.
+const SIGNAL_QUEUED_ACTION: &str = "agent.signal.queued";
 
 /// Everything the routing needs about the message that triggered it.
 #[derive(Debug, Clone, Copy)]
@@ -734,6 +736,7 @@ pub(crate) async fn route_agent_mentions_in_tx(
                 queued_action: MENTION_QUEUED_ACTION,
                 announce_offline_queue: true,
                 invoker,
+                signal: None,
             },
             hosted_connection_id,
             &routing,
@@ -862,6 +865,7 @@ async fn message_gate_in_tx(
         Addressing::Mention => Entry::Mention,
         Addressing::DirectMessage => Entry::DirectMessage,
         Addressing::ThreadReply => Entry::ThreadReply,
+        Addressing::Signal => return Ok(delivery_gate(agent, send)),
     };
     let call = call_in_tx(
         conn,
@@ -1012,6 +1016,119 @@ struct Turn<'a> {
     /// connection's job, from stored facts only. `None` for every other agent, so a
     /// team connection's job payload is byte-for-byte what it was.
     invoker: Option<TurnInvoker>,
+    /// ADR-0235 D4 (#7742): server-owned signal metadata attached to run input and job payload.
+    signal: Option<SignalTurnMeta>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SignalTurnMeta {
+    pub signal_id: Uuid,
+    pub address_id: Uuid,
+    pub group_key: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct SignalTurnInput<'a> {
+    pub workspace_id: Uuid,
+    pub channel_id: Uuid,
+    pub message_id: Uuid,
+    pub message_seq: i64,
+    pub author_member_id: Uuid,
+    pub agent_member_id: Uuid,
+    pub body: &'a str,
+    pub hlc_ts: i64,
+    pub gateway_enabled: bool,
+    pub hosted_delivery_enabled: bool,
+    pub context_max_messages: i64,
+    pub signal: SignalTurnMeta,
+}
+
+/// Enqueue one signal run + `agent_job` + inbox reference + audit row in the receive transaction
+/// by reusing [`enqueue_turn_in_tx`] directly (ADR-0235 D4, #7742).
+pub(crate) async fn enqueue_signal_turn_in_tx(
+    conn: &mut PgConnection,
+    req: SignalTurnInput<'_>,
+) -> Result<Option<QueuedMention>, DbError> {
+    let candidates =
+        load_mention_candidates_in_tx(&mut *conn, req.workspace_id, req.channel_id).await?;
+    let Some(agent) = candidates
+        .iter()
+        .find(|candidate| candidate.member_id == req.agent_member_id)
+    else {
+        return Ok(None);
+    };
+    if !agent.is_channel_member || agent.paused {
+        return Ok(None);
+    }
+    let hosted_connection_id = if agent.hosted_delivery_disabled {
+        if !req.hosted_delivery_enabled || !agent.hosted_channel_approved {
+            return Ok(None);
+        }
+        let Some(connection_id) = agent.hosted_active_connection_id else {
+            return Ok(None);
+        };
+        Some(connection_id)
+    } else {
+        None
+    };
+    let Ok(routing) = resolve_mention_routing(agent, None) else {
+        return Ok(None);
+    };
+    let connector_trial = momo_agent::ConnectorTrialAttest::default();
+    let send = MentionSend {
+        workspace_id: req.workspace_id,
+        channel_id: req.channel_id,
+        message_id: req.message_id,
+        message_seq: req.message_seq,
+        root_id: None,
+        author_member_id: req.author_member_id,
+        author_is_agent: false,
+        author_is_human: false,
+        body: req.body,
+        hlc_ts: req.hlc_ts,
+        via_token_id: None,
+        gateway_enabled: req.gateway_enabled,
+        hosted_delivery_enabled: req.hosted_delivery_enabled,
+        subscription_agents_enabled: false,
+        claude_subscription_agents_enabled: false,
+        connector_trial: &connector_trial,
+        context_max_messages: req.context_max_messages,
+        inplace_grant_enabled: false,
+        routing: None,
+    };
+    let trigger = MentionTrigger {
+        workspace_id: req.workspace_id,
+        channel_id: req.channel_id,
+        message_id: req.message_id,
+        message_seq: req.message_seq,
+        author_member_id: req.author_member_id,
+        body: req.body,
+        hlc_ts: req.hlc_ts,
+    };
+    let mut context_window = None;
+    enqueue_turn_in_tx(
+        conn,
+        &send,
+        &trigger,
+        agent,
+        Turn {
+            trigger: RunTrigger::Signal {
+                message_id: req.message_id,
+                agent_member_id: agent.member_id,
+            },
+            addressing: Addressing::Signal,
+            requested: None,
+            wake_reason: Some(momo_agent::SIGNAL_WAKE_REASON),
+            queued_action: SIGNAL_QUEUED_ACTION,
+            announce_offline_queue: false,
+            invoker: None,
+            signal: Some(req.signal),
+        },
+        hosted_connection_id,
+        &routing,
+        &mut context_window,
+    )
+    .await
 }
 
 /// The server-filled invoker fields of one job (PX3).
@@ -1107,6 +1224,20 @@ async fn enqueue_turn_in_tx(
         turn.requested,
     );
     stamp_addressing(&mut input, turn.addressing);
+    if let (Some(meta), Some(object)) = (turn.signal.as_ref(), input.as_object_mut()) {
+        object.insert(
+            "wake_reason".into(),
+            Value::String(momo_agent::SIGNAL_WAKE_REASON.to_string()),
+        );
+        object.insert(
+            "signal".into(),
+            serde_json::json!({
+                "id": meta.signal_id.to_string(),
+                "address_id": meta.address_id.to_string(),
+                "group_key": meta.group_key,
+            }),
+        );
+    }
     let created = create_agent_run_in_tx(
         &mut *conn,
         send.workspace_id,
@@ -1148,10 +1279,22 @@ async fn enqueue_turn_in_tx(
         "worker"
     };
     let mut payload = mention_job_payload(trigger, agent, routing, created.id, window, 0, delivery);
-    attach_app_tool_grants_in_tx(&mut *conn, send.workspace_id, trigger, agent, &mut payload)
-        .await?;
+    if turn.signal.is_none() {
+        attach_app_tool_grants_in_tx(&mut *conn, send.workspace_id, trigger, agent, &mut payload)
+            .await?;
+    }
     if let (Some(reason), Some(object)) = (turn.wake_reason, payload.as_object_mut()) {
         object.insert("wake_reason".into(), Value::String(reason.to_string()));
+    }
+    if let (Some(meta), Some(object)) = (turn.signal.as_ref(), payload.as_object_mut()) {
+        object.insert(
+            "signal".into(),
+            serde_json::json!({
+                "id": meta.signal_id.to_string(),
+                "address_id": meta.address_id.to_string(),
+                "group_key": meta.group_key,
+            }),
+        );
     }
     // #6760 (PX3): only a personal external connection's job gets the invoker fields.
     if let Some(invoker) = turn.invoker.as_ref() {
@@ -1541,6 +1684,7 @@ async fn wake_thread_opener_in_tx(
             queued_action: THREAD_WAKE_QUEUED_ACTION,
             announce_offline_queue: false,
             invoker,
+            signal: None,
         },
         hosted_connection_id,
         &routing,
@@ -2970,6 +3114,7 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
             queued_action: MENTION_QUEUED_ACTION,
             announce_offline_queue: false,
             invoker: None,
+            signal: None,
         },
         hosted_connection_id,
         &routing,
@@ -3083,6 +3228,7 @@ pub(crate) async fn enqueue_forwarded_teammate_job_in_tx(
                 display_name: requester_name,
                 forwarded_by: Some(personal.owner_display_name.clone()),
             }),
+            signal: None,
         },
         hosted_connection_id,
         &routing,

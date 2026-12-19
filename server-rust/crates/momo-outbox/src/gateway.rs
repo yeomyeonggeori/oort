@@ -65,6 +65,30 @@ pub const HOSTED_LEASE_SECONDS_DEFAULT: i64 = 30 * 60;
 pub const HOSTED_LEASE_SECONDS_MIN: i64 = 5 * 60;
 pub const HOSTED_LEASE_SECONDS_MAX: i64 = 120 * 60;
 
+/// ADR-0235 D4 (#7742): an expired signal job is re-exposed up to 2 times; the 3rd expiry fails it.
+pub const SIGNAL_LEASE_MAX_REQUEUES: i32 = 2;
+pub const SIGNAL_LEASE_EXPIRED_LAST_ERROR: &str = "signal lease expired";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalLeaseExpiryAction {
+    Requeue,
+    Fail,
+}
+
+pub fn signal_lease_expiry_action(requeues_so_far: i32) -> SignalLeaseExpiryAction {
+    if requeues_so_far < SIGNAL_LEASE_MAX_REQUEUES {
+        SignalLeaseExpiryAction::Requeue
+    } else {
+        SignalLeaseExpiryAction::Fail
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SignalLeaseSweep {
+    pub requeued: i64,
+    pub failed: i64,
+}
+
 /// Clamp an operator-supplied hosted lease into `[5 min, 120 min]`. The claim
 /// and renew statements both go through this, so an out-of-range value cannot
 /// reach SQL whichever caller built the number.
@@ -444,6 +468,12 @@ o.workspace_id = $1 \
               AND o.partition_key = $2 \
               AND lower(o.payload->>'agent_member_id') = lower($2::text) \
               AND (o.lease_expires_at IS NULL OR o.lease_expires_at <= now()) \
+              AND NOT ( \
+                COALESCE(o.payload->>'wake_reason' = 'signal', false) \
+                AND o.lease_owner IS NOT NULL \
+                AND o.lease_expires_at <= now() \
+                AND o.attempts >= 2 \
+              ) \
               AND NOT EXISTS ( \
                 SELECT 1 FROM agent_run r \
                  WHERE r.workspace_id = o.workspace_id \
@@ -864,6 +894,87 @@ pub async fn close_archived_agent_jobs_in_tx(
     .await
 }
 
+/// ADR-0235 D4 (#7742): handle expired leases on signal gateway jobs.
+/// Up to [`SIGNAL_LEASE_MAX_REQUEUES`] (2) expiries re-expose the job (`attempts` + 1, lease
+/// cleared, `signal_state` back to `received`); the 3rd expiry closes the job, run, and
+/// `signal_state` as `failed`.
+pub async fn reclaim_expired_signal_jobs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<SignalLeaseSweep, sqlx::Error> {
+    let failed: i64 = sqlx::query_scalar(
+        "WITH expired AS ( \
+           UPDATE outbox o \
+              SET status = 'failed', attempts = o.attempts + 1, processed_at = now(), \
+                  last_error = $4, lease_owner = NULL, lease_acquired_at = NULL, \
+                  lease_expires_at = NULL \
+            WHERE o.workspace_id = $1 AND o.kind = 'agent_job' AND o.method = 'gateway' \
+              AND o.status = 'pending' AND o.partition_key = $2 \
+              AND lower(o.payload->>'agent_member_id') = lower($2::text) \
+              AND o.payload->>'wake_reason' = 'signal' \
+              AND o.lease_owner IS NOT NULL AND o.lease_expires_at <= now() \
+              AND o.attempts >= $3 \
+           RETURNING o.workspace_id, lower(o.payload->>'run_id') AS run_id \
+         ), failed_runs AS ( \
+           UPDATE agent_run r \
+              SET status = 'failed'::run_status, \
+                  error = jsonb_build_object('code', 'signal_lease_expired', 'reason', $4::text), \
+                  deadline_at = NULL, updated_at = now(), finished_at = now() \
+             FROM expired e \
+            WHERE r.workspace_id = e.workspace_id AND r.id::text = e.run_id \
+              AND r.status IN ('queued', 'running', 'paused') \
+           RETURNING r.id \
+         ), failed_signals AS ( \
+           UPDATE signal_state s \
+              SET status = 'failed', updated_at = now() \
+             FROM expired e \
+             JOIN agent_run r ON r.workspace_id = e.workspace_id AND r.id::text = e.run_id \
+            WHERE s.workspace_id = e.workspace_id AND s.message_id = r.trigger_message_id \
+              AND s.status NOT IN ('resolved', 'dismissed', 'handed_off', 'failed') \
+           RETURNING 1 \
+         ) \
+         SELECT count(*)::bigint FROM expired",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(SIGNAL_LEASE_MAX_REQUEUES)
+    .bind(SIGNAL_LEASE_EXPIRED_LAST_ERROR)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    let requeued: i64 = sqlx::query_scalar(
+        "WITH requeued AS ( \
+           UPDATE outbox o \
+              SET attempts = o.attempts + 1, \
+                  lease_owner = NULL, lease_acquired_at = NULL, lease_expires_at = NULL \
+            WHERE o.workspace_id = $1 AND o.kind = 'agent_job' AND o.method = 'gateway' \
+              AND o.status = 'pending' AND o.partition_key = $2 \
+              AND lower(o.payload->>'agent_member_id') = lower($2::text) \
+              AND o.payload->>'wake_reason' = 'signal' \
+              AND o.lease_owner IS NOT NULL AND o.lease_expires_at <= now() \
+              AND o.attempts < $3 \
+           RETURNING o.workspace_id, lower(o.payload->>'run_id') AS run_id \
+         ), reset_signals AS ( \
+           UPDATE signal_state s \
+              SET status = 'received', updated_at = now() \
+             FROM requeued q \
+             JOIN agent_run r ON r.workspace_id = q.workspace_id AND r.id::text = q.run_id \
+            WHERE s.workspace_id = q.workspace_id AND s.message_id = r.trigger_message_id \
+              AND s.status = 'triaging' \
+           RETURNING 1 \
+         ) \
+         SELECT count(*)::bigint FROM requeued",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(SIGNAL_LEASE_MAX_REQUEUES)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    Ok(SignalLeaseSweep { requeued, failed })
+}
+
 async fn claim_gateway_jobs(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -883,6 +994,8 @@ async fn claim_gateway_jobs(
     // ADR-0229 R18 (#7658): jobs of an archived team agent are closed too; the predicate
     // below refuses them regardless.
     close_archived_agent_jobs_in_tx(&mut *conn, workspace_id, agent_member_id).await?;
+    // ADR-0235 D4 (#7742): expired signal leases re-expose up to 2 times and fail on the 3rd.
+    reclaim_expired_signal_jobs_in_tx(&mut *conn, workspace_id, agent_member_id).await?;
     // `$3 IS NULL` selects the managed branch, so both callers execute one
     // prepared statement whose only difference is which hosted predicate is
     // live. Two SQL literals would be two things to keep in step.
@@ -916,7 +1029,8 @@ async fn claim_gateway_jobs(
         .fetch_all(&mut *conn)
         .await?;
 
-    rows.iter()
+    let claimed: Vec<ClaimedGatewayJob> = rows
+        .iter()
         .map(|row| {
             Ok(ClaimedGatewayJob {
                 id: row.try_get("id")?,
@@ -926,7 +1040,31 @@ async fn claim_gateway_jobs(
                 lease_expires_at: row.try_get("lease_expires_at")?,
             })
         })
-        .collect()
+        .collect::<Result<_, sqlx::Error>>()?;
+
+    // ADR-0235 D5 (#7742): server-owned transition to `triaging` + claiming agent on take.
+    let signal_run_ids: Vec<Uuid> = claimed
+        .iter()
+        .filter(|job| job.payload.get("wake_reason").and_then(Value::as_str) == Some("signal"))
+        .filter_map(|job| Uuid::parse_str(job.run_id_field()).ok())
+        .collect();
+    if !signal_run_ids.is_empty() {
+        sqlx::query(
+            "UPDATE signal_state s \
+                SET status = 'triaging', agent_member_id = $2, updated_at = now() \
+               FROM agent_run r \
+              WHERE s.workspace_id = $1 AND r.workspace_id = s.workspace_id \
+                AND r.id = ANY($3) AND s.message_id = r.trigger_message_id \
+                AND s.status = 'received'",
+        )
+        .bind(workspace_id)
+        .bind(agent_member_id)
+        .bind(&signal_run_ids)
+        .execute(&mut *conn)
+        .await?;
+    }
+
+    Ok(claimed)
 }
 
 /// One claimable job, as the queue-position read needs it: nothing leased, nothing
@@ -1638,5 +1776,19 @@ mod tests {
             ..job
         };
         assert_eq!(with_run.run_id_field(), "abc");
+    }
+
+    #[test]
+    fn signal_lease_expiry_requeues_twice_and_fails_on_third() {
+        assert_eq!(
+            signal_lease_expiry_action(0),
+            SignalLeaseExpiryAction::Requeue
+        );
+        assert_eq!(
+            signal_lease_expiry_action(1),
+            SignalLeaseExpiryAction::Requeue
+        );
+        assert_eq!(signal_lease_expiry_action(2), SignalLeaseExpiryAction::Fail);
+        assert_eq!(signal_lease_expiry_action(3), SignalLeaseExpiryAction::Fail);
     }
 }
