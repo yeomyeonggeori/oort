@@ -526,6 +526,7 @@ async fn get_defaults_without_row_and_patch_authority_matrix_locked_transitions_
     let neighbor_admin = seed_human(&su, ws, "member", "Neighbor Admin").await;
     let member = seed_human(&su, ws, "member", "Regular Member").await;
     let guest = seed_human(&su, ws, "guest", "Channel Guest").await;
+    let guest_out = seed_human(&su, ws, "guest", "Outside Guest").await;
 
     let ch = seed_channel(&su, ws, "private", "secret-proj", ws_owner.id).await;
     let other_ch = seed_channel(&su, ws, "public", "neighbor", ws_owner.id).await;
@@ -536,6 +537,7 @@ async fn get_defaults_without_row_and_patch_authority_matrix_locked_transitions_
     join_channel(&su, ws, ch, member.id, "member").await;
     join_channel(&su, ws, ch, guest.id, "guest").await;
     join_channel(&su, ws, other_ch, neighbor_admin.id, "admin").await;
+    join_channel(&su, ws, other_ch, guest_out.id, "guest").await;
 
     let owner_tok = login(&http, &base, ws, &ws_owner).await;
     set_file_collections_switch(&http, &base, ws, &owner_tok, true).await;
@@ -545,6 +547,7 @@ async fn get_defaults_without_row_and_patch_authority_matrix_locked_transitions_
     let neighbor_admin_tok = login(&http, &base, ws, &neighbor_admin).await;
     let member_tok = login(&http, &base, ws, &member).await;
     let guest_tok = login(&http, &base, ws, &guest).await;
+    let guest_out_tok = login(&http, &base, ws, &guest_out).await;
 
     let url = format!("{base}/v1/workspaces/{ws}/channels/{ch}/file-policy");
     let missing_url = format!(
@@ -670,6 +673,31 @@ async fn get_defaults_without_row_and_patch_authority_matrix_locked_transitions_
         .await;
         assert_eq!(st, expected_st, "{label} PATCH must be refused");
     }
+    // Non-member guest PATCH on another private channel must match nonexistent channel 404
+    // byte-for-byte (no channel-existence oracle via 403 vs 404).
+    let patch_probe = json!({ "expectedRevision": 2, "organizeMode": "off" });
+    let (st_guest_missing, _, raw_guest_missing) = send_json(
+        &http,
+        Method::PATCH,
+        &missing_url,
+        &guest_out_tok,
+        Some(patch_probe.clone()),
+    )
+    .await;
+    let (st_guest_out, _, raw_guest_out) = send_json(
+        &http,
+        Method::PATCH,
+        &url,
+        &guest_out_tok,
+        Some(patch_probe),
+    )
+    .await;
+    assert_eq!(st_guest_missing, StatusCode::NOT_FOUND);
+    assert_eq!(st_guest_out, st_guest_missing);
+    assert_eq!(
+        raw_guest_out, raw_guest_missing,
+        "non-member guest PATCH must match missing channel byte-for-byte"
+    );
     // Also test neighbor channel admin who joins target channel as an ordinary member.
     join_channel(&su, ws, ch, neighbor_admin.id, "member").await;
     let (st, _, _) = send_json(

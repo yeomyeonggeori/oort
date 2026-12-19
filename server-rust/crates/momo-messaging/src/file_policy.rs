@@ -169,19 +169,17 @@ pub enum ChannelPolicyEditAuth {
 /// Judge whether an active human member may edit `{channel}`'s file policy.
 ///
 /// Only a non-guest channel admin/owner or a workspace admin/owner who is currently a live
-/// non-guest member of `{channel}` is allowed. Outsiders receive `NotFound`; guests and ordinary
-/// members (including admins of neighboring channels) receive `Forbidden`.
+/// non-guest member of `{channel}` is allowed. Outsiders (including non-member guests) receive
+/// `NotFound`; in-channel guests and ordinary members (including admins of neighboring channels)
+/// receive `Forbidden`.
 pub fn can_edit_channel_file_policy(
     workspace_role: WorkspaceRole,
     channel_role: Option<WorkspaceRole>,
 ) -> ChannelPolicyEditAuth {
-    if workspace_role == WorkspaceRole::Guest {
-        return ChannelPolicyEditAuth::Forbidden;
-    }
     let Some(ch_role) = channel_role else {
         return ChannelPolicyEditAuth::NotFound;
     };
-    if ch_role == WorkspaceRole::Guest {
+    if workspace_role == WorkspaceRole::Guest || ch_role == WorkspaceRole::Guest {
         return ChannelPolicyEditAuth::Forbidden;
     }
     if ch_role.is_admin() || workspace_role.is_admin() {
@@ -640,6 +638,14 @@ mod tests {
         assert_eq!(
             can_edit_channel_file_policy(WorkspaceRole::Owner, None),
             ChannelPolicyEditAuth::NotFound
+        );
+        assert_eq!(
+            can_edit_channel_file_policy(WorkspaceRole::Guest, None),
+            ChannelPolicyEditAuth::NotFound
+        );
+        assert_eq!(
+            can_edit_channel_file_policy(WorkspaceRole::Guest, Some(WorkspaceRole::Guest)),
+            ChannelPolicyEditAuth::Forbidden
         );
         assert_eq!(
             can_edit_channel_file_policy(WorkspaceRole::Guest, Some(WorkspaceRole::Admin)),
