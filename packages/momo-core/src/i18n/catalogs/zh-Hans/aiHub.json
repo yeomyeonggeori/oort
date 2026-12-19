@@ -192,5 +192,17 @@
   "aiHub.externalRow.externalAgentsSummary": "将外部运行的代理添加为成员。连接信息仅在签发后显示一次。",
   "aiHub.externalRow.externalAgentsDetail1": "将外部运行的代理添加为此工作区的成员。",
   "aiHub.externalRow.externalAgentsDetail2": "连接信息仅在签发后显示一次。只有在服务器确认后，断开连接才算完成。",
-  "aiHub.command.teamKeysStatus": "前往团队 API 密钥"
+  "aiHub.command.teamKeysStatus": "前往团队 API 密钥",
+  "aiHub.teamKeys.shortDate": "{month, number}月{day, number}日",
+  "aiHub.teamKeys.retry": "重试",
+  "aiHub.teamKeys.savedAt": "{date} 保存",
+  "aiHub.teamKeys.checkedAt": "{time} 已检查",
+  "aiHub.teamKeys.checking": "检查中",
+  "aiHub.teamKeys.recheck": "重新检查",
+  "aiHub.teamKeys.checkConnection": "检查连接",
+  "aiHub.teamKeys.changeKey": "更换密钥",
+  "aiHub.teamKeys.disconnect": "断开连接",
+  "aiHub.teamKeys.hopOn": "已开启",
+  "aiHub.teamKeys.hopOff": "已关闭",
+  "aiHub.teamKeys.addTeamKey": "添加团队 API 密钥"
 }

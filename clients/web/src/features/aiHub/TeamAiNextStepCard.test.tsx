@@ -8,6 +8,9 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Channel, type RosterMember } from "@momo/core/lib/api";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { TeamAiNextStepCard } from "./TeamAiNextStepCard";
 
 const fetchLink = vi.hoisted(() => vi.fn());
@@ -99,13 +102,13 @@ function Where() {
   return null;
 }
 
-async function mount(offline = false): Promise<HTMLElement> {
+async function mount(offline = false, locale?: AppLocale): Promise<HTMLElement> {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   act(() => {
-    root?.render(
+    const app =
       createElement(
         QueryClientProvider,
         { client },
@@ -122,8 +125,8 @@ async function mount(offline = false): Promise<HTMLElement> {
             })
           )
         )
-      )
-    );
+      );
+    root?.render(locale ? createElement(LocaleProvider, { locale, children: app }) : app);
   });
   await flush();
   return host;
@@ -277,5 +280,33 @@ describe("팀 AI 다음 단계 카드", () => {
       .filter(Boolean);
     expect(ids.length).toBeGreaterThan(0);
     for (const id of ids) expect(document.getElementById(id)).not.toBeNull();
+  });
+
+  it("비공개 채널 옵션: 영어에서는 한글 0글자, 한국어에서는 「이름 (비공개)」와 글자째 같다 (#7674)", async () => {
+    rooms.rows = [{ id: "c-secret", workspaceId: WS, kind: "private", name: "secret-room", muted: false }];
+    setSwitch.mockResolvedValue({ team_ai_fast_path: true, team_ai_agent_member_id: HELPER });
+
+    const enView = await mount(false);
+    await click(q(enView, "team-ai-next-step-enable"));
+    const enSelect = enView.querySelector<HTMLButtonElement>('[data-testid="team-ai-next-step-channel"]');
+    await act(async () => {
+      enSelect?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const enOption = document.querySelector<HTMLElement>('[role="option"][data-value="c-secret"]')?.textContent ?? "";
+    expect(enOption).toBe("secret-room (private)");
+    expect(enOption).not.toMatch(/[가-힣]/);
+    act(() => root?.unmount());
+    root = null;
+    host?.remove();
+    host = null;
+
+    const koView = await mount(false, await koreanLocale());
+    await click(q(koView, "team-ai-next-step-enable"));
+    const koSelect = koView.querySelector<HTMLButtonElement>('[data-testid="team-ai-next-step-channel"]');
+    await act(async () => {
+      koSelect?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const koOption = document.querySelector<HTMLElement>('[role="option"][data-value="c-secret"]')?.textContent ?? "";
+    expect(koOption).toBe("secret-room (비공개)");
   });
 });

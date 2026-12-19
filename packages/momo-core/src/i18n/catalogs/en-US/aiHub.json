@@ -378,5 +378,17 @@
   "aiHub.command.accountsStatus": "Open My AI accounts",
   "aiHub.command.teamKeysStatus": "Go to team API keys",
   "aiHub.command.agentsStatus": "Open AI agents",
-  "aiHub.command.externalStatus": "Open External connections"
+  "aiHub.command.externalStatus": "Open External connections",
+  "aiHub.teamKeys.shortDate": "{month, number}/{day, number}",
+  "aiHub.teamKeys.retry": "Try again",
+  "aiHub.teamKeys.savedAt": "Saved {date}",
+  "aiHub.teamKeys.checkedAt": "Checked {time}",
+  "aiHub.teamKeys.checking": "Checking",
+  "aiHub.teamKeys.recheck": "Check again",
+  "aiHub.teamKeys.checkConnection": "Check connection",
+  "aiHub.teamKeys.changeKey": "Change key",
+  "aiHub.teamKeys.disconnect": "Disconnect",
+  "aiHub.teamKeys.hopOn": "On",
+  "aiHub.teamKeys.hopOff": "Off",
+  "aiHub.teamKeys.addTeamKey": "Add team API key"
 }
