@@ -8985,6 +8985,140 @@
         grant: {$ref: "#/components/schemas/AgentTeamMemoryGrant"}
         changed: {type: boolean}
 
+    PendingClassificationReason:
+      type: string
+      enum:
+        - missing_evidence
+        - missing_owner
+        - owner_mismatch
+        - proxy_registration
+        - conflicting_signals
+        - non_admin_team_evidence
+
+    ClassificationConfirmationEvidence:
+      type: string
+      enum:
+        - legacy_personal_alias
+        - legacy_assigned_key
+        - legacy_owner_subscription
+        - legacy_team_registration
+        - legacy_cohosted_hermes
+        - legacy_team_hosted
+
+    ClassificationConfirmationRole:
+      type: string
+      enum:
+        - workspace_admin
+        - designated_manager
+        - second_workspace_admin
+
+    ClassificationConfirmationRecord:
+      type: object
+      required: [role, confirmedByMemberId, classification, evidence, confirmedAtMs]
+      properties:
+        role: {$ref: "#/components/schemas/ClassificationConfirmationRole"}
+        confirmedByMemberId: {type: string, format: uuid}
+        classification: {type: string, enum: [personal, team]}
+        evidence: {$ref: "#/components/schemas/ClassificationConfirmationEvidence"}
+        confirmedAtMs: {type: integer, format: int64}
+
+    PendingClassificationAgent:
+      type: object
+      required:
+        - agentId
+        - handle
+        - displayName
+        - classificationStatus
+        - pendingReason
+        - invocationScope
+        - executionPlace
+        - authLocation
+        - designatedManager
+        - canSetPersonal
+        - requiredRoles
+        - confirmations
+        - confirmationState
+      properties:
+        agentId: {type: string, format: uuid}
+        handle: {type: string}
+        displayName: {type: string}
+        classificationStatus: {type: string, enum: [pending]}
+        pendingReason: {$ref: "#/components/schemas/PendingClassificationReason"}
+        invocationScope: {type: string, enum: [owner_only, workspace]}
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        authLocation:
+          type: string
+          enum: [local_device, hermes, server_vault, external_provider]
+        designatedManager:
+          nullable: true
+          allOf:
+            - {$ref: "#/components/schemas/AgentTeamMemoryGrantOwner"}
+        canSetPersonal: {type: boolean}
+        requiredRoles:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: {$ref: "#/components/schemas/ClassificationConfirmationRole"}
+        confirmations:
+          type: array
+          items: {$ref: "#/components/schemas/ClassificationConfirmationRecord"}
+        confirmationState:
+          type: string
+          enum: [awaiting_both, awaiting_second, conflicting, settled]
+
+    PendingClassificationListResponse:
+      type: object
+      required: [schema, items]
+      properties:
+        schema: {type: string, enum: [momo.agent.pending_classifications.v1]}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/PendingClassificationAgent"}
+
+    ConfirmAgentClassificationRequest:
+      type: object
+      additionalProperties: false
+      required: [classification, evidence]
+      properties:
+        classification: {type: string, enum: [personal, team]}
+        evidence: {$ref: "#/components/schemas/ClassificationConfirmationEvidence"}
+
+    ConfirmAgentClassificationResponse:
+      type: object
+      required:
+        - schema
+        - agentId
+        - classification
+        - classificationStatus
+        - classificationSource
+        - pendingReason
+        - coManagingOwnerId
+        - settled
+        - changed
+        - confirmationState
+        - confirmations
+      properties:
+        schema: {type: string, enum: [momo.agent.classification_confirmation.v1]}
+        agentId: {type: string, format: uuid}
+        classification: {type: string, enum: [personal, team], nullable: true}
+        classificationStatus: {type: string, enum: [classified, pending]}
+        classificationSource: {type: string, nullable: true}
+        pendingReason:
+          nullable: true
+          allOf:
+            - {$ref: "#/components/schemas/PendingClassificationReason"}
+        coManagingOwnerId: {type: string, format: uuid, nullable: true}
+        settled: {type: boolean}
+        changed: {type: boolean}
+        confirmationState:
+          type: string
+          enum: [awaiting_both, awaiting_second, conflicting, settled]
+        confirmations:
+          type: array
+          items: {$ref: "#/components/schemas/ClassificationConfirmationRecord"}
+
     CreateChannelRequest:
       type: object
       required: [kind, name]

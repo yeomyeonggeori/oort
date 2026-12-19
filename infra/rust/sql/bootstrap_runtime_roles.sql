@@ -3317,4 +3317,25 @@ BEGIN
 END $$;
 -- END dev-credential-call-lockdown
 
+-- BEGIN agent-classification-confirmation-lockdown (#7659, ADR-0198 증보 3 D8).
+DO $$
+DECLARE
+  r text;
+BEGIN
+  IF to_regclass('public.agent_classification_confirmation') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.agent_classification_confirmation FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN (
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin',
+    'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ) LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.agent_classification_confirmation FROM %I', r);
+    IF r = 'momo_app' THEN
+      GRANT SELECT, INSERT, UPDATE ON TABLE public.agent_classification_confirmation TO momo_app;
+    END IF;
+  END LOOP;
+END $$;
+-- END agent-classification-confirmation-lockdown
+
 COMMIT;
