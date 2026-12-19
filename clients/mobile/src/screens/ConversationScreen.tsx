@@ -22,6 +22,7 @@ import {
   labelRecipientKind,
   memberFor,
   memberNameParts,
+  missingMemberLabelKey,
 } from '@momo/core/features/workspace/directory';
 import {unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
@@ -107,6 +108,7 @@ import {useConnectionBand} from '../features/connection/useConnectionBand';
 import {useConnectionGates} from '../features/connection/useConnectionGates';
 import type { LocaleService } from '@momo/core/i18n';
 import {useFormatMessage} from '../i18n/useFormatMessage';
+import {useLocaleService} from '../i18n/useLocaleService';
 import {JumpSeekLine} from '../features/conversation/JumpSeekLine';
 import {planSeek, SeekOutcome, SeekPlan,} from '../features/conversation/jumpSeek';
 import {DecisionStageScope} from '../features/decisionStage/DecisionStageScope';
@@ -140,12 +142,13 @@ import {ConversationLayout} from '../features/conversation/ConversationLayout';
 import {ConversationHeader} from '../features/conversation/ConversationHeader';
 import {ConversationMenuSheet} from '../features/conversation/ConversationMenuSheet';
 import {COMPOSER_HIDDEN, ConversationSearchBar,} from '../features/conversation/ConversationSearchBar';
-import {ConversationSearchPanel} from '../features/conversation/ConversationSearchPanel';
+import {
+  ConversationSearchDateSheet,
+  ConversationSearchPersonSheet,
+} from '../features/conversation/ConversationSearchFilterSheets';
 import {ConversationSearchRow} from '../features/conversation/ConversationSearchRow';
-import {isDirectConversation} from '../features/conversation/conversationSearchModel';
+import {dateFilterToEpochMs, isDirectConversation} from '../features/conversation/conversationSearchModel';
 import {useConversationSearch} from '../features/conversation/useConversationSearch';
-import {recentScopeOf} from '../features/search/recentScope';
-import type {RecentSearch} from '../features/search/searchRecents';
 import {
   conversationInfoActionItems,
   conversationMenuActionItems,
@@ -503,6 +506,7 @@ export default function ConversationScreen({
   const closeAvatarViewer = useCallback(() => setAvatarViewer(null), []);
 
   const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
   const rememberOpenedDm = useRememberOpenedDm(workspaceId);
   const {
     mutate: openProfileDm,
@@ -1454,22 +1458,54 @@ export default function ConversationScreen({
     setAwaitingJump(null);
   }, []);
 
-  // ---- 대화 안 검색 (#5364) -----------------------------------------------------
+  // ---- 대화 안 검색 (#5364 · #6028) ---------------------------------------------
   //
-  // 머리의 돋보기 → 머리가 검색 줄로 바뀐다 → 결과 목록이 대화를 덮는다 → 결과를 누르면 **이 화면의 점프 문**(`requestJump('search', …)`, 홈 검색
-  // 결과와 같은 주어)으로 그 메시지로 가고, 컴포저 자리에 이동 막대(「목록」·「3 / 20+」·↑↓)가 선다. 결과 하나로 가는 일을 이 화면이
-  // 새로 만들지 않는다 — 이미 불러온 범위 밖의 오래된 결과는 그 문이 하는 만큼(「찾던 메시지는 … 위쪽에 있어요」 고지)만 간다.
+  // 머리의 돋보기 → 머리가 검색 칸 + 「취소」로 바뀌고, 키보드 위 띠(사람 · 날짜 · 1/204 · ▲▼)가 컴포저 자리에 선다.
+  // 낱말을 치거나 사람 · 날짜를 고르면 별도 목록이 아니라 대화 안에서 가장 새 결과로 바로 이동해 낱말을 강조한다.
   const onSearchJump = useCallback(
     (hit: {messageId: string; seq: number}) => {
-      // 결과를 눌렀으면 자판은 걷는다 — 대화가 보여야 한다(입력을 다시 누르면 결과 목록으로 돌아간다).
-      Keyboard.dismiss();
       requestJump('search', hit.messageId, hit.seq);
     },
     [requestJump],
   );
-  const convSearch = useConversationSearch({workspaceId, memberId: member.id, channelId, onJump: onSearchJump,});
-  // 고른 결과의 말풍선 안에 찾은 글자를 칠한다(#5384). 결과를 골라 이동한 동안(`selected` 가 서 있고 막대가 선 동안)만 값이 있다 — 목록 보기로 돌아가거나 검색을 끝내면 `null`.
-  // 착지 틴트(1.5초)와 달리 막대가 서 있는 동안 남는다. 값이 바뀔 때만 새 객체다(`Timeline` 의 `renderItem` 의존성).
+  const convSearch = useConversationSearch({
+    workspaceId,
+    memberId: member.id,
+    channelId,
+    messages: timeline.state.messages,
+    onJump: onSearchJump,
+  });
+  const [searchSheet, setSearchSheet] = useState<'person' | 'date' | null>(null);
+  useEffect(() => {
+    if (!convSearch.active) setSearchSheet(null);
+  }, [convSearch.active, channelId]);
+  const searchPersonIds = useMemo(() => {
+    const ids: string[] = [];
+    if (channel?.memberIds) ids.push(...channel.memberIds);
+    for (const msg of timeline.state.messages) ids.push(msg.authorMemberId);
+    ids.push(member.id);
+    return ids;
+  }, [channel?.memberIds, timeline.state.messages, member.id]);
+  const searchAuthorLabel = useMemo(() => {
+    if (convSearch.authorMemberId === null) return null;
+    if (uuidEq(convSearch.authorMemberId, member.id)) {
+      return formatMessage('mobile.convSearch.authorSelf');
+    }
+    return memberNameParts(
+      directory,
+      convSearch.authorMemberId,
+      formatMessage(missingMemberLabelKey(directory)),
+    ).name;
+  }, [convSearch.authorMemberId, member.id, directory, formatMessage]);
+  const searchDateLabel = useMemo(() => {
+    if (convSearch.dateFilter === null) return null;
+    return locale.formatDate(dateFilterToEpochMs(convSearch.dateFilter), {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  }, [convSearch.dateFilter, locale]);
+  // 고른 결과의 말풍선 안에 찾은 글자를 칠한다(#5384 · #6028). 낱말이 있는 검색 결과로 이동한 동안만 값이 있다.
   const searchSelectedId =
     convSearch.selected === null ? null : convSearch.hits[convSearch.selected]?.messageId ?? null;
   const searchSelectedQuery = convSearch.settledQuery;
@@ -1654,15 +1690,7 @@ export default function ConversationScreen({
   // 보내기·올리기·승인을 막는 질문은 코어 연결 상태 모델이 답한다(#5222, 결정 ③): 기기 오프라인이거나 서버에 닿지 못함이 확정일 때만
   // 막고, 실시간(소켓)만 끊기면 열어 둔다. 모델이 없으면 NetInfo 만으로 같은 질문에 답한다.
   const gates = useConnectionGates();
-  // 최근 검색은 홈 검색과 한 목록이다(#5384): 다른 대화 안에서 찾은 줄에만 그 대화의 범위 칩이 붙는다(이 대화 것은 이 화면이 곧 범위라 칩이 없다).
-  const fallbackScopeTitle = formatMessage('search.row.fallbackTitle');
-  const recentScope = useCallback(
-    (saved: RecentSearch) =>
-      saved.channelId === undefined || uuidEq(saved.channelId, channelId)
-        ? null
-        : recentScopeOf(formatMessage, groups, directory, member.id, saved.channelId, fallbackScopeTitle),
-    [formatMessage, channelId, groups, directory, member.id, fallbackScopeTitle],
-  );
+  void onOpenSearch;
   const composerNote =
     gates.composerNote === null ? undefined : formatMessage(gates.composerNote);
   const invalidateApprovals = useInvalidateApprovals();
@@ -2398,8 +2426,8 @@ export default function ConversationScreen({
     [railTurns, directory, evalNowMs, formatMessage],
   );
   const railReserved = isRailReserved({dmAgent, directory, channelId});
-  // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 결과 목록 면(#5364)이나 스레드 판(#5544). 덮여 있는 동안 틀은 화면 낭독에서 뺀다(아래 `conversation-layout-wrap`).
-  const layoutCovered = convSearch.listOpen || thread !== null;
+  // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 스레드 판(#5544). 대화 안 검색(#6028)은 대화를 덮지 않는다.
+  const layoutCovered = thread !== null;
   const {fontScale} = useWindowDimensions();
   const tailGap = conversationTailHeight(fontScale);
   // 「작성 중」 띠(#6149): 입력 도크에서 빼 목록 칸 아래 끝에 겹쳐 띄운다.
@@ -2457,7 +2485,6 @@ export default function ConversationScreen({
               query={convSearch.query}
               onChangeQuery={convSearch.setQuery}
               onSubmit={convSearch.submit}
-              onFocus={convSearch.editing}
               onClose={convSearch.close}
               isDm={isDirectConversation(channel?.kind)}
             />
@@ -2487,6 +2514,7 @@ export default function ConversationScreen({
         {...(layoutCovered ? HIDE_DESCENDANTS_ANDROID : null)}
         testID="conversation-layout-wrap">
       <ConversationLayout
+        resetPanel={convSearch.active}
         list={
           <>
             <Timeline
@@ -2602,16 +2630,22 @@ export default function ConversationScreen({
                 onDismiss={cancelSeek}
               />
             ) : null}
-            {convSearch.active && convSearch.position !== null ? (
+            {convSearch.active ? (
               <ConversationSearchBar
+                phase={convSearch.phase}
                 position={convSearch.position}
-                query={convSearch.settledQuery}
                 canOlder={convSearch.canOlder}
                 canNewer={convSearch.canNewer}
                 loadingMore={convSearch.loadingMore}
-                onList={convSearch.backToList}
+                authorLabel={searchAuthorLabel}
+                dateLabel={searchDateLabel}
+                onPickPerson={() => setSearchSheet('person')}
+                onPickDate={() => setSearchSheet('date')}
+                onClearPerson={() => convSearch.setAuthorMemberId(null)}
+                onClearDate={() => convSearch.setDateFilter(null)}
                 onOlder={convSearch.older}
                 onNewer={convSearch.newer}
+                onRetry={convSearch.retry}
               />
             ) : null}
             <View style={convSearch.active ? COMPOSER_HIDDEN : undefined} testID="conversation-composer-stack">
@@ -2705,21 +2739,27 @@ export default function ConversationScreen({
         }
       />
       </View>
-      {/* 결과 목록 보기일 때만 대화를 덮는다. 머리(`zIndex` 1)는 이 면 **위**에 서서 검색 줄이 보인다. 이 틀 안에 두는 이유는 머리와 같다 — 덮개들(스레드 ·
-          고정 목록)이 이 틀 **뒤** 형제라 그 위에 서야 할 것은 위에 선다. */}
-      {convSearch.listOpen ? (
-        <ConversationSearchPanel
-          search={convSearch}
+      </View>
+
+      {convSearch.active && searchSheet === 'person' ? (
+        <ConversationSearchPersonSheet
+          memberIds={searchPersonIds}
           directory={directory}
           selfMemberId={member.id}
-          isDm={isDirectConversation(channel?.kind)}
-          topInset={headerInset + topBandClearance}
-          nowMs={nowMs}
-          onSearchAll={onOpenSearch}
-          recentScope={recentScope}
+          selectedMemberId={convSearch.authorMemberId}
+          onPick={convSearch.setAuthorMemberId}
+          onClose={() => setSearchSheet(null)}
         />
       ) : null}
-      </View>
+
+      {convSearch.active && searchSheet === 'date' ? (
+        <ConversationSearchDateSheet
+          selectedDate={convSearch.dateFilter}
+          nowMs={nowMs}
+          onPick={convSearch.setDateFilter}
+          onClose={() => setSearchSheet(null)}
+        />
+      ) : null}
 
       {thread ? (
         <ThreadPanel
