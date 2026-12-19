@@ -27,8 +27,8 @@ use axum::{Extension, Json};
 use chrono::{DateTime, Utc};
 use momo_agent::approval::is_active_human_member_in_tx;
 use momo_agent::{
-    load_agent_subject_any_status_in_tx, member_qualification_in_tx,
-    resolve_team_co_owner_notice_in_tx, TeamCoOwnerNoticeResolution,
+    active_co_managing_owner_in_tx, load_agent_subject_any_status_in_tx,
+    member_qualification_in_tx, resolve_team_co_owner_notice_in_tx, TeamCoOwnerNoticeResolution,
 };
 use momo_auth::Principal;
 use momo_db::sqlx::{self, Row};
@@ -61,6 +61,9 @@ pub const MAX_OWNER_NOTIFICATION_LIMIT: i64 = 200;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerNoticeAction {
     Paused,
+    Resumed,
+    Archived,
+    Restored,
     Suspended,
     Removed,
     ProfileChanged,
@@ -69,8 +72,11 @@ pub enum OwnerNoticeAction {
 impl OwnerNoticeAction {
     /// Complete closed set of `agent_owner_notification.action` values, kept in
     /// lockstep with DB CHECK and `docs/api/openapi.yaml`.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 7] = [
         Self::Paused,
+        Self::Resumed,
+        Self::Archived,
+        Self::Restored,
         Self::Suspended,
         Self::Removed,
         Self::ProfileChanged,
@@ -79,6 +85,9 @@ impl OwnerNoticeAction {
     pub const fn as_db_label(self) -> &'static str {
         match self {
             Self::Paused => "paused",
+            Self::Resumed => "resumed",
+            Self::Archived => "archived",
+            Self::Restored => "restored",
             Self::Suspended => "suspended",
             Self::Removed => "removed",
             Self::ProfileChanged => "profile_changed",
@@ -294,6 +303,15 @@ pub fn personal_agent_owner_notice_line(
         OwnerNoticeAction::Paused => {
             format!("관리자가 개인 에이전트 「{short_name}」의 응답을 멈췄어요")
         }
+        OwnerNoticeAction::Resumed => {
+            format!("관리자가 개인 에이전트 「{short_name}」의 응답을 다시 켰어요")
+        }
+        OwnerNoticeAction::Archived => {
+            format!("관리자가 개인 에이전트 「{short_name}」을 보관했어요")
+        }
+        OwnerNoticeAction::Restored => {
+            format!("관리자가 개인 에이전트 「{short_name}」을 되살렸어요")
+        }
         OwnerNoticeAction::Suspended => {
             format!("관리자가 개인 에이전트 「{short_name}」을 정지했어요")
         }
@@ -343,6 +361,128 @@ pub async fn resolve_team_profile_owner_notification_target_in_tx(
             })
         }
     }
+}
+
+/// Build the single secret-free summary line for a team-agent lifecycle action
+/// taken by a workspace administrator on a team agent with an active co-managing
+/// owner (#7658 · ADR-0229 R17 · R18).
+pub fn team_agent_owner_notice_line(action: OwnerNoticeAction, agent_display_name: &str) -> String {
+    let cleaned: String = agent_display_name
+        .chars()
+        .filter(|ch| !ch.is_control())
+        .collect::<String>();
+    let trimmed = cleaned.trim();
+    let short_name: String = if trimmed.is_empty() {
+        "팀 에이전트".to_string()
+    } else {
+        trimmed.chars().take(48).collect()
+    };
+    match action {
+        OwnerNoticeAction::Paused => {
+            format!("관리자가 팀 에이전트 「{short_name}」을 쉬게 했어요")
+        }
+        OwnerNoticeAction::Resumed => {
+            format!("관리자가 팀 에이전트 「{short_name}」을 깨웠어요")
+        }
+        OwnerNoticeAction::Archived => {
+            format!("관리자가 팀 에이전트 「{short_name}」을 보관했어요")
+        }
+        OwnerNoticeAction::Restored => {
+            format!("관리자가 팀 에이전트 「{short_name}」을 되살렸어요")
+        }
+        OwnerNoticeAction::Suspended => {
+            format!("관리자가 팀 에이전트 「{short_name}」을 정지했어요")
+        }
+        OwnerNoticeAction::Removed => {
+            format!("관리자가 팀 에이전트 「{short_name}」을 공간에서 내보냈어요")
+        }
+        OwnerNoticeAction::ProfileChanged => {
+            format!("관리자가 팀 에이전트 「{short_name}」 프로필을 바꿨어요")
+        }
+    }
+}
+
+/// Determine whether a team-agent lifecycle change by `actor_member_id` should
+/// notify an active co-managing owner distinct from `actor_member_id` (#7658 · R17 · R18).
+pub async fn resolve_team_agent_owner_notification_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<OwnerNotificationTarget, DbError> {
+    let Some(co_owner_id) =
+        active_co_managing_owner_in_tx(conn, workspace_id, agent_member_id).await?
+    else {
+        return Ok(OwnerNotificationTarget::SkipOwnerAbsentOrInactive {
+            owner_member_id: None,
+        });
+    };
+    if co_owner_id == actor_member_id {
+        return Ok(OwnerNotificationTarget::SkipSelfAction);
+    }
+    let agent_display_name: Option<String> =
+        sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(workspace_id)
+            .bind(agent_member_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(OwnerNotificationTarget::Notify {
+        recipient_member_id: co_owner_id,
+        agent_display_name: agent_display_name.unwrap_or_default(),
+    })
+}
+
+/// Insert one `agent_owner_notification` row and emit one thin realtime frame
+/// on the co-managing owner's personal channel in the **same transaction** as a
+/// team-agent lifecycle change and its `audit_log` row (#7658 · ADR-0229 R17 · R18).
+pub async fn record_team_agent_owner_notification_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    actor_member_id: Uuid,
+    action: OwnerNoticeAction,
+    audit_log_id: Uuid,
+    target: &OwnerNotificationTarget,
+) -> Result<Option<Uuid>, DbError> {
+    let OwnerNotificationTarget::Notify {
+        recipient_member_id,
+        agent_display_name,
+    } = target
+    else {
+        return Ok(None);
+    };
+    let summary_line = team_agent_owner_notice_line(action, agent_display_name);
+    let inserted: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO agent_owner_notification \
+           (workspace_id, agent_member_id, recipient_member_id, actor_member_id, \
+            action, audit_log_id, summary_line) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7) \
+         ON CONFLICT (workspace_id, audit_log_id, recipient_member_id) DO NOTHING \
+         RETURNING id",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(*recipient_member_id)
+    .bind(actor_member_id)
+    .bind(action.as_db_label())
+    .bind(audit_log_id)
+    .bind(&summary_line)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(notification_id) = inserted {
+        emit_owner_notification_frame_in_tx(
+            conn,
+            workspace_id,
+            notification_id,
+            agent_member_id,
+            actor_member_id,
+            *recipient_member_id,
+            action,
+            audit_log_id,
+        )
+        .await?;
+    }
+    Ok(inserted)
 }
 
 /// Determine whether a state change on `agent_member_id` by `actor_member_id`

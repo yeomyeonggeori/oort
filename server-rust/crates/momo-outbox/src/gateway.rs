@@ -452,6 +452,12 @@ o.workspace_id = $1 \
                                           'cancelled', 'timed_out') \
               ) \
               AND NOT EXISTS ( \
+                SELECT 1 FROM team_agent_lifecycle tal \
+                 WHERE tal.workspace_id = o.workspace_id \
+                   AND tal.agent_member_id = o.partition_key \
+                   AND tal.archived_at IS NOT NULL \
+              ) \
+              AND NOT EXISTS ( \
                 SELECT 1 FROM agent ca \
                  WHERE ca.workspace_id = o.workspace_id \
                    AND ca.member_id = o.partition_key \
@@ -814,6 +820,50 @@ pub async fn close_archived_channel_jobs_in_tx(
     .await
 }
 
+/// ADR-0229 R18 (#7658): close pending gateway jobs belonging to an archived team agent.
+pub async fn close_archived_agent_jobs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "WITH closed AS ( \
+           UPDATE outbox o \
+              SET status = 'done', processed_at = now(), last_error = 'team_agent_archived', \
+                  lease_owner = NULL, lease_acquired_at = NULL, lease_expires_at = NULL \
+            WHERE o.workspace_id = $1 \
+              AND o.kind = 'agent_job' \
+              AND o.method = 'gateway' \
+              AND o.status = 'pending' \
+              AND o.partition_key = $2 \
+              AND lower(o.payload->>'agent_member_id') = lower($2::text) \
+              AND (o.lease_expires_at IS NULL OR o.lease_expires_at <= now()) \
+              AND EXISTS ( \
+                SELECT 1 FROM team_agent_lifecycle tal \
+                 WHERE tal.workspace_id = o.workspace_id \
+                   AND tal.agent_member_id = o.partition_key \
+                   AND tal.archived_at IS NOT NULL \
+              ) \
+           RETURNING o.workspace_id, lower(o.payload->>'run_id') AS run_id \
+         ), cancelled AS ( \
+           UPDATE agent_run r \
+              SET status = 'cancelled'::run_status, \
+                  error = jsonb_build_object('code', 'team_agent_archived', \
+                                             'reason', 'the team agent was archived'), \
+                  deadline_at = NULL, updated_at = now(), finished_at = now() \
+             FROM closed c \
+            WHERE r.workspace_id = c.workspace_id AND r.id::text = c.run_id \
+              AND r.status IN ('queued', 'running', 'paused') \
+           RETURNING r.id \
+         ) \
+         SELECT count(*) FROM cancelled",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_one(&mut *conn)
+    .await
+}
+
 async fn claim_gateway_jobs(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -830,6 +880,9 @@ async fn claim_gateway_jobs(
     // ADR-0229 R22 (#6666): jobs of an archived channel are closed too; the predicate
     // below refuses them regardless.
     close_archived_channel_jobs_in_tx(&mut *conn, workspace_id, agent_member_id).await?;
+    // ADR-0229 R18 (#7658): jobs of an archived team agent are closed too; the predicate
+    // below refuses them regardless.
+    close_archived_agent_jobs_in_tx(&mut *conn, workspace_id, agent_member_id).await?;
     // `$3 IS NULL` selects the managed branch, so both callers execute one
     // prepared statement whose only difference is which hosted predicate is
     // live. Two SQL literals would be two things to keep in step.

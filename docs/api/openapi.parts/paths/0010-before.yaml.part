@@ -6414,6 +6414,53 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Not a human workspace member, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
+  /v1/workspaces/{workspaceId}/personal-agents/{agentMemberId}/teammate-calls:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - {name: agentMemberId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [agents]
+      operationId: readServerPersonalAgentTeammateCalls
+      summary: Read the owner's server personal agent call setting (ADR-0229 R07).
+      security: [{bearerAuth: []}]
+      responses:
+        "200":
+          description: Current setting and who pays for model use.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/ServerPersonalAgentTeammateCalls"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Full human session in this workspace required.}
+        "404": {description: "error.code `server_teammate_call_unavailable` for unknown, ineligible or unowned agents."}
+    put:
+      tags: [agents]
+      operationId: setServerPersonalAgentTeammateCalls
+      summary: Allow or stop teammate calls to a server personal agent (ADR-0229 R07/R08).
+      description: >
+        Only the active non-guest owner may change this setting. Repeating the same value
+        has no effect. Disabling retires pending teammate requests. Edit rights, app consent,
+        device aliases and per-channel settings for external connections remain independent.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: {type: boolean}
+      responses:
+        "200":
+          description: Current setting and who pays for model use.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/ServerPersonalAgentTeammateCalls"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Full human session in this workspace required.}
+        "404": {description: "error.code `server_teammate_call_unavailable` for unknown, ineligible or unowned agents."}
+
   /v1/workspaces/{workspaceId}/personal-agents/{agentMemberId}/disable:
     post:
       tags: [agents]
@@ -8127,6 +8174,128 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {description: Active agent not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/rest:
+    post:
+      tags: [agents]
+      operationId: restTeamAgent
+      summary: Put a classified team agent to rest (workspace admin or active co-managing owner, full human app session only).
+      description: >
+        ADR-0229 D1-8 · R17 · ADR-0228 D1. Puts a classified team agent into the `resting`
+        lifecycle state (`agent_profile.paused = true`). While resting, the agent remains on
+        the workspace roster and calling it posts a single resting notice without starting a run.
+        Workspace admins and the agent's active co-managing owner are allowed; ordinary members,
+        channel admins, guests, agents, and former owners after transfer are refused with zero
+        writes. Personal and pending-classification agents are refused (409). Idempotent on
+        repeat (200, `changed: false`, zero extra audits or notifications). When a workspace
+        admin changes state on an agent with another active co-managing owner, one audit record
+        (`team_agent.rested`) and one owner notification are recorded in the same transaction.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Current team-agent lifecycle state.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TeamAgentLifecycleResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {description: Agent not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Target is not a classified team agent (`team_agent_required` / `agent_classification_pending`) or is archived (`team_agent_archived`), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/wake:
+    post:
+      tags: [agents]
+      operationId: wakeTeamAgent
+      summary: Wake a resting classified team agent (workspace admin or active co-managing owner, full human app session only).
+      description: >
+        ADR-0229 D1-8 · R17 · ADR-0228 D1. Wakes a resting classified team agent back to `active`.
+        Refused (409 `team_agent_higher_stop_active`) for a non-admin co-managing owner while a
+        higher-level stop (`agent_profile.paused_by_admin = true` or `member.status = 'suspended'`)
+        is active; succeeds once that stop is lifted. Personal, pending-classification, and
+        archived agents are refused (409). Idempotent on repeat (200, `changed: false`).
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Current team-agent lifecycle state.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TeamAgentLifecycleResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {description: Agent not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Higher-level stop active (`team_agent_higher_stop_active`), non-team/pending target, or archived target, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/archive:
+    post:
+      tags: [agents]
+      operationId: archiveTeamAgent
+      summary: Archive a classified team agent without deleting seats, history, or connections (behind MOMO_TEAM_AGENT_ARCHIVE_ENABLED).
+      description: >
+        ADR-0229 D1-8 · R18 · D3 · ADR-0228 D1. Archives a classified team agent by recording
+        `team_agent_lifecycle.state = 'archived'` and retiring pending runs/jobs while keeping
+        channel memberships, past message authorship, subscriptions, keys, and app connection
+        rows intact. Excluded from workspace roster and mention candidates; all delivery, model,
+        app, direct message read, and inbox read doors are closed while archived. Controlled by
+        `MOMO_TEAM_AGENT_ARCHIVE_ENABLED` (default off; answers 404 when off while preserving
+        already-archived agents). Personal and pending-classification agents are refused (409).
+        Idempotent on repeat (200, `changed: false`, zero extra audits or notifications).
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Current team-agent lifecycle state (`archived`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TeamAgentLifecycleResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {description: Archive switch off or agent not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Personal or pending-classification agent (`team_agent_required` / `agent_classification_pending`), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/restore:
+    post:
+      tags: [agents]
+      operationId: restoreTeamAgent
+      summary: Restore an archived classified team agent under its same member ID and seats (behind MOMO_TEAM_AGENT_ARCHIVE_ENABLED).
+      description: >
+        ADR-0229 D1-8 · R18 · D3 · ADR-0228 D1. Restores an archived classified team agent under
+        its same `member.id` and existing channel memberships without reactivating any connection,
+        token, key, or grant revoked while archived. Controlled by `MOMO_TEAM_AGENT_ARCHIVE_ENABLED`
+        (default off; answers 404 when off). Idempotent on repeat (200, `changed: false`).
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Current team-agent lifecycle state (`active` or `resting`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TeamAgentLifecycleResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {description: Archive switch off or agent not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Personal or pending-classification agent (`team_agent_required` / `agent_classification_pending`), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
   /v1/workspaces/{workspaceId}/agents/{agentId}/provider-pin:
     get:
