@@ -56,6 +56,208 @@ export const catalog: MessageCatalog = {
       "value": "Un administrador desactivó el perfil de esta herramienta. Comunícate con el administrador del espacio de trabajo."
     }
   ],
+  "auth.devAccessGuide.antigravityOverwriteWarning": [
+    {
+      "type": 0,
+      "value": "agy mcp add sobrescribe una entrada existente con el mismo nombre. Ejecuta agy mcp list primero para evitar reemplazos."
+    }
+  ],
+  "auth.devAccessGuide.claudeEnvWarning": [
+    {
+      "type": 0,
+      "value": "Otros programas iniciados desde la misma terminal heredan la variable de entorno; cierra la terminal al terminar. .mcp.json contiene la direccion del servidor, no lo subas al repositorio."
+    }
+  ],
+  "auth.devAccessGuide.cliAddLabel": [
+    {
+      "type": 0,
+      "value": "Agregar a la herramienta"
+    }
+  ],
+  "auth.devAccessGuide.cliListHint": [
+    {
+      "type": 0,
+      "value": "Ejecuta "
+    },
+    {
+      "type": 1,
+      "value": "listCommand"
+    },
+    {
+      "type": 0,
+      "value": " primero para confirmar que no exista ya una entrada oort."
+    }
+  ],
+  "auth.devAccessGuide.cliLoginLabel": [
+    {
+      "type": 0,
+      "value": "Primero inicia sesion en oort"
+    }
+  ],
+  "auth.devAccessGuide.cliSectionDescription": [
+    {
+      "type": 0,
+      "value": "Inicia sesion con la CLI de oort y agrega la linea stdio de abajo. No queda ningun secreto en archivos de configuracion."
+    }
+  ],
+  "auth.devAccessGuide.cliSectionTitle": [
+    {
+      "type": 0,
+      "value": "Conectar con oort mcp"
+    }
+  ],
+  "auth.devAccessGuide.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "Haz una copia de respaldo de ~/.codex/config.toml antes de ejecutar esto. codex mcp add puede reescribir el archivo y quitar otras lineas."
+    }
+  ],
+  "auth.devAccessGuide.envAddLabel": [
+    {
+      "type": 0,
+      "value": "2. Agrega con el comando oficial en una linea"
+    }
+  ],
+  "auth.devAccessGuide.envConfigLabel": [
+    {
+      "type": 0,
+      "value": "O agrega directo al archivo de configuracion ("
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "auth.devAccessGuide.envSummary": [
+    {
+      "type": 0,
+      "value": "Conectar con una variable de entorno"
+    }
+  ],
+  "auth.devAccessGuide.envTokenLabel": [
+    {
+      "type": 0,
+      "value": "1. Carga el valor en una variable de entorno"
+    }
+  ],
+  "auth.devAccessGuide.openDocs": [
+    {
+      "type": 0,
+      "value": "Ver guia de conexion de herramientas"
+    }
+  ],
+  "auth.devAccessGuide.promptLabel": [
+    {
+      "type": 0,
+      "value": "Prompt para pegar en tu herramienta de codigo"
+    }
+  ],
+  "auth.devAccessGuide.promptWithCli": [
+    {
+      "type": 0,
+      "value": "Conecta oort (nuestro mensajero de equipo) a esta herramienta de codigo. Sigue los pasos en orden y, si falla alguno, deten todo y dime solo que fallo.\n\nReglas\n- Nunca me pidas un token ni una contrasena. Nunca los escribas en pantalla, en un archivo ni en argumentos de comandos. Yo aprobare el inicio de sesion en el navegador.\n- No edites los archivos de configuracion directamente. Usa solo los comandos oficiales de esta herramienta.\n- Si ya existe una entrada MCP llamada oort, no la sobrescribas; deten todo y preguntame.\n- Si algun paso falla, deten de inmediato e informa solo lo que fallo.\n\nPasos\n1. Ejecuta oort --version para comprobar si la CLI de oort esta instalada. Si no lo esta, deten todo y avisame.\n2. Ejecuta oort whoami. Si pide iniciar sesion, ejecuta oort login --server "
+    },
+    {
+      "type": 1,
+      "value": "serverUrl"
+    },
+    {
+      "type": 0,
+      "value": " y espera a que lo apruebe en el navegador.\n3. Comprueba si ya existe una entrada MCP llamada oort con el comando oficial de lista (claude mcp list, codex mcp list o agy mcp list). Si ya existe, no la sobrescribas; deten todo y preguntame.\n4. Si oort aun no existe, agregalo con el comando oficial para esta herramienta. Si es otra herramienta no listada abajo, deten todo y dime que aun no tiene guia.\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Antigravity: "
+    },
+    {
+      "type": 1,
+      "value": "antigravityAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n5. En una sesion nueva, llama a la herramienta oort_me_whoami e informa en una linea con que cuenta y alcances quede conectado."
+    }
+  ],
+  "auth.devAccessGuide.promptWithoutCli": [
+    {
+      "type": 0,
+      "value": "Conecta oort (nuestro mensajero de equipo) a esta herramienta de codigo. Mi token ya esta en la variable de entorno "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnv"
+    },
+    {
+      "type": 0,
+      "value": ". Sigue las reglas y los pasos en orden y, si falla alguno, deten todo y dime solo que fallo.\n\nReglas\n- Nunca me pidas un token ni una contrasena. Nunca leas, imprimas ni escribas el valor de "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnv"
+    },
+    {
+      "type": 0,
+      "value": " en un archivo ni en argumentos de comandos; usa solo el nombre o la referencia de la variable.\n- No edites archivos de configuracion (.mcp.json, ~/.codex/config.toml, etc.) directamente. Usa solo los comandos oficiales de esta herramienta.\n- Si ya existe una entrada MCP llamada oort, no la sobrescribas; deten todo y preguntame.\n- Si algun paso falla, deten de inmediato e informa solo lo que fallo.\n\nPasos\n1. Comprueba si ya existe una entrada MCP llamada oort con el comando oficial de lista (claude mcp list o codex mcp list). Si ya existe, no la sobrescribas; deten todo y preguntame.\n2. Si oort aun no existe, agregalo con el comando oficial para esta herramienta. Para herramientas no listadas abajo (como Grok Build o Antigravity), deten todo y dime que aun no hay guia HTTP sin secretos.\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n     (Manten las comillas simples para que el shell no expanda "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnvRef"
+    },
+    {
+      "type": 0,
+      "value": ".)\n3. En una sesion nueva, llama a la herramienta oort_me_whoami e informa en una linea con que cuenta y alcances quede conectado."
+    }
+  ],
+  "auth.devAccessGuide.unverifiedAntigravity": [
+    {
+      "type": 0,
+      "value": "Aun no verificamos una ruta HTTP sin secretos y sin CLI para Antigravity. Se mostrara aqui tras distribuir la CLI de oort."
+    }
+  ],
+  "auth.devAccessGuide.unverifiedGrok": [
+    {
+      "type": 0,
+      "value": "Aun no verificamos un comando oficial sin secretos para Grok Build. Aparecera aqui cuando quede confirmado."
+    }
+  ],
+  "auth.devAccessGuide.unverifiedTitle": [
+    {
+      "type": 0,
+      "value": "Aun no verificado"
+    }
+  ],
   "auth.devAccessPhone.adminNote": [
     {
       "type": 0,

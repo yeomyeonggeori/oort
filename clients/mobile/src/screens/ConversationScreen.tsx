@@ -145,9 +145,14 @@ import {COMPOSER_HIDDEN, ConversationSearchBar,} from '../features/conversation/
 import {
   ConversationSearchDateSheet,
   ConversationSearchPersonSheet,
+  datePresetLabelKey,
 } from '../features/conversation/ConversationSearchFilterSheets';
 import {ConversationSearchRow} from '../features/conversation/ConversationSearchRow';
-import {dateFilterToEpochMs, isDirectConversation} from '../features/conversation/conversationSearchModel';
+import {
+  conversationMemberIds,
+  dateFilterToEpochMs,
+  isDirectConversation,
+} from '../features/conversation/conversationSearchModel';
 import {useConversationSearch} from '../features/conversation/useConversationSearch';
 import {
   conversationInfoActionItems,
@@ -1507,6 +1512,7 @@ export default function ConversationScreen({
     messages: timeline.state.messages,
     oldestSeq: timeline.state.oldestSeq,
     reachedStart: timeline.reachedStart,
+    nowMs,
     onJump: onSearchJump,
     onCancelJump: cancelSearchJump,
   });
@@ -1518,13 +1524,15 @@ export default function ConversationScreen({
   useEffect(() => {
     if (!convSearch.active) setSearchSheet(null);
   }, [convSearch.active, channelId]);
-  const searchPersonIds = useMemo(() => {
-    const ids: string[] = [];
-    if (channel?.memberIds) ids.push(...channel.memberIds);
-    for (const msg of timeline.state.messages) ids.push(msg.authorMemberId);
-    ids.push(member.id);
-    return ids;
-  }, [channel?.memberIds, timeline.state.messages, member.id]);
+  const searchPersonIds = useMemo(
+    () =>
+      conversationMemberIds(
+        channel?.memberIds,
+        member.id,
+        timeline.state.messages.map(msg => msg.authorMemberId),
+      ),
+    [channel?.memberIds, timeline.state.messages, member.id],
+  );
   const searchAuthorLabel = useMemo(() => {
     if (convSearch.authorMemberId === null) return null;
     if (uuidEq(convSearch.authorMemberId, member.id)) {
@@ -1537,13 +1545,28 @@ export default function ConversationScreen({
     ).name;
   }, [convSearch.authorMemberId, member.id, directory, formatMessage]);
   const searchDateLabel = useMemo(() => {
-    if (convSearch.dateFilter === null) return null;
-    return locale.formatDate(dateFilterToEpochMs(convSearch.dateFilter), {
-      year: 'numeric',
+    const filter = convSearch.dateFilter;
+    if (filter === null) return null;
+    if (filter.kind === 'preset') {
+      return formatMessage(datePresetLabelKey(filter.preset));
+    }
+    if (filter.kind === 'day') {
+      return locale.formatDate(dateFilterToEpochMs(filter.day), {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      });
+    }
+    const startText = locale.formatDate(dateFilterToEpochMs(filter.start), {
       month: 'short',
       day: 'numeric',
     });
-  }, [convSearch.dateFilter, locale]);
+    const endText = locale.formatDate(dateFilterToEpochMs(filter.end), {
+      month: 'short',
+      day: 'numeric',
+    });
+    return `${startText} ~ ${endText}`;
+  }, [convSearch.dateFilter, formatMessage, locale]);
   // 고른 결과의 말풍선 안에 찾은 글자를 칠한다(#5384 · #6028). 낱말이 있는 검색 결과로 이동한 동안만 값이 있다.
   const searchSelectedId =
     convSearch.selected === null ? null : convSearch.hits[convSearch.selected]?.messageId ?? null;
@@ -2577,6 +2600,12 @@ export default function ConversationScreen({
               onSubmit={convSearch.submit}
               onClose={convSearch.close}
               isDm={isDirectConversation(channel?.kind)}
+              authorLabel={searchAuthorLabel}
+              dateLabel={searchDateLabel}
+              onPickPerson={() => setSearchSheet('person')}
+              onPickDate={() => setSearchSheet('date')}
+              onClearPerson={() => convSearch.setAuthorMemberId(null)}
+              onClearDate={() => convSearch.setDateFilter(null)}
             />
           ) : undefined
         }
@@ -2732,10 +2761,7 @@ export default function ConversationScreen({
                 canContinueSearch={convSearch.canContinueSearch}
                 authorLabel={searchAuthorLabel}
                 dateLabel={searchDateLabel}
-                onPickPerson={() => setSearchSheet('person')}
-                onPickDate={() => setSearchSheet('date')}
-                onClearPerson={() => convSearch.setAuthorMemberId(null)}
-                onClearDate={() => convSearch.setDateFilter(null)}
+                onClearFilters={convSearch.clearFilters}
                 onOlder={convSearch.older}
                 onNewer={convSearch.newer}
                 onContinueSearch={convSearch.continueSearch}

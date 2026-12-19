@@ -11,6 +11,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { ClaudeCodeInstallCard } from "./ClaudeCodeInstallCard";
 import { DevAccessCreateForm } from "./DevAccessCreateForm";
+import { DevAccessGuideCard } from "./DevAccessGuideCard";
 import { DevAccessList } from "./DevAccessList";
 import { devAccessPolicyQuery } from "./devAccessQuery";
 import { SettingsSection } from "./shell/SettingsSection";
@@ -46,10 +47,13 @@ export function DevAccessSection({
   workspaceId,
   memberId,
   offline,
+  cliVerified,
 }: {
   workspaceId: string;
   memberId: string;
   offline: boolean;
+  /** 배포 후 안내 순서를 검증하기 위한 선택적 주입. 생략하면 코어의 `OORT_CLI_VERIFIED`. */
+  cliVerified?: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const policy = useQuery(devAccessPolicyQuery(workspaceId));
@@ -103,6 +107,8 @@ export function DevAccessSection({
           </ul>
         </CardBody>
       </SettingsSection>
+
+      <DevAccessGuideCard cliVerified={cliVerified} />
 
       {policy.isPending && (
         <SettingsSection title={formatMessage("settings.devAccess.createTitle")} testId="dev-access-create-card">
@@ -158,6 +164,7 @@ export function DevAccessSection({
           nameFieldId={NAME_FIELD_ID}
           onSaved={onSaved}
           onRevealChange={setRevealUp}
+          cliVerified={cliVerified}
         />
       )}
 

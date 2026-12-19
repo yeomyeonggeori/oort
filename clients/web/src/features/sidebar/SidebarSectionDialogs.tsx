@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
   restoreDialogOpenerFocus,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
@@ -15,7 +16,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
-import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
 import { Input } from "@/design/ui/input";
 import {
@@ -75,6 +75,7 @@ export function SectionNameDialog({
   onSubmit: (name: string) => void;
 }) {
   const formatMessage = useFormatMessage();
+  const formId = useId();
   const fieldId = useId();
   const [name, setName] = useState(initialName);
   const [touched, setTouched] = useState(false);
@@ -101,19 +102,14 @@ export function SectionNameDialog({
         if (!next) restoreDialogOpenerFocus(opener);
       }}
     >
-      <DialogContent
-        className="gap-4 p-4"
-        data-testid="sidebar-section-name-dialog"
-      >
-          <div className="flex flex-col gap-1">
-            <DialogTitle>
-              {formatMessage(mode === "create" ? SECTION_CREATE_TITLE_KEY : SECTION_RENAME_TITLE_KEY)}
-            </DialogTitle>
-            <DialogDescription>
-              {formatMessage("sidebar.section.nameHint")}
-            </DialogDescription>
-          </div>
+      <DialogContent data-testid="sidebar-section-name-dialog">
+        <DialogHeader
+          title={formatMessage(mode === "create" ? SECTION_CREATE_TITLE_KEY : SECTION_RENAME_TITLE_KEY)}
+          description={formatMessage("sidebar.section.nameHint")}
+        />
+        <DialogBody>
           <form
+            id={formId}
             className="flex min-w-0 flex-col gap-1"
             onSubmit={(event) => {
               event.preventDefault();
@@ -157,32 +153,24 @@ export function SectionNameDialog({
                 })}
               </p>
             )}
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  onOpenChange(false);
-                  restoreDialogOpenerFocus(opener);
-                }}
-                data-testid="sidebar-section-name-cancel"
-              >
-                {formatMessage("common.action.cancel")}
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                data-testid="sidebar-section-name-submit"
-              >
-                {formatMessage(
-                  mode === "create"
-                    ? "sidebar.section.createAction"
-                    : "sidebar.section.renameLabel"
-                )}
-              </Button>
-            </div>
           </form>
+        </DialogBody>
+        <DialogFooter
+          cancelLabel={formatMessage("common.action.cancel")}
+          cancelTestId="sidebar-section-name-cancel"
+          onCancel={() => {
+            onOpenChange(false);
+            restoreDialogOpenerFocus(opener);
+          }}
+          primaryLabel={formatMessage(
+            mode === "create"
+              ? "sidebar.section.createAction"
+              : "sidebar.section.renameLabel"
+          )}
+          primaryType="submit"
+          primaryForm={formId}
+          primaryTestId="sidebar-section-name-submit"
+        />
       </DialogContent>
     </Dialog>
   );
@@ -217,48 +205,35 @@ export function SectionDeleteConfirmDialog({
         if (!next) restoreDialogOpenerFocus(opener);
       }}
     >
-      <DialogContent
-        className="gap-4 p-4"
-        data-testid="sidebar-section-delete-confirm"
-      >
-          {/* 제목은 고정, 이름은 본문 (design-review #1932 M-1). 80자 이름이
-              제목에 들어가면 물음이 셋째 줄 끝에 도착한다 - 이 다이얼로그가
-              문법을 빌려 온 `ChannelLeaveConfirmDialog` 가 정확히 그 이유로
-              반대로 한다. */}
-          <div className="flex flex-col gap-1">
-            <DialogTitle>{formatMessage(SECTION_DELETE_CONFIRM_TITLE_KEY)}</DialogTitle>
-            <DialogDescription>{formatMessage(
-                "sidebar.section.deleteConfirmBody",
-                sectionDeleteConfirmBodyRef(name).values
-              )}</DialogDescription>
-          </div>
-          <div className="flex items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                onOpenChange(false);
-                restoreDialogOpenerFocus(opener);
-              }}
-              data-testid="sidebar-section-delete-cancel"
-            >
-              {formatMessage("common.action.cancel")}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={() => {
-                onConfirm();
-                onOpenChange(false);
-                restoreDialogOpenerFocus(opener);
-              }}
-              data-testid="sidebar-section-delete-action"
-            >
-              {formatMessage(SECTION_DELETE_CONFIRM_LABEL_KEY)}
-            </Button>
-          </div>
+      <DialogContent data-testid="sidebar-section-delete-confirm">
+        {/* 제목은 고정, 이름은 본문 (design-review #1932 M-1). 80자 이름이
+            제목에 들어가면 물음이 셋째 줄 끝에 도착한다 - 이 다이얼로그가
+            문법을 빌려 온 `ChannelLeaveConfirmDialog` 가 정확히 그 이유로
+            반대로 한다. */}
+        <DialogHeader
+          title={formatMessage(SECTION_DELETE_CONFIRM_TITLE_KEY)}
+          description={formatMessage(
+            "sidebar.section.deleteConfirmBody",
+            sectionDeleteConfirmBodyRef(name).values
+          )}
+        />
+        <DialogBody />
+        <DialogFooter
+          cancelLabel={formatMessage("common.action.cancel")}
+          cancelTestId="sidebar-section-delete-cancel"
+          onCancel={() => {
+            onOpenChange(false);
+            restoreDialogOpenerFocus(opener);
+          }}
+          primaryLabel={formatMessage(SECTION_DELETE_CONFIRM_LABEL_KEY)}
+          primaryTone="destructive"
+          primaryTestId="sidebar-section-delete-action"
+          onPrimary={() => {
+            onConfirm();
+            onOpenChange(false);
+            restoreDialogOpenerFocus(opener);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

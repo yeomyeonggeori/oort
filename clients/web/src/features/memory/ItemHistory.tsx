@@ -3,9 +3,11 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
 } from "@/design/ui/dialog";
 import { InlineBanner } from "@/features/common/States";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
@@ -239,41 +241,36 @@ export function ItemHistory({
           }}
           data-testid="memory-revert-dialog"
         >
-          <div className="flex flex-col gap-3 p-4">
-            <DialogTitle>{formatMessage(REVERT_TITLE_KEY)}</DialogTitle>
+          <DialogHeader title={formatMessage(REVERT_TITLE_KEY)}>
             <DialogDescription data-testid="memory-revert-description">
               {target?.kind != null ? formatMessage(REVERT_CONSEQUENCE_KEY[target.kind]) : ""}
             </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
             {target !== null && (
               <p className="break-keep text-body text-ink">{target.label}</p>
             )}
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="tap-target"
-                disabled={revert.isPending}
-                onClick={() => setTarget(null)}
-                data-testid="memory-revert-cancel"
-              >
-                {formatMessage(REVERT_CANCEL_LABEL_KEY)}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                className="tap-target"
-                aria-busy={revert.isPending || undefined}
-                onClick={confirm}
-                data-testid="memory-revert-confirm"
-              >
-                {revert.isPending && (
-                  <Loader2 aria-hidden="true" className="spinner-busy" />
-                )}
-                {formatMessage(revert.isPending ? REVERT_BUSY_KEY : REVERT_CONFIRM_LABEL_KEY)}
-              </Button>
-            </div>
-          </div>
+          </DialogBody>
+          <DialogFooter
+            cancelLabel={formatMessage(REVERT_CANCEL_LABEL_KEY)}
+            cancelDisabled={revert.isPending}
+            cancelTestId="memory-revert-cancel"
+            onCancel={() => setTarget(null)}
+          >
+            <Button
+              type="button"
+              size="sm"
+              className="tap-target"
+              aria-busy={revert.isPending || undefined}
+              onClick={confirm}
+              data-testid="memory-revert-confirm"
+            >
+              {revert.isPending && (
+                <Loader2 aria-hidden="true" className="spinner-busy" />
+              )}
+              {formatMessage(revert.isPending ? REVERT_BUSY_KEY : REVERT_CONFIRM_LABEL_KEY)}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </section>

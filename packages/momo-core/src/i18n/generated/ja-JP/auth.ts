@@ -56,6 +56,208 @@ export const catalog: MessageCatalog = {
       "value": "管理者がこのツールの使用をオフにしています。ワークスペース管理者にお問い合わせください。"
     }
   ],
+  "auth.devAccessGuide.antigravityOverwriteWarning": [
+    {
+      "type": 0,
+      "value": "agy mcp add は同じ名前の項目があると上書きします。先に agy mcp list で重複がないか確認してください。"
+    }
+  ],
+  "auth.devAccessGuide.claudeEnvWarning": [
+    {
+      "type": 0,
+      "value": "環境変数は同じターミナルから起動する他のプログラムにも引き継がれるため、使い終わったらターミナルを閉じてください。.mcp.json にはサーバー URL が含まれるためコミットしないでください。"
+    }
+  ],
+  "auth.devAccessGuide.cliAddLabel": [
+    {
+      "type": 0,
+      "value": "ツールに追加"
+    }
+  ],
+  "auth.devAccessGuide.cliListHint": [
+    {
+      "type": 0,
+      "value": "実行前に "
+    },
+    {
+      "type": 1,
+      "value": "listCommand"
+    },
+    {
+      "type": 0,
+      "value": " で oort 項目が既にないか確認してください。"
+    }
+  ],
+  "auth.devAccessGuide.cliLoginLabel": [
+    {
+      "type": 0,
+      "value": "先に oort にログイン"
+    }
+  ],
+  "auth.devAccessGuide.cliSectionDescription": [
+    {
+      "type": 0,
+      "value": "oort コマンドラインツールでログインした後、下の1行で接続します。設定ファイルに秘密情報は残りません。"
+    }
+  ],
+  "auth.devAccessGuide.cliSectionTitle": [
+    {
+      "type": 0,
+      "value": "oort mcp で接続する"
+    }
+  ],
+  "auth.devAccessGuide.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "実行前に ~/.codex/config.toml をバックアップしてください。codex mcp add が設定を書き換えて他の行が消える場合があります。"
+    }
+  ],
+  "auth.devAccessGuide.envAddLabel": [
+    {
+      "type": 0,
+      "value": "2. 公式の1行コマンドで追加"
+    }
+  ],
+  "auth.devAccessGuide.envConfigLabel": [
+    {
+      "type": 0,
+      "value": "または設定ファイルに直接追加 ("
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "auth.devAccessGuide.envSummary": [
+    {
+      "type": 0,
+      "value": "環境変数で接続する"
+    }
+  ],
+  "auth.devAccessGuide.envTokenLabel": [
+    {
+      "type": 0,
+      "value": "1. 接続値を環境変数に入れる"
+    }
+  ],
+  "auth.devAccessGuide.openDocs": [
+    {
+      "type": 0,
+      "value": "コーディングツール接続ドキュメントを見る"
+    }
+  ],
+  "auth.devAccessGuide.promptLabel": [
+    {
+      "type": 0,
+      "value": "コーディングツールに貼り付けるプロンプト"
+    }
+  ],
+  "auth.devAccessGuide.promptWithCli": [
+    {
+      "type": 0,
+      "value": "チームメッセンジャーの oort をこのコーディングツールに接続してください。下の順番で進め、1つでも失敗したらそこで止めて失敗した内容だけを教えてください。\n\nルール\n- トークンやパスワードを私に聞かないでください。画面、ファイル、コマンド引数にも書かないでください。ログインはブラウザで私が直接行います。\n- ツールの設定ファイルを直接編集せず、このツールの公式コマンドのみを使ってください。\n- oort という名前の MCP 項目が既にある場合は上書きせず、止めて私に確認してください。\n- 1つでも失敗したらすぐ止めて理由だけを伝えてください。\n\n手順\n1. oort --version で oort CLI が入っているか確認してください。なければ止めて未インストールだと伝えてください。\n2. oort whoami を実行してください。ログインが必要なら oort login --server "
+    },
+    {
+      "type": 1,
+      "value": "serverUrl"
+    },
+    {
+      "type": 0,
+      "value": " を実行し、私がブラウザで承認するまで待ってください。\n3. 公式の MCP 一覧コマンド (claude mcp list, codex mcp list, agy mcp list) で oort 項目が既にないか確認してください。既にあれば上書きせず止めて確認してください。\n4. oort 項目がなければ、このツールに合う公式コマンド1行で追加してください。下にないツールはまだ案内対象外なので止めて伝えてください。\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Antigravity: "
+    },
+    {
+      "type": 1,
+      "value": "antigravityAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n5. 新しいセッションで oort_me_whoami ツールを呼び出し、誰としてどの範囲で接続できたか1行で教えてください。"
+    }
+  ],
+  "auth.devAccessGuide.promptWithoutCli": [
+    {
+      "type": 0,
+      "value": "チームメッセンジャーの oort をこのコーディングツールに接続してください。トークンは既に環境変数 "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnv"
+    },
+    {
+      "type": 0,
+      "value": " に入っています。下のルールと手順で進め、1つでも失敗したらそこで止めて失敗した内容だけを教えてください。\n\nルール\n- トークンやパスワードを私に聞かないでください。環境変数 "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnv"
+    },
+    {
+      "type": 0,
+      "value": " の値を読んだり出力したりファイルや引数に書いたりせず、変数名や参照表記のみを使ってください。\n- 設定ファイル (.mcp.json, ~/.codex/config.toml など) を直接編集せず、このツールの公式コマンドのみを使ってください。\n- oort という名前の MCP 項目が既にある場合は上書きせず、止めて私に確認してください。\n- 1つでも失敗したらすぐ止めて理由だけを伝えてください。\n\n手順\n1. 公式の MCP 一覧コマンド (claude mcp list または codex mcp list) で oort 項目が既にないか確認してください。既にあれば上書きせず止めて確認してください。\n2. oort 項目がなければ、このツールに合う公式コマンド1行で追加してください。下にないツール (Grok Build, Antigravity など) は秘密情報なしの HTTP 接続が未案内のため止めて伝えてください。\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n     (シングルクォートをそのまま残し、"
+    },
+    {
+      "type": 1,
+      "value": "tokenEnvRef"
+    },
+    {
+      "type": 0,
+      "value": " がシェルで展開されないようにしてください。)\n3. 新しいセッションで oort_me_whoami ツールを呼び出し、誰としてどの範囲で接続できたか1行で教えてください。"
+    }
+  ],
+  "auth.devAccessGuide.unverifiedAntigravity": [
+    {
+      "type": 0,
+      "value": "Antigravity で CLI なしに秘密情報なしで HTTP 接続する方法はまだ確認できていません。oort CLI の配布後に案内します。"
+    }
+  ],
+  "auth.devAccessGuide.unverifiedGrok": [
+    {
+      "type": 0,
+      "value": "Grok Build で秘密情報なしに接続する公式コマンドはまだ確認できていません。確認でき次第ここに表示します。"
+    }
+  ],
+  "auth.devAccessGuide.unverifiedTitle": [
+    {
+      "type": 0,
+      "value": "まだ確認できていません"
+    }
+  ],
   "auth.devAccessPhone.adminNote": [
     {
       "type": 0,

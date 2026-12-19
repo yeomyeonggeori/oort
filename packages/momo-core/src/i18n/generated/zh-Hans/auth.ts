@@ -56,6 +56,208 @@ export const catalog: MessageCatalog = {
       "value": "管理员已关闭此工具配置。请联系工作区管理员。"
     }
   ],
+  "auth.devAccessGuide.antigravityOverwriteWarning": [
+    {
+      "type": 0,
+      "value": "agy mcp add 在遇到同名条目时会直接覆盖。请先运行 agy mcp list 确认没有冲突。"
+    }
+  ],
+  "auth.devAccessGuide.claudeEnvWarning": [
+    {
+      "type": 0,
+      "value": "同一终端启动的其他程序也会继承环境变量，用完后请关闭该终端。.mcp.json 包含服务器地址，请勿提交到代码库。"
+    }
+  ],
+  "auth.devAccessGuide.cliAddLabel": [
+    {
+      "type": 0,
+      "value": "添加到工具"
+    }
+  ],
+  "auth.devAccessGuide.cliListHint": [
+    {
+      "type": 0,
+      "value": "运行前请先执行 "
+    },
+    {
+      "type": 1,
+      "value": "listCommand"
+    },
+    {
+      "type": 0,
+      "value": " 确认尚未存在 oort 条目。"
+    }
+  ],
+  "auth.devAccessGuide.cliLoginLabel": [
+    {
+      "type": 0,
+      "value": "先登录 oort"
+    }
+  ],
+  "auth.devAccessGuide.cliSectionDescription": [
+    {
+      "type": 0,
+      "value": "先通过 oort 命令行工具登录，再运行下面的一行命令连接。配置文件中不会保存任何密钥。"
+    }
+  ],
+  "auth.devAccessGuide.cliSectionTitle": [
+    {
+      "type": 0,
+      "value": "使用 oort mcp 连接"
+    }
+  ],
+  "auth.devAccessGuide.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "运行前请先备份 ~/.codex/config.toml。codex mcp add 可能会重写该文件并遗漏其他配置行。"
+    }
+  ],
+  "auth.devAccessGuide.envAddLabel": [
+    {
+      "type": 0,
+      "value": "2. 使用官方一行命令添加"
+    }
+  ],
+  "auth.devAccessGuide.envConfigLabel": [
+    {
+      "type": 0,
+      "value": "或直接添加到配置文件 ("
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "auth.devAccessGuide.envSummary": [
+    {
+      "type": 0,
+      "value": "通过环境变量连接"
+    }
+  ],
+  "auth.devAccessGuide.envTokenLabel": [
+    {
+      "type": 0,
+      "value": "1. 将连接值读入环境变量"
+    }
+  ],
+  "auth.devAccessGuide.openDocs": [
+    {
+      "type": 0,
+      "value": "查看编程工具连接文档"
+    }
+  ],
+  "auth.devAccessGuide.promptLabel": [
+    {
+      "type": 0,
+      "value": "粘贴到编程工具的提示词"
+    }
+  ],
+  "auth.devAccessGuide.promptWithCli": [
+    {
+      "type": 0,
+      "value": "请将团队通讯工具 oort 连接到此编程工具。按以下步骤依次执行，只要有任意一步失败就立即停止，并只告诉我失败了什么。\n\n规则\n- 不要向我索要令牌或密码，也不要将其输出到屏幕、文件或命令参数中。我会自己在浏览器中完成登录。\n- 不要直接修改工具的配置文件，只使用该工具的官方命令行。\n- 如果已存在名为 oort 的 MCP 条目，不要覆盖，先停止并询问我。\n- 只要有任意一步失败，立即停止并只报告失败原因。\n\n步骤\n1. 运行 oort --version 检查是否已安装 oort CLI。如未安装，请停止并告诉我尚未安装。\n2. 运行 oort whoami。若提示需要登录，请运行 oort login --server "
+    },
+    {
+      "type": 1,
+      "value": "serverUrl"
+    },
+    {
+      "type": 0,
+      "value": " 并等待我在浏览器中批准。\n3. 使用该工具的官方列表命令 (claude mcp list, codex mcp list 或 agy mcp list) 检查是否已存在 oort 条目。若已存在，不要覆盖，请停止并询问我。\n4. 若尚无 oort 条目，请使用对应工具的一行官方命令添加。未列在下面的工具尚未支持指引，请停止并告知我。\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Antigravity: "
+    },
+    {
+      "type": 1,
+      "value": "antigravityAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n5. 在新会话中调用 oort_me_whoami 工具验证连接，并用一行告诉我当前连接身份和权限范围。"
+    }
+  ],
+  "auth.devAccessGuide.promptWithoutCli": [
+    {
+      "type": 0,
+      "value": "请将团队通讯工具 oort 连接到此编程工具。我的令牌已经放在环境变量 "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnv"
+    },
+    {
+      "type": 0,
+      "value": " 中。请按以下规则和步骤执行，只要有任意一步失败就立即停止，并只告诉我失败了什么。\n\n规则\n- 不要向我索要令牌或密码。不要读取、打印或将 "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnv"
+    },
+    {
+      "type": 0,
+      "value": " 的值写入任何文件或命令参数，只能使用变量名或引用语法。\n- 不要直接修改配置文件 (.mcp.json、~/.codex/config.toml 等)，只使用该工具的官方命令行。\n- 如果已存在名为 oort 的 MCP 条目，不要覆盖，先停止并询问我。\n- 只要有任意一步失败，立即停止并只报告失败原因。\n\n步骤\n1. 使用该工具的官方列表命令 (claude mcp list 或 codex mcp list) 检查是否已存在 oort 条目。若已存在，不要覆盖，请停止并询问我。\n2. 若尚无 oort 条目，请使用对应工具的一行官方命令添加。未列在下面的工具 (如 Grok Build、Antigravity) 尚无无密钥 HTTP 指引，请停止并告知我。\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n     (请保留单引号，避免 "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnvRef"
+    },
+    {
+      "type": 0,
+      "value": " 被 Shell 提前展开。)\n3. 在新会话中调用 oort_me_whoami 工具验证连接，并用一行告诉我当前连接身份和权限范围。"
+    }
+  ],
+  "auth.devAccessGuide.unverifiedAntigravity": [
+    {
+      "type": 0,
+      "value": "尚未验证 Antigravity 在无 CLI 时的无密钥 HTTP 连接方式。oort CLI 发布后会在此处提供指引。"
+    }
+  ],
+  "auth.devAccessGuide.unverifiedGrok": [
+    {
+      "type": 0,
+      "value": "尚未验证 Grok Build 的无密钥官方连接命令。确认后会在此处显示。"
+    }
+  ],
+  "auth.devAccessGuide.unverifiedTitle": [
+    {
+      "type": 0,
+      "value": "尚未验证"
+    }
+  ],
   "auth.devAccessPhone.adminNote": [
     {
       "type": 0,

@@ -338,14 +338,15 @@ describe('#6028 대화 안 검색 — 진입과 키보드/입력창 복귀', () 
     fireEvent.press(screen.getByTestId('conversation-search'));
     await waitFor(() => expect(screen.getByTestId('conversation-search-row')).toBeTruthy());
 
-    // 위: 검색 칸과 「취소」.
+    // 위: 검색 칸과 「취소」, 바로 아래 사람 → 날짜 칩 2개(#7515).
     expect(screen.getByTestId('conversation-search-close')).toHaveTextContent('취소');
     expect(screen.getByTestId('conversation-search-input').props.placeholder).toBe('이 채널에서 찾기');
-    // 아래: 네이티브 KeyboardPane 안의 composer-dock 에 띠(사람·날짜·▲▼)가 서고, 컴포저는 마운트된 채 숨는다.
+    const chips = screen.getByTestId('conversation-search-filter-chips');
+    expect(within(chips).getByTestId('conversation-search-filter-person')).toBeTruthy();
+    expect(within(chips).getByTestId('conversation-search-filter-date')).toBeTruthy();
+    // 아래: 네이티브 KeyboardPane 안의 composer-dock 에 이동 막대(▲▼)가 서고, 컴포저는 마운트된 채 숨는다.
     const dock = screen.getByTestId('composer-dock');
     expect(within(dock).getByTestId('conversation-search-bar')).toBeTruthy();
-    expect(within(dock).getByTestId('conversation-search-filter-person')).toBeTruthy();
-    expect(within(dock).getByTestId('conversation-search-filter-date')).toBeTruthy();
     expect(within(dock).getByTestId('conversation-search-older')).toBeTruthy();
     expect(within(dock).getByTestId('conversation-search-newer')).toBeTruthy();
     const hidden = screen.getByTestId('conversation-composer-stack', {includeHiddenElements: true});
@@ -376,21 +377,21 @@ describe('#6028 대화 안 검색 — 자동 이동 · 강조 · ▲▼ · 개�
     expect(searchCalls[0]).toContain(`channel=${GENERAL}`);
     expect(searchCalls[0]).toContain(`q=${encodeURIComponent('배포')}`);
 
-    // 가장 새 결과(msg-103)로 자동 점프 + 강조 + 1/2+.
+    // 가장 새 결과(msg-103)로 자동 점프 + 강조 + 1 / 2+.
     await waitFor(() => expect(jumpTargetOf()?.messageId).toBe('msg-103'));
     expect(jumpTargetOf()?.seq).toBe(103);
     await waitFor(() => expect(highlightedIds()).toEqual(['msg-103']));
     expect(screen.getAllByTestId('message-search-match').map(node => node.props.children)).toEqual(['배포']);
-    expect(positionText()).toBe('1/2+');
+    expect(positionText()).toBe('1 / 2+');
     expect(screen.getByTestId('conversation-search-newer').props.accessibilityState.disabled).toBe(true);
 
-    // ▲ — 더 오래된 결과(msg-102)로 이동, 강조 따라감, 2/2+.
+    // ▲ — 더 오래된 결과(msg-102)로 이동, 강조 따라감, 2 / 2+.
     fireEvent.press(screen.getByTestId('conversation-search-older'));
     await waitFor(() => expect(jumpTargetOf()?.messageId).toBe('msg-102'));
     await waitFor(() => expect(highlightedIds()).toEqual(['msg-102']));
-    expect(positionText()).toBe('2/2+');
+    expect(positionText()).toBe('2 / 2+');
 
-    // 불러온 끝에서 ▲ — 다음 쪽(cursor-2)을 불러온 뒤 msg-101로 이동, 정확한 수 3/3.
+    // 불러온 끝에서 ▲ — 다음 쪽(cursor-2)을 불러온 뒤 msg-101로 이동, 정확한 수 3 / 3.
     fireEvent.press(screen.getByTestId('conversation-search-older'));
     await waitFor(() => expect(jumpTargetOf()?.messageId).toBe('msg-101'));
     expect(
@@ -398,13 +399,13 @@ describe('#6028 대화 안 검색 — 자동 이동 · 강조 · ▲▼ · 개�
         call => (call[0] as string).includes('/search/messages') && (call[0] as string).includes('cursor=cursor-2'),
       ),
     ).toBe(true);
-    expect(positionText()).toBe('3/3');
+    expect(positionText()).toBe('3 / 3');
     expect(screen.getByTestId('conversation-search-older').props.accessibilityState.disabled).toBe(true);
 
-    // ▼ — 더 최근 결과(msg-102)로 돌아감, 2/3.
+    // ▼ — 더 최근 결과(msg-102)로 돌아감, 2 / 3.
     fireEvent.press(screen.getByTestId('conversation-search-newer'));
     await waitFor(() => expect(jumpTargetOf()?.messageId).toBe('msg-102'));
-    expect(positionText()).toBe('2/3');
+    expect(positionText()).toBe('2 / 3');
 
     // 닫으면 강조가 걷힌다.
     fireEvent.press(screen.getByTestId('conversation-search-close'));
@@ -436,7 +437,7 @@ describe('#6028 대화 안 검색 — 자동 이동 · 강조 · ▲▼ · 개�
         : jsonResponse(200, {messages: LOADED, channels: CHANNELS, members: ROSTER, pins: [], read_states: []}),
     );
     fireEvent.press(screen.getByTestId('conversation-search-retry'));
-    await waitFor(() => expect(positionText()).toBe('1/1'), {timeout: 5_000});
+    await waitFor(() => expect(positionText()).toBe('1 / 1'), {timeout: 5_000});
   });
 
   it('#5383 범위 밖 결과로 이동할 때 읽는 줄이 막대 위에 서고, 읽고 착지한 뒤에야 번호를 확정한다', async () => {
@@ -458,7 +459,7 @@ describe('#6028 대화 안 검색 — 자동 이동 · 강조 · ▲▼ · 개�
 
     await waitFor(() => expect(jumpTargetOf()?.token ?? 0).toBeGreaterThan(tokenWhileReading));
     expect(jumpTargetOf()?.messageId).toBe('msg-40');
-    await waitFor(() => expect(positionText()).toBe('1/1'));
+    await waitFor(() => expect(positionText()).toBe('1 / 1'));
     expect(screen.queryByTestId('jump-seek')).toBeNull();
   });
 
@@ -471,22 +472,22 @@ describe('#6028 대화 안 검색 — 자동 이동 · 강조 · ▲▼ · 개�
       olderHold: gate,
     });
     await search('배포');
-    await waitFor(() => expect(positionText()).toBe('1/2'));
+    await waitFor(() => expect(positionText()).toBe('1 / 2'));
     await waitFor(() => expect(highlightedIds()).toEqual(['msg-103']));
 
-    // ▲로 범위 밖 결과(msg-40) 이동 시작 — 아직 착지 전이라 1/2 유지.
+    // ▲로 범위 밖 결과(msg-40) 이동 시작 — 아직 착지 전이라 1 / 2 유지.
     fireEvent.press(screen.getByTestId('conversation-search-older'));
     await waitFor(() => expect(screen.getByTestId('jump-seek')).toBeTruthy());
-    expect(positionText()).toBe('1/2');
+    expect(positionText()).toBe('1 / 2');
 
-    // 읽기를 취소하면 번호가 2/2로 바뀌지 않고 1/2과 기존 강조를 유지한다.
+    // 읽기를 취소하면 번호가 2 / 2로 바뀌지 않고 1 / 2과 기존 강조를 유지한다.
     fireEvent.press(screen.getByTestId('jump-seek-cancel'));
     await waitFor(() => expect(screen.queryByTestId('jump-seek')).toBeNull());
     await act(async () => {
       gate.release();
       await jest.advanceTimersByTimeAsync(0);
     });
-    expect(positionText()).toBe('1/2');
+    expect(positionText()).toBe('1 / 2');
     expect(highlightedIds()).toEqual(['msg-103']);
   });
 
@@ -514,12 +515,12 @@ describe('#6028 대화 안 검색 — 자동 이동 · 강조 · ▲▼ · 개�
     });
 
     await search('배포');
-    await waitFor(() => expect(positionText()).toBe('1/3'));
+    await waitFor(() => expect(positionText()).toBe('1 / 3'));
     expect(highlightedIds()).toEqual(['msg-1003']);
 
     // ▲ → seq 500 (보유 최솟값 1000보다 500줄 앞 — 300줄 경계 밖).
     fireEvent.press(screen.getByTestId('conversation-search-older'));
-    await waitFor(() => expect(positionText()).toBe('2/3'), {timeout: 5_000});
+    await waitFor(() => expect(positionText()).toBe('2 / 3'), {timeout: 5_000});
     expect(screen.queryByTestId('jump-missed')).toBeNull();
     expect(screen.queryByTestId('jump-seek')).toBeNull();
     await waitFor(() => expect(highlightedIds()).toEqual(['msg-500']));
@@ -528,7 +529,7 @@ describe('#6028 대화 안 검색 — 자동 이동 · 강조 · ▲▼ · 개�
 
     // ▲ → seq 40 (보유 최솟값 1000보다 960줄 앞 — 300줄 경계 밖, 주변 창에서 다른 먼 창으로 이동).
     fireEvent.press(screen.getByTestId('conversation-search-older'));
-    await waitFor(() => expect(positionText()).toBe('3/3'), {timeout: 5_000});
+    await waitFor(() => expect(positionText()).toBe('3 / 3'), {timeout: 5_000});
     expect(screen.queryByTestId('jump-missed')).toBeNull();
     await waitFor(() => expect(highlightedIds()).toEqual(['msg-40']));
     expect(screen.getByText(/40번 .* 일정 확인/)).toBeTruthy();
@@ -536,11 +537,11 @@ describe('#6028 대화 안 검색 — 자동 이동 · 강조 · ▲▼ · 개�
 
     // ▼ → seq 500 → ▼ → seq 1003(라이브 타임라인 복귀).
     fireEvent.press(screen.getByTestId('conversation-search-newer'));
-    await waitFor(() => expect(positionText()).toBe('2/3'), {timeout: 5_000});
+    await waitFor(() => expect(positionText()).toBe('2 / 3'), {timeout: 5_000});
     await waitFor(() => expect(highlightedIds()).toEqual(['msg-500']));
 
     fireEvent.press(screen.getByTestId('conversation-search-newer'));
-    await waitFor(() => expect(positionText()).toBe('1/3'), {timeout: 5_000});
+    await waitFor(() => expect(positionText()).toBe('1 / 3'), {timeout: 5_000});
     await waitFor(() => expect(highlightedIds()).toEqual(['msg-1003']));
     expect(screen.getByText(/1003번 .* 완료/)).toBeTruthy();
   });
@@ -565,7 +566,7 @@ describe('#6028 대화 안 검색 — 사람 · 날짜로 좁히기', () => {
   it('사람으로 좁히면 그 사람이 쓴 결과만 남고 가장 새 결과로 이동하며 칩을 누르면 풀린다', async () => {
     installFetch({firstPage: [HIT_103, HIT_102, HIT_101], hasSecondPage: false});
     await search('배포');
-    expect(positionText()).toBe('1/3');
+    expect(positionText()).toBe('1 / 3');
     expect(jumpTargetOf()?.messageId).toBe('msg-103');
 
     // 사람으로 찾기 시트 열기 → 나(SELF_ID) 고르기.
@@ -576,18 +577,18 @@ describe('#6028 대화 안 검색 — 사람 · 날짜로 좁히기', () => {
     await waitFor(() => expect(screen.getByTestId('conversation-search-chip-person')).toBeTruthy());
     expect(screen.getByTestId('conversation-search-chip-person')).toHaveTextContent('나');
     await waitFor(() => expect(jumpTargetOf()?.messageId).toBe('msg-102'));
-    expect(positionText()).toBe('1/1');
+    expect(positionText()).toBe('1 / 1');
 
-    // 사람 칩을 눌러 해제하면 다시 3건으로 돌아온다.
-    fireEvent.press(screen.getByTestId('conversation-search-chip-person'));
-    await waitFor(() => expect(positionText()).toBe('1/3'));
+    // 사람 칩의 ×를 눌러 해제하면 다시 3건으로 돌아온다.
+    fireEvent.press(screen.getByTestId('conversation-search-chip-person-clear'));
+    await waitFor(() => expect(positionText()).toBe('1 / 3'));
     expect(screen.queryByTestId('conversation-search-chip-person')).toBeNull();
   });
 
   it('날짜로 좁히면 그 날의 결과만 남고 가장 새 결과로 이동한다', async () => {
     installFetch({firstPage: [HIT_103, HIT_102, HIT_101], hasSecondPage: false});
     await search('배포');
-    expect(positionText()).toBe('1/3');
+    expect(positionText()).toBe('1 / 3');
 
     // 날짜로 찾기 시트 열기 → 2026-11-19 선택(HIT_101 한 건).
     fireEvent.press(screen.getByTestId('conversation-search-filter-date'));
@@ -596,7 +597,7 @@ describe('#6028 대화 안 검색 — 사람 · 날짜로 좁히기', () => {
 
     await waitFor(() => expect(screen.getByTestId('conversation-search-chip-date')).toBeTruthy());
     await waitFor(() => expect(jumpTargetOf()?.messageId).toBe('msg-101'));
-    expect(positionText()).toBe('1/1');
+    expect(positionText()).toBe('1 / 1');
   });
 
   it('낱말 없이 사람 · 날짜만으로 찾아도 불러온 대화에서 바로 이동하고 개수가 맞는다', async () => {
@@ -609,11 +610,11 @@ describe('#6028 대화 안 검색 — 사람 · 날짜로 좁히기', () => {
     fireEvent.press(screen.getByTestId('conversation-search-date-day-2026-11-19'));
 
     await waitFor(() => expect(jumpTargetOf()?.messageId).toBe('msg-101'));
-    expect(positionText()).toBe('1/2');
+    expect(positionText()).toBe('1 / 2');
 
     fireEvent.press(screen.getByTestId('conversation-search-older'));
     await waitFor(() => expect(jumpTargetOf()?.messageId).toBe('msg-100'));
-    expect(positionText()).toBe('2/2');
+    expect(positionText()).toBe('2 / 2');
   });
 
   it('첫 일치가 일곱 번째 쪽에 있으면 자동 한도 뒤 ‘결과 없음’ 대신 「계속 찾기」를 주고, 이어 찾아 착지한다', async () => {
@@ -649,7 +650,7 @@ describe('#6028 대화 안 검색 — 사람 · 날짜로 좁히기', () => {
 
     // 「계속 찾기」를 누르면 7번째 쪽(p7)을 읽어 HIT_102에 착지하고 1/1과 강조를 표시한다.
     fireEvent.press(screen.getByTestId('conversation-search-continue'));
-    await waitFor(() => expect(positionText()).toBe('1/1'), {timeout: 5_000});
+    await waitFor(() => expect(positionText()).toBe('1 / 1'), {timeout: 5_000});
     expect(jumpTargetOf()?.messageId).toBe('msg-102');
     await waitFor(() => expect(highlightedIds()).toEqual(['msg-102']));
     expect(screen.queryByTestId('conversation-search-continue')).toBeNull();
@@ -718,7 +719,7 @@ describe('#6028 대화 안 검색 — 사람 · 날짜로 좁히기', () => {
 
     // 「계속 찾기」 → 6~7번째 쪽에서 seq 40(11/15)을 찾고, 300줄 경계 밖 주변 창을 불러와 실제 말풍선까지 착지한다.
     fireEvent.press(screen.getByTestId('conversation-search-continue'));
-    await waitFor(() => expect(positionText()).toBe('1/1'), {timeout: 5_000});
+    await waitFor(() => expect(positionText()).toBe('1 / 1'), {timeout: 5_000});
     expect(jumpTargetOf()?.messageId).toBe('msg-40');
     expect(screen.getByText('11월 15일 회의 메모')).toBeTruthy();
     expect(screen.queryByTestId('jump-missed')).toBeNull();
