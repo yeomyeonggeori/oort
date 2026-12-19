@@ -17,6 +17,8 @@ import {
   hasPassedDateFilter,
   newerIndex,
   olderIndex,
+  resolveDateFilterBounds,
+  searchDateFilterKey,
   searchPosition,
   type SearchDateFilter,
   type SearchPosition,
@@ -81,11 +83,15 @@ export interface ConversationSearch {
   /** 고른 사람(멤버 id) 필터. 없으면 `null`. */
   authorMemberId: string | null;
   setAuthorMemberId: (memberId: string | null) => void;
-  /** 고른 날짜(현지 달력 하루) 필터. 없으면 `null`. */
+  /** 고른 날짜/기간 필터. 없으면 `null`. */
   dateFilter: SearchDateFilter | null;
   setDateFilter: (date: SearchDateFilter | null) => void;
+  /** 사람 · 날짜 두 조건만 한 번에 풀고 검색어는 남긴다(#7515). */
+  clearFilters: () => void;
   /** 사람 · 날짜 필터 중 하나라도 걸려 있는가. */
   hasFilter: boolean;
+  /** 서버가 알려 준 조건별 전체 건수(나27 계약). 없으면 `null`. */
+  totalCount: number | null;
   /** 착지가 확정된 결과의 번호(0 = 가장 최근). 없으면 `null`. */
   selected: number | null;
   position: SearchPosition | null;
@@ -108,6 +114,7 @@ export function useConversationSearch({
   messages = EMPTY_MESSAGES,
   oldestSeq = null,
   reachedStart = true,
+  nowMs,
   onJump,
   onCancelJump,
 }: {
@@ -121,6 +128,8 @@ export function useConversationSearch({
   oldestSeq?: number | null;
   /** 라이브 타임라인이 채널의 처음까지 다 읽었는가. */
   reachedStart?: boolean;
+  /** 빠른 날짜 선택(오늘·어제·지난 7일·지난 30일)의 기준 시각(ms). 생략하면 현재 시각. */
+  nowMs?: number;
   /** 결과 하나로 간다. 대화 화면의 점프 문(`requestJump('search', …)`)이다. */
   onJump: (hit: MessageSearchHit) => void;
   /** 진행 중인 검색 점프(읽기·대기)를 취소한다. */
@@ -153,11 +162,27 @@ export function useConversationSearch({
   const onCancelJumpRef = useRef(onCancelJump);
   onCancelJumpRef.current = onCancelJump;
 
-  const wiring = useSearchWiring({workspaceId, channelId, enabled: active});
+  const effectiveNowMs = nowMs ?? Date.now();
+  const dateBounds = useMemo(
+    () => (dateFilter === null ? null : resolveDateFilterBounds(dateFilter, effectiveNowMs)),
+    [dateFilter, effectiveNowMs],
+  );
+  const fromMs = dateBounds?.fromMs;
+  const toMs = dateBounds?.toMs;
+
+  const wiring = useSearchWiring({
+    workspaceId,
+    channelId,
+    authorMemberId: authorMemberId ?? undefined,
+    fromMs,
+    toMs,
+    enabled: active,
+  });
   const {
     setQuery: setWiringQuery,
     setQueryNow,
     hits: rawHits,
+    totalCount: wiringTotalCount,
     hasMore: rawHasMore,
     loadingMore: wiringLoadingMore,
     loadMore: wiringLoadMore,
@@ -203,20 +228,37 @@ export function useConversationSearch({
   const passedDateCutoff =
     dateFilter !== null &&
     oldestScannedMessage !== null &&
-    hasPassedDateFilter(oldestScannedMessage.createdAtMs, dateFilter);
+    hasPassedDateFilter(oldestScannedMessage.createdAtMs, dateFilter, effectiveNowMs);
 
   const filterOnlyHasMore =
     !effectiveReachedStart && effectiveCursor !== null && !passedDateCutoff;
 
   const hits = useMemo(() => {
     if (querySearchable) {
-      return filterSearchHits(rawHits, {authorMemberId, date: dateFilter});
+      return filterSearchHits(rawHits, {
+        authorMemberId,
+        date: dateFilter,
+        nowMs: effectiveNowMs,
+      });
     }
     if (filterOnly) {
-      return filterMessagesAsHits(scannedMessages, channelId, {authorMemberId, date: dateFilter});
+      return filterMessagesAsHits(scannedMessages, channelId, {
+        authorMemberId,
+        date: dateFilter,
+        nowMs: effectiveNowMs,
+      });
     }
     return [];
-  }, [querySearchable, rawHits, filterOnly, scannedMessages, channelId, authorMemberId, dateFilter]);
+  }, [
+    querySearchable,
+    rawHits,
+    filterOnly,
+    scannedMessages,
+    channelId,
+    authorMemberId,
+    dateFilter,
+    effectiveNowMs,
+  ]);
 
   const hitsRef = useRef(hits);
   hitsRef.current = hits;
@@ -231,9 +273,7 @@ export function useConversationSearch({
   const loadingMore = querySearchable ? wiringLoadingMore : filterOnly ? scanLoading : false;
   const hasError = querySearchable ? wiring.phase === 'error' : filterOnly ? scanError : false;
 
-  const searchKey = `${channelId}|${wiring.settledQuery}|${authorMemberId ?? ''}|${
-    dateFilter ? `${dateFilter.year}-${dateFilter.month}-${dateFilter.day}` : ''
-  }`;
+  const searchKey = `${channelId}|${wiring.settledQuery}|${authorMemberId ?? ''}|${searchDateFilterKey(dateFilter)}|${fromMs ?? ''}|${toMs ?? ''}`;
 
   const resetHistoryScan = useCallback(() => {
     scanRunRef.current += 1;
@@ -444,6 +484,12 @@ export function useConversationSearch({
     setDateFilterState(next);
   }, []);
 
+  const clearFilters = useCallback(() => {
+    pendingOlder.current = false;
+    setAuthorMemberIdState(null);
+    setDateFilterState(null);
+  }, []);
+
   const submit = useCallback(() => {
     rememberTerm(wiring.query);
     if (hitsRef.current.length > 0 && selected === null) {
@@ -566,6 +612,8 @@ export function useConversationSearch({
     rawHasMore,
   ]);
 
+  const serverTotalCount = querySearchable ? wiringTotalCount : null;
+
   const canOlder =
     selected !== null
       ? olderIndex(selected, hits.length) !== null || hasMore
@@ -594,9 +642,11 @@ export function useConversationSearch({
     setAuthorMemberId,
     dateFilter,
     setDateFilter,
+    clearFilters,
     hasFilter,
+    totalCount: serverTotalCount,
     selected,
-    position: searchPosition(selected, hits.length, hasMore),
+    position: searchPosition(selected, hits.length, hasMore, serverTotalCount),
     confirmJump,
     failJump,
     older,

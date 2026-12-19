@@ -160,6 +160,18 @@ export const catalog: MessageCatalog = {
       "value": "Cancel"
     }
   ],
+  "mobile.convSearch.chipDate": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
+  "mobile.convSearch.chipPerson": [
+    {
+      "type": 0,
+      "value": "Person"
+    }
+  ],
   "mobile.convSearch.clearFilter": [
     {
       "type": 0,
@@ -168,6 +180,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "label"
+    }
+  ],
+  "mobile.convSearch.clearFilters": [
+    {
+      "type": 0,
+      "value": "Clear filters"
     }
   ],
   "mobile.convSearch.clearInput": [
@@ -224,6 +242,48 @@ export const catalog: MessageCatalog = {
       "value": "Today"
     }
   ],
+  "mobile.convSearch.datePresetLast30Days": [
+    {
+      "type": 0,
+      "value": "Last 30 days"
+    }
+  ],
+  "mobile.convSearch.datePresetLast7Days": [
+    {
+      "type": 0,
+      "value": "Last 7 days"
+    }
+  ],
+  "mobile.convSearch.datePresetToday": [
+    {
+      "type": 0,
+      "value": "Today"
+    }
+  ],
+  "mobile.convSearch.datePresetYesterday": [
+    {
+      "type": 0,
+      "value": "Yesterday"
+    }
+  ],
+  "mobile.convSearch.dateRangeEndHint": [
+    {
+      "type": 0,
+      "value": "Choose an end date"
+    }
+  ],
+  "mobile.convSearch.dateRangeStartHint": [
+    {
+      "type": 0,
+      "value": "Choose a start date"
+    }
+  ],
+  "mobile.convSearch.dateRangeToggle": [
+    {
+      "type": 0,
+      "value": "Select range"
+    }
+  ],
   "mobile.convSearch.dayYesterday": [
     {
       "type": 0,
@@ -234,6 +294,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Try a different word."
+    }
+  ],
+  "mobile.convSearch.emptyFilterGuide": [
+    {
+      "type": 0,
+      "value": "No matches for "
+    },
+    {
+      "type": 1,
+      "value": "filters"
+    },
+    {
+      "type": 0,
+      "value": "."
     }
   ],
   "mobile.convSearch.emptyHeadline": [
@@ -248,6 +322,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "’."
+    }
+  ],
+  "mobile.convSearch.emptyQueryGuide": [
+    {
+      "type": 0,
+      "value": "Try a different search."
     }
   ],
   "mobile.convSearch.errorDetail": [
@@ -367,7 +447,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "/"
+      "value": " / "
     },
     {
       "type": 1,
@@ -381,7 +461,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "/"
+      "value": " / "
     },
     {
       "type": 1,

@@ -1,12 +1,15 @@
 import type {Message, MessageSearchHit} from '@momo/core/lib/api';
 import {
   buildMonthGrid,
+  conversationMemberIds,
   filterMessagesAsHits,
   filterSearchHits,
   hasPassedDateFilter,
+  isInDateFilter,
   isSameLocalDate,
   newerIndex,
   olderIndex,
+  resolveDateFilterBounds,
   searchPosition,
 } from '../src/features/conversation/conversationSearchModel';
 import {
@@ -83,14 +86,14 @@ describe('#6028 사람 · 날짜 좁히기 순수 규칙', () => {
     expect(
       filterSearchHits(HITS, {
         authorMemberId: null,
-        date: {year: 2026, month: 11, day: 20},
+        date: {kind: 'day', day: {year: 2026, month: 11, day: 20}},
       }).map(h => h.messageId),
     ).toEqual(['m-3', 'm-2']);
 
     expect(
       filterSearchHits(HITS, {
         authorMemberId: 'aaaaaaaa-1111-4111-8111-111111111111',
-        date: {year: 2026, month: 11, day: 20},
+        date: {kind: 'day', day: {year: 2026, month: 11, day: 20}},
       }).map(h => h.messageId),
     ).toEqual(['m-3']);
   });
@@ -159,13 +162,13 @@ describe('#6028 사람 · 날짜 좁히기 순수 규칙', () => {
   });
 
   it('날짜 경계 통과 판정은 고른 날 자정보다 여유 시간 이상 앞선 글일 때만 참이다', () => {
-    const target = {year: 2026, month: 11, day: 19};
+    const target = {kind: 'day' as const, day: {year: 2026, month: 11, day: 19}};
     const sameDayMorning = new Date(2026, 10, 19, 0, 1, 0).getTime();
     const justBeforeMidnight = new Date(2026, 10, 18, 23, 58, 0).getTime();
     const prevDayNoon = new Date(2026, 10, 18, 12, 0, 0).getTime();
-    expect(hasPassedDateFilter(sameDayMorning, target)).toBe(false);
-    expect(hasPassedDateFilter(justBeforeMidnight, target)).toBe(false);
-    expect(hasPassedDateFilter(prevDayNoon, target)).toBe(true);
+    expect(hasPassedDateFilter(sameDayMorning, target, NOV_20)).toBe(false);
+    expect(hasPassedDateFilter(justBeforeMidnight, target, NOV_20)).toBe(false);
+    expect(hasPassedDateFilter(prevDayNoon, target, NOV_20)).toBe(true);
   });
 
   it('300줄 경계 밖 주변 창 계산은 목적지 아래·위 맥락을 한 쪽 크기로 잡는다', () => {
@@ -173,5 +176,55 @@ describe('#6028 사람 · 날짜 좁히기 순수 규칙', () => {
     expect(cursor).toBe(40 + AROUND_BELOW_ROWS + 1);
     expect(seekAroundPageLimit(cursor, 40)).toBe(AROUND_BELOW_ROWS + 1 + AROUND_ABOVE_ROWS);
     expect(seekAroundPageLimit(500, 40)).toBe(200);
+  });
+});
+
+describe('#7515 대화 멤버 · 날짜 양끝 경계 · 서버 총수 분모', () => {
+  const NOW = new Date(2026, 10, 20, 15, 30, 0, 0).getTime(); // 2026-11-20 15:30 현지
+
+  it('이 대화 멤버 목록은 나를 포함한 채널 멤버만 남기고 대화 밖 멤버는 0명이다', () => {
+    const self = '11111111-1111-4111-8111-111111111111';
+    const memberA = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+    const outsider = '99999999-9999-4999-8999-999999999999';
+    // channelMemberIds 가 있으면 fallbackAuthorIds 에 섞인 대화 밖 멤버는 포함되지 않는다.
+    const list = conversationMemberIds([memberA, self.toUpperCase()], self, [outsider]);
+    expect(list).toHaveLength(2);
+    expect(list.map(id => id.toLowerCase())).toEqual([self, memberA]);
+    expect(list.map(id => id.toLowerCase())).not.toContain(outsider);
+  });
+
+  it('오늘·어제·지난 7일·지난 30일·달력 기간의 양끝 경계에서 범위 밖 결과는 0건이다', () => {
+    const cases = [
+      {filter: {kind: 'preset' as const, preset: 'today' as const}, startDay: 20, endDay: 20},
+      {filter: {kind: 'preset' as const, preset: 'yesterday' as const}, startDay: 19, endDay: 19},
+      {filter: {kind: 'preset' as const, preset: 'last7Days' as const}, startDay: 14, endDay: 20},
+      {filter: {kind: 'preset' as const, preset: 'last30Days' as const}, startDay: -9, endDay: 20}, // 10월 22일 ~ 11월 20일
+      {
+        filter: {
+          kind: 'range' as const,
+          start: {year: 2026, month: 11, day: 18},
+          end: {year: 2026, month: 11, day: 15}, // 뒤집힌 입력도 정규화
+        },
+        startDay: 15,
+        endDay: 18,
+      },
+    ];
+    for (const entry of cases) {
+      const bounds = resolveDateFilterBounds(entry.filter, NOW);
+      const expectedFrom = new Date(2026, 10, entry.startDay, 0, 0, 0, 0).getTime();
+      const expectedTo = new Date(2026, 10, entry.endDay + 1, 0, 0, 0, 0).getTime();
+      expect(bounds).toEqual({fromMs: expectedFrom, toMs: expectedTo});
+      // 시작 직전 1ms(범위 밖) → false, 시작 정각 → true, 끝 직전 1ms → true, 끝 정각(다음날 00:00, 범위 밖) → false.
+      expect(isInDateFilter(expectedFrom - 1, entry.filter, NOW)).toBe(false);
+      expect(isInDateFilter(expectedFrom, entry.filter, NOW)).toBe(true);
+      expect(isInDateFilter(expectedTo - 1, entry.filter, NOW)).toBe(true);
+      expect(isInDateFilter(expectedTo, entry.filter, NOW)).toBe(false);
+    }
+  });
+
+  it('서버 totalCount 가 있으면 첫 묶음 20건에도 정확한 분모(204 · 12)를 쓰고 + 를 붙이지 않는다', () => {
+    expect(searchPosition(0, 20, true, 204)).toEqual({index: 1, total: 204, more: false});
+    expect(searchPosition(0, 12, false, 12)).toEqual({index: 1, total: 12, more: false});
+    expect(searchPosition(0, 20, true, null)).toEqual({index: 1, total: 20, more: true});
   });
 });
