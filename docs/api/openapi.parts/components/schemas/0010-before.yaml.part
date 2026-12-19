@@ -3922,7 +3922,7 @@
         tier: {$ref: "#/components/schemas/ChannelReadTier"}
         grantSource:
           type: string
-          enum: [legacy_team_migration, direct_channel_add]
+          enum: [legacy_team_migration, direct_channel_add, access_request]
         approvedByMemberId: {type: string, format: uuid, nullable: true}
         approvedAtMs: {type: integer, format: int64}
         revokedByMemberId: {type: string, format: uuid, nullable: true}
@@ -3965,6 +3965,152 @@
             - $ref: "#/components/schemas/ChannelReadGrant"
             - nullable: true
               enum: [null]
+
+    CreateChannelAccessRequestBody:
+      type: object
+      required: [requestedTier]
+      additionalProperties: false
+      properties:
+        requestedTier:
+          type: string
+          enum: [since_approved, history]
+        runId:
+          type: string
+          format: uuid
+
+    DecideChannelAccessRequestBody:
+      type: object
+      required: [approve]
+      additionalProperties: false
+      properties:
+        approve: {type: boolean}
+
+    ChannelAccessRequest:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - agentMemberId
+        - agentDisplayName
+        - agentHandle
+        - ownerMemberId
+        - ownerDisplayName
+        - executionPlace
+        - requestedTier
+        - ownerIsChannelMember
+        - requesterKind
+        - requestedByMemberId
+        - status
+        - decidedByMemberId
+        - decidedAtMs
+        - approvedGrantId
+        - decidedAsFallback
+        - decisionMode
+        - createdAtMs
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        agentDisplayName: {type: string}
+        agentHandle: {type: string}
+        ownerMemberId: {type: string, format: uuid, nullable: true}
+        ownerDisplayName: {type: string, nullable: true}
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        channelId: {type: string, format: uuid}
+        channelName: {type: string}
+        requestedTier:
+          type: string
+          enum: [since_approved, history]
+        ownerIsChannelMember: {type: boolean}
+        requesterKind:
+          type: string
+          enum: [human, agent]
+        requestedByMemberId: {type: string, format: uuid}
+        cardMessageId: {type: string, format: uuid}
+        status:
+          type: string
+          enum: [pending, approved, declined]
+        decidedByMemberId: {type: string, format: uuid, nullable: true}
+        decidedAtMs: {type: integer, format: int64, nullable: true}
+        approvedGrantId: {type: string, format: uuid, nullable: true}
+        decidedAsFallback: {type: boolean}
+        decisionMode:
+          type: string
+          enum: [in_channel, out_of_channel_fallback]
+        createdAtMs: {type: integer, format: int64}
+
+    ChannelAccessGrantSummary:
+      type: object
+      required: [id, agentMemberId, tier, grantSource, approvedByMemberId, approvedAtMs]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        tier: {$ref: "#/components/schemas/ChannelReadTier"}
+        grantSource:
+          type: string
+          enum: [legacy_team_migration, direct_channel_add, access_request]
+        approvedByMemberId: {type: string, format: uuid, nullable: true}
+        approvedAtMs: {type: integer, format: int64}
+
+    CreateChannelAccessRequestResponse:
+      type: object
+      required: [created, request]
+      additionalProperties: false
+      properties:
+        created: {type: boolean}
+        request: {$ref: "#/components/schemas/ChannelAccessRequest"}
+
+    ChannelAccessRequestResponse:
+      type: object
+      required: [request]
+      additionalProperties: false
+      properties:
+        request: {$ref: "#/components/schemas/ChannelAccessRequest"}
+
+    DecideChannelAccessRequestResponse:
+      type: object
+      required: [changed, request]
+      additionalProperties: false
+      properties:
+        changed: {type: boolean}
+        request: {$ref: "#/components/schemas/ChannelAccessRequest"}
+        grant: {$ref: "#/components/schemas/ChannelAccessGrantSummary"}
+
+    ChannelAccessNotification:
+      type: object
+      required: [id, kind, agentMemberId, summaryLine, createdAtMs, readAtMs]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        kind:
+          type: string
+          enum: [fallback_decision_needed, execution_place_moved_outside]
+        agentMemberId: {type: string, format: uuid}
+        requestId: {type: string, format: uuid}
+        grantId: {type: string, format: uuid}
+        requestedTier:
+          type: string
+          enum: [since_approved, history]
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        summaryLine: {type: string}
+        createdAtMs: {type: integer, format: int64}
+        readAtMs: {type: integer, format: int64, nullable: true}
+
+    ChannelAccessNotificationListResponse:
+      type: object
+      required: [notifications]
+      additionalProperties: false
+      properties:
+        notifications:
+          type: array
+          items: {$ref: "#/components/schemas/ChannelAccessNotification"}
 
     ChannelMembershipResponse:
       type: object

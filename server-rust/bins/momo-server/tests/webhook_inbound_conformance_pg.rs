@@ -1168,3 +1168,199 @@ async fn an_address_bound_to_a_dm_receives_nothing_and_channels_keep_receiving()
         );
     }
 }
+
+/// #7675 (ADR-0115 증보 1 · ADR-0235 D2 · D9): paused address rejects after auth and before size
+/// with 0 messages/receipts/runs; wrong signature on paused stays 401; resume receives; automation
+/// pause posts 1 message with 0 runs.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn paused_address_rejects_after_auth_before_size_and_automation_pause_posts_without_runs() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let fx = seed(&su, "inbound-pause").await;
+    let base = start_server(momo_app_pool().await, 60).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let native = create_install(
+        &http,
+        &base,
+        &token,
+        fx.workspace,
+        fx.channel,
+        "native",
+        "n",
+    )
+    .await;
+    let raw = create_install(
+        &http,
+        &base,
+        &token,
+        fx.workspace,
+        fx.channel,
+        "raw_json",
+        "r",
+    )
+    .await;
+    let creds = native_creds(fx.workspace, &native);
+    let raw_id = raw["installation"]["id"].as_str().expect("raw id");
+    let raw_url = format!("{base}{}", raw["url"].as_str().expect("raw url"));
+    let body = br#"{"text":"hello after resume"}"#.to_vec();
+    let huge = vec![b'x'; momo_webhook::MAXIMUM_BODY_BYTES + 1];
+    let patch_url = |id: &str| format!("{base}/v1/workspaces/{}/webhooks/{id}", fx.workspace);
+    let runs = |ws: Uuid| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*)::bigint FROM agent_run WHERE workspace_id = $1",
+            )
+            .bind(ws)
+            .fetch_one(&su)
+            .await
+            .expect("count agent_run")
+        }
+    };
+
+    // Baseline 401 for wrong signature on active address.
+    let active_bad = error_of(
+        post_native(
+            &http,
+            &base,
+            &creds,
+            "sig-active",
+            unix_now(),
+            body.clone(),
+            Some("v1=00".into()),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(active_bad.0, 401);
+
+    // Pause both addresses.
+    for id in [creds.installation.to_string(), raw_id.to_string()] {
+        let r = http
+            .patch(patch_url(&id))
+            .bearer_auth(&token)
+            .json(&json!({"ingressStatus": "paused"}))
+            .send()
+            .await
+            .expect("pause");
+        assert_eq!(r.status(), 200);
+    }
+
+    // Wrong signature on paused native address -> same 401 as active (no state oracle).
+    let paused_bad = error_of(
+        post_native(
+            &http,
+            &base,
+            &creds,
+            "sig-paused",
+            unix_now(),
+            body.clone(),
+            Some("v1=00".into()),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(paused_bad, active_bad);
+
+    // Oversized body with valid signature/token on paused addresses -> 404 pause rejection, not 413.
+    let paused_huge =
+        error_of(post_native(&http, &base, &creds, "huge-paused", unix_now(), huge, None).await)
+            .await;
+    assert_eq!(
+        paused_huge,
+        (404, "webhook address is not receiving".into())
+    );
+    let raw_huge = error_of(
+        http.post(&raw_url)
+            .header("content-type", "application/json")
+            .body(vec![b'a'; momo_webhook::RAW_JSON_MAX_BODY_BYTES + 1])
+            .send()
+            .await
+            .expect("raw huge"),
+    )
+    .await;
+    assert_eq!(raw_huge, (404, "webhook address is not receiving".into()));
+
+    // Normal valid delivery while paused -> 404, 0 messages, 0 receipts, 0 runs.
+    let paused_ok = error_of(
+        post_native(
+            &http,
+            &base,
+            &creds,
+            "delivery-pause",
+            unix_now(),
+            body.clone(),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(paused_ok, (404, "webhook address is not receiving".into()));
+    let raw_paused = error_of(
+        http.post(&raw_url)
+            .json(&json!({"title": "paused"}))
+            .send()
+            .await
+            .expect("raw paused"),
+    )
+    .await;
+    assert_eq!(raw_paused, (404, "webhook address is not receiving".into()));
+    assert_eq!(channel_message_count(&su, fx.channel).await, 0);
+    assert_eq!(installation_receipts(&su, &native).await, 0);
+    assert_eq!(installation_receipts(&su, &raw).await, 0);
+    assert_eq!(runs(fx.workspace).await, 0);
+
+    // Resume native -> same delivery succeeds with 1 message.
+    assert_eq!(
+        http.patch(patch_url(&creds.installation.to_string()))
+            .bearer_auth(&token)
+            .json(&json!({"ingressStatus": "active"}))
+            .send()
+            .await
+            .expect("resume")
+            .status(),
+        200
+    );
+    let resumed = post_native(
+        &http,
+        &base,
+        &creds,
+        "delivery-pause",
+        unix_now(),
+        body,
+        None,
+    )
+    .await;
+    assert_eq!(resumed.status(), 201);
+    assert_eq!(channel_message_count(&su, fx.channel).await, 1);
+    assert_eq!(installation_receipts(&su, &native).await, 1);
+
+    // Automation-only pause: message lands (1), runs stay 0.
+    let ap: Value = http
+        .patch(patch_url(&creds.installation.to_string()))
+        .bearer_auth(&token)
+        .json(&json!({"automationPaused": true}))
+        .send()
+        .await
+        .expect("auto pause")
+        .json()
+        .await
+        .expect("auto pause body");
+    assert_eq!(ap["installation"]["ingressStatus"], "active");
+    assert_eq!(ap["installation"]["automationPaused"], true);
+    let posted = post_native(
+        &http,
+        &base,
+        &creds,
+        "delivery-auto-paused",
+        unix_now(),
+        br#"{"text":"automation paused"}"#.to_vec(),
+        None,
+    )
+    .await;
+    assert_eq!(posted.status(), 201);
+    assert_eq!(channel_message_count(&su, fx.channel).await, 2);
+    assert_eq!(runs(fx.workspace).await, 0);
+}

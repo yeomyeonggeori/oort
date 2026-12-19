@@ -31,6 +31,7 @@
 //! | `f3_mixed_capped_and_uncapped_concurrent_reserves_respect_db_workspace_and_task_ceilings` | (#6592 AC3) gate workspace/task advisory locks on caller arguments or ignore DB-stored workspace/task ceilings when caller passes `NULL` |
 //! | `f4_stop_reason_parity_across_policy_ledger_and_sql_on_mixed_reservations` | (#6592 AC4) check only `unknown_reserved > 0` instead of the shared active/unknown tie-breaker in SQL or `evaluate_pre_call_reserve` |
 //! | `f5_limit_guard_allows_fk_update_after_key_delete_while_blocking_identity_changes` | (#6592 AC5) re-run key existence check on every UPDATE (blocking FK `ON DELETE SET NULL`), or drop the identity-column immutability check |
+//! | `u4_unknown_timing_roles_cross_ws_immutability_and_late_settle` | (#7701) grant EXECUTE beyond `momo_key_ledger_worker` on `model_key_ledger_mark_unknown(4)` or `model_key_ledger_unknown_state`, drop `unknown_marked_at` immutability, leak cross-workspace unknown counts, or allow marking unpriced attempts unknown |
 
 mod common;
 
@@ -43,14 +44,15 @@ use momo_db::{with_tenant_tx, with_worker_key_ledger_tx, PgPool};
 use momo_server::AppState;
 use momo_settings::{
     compute_period_bounds_in_tx, evaluate_candidates, evaluate_pre_call_reserve,
-    judge_single_key_pre_call, read_model_key_period_state_in_worker_tx,
+    judge_single_key_pre_call, mark_unknown_model_key_attempt_in_worker_tx,
+    read_model_key_period_state_in_worker_tx, read_model_key_unknown_state_in_worker_tx,
     release_model_key_attempt_in_worker_tx, reserve_model_key_attempt_in_worker_tx,
     settle_model_key_attempt_in_worker_tx, ActualUsageInput, AttemptCostState, AttemptStatus,
     BillingOrg, CandidateDecisionDetail, CandidateEvaluationInput, KeyCandidate,
     KeyCandidateSource, KeyLimitScope, KeyLimitVerdict, KeyUsageFlags, KeyUsagePurpose,
-    MaxCostEstimateInput, ModelAllowance, ModelCallKind, ModelKeyStopReason, OptionalKeyLimit,
-    PreCallReserveCheckInput, ReleaseOutcome, ReserveAttemptRequest, ReserveOutcome,
-    ReserveTransmitRight, SelectedEntitlement, SettleAttemptRequest, SettleOutcome,
+    MarkUnknownOutcome, MaxCostEstimateInput, ModelAllowance, ModelCallKind, ModelKeyStopReason,
+    OptionalKeyLimit, PreCallReserveCheckInput, ReleaseOutcome, ReserveAttemptRequest,
+    ReserveOutcome, ReserveTransmitRight, SelectedEntitlement, SettleAttemptRequest, SettleOutcome,
     TeamCostAttribution, TeamLimitMode, MICRO_USD_PER_USD,
 };
 use momo_test_support::{
@@ -3734,6 +3736,239 @@ async fn u3_real_roles_refuse_foreign_wrong_run_terminal_and_roll_back_mid_failu
         .unwrap();
     assert_eq!(marked, ("marked_unknown".into(), (9 * USD, 0, 2 * USD)));
     cleanup_team_chain_keys(&su, &[key_a, key_b]).await;
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0147 로18 ③ 앞 #7701)"]
+async fn u4_unknown_timing_roles_cross_ws_immutability_and_late_settle() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker = momo_worker_pool().await;
+    let app = momo_app_pool().await;
+    let fx_a = seed_workspace(&su, "u4a").await;
+    let fx_b = seed_workspace(&su, "u4b").await;
+    let key_a = seed_team_chain_key(&su, 9771, true).await;
+    let now: DateTime<Utc> = sqlx::query_scalar("SELECT now()")
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    let span = utc_bounds_at(&su, now).await;
+
+    // 1. Real role EXECUTE lockdown on both new worker-only SECURITY DEFINER functions.
+    for func in [
+        "public.model_key_ledger_mark_unknown(uuid, uuid, uuid, uuid)",
+        "public.model_key_ledger_unknown_state(uuid, uuid, uuid)",
+    ] {
+        let pub_can: bool =
+            sqlx::query_scalar("SELECT has_function_privilege('public', $1, 'EXECUTE')")
+                .bind(func)
+                .fetch_one(&su)
+                .await
+                .unwrap();
+        assert!(!pub_can, "PUBLIC must not execute {func}");
+        for role in [
+            "momo_app",
+            "momo_worker",
+            "momo_relay",
+            "momo_notifier",
+            "momo_key_ledger_worker",
+        ] {
+            let can: bool = sqlx::query_scalar("SELECT has_function_privilege($1, $2, 'EXECUTE')")
+                .bind(role)
+                .bind(func)
+                .fetch_one(&su)
+                .await
+                .unwrap();
+            assert_eq!(
+                can,
+                role == "momo_key_ledger_worker",
+                "{role} EXECUTE on {func}"
+            );
+        }
+    }
+
+    // 2. Scoped mark stamps unknown_marked_at once; replay preserves exact timestamp;
+    //    foreign requester is refused; cross-workspace read sees 0 rows.
+    let att_a = seed_reserved(&su, &fx_a, 1, key_a, span, now).await;
+    let foreign_req = fx_b.owner.id;
+    let (ws_a, run_a, owner_a) = (fx_a.ws, fx_a.run, fx_a.owner.id);
+    let foreign_res = with_worker_key_ledger_tx(&worker, ws_a, move |conn| {
+        Box::pin(async move {
+            mark_unknown_model_key_attempt_in_worker_tx(conn, ws_a, run_a, att_a, Some(foreign_req))
+                .await
+        })
+    })
+    .await;
+    assert!(
+        foreign_res.is_err(),
+        "foreign workspace requester must be refused"
+    );
+
+    let first = with_worker_key_ledger_tx(&worker, ws_a, move |conn| {
+        Box::pin(async move {
+            mark_unknown_model_key_attempt_in_worker_tx(conn, ws_a, run_a, att_a, Some(owner_a))
+                .await
+        })
+    })
+    .await
+    .expect("first scoped mark");
+    assert_eq!(first.outcome, MarkUnknownOutcome::MarkedUnknown);
+
+    let replay = with_worker_key_ledger_tx(&worker, ws_a, move |conn| {
+        Box::pin(async move {
+            mark_unknown_model_key_attempt_in_worker_tx(conn, ws_a, run_a, att_a, Some(owner_a))
+                .await
+        })
+    })
+    .await
+    .expect("replay scoped mark");
+    assert_eq!(replay.outcome, MarkUnknownOutcome::AlreadyUnknown);
+    assert_eq!(
+        replay.unknown_marked_at, first.unknown_marked_at,
+        "re-marking must not move unknown_marked_at"
+    );
+
+    // Direct tampering of unknown_marked_at is blocked by trigger even as superuser.
+    let tamper = sqlx::query(
+        "UPDATE model_key_attempt SET unknown_marked_at = now() + interval '1 hour' WHERE id = $1",
+    )
+    .bind(att_a)
+    .execute(&su)
+    .await;
+    assert!(tamper.is_err(), "unknown_marked_at must be immutable");
+
+    // Own workspace sees count=1 and exact unknown_marked_at; foreign workspace sees 0.
+    let state_a = with_worker_key_ledger_tx(&worker, ws_a, move |conn| {
+        Box::pin(async move {
+            read_model_key_unknown_state_in_worker_tx(conn, ws_a, key_a, Some(owner_a)).await
+        })
+    })
+    .await
+    .expect("state_a");
+    assert_eq!(state_a.pending_unknown_count, 1);
+    assert_eq!(state_a.last_unknown_at, Some(first.unknown_marked_at));
+
+    let ws_b = fx_b.ws;
+    let state_b = with_worker_key_ledger_tx(&worker, ws_b, move |conn| {
+        Box::pin(async move {
+            read_model_key_unknown_state_in_worker_tx(conn, ws_b, key_a, Some(owner_a)).await
+        })
+    })
+    .await
+    .expect("state_b");
+    assert_eq!(state_b.pending_unknown_count, 0);
+    assert_eq!(state_b.last_unknown_at, None);
+
+    // 3. AC9: unpriced personal attempt is refused by mark_unknown and never counted.
+    let pkey = seed_personal_key(&su, fx_a.ws, fx_a.owner.id, fx_a.owner.id).await;
+    let unpriced_req = ReserveAttemptRequest {
+        workspace_id: fx_a.ws,
+        run_id: fx_a.run,
+        call_seq: 9,
+        attempt_no: 1,
+        idempotency_key: format!("u4-unpriced-{}", Uuid::new_v4()),
+        key_ref_id: pkey,
+        key_scope: KeyLimitScope::Personal,
+        key_owner_member_id: Some(fx_a.owner.id),
+        model: format!("unpriced-u4-{}", fx_a.ws.simple()),
+        estimate: MaxCostEstimateInput {
+            uncached_input_tokens: 10,
+            cache_write_tokens: 0,
+            cache_read_tokens: 0,
+            max_output_tokens: 10,
+            max_reasoning_tokens: 0,
+            max_tool_cost_micro_usd: 0,
+        },
+        fallback_period_tz: "UTC".to_string(),
+        task_limit_micro_usd: None,
+        task_prior_confirmed_micro_usd: 0,
+        task_prior_reserved_micro_usd: 0,
+        workspace_limit_micro_usd: None,
+        workspace_prior_confirmed_micro_usd: 0,
+        workspace_prior_reserved_micro_usd: 0,
+    };
+    let unpriced = run_reserve(&worker, unpriced_req)
+        .await
+        .expect("reserve unpriced");
+    assert_eq!(unpriced.cost_state, AttemptCostState::UnknownUnpriced);
+    let unpriced_att = unpriced.attempt_id.expect("unpriced attempt id");
+    let mark_unpriced = with_worker_key_ledger_tx(&worker, ws_a, move |conn| {
+        Box::pin(async move {
+            mark_unknown_model_key_attempt_in_worker_tx(
+                conn,
+                ws_a,
+                run_a,
+                unpriced_att,
+                Some(owner_a),
+            )
+            .await
+        })
+    })
+    .await;
+    assert!(
+        mark_unpriced.is_err(),
+        "unpriced attempt must not enter unknown count"
+    );
+    let state_p = with_worker_key_ledger_tx(&worker, ws_a, move |conn| {
+        Box::pin(async move {
+            read_model_key_unknown_state_in_worker_tx(conn, ws_a, pkey, Some(owner_a)).await
+        })
+    })
+    .await
+    .expect("state_p");
+    assert_eq!(state_p.pending_unknown_count, 0);
+    assert_eq!(state_p.last_unknown_at, None);
+
+    // 4. AC8: after verified close_unknown settles the attempt once, a late settle returns
+    //    already_settled with 0 double-counting, while unknown_marked_at stays preserved.
+    let (closed_out, closed_bal) = close_unknown(
+        &app,
+        (fx_a.ws, Some(fx_a.owner.id)),
+        (fx_a.ws, fx_a.run, att_a),
+        ("billed", "inv-u4-1", Some(USD)),
+    )
+    .await
+    .expect("close_unknown");
+    assert_eq!(closed_out, "closed");
+    assert_eq!(closed_bal, (9 * USD, 0, 0));
+
+    let late_settle = run_settle(
+        &worker,
+        SettleAttemptRequest {
+            workspace_id: fx_a.ws,
+            run_id: fx_a.run,
+            attempt_id: att_a,
+            settlement_idempotency_key: "u4-late-settle".into(),
+            usage: ActualUsageInput {
+                prompt_tokens: USD as u32,
+                completion_tokens: 0,
+                cache_write_tokens: 0,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+                tool_cost_micro_usd: 0,
+            },
+        },
+    )
+    .await
+    .expect("late settle after close");
+    assert_eq!(late_settle.outcome, SettleOutcome::AlreadySettled);
+    assert_eq!(late_settle.confirmed_spent_micro_usd, 9 * USD);
+    assert_eq!(late_settle.unknown_reserved_micro_usd, 0);
+    let state_after_close = with_worker_key_ledger_tx(&worker, ws_a, move |conn| {
+        Box::pin(async move {
+            read_model_key_unknown_state_in_worker_tx(conn, ws_a, key_a, Some(owner_a)).await
+        })
+    })
+    .await
+    .expect("state_after_close");
+    assert_eq!(state_after_close.pending_unknown_count, 0);
+    assert_eq!(
+        state_after_close.last_unknown_at,
+        Some(first.unknown_marked_at)
+    );
+
+    cleanup_team_chain_keys(&su, &[key_a]).await;
 }
 
 // ---------------------------------------------------------------------------

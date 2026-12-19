@@ -7781,6 +7781,53 @@
           $ref: "#/components/responses/RateLimited"
 
   /v1/workspaces/{workspaceId}/webhooks/{installationId}:
+    patch:
+      tags: [webhooks]
+      operationId: updateWebhookInstallation
+      summary: Pause or resume receiving or automation on an incoming webhook installation.
+      description: Human workspace owner/admin only (active channel member for private channels). Revoked installations return 409.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/WebhookInstallationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateWebhookRequest"
+      responses:
+        "200":
+          description: Updated installation settings; no secret or URL is returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookUpdateResponse"
+        "400":
+          description: Empty update, unknown field, or invalid ingressStatus.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Installation not found (or bound to a private channel outside the caller's membership).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Installation is revoked and cannot be resumed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       tags: [webhooks]
       operationId: revokeWebhookInstallation
@@ -7903,8 +7950,9 @@
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: >
-            Installation is unknown or revoked. Same error sentence as
-            `POST /hooks/{token}` so the status cannot be used as an existence oracle.
+            Installation is unknown, revoked, or paused (`webhook address is not receiving`,
+            checked after signature verification and before body size). Same unknown/revoked
+            error sentence as `POST /hooks/{token}` so the status cannot be used as an existence oracle.
           content:
             application/json:
               schema:
@@ -7970,8 +8018,9 @@
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: >
-            URL credential is unknown, rotated out, or revoked. Same error
-            sentence as `POST /v1/webhooks/{workspaceId}/{installationId}`.
+            URL credential is unknown, rotated out, revoked, or paused (`webhook address is not
+            receiving`, checked after token lookup and before body size). Same unknown/revoked
+            error sentence as `POST /v1/webhooks/{workspaceId}/{installationId}`.
           content:
             application/json:
               schema:

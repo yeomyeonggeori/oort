@@ -117,6 +117,7 @@ DECLARE
     'mem_item_live(uuid)',
     'mem_item_readable_by(uuid, uuid)',
     'mem_items_to_embed(text, integer)',
+    'mem_log_tool_call(uuid, text, text, integer, integer)',
     'mem_propose_item(uuid, text, text, text, uuid[])',
     'mem_purge_expired_run_read_scope(integer, integer)',
     'mem_purge_expired_run_stats(integer, integer)',
@@ -142,6 +143,7 @@ DECLARE
     'mem_stale_digests(integer, integer)',
     'mem_suppressed_messages(uuid, uuid[])',
     'mem_token_budget(bigint)',
+    'mem_tool_candidates(uuid, uuid, uuid, boolean, text, text, uuid, uuid, integer)',
     'mem_topic_assign(uuid, uuid, text, integer)',
     'mem_topic_gc(uuid)',
     'mem_topic_leaves(uuid)',
@@ -163,8 +165,8 @@ BEGIN
       CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
       IF r = 'momo_app' AND t = 'mem_settings' THEN
         EXECUTE format('REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.%I FROM %I', t, r);
-      ELSIF r = 'momo_app' AND t IN ('mem_topic', 'mem_topic_summary', 'mem_run_read_scope', 'mem_run_stats') THEN
-        -- #3172 B-4 / #7380 / #7415: no API read route exists, so the API role has no SELECT on these tables either.
+      ELSIF r = 'momo_app' AND t IN ('mem_topic', 'mem_topic_summary', 'mem_run_read_scope', 'mem_run_stats', 'mem_tool_call') THEN
+        -- #3172 B-4 / #7380 / #7415 / #7395: no API read route exists, so the API role has no SELECT on these tables either.
         EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
       ELSIF r = 'momo_app' THEN
         EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLE public.%I FROM %I', t, r);
@@ -3122,5 +3124,96 @@ BEGIN
   END LOOP;
 END $$;
 -- END agent-teammate-call-lockdown
+
+-- BEGIN model-key-ledger-unknown-timing-lockdown (#7701; ADR-0147 증보 D2 4 · 6 로18 ③ 앞).
+-- Identical in the model_key_ledger_unknown_timing migration, infra/rust/sql/bootstrap_roles.sql
+-- and infra/rust/sql/bootstrap_runtime_roles.sql. Scoped unknown marking (recording immutable
+-- unknown_marked_at and requester_member_id) and per-(workspace, key, requester) unknown-state
+-- reads stay restricted to momo_key_ledger_worker (via SET LOCAL ROLE from momo_worker).
+-- Owned by NOLOGIN NOSUPERUSER NOBYPASSRLS momo_key_ledger_definer; PUBLIC and all other
+-- runtime roles hold zero EXECUTE. Idempotent and order-proof.
+DO $$
+DECLARE
+  r text;
+  f text;
+  fns text[] := ARRAY[
+    'public.model_key_ledger_mark_unknown(uuid, uuid, uuid, uuid)',
+    'public.model_key_ledger_unknown_state(uuid, uuid, uuid)'
+  ];
+  runtime_roles text[] := ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
+    'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ];
+BEGIN
+  FOREACH f IN ARRAY fns LOOP
+    CONTINUE WHEN to_regprocedure(f) IS NULL;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_proc pr JOIN pg_roles o ON o.oid = pr.proowner
+       WHERE pr.oid = to_regprocedure(f)
+         AND pr.prosecdef
+         AND pr.proconfig IS NOT NULL
+         AND 'search_path=pg_catalog, public, pg_temp' = ANY (pr.proconfig)
+         AND o.rolname = 'momo_key_ledger_definer'
+         AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+    ) THEN
+      RAISE EXCEPTION '% must be SECURITY DEFINER, search_path pinned, owned by NOLOGIN NOSUPERUSER NOBYPASSRLS momo_key_ledger_definer', f;
+    END IF;
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOREACH r IN ARRAY runtime_roles LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+      IF r = 'momo_key_ledger_worker' THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+      END IF;
+    END LOOP;
+    IF has_function_privilege('public', f, 'EXECUTE') THEN
+      RAISE EXCEPTION 'PUBLIC must not execute %', f;
+    END IF;
+    FOREACH r IN ARRAY runtime_roles LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_key_ledger_worker') THEN
+        RAISE EXCEPTION 'role % EXECUTE mismatch on %', r, f;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END model-key-ledger-unknown-timing-lockdown
+
+-- BEGIN agent-channel-access-request-lockdown (#7663; ADR-0229 R23 · R24 · D3).
+-- Identical in the agent_channel_access_request migration, infra/rust/sql/bootstrap_roles.sql,
+-- infra/rust/sql/bootstrap_runtime_roles.sql, and infra/rust/sql/roles/{dev,runtime}/bootstrap.sql.in.
+-- Only the RLS-bound application role (momo_app) holds minimal privileges: SELECT/INSERT/UPDATE
+-- on agent_channel_access_request and agent_channel_access_notification (no DELETE). PUBLIC,
+-- all BYPASSRLS runtime roles, and SET ROLE targets hold zero privileges. Zero new BYPASSRLS roles.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['agent_channel_access_request', 'agent_channel_access_notification'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-channel-access-request-lockdown
 
 COMMIT;

@@ -1009,6 +1009,45 @@ pub struct ReleaseAttemptResult {
     pub unknown_reserved_micro_usd: i64,
 }
 
+/// Closed outcome returned by `model_key_ledger_mark_unknown`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkUnknownOutcome {
+    MarkedUnknown,
+    AlreadyUnknown,
+}
+
+impl MarkUnknownOutcome {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "marked_unknown" => Some(Self::MarkedUnknown),
+            "already_unknown" => Some(Self::AlreadyUnknown),
+            _ => None,
+        }
+    }
+}
+
+/// Output row returned by `model_key_ledger_mark_unknown(uuid, uuid, uuid, uuid)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarkUnknownAttemptResult {
+    pub outcome: MarkUnknownOutcome,
+    pub attempt_id: Uuid,
+    pub period_start: DateTime<Utc>,
+    pub period_end: DateTime<Utc>,
+    pub confirmed_spent_micro_usd: i64,
+    pub active_reserved_micro_usd: i64,
+    pub unknown_reserved_micro_usd: i64,
+    pub unknown_marked_at: DateTime<Utc>,
+}
+
+/// Per-(workspace, key, requester) unknown-attempt snapshot returned by
+/// `model_key_ledger_unknown_state` for the worker role.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkerKeyUnknownState {
+    pub pending_unknown_count: i32,
+    pub last_unknown_at: Option<DateTime<Utc>>,
+    pub server_now: DateTime<Utc>,
+}
+
 /// Snapshot returned by `model_key_ledger_period_state` for the worker role.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkerKeyPeriodState {
@@ -1715,6 +1754,73 @@ pub async fn read_model_key_period_state_in_worker_tx(
         active_reserved_micro_usd: row.try_get("active_reserved_micro_usd")?,
         unknown_reserved_micro_usd: row.try_get("unknown_reserved_micro_usd")?,
         unpriced_attempt_count: row.try_get("unpriced_attempt_count")?,
+    })
+}
+
+/// Move one in-flight priced reservation into `unknown_reserved` and stamp its immutable
+/// `unknown_marked_at` timestamp (ADR-0147 D2 4 · 6, #7701). Must run inside
+/// [`momo_db::with_worker_key_ledger_tx`].
+pub async fn mark_unknown_model_key_attempt_in_worker_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    attempt_id: Uuid,
+    requester_member_id: Option<Uuid>,
+) -> Result<MarkUnknownAttemptResult, DbError> {
+    let row = sqlx::query(
+        "SELECT outcome, attempt_id, period_start, period_end, \
+                confirmed_spent_micro_usd, active_reserved_micro_usd, \
+                unknown_reserved_micro_usd, unknown_marked_at \
+           FROM model_key_ledger_mark_unknown($1, $2, $3, $4)",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .bind(attempt_id)
+    .bind(requester_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    let outcome_raw: String = row.try_get("outcome")?;
+    let outcome = MarkUnknownOutcome::parse(&outcome_raw).ok_or_else(|| {
+        DbError::Sqlx(sqlx::Error::Decode(
+            format!("unknown mark_unknown outcome: {outcome_raw}").into(),
+        ))
+    })?;
+
+    Ok(MarkUnknownAttemptResult {
+        outcome,
+        attempt_id: row.try_get("attempt_id")?,
+        period_start: row.try_get("period_start")?,
+        period_end: row.try_get("period_end")?,
+        confirmed_spent_micro_usd: row.try_get("confirmed_spent_micro_usd")?,
+        active_reserved_micro_usd: row.try_get("active_reserved_micro_usd")?,
+        unknown_reserved_micro_usd: row.try_get("unknown_reserved_micro_usd")?,
+        unknown_marked_at: row.try_get("unknown_marked_at")?,
+    })
+}
+
+/// Read the pending unknown count and latest `unknown_marked_at` for `(workspace, key, requester)`
+/// without direct table privileges. Must run inside [`momo_db::with_worker_key_ledger_tx`].
+pub async fn read_model_key_unknown_state_in_worker_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    key_ref_id: Uuid,
+    requester_member_id: Option<Uuid>,
+) -> Result<WorkerKeyUnknownState, DbError> {
+    let row = sqlx::query(
+        "SELECT pending_unknown_count, last_unknown_at, server_now \
+           FROM model_key_ledger_unknown_state($1, $2, $3)",
+    )
+    .bind(workspace_id)
+    .bind(key_ref_id)
+    .bind(requester_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    Ok(WorkerKeyUnknownState {
+        pending_unknown_count: row.try_get("pending_unknown_count")?,
+        last_unknown_at: row.try_get("last_unknown_at")?,
+        server_now: row.try_get("server_now")?,
     })
 }
 
@@ -2981,7 +3087,18 @@ mod tests {
             .expect("production half");
         assert!(src.contains("pub async fn reserve_model_key_attempt_in_worker_tx("));
         assert!(src.contains("pub async fn settle_model_key_attempt_in_worker_tx("));
+        assert!(src.contains("pub async fn mark_unknown_model_key_attempt_in_worker_tx("));
+        assert!(src.contains("pub async fn read_model_key_unknown_state_in_worker_tx("));
         assert!(src.contains("pub async fn set_model_key_limit_with_audit_in_tx("));
+        assert_eq!(
+            MarkUnknownOutcome::parse("marked_unknown"),
+            Some(MarkUnknownOutcome::MarkedUnknown)
+        );
+        assert_eq!(
+            MarkUnknownOutcome::parse("already_unknown"),
+            Some(MarkUnknownOutcome::AlreadyUnknown)
+        );
+        assert_eq!(MarkUnknownOutcome::parse("other"), None);
         for forbidden in [
             "bearer_ciphertext",
             "open_bearer",

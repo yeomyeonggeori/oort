@@ -92,6 +92,8 @@ GET	/v1/workspaces/{ws}/approvals	routes::approvals::list	auth::require_principa
 GET	/v1/workspaces/{ws}/approvals/{approval}/avatar-preview	routes::approvals::avatar_preview	auth::require_principal	-
 GET	/v1/workspaces/{ws}/avatar/content	routes::workspace_avatar::avatar_content	auth::require_principal	-
 GET	/v1/workspaces/{ws}/bans	routes::member_lifecycle::list_bans	auth::require_principal	-
+GET	/v1/workspaces/{ws}/channel-access-notifications	routes::channel_access_requests::list_notifications	auth::require_principal	-
+GET	/v1/workspaces/{ws}/channel-access-requests/{request}	routes::channel_access_requests::get_access_request	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels	routes::channels::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/browse	routes::channels::browse	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{channel}/agent-dm-delivery	routes::hosted_dm_approvals::dm_delivery	auth::require_principal	-
@@ -243,6 +245,7 @@ PATCH	/v1/workspaces/{ws}/notification-rules/push-kinds	routes::notification_rul
 PATCH	/v1/workspaces/{ws}/reminders/{id}	routes::reminders::update	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/scheduled-messages/{id}	routes::scheduled_messages::update	auth::require_principal	member_write(rate_limit::MemberWrite::ScheduledWrite)
 PATCH	/v1/workspaces/{ws}/settings	routes::workspace_settings::patch	auth::require_principal	-
+PATCH	/v1/workspaces/{ws}/webhooks/{installation}	routes::webhooks::update	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/work-items/{number}	routes::work_items::update	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 PATCH	/v1/workspaces/{ws}/work-sessions/{session}	routes::work_sessions::end	auth::require_principal	-
 PATCH	/v1/workspaces/{ws}/work-sessions/{session}/share	routes::work_session_share::share	auth::require_principal	-
@@ -292,9 +295,11 @@ POST	/v1/workspaces/{ws}/approvals/{approval}/decision	routes::approvals::decide
 POST	/v1/workspaces/{ws}/avatar/uploads	routes::workspace_avatar::avatar_create_upload	auth::require_principal	-
 POST	/v1/workspaces/{ws}/avatar/{id}/complete	routes::workspace_avatar::avatar_complete	auth::require_principal	-
 POST	/v1/workspaces/{ws}/bans	routes::member_lifecycle::create_ban	auth::require_principal	-
+POST	/v1/workspaces/{ws}/channel-access-requests/{request}/decision	routes::channel_access_requests::decide_access_request	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels	routes::channels::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels/{channel}/hosted-team-agents/{connection}/approve	routes::hosted_team_quick_add::approve	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 POST	/v1/workspaces/{ws}/channels/{ch}/agent-runs	routes::agent_runs::create	auth::require_principal	-
+POST	/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/access-requests	routes::channel_access_requests::create_access_request	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels/{ch}/archive	routes::channels::archive	auth::require_principal	member_write(rate_limit::MemberWrite::ChannelEdit)
 POST	/v1/workspaces/{ws}/channels/{ch}/attachments/uploads	routes::attachments::create_upload	auth::require_principal	member_write(rate_limit::MemberWrite::UploadStart)
 POST	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/complete	routes::attachments::complete	auth::require_principal	-

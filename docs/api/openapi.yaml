@@ -4036,6 +4036,186 @@ paths:
           description: Malformed JSON body or unknown key.
           content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
 
+  /v1/workspaces/{workspaceId}/channels/{channelId}/agents/{agentId}/access-requests:
+    post:
+      tags: [membership]
+      operationId: createChannelAgentAccessRequest
+      summary: Create or reuse a pending channel read-access request card (ADR-0229 R23 · R24).
+      description: >
+        Raises one open in-channel access request card asking to widen an
+        agent's read tier (`since_approved` or `history`). Eligible callers are
+        either an active non-guest human member who can call the agent in this
+        channel (full app session) or the agent itself executing an active
+        assigned run in this channel (`runId` required). Never widens
+        `agent_channel_read_grant` until an authorized decider approves.
+        Duplicate requests for the same `(agent, channel, requestedTier)` return
+        the existing open card (`200`). After a decline, an agent proposal is
+        refused (`409 access_request_declined_requires_human`) until a human
+        requests again. Refused while `MOMO_CHANNEL_ACCESS_LAYER_ENABLED` is off
+        or on archived channels.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Target agent member id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChannelAccessRequestBody"
+      responses:
+        "200":
+          description: Existing open access request card reused (idempotent).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateChannelAccessRequestResponse"
+        "201":
+          description: New pending access request card created in channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateChannelAccessRequestResponse"
+        "400":
+          description: Invalid UUID, non-widening tier, or missing/extra `runId`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Guest, non-callable member, non-matching agent, or inactive run.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown channel/agent, DM, or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "409":
+          description: Access layer off, archived channel, agent not in channel, tier already satisfied, or post-decline agent cooldown.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: Malformed JSON body or unknown key.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+
+  /v1/workspaces/{workspaceId}/channel-access-requests/{requestId}:
+    get:
+      tags: [membership]
+      operationId: getChannelAccessRequest
+      summary: Inspect one channel access request card (ADR-0229 R24).
+      description: >
+        Full human app session only. Returns all six card values (agent, owner,
+        execution place, channel, requested tier, owner channel membership) to
+        in-channel approvers. Out-of-channel workspace admins may inspect only
+        when the channel has zero active in-channel approvers, and receive a
+        redacted view with zero channel name, zero channel id, and zero message
+        body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: requestId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Channel access request id.
+      responses:
+        "200":
+          description: Channel access request card view.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelAccessRequestResponse"
+        "400":
+          description: Invalid request id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session or caller lacks approval authority.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown request or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+
+  /v1/workspaces/{workspaceId}/channel-access-requests/{requestId}/decision:
+    post:
+      tags: [membership]
+      operationId: decideChannelAccessRequest
+      summary: Approve or decline a channel access request card (ADR-0229 R24).
+      description: >
+        Full human app session only. Re-verifies decider authority (channel
+        admin or in-channel workspace admin; out-of-channel workspace admin only
+        when zero in-channel approvers exist), channel archival status, and
+        agent channel seat inside the locked decision transaction. Out-of-channel
+        fallback responses carry zero channel name, zero channel id, and zero
+        message body. Duplicate identical decisions are idempotent (`changed: false`);
+        conflicting decisions return `409 access_request_already_decided`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: requestId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Channel access request id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecideChannelAccessRequestBody"
+      responses:
+        "200":
+          description: Access request settled (or idempotent replay).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DecideChannelAccessRequestResponse"
+        "400":
+          description: Invalid request id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session, ordinary member, neighbor admin, guest, non-admin owner, agent, or out-of-channel workspace admin while an in-channel approver exists.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown request or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "409":
+          description: Access layer off, archived channel, agent removed, classification pending, or already decided differently.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: Malformed JSON body or unknown key.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+
+  /v1/workspaces/{workspaceId}/channel-access-notifications:
+    get:
+      tags: [membership]
+      operationId: listChannelAccessNotifications
+      summary: List caller's own channel access admin notifications (ADR-0229 R24).
+      description: >
+        Full human app session only. Lists out-of-channel fallback decision
+        alerts and execution-place-moved-outside alerts addressed strictly to
+        the authenticated member. Structurally omits channel name, channel id,
+        and message body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+      responses:
+        "200":
+          description: Caller's channel access notifications.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelAccessNotificationListResponse"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session or foreign workspace.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/members/me:
     post:
       tags: [membership]
@@ -20432,6 +20612,53 @@ paths:
           $ref: "#/components/responses/RateLimited"
 
   /v1/workspaces/{workspaceId}/webhooks/{installationId}:
+    patch:
+      tags: [webhooks]
+      operationId: updateWebhookInstallation
+      summary: Pause or resume receiving or automation on an incoming webhook installation.
+      description: Human workspace owner/admin only (active channel member for private channels). Revoked installations return 409.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/WebhookInstallationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateWebhookRequest"
+      responses:
+        "200":
+          description: Updated installation settings; no secret or URL is returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookUpdateResponse"
+        "400":
+          description: Empty update, unknown field, or invalid ingressStatus.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Installation not found (or bound to a private channel outside the caller's membership).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Installation is revoked and cannot be resumed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       tags: [webhooks]
       operationId: revokeWebhookInstallation
@@ -20554,8 +20781,9 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: >
-            Installation is unknown or revoked. Same error sentence as
-            `POST /hooks/{token}` so the status cannot be used as an existence oracle.
+            Installation is unknown, revoked, or paused (`webhook address is not receiving`,
+            checked after signature verification and before body size). Same unknown/revoked
+            error sentence as `POST /hooks/{token}` so the status cannot be used as an existence oracle.
           content:
             application/json:
               schema:
@@ -20621,8 +20849,9 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: >
-            URL credential is unknown, rotated out, or revoked. Same error
-            sentence as `POST /v1/webhooks/{workspaceId}/{installationId}`.
+            URL credential is unknown, rotated out, revoked, or paused (`webhook address is not
+            receiving`, checked after token lookup and before body size). Same unknown/revoked
+            error sentence as `POST /v1/webhooks/{workspaceId}/{installationId}`.
           content:
             application/json:
               schema:
@@ -26362,7 +26591,7 @@ components:
         tier: {$ref: "#/components/schemas/ChannelReadTier"}
         grantSource:
           type: string
-          enum: [legacy_team_migration, direct_channel_add]
+          enum: [legacy_team_migration, direct_channel_add, access_request]
         approvedByMemberId: {type: string, format: uuid, nullable: true}
         approvedAtMs: {type: integer, format: int64}
         revokedByMemberId: {type: string, format: uuid, nullable: true}
@@ -26405,6 +26634,152 @@ components:
             - $ref: "#/components/schemas/ChannelReadGrant"
             - nullable: true
               enum: [null]
+
+    CreateChannelAccessRequestBody:
+      type: object
+      required: [requestedTier]
+      additionalProperties: false
+      properties:
+        requestedTier:
+          type: string
+          enum: [since_approved, history]
+        runId:
+          type: string
+          format: uuid
+
+    DecideChannelAccessRequestBody:
+      type: object
+      required: [approve]
+      additionalProperties: false
+      properties:
+        approve: {type: boolean}
+
+    ChannelAccessRequest:
+      type: object
+      required:
+        - id
+        - workspaceId
+        - agentMemberId
+        - agentDisplayName
+        - agentHandle
+        - ownerMemberId
+        - ownerDisplayName
+        - executionPlace
+        - requestedTier
+        - ownerIsChannelMember
+        - requesterKind
+        - requestedByMemberId
+        - status
+        - decidedByMemberId
+        - decidedAtMs
+        - approvedGrantId
+        - decidedAsFallback
+        - decisionMode
+        - createdAtMs
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        agentDisplayName: {type: string}
+        agentHandle: {type: string}
+        ownerMemberId: {type: string, format: uuid, nullable: true}
+        ownerDisplayName: {type: string, nullable: true}
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        channelId: {type: string, format: uuid}
+        channelName: {type: string}
+        requestedTier:
+          type: string
+          enum: [since_approved, history]
+        ownerIsChannelMember: {type: boolean}
+        requesterKind:
+          type: string
+          enum: [human, agent]
+        requestedByMemberId: {type: string, format: uuid}
+        cardMessageId: {type: string, format: uuid}
+        status:
+          type: string
+          enum: [pending, approved, declined]
+        decidedByMemberId: {type: string, format: uuid, nullable: true}
+        decidedAtMs: {type: integer, format: int64, nullable: true}
+        approvedGrantId: {type: string, format: uuid, nullable: true}
+        decidedAsFallback: {type: boolean}
+        decisionMode:
+          type: string
+          enum: [in_channel, out_of_channel_fallback]
+        createdAtMs: {type: integer, format: int64}
+
+    ChannelAccessGrantSummary:
+      type: object
+      required: [id, agentMemberId, tier, grantSource, approvedByMemberId, approvedAtMs]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        tier: {$ref: "#/components/schemas/ChannelReadTier"}
+        grantSource:
+          type: string
+          enum: [legacy_team_migration, direct_channel_add, access_request]
+        approvedByMemberId: {type: string, format: uuid, nullable: true}
+        approvedAtMs: {type: integer, format: int64}
+
+    CreateChannelAccessRequestResponse:
+      type: object
+      required: [created, request]
+      additionalProperties: false
+      properties:
+        created: {type: boolean}
+        request: {$ref: "#/components/schemas/ChannelAccessRequest"}
+
+    ChannelAccessRequestResponse:
+      type: object
+      required: [request]
+      additionalProperties: false
+      properties:
+        request: {$ref: "#/components/schemas/ChannelAccessRequest"}
+
+    DecideChannelAccessRequestResponse:
+      type: object
+      required: [changed, request]
+      additionalProperties: false
+      properties:
+        changed: {type: boolean}
+        request: {$ref: "#/components/schemas/ChannelAccessRequest"}
+        grant: {$ref: "#/components/schemas/ChannelAccessGrantSummary"}
+
+    ChannelAccessNotification:
+      type: object
+      required: [id, kind, agentMemberId, summaryLine, createdAtMs, readAtMs]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        kind:
+          type: string
+          enum: [fallback_decision_needed, execution_place_moved_outside]
+        agentMemberId: {type: string, format: uuid}
+        requestId: {type: string, format: uuid}
+        grantId: {type: string, format: uuid}
+        requestedTier:
+          type: string
+          enum: [since_approved, history]
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        summaryLine: {type: string}
+        createdAtMs: {type: integer, format: int64}
+        readAtMs: {type: integer, format: int64, nullable: true}
+
+    ChannelAccessNotificationListResponse:
+      type: object
+      required: [notifications]
+      additionalProperties: false
+      properties:
+        notifications:
+          type: array
+          items: {$ref: "#/components/schemas/ChannelAccessNotification"}
 
     ChannelMembershipResponse:
       type: object
@@ -37761,9 +38136,25 @@ components:
           maximum: 604800
           default: 86400
 
+    UpdateWebhookRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        ingressStatus:
+          type: string
+          enum: [active, paused]
+        automationPaused: {type: boolean}
+
+    WebhookUpdateResponse:
+      type: object
+      required: [installation]
+      properties:
+        installation:
+          $ref: "#/components/schemas/WebhookInstallation"
+
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -37781,6 +38172,10 @@ components:
         status:
           type: string
           enum: [active, revoked]
+        ingressStatus:
+          type: string
+          enum: [active, paused, revoked]
+        automationPaused: {type: boolean}
         createdAtMs:
           type: integer
           format: int64

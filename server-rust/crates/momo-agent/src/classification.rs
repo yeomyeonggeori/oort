@@ -165,6 +165,18 @@ impl AgentExecutionPlace {
             Self::ExternalConnection => "external_connection",
         }
     }
+
+    /// True when the agent executes outside the oort server (owner's local
+    /// machine or an external connection, ADR-0229 R24).
+    pub const fn is_outside_server(self) -> bool {
+        matches!(self, Self::LocalMachine | Self::ExternalConnection)
+    }
+
+    /// True when the agent executes inside the oort server (`same_server`,
+    /// `shared_runner`, or `dedicated_runner`).
+    pub const fn is_inside_server(self) -> bool {
+        !self.is_outside_server()
+    }
 }
 
 /// Where model authentication credentials live (ADR-0228 D1 「인증 위치」).
