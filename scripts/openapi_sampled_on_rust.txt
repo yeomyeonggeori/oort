@@ -275,6 +275,8 @@ POST /v1/workspaces/{workspaceId}/personal-keys/{keyId}/agent
 GET /v1/workspaces/{workspaceId}/vault/status
 GET /v1/workspaces/{workspaceId}/model-key-limits
 PUT /v1/workspaces/{workspaceId}/model-key-limits/{keyRefId}
+GET /v1/workspaces/{workspaceId}/model-key-monthly-cap
+PUT /v1/workspaces/{workspaceId}/model-key-monthly-cap
 POST /v1/workspaces/{workspaceId}/cloud-boxes
 GET /v1/workspaces/{workspaceId}/cloud-boxes
 GET /v1/workspaces/{workspaceId}/cloud-boxes/mine

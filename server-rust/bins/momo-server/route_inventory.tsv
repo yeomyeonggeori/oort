@@ -178,6 +178,7 @@ GET	/v1/workspaces/{ws}/memory/topics/{id}/evidence	routes::memory::get_topic_ev
 GET	/v1/workspaces/{ws}/messages/{id}/unfurls	routes::unfurl::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/messages/{id}/webhook-payload	routes::webhooks::get_raw_payload	auth::require_principal	-
 GET	/v1/workspaces/{ws}/model-key-limits	routes::model_key_limits::list	auth::require_principal	-
+GET	/v1/workspaces/{ws}/model-key-monthly-cap	routes::model_key_limits::get_workspace_cap	auth::require_principal	-
 GET	/v1/workspaces/{ws}/notification-diagnostics	routes::notification_diagnostics::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/notification-prefs	routes::notification_prefs::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/notification-rules	routes::notification_rules::get	auth::require_principal	-
@@ -463,6 +464,7 @@ PUT	/v1/workspaces/{ws}/members/me/sidebar-prefs	routes::sidebar_prefs::put	auth
 PUT	/v1/workspaces/{ws}/messages/{id}/pin	routes::messages::pin_message	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}	routes::messages::add_reaction	auth::require_principal	dev_credential::dev_path_only_gate
 PUT	/v1/workspaces/{ws}/model-key-limits/{key_ref_id}	routes::model_key_limits::put	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/model-key-monthly-cap	routes::model_key_limits::put_workspace_cap	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/notification-rules	routes::notification_rules::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/personal-agents/{agent}/teammate-calls	routes::personal_agents::put_teammate_calls	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/presence	routes::presence::set_presence	auth::require_principal	-

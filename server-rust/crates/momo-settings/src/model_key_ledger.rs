@@ -58,6 +58,12 @@ pub const MAX_KEY_LIMIT_MICRO_USD: i64 = 1_000_000_000_000;
 pub const MODEL_KEY_LIMIT_AUDIT_ACTION: &str = "model_key_limit.updated";
 /// Audit detail schema version.
 pub const MODEL_KEY_LIMIT_AUDIT_SCHEMA: &str = "momo.model_key_limit.audit.v1";
+/// Audit action recorded in the same transaction as every workspace monthly cap change (#7737).
+pub const WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_ACTION: &str =
+    "workspace_model_key_monthly_cap.updated";
+/// Audit detail schema version for workspace monthly cap changes (#7737).
+pub const WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_SCHEMA: &str =
+    "momo.workspace_model_key_monthly_cap.audit.v1";
 /// Explicit non-balance scope marker carried on read/write responses (AC10).
 pub const WORKSPACE_ESTIMATE_SCOPE_NOTE: &str = "workspace_recorded_estimate_only";
 
@@ -511,10 +517,78 @@ pub enum LimitWriteDenied {
     WorkspaceMismatch,
     #[error("active non-guest workspace membership required")]
     ActiveMemberRequired,
+    #[error("workspace owner or admin role required")]
+    WorkspaceAdminRequired,
     /// Uniform refusal returned for missing references, cross-workspace references, and any
     /// reference the caller is not permitted to manage so existence and scope never leak.
     #[error("model key not found")]
     KeyNotAccessible,
+}
+
+/// Strict authorization rule for reading or changing the workspace-wide monthly team-key cap
+/// (ADR-0147 증보 D1 · D2 「로18 · 공간 전체 월 상한」, #7737):
+/// * ONLY an active `Owner` or `Admin` of `target_workspace_id` on a human full app session.
+/// * Regular members, guests, agents, non-full sessions, admins of another workspace, and
+///   installation-operator-only credentials are all refused.
+pub fn authorize_workspace_monthly_cap_access(
+    actor: &LimitWriteActor,
+    target_workspace_id: Uuid,
+) -> Result<(), LimitWriteDenied> {
+    if !actor.is_human || !actor.has_full_person_session {
+        return Err(LimitWriteDenied::HumanFullSessionRequired);
+    }
+    if actor.principal_workspace_id != target_workspace_id {
+        return Err(LimitWriteDenied::WorkspaceMismatch);
+    }
+    // Deliberately ignore `actor.is_installation_operator`: installation operator privileges
+    // must NEVER elevate into per-workspace monthly cap reads or writes.
+    let _ = actor.is_installation_operator;
+
+    match actor.workspace_role {
+        Some(WorkspaceRole::Owner | WorkspaceRole::Admin) => Ok(()),
+        _ => Err(LimitWriteDenied::WorkspaceAdminRequired),
+    }
+}
+
+/// Persisted workspace-wide monthly team-key spend cap (`workspace.model_key_monthly_cap_micro_usd`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkspaceMonthlyCapRecord {
+    pub workspace_id: Uuid,
+    pub monthly_cap: OptionalKeyLimit,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Outcome of `set_workspace_monthly_cap_with_audit_in_tx`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SetWorkspaceMonthlyCapOutcome {
+    pub record: WorkspaceMonthlyCapRecord,
+    pub changed: bool,
+    pub audit_id: Option<Uuid>,
+}
+
+/// Build the `audit_log` entry written inside the same transaction as every workspace monthly cap
+/// change (#7737). Contains actor, timestamp, and before/after values — zero secrets or provider
+/// response bodies.
+pub fn build_workspace_monthly_cap_audit(
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+    changed_at: DateTime<Utc>,
+    before: OptionalKeyLimit,
+    after: OptionalKeyLimit,
+) -> AuditEntry {
+    AuditEntry::new(workspace_id, WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_ACTION)
+        .by(actor_member_id)
+        .target("workspace", workspace_id)
+        .via_token(via_token_id)
+        .with_schema(
+            WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_SCHEMA,
+            json!({
+                "changed_at_ms": changed_at.timestamp_millis(),
+                "before_monthly_cap_micro_usd": before.as_opt_micro_usd(),
+                "after_monthly_cap_micro_usd": after.as_opt_micro_usd(),
+            }),
+        )
 }
 
 /// Strict authorization rule for key-limit writes (ADR-0147 증보 D1, #6510 AC9):
@@ -1916,6 +1990,125 @@ pub async fn read_workspace_and_task_caps_in_tx(
     })
 }
 
+/// Read the workspace-wide monthly team-key spend cap for an authorized workspace owner/admin
+/// inside a workspace-scoped tenant transaction (`with_tenant_tx`).
+pub async fn read_workspace_monthly_cap_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor: &LimitWriteActor,
+) -> Result<Option<WorkspaceMonthlyCapRecord>, KeyLimitWriteError> {
+    authorize_workspace_monthly_cap_access(actor, workspace_id)?;
+    let row = sqlx::query(
+        "SELECT model_key_monthly_cap_micro_usd, updated_at \
+           FROM workspace \
+          WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let raw_cap: Option<i64> = row
+        .try_get("model_key_monthly_cap_micro_usd")
+        .map_err(DbError::from)?;
+    let monthly_cap = OptionalKeyLimit::from_opt_micro_usd(raw_cap)?;
+    let updated_at: DateTime<Utc> = row.try_get("updated_at").map_err(DbError::from)?;
+    Ok(Some(WorkspaceMonthlyCapRecord {
+        workspace_id,
+        monthly_cap,
+        updated_at,
+    }))
+}
+
+/// Atomically update `workspace.model_key_monthly_cap_micro_usd` and write one `audit_log` row in
+/// the **same** tenant transaction (#7737).
+///
+/// * If the stored cap already equals `new_cap`, performs 0 updates and 0 audit writes (sending
+///   the same value twice yields 1 change and 1 audit row total).
+/// * If `write_audit` fails for any reason, returns `Err(KeyLimitWriteError::Db(_))` so the
+///   enclosing transaction rolls back with 0 changes persisted.
+pub async fn set_workspace_monthly_cap_with_audit_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor: &LimitWriteActor,
+    via_token_id: Option<Uuid>,
+    new_cap: OptionalKeyLimit,
+) -> Result<Option<SetWorkspaceMonthlyCapOutcome>, KeyLimitWriteError> {
+    authorize_workspace_monthly_cap_access(actor, workspace_id)?;
+    let existing = sqlx::query(
+        "SELECT model_key_monthly_cap_micro_usd, updated_at \
+           FROM workspace \
+          WHERE id = $1 AND deleted_at IS NULL \
+          FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    let Some(existing_row) = existing else {
+        return Ok(None);
+    };
+    let raw_before: Option<i64> = existing_row
+        .try_get("model_key_monthly_cap_micro_usd")
+        .map_err(DbError::from)?;
+    let before = OptionalKeyLimit::from_opt_micro_usd(raw_before)?;
+    let existing_updated_at: DateTime<Utc> =
+        existing_row.try_get("updated_at").map_err(DbError::from)?;
+
+    if before == new_cap {
+        return Ok(Some(SetWorkspaceMonthlyCapOutcome {
+            record: WorkspaceMonthlyCapRecord {
+                workspace_id,
+                monthly_cap: before,
+                updated_at: existing_updated_at,
+            },
+            changed: false,
+            audit_id: None,
+        }));
+    }
+
+    let updated = sqlx::query(
+        "UPDATE workspace \
+            SET model_key_monthly_cap_micro_usd = $2, \
+                updated_at = now() \
+          WHERE id = $1 AND deleted_at IS NULL \
+          RETURNING model_key_monthly_cap_micro_usd, updated_at",
+    )
+    .bind(workspace_id)
+    .bind(new_cap.as_opt_micro_usd())
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+
+    let saved_raw: Option<i64> = updated
+        .try_get("model_key_monthly_cap_micro_usd")
+        .map_err(DbError::from)?;
+    let saved_cap = OptionalKeyLimit::from_opt_micro_usd(saved_raw)?;
+    let saved_updated_at: DateTime<Utc> = updated.try_get("updated_at").map_err(DbError::from)?;
+
+    let audit = build_workspace_monthly_cap_audit(
+        workspace_id,
+        actor.actor_member_id,
+        via_token_id,
+        saved_updated_at,
+        before,
+        saved_cap,
+    );
+    let audit_id = write_audit(conn, &audit).await?;
+
+    Ok(Some(SetWorkspaceMonthlyCapOutcome {
+        record: WorkspaceMonthlyCapRecord {
+            workspace_id,
+            monthly_cap: saved_cap,
+            updated_at: saved_updated_at,
+        },
+        changed: true,
+        audit_id: Some(audit_id),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3090,6 +3283,8 @@ mod tests {
         assert!(src.contains("pub async fn mark_unknown_model_key_attempt_in_worker_tx("));
         assert!(src.contains("pub async fn read_model_key_unknown_state_in_worker_tx("));
         assert!(src.contains("pub async fn set_model_key_limit_with_audit_in_tx("));
+        assert!(src.contains("pub async fn read_workspace_monthly_cap_in_tx("));
+        assert!(src.contains("pub async fn set_workspace_monthly_cap_with_audit_in_tx("));
         assert_eq!(
             MarkUnknownOutcome::parse("marked_unknown"),
             Some(MarkUnknownOutcome::MarkedUnknown)
@@ -3114,5 +3309,88 @@ mod tests {
                 "model_key_ledger.rs production code must not contain `{forbidden}`"
             );
         }
+    }
+
+    #[test]
+    fn workspace_monthly_cap_auth_allows_only_same_ws_owner_or_admin_and_audits_before_after() {
+        let a = ws_a();
+        let b = ws_b();
+        let member_id = Uuid::from_u128(0x9001);
+        let mk = |is_human, full, p_ws, role, install_op| LimitWriteActor {
+            is_human,
+            has_full_person_session: full,
+            principal_workspace_id: p_ws,
+            actor_member_id: member_id,
+            workspace_role: role,
+            is_installation_operator: install_op,
+        };
+
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(true, true, a, Some(WorkspaceRole::Owner), false),
+                a
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(true, true, a, Some(WorkspaceRole::Admin), false),
+                a
+            ),
+            Ok(())
+        );
+        // Four negative controls + install-operator non-elevation.
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(true, true, a, Some(WorkspaceRole::Member), true),
+                a
+            ),
+            Err(LimitWriteDenied::WorkspaceAdminRequired)
+        );
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(true, true, a, Some(WorkspaceRole::Guest), false),
+                a
+            ),
+            Err(LimitWriteDenied::WorkspaceAdminRequired)
+        );
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(false, true, a, Some(WorkspaceRole::Admin), false),
+                a
+            ),
+            Err(LimitWriteDenied::HumanFullSessionRequired)
+        );
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(true, false, a, Some(WorkspaceRole::Owner), false),
+                a
+            ),
+            Err(LimitWriteDenied::HumanFullSessionRequired)
+        );
+        assert_eq!(
+            authorize_workspace_monthly_cap_access(
+                &mk(true, true, b, Some(WorkspaceRole::Admin), true),
+                a
+            ),
+            Err(LimitWriteDenied::WorkspaceMismatch)
+        );
+
+        let ts = Utc.with_ymd_and_hms(2026, 12, 20, 4, 0, 0).unwrap();
+        let audit = build_workspace_monthly_cap_audit(
+            a,
+            member_id,
+            None,
+            ts,
+            OptionalKeyLimit::Unlimited,
+            OptionalKeyLimit::Capped(10 * USD),
+        );
+        assert_eq!(audit.action, WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_ACTION);
+        assert_eq!(audit.actor_member_id, Some(member_id));
+        assert_eq!(audit.target_type.as_deref(), Some("workspace"));
+        assert_eq!(audit.target_id, Some(a));
+        assert_eq!(audit.detail["changed_at_ms"], ts.timestamp_millis());
+        assert!(audit.detail["before_monthly_cap_micro_usd"].is_null());
+        assert_eq!(audit.detail["after_monthly_cap_micro_usd"], 10 * USD);
     }
 }

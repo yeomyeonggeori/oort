@@ -4,6 +4,8 @@
 //! ```text
 //! GET /v1/workspaces/{ws}/model-key-limits
 //! PUT /v1/workspaces/{ws}/model-key-limits/{keyRefId}
+//! GET /v1/workspaces/{ws}/model-key-monthly-cap
+//! PUT /v1/workspaces/{ws}/model-key-monthly-cap
 //! ```
 //!
 //! ## Authorization & atomicity contract
@@ -38,9 +40,11 @@ use momo_auth::{
 };
 use momo_db::{with_tenant_tx, with_tenant_tx_prelude, DbError};
 use momo_settings::{
-    list_model_key_limits_with_spend_in_tx, set_model_key_limit_with_audit_in_tx, KeyLimitInvalid,
-    KeyLimitScope, KeyLimitWriteError, LimitWriteActor, LimitWriteDenied, ModelKeyLimitRecord,
-    ModelKeyLimitWithSpend, OptionalKeyLimit, SetModelKeyLimitInput, WorkspaceKeyPeriodBalance,
+    authorize_workspace_monthly_cap_access, list_model_key_limits_with_spend_in_tx,
+    read_workspace_monthly_cap_in_tx, set_model_key_limit_with_audit_in_tx,
+    set_workspace_monthly_cap_with_audit_in_tx, KeyLimitInvalid, KeyLimitScope, KeyLimitWriteError,
+    LimitWriteActor, LimitWriteDenied, ModelKeyLimitRecord, ModelKeyLimitWithSpend,
+    OptionalKeyLimit, SetModelKeyLimitInput, WorkspaceKeyPeriodBalance, WorkspaceMonthlyCapRecord,
 };
 use serde::{Deserialize, Serialize};
 
@@ -54,6 +58,7 @@ use crate::AppState;
 
 pub const MODEL_KEY_LIMIT_SCHEMA: &str = "momo.model_key_limit.v0";
 pub const MODEL_KEY_LIMITS_SCHEMA: &str = "momo.model_key_limits.v0";
+pub const WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA: &str = "momo.workspace_model_key_monthly_cap.v0";
 pub const WORKSPACE_SPEND_SCOPE_NOTE: &str = "workspace_recorded_estimate_only";
 
 /// Required nullable integer field: omitting `optionalLimitMicroUsd` from JSON is rejected
@@ -184,6 +189,80 @@ pub fn dto_from_parts(
     }
 }
 
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceModelKeyMonthlyCapDto {
+    pub schema: &'static str,
+    pub workspace_id: String,
+    /// Explicitly emitted as `null` when uncapped so clients never confuse absence with `0`.
+    pub monthly_cap_micro_usd: Option<i64>,
+    pub updated_at_ms: i64,
+}
+
+pub fn workspace_cap_dto_from_record(
+    record: &WorkspaceMonthlyCapRecord,
+) -> WorkspaceModelKeyMonthlyCapDto {
+    WorkspaceModelKeyMonthlyCapDto {
+        schema: WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA,
+        workspace_id: record.workspace_id.to_string(),
+        monthly_cap_micro_usd: record.monthly_cap.as_opt_micro_usd(),
+        updated_at_ms: record.updated_at.timestamp_millis(),
+    }
+}
+
+/// Strictly parse `PUT /v1/workspaces/{ws}/model-key-monthly-cap` JSON body (#7737):
+/// accepts only `{"monthlyCapMicroUsd": <integer 0..=1e12 | null>}` and rejects decimals,
+/// negatives, out-of-range integers, missing fields, and unknown fields with closed 400 codes.
+pub fn parse_put_workspace_monthly_cap_request(
+    body: &serde_json::Value,
+) -> Result<OptionalKeyLimit, ApiError> {
+    let Some(map) = body.as_object() else {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "workspace_monthly_cap_invalid_request",
+            "request body must be a JSON object",
+        ));
+    };
+    if map.keys().any(|key| key != "monthlyCapMicroUsd") {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "workspace_monthly_cap_invalid_request",
+            "unknown field in workspace monthly cap request",
+        ));
+    }
+    let Some(raw) = map.get("monthlyCapMicroUsd") else {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "workspace_monthly_cap_missing",
+            "monthlyCapMicroUsd is required (integer micro-USD or null)",
+        ));
+    };
+    match raw {
+        serde_json::Value::Null => Ok(OptionalKeyLimit::Unlimited),
+        serde_json::Value::Number(num) => {
+            if let Some(signed) = num.as_i64() {
+                OptionalKeyLimit::from_opt_micro_usd(Some(signed))
+                    .map_err(|err| map_write_error(KeyLimitWriteError::Invalid(err)))
+            } else if num.as_u64().is_some() {
+                Err(map_write_error(KeyLimitWriteError::Invalid(
+                    KeyLimitInvalid::LimitOutOfRange,
+                )))
+            } else {
+                Err(ApiError::coded(
+                    StatusCode::BAD_REQUEST,
+                    "workspace_monthly_cap_not_integer",
+                    "monthlyCapMicroUsd must be an integer micro-USD amount or null",
+                ))
+            }
+        }
+        _ => Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "workspace_monthly_cap_not_integer",
+            "monthlyCapMicroUsd must be an integer micro-USD amount or null",
+        )),
+    }
+}
+
 fn dto_from_row(row: &ModelKeyLimitWithSpend) -> ModelKeyLimitDto {
     dto_from_parts(&row.limit, &row.balance)
 }
@@ -203,6 +282,11 @@ fn map_denied(denied: LimitWriteDenied) -> ApiError {
         LimitWriteDenied::ActiveMemberRequired => ApiError::coded(
             StatusCode::FORBIDDEN,
             "model_key_limit_active_member_required",
+            denied.to_string(),
+        ),
+        LimitWriteDenied::WorkspaceAdminRequired => ApiError::coded(
+            StatusCode::FORBIDDEN,
+            "model_key_workspace_cap_admin_required",
             denied.to_string(),
         ),
         LimitWriteDenied::KeyNotAccessible => ApiError::coded(
@@ -359,6 +443,119 @@ pub async fn put(
     .map_err(map_write_error)?;
 
     Ok(Json(dto_from_parts(&outcome.limit, &outcome.balance)))
+}
+
+/// `GET /v1/workspaces/{ws}/model-key-monthly-cap`
+///
+/// Reads the workspace-wide monthly team-key spend cap (`workspace.model_key_monthly_cap_micro_usd`).
+/// Strictly limited to an active `Owner` or `Admin` of `{ws}` on a human full app session.
+pub async fn get_workspace_cap(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+) -> Result<Json<WorkspaceModelKeyMonthlyCapDto>, ApiError> {
+    require_human(&principal, "workspace monthly cap requires a human bearer")?;
+    if full_person_session.is_none() {
+        return Err(map_denied(LimitWriteDenied::HumanFullSessionRequired));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let principal_workspace_id = principal.workspace_id;
+    let actor_member_id = principal.member_id;
+    let is_installation_operator = has_platform_read_scope(&principal);
+
+    let outcome: DbRejectable<WorkspaceMonthlyCapRecord> =
+        with_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let workspace_role = active_workspace_role(conn, workspace_id, actor_member_id)
+                    .await
+                    .map_err(DbError::from)?;
+                let actor = LimitWriteActor {
+                    is_human: true,
+                    has_full_person_session: true,
+                    principal_workspace_id,
+                    actor_member_id,
+                    workspace_role,
+                    is_installation_operator,
+                };
+                match read_workspace_monthly_cap_in_tx(conn, workspace_id, &actor).await {
+                    Ok(Some(record)) => Ok(Ok(record)),
+                    Ok(None) => Ok(Err(ApiError::not_found("workspace not found"))),
+                    Err(KeyLimitWriteError::Db(db_err)) => Err(db_err),
+                    Err(other) => Ok(Err(map_write_error(other))),
+                }
+            })
+        })
+        .await;
+
+    let record = settle_db("model_key_monthly_cap.get", outcome)?;
+    Ok(Json(workspace_cap_dto_from_record(&record)))
+}
+
+/// `PUT /v1/workspaces/{ws}/model-key-monthly-cap`
+///
+/// Sets or clears `workspace.model_key_monthly_cap_micro_usd` and writes one
+/// `workspace_model_key_monthly_cap.updated` audit entry in the same tenant transaction (#7737).
+/// Strictly limited to an active `Owner` or `Admin` of `{ws}` on a human full app session.
+pub async fn put_workspace_cap(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    Json(raw_body): Json<serde_json::Value>,
+) -> Result<Json<WorkspaceModelKeyMonthlyCapDto>, ApiError> {
+    require_human(&principal, "workspace monthly cap requires a human bearer")?;
+    if full_person_session.is_none() {
+        return Err(map_denied(LimitWriteDenied::HumanFullSessionRequired));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let principal_workspace_id = principal.workspace_id;
+    let actor_member_id = principal.member_id;
+    let is_installation_operator = has_platform_read_scope(&principal);
+    let via_token = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<WorkspaceMonthlyCapRecord> =
+        with_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let workspace_role =
+                    active_workspace_role_for_update(conn, workspace_id, actor_member_id)
+                        .await
+                        .map_err(DbError::from)?;
+                let actor = LimitWriteActor {
+                    is_human: true,
+                    has_full_person_session: true,
+                    principal_workspace_id,
+                    actor_member_id,
+                    workspace_role,
+                    is_installation_operator,
+                };
+                if let Err(denied) = authorize_workspace_monthly_cap_access(&actor, workspace_id) {
+                    return Ok(Err(map_denied(denied)));
+                }
+                let new_cap = match parse_put_workspace_monthly_cap_request(&raw_body) {
+                    Ok(cap) => cap,
+                    Err(err) => return Ok(Err(err)),
+                };
+                match set_workspace_monthly_cap_with_audit_in_tx(
+                    conn,
+                    workspace_id,
+                    &actor,
+                    via_token,
+                    new_cap,
+                )
+                .await
+                {
+                    Ok(Some(saved)) => Ok(Ok(saved.record)),
+                    Ok(None) => Ok(Err(ApiError::not_found("workspace not found"))),
+                    Err(KeyLimitWriteError::Db(db_err)) => Err(db_err),
+                    Err(other) => Ok(Err(map_write_error(other))),
+                }
+            })
+        })
+        .await;
+
+    let record = settle_db("model_key_monthly_cap.put", outcome)?;
+    Ok(Json(workspace_cap_dto_from_record(&record)))
 }
 
 #[cfg(test)]
@@ -567,5 +764,104 @@ mod tests {
                 "routes/model_key_limits.rs must not reference `{forbidden}`"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn workspace_monthly_cap_request_parses_null_zero_max_and_rejects_decimals_negatives_overflow(
+    ) {
+        use axum::response::IntoResponse;
+
+        assert_eq!(
+            parse_put_workspace_monthly_cap_request(&serde_json::json!({
+                "monthlyCapMicroUsd": null
+            }))
+            .expect("null clears cap"),
+            OptionalKeyLimit::Unlimited
+        );
+        assert_eq!(
+            parse_put_workspace_monthly_cap_request(&serde_json::json!({
+                "monthlyCapMicroUsd": 0
+            }))
+            .expect("zero is distinct from null"),
+            OptionalKeyLimit::Capped(0)
+        );
+        assert_eq!(
+            parse_put_workspace_monthly_cap_request(&serde_json::json!({
+                "monthlyCapMicroUsd": MAX_KEY_LIMIT_MICRO_USD
+            }))
+            .expect("max cap passes"),
+            OptionalKeyLimit::Capped(MAX_KEY_LIMIT_MICRO_USD)
+        );
+
+        for (label, body, expected_code) in [
+            (
+                "negative",
+                serde_json::json!({"monthlyCapMicroUsd": -1}),
+                "model_key_limit_out_of_range",
+            ),
+            (
+                "above CHECK upper bound",
+                serde_json::json!({"monthlyCapMicroUsd": MAX_KEY_LIMIT_MICRO_USD + 1}),
+                "model_key_limit_out_of_range",
+            ),
+            (
+                "decimal",
+                serde_json::json!({"monthlyCapMicroUsd": 1.5}),
+                "workspace_monthly_cap_not_integer",
+            ),
+            (
+                "whole float",
+                serde_json::json!({"monthlyCapMicroUsd": 10.0}),
+                "workspace_monthly_cap_not_integer",
+            ),
+            (
+                "string",
+                serde_json::json!({"monthlyCapMicroUsd": "10"}),
+                "workspace_monthly_cap_not_integer",
+            ),
+            (
+                "missing field",
+                serde_json::json!({}),
+                "workspace_monthly_cap_missing",
+            ),
+            (
+                "unknown field",
+                serde_json::json!({"monthlyCapMicroUsd": 10, "extra": true}),
+                "workspace_monthly_cap_invalid_request",
+            ),
+        ] {
+            let err = parse_put_workspace_monthly_cap_request(&body)
+                .expect_err(&format!("{label} must fail"));
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{label}");
+            assert_eq!(err.code, Some(expected_code), "{label}");
+            let response = err.into_response();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{label}");
+            let bytes = axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .expect("read error response body");
+            let wire: serde_json::Value =
+                serde_json::from_slice(&bytes).expect("parse wire error JSON");
+            assert_eq!(
+                wire["error"]["code"], expected_code,
+                "{label} wire error.code"
+            );
+            assert!(
+                wire["error"]["message"].is_string(),
+                "{label} wire error.message"
+            );
+        }
+
+        let ws = Uuid::from_u128(0xaaaa);
+        let ts = Utc.with_ymd_and_hms(2026, 12, 20, 4, 0, 0).unwrap();
+        let dto = workspace_cap_dto_from_record(&WorkspaceMonthlyCapRecord {
+            workspace_id: ws,
+            monthly_cap: OptionalKeyLimit::Unlimited,
+            updated_at: ts,
+        });
+        let val = serde_json::to_value(&dto).expect("serialize workspace cap dto");
+        assert_eq!(val["schema"], WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA);
+        assert!(val
+            .get("monthlyCapMicroUsd")
+            .is_some_and(serde_json::Value::is_null));
     }
 }
