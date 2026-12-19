@@ -184,7 +184,8 @@ DECLARE
     'workspace', 'member', 'channel', 'membership', 'message',
     'invite_code', 'work_session',
     'file_collection', 'file_collection_item',
-    'agent_channel_read_grant', 'agent_channel_read_migration'];
+    'agent_channel_read_grant', 'agent_channel_read_migration',
+    'agent_channel_access_request', 'agent_channel_access_notification'];
   bad text;
   measured int;
 BEGIN

@@ -12,6 +12,8 @@ route	GET /v1/workspaces/{ws}/agents/{agent}/team-memory-grant	routes::agent_tea
 route	GET /v1/workspaces/{ws}/agents/{agent}/provider-pin	routes::agent_provider_pin::get	owner:require_instance_operator
 route	GET /v1/workspaces/{ws}/agents/{agent}/connector-trial	routes::cohosted_agent::get_connector_trial	owner:require_instance_operator_write
 route	GET /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant	routes::channels::get_agent_read_grant	owner:require_channel_read_grant_session
+route	GET /v1/workspaces/{ws}/channel-access-requests/{request}	routes::channel_access_requests::get_access_request	owner:require_full_human_session
+route	GET /v1/workspaces/{ws}/channel-access-notifications	routes::channel_access_requests::list_notifications	reader:members_visible_to_viewer_in_tx
 route	GET /v1/workspaces/{ws}/agents/{agent}/gateway/jobs/pending	routes::agent_gateway::pending_jobs	owner:require_actor_is_target_agent
 route	GET /v1/workspaces/{ws}/agents/{agent}/expression-grant	routes::expression_grants::get	owner:self_register::read_in_tx
 route	GET /v1/workspaces/{ws}/agents/{agent}/model-login	routes::login_relay::model_targets	deferred:operator/owner login relay delegate
@@ -23,3 +25,5 @@ call	-	bins/momo-server/src/routes/agents.rs::allowed_models	reader:members_visi
 call	-	bins/momo-server/src/routes/app_runtimes.rs::list	deferred:caller's own app runtimes
 call	-	bins/momo-server/src/routes/hosted_dm_approvals.rs::dm_delivery	deferred:channel DM delivery state
 call	-	bins/momo-server/src/routes/hosted_agent_connections.rs::attach_invocation_scopes	deferred:connection list rows
+call	-	bins/momo-server/src/routes/channel_access_requests.rs::create_access_request	owner:is_human_callable_agent_in_channel
+call	-	bins/momo-server/src/routes/channel_access_requests.rs::list_notifications	reader:members_visible_to_viewer_in_tx
