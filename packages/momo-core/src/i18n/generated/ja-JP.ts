@@ -41,6 +41,7 @@ import { catalog as remindersCatalog } from "./ja-JP/reminders";
 import { catalog as replyCatalog } from "./ja-JP/reply";
 import { catalog as scheduledCatalog } from "./ja-JP/scheduled";
 import { catalog as searchCatalog } from "./ja-JP/search";
+import { catalog as serverStatusCatalog } from "./ja-JP/serverStatus";
 import { catalog as settingsCatalog } from "./ja-JP/settings";
 import { catalog as sidebarCatalog } from "./ja-JP/sidebar";
 import { catalog as teamAiCatalog } from "./ja-JP/teamAi";
@@ -90,6 +91,7 @@ export const catalog: MessageCatalog = {
   ...replyCatalog,
   ...scheduledCatalog,
   ...searchCatalog,
+  ...serverStatusCatalog,
   ...settingsCatalog,
   ...sidebarCatalog,
   ...teamAiCatalog,

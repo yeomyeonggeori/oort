@@ -14,6 +14,7 @@ import { useSession } from "@/app/session";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { useMemoryNotice } from "@/features/memory/useMemory";
 import { webhookListQuery } from "@/features/settings/webhookCredentialScope";
+import { useInstallationOperatorGate } from "@/features/settings/installationStatusScope";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
@@ -114,6 +115,7 @@ export function useExternalReads() {
     retry: false,
   });
   const apps = useAppsRead();
+  const operatorGate = useInstallationOperatorGate();
   const input: ExternalInput = {
     apps,
     incoming: toRead(webhooks, (rows) => rows.filter((row) => row.status === "active").length),
@@ -122,7 +124,7 @@ export function useExternalReads() {
   };
   // 호스티드 봇 초대 줄의 개수: 같은 호스티드 연결 목록에서 센다(403이면 다른 칩과 같은 안내).
   const hostedBots: Read<number> = toRead(hosted, externalAgentCount);
-  return { input, hosted, hostedBots };
+  return { input, hosted, hostedBots, operatorAllowed: operatorGate.state === "allowed" };
 }
 
 export interface AiHubOverview {

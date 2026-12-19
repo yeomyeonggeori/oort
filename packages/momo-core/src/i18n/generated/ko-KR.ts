@@ -41,6 +41,7 @@ import { catalog as remindersCatalog } from "./ko-KR/reminders";
 import { catalog as replyCatalog } from "./ko-KR/reply";
 import { catalog as scheduledCatalog } from "./ko-KR/scheduled";
 import { catalog as searchCatalog } from "./ko-KR/search";
+import { catalog as serverStatusCatalog } from "./ko-KR/serverStatus";
 import { catalog as settingsCatalog } from "./ko-KR/settings";
 import { catalog as sidebarCatalog } from "./ko-KR/sidebar";
 import { catalog as teamAiCatalog } from "./ko-KR/teamAi";
@@ -90,6 +91,7 @@ export const catalog: MessageCatalog = {
   ...replyCatalog,
   ...scheduledCatalog,
   ...searchCatalog,
+  ...serverStatusCatalog,
   ...settingsCatalog,
   ...sidebarCatalog,
   ...teamAiCatalog,
