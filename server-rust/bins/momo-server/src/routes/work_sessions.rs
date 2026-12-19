@@ -63,7 +63,8 @@ use momo_outbox::{emit_outbox, OutboxKind};
 use momo_t3::work_control::{
     control_event_payload, dispatched_spawn_owner_in_tx, insert_work_control_in_tx,
     record_host_last_used_in_tx, resume_target_rejection_in_tx, spawn_call_in_tx,
-    target_work_host_in_tx, NewWorkControl, ResumeTargetRejection, KIND_SPAWN, STATUS_DISPATCHED,
+    target_work_host_in_tx, work_target_in_tx, NewWorkControl, ResumeTargetRejection, KIND_SPAWN,
+    STATUS_DISPATCHED,
 };
 use momo_t3::work_notice::{
     is_failed_end, kill_requested_in_tx, post_session_notice_guarded_in_tx, WorkNotice,
@@ -620,6 +621,20 @@ async fn create_in_tx(
     .await?
     {
         return Ok(Err(personal_host_only_tool_refused()));
+    }
+    // ADR-0188 D3: compare the server-derived session owner, including on
+    // signed creates. Keep the more specific #7238 refusal above.
+    let Some((_, allowed)) =
+        work_target_in_tx(conn, workspace_id, host_id, session_owner_member_id).await?
+    else {
+        return Ok(Err(ApiError::forbidden("work host not found")));
+    };
+    if !allowed {
+        return Ok(Err(ApiError::coded(
+            StatusCode::FORBIDDEN,
+            momo_t3::work_control::REFUSAL_REMOTE_HOST_OWNER_REQUIRED,
+            "개인 실행 자리에서는 주인만 세션을 만들 수 있어요.",
+        )));
     }
     if remote_pty.is_some() {
         match remote_pty_host_status_in_tx(conn, workspace_id, host_id).await? {
@@ -2215,9 +2230,11 @@ fn resume_target_status(rejection: ResumeTargetRejection) -> ApiError {
             StatusCode::CONFLICT,
             "target work host is unavailable or revoked",
         ),
-        ResumeTargetRejection::OtherMemberHost => {
-            ApiError::forbidden("target work host belongs to another member")
-        }
+        ResumeTargetRejection::OtherMemberHost => ApiError::coded(
+            StatusCode::FORBIDDEN,
+            momo_t3::work_control::REFUSAL_REMOTE_HOST_OWNER_REQUIRED,
+            "target work host belongs to another member",
+        ),
         ResumeTargetRejection::AutoPolicyRequiresCloud => ApiError::new(
             StatusCode::CONFLICT,
             "auto policy requires a cloud work host",
