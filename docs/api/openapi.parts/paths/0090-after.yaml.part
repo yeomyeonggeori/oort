@@ -4584,7 +4584,10 @@
         `channel` narrows the search to one channel the caller belongs to
         (#1931); its absence is the workspace-wide search this route has always
         been. The cursor carries the scope it was minted under, so a page cannot
-        be resumed against a different one.
+        be resumed against a different one. Messages in archived channels remain
+        searchable for current members (left members and non-members receive
+        zero hits and 404 for `channel=`, and paging counts only visible hits,
+        ADR-0229 D1-8 · R20).
       security:
         - bearerAuth: []
         - devTokenAuth: []

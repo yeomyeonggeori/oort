@@ -1081,6 +1081,7 @@ async fn r22_hosted_inbox_hides_references_from_an_archived_channel() {
     let [archived, live] = f.channels;
     let queued_before = send_and_append(&app, &f, archived, "queued before archive").await;
     let live_message = send_and_append(&app, &f, live, "live channel").await;
+    let queued_tail = send_and_append(&app, &f, archived, "queued tail before archive").await;
 
     sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
         .bind(archived)
@@ -1091,9 +1092,11 @@ async fn r22_hosted_inbox_hides_references_from_an_archived_channel() {
     let workspace = f.workspace;
     let agent = f.agent;
     let connection = f.connection;
+    // #7680 (ADR-0229 D1-6 · R21): limit=1 must skip hidden archived rows (leading and trailing)
+    // before slicing `limit` and computing `has_more`, even when no channel read floor is active.
     let page = with_tenant_tx(&app, workspace, move |conn| {
         Box::pin(async move {
-            list_hosted_inbox_in_tx(conn, workspace, agent, connection, None, 10, "test-key").await
+            list_hosted_inbox_in_tx(conn, workspace, agent, connection, None, 1, "test-key").await
         })
     })
     .await
@@ -1103,9 +1106,14 @@ async fn r22_hosted_inbox_hides_references_from_an_archived_channel() {
     assert_eq!(
         shown,
         vec![Some(live_message)],
-        "only the live channel's reference is shown"
+        "only the live channel's reference is shown (hidden archived row must not consume limit=1)"
     );
     assert!(!shown.contains(&Some(queued_before)));
+    assert!(!shown.contains(&Some(queued_tail)));
+    assert!(
+        !page.has_more,
+        "trailing hidden archived row must not set has_more=true"
+    );
 
     sqlx::query("UPDATE channel SET archived_at = NULL WHERE id = $1")
         .bind(archived)
