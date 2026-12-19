@@ -1108,6 +1108,56 @@ pub struct FileCollectionListResponse {
     pub total_items: i64,
 }
 
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
+/// Response body for `GET` and `PATCH /v1/workspaces/{ws}/channels/{ch}/file-policy`
+/// (ADR-0231 D2 · D4 · D5 · D7, #7679).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelFilePolicyResponse {
+    pub channel_id: String,
+    pub export_scope: String,
+    pub content_read_ceiling: String,
+    pub is_confidential: bool,
+    pub organize_mode: String,
+    pub organizer_agent_member_id: Option<String>,
+    pub new_attachment_metadata_read: bool,
+    pub allow_exception_requests: bool,
+    pub weekly_digest_enabled: bool,
+    pub revision: i64,
+    pub updated_by_member_id: Option<String>,
+    pub updated_at_ms: Option<i64>,
+}
+
+/// Strict request body for `PATCH /v1/workspaces/{ws}/channels/{ch}/file-policy` (#7679).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateChannelFilePolicyRequest {
+    pub expected_revision: i64,
+    #[serde(default)]
+    pub export_scope: Option<String>,
+    #[serde(default)]
+    pub content_read_ceiling: Option<String>,
+    #[serde(default)]
+    pub is_confidential: Option<bool>,
+    #[serde(default)]
+    pub organize_mode: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub organizer_agent_member_id: Option<Option<String>>,
+    #[serde(default)]
+    pub new_attachment_metadata_read: Option<bool>,
+    #[serde(default)]
+    pub allow_exception_requests: Option<bool>,
+    #[serde(default)]
+    pub weekly_digest_enabled: Option<bool>,
+}
+
 /// `PATCH /v1/workspaces/{ws}/messages/{id}` request body (Swift
 /// `EditMessageRequest`, `DTOs.swift:180-182`).
 ///
