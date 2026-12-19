@@ -45,6 +45,13 @@ import {
 } from "@momo/core/features/inbox/signalInboxApi";
 import { memberFor } from "@/features/workspace/useWorkspace";
 import { SignalInboxSection } from "./SignalInboxSection";
+import { TeamMemoryNoticesSection } from "./TeamMemoryNoticesSection";
+import {
+  canShowWebTeamMemoryNotices,
+  filterWebTeamMemoryNotices,
+} from "./teamMemoryNoticesModel";
+import type { TeamMemoryAdminNotice } from "@momo/core/features/inbox/serverInbox";
+import { revokeAgentTeamMemory } from "@momo/core/features/memory/agentGrantsApi";
 import { useFeedContext, useInvalidateApprovals, useMentionCount, useUnreadMentionChannels, useMarkRead } from "./useInbox";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
 import { useNeedsMe } from "./useNeedsMe";
@@ -216,8 +223,13 @@ export function InboxRoute() {
   const markMentionsRead = useMarkRead();
   const unreadChannels = useUnreadMentionChannels();
   const invalidateApprovals = useInvalidateApprovals();
-  const { markRead, markUnread, markAllRead: markAllServerRead } =
-    useMailboxReadActions();
+  const {
+    markRead,
+    markUnread,
+    markAllRead: markAllServerRead,
+    markTeamMemoryNoticeRead,
+    revokeTeamMemoryGrant,
+  } = useMailboxReadActions();
   const offline = useOffline();
   const [confirmingAll, setConfirmingAll] = useState(false);
   const [note, setNote] = useState<DecisionNote | null>(null);
@@ -453,6 +465,42 @@ export function InboxRoute() {
     filter === "task" || filter === "all" ? projectedSignals : [];
   const hasVisibleSignals = visibleSignals.length > 0;
 
+  const canShowTeamMemoryNotices = canShowWebTeamMemoryNotices({
+    teamMemoryProvided: isSurfaceProvided("teamMemory"),
+    directoryReady: context.rosterReady ?? false,
+    role: viewerRole,
+  });
+  const visibleTeamMemoryNotices = useMemo(
+    () =>
+      filterWebTeamMemoryNotices(
+        mailbox.teamMemoryNotices ?? [],
+        filter,
+        canShowTeamMemoryNotices
+      ),
+    [mailbox.teamMemoryNotices, filter, canShowTeamMemoryNotices]
+  );
+  const hasVisibleTeamMemoryNotices = visibleTeamMemoryNotices.length > 0;
+
+  const handleOpenTeamMemoryAllowlist = useCallback(
+    (notice: TeamMemoryAdminNotice) => {
+      void markTeamMemoryNoticeRead?.(notice);
+    },
+    [markTeamMemoryNoticeRead]
+  );
+
+  const handleRevokeTeamMemoryFromNotice = useCallback(
+    async (notice: TeamMemoryAdminNotice) => {
+      if (!notice.agentMemberId) return;
+      if (revokeTeamMemoryGrant) {
+        await revokeTeamMemoryGrant(notice.agentMemberId);
+      } else {
+        await revokeAgentTeamMemory(session.member.workspaceId, notice.agentMemberId);
+      }
+      void markTeamMemoryNoticeRead?.(notice);
+    },
+    [revokeTeamMemoryGrant, session.member.workspaceId, markTeamMemoryNoticeRead]
+  );
+
   const openSignalConversation = useCallback(
     (item: ProjectedSignalInboxItem) => {
       const seqQuery = item.messageSeq > 0 ? `?seq=${item.messageSeq}` : "";
@@ -496,12 +544,14 @@ export function InboxRoute() {
   // 로딩과 오류는 **이 탭에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 투영에 줄이
   // 있는 순간 「처리할 일」 탭이 원장의 실패·로딩을 가리고 「지금 처리할 일이 없어요」라고 말한다 —
   // 그 탭의 내용은 승인 원장 하나다(#5092).
+  const hasVisibleItems =
+    shown.length > 0 || hasVisibleSignals || hasVisibleTeamMemoryNotices;
   const state =
-    mailbox.isLoading && shown.length === 0 && !hasVisibleSignals
+    mailbox.isLoading && !hasVisibleItems
       ? "loading"
-      : mailbox.error && shown.length === 0 && !hasVisibleSignals
+      : mailbox.error && !hasVisibleItems
         ? "error"
-        : shown.length === 0 && !hasVisibleSignals
+        : !hasVisibleItems
           ? "empty"
           : "list";
 
@@ -589,6 +639,7 @@ export function InboxRoute() {
         <InlineBanner
           tone="neutral"
           message={<BlockedListLine relativeTime={bandRelativeTime} />}
+          messageId="inbox-offline-reason"
           testId="inbox-offline"
         />
       )}
@@ -640,6 +691,16 @@ export function InboxRoute() {
                     />
                   ) : (
                     <>
+                      {hasVisibleTeamMemoryNotices && (
+                        <TeamMemoryNoticesSection
+                          notices={visibleTeamMemoryNotices}
+                          directory={context.directory}
+                          offline={offline}
+                          offlineReasonId="inbox-offline-reason"
+                          onOpenAllowlist={handleOpenTeamMemoryAllowlist}
+                          onRevoke={handleRevokeTeamMemoryFromNotice}
+                        />
+                      )}
                       {hasVisibleSignals && (
                         <SignalInboxSection
                           items={visibleSignals}

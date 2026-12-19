@@ -246,6 +246,64 @@ export const catalog: MessageCatalog = {
       "value": "Propriétaire de l’agent"
     }
   ],
+  "memoryGrantsAdmin.notice.openListAction": [
+    {
+      "type": 0,
+      "value": "Ouvrir la liste d’accès"
+    }
+  ],
+  "memoryGrantsAdmin.notice.revokeButton": [
+    {
+      "type": 0,
+      "value": "Révoquer l’accès"
+    }
+  ],
+  "memoryGrantsAdmin.notice.revokedDone": [
+    {
+      "type": 0,
+      "value": "Accès à la mémoire d’équipe révoqué."
+    }
+  ],
+  "memoryGrantsAdmin.notice.revoking": [
+    {
+      "type": 0,
+      "value": "Révocation"
+    }
+  ],
+  "memoryGrantsAdmin.notice.sectionLabel": [
+    {
+      "type": 0,
+      "value": "Avis d’accès à la mémoire d’équipe"
+    }
+  ],
+  "memoryGrantsAdmin.notice.teammateCallTitle": [
+    {
+      "type": 0,
+      "value": "Les coéquipiers peuvent désormais appeler l’agent "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.notice.teammateCallTitleWithOwner": [
+    {
+      "type": 0,
+      "value": "Les coéquipiers peuvent désormais appeler l’agent "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
   "memoryGrantsAdmin.operator.bothOff": [
     {
       "type": 0,
@@ -262,6 +320,104 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "L’opérateur du serveur a désactivé les outils de lecture de mémoire. Tant qu’ils ne sont pas activés, les agents autorisés ne reçoivent que la mémoire fournie avec une demande."
+    }
+  ],
+  "memoryGrantsAdmin.profile.loadError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger l’état de la mémoire d’équipe. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.profile.loading": [
+    {
+      "type": 0,
+      "value": "Chargement de l’état de la mémoire d’équipe."
+    }
+  ],
+  "memoryGrantsAdmin.profile.lockedNotGranted": [
+    {
+      "type": 0,
+      "value": "Désactivé tant qu’un propriétaire ou un administrateur de l’espace n’a pas autorisé l’accès."
+    }
+  ],
+  "memoryGrantsAdmin.profile.lockedReadOnly": [
+    {
+      "type": 0,
+      "value": "Seul le propriétaire de l’agent peut modifier ce réglage."
+    }
+  ],
+  "memoryGrantsAdmin.profile.offPersonalNote": [
+    {
+      "type": 0,
+      "value": "Avant l’autorisation ou lorsque le réglage est désactivé, aucune mémoire personnelle n’est incluse dans les échanges 1 à 1 non plus."
+    }
+  ],
+  "memoryGrantsAdmin.profile.onSummary": [
+    {
+      "type": 0,
+      "value": "Autorisé par un administrateur et reçoit actuellement la mémoire d’équipe."
+    }
+  ],
+  "memoryGrantsAdmin.profile.optedOutSummary": [
+    {
+      "type": 0,
+      "value": "Autorisé par un administrateur, mais vous l’avez désactivé. Vous pouvez le réactiver."
+    }
+  ],
+  "memoryGrantsAdmin.profile.resumeFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de réactiver la mémoire d’équipe pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.profile.switchAria": [
+    {
+      "type": 0,
+      "value": "Recevoir la mémoire d’équipe pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.profile.title": [
+    {
+      "type": 0,
+      "value": "Recevoir la mémoire d’équipe"
+    }
+  ],
+  "memoryGrantsAdmin.profile.turnOffFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de désactiver la mémoire d’équipe pour "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "memoryGrantsAdmin.section.description": [

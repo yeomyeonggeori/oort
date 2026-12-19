@@ -9,9 +9,10 @@ import { Button } from "@/design/ui/button";
 import { Calendar, TimePicker } from "@/design/ui/calendar";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { InlineBanner } from "@/features/common/States";
@@ -62,6 +63,7 @@ export function RemindDialog({
 }) {
   const locale = useLocaleService();
   const { formatMessage } = locale;
+  const formId = useId();
   const noteId = useId();
   const timeId = useId();
   const offline = useOffline();
@@ -131,21 +133,16 @@ export function RemindDialog({
       <DialogContent
         opener={opener}
         data-testid="remind-dialog"
-        className="max-w-pane-calendar gap-3 overflow-hidden p-6"
+        className="max-w-pane-calendar overflow-hidden"
       >
-        <div className="flex shrink-0 flex-col gap-1">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </div>
+        <DialogHeader title={title} description={description} />
 
-        <form
-          className="flex min-h-0 flex-1 flex-col gap-3"
-          onSubmit={commitCustom}
-          noValidate
-        >
-          <div
-            className="scrollbar-visible flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
-            data-testid="remind-dialog-body"
+        <DialogBody scrollClassName="scrollbar-visible" data-testid="remind-dialog-body">
+          <form
+            id={formId}
+            className="flex min-w-0 flex-col gap-3"
+            onSubmit={commitCustom}
+            noValidate
           >
             {preview ? (
               <p
@@ -250,46 +247,39 @@ export function RemindDialog({
                 />
               </div>
             </div>
-          </div>
+          </form>
+        </DialogBody>
 
-          <div
-            className="flex shrink-0 flex-col gap-2 border-t border-line pt-3"
-            data-testid="remind-dialog-footer"
+        {customErrorKey ? (
+          <p
+            className="shrink-0 px-6 pt-3 text-meta text-danger"
+            role="alert"
+            data-testid="remind-custom-error"
           >
-            {customErrorKey ? (
-              <p
-                className="text-meta text-danger"
-                role="alert"
-                data-testid="remind-custom-error"
-              >
-                {formatMessage(customErrorKey)}
-              </p>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                data-testid="remind-dialog-cancel"
-                onClick={() => onOpenChange(false)}
-              >
-                {formatMessage("common.action.cancel")}
-              </Button>
-              <Button
-                type="submit"
-                disabled={pending || offline}
-                data-testid="remind-dialog-custom-commit"
-              >
-                {pending
-                  ? mode === "snooze"
-                    ? formatMessage("reminders.dialog.snoozing")
-                    : formatMessage("reminders.dialog.saving")
-                  : mode === "snooze"
-                    ? formatMessage(REMINDER_SNOOZE_COMMIT_KEY)
-                    : formatMessage("reminders.dialog.commit")}
-              </Button>
-            </div>
-          </div>
-        </form>
+            {formatMessage(customErrorKey)}
+          </p>
+        ) : null}
+
+        <DialogFooter
+          data-testid="remind-dialog-footer"
+          className={customErrorKey ? "pt-3" : undefined}
+          cancelLabel={formatMessage("common.action.cancel")}
+          cancelTestId="remind-dialog-cancel"
+          onCancel={() => onOpenChange(false)}
+          primaryLabel={
+            pending
+              ? mode === "snooze"
+                ? formatMessage("reminders.dialog.snoozing")
+                : formatMessage("reminders.dialog.saving")
+              : mode === "snooze"
+                ? formatMessage(REMINDER_SNOOZE_COMMIT_KEY)
+                : formatMessage("reminders.dialog.commit")
+          }
+          primaryType="submit"
+          primaryForm={formId}
+          primaryDisabled={pending || offline}
+          primaryTestId="remind-dialog-custom-commit"
+        />
       </DialogContent>
     </Dialog>
   );

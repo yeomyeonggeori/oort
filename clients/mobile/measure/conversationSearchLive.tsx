@@ -192,7 +192,12 @@ function useLiveSearch(onJump: (hit: MessageSearchHit) => void): ConversationSea
     setAuthorMemberId,
     dateFilter,
     setDateFilter,
+    clearFilters: () => {
+      setAuthorMemberId(null);
+      setDateFilter(null);
+    },
     hasFilter: authorMemberId !== null || dateFilter !== null,
+    totalCount: hits.length,
     selected,
     position: searchPosition(selected, hits.length, false),
     confirmJump: noop,
@@ -253,10 +258,7 @@ export function ConversationSearchLiveSurface({auto}: {auto?: string}): React.JS
           loadingMore={false}
           authorLabel={null}
           dateLabel={null}
-          onPickPerson={noop}
-          onPickDate={noop}
-          onClearPerson={noop}
-          onClearDate={noop}
+          onClearFilters={search.clearFilters}
           onOlder={search.older}
           onNewer={search.newer}
           onRetry={search.retry}

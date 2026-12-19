@@ -246,6 +246,68 @@ export const catalog: MessageCatalog = {
       "value": "代理所有者"
     }
   ],
+  "memoryGrantsAdmin.notice.openListAction": [
+    {
+      "type": 0,
+      "value": "打开允许列表"
+    }
+  ],
+  "memoryGrantsAdmin.notice.revokeButton": [
+    {
+      "type": 0,
+      "value": "撤销权限"
+    }
+  ],
+  "memoryGrantsAdmin.notice.revokedDone": [
+    {
+      "type": 0,
+      "value": "已撤销团队记忆权限。"
+    }
+  ],
+  "memoryGrantsAdmin.notice.revoking": [
+    {
+      "type": 0,
+      "value": "正在撤销"
+    }
+  ],
+  "memoryGrantsAdmin.notice.sectionLabel": [
+    {
+      "type": 0,
+      "value": "团队记忆权限通知"
+    }
+  ],
+  "memoryGrantsAdmin.notice.teammateCallTitle": [
+    {
+      "type": 0,
+      "value": "代理 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 现已允许团队成员调用"
+    }
+  ],
+  "memoryGrantsAdmin.notice.teammateCallTitleWithOwner": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的代理 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 现已允许团队成员调用"
+    }
+  ],
   "memoryGrantsAdmin.operator.bothOff": [
     {
       "type": 0,
@@ -262,6 +324,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "服务器运营者已关闭记忆读取工具。在开启前，获准的代理仅使用随请求附带的记忆。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.loadError": [
+    {
+      "type": 0,
+      "value": "无法加载团队记忆状态。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.profile.loading": [
+    {
+      "type": 0,
+      "value": "正在加载团队记忆状态。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.lockedNotGranted": [
+    {
+      "type": 0,
+      "value": "工作区所有者或管理员尚未允许，当前为关闭状态。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.lockedReadOnly": [
+    {
+      "type": 0,
+      "value": "仅代理所有者可更改此设置。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.offPersonalNote": [
+    {
+      "type": 0,
+      "value": "在允许前或关闭时，1 对 1 对话中也不会附带调用者的个人记忆。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.onSummary": [
+    {
+      "type": 0,
+      "value": "管理员已允许，当前正在接收团队记忆。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.optedOutSummary": [
+    {
+      "type": 0,
+      "value": "管理员已允许，但您当前已关闭。您可以重新开启。"
+    }
+  ],
+  "memoryGrantsAdmin.profile.resumeFailed": [
+    {
+      "type": 0,
+      "value": "无法为 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 重新开启接收团队记忆。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "memoryGrantsAdmin.profile.switchAria": [
+    {
+      "type": 0,
+      "value": "为 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 接收团队记忆"
+    }
+  ],
+  "memoryGrantsAdmin.profile.title": [
+    {
+      "type": 0,
+      "value": "接收团队记忆"
+    }
+  ],
+  "memoryGrantsAdmin.profile.turnOffFailed": [
+    {
+      "type": 0,
+      "value": "无法为 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 关闭接收团队记忆。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
     }
   ],
   "memoryGrantsAdmin.section.description": [

@@ -32,9 +32,27 @@ export const messageKeys = [
   "memoryGrantsAdmin.field.managedBy",
   "memoryGrantsAdmin.field.model",
   "memoryGrantsAdmin.field.owner",
+  "memoryGrantsAdmin.notice.openListAction",
+  "memoryGrantsAdmin.notice.revokeButton",
+  "memoryGrantsAdmin.notice.revokedDone",
+  "memoryGrantsAdmin.notice.revoking",
+  "memoryGrantsAdmin.notice.sectionLabel",
+  "memoryGrantsAdmin.notice.teammateCallTitle",
+  "memoryGrantsAdmin.notice.teammateCallTitleWithOwner",
   "memoryGrantsAdmin.operator.bothOff",
   "memoryGrantsAdmin.operator.offServerOff",
   "memoryGrantsAdmin.operator.readToolsOff",
+  "memoryGrantsAdmin.profile.loadError",
+  "memoryGrantsAdmin.profile.loading",
+  "memoryGrantsAdmin.profile.lockedNotGranted",
+  "memoryGrantsAdmin.profile.lockedReadOnly",
+  "memoryGrantsAdmin.profile.offPersonalNote",
+  "memoryGrantsAdmin.profile.onSummary",
+  "memoryGrantsAdmin.profile.optedOutSummary",
+  "memoryGrantsAdmin.profile.resumeFailed",
+  "memoryGrantsAdmin.profile.switchAria",
+  "memoryGrantsAdmin.profile.title",
+  "memoryGrantsAdmin.profile.turnOffFailed",
   "memoryGrantsAdmin.section.description",
   "memoryGrantsAdmin.section.title",
   "memoryGrantsAdmin.status.grantedBy",
@@ -97,9 +115,42 @@ export const argumentSpecs = {
   "memoryGrantsAdmin.field.managedBy": {},
   "memoryGrantsAdmin.field.model": {},
   "memoryGrantsAdmin.field.owner": {},
+  "memoryGrantsAdmin.notice.openListAction": {},
+  "memoryGrantsAdmin.notice.revokeButton": {},
+  "memoryGrantsAdmin.notice.revokedDone": {},
+  "memoryGrantsAdmin.notice.revoking": {},
+  "memoryGrantsAdmin.notice.sectionLabel": {},
+  "memoryGrantsAdmin.notice.teammateCallTitle": {
+    "name": "string"
+  },
+  "memoryGrantsAdmin.notice.teammateCallTitleWithOwner": {
+    "name": "string",
+    "owner": "string"
+  },
   "memoryGrantsAdmin.operator.bothOff": {},
   "memoryGrantsAdmin.operator.offServerOff": {},
   "memoryGrantsAdmin.operator.readToolsOff": {},
+  "memoryGrantsAdmin.profile.loadError": {
+    "reason": "string"
+  },
+  "memoryGrantsAdmin.profile.loading": {},
+  "memoryGrantsAdmin.profile.lockedNotGranted": {},
+  "memoryGrantsAdmin.profile.lockedReadOnly": {},
+  "memoryGrantsAdmin.profile.offPersonalNote": {},
+  "memoryGrantsAdmin.profile.onSummary": {},
+  "memoryGrantsAdmin.profile.optedOutSummary": {},
+  "memoryGrantsAdmin.profile.resumeFailed": {
+    "name": "string",
+    "reason": "string"
+  },
+  "memoryGrantsAdmin.profile.switchAria": {
+    "name": "string"
+  },
+  "memoryGrantsAdmin.profile.title": {},
+  "memoryGrantsAdmin.profile.turnOffFailed": {
+    "name": "string",
+    "reason": "string"
+  },
   "memoryGrantsAdmin.section.description": {},
   "memoryGrantsAdmin.section.title": {},
   "memoryGrantsAdmin.status.grantedBy": {
@@ -160,9 +211,27 @@ export interface MessageArgs {
   "memoryGrantsAdmin.field.managedBy": Record<string, never>;
   "memoryGrantsAdmin.field.model": Record<string, never>;
   "memoryGrantsAdmin.field.owner": Record<string, never>;
+  "memoryGrantsAdmin.notice.openListAction": Record<string, never>;
+  "memoryGrantsAdmin.notice.revokeButton": Record<string, never>;
+  "memoryGrantsAdmin.notice.revokedDone": Record<string, never>;
+  "memoryGrantsAdmin.notice.revoking": Record<string, never>;
+  "memoryGrantsAdmin.notice.sectionLabel": Record<string, never>;
+  "memoryGrantsAdmin.notice.teammateCallTitle": { name: string };
+  "memoryGrantsAdmin.notice.teammateCallTitleWithOwner": { name: string; owner: string };
   "memoryGrantsAdmin.operator.bothOff": Record<string, never>;
   "memoryGrantsAdmin.operator.offServerOff": Record<string, never>;
   "memoryGrantsAdmin.operator.readToolsOff": Record<string, never>;
+  "memoryGrantsAdmin.profile.loadError": { reason: string };
+  "memoryGrantsAdmin.profile.loading": Record<string, never>;
+  "memoryGrantsAdmin.profile.lockedNotGranted": Record<string, never>;
+  "memoryGrantsAdmin.profile.lockedReadOnly": Record<string, never>;
+  "memoryGrantsAdmin.profile.offPersonalNote": Record<string, never>;
+  "memoryGrantsAdmin.profile.onSummary": Record<string, never>;
+  "memoryGrantsAdmin.profile.optedOutSummary": Record<string, never>;
+  "memoryGrantsAdmin.profile.resumeFailed": { name: string; reason: string };
+  "memoryGrantsAdmin.profile.switchAria": { name: string };
+  "memoryGrantsAdmin.profile.title": Record<string, never>;
+  "memoryGrantsAdmin.profile.turnOffFailed": { name: string; reason: string };
   "memoryGrantsAdmin.section.description": Record<string, never>;
   "memoryGrantsAdmin.section.title": Record<string, never>;
   "memoryGrantsAdmin.status.grantedBy": { name: string };
