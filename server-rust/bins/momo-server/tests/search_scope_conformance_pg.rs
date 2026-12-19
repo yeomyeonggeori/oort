@@ -22,9 +22,10 @@
 
 mod common;
 
+use chrono::{DateTime, Utc};
 use common::{login, start_server, TEST_PASSWORD};
-use momo_db::sqlx;
-use momo_db::PgPool;
+use momo_db::{sqlx, with_tenant_tx, PgPool};
+use momo_messaging::{search_messages_within, ChannelRestriction, SearchFilters, SearchScope};
 use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -731,5 +732,203 @@ async fn the_existing_search_guards_hold_unchanged_under_a_channel_scope() {
             403,
             "no agent credential reaches search, with or without a channel scope"
         );
+    }
+}
+
+async fn seed_msg_at(su: &PgPool, ws: Uuid, ch: Uuid, author: Uuid, body: &str, ms: i64) {
+    let ts = DateTime::<Utc>::from_timestamp_millis(ms).expect("ts");
+    sqlx::query(
+        "WITH s AS (UPDATE channel_seq SET last_seq = last_seq + 1 WHERE channel_id = $3 RETURNING last_seq) \
+         INSERT INTO message (id, workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body, created_at) \
+         SELECT $1, $2, $3, s.last_seq, 0, 0, $4, 'text', $5, $6 FROM s",
+    )
+    .bind(Uuid::new_v4()).bind(ws).bind(ch).bind(author).bind(body).bind(ts)
+    .execute(su).await.expect("seed timed message");
+}
+
+/// #7700: author/from/to filters, [from, to) bounds, 4-case totalCount across pages,
+/// workspace-wide omission, unreadable-channel 0-leak (HTTP + domain), no author oracle, cursor seal.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn filters_total_count_and_visibility_contract_7700() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let (su, app) = (superuser_pool().await, momo_app_pool().await);
+    let fx = seed(&su, "f7700").await;
+    let tag = &Uuid::new_v4().simple().to_string()[..8];
+    let peer = seed_human(&su, fx.workspace, &format!("pr-{tag}")).await;
+    let hidden = seed_human(&su, fx.workspace, &format!("sa-{tag}")).await;
+    seed_channel_membership(&su, fx.workspace, fx.here, peer.id).await;
+
+    let (priv_ch, left_dm) = (Uuid::new_v4(), Uuid::new_v4());
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name, topic, dm_key, created_by) \
+         VALUES ($1,$3,'private',$4,'',NULL,$5), ($2,$3,'dm',NULL,'',$6,$5)",
+    )
+    .bind(priv_ch)
+    .bind(left_dm)
+    .bind(fx.workspace)
+    .bind(format!("pv-{tag}"))
+    .bind(hidden.id)
+    .bind(format!("ldm-{left_dm}"))
+    .execute(&su)
+    .await
+    .expect("seed private and dm");
+    sqlx::query(
+        "INSERT INTO channel_seq (channel_id,workspace_id,last_seq) VALUES ($1,$3,0),($2,$3,0)",
+    )
+    .bind(priv_ch)
+    .bind(left_dm)
+    .bind(fx.workspace)
+    .execute(&su)
+    .await
+    .expect("seqs");
+    for (ch, m) in [
+        (priv_ch, hidden.id),
+        (left_dm, hidden.id),
+        (left_dm, fx.seeker.id),
+    ] {
+        seed_channel_membership(&su, fx.workspace, ch, m).await;
+    }
+    sqlx::query("UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2")
+        .bind(left_dm)
+        .bind(fx.seeker.id)
+        .execute(&su)
+        .await
+        .expect("leave dm");
+
+    let (n, from, mid, to) = (
+        "f7700needle",
+        1_760_000_000_000_i64,
+        1_760_000_010_000_i64,
+        1_760_000_020_000_i64,
+    );
+    for (a, t, k) in [
+        (fx.seeker.id, from - 1, "pre"),
+        (fx.seeker.id, from, "at-from"),
+        (peer.id, mid, "mid"),
+        (fx.seeker.id, mid + 1_000, "mid2"),
+        (peer.id, to, "at-to"),
+    ] {
+        seed_msg_at(&su, fx.workspace, fx.here, a, &format!("{n} {k}"), t).await;
+    }
+    for ch in [fx.elsewhere, fx.stranger, priv_ch, left_dm] {
+        seed_msg_at(&su, fx.workspace, ch, hidden.id, &format!("{n} out"), mid).await;
+    }
+
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+    let tok = login(&http, &base, fx.workspace, &fx.seeker.email).await;
+    let url = search_url(&base, fx.workspace);
+    let fetch = |qs: String| {
+        let (http, u, tok) = (http.clone(), format!("{url}?{qs}"), tok.clone());
+        async move { http.get(u).bearer_auth(tok).send().await.expect("search") }
+    };
+    let get_json = |qs: String| {
+        let fut = fetch(qs);
+        async move {
+            let r = fut.await;
+            assert_eq!(r.status(), 200);
+            r.json::<Value>().await.unwrap()
+        }
+    };
+
+    assert!(get_json(format!("q={n}")).await.get("totalCount").is_none());
+
+    let (ch, sk) = (fx.here, fx.seeker.id);
+    let all = get_json(format!("q={n}&channel={ch}&limit=2")).await;
+    let cur = all["nextCursor"].as_str().expect("p2 cursor");
+    let p2 = get_json(format!("q={n}&channel={ch}&limit=2&cursor={cur}")).await;
+    assert_eq!(
+        (all["totalCount"].as_i64(), p2["totalCount"].as_i64()),
+        (Some(5), Some(5))
+    );
+
+    let by_a = get_json(format!("q={n}&channel={ch}&author={sk}")).await;
+    assert_eq!(
+        (
+            by_a["totalCount"].as_i64(),
+            by_a["hits"].as_array().unwrap().len()
+        ),
+        (Some(3), 3)
+    );
+    assert!(by_a["hits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|h| h["authorMemberId"] == sk.to_string()));
+
+    let by_t = get_json(format!("q={n}&channel={ch}&from={from}&to={to}")).await;
+    let ts: Vec<i64> = by_t["hits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["createdAtMs"].as_i64().unwrap())
+        .collect();
+    assert_eq!(
+        (by_t["totalCount"].as_i64(), ts),
+        (Some(3), vec![mid + 1_000, mid, from])
+    );
+
+    let bqs = format!("q={n}&channel={ch}&author={sk}&from={from}&to={to}&limit=1");
+    let (b1, fcur);
+    b1 = get_json(bqs.clone()).await;
+    fcur = b1["nextCursor"]
+        .as_str()
+        .expect("filtered cursor")
+        .to_string();
+    let b2 = get_json(format!("{bqs}&cursor={fcur}")).await;
+    assert_eq!(
+        (
+            b1["totalCount"].as_i64(),
+            b2["totalCount"].as_i64(),
+            b2.get("nextCursor").is_none()
+        ),
+        (Some(2), Some(2), true)
+    );
+
+    for bad in [
+        format!(
+            "q={n}&channel={ch}&author={}&from={from}&to={to}&cursor={fcur}",
+            peer.id
+        ),
+        format!(
+            "q={n}&channel={ch}&author={sk}&from={}&to={to}&cursor={fcur}",
+            from + 1
+        ),
+        format!(
+            "q={n}&channel={ch}&author={sk}&from={from}&to={}&cursor={fcur}",
+            to + 1
+        ),
+        format!("q={n}&channel={ch}&cursor={fcur}"),
+    ] {
+        assert_eq!(error_status_message(fetch(bad).await).await.0, 400);
+    }
+
+    let ghost = get_json(format!("q={n}&channel={ch}&author={}", hidden.id)).await;
+    let absent = get_json(format!("q={n}&channel={ch}&author={}", Uuid::new_v4())).await;
+    assert_eq!(ghost, json!({"hits": [], "totalCount": 0}));
+    assert_eq!(ghost, absent);
+
+    for unreadable in [fx.stranger, priv_ch, left_dm] {
+        let p = with_tenant_tx(&app, fx.workspace, move |c| {
+            Box::pin(async move {
+                search_messages_within(
+                    c,
+                    fx.workspace,
+                    sk,
+                    SearchScope::Channel(unreadable),
+                    ChannelRestriction::Unrestricted,
+                    SearchFilters::default(),
+                    n,
+                    None,
+                    20,
+                )
+                .await
+            })
+        })
+        .await
+        .expect("domain search");
+        assert_eq!((p.hits.len(), p.total_count), (0, Some(0)));
     }
 }

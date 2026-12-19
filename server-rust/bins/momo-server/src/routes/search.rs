@@ -129,6 +129,9 @@ pub async fn messages(
     let scope = query
         .scope()
         .map_err(|_| ApiError::bad_request("invalid channel id"))?;
+    let filters = query
+        .filters()
+        .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
     let needle = normalize_query(query.q.as_deref())
         .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
     let limit = clamp_search_limit(query.limit());
@@ -139,7 +142,7 @@ pub async fn messages(
                 .and_then(|cursor| {
                     let restriction =
                         ChannelRestriction::from_channel_ids(restricted_to.as_deref());
-                    scope.accept_cursor_within(restriction, cursor)
+                    scope.accept_cursor_for(restriction, filters, cursor)
                 })
                 .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?,
         ),
@@ -171,6 +174,7 @@ pub async fn messages(
                     principal.member_id,
                     scope,
                     restriction,
+                    filters,
                     &needle,
                     cursor,
                     limit,
@@ -184,6 +188,7 @@ pub async fn messages(
     Ok(Json(WorkspaceMessageSearchResponse {
         hits: page.hits.iter().map(hit_dto).collect(),
         next_cursor: page.next_cursor.as_ref().map(encode_search_cursor),
+        total_count: page.total_count,
     }))
 }
 
@@ -226,9 +231,11 @@ mod tests {
         let json = serde_json::to_value(WorkspaceMessageSearchResponse {
             hits: vec![hit_dto(&hit())],
             next_cursor: None,
+            total_count: None,
         })
         .expect("serialize");
         assert!(json.get("nextCursor").is_none(), "{json}");
+        assert!(json.get("totalCount").is_none(), "{json}");
     }
 
     #[test]
@@ -251,8 +258,7 @@ mod tests {
         let query = SearchQuery {
             q: Some("hi".into()),
             limit: Some("banana".into()),
-            cursor: None,
-            channel: None,
+            ..Default::default()
         };
         assert_eq!(clamp_search_limit(query.limit()), 20);
     }
@@ -260,9 +266,8 @@ mod tests {
     fn scoped(channel: Option<&str>) -> SearchQuery {
         SearchQuery {
             q: Some("hi".into()),
-            limit: None,
-            cursor: None,
             channel: channel.map(str::to_string),
+            ..Default::default()
         }
     }
 
@@ -335,6 +340,9 @@ mod tests {
             "q=ab&Q=ab",
             "%71=ab",
             "q=ab&channel_ids=x",
+            "q=ab&author=00000000-0000-0000-0000-000000000001",
+            "q=ab&from=1000",
+            "q=ab&to=2000",
         ] {
             let refused = dev_query_gate(Some(outside)).expect_err(outside);
             assert_eq!(refused.status, StatusCode::BAD_REQUEST);
