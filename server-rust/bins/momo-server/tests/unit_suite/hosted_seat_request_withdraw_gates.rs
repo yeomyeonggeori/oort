@@ -12,7 +12,8 @@
 //!    connection, current active non-guest owner (`OWNER_STANDING_SQL`), and
 //!    requester, sets `decided_by_member_id = NULL` and `status = 'withdrawn'`
 //!    only when `status = 'pending'`.
-//! 3. `docs/api/openapi.yaml` and its source parts declare the withdraw path,
+//! 3. `docs/api/openapi.yaml` (whose byte-for-byte parity with `docs/api/openapi.parts/`
+//!    is enforced by `scripts/openapi_parts.py --check`) declares the withdraw path,
 //!    `WithdrawHostedSeatRequestResponse`, `Cache-Control: no-store`, and both
 //!    success and failure examples.
 
@@ -148,28 +149,23 @@ fn openapi_covers_withdraw_route_success_and_failure_examples() {
     let root = repo_root();
     let openapi =
         fs::read_to_string(root.join("docs/api/openapi.yaml")).expect("read openapi.yaml");
-    let paths_part =
-        fs::read_to_string(root.join("docs/api/openapi.parts/paths/0010-before.yaml.part"))
-            .expect("read paths part");
 
-    for (label, text) in [
-        ("docs/api/openapi.yaml", &openapi),
-        ("paths/0010-before.yaml.part", &paths_part),
+    for needle in [
+        "/v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/seat-requests/{requestId}/withdraw:",
+        "operationId: withdrawOwnHostedAgentSeatRequest",
+        "WithdrawHostedSeatRequestResponse",
+        "Cache-Control",
+        "no-store",
+        "ownPendingWithdrawn:",
+        "extraBodyField:",
+        "nonFullHumanSession:",
+        "foreignOrMismatchedRequest:",
+        "alreadyDecided:",
+        "seat_request_already_decided",
     ] {
-        for needle in [
-            "/v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/seat-requests/{requestId}/withdraw:",
-            "operationId: withdrawOwnHostedAgentSeatRequest",
-            "WithdrawHostedSeatRequestResponse",
-            "Cache-Control",
-            "no-store",
-            "ownPendingWithdrawn:",
-            "extraBodyField:",
-            "nonFullHumanSession:",
-            "foreignOrMismatchedRequest:",
-            "alreadyDecided:",
-            "seat_request_already_decided",
-        ] {
-            assert!(text.contains(needle), "{label} missing `{needle}`");
-        }
+        assert!(
+            openapi.contains(needle),
+            "docs/api/openapi.yaml missing `{needle}`"
+        );
     }
 }
