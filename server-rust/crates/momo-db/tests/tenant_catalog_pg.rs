@@ -2089,3 +2089,66 @@ async fn the_real_database_locks_down_agent_teammate_call() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn memory_tool_receipts_and_worker_functions_are_private() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    let forced: bool = sqlx::query_scalar(
+        "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class \
+         WHERE oid = 'public.mem_tool_call'::regclass",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(forced);
+    let columns: Vec<String> = sqlx::query_scalar(
+        "SELECT attname::text FROM pg_attribute \
+         WHERE attrelid = 'public.mem_tool_call'::regclass AND attnum > 0 AND NOT attisdropped \
+         ORDER BY attnum",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        columns,
+        [
+            "workspace_id",
+            "run_id",
+            "tool",
+            "recorded_at",
+            "code",
+            "result_count",
+            "result_chars",
+        ]
+    );
+    for role in LOCKDOWN_ROLES.into_iter().chain(["public"]) {
+        if role != "public" && !role_exists(&pool, role).await {
+            continue;
+        }
+        let direct: bool = sqlx::query_scalar(
+            "SELECT has_table_privilege($1, 'public.mem_tool_call', \
+             'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')",
+        )
+        .bind(role)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!direct, "{role} has direct access to memory tool receipts");
+        for sig in [
+            "public.mem_log_tool_call(uuid,text,text,integer,integer)",
+            "public.mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer)",
+        ] {
+            let can_call: bool = sqlx::query_scalar(
+                "SELECT has_function_privilege($1, $2::regprocedure, 'EXECUTE')",
+            )
+            .bind(role)
+            .bind(sig)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(can_call, role == "momo_memory", "{role} {sig}");
+        }
+    }
+}
