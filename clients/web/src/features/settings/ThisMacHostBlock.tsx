@@ -387,6 +387,9 @@ function LocalFacts({
       setSyncedNotice(true);
       await onSynced?.(result);
     },
+    onError: () => {
+      setPendingConfirm(null);
+    },
   });
 
   const missingTools = registered ? unallowedFoundAdapters(local) : [];
@@ -408,6 +411,10 @@ function LocalFacts({
 
   const startResync = async () => {
     if (busy) return;
+    if (pendingConfirm !== null) {
+      confirmRef.current?.focus();
+      return;
+    }
     setSyncedNotice(false);
     syncTools.reset();
     if (local.running && workspaceId && hostId) {
@@ -457,6 +464,7 @@ function LocalFacts({
               variant="secondary"
               size="sm"
               aria-busy={busy || undefined}
+              aria-expanded={pendingConfirm !== null ? true : undefined}
               onClick={() => void startResync()}
               data-testid="this-mac-sync-tools"
             >

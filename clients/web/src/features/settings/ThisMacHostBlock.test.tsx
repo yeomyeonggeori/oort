@@ -532,6 +532,30 @@ describe("허용 도구 줄과 다시 맞추기 (#7704)", () => {
     expect(bridge.syncTools).toHaveBeenCalledTimes(1);
   });
 
+  it("원격 작업 조회가 실패하면 안전하게 먼저 묻고, 확인 상자가 열린 중 위 단추 재클릭을 막으며, 확인 뒤 실패 시 상자를 닫는다", async () => {
+    fetchWorkSessionsMock.mockRejectedValue(new Error("network down"));
+    await render(local({ adapters: bothFound, allowedTools: ["claude"] }), [row()]);
+    await click(byTestId("this-mac-sync-tools"));
+    expect(fetchWorkSessionsMock).toHaveBeenCalledTimes(1);
+    expect(bridge.syncTools).toHaveBeenCalledTimes(0);
+    expect(byTestId("this-mac-sync-tools-confirm-box")?.textContent).toContain(
+      "돌고 있는 원격 작업이 있는지 확인하지 못했어요"
+    );
+
+    // 확인 상자가 이미 열려 있을 때 위 단추를 다시 눌러도 재조회·재진입하지 않는다
+    await click(byTestId("this-mac-sync-tools"));
+    expect(fetchWorkSessionsMock).toHaveBeenCalledTimes(1);
+    expect(bridge.syncTools).toHaveBeenCalledTimes(0);
+    expect(byTestId("this-mac-sync-tools-confirm-box")).not.toBeNull();
+
+    // 확인 눌러 실행한 syncTools가 실패하면 확인 상자가 닫히고 오류 문구가 선다
+    bridge.syncTools.mockRejectedValue("start_failed");
+    await click(byTestId("this-mac-sync-tools-confirm"));
+    expect(bridge.syncTools).toHaveBeenCalledTimes(1);
+    expect(byTestId("this-mac-sync-tools-confirm-box")).toBeNull();
+    expect(byTestId("this-mac-tools-error")).not.toBeNull();
+  });
+
   it("영어 화면에는 새 문구에 한글이 0글자다", async () => {
     const en = await createAppLocale(
       {

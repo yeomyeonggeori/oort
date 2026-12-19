@@ -1346,9 +1346,11 @@ impl Service<'_> {
         write_private(
             &self.layout.config,
             &serde_json::to_vec_pretty(&updated).expect("config serializes"),
-        )?;
+        )
+        .map_err(|_| "config_write_failed".to_string())?;
         self.stop();
-        self.start()?;
+        self.start()
+            .map_err(|error| closed_sync_tools_error(&error))?;
         Ok(ToolsSynced {
             allowed_tools,
             running: self.state.running().is_some(),
@@ -1956,6 +1958,31 @@ pub async fn work_host_share(
     .await
 }
 
+/// Narrow `work_host_sync_tools` errors to closed codes so raw OS/IO messages
+/// (which can contain paths or details) never cross the IPC boundary (#7704).
+fn closed_sync_tools_error(error: &str) -> String {
+    match error {
+        "account_slot_invalid"
+        | "not_registered"
+        | "work_host_unreadable"
+        | "work_host_changed"
+        | "work_host_other_account"
+        | "sidecar_missing"
+        | "work_host_config_unreadable"
+        | "sync_tools_empty"
+        | "config_write_failed"
+        | "start_failed" => error.to_string(),
+        _ if error.starts_with("config:") => "config_write_failed".to_string(),
+        _ if error.starts_with("start_failed:")
+            || error.starts_with("workd log:")
+            || error.starts_with("work-host folder:") =>
+        {
+            "start_failed".to_string()
+        }
+        _ => "sync_tools_failed".to_string(),
+    }
+}
+
 /// Re-match this Mac's registered allowlist (`workd.json` `tools`) against the
 /// closed `ADAPTERS` table on PATH and restart `momo-workd` (#7704). Invoked
 /// only on explicit user click; returns tool keys and running state only.
@@ -1967,7 +1994,8 @@ pub async fn work_host_sync_tools(
     let synced = blocking(app.clone(), move |service| {
         service.sync_tools_as(owner.as_ref())
     })
-    .await?;
+    .await
+    .map_err(|error| closed_sync_tools_error(&error))?;
     // Restarted host: pin a root bound before it existed (#3025).
     crate::device_key::pin_after_start(&app);
     Ok(synced)
@@ -3389,7 +3417,206 @@ echo '{"hostId":"h"}'"#;
     }
 
     #[test]
+    fn sync_tools_refuses_corrupt_config_and_corrupt_owner_slot_with_zero_changes() {
+        const WS: &str = "00000000-0000-7000-8000-00000000000c";
+        const HOST: &str = "00000000-0000-7000-8000-00000000000b";
+        const OWNER: &str = "00000000-0000-7000-8000-00000000000d";
+        let dir =
+            std::env::temp_dir().join(format!("oort-sync-tools-corrupt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let layout = layout(&dir);
+        layout.ensure_root().unwrap();
+        std::fs::create_dir_all(layout.state.parent().unwrap()).unwrap();
+        write_private(
+            &layout.state,
+            json!({
+                "server_url": "https://oort.example.com",
+                "workspace_id": WS,
+                "host_id": HOST,
+                "owner_member_id": OWNER,
+            })
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap();
+        let state = WorkHostState::default();
+        let runs_log = dir.join("runs.log");
+        let bin = long_running_fake_sidecar(&dir, "{}", &layout.state, &runs_log);
+        let service = Service {
+            layout: layout.clone(),
+            sidecar: Some(bin),
+            development: true,
+            state: &state,
+        };
+        let owner = OwnerClaim {
+            slot: 1,
+            generation: "g1".into(),
+            workspace_id: WS.into(),
+            member_id: OWNER.into(),
+            origin: "https://oort.example.com".into(),
+            host_id: Some(HOST.into()),
+        };
+
+        // 1. Corrupt `workd.json` (malformed JSON and non-object JSON): refused with zero changes.
+        for corrupt in [b"{not-valid-json".as_slice(), b"[]".as_slice()] {
+            write_private(&layout.config, corrupt).unwrap();
+            assert_eq!(
+                service
+                    .sync_tools_with(Some(&owner), &[found("claude"), found("codex")])
+                    .unwrap_err(),
+                "work_host_config_unreadable"
+            );
+            assert_eq!(std::fs::read(&layout.config).unwrap(), corrupt);
+            assert!(state.running().is_none());
+        }
+
+        // 2. Missing `workd.json`: refused with zero changes.
+        std::fs::remove_file(&layout.config).unwrap();
+        assert_eq!(
+            service
+                .sync_tools_with(Some(&owner), &[found("claude"), found("codex")])
+                .unwrap_err(),
+            "work_host_config_unreadable"
+        );
+        assert!(!layout.config.exists());
+        assert!(state.running().is_none());
+
+        // 3. Corrupt `owner-slot`: owner_record_unreadable -> refused as other account with zero changes.
+        let valid_config = build_config(
+            &layout,
+            "https://oort.example.com",
+            WS,
+            "Mac",
+            &[found("claude")],
+        )
+        .unwrap();
+        write_private(
+            &layout.config,
+            &serde_json::to_vec_pretty(&valid_config).unwrap(),
+        )
+        .unwrap();
+        let config_before = std::fs::read(&layout.config).unwrap();
+        let corrupt_owner = b"{broken-owner-slot";
+        write_private(&layout.owner_slot, corrupt_owner).unwrap();
+
+        assert_eq!(
+            service
+                .sync_tools_with(Some(&owner), &[found("claude"), found("codex")])
+                .unwrap_err(),
+            "work_host_other_account"
+        );
+        assert_eq!(std::fs::read(&layout.config).unwrap(), config_before);
+        assert_eq!(std::fs::read(&layout.owner_slot).unwrap(), corrupt_owner);
+        assert!(state.running().is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sync_tools_narrows_io_and_start_errors_to_closed_codes() {
+        const WS: &str = "00000000-0000-7000-8000-00000000000c";
+        const HOST: &str = "00000000-0000-7000-8000-00000000000b";
+        const OWNER: &str = "00000000-0000-7000-8000-00000000000d";
+        let dir =
+            std::env::temp_dir().join(format!("oort-sync-tools-closed-err-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let layout = layout(&dir);
+        layout.ensure_root().unwrap();
+        std::fs::create_dir_all(layout.state.parent().unwrap()).unwrap();
+        write_private(
+            &layout.state,
+            json!({
+                "server_url": "https://oort.example.com",
+                "workspace_id": WS,
+                "host_id": HOST,
+                "owner_member_id": OWNER,
+            })
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap();
+        let config = build_config(
+            &layout,
+            "https://oort.example.com",
+            WS,
+            "Mac",
+            &[found("claude")],
+        )
+        .unwrap();
+        write_private(&layout.config, &serde_json::to_vec_pretty(&config).unwrap()).unwrap();
+        let owner = OwnerClaim {
+            slot: 1,
+            generation: "g1".into(),
+            workspace_id: WS.into(),
+            member_id: OWNER.into(),
+            origin: "https://oort.example.com".into(),
+            host_id: Some(HOST.into()),
+        };
+
+        // 1. Write failure on read-only root -> closed code `config_write_failed`, zero raw OS text.
+        let state = WorkHostState::default();
+        let service = Service {
+            layout: layout.clone(),
+            sidecar: Some(dir.join("missing-sidecar")),
+            development: true,
+            state: &state,
+        };
+        let config_before = std::fs::read(&layout.config).unwrap();
+        std::fs::set_permissions(&layout.root, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let write_err = service
+            .sync_tools_with(Some(&owner), &[found("claude"), found("codex")])
+            .unwrap_err();
+        std::fs::set_permissions(&layout.root, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(write_err, "config_write_failed");
+        assert!(!write_err.contains(':') && !write_err.contains('/'));
+        assert_eq!(std::fs::read(&layout.config).unwrap(), config_before);
+        assert!(state.running().is_none());
+
+        // 2. Restart failure (missing sidecar executable) -> closed code `start_failed`, zero raw OS text.
+        let start_err = service
+            .sync_tools_with(Some(&owner), &[found("claude"), found("codex")])
+            .unwrap_err();
+        assert_eq!(start_err, "start_failed");
+        assert!(!start_err.contains(':') && !start_err.contains('/'));
+        assert!(state.running().is_none());
+
+        // 3. `closed_sync_tools_error` strips raw paths/details from every wrapper prefix.
+        assert_eq!(
+            closed_sync_tools_error("config: Permission denied (os error 13) /Users/me/workd.json"),
+            "config_write_failed"
+        );
+        assert_eq!(
+            closed_sync_tools_error("workd log: Permission denied /Users/me/workd.log"),
+            "start_failed"
+        );
+        assert_eq!(
+            closed_sync_tools_error("work-host folder: Read-only file system"),
+            "start_failed"
+        );
+        assert_eq!(
+            closed_sync_tools_error("start_failed: No such file or directory (os error 2)"),
+            "start_failed"
+        );
+        assert_eq!(
+            closed_sync_tools_error("app data folder: /Users/me/Library"),
+            "sync_tools_failed"
+        );
+        assert_eq!(
+            closed_sync_tools_error("task: join error"),
+            "sync_tools_failed"
+        );
+        assert_eq!(
+            closed_sync_tools_error("sync_tools_empty"),
+            "sync_tools_empty"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn sync_tools_is_never_called_by_status_or_app_start() {
+        // 1. Static source check across `Service::status`, `Service::start`,
+        //    `work_host_status`, and `start_if_registered`.
         let src = include_str!("work_host.rs");
         let code = &src[..src.find("#[cfg(test)]").unwrap()];
         let status_fn = code
@@ -3399,8 +3626,88 @@ echo '{"hostId":"h"}'"#;
             .split("pub fn host_trust")
             .next()
             .unwrap();
-        assert!(!status_fn.contains("sync_tools") && !status_fn.contains("rewrite_config_tools"));
-        let start_fn = code.split("pub fn start_if_registered").nth(1).unwrap();
-        assert!(!start_fn.contains("sync_tools") && !start_fn.contains("rewrite_config_tools"));
+        let service_start_fn = code
+            .split("pub fn start(&self)")
+            .nth(1)
+            .unwrap()
+            .split("pub fn stop(&self)")
+            .next()
+            .unwrap();
+        let command_status_fn = code
+            .split("pub async fn work_host_status(")
+            .nth(1)
+            .unwrap()
+            .split("pub async fn work_host_register(")
+            .next()
+            .unwrap();
+        let app_start_fn = code.split("pub fn start_if_registered(").nth(1).unwrap();
+
+        for (name, body) in [
+            ("Service::status", status_fn),
+            ("Service::start", service_start_fn),
+            ("work_host_status", command_status_fn),
+            ("start_if_registered", app_start_fn),
+        ] {
+            assert!(!body.trim().is_empty(), "{name} slice must be non-empty");
+            assert!(
+                !body.contains("sync_tools")
+                    && !body.contains("rewrite_config_tools")
+                    && !body.contains("write_private"),
+                "{name} must never sync or rewrite tools without explicit user action"
+            );
+        }
+
+        // 2. Runtime negative control: in a registered temp directory with a
+        //    running sidecar, `start()` and `status()` leave `workd.json` bytes
+        //    and the running child pid completely untouched.
+        const WS: &str = "00000000-0000-7000-8000-00000000000c";
+        const HOST: &str = "00000000-0000-7000-8000-00000000000b";
+        const OWNER: &str = "00000000-0000-7000-8000-00000000000d";
+        let dir = std::env::temp_dir().join(format!("oort-sync-tools-noop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let layout = layout(&dir);
+        layout.ensure_root().unwrap();
+        std::fs::create_dir_all(layout.state.parent().unwrap()).unwrap();
+        let registration_json = json!({
+            "server_url": "https://oort.example.com",
+            "workspace_id": WS,
+            "host_id": HOST,
+            "owner_member_id": OWNER,
+        })
+        .to_string();
+        write_private(&layout.state, registration_json.as_bytes()).unwrap();
+        let config = build_config(
+            &layout,
+            "https://oort.example.com",
+            WS,
+            "Mac",
+            &[found("claude")],
+        )
+        .unwrap();
+        write_private(&layout.config, &serde_json::to_vec_pretty(&config).unwrap()).unwrap();
+        let config_before = std::fs::read(&layout.config).unwrap();
+
+        let runs_log = dir.join("runs.log");
+        let bin = long_running_fake_sidecar(&dir, &registration_json, &layout.state, &runs_log);
+        let state = WorkHostState::default();
+        let service = Service {
+            layout: layout.clone(),
+            sidecar: Some(bin),
+            development: true,
+            state: &state,
+        };
+
+        service.start().unwrap();
+        let pid_before = state.running().unwrap().pid;
+        assert_eq!(std::fs::read(&layout.config).unwrap(), config_before);
+
+        let status = service.status();
+        assert_eq!(status.allowed_tools, Some(vec!["claude".to_string()]));
+        assert!(status.running);
+        assert_eq!(std::fs::read(&layout.config).unwrap(), config_before);
+        assert_eq!(state.running().unwrap().pid, pid_before);
+
+        state.stop_now();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
