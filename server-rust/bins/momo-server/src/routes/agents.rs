@@ -54,15 +54,19 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_agent::{
     agent_editor_authorizes, allowed_agent_models, authorize_agent_registration,
-    create_agent_identity_in_tx, decide_personal_agent_pause, default_enabled_tools,
-    load_agent_edit_subject_in_tx, load_agent_model_policy_in_tx, load_agent_profile_in_tx,
-    lock_agent_pause_state_in_tx, member_qualification_in_tx, normalized_model,
+    create_agent_identity_in_tx, decide_personal_agent_pause, decide_team_agent_lifecycle,
+    default_enabled_tools, load_agent_edit_subject_in_tx, load_agent_model_policy_in_tx,
+    load_agent_profile_in_tx, load_agent_subject_any_status_in_tx, lock_agent_pause_state_in_tx,
+    lock_team_agent_lifecycle_in_tx, member_qualification_in_tx, normalized_model,
     normalized_system_prompt, set_agent_model_source_in_tx, set_agent_paused_with_admin_flag_in_tx,
-    set_agent_thread_reply_wake_in_tx, upsert_agent_profile_in_tx, validate_agent_profile,
-    validated_config, AgentClassification, AgentCreation, AgentProfile, AgentProfileSpec,
+    set_agent_thread_reply_wake_in_tx, sync_team_agent_rest_lifecycle_in_tx,
+    upsert_agent_profile_in_tx, validate_agent_profile, validated_config, AgentClassification,
+    AgentClassificationStatus, AgentCreation, AgentProfile, AgentProfileSpec,
     AgentRegistrationPlan, AgentSpecInvalid, ModelSource, NewAgentMember, PersonalPauseDecision,
-    RegistrationCallerRole, RegistrationRefusal, CODE_PERSONAL_AGENT_ADMIN_PAUSED,
-    CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY,
+    RegistrationCallerRole, RegistrationRefusal, TeamAgentLifecycleAction,
+    TeamAgentLifecycleDecision, CODE_PERSONAL_AGENT_ADMIN_PAUSED,
+    CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY, CODE_TEAM_AGENT_ARCHIVED,
+    CODE_TEAM_AGENT_HIGHER_STOP_ACTIVE,
 };
 use momo_auth::{is_hosted_agent_activated_in_tx, Principal, HOSTED_CONNECTION_MANAGED_CODE};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -89,7 +93,8 @@ use crate::dto::{
 };
 use crate::error::ApiError;
 use crate::routes::agent_owner_notifications::{
-    record_personal_agent_owner_notification_in_tx, resolve_owner_notification_target_in_tx,
+    record_personal_agent_owner_notification_in_tx, record_team_agent_owner_notification_in_tx,
+    resolve_owner_notification_target_in_tx, resolve_team_agent_owner_notification_target_in_tx,
     OwnerNoticeAction,
 };
 use crate::routes::shared::{
@@ -852,6 +857,206 @@ pub async fn put_pause(
                 {
                     return Ok(Err(ApiError::forbidden("not an active workspace member")));
                 }
+                let Some(locked) =
+                    lock_team_agent_lifecycle_in_tx(conn, workspace_id, agent_member_id).await?
+                else {
+                    return Ok(Err(ApiError::not_found("active agent not found")));
+                };
+
+                // Classified Team agents share the exact R17 lifecycle state machine
+                // with `POST .../rest` and `POST .../wake` (#7658): authorization is
+                // checked before archived/higher-stop state, transferred former owners
+                // cannot bypass, admin stop (`paused_by_admin`) and `member_suspended`
+                // cannot be cleared by a non-admin co-owner, `team_agent_lifecycle`
+                // stays synchronized, and admin actions notify the active co-owner.
+                if locked.snapshot.classification_status == AgentClassificationStatus::Classified
+                    && locked.snapshot.classification == Some(AgentClassification::Team)
+                {
+                    let action = if paused {
+                        TeamAgentLifecycleAction::Rest
+                    } else {
+                        TeamAgentLifecycleAction::Wake
+                    };
+                    let decision = decide_team_agent_lifecycle(
+                        &locked.snapshot,
+                        actor_member_id,
+                        Some(actor_qual),
+                        action,
+                    );
+                    let can_read_full_profile =
+                        load_agent_subject_any_status_in_tx(conn, workspace_id, agent_member_id)
+                            .await?
+                            .is_some_and(|subject| {
+                                agent_editor_authorizes(&subject, actor_member_id, Some(actor_qual))
+                            });
+                    let (target_paused, set_admin_flag, notify_co_owner, notice_action) =
+                        match decision {
+                            TeamAgentLifecycleDecision::ApplyRest {
+                                set_admin_stop,
+                                notify_co_owner,
+                            } => (
+                                true,
+                                set_admin_stop,
+                                notify_co_owner,
+                                OwnerNoticeAction::Paused,
+                            ),
+                            TeamAgentLifecycleDecision::ApplyWake { notify_co_owner } => {
+                                (false, false, notify_co_owner, OwnerNoticeAction::Resumed)
+                            }
+                            TeamAgentLifecycleDecision::NoOp => {
+                                if let Some(existing) =
+                                    load_agent_profile_in_tx(conn, workspace_id, agent_member_id)
+                                        .await?
+                                {
+                                    return Ok(Ok((existing, can_read_full_profile)));
+                                }
+                                let Some(mutation) = set_agent_paused_with_admin_flag_in_tx(
+                                    conn,
+                                    workspace_id,
+                                    agent_member_id,
+                                    actor_member_id,
+                                    locked.snapshot.paused,
+                                    locked.snapshot.paused_by_admin,
+                                )
+                                .await?
+                                else {
+                                    return Ok(Err(ApiError::not_found(
+                                        "agent profile target not found",
+                                    )));
+                                };
+                                return Ok(Ok((mutation.profile, can_read_full_profile)));
+                            }
+                            TeamAgentLifecycleDecision::RefusedArchived => {
+                                return Ok(Err(ApiError::coded(
+                                    StatusCode::CONFLICT,
+                                    CODE_TEAM_AGENT_ARCHIVED,
+                                    "team agent is archived; restore it first",
+                                )));
+                            }
+                            TeamAgentLifecycleDecision::RefusedHigherStopActive => {
+                                return Ok(Err(ApiError::coded(
+                                    StatusCode::CONFLICT,
+                                    CODE_TEAM_AGENT_HIGHER_STOP_ACTIVE,
+                                    "a higher-level stop is active on this team agent",
+                                )));
+                            }
+                            TeamAgentLifecycleDecision::RefusedForbidden
+                            | TeamAgentLifecycleDecision::RefusedNotTeam
+                            | TeamAgentLifecycleDecision::RefusedClassificationPending
+                            | TeamAgentLifecycleDecision::ApplyArchive { .. }
+                            | TeamAgentLifecycleDecision::ApplyRestore { .. } => {
+                                return Ok(Err(ApiError::forbidden(
+                                    "workspace admin or active co-managing owner required",
+                                )));
+                            }
+                        };
+                    if !target_paused
+                        && matches!(
+                            is_hosted_agent_activated_in_tx(conn, workspace_id, agent_member_id)
+                                .await?,
+                            Some(false)
+                        )
+                    {
+                        write_audit(
+                            conn,
+                            &AuditEntry::new(workspace_id, "hosted_agent.connection.resume_denied")
+                                .by(actor_member_id)
+                                .about(agent_member_id)
+                                .target("agent_profile", agent_member_id)
+                                .via_token(via_token_id)
+                                .with_schema(
+                                    "momo.hosted_agent.connection.resume_denied.v1",
+                                    json!({ "code": HOSTED_CONNECTION_MANAGED_CODE }),
+                                ),
+                        )
+                        .await?;
+                        return Ok(Err(ApiError::new(
+                            StatusCode::CONFLICT,
+                            HOSTED_CONNECTION_MANAGED_CODE,
+                        )));
+                    }
+                    let Some(mutation) = set_agent_paused_with_admin_flag_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                        actor_member_id,
+                        target_paused,
+                        set_admin_flag,
+                    )
+                    .await?
+                    else {
+                        return Ok(Err(ApiError::not_found("agent profile target not found")));
+                    };
+                    sync_team_agent_rest_lifecycle_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                        actor_member_id,
+                        target_paused,
+                    )
+                    .await?;
+                    let notice_target = if notify_co_owner {
+                        Some(
+                            resolve_team_agent_owner_notification_target_in_tx(
+                                conn,
+                                workspace_id,
+                                agent_member_id,
+                                actor_member_id,
+                            )
+                            .await?,
+                        )
+                    } else {
+                        None
+                    };
+                    let mut detail = json!({
+                        "paused": target_paused,
+                        "paused_by_admin": mutation.profile.paused_by_admin,
+                        "version": mutation.profile.version,
+                    });
+                    if let Some(extra) = notice_target
+                        .as_ref()
+                        .and_then(|target| target.audit_fields())
+                    {
+                        if let (Some(dst), Some(src)) = (detail.as_object_mut(), extra.as_object())
+                        {
+                            for (key, value) in src {
+                                dst.insert(key.clone(), value.clone());
+                            }
+                        }
+                    }
+                    let audit_log_id = write_audit(
+                        conn,
+                        &AuditEntry::new(
+                            workspace_id,
+                            if target_paused {
+                                "agent.profile.paused"
+                            } else {
+                                "agent.profile.resumed"
+                            },
+                        )
+                        .by(actor_member_id)
+                        .about(agent_member_id)
+                        .target("agent_profile", agent_member_id)
+                        .via_token(via_token_id)
+                        .with_schema("momo.agent_profile.pause.v1", detail),
+                    )
+                    .await?;
+                    if let Some(target) = &notice_target {
+                        record_team_agent_owner_notification_in_tx(
+                            conn,
+                            workspace_id,
+                            agent_member_id,
+                            actor_member_id,
+                            notice_action,
+                            audit_log_id,
+                            target,
+                        )
+                        .await?;
+                    }
+                    return Ok(Ok((mutation.profile, can_read_full_profile)));
+                }
+
+                // Personal / Pending agents keep their existing active-only lookup.
                 let Some(subject) =
                     load_agent_edit_subject_in_tx(conn, workspace_id, agent_member_id).await?
                 else {
@@ -860,8 +1065,6 @@ pub async fn put_pause(
                 let can_read_full_profile =
                     agent_editor_authorizes(&subject, actor_member_id, Some(actor_qual));
 
-                // Serialise concurrent pause/resume writes on this agent before
-                // reading current `(paused, paused_by_admin)`.
                 let Some(current_pause) =
                     lock_agent_pause_state_in_tx(conn, workspace_id, agent_member_id).await?
                 else {

@@ -156,6 +156,8 @@ pub mod sidebar_prefs;
 /// ADR-0234 D1 · D2 (#6713) — installation status (`GET /v1/status`).
 pub mod status;
 pub mod subscription_agents;
+/// #7658 (ADR-0229 D1-8 · R17 · R18 · D3) — team agent rest/wake/archive/restore.
+pub mod team_agent_lifecycle;
 pub mod terminal_attach;
 /// ADR-0206 증보 1 / #4889 — `PUT`/`DELETE …/messages/{root}/follow`: follow a thread, or stop.
 pub mod thread_follow;

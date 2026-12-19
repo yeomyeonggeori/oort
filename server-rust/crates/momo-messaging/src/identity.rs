@@ -218,11 +218,17 @@ pub async fn is_active_agent(
 ) -> Result<bool, DbError> {
     let active: bool = sqlx::query_scalar(
         "SELECT EXISTS( \
-           SELECT 1 FROM member \
-            WHERE id = $1 \
-              AND workspace_id = $2 \
-              AND kind = 'agent' \
-              AND status = 'active')",
+           SELECT 1 FROM member m \
+            WHERE m.id = $1 \
+              AND m.workspace_id = $2 \
+              AND m.kind = 'agent' \
+              AND m.status = 'active' \
+              AND NOT EXISTS ( \
+                SELECT 1 FROM team_agent_lifecycle tal \
+                 WHERE tal.workspace_id = m.workspace_id \
+                   AND tal.agent_member_id = m.id \
+                   AND tal.archived_at IS NOT NULL \
+              ))",
     )
     .bind(agent_member_id)
     .bind(workspace_id)
@@ -897,6 +903,12 @@ pub async fn list_workspace_roster_with_status(
             AND m.deleted_at IS NULL \
             AND (m.status = 'active' \
                  OR ($6 AND m.kind = 'human' AND m.status = 'suspended')) \
+            AND (m.kind <> 'agent' OR NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id = m.workspace_id \
+                 AND tal.agent_member_id = m.id \
+                 AND tal.archived_at IS NOT NULL \
+            )) \
             AND ($3::text IS NULL OR m.kind::text = $3::text) \
             AND ",
         member_visibility_sql!(),

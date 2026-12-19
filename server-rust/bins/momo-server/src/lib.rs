@@ -303,6 +303,10 @@ pub struct AppState {
     /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`, default **off**). Off answers 404 before any DB access
     /// while preserving already-archived channels and last-member-leave auto-archive.
     pub channel_archive_enabled: bool,
+    /// ADR-0229 D3 · R18 (#7658): team-agent archive/restore switch (`MOMO_TEAM_AGENT_ARCHIVE_ENABLED`).
+    /// Off by default; while off, new archive transitions are refused while existing archived agents
+    /// remain archived and closed across every door.
+    pub team_agent_archive_enabled: bool,
     /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
     /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
@@ -560,6 +564,7 @@ impl AppState {
             work_item_handoff_notifications_enabled: false,
             default_identity_seat_enabled: false,
             channel_archive_enabled: false,
+            team_agent_archive_enabled: false,
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
             hosted_quick_add_preview_key: Arc::new(hosted_quick_add_preview_key),
@@ -1038,6 +1043,13 @@ impl AppState {
     /// Set the channel archive / unarchive switch (ADR-0229 D3 · R19). Default: off.
     pub fn with_channel_archive_enabled(mut self, enabled: bool) -> Self {
         self.channel_archive_enabled = enabled;
+        self
+    }
+
+    /// Enable or disable team-agent archive/restore transitions
+    /// (`MOMO_TEAM_AGENT_ARCHIVE_ENABLED`, ADR-0229 D3 · R18, #7658).
+    pub fn with_team_agent_archive_enabled(mut self, enabled: bool) -> Self {
+        self.team_agent_archive_enabled = enabled;
         self
     }
 
@@ -2708,6 +2720,25 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/pause",
             put(routes::agents::put_pause),
+        )
+        // #7658 (ADR-0229 D1-8 · R17 · R18 · D3) — team agent rest/wake/archive/restore.
+        // Full human app session only; archive & restore are behind `team_agent_archive_enabled`
+        // (`MOMO_TEAM_AGENT_ARCHIVE_ENABLED`, default off). Absent from agent and dev allow-lists.
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/rest",
+            post(routes::team_agent_lifecycle::rest),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/wake",
+            post(routes::team_agent_lifecycle::wake),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/archive",
+            post(routes::team_agent_lifecycle::archive),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/restore",
+            post(routes::team_agent_lifecycle::restore),
         )
         // #3883 (ADR-0203) — the co-hosted Hermes: status (no network), probe
         // (two fixed GETs at the operator-declared host) and the one-click connect.
