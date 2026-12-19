@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "dev-mcp-install",
+  "description": "Assisted Claude Code personal MCP connection install (ADR-0190 D3-j / D3-k, #7459): read-only preview, separate credential store, two fixed CLI commands, status and guarded disconnect. Main window local origin on macOS only; no remote entry.",
+  "webviews": [
+    "main"
+  ],
+  "platforms": [
+    "macOS"
+  ],
+  "permissions": [
+    "allow-dev-mcp-install-preview",
+    "allow-dev-mcp-install-stage-credential",
+    "allow-dev-mcp-install-clear-staged",
+    "allow-dev-mcp-install-execute",
+    "allow-dev-mcp-install-status",
+    "allow-dev-mcp-install-disconnect"
+  ]
+}

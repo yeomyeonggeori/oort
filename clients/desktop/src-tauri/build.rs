@@ -113,6 +113,14 @@ const APP_COMMANDS: &[&str] = &[
     "agent_port_disconnect",
     // One-time cleanup of what the old app registered (#3567, ADR-0198 증보 1 D2 4).
     "agent_port_retire_legacy",
+    // Assisted Claude Code personal MCP install (#7459, ADR-0190 D3-j / D3-k).
+    // Granted only by capabilities/dev-mcp-install.json (local main, macOS only).
+    "dev_mcp_install_preview",
+    "dev_mcp_install_stage_credential",
+    "dev_mcp_install_clear_staged",
+    "dev_mcp_install_execute",
+    "dev_mcp_install_status",
+    "dev_mcp_install_disconnect",
     // Account profile folders (ADR-0191 D1, ADR-0190 D3-f, #2878). Granted
     // only by capabilities/harness-profile.json.
     "harness_profile_list",

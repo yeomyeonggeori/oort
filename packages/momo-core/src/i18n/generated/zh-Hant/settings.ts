@@ -1698,6 +1698,272 @@ export const catalog: MessageCatalog = {
       "value": "注意"
     }
   ],
+  "settings.claudeAssist.cancelAction": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "settings.claudeAssist.cardDesc": [
+    {
+      "type": 0,
+      "value": "僅在您於許可畫面確認並點擊後，才會為這台 Mac 的 Claude Code 加入唯讀連線。"
+    }
+  ],
+  "settings.claudeAssist.cardTitle": [
+    {
+      "type": 0,
+      "value": "直接連線到 Claude Code"
+    }
+  ],
+  "settings.claudeAssist.checking": [
+    {
+      "type": 0,
+      "value": "正在檢查這台 Mac 上的 Claude Code。"
+    }
+  ],
+  "settings.claudeAssist.cleanupServerFailed": [
+    {
+      "type": 0,
+      "value": "無法自動撤銷剛建立的伺服器連線。請在下方連線清單中手動移除。"
+    }
+  ],
+  "settings.claudeAssist.cleanupStoreFailed": [
+    {
+      "type": 0,
+      "value": "無法自動清除這台 Mac 上的暫存項目。"
+    }
+  ],
+  "settings.claudeAssist.connectAction": [
+    {
+      "type": 0,
+      "value": "連線"
+    }
+  ],
+  "settings.claudeAssist.connectedAnnounce": [
+    {
+      "type": 0,
+      "value": "已加入 Claude Code 唯讀連線。"
+    }
+  ],
+  "settings.claudeAssist.connectedSummary": [
+    {
+      "type": 0,
+      "value": "這台 Mac 的 Claude Code 已設定唯讀連線。"
+    }
+  ],
+  "settings.claudeAssist.connecting": [
+    {
+      "type": 0,
+      "value": "連線中"
+    }
+  ],
+  "settings.claudeAssist.dialogDesc": [
+    {
+      "type": 0,
+      "value": "請確認以下七個項目，僅在點擊連線後才會執行。"
+    }
+  ],
+  "settings.claudeAssist.dialogTitle": [
+    {
+      "type": 0,
+      "value": "為 Claude Code 加入唯讀連線"
+    }
+  ],
+  "settings.claudeAssist.disconnectAction": [
+    {
+      "type": 0,
+      "value": "中斷連線"
+    }
+  ],
+  "settings.claudeAssist.disconnectedNotice": [
+    {
+      "type": 0,
+      "value": "已中斷 Claude Code 連線。"
+    }
+  ],
+  "settings.claudeAssist.disconnecting": [
+    {
+      "type": 0,
+      "value": "中斷中"
+    }
+  ],
+  "settings.claudeAssist.disconnectPartialNotice": [
+    {
+      "type": 0,
+      "value": "已移除本機儲存項目，但仍有部分清理未完成。請檢查下方連線清單與 Claude Code 設定。"
+    }
+  ],
+  "settings.claudeAssist.itemCommandLabel": [
+    {
+      "type": 0,
+      "value": "將執行的指令"
+    }
+  ],
+  "settings.claudeAssist.itemCommandNote": [
+    {
+      "type": 0,
+      "value": "點擊連線後產生的連線 ID 會填入 "
+    },
+    {
+      "type": 1,
+      "value": "placeholder"
+    },
+    {
+      "type": 0,
+      "value": " 位置，金鑰值不會出現在指令中。"
+    }
+  ],
+  "settings.claudeAssist.itemPasswordLabel": [
+    {
+      "type": 0,
+      "value": "確認目前密碼"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeLabel": [
+    {
+      "type": 0,
+      "value": "中斷方式"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeValue": [
+    {
+      "type": 0,
+      "value": "可透過此卡片的中斷連線（刪除伺服器、應用程式儲存區與應用程式加入的 Claude Code 項目）、下方連線清單的刪除或變更密碼隨時中斷。"
+    }
+  ],
+  "settings.claudeAssist.itemScopeLabel": [
+    {
+      "type": 0,
+      "value": "此連線可執行的項目"
+    }
+  ],
+  "settings.claudeAssist.itemScopeValue": [
+    {
+      "type": 0,
+      "value": "僅讀取 · 所有頻道 · "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "天後到期（關閉傳送、修改與刪除）"
+    }
+  ],
+  "settings.claudeAssist.itemStorageLabel": [
+    {
+      "type": 0,
+      "value": "儲存位置"
+    }
+  ],
+  "settings.claudeAssist.itemStorageValue": [
+    {
+      "type": 0,
+      "value": "儲存在這台 Mac 的 oort 應用程式資料夾（僅此帳戶可讀的檔案）。Claude Code 設定中只會寫入輔助程式指令而非金鑰，同一帳戶下的其他程式可呼叫輔助程式讀取該值。"
+    }
+  ],
+  "settings.claudeAssist.itemToolLabel": [
+    {
+      "type": 0,
+      "value": "工具與執行檔路徑"
+    }
+  ],
+  "settings.claudeAssist.itemToolValue": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "settings.claudeAssist.manualFailedTitle": [
+    {
+      "type": 0,
+      "value": "無法自動設定："
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.claudeAssist.manualGuidance": [
+    {
+      "type": 0,
+      "value": "請在下方建立唯讀連線，並依說明手動加入 Claude Code。"
+    }
+  ],
+  "settings.claudeAssist.manualToggle": [
+    {
+      "type": 0,
+      "value": "手動設定方式"
+    }
+  ],
+  "settings.claudeAssist.openAction": [
+    {
+      "type": 0,
+      "value": "連線到 Claude Code"
+    }
+  ],
+  "settings.claudeAssist.reasonCliFailed": [
+    {
+      "type": 0,
+      "value": "已存在同名項目（oort）或 Claude Code 拒絕了該指令。"
+    }
+  ],
+  "settings.claudeAssist.reasonCliMissing": [
+    {
+      "type": 0,
+      "value": "在這台 Mac 上找不到 Claude Code 執行檔。"
+    }
+  ],
+  "settings.claudeAssist.reasonCliTimeout": [
+    {
+      "type": 0,
+      "value": "Claude Code 指令未在逾時前完成。"
+    }
+  ],
+  "settings.claudeAssist.reasonEndpointNotAllowed": [
+    {
+      "type": 0,
+      "value": "不會對未加密的外部伺服器位址執行自動連線。"
+    }
+  ],
+  "settings.claudeAssist.reasonHelperPathNotAllowed": [
+    {
+      "type": 0,
+      "value": "應用程式執行檔路徑未通過安全規則檢查。"
+    }
+  ],
+  "settings.claudeAssist.reasonLegacyNotRetired": [
+    {
+      "type": 0,
+      "value": "舊連線清理尚未完成。"
+    }
+  ],
+  "settings.claudeAssist.reasonPreviewPathChanged": [
+    {
+      "type": 0,
+      "value": "預覽與執行之間執行檔路徑已變更，已停止執行。"
+    }
+  ],
+  "settings.claudeAssist.reasonStoreFailed": [
+    {
+      "type": 0,
+      "value": "無法將連線值寫入這台 Mac 的應用程式儲存區。"
+    }
+  ],
+  "settings.claudeAssist.reasonUnsupported": [
+    {
+      "type": 0,
+      "value": "目前環境不支援 Claude Code 自動連線。"
+    }
+  ],
+  "settings.claudeAssist.unverifiedNote": [
+    {
+      "type": 0,
+      "value": "在實際呼叫驗證完成前，自動連線按鈕保持關閉。請在下方手動建立連線。"
+    }
+  ],
   "settings.desktopNotif.approvalDesc": [
     {
       "type": 0,

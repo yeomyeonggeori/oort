@@ -1350,6 +1350,194 @@ export async function agentPortRetireLegacy(): Promise<AgentPortRetireOutcome | 
   }
 }
 
+// ---- assisted Claude Code personal MCP install (#7459, ADR-0190 D3-j / D3-k) -
+
+export type DevMcpInstallTool = "claude_code";
+
+export type DevMcpInstallManualReason =
+  | "unsupported_tool"
+  | "unsupported_platform"
+  | "endpoint_not_allowed"
+  | "helper_path_not_allowed"
+  | "legacy_not_retired"
+  | "cli_missing"
+  | "preview_missing"
+  | "preview_path_changed"
+  | "store_failed"
+  | "cli_failed"
+  | "cli_timeout";
+
+const DEV_MCP_MANUAL_REASONS: readonly DevMcpInstallManualReason[] = [
+  "unsupported_tool",
+  "unsupported_platform",
+  "endpoint_not_allowed",
+  "helper_path_not_allowed",
+  "legacy_not_retired",
+  "cli_missing",
+  "preview_missing",
+  "preview_path_changed",
+  "store_failed",
+  "cli_failed",
+  "cli_timeout",
+];
+
+function parseDevMcpReason(raw: unknown): DevMcpInstallManualReason {
+  return DEV_MCP_MANUAL_REASONS.find((known) => known === raw) ?? "cli_failed";
+}
+
+export type DevMcpInstallPreviewOutcome =
+  | {
+      outcome: "ready";
+      tool: DevMcpInstallTool;
+      executablePath: string;
+      helperPath: string;
+      endpoint: string;
+      commandPreview: string;
+    }
+  | {
+      outcome: "manual";
+      reason: DevMcpInstallManualReason;
+    };
+
+export type DevMcpInstallExecuteOutcome =
+  | { outcome: "connected"; connectionId: string }
+  | { outcome: "manual"; reason: DevMcpInstallManualReason; storeCleaned: boolean };
+
+export interface DevMcpInstallStatus {
+  installed: boolean;
+  connectionId: string | null;
+  origin: string | null;
+}
+
+export interface DevMcpInstallDisconnectOutcome {
+  removedStore: boolean;
+  removedCli: boolean;
+  connectionId: string | null;
+}
+
+/** Read-only preview (0 CLI runs, 0 server calls). Input is strictly `{ tool: "claude_code" }`. */
+export async function devMcpInstallPreview(
+  tool: DevMcpInstallTool
+): Promise<DevMcpInstallPreviewOutcome> {
+  if (!isMacDesktop()) return { outcome: "manual", reason: "unsupported_platform" };
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_preview", {
+      request: { tool },
+    });
+    if (
+      raw?.outcome === "ready" &&
+      raw.tool === "claude_code" &&
+      typeof raw.executablePath === "string" &&
+      typeof raw.helperPath === "string" &&
+      typeof raw.endpoint === "string" &&
+      typeof raw.commandPreview === "string"
+    ) {
+      return {
+        outcome: "ready",
+        tool: "claude_code",
+        executablePath: raw.executablePath,
+        helperPath: raw.helperPath,
+        endpoint: raw.endpoint,
+        commandPreview: raw.commandPreview,
+      };
+    }
+    return { outcome: "manual", reason: parseDevMcpReason(raw?.reason) };
+  } catch {
+    return { outcome: "manual", reason: "cli_failed" };
+  }
+}
+
+/** Separate credential store path (ADR-0190 D3-j). Runs 0 CLI commands. Never logs. */
+export async function devMcpInstallStageCredential(request: {
+  connectionId: string;
+  credential: string;
+}): Promise<boolean> {
+  if (!isMacDesktop()) return false;
+  try {
+    await invoke<void>("dev_mcp_install_stage_credential", { request });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Remove any staged (uninstalled) credential entry. */
+export async function devMcpInstallClearStaged(): Promise<boolean> {
+  if (!isMacDesktop()) return true;
+  try {
+    return (await invoke<boolean>("dev_mcp_install_clear_staged")) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Execute D3-j Row 1 (`claude mcp add-json --scope user oort <JSON>`).
+ * Input is strictly `{ tool: "claude_code" }` (D3-k #2).
+ */
+export async function devMcpInstallExecute(
+  tool: DevMcpInstallTool
+): Promise<DevMcpInstallExecuteOutcome> {
+  if (!isMacDesktop()) {
+    return { outcome: "manual", reason: "unsupported_platform", storeCleaned: true };
+  }
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_execute", {
+      request: { tool },
+    });
+    if (raw?.outcome === "connected" && typeof raw.connectionId === "string") {
+      return { outcome: "connected", connectionId: raw.connectionId };
+    }
+    return {
+      outcome: "manual",
+      reason: parseDevMcpReason(raw?.reason),
+      storeCleaned: raw?.storeCleaned === true,
+    };
+  } catch {
+    return { outcome: "manual", reason: "cli_failed", storeCleaned: false };
+  }
+}
+
+/** Read-only status of the app-installed Claude Code personal MCP connection. */
+export async function devMcpInstallStatus(
+  tool: DevMcpInstallTool
+): Promise<DevMcpInstallStatus> {
+  if (!isMacDesktop()) return { installed: false, connectionId: null, origin: null };
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_status", {
+      request: { tool },
+    });
+    return {
+      installed: raw?.installed === true,
+      connectionId: typeof raw?.connectionId === "string" ? raw.connectionId : null,
+      origin: typeof raw?.origin === "string" ? raw.origin : null,
+    };
+  } catch {
+    return { installed: false, connectionId: null, origin: null };
+  }
+}
+
+/** Disconnect: removes store entry and runs `claude mcp remove` only when app-added marker exists. */
+export async function devMcpInstallDisconnect(
+  tool: DevMcpInstallTool
+): Promise<DevMcpInstallDisconnectOutcome> {
+  if (!isMacDesktop()) {
+    return { removedStore: false, removedCli: false, connectionId: null };
+  }
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_disconnect", {
+      request: { tool },
+    });
+    return {
+      removedStore: raw?.removedStore === true,
+      removedCli: raw?.removedCli === true,
+      connectionId: typeof raw?.connectionId === "string" ? raw.connectionId : null,
+    };
+  } catch {
+    return { removedStore: false, removedCli: false, connectionId: null };
+  }
+}
+
 // ---- native notifications ---------------------------------------------------
 
 /** Same vocabulary as the browser Notification API, minus the prompt variants. */
