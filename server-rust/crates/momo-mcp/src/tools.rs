@@ -1395,12 +1395,13 @@ const AI_CONNECT_SCOPES: [&str; 2] = ["mine", "team"];
 // against `momo_agent::card_suggest::SETTINGS_OPEN_SECTIONS`. The domain
 // normaliser makes `section` required for this command (this schema cannot
 // express "required when commandId is settings.open").
-const SETTINGS_OPEN_SECTIONS: [&str; 12] = [
+const SETTINGS_OPEN_SECTIONS: [&str; 13] = [
     "profile",
     "appearance",
     "notifications",
     "shortcuts",
     "devices",
+    "security",
     "workspace",
     "members",
     "memory",

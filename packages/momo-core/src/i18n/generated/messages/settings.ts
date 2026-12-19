@@ -1106,6 +1106,7 @@ export const messageKeys = [
   "settings.navD.sectionMembers",
   "settings.navD.sectionNotifications",
   "settings.navD.sectionProfile",
+  "settings.navD.sectionSecurity",
   "settings.navD.sectionUpdates",
   "settings.navD.sectionUsage",
   "settings.navD.sectionWorkspace",
@@ -1189,6 +1190,66 @@ export const messageKeys = [
   "settings.quota.title",
   "settings.secretInput.hide",
   "settings.secretInput.show",
+  "settings.security.adminBillingOwner",
+  "settings.security.adminBroadPermissions",
+  "settings.security.adminKeyGenerations",
+  "settings.security.adminRevocationFailures",
+  "settings.security.adminStaleCredentials",
+  "settings.security.adminTwoFactorAuth",
+  "settings.security.adminUnownedResources",
+  "settings.security.aliasLabel",
+  "settings.security.auditAdminHeading",
+  "settings.security.auditPersonalHeading",
+  "settings.security.auditReadOnlyNote",
+  "settings.security.auditTitle",
+  "settings.security.checkedAt",
+  "settings.security.detailActionRequired",
+  "settings.security.detailCount",
+  "settings.security.detailNoData",
+  "settings.security.detailRotationRecommended",
+  "settings.security.detailServerOrigin",
+  "settings.security.detailVerifiedOk",
+  "settings.security.detailVerifiedZero",
+  "settings.security.forbidden",
+  "settings.security.goToSetting",
+  "settings.security.holderUnknown",
+  "settings.security.lastChecked",
+  "settings.security.lastUsed",
+  "settings.security.lastUsedNoData",
+  "settings.security.loadFailed",
+  "settings.security.myVaultDescription",
+  "settings.security.myVaultEmpty",
+  "settings.security.myVaultNoData",
+  "settings.security.myVaultTitle",
+  "settings.security.noAlias",
+  "settings.security.openFromAiHub",
+  "settings.security.openModelsKeys",
+  "settings.security.personalMyAppPermissions",
+  "settings.security.personalMyDevices",
+  "settings.security.personalMyEntitlements",
+  "settings.security.personalMyTools",
+  "settings.security.personalRecentCredentialUse",
+  "settings.security.retry",
+  "settings.security.revoke",
+  "settings.security.signalDanger",
+  "settings.security.signalNoData",
+  "settings.security.signalOk",
+  "settings.security.signalWarn",
+  "settings.security.statusActive",
+  "settings.security.statusRevoked",
+  "settings.security.teamAssignedTitle",
+  "settings.security.teamKeyOriginServer",
+  "settings.security.teamKeyOriginWorkspace",
+  "settings.security.teamKeyRoleBackup",
+  "settings.security.teamKeyRolePrimary",
+  "settings.security.teamPresenceConnected",
+  "settings.security.teamPresenceNone",
+  "settings.security.teamPresenceSuspended",
+  "settings.security.teamPresenceTitle",
+  "settings.security.teamVaultDescription",
+  "settings.security.teamVaultEmpty",
+  "settings.security.teamVaultTitle",
+  "settings.security.unavailable",
   "settings.shellD.backToApp",
   "settings.shellD.errorBoundaryMessage",
   "settings.shellD.errorBoundaryTitle",
@@ -3026,6 +3087,7 @@ export const argumentSpecs = {
   "settings.navD.sectionMembers": {},
   "settings.navD.sectionNotifications": {},
   "settings.navD.sectionProfile": {},
+  "settings.navD.sectionSecurity": {},
   "settings.navD.sectionUpdates": {},
   "settings.navD.sectionUsage": {},
   "settings.navD.sectionWorkspace": {},
@@ -3120,6 +3182,78 @@ export const argumentSpecs = {
   "settings.quota.title": {},
   "settings.secretInput.hide": {},
   "settings.secretInput.show": {},
+  "settings.security.adminBillingOwner": {},
+  "settings.security.adminBroadPermissions": {},
+  "settings.security.adminKeyGenerations": {},
+  "settings.security.adminRevocationFailures": {},
+  "settings.security.adminStaleCredentials": {},
+  "settings.security.adminTwoFactorAuth": {},
+  "settings.security.adminUnownedResources": {},
+  "settings.security.aliasLabel": {
+    "alias": "string"
+  },
+  "settings.security.auditAdminHeading": {},
+  "settings.security.auditPersonalHeading": {},
+  "settings.security.auditReadOnlyNote": {},
+  "settings.security.auditTitle": {},
+  "settings.security.checkedAt": {
+    "time": "string"
+  },
+  "settings.security.detailActionRequired": {},
+  "settings.security.detailCount": {
+    "count": "string"
+  },
+  "settings.security.detailNoData": {},
+  "settings.security.detailRotationRecommended": {},
+  "settings.security.detailServerOrigin": {
+    "count": "string"
+  },
+  "settings.security.detailVerifiedOk": {},
+  "settings.security.detailVerifiedZero": {},
+  "settings.security.forbidden": {},
+  "settings.security.goToSetting": {},
+  "settings.security.holderUnknown": {},
+  "settings.security.lastChecked": {
+    "time": "string"
+  },
+  "settings.security.lastUsed": {
+    "time": "string"
+  },
+  "settings.security.lastUsedNoData": {},
+  "settings.security.loadFailed": {},
+  "settings.security.myVaultDescription": {},
+  "settings.security.myVaultEmpty": {},
+  "settings.security.myVaultNoData": {},
+  "settings.security.myVaultTitle": {},
+  "settings.security.noAlias": {},
+  "settings.security.openFromAiHub": {},
+  "settings.security.openModelsKeys": {},
+  "settings.security.personalMyAppPermissions": {},
+  "settings.security.personalMyDevices": {},
+  "settings.security.personalMyEntitlements": {},
+  "settings.security.personalMyTools": {},
+  "settings.security.personalRecentCredentialUse": {},
+  "settings.security.retry": {},
+  "settings.security.revoke": {},
+  "settings.security.signalDanger": {},
+  "settings.security.signalNoData": {},
+  "settings.security.signalOk": {},
+  "settings.security.signalWarn": {},
+  "settings.security.statusActive": {},
+  "settings.security.statusRevoked": {},
+  "settings.security.teamAssignedTitle": {},
+  "settings.security.teamKeyOriginServer": {},
+  "settings.security.teamKeyOriginWorkspace": {},
+  "settings.security.teamKeyRoleBackup": {},
+  "settings.security.teamKeyRolePrimary": {},
+  "settings.security.teamPresenceConnected": {},
+  "settings.security.teamPresenceNone": {},
+  "settings.security.teamPresenceSuspended": {},
+  "settings.security.teamPresenceTitle": {},
+  "settings.security.teamVaultDescription": {},
+  "settings.security.teamVaultEmpty": {},
+  "settings.security.teamVaultTitle": {},
+  "settings.security.unavailable": {},
   "settings.shellD.backToApp": {},
   "settings.shellD.errorBoundaryMessage": {},
   "settings.shellD.errorBoundaryTitle": {},
@@ -4842,6 +4976,7 @@ export interface MessageArgs {
   "settings.navD.sectionMembers": Record<string, never>;
   "settings.navD.sectionNotifications": Record<string, never>;
   "settings.navD.sectionProfile": Record<string, never>;
+  "settings.navD.sectionSecurity": Record<string, never>;
   "settings.navD.sectionUpdates": Record<string, never>;
   "settings.navD.sectionUsage": Record<string, never>;
   "settings.navD.sectionWorkspace": Record<string, never>;
@@ -4925,6 +5060,66 @@ export interface MessageArgs {
   "settings.quota.title": Record<string, never>;
   "settings.secretInput.hide": Record<string, never>;
   "settings.secretInput.show": Record<string, never>;
+  "settings.security.adminBillingOwner": Record<string, never>;
+  "settings.security.adminBroadPermissions": Record<string, never>;
+  "settings.security.adminKeyGenerations": Record<string, never>;
+  "settings.security.adminRevocationFailures": Record<string, never>;
+  "settings.security.adminStaleCredentials": Record<string, never>;
+  "settings.security.adminTwoFactorAuth": Record<string, never>;
+  "settings.security.adminUnownedResources": Record<string, never>;
+  "settings.security.aliasLabel": { alias: string };
+  "settings.security.auditAdminHeading": Record<string, never>;
+  "settings.security.auditPersonalHeading": Record<string, never>;
+  "settings.security.auditReadOnlyNote": Record<string, never>;
+  "settings.security.auditTitle": Record<string, never>;
+  "settings.security.checkedAt": { time: string };
+  "settings.security.detailActionRequired": Record<string, never>;
+  "settings.security.detailCount": { count: string };
+  "settings.security.detailNoData": Record<string, never>;
+  "settings.security.detailRotationRecommended": Record<string, never>;
+  "settings.security.detailServerOrigin": { count: string };
+  "settings.security.detailVerifiedOk": Record<string, never>;
+  "settings.security.detailVerifiedZero": Record<string, never>;
+  "settings.security.forbidden": Record<string, never>;
+  "settings.security.goToSetting": Record<string, never>;
+  "settings.security.holderUnknown": Record<string, never>;
+  "settings.security.lastChecked": { time: string };
+  "settings.security.lastUsed": { time: string };
+  "settings.security.lastUsedNoData": Record<string, never>;
+  "settings.security.loadFailed": Record<string, never>;
+  "settings.security.myVaultDescription": Record<string, never>;
+  "settings.security.myVaultEmpty": Record<string, never>;
+  "settings.security.myVaultNoData": Record<string, never>;
+  "settings.security.myVaultTitle": Record<string, never>;
+  "settings.security.noAlias": Record<string, never>;
+  "settings.security.openFromAiHub": Record<string, never>;
+  "settings.security.openModelsKeys": Record<string, never>;
+  "settings.security.personalMyAppPermissions": Record<string, never>;
+  "settings.security.personalMyDevices": Record<string, never>;
+  "settings.security.personalMyEntitlements": Record<string, never>;
+  "settings.security.personalMyTools": Record<string, never>;
+  "settings.security.personalRecentCredentialUse": Record<string, never>;
+  "settings.security.retry": Record<string, never>;
+  "settings.security.revoke": Record<string, never>;
+  "settings.security.signalDanger": Record<string, never>;
+  "settings.security.signalNoData": Record<string, never>;
+  "settings.security.signalOk": Record<string, never>;
+  "settings.security.signalWarn": Record<string, never>;
+  "settings.security.statusActive": Record<string, never>;
+  "settings.security.statusRevoked": Record<string, never>;
+  "settings.security.teamAssignedTitle": Record<string, never>;
+  "settings.security.teamKeyOriginServer": Record<string, never>;
+  "settings.security.teamKeyOriginWorkspace": Record<string, never>;
+  "settings.security.teamKeyRoleBackup": Record<string, never>;
+  "settings.security.teamKeyRolePrimary": Record<string, never>;
+  "settings.security.teamPresenceConnected": Record<string, never>;
+  "settings.security.teamPresenceNone": Record<string, never>;
+  "settings.security.teamPresenceSuspended": Record<string, never>;
+  "settings.security.teamPresenceTitle": Record<string, never>;
+  "settings.security.teamVaultDescription": Record<string, never>;
+  "settings.security.teamVaultEmpty": Record<string, never>;
+  "settings.security.teamVaultTitle": Record<string, never>;
+  "settings.security.unavailable": Record<string, never>;
   "settings.shellD.backToApp": Record<string, never>;
   "settings.shellD.errorBoundaryMessage": Record<string, never>;
   "settings.shellD.errorBoundaryTitle": Record<string, never>;

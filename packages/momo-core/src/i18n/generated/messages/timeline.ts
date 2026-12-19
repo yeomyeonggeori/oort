@@ -278,6 +278,7 @@ export const messageKeys = [
   "timeline.commandSuggest.openNotifications",
   "timeline.commandSuggest.openPlugins",
   "timeline.commandSuggest.openProfile",
+  "timeline.commandSuggest.openSecurity",
   "timeline.commandSuggest.openShortcuts",
   "timeline.commandSuggest.openUpdates",
   "timeline.commandSuggest.openUsage",
@@ -295,6 +296,7 @@ export const messageKeys = [
   "timeline.commandSuggest.targetNotifications",
   "timeline.commandSuggest.targetPlugins",
   "timeline.commandSuggest.targetProfile",
+  "timeline.commandSuggest.targetSecurity",
   "timeline.commandSuggest.targetShortcuts",
   "timeline.commandSuggest.targetUpdates",
   "timeline.commandSuggest.targetUsage",
@@ -1274,6 +1276,7 @@ export const argumentSpecs = {
   "timeline.commandSuggest.openNotifications": {},
   "timeline.commandSuggest.openPlugins": {},
   "timeline.commandSuggest.openProfile": {},
+  "timeline.commandSuggest.openSecurity": {},
   "timeline.commandSuggest.openShortcuts": {},
   "timeline.commandSuggest.openUpdates": {},
   "timeline.commandSuggest.openUsage": {},
@@ -1291,6 +1294,7 @@ export const argumentSpecs = {
   "timeline.commandSuggest.targetNotifications": {},
   "timeline.commandSuggest.targetPlugins": {},
   "timeline.commandSuggest.targetProfile": {},
+  "timeline.commandSuggest.targetSecurity": {},
   "timeline.commandSuggest.targetShortcuts": {},
   "timeline.commandSuggest.targetUpdates": {},
   "timeline.commandSuggest.targetUsage": {},
@@ -2519,6 +2523,7 @@ export interface MessageArgs {
   "timeline.commandSuggest.openNotifications": Record<string, never>;
   "timeline.commandSuggest.openPlugins": Record<string, never>;
   "timeline.commandSuggest.openProfile": Record<string, never>;
+  "timeline.commandSuggest.openSecurity": Record<string, never>;
   "timeline.commandSuggest.openShortcuts": Record<string, never>;
   "timeline.commandSuggest.openUpdates": Record<string, never>;
   "timeline.commandSuggest.openUsage": Record<string, never>;
@@ -2536,6 +2541,7 @@ export interface MessageArgs {
   "timeline.commandSuggest.targetNotifications": Record<string, never>;
   "timeline.commandSuggest.targetPlugins": Record<string, never>;
   "timeline.commandSuggest.targetProfile": Record<string, never>;
+  "timeline.commandSuggest.targetSecurity": Record<string, never>;
   "timeline.commandSuggest.targetShortcuts": Record<string, never>;
   "timeline.commandSuggest.targetUpdates": Record<string, never>;
   "timeline.commandSuggest.targetUsage": Record<string, never>;
