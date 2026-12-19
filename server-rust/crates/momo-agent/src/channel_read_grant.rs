@@ -93,15 +93,23 @@ pub enum ChannelReadGrantSource {
     /// Approved directly by an authorized workspace admin while adding a team
     /// agent to a channel (R30).
     DirectChannelAdd,
+    /// Approved by an authorized channel/workspace admin via an in-channel
+    /// access request card (R23 · R24, #7663).
+    AccessRequest,
 }
 
 impl ChannelReadGrantSource {
-    pub const ALL: [Self; 2] = [Self::LegacyTeamMigration, Self::DirectChannelAdd];
+    pub const ALL: [Self; 3] = [
+        Self::LegacyTeamMigration,
+        Self::DirectChannelAdd,
+        Self::AccessRequest,
+    ];
 
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::LegacyTeamMigration => "legacy_team_migration",
             Self::DirectChannelAdd => "direct_channel_add",
+            Self::AccessRequest => "access_request",
         }
     }
 
@@ -109,6 +117,7 @@ impl ChannelReadGrantSource {
         match raw {
             "legacy_team_migration" => Some(Self::LegacyTeamMigration),
             "direct_channel_add" => Some(Self::DirectChannelAdd),
+            "access_request" => Some(Self::AccessRequest),
             _ => None,
         }
     }
@@ -699,6 +708,38 @@ pub async fn insert_direct_add_channel_read_grant_in_tx(
     .bind(agent_member_id)
     .bind(tier.as_str())
     .bind(ChannelReadGrantSource::DirectChannelAdd.as_str())
+    .bind(approved_by_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    decode_grant_row(&row)
+}
+
+/// Insert one channel read grant created by approving an in-channel access
+/// request card (R23 · R24, #7663).
+///
+/// Caller has already verified permissions, channel liveness, agent seating,
+/// and superseded any narrower live grant inside the same tenant transaction.
+pub async fn insert_access_request_channel_read_grant_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    tier: ChannelReadTier,
+    approved_by_member_id: Uuid,
+) -> Result<AgentChannelReadGrant, DbError> {
+    let row = sqlx::query(
+        "INSERT INTO agent_channel_read_grant \
+           (workspace_id, channel_id, agent_member_id, tier, grant_source, \
+            approved_by_member_id, approved_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp()) \
+         RETURNING id, workspace_id, channel_id, agent_member_id, tier, grant_source, \
+                   approved_by_member_id, approved_at, revoked_by_member_id, revoked_at",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(agent_member_id)
+    .bind(tier.as_str())
+    .bind(ChannelReadGrantSource::AccessRequest.as_str())
     .bind(approved_by_member_id)
     .fetch_one(&mut *conn)
     .await?;

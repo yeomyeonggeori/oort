@@ -1588,6 +1588,24 @@ pub fn build_app(state: AppState) -> Router {
             get(routes::channels::get_agent_read_grant)
                 .patch(routes::channels::downgrade_agent_read_grant),
         )
+        // ADR-0229 R23 · R24 (#7663) — in-channel access request cards, approval/decline, and
+        // out-of-channel / execution-place-change admin notifications.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/access-requests",
+            post(routes::channel_access_requests::create_access_request),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channel-access-requests/{request}",
+            get(routes::channel_access_requests::get_access_request),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channel-access-requests/{request}/decision",
+            post(routes::channel_access_requests::decide_access_request),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channel-access-notifications",
+            get(routes::channel_access_requests::list_notifications),
+        )
         // B4.1 — the roster. Not a feature: without it every message, mention
         // and sidebar row is labelled with a uuid prefix (diff matrix D-1).
         // Swift serves the same handler at both paths (`RosterRoutes.swift:18-19`).
