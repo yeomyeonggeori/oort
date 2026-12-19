@@ -10,9 +10,10 @@
 //!    are refused with zero writes (`RefusedNotTeam` / `RefusedClassificationPending`).
 //! 2. **Strict caller boundary (R17 · R18).** Only an active, non-deleted human
 //!    workspace admin (`owner` | `admin`) OR the agent's currently active, non-deleted,
-//!    non-guest human co-managing owner (`agent.co_managing_owner_id`) may change state.
+//!    non-guest human co-managing owner (resolved via
+//!    [`crate::classification::active_co_managing_owner_in_tx`]) may change state.
 //!    Ordinary members, channel admins, guests, agents, and former owners after transfer
-//!    (`co_managing_owner_id IS NULL`) are refused with zero writes.
+//!    (no active co-managing owner) are refused with zero writes.
 //! 3. **Higher-level stop blocks co-managing owner wake (R17).** While a member suspension
 //!    (`member.status = 'suspended'`) or an administrator stop (`agent_profile.paused_by_admin`)
 //!    is active, a non-admin co-managing owner's wake is refused (`RefusedHigherStopActive`).
@@ -30,8 +31,8 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::classification::{
-    co_managing_owner_authorizes, parse_stored_classification, AgentClassification,
-    AgentClassificationStatus, MemberQualificationFacts,
+    active_co_managing_owner_in_tx, co_managing_owner_authorizes, parse_stored_classification,
+    AgentClassification, AgentClassificationStatus, MemberQualificationFacts,
 };
 
 /// Closed 409 error code when a non-team (personal) agent is passed to a team lifecycle route.
@@ -121,7 +122,7 @@ impl TeamAgentLifecycleAction {
 pub struct TeamAgentLifecycleSnapshot {
     pub classification: Option<AgentClassification>,
     pub classification_status: AgentClassificationStatus,
-    pub co_managing_owner_id: Option<Uuid>,
+    pub active_co_managing_owner: Option<Uuid>,
     pub member_suspended: bool,
     pub paused: bool,
     pub paused_by_admin: bool,
@@ -193,7 +194,7 @@ pub fn decide_team_agent_lifecycle(
     let is_co_managing_owner = co_managing_owner_authorizes(
         snapshot.classification_status,
         snapshot.classification,
-        snapshot.co_managing_owner_id,
+        snapshot.active_co_managing_owner,
         actor_member_id,
         Some(qual),
     );
@@ -362,8 +363,7 @@ pub async fn lock_team_agent_lifecycle_in_tx(
     let row = sqlx::query(
         "SELECT m.status::text AS member_status, \
                 a.classification, \
-                a.classification_status, \
-                a.co_managing_owner_id \
+                a.classification_status \
            FROM member m \
            JOIN agent a ON a.workspace_id = m.workspace_id AND a.member_id = m.id \
           WHERE m.workspace_id = $1 \
@@ -387,7 +387,8 @@ pub async fn lock_team_agent_lifecycle_in_tx(
     let stored_status: String = row.try_get("classification_status")?;
     let (classification, classification_status) =
         parse_stored_classification(stored_classification.as_deref(), &stored_status);
-    let co_managing_owner_id: Option<Uuid> = row.try_get("co_managing_owner_id")?;
+    let active_co_managing_owner =
+        active_co_managing_owner_in_tx(conn, workspace_id, agent_member_id).await?;
 
     let profile_row: Option<(bool, bool)> = sqlx::query_as(
         "SELECT paused, paused_by_admin \
@@ -418,7 +419,7 @@ pub async fn lock_team_agent_lifecycle_in_tx(
         snapshot: TeamAgentLifecycleSnapshot {
             classification,
             classification_status,
-            co_managing_owner_id,
+            active_co_managing_owner,
             member_suspended: member_status == "suspended",
             paused,
             paused_by_admin,
@@ -607,7 +608,7 @@ mod tests {
         TeamAgentLifecycleSnapshot {
             classification: Some(AgentClassification::Team),
             classification_status: AgentClassificationStatus::Classified,
-            co_managing_owner_id: co_owner,
+            active_co_managing_owner: co_owner,
             member_suspended: false,
             paused: false,
             paused_by_admin: false,
@@ -818,7 +819,7 @@ mod tests {
         let personal = TeamAgentLifecycleSnapshot {
             classification: Some(AgentClassification::Personal),
             classification_status: AgentClassificationStatus::Classified,
-            co_managing_owner_id: None,
+            active_co_managing_owner: None,
             member_suspended: false,
             paused: false,
             paused_by_admin: false,
@@ -827,7 +828,7 @@ mod tests {
         let pending = TeamAgentLifecycleSnapshot {
             classification: None,
             classification_status: AgentClassificationStatus::Pending,
-            co_managing_owner_id: None,
+            active_co_managing_owner: None,
             member_suspended: false,
             paused: false,
             paused_by_admin: false,
