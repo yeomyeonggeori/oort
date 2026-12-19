@@ -174,13 +174,17 @@ export function DevAccessGuideCard({
                   className="flex min-w-0 flex-col gap-2"
                   data-testid="dev-guide-env-section"
                 >
-                  <p
+                  <div
                     role="note"
-                    className="break-keep rounded-md border border-line bg-surface-hover p-3 text-meta text-ink"
+                    className="flex min-w-0 flex-col gap-1.5 rounded-md border border-line bg-surface-hover p-3 text-meta text-ink"
                     data-testid="dev-guide-backup-warning"
                   >
-                    {formatMessage(guide.envGuide.warningKey)}
-                  </p>
+                    {guide.envGuide.warningKeys.map((key) => (
+                      <p key={key} className="break-keep">
+                        {formatMessage(key)}
+                      </p>
+                    ))}
+                  </div>
 
                   <details
                     key={tool}

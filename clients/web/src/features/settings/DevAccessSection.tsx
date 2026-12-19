@@ -155,6 +155,7 @@ export function DevAccessSection({
           nameFieldId={NAME_FIELD_ID}
           onSaved={onSaved}
           onRevealChange={setRevealUp}
+          cliVerified={cliVerified}
         />
       )}
 

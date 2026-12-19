@@ -8,6 +8,7 @@ import {
   DEV_REVEAL_TOOLS,
   devGuideForTool,
   isDevGuideTool,
+  type DevToolGuide,
 } from "@momo/core/features/auth/devAccessGuide";
 import {
   commandTabsFor,
@@ -19,6 +20,7 @@ import {
   devScopeKind,
   devScopeLabelKey,
   devToolLabelKey,
+  OORT_CLI_VERIFIED,
   type DevCommandOption,
   type DevCommandStep,
 } from "@momo/core/features/auth/devAccessModel";
@@ -38,7 +40,11 @@ import { holdGlobalShortcuts } from "@/app/globalShortcutHold";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { absoluteApiBase } from "@/lib/serverBase";
-import { CopyButton } from "./SettingsFields";
+import {
+  CopyButton,
+  SETTINGS_COLLAPSIBLE_CARD_CLASS,
+  SETTINGS_COLLAPSIBLE_SUMMARY_CLASS,
+} from "./SettingsFields";
 
 // Reading this as: settings for internal team users on web+Tauri,
 // density 6/10, motion 2/10.
@@ -85,12 +91,15 @@ export function DevAccessReveal({
   workspaceId,
   opener,
   onDone,
+  cliVerified = OORT_CLI_VERIFIED,
 }: {
   created: CreatedDevCredential;
   workspaceId: string;
   /** 닫힐 때 초점을 돌려줄 곳(「연결 만들기」 버튼). */
   opener: DialogFocusTarget | null;
   onDone: () => void;
+  /** 배포 후 안내 순서를 검증하기 위한 선택적 주입. 기본값은 코어의 `OORT_CLI_VERIFIED`. */
+  cliVerified?: boolean;
 }) {
   const formatMessage = useFormatMessage();
   const localeService = useLocaleService();
@@ -103,15 +112,13 @@ export function DevAccessReveal({
   const contentRef = useRef<HTMLDivElement | null>(null);
   const secretCardRef = useRef<HTMLDivElement | null>(null);
   const serverOrigin = absoluteApiBase();
-  const toolGuide = isDevGuideTool(tool) ? devGuideForTool(tool, serverOrigin) : null;
-  const unverifiedGuide = toolGuide?.status === "unverified" ? toolGuide : null;
-  const options =
-    unverifiedGuide !== null
-      ? []
-      : commandTabsFor(tool, {
-          serverOrigin,
-          workspaceId,
-        });
+  const guideTool = isDevGuideTool(tool) ? tool : null;
+  const toolGuide =
+    guideTool !== null ? devGuideForTool(guideTool, serverOrigin, { cliVerified }) : null;
+  const directOptions =
+    guideTool === null
+      ? commandTabsFor(tool, { serverOrigin, workspaceId }, { cliVerified })
+      : [];
   const docUrl = codingToolsDocUrl(localeService.context.messageLocale);
 
   // 값이 떠 있는 동안 창의 이동 단축키(⌘⇧A·⌘K·⌘⇧K·⌥↑↓)를 멈춘다: 모달은 창의 keydown 을 막지 않아서, 키 한 번이
@@ -263,34 +270,48 @@ export function DevAccessReveal({
               data-testid="dev-command-panel"
               data-tool={tool}
             >
-              {unverifiedGuide !== null ? (
-                <div
-                  className="flex min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-hover p-3"
-                  data-testid="dev-command-unverified"
-                >
-                  <p className="break-keep text-body font-medium text-ink">
-                    {formatMessage("auth.devAccessGuide.unverifiedTitle")}
-                  </p>
-                  <p className="break-keep text-body text-ink-muted">
-                    {formatMessage(unverifiedGuide.reasonKey)}
-                  </p>
-                  <a
-                    href={docUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex w-fit items-center gap-1.5 break-keep text-body font-medium text-accent underline underline-offset-4 hover:opacity-80 focus-visible:focus-ring"
-                    data-testid="dev-command-docs-link"
+              {toolGuide !== null ? (
+                toolGuide.status === "invalid_origin" ? (
+                  <p
+                    className="break-keep text-body text-ink-muted"
+                    data-testid="dev-command-unavailable"
                   >
-                    <span>{formatMessage("auth.devAccessGuide.openDocs")}</span>
-                    <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  </a>
-                </div>
-              ) : options.length === 0 ? (
-                <p className="break-keep text-body text-ink-muted" data-testid="dev-command-unavailable">
+                    {formatMessage(DEV_COMMANDS_UNAVAILABLE_KEY)}
+                  </p>
+                ) : toolGuide.status === "unverified" ? (
+                  <div
+                    className="flex min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-hover p-3"
+                    data-testid="dev-command-unverified"
+                  >
+                    <p className="break-keep text-body font-medium text-ink">
+                      {formatMessage("auth.devAccessGuide.unverifiedTitle")}
+                    </p>
+                    <p className="break-keep text-body text-ink-muted">
+                      {formatMessage(toolGuide.reasonKey)}
+                    </p>
+                    <a
+                      href={docUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-fit items-center gap-1.5 break-keep text-body font-medium text-accent underline underline-offset-4 hover:opacity-80 focus-visible:focus-ring"
+                      data-testid="dev-command-docs-link"
+                    >
+                      <span>{formatMessage("auth.devAccessGuide.openDocs")}</span>
+                      <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    </a>
+                  </div>
+                ) : (
+                  <RevealToolGuide guide={toolGuide} docUrl={docUrl} />
+                )
+              ) : directOptions.length === 0 ? (
+                <p
+                  className="break-keep text-body text-ink-muted"
+                  data-testid="dev-command-unavailable"
+                >
                   {formatMessage(DEV_COMMANDS_UNAVAILABLE_KEY)}
                 </p>
               ) : (
-                options.map((option) => <CommandOption key={option.id} option={option} />)
+                directOptions.map((option) => <CommandOption key={option.id} option={option} />)
               )}
             </div>
           </section>
@@ -303,6 +324,168 @@ export function DevAccessReveal({
         />
       </DialogContent>
     </Dialog>
+  );
+}
+
+function RevealToolGuide({
+  guide,
+  docUrl,
+}: {
+  guide: Extract<DevToolGuide, { status: "verified" }>;
+  docUrl: string;
+}) {
+  const formatMessage = useFormatMessage();
+  const hasBothMethods = guide.cliGuide !== null && guide.envGuide !== null;
+  const cliTitle = formatMessage("auth.devAccessGuide.cliSectionTitle");
+  const envTitle = formatMessage("auth.devAccessGuide.envSummary");
+  const promptLabel = formatMessage("auth.devAccessGuide.promptLabel");
+
+  const envBlocks =
+    guide.envGuide === null ? null : (
+      <div className="flex min-w-0 flex-col gap-3" data-testid="dev-command-env-body">
+        <RevealCodeBlock
+          label={formatMessage("auth.devAccessGuide.envTokenLabel")}
+          text={guide.envGuide.tokenEnvCommand}
+        />
+        <RevealCodeBlock
+          label={formatMessage("auth.devAccessGuide.envAddLabel")}
+          text={guide.envGuide.addCommand}
+        />
+        <RevealCodeBlock
+          label={formatMessage("auth.devAccessGuide.envConfigLabel", {
+            path: guide.envGuide.configPath,
+          })}
+          text={guide.envGuide.configContent}
+        />
+        <RevealCodeBlock
+          label={promptLabel}
+          subject={hasBothMethods ? `${envTitle} · ${promptLabel}` : promptLabel}
+          text={formatMessage(guide.envGuide.prompt.key, guide.envGuide.prompt.values as never)}
+        />
+      </div>
+    );
+
+  return (
+    <>
+      {guide.cliGuide !== null && (
+        <div className="flex min-w-0 flex-col gap-3" data-testid="dev-command-option-stdio">
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="break-keep text-body font-medium text-ink">{cliTitle}</p>
+            <p className="break-keep text-body text-ink-muted">
+              {formatMessage("auth.devAccessGuide.cliSectionDescription")}
+            </p>
+            <p className="break-keep text-meta text-ink-muted">
+              {formatMessage("auth.devAccessGuide.cliListHint", {
+                listCommand: guide.cliGuide.listCommand,
+              })}
+            </p>
+          </div>
+
+          {guide.cliGuide.warningKey !== undefined && (
+            <p
+              role="note"
+              className="break-keep rounded-md border border-line bg-surface-hover p-3 text-meta text-ink"
+              data-testid="dev-command-cli-warning"
+            >
+              {formatMessage(guide.cliGuide.warningKey)}
+            </p>
+          )}
+
+          <RevealCodeBlock
+            label={formatMessage("auth.devAccessGuide.cliLoginLabel")}
+            text={guide.cliGuide.loginCommand}
+          />
+          <RevealCodeBlock
+            label={formatMessage("auth.devAccessGuide.cliAddLabel")}
+            text={guide.cliGuide.addCommand}
+          />
+          <RevealCodeBlock
+            label={promptLabel}
+            subject={hasBothMethods ? `${cliTitle} · ${promptLabel}` : promptLabel}
+            text={formatMessage(guide.cliGuide.prompt.key, guide.cliGuide.prompt.values as never)}
+          />
+        </div>
+      )}
+
+      {guide.envGuide !== null && (
+        <div className="flex min-w-0 flex-col gap-2" data-testid="dev-command-option-env">
+          <div
+            role="note"
+            className="flex min-w-0 flex-col gap-1.5 rounded-md border border-line bg-surface-hover p-3 text-meta text-ink"
+            data-testid="dev-command-env-warning"
+          >
+            {guide.envGuide.warningKeys.map((key) => (
+              <p key={key} className="break-keep">
+                {formatMessage(key)}
+              </p>
+            ))}
+          </div>
+
+          {guide.cliGuide !== null ? (
+            <details
+              key={guide.tool}
+              className={SETTINGS_COLLAPSIBLE_CARD_CLASS}
+              data-testid="dev-command-env-details"
+            >
+              <summary
+                className={SETTINGS_COLLAPSIBLE_SUMMARY_CLASS}
+                data-testid="dev-command-env-summary"
+              >
+                {envTitle}
+              </summary>
+              <div className="border-t border-line p-3">{envBlocks}</div>
+            </details>
+          ) : (
+            <>
+              <p className="break-keep text-body font-medium text-ink">{envTitle}</p>
+              {envBlocks}
+            </>
+          )}
+        </div>
+      )}
+
+      <a
+        href={docUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex w-fit items-center gap-1.5 break-keep text-meta font-medium text-accent underline underline-offset-4 hover:opacity-80 focus-visible:focus-ring"
+        data-testid="dev-command-docs-link"
+      >
+        <span>{formatMessage("auth.devAccessGuide.openDocs")}</span>
+        <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      </a>
+    </>
+  );
+}
+
+function RevealCodeBlock({
+  label,
+  text,
+  subject = label,
+}: {
+  label: string;
+  text: string;
+  subject?: string;
+}) {
+  const formatMessage = useFormatMessage();
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-testid="dev-command-code">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 break-keep text-meta text-ink-muted">{label}</p>
+        <CopyButton
+          value={text}
+          label={formatMessage("settings.devAccess.copy")}
+          subject={subject}
+          className="shrink-0"
+        />
+      </div>
+      <pre
+        tabIndex={0}
+        className="max-h-pane overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-hover p-3 font-mono text-code text-ink focus-visible:focus-ring"
+      >
+        {text}
+      </pre>
+    </div>
   );
 }
 

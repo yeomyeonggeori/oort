@@ -18,7 +18,11 @@
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { DevTool } from "./devAccess";
-import { OORT_CLI_VERIFIED, type DevMessage } from "./devAccessModel";
+import {
+  normalizeDevServerOrigin,
+  OORT_CLI_VERIFIED,
+  type DevMessage,
+} from "./devAccessModel";
 
 /** The four coding-tool tabs shown in the always-visible settings guide card. */
 export const DEV_GUIDE_TOOLS = [
@@ -47,7 +51,10 @@ export function codingToolsDocUrl(locale: string): string {
 const TOKEN_ENV = "OORT_TOKEN";
 const TOKEN_ENV_REF = "${" + TOKEN_ENV + "}";
 const MCP_PATH = "/v1/mcp/me";
-const ORIGIN_PATTERN = /^https?:\/\/[A-Za-z0-9[][A-Za-z0-9.\-_~:/[\]]*$/;
+
+/** Shared warning noting that exported env vars are inherited by other processes in the terminal. */
+export const CONFIRMED_ENV_CAVEAT_KEY =
+  "auth.devAccessCommand.environmentCaveat" satisfies PlainMessageKey;
 
 /** Confirmed `oort mcp` (stdio) add commands per tool (`coding-tools.md`). */
 export const CONFIRMED_CLI_ADD_COMMANDS = {
@@ -91,6 +98,8 @@ export interface DevGuideEnvMethod {
   configContent: string;
   prompt: DevMessage;
   warningKey: PlainMessageKey;
+  /** All warnings to show for this env-var method (tool-specific + shared terminal env caveat). */
+  warningKeys: readonly PlainMessageKey[];
 }
 
 export type DevToolGuide =
@@ -121,12 +130,6 @@ export type DevToolGuide =
 export interface DevGuideOptions {
   /** Overrides `OORT_CLI_VERIFIED` for post-release verification and tests. */
   cliVerified?: boolean;
-}
-
-function normalizeOrigin(raw: string): string | null {
-  const origin = raw.trim().replace(/\/+$/, "");
-  if (!ORIGIN_PATTERN.test(origin)) return null;
-  return origin;
 }
 
 /** Confirmed HTTP env-var add command for Claude Code (`coding-tools.md`). */
@@ -228,6 +231,7 @@ function buildEnvGuide(tool: DevGuideTool, origin: string): DevGuideEnvMethod | 
       configContent: JSON.stringify(config, null, 2),
       prompt: buildPromptWithoutCli(origin),
       warningKey: "auth.devAccessGuide.claudeEnvWarning",
+      warningKeys: ["auth.devAccessGuide.claudeEnvWarning"],
     };
   }
   if (tool === "codex") {
@@ -239,6 +243,10 @@ function buildEnvGuide(tool: DevGuideTool, origin: string): DevGuideEnvMethod | 
       configContent: `[mcp_servers.oort]\nurl = "${mcpUrl}"\nbearer_token_env_var = "${TOKEN_ENV}"`,
       prompt: buildPromptWithoutCli(origin),
       warningKey: "auth.devAccessGuide.codexBackupWarning",
+      warningKeys: [
+        "auth.devAccessGuide.codexBackupWarning",
+        CONFIRMED_ENV_CAVEAT_KEY,
+      ],
     };
   }
   return null;
@@ -254,7 +262,7 @@ export function devGuideForTool(
   options?: DevGuideOptions
 ): DevToolGuide {
   const cliVerified = options?.cliVerified ?? OORT_CLI_VERIFIED;
-  const origin = normalizeOrigin(serverOrigin);
+  const origin = normalizeDevServerOrigin(serverOrigin);
   if (origin === null) {
     return {
       status: "invalid_origin",

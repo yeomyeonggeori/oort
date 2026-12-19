@@ -7,12 +7,13 @@ import { catalog as jaCatalog } from "../../i18n/generated/ja-JP";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { catalog as zhHansCatalog } from "../../i18n/generated/zh-Hans";
 import { catalog as zhHantCatalog } from "../../i18n/generated/zh-Hant";
-import { OORT_CLI_VERIFIED } from "./devAccessModel";
+import { normalizeDevServerOrigin, OORT_CLI_VERIFIED } from "./devAccessModel";
 import {
   claudeEnvAddCommand,
   codexEnvAddCommand,
   codingToolsDocUrl,
   CONFIRMED_CLI_ADD_COMMANDS,
+  CONFIRMED_ENV_CAVEAT_KEY,
   CONFIRMED_ENV_EXPORT_COMMAND,
   DEV_GUIDE_TOOLS,
   DEV_REVEAL_TOOLS,
@@ -95,11 +96,29 @@ describe("coding-tool connection guide (#7457)", () => {
     expect(claude.status).toBe("verified");
     expect(claude.envGuide).not.toBeNull();
     expect(claude.warningKey).toBe("auth.devAccessGuide.claudeEnvWarning");
+    expect(claude.envGuide?.warningKeys).toEqual(["auth.devAccessGuide.claudeEnvWarning"]);
 
     const codex = devGuideForTool("codex", ORIGIN);
     expect(codex.status).toBe("verified");
     expect(codex.envGuide).not.toBeNull();
     expect(codex.warningKey).toBe("auth.devAccessGuide.codexBackupWarning");
+    expect(codex.envGuide?.warningKeys).toEqual([
+      "auth.devAccessGuide.codexBackupWarning",
+      CONFIRMED_ENV_CAVEAT_KEY,
+    ]);
+
+    const koService = createLocaleService({
+      ...resolveLocaleContext("ko-KR", { languages: ["ko-KR"] }),
+      catalog: koCatalog,
+    });
+    for (const guide of [claude, codex]) {
+      const warningText = guide.envGuide?.warningKeys
+        .map((key) => koService.formatMessage(key))
+        .join("\n");
+      expect(warningText, guide.tool).toContain("환경 변수");
+      expect(warningText, guide.tool).toContain("다른 프로그램");
+      expect(warningText, guide.tool).toContain("터미널");
+    }
 
     const grok = devGuideForTool("grok_build", ORIGIN);
     expect(grok.status).toBe("unverified");
@@ -128,7 +147,7 @@ describe("coding-tool connection guide (#7457)", () => {
     expect(grok.envGuide).toBeNull();
   });
 
-  it("rejects unsafe or relative server origins (negative control)", () => {
+  it("rejects unsafe, relative, or non-loopback HTTP server origins (negative control)", () => {
     for (const badOrigin of [
       "",
       "/",
@@ -136,13 +155,55 @@ describe("coding-tool connection guide (#7457)", () => {
       "https://oort.example.com/$(id)",
       "https://oort.example.com/a b",
       'https://oort.example.com/"x',
+      "https://user:pass@oort.example.com",
+      "https://oort.example.com?x=1",
+      "https://oort.example.com#frag",
+      "http://oort.example.com",
+      "http://192.168.1.10:28000",
+      "http://10.0.0.5:8080",
+      "http://172.16.0.1:8080",
+      "http://mac-mini.local:28000",
+      "http://127.0.0.1.evil.example",
+      "http://localhost.evil.example",
+      "http://0.0.0.0:3000",
+      "http://[::]:3000",
+      "http://[::ffff:127.0.0.1]:3000",
     ]) {
-      for (const tool of DEV_GUIDE_TOOLS) {
-        const guide = devGuideForTool(tool, badOrigin, { cliVerified: true });
-        expect(guide.status, `${tool} ${badOrigin}`).toBe("invalid_origin");
-        expect(guide.cliGuide).toBeNull();
-        expect(guide.envGuide).toBeNull();
+      expect(normalizeDevServerOrigin(badOrigin), badOrigin).toBeNull();
+      for (const cliVerified of [false, true]) {
+        for (const tool of DEV_GUIDE_TOOLS) {
+          const guide = devGuideForTool(tool, badOrigin, { cliVerified });
+          expect(guide.status, `${tool} ${badOrigin} cli=${cliVerified}`).toBe("invalid_origin");
+          expect(guide.cliGuide).toBeNull();
+          expect(guide.envGuide).toBeNull();
+          expect(guide.warningKey).toBeNull();
+        }
       }
+    }
+  });
+
+  it("accepts HTTPS and local loopback HTTP server origins (positive control)", () => {
+    const cases: Array<[string, string]> = [
+      ["https://oort.example.com", "https://oort.example.com"],
+      ["https://oort.example.com:8443/", "https://oort.example.com:8443"],
+      ["https://oort.example.com/momo/", "https://oort.example.com/momo"],
+      ["http://localhost:3000", "http://localhost:3000"],
+      ["http://127.0.0.1:18000/", "http://127.0.0.1:18000"],
+      ["http://127.0.0.2:8080", "http://127.0.0.2:8080"],
+      ["http://[::1]:3000", "http://[::1]:3000"],
+    ];
+    for (const [raw, expected] of cases) {
+      expect(normalizeDevServerOrigin(raw), raw).toBe(expected);
+      for (const tool of ["claude_code", "codex"] as const) {
+        const guide = devGuideForTool(tool, raw);
+        expect(guide.status, `${tool} ${raw}`).toBe("verified");
+        expect(guide.envGuide?.addCommand, `${tool} ${raw}`).toContain(`${expected}/v1/mcp/me`);
+      }
+      const antigravity = devGuideForTool("antigravity", raw, { cliVerified: true });
+      expect(antigravity.status, `antigravity ${raw}`).toBe("verified");
+      expect(antigravity.cliGuide?.loginCommand).toBe(`oort login --server ${expected}`);
+      expect(antigravity.cliGuide?.addCommand).toBe(CONFIRMED_CLI_ADD_COMMANDS.antigravity);
+      expect(antigravity.envGuide).toBeNull();
     }
   });
 
