@@ -293,7 +293,7 @@ export function DevAccessReveal({
                       href={docUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex w-fit items-center gap-1.5 break-keep text-body font-medium text-accent underline underline-offset-4 hover:opacity-80 focus-visible:focus-ring"
+                      className="press inline-flex w-fit items-center gap-1.5 rounded-sm break-keep text-body font-medium text-signal-text underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
                       data-testid="dev-command-docs-link"
                     >
                       <span>{formatMessage("auth.devAccessGuide.openDocs")}</span>
@@ -448,7 +448,7 @@ function RevealToolGuide({
         href={docUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex w-fit items-center gap-1.5 break-keep text-meta font-medium text-accent underline underline-offset-4 hover:opacity-80 focus-visible:focus-ring"
+        className="press inline-flex w-fit items-center gap-1.5 rounded-sm break-keep text-meta font-medium text-signal-text underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
         data-testid="dev-command-docs-link"
       >
         <span>{formatMessage("auth.devAccessGuide.openDocs")}</span>
