@@ -1,4 +1,4 @@
--- 268_mem_run_tools.sql — #7395 서버 실행의 기억 찾기·주제 목차와 내용 없는 호출 기록
+-- 274_mem_run_tools.sql — #7395 서버 실행의 기억 찾기·주제 목차와 내용 없는 호출 기록
 -- ADR-0196 (2026-12-02, D17/D25), ADR-0229 R57
 CREATE TABLE IF NOT EXISTS public.mem_tool_call (
   workspace_id uuid NOT NULL,
@@ -212,7 +212,7 @@ BEGIN
   END LOOP;
 END $$;
 
--- ── L-9: mem_definer 전체 시그니처 96개
+-- ── L-9: mem_definer 전체 시그니처 98개
 DO $$
 DECLARE
   f text;
@@ -253,6 +253,7 @@ DECLARE
     'mem_record_serving(uuid,uuid,uuid[],uuid[],integer,integer,integer)', 'mem_reject_proposal(uuid)',
     'mem_reset_workspace(bigint)', 'mem_summary_provider()',
     'mem_reserve_tokens(bigint,bigint)', 'mem_revert_consolidation(uuid)',
+    'mem_run_read_outside_answer(uuid)', 'mem_run_read_scope_valid(uuid,uuid)',
     'mem_run_read_tools_gate(uuid,boolean,boolean,uuid)',
     'mem_search_items(text,integer,uuid,text)',
     'mem_search_items_core(uuid,text,integer,uuid,boolean,uuid,text)',

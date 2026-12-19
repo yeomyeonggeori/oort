@@ -241,6 +241,10 @@ pub async fn append_message_reference_in_tx(
             AND $2=ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL \
             AND ap.paused=false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id FOR SHARE OF hc,t,m,wm,ap,cm",
     )
     .bind(workspace_id)
@@ -381,6 +385,10 @@ pub async fn hosted_inbox_recipients_in_tx(
             AND $2=ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL \
             AND ap.paused=false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id FOR SHARE OF hc,t,m,wm,ap,cm",
     )
     .bind(workspace_id)
@@ -560,6 +568,10 @@ async fn append_reference_in_tx(
             AND $2=ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL \
             AND ap.paused=false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id FOR SHARE OF hc,t,m,wm,ap,cm",
     )
     .bind(workspace_id)
@@ -778,6 +790,10 @@ pub async fn list_hosted_inbox_within_floors_in_tx(
             AND 'agent:inbox:read'=ANY(hc.approved_scopes) \
             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL \
             AND ap.paused=false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
           FOR SHARE OF hc,t,m,wm,ap",
     )
     .bind(workspace_id)
@@ -805,12 +821,10 @@ pub async fn list_hosted_inbox_within_floors_in_tx(
     .fetch_all(&mut *conn)
     .await?;
 
-    // Fast path when no channel has a read floor: preserve exact single-query scan semantics.
-    let batch_limit: i64 = if channel_floors.is_empty() {
-        limit + 1
-    } else {
-        (limit + 1).max(64)
-    };
+    // ADR-0229 D1-6 · R21 (#7680): always filter both SQL visibility (membership, approval,
+    // archived channel, connector owner) and per-channel read floors *before* slicing `limit`
+    // and deciding `has_more`, so hidden rows never count toward page size or `has_more`.
+    let batch_limit: i64 = (limit + 1).max(64);
     let mut scan_pos = position;
     let mut events: Vec<HostedInboxEvent> = Vec::new();
     let mut has_more = false;
@@ -863,29 +877,6 @@ pub async fn list_hosted_inbox_within_floors_in_tx(
         .fetch_all(&mut *conn)
         .await?;
 
-        if channel_floors.is_empty() {
-            has_more = rows.len() > limit as usize;
-            let scanned = rows.into_iter().take(limit as usize).collect::<Vec<_>>();
-            next_position = scanned
-                .last()
-                .map_or(position, |row| row.get::<i64, _>("inbox_seq"));
-            events = scanned
-                .into_iter()
-                .filter(|row| row.get::<bool, _>("visible"))
-                .map(|row| HostedInboxEvent {
-                    inbox_seq: row.get("inbox_seq"),
-                    event_kind: row.get("event_kind"),
-                    source_message_id: row.get("source_message_id"),
-                    source_channel_id: row.get("source_channel_id"),
-                    source_message_seq: row.get("source_message_seq"),
-                    source_outbox_id: row.get("source_outbox_id"),
-                    source_run_id: row.get("source_run_id"),
-                    channel_id: row.get("source_channel_id"),
-                })
-                .collect();
-            break;
-        }
-
         let exhausted = (rows.len() as i64) < batch_limit;
         if let Some(last) = rows.last() {
             scan_pos = last.get::<i64, _>("inbox_seq");
@@ -907,37 +898,39 @@ pub async fn list_hosted_inbox_within_floors_in_tx(
             .collect();
 
         // Filter message events through the per-channel read floor before counting toward `limit`.
-        let mut by_channel: std::collections::BTreeMap<Uuid, Vec<Uuid>> =
-            std::collections::BTreeMap::new();
-        for event in &candidates {
-            if event.event_kind != "message" {
-                continue;
-            }
-            if let (Some(channel_id), Some(message_id)) =
-                (event.source_channel_id, event.source_message_id)
-            {
-                if channel_floors.contains_key(&channel_id) {
-                    by_channel.entry(channel_id).or_default().push(message_id);
+        if !channel_floors.is_empty() {
+            let mut by_channel: std::collections::BTreeMap<Uuid, Vec<Uuid>> =
+                std::collections::BTreeMap::new();
+            for event in &candidates {
+                if event.event_kind != "message" {
+                    continue;
+                }
+                if let (Some(channel_id), Some(message_id)) =
+                    (event.source_channel_id, event.source_message_id)
+                {
+                    if channel_floors.contains_key(&channel_id) {
+                        by_channel.entry(channel_id).or_default().push(message_id);
+                    }
                 }
             }
-        }
-        if !by_channel.is_empty() {
-            let mut refused = std::collections::HashSet::new();
-            for (channel_id, ids) in by_channel {
-                if let Some(&floor) = channel_floors.get(&channel_id) {
-                    let readable =
-                        crate::message_ids_within_floor_in_tx(conn, channel_id, &ids, floor)
-                            .await?;
-                    refused.extend(ids.into_iter().filter(|id| !readable.contains(id)));
+            if !by_channel.is_empty() {
+                let mut refused = std::collections::HashSet::new();
+                for (channel_id, ids) in by_channel {
+                    if let Some(&floor) = channel_floors.get(&channel_id) {
+                        let readable =
+                            crate::message_ids_within_floor_in_tx(conn, channel_id, &ids, floor)
+                                .await?;
+                        refused.extend(ids.into_iter().filter(|id| !readable.contains(id)));
+                    }
                 }
-            }
-            if !refused.is_empty() {
-                candidates.retain(|event| {
-                    event.event_kind != "message"
-                        || !event
-                            .source_message_id
-                            .is_some_and(|message_id| refused.contains(&message_id))
-                });
+                if !refused.is_empty() {
+                    candidates.retain(|event| {
+                        event.event_kind != "message"
+                            || !event
+                                .source_message_id
+                                .is_some_and(|message_id| refused.contains(&message_id))
+                    });
+                }
             }
         }
 

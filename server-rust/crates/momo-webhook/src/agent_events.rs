@@ -531,6 +531,12 @@ pub async fn door_open_in_tx(
             AND 'agent:inbox:read' = ANY(hc.approved_scopes) \
             AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
             AND ap.paused = false \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id = hc.workspace_id \
+                 AND tal.agent_member_id = hc.agent_member_id \
+                 AND tal.archived_at IS NOT NULL \
+            ) \
             AND sw.enabled",
     )
     .bind(workspace_id)
@@ -774,8 +780,15 @@ pub async fn begin_subscribe_in_tx(
     ttl_seconds: i64,
 ) -> Result<BeginSubscribe, DbError> {
     let status: Option<String> = sqlx::query_scalar(
-        "SELECT status::text FROM hosted_agent_connection \
-          WHERE workspace_id = $1 AND id = $2 AND auth_mode = 'oauth' FOR NO KEY UPDATE",
+        "SELECT hc.status::text FROM hosted_agent_connection hc \
+          WHERE hc.workspace_id = $1 AND hc.id = $2 AND hc.auth_mode = 'oauth' \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id = hc.workspace_id \
+                 AND tal.agent_member_id = hc.agent_member_id \
+                 AND tal.archived_at IS NOT NULL \
+            ) \
+          FOR NO KEY UPDATE OF hc",
     )
     .bind(workspace_id)
     .bind(connection_id)
@@ -1112,9 +1125,17 @@ pub async fn claim_verifications(
 ) -> Result<Vec<VerificationClaim>, DbError> {
     let rows = sqlx::query(
         "UPDATE agent_port_event_verification v SET state = 'sending' \
-          WHERE v.id IN (SELECT id FROM agent_port_event_verification \
-                          WHERE state = 'pending' AND deadline_at > now() \
-                          ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT $1) \
+          WHERE v.id IN (SELECT v2.id FROM agent_port_event_verification v2 \
+                           JOIN hosted_agent_connection hc \
+                             ON hc.workspace_id = v2.workspace_id AND hc.id = v2.connection_id \
+                          WHERE v2.state = 'pending' AND v2.deadline_at > now() \
+                            AND NOT EXISTS ( \
+                              SELECT 1 FROM team_agent_lifecycle tal \
+                               WHERE tal.workspace_id = hc.workspace_id \
+                                 AND tal.agent_member_id = hc.agent_member_id \
+                                 AND tal.archived_at IS NOT NULL \
+                            ) \
+                          ORDER BY v2.created_at FOR UPDATE OF v2 SKIP LOCKED LIMIT $1) \
         RETURNING v.id, v.workspace_id, v.connection_id, v.subscription_id, v.callback_url, \
                   v.secret_sealed, v.challenge",
     )
@@ -1192,6 +1213,10 @@ const LIVE_CONNECTION_SQL: &str = "hc.auth_mode = 'oauth' AND hc.status = 'activ
                  WHERE m.workspace_id = hc.workspace_id AND m.id = hc.agent_member_id \
                    AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
                    AND ap.paused = false) \
+    AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                     WHERE tal.workspace_id = hc.workspace_id \
+                       AND tal.agent_member_id = hc.agent_member_id \
+                       AND tal.archived_at IS NOT NULL) \
     AND EXISTS (SELECT 1 FROM agent_port_event_switch sw \
                  WHERE sw.workspace_id = hc.workspace_id AND sw.enabled) \
     AND NOT EXISTS (SELECT 1 FROM hosted_agent_doorbell d \

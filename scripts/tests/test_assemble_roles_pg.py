@@ -15,7 +15,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 SQL = ROOT / "infra/rust/sql"
-# Independent LA-E1 allowlist. Check every non-owner ACL, including PUBLIC,
+# Independent LA-E1 + LA-E3 allowlist. Check every non-owner ACL, including PUBLIC,
 # grant options and column-only grants, before comparing installation paths.
 EXPECTED = sorted(
     f"{table}|momo_app|{verb}|f"
@@ -25,13 +25,23 @@ EXPECTED = sorted(
     )
     for verb in verbs
 )
+EXPECTED.extend(
+    f"live_activity_registration.{column}|momo_notifier|SELECT|f"
+    for column in ("workspace_id", "ended_at")
+)
+EXPECTED.sort()
 PROBE = """
 SELECT c.relname, a.grantee::regrole, a.privilege_type, a.is_grantable
 FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) a
 WHERE c.oid IN ('public.live_activity_registration'::regclass,
                 'public.apns_token_purpose'::regclass)
   AND a.grantee <> c.relowner AND c.relrowsecurity AND c.relforcerowsecurity
-  AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid = c.oid AND attacl IS NOT NULL);
+UNION ALL
+SELECT c.relname || '.' || col.attname, a.grantee::regrole, a.privilege_type, a.is_grantable
+FROM pg_class c JOIN pg_attribute col ON col.attrelid = c.oid
+CROSS JOIN LATERAL aclexplode(col.attacl) a
+WHERE c.oid IN ('public.live_activity_registration'::regclass,
+                'public.apns_token_purpose'::regclass);
 
 BEGIN;
 SET LOCAL app.workspace_id = '00000000-0000-7000-8000-000000007606';
@@ -121,7 +131,7 @@ def check_access(env, phase):
     actual = sorted(psql(env, PROBE))
     if actual != EXPECTED:
         raise AssertionError(f"{phase}: unexpected ACL, column grants or RLS flags: {actual}")
-    print(f"{phase}: six app grants, FORCE RLS and access probes OK", flush=True)
+    print(f"{phase}: six app grants, workspace discovery, FORCE RLS and access probes OK", flush=True)
 
 
 def install(admin, runtime):

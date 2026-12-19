@@ -2201,6 +2201,11 @@ async fn approve_run(
     event: &Value,
     approved_host_id: Option<Uuid>,
 ) -> Result<(), momo_db::DbError> {
+    if momo_agent::is_agent_archived_in_tx(conn, approval.workspace_id, approval.requested_by)
+        .await?
+    {
+        return Ok(());
+    }
     if !requeue_run_from_approval_in_tx(conn, approval.run_id).await? {
         // Nothing to resume. The approval still stands as approved (a human did
         // say yes), and the audit row above records that; what does not happen

@@ -42,6 +42,7 @@
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
+use chrono::{DateTime, Utc};
 use momo_db::DbError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};
@@ -49,6 +50,22 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::channel_restriction::ChannelRestriction;
+
+/// Optional narrowing predicates for message search (#7700).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct SearchFilters {
+    pub author_member_id: Option<Uuid>,
+    /// Inclusive lower bound (`m.created_at >= from`), epoch milliseconds.
+    pub from_ms: Option<i64>,
+    /// Exclusive upper bound (`m.created_at < to`), epoch milliseconds.
+    pub to_ms: Option<i64>,
+}
+
+impl SearchFilters {
+    pub fn is_empty(self) -> bool {
+        self.author_member_id.is_none() && self.from_ms.is_none() && self.to_ms.is_none()
+    }
+}
 
 /// Default page size (Swift `?? 20`).
 pub const SEARCH_LIMIT_DEFAULT: i64 = 20;
@@ -89,7 +106,7 @@ impl SearchScope {
     /// belong to this narrower walk, and guessing is how pages start skipping
     /// rows.
     pub fn accept_cursor(self, cursor: SearchCursor) -> Result<SearchCursor, SearchRequestInvalid> {
-        if cursor.scope_channel_id == self.channel_id() {
+        if cursor.scope_channel_id == self.channel_id() && cursor.scope_filters.is_none() {
             Ok(cursor)
         } else {
             Err(SearchRequestInvalid::CursorScopeMismatch)
@@ -105,11 +122,47 @@ impl SearchScope {
         restriction: ChannelRestriction<'_>,
         cursor: SearchCursor,
     ) -> Result<SearchCursor, SearchRequestInvalid> {
-        if cursor.scope_within != restriction_seal(restriction) {
+        self.accept_cursor_for(restriction, SearchFilters::default(), cursor)
+    }
+
+    /// [`Self::accept_cursor_within`] plus the filter seal (#7700): a cursor minted under a
+    /// different `author` / `from` / `to` combination is refused with `CursorScopeMismatch`.
+    pub fn accept_cursor_for(
+        self,
+        restriction: ChannelRestriction<'_>,
+        filters: SearchFilters,
+        cursor: SearchCursor,
+    ) -> Result<SearchCursor, SearchRequestInvalid> {
+        if cursor.scope_within != restriction_seal(restriction)
+            || cursor.scope_filters != filters_seal(filters)
+            || cursor.scope_channel_id != self.channel_id()
+        {
             return Err(SearchRequestInvalid::CursorScopeMismatch);
         }
-        self.accept_cursor(cursor)
+        Ok(cursor)
     }
+}
+
+fn filters_seal(f: SearchFilters) -> Option<Uuid> {
+    if f.is_empty() {
+        return None;
+    }
+    let mut h = Sha256::new();
+    let mut feed = |bytes: Option<&[u8]>| match bytes {
+        Some(b) => {
+            h.update([1u8]);
+            h.update(b);
+        }
+        None => h.update([0u8]),
+    };
+    feed(f.author_member_id.as_ref().map(|u| u.as_bytes().as_slice()));
+    let (from_b, to_b) = (
+        f.from_ms.map(i64::to_be_bytes),
+        f.to_ms.map(i64::to_be_bytes),
+    );
+    feed(from_b.as_ref().map(<[u8; 8]>::as_slice));
+    feed(to_b.as_ref().map(<[u8; 8]>::as_slice));
+    Some(Uuid::from_bytes(h.finalize()[..16].try_into().unwrap()))
 }
 
 /// The seal a restricted walk writes into its cursors: the first 16 bytes of SHA-256 over the
@@ -161,6 +214,7 @@ impl SearchHit {
             message_id: self.message_id,
             scope_channel_id: scope.channel_id(),
             scope_within: None,
+            scope_filters: None,
         }
     }
 }
@@ -208,6 +262,13 @@ pub struct SearchCursor {
         skip_serializing_if = "Option::is_none"
     )]
     pub scope_within: Option<Uuid>,
+    /// Seal of active `author`/`from`/`to` filters (#7700); absent when unfiltered.
+    #[serde(
+        rename = "scopeFilters",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub scope_filters: Option<Uuid>,
 }
 
 fn serialize_uuid_uppercase<S: Serializer>(id: &Uuid, serializer: S) -> Result<S::Ok, S::Error> {
@@ -318,19 +379,21 @@ pub fn decode_search_cursor(encoded: &str) -> Result<SearchCursor, SearchRequest
 pub struct SearchPage {
     pub hits: Vec<SearchHit>,
     pub next_cursor: Option<SearchCursor>,
+    /// Total matching messages for channel-scoped search (#7700); `None` for workspace search.
+    pub total_count: Option<i64>,
 }
 
-/// The `SELECT` list shared by the cursored and un-cursored queries. `$3` is the
-/// raw query text (used for the snippet window), never the LIKE pattern.
+/// The `SELECT` list shared by the cursored and un-cursored queries. `$4` is the
+/// raw query text (used for the snippet window), never the LIKE pattern (`$3`).
 const SEARCH_COLS: &str = "m.channel_id AS channel_id, \
      m.id AS message_id, \
      m.seq AS seq, \
      m.author_member_id AS author_member_id, \
      round(extract(epoch FROM m.created_at) * 1000000)::bigint AS created_at_micros, \
-     substring(effective.body FROM greatest(strpos(lower(effective.body), lower($3)) - 80, 1) \
-                       FOR char_length($3) + 160) AS snippet, \
-     (strpos(lower(effective.body), lower($3)) \
-        - greatest(strpos(lower(effective.body), lower($3)) - 80, 1))::int AS match_offset";
+     substring(effective.body FROM greatest(strpos(lower(effective.body), lower($4)) - 80, 1) \
+                       FOR char_length($4) + 160) AS snippet, \
+     (strpos(lower(effective.body), lower($4)) \
+        - greatest(strpos(lower(effective.body), lower($4)) - 80, 1))::int AS match_offset";
 
 /// The membership-scoped visible channel CTE shared by both cursored and
 /// un-cursored search queries.
@@ -415,29 +478,50 @@ const SEARCH_FROM: &str = "FROM message m \
     WHERE m.workspace_id = $1 \
       AND m.deleted_at IS NULL \
       AND m.body IS NOT NULL \
-      AND effective.body ILIKE $4";
+      AND effective.body ILIKE $3";
 
-fn build_search_sql(scope: SearchScope, has_cursor: bool, restricted: bool) -> String {
+fn build_filter_sql(filters: SearchFilters, slot: &mut usize) -> String {
+    let mut sql = String::new();
+    for (active, col_op) in [
+        (filters.author_member_id.is_some(), "m.author_member_id ="),
+        (filters.from_ms.is_some(), "m.created_at >="),
+        (filters.to_ms.is_some(), "m.created_at <"),
+    ] {
+        if active {
+            sql.push_str(&format!(" AND {col_op} ${}", *slot));
+            *slot += 1;
+        }
+    }
+    sql
+}
+
+fn build_search_sql(
+    scope: SearchScope,
+    has_cursor: bool,
+    restricted: bool,
+    filters: SearchFilters,
+) -> String {
     let order = "ORDER BY m.created_at DESC, m.seq DESC, m.id DESC LIMIT $5";
-    // The channel predicate is *appended* to both the visible-channel CTE and
-    // the message WHERE so the cursor keeps the parameter slots ($6-$8) it has
-    // always had and both variants bind in one straight $1..$n order. An
-    // `($n IS NULL OR m.channel_id = $n)` predicate bound in every request would
-    // read tidier and plan worse — the workspace scope would carry a channel
-    // comparison it never needs.
-    let (cte_scope, msg_scope) = match (scope, has_cursor) {
-        (SearchScope::Workspace, _) => ("", ""),
-        (SearchScope::Channel(_), false) => (" AND ms.channel_id = $6", " AND m.channel_id = $6"),
-        (SearchScope::Channel(_), true) => (" AND ms.channel_id = $9", " AND m.channel_id = $9"),
+    let mut slot = if has_cursor { 9usize } else { 6usize };
+    let (cte_scope, msg_scope) = match scope {
+        SearchScope::Workspace => (String::new(), String::new()),
+        SearchScope::Channel(_) => {
+            let s = slot;
+            slot += 1;
+            (
+                format!(" AND ms.channel_id = ${s}"),
+                format!(" AND m.channel_id = ${s}"),
+            )
+        }
     };
-    // ADR-0216 증보 D20: a restriction is one more predicate on the visible channels — the
-    // range itself — in the next free bind after the cursor and the channel.
     let within = if restricted {
-        let slot = if has_cursor { 9 } else { 6 } + usize::from(scope.channel_id().is_some());
-        format!(" AND ms.channel_id = ANY(${slot}::uuid[])")
+        let s = slot;
+        slot += 1;
+        format!(" AND ms.channel_id = ANY(${s}::uuid[])")
     } else {
         String::new()
     };
+    let filter_sql = build_filter_sql(filters, &mut slot);
     let cursor_clause = if has_cursor {
         " AND (m.created_at, m.seq, m.id) < ( \
             to_timestamp($6::double precision / 1000000.0), $7, $8)"
@@ -446,8 +530,42 @@ fn build_search_sql(scope: SearchScope, has_cursor: bool, restricted: bool) -> S
     };
     format!(
         "{SEARCH_VISIBLE_CHANNELS_HEAD}{cte_scope}{within}) \
-         SELECT {SEARCH_COLS} {SEARCH_FROM}{cursor_clause}{msg_scope} {order}"
+         SELECT {SEARCH_COLS} {SEARCH_FROM}{cursor_clause}{msg_scope}{filter_sql} {order}"
     )
+}
+
+fn build_search_count_sql(restricted: bool, filters: SearchFilters) -> String {
+    let mut slot = 5usize;
+    let within = if restricted {
+        let s = slot;
+        slot += 1;
+        format!(" AND ms.channel_id = ANY(${s}::uuid[])")
+    } else {
+        String::new()
+    };
+    let filter_sql = build_filter_sql(filters, &mut slot);
+    format!(
+        "{SEARCH_VISIBLE_CHANNELS_HEAD} AND ms.channel_id = $4{within}) \
+         SELECT COUNT(*)::bigint {SEARCH_FROM} AND m.channel_id = $4{filter_sql}"
+    )
+}
+
+fn bind_filters<'q>(
+    mut stmt: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
+    filters: SearchFilters,
+) -> Result<sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>, DbError> {
+    if let Some(author) = filters.author_member_id {
+        stmt = stmt.bind(author);
+    }
+    for ms in [filters.from_ms, filters.to_ms].into_iter().flatten() {
+        let ts = DateTime::<Utc>::from_timestamp_millis(ms).ok_or_else(|| {
+            DbError::Sqlx(sqlx::Error::Protocol(
+                "search timestamp out of range".into(),
+            ))
+        })?;
+        stmt = stmt.bind(ts);
+    }
+    Ok(stmt)
 }
 
 fn decode_hit(row: &sqlx::postgres::PgRow) -> Result<SearchHit, sqlx::Error> {
@@ -484,6 +602,7 @@ pub async fn search_messages(
         member_id,
         scope,
         ChannelRestriction::Unrestricted,
+        SearchFilters::default(),
         query,
         cursor,
         limit,
@@ -492,8 +611,8 @@ pub async fn search_messages(
 }
 
 /// [`search_messages`], narrowed by a developer token's channel restriction (ADR-0216 증보
-/// D20). The restriction is a predicate of the visible-channel CTE, so the page size, the next
-/// cursor and every hit are computed inside it; the next cursor carries its seal.
+/// D20) and optional `author`/`from`/`to` filters (#7700). Channel-scoped searches also return
+/// `total_count` using the same visibility CTE and predicates.
 #[allow(clippy::too_many_arguments)]
 pub async fn search_messages_within(
     conn: &mut PgConnection,
@@ -501,47 +620,51 @@ pub async fn search_messages_within(
     member_id: Uuid,
     scope: SearchScope,
     restriction: ChannelRestriction<'_>,
+    filters: SearchFilters,
     query: &str,
     cursor: Option<SearchCursor>,
     limit: i64,
 ) -> Result<SearchPage, DbError> {
     let pattern = literal_like_pattern(query);
     let listed = restriction.listed();
-    let sql = build_search_sql(scope, cursor.is_some(), listed.is_some());
+    let sql = build_search_sql(scope, cursor.is_some(), listed.is_some(), filters);
 
-    let rows = match cursor {
-        None => {
-            let mut statement = sqlx::query(&sql)
+    let mut statement = sqlx::query(&sql)
+        .bind(workspace_id)
+        .bind(member_id)
+        .bind(&pattern)
+        .bind(query)
+        .bind(limit + 1);
+    if let Some(cursor) = cursor {
+        statement = statement
+            .bind(cursor.created_at_micros)
+            .bind(cursor.seq)
+            .bind(cursor.message_id);
+    }
+    if let Some(channel_id) = scope.channel_id() {
+        statement = statement.bind(channel_id);
+    }
+    if let Some(ids) = listed {
+        statement = statement.bind(ids);
+    }
+    let rows = bind_filters(statement, filters)?
+        .fetch_all(&mut *conn)
+        .await?;
+
+    let total_count = match scope.channel_id() {
+        None => None,
+        Some(channel_id) => {
+            let count_sql = build_search_count_sql(listed.is_some(), filters);
+            let mut stmt = sqlx::query(&count_sql)
                 .bind(workspace_id)
                 .bind(member_id)
-                .bind(query)
                 .bind(&pattern)
-                .bind(limit + 1);
-            if let Some(channel_id) = scope.channel_id() {
-                statement = statement.bind(channel_id);
-            }
+                .bind(channel_id);
             if let Some(ids) = listed {
-                statement = statement.bind(ids);
+                stmt = stmt.bind(ids);
             }
-            statement.fetch_all(&mut *conn).await?
-        }
-        Some(cursor) => {
-            let mut statement = sqlx::query(&sql)
-                .bind(workspace_id)
-                .bind(member_id)
-                .bind(query)
-                .bind(&pattern)
-                .bind(limit + 1)
-                .bind(cursor.created_at_micros)
-                .bind(cursor.seq)
-                .bind(cursor.message_id);
-            if let Some(channel_id) = scope.channel_id() {
-                statement = statement.bind(channel_id);
-            }
-            if let Some(ids) = listed {
-                statement = statement.bind(ids);
-            }
-            statement.fetch_all(&mut *conn).await?
+            let row = bind_filters(stmt, filters)?.fetch_one(&mut *conn).await?;
+            Some(row.try_get::<i64, _>(0).map_err(DbError::from)?)
         }
     };
 
@@ -555,12 +678,17 @@ pub async fn search_messages_within(
     let next_cursor = if has_more {
         hits.last().map(|hit| SearchCursor {
             scope_within: restriction_seal(restriction),
+            scope_filters: filters_seal(filters),
             ..hit.cursor(scope)
         })
     } else {
         None
     };
-    Ok(SearchPage { hits, next_cursor })
+    Ok(SearchPage {
+        hits,
+        next_cursor,
+        total_count,
+    })
 }
 
 #[cfg(test)]
@@ -607,6 +735,7 @@ mod tests {
             message_id: Uuid::from_u128(0xfeed),
             scope_channel_id: None,
             scope_within: None,
+            scope_filters: None,
         };
         let encoded = encode_search_cursor(&cursor);
         assert_eq!(decode_search_cursor(&encoded), Ok(cursor));
@@ -638,6 +767,7 @@ mod tests {
             message_id: Uuid::from_u128(3),
             scope_channel_id: None,
             scope_within: None,
+            scope_filters: None,
         };
         let padded = format!("{}==", encode_search_cursor(&cursor));
         assert_eq!(decode_search_cursor(&padded), Ok(cursor));
@@ -759,7 +889,12 @@ mod tests {
     /// exist.
     #[test]
     fn empty_group_dm_guard_checks_readable_seq_before_dm_is_group() {
-        let sql = build_search_sql(SearchScope::Workspace, false, false);
+        let sql = build_search_sql(
+            SearchScope::Workspace,
+            false,
+            false,
+            SearchFilters::default(),
+        );
         let cte_pos = sql
             .find("WITH visible_channels AS MATERIALIZED")
             .expect("search SQL must isolate per-room visibility inside a MATERIALIZED CTE");
@@ -815,12 +950,21 @@ mod tests {
             "dm_is_group must stay inside visible_channels, never in the message join"
         );
 
-        let scoped = build_search_sql(SearchScope::Channel(Uuid::from_u128(1)), false, false);
+        let scoped = build_search_sql(
+            SearchScope::Channel(Uuid::from_u128(1)),
+            false,
+            false,
+            SearchFilters::default(),
+        );
         assert!(scoped.contains("AND ms.channel_id = $6)"));
         assert!(scoped.contains("AND m.channel_id = $6 ORDER BY"));
 
-        let scoped_cursored =
-            build_search_sql(SearchScope::Channel(Uuid::from_u128(1)), true, false);
+        let scoped_cursored = build_search_sql(
+            SearchScope::Channel(Uuid::from_u128(1)),
+            true,
+            false,
+            SearchFilters::default(),
+        );
         assert!(scoped_cursored.contains("AND ms.channel_id = $9)"));
         assert!(scoped_cursored.contains("AND m.channel_id = $9 ORDER BY"));
     }
@@ -831,16 +975,17 @@ mod tests {
     fn a_restriction_narrows_the_range_and_seals_the_cursor() {
         let channel = SearchScope::Channel(Uuid::from_u128(1));
         let in_cte = |sql: String, slot: &str| sql.contains(&format!("= ANY({slot}::uuid[]))"));
+        let none = SearchFilters::default();
         assert!(in_cte(
-            build_search_sql(SearchScope::Workspace, false, true),
+            build_search_sql(SearchScope::Workspace, false, true, none),
             "$6"
         ));
         assert!(in_cte(
-            build_search_sql(SearchScope::Workspace, true, true),
+            build_search_sql(SearchScope::Workspace, true, true, none),
             "$9"
         ));
-        assert!(in_cte(build_search_sql(channel, true, true), "$10"));
-        assert!(!build_search_sql(channel, true, false).contains("ANY("));
+        assert!(in_cte(build_search_sql(channel, true, true, none), "$10"));
+        assert!(!build_search_sql(channel, true, false, none).contains("ANY("));
 
         let listed = [Uuid::from_u128(7), Uuid::from_u128(8)];
         let within = ChannelRestriction::Within(&listed);
@@ -851,6 +996,7 @@ mod tests {
             message_id: Uuid::from_u128(3),
             scope_channel_id: None,
             scope_within: restriction_seal(within),
+            scope_filters: None,
         };
         let open = SearchCursor {
             scope_within: None,
@@ -872,8 +1018,63 @@ mod tests {
             );
         }
         let wire = encode_search_cursor(&open);
-        assert!(!String::from_utf8(URL_SAFE_NO_PAD.decode(wire).unwrap())
-            .unwrap()
-            .contains("scopeWithin"));
+        let wire_json = String::from_utf8(URL_SAFE_NO_PAD.decode(wire).unwrap()).unwrap();
+        assert!(!wire_json.contains("scopeWithin"));
+        assert!(!wire_json.contains("scopeFilters"));
+    }
+
+    #[test]
+    fn filters_seal_into_cursor_and_append_to_hits_and_count_sql() {
+        let ch = SearchScope::Channel(Uuid::from_u128(1));
+        let author_a = Uuid::from_u128(0xaa);
+        let author_b = Uuid::from_u128(0xbb);
+        let full = SearchFilters {
+            author_member_id: Some(author_a),
+            from_ms: Some(1_000),
+            to_ms: Some(2_000),
+        };
+        let hits_sql = build_search_sql(ch, false, false, full);
+        assert!(hits_sql.contains("AND m.channel_id = $6 AND m.author_member_id = $7 AND m.created_at >= $8 AND m.created_at < $9 ORDER BY"));
+        let count_sql = build_search_count_sql(false, full);
+        assert!(count_sql.contains("JOIN visible_channels vc"));
+        assert!(count_sql.contains("AND ms.channel_id = $4)"));
+        assert!(count_sql.contains("AND m.channel_id = $4 AND m.author_member_id = $5 AND m.created_at >= $6 AND m.created_at < $7"));
+
+        let sealed = SearchCursor {
+            created_at_micros: 1,
+            seq: 1,
+            message_id: Uuid::from_u128(3),
+            scope_channel_id: ch.channel_id(),
+            scope_within: None,
+            scope_filters: filters_seal(full),
+        };
+        assert!(ch
+            .accept_cursor_for(ChannelRestriction::Unrestricted, full, sealed)
+            .is_ok());
+        for different in [
+            SearchFilters::default(),
+            SearchFilters {
+                author_member_id: Some(author_b),
+                ..full
+            },
+            SearchFilters {
+                from_ms: Some(1_001),
+                ..full
+            },
+            SearchFilters {
+                to_ms: Some(2_001),
+                ..full
+            },
+            SearchFilters {
+                from_ms: None,
+                to_ms: Some(1_000),
+                author_member_id: None,
+            },
+        ] {
+            assert_eq!(
+                ch.accept_cursor_for(ChannelRestriction::Unrestricted, different, sealed),
+                Err(SearchRequestInvalid::CursorScopeMismatch)
+            );
+        }
     }
 }

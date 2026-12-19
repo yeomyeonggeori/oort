@@ -2291,6 +2291,7 @@ dependencies = [
  "momo-db",
  "momo-expressions",
  "momo-messaging",
+ "momo-outbox",
  "momo-t3",
  "momo-test-support",
  "serde",

@@ -144,7 +144,23 @@ tags:
   - name: work-tool-profiles
     description: Workspace-admin tool catalog and enabled host launch projection.
   - name: event-subscriptions
-    description: Workspace-admin signed outbound event webhook subscriptions.
+    description: |
+      Signed oort deliveries are at least once, with no ordering guarantee.
+      Existing subscriptions keep momo.event.v0. New ones use oort.event.v1 with
+      exactly schema, id, type, workspace_id, occurred_at, channel, actor, origin, seq, data.
+      Actor kind is human, agent or service. Origin and message seq are nullable.
+      Subscription filters mention, approval_request and work.status_changed map to
+      mention.created, approval.requested and work.session.status_changed in v1.
+
+      | Header | Value |
+      |---|---|
+      | X-Momo-Delivery | Delivery id, stable across retries |
+      | X-Momo-Event | Event name in this version |
+      | X-Momo-Event-Id | Occurrence UUID shared across subscriptions and re-deliveries |
+      | X-Momo-Attempt | Attempt number starting at 1 for each delivery |
+      | X-Momo-Redelivery | true only for manual re-delivery |
+      | X-Momo-Timestamp | Unix seconds |
+      | X-Momo-Signature | v1= followed by HMAC-SHA256 of timestamp, dot and exact body |
   - name: messages
     description: Channel messages — the single write path (REST -> PG -> outbox).
   - name: reminders
@@ -6629,6 +6645,53 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Not a human workspace member, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
+  /v1/workspaces/{workspaceId}/personal-agents/{agentMemberId}/teammate-calls:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+      - {name: agentMemberId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [agents]
+      operationId: readServerPersonalAgentTeammateCalls
+      summary: Read the owner's server personal agent call setting (ADR-0229 R07).
+      security: [{bearerAuth: []}]
+      responses:
+        "200":
+          description: Current setting and who pays for model use.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/ServerPersonalAgentTeammateCalls"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Full human session in this workspace required.}
+        "404": {description: "error.code `server_teammate_call_unavailable` for unknown, ineligible or unowned agents."}
+    put:
+      tags: [agents]
+      operationId: setServerPersonalAgentTeammateCalls
+      summary: Allow or stop teammate calls to a server personal agent (ADR-0229 R07/R08).
+      description: >
+        Only the active non-guest owner may change this setting. Repeating the same value
+        has no effect. Disabling retires pending teammate requests. Edit rights, app consent,
+        device aliases and per-channel settings for external connections remain independent.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: {type: boolean}
+      responses:
+        "200":
+          description: Current setting and who pays for model use.
+          headers:
+            Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
+          content: {application/json: {schema: {$ref: "#/components/schemas/ServerPersonalAgentTeammateCalls"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: Full human session in this workspace required.}
+        "404": {description: "error.code `server_teammate_call_unavailable` for unknown, ineligible or unowned agents."}
+
   /v1/workspaces/{workspaceId}/personal-agents/{agentMemberId}/disable:
     post:
       tags: [agents]
@@ -8343,6 +8406,128 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {description: Active agent not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
 
+  /v1/workspaces/{workspaceId}/agents/{agentId}/rest:
+    post:
+      tags: [agents]
+      operationId: restTeamAgent
+      summary: Put a classified team agent to rest (workspace admin or active co-managing owner, full human app session only).
+      description: >
+        ADR-0229 D1-8 · R17 · ADR-0228 D1. Puts a classified team agent into the `resting`
+        lifecycle state (`agent_profile.paused = true`). While resting, the agent remains on
+        the workspace roster and calling it posts a single resting notice without starting a run.
+        Workspace admins and the agent's active co-managing owner are allowed; ordinary members,
+        channel admins, guests, agents, and former owners after transfer are refused with zero
+        writes. Personal and pending-classification agents are refused (409). Idempotent on
+        repeat (200, `changed: false`, zero extra audits or notifications). When a workspace
+        admin changes state on an agent with another active co-managing owner, one audit record
+        (`team_agent.rested`) and one owner notification are recorded in the same transaction.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Current team-agent lifecycle state.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TeamAgentLifecycleResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {description: Agent not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Target is not a classified team agent (`team_agent_required` / `agent_classification_pending`) or is archived (`team_agent_archived`), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/wake:
+    post:
+      tags: [agents]
+      operationId: wakeTeamAgent
+      summary: Wake a resting classified team agent (workspace admin or active co-managing owner, full human app session only).
+      description: >
+        ADR-0229 D1-8 · R17 · ADR-0228 D1. Wakes a resting classified team agent back to `active`.
+        Refused (409 `team_agent_higher_stop_active`) for a non-admin co-managing owner while a
+        higher-level stop (`agent_profile.paused_by_admin = true` or `member.status = 'suspended'`)
+        is active; succeeds once that stop is lifted. Personal, pending-classification, and
+        archived agents are refused (409). Idempotent on repeat (200, `changed: false`).
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Current team-agent lifecycle state.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TeamAgentLifecycleResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {description: Agent not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Higher-level stop active (`team_agent_higher_stop_active`), non-team/pending target, or archived target, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/archive:
+    post:
+      tags: [agents]
+      operationId: archiveTeamAgent
+      summary: Archive a classified team agent without deleting seats, history, or connections (behind MOMO_TEAM_AGENT_ARCHIVE_ENABLED).
+      description: >
+        ADR-0229 D1-8 · R18 · D3 · ADR-0228 D1. Archives a classified team agent by recording
+        `team_agent_lifecycle.state = 'archived'` and retiring pending runs/jobs while keeping
+        channel memberships, past message authorship, subscriptions, keys, and app connection
+        rows intact. Excluded from workspace roster and mention candidates; all delivery, model,
+        app, direct message read, and inbox read doors are closed while archived. Controlled by
+        `MOMO_TEAM_AGENT_ARCHIVE_ENABLED` (default off; answers 404 when off while preserving
+        already-archived agents). Personal and pending-classification agents are refused (409).
+        Idempotent on repeat (200, `changed: false`, zero extra audits or notifications).
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Current team-agent lifecycle state (`archived`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TeamAgentLifecycleResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {description: Archive switch off or agent not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Personal or pending-classification agent (`team_agent_required` / `agent_classification_pending`), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/restore:
+    post:
+      tags: [agents]
+      operationId: restoreTeamAgent
+      summary: Restore an archived classified team agent under its same member ID and seats (behind MOMO_TEAM_AGENT_ARCHIVE_ENABLED).
+      description: >
+        ADR-0229 D1-8 · R18 · D3 · ADR-0228 D1. Restores an archived classified team agent under
+        its same `member.id` and existing channel memberships without reactivating any connection,
+        token, key, or grant revoked while archived. Controlled by `MOMO_TEAM_AGENT_ARCHIVE_ENABLED`
+        (default off; answers 404 when off). Idempotent on repeat (200, `changed: false`).
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Current team-agent lifecycle state (`active` or `resting`).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TeamAgentLifecycleResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {description: Archive switch off or agent not found, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "409": {description: Personal or pending-classification agent (`team_agent_required` / `agent_classification_pending`), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
   /v1/workspaces/{workspaceId}/agents/{agentId}/provider-pin:
     get:
       tags: [agents]
@@ -8630,6 +8815,10 @@ paths:
       description: >
         Returns public/private/dm channels where the caller has an active
         membership, ordered public -> private -> dm, then by name.
+        Archived channels are omitted by default and included with `archivedAtMs`
+        only when `include_archived=true` for current members (`limit` counts
+        only visible channels; left members and non-members never see them,
+        regardless of `MOMO_CHANNEL_ARCHIVE_ENABLED`, ADR-0229 D1-8 · R20).
 
 
         A developer token with `dev:channels:read` may call this route as its
@@ -12138,6 +12327,125 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/agents/pending-classifications:
+    get:
+      tags: [agents]
+      operationId: listPendingAgentClassifications
+      summary: List legacy agents awaiting joint classification confirmation.
+      description: >
+        ADR-0229 D1-2 · R01 · R02 · ADR-0198 증보 3 D8 (#7659). Requires a full
+        human app session. Workspace owners/admins receive every active pending
+        agent in the workspace; an active non-guest designated manager receives
+        only pending rows where they are designated. Other-workspace admins,
+        ordinary non-designated members, guests, agents, developer tokens, and
+        installation-operator-only callers receive 403. Pending reasons are
+        emitted only from the closed six-value enum. Always responds with
+        `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Pending agents visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingClassificationListResponse"
+        "400":
+          description: Invalid workspace id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin or designated manager on a full person session required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/classification-confirmations:
+    post:
+      tags: [agents]
+      operationId: confirmAgentClassification
+      summary: Record one party's classification confirmation and settle when both parties agree.
+      description: >
+        ADR-0229 D1-2 · R01 · R02 · ADR-0198 증보 3 D8 (#7659). Requires a full
+        human app session from either the workspace's active admin or the
+        pending agent's active non-guest designated manager. A single
+        confirmation or two mismatching confirmations leave the agent row
+        pending with zero classification, owner, or billing changes. Only when
+        two distinct live-qualified parties agree on the exact same
+        `(classification, evidence)` pair does the agent settle once from
+        `pending` to `classified` alongside one `agent.classification.settled`
+        audit row. Ownerless rows refuse `personal` (`409
+        classification_owner_required`), and already-classified team rows
+        without promotion history refuse `personal` (`409
+        classification_revert_not_allowed`). Re-sending the same confirmation is
+        idempotent. Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmAgentClassificationRequest"
+      responses:
+        "200":
+          description: Confirmation recorded (still pending or settled on matching second confirmation).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmAgentClassificationResponse"
+        "400":
+          description: Invalid id, closed enum value, or classification/evidence mismatch (`classification_evidence_mismatch`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin or designated manager on a full person session required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Agent not found in workspace (admin caller).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Conflict: ownerless row cannot be set to `personal`
+            (`classification_owner_required`), team agent without promotion
+            history cannot revert to `personal`
+            (`classification_revert_not_allowed`), or agent classification is
+            already settled (`classification_already_settled`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unknown field or malformed JSON payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/huddles:
     post:
       tags: [huddles]
@@ -13128,7 +13436,9 @@ paths:
         member-scoped (remote) host the poll also withholds every control but
         `kill` whose requester is not the host's owner — so every agent
         `input`/`read`/`spawn` — and every shell spawn (ADR-0188 R0.1: rows
-        dispatched before R0 are not delivered). A withheld control stays
+        dispatched before R0 are not delivered). This check uses the original
+        requester even for Codex and Claude, regardless of the shared-host
+        Claude setting (ADR-0188 D3, #7319). A withheld control stays
         `dispatched`; the poll writes nothing. Since R0.1 (A′) the decision
         route and the spawn tool no longer create such rows, so the withholding
         is the defence for rows made before.
@@ -13434,14 +13744,22 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: >
-            Active channel membership required, or (`error.code: personal_host_only_tool` (ADR-0188 §8.14 X4, #7238): the tool is Grok Build or Antigravity and the host is a shared (workspace-scoped or cloud) host, or a member-scoped host whose owner is not the requester — refused whatever this server's switches).
+            Active channel membership and an unrevoked host are required.
+            On a member-scoped host only its owner may start work, including
+            Codex and Claude (ADR-0188 D3, #7319). A different session owner
+            gets `error.code: remote_host_owner_required` and `error.message:
+            개인 실행 자리에서는 주인만 세션을 만들 수 있어요.` before any slot or card.
+            Grok Build and Antigravity keep `error.code: personal_host_only_tool`
+            on shared hosts and other members' hosts (ADR-0188 §8.14 X4).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: >
-            No session was created. error.message is the stable machine-readable
+            A signed create requires a dispatch eligible for the signing host.
+            An agent dispatch cannot start a session on a member-scoped host.
+            For capacity refusals, error.message is the stable machine-readable
             reason pool_exhausted or member_limit. v0 does not enqueue or emit an
             outbox event; automatic queue start and waiting-card UX are follow-ups.
           content:
@@ -13871,10 +14189,13 @@ paths:
             Caller is not an active member of the source session's anchor
             channel (ADR-0143 D3 — eligibility is channel membership, not the
             source member_id), or the target is a member-scoped work host owned
-            by somebody else, or (ADR-0188 R0, `error.code:
+            by somebody else (`error.code: remote_host_owner_required`,
+            ADR-0188 D3, #7319), or (ADR-0188 R0, `error.code:
             remote_host_shell_refused`) the session is a shell and the target is
             a member-scoped host — refused even for its owner, because a resume
-            writes a spawn and a remote host never spawns a shell, or (`error.code: personal_host_only_tool` (ADR-0188 §8.14 X4, #7238): the tool is Grok Build or Antigravity and the host is a shared (workspace-scoped or cloud) host, or a member-scoped host whose owner is not the requester — refused whatever this server's switches).
+            writes a spawn and a remote host never spawns a shell. A shared
+            target refuses Grok Build and Antigravity with `error.code:
+            personal_host_only_tool` (ADR-0188 §8.14 X4, #7238).
           content:
             application/json:
               schema:
@@ -15030,9 +15351,13 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: >
-            Human bearer, wrong agent/run lineage, member-host owner mismatch,
+            Human bearer, wrong agent/run lineage, member-host owner mismatch
+            (`error.code: remote_host_owner_required`, ADR-0188 D3, #7319),
             or (ADR-0188 R0, `error.code: remote_host_kill_only`) an
-            input/read/spawn addressed to a member-scoped host, or (`error.code: personal_host_only_tool` (ADR-0188 §8.14 X4, #7238): the tool is Grok Build or Antigravity and the host is a shared (workspace-scoped or cloud) host, or a member-scoped host whose owner is not the requester — refused whatever this server's switches), or (ADR-0190 D4,
+            input/read/spawn addressed to a member-scoped host, or a spawn
+            or input for Grok Build or Antigravity on a shared host
+            (`error.code: personal_host_only_tool`, ADR-0188 §8.14 X4, #7238),
+            or (ADR-0190 D4,
             `error.code: local_session_no_control`) any control naming a shared
             local session (`origin=local_pty`), judged before the host-scope rule.
           content:
@@ -16910,7 +17235,10 @@ paths:
         `channel` narrows the search to one channel the caller belongs to
         (#1931); its absence is the workspace-wide search this route has always
         been. The cursor carries the scope it was minted under, so a page cannot
-        be resumed against a different one.
+        be resumed against a different one. Messages in archived channels remain
+        searchable for current members (left members and non-members receive
+        zero hits and 404 for `channel=`, and paging counts only visible hits,
+        ADR-0229 D1-8 · R20).
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -16946,6 +17274,18 @@ paths:
             Optional channel scope (#1931). A blank value is the workspace
             scope; a channel the caller is not a member of — and one that does
             not exist — are the same 404.
+        - name: author
+          in: query
+          schema: { type: string, format: uuid }
+          description: Optional author member ID filter (#7700). Rejected for developer tokens (`dev_field_not_allowed`).
+        - name: from
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+          description: Optional inclusive lower bound in epoch ms (`createdAt >= from`, #7700). Rejected for developer tokens.
+        - name: to
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+          description: Optional exclusive upper bound in epoch ms (`createdAt < to`, #7700; requires `from < to`). Rejected for developer tokens.
       responses:
         "200":
           description: Membership-filtered message search page.
@@ -16955,8 +17295,8 @@ paths:
                 $ref: "#/components/schemas/WorkspaceMessageSearchResponse"
         "400":
           description: >
-            Query shorter than two characters, malformed cursor, malformed
-            `channel`, or a cursor replayed under a different scope.
+            Short `q`, malformed `cursor`/`channel`/`author`/`from`/`to`, `from >= to`,
+            cursor scope/filter mismatch, or disallowed developer token query key (`dev_field_not_allowed`).
           content:
             application/json:
               schema:
@@ -27336,11 +27676,32 @@ components:
         actorMemberId: {type: string, format: uuid}
         action:
           type: string
-          enum: [paused, suspended, removed]
+          enum: [paused, resumed, archived, restored, suspended, removed]
         auditLogId: {type: string, format: uuid}
         summaryLine: {type: string}
         createdAtMs: {type: integer, format: int64}
         readAtMs: {type: integer, format: int64}
+
+    TeamAgentLifecycleStatus:
+      type: string
+      enum: [active, resting, archived]
+      description: >
+        Closed team-agent lifecycle status vocabulary (ADR-0229 D1-8 · R17 · R18, ADR-0228 D1):
+        `active` (working), `resting` (paused), `archived`.
+
+    TeamAgentLifecycleResponse:
+      type: object
+      additionalProperties: false
+      required:
+        [agentMemberId, lifecycleStatus, paused, pausedByAdmin, archivedAtMs, restoredAtMs, changed]
+      properties:
+        agentMemberId: {type: string, format: uuid}
+        lifecycleStatus: {$ref: "#/components/schemas/TeamAgentLifecycleStatus"}
+        paused: {type: boolean}
+        pausedByAdmin: {type: boolean}
+        archivedAtMs: {type: integer, format: int64, nullable: true}
+        restoredAtMs: {type: integer, format: int64, nullable: true}
+        changed: {type: boolean}
 
     AgentOwnerNotificationListResponse:
       type: object
@@ -28447,6 +28808,15 @@ components:
       properties:
         agent: {$ref: "#/components/schemas/PersonalAgentSummary"}
         reused: {type: boolean}
+
+    ServerPersonalAgentTeammateCalls:
+      type: object
+      required: [enabled, ownerPays]
+      properties:
+        enabled: {type: boolean, default: false}
+        ownerPays:
+          type: boolean
+          description: True for the owner's subscription or personal key, false for a team key.
 
     DisablePersonalAgentResponse:
       type: object
@@ -31084,6 +31454,140 @@ components:
         schema: {type: string, enum: [momo.memory.agent_grant.v1]}
         grant: {$ref: "#/components/schemas/AgentTeamMemoryGrant"}
         changed: {type: boolean}
+
+    PendingClassificationReason:
+      type: string
+      enum:
+        - missing_evidence
+        - missing_owner
+        - owner_mismatch
+        - proxy_registration
+        - conflicting_signals
+        - non_admin_team_evidence
+
+    ClassificationConfirmationEvidence:
+      type: string
+      enum:
+        - legacy_personal_alias
+        - legacy_assigned_key
+        - legacy_owner_subscription
+        - legacy_team_registration
+        - legacy_cohosted_hermes
+        - legacy_team_hosted
+
+    ClassificationConfirmationRole:
+      type: string
+      enum:
+        - workspace_admin
+        - designated_manager
+        - second_workspace_admin
+
+    ClassificationConfirmationRecord:
+      type: object
+      required: [role, confirmedByMemberId, classification, evidence, confirmedAtMs]
+      properties:
+        role: {$ref: "#/components/schemas/ClassificationConfirmationRole"}
+        confirmedByMemberId: {type: string, format: uuid}
+        classification: {type: string, enum: [personal, team]}
+        evidence: {$ref: "#/components/schemas/ClassificationConfirmationEvidence"}
+        confirmedAtMs: {type: integer, format: int64}
+
+    PendingClassificationAgent:
+      type: object
+      required:
+        - agentId
+        - handle
+        - displayName
+        - classificationStatus
+        - pendingReason
+        - invocationScope
+        - executionPlace
+        - authLocation
+        - designatedManager
+        - canSetPersonal
+        - requiredRoles
+        - confirmations
+        - confirmationState
+      properties:
+        agentId: {type: string, format: uuid}
+        handle: {type: string}
+        displayName: {type: string}
+        classificationStatus: {type: string, enum: [pending]}
+        pendingReason: {$ref: "#/components/schemas/PendingClassificationReason"}
+        invocationScope: {type: string, enum: [owner_only, workspace]}
+        executionPlace:
+          type: string
+          enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+        authLocation:
+          type: string
+          enum: [local_device, hermes, server_vault, external_provider]
+        designatedManager:
+          nullable: true
+          allOf:
+            - {$ref: "#/components/schemas/AgentTeamMemoryGrantOwner"}
+        canSetPersonal: {type: boolean}
+        requiredRoles:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: {$ref: "#/components/schemas/ClassificationConfirmationRole"}
+        confirmations:
+          type: array
+          items: {$ref: "#/components/schemas/ClassificationConfirmationRecord"}
+        confirmationState:
+          type: string
+          enum: [awaiting_both, awaiting_second, conflicting, settled]
+
+    PendingClassificationListResponse:
+      type: object
+      required: [schema, items]
+      properties:
+        schema: {type: string, enum: [momo.agent.pending_classifications.v1]}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/PendingClassificationAgent"}
+
+    ConfirmAgentClassificationRequest:
+      type: object
+      additionalProperties: false
+      required: [classification, evidence]
+      properties:
+        classification: {type: string, enum: [personal, team]}
+        evidence: {$ref: "#/components/schemas/ClassificationConfirmationEvidence"}
+
+    ConfirmAgentClassificationResponse:
+      type: object
+      required:
+        - schema
+        - agentId
+        - classification
+        - classificationStatus
+        - classificationSource
+        - pendingReason
+        - coManagingOwnerId
+        - settled
+        - changed
+        - confirmationState
+        - confirmations
+      properties:
+        schema: {type: string, enum: [momo.agent.classification_confirmation.v1]}
+        agentId: {type: string, format: uuid}
+        classification: {type: string, enum: [personal, team], nullable: true}
+        classificationStatus: {type: string, enum: [classified, pending]}
+        classificationSource: {type: string, nullable: true}
+        pendingReason:
+          nullable: true
+          allOf:
+            - {$ref: "#/components/schemas/PendingClassificationReason"}
+        coManagingOwnerId: {type: string, format: uuid, nullable: true}
+        settled: {type: boolean}
+        changed: {type: boolean}
+        confirmationState:
+          type: string
+          enum: [awaiting_both, awaiting_second, conflicting, settled]
+        confirmations:
+          type: array
+          items: {$ref: "#/components/schemas/ClassificationConfirmationRecord"}
 
     CreateChannelRequest:
       type: object
@@ -36387,6 +36891,11 @@ components:
         nextCursor:
           type: string
           description: Opaque cursor for the next older page; omitted when exhausted.
+        totalCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Total matching messages with active filters applied; present only on channel-scoped search (#7700).
 
     # ---- Read state (snake_case wire contract, ADR-0109) --------------------------
     UpdateReadStateRequest:

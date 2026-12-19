@@ -322,6 +322,12 @@ pub async fn load_mention_candidates_in_tx(
             AND m.kind = 'agent' \
             AND m.status = 'active' \
             AND m.deleted_at IS NULL \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id = m.workspace_id \
+                 AND tal.agent_member_id = m.id \
+                 AND tal.archived_at IS NOT NULL \
+            ) \
           ORDER BY m.created_at ASC, m.id ASC"
         .replace("{trial_facts}", crate::connector_trial::TRIAL_FACTS_SQL);
     let rows = sqlx::query(&sql)
@@ -585,6 +591,12 @@ pub async fn load_agent_resume_context_in_tx(
              ON ap.workspace_id = a.workspace_id AND ap.agent_member_id = a.member_id \
           WHERE a.workspace_id = $1 \
             AND a.member_id = $2 \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id = a.workspace_id \
+                 AND tal.agent_member_id = a.member_id \
+                 AND tal.archived_at IS NOT NULL \
+            ) \
           LIMIT 1",
     )
     .bind(workspace_id)

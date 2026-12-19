@@ -222,6 +222,10 @@ pub(crate) async fn standing_in_tx(
             AND $5 = ANY(t.scopes) AND $5 = ANY(hc.approved_scopes) \
             AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
             AND ap.paused = false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id = hc.workspace_id \
+                               AND tal.agent_member_id = hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
             AND NOT EXISTS (SELECT 1 FROM agent pa \
                              WHERE pa.workspace_id = hc.workspace_id AND pa.member_id = hc.agent_member_id \
                                AND pa.personal_external_owner_id IS NOT NULL \
