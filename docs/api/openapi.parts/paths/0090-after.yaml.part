@@ -4623,6 +4623,18 @@
             Optional channel scope (#1931). A blank value is the workspace
             scope; a channel the caller is not a member of — and one that does
             not exist — are the same 404.
+        - name: author
+          in: query
+          schema: { type: string, format: uuid }
+          description: Optional author member ID filter (#7700). Rejected for developer tokens (`dev_field_not_allowed`).
+        - name: from
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+          description: Optional inclusive lower bound in epoch ms (`createdAt >= from`, #7700). Rejected for developer tokens.
+        - name: to
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+          description: Optional exclusive upper bound in epoch ms (`createdAt < to`, #7700; requires `from < to`). Rejected for developer tokens.
       responses:
         "200":
           description: Membership-filtered message search page.
@@ -4632,8 +4644,8 @@
                 $ref: "#/components/schemas/WorkspaceMessageSearchResponse"
         "400":
           description: >
-            Query shorter than two characters, malformed cursor, malformed
-            `channel`, or a cursor replayed under a different scope.
+            Short `q`, malformed `cursor`/`channel`/`author`/`from`/`to`, `from >= to`,
+            cursor scope/filter mismatch, or disallowed developer token query key (`dev_field_not_allowed`).
           content:
             application/json:
               schema:

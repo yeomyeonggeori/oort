@@ -1821,3 +1821,212 @@ async fn the_real_database_locks_down_the_agent_port_event_tables() {
     );
     assert!(checked >= 4 * 2 * 7, "measured {checked} cells");
 }
+
+/// #7659 (ADR-0229 D1-2 · ADR-0198 증보 3 D8): `agent_classification_confirmation`
+/// carries ENABLE + FORCE RLS with `ws_isolation`, grants SELECT/INSERT/UPDATE
+/// solely to `momo_app`, revokes PUBLIC, and introduces zero new BYPASSRLS roles.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn the_real_database_locks_down_agent_classification_confirmation() {
+    let _guard = lock().await;
+    let pool = pool().await;
+
+    let table = "agent_classification_confirmation";
+    let row: Option<(bool, bool, bool)> = sqlx::query_as(
+        "SELECT c.relrowsecurity, \
+                c.relforcerowsecurity, \
+                EXISTS ( \
+                  SELECT 1 FROM pg_policy p \
+                   WHERE p.polrelid = c.oid \
+                     AND p.polname = 'ws_isolation' \
+                ) \
+           FROM pg_class c \
+           JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE n.nspname = 'public' AND c.relname = $1",
+    )
+    .bind(table)
+    .fetch_optional(&pool)
+    .await
+    .expect("inspect agent_classification_confirmation RLS");
+    let (rls_enabled, rls_forced, has_policy) =
+        row.unwrap_or_else(|| panic!("public.{table} must exist in catalog (#7659)"));
+    assert!(
+        rls_enabled && rls_forced && has_policy,
+        "public.{table} must have ENABLE + FORCE RLS and ws_isolation policy (got rls={rls_enabled}, force={rls_forced}, policy={has_policy})"
+    );
+
+    let public_any: bool = sqlx::query_scalar(
+        "SELECT has_table_privilege('public', 'public.' || $1, 'SELECT') \
+             OR has_table_privilege('public', 'public.' || $1, 'INSERT') \
+             OR has_table_privilege('public', 'public.' || $1, 'UPDATE') \
+             OR has_table_privilege('public', 'public.' || $1, 'DELETE')",
+    )
+    .bind(table)
+    .fetch_one(&pool)
+    .await
+    .expect("check PUBLIC privileges");
+    assert!(
+        !public_any,
+        "PUBLIC must hold nothing on public.{table} (#7659)"
+    );
+
+    let mut checked = 0usize;
+    for role in [
+        "momo_app",
+        "momo_relay",
+        "momo_worker",
+        "momo_notifier",
+        "momo_platform_admin",
+        "momo_helper_read",
+        "momo_memory",
+        "momo_key_ledger_worker",
+    ] {
+        let role_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
+                .bind(role)
+                .fetch_one(&pool)
+                .await
+                .expect("check role existence");
+        if !role_exists {
+            continue;
+        }
+        let expected: &[&str] = if role == "momo_app" {
+            &["SELECT", "INSERT", "UPDATE"]
+        } else {
+            &[]
+        };
+        for priv_name in [
+            "SELECT",
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "TRUNCATE",
+            "REFERENCES",
+            "TRIGGER",
+        ] {
+            let has_priv: bool =
+                sqlx::query_scalar("SELECT has_table_privilege($1, 'public.' || $2, $3)")
+                    .bind(role)
+                    .bind(table)
+                    .bind(priv_name)
+                    .fetch_one(&pool)
+                    .await
+                    .expect("check table privilege");
+            let should_have = expected.contains(&priv_name);
+            assert_eq!(
+                has_priv, should_have,
+                "role {role} privilege {priv_name} on public.{table}: expected {should_have}, got {has_priv}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked >= 7, "measured {checked} privilege cells");
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn the_real_database_locks_down_team_agent_lifecycle() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    let table = "team_agent_lifecycle";
+
+    let row: Option<(bool, bool, bool)> = sqlx::query_as(
+        "SELECT c.relrowsecurity, c.relforcerowsecurity, \
+                EXISTS (SELECT 1 FROM pg_policy p \
+                         WHERE p.polrelid = c.oid AND p.polname = 'ws_isolation') \
+           FROM pg_class c \
+           JOIN pg_namespace n ON n.oid = c.relnamespace \
+          WHERE n.nspname = 'public' AND c.relname = $1",
+    )
+    .bind(table)
+    .fetch_optional(&pool)
+    .await
+    .expect("inspect team_agent_lifecycle RLS");
+    let (rls_enabled, rls_forced, has_policy) =
+        row.unwrap_or_else(|| panic!("public.{table} must exist in catalog (#7658)"));
+    assert!(
+        rls_enabled && rls_forced && has_policy,
+        "public.{table} must have ENABLE + FORCE RLS and ws_isolation policy (got rls={rls_enabled}, force={rls_forced}, policy={has_policy})"
+    );
+
+    let public_any: bool = sqlx::query_scalar(
+        "SELECT has_table_privilege('public', 'public.' || $1, 'SELECT') \
+             OR has_table_privilege('public', 'public.' || $1, 'INSERT') \
+             OR has_table_privilege('public', 'public.' || $1, 'UPDATE') \
+             OR has_table_privilege('public', 'public.' || $1, 'DELETE')",
+    )
+    .bind(table)
+    .fetch_one(&pool)
+    .await
+    .expect("check PUBLIC privileges");
+    assert!(
+        !public_any,
+        "PUBLIC must hold nothing on public.{table} (#7658)"
+    );
+
+    let expected = |role: &str| -> &'static [&'static str] {
+        match role {
+            "momo_app" => &["SELECT", "INSERT", "UPDATE"],
+            "momo_worker" | "momo_relay" | "momo_helper_read" => &["SELECT"],
+            _ => &[],
+        }
+    };
+
+    let mut checked = 0usize;
+    for role in [
+        "momo_app",
+        "momo_relay",
+        "momo_worker",
+        "momo_notifier",
+        "momo_platform_admin",
+        "momo_helper_read",
+        "momo_memory",
+        "momo_key_ledger_worker",
+    ] {
+        let role_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
+                .bind(role)
+                .fetch_one(&pool)
+                .await
+                .expect("check role existence");
+        if !role_exists {
+            continue;
+        }
+        for priv_name in [
+            "SELECT",
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "TRUNCATE",
+            "REFERENCES",
+            "TRIGGER",
+        ] {
+            let has_priv: bool =
+                sqlx::query_scalar("SELECT has_table_privilege($1, 'public.' || $2, $3)")
+                    .bind(role)
+                    .bind(table)
+                    .bind(priv_name)
+                    .fetch_one(&pool)
+                    .await
+                    .expect("check table privilege");
+            let should_have = expected(role).contains(&priv_name);
+            assert_eq!(
+                has_priv, should_have,
+                "role {role} privilege {priv_name} on public.{table}: expected {should_have}, got {has_priv}"
+            );
+            checked += 1;
+        }
+    }
+
+    let holders: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM pg_roles WHERE rolname IN ('momo_app', 'momo_worker')",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("count holding roles");
+    assert_eq!(
+        holders, 2,
+        "momo_app and momo_worker must exist for this measurement"
+    );
+    assert!(checked >= 2 * 7, "measured {checked} cells");
+}

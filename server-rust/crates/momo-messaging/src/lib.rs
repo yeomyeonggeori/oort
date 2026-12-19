@@ -476,9 +476,9 @@ pub use scheduled::{
 };
 pub use search::{
     clamp_search_limit, decode_search_cursor, encode_search_cursor, literal_like_pattern,
-    normalize_query, search_messages, search_messages_within, SearchCursor, SearchHit, SearchPage,
-    SearchRequestInvalid, SearchScope, SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX,
-    SEARCH_QUERY_MIN_CHARS,
+    normalize_query, search_messages, search_messages_within, SearchCursor, SearchFilters,
+    SearchHit, SearchPage, SearchRequestInvalid, SearchScope, SEARCH_LIMIT_DEFAULT,
+    SEARCH_LIMIT_MAX, SEARCH_QUERY_MIN_CHARS,
 };
 pub use self_media::{
     bytes_match_mime, canonical_origin, mint_for_attachment_in_tx,
