@@ -7745,6 +7745,12 @@ export const catalog: MessageCatalog = {
       "value": "Profile"
     }
   ],
+  "settings.navD.sectionSecurity": [
+    {
+      "type": 0,
+      "value": "Security"
+    }
+  ],
   "settings.navD.sectionUpdates": [
     {
       "type": 0,
@@ -8277,6 +8283,390 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Show key"
+    }
+  ],
+  "settings.security.adminBillingOwner": [
+    {
+      "type": 0,
+      "value": "Billing owner"
+    }
+  ],
+  "settings.security.adminBroadPermissions": [
+    {
+      "type": 0,
+      "value": "Broad permissions"
+    }
+  ],
+  "settings.security.adminKeyGenerations": [
+    {
+      "type": 0,
+      "value": "Key generations"
+    }
+  ],
+  "settings.security.adminRevocationFailures": [
+    {
+      "type": 0,
+      "value": "Revocation & failures"
+    }
+  ],
+  "settings.security.adminStaleCredentials": [
+    {
+      "type": 0,
+      "value": "Stale credentials"
+    }
+  ],
+  "settings.security.adminTwoFactorAuth": [
+    {
+      "type": 0,
+      "value": "Two-factor authentication"
+    }
+  ],
+  "settings.security.adminUnownedResources": [
+    {
+      "type": 0,
+      "value": "Unowned resources"
+    }
+  ],
+  "settings.security.aliasLabel": [
+    {
+      "type": 0,
+      "value": "Alias "
+    },
+    {
+      "type": 1,
+      "value": "alias"
+    }
+  ],
+  "settings.security.auditAdminHeading": [
+    {
+      "type": 0,
+      "value": "Security audit · Admin checks"
+    }
+  ],
+  "settings.security.auditPersonalHeading": [
+    {
+      "type": 0,
+      "value": "Security audit · Personal checks"
+    }
+  ],
+  "settings.security.auditReadOnlyNote": [
+    {
+      "type": 0,
+      "value": "This audit is read-only. It never changes settings directly and links to the relevant settings page."
+    }
+  ],
+  "settings.security.auditTitle": [
+    {
+      "type": 0,
+      "value": "Security audit"
+    }
+  ],
+  "settings.security.checkedAt": [
+    {
+      "type": 0,
+      "value": "Checked "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.detailActionRequired": [
+    {
+      "type": 0,
+      "value": "Key generation review required"
+    }
+  ],
+  "settings.security.detailCount": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " items found"
+    }
+  ],
+  "settings.security.detailNoData": [
+    {
+      "type": 0,
+      "value": "No data to verify"
+    }
+  ],
+  "settings.security.detailRotationRecommended": [
+    {
+      "type": 0,
+      "value": "Key generation rotation recommended"
+    }
+  ],
+  "settings.security.detailServerOrigin": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " team keys from server config verified"
+    }
+  ],
+  "settings.security.detailVerifiedOk": [
+    {
+      "type": 0,
+      "value": "Verified"
+    }
+  ],
+  "settings.security.detailVerifiedZero": [
+    {
+      "type": 0,
+      "value": "0 items verified"
+    }
+  ],
+  "settings.security.forbidden": [
+    {
+      "type": 0,
+      "value": "You do not have permission to view security status in this workspace."
+    }
+  ],
+  "settings.security.goToSetting": [
+    {
+      "type": 0,
+      "value": "Open setting"
+    }
+  ],
+  "settings.security.holderUnknown": [
+    {
+      "type": 0,
+      "value": "Unknown member"
+    }
+  ],
+  "settings.security.lastChecked": [
+    {
+      "type": 0,
+      "value": "Last checked "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.lastUsed": [
+    {
+      "type": 0,
+      "value": "Last used "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.lastUsedNoData": [
+    {
+      "type": 0,
+      "value": "Last used: No data to verify"
+    }
+  ],
+  "settings.security.loadFailed": [
+    {
+      "type": 0,
+      "value": "Could not load security status."
+    }
+  ],
+  "settings.security.myVaultDescription": [
+    {
+      "type": 0,
+      "value": "View your own connections with last used and checked times. Your alias and billing details are visible only to you."
+    }
+  ],
+  "settings.security.myVaultEmpty": [
+    {
+      "type": 0,
+      "value": "No personal connections found."
+    }
+  ],
+  "settings.security.myVaultNoData": [
+    {
+      "type": 0,
+      "value": "No data to verify"
+    }
+  ],
+  "settings.security.myVaultTitle": [
+    {
+      "type": 0,
+      "value": "My vault"
+    }
+  ],
+  "settings.security.noAlias": [
+    {
+      "type": 0,
+      "value": "No alias"
+    }
+  ],
+  "settings.security.openFromAiHub": [
+    {
+      "type": 0,
+      "value": "Open security vault"
+    }
+  ],
+  "settings.security.openModelsKeys": [
+    {
+      "type": 0,
+      "value": "Open Models & keys"
+    }
+  ],
+  "settings.security.personalMyAppPermissions": [
+    {
+      "type": 0,
+      "value": "App permissions"
+    }
+  ],
+  "settings.security.personalMyDevices": [
+    {
+      "type": 0,
+      "value": "Devices"
+    }
+  ],
+  "settings.security.personalMyEntitlements": [
+    {
+      "type": 0,
+      "value": "Entitlements"
+    }
+  ],
+  "settings.security.personalMyTools": [
+    {
+      "type": 0,
+      "value": "Tools"
+    }
+  ],
+  "settings.security.personalRecentCredentialUse": [
+    {
+      "type": 0,
+      "value": "Recent credential use"
+    }
+  ],
+  "settings.security.retry": [
+    {
+      "type": 0,
+      "value": "Retry"
+    }
+  ],
+  "settings.security.revoke": [
+    {
+      "type": 0,
+      "value": "Revoke"
+    }
+  ],
+  "settings.security.signalDanger": [
+    {
+      "type": 0,
+      "value": "Action needed"
+    }
+  ],
+  "settings.security.signalNoData": [
+    {
+      "type": 0,
+      "value": "No data to verify"
+    }
+  ],
+  "settings.security.signalOk": [
+    {
+      "type": 0,
+      "value": "OK"
+    }
+  ],
+  "settings.security.signalWarn": [
+    {
+      "type": 0,
+      "value": "Needs review"
+    }
+  ],
+  "settings.security.statusActive": [
+    {
+      "type": 0,
+      "value": "Active"
+    }
+  ],
+  "settings.security.statusRevoked": [
+    {
+      "type": 0,
+      "value": "Revoked"
+    }
+  ],
+  "settings.security.teamAssignedTitle": [
+    {
+      "type": 0,
+      "value": "Assigned personal keys"
+    }
+  ],
+  "settings.security.teamKeyOriginServer": [
+    {
+      "type": 0,
+      "value": "Team key from server config"
+    }
+  ],
+  "settings.security.teamKeyOriginWorkspace": [
+    {
+      "type": 0,
+      "value": "Workspace team key"
+    }
+  ],
+  "settings.security.teamKeyRoleBackup": [
+    {
+      "type": 0,
+      "value": "Backup"
+    }
+  ],
+  "settings.security.teamKeyRolePrimary": [
+    {
+      "type": 0,
+      "value": "Primary"
+    }
+  ],
+  "settings.security.teamPresenceConnected": [
+    {
+      "type": 0,
+      "value": "Personal connection present"
+    }
+  ],
+  "settings.security.teamPresenceNone": [
+    {
+      "type": 0,
+      "value": "No personal connection"
+    }
+  ],
+  "settings.security.teamPresenceSuspended": [
+    {
+      "type": 0,
+      "value": "Suspended in workspace"
+    }
+  ],
+  "settings.security.teamPresenceTitle": [
+    {
+      "type": 0,
+      "value": "Personal connection presence"
+    }
+  ],
+  "settings.security.teamVaultDescription": [
+    {
+      "type": 0,
+      "value": "Workspace owners and admins review team key origins, assignments, and personal connection presence. Other members' aliases and raw keys are never shown."
+    }
+  ],
+  "settings.security.teamVaultEmpty": [
+    {
+      "type": 0,
+      "value": "No team vault items found."
+    }
+  ],
+  "settings.security.teamVaultTitle": [
+    {
+      "type": 0,
+      "value": "Team vault"
+    }
+  ],
+  "settings.security.unavailable": [
+    {
+      "type": 0,
+      "value": "This server does not support reading the security vault yet."
     }
   ],
   "settings.shellD.backToApp": [

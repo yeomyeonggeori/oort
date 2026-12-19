@@ -205,20 +205,21 @@ describe("command_suggest(ai.connect) 파서 (ADR-0186 G3·G4, #2948)", () => {
 });
 
 // =============================================================================
-// settings.open {section} (#3939 E-S6 → #3940 U-S6). 서버 골든 벡터 12 케이스가 한 벌이다.
+// settings.open {section} (#3939 E-S6 → #3940 U-S6). 서버 골든 벡터 13 케이스가 한 벌이다.
 // =============================================================================
 
 describe("command_suggest(settings.open) (U-S6)", () => {
   const goldenMessage = (envelope: Record<string, unknown>) =>
     suggestMessage({ ...envelope, for_member_id: HUMAN });
 
-  it("12 section 전부가 ok 카드로 서고 라벨이 서버 표와 같은 글자다", () => {
+  it("13 section 전부가 ok 카드로 서고 라벨이 서버 표와 같은 글자다", () => {
     const labels: Record<string, string> = {
       profile: "프로필 설정 열기",
       appearance: "모양 설정 열기",
       notifications: "알림 설정 열기",
       shortcuts: "단축키 설정 열기",
       devices: "기기 설정 열기",
+      security: "보안 설정 열기",
       workspace: "워크스페이스 설정 열기",
       members: "멤버와 초대 열기",
       memory: "기억 설정 열기",

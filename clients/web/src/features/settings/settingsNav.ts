@@ -24,6 +24,7 @@ export type SettingsSectionId =
   | "notifications"
   | "shortcuts"
   | "devices"
+  | "security"
   | "workspace"
   | "members"
   | "memory"
@@ -142,6 +143,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
   { id: "notifications", labelKey: "settings.navD.sectionNotifications", group: "personal", scope: "account-device" },
   { id: "shortcuts", labelKey: "settings.shortcuts.title", group: "personal", scope: "device" },
   { id: "devices", labelKey: "settings.navD.sectionDevices", group: "personal", scope: "account" },
+  { id: "security", labelKey: "settings.navD.sectionSecurity", group: "personal", scope: "workspace-mixed" },
   { id: "workspace", labelKey: "settings.navD.sectionWorkspace", group: "workspace", scope: "workspace" },
   { id: "members", labelKey: "settings.navD.sectionMembers", group: "workspace", scope: "workspace" },
   // 팀 기억(ADR-0196 D9 · QA 시안 12-09 Q6, #6679): 기억 설정은 기억 화면의 하위 화면
@@ -187,6 +189,7 @@ export const LEGACY_SECTION_ALIAS: Readonly<Record<string, SettingsSectionId>> =
   account: "profile",
   "link-previews": "appearance",
   terminal: "shortcuts",
+  vault: "security",
 };
 
 export type SettingsSectionResolution =

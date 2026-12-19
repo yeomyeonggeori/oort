@@ -2282,6 +2282,12 @@ export const catalog: MessageCatalog = {
       "value": "Open profile settings"
     }
   ],
+  "timeline.commandSuggest.openSecurity": [
+    {
+      "type": 0,
+      "value": "Open security settings"
+    }
+  ],
   "timeline.commandSuggest.openShortcuts": [
     {
       "type": 0,
@@ -2382,6 +2388,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Profile settings"
+    }
+  ],
+  "timeline.commandSuggest.targetSecurity": [
+    {
+      "type": 0,
+      "value": "Security settings"
     }
   ],
   "timeline.commandSuggest.targetShortcuts": [

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "b653d228736cb6422c95a2eb768c1bba38f610f9f5e8ca855ecc322bd6a451df",
+  "revision": "1afac393058d4837399f07a1677a8830ace6d2bc988accc519e71a6806f6397c",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "b653d228736cb6422c95a2eb768c1bba38f610f9f5e8ca855ecc322bd6a451df",
+    "revision": "1afac393058d4837399f07a1677a8830ace6d2bc988accc519e71a6806f6397c",
     "categories": [
       {
         "category": "commands",
@@ -77,12 +77,12 @@
       {
         "category": "screens",
         "entryPoint": "screens",
-        "count": 33
+        "count": 34
       }
     ]
   },
   "index": {
-    "revision": "b653d228736cb6422c95a2eb768c1bba38f610f9f5e8ca855ecc322bd6a451df",
+    "revision": "1afac393058d4837399f07a1677a8830ace6d2bc988accc519e71a6806f6397c",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1404,6 +1404,23 @@
           "screens",
           "앱·연결",
           "업데이트 소식"
+        ]
+      },
+      {
+        "path": "screens/settings/security",
+        "category": "screens",
+        "title": "보안",
+        "summary": "내 설정과 워크스페이스",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=security",
+          "screens",
+          "security",
+          "vault",
+          "workspace-mixed",
+          "개인",
+          "보안"
         ]
       },
       {
@@ -4264,6 +4281,42 @@
       }
     },
     {
+      "path": "screens/settings/security",
+      "category": "screens",
+      "id": "security",
+      "title": "보안",
+      "summary": "내 설정과 워크스페이스",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "symbol": "SETTINGS_SECTIONS:security"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
+          "symbol": "settings.navD.sectionSecurity"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=security",
+        "group": "개인",
+        "scope": "workspace-mixed",
+        "scopeLabel": "내 설정과 워크스페이스",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": [
+          "vault"
+        ]
+      }
+    },
+    {
       "path": "screens/settings/shortcuts",
       "category": "screens",
       "id": "shortcuts",
@@ -5367,6 +5420,13 @@
       "reason": "value_registry_not_in_adr_0230",
       "expectedSource": "settings/releaseNotes",
       "relatedPath": "screens/settings/releaseNotes"
+    },
+    {
+      "id": "settings.section.security",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/security",
+      "relatedPath": "screens/settings/security"
     },
     {
       "id": "settings.section.updates",
