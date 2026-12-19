@@ -1039,6 +1039,7 @@
   "settings.buttonShape.samplePrimary": "Sauver",
   "settings.buttonShape.persistNote": "La forme des boutons reste la même même si vous changez de thème.",
   "settings.buttonShape.reset": "Réinitialiser",
+  "settings.buttonShape.phoneNote": "Les boutons ronds en verre de l'en-tête et les bulles ne changent pas.",
   "settings.devAccess.guideTitle": "Connexion des outils de code",
   "settings.devAccess.guideDescription": "Copiez a nouveau les commandes et prompts verifies pour chaque outil, meme apres avoir cree une connexion. Aucun jeton ni mot de passe reel n'y figure.",
   "settings.devAccess.guideTabsLabel": "Guide de connexion par outil de code"

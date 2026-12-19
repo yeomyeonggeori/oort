@@ -1706,6 +1706,12 @@ export const catalog: MessageCatalog = {
       "value": "テーマを変えてもボタンの形はそのまま残ります。"
     }
   ],
+  "settings.buttonShape.phoneNote": [
+    {
+      "type": 0,
+      "value": "ヘッダーの丸いガラスボタンと吹き出しはそのままです。"
+    }
+  ],
   "settings.buttonShape.pill": [
     {
       "type": 0,

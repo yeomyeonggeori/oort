@@ -176,6 +176,12 @@ export const NON_SECRET_KEYS = {
    */
   appearance: 'momo.mobile.appearance.v1',
   /**
+   * 단추 모양 — 알약(`pill`) · 둥근 네모(`rounded`) · 각진(`square`) 하나 (ADR-0186 증보 v10 C10-16 · #7703).
+   * 외양 레코드(`appearance`)와 따로 두는 이 기기만의 값이라 테마·강조색·화면 모드를 바꿔도 남고
+   * 서버·워크스페이스 기본 테마로 가지 않는다(ADR-0174 D3). 「처음 값으로」는 이 키를 지운다.
+   */
+  buttonShape: 'momo.mobile.button-shape.v1',
+  /**
    * 커스텀 배경의 선택 (ADR-0189 증보 2, #3907) — 없음·단색·기본 제공 id, 또는 내 사진의
    * **파일 이름**(경로 아님). 사진 본체는 앱 샌드박스 파일이고 여기에는 이름만 있다.
    * 로그아웃 때 사진 선택은 지워진다(`design/background/store.ts`).
