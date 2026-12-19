@@ -172,7 +172,7 @@ describe("signal message model (#7468 wh-U1)", () => {
     expect(seenKinds.size).toBe(13);
   });
 
-  it("never displays PR opened or merge done from agent report alone (0 false server-truth claims)", () => {
+  it("never displays PR opened or merge done without server verification (0 false server-truth claims)", () => {
     const fakePr = resolveSignalStatusLine(
       ko.formatMessage,
       baseState({
@@ -186,6 +186,72 @@ describe("signal message model (#7468 wh-U1)", () => {
     expect(fakePr.kind).toBe("working");
     expect(fakePr.text).not.toContain("PR #345 올림");
 
+    // Unverified PR must fall back even when statusOrigin is "server" and prNumber is present.
+    const unverifiedPr = resolveSignalStatusLine(
+      ko.formatMessage,
+      baseState({
+        status: "pr_opened",
+        statusOrigin: "server",
+        prNumber: 345,
+        prVerifiedByServer: false,
+        serverVerifiedStatus: "working",
+      })
+    );
+    expect(unverifiedPr.kind).toBe("working");
+    expect(unverifiedPr.text).not.toContain("PR #345 올림");
+
+    const parsedUnverifiedPr = parseSignalMessage(
+      makeSignalMessage(
+        {},
+        {
+          state: {
+            status: "pr_opened",
+            status_origin: "server",
+            pr_number: 345,
+            pr_verified_by_server: false,
+            server_verified_status: "working",
+            agent_name: "코더",
+          },
+        }
+      )
+    );
+    expect(parsedUnverifiedPr).not.toBeNull();
+    expect(parsedUnverifiedPr!.state.prVerifiedByServer).toBe(false);
+    const parsedUnverifiedPrLine = resolveSignalStatusLine(
+      ko.formatMessage,
+      parsedUnverifiedPr!.state
+    );
+    expect(parsedUnverifiedPrLine.kind).toBe("working");
+    expect(parsedUnverifiedPrLine.text).not.toContain("PR #345 올림");
+
+    // Agent-reported PR must fall back even if prVerifiedByServer were somehow true.
+    const agentReportedPr = resolveSignalStatusLine(
+      ko.formatMessage,
+      baseState({
+        status: "pr_opened",
+        statusOrigin: "agent_report",
+        prNumber: 345,
+        prVerifiedByServer: true,
+        serverVerifiedStatus: "working",
+      })
+    );
+    expect(agentReportedPr.kind).toBe("working");
+    expect(agentReportedPr.text).not.toContain("PR #345 올림");
+
+    // Missing PR number must fall back even when statusOrigin is "server" and prVerifiedByServer is true.
+    const missingPrNumber = resolveSignalStatusLine(
+      ko.formatMessage,
+      baseState({
+        status: "pr_opened",
+        statusOrigin: "server",
+        prNumber: null,
+        prVerifiedByServer: true,
+        serverVerifiedStatus: "working",
+      })
+    );
+    expect(missingPrNumber.kind).toBe("working");
+    expect(missingPrNumber.text).not.toContain("PR #");
+
     const fakeMerge = resolveSignalStatusLine(
       ko.formatMessage,
       baseState({
@@ -197,6 +263,32 @@ describe("signal message model (#7468 wh-U1)", () => {
     );
     expect(fakeMerge.kind).toBe("awaiting_merge");
     expect(fakeMerge.text).not.toContain("머지됨");
+
+    // Unverified merge must fall back even when statusOrigin is "server".
+    const unverifiedMerge = resolveSignalStatusLine(
+      ko.formatMessage,
+      baseState({
+        status: "resolved",
+        statusOrigin: "server",
+        mergeVerifiedByServer: false,
+        serverVerifiedStatus: "awaiting_merge",
+      })
+    );
+    expect(unverifiedMerge.kind).toBe("awaiting_merge");
+    expect(unverifiedMerge.text).not.toContain("머지됨");
+
+    // Agent-reported merge must fall back even if mergeVerifiedByServer were somehow true.
+    const agentReportedMerge = resolveSignalStatusLine(
+      ko.formatMessage,
+      baseState({
+        status: "resolved",
+        statusOrigin: "agent_report",
+        mergeVerifiedByServer: true,
+        serverVerifiedStatus: "awaiting_merge",
+      })
+    );
+    expect(agentReportedMerge.kind).toBe("awaiting_merge");
+    expect(agentReportedMerge.text).not.toContain("머지됨");
   });
 
   it("authorizes pause/take-over/revert only for assigned human or workspace owner/admin", () => {
