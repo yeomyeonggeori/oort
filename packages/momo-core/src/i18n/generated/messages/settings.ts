@@ -234,6 +234,7 @@ export const messageKeys = [
   "settings.appearance.behindUnresolved",
   "settings.appearance.colorPreviewIncoming",
   "settings.appearance.colorPreviewOutgoing",
+  "settings.appearance.followingWorkspaceDefault",
   "settings.appearance.jumpBackdrop",
   "settings.appearance.jumpColor",
   "settings.appearance.jumpDisplay",
@@ -1574,6 +1575,23 @@ export const messageKeys = [
   "settings.workspace.createNameHint",
   "settings.workspace.createSubmit",
   "settings.workspace.createTitle",
+  "settings.workspace.defaultAppearanceAccentDefault",
+  "settings.workspace.defaultAppearanceAccentGamram",
+  "settings.workspace.defaultAppearanceAccentHongyeom",
+  "settings.workspace.defaultAppearanceAccentHyeseong",
+  "settings.workspace.defaultAppearanceAccentLabel",
+  "settings.workspace.defaultAppearanceAccentSeongun",
+  "settings.workspace.defaultAppearanceCleared",
+  "settings.workspace.defaultAppearanceDescription",
+  "settings.workspace.defaultAppearanceReset",
+  "settings.workspace.defaultAppearanceSaved",
+  "settings.workspace.defaultAppearanceThemeDawnsky",
+  "settings.workspace.defaultAppearanceThemeGraphite",
+  "settings.workspace.defaultAppearanceThemeLabel",
+  "settings.workspace.defaultAppearanceThemeNoeul",
+  "settings.workspace.defaultAppearanceTitle",
+  "settings.workspace.defaultAppearanceWallpaperLabel",
+  "settings.workspace.defaultAppearanceWallpaperNone",
   "settings.workspace.generalDescription",
   "settings.workspace.generalTitle",
   "settings.workspace.idCopiedName",
@@ -1987,6 +2005,7 @@ export const argumentSpecs = {
   "settings.appearance.behindUnresolved": {},
   "settings.appearance.colorPreviewIncoming": {},
   "settings.appearance.colorPreviewOutgoing": {},
+  "settings.appearance.followingWorkspaceDefault": {},
   "settings.appearance.jumpBackdrop": {},
   "settings.appearance.jumpColor": {},
   "settings.appearance.jumpDisplay": {},
@@ -3607,6 +3626,23 @@ export const argumentSpecs = {
   "settings.workspace.createNameHint": {},
   "settings.workspace.createSubmit": {},
   "settings.workspace.createTitle": {},
+  "settings.workspace.defaultAppearanceAccentDefault": {},
+  "settings.workspace.defaultAppearanceAccentGamram": {},
+  "settings.workspace.defaultAppearanceAccentHongyeom": {},
+  "settings.workspace.defaultAppearanceAccentHyeseong": {},
+  "settings.workspace.defaultAppearanceAccentLabel": {},
+  "settings.workspace.defaultAppearanceAccentSeongun": {},
+  "settings.workspace.defaultAppearanceCleared": {},
+  "settings.workspace.defaultAppearanceDescription": {},
+  "settings.workspace.defaultAppearanceReset": {},
+  "settings.workspace.defaultAppearanceSaved": {},
+  "settings.workspace.defaultAppearanceThemeDawnsky": {},
+  "settings.workspace.defaultAppearanceThemeGraphite": {},
+  "settings.workspace.defaultAppearanceThemeLabel": {},
+  "settings.workspace.defaultAppearanceThemeNoeul": {},
+  "settings.workspace.defaultAppearanceTitle": {},
+  "settings.workspace.defaultAppearanceWallpaperLabel": {},
+  "settings.workspace.defaultAppearanceWallpaperNone": {},
   "settings.workspace.generalDescription": {},
   "settings.workspace.generalTitle": {},
   "settings.workspace.idCopiedName": {},
@@ -3910,6 +3946,7 @@ export interface MessageArgs {
   "settings.appearance.behindUnresolved": Record<string, never>;
   "settings.appearance.colorPreviewIncoming": Record<string, never>;
   "settings.appearance.colorPreviewOutgoing": Record<string, never>;
+  "settings.appearance.followingWorkspaceDefault": Record<string, never>;
   "settings.appearance.jumpBackdrop": Record<string, never>;
   "settings.appearance.jumpColor": Record<string, never>;
   "settings.appearance.jumpDisplay": Record<string, never>;
@@ -5250,6 +5287,23 @@ export interface MessageArgs {
   "settings.workspace.createNameHint": Record<string, never>;
   "settings.workspace.createSubmit": Record<string, never>;
   "settings.workspace.createTitle": Record<string, never>;
+  "settings.workspace.defaultAppearanceAccentDefault": Record<string, never>;
+  "settings.workspace.defaultAppearanceAccentGamram": Record<string, never>;
+  "settings.workspace.defaultAppearanceAccentHongyeom": Record<string, never>;
+  "settings.workspace.defaultAppearanceAccentHyeseong": Record<string, never>;
+  "settings.workspace.defaultAppearanceAccentLabel": Record<string, never>;
+  "settings.workspace.defaultAppearanceAccentSeongun": Record<string, never>;
+  "settings.workspace.defaultAppearanceCleared": Record<string, never>;
+  "settings.workspace.defaultAppearanceDescription": Record<string, never>;
+  "settings.workspace.defaultAppearanceReset": Record<string, never>;
+  "settings.workspace.defaultAppearanceSaved": Record<string, never>;
+  "settings.workspace.defaultAppearanceThemeDawnsky": Record<string, never>;
+  "settings.workspace.defaultAppearanceThemeGraphite": Record<string, never>;
+  "settings.workspace.defaultAppearanceThemeLabel": Record<string, never>;
+  "settings.workspace.defaultAppearanceThemeNoeul": Record<string, never>;
+  "settings.workspace.defaultAppearanceTitle": Record<string, never>;
+  "settings.workspace.defaultAppearanceWallpaperLabel": Record<string, never>;
+  "settings.workspace.defaultAppearanceWallpaperNone": Record<string, never>;
   "settings.workspace.generalDescription": Record<string, never>;
   "settings.workspace.generalTitle": Record<string, never>;
   "settings.workspace.idCopiedName": Record<string, never>;
