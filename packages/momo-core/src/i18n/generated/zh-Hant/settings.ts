@@ -3991,6 +3991,12 @@ export const catalog: MessageCatalog = {
       "value": "無"
     }
   ],
+  "settings.macHost.adaptersUnknown": [
+    {
+      "type": 0,
+      "value": "無法確認"
+    }
+  ],
   "settings.macHost.description": [
     {
       "type": 0,
@@ -4139,6 +4145,50 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重新啟動中"
+    }
+  ],
+  "settings.macHost.resyncCancelAction": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "settings.macHost.resyncedTools": [
+    {
+      "type": 0,
+      "value": "已重新同步允許的工具。"
+    }
+  ],
+  "settings.macHost.resyncingTools": [
+    {
+      "type": 0,
+      "value": "同步中"
+    }
+  ],
+  "settings.macHost.resyncRunningConfirm": [
+    {
+      "type": 0,
+      "value": "目前有 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " 個正在執行的遠端任務。重新同步會重啟工作主機，可能會中斷正在進行的遠端任務。要繼續嗎？"
+    }
+  ],
+  "settings.macHost.resyncToolsAction": [
+    {
+      "type": 0,
+      "value": "重新同步"
+    }
+  ],
+  "settings.macHost.resyncUnknownRunningConfirm": [
+    {
+      "type": 0,
+      "value": "無法確認是否有正在執行的遠端任務。重新同步會重啟工作主機。要繼續嗎？"
     }
   ],
   "settings.macHost.revokedChip": [
@@ -6324,6 +6374,12 @@ export const catalog: MessageCatalog = {
       "value": "此 Mac 已註冊為主機。請重新整理清單。"
     }
   ],
+  "settings.thisMac.errorConfigUnreadable": [
+    {
+      "type": 0,
+      "value": "無法讀取此 Mac 的工作主機設定檔。請清除註冊資訊後重新註冊。"
+    }
+  ],
   "settings.thisMac.errorDefault": [
     {
       "type": 0,
@@ -6348,10 +6404,22 @@ export const catalog: MessageCatalog = {
       "value": "找不到 ACP 介面卡。請安裝 claude-agent-acp 或 codex-acp 後重新檢查。"
     }
   ],
+  "settings.thisMac.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "此 Mac 尚未註冊為工作主機。"
+    }
+  ],
   "settings.thisMac.errorNotSignedIn": [
     {
       "type": 0,
       "value": "登入已過期。請重新登入後再註冊。"
+    }
+  ],
+  "settings.thisMac.errorOtherAccount": [
+    {
+      "type": 0,
+      "value": "只有註冊此 Mac 的帳號可以變更。"
     }
   ],
   "settings.thisMac.errorRegisterFailed": [
@@ -6370,6 +6438,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此版本不包含工作主機程式。"
+    }
+  ],
+  "settings.thisMac.errorSyncToolsEmpty": [
+    {
+      "type": 0,
+      "value": "未找到可用工具，因此未變更允許清單。安裝工具後再重新同步。"
     }
   ],
   "settings.thisMac.errorTimeout": [

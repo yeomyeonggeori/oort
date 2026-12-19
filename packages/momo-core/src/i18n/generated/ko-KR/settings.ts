@@ -6384,6 +6384,12 @@ export const catalog: MessageCatalog = {
       "value": "없음"
     }
   ],
+  "settings.macHost.adaptersUnknown": [
+    {
+      "type": 0,
+      "value": "확인할 수 없음"
+    }
+  ],
   "settings.macHost.description": [
     {
       "type": 0,
@@ -6532,6 +6538,50 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 켜는 중"
+    }
+  ],
+  "settings.macHost.resyncCancelAction": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "settings.macHost.resyncedTools": [
+    {
+      "type": 0,
+      "value": "허용 도구를 다시 맞췄어요."
+    }
+  ],
+  "settings.macHost.resyncingTools": [
+    {
+      "type": 0,
+      "value": "맞추는 중"
+    }
+  ],
+  "settings.macHost.resyncRunningConfirm": [
+    {
+      "type": 0,
+      "value": "돌고 있는 원격 작업이 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개 있어요. 다시 맞추면 작업 호스트가 다시 켜지며 진행 중인 원격 작업이 끊길 수 있어요. 계속할까요?"
+    }
+  ],
+  "settings.macHost.resyncToolsAction": [
+    {
+      "type": 0,
+      "value": "다시 맞추기"
+    }
+  ],
+  "settings.macHost.resyncUnknownRunningConfirm": [
+    {
+      "type": 0,
+      "value": "돌고 있는 원격 작업이 있는지 확인하지 못했어요. 다시 맞추면 작업 호스트가 다시 켜져요. 계속할까요?"
     }
   ],
   "settings.macHost.revokedChip": [
@@ -8987,6 +9037,12 @@ export const catalog: MessageCatalog = {
       "value": "이 맥은 이미 호스트로 등록돼 있어요. 목록을 다시 불러오세요."
     }
   ],
+  "settings.thisMac.errorConfigUnreadable": [
+    {
+      "type": 0,
+      "value": "이 맥의 작업 호스트 설정 파일을 읽지 못했어요. 등록 정보를 지우고 다시 등록해 주세요."
+    }
+  ],
   "settings.thisMac.errorDefault": [
     {
       "type": 0,
@@ -9011,10 +9067,22 @@ export const catalog: MessageCatalog = {
       "value": "ACP 어댑터를 찾지 못했어요. claude-agent-acp나 codex-acp를 설치한 뒤 다시 확인하세요."
     }
   ],
+  "settings.thisMac.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "이 맥이 아직 작업 호스트로 등록되지 않았어요."
+    }
+  ],
   "settings.thisMac.errorNotSignedIn": [
     {
       "type": 0,
       "value": "로그인이 만료됐어요. 다시 로그인한 뒤 등록하세요."
+    }
+  ],
+  "settings.thisMac.errorOtherAccount": [
+    {
+      "type": 0,
+      "value": "이 맥을 등록한 계정에서만 바꿀 수 있어요."
     }
   ],
   "settings.thisMac.errorRegisterFailed": [
@@ -9033,6 +9101,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 빌드에는 작업 호스트 프로그램이 없어요."
+    }
+  ],
+  "settings.thisMac.errorSyncToolsEmpty": [
+    {
+      "type": 0,
+      "value": "지금 찾은 도구가 없어 허용 목록을 바꾸지 않았어요. 도구를 설치한 뒤 다시 맞춰 주세요."
     }
   ],
   "settings.thisMac.errorTimeout": [

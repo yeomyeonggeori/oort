@@ -16,6 +16,7 @@
     "allow-work-host-forget",
     "allow-work-host-set-remote-profile",
     "allow-work-host-prepare-remote-profile",
-    "allow-work-host-share"
+    "allow-work-host-share",
+    "allow-work-host-sync-tools"
   ]
 }
