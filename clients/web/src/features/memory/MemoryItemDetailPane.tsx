@@ -5,9 +5,11 @@ import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
 } from "@/design/ui/dialog";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
@@ -477,39 +479,34 @@ export function MemoryItemDetailPane({
           }}
           data-testid="memory-forget-dialog"
         >
-          <div className="flex flex-col gap-3 p-4">
-            <DialogTitle>{formatMessage("memory.detail.forgetTitle")}</DialogTitle>
+          <DialogHeader title={formatMessage("memory.detail.forgetTitle")}>
             <DialogDescription data-testid="memory-forget-description">
               {formatMessage("memory.detail.forgetDescription")}
             </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
             <p className="line-clamp-3 break-keep text-body text-ink">{item.body}</p>
             <p className="break-keep text-meta text-ink-muted">{formatMessage("memory.detail.forgetIrreversible")}</p>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="tap-target"
-                disabled={forget.isPending}
-                onClick={() => setConfirming(false)}
-                data-testid="memory-forget-cancel"
-              >
-                {formatMessage("common.action.cancel")}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                className="tap-target"
-                aria-busy={forget.isPending || undefined}
-                onClick={confirmForget}
-                data-testid="memory-forget-confirm"
-              >
-                {forget.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-                {forget.isPending ? formatMessage("memory.detail.forgetting") : formatMessage("memory.detail.forget")}
-              </Button>
-            </div>
-          </div>
+          </DialogBody>
+          <DialogFooter
+            cancelLabel={formatMessage("common.action.cancel")}
+            cancelDisabled={forget.isPending}
+            cancelTestId="memory-forget-cancel"
+            onCancel={() => setConfirming(false)}
+          >
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              className="tap-target"
+              aria-busy={forget.isPending || undefined}
+              onClick={confirmForget}
+              data-testid="memory-forget-confirm"
+            >
+              {forget.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
+              {forget.isPending ? formatMessage("memory.detail.forgetting") : formatMessage("memory.detail.forget")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </article>

@@ -2636,6 +2636,24 @@ export const catalog: MessageCatalog = {
       "value": "使用的工具"
     }
   ],
+  "settings.devAccess.guideDescription": [
+    {
+      "type": 0,
+      "value": "创建连接后也可以随时在这里重新复制各工具已验证的命令和提示词。不包含实际令牌或密码。"
+    }
+  ],
+  "settings.devAccess.guideTabsLabel": [
+    {
+      "type": 0,
+      "value": "按编程工具查看连接指引"
+    }
+  ],
+  "settings.devAccess.guideTitle": [
+    {
+      "type": 0,
+      "value": "编程工具连接方法"
+    }
+  ],
   "settings.devAccess.howToAddHeading": [
     {
       "type": 0,

@@ -2616,6 +2616,24 @@ export const catalog: MessageCatalog = {
       "value": "使用するツール"
     }
   ],
+  "settings.devAccess.guideDescription": [
+    {
+      "type": 0,
+      "value": "接続を作成した後でも、ツールごとの確認済みコマンドとプロンプトをここから再コピーできます。実際のトークンやパスワードは含まれません。"
+    }
+  ],
+  "settings.devAccess.guideTabsLabel": [
+    {
+      "type": 0,
+      "value": "コーディングツール別の接続案内"
+    }
+  ],
+  "settings.devAccess.guideTitle": [
+    {
+      "type": 0,
+      "value": "コーディングツールの接続方法"
+    }
+  ],
   "settings.devAccess.howToAddHeading": [
     {
       "type": 0,

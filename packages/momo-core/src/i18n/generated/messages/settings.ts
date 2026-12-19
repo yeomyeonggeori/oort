@@ -555,6 +555,9 @@ export const messageKeys = [
   "settings.devAccess.fieldName",
   "settings.devAccess.fieldScope",
   "settings.devAccess.fieldTool",
+  "settings.devAccess.guideDescription",
+  "settings.devAccess.guideTabsLabel",
+  "settings.devAccess.guideTitle",
   "settings.devAccess.howToAddHeading",
   "settings.devAccess.intro",
   "settings.devAccess.listDescAll",
@@ -2360,6 +2363,9 @@ export const argumentSpecs = {
   "settings.devAccess.fieldName": {},
   "settings.devAccess.fieldScope": {},
   "settings.devAccess.fieldTool": {},
+  "settings.devAccess.guideDescription": {},
+  "settings.devAccess.guideTabsLabel": {},
+  "settings.devAccess.guideTitle": {},
   "settings.devAccess.howToAddHeading": {},
   "settings.devAccess.intro": {},
   "settings.devAccess.listDescAll": {},
@@ -4259,6 +4265,9 @@ export interface MessageArgs {
   "settings.devAccess.fieldName": Record<string, never>;
   "settings.devAccess.fieldScope": Record<string, never>;
   "settings.devAccess.fieldTool": Record<string, never>;
+  "settings.devAccess.guideDescription": Record<string, never>;
+  "settings.devAccess.guideTabsLabel": Record<string, never>;
+  "settings.devAccess.guideTitle": Record<string, never>;
   "settings.devAccess.howToAddHeading": Record<string, never>;
   "settings.devAccess.intro": Record<string, never>;
   "settings.devAccess.listDescAll": Record<string, never>;

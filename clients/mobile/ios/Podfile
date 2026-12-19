@@ -117,11 +117,11 @@ if linkage != nil
   use_frameworks! :linkage => linkage.to_sym
 end
 
-# The MomoMobileNotificationService target is deliberately absent from this file.
-# A UNNotificationServiceExtension gets ~24MB and a few hundred milliseconds; it
-# must not inherit the React Native pods graph (audit 2026-08-02 §3.1). Its only
-# sources are MomoPushKit/PushNotification.swift + NotificationService/, which
-# depend on nothing but Foundation, Security and UserNotifications.
+# The MomoMobileNotificationService and MomoMobileLiveActivity targets are deliberately
+# absent from this file. Both app extensions run under tight memory limits (~24-30MB)
+# and must not inherit the React Native pods graph (audit 2026-08-02 §3.1, LA-P1 #7523).
+# NotificationService depends only on Foundation, Security and UserNotifications;
+# LiveActivity depends only on Foundation, SwiftUI, WidgetKit and ActivityKit.
 target 'MomoMobile' do
   use_expo_modules!
   config = use_native_modules!

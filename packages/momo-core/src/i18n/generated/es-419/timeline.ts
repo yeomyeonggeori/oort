@@ -804,6 +804,281 @@ export const catalog: MessageCatalog = {
       "value": "Enviado desde la línea de comandos o una conexión de herramienta de IA"
     }
   ],
+  "timeline.signal.actionCloseRaw": [
+    {
+      "type": 0,
+      "value": "Cerrar"
+    }
+  ],
+  "timeline.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo completar la acción de la señal. Inténtalo de nuevo."
+    }
+  ],
+  "timeline.signal.actionOpenEarlierSignal": [
+    {
+      "type": 0,
+      "value": "Ir a la señal anterior"
+    }
+  ],
+  "timeline.signal.actionPause": [
+    {
+      "type": 0,
+      "value": "Pausar"
+    }
+  ],
+  "timeline.signal.actionRevertDecision": [
+    {
+      "type": 0,
+      "value": "Revertir"
+    }
+  ],
+  "timeline.signal.actionTakeOver": [
+    {
+      "type": 0,
+      "value": "Me encargo"
+    }
+  ],
+  "timeline.signal.actionViewRaw": [
+    {
+      "type": 0,
+      "value": "Ver carga original"
+    }
+  ],
+  "timeline.signal.agentReportTag": [
+    {
+      "type": 0,
+      "value": "Reporte del agente"
+    }
+  ],
+  "timeline.signal.externalBadge": [
+    {
+      "type": 0,
+      "value": "Mensaje externo"
+    }
+  ],
+  "timeline.signal.fallbackSummary": [
+    {
+      "type": 0,
+      "value": "Se recibió una señal de "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    }
+  ],
+  "timeline.signal.phoneRawNotice": [
+    {
+      "type": 0,
+      "value": "Consulta la carga original en la web o en Mac"
+    }
+  ],
+  "timeline.signal.rawExpired30d": [
+    {
+      "type": 0,
+      "value": "La carga original se eliminó tras 30 días. El resumen permanece."
+    }
+  ],
+  "timeline.signal.rawFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la carga original."
+    }
+  ],
+  "timeline.signal.rawLoading": [
+    {
+      "type": 0,
+      "value": "Cargando carga enmascarada…"
+    }
+  ],
+  "timeline.signal.rawMaskedCount": [
+    {
+      "type": 0,
+      "value": "Se enmascararon "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " valores confidenciales"
+    }
+  ],
+  "timeline.signal.rawMaskedNone": [
+    {
+      "type": 0,
+      "value": "Sin valores enmascarados"
+    }
+  ],
+  "timeline.signal.rawSourceUrlLabel": [
+    {
+      "type": 0,
+      "value": "URL de origen"
+    }
+  ],
+  "timeline.signal.rawTitle": [
+    {
+      "type": 0,
+      "value": "Carga original enmascarada"
+    }
+  ],
+  "timeline.signal.rawTruncated16k": [
+    {
+      "type": 0,
+      "value": "Las cadenas de más de 16KiB se truncaron"
+    }
+  ],
+  "timeline.signal.rawUnauthorized": [
+    {
+      "type": 0,
+      "value": "Solo los miembros de este canal pueden ver la carga original."
+    }
+  ],
+  "timeline.signal.statusAwaitingMerge": [
+    {
+      "type": 0,
+      "value": "Esperando revisión de "
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    }
+  ],
+  "timeline.signal.statusDismissedDuplicate": [
+    {
+      "type": 0,
+      "value": "Duplicada → Señal anterior"
+    }
+  ],
+  "timeline.signal.statusDismissedNotTask": [
+    {
+      "type": 0,
+      "value": "No es una tarea · "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "timeline.signal.statusFailed": [
+    {
+      "type": 0,
+      "value": "Error · "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "timeline.signal.statusHandedOff": [
+    {
+      "type": 0,
+      "value": "Entregada a "
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    }
+  ],
+  "timeline.signal.statusPausedAutomation": [
+    {
+      "type": 0,
+      "value": "Automatización en pausa"
+    }
+  ],
+  "timeline.signal.statusPausedLimit": [
+    {
+      "type": 0,
+      "value": "En espera por límite"
+    }
+  ],
+  "timeline.signal.statusPrOpened": [
+    {
+      "type": 0,
+      "value": "PR #"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " abierto"
+    }
+  ],
+  "timeline.signal.statusReceived": [
+    {
+      "type": 0,
+      "value": "Recibida"
+    }
+  ],
+  "timeline.signal.statusResolvedMerged": [
+    {
+      "type": 0,
+      "value": "Listo · Fusionado"
+    }
+  ],
+  "timeline.signal.statusTriaging": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " está revisando"
+    }
+  ],
+  "timeline.signal.statusWorking": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " está trabajando"
+    }
+  ],
+  "timeline.signal.statusWorkingStep": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " está trabajando · "
+    },
+    {
+      "type": 1,
+      "value": "step"
+    }
+  ],
+  "timeline.signal.statusWorkOpened": [
+    {
+      "type": 0,
+      "value": "Tarea #"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " · Responsable "
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    }
+  ],
+  "timeline.signal.testBadge": [
+    {
+      "type": 0,
+      "value": "Señal de prueba"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,

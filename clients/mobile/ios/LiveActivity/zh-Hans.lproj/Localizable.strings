@@ -1,0 +1,26 @@
+"live_activity.status.queued" = "等待中";
+"live_activity.status.running" = "处理中";
+"live_activity.status.paused" = "已暂停";
+"live_activity.status.awaiting_approval" = "需要审批";
+"live_activity.status.delayed" = "需要检查更新";
+"live_activity.status.succeeded" = "已完成";
+"live_activity.status.failed" = "失败";
+"live_activity.status.timed_out" = "已超时";
+"live_activity.status.cancelled" = "已取消";
+"live_activity.status.ended" = "已结束";
+
+"live_activity.note.queued" = "正在等待开始此任务。";
+"live_activity.note.running" = "所选任务正在进行中。";
+"live_activity.note.paused" = "此任务当前已暂停。";
+"live_activity.note.awaiting_approval" = "请在应用中查看并决定。";
+"live_activity.note.delayed" = "未能确认最新状态。";
+"live_activity.note.succeeded" = "此任务已完成。";
+"live_activity.note.failed" = "请在应用中查看结果。";
+"live_activity.note.timed_out" = "超出时间限制，任务已停止。";
+"live_activity.note.cancelled" = "此任务已取消。";
+
+"live_activity.action.open" = "打开";
+"live_activity.action.check_in_app" = "在应用中查看";
+
+"live_activity.a11y.approval_mark" = "需要审批";
+"live_activity.a11y.paused_mark" = "已暂停";

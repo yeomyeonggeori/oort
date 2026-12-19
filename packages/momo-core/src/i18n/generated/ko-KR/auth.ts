@@ -691,6 +691,208 @@ export const catalog: MessageCatalog = {
       "value": "연결을 만들 수 있어요."
     }
   ],
+  "auth.devAccessGuide.antigravityOverwriteWarning": [
+    {
+      "type": 0,
+      "value": "agy mcp add는 같은 이름의 항목이 이미 있으면 덮어써요. 먼저 agy mcp list로 겹치지 않는지 확인해 주세요."
+    }
+  ],
+  "auth.devAccessGuide.claudeEnvWarning": [
+    {
+      "type": 0,
+      "value": "환경 변수는 같은 터미널에서 실행하는 다른 프로그램에도 전달되니 다 쓰고 나면 터미널을 닫아 주세요. .mcp.json에는 서버 주소가 들어가므로 저장소에 올리지 말아 주세요."
+    }
+  ],
+  "auth.devAccessGuide.cliAddLabel": [
+    {
+      "type": 0,
+      "value": "도구에 추가"
+    }
+  ],
+  "auth.devAccessGuide.cliListHint": [
+    {
+      "type": 0,
+      "value": "실행 전에 "
+    },
+    {
+      "type": 1,
+      "value": "listCommand"
+    },
+    {
+      "type": 0,
+      "value": "로 oort 항목이 이미 있는지 먼저 확인해 주세요."
+    }
+  ],
+  "auth.devAccessGuide.cliLoginLabel": [
+    {
+      "type": 0,
+      "value": "먼저 oort에 로그인"
+    }
+  ],
+  "auth.devAccessGuide.cliSectionDescription": [
+    {
+      "type": 0,
+      "value": "oort 명령줄 도구로 로그인한 뒤 아래 한 줄로 연결해요. 설정 파일에 비밀이 남지 않아요."
+    }
+  ],
+  "auth.devAccessGuide.cliSectionTitle": [
+    {
+      "type": 0,
+      "value": "oort mcp로 연결하기"
+    }
+  ],
+  "auth.devAccessGuide.codexBackupWarning": [
+    {
+      "type": 0,
+      "value": "실행 전에 ~/.codex/config.toml을 백업해 주세요. codex mcp add가 기존 설정을 다시 쓰면서 다른 줄이 빠질 수 있어요."
+    }
+  ],
+  "auth.devAccessGuide.envAddLabel": [
+    {
+      "type": 0,
+      "value": "2. 도구에 한 줄로 추가"
+    }
+  ],
+  "auth.devAccessGuide.envConfigLabel": [
+    {
+      "type": 0,
+      "value": "또는 설정 파일에 직접 추가 ("
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "auth.devAccessGuide.envSummary": [
+    {
+      "type": 0,
+      "value": "환경 변수로 연결하기"
+    }
+  ],
+  "auth.devAccessGuide.envTokenLabel": [
+    {
+      "type": 0,
+      "value": "1. 연결 값을 환경 변수에 넣기"
+    }
+  ],
+  "auth.devAccessGuide.openDocs": [
+    {
+      "type": 0,
+      "value": "코딩 도구 연결 안내 문서 보기"
+    }
+  ],
+  "auth.devAccessGuide.promptLabel": [
+    {
+      "type": 0,
+      "value": "코딩 도구에 붙여 넣을 프롬프트"
+    }
+  ],
+  "auth.devAccessGuide.promptWithCli": [
+    {
+      "type": 0,
+      "value": "oort(우리 팀 메신저)를 이 코딩 도구에 연결해 줘. 아래 차례대로 하고, 한 단계라도 실패하면 거기서 멈추고 무엇이 실패했는지만 알려 줘.\n\n지킬 것\n- 토큰이나 비밀번호를 나에게 묻지 마. 화면, 파일, 명령 인자에 적지도 마. 로그인은 브라우저에서 내가 직접 해.\n- 도구의 설정 파일을 직접 고치지 말고, 이 도구의 공식 명령만 써.\n- oort라는 이름의 MCP 항목이 이미 있으면 덮어쓰지 말고 거기서 멈춰서 나에게 물어봐.\n- 한 단계라도 실패하면 바로 멈추고 실패한 이유만 알려 줘.\n\n차례\n1. oort --version으로 명령줄 도구가 있는지 확인해. 없으면 거기서 멈추고 oort 명령줄 도구가 아직 설치되지 않았다고 알려 줘.\n2. oort whoami를 돌려. 로그인이 필요하다고 나오면 oort login --server "
+    },
+    {
+      "type": 1,
+      "value": "serverUrl"
+    },
+    {
+      "type": 0,
+      "value": "를 돌리고, 내가 브라우저에서 승인할 때까지 기다려.\n3. 이 도구의 공식 MCP 목록 명령(claude mcp list, codex mcp list, agy mcp list)으로 oort 항목이 이미 있는지 먼저 확인해. 이미 있으면 덮어쓰지 말고 멈춰서 나에게 물어봐.\n4. oort 항목이 없으면 이 도구에 맞는 공식 명령 한 줄로 더해. 아래에 없는 도구는 아직 안내하지 않으니 멈추고 알려 줘.\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Antigravity: "
+    },
+    {
+      "type": 1,
+      "value": "antigravityAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n5. 새 세션에서 oort_me_whoami 도구를 불러 연결을 확인하고, 내가 누구로 어떤 범위로 붙었는지 한 줄로 알려 줘."
+    }
+  ],
+  "auth.devAccessGuide.promptWithoutCli": [
+    {
+      "type": 0,
+      "value": "oort(우리 팀 메신저)를 이 코딩 도구에 연결해 줘. 토큰은 이미 환경 변수 "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnv"
+    },
+    {
+      "type": 0,
+      "value": "에 들어 있어. 아래 규칙과 차례대로 하고, 한 단계라도 실패하면 거기서 멈추고 무엇이 실패했는지만 알려 줘.\n\n지킬 것\n- 토큰이나 비밀번호를 나에게 묻지 마. 환경 변수 "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnv"
+    },
+    {
+      "type": 0,
+      "value": "의 값을 읽거나 출력하거나 파일, 명령 인자에 적지도 말고, 변수 이름이나 참조 표기만 써.\n- 도구의 설정 파일(.mcp.json, ~/.codex/config.toml 등)을 직접 고치지 말고, 이 도구의 공식 명령만 써.\n- oort라는 이름의 MCP 항목이 이미 있으면 덮어쓰지 말고 거기서 멈춰서 나에게 물어봐.\n- 한 단계라도 실패하면 바로 멈추고 실패한 이유만 알려 줘.\n\n차례\n1. 이 도구의 공식 MCP 목록 명령(claude mcp list 또는 codex mcp list)으로 oort 항목이 이미 있는지 먼저 확인해. 이미 있으면 덮어쓰지 말고 멈춰서 나에게 물어봐.\n2. oort 항목이 없으면 이 도구에 맞는 공식 명령 한 줄로 더해. 아래에 없는 도구(Grok Build, Antigravity 등)는 아직 비밀 없이 붙이는 길을 안내하지 않으니 멈추고 알려 줘.\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n     (작은따옴표를 그대로 써서 "
+    },
+    {
+      "type": 1,
+      "value": "tokenEnvRef"
+    },
+    {
+      "type": 0,
+      "value": "이 셸에서 풀리지 않게 해.)\n3. 새 세션에서 oort_me_whoami 도구를 불러 연결을 확인하고, 내가 누구로 어떤 범위로 붙었는지 한 줄로 알려 줘."
+    }
+  ],
+  "auth.devAccessGuide.unverifiedAntigravity": [
+    {
+      "type": 0,
+      "value": "Antigravity는 명령줄 도구 없이 비밀 없이 HTTP로 붙이는 길을 아직 확인하지 못했어요. oort 명령줄 도구가 배포된 뒤에 안내해요."
+    }
+  ],
+  "auth.devAccessGuide.unverifiedGrok": [
+    {
+      "type": 0,
+      "value": "Grok Build는 비밀 없이 붙이는 공식 명령을 아직 확인하지 못했어요. 확인이 끝나면 이 자리에 채워요."
+    }
+  ],
+  "auth.devAccessGuide.unverifiedTitle": [
+    {
+      "type": 0,
+      "value": "아직 확인하지 못했어요"
+    }
+  ],
   "auth.devAccessKind.card": [
     {
       "type": 0,

@@ -2640,6 +2640,24 @@ export const catalog: MessageCatalog = {
       "value": "Outil utilisé"
     }
   ],
+  "settings.devAccess.guideDescription": [
+    {
+      "type": 0,
+      "value": "Copiez a nouveau les commandes et prompts verifies pour chaque outil, meme apres avoir cree une connexion. Aucun jeton ni mot de passe reel n'y figure."
+    }
+  ],
+  "settings.devAccess.guideTabsLabel": [
+    {
+      "type": 0,
+      "value": "Guide de connexion par outil de code"
+    }
+  ],
+  "settings.devAccess.guideTitle": [
+    {
+      "type": 0,
+      "value": "Connexion des outils de code"
+    }
+  ],
   "settings.devAccess.howToAddHeading": [
     {
       "type": 0,

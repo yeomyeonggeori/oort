@@ -1,0 +1,26 @@
+"live_activity.status.queued" = "대기 중";
+"live_activity.status.running" = "작업 중";
+"live_activity.status.paused" = "일시정지";
+"live_activity.status.awaiting_approval" = "승인 필요";
+"live_activity.status.delayed" = "업데이트 확인 필요";
+"live_activity.status.succeeded" = "완료";
+"live_activity.status.failed" = "실패";
+"live_activity.status.timed_out" = "시간 초과";
+"live_activity.status.cancelled" = "취소됨";
+"live_activity.status.ended" = "종료됨";
+
+"live_activity.note.queued" = "작업을 시작할 차례를 기다리고 있어요.";
+"live_activity.note.running" = "선택한 작업이 진행되고 있어요.";
+"live_activity.note.paused" = "작업이 잠시 멈춰 있어요.";
+"live_activity.note.awaiting_approval" = "앱에서 내용을 보고 결정해 주세요.";
+"live_activity.note.delayed" = "최근 상태를 확인하지 못했어요.";
+"live_activity.note.succeeded" = "작업이 끝났어요.";
+"live_activity.note.failed" = "앱에서 결과를 확인해 주세요.";
+"live_activity.note.timed_out" = "제한 시간이 지나 작업이 멈췄어요.";
+"live_activity.note.cancelled" = "작업이 취소되었어요.";
+
+"live_activity.action.open" = "열기";
+"live_activity.action.check_in_app" = "앱에서 확인";
+
+"live_activity.a11y.approval_mark" = "승인 필요";
+"live_activity.a11y.paused_mark" = "일시정지";

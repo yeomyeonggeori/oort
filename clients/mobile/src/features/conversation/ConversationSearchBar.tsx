@@ -5,13 +5,14 @@ import {BAR_CONTROL_MAX_SCALE, QuietButton} from '../../design/atoms';
 import {GlassSurface} from '../../design/glass';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS, HOME_ICON_SIZE} from '../../design/icons';
 import {usePalette, useStyles} from '../../design/theme';
-import {ds2Radius, font, line, PRESSED_OPACITY, slopTo, space, type Palette} from '../../design/tokens';
+import {ds2Radius, font, line, slopTo, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {CONV} from './convDesign';
 import type {SearchPosition} from './conversationSearchModel';
 
 // =============================================================================
-// 대화 안 검색의 키보드 위 띠 (#5364 · #6028) — 「사람으로 찾기」 · 「날짜로 찾기」 · 「1/204」 · ▲ ▼.
+// 대화 안 검색의 키보드 위 이동 막대 (#5364 · #6028 · #7515) —
+// 「1 / 204」 · 0건 안내 + 「조건 지우기」 · ▲ ▼.
 //
 // `ConversationLayout` 의 `composer` 슬롯에 서므로 네이티브 `KeyboardPane` 을 컴포저와 그대로 공유한다:
 // 키보드가 올라오면 키보드 위에, 내려가면 홈 표시줄 위에 정확히 붙어 어긋남이 0pt 다.
@@ -27,7 +28,6 @@ export const COMPOSER_HIDDEN: ViewStyle = {display: 'none'};
 /** 알약 안쪽 여백 — 알약의 선(헤어라인)을 던 값이라 원이 바깥 가장자리에서 사방 `composerGap` 이다(`Composer` 의 `BAR_PAD_X` 와 같은 식). */
 const BAR_PAD = CONV.composerGap - StyleSheet.hairlineWidth;
 const CIRCLE_SLOP = slopTo(CONV.composerCircle);
-const CHIP_SLOP = slopTo(line.label);
 
 export function ConversationSearchBar({
   phase,
@@ -36,12 +36,9 @@ export function ConversationSearchBar({
   canNewer,
   loadingMore,
   canContinueSearch = false,
-  authorLabel,
-  dateLabel,
-  onPickPerson,
-  onPickDate,
-  onClearPerson,
-  onClearDate,
+  authorLabel = null,
+  dateLabel = null,
+  onClearFilters,
   onOlder,
   onNewer,
   onContinueSearch,
@@ -55,14 +52,12 @@ export function ConversationSearchBar({
   loadingMore: boolean;
   /** 자동 조회 한도 뒤에도 확인할 쪽·이력이 남았는가 — 「계속 찾기」 단추를 세운다. */
   canContinueSearch?: boolean;
-  /** 선택된 사람 이름. 없으면 `null`. */
-  authorLabel: string | null;
-  /** 선택된 날짜 문구. 없으면 `null`. */
-  dateLabel: string | null;
-  onPickPerson: () => void;
-  onPickDate: () => void;
-  onClearPerson: () => void;
-  onClearDate: () => void;
+  /** 선택된 사람 이름(0건 조건 안내용). 없으면 `null`. */
+  authorLabel?: string | null;
+  /** 선택된 날짜/기간 문구(0건 조건 안내용). 없으면 `null`. */
+  dateLabel?: string | null;
+  /** 0건 상태에서 「조건 지우기」 1회로 사람 · 날짜 두 조건만 풀고 검색어를 남긴다(#7515). */
+  onClearFilters?: () => void;
   onOlder: () => void;
   onNewer: () => void;
   onContinueSearch?: () => void;
@@ -91,14 +86,13 @@ export function ConversationSearchBar({
         )
       : undefined;
 
-  const personLabel =
-    authorLabel !== null
-      ? formatMessage('mobile.convSearch.filterPersonActive', {name: authorLabel})
-      : formatMessage('mobile.convSearch.filterPerson');
-  const dateButtonLabel =
-    dateLabel !== null
-      ? formatMessage('mobile.convSearch.filterDateActive', {date: dateLabel})
-      : formatMessage('mobile.convSearch.filterDate');
+  const activeFilterSummary = [authorLabel, dateLabel]
+    .filter((v): v is string => v !== null && v !== '')
+    .join(' · ');
+  const hasActiveFilter = activeFilterSummary !== '';
+  const isEmpty = positionLabel === null && phase === 'empty';
+  const olderLocked = isEmpty || !canOlder || loadingMore;
+  const newerLocked = isEmpty || !canNewer;
 
   let center: React.ReactNode = null;
   if (positionLabel !== null) {
@@ -182,125 +176,55 @@ export function ConversationSearchBar({
 
   return (
     <View style={styles.dock} testID="conversation-search-bar">
-      {authorLabel !== null || dateLabel !== null ? (
-        <View style={styles.chips} testID="conversation-search-chips">
-          {authorLabel !== null ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={formatMessage('mobile.convSearch.clearFilter', {label: authorLabel})}
-              onPress={onClearPerson}
-              hitSlop={CHIP_SLOP}
-              style={({pressed}) => [styles.chip, pressed && styles.pressedOpacity]}
-              testID="conversation-search-chip-person">
-              <Image
-                accessibilityElementsHidden
-                source={HOME_ICONS.user}
-                style={[styles.chipGlyph, {tintColor: palette.accentText}]}
-              />
-              <Text style={styles.chipLabel} numberOfLines={1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-                {authorLabel}
-              </Text>
-              <Image
-                accessibilityElementsHidden
-                source={CONV_ICONS.cross}
-                style={[styles.chipCross, {tintColor: palette.accentText}]}
-              />
-            </Pressable>
-          ) : null}
-          {dateLabel !== null ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={formatMessage('mobile.convSearch.clearFilter', {label: dateLabel})}
-              onPress={onClearDate}
-              hitSlop={CHIP_SLOP}
-              style={({pressed}) => [styles.chip, pressed && styles.pressedOpacity]}
-              testID="conversation-search-chip-date">
-              <Image
-                accessibilityElementsHidden
-                source={CONV_ICONS.calendar}
-                style={[styles.chipGlyph, {tintColor: palette.accentText}]}
-              />
-              <Text style={styles.chipLabel} numberOfLines={1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-                {dateLabel}
-              </Text>
-              <Image
-                accessibilityElementsHidden
-                source={CONV_ICONS.cross}
-                style={[styles.chipCross, {tintColor: palette.accentText}]}
-              />
-            </Pressable>
+      {isEmpty ? (
+        <View style={styles.emptyGuideBox} testID="conversation-search-empty-banner">
+          <Text
+            style={styles.emptyGuideText}
+            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+            testID="conversation-search-empty-guide">
+            {hasActiveFilter
+              ? formatMessage('mobile.convSearch.emptyFilterGuide', {filters: activeFilterSummary})
+              : formatMessage('mobile.convSearch.emptyQueryGuide')}
+          </Text>
+          {hasActiveFilter && onClearFilters !== undefined ? (
+            <QuietButton
+              size="small"
+              label={formatMessage('mobile.convSearch.clearFilters')}
+              onPress={onClearFilters}
+              testID="conversation-search-clear-filters"
+            />
           ) : null}
         </View>
       ) : null}
       <GlassSurface radius={CONV.composerRadius} style={styles.pill} testID="conversation-search-bar-pill">
         <View style={styles.bar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={personLabel}
-            accessibilityState={{selected: authorLabel !== null}}
-            onPress={onPickPerson}
-            hitSlop={CIRCLE_SLOP}
-            style={({pressed}) => [
-              styles.circle,
-              authorLabel !== null && styles.circleActive,
-              pressed && styles.circlePressed,
-            ]}
-            testID="conversation-search-filter-person">
-            <Image
-              source={HOME_ICONS.user}
-              style={[
-                styles.iconSmall,
-                {tintColor: authorLabel !== null ? palette.accentText : palette.text},
-              ]}
-            />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={dateButtonLabel}
-            accessibilityState={{selected: dateLabel !== null}}
-            onPress={onPickDate}
-            hitSlop={CIRCLE_SLOP}
-            style={({pressed}) => [
-              styles.circle,
-              dateLabel !== null && styles.circleActive,
-              pressed && styles.circlePressed,
-            ]}
-            testID="conversation-search-filter-date">
-            <Image
-              source={CONV_ICONS.calendar}
-              style={[
-                styles.iconSmall,
-                {tintColor: dateLabel !== null ? palette.accentText : palette.text},
-              ]}
-            />
-          </Pressable>
           {center}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={formatMessage('mobile.convSearch.barOlder')}
-            accessibilityState={{disabled: !canOlder, busy: loadingMore}}
-            disabled={!canOlder || loadingMore}
+            accessibilityState={{disabled: olderLocked, busy: loadingMore}}
+            disabled={olderLocked}
             onPress={onOlder}
             hitSlop={CIRCLE_SLOP}
             style={({pressed}) => [styles.circle, pressed && styles.circlePressed]}
             testID="conversation-search-older">
             <Image
               source={CONV_ICONS.chevronUp}
-              style={[styles.icon, {tintColor: canOlder ? palette.text : palette.textFaint}]}
+              style={[styles.icon, {tintColor: olderLocked ? palette.textFaint : palette.text}]}
             />
           </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={formatMessage('mobile.convSearch.barNewer')}
-            accessibilityState={{disabled: !canNewer}}
-            disabled={!canNewer}
+            accessibilityState={{disabled: newerLocked}}
+            disabled={newerLocked}
             onPress={onNewer}
             hitSlop={CIRCLE_SLOP}
             style={({pressed}) => [styles.circle, pressed && styles.circlePressed]}
             testID="conversation-search-newer">
             <Image
               source={HOME_ICONS.down}
-              style={[styles.iconDown, {tintColor: canNewer ? palette.text : palette.textFaint}]}
+              style={[styles.iconDown, {tintColor: newerLocked ? palette.textFaint : palette.text}]}
             />
           </Pressable>
         </View>
@@ -317,29 +241,26 @@ const buildStyles = (color: Palette) =>
       paddingTop: CONV.composerTopAir,
       gap: space.xs,
     },
-    chips: {
+    emptyGuideBox: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: space.xs,
-    },
-    chip: {
-      flexDirection: 'row',
       alignItems: 'center',
-      gap: space.xs,
-      paddingHorizontal: space.sm,
-      paddingVertical: space.xs,
-      borderRadius: ds2Radius.pill,
-      backgroundColor: color.accentSurface,
+      justifyContent: 'space-between',
+      gap: space.sm,
+      paddingHorizontal: space.md,
+      paddingVertical: space.sm,
+      borderRadius: ds2Radius.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: color.border,
+      backgroundColor: color.surface,
     },
-    chipGlyph: {width: 14, height: 14},
-    chipLabel: {
-      maxWidth: 160,
+    emptyGuideText: {
+      flex: 1,
+      minWidth: 120,
       fontSize: font.label,
       lineHeight: line.label,
-      color: color.accentText,
-      fontWeight: '600',
+      color: color.textMuted,
     },
-    chipCross: {width: 12, height: 12},
     pill: {
       borderRadius: CONV.composerRadius,
       borderWidth: StyleSheet.hairlineWidth,
@@ -360,13 +281,10 @@ const buildStyles = (color: Palette) =>
       justifyContent: 'center',
       backgroundColor: color.surfaceMuted,
     },
-    circleActive: {backgroundColor: color.accentSurface},
     circlePressed: {backgroundColor: color.surfacePressed},
-    pressedOpacity: {opacity: PRESSED_OPACITY},
     icon: {width: CONV_ICON_SIZE.chevronUp, height: CONV_ICON_SIZE.chevronUp},
-    iconSmall: {width: HOME_ICON_SIZE.user, height: HOME_ICON_SIZE.user},
     iconDown: {width: HOME_ICON_SIZE.down, height: HOME_ICON_SIZE.down},
-    center: {flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center'},
+    center: {flex: 1, minWidth: 0, alignItems: 'flex-start', justifyContent: 'center', paddingLeft: space.sm},
     position: {fontSize: font.heading, lineHeight: line.heading, color: color.text, fontWeight: '700'},
     status: {fontSize: font.label, lineHeight: line.label, color: color.textMuted},
   });

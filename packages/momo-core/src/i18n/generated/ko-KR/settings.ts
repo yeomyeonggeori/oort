@@ -3825,6 +3825,24 @@ export const catalog: MessageCatalog = {
       "value": "쓰는 도구"
     }
   ],
+  "settings.devAccess.guideDescription": [
+    {
+      "type": 0,
+      "value": "연결을 만든 뒤에도 도구별로 확인된 명령과 프롬프트를 여기서 다시 복사할 수 있어요. 실제 토큰이나 비밀번호는 들어가지 않아요."
+    }
+  ],
+  "settings.devAccess.guideTabsLabel": [
+    {
+      "type": 0,
+      "value": "코딩 도구별 연결 안내"
+    }
+  ],
+  "settings.devAccess.guideTitle": [
+    {
+      "type": 0,
+      "value": "코딩 도구 연결 방법"
+    }
+  ],
   "settings.devAccess.howToAddHeading": [
     {
       "type": 0,
