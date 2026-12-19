@@ -11,7 +11,9 @@ import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { CLAUDE_MCP_ASSIST_BUILD_FLAG, claudeMcpAssistBuildFlagOn } from "@/lib/env";
 
-let mockAssistFlag = false;
+// Leave undefined by default so tests exercise the real build flag from @/lib/env;
+// only set true in tests that explicitly verify the post-verification UI flow.
+let mockAssistFlagOverride: boolean | undefined;
 let mockIsMac = true;
 
 vi.mock("@/lib/env", async (importOriginal) => {
@@ -19,7 +21,7 @@ vi.mock("@/lib/env", async (importOriginal) => {
   return {
     ...actual,
     get CLAUDE_MCP_ASSIST_BUILD_FLAG() {
-      return mockAssistFlag;
+      return mockAssistFlagOverride ?? actual.CLAUDE_MCP_ASSIST_BUILD_FLAG;
     },
   };
 });
@@ -113,7 +115,7 @@ function renderCard(options?: {
 }
 
 beforeEach(() => {
-  mockAssistFlag = false;
+  mockAssistFlagOverride = undefined;
   mockIsMac = true;
   vi.clearAllMocks();
   mockAgentPortRetireLegacy.mockResolvedValue({ outcome: "already_done", removedMcp: false });
@@ -150,6 +152,8 @@ afterEach(() => {
 
 describe("ClaudeCodeInstallCard (#7459)", () => {
   it("keeps build flag off by default and renders 0 execute buttons before live verification", async () => {
+    const actualEnv = await vi.importActual<typeof import("@/lib/env")>("@/lib/env");
+    expect(actualEnv.CLAUDE_MCP_ASSIST_BUILD_FLAG).toBe(false);
     expect(CLAUDE_MCP_ASSIST_BUILD_FLAG).toBe(false);
     expect(claudeMcpAssistBuildFlagOn(undefined)).toBe(false);
     expect(claudeMcpAssistBuildFlagOn("false")).toBe(false);
@@ -165,13 +169,13 @@ describe("ClaudeCodeInstallCard (#7459)", () => {
 
   it("renders nothing on non-macOS platforms", () => {
     mockIsMac = false;
-    mockAssistFlag = true;
+    mockAssistFlagOverride = true;
     const { container } = renderCard();
     expect(container.innerHTML).toBe("");
   });
 
   it("renders all 7 consent items, runs 0 times on open/cancel, and runs 1 time on confirm", async () => {
-    mockAssistFlag = true;
+    mockAssistFlagOverride = true;
     const onAnnounce = vi.fn();
     renderCard({ onAnnounce });
 
@@ -254,7 +258,7 @@ describe("ClaudeCodeInstallCard (#7459)", () => {
   });
 
   it("blocks issuance when re-checked workspace policy denies creation", async () => {
-    mockAssistFlag = true;
+    mockAssistFlagOverride = true;
     mockGetPolicy.mockResolvedValue({
       policy: "off",
       canCreate: false,
@@ -279,7 +283,7 @@ describe("ClaudeCodeInstallCard (#7459)", () => {
   });
 
   it("falls back to collapsed manual details on preview failure with 0 credential issuance", async () => {
-    mockAssistFlag = true;
+    mockAssistFlagOverride = true;
     mockPreview.mockResolvedValue({ outcome: "manual", reason: "endpoint_not_allowed" });
     renderCard();
 
@@ -294,7 +298,7 @@ describe("ClaudeCodeInstallCard (#7459)", () => {
   });
 
   it("revokes server credential on CLI failure and surfaces cleanup failure notices", async () => {
-    mockAssistFlag = true;
+    mockAssistFlagOverride = true;
     mockExecute.mockResolvedValue({
       outcome: "manual",
       reason: "cli_failed",
@@ -324,7 +328,7 @@ describe("ClaudeCodeInstallCard (#7459)", () => {
   });
 
   it("disconnects local store/CLI and revokes the server credential", async () => {
-    mockAssistFlag = true;
+    mockAssistFlagOverride = true;
     mockStatus.mockResolvedValue({
       installed: true,
       connectionId: CONN_ID,
@@ -345,7 +349,7 @@ describe("ClaudeCodeInstallCard (#7459)", () => {
   });
 
   it("renders zero Korean characters on the English (en-US) screen", async () => {
-    mockAssistFlag = true;
+    mockAssistFlagOverride = true;
     renderCard({ locale: "en-US" });
     expect(document.body.textContent ?? "").not.toMatch(/[\uAC00-\uD7A3]/);
 
