@@ -1,9 +1,27 @@
 import React, {useRef} from 'react';
-import {Image, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type ImageSourcePropType,
+} from 'react-native';
 import {BAR_CONTROL_MAX_SCALE, QuietButton} from '../../design/atoms';
+import {FeedChip} from '../../design/feedRowParts';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from '../../design/icons';
 import {useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
-import {ds2Radius, font, line, PRESSED_OPACITY, slopTo, space, type Palette} from '../../design/tokens';
+import {
+  ds2Radius,
+  FEED_ROW,
+  font,
+  line,
+  PRESSED_OPACITY,
+  slopTo,
+  space,
+  type Palette,
+} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {CONV} from './convDesign';
 
@@ -20,8 +38,72 @@ import {CONV} from './convDesign';
 /** 입력칸 지우기 단추의 지름. 눈에 보이는 원이고 엄지 44 는 `slopTo` 가 채운다. */
 const CLEAR_SIZE = space.xl;
 const CLEAR_SLOP = slopTo(CLEAR_SIZE);
-const CHIP_SLOP = slopTo(line.label + space.xs * 2);
+const CHIP_SLOP = slopTo(FEED_ROW.chipHeight);
 const CHIP_CLEAR_SLOP = slopTo(space.lg);
+const NOOP = () => {};
+
+function ActiveFilterChip({
+  value,
+  spokenLabel,
+  clearLabel,
+  icon,
+  onPick,
+  onClear,
+  pickTestID,
+  activeChipTestID,
+  clearTestID,
+}: {
+  value: string;
+  spokenLabel: string;
+  clearLabel: string;
+  icon: ImageSourcePropType;
+  onPick?: () => void;
+  onClear?: () => void;
+  pickTestID: string;
+  activeChipTestID: string;
+  clearTestID: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const palette = usePalette();
+
+  return (
+    <View style={[styles.chip, styles.chipActive]} testID={activeChipTestID}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={spokenLabel}
+        accessibilityState={{selected: true}}
+        onPress={onPick}
+        hitSlop={CHIP_SLOP}
+        style={({pressed}) => [styles.chipMain, pressed && styles.pressedOpacity]}
+        testID={pickTestID}>
+        <Image
+          accessibilityElementsHidden
+          source={icon}
+          style={[styles.chipGlyph, {tintColor: palette.accentText}]}
+        />
+        <Text
+          style={[styles.chipLabel, styles.chipLabelActive]}
+          numberOfLines={1}
+          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
+          {value}
+        </Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={clearLabel}
+        onPress={onClear}
+        hitSlop={CHIP_CLEAR_SLOP}
+        style={({pressed}) => [styles.chipClearBtn, pressed && styles.pressedOpacity]}
+        testID={clearTestID}>
+        <Image
+          accessibilityElementsHidden
+          source={CONV_ICONS.cross}
+          style={[styles.chipCross, {tintColor: palette.accentText}]}
+        />
+      </Pressable>
+    </View>
+  );
+}
 
 export function ConversationSearchRow({
   query,
@@ -126,121 +208,54 @@ export function ConversationSearchRow({
       {/* 입력칸 바로 아래 칩 2개 — 사람 → 날짜 순(#7515). */}
       <View style={styles.chipsRow} testID="conversation-search-filter-chips">
         {authorLabel !== null ? (
-          <View style={[styles.chip, styles.chipActive]} testID="conversation-search-chip-person">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={personSpoken}
-              accessibilityState={{selected: true}}
-              onPress={onPickPerson}
-              hitSlop={CHIP_SLOP}
-              style={({pressed}) => [styles.chipMain, pressed && styles.pressedOpacity]}
-              testID="conversation-search-filter-person">
-              <Image
-                accessibilityElementsHidden
-                source={HOME_ICONS.user}
-                style={[styles.chipGlyph, {tintColor: palette.accentText}]}
-              />
-              <Text
-                style={[styles.chipLabel, styles.chipLabelActive]}
-                numberOfLines={1}
-                maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-                {authorLabel}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={formatMessage('mobile.convSearch.clearFilter', {label: authorLabel})}
-              onPress={onClearPerson}
-              hitSlop={CHIP_CLEAR_SLOP}
-              style={({pressed}) => [styles.chipClearBtn, pressed && styles.pressedOpacity]}
-              testID="conversation-search-chip-person-clear">
-              <Image
-                accessibilityElementsHidden
-                source={CONV_ICONS.cross}
-                style={[styles.chipCross, {tintColor: palette.accentText}]}
-              />
-            </Pressable>
-          </View>
+          <ActiveFilterChip
+            value={authorLabel}
+            spokenLabel={personSpoken}
+            clearLabel={formatMessage('mobile.convSearch.clearFilter', {label: authorLabel})}
+            icon={HOME_ICONS.user}
+            onPick={onPickPerson}
+            onClear={onClearPerson}
+            pickTestID="conversation-search-filter-person"
+            activeChipTestID="conversation-search-chip-person"
+            clearTestID="conversation-search-chip-person-clear"
+          />
         ) : (
-          <Pressable
+          <FeedChip
+            label={formatMessage('mobile.convSearch.chipPerson')}
+            leadingIcon={HOME_ICONS.user}
+            selected={false}
+            tone="default"
+            shrink
             accessibilityRole="button"
             accessibilityLabel={personSpoken}
-            accessibilityState={{selected: false}}
-            onPress={onPickPerson}
-            hitSlop={CHIP_SLOP}
-            style={({pressed}) => [styles.chip, pressed && styles.pressedOpacity]}
-            testID="conversation-search-filter-person">
-            <Image
-              accessibilityElementsHidden
-              source={HOME_ICONS.user}
-              style={[styles.chipGlyph, {tintColor: palette.textMuted}]}
-            />
-            <Text
-              style={styles.chipLabel}
-              numberOfLines={1}
-              maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-              {formatMessage('mobile.convSearch.chipPerson')}
-            </Text>
-          </Pressable>
+            onPress={onPickPerson ?? NOOP}
+            testID="conversation-search-filter-person"
+          />
         )}
-
         {dateLabel !== null ? (
-          <View style={[styles.chip, styles.chipActive]} testID="conversation-search-chip-date">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={dateSpoken}
-              accessibilityState={{selected: true}}
-              onPress={onPickDate}
-              hitSlop={CHIP_SLOP}
-              style={({pressed}) => [styles.chipMain, pressed && styles.pressedOpacity]}
-              testID="conversation-search-filter-date">
-              <Image
-                accessibilityElementsHidden
-                source={CONV_ICONS.calendar}
-                style={[styles.chipGlyph, {tintColor: palette.accentText}]}
-              />
-              <Text
-                style={[styles.chipLabel, styles.chipLabelActive]}
-                numberOfLines={1}
-                maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-                {dateLabel}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={formatMessage('mobile.convSearch.clearFilter', {label: dateLabel})}
-              onPress={onClearDate}
-              hitSlop={CHIP_CLEAR_SLOP}
-              style={({pressed}) => [styles.chipClearBtn, pressed && styles.pressedOpacity]}
-              testID="conversation-search-chip-date-clear">
-              <Image
-                accessibilityElementsHidden
-                source={CONV_ICONS.cross}
-                style={[styles.chipCross, {tintColor: palette.accentText}]}
-              />
-            </Pressable>
-          </View>
+          <ActiveFilterChip
+            value={dateLabel}
+            spokenLabel={dateSpoken}
+            clearLabel={formatMessage('mobile.convSearch.clearFilter', {label: dateLabel})}
+            icon={CONV_ICONS.calendar}
+            onPick={onPickDate}
+            onClear={onClearDate}
+            pickTestID="conversation-search-filter-date"
+            activeChipTestID="conversation-search-chip-date"
+            clearTestID="conversation-search-chip-date-clear"
+          />
         ) : (
-          <Pressable
+          <FeedChip
+            label={formatMessage('mobile.convSearch.chipDate')}
+            leadingIcon={CONV_ICONS.calendar}
+            selected={false}
+            tone="default"
+            shrink
             accessibilityRole="button"
             accessibilityLabel={dateSpoken}
-            accessibilityState={{selected: false}}
-            onPress={onPickDate}
-            hitSlop={CHIP_SLOP}
-            style={({pressed}) => [styles.chip, pressed && styles.pressedOpacity]}
-            testID="conversation-search-filter-date">
-            <Image
-              accessibilityElementsHidden
-              source={CONV_ICONS.calendar}
-              style={[styles.chipGlyph, {tintColor: palette.textMuted}]}
-            />
-            <Text
-              style={styles.chipLabel}
-              numberOfLines={1}
-              maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-              {formatMessage('mobile.convSearch.chipDate')}
-            </Text>
-          </Pressable>
+            onPress={onPickDate ?? NOOP}
+            testID="conversation-search-filter-date"
+          />
         )}
       </View>
     </View>
@@ -302,10 +317,10 @@ const buildStyles = (color: Palette) =>
     chip: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: space.xs,
+      gap: FEED_ROW.chipGap,
+      minHeight: FEED_ROW.chipHeight,
       maxWidth: '100%',
-      paddingHorizontal: space.sm,
-      paddingVertical: space.xs,
+      paddingHorizontal: FEED_ROW.chipPadX,
       borderRadius: ds2Radius.pill,
       borderWidth: 1,
       borderColor: color.border,
@@ -318,10 +333,10 @@ const buildStyles = (color: Palette) =>
     chipMain: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: space.xs,
+      gap: FEED_ROW.chipGap,
       flexShrink: 1,
     },
-    chipGlyph: {width: 14, height: 14},
+    chipGlyph: {width: FEED_ROW.chipIcon, height: FEED_ROW.chipIcon},
     chipLabel: {
       flexShrink: 1,
       fontSize: font.label,
@@ -333,7 +348,7 @@ const buildStyles = (color: Palette) =>
       color: color.accentText,
     },
     chipClearBtn: {
-      padding: 2,
+      padding: space.xs,
       alignItems: 'center',
       justifyContent: 'center',
     },

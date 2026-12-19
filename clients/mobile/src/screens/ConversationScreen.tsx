@@ -1565,7 +1565,7 @@ export default function ConversationScreen({
       month: 'short',
       day: 'numeric',
     });
-    return `${startText} – ${endText}`;
+    return `${startText} ~ ${endText}`;
   }, [convSearch.dateFilter, formatMessage, locale]);
   // 고른 결과의 말풍선 안에 찾은 글자를 칠한다(#5384 · #6028). 낱말이 있는 검색 결과로 이동한 동안만 값이 있다.
   const searchSelectedId =

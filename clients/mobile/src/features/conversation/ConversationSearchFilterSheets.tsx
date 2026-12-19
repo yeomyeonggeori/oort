@@ -9,6 +9,7 @@ import React, {useMemo, useState} from 'react';
 import {FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE, OutlineButton, QuietButton} from '../../design/atoms';
+import {FeedChip} from '../../design/feedRowParts';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS, HOME_ICON_SIZE, SHELL_ICONS} from '../../design/icons';
 import {PageSheet, usePageSheetAction, usePageSheetScrollProps} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
@@ -190,7 +191,6 @@ function PersonPickerBody({
 }
 
 const MONTH_BTN_SLOP = slopTo(TOUCH_TARGET);
-const PRESET_SLOP = slopTo(line.label + space.xs * 2);
 
 const PRESET_LABEL_KEY: Record<SearchDatePreset,
   | 'mobile.convSearch.datePresetToday'
@@ -335,50 +335,32 @@ function DatePickerBody({
           const active = selectedDate?.kind === 'preset' && selectedDate.preset === preset;
           const label = formatMessage(PRESET_LABEL_KEY[preset]);
           return (
-            <Pressable
+            <FeedChip
               key={preset}
+              label={label}
+              selected={active}
+              tone={active ? 'signal' : 'default'}
               accessibilityRole="button"
               accessibilityLabel={label}
-              accessibilityState={{selected: active}}
               onPress={() => afterClose(() => onPick({kind: 'preset', preset}))}
-              hitSlop={PRESET_SLOP}
-              style={({pressed}) => [
-                styles.presetChip,
-                active && styles.presetChipActive,
-                pressed && styles.pressedOpacity,
-              ]}
-              testID={`conversation-search-date-preset-${preset}`}>
-              <Text
-                style={[styles.presetText, active && styles.presetTextActive]}
-                maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-                {label}
-              </Text>
-            </Pressable>
+              testID={`conversation-search-date-preset-${preset}`}
+            />
           );
         })}
       </View>
 
       <View style={styles.rangeBar}>
-        <Pressable
+        <FeedChip
+          label={formatMessage('mobile.convSearch.dateRangeToggle')}
+          selected={rangeMode}
+          tone={rangeMode ? 'signal' : 'default'}
           accessibilityRole="button"
-          accessibilityState={{selected: rangeMode}}
           onPress={() => {
             setRangeMode(prev => !prev);
             setDraftStart(null);
           }}
-          hitSlop={PRESET_SLOP}
-          style={({pressed}) => [
-            styles.presetChip,
-            rangeMode && styles.presetChipActive,
-            pressed && styles.pressedOpacity,
-          ]}
-          testID="conversation-search-date-range-toggle">
-          <Text
-            style={[styles.presetText, rangeMode && styles.presetTextActive]}
-            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-            {formatMessage('mobile.convSearch.dateRangeToggle')}
-          </Text>
-        </Pressable>
+          testID="conversation-search-date-range-toggle"
+        />
         {rangeMode ? (
           <Text
             style={styles.rangeHint}
@@ -540,27 +522,6 @@ const buildStyles = (color: Palette) =>
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: space.xs,
-    },
-    presetChip: {
-      paddingHorizontal: space.md,
-      paddingVertical: space.xs,
-      borderRadius: ds2Radius.pill,
-      borderWidth: 1,
-      borderColor: color.border,
-      backgroundColor: color.surface,
-    },
-    presetChipActive: {
-      borderColor: color.accentSurface,
-      backgroundColor: color.accentSurface,
-    },
-    presetText: {
-      fontSize: font.label,
-      lineHeight: line.label,
-      color: color.text,
-      fontWeight: '600',
-    },
-    presetTextActive: {
-      color: color.accentText,
     },
     rangeBar: {
       flexDirection: 'row',
