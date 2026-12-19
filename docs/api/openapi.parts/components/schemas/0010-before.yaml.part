@@ -11535,16 +11535,23 @@
       enum: [oort, slack, discord]
       default: oort
 
+    EventSubscriptionScope:
+      type: string
+      enum: [workspace, channels]
+      default: workspace
+
     EventSubscription:
       type: object
       additionalProperties: false
       required:
-        [id, workspaceId, format, url, eventKinds, enabled, deliveryFailureCount,
+        [id, workspaceId, format, scope, channelIds, url, eventKinds, enabled, deliveryFailureCount,
          createdBy, updatedBy, createdAtMs, updatedAtMs]
       properties:
         id: {type: string, format: uuid}
         workspaceId: {type: string, format: uuid}
         format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
+        scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
+        channelIds: {type: array, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
         url:
           type: string
           maxLength: 2048
@@ -11588,6 +11595,8 @@
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         enabled: {type: boolean, default: true}
         format: {$ref: "#/components/schemas/EventSubscriptionFormat"}
+        scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
+        channelIds: {type: array, minItems: 1, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
 
     UpdateEventSubscriptionRequest:
       type: object
@@ -11601,6 +11610,8 @@
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         enabled: {type: boolean}
+        scope: {$ref: "#/components/schemas/EventSubscriptionScope"}
+        channelIds: {type: array, maxItems: 20, uniqueItems: true, items: {type: string, format: uuid}}
 
     EventSubscriptionDelivery:
       type: object

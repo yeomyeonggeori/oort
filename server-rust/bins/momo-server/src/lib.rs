@@ -428,6 +428,7 @@ pub struct AppState {
     /// derivation has a defined fallback and the strict URL policy is the safe
     /// end of its own axis.
     pub webhook: Arc<WebhookSettings>,
+    pub channel_subscriptions_enabled: bool,
     /// The key `ephemeral_grant`s are signed and verified with, derived once at
     /// startup from the app JWT secret (`momo_auth::ephemeral_grant_key`).
     ///
@@ -593,6 +594,7 @@ impl AppState {
             cors: Arc::new(CorsConfig::default()),
             ephemeral: Arc::new(EphemeralState::default()),
             webhook: Arc::new(WebhookSettings::default()),
+            channel_subscriptions_enabled: momo_webhook::channel_subscriptions_enabled(),
             drive: Arc::new(momo_drive::UnavailableDriveArchive),
             drive_local_base: Arc::new(DriveLocalBase::Fixed(String::new())),
             livekit: None,
@@ -1156,6 +1158,11 @@ impl AppState {
     /// Attach the operator's webhook configuration (#1222).
     pub fn with_webhook(mut self, settings: WebhookSettings) -> Self {
         self.webhook = Arc::new(settings);
+        self
+    }
+
+    pub fn with_channel_subscriptions_enabled(mut self, enabled: bool) -> Self {
+        self.channel_subscriptions_enabled = enabled;
         self
     }
 }

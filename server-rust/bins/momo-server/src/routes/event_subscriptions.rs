@@ -49,10 +49,11 @@ use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_webhook::{
-    create_subscription, delete_subscription, list_subscriptions, load_subscription_format,
-    masked_subscription_url, seal_subscription_url, update_subscription, validated_kinds,
+    all_channels_eligible, create_subscription, delete_subscription, list_subscriptions,
+    load_subscription_format, lock_and_count_subscriptions, masked_subscription_url,
+    seal_subscription_url, update_subscription, validated_channel_ids, validated_kinds,
     OutboundUrl, OutboundUrlError, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
-    SubscriptionUrlError, SystemHostResolver, UpdateDestination,
+    SubscriptionUrlError, SystemHostResolver, UpdateDestination, MAX_SUBSCRIPTIONS_PER_WORKSPACE,
 };
 use uuid::Uuid;
 
@@ -75,11 +76,18 @@ const SIGNATURE_VERSION: &str = "v1";
 const ALGORITHM: &str = "HMAC-SHA256";
 
 fn subscription_dto(row: SubscriptionRow) -> EventSubscriptionDto {
+    let scope = row.scope();
     let url = row.display_url();
     EventSubscriptionDto {
         id: row.id.to_string(),
         workspace_id: row.workspace_id.to_string(),
         format: row.format.as_str(),
+        scope,
+        channel_ids: row
+            .channel_ids
+            .into_iter()
+            .map(|id| id.to_string())
+            .collect(),
         url,
         url_masked: row.url_masked,
         event_kinds: row.event_kinds,
@@ -92,6 +100,38 @@ fn subscription_dto(row: SubscriptionRow) -> EventSubscriptionDto {
         created_at_ms: epoch_ms(row.created_at),
         updated_at_ms: epoch_ms(row.updated_at),
     }
+}
+
+fn parse_scope(
+    raw_scope: Option<&str>,
+    raw_channels: Option<&[String]>,
+    enabled: bool,
+) -> Result<Vec<Uuid>, ApiError> {
+    let bad = || {
+        ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "invalid_subscription_scope",
+            "scope must be workspace or channels (1-20 channelIds)",
+        )
+    };
+    match raw_scope.unwrap_or("workspace") {
+        "workspace" if raw_channels.is_none_or(<[String]>::is_empty) => Ok(Vec::new()),
+        "channels" if !enabled => Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            "event_subscription_channel_scope_disabled",
+            "channel event subscriptions are disabled",
+        )),
+        "channels" => raw_channels.and_then(validated_channel_ids).ok_or_else(bad),
+        _ => Err(bad()),
+    }
+}
+
+fn ineligible_channel_error() -> ApiError {
+    ApiError::coded(
+        StatusCode::BAD_REQUEST,
+        "event_subscription_ineligible_channel",
+        "channel subscriptions only accept active public channels in this workspace",
+    )
 }
 
 fn parse_format(raw: Option<&str>) -> Result<SubscriptionFormat, ApiError> {
@@ -246,6 +286,11 @@ pub async fn create(
 
     let format = parse_format(request.format.as_deref())?;
     preauthorize(&state, workspace_id, member_id).await?;
+    let channel_ids = parse_scope(
+        request.scope.as_deref(),
+        request.channel_ids.as_deref(),
+        state.channel_subscriptions_enabled,
+    )?;
     let url = validate_url_for_format(&state, &request.url, format).await?;
     let event_kinds = validated_kinds(&request.event_kinds).ok_or_else(|| {
         ApiError::bad_request(
@@ -286,6 +331,20 @@ pub async fn create(
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
                     return Ok(Err(rejection));
                 }
+                if !channel_ids.is_empty()
+                    && !all_channels_eligible(conn, workspace_id, &channel_ids).await?
+                {
+                    return Ok(Err(ineligible_channel_error()));
+                }
+                if lock_and_count_subscriptions(conn, workspace_id).await?
+                    >= MAX_SUBSCRIPTIONS_PER_WORKSPACE
+                {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        "event_subscription_limit_reached",
+                        "workspace has reached the maximum of 20 event subscriptions",
+                    )));
+                }
                 let destination = match (&secret_ref, &sealed_pair) {
                     (Some(reference), None) => SubscriptionDestination::Oort {
                         url: &absolute,
@@ -302,6 +361,7 @@ pub async fn create(
                     conn,
                     workspace_id,
                     destination,
+                    &channel_ids,
                     &event_kinds,
                     enabled,
                     member_id,
@@ -376,7 +436,7 @@ pub async fn update(
 
     // Authorize and load the immutable format before doing any caller-controlled
     // DNS work, returning 404 early if the subscription does not exist here.
-    let precheck: DbRejectable<SubscriptionFormat> =
+    let precheck: DbRejectable<(SubscriptionFormat, bool)> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
@@ -387,11 +447,33 @@ pub async fn update(
                 else {
                     return Ok(Err(ApiError::not_found("event subscription not found")));
                 };
-                Ok(Ok(format))
+                let ch_scoped: bool = momo_db::sqlx::query_scalar(
+                    "SELECT scope = 'channels' FROM event_subscription WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(workspace_id)
+                .bind(subscription_id)
+                .fetch_one(&mut *conn)
+                .await?;
+                Ok(Ok((format, ch_scoped)))
             })
         })
         .await;
-    let existing_format = settle_db("event_subscriptions.update.precheck", precheck)?;
+    let (existing_format, was_channel_scoped) =
+        settle_db("event_subscriptions.update.precheck", precheck)?;
+    let channel_ids_update = if request.scope.is_some() || request.channel_ids.is_some() {
+        let target = request.scope.as_deref().unwrap_or(if was_channel_scoped {
+            "channels"
+        } else {
+            "workspace"
+        });
+        Some(parse_scope(
+            Some(target),
+            request.channel_ids.as_deref(),
+            state.channel_subscriptions_enabled,
+        )?)
+    } else {
+        None
+    };
 
     let updated_destination = match request.url.as_deref() {
         // A NEW destination gets the same format + SSRF guard as create — and
@@ -451,12 +533,18 @@ pub async fn update(
                         url_masked,
                     },
                 });
+                if let Some(ref ids) = channel_ids_update {
+                    if !ids.is_empty() && !all_channels_eligible(conn, workspace_id, ids).await? {
+                        return Ok(Err(ineligible_channel_error()));
+                    }
+                }
                 let Some(row) = update_subscription(
                     conn,
                     workspace_id,
                     subscription_id,
                     existing_format,
                     dest_ref,
+                    channel_ids_update.as_deref(),
                     event_kinds.as_deref(),
                     enabled,
                     member_id,
@@ -1074,6 +1162,7 @@ mod tests {
             id: Uuid::from_u128(1),
             workspace_id: Uuid::from_u128(2),
             format: SubscriptionFormat::Oort,
+            channel_ids: Vec::new(),
             url: Some("https://example.com/hook".into()),
             url_masked: None,
             event_kinds: vec!["mention".into()],
@@ -1093,6 +1182,7 @@ mod tests {
             id: Uuid::from_u128(10),
             workspace_id: Uuid::from_u128(2),
             format: SubscriptionFormat::Slack,
+            channel_ids: Vec::new(),
             url: None,
             url_masked: Some(masked.to_string()),
             event_kinds: vec!["mention".into()],
@@ -1121,6 +1211,8 @@ mod tests {
             );
         }
         assert_eq!(row["format"], "oort");
+        assert_eq!(row["scope"], "workspace");
+        assert_eq!(row["channelIds"], serde_json::json!([]));
         assert_eq!(row["url"], "https://example.com/hook");
         assert!(row.get("urlMasked").is_none());
         assert_eq!(row["createdAtMs"], 1_700_000_000_000_i64);
@@ -1233,6 +1325,35 @@ mod tests {
         let err = parse_format(Some("teams")).unwrap_err();
         assert_eq!(err.status, StatusCode::BAD_REQUEST);
         assert_eq!(err.code, Some("invalid_subscription_format"));
+    }
+
+    #[test]
+    fn parse_scope_enforces_switch_and_shape() {
+        assert!(parse_scope(None, None, false).unwrap().is_empty());
+        let (c1, c2) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        let ids = vec![c2.to_string(), c1.to_string(), c2.to_string()];
+        assert_eq!(
+            parse_scope(Some("channels"), Some(&ids), true).unwrap(),
+            vec![c1, c2]
+        );
+        assert_eq!(
+            parse_scope(Some("channels"), Some(&ids), false)
+                .unwrap_err()
+                .code,
+            Some("event_subscription_channel_scope_disabled")
+        );
+        for (s, c) in [
+            (None, Some(ids.as_slice())),
+            (Some("workspace"), Some(ids.as_slice())),
+            (Some("channels"), None),
+            (Some("channels"), Some(&[][..])),
+            (Some("dm"), None),
+        ] {
+            assert_eq!(
+                parse_scope(s, c, true).unwrap_err().code,
+                Some("invalid_subscription_scope")
+            );
+        }
     }
 
     /// #6769: Slack/Discord rows have no signing secret (`secret_ref IS NULL`);

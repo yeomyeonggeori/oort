@@ -7429,6 +7429,8 @@ pub struct EventSubscriptionDto {
     pub id: String,
     pub workspace_id: String,
     pub format: &'static str,
+    pub scope: &'static str,
+    pub channel_ids: Vec<String>,
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url_masked: Option<String>,
@@ -7483,6 +7485,10 @@ pub struct CreateEventSubscriptionRequest {
     pub enabled: Option<bool>,
     #[serde(default)]
     pub format: Option<String>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub channel_ids: Option<Vec<String>>,
 }
 
 /// Every field optional — `null` means "leave alone", and an entirely empty body
@@ -7501,11 +7507,19 @@ pub struct UpdateEventSubscriptionRequest {
     pub event_kinds: Option<Vec<String>>,
     #[serde(default)]
     pub enabled: Option<bool>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub channel_ids: Option<Vec<String>>,
 }
 
 impl UpdateEventSubscriptionRequest {
     pub fn is_empty(&self) -> bool {
-        self.url.is_none() && self.event_kinds.is_none() && self.enabled.is_none()
+        self.url.is_none()
+            && self.event_kinds.is_none()
+            && self.enabled.is_none()
+            && self.scope.is_none()
+            && self.channel_ids.is_none()
     }
 }
 
@@ -7597,6 +7611,8 @@ impl std::fmt::Debug for CreateEventSubscriptionRequest {
             .field("event_kinds", &self.event_kinds)
             .field("enabled", &self.enabled)
             .field("format", &self.format)
+            .field("scope", &self.scope)
+            .field("channel_ids", &self.channel_ids)
             .finish()
     }
 }
@@ -7607,6 +7623,8 @@ impl std::fmt::Debug for UpdateEventSubscriptionRequest {
             .field("url", &self.url.as_ref().map(|_| REDACTED_SUBSCRIPTION_URL))
             .field("event_kinds", &self.event_kinds)
             .field("enabled", &self.enabled)
+            .field("scope", &self.scope)
+            .field("channel_ids", &self.channel_ids)
             .finish()
     }
 }
