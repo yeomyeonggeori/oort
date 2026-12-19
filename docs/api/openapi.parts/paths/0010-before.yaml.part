@@ -8414,6 +8414,10 @@ paths:
       description: >
         Returns public/private/dm channels where the caller has an active
         membership, ordered public -> private -> dm, then by name.
+        Archived channels are omitted by default and included with `archivedAtMs`
+        only when `include_archived=true` for current members (`limit` counts
+        only visible channels; left members and non-members never see them,
+        regardless of `MOMO_CHANNEL_ARCHIVE_ENABLED`, ADR-0229 D1-8 · R20).
 
 
         A developer token with `dev:channels:read` may call this route as its
