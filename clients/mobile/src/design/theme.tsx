@@ -18,6 +18,11 @@ import {
   type BubbleChoice,
   type SignalChoice,
 } from '@momo/core/design/appearance';
+import {
+  resolveWorkspaceDefaultForMobile,
+  workspaceDefaultAppearanceEqual,
+  type WorkspaceDefaultAppearance,
+} from '@momo/core/design/workspaceDefaultAppearance';
 import {sanitizePhoneBubbleChoice} from '@momo/core/design/bubble';
 import {normalizeHex, parseHex} from '@momo/core/design/color';
 import {resolveAppearance, signalKey, type SignalState} from './appearanceState';
@@ -243,6 +248,51 @@ interface ThemeValue {
   bubble: BubbleChoice | undefined;
   /** `undefined` 면 덮어쓰기를 모두 지운다(기본으로 복귀). */
   setBubble: (next: BubbleChoice | undefined) => void;
+  /** 직접 고르지 않은 기기가 현재 워크스페이스 기본 모양을 따르는 중인가(ADR-0174 W3, #7478). */
+  followingWorkspaceDefault: boolean;
+}
+
+// ---- 워크스페이스 기본 모양(메모리 전용, 개인 설정 저장소에 절대 쓰지 않는다) ----
+let mobileWorkspaceDefault: {
+  workspaceId: string;
+  value: WorkspaceDefaultAppearance;
+} | null = null;
+const workspaceDefaultListeners = new Set<() => void>();
+
+function subscribeMobileWorkspaceDefault(listener: () => void): () => void {
+  workspaceDefaultListeners.add(listener);
+  return () => {
+    workspaceDefaultListeners.delete(listener);
+  };
+}
+
+function getMobileWorkspaceDefault() {
+  return mobileWorkspaceDefault;
+}
+
+/**
+ * 로그인된 워크스페이스의 기본 모양을 프로바이더에 전달한다(ADR-0174 증보 W, #7478).
+ * 개인 설정 저장소(MMKV)에는 쓰지 않으며, 로그아웃 · 공간 전환 시 즉시 비운다.
+ */
+export function setMobileWorkspaceDefaultAppearance(
+  workspaceId: string | null,
+  value: WorkspaceDefaultAppearance | undefined,
+): void {
+  const next = workspaceId && value ? {workspaceId, value} : null;
+  if (
+    mobileWorkspaceDefault?.workspaceId === next?.workspaceId &&
+    workspaceDefaultAppearanceEqual(mobileWorkspaceDefault?.value, next?.value)
+  ) {
+    return;
+  }
+  mobileWorkspaceDefault = next;
+  for (const listener of workspaceDefaultListeners) listener();
+}
+
+export function resetMobileWorkspaceDefaultAppearanceForTest(): void {
+  if (mobileWorkspaceDefault === null) return;
+  mobileWorkspaceDefault = null;
+  for (const listener of workspaceDefaultListeners) listener();
 }
 
 /** 시스템이 지금 말하는 것. 모름(`null`)이면 이 앱이 처음부터 입고 있던 다크다. */
@@ -289,6 +339,7 @@ const DETACHED: ThemeValue = {
   backgroundFallback: null,
   bubble: undefined,
   setBubble: () => {},
+  followingWorkspaceDefault: false,
 };
 
 const ThemeContext = createContext<ThemeValue>(DETACHED);
@@ -382,19 +433,42 @@ export function ThemeProvider({
   const system = useColorScheme();
   // 배경은 React 밖의 저장소가 들고(로그아웃이 그곳을 부른다) 프로바이더는 구독만 한다.
   const background = useSyncExternalStore(subscribeBackground, getBackground, getBackground);
+  const wsDefault = useSyncExternalStore(
+    subscribeMobileWorkspaceDefault,
+    getMobileWorkspaceDefault,
+    getMobileWorkspaceDefault,
+  );
   const {reduceTransparency, increaseContrast} = useBackgroundA11yFlags();
+
+  const resolvedDefault = useMemo(
+    () => resolveWorkspaceDefaultForMobile(appearance, background, wsDefault?.value),
+    [appearance, background, wsDefault],
+  );
+  const effectiveAppearance = resolvedDefault.appearance;
+  const effectiveBackgroundChoice = resolvedDefault.background;
+  const followingWorkspaceDefault = resolvedDefault.following;
 
   // 최신 값은 ref 에도 둔다: 한 틱에 두 번 고르면(테마, 이어서 신호) 두 번째가 첫째를
   // 덮어쓰지 않아야 하고, 저장은 상태 갱신 함수 안이 아니라 밖에서 한다.
   const latest = useRef(appearance);
+  const latestResolved = useRef(resolvedDefault);
+  latestResolved.current = resolvedDefault;
   const update = useCallback((patch: Partial<Omit<MobileAppearance, 'v' | 'marks'>>) => {
-    const next = changeAppearance(latest.current, patch, 'self', Date.now());
+    const basePatch: Partial<Omit<MobileAppearance, 'v' | 'marks'>> =
+      !hasChosenAppearance(latest.current) && latestResolved.current.following
+        ? {
+            theme: latestResolved.current.appearance.theme,
+            signal: latestResolved.current.appearance.signal,
+          }
+        : {};
+    const next = changeAppearance(latest.current, {...basePatch, ...patch}, 'self', Date.now());
     latest.current = next;
     setAppearance(next);
     writeStoredAppearance(next);
   }, []);
   const setChoice = useCallback((next: ThemeChoice) => {
-    const move = themeMoveForScheme(latest.current.theme, next);
+    const currentTheme = latestResolved.current.appearance.theme;
+    const move = themeMoveForScheme(currentTheme, next);
     update({scheme: next, ...(move ? {theme: move.to} : {})});
     if (move) AccessibilityInfo.announceForAccessibility?.(moveNotice(move));
   }, [update]);
@@ -412,46 +486,47 @@ export function ThemeProvider({
     [update],
   );
 
-  const signalId = signalKey(appearance.signal);
+  const signalId = signalKey(effectiveAppearance.signal);
   // 값이 바뀔 때만 컨텍스트를 다시 만든다 — 저장 정규화가 같은 내용에 같은 문자열을 준다.
-  const bubbleKey = JSON.stringify(appearance.bubble ?? null);
+  const bubbleKey = JSON.stringify(effectiveAppearance.bubble ?? null);
   const value = useMemo<ThemeValue>(() => {
     // 시스템의 답을 **먼저** 이름 붙인다. 이 값은 고른 것과 무관하게 참이고,
     // `scheme` 은 그것을 고른 것으로 덮은 결과다 — 두 문장이 한 줄에 접혀 있었을 때
     // 「시스템은 지금 무엇인가」에 답할 것이 `scheme` 밖에 없었다.
     const fromSystem: ColorScheme = system === 'light' ? 'light' : 'dark';
-    const choice = appearance.scheme;
-    const scheme = effectiveScheme(choice, modesOf(appearance.theme)) ?? fromSystem;
-    const shown = effectiveBackground(background, reduceTransparency, increaseContrast);
-    const resolved = resolveAppearance(appearance.theme, scheme, appearance.signal, shown.active);
+    const choice = effectiveAppearance.scheme;
+    const scheme = effectiveScheme(choice, modesOf(effectiveAppearance.theme)) ?? fromSystem;
+    const shown = effectiveBackground(effectiveBackgroundChoice, reduceTransparency, increaseContrast);
+    const resolved = resolveAppearance(effectiveAppearance.theme, scheme, effectiveAppearance.signal, shown.active);
     return {
       choice,
       scheme,
       systemScheme: fromSystem,
       setChoice,
       palette: resolved.palette,
-      themeId: appearance.theme,
+      themeId: effectiveAppearance.theme,
       setTheme,
       restoreTheme,
-      signal: appearance.signal,
+      signal: effectiveAppearance.signal,
       signalState: resolved.signal,
       setSignal,
-      background,
+      background: effectiveBackgroundChoice,
       setBackground,
       backgroundActive: resolved.palette.backdrop === 'image',
       backgroundFallback: shown.active && resolved.palette.backdrop !== 'image' ? 'theme-contrast' : shown.fallback,
-      bubble: appearance.bubble,
+      bubble: effectiveAppearance.bubble,
       setBubble,
+      followingWorkspaceDefault,
     };
     // `signalId` 를 의존으로 쓰는 것은 객체 동일성이 아니라 값이 바뀔 때만 다시 풀기
-    // 위해서다. `appearance.signal` 의 내용은 그 키가 대신한다.
+    // 위해서다. `effectiveAppearance.signal` 의 내용은 그 키가 대신한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    appearance.scheme,
-    appearance.theme,
+    effectiveAppearance.scheme,
+    effectiveAppearance.theme,
     signalId,
     system,
-    background,
+    effectiveBackgroundChoice,
     reduceTransparency,
     increaseContrast,
     setChoice,
@@ -460,6 +535,7 @@ export function ThemeProvider({
     setSignal,
     bubbleKey,
     setBubble,
+    followingWorkspaceDefault,
   ]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -519,6 +595,7 @@ export function FixedScheme({
       backgroundFallback: null,
       bubble,
       setBubble: () => {},
+      followingWorkspaceDefault: false,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scheme, theme, key, background, bubbleKey]);
@@ -548,6 +625,7 @@ export function BrandAppearance({children}: {children: React.ReactNode}): React.
       // 온보딩은 배경도 영향 밖이다 — 사용자의 사진이 로그인 화면 뒤에 깔리지 않는다.
       backgroundActive: false,
       backgroundFallback: null,
+      followingWorkspaceDefault: false,
     };
   }, [parent, scheme]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
