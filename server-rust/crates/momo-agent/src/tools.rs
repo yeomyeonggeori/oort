@@ -312,6 +312,9 @@ pub const CATALOG: &[&str] = &[
     WORKSPACE_ACTION_PROPOSE,
 ];
 
+pub const MEMORY_SEARCH: &str = "oort_memory_search";
+pub const MEMORY_TOPICS: &str = "oort_memory_topics";
+
 /// Closed static list of built-in **private tool** names (#7379, ADR-0196 증보
 /// 2026-12-02 불변식 5).
 ///
@@ -323,9 +326,8 @@ pub const CATALOG: &[&str] = &[
 /// - never forwards raw tool output directly as a channel reply.
 ///
 /// The lane is determined **strictly by code** — never by agent profile fields,
-/// tool arguments, or model output. Actual memory-read tools (`oort_memory_*`)
-/// join this list in the follow-up issue; this issue builds the lane itself.
-pub const PRIVATE_TOOL_NAMES: &[&str] = &[];
+/// tool arguments, or model output. Even a disabled tool stays on this list.
+pub const PRIVATE_TOOL_NAMES: &[&str] = &[MEMORY_SEARCH, MEMORY_TOPICS];
 
 /// Closed static reply used when a built-in private tool cannot continue into
 /// a final model answer (#7379, #7388).

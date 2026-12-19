@@ -25,11 +25,12 @@
 
 use std::time::Duration;
 
-use axum::body::{to_bytes, Body};
+use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::{header, Request, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use futures::StreamExt;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_messaging::{MessageType, NewMessage};
 use momo_webhook::{
@@ -37,14 +38,14 @@ use momo_webhook::{
     deterministic_client_message_id, ingress_signature, insert_raw_json_unfurl_tombstone_in_tx,
     insert_raw_payload_in_tx, insert_receipt, load_native_ingress, load_native_receipt,
     load_url_token_ingress, load_url_token_receipt, parse_native, parse_raw_json,
-    parse_slack_compatible, sha256_hex, signatures_equal, slack_dedupe_window_start, token_hash,
-    valid_delivery_id, workspace_id_from_slack_token, IngressReceipt, IngressTarget, NewRawPayload,
-    ParsedRawJson, PayloadError, RawJsonError, RenderedMessage, WebhookMode, MAXIMUM_BODY_BYTES,
-    RAW_JSON_MAX_BODY_BYTES, RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
+    parse_slack_compatible, signatures_equal, slack_dedupe_window_start, token_hash,
+    valid_delivery_id, workspace_id_from_slack_token, BodyHasher, IngressReceipt, IngressTarget,
+    NewRawPayload, ParsedRawJson, PayloadError, RawJsonError, RenderedMessage, WebhookMode,
+    MAXIMUM_BODY_BYTES, RAW_JSON_MAX_BODY_BYTES, RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
 };
 use momo_webhook::{
     decide_signal_job_in_tx, ingress_gate, AddressGateState, AutomationStage, IngressGate,
-    IngressStatus, RemainingChecks, SignalAddress, SignalDispatch,
+    RemainingChecks, SignalAddress, SignalDispatch,
 };
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -158,20 +159,70 @@ fn header<'a>(request: &'a Request<Body>, name: &str) -> Option<&'a str> {
         .and_then(|value| value.to_str().ok())
 }
 
-async fn collect_body(request: Request<Body>) -> Result<axum::body::Bytes, ApiError> {
+const HARD_INGRESS_BODY_BYTES: usize = 2 * 1024 * 1024;
+
+struct CollectedBody {
+    bytes: axum::body::Bytes,
+    oversized: bool,
+    sha256_hex: String,
+}
+
+async fn collect_body_hashed(request: Request<Body>) -> Result<CollectedBody, ApiError> {
     if let Some(length) = request
         .headers()
         .get(header::CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<usize>().ok())
     {
-        if length > MAXIMUM_BODY_BYTES {
+        if length > HARD_INGRESS_BODY_BYTES {
             return Err(body_too_large());
         }
     }
-    to_bytes(request.into_body(), MAXIMUM_BODY_BYTES)
-        .await
-        .map_err(|_| body_too_large())
+    let mut stream = request.into_body().into_data_stream();
+    let mut hasher = BodyHasher::default();
+    let mut buf = Vec::new();
+    let mut total = 0usize;
+    let mut oversized = false;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| body_too_large())?;
+        total = total.saturating_add(chunk.len());
+        if total > HARD_INGRESS_BODY_BYTES {
+            return Err(body_too_large());
+        }
+        hasher.update(&chunk);
+        if total <= MAXIMUM_BODY_BYTES {
+            buf.extend_from_slice(&chunk);
+        } else if !oversized {
+            oversized = true;
+            buf.clear();
+        }
+    }
+    Ok(CollectedBody {
+        bytes: axum::body::Bytes::from(buf),
+        oversized,
+        sha256_hex: hasher.finish_hex(),
+    })
+}
+
+/// Native verification order (ADR-0115 증보 1): signature -> receive status -> body size.
+fn verify_native_auth_then_gate(
+    expected_sig: &str,
+    presented_sig: &str,
+    gate_state: &AddressGateState,
+    oversized: bool,
+) -> Result<(), ApiError> {
+    let sig_ok = signatures_equal(expected_sig, presented_sig);
+    let rejected = ingress_gate(gate_state) == IngressGate::Reject;
+    if !sig_ok {
+        return Err(ApiError::unauthorized(INVALID_AUTH));
+    }
+    if rejected {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, ADDRESS_NOT_RECEIVING));
+    }
+    if oversized {
+        return Err(body_too_large());
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -355,13 +406,12 @@ fn release_rate_reservation_on_failure<T>(
     }
 }
 
-/// The address settings the receive gate reads (ADR-0235 D2). Nothing stores them yet (the address
-/// settings and the signal state land with #7082 / IN2), so every address answers the closed state:
-/// receiving, notify-only, no assigned agent — the post stands and no run is made, as before.
-fn address_gate_state(_target: &IngressTarget) -> AddressGateState {
+/// Stored receive/automation pause flags (ADR-0235 D2, #7675); assigned agent and
+/// automation stage stay closed until settings slice ② lands.
+fn address_gate_state(target: &IngressTarget) -> AddressGateState {
     AddressGateState {
-        ingress_status: IngressStatus::Active,
-        automation_paused: false,
+        ingress_status: target.ingress_status,
+        automation_paused: target.automation_paused,
         assigned_agent_id: None,
         automation_stage: AutomationStage::NotifyOnly,
     }
@@ -644,8 +694,11 @@ pub async fn receive_native(
         return Err(ApiError::unauthorized(TIMESTAMP_WINDOW));
     }
 
-    let raw_body = collect_body(request).await?;
-    let body_sha256 = sha256_hex(&raw_body);
+    let CollectedBody {
+        bytes: raw_body,
+        oversized,
+        sha256_hex: body_sha256,
+    } = collect_body_hashed(request).await?;
     let body_hash = format!("sha256:{body_sha256}");
     let base = canonical_signature_base(
         workspace_id,
@@ -671,12 +724,15 @@ pub async fn receive_native(
                         Some(target) => target,
                         None => return Ok(Err(ApiError::not_found(UNKNOWN_INSTALLATION))),
                     };
+                let gate_state = address_gate_state(&target);
                 let secret_ref = target.secret_ref.as_deref().unwrap_or("");
                 let expected =
                     ingress_signature(&momo_webhook::native_secret(&master, secret_ref), &base);
                 // #1265-order: signature check (must stay above parse)
-                if !signatures_equal(&expected, &signature) {
-                    return Ok(Err(ApiError::unauthorized(INVALID_AUTH)));
+                if let Err(err) =
+                    verify_native_auth_then_gate(&expected, &signature, &gate_state, oversized)
+                {
+                    return Ok(Err(err));
                 }
                 if let Some(denial) = check_install_rate(
                     &limiter.limiter,
@@ -745,8 +801,11 @@ pub async fn receive_slack(
     let workspace_id = workspace_id_from_slack_token(&token)
         .ok_or_else(|| ApiError::not_found(UNKNOWN_INSTALLATION))?;
     let presented_hash = token_hash(&token);
-    let raw_body = collect_body(request).await?;
-    let body_sha256 = sha256_hex(&raw_body);
+    let CollectedBody {
+        bytes: raw_body,
+        oversized,
+        sha256_hex: body_sha256,
+    } = collect_body_hashed(request).await?;
     let body_hash = format!("sha256:{body_sha256}");
     let now = chrono::Utc::now().timestamp();
     let window_start = slack_dedupe_window_start(now);
@@ -766,7 +825,17 @@ pub async fn receive_slack(
                         None => return Ok(Err(ApiError::not_found(UNKNOWN_INSTALLATION))),
                     };
                 let mode = target.mode;
+                let gate_state = address_gate_state(&target);
+                if ingress_gate(&gate_state) == IngressGate::Reject {
+                    return Ok(Err(ApiError::new(
+                        StatusCode::NOT_FOUND,
+                        ADDRESS_NOT_RECEIVING,
+                    )));
+                }
                 // #6711-order: 2) mode-specific body size check (before rate limit, replay, parse)
+                if oversized {
+                    return Ok(Err(body_too_large()));
+                }
                 if mode == WebhookMode::RawJson && raw_body.len() > RAW_JSON_MAX_BODY_BYTES {
                     return Ok(Err(raw_json_error(RawJsonError::BodyTooLarge)));
                 }
@@ -858,6 +927,7 @@ pub async fn receive_slack(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use momo_webhook::IngressStatus;
     use std::collections::BTreeMap;
 
     /// #7175 (review M-1): until address settings are stored, every address reads the closed
@@ -871,6 +941,8 @@ mod tests {
             author_member_id: Uuid::from_u128(3),
             label: "address".into(),
             mode: WebhookMode::RawJson,
+            ingress_status: IngressStatus::Active,
+            automation_paused: false,
             secret_ref: None,
         };
         let state = address_gate_state(&target);
@@ -879,6 +951,17 @@ mod tests {
         assert!(!state.automation_paused);
         assert_eq!(state.assigned_agent_id, None);
         assert_eq!(state.automation_stage, AutomationStage::NotifyOnly);
+        let mut paused = target.clone();
+        paused.ingress_status = IngressStatus::Paused;
+        assert_eq!(
+            ingress_gate(&address_gate_state(&paused)),
+            IngressGate::Reject
+        );
+        let mut auto_paused = target;
+        auto_paused.automation_paused = true;
+        let auto_state = address_gate_state(&auto_paused);
+        assert_eq!(ingress_gate(&auto_state), IngressGate::PostOnly);
+        assert!(auto_state.automation_paused);
         let RemainingChecks {
             assignee_person_valid,
             execution_site_confirmed,
@@ -892,6 +975,43 @@ mod tests {
             group_idle,
         ];
         assert_eq!(open, [false; 4], "every remaining check stays closed");
+    }
+
+    #[test]
+    fn native_verification_order_checks_signature_before_status_and_status_before_size() {
+        let paused = AddressGateState {
+            ingress_status: IngressStatus::Paused,
+            automation_paused: false,
+            assigned_agent_id: None,
+            automation_stage: AutomationStage::NotifyOnly,
+        };
+        let active = AddressGateState {
+            ingress_status: IngressStatus::Active,
+            ..paused
+        };
+        let sig = "deadbeef";
+        let wrong = "00000000";
+        // Wrong signature on paused address answers the same 401 as on active (no status oracle).
+        let paused_bad = verify_native_auth_then_gate(sig, wrong, &paused, false).unwrap_err();
+        let active_bad = verify_native_auth_then_gate(sig, wrong, &active, false).unwrap_err();
+        assert_eq!(paused_bad.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(paused_bad.status, active_bad.status);
+        assert_eq!(paused_bad.message, active_bad.message);
+        assert_eq!(
+            verify_native_auth_then_gate(sig, wrong, &paused, true)
+                .unwrap_err()
+                .status,
+            StatusCode::UNAUTHORIZED
+        );
+        // Valid signature + oversized body on paused address answers receive-stop 404, not 413.
+        let paused_big = verify_native_auth_then_gate(sig, sig, &paused, true).unwrap_err();
+        assert_eq!(paused_big.status, StatusCode::NOT_FOUND);
+        assert_eq!(paused_big.message, ADDRESS_NOT_RECEIVING);
+        // Active + valid signature + oversized body answers 413.
+        let active_big = verify_native_auth_then_gate(sig, sig, &active, true).unwrap_err();
+        assert_eq!(active_big.status, StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(active_big.message, BODY_TOO_LARGE);
+        assert!(verify_native_auth_then_gate(sig, sig, &active, false).is_ok());
     }
 
     /// #4054 — an external sender cannot print a blocked-app sentence or a 「쓴 앱」

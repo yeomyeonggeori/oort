@@ -3376,9 +3376,25 @@
           maximum: 604800
           default: 86400
 
+    UpdateWebhookRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        ingressStatus:
+          type: string
+          enum: [active, paused]
+        automationPaused: {type: boolean}
+
+    WebhookUpdateResponse:
+      type: object
+      required: [installation]
+      properties:
+        installation:
+          $ref: "#/components/schemas/WebhookInstallation"
+
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -3396,6 +3412,10 @@
         status:
           type: string
           enum: [active, revoked]
+        ingressStatus:
+          type: string
+          enum: [active, paused, revoked]
+        automationPaused: {type: boolean}
         createdAtMs:
           type: integer
           format: int64

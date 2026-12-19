@@ -504,7 +504,7 @@ const DELETED_TABLES: [&str; 10] = [
     "mem_topic",
     "mem_topic_summary",
 ];
-const KEPT_TABLES: [&str; 8] = [
+const KEPT_TABLES: [&str; 9] = [
     "mem_cursor",
     "mem_event",
     "mem_run_read_scope",
@@ -512,6 +512,7 @@ const KEPT_TABLES: [&str; 8] = [
     "mem_settings",
     "mem_suppress",
     "mem_suppress_msg",
+    "mem_tool_call",
     "mem_usage",
 ];
 
@@ -611,6 +612,8 @@ async fn seed_full(su: &PgPool, worker: &PgPool, paused: bool) -> Full {
                VALUES ('{run}', '{ws}', '{agent}', '{p1}', 'running'); \
              INSERT INTO mem_serving (workspace_id, run_id, channel_id, digest_ids, item_ids) \
                VALUES ('{ws}', '{run}', '{p1}', ARRAY['{digest}']::uuid[], ARRAY['{i1}']::uuid[]); \
+             INSERT INTO mem_tool_call (workspace_id, run_id, tool, code, result_count, result_chars) \
+               VALUES ('{ws}', '{run}', 'oort_memory_search', 'ok', 1, 120); \
              INSERT INTO mem_run_stats (workspace_id, run_id, agent_member_id, window_message_count, dropped_turn_count, context_chars, served_digest_count, served_digest_chars, served_item_count, served_item_chars, memory_tool_call_count) \
                VALUES ('{ws}', '{run}', '{agent}', 9, 3, 1200, 1, 440, 2, 500, 0); \
              INSERT INTO mem_cons_state (channel_id, workspace_id, last_run_at) VALUES ('{p1}', '{ws}', now()); \
@@ -757,6 +760,7 @@ async fn reset_erases_every_memory_table_of_this_workspace_only() {
     }
     for table in [
         "mem_run_stats",
+        "mem_tool_call",
         "mem_suppress",
         "mem_suppress_msg",
         "mem_usage",
