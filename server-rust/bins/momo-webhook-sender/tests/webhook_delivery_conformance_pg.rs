@@ -229,8 +229,8 @@ async fn install_subscription(
     let kinds: Vec<String> = kinds.iter().map(|kind| kind.to_string()).collect();
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO event_subscription \
-           (workspace_id, url, secret_ref, event_kinds, enabled, created_by, updated_by) \
-         VALUES ($1, $2, $3, $4, true, $5, $5) RETURNING id",
+           (workspace_id, url, secret_ref, event_kinds, enabled, created_by, updated_by, envelope_version) \
+         VALUES ($1, $2, $3, $4, true, $5, $5, 'v0') RETURNING id",
     )
     .bind(tenant.workspace)
     .bind(url)
@@ -377,6 +377,18 @@ async fn a_mention_reaches_a_subscriber_signed_and_leaves_exactly_one_audit_line
     assert_eq!(event_kind, "mention");
     assert!(!delivery_id.is_empty(), "X-Momo-Delivery is the dedupe key");
     let event: Value = serde_json::from_str(body).expect("body is the event envelope");
+    // Frozen 216 wire image with only the fixture's ids and source timestamp substituted.
+    let at: String =
+        sqlx::query_scalar("SELECT to_jsonb(created_at)::text FROM message WHERE id=$1")
+            .bind(message)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    let (author, channel, ws) = (tenant.member, tenant.channel, tenant.workspace);
+    let frozen = format!(
+        r#"{{"data":{{"author_member_id":"{author}","body":"@someone 배포 나갔습니다","channel_id":"{channel}","mention_member_ids":["{author}"],"message_id":"{message}","message_type":"text","root_id":null,"run_id":null,"seq":1}},"id":"{message}","kind":"mention","occurred_at":{at},"schema":"momo.event.v0","workspace_id":"{ws}"}}"#
+    );
+    assert_eq!(body.as_bytes(), frozen.as_bytes());
     assert_eq!(event["kind"], "mention");
     assert_eq!(event["id"], message.to_string());
     assert_eq!(event["data"]["body"], "@someone 배포 나갔습니다");
