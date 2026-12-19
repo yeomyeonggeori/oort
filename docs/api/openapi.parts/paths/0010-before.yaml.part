@@ -6020,13 +6020,14 @@ paths:
     get:
       tags: [agents]
       operationId: listAgentOwnerNotifications
-      summary: List personal-agent owner notifications recorded when a workspace admin stopped or removed the caller's personal agent.
+      summary: List agent owner notifications for admin stops/removals on personal agents or admin profile edits on co-managed team agents.
       description: >
-        ADR-0229 D1-3 · R06 (#6651). Human workspace members only. Always binds
-        `recipient_member_id` to the authenticated caller so non-owners (including
-        workspace admins and teammates) never read another person's notifications.
-        Each entry carries only the public state change summary and audit reference —
-        never instructions, model settings, or connection credentials.
+        ADR-0229 D1-3 · R06 (#6651) and ADR-0186 증보 v11 Q2 · ADR-0229 R10 · D3 (#7681).
+        Human workspace members only. Always binds `recipient_member_id` to the
+        authenticated caller so non-owners (including workspace admins and teammates)
+        never read another person's notifications. Each entry carries only the public
+        state change summary and audit reference — never instructions, model settings,
+        or connection credentials.
       security:
         - bearerAuth: []
       parameters:

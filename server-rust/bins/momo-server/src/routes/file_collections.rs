@@ -28,6 +28,7 @@
 //!   (`history_from_seq`, layered over `message` RESTRICTIVE RLS) are applied before counting or
 //!   sorting. Hidden channels and below-floor messages contribute 0 names and 0 counts.
 
+use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::Response;
@@ -38,24 +39,28 @@ use momo_messaging::{
     active_workspace_role, begin_preview_snapshot, check_vault_original_deletion_in_tx,
     clamp_file_list_limit, decode_channel_file_cursor, decode_file_collection_cursor,
     decode_vault_original_cursor, delete_vault_original_in_tx, encode_channel_file_cursor,
-    encode_file_collection_cursor, encode_vault_original_cursor, list_channel_files_in_tx,
-    list_collections_with_items_in_tx, list_vault_originals_in_tx, load_channel_file_access_in_tx,
-    load_readable_vault_original_attachment_in_tx, load_readable_vault_original_in_tx,
-    normalize_file_search_query, Attachment, ChannelFilePage, FileCollectionPage,
-    FileCollectionScope, FileItemFilters, FileKindFilter, FileMessageRef, VaultDeleteCheckOutcome,
-    VaultDeleteOutcome, VaultFileOriginRef, VaultFileOriginalFilters, VaultFileOriginalPage,
-    VaultFileOriginalView, VaultFileSource, WorkspaceRole,
+    encode_file_collection_cursor, encode_vault_original_cursor, get_channel_file_policy_in_tx,
+    list_channel_files_in_tx, list_collections_with_items_in_tx, list_vault_originals_in_tx,
+    load_channel_file_access_in_tx, load_readable_vault_original_attachment_in_tx,
+    load_readable_vault_original_in_tx, normalize_file_search_query,
+    update_channel_file_policy_in_tx, Attachment, ChannelFilePage, ChannelFilePolicy,
+    ChannelFilePolicyError, ChannelFilePolicyPatch, FileCollectionPage, FileCollectionScope,
+    FileContentReadCeiling, FileExportScope, FileItemFilters, FileKindFilter, FileMessageRef,
+    FileOrganizeMode, VaultDeleteCheckOutcome, VaultDeleteOutcome, VaultFileOriginRef,
+    VaultFileOriginalFilters, VaultFileOriginalPage, VaultFileOriginalView, VaultFileSource,
+    WorkspaceRole,
 };
 use momo_settings::{file_collections_enabled, read_workspace_settings};
 use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::dto::{
-    ChannelFileCollectionsQuery, ChannelFileItemDto, ChannelFileListResponse, ChannelFilesQuery,
-    DeleteVaultFileOriginalResponse, FileCollectionDto, FileCollectionItemDto,
-    FileCollectionListResponse, FileMessageRefDto, VaultFileOriginRefDto,
-    VaultFileOriginalDeletionCheckResponse, VaultFileOriginalDto, VaultFileOriginalListResponse,
-    VaultFileOriginalsQuery, WorkspaceFileCollectionsQuery,
+    ChannelFileCollectionsQuery, ChannelFileItemDto, ChannelFileListResponse,
+    ChannelFilePolicyResponse, ChannelFilesQuery, DeleteVaultFileOriginalResponse,
+    FileCollectionDto, FileCollectionItemDto, FileCollectionListResponse, FileMessageRefDto,
+    UpdateChannelFilePolicyRequest, VaultFileOriginRefDto, VaultFileOriginalDeletionCheckResponse,
+    VaultFileOriginalDto, VaultFileOriginalListResponse, VaultFileOriginalsQuery,
+    WorkspaceFileCollectionsQuery,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
@@ -80,6 +85,19 @@ pub const CODE_VAULT_ORIGINAL_DELETE_FORBIDDEN: &str = "vault_original_delete_fo
 /// admin inside the anchor channel) still exists.
 pub const CODE_VAULT_ORIGINAL_DELETE_PRIMARY_PRESENT: &str =
     "vault_original_delete_primary_present";
+
+/// `error.code` returned with HTTP 409 when slice-1 refuses confidential-only policy transitions.
+pub const CODE_CONFIDENTIAL_TRANSITION_NOT_AVAILABLE: &str =
+    "confidential_transition_not_available";
+
+/// `error.code` returned with HTTP 409 when `expectedRevision` does not match the current row.
+pub const CODE_POLICY_REVISION_CONFLICT: &str = "policy_revision_conflict";
+
+/// `error.code` returned with HTTP 409 when patching an archived channel's file policy.
+pub const CODE_CHANNEL_ARCHIVED: &str = "channel_archived";
+
+/// `error.code` returned with HTTP 409 when `organizerAgentMemberId` is not an active seated agent.
+pub const CODE_INVALID_ORGANIZER_AGENT: &str = "organizer_agent_not_in_channel";
 
 const FILE_COLLECTIONS_PERSON_ONLY: &str = "file collections require a person's app session";
 
@@ -925,4 +943,213 @@ pub async fn delete_vault_original(
         VaultDeleteOutcome::RefuseForbidden => Err(vault_original_delete_forbidden()),
         VaultDeleteOutcome::NotFound => Err(vault_original_not_found()),
     }
+}
+
+fn channel_file_policy_dto(policy: ChannelFilePolicy) -> ChannelFilePolicyResponse {
+    ChannelFilePolicyResponse {
+        channel_id: policy.channel_id.to_string(),
+        export_scope: policy.export_scope.as_wire().to_string(),
+        content_read_ceiling: policy.content_read_ceiling.as_wire().to_string(),
+        is_confidential: policy.is_confidential,
+        organize_mode: policy.organize_mode.as_wire().to_string(),
+        organizer_agent_member_id: policy.organizer_agent_member_id.map(|id| id.to_string()),
+        new_attachment_metadata_read: policy.new_attachment_metadata_read,
+        allow_exception_requests: policy.allow_exception_requests,
+        weekly_digest_enabled: policy.weekly_digest_enabled,
+        revision: policy.revision,
+        updated_by_member_id: policy.updated_by_member_id.map(|id| id.to_string()),
+        updated_at_ms: policy.updated_at.map(epoch_ms),
+    }
+}
+
+fn parse_channel_file_policy_patch(bytes: &[u8]) -> Result<ChannelFilePolicyPatch, ApiError> {
+    let req: UpdateChannelFilePolicyRequest = serde_json::from_slice(bytes)
+        .map_err(|_| ApiError::bad_request("invalid channel file policy request body"))?;
+    if req.expected_revision < 0 {
+        return Err(ApiError::bad_request("expectedRevision must be >= 0"));
+    }
+    let export_scope = match req.export_scope.as_deref() {
+        None => None,
+        Some(v) => Some(FileExportScope::parse(v).ok_or_else(|| {
+            ApiError::bad_request("exportScope must be workspace or channel_only")
+        })?),
+    };
+    let content_read_ceiling = match req.content_read_ceiling.as_deref() {
+        None => None,
+        Some(v) => Some(FileContentReadCeiling::parse(v).ok_or_else(|| {
+            ApiError::bad_request(
+                "contentReadCeiling must be none, granted_collections, or all_attachments",
+            )
+        })?),
+    };
+    let organize_mode = match req.organize_mode.as_deref() {
+        None => None,
+        Some(v) => Some(FileOrganizeMode::parse(v).ok_or_else(|| {
+            ApiError::bad_request(
+                "organizeMode must be off, on_ask, suggest_confirm, auto_collect, or suggest_by_name",
+            )
+        })?),
+    };
+    let organizer_agent_member_id = match req.organizer_agent_member_id {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(raw)) => {
+            Some(Some(Uuid::parse_str(raw.trim()).map_err(|_| {
+                ApiError::bad_request("invalid organizerAgentMemberId")
+            })?))
+        }
+    };
+    let patch = ChannelFilePolicyPatch {
+        expected_revision: req.expected_revision,
+        export_scope,
+        content_read_ceiling,
+        is_confidential: req.is_confidential,
+        organize_mode,
+        organizer_agent_member_id,
+        new_attachment_metadata_read: req.new_attachment_metadata_read,
+        allow_exception_requests: req.allow_exception_requests,
+        weekly_digest_enabled: req.weekly_digest_enabled,
+    };
+    if !patch.has_any_field() {
+        return Err(ApiError::bad_request(
+            "at least one policy field must be provided",
+        ));
+    }
+    Ok(patch)
+}
+
+/// `GET /v1/workspaces/{ws}/channels/{ch}/file-policy`
+///
+/// Reads the effective file policy for `{ch}` (virtual defaults when no row exists).
+/// Refuses non-members, former members, and DM/group DMs with the same 404 (`channel not found`).
+pub async fn get_channel_file_policy(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, channel)): Path<(String, String)>,
+) -> Result<Json<ChannelFilePolicyResponse>, ApiError> {
+    require_human(&principal, FILE_COLLECTIONS_PERSON_ONLY)?;
+    if full.is_none() {
+        return Err(ApiError::forbidden(FILE_COLLECTIONS_PERSON_ONLY));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let channel_id = path_uuid(&channel, "invalid channel id")?;
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<ChannelFilePolicy> = momo_db::with_tenant_tx_prelude(
+        &state.pool,
+        workspace_id,
+        |conn| Box::pin(begin_preview_snapshot(conn)),
+        |_conn| Box::pin(async move { Ok(()) }),
+        move |conn| {
+            Box::pin(async move {
+                if active_workspace_role(conn, workspace_id, member_id)
+                    .await?
+                    .is_none()
+                {
+                    return Ok(Err(ApiError::forbidden(
+                        "active workspace membership required",
+                    )));
+                }
+                let settings = read_workspace_settings(conn, workspace_id).await?;
+                if !file_collections_enabled(settings.as_ref()) {
+                    return Ok(Err(file_collections_disabled()));
+                }
+                let Some(policy) =
+                    get_channel_file_policy_in_tx(conn, workspace_id, channel_id, member_id)
+                        .await?
+                else {
+                    return Ok(Err(channel_not_found()));
+                };
+                Ok(Ok(policy))
+            })
+        },
+    )
+    .await;
+    let policy = settle_db("file_collections.get_channel_file_policy", outcome)?;
+    Ok(Json(channel_file_policy_dto(policy)))
+}
+
+/// `PATCH /v1/workspaces/{ws}/channels/{ch}/file-policy`
+///
+/// Updates `{ch}`'s file policy with optimistic concurrency (`expectedRevision`) and change-log
+/// recording in `file_collection_event`. Allowed only for the channel's admin or a workspace admin
+/// who is currently a member of `{ch}`.
+pub async fn patch_channel_file_policy(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, channel)): Path<(String, String)>,
+    body: Bytes,
+) -> Result<Json<ChannelFilePolicyResponse>, ApiError> {
+    require_human(&principal, FILE_COLLECTIONS_PERSON_ONLY)?;
+    if full.is_none() {
+        return Err(ApiError::forbidden(FILE_COLLECTIONS_PERSON_ONLY));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let channel_id = path_uuid(&channel, "invalid channel id")?;
+    let patch = parse_channel_file_policy_patch(&body)?;
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<ChannelFilePolicy> =
+        momo_db::with_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if active_workspace_role(conn, workspace_id, member_id)
+                    .await?
+                    .is_none()
+                {
+                    return Ok(Err(ApiError::forbidden(
+                        "active workspace membership required",
+                    )));
+                }
+                let settings = read_workspace_settings(conn, workspace_id).await?;
+                if !file_collections_enabled(settings.as_ref()) {
+                    return Ok(Err(file_collections_disabled()));
+                }
+                match update_channel_file_policy_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    member_id,
+                    patch,
+                )
+                .await
+                {
+                    Ok(policy) => Ok(Ok(policy)),
+                    Err(ChannelFilePolicyError::ChannelNotFound) => Ok(Err(channel_not_found())),
+                    Err(ChannelFilePolicyError::Forbidden) => Ok(Err(ApiError::forbidden(
+                        "channel file policy requires a channel admin or in-channel workspace admin",
+                    ))),
+                    Err(ChannelFilePolicyError::ChannelArchived) => Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        CODE_CHANNEL_ARCHIVED,
+                        "archived channel file policy is read-only",
+                    ))),
+                    Err(ChannelFilePolicyError::ConfidentialTransitionNotAvailable) => {
+                        Ok(Err(ApiError::coded(
+                            StatusCode::CONFLICT,
+                            CODE_CONFIDENTIAL_TRANSITION_NOT_AVAILABLE,
+                            "confidential channel transitions are not enabled in this slice",
+                        )))
+                    }
+                    Err(ChannelFilePolicyError::RevisionConflict) => Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        CODE_POLICY_REVISION_CONFLICT,
+                        "channel file policy revision conflict",
+                    ))),
+                    Err(ChannelFilePolicyError::InvalidOrganizerAgent) => Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        CODE_INVALID_ORGANIZER_AGENT,
+                        "organizer agent must be an active agent seated in this channel",
+                    ))),
+                    Err(ChannelFilePolicyError::EmptyPatch) => Ok(Err(ApiError::bad_request(
+                        "at least one policy field must be provided",
+                    ))),
+                    Err(ChannelFilePolicyError::Db(err)) => Err(err),
+                }
+            })
+        })
+        .await;
+    let policy = settle_db("file_collections.patch_channel_file_policy", outcome)?;
+    Ok(Json(channel_file_policy_dto(policy)))
 }

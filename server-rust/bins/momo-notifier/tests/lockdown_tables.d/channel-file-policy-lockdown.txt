@@ -1,0 +1,4 @@
+# channel-file-policy-lockdown (#7679; ADR-0231 D5 · D7):
+# momo_app alone holds SELECT/INSERT/UPDATE (measured by tenant_catalog_pg and channel_file_policy_pg).
+channel_file_policy
+allow channel_file_policy momo_app SELECT,INSERT,UPDATE

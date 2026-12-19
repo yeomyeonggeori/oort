@@ -1100,6 +1100,21 @@ async fn finish_send_in_tx(
     )
     .await?;
 
+    // #7720 (ADR-0233 D2 · D3 · D4): single Rust outbox chokepoint for `message.created`,
+    // in the same transaction as the message insert. No-op when the switch is off.
+    if message.message_type == MessageType::Text {
+        momo_outbox::enqueue_message_created_in_tx(
+            &mut *conn,
+            workspace_id,
+            message.id,
+            message.channel_id,
+            message.seq,
+            message.created_at,
+            momo_outbox::message_created_enabled_from_env(),
+        )
+        .await?;
+    }
+
     // Additive second publication on the same channel, same partition key, so
     // the relay keeps it behind the reply it describes.
     if let (Some(root_id), Some(rollup)) = (message.root_id, updated_thread) {

@@ -2953,10 +2953,12 @@
               schema:
                 $ref: "#/components/schemas/CreatedEventSubscriptionResponse"
         "400":
-          description: Invalid event kinds or unsafe/unresolvable destination.
+          description: Invalid event kinds, scope/channelIds (`invalid_subscription_scope`), ineligible channel (`event_subscription_ineligible_channel` — private, DM, group DM, archived, or foreign workspace), or unsafe/unresolvable destination.
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
           description: Workspace owner or admin required.
+        "409":
+          description: Channel subscriptions disabled (`event_subscription_channel_scope_disabled`) or workspace 20-subscription cap reached (`event_subscription_limit_reached`).
         "429": {$ref: "#/components/responses/RateLimited"}
 
   /v1/workspaces/{workspaceId}/event-subscriptions/{subscriptionId}:
@@ -2990,12 +2992,14 @@
               schema:
                 $ref: "#/components/schemas/EventSubscriptionResponse"
         "400":
-          description: Empty/invalid update or unsafe destination.
+          description: Empty/invalid update, invalid scope/channelIds (`invalid_subscription_scope`), ineligible channel (`event_subscription_ineligible_channel`), or unsafe destination.
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
           description: Workspace owner or admin required.
         "404":
           description: Subscription not found in this workspace.
+        "409":
+          description: Channel subscriptions disabled (`event_subscription_channel_scope_disabled`).
         "429": {$ref: "#/components/responses/RateLimited"}
     delete:
       tags: [event-subscriptions]
@@ -3565,6 +3569,123 @@
           description: >
             Workspace switch `file_collections` is off (`file_collections_disabled`), or channel
             does not exist / caller is not a current member / channel is a DM (`channel not found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/file-policy:
+    get:
+      tags: [attachments]
+      operationId: getChannelFilePolicy
+      summary: Read one channel's effective file policy (ADR-0231 D2 · D4 · D5 · D7).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections` (off returns 404
+        `file_collections_disabled`). Returns the stored policy for `{channelId}`,
+        or virtual defaults (`exportScope=workspace`, `contentReadCeiling=granted_collections`,
+        `isConfidential=false`, `organizeMode=suggest_confirm`,
+        `newAttachmentMetadataRead=false`, `allowExceptionRequests=false`,
+        `weeklyDigestEnabled=false`, `revision=0`) without creating a row.
+        Allowed on archived regular channels for current members. Non-members,
+        former members, and DM/group DM channels receive the same 404
+        (`channel not found`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+      responses:
+        "200":
+          description: Effective file policy for the channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelFilePolicyResponse"
+        "400":
+          description: Invalid channel id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, workspace scope mismatch, or inactive workspace member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            Workspace switch `file_collections` is off (`file_collections_disabled`), or channel
+            does not exist / caller is not a current member / channel is a DM (`channel not found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags: [attachments]
+      operationId: updateChannelFilePolicy
+      summary: Update one channel's file policy with optimistic revision guard (ADR-0231 D2 · D4 · D5 · D7).
+      description: >
+        A person's full app session only. Default-off behind
+        `workspace.settings.file_collections` (off returns 404
+        `file_collections_disabled`). Allowed only for the channel's admin/owner or a
+        workspace admin/owner who is currently a non-guest member of `{channelId}`.
+        Requires `expectedRevision` matching the current stored revision (`0` before the
+        first write); concurrent edits collide so only one succeeds. Records a
+        `policy_changed` entry in `file_collection_event`. Slice 1 refuses
+        `isConfidential=true`, `exportScope=channel_only`, and
+        `organizeMode=suggest_by_name` with 409 (`confidential_transition_not_available`).
+        Refuses archived channels with 409 (`channel_archived`) and DM/group DM channels
+        with 404 (`channel not found`).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateChannelFilePolicyRequest"
+      responses:
+        "200":
+          description: Updated file policy with incremented revision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelFilePolicyResponse"
+        "400":
+          description: Invalid channel id, malformed body, unknown field, out-of-set value, or empty patch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, guest, ordinary member, or admin of another channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            Workspace switch `file_collections` is off (`file_collections_disabled`), or channel
+            does not exist / caller is not a current member / channel is a DM (`channel not found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Revision conflict (`policy_revision_conflict`), archived channel
+            (`channel_archived`), confidential transition not enabled in this slice
+            (`confidential_transition_not_available`), or organizer agent not actively seated in
+            the channel (`organizer_agent_not_in_channel`).
           content:
             application/json:
               schema:
