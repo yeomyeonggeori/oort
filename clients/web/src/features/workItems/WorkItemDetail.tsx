@@ -48,7 +48,7 @@ export function WorkItemDetail({ item, extras, directory, selfMemberId, channelN
   };
   const muted = (key: PlainMessageKey) => <span className="text-ink-muted">{formatMessage(key)}</span>;
   const marker = requestMarker({
-    startedFrom: extras.startedFrom,
+    startedFrom: extras.startedFrom ?? item.startedFrom ?? null,
     createdVia: item.createdVia,
     requesterIsAgent: memberFor(directory, item.requestedByMemberId)?.kind === "agent",
     onBehalfOfMemberId: item.onBehalfOfMemberId,

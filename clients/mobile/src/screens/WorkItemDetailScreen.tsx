@@ -146,7 +146,7 @@ function fieldValues(
   const people = item.participants.map(p => nameOf(p.memberId)).filter((n): n is string => n !== null);
   const requester = directory.byId.get(idKey(item.requestedByMemberId));
   const marker = requestMarker({
-    startedFrom: extras.startedFrom ?? null,
+    startedFrom: extras.startedFrom ?? item.startedFrom ?? null,
     createdVia: item.createdVia,
     requesterIsAgent: requester?.kind === 'agent',
     onBehalfOfMemberId: item.onBehalfOfMemberId,

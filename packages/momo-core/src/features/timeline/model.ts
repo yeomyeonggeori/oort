@@ -10,6 +10,7 @@ import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { DmGroupFacts } from "../workspace/directory";
 import { isMainFlowRow } from "./threadHome";
+import { signalGroupingKey } from "./signal";
 
 // =============================================================================
 // Timeline ordering model (pure). `seq` is the ONLY ordering authority, never
@@ -644,8 +645,13 @@ export function isStrictlyOrdered(messages: Message[]): boolean {
 // 않으므로 모델도 뒤집을 이유가 없다.
 // -----------------------------------------------------------------------------
 
-/** The two fields grouping depends on; a pending row has them before it has a seq. */
-export type GroupingRow = Pick<Message, "authorMemberId" | "createdAtMs">;
+/** The fields grouping depends on; a pending row has author/time before it has a seq. */
+export type GroupingRow = Pick<Message, "authorMemberId" | "createdAtMs"> & {
+  props?: Message["props"];
+  state?: Message["state"];
+  /** Precomputed `signalGroupingKey(message)` so surfaces like mobile do not read `message.props`. */
+  signalGroupKey?: string | null;
+};
 
 /** Local-day key, used for the day separator and to force a group break. */
 export function dayKey(atMs: number): string {
@@ -686,6 +692,7 @@ export function startsAuthorGroup(
 ): boolean {
   if (!previous) return true;
   if (!uuidEq(previous.authorMemberId, current.authorMemberId)) return true;
+  if (signalGroupingKey(previous) !== signalGroupingKey(current)) return true;
   if (Math.abs(current.createdAtMs - previous.createdAtMs) >= ONE_MINUTE_MS) {
     return true;
   }
