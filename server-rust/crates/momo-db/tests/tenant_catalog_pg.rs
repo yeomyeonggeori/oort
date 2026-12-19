@@ -522,6 +522,45 @@ async fn the_real_database_locks_down_every_app_only_function() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn the_real_database_limits_run_read_checks_to_the_memory_role() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    for sig in [
+        "public.mem_run_read_outside_answer(uuid)",
+        "public.mem_run_read_scope_valid(uuid,uuid)",
+    ] {
+        let sealed: bool = sqlx::query_scalar(
+            "SELECT p.prosecdef AND p.provolatile = 's' AND r.rolname = 'mem_definer' \
+                    AND NOT r.rolbypassrls AND NOT r.rolsuper AND NOT r.rolcanlogin \
+                    AND NOT has_function_privilege('public', p.oid, 'EXECUTE') \
+                    AND has_function_privilege('momo_memory', p.oid, 'EXECUTE') \
+               FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner \
+              WHERE p.oid = $1::regprocedure",
+        )
+        .bind(sig)
+        .fetch_one(&pool)
+        .await
+        .expect("inspect read scope function");
+        assert!(sealed, "{sig} must keep the worker-only definer boundary");
+        for role in LOCKDOWN_ROLES {
+            if role == "momo_memory" || !role_exists(&pool, role).await {
+                continue;
+            }
+            let allowed: bool = sqlx::query_scalar(
+                "SELECT has_function_privilege($1, $2::regprocedure, 'EXECUTE')",
+            )
+            .bind(role)
+            .bind(sig)
+            .fetch_one(&pool)
+            .await
+            .expect("check read scope EXECUTE");
+            assert!(!allowed, "{role} must not execute {sig}");
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
 async fn the_real_database_has_no_bypassrls_role_beyond_the_four_background_roles() {
     let _guard = lock().await;
     let pool = pool().await;

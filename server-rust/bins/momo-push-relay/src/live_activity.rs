@@ -60,6 +60,14 @@ pub(crate) struct ActivityDispatch {
 
 impl ActivityDispatch {
     pub fn decode_closed(raw: &[u8], config: &ActivityConfig) -> Option<Self> {
+        Self::decode(raw, config, false)
+    }
+
+    pub fn decode_recheck(raw: &[u8], config: &ActivityConfig) -> Option<Self> {
+        Self::decode(raw, config, true)
+    }
+
+    fn decode(raw: &[u8], config: &ActivityConfig, recheck: bool) -> Option<Self> {
         // Parse the original bytes into the struct too: Value alone discards duplicate keys.
         let d: Self = serde_json::from_slice(raw).ok()?;
         let value: Value = serde_json::from_slice(raw).ok()?;
@@ -100,7 +108,17 @@ impl ActivityDispatch {
         }
 
         let state = &d.content_state;
+        // Only the signed low-priority envelope is eligible. An unsigned hint
+        // cannot downgrade an entry, change its state, or bypass the time floor.
+        if recheck
+            && (state.status != "awaiting_approval"
+                || state.last_confirmed_at.checked_sub(state.selected_at)? < 240
+                || d.stale_date != Some(state.last_confirmed_at.checked_add(300)?))
+        {
+            return None;
+        }
         let (event, priority) = match state.status.as_str() {
+            "awaiting_approval" if recheck => ("update", 5),
             "queued" | "claimed" | "running" | "paused" | "delayed" => ("update", 5),
             "awaiting_approval" => ("update", 10),
             "succeeded" | "failed" | "cancelled" | "timed_out" | "ended" => ("end", 10),

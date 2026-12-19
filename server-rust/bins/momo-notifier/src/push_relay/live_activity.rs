@@ -8,13 +8,13 @@ use serde::Deserialize;
 
 use super::{RelayHttpDispatcher, DISPATCH_TIMEOUT, SERVER_ID_HEADER, SIGNATURE_HEADER};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ActivityOutcome {
-    Delivered,
-    InvalidActivityToken,
-    Transient,
-    Refused,
-    RelayUnsupported,
+pub use momo_push::live_activity_delivery::ActivityOutcome;
+
+#[async_trait::async_trait]
+impl momo_push::live_activity_delivery::ActivitySender for LiveActivityRelay {
+    async fn send(&self, target: LiveActivityTarget) -> ActivityOutcome {
+        self.dispatch(target).await
+    }
 }
 
 pub struct LiveActivityRelay {
@@ -77,6 +77,7 @@ impl LiveActivityRelay {
     }
 
     pub async fn dispatch(&self, target: LiveActivityTarget) -> ActivityOutcome {
+        let recheck = target.approval_recheck();
         let Some(body) = target.into_body(
             &self.server_id,
             &self.environment,
@@ -85,23 +86,28 @@ impl LiveActivityRelay {
         ) else {
             return ActivityOutcome::Refused;
         };
-        self.post(body).await
+        self.post_activity(body, recheck).await
     }
 
+    #[cfg(test)]
     async fn post(&self, body: Vec<u8>) -> ActivityOutcome {
+        self.post_activity(body, false).await
+    }
+
+    async fn post_activity(&self, body: Vec<u8>, recheck: bool) -> ActivityOutcome {
         let Ok(signature) = momo_wire::sign_base64(&self.seed, &body) else {
             return ActivityOutcome::Refused;
         };
-        let Ok(mut response) = self
+        let mut request = self
             .client
             .post(self.url.clone())
             .header("Content-Type", "application/json")
             .header(SERVER_ID_HEADER, &self.server_id)
-            .header(SIGNATURE_HEADER, signature)
-            .body(body)
-            .send()
-            .await
-        else {
+            .header(SIGNATURE_HEADER, signature);
+        if recheck {
+            request = request.header("X-Momo-Activity-Recheck", "1");
+        }
+        let Ok(mut response) = request.body(body).send().await else {
             return ActivityOutcome::Transient;
         };
         match response.status().as_u16() {

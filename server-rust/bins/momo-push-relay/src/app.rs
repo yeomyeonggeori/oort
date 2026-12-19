@@ -151,7 +151,11 @@ async fn dispatch(
         let activity = state
             .live_activity
             .as_ref()
-            .and_then(|config| ActivityDispatch::decode_closed(&body, config))
+            .and_then(|config| match headers.get("X-Momo-Activity-Recheck") {
+                None => ActivityDispatch::decode_closed(&body, config),
+                Some(value) if value == "1" => ActivityDispatch::decode_recheck(&body, config),
+                Some(_) => None,
+            })
             .ok_or((
                 StatusCode::BAD_REQUEST,
                 "invalid momo.push.live_activity.v1 payload",

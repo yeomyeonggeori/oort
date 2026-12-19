@@ -1553,7 +1553,8 @@ pub async fn resolve_live_activity_status_in_tx(
                 AND a.workspace_id = r.workspace_id \
                 AND a.run_id = r.id \
                 AND a.status = 'pending' \
-              ORDER BY a.created_at DESC \
+                AND (a.expires_at IS NULL OR a.expires_at > clock_timestamp()) \
+              ORDER BY a.created_at DESC, a.id DESC \
               LIMIT 1 \
            ) ap ON true \
           WHERE r.workspace_id = $1 \
