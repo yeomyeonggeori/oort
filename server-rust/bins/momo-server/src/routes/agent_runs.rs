@@ -292,13 +292,10 @@ pub async fn create(
                     let owner = momo_agent::agent_owner_in_tx(conn, workspace_id, agent_member_id)
                         .await?
                         .flatten();
-                    if owner != Some(actor_member_id) && !call.allowed() {
-                        return Ok(Err(ApiError::forbidden(
-                            "this subscription agent takes requests from its owner only",
-                        )));
-                    }
                     // #3396 — the kill switch governs subscription CLIs; an agent
                     // whose brain is its owner's personal key is not one.
+                    // #7657 — server teammate calls only relax `owner_only` for a
+                    // personal-key agent (`uses_owner_key`), matching mention and A2A.
                     let uses_owner_key = momo_agent::agent_owner_only_brain_in_tx(
                         conn,
                         workspace_id,
@@ -306,6 +303,11 @@ pub async fn create(
                     )
                     .await?
                         == momo_agent::OwnerOnlyBrain::OwnerKey;
+                    if owner_only_work_blocked(owner, actor_member_id, call, uses_owner_key) {
+                        return Ok(Err(ApiError::forbidden(
+                            "this subscription agent takes requests from its owner only",
+                        )));
+                    }
                     if !subscription_agents_enabled && !uses_owner_key {
                         return Ok(Err(ApiError::new(
                             StatusCode::CONFLICT,
@@ -2049,6 +2051,15 @@ fn agent_job_broadcast_payload(
     })
 }
 
+fn owner_only_work_blocked(
+    owner: Option<Uuid>,
+    actor: Uuid,
+    call: momo_agent::teammate_call::server::Call,
+    uses_owner_key: bool,
+) -> bool {
+    owner != Some(actor) && !(call.allowed() && uses_owner_key)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2434,5 +2445,44 @@ mod tests {
             "a finished_at of None is omitted, and nothing else may appear"
         );
         assert_eq!(wire["status"], json!("running"));
+    }
+
+    #[test]
+    fn owner_only_work_first_gate_requires_uses_owner_key_for_teammates() {
+        use momo_agent::teammate_call::server::Call;
+        let owner = Uuid::from_u128(1);
+        let teammate = Uuid::from_u128(2);
+        let allowed = Call::Allowed {
+            owner,
+            caller: teammate,
+        };
+        assert!(!owner_only_work_blocked(
+            Some(owner),
+            owner,
+            Call::Other,
+            false
+        ));
+        assert!(!owner_only_work_blocked(
+            Some(owner),
+            owner,
+            Call::Other,
+            true
+        ));
+        assert!(
+            !owner_only_work_blocked(Some(owner), teammate, allowed, true),
+            "personal-key server agent allows teammate work once Call::Allowed holds"
+        );
+        assert!(
+            owner_only_work_blocked(Some(owner), teammate, Call::Closed, true),
+            "closed server call stays blocked for a teammate"
+        );
+        assert!(
+            owner_only_work_blocked(Some(owner), teammate, Call::Other, true),
+            "non-server call stays blocked for a teammate"
+        );
+        assert!(
+            owner_only_work_blocked(Some(owner), teammate, allowed, false),
+            "subscription owner_only agent never opens to a teammate even under Call::Allowed"
+        );
     }
 }

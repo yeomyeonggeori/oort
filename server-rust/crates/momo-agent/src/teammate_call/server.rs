@@ -138,6 +138,20 @@ pub struct Setting {
     pub changed: bool,
 }
 
+// Filter ownership and active non-guest eligibility before acquiring row locks
+// so a non-owner PUT cannot contend on FOR UPDATE OF a.
+const SETTING_LOCK_SQL: &str = "SELECT 1 FROM agent a \
+    JOIN member m ON m.workspace_id=a.workspace_id AND m.id=a.member_id \
+    JOIN member o ON o.workspace_id=a.workspace_id AND o.id=a.owner_human_id \
+    JOIN workspace_membership wm ON wm.workspace_id=o.workspace_id AND wm.member_id=o.id \
+   WHERE a.workspace_id=$1 AND a.member_id=$2 AND a.owner_human_id=$3 \
+     AND a.classification='personal' AND a.classification_status='classified' \
+     AND a.personal_external_owner_id IS NULL AND a.connector_owner_human_id IS NULL \
+     AND m.status='active' AND m.deleted_at IS NULL \
+     AND o.kind='human' AND o.status='active' AND o.deleted_at IS NULL \
+     AND wm.role<>'guest' \
+   FOR UPDATE OF a FOR SHARE OF o,wm";
+
 /// The target row serializes even two first PUTs. Read the setting in the
 /// next statement so a waiter observes the preceding writer's commit.
 pub async fn setting_in_tx(
@@ -148,15 +162,15 @@ pub async fn setting_in_tx(
     requested: Option<bool>,
 ) -> Result<Option<Setting>, DbError> {
     if requested.is_some() {
-        sqlx::query(
-            "SELECT 1 FROM agent a JOIN member o ON o.workspace_id=a.workspace_id AND o.id=a.owner_human_id \
-               JOIN workspace_membership wm ON wm.workspace_id=o.workspace_id AND wm.member_id=o.id \
-              WHERE a.workspace_id=$1 AND a.member_id=$2 FOR UPDATE OF a FOR SHARE OF o,wm",
-        )
+        let locked = sqlx::query(SETTING_LOCK_SQL)
             .bind(ws)
             .bind(agent)
-            .execute(&mut *conn)
+            .bind(actor)
+            .fetch_optional(&mut *conn)
             .await?;
+        if locked.is_none() {
+            return Ok(None);
+        }
     }
     let Some(target) = target(conn, ws, agent).await? else {
         return Ok(None);
@@ -409,5 +423,14 @@ mod tests {
         );
         target.active = false;
         assert_eq!(target.permission(teammate, true), Call::Closed);
+    }
+
+    #[test]
+    fn put_lock_query_filters_owner_and_eligibility_before_for_update() {
+        assert!(SETTING_LOCK_SQL.contains("a.owner_human_id=$3"));
+        assert!(SETTING_LOCK_SQL.contains("a.classification='personal'"));
+        assert!(SETTING_LOCK_SQL.contains("a.classification_status='classified'"));
+        assert!(SETTING_LOCK_SQL.contains("wm.role<>'guest'"));
+        assert!(SETTING_LOCK_SQL.contains("FOR UPDATE OF a FOR SHARE OF o,wm"));
     }
 }

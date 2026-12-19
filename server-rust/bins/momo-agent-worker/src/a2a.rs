@@ -210,7 +210,7 @@ pub async fn route_a2a_mentions_in_tx(
         } else {
             Call::Other
         };
-        if call == Call::Closed || (agent.owner_only.is_some() && !call.allowed()) {
+        if a2a_first_gate_owner_only_blocked(call, agent.owner_only.as_ref()) {
             skip_reason(
                 &mut *conn,
                 &send,
@@ -689,6 +689,14 @@ async fn paused(
     Ok(())
 }
 
+fn a2a_first_gate_owner_only_blocked(
+    call: momo_agent::teammate_call::server::Call,
+    owner_only: Option<&momo_agent::OwnerOnlyScope>,
+) -> bool {
+    call == momo_agent::teammate_call::server::Call::Closed
+        || owner_only.is_some_and(|scope| !(call.allowed() && scope.uses_owner_key))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -780,6 +788,48 @@ mod tests {
             provenance["parent_run_id"],
             serde_json::json!(send.source_run_id.to_string().to_uppercase()),
             "ids on the wire are Foundation-uppercase, like every other id momo writes"
+        );
+    }
+
+    #[test]
+    fn a2a_first_gate_requires_uses_owner_key_for_owner_only_targets() {
+        use momo_agent::teammate_call::server::Call;
+        let owner = Uuid::from_u128(10);
+        let teammate = Uuid::from_u128(11);
+        let allowed = Call::Allowed {
+            owner,
+            caller: teammate,
+        };
+        let scope = |uses_owner_key| momo_agent::OwnerOnlyScope {
+            owner_member_id: owner,
+            owner_display_name: "주인".into(),
+            harness: momo_agent::SubscriptionHarness::Codex,
+            recently_seen: false,
+            reconnectable: false,
+            uses_owner_key,
+            personal_agent: false,
+        };
+        let personal_key = scope(true);
+        let subscription = scope(false);
+
+        assert!(!a2a_first_gate_owner_only_blocked(Call::Other, None));
+        assert!(!a2a_first_gate_owner_only_blocked(allowed, None));
+        assert!(a2a_first_gate_owner_only_blocked(Call::Closed, None));
+        assert!(a2a_first_gate_owner_only_blocked(
+            Call::Other,
+            Some(&personal_key)
+        ));
+        assert!(a2a_first_gate_owner_only_blocked(
+            Call::Closed,
+            Some(&personal_key)
+        ));
+        assert!(
+            !a2a_first_gate_owner_only_blocked(allowed, Some(&personal_key)),
+            "personal-key server personal agent opens when Call::Allowed holds"
+        );
+        assert!(
+            a2a_first_gate_owner_only_blocked(allowed, Some(&subscription)),
+            "subscription owner_only target stays blocked at the first A2A gate"
         );
     }
 }

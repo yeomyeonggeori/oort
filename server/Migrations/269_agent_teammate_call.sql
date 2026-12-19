@@ -1,4 +1,5 @@
 -- #7657 ADR-0229 R07/R08: 서버 개인 에이전트의 주인별 팀원 호출 허용 시각을 저장하며 기본은 꺼짐이다.
+SET LOCAL lock_timeout = '5s';
 CREATE TABLE agent_teammate_call (
   workspace_id      uuid NOT NULL REFERENCES workspace (id) ON DELETE CASCADE,
   agent_member_id   uuid NOT NULL,
