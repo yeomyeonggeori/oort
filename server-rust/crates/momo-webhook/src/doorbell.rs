@@ -239,18 +239,28 @@ pub async fn register_doorbell_in_tx(
     secret: &str,
     master_key: &str,
 ) -> Result<Result<DoorbellProjection, DoorbellRegisterError>, DbError> {
-    let status: Option<String> = sqlx::query_scalar(
-        "SELECT status::text FROM hosted_agent_connection \
-          WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    let row = sqlx::query(
+        "SELECT hc.status::text AS status, \
+                EXISTS ( \
+                  SELECT 1 FROM team_agent_lifecycle tal \
+                   WHERE tal.workspace_id = hc.workspace_id \
+                     AND tal.agent_member_id = hc.agent_member_id \
+                     AND tal.archived_at IS NOT NULL \
+                ) AS agent_archived \
+           FROM hosted_agent_connection hc \
+          WHERE hc.workspace_id = $1 AND hc.id = $2 \
+          FOR UPDATE OF hc",
     )
     .bind(workspace_id)
     .bind(connection_id)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some(status) = status else {
+    let Some(row) = row else {
         return Ok(Err(DoorbellRegisterError::NotFound));
     };
-    if status != "active" {
+    let status: String = row.try_get("status")?;
+    let agent_archived: bool = row.try_get("agent_archived")?;
+    if status != "active" || agent_archived {
         return Ok(Err(DoorbellRegisterError::NotActive));
     }
     let sealed = match seal_doorbell_secret(secret, master_key) {
@@ -366,7 +376,13 @@ pub async fn request_manual_ring_in_tx(
     actor_is_admin: bool,
 ) -> Result<RingOutcome, DbError> {
     let connection = sqlx::query(
-        "SELECT hc.status::text AS status, hc.created_by, a.owner_human_id \
+        "SELECT hc.status::text AS status, hc.created_by, a.owner_human_id, \
+                EXISTS ( \
+                  SELECT 1 FROM team_agent_lifecycle tal \
+                   WHERE tal.workspace_id = hc.workspace_id \
+                     AND tal.agent_member_id = hc.agent_member_id \
+                     AND tal.archived_at IS NOT NULL \
+                ) AS agent_archived \
            FROM hosted_agent_connection hc \
            LEFT JOIN agent a \
              ON a.workspace_id = hc.workspace_id AND a.member_id = hc.agent_member_id \
@@ -386,7 +402,8 @@ pub async fn request_manual_ring_in_tx(
         return Ok(RingOutcome::NotAllowed);
     }
     let status: String = connection.try_get("status")?;
-    if status != "active" {
+    let agent_archived: bool = connection.try_get("agent_archived")?;
+    if status != "active" || agent_archived {
         return Ok(RingOutcome::NotActive);
     }
     let registered: Option<i32> = sqlx::query_scalar(
@@ -543,6 +560,12 @@ pub async fn claim_doorbell_batch(
                LEFT JOIN hosted_agent_inbox_counter c \
                  ON c.workspace_id = d.workspace_id AND c.connection_id = d.connection_id \
               WHERE hc.status = 'active' \
+                AND NOT EXISTS ( \
+                  SELECT 1 FROM team_agent_lifecycle tal \
+                   WHERE tal.workspace_id = hc.workspace_id \
+                     AND tal.agent_member_id = hc.agent_member_id \
+                     AND tal.archived_at IS NOT NULL \
+                ) \
                 AND ( \
                       COALESCE(c.last_seq, 0) > d.last_seen_inbox_seq \
                    OR (d.pending_trailing AND ( \

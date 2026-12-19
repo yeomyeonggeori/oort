@@ -183,7 +183,7 @@ pub fn decide_team_agent_lifecycle(
     let Some(qual) = actor_qualification else {
         return TeamAgentLifecycleDecision::RefusedForbidden;
     };
-    if !qual.is_human || !qual.is_active || !qual.is_not_deleted {
+    if !qual.is_active_non_guest_human() {
         return TeamAgentLifecycleDecision::RefusedForbidden;
     }
     let Some(actor_role) = qual.role else {
@@ -199,37 +199,23 @@ pub fn decide_team_agent_lifecycle(
         Some(qual),
     );
 
-    // Classification boundary (AC-8): personal and pending targets are always refused.
-    // Check non-admin/non-co-owner callers first when target IS team so unauthorized roles
-    // always receive 403; for personal/pending targets, workspace admins and unauthorized
-    // callers alike must never mutate state.
+    // Non-admin callers who are not the active co-managing owner of a classified
+    // team agent receive a uniform 403 regardless of whether the target is
+    // personal, pending, or team (no classification oracle).
+    if !is_workspace_admin && !is_co_managing_owner {
+        return TeamAgentLifecycleDecision::RefusedForbidden;
+    }
+
+    // Classification boundary (AC-8): only workspace admins reach this point for
+    // personal/pending targets (`is_co_managing_owner` is only true for classified team).
     match (snapshot.classification_status, snapshot.classification) {
         (AgentClassificationStatus::Pending, _) | (_, None) => {
-            if !is_workspace_admin {
-                // Only workspace admins could ever administer a team agent; non-admins are
-                // either forbidden or hitting a pending row — if the caller is a guest/agent
-                // return Forbidden; for active non-guest humans hitting a pending row with
-                // admin role return ClassificationPending.
-                return if qual.is_active_non_guest_human() {
-                    TeamAgentLifecycleDecision::RefusedClassificationPending
-                } else {
-                    TeamAgentLifecycleDecision::RefusedForbidden
-                };
-            }
             return TeamAgentLifecycleDecision::RefusedClassificationPending;
         }
         (AgentClassificationStatus::Classified, Some(AgentClassification::Personal)) => {
-            return if is_workspace_admin || qual.is_active_non_guest_human() {
-                TeamAgentLifecycleDecision::RefusedNotTeam
-            } else {
-                TeamAgentLifecycleDecision::RefusedForbidden
-            };
+            return TeamAgentLifecycleDecision::RefusedNotTeam;
         }
         (AgentClassificationStatus::Classified, Some(AgentClassification::Team)) => {}
-    }
-
-    if !is_workspace_admin && !is_co_managing_owner {
-        return TeamAgentLifecycleDecision::RefusedForbidden;
     }
 
     // Admin action targeting a team agent whose active co-managing owner is someone else
@@ -296,9 +282,11 @@ pub fn decide_team_agent_lifecycle(
                 TeamAgentLifecycleDecision::NoOp
             } else {
                 // Restoring returns the agent to working state (`active`) unless a higher-level
-                // admin pause is held and the caller is not a workspace admin.
-                let clear_pause =
-                    snapshot.paused && (!snapshot.paused_by_admin || is_workspace_admin);
+                // stop (`member_suspended` or an admin pause held against a non-admin caller)
+                // keeps it paused/resting.
+                let clear_pause = snapshot.paused
+                    && !snapshot.member_suspended
+                    && (!snapshot.paused_by_admin || is_workspace_admin);
                 TeamAgentLifecycleDecision::ApplyRestore {
                     clear_pause,
                     notify_co_owner,
@@ -512,17 +500,26 @@ pub async fn apply_team_agent_archive_in_tx(
     ))
 }
 
-/// Restore an archived team agent back to `active` under its same member ID and channel seats.
+/// Restore an archived team agent under its same member ID and channel seats.
+/// Persists `resting` when a higher-level stop keeps `agent_profile.paused = true`,
+/// and `active` otherwise, so `team_agent_lifecycle.state` and `agent_profile.paused`
+/// never diverge.
 /// Does NOT touch or reactivate any revoked connections, tokens, keys, or grants.
 pub async fn apply_team_agent_restore_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
     actor_member_id: Uuid,
+    resting: bool,
 ) -> Result<TeamAgentLifecycleRow, DbError> {
+    let target_state = if resting {
+        TeamAgentLifecycleStatus::Resting
+    } else {
+        TeamAgentLifecycleStatus::Active
+    };
     let row = sqlx::query(
         "UPDATE team_agent_lifecycle \
-            SET state = 'active', \
+            SET state = $4, \
                 archived_at = NULL, \
                 archived_by = NULL, \
                 restored_at = now(), \
@@ -535,11 +532,12 @@ pub async fn apply_team_agent_restore_in_tx(
     .bind(workspace_id)
     .bind(agent_member_id)
     .bind(actor_member_id)
+    .bind(target_state.as_str())
     .fetch_one(&mut *conn)
     .await?;
 
     Ok(TeamAgentLifecycleRow {
-        state: TeamAgentLifecycleStatus::Active,
+        state: target_state,
         archived_at: row.try_get("archived_at")?,
         restored_at: row.try_get("restored_at")?,
     })
@@ -853,7 +851,88 @@ mod tests {
                 ),
                 TeamAgentLifecycleDecision::RefusedClassificationPending
             );
+            // Non-admin members and guests must receive uniform RefusedForbidden
+            // (never 409) so personal/pending/team classifications are not leaked.
+            for (actor, actor_qual) in [
+                (MEMBER, qual(true, RegistrationCallerRole::Member)),
+                (GUEST, qual(true, RegistrationCallerRole::Guest)),
+            ] {
+                assert_eq!(
+                    decide_team_agent_lifecycle(&personal, actor, actor_qual, action),
+                    TeamAgentLifecycleDecision::RefusedForbidden
+                );
+                assert_eq!(
+                    decide_team_agent_lifecycle(&pending, actor, actor_qual, action),
+                    TeamAgentLifecycleDecision::RefusedForbidden
+                );
+            }
         }
+    }
+
+    #[test]
+    fn restore_preserves_higher_stop_pause_under_admin_pause_and_member_suspension() {
+        let mut admin_paused_archived = team_snapshot(Some(CO_OWNER));
+        admin_paused_archived.paused = true;
+        admin_paused_archived.paused_by_admin = true;
+        admin_paused_archived.archived = true;
+
+        // Non-admin co-owner cannot clear an admin-imposed pause via /restore.
+        assert_eq!(
+            decide_team_agent_lifecycle(
+                &admin_paused_archived,
+                CO_OWNER,
+                qual(true, RegistrationCallerRole::Member),
+                TeamAgentLifecycleAction::Restore
+            ),
+            TeamAgentLifecycleDecision::ApplyRestore {
+                clear_pause: false,
+                notify_co_owner: false,
+            }
+        );
+        // Workspace admin CAN clear an admin-imposed pause when member is active.
+        assert_eq!(
+            decide_team_agent_lifecycle(
+                &admin_paused_archived,
+                ADMIN,
+                qual(true, RegistrationCallerRole::Admin),
+                TeamAgentLifecycleAction::Restore
+            ),
+            TeamAgentLifecycleDecision::ApplyRestore {
+                clear_pause: true,
+                notify_co_owner: true,
+            }
+        );
+
+        // Member suspension is a higher stop that keeps paused=true on restore for
+        // BOTH co-owner and workspace admin until suspension is lifted.
+        let mut suspended_archived = team_snapshot(Some(CO_OWNER));
+        suspended_archived.member_suspended = true;
+        suspended_archived.paused = true;
+        suspended_archived.archived = true;
+        assert_eq!(
+            decide_team_agent_lifecycle(
+                &suspended_archived,
+                CO_OWNER,
+                qual(true, RegistrationCallerRole::Member),
+                TeamAgentLifecycleAction::Restore
+            ),
+            TeamAgentLifecycleDecision::ApplyRestore {
+                clear_pause: false,
+                notify_co_owner: false,
+            }
+        );
+        assert_eq!(
+            decide_team_agent_lifecycle(
+                &suspended_archived,
+                ADMIN,
+                qual(true, RegistrationCallerRole::Admin),
+                TeamAgentLifecycleAction::Restore
+            ),
+            TeamAgentLifecycleDecision::ApplyRestore {
+                clear_pause: false,
+                notify_co_owner: true,
+            }
+        );
     }
 
     #[test]

@@ -24,22 +24,42 @@
 
 mod common;
 
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::{Extension, Json};
 use common::{login, TEST_PASSWORD};
 use momo_agent::{
     create_agent_run_in_tx, load_app_tool_grants_for_agent_in_tx, load_mention_candidates_in_tx,
     load_thread_wake_target_in_tx, NewAgentRun, RunTrigger, CODE_CLASSIFICATION_PENDING,
     CODE_TEAM_AGENT_ARCHIVED, CODE_TEAM_AGENT_HIGHER_STOP_ACTIVE, CODE_TEAM_AGENT_REQUIRED,
 };
+use momo_auth::{
+    consume_hosted_oauth_code_in_tx, lock_hosted_oauth_code_in_tx,
+    rotate_hosted_oauth_refresh_in_tx, HostedOauthRefresh, Principal, PrincipalKind,
+};
 use momo_db::sqlx::{self, Row};
 use momo_db::tenant::with_tenant_tx;
 use momo_db::PgPool;
+use momo_mcp::ToolFailure;
+use momo_messaging::{
+    append_job_reference_in_tx, append_message_reference_in_tx, hosted_inbox_recipients_in_tx,
+    list_hosted_inbox_within_floors_in_tx,
+};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_server::config::{
     AgentGatewayMode, AgentGatewaySettings, AgentPortConfig, RateLimitConfig,
 };
+use momo_server::dto::{HistoryQuery, RepliesQuery, SendMessageRequest};
+use momo_server::routes;
+use momo_server::routes::agent_port_tools::{authorize_in_tx, tool_view_for, HostedCaller};
 use momo_server::AppState;
-use momo_test_support::{ensure_schema_and_roles, momo_app_password, role_pool, superuser_pool};
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_password, momo_relay_password, role_pool, superuser_pool,
+};
+use momo_webhook::agent_events::{claim_event_batch, door_open_in_tx, subscription_still_live};
+use momo_webhook::{claim_doorbell_batch, request_manual_ring_in_tx, RingOutcome};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 const DEFAULT_AGENT_BASE_URL: &str = "https://provider.example/v1";
@@ -47,7 +67,7 @@ const HOSTED_SENTINEL_MODEL: &str = "hosted-agent";
 const HOSTED_SENTINEL_BASE_URL: &str = "https://hosted-agent.invalid/disabled";
 const MCP_MODERN_VERSION: &str = "2026-07-28";
 
-async fn start_server_with_archive_switch(app_pool: PgPool, archive_enabled: bool) -> String {
+fn build_app_state(app_pool: PgPool, archive_enabled: bool) -> AppState {
     let port_config = AgentPortConfig {
         per_token_limit: 0,
         per_agent_limit: 0,
@@ -57,7 +77,7 @@ async fn start_server_with_archive_switch(app_pool: PgPool, archive_enabled: boo
         claude_subscription_agents_enabled: true,
         ..AgentPortConfig::default()
     };
-    let state = AppState::new(
+    AppState::new(
         app_pool,
         common::TEST_JWT_SECRET.to_string(),
         common::DEFAULT_REALTIME_URL.to_string(),
@@ -73,8 +93,11 @@ async fn start_server_with_archive_switch(app_pool: PgPool, archive_enabled: boo
         allow_legacy_secret: false,
     })
     .with_agent_port(port_config)
-    .with_team_agent_archive_enabled(archive_enabled);
-    common::serve_state_with_connect_info(state).await
+    .with_team_agent_archive_enabled(archive_enabled)
+}
+
+async fn start_server_with_archive_switch(app_pool: PgPool, archive_enabled: bool) -> String {
+    common::serve_state_with_connect_info(build_app_state(app_pool, archive_enabled)).await
 }
 
 async fn seed_workspace(su: &PgPool, tag: &str) -> Uuid {
@@ -587,6 +610,32 @@ async fn ac1_authorized_vs_five_refused_roles_with_zero_writes() {
             assert_eq!(status, 403, "{label} must be refused with 403 on {action}");
         }
     }
+    // High-2: guest must get 403 even on a random unknown agent UUID (no 404 vs 403 oracle).
+    let unknown_agent = Uuid::new_v4();
+    for action in ["rest", "wake", "archive", "restore"] {
+        let (status, _) = post_lifecycle(&http, &base, ws, unknown_agent, action, &guest_tok).await;
+        assert_eq!(
+            status, 403,
+            "guest must get 403 (not 404) on unknown agent id for {action}"
+        );
+    }
+
+    // High-1: legacy PUT .../pause must refuse transferred former owner with 403.
+    let legacy_former_resp = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{transferred_agent}/pause"
+        ))
+        .bearer_auth(&former_tok)
+        .json(&json!({ "paused": true }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        legacy_former_resp.status(),
+        403,
+        "transferred former owner must be refused on legacy PUT .../pause"
+    );
+
     assert_eq!(
         count_all_writes().await,
         before,
@@ -606,9 +655,126 @@ async fn ac1_authorized_vs_five_refused_roles_with_zero_writes() {
     assert_eq!(s, 200, "co-owner archive: {b}");
     assert_eq!(b["lifecycleStatus"], json!("archived"));
 
+    // High-1: unauthorized member and guest calling legacy PUT .../pause on an archived
+    // team agent must get 403 (NOT 409 team_agent_archived).
+    for (label, tok) in [
+        ("member", member_tok.as_str()),
+        ("guest", guest_tok.as_str()),
+    ] {
+        let r = http
+            .put(format!(
+                "{base}/v1/workspaces/{ws}/agents/{team_agent}/pause"
+            ))
+            .bearer_auth(tok)
+            .json(&json!({ "paused": false }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            r.status(),
+            403,
+            "{label} must get 403 (not 409 archived) on legacy PUT .../pause"
+        );
+    }
+
     let (s, b) = post_lifecycle(&http, &base, ws, team_agent, "restore", &co_owner_tok).await;
     assert_eq!(s, 200, "co-owner restore: {b}");
     assert_eq!(b["lifecycleStatus"], json!("active"));
+
+    // High-1: legacy PUT .../pause by admin sets paused_by_admin, syncs team_agent_lifecycle,
+    // notifies co-owner, and blocks co-owner resume via legacy PUT .../pause.
+    let notifs_before_legacy: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_owner_notification WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(team_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let r_admin_pause = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{team_agent}/pause"
+        ))
+        .bearer_auth(&admin_tok)
+        .json(&json!({ "paused": true }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_admin_pause.status(), 200);
+    let r_admin_pause_body: Value = r_admin_pause.json().await.unwrap();
+    assert_eq!(r_admin_pause_body["profile"]["paused"], json!(true));
+    assert_eq!(r_admin_pause_body["profile"]["pausedByAdmin"], json!(true));
+    let lc_state_after_pause: String = sqlx::query_scalar(
+        "SELECT state FROM team_agent_lifecycle WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(team_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(lc_state_after_pause, "resting");
+    let notifs_after_pause: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_owner_notification WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(team_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(notifs_after_pause, notifs_before_legacy + 1);
+
+    // Co-owner cannot bypass admin stop via legacy PUT .../pause { paused: false }.
+    let r_co_bypass = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{team_agent}/pause"
+        ))
+        .bearer_auth(&co_owner_tok)
+        .json(&json!({ "paused": false }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_co_bypass.status(), 409);
+    let r_co_bypass_body: Value = r_co_bypass.json().await.unwrap();
+    assert_eq!(
+        r_co_bypass_body["error"]["code"],
+        json!(CODE_TEAM_AGENT_HIGHER_STOP_ACTIVE)
+    );
+
+    // Admin resumes via legacy PUT .../pause -> clears paused_by_admin, syncs state='active', notifies co-owner.
+    let r_admin_resume = http
+        .put(format!(
+            "{base}/v1/workspaces/{ws}/agents/{team_agent}/pause"
+        ))
+        .bearer_auth(&admin_tok)
+        .json(&json!({ "paused": false }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_admin_resume.status(), 200);
+    let r_admin_resume_body: Value = r_admin_resume.json().await.unwrap();
+    assert_eq!(r_admin_resume_body["profile"]["paused"], json!(false));
+    assert_eq!(
+        r_admin_resume_body["profile"]["pausedByAdmin"],
+        json!(false)
+    );
+    let lc_state_after_resume: String = sqlx::query_scalar(
+        "SELECT state FROM team_agent_lifecycle WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(team_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(lc_state_after_resume, "active");
+    let notifs_after_resume: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_owner_notification WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(team_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(notifs_after_resume, notifs_before_legacy + 2);
 
     // Authorized #2: workspace admin succeeds on all 4 routes.
     for (action, expected_status) in [
@@ -790,7 +956,9 @@ async fn ac3_archived_doors_closed_with_positive_and_negative_controls() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let app_pool = role_pool("momo_app", &momo_app_password()).await;
-    let base = start_server_with_archive_switch(app_pool, true).await;
+    let relay_pool = role_pool("momo_relay", &momo_relay_password()).await;
+    let app_state = build_app_state(app_pool.clone(), true);
+    let base = common::serve_state_with_connect_info(app_state.clone()).await;
     let http = reqwest::Client::new();
 
     let ws = seed_workspace(&su, "ac3").await;
@@ -801,7 +969,7 @@ async fn ac3_archived_doors_closed_with_positive_and_negative_controls() {
     let (agent, _) = seed_hosted_team_agent(&su, ws, "DoorBot", "doorbot", Some(admin), None).await;
     join_channel(&su, ws, ch, agent, "member").await;
 
-    let (_, generic_bearer) = seed_generic_agent_bearer(
+    let (generic_tok_id, generic_bearer) = seed_generic_agent_bearer(
         &su,
         ws,
         agent,
@@ -814,7 +982,7 @@ async fn ac3_archived_doors_closed_with_positive_and_negative_controls() {
         ],
     )
     .await;
-    let (_conn_id, _hosted_tok_id, hosted_bearer) =
+    let (conn_id, hosted_tok_id, hosted_bearer) =
         seed_active_hosted_connection(&su, ws, agent, admin, ch).await;
 
     // Seed an active plugin_grant for app-usage door test.
@@ -942,6 +1110,152 @@ async fn ac3_archived_doors_closed_with_positive_and_negative_controls() {
         active_wake,
         Some(agent),
         "active agent wakes on thread reply"
+    );
+
+    // Direct positive controls BEFORE archive (bypassing agent_bearer auth layer, Medium-1):
+    let direct_agent_principal = Principal {
+        kind: PrincipalKind::Agent,
+        member_id: agent,
+        workspace_id: ws,
+        token_id: Some(generic_tok_id),
+        scopes: vec!["messages:read".to_string(), "messages:write".to_string()],
+    };
+    let direct_hosted_caller = HostedCaller {
+        workspace_id: ws,
+        agent_member_id: agent,
+        token_id: hosted_tok_id,
+    };
+    assert!(
+        routes::messages::history(
+            State(app_state.clone()),
+            Extension(direct_agent_principal.clone()),
+            Path((ws.to_string(), ch.to_string())),
+            Query(HistoryQuery::default()),
+            None,
+            None,
+        )
+        .await
+        .is_ok(),
+        "direct messages::history positive control while active"
+    );
+    assert!(
+        routes::messages::replies(
+            State(app_state.clone()),
+            Extension(direct_agent_principal.clone()),
+            Path((ws.to_string(), ch.to_string(), root_msg_id.to_string())),
+            Query(RepliesQuery {
+                limit: None,
+                cursor: None,
+            }),
+            None,
+            None,
+        )
+        .await
+        .is_ok(),
+        "direct messages::replies positive control while active"
+    );
+    let direct_send_req: SendMessageRequest = serde_json::from_value(json!({
+        "body": "active direct send",
+        "clientMsgId": Uuid::new_v4().to_string(),
+    }))
+    .unwrap();
+    assert!(
+        routes::messages::send(
+            State(app_state.clone()),
+            Extension(direct_agent_principal.clone()),
+            Path((ws.to_string(), ch.to_string())),
+            None,
+            Json(direct_send_req),
+        )
+        .await
+        .is_ok(),
+        "direct messages::send positive control while active"
+    );
+    assert!(
+        !tool_view_for(&app_state, direct_hosted_caller)
+            .await
+            .is_empty(),
+        "direct agent_port_tools::tool_view_for positive control while active"
+    );
+    let active_auth = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(
+            async move { authorize_in_tx(conn, direct_hosted_caller, "agent:inbox:read").await },
+        )
+    })
+    .await
+    .unwrap();
+    assert!(
+        active_auth.is_ok(),
+        "direct agent_port_tools::authorize_in_tx positive control while active"
+    );
+    // Hosted inbox 4 functions positive control while active:
+    let human_msg_id = Uuid::new_v4();
+    sqlx::query("UPDATE channel_seq SET last_seq = last_seq + 1 WHERE channel_id = $1")
+        .bind(ch)
+        .execute(&su)
+        .await
+        .unwrap();
+    let human_msg_seq: i64 =
+        sqlx::query_scalar("SELECT last_seq FROM channel_seq WHERE channel_id = $1")
+            .bind(ch)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    sqlx::query(
+        "INSERT INTO message \
+           (id, workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body, props) \
+         VALUES ($1, $2, $3, $4, 1700000000001, 0, $5, 'text', 'human hello', '{}'::jsonb)",
+    )
+    .bind(human_msg_id)
+    .bind(ws)
+    .bind(ch)
+    .bind(human_msg_seq)
+    .bind(admin)
+    .execute(&su)
+    .await
+    .unwrap();
+    let active_recipients = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(
+            async move { hosted_inbox_recipients_in_tx(conn, ws, ch, admin, true, true).await },
+        )
+    })
+    .await
+    .unwrap();
+    assert!(
+        active_recipients.contains(&(agent, conn_id)),
+        "hosted_inbox_recipients_in_tx positive control while active"
+    );
+    let active_appended = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(async move {
+            append_message_reference_in_tx(conn, ws, agent, conn_id, ch, human_msg_id).await
+        })
+    })
+    .await
+    .unwrap();
+    assert!(
+        !active_appended.is_empty(),
+        "append_message_reference_in_tx positive control while active"
+    );
+    let active_inbox_page = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(async move {
+            list_hosted_inbox_within_floors_in_tx(
+                conn,
+                ws,
+                agent,
+                conn_id,
+                None,
+                10,
+                "ac3-inbox-secret",
+                &HashMap::new(),
+            )
+            .await
+        })
+    })
+    .await
+    .unwrap();
+    assert!(
+        active_inbox_page.is_ok(),
+        "list_hosted_inbox_within_floors_in_tx positive control while active"
     );
 
     // --- ARCHIVE the team agent ---
@@ -1147,6 +1461,410 @@ async fn ac3_archived_doors_closed_with_positive_and_negative_controls() {
     assert_eq!(pause_resp.status(), 409);
     let pause_body: Value = pause_resp.json().await.unwrap();
     assert_eq!(pause_body["error"]["code"], json!(CODE_TEAM_AGENT_ARCHIVED));
+
+    // --- Medium-1: Direct inner-door negative controls (not masked by agent_bearer 401) ---
+    let hist_err = routes::messages::history(
+        State(app_state.clone()),
+        Extension(direct_agent_principal.clone()),
+        Path((ws.to_string(), ch.to_string())),
+        Query(HistoryQuery::default()),
+        None,
+        None,
+    )
+    .await
+    .expect_err("direct messages::history must refuse archived agent");
+    assert_eq!(hist_err.status, StatusCode::FORBIDDEN);
+
+    let replies_err = routes::messages::replies(
+        State(app_state.clone()),
+        Extension(direct_agent_principal.clone()),
+        Path((ws.to_string(), ch.to_string(), root_msg_id.to_string())),
+        Query(RepliesQuery {
+            limit: None,
+            cursor: None,
+        }),
+        None,
+        None,
+    )
+    .await
+    .expect_err("direct messages::replies must refuse archived agent");
+    assert_eq!(replies_err.status, StatusCode::FORBIDDEN);
+
+    let archived_send_req: SendMessageRequest = serde_json::from_value(json!({
+        "body": "archived direct send",
+        "clientMsgId": Uuid::new_v4().to_string(),
+    }))
+    .unwrap();
+    let send_err = routes::messages::send(
+        State(app_state.clone()),
+        Extension(direct_agent_principal),
+        Path((ws.to_string(), ch.to_string())),
+        None,
+        Json(archived_send_req),
+    )
+    .await
+    .expect_err("direct messages::send must refuse archived agent");
+    assert_eq!(send_err.status, StatusCode::FORBIDDEN);
+
+    assert!(
+        tool_view_for(&app_state, direct_hosted_caller)
+            .await
+            .is_empty(),
+        "direct agent_port_tools::tool_view_for must return empty for archived agent"
+    );
+    let archived_auth = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(
+            async move { authorize_in_tx(conn, direct_hosted_caller, "agent:inbox:read").await },
+        )
+    })
+    .await
+    .unwrap();
+    assert!(
+        matches!(archived_auth, Err(ToolFailure::NotAuthorized)),
+        "direct agent_port_tools::authorize_in_tx must refuse archived agent"
+    );
+
+    // Hosted inbox 4 functions negative controls while archived:
+    let archived_recipients = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(
+            async move { hosted_inbox_recipients_in_tx(conn, ws, ch, admin, true, true).await },
+        )
+    })
+    .await
+    .unwrap();
+    assert!(
+        archived_recipients.is_empty(),
+        "hosted_inbox_recipients_in_tx must return 0 for archived agent"
+    );
+    let archived_msg_ref = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(async move {
+            append_message_reference_in_tx(conn, ws, agent, conn_id, ch, human_msg_id).await
+        })
+    })
+    .await
+    .unwrap();
+    assert!(
+        archived_msg_ref.is_empty(),
+        "append_message_reference_in_tx must append 0 for archived agent"
+    );
+    let archived_job_ref = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(async move {
+            append_job_reference_in_tx(conn, ws, agent, conn_id, ch, 999_999, Uuid::new_v4()).await
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        archived_job_ref, None,
+        "append_job_reference_in_tx (append_reference_in_tx) must append None for archived agent"
+    );
+    let archived_inbox_page = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(async move {
+            list_hosted_inbox_within_floors_in_tx(
+                conn,
+                ws,
+                agent,
+                conn_id,
+                None,
+                10,
+                "ac3-inbox-secret",
+                &HashMap::new(),
+            )
+            .await
+        })
+    })
+    .await
+    .unwrap();
+    assert!(
+        archived_inbox_page.is_err(),
+        "list_hosted_inbox_within_floors_in_tx must refuse archived agent"
+    );
+
+    // --- High-3: Archived hosted OAuth refresh/code exchange + outbound events + doorbell ---
+    // Seed a doorbell with pending_trailing=true on the archived agent's active hosted connection.
+    sqlx::query(
+        "INSERT INTO hosted_agent_doorbell \
+           (workspace_id, connection_id, url, secret_sealed, secret_masked, registered_by, \
+            last_seen_inbox_seq, pending_trailing) \
+         VALUES ($1, $2, 'https://hook.example/doorbell', $3, '****1234', $4, 0, true)",
+    )
+    .bind(ws)
+    .bind(conn_id)
+    .bind(vec![0u8; 32])
+    .bind(admin)
+    .execute(&su)
+    .await
+    .unwrap();
+    // Doorbell claim as production momo_relay must return 0 for archived agent.
+    let mut relay_conn = relay_pool.acquire().await.unwrap();
+    let doorbell_claims = claim_doorbell_batch(&mut relay_conn, 50, 0, 0, 100)
+        .await
+        .expect("momo_relay claim_doorbell_batch must succeed with SELECT on team_agent_lifecycle");
+    assert!(
+        !doorbell_claims.iter().any(|c| c.connection_id == conn_id),
+        "archived agent doorbell must not be claimed by momo_relay"
+    );
+    // Manual ring must be refused with RingOutcome::NotActive for archived agent.
+    let manual_ring = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(async move { request_manual_ring_in_tx(conn, ws, conn_id, admin, true).await })
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        manual_ring,
+        RingOutcome::NotActive,
+        "manual doorbell ring must be refused for archived team agent"
+    );
+
+    // Remove doorbell and attach an OAuth connection + event subscription + refresh/code to test
+    // OAuth refresh/code exchange and outbound event delivery closure while archived.
+    sqlx::query("DELETE FROM hosted_agent_doorbell WHERE workspace_id = $1 AND connection_id = $2")
+        .bind(ws)
+        .bind(conn_id)
+        .execute(&su)
+        .await
+        .unwrap();
+    let (oauth_agent, _) =
+        seed_hosted_team_agent(&su, ws, "OauthDoorBot", "oauthdoorbot", Some(admin), None).await;
+    join_channel(&su, ws, ch, oauth_agent, "member").await;
+    let oauth_conn_id = Uuid::new_v4();
+    let oauth_req_id = Uuid::new_v4();
+    let oauth_client_id = "hosted-client-ac3";
+    let raw_refresh = format!(
+        "momo_agent_oauth_refresh_v1.{ws}.{}",
+        Uuid::new_v4().simple()
+    );
+    let raw_access = format!(
+        "momo_agent_oauth_access_v1.{ws}.{}",
+        Uuid::new_v4().simple()
+    );
+    sqlx::query(
+        "INSERT INTO hosted_agent_connection \
+           (id, workspace_id, agent_member_id, status, auth_mode, \
+            pairing_consumed_at, detected_at, detected_by, confirmed_by, confirmed_at, \
+            approved_channel_ids, approved_scopes, created_by) \
+         VALUES ($1, $2, $3, 'detected', 'oauth', now(), now(), $4, $4, now(), $5, \
+                 ARRAY['agent:port:connect','agent:inbox:read','messages:read'], $4)",
+    )
+    .bind(oauth_conn_id)
+    .bind(ws)
+    .bind(oauth_agent)
+    .bind(admin)
+    .bind(vec![ch])
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO hosted_oauth_authorization_request \
+           (id, workspace_id, hosted_connection_id, agent_member_id, request_nonce, client_id, \
+            redirect_uri, resource, requested_scopes, approved_scopes, code_challenge, \
+            code_challenge_method, status, decided_by) \
+         VALUES ($1, $2, $3, $4, $5, $6, 'https://client.example/cb', \
+                 'https://api.example/v1/mcp/agent-port', \
+                 ARRAY['agent:port:connect','agent:inbox:read'], \
+                 ARRAY['agent:port:connect','agent:inbox:read'], $7, 'S256', 'consumed', $8)",
+    )
+    .bind(oauth_req_id)
+    .bind(ws)
+    .bind(oauth_conn_id)
+    .bind(oauth_agent)
+    .bind(Uuid::new_v4())
+    .bind(oauth_client_id)
+    .bind("a".repeat(43))
+    .bind(admin)
+    .execute(&su)
+    .await
+    .unwrap();
+    let oauth_access_tok_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO token \
+           (workspace_id, kind, actor_member_id, token_hash, scopes, label, \
+            credential_class, hosted_connection_id, audience, expires_at, \
+            oauth_client_id, oauth_request_id, created_by) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), \
+                 ARRAY['agent:port:connect','agent:inbox:read'], 'oauth-access-ac3', \
+                 'hosted_oauth_access', $4, 'momo:agent-port:hosted', now() + interval '1 hour', \
+                 $5, $6, $7) \
+         RETURNING id",
+    )
+    .bind(ws)
+    .bind(oauth_agent)
+    .bind(&raw_access)
+    .bind(oauth_conn_id)
+    .bind(oauth_client_id)
+    .bind(oauth_req_id)
+    .bind(admin)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO token \
+           (workspace_id, kind, actor_member_id, token_hash, scopes, label, \
+            credential_class, hosted_connection_id, audience, expires_at, \
+            oauth_client_id, oauth_request_id, created_by) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), \
+                 ARRAY['agent:port:connect','agent:inbox:read'], 'oauth-refresh-ac3', \
+                 'hosted_oauth_refresh', $4, 'momo:agent-port:hosted', now() + interval '30 days', \
+                 $5, $6, $7)",
+    )
+    .bind(ws)
+    .bind(oauth_agent)
+    .bind(&raw_refresh)
+    .bind(oauth_conn_id)
+    .bind(oauth_client_id)
+    .bind(oauth_req_id)
+    .bind(admin)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE hosted_agent_connection \
+            SET status = 'active', active_token_id = $3, proved_at = now(), proved_by = $4 \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws)
+    .bind(oauth_conn_id)
+    .bind(oauth_access_tok_id)
+    .bind(oauth_agent)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO agent_port_event_switch (workspace_id, enabled, updated_by) \
+         VALUES ($1, true, $2) ON CONFLICT (workspace_id) DO UPDATE SET enabled = true",
+    )
+    .bind(ws)
+    .bind(admin)
+    .execute(&su)
+    .await
+    .unwrap();
+    let sub_id = format!("sub_{}", Uuid::new_v4().simple());
+    sqlx::query(
+        "INSERT INTO agent_port_event_subscription \
+           (workspace_id, connection_id, subscription_id, callback_url, callback_host, \
+            secret_sealed, expires_at, last_seen_inbox_seq, pending_trailing) \
+         VALUES ($1, $2, $3, 'https://hook.example/events', 'hook.example', \
+                 $4, now() + interval '1 day', 0, true)",
+    )
+    .bind(ws)
+    .bind(oauth_conn_id)
+    .bind(&sub_id)
+    .bind(vec![0u8; 32])
+    .execute(&su)
+    .await
+    .unwrap();
+
+    // Archive oauth_agent, then verify OAuth refresh + event door + momo_relay event claims are closed.
+    let (s, _) = post_lifecycle(&http, &base, ws, oauth_agent, "archive", &admin_tok).await;
+    assert_eq!(s, 200);
+
+    let refresh_res = with_tenant_tx(&app_pool, ws, {
+        let raw_refresh = raw_refresh.clone();
+        move |conn| {
+            Box::pin(async move {
+                rotate_hosted_oauth_refresh_in_tx(conn, ws, &raw_refresh, oauth_client_id)
+                    .await
+                    .map_err(momo_db::DbError::from)
+            })
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        refresh_res,
+        HostedOauthRefresh::Invalid,
+        "archived team agent must not rotate OAuth refresh token"
+    );
+
+    let event_door = with_tenant_tx(&app_pool, ws, move |conn| {
+        Box::pin(async move { door_open_in_tx(conn, ws, oauth_agent, oauth_access_tok_id).await })
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        event_door, None,
+        "agent_events::door_open_in_tx must close for archived team agent"
+    );
+
+    let event_claims = claim_event_batch(&mut relay_conn, 50, 0)
+        .await
+        .expect("momo_relay claim_event_batch must succeed with SELECT on team_agent_lifecycle");
+    assert!(
+        !event_claims
+            .iter()
+            .any(|c| c.connection_id == oauth_conn_id),
+        "archived team agent event subscription must not be claimed by momo_relay"
+    );
+    let still_live = subscription_still_live(&mut relay_conn, ws, oauth_conn_id, &sub_id)
+        .await
+        .expect("subscription_still_live");
+    assert!(
+        !still_live,
+        "subscription_still_live must return false for archived team agent"
+    );
+
+    // OAuth code exchange while archived must return Ok(None) (no tokens issued, no unpause).
+    let (code_agent, _) =
+        seed_hosted_team_agent(&su, ws, "OauthCodeBot", "oauthcodebot", Some(admin), None).await;
+    let code_conn_id = Uuid::new_v4();
+    let raw_code = format!("momo_agent_oauth_code_v1.{ws}.{}", Uuid::new_v4().simple());
+    sqlx::query(
+        "INSERT INTO hosted_agent_connection \
+           (id, workspace_id, agent_member_id, status, auth_mode, \
+            pairing_consumed_at, detected_at, detected_by, confirmed_by, confirmed_at, \
+            approved_channel_ids, approved_scopes, created_by) \
+         VALUES ($1, $2, $3, 'detected', 'oauth', now(), now(), $4, $4, now(), $5, \
+                 ARRAY['agent:port:connect'], $4)",
+    )
+    .bind(code_conn_id)
+    .bind(ws)
+    .bind(code_agent)
+    .bind(admin)
+    .bind(vec![ch])
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO hosted_oauth_authorization_request \
+           (workspace_id, hosted_connection_id, agent_member_id, request_nonce, client_id, \
+            redirect_uri, resource, requested_scopes, approved_scopes, code_challenge, \
+            code_challenge_method, status, decided_by, code_hash, code_expires_at) \
+         VALUES ($1, $2, $3, $4, 'hosted-client-code', 'https://client.example/cb', \
+                 'https://api.example/v1/mcp/agent-port', ARRAY['agent:port:connect'], \
+                 ARRAY['agent:port:connect'], $5, 'S256', 'approved', $6, \
+                 digest($7::text, 'sha256'), now() + interval '5 minutes')",
+    )
+    .bind(ws)
+    .bind(code_conn_id)
+    .bind(code_agent)
+    .bind(Uuid::new_v4())
+    .bind("b".repeat(43))
+    .bind(admin)
+    .bind(&raw_code)
+    .execute(&su)
+    .await
+    .unwrap();
+    let (s, _) = post_lifecycle(&http, &base, ws, code_agent, "archive", &admin_tok).await;
+    assert_eq!(s, 200);
+    let code_exchange = with_tenant_tx(&app_pool, ws, {
+        let raw_code = raw_code.clone();
+        move |conn| {
+            Box::pin(async move {
+                let locked = lock_hosted_oauth_code_in_tx(conn, ws, &raw_code)
+                    .await
+                    .map_err(momo_db::DbError::from)?
+                    .expect("code row must exist");
+                consume_hosted_oauth_code_in_tx(conn, ws, &locked)
+                    .await
+                    .map_err(momo_db::DbError::from)
+            })
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        code_exchange.is_none(),
+        "archived team agent must not exchange an OAuth code for tokens"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1459,6 +2177,28 @@ async fn ac6_higher_stop_blocks_co_owner_wake_until_lifted() {
         json!(CODE_TEAM_AGENT_HIGHER_STOP_ACTIVE)
     );
 
+    // Medium-2 (part 1): archive while paused_by_admin = true, then co-owner restores ->
+    // BOTH response and DB team_agent_lifecycle.state must stay 'resting' with paused=true.
+    let (s, _) = post_lifecycle(&http, &base, ws, agent, "archive", &co_owner_tok).await;
+    assert_eq!(s, 200);
+    let (s, b) = post_lifecycle(&http, &base, ws, agent, "restore", &co_owner_tok).await;
+    assert_eq!(s, 200);
+    assert_eq!(b["lifecycleStatus"], json!("resting"));
+    assert_eq!(b["paused"], json!(true));
+    assert_eq!(b["pausedByAdmin"], json!(true));
+    let db_state: String = sqlx::query_scalar(
+        "SELECT state FROM team_agent_lifecycle WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        db_state, "resting",
+        "DB team_agent_lifecycle.state must match paused=true when co-owner restores under admin pause"
+    );
+
     // Admin lifts the stop -> succeeds.
     let (s, b) = post_lifecycle(&http, &base, ws, agent, "wake", &admin_tok).await;
     assert_eq!(s, 200);
@@ -1483,6 +2223,27 @@ async fn ac6_higher_stop_blocks_co_owner_wake_until_lifted() {
     assert_eq!(
         b["error"]["code"],
         json!(CODE_TEAM_AGENT_HIGHER_STOP_ACTIVE)
+    );
+
+    // Medium-2 (part 2): archive while suspended + paused, then admin restores ->
+    // higher-level member suspension keeps paused=true and DB state='resting'.
+    let (s, _) = post_lifecycle(&http, &base, ws, agent, "archive", &admin_tok).await;
+    assert_eq!(s, 200);
+    let (s, b) = post_lifecycle(&http, &base, ws, agent, "restore", &admin_tok).await;
+    assert_eq!(s, 200);
+    assert_eq!(b["lifecycleStatus"], json!("resting"));
+    assert_eq!(b["paused"], json!(true));
+    let db_state_susp: String = sqlx::query_scalar(
+        "SELECT state FROM team_agent_lifecycle WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        db_state_susp, "resting",
+        "DB team_agent_lifecycle.state must stay resting when restored while member is suspended"
     );
 
     // Lift suspension -> co-owner wake succeeds.
@@ -1618,6 +2379,7 @@ async fn ac8_personal_and_pending_agents_refused_with_zero_writes() {
 
     let ws = seed_workspace(&su, "ac8").await;
     let (admin, admin_email) = seed_human(&su, ws, "admin", "Admin", "admin").await;
+    let (_member, member_email) = seed_human(&su, ws, "member", "Member", "member").await;
     let (personal, _) = seed_agent(
         &su,
         ws,
@@ -1644,6 +2406,7 @@ async fn ac8_personal_and_pending_agents_refused_with_zero_writes() {
     .await;
 
     let admin_tok = login(&http, &base, ws, &admin_email).await;
+    let member_tok = login(&http, &base, ws, &member_email).await;
 
     for action in ["archive", "restore", "rest", "wake"] {
         let (s, b) = post_lifecycle(&http, &base, ws, personal, action, &admin_tok).await;
@@ -1653,6 +2416,18 @@ async fn ac8_personal_and_pending_agents_refused_with_zero_writes() {
         let (s, b) = post_lifecycle(&http, &base, ws, pending, action, &admin_tok).await;
         assert_eq!(s, 409, "pending agent must be refused on {action}");
         assert_eq!(b["error"]["code"], json!(CODE_CLASSIFICATION_PENDING));
+
+        // High-2: unauthorized regular member must get uniform 403 (never 409 classification oracle).
+        let (s, _) = post_lifecycle(&http, &base, ws, personal, action, &member_tok).await;
+        assert_eq!(
+            s, 403,
+            "regular member must get 403 (not 409) on personal agent for {action}"
+        );
+        let (s, _) = post_lifecycle(&http, &base, ws, pending, action, &member_tok).await;
+        assert_eq!(
+            s, 403,
+            "regular member must get 403 (not 409) on pending agent for {action}"
+        );
     }
 
     let lc_rows: i64 =

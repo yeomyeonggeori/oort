@@ -195,8 +195,13 @@ async fn handle_lifecycle(
             Box::pin(async move {
                 let actor_qual =
                     member_qualification_in_tx(conn, workspace_id, actor_member_id).await?;
-                if actor_qual.is_none() {
-                    return Ok(Err(ApiError::forbidden("not an active workspace member")));
+                // Roles that can never administer any team agent (guests, inactive/deleted
+                // humans, agents, non-members) are refused BEFORE reading the target row so
+                // they cannot distinguish unknown IDs (404) from hidden agents (403).
+                if !actor_qual.is_some_and(|q| q.is_active_non_guest_human()) {
+                    return Ok(Err(ApiError::forbidden(
+                        "workspace admin or active co-managing owner required",
+                    )));
                 }
 
                 let Some(locked) =
@@ -400,15 +405,11 @@ async fn handle_lifecycle(
                             workspace_id,
                             agent_member_id,
                             actor_member_id,
+                            paused_after,
                         )
                         .await?;
-                        let effective_status = if paused_after {
-                            TeamAgentLifecycleStatus::Resting
-                        } else {
-                            row.state
-                        };
                         AppliedLifecycle {
-                            status: effective_status,
+                            status: row.state,
                             paused: paused_after,
                             paused_by_admin: paused_by_admin_after,
                             archived_at: row.archived_at,

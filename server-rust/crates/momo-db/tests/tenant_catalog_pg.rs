@@ -1827,7 +1827,7 @@ async fn the_real_database_locks_down_team_agent_lifecycle() {
     let expected = |role: &str| -> &'static [&'static str] {
         match role {
             "momo_app" => &["SELECT", "INSERT", "UPDATE"],
-            "momo_worker" | "momo_helper_read" => &["SELECT"],
+            "momo_worker" | "momo_relay" | "momo_helper_read" => &["SELECT"],
             _ => &[],
         }
     };

@@ -93,7 +93,7 @@ const MAX_CURSOR_BYTES: usize = 256;
 
 /// What the transport proved before a tool ran.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct HostedCaller {
+pub struct HostedCaller {
     pub workspace_id: Uuid,
     pub agent_member_id: Uuid,
     pub token_id: Uuid,
@@ -162,7 +162,7 @@ pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 4] = [
 /// revoked one, a paused agent — gets [`ToolView::empty`], which is exactly what
 /// a connect-only credential gets: an empty `tools/list` and an unknown-tool
 /// answer for every call.
-pub(crate) async fn tool_view_for(state: &AppState, caller: HostedCaller) -> ToolView {
+pub async fn tool_view_for(state: &AppState, caller: HostedCaller) -> ToolView {
     // ADR-0229 D1-8 · R18 (#7658) — an archived team agent gets zero Agent Port
     // tools: no inbox read, no conversation read, no job claim, no post. Fail closed.
     match archived_caller(&state.pool, caller).await {
@@ -1309,7 +1309,7 @@ pub(crate) fn has_scope(identity: &HostedToolIdentity, scope: &str) -> bool {
 
 /// Re-prove the connection inside the caller's own transaction and require one
 /// scope on both halves of the intersection.
-pub(crate) async fn authorize_in_tx(
+pub async fn authorize_in_tx(
     conn: &mut PgConnection,
     caller: HostedCaller,
     scope: &str,

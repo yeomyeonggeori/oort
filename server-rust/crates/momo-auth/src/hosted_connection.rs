@@ -660,6 +660,12 @@ pub(crate) async fn hosted_identity_is_live_in_tx(
            JOIN agent a ON a.workspace_id=m.workspace_id AND a.member_id=m.id \
           WHERE m.workspace_id=$1 AND m.id=$2 AND m.kind='agent' \
             AND m.status='active' AND m.deleted_at IS NULL \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id=m.workspace_id \
+                 AND tal.agent_member_id=m.id \
+                 AND tal.archived_at IS NOT NULL \
+            ) \
           FOR UPDATE OF m, wm, a",
     )
     .bind(workspace_id)

@@ -272,6 +272,7 @@ fn openapi_declares_all_four_team_agent_lifecycle_routes_and_statuses() {
 
 #[test]
 fn team_agent_lifecycle_lockdown_block_matches_across_bootstrap_files() {
+    let migration = include_str!("../../../../../server/Migrations/270_team_agent_lifecycle.sql");
     let roles = include_str!("../../../../../infra/rust/sql/bootstrap_roles.sql");
     let runtime = include_str!("../../../../../infra/rust/sql/bootstrap_runtime_roles.sql");
     let extract = |src: &str, name: &str| -> String {
@@ -283,10 +284,14 @@ fn team_agent_lifecycle_lockdown_block_matches_across_bootstrap_files() {
             .unwrap_or_else(|| panic!("{name} missing END team-agent-lifecycle-lockdown"));
         src[start..start + end + "-- END team-agent-lifecycle-lockdown".len()].to_string()
     };
+    let m = extract(migration, "270_team_agent_lifecycle.sql");
     let a = extract(roles, "bootstrap_roles.sql");
     let b = extract(runtime, "bootstrap_runtime_roles.sql");
+    assert_eq!(m, a, "migration vs bootstrap_roles.sql block drifted");
     assert_eq!(a, b, "team-agent-lifecycle-lockdown block drifted");
     assert!(a.contains("REVOKE ALL ON TABLE public.%I FROM PUBLIC"));
     assert!(a.contains("WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']"));
-    assert!(a.contains("WHEN r IN ('momo_worker', 'momo_helper_read') THEN ARRAY['SELECT']"));
+    assert!(a.contains(
+        "WHEN r IN ('momo_worker', 'momo_relay', 'momo_helper_read') THEN ARRAY['SELECT']"
+    ));
 }

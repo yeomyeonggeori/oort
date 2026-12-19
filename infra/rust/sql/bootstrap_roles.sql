@@ -3069,9 +3069,9 @@ END $$;
 -- BEGIN team-agent-lifecycle-lockdown (#7658; ADR-0229 D1-8 · R17 · R18 · D3). Identical in
 -- the team_agent_lifecycle migration, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql. Only momo_app writes lifecycle state (no DELETE),
--- momo_worker reads to close archived runs/models/tools, and momo_helper_read reads for roster
--- filtering. All other runtime roles (including BYPASSRLS roles momo_relay/momo_notifier) hold
--- zero privileges.
+-- momo_worker reads to close archived runs/models/tools, momo_relay reads to stop outbound
+-- events/doorbells for archived agents, and momo_helper_read reads for roster filtering.
+-- All other runtime roles (including momo_notifier) hold zero privileges.
 DO $$
 DECLARE
   t text;
@@ -3090,7 +3090,7 @@ BEGIN
       CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
       allowed := CASE
         WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
-        WHEN r IN ('momo_worker', 'momo_helper_read') THEN ARRAY['SELECT']
+        WHEN r IN ('momo_worker', 'momo_relay', 'momo_helper_read') THEN ARRAY['SELECT']
         ELSE ARRAY[]::text[]
       END;
       EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
