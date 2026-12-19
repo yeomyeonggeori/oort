@@ -1,1 +1,8 @@
-{}
+{
+  "notifications.liveActivity.unavailable": "找不到此即時動態指向的工作紀錄。",
+  "notifications.liveActivity.wrongAccount": "目前登入的帳號或工作區無法開啟此工作。",
+  "notifications.liveActivity.noAccess": "您沒有權限檢視此工作，或紀錄已不存在。",
+  "notifications.liveActivity.alreadyDecided": "此核准請求已經決定。",
+  "notifications.liveActivity.noApprovalPermission": "您沒有權限決定此核准請求。",
+  "notifications.liveActivity.sessionRequired": "請重新登入以開啟此工作。"
+}

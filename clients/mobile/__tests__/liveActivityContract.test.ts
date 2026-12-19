@@ -60,6 +60,30 @@ const REQUIRED_STRING_KEYS = [
   'live_activity.a11y.paused_mark',
 ] as const;
 
+const REQUIRED_TAP_I18N_LOCALES = [
+  'en-US',
+  'ko-KR',
+  'ja-JP',
+  'zh-Hans',
+  'zh-Hant',
+  'es-419',
+  'fr-FR',
+] as const;
+
+const REQUIRED_TAP_I18N_KEYS = [
+  'notifications.liveActivity.unavailable',
+  'notifications.liveActivity.wrongAccount',
+  'notifications.liveActivity.noAccess',
+  'notifications.liveActivity.alreadyDecided',
+  'notifications.liveActivity.noApprovalPermission',
+  'notifications.liveActivity.sessionRequired',
+] as const;
+
+const CORE_I18N_CATALOGS = resolve(
+  APP_ROOT,
+  '../../packages/momo-core/src/i18n/catalogs',
+);
+
 function parseStringsFile(path: string): Record<string, string> {
   const raw = readFileSync(path, 'utf8');
   const map: Record<string, string> = {};
@@ -183,6 +207,37 @@ describe('LA-P1 Live Activity packaging, signing, and shared model (#7523)', () 
     expect(widgetSwift).toContain('compactTrailing:');
     expect(widgetSwift).toContain('minimal:');
     expect(widgetSwift).toContain('DynamicIslandExpandedRegion(.bottom)');
+    expect(widgetSwift).toContain('.widgetURL(Self.tapURL(for: context, presentation: presentation))');
+    expect(attributesSwift).toContain('public let linkKey: String');
+    expect(attributesSwift).toContain('enum MomoLiveActivityDeepLink');
+  });
+
+  it('observes pushTokenUpdates and activityStateUpdates in Swift lifecycle with zero pushToStartToken', () => {
+    const lifecycleSwift = readFileSync(
+      join(MODULE_IOS_DIR, 'MomoLiveActivityLifecycle.swift'),
+      'utf8',
+    )
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '');
+    expect(lifecycleSwift).toContain('activity.pushTokenUpdates');
+    expect(lifecycleSwift).toContain('activity.activityStateUpdates');
+    expect(lifecycleSwift).toContain('pushType: .token');
+    expect(lifecycleSwift).not.toMatch(/pushToStartToken|pushToStartTokenUpdates/);
+    expect(lifecycleSwift).not.toMatch(/\b(print|NSLog|os_log)\s*\(/);
+  });
+
+  it('provides all Live Activity tap notice keys across all seven core i18n locales', () => {
+    for (const locale of REQUIRED_TAP_I18N_LOCALES) {
+      const jsonPath = join(CORE_I18N_CATALOGS, locale, 'notifications.json');
+      expect(existsSync(jsonPath)).toBe(true);
+      const catalog = JSON.parse(readFileSync(jsonPath, 'utf8')) as Record<
+        string,
+        string
+      >;
+      for (const key of REQUIRED_TAP_I18N_KEYS) {
+        expect(catalog[key]?.trim()).toBeTruthy();
+      }
+    }
   });
 
   it('provides all Live Activity copy keys across all seven locales', () => {
@@ -245,6 +300,7 @@ describe('LA-P1 Live Activity packaging, signing, and shared model (#7523)', () 
           cachePath,
           join(MODULE_IOS_DIR, 'MomoLiveActivityAttributes.swift'),
           join(MODULE_IOS_DIR, 'MomoLiveActivityPresentation.swift'),
+          join(MODULE_IOS_DIR, 'MomoLiveActivityLifecycle.swift'),
           SIM_CHECK,
           '-o',
           binPath,
@@ -267,6 +323,7 @@ describe('LA-P1 Live Activity packaging, signing, and shared model (#7523)', () 
           '-typecheck',
           join(MODULE_IOS_DIR, 'MomoLiveActivityAttributes.swift'),
           join(MODULE_IOS_DIR, 'MomoLiveActivityPresentation.swift'),
+          join(MODULE_IOS_DIR, 'MomoLiveActivityLifecycle.swift'),
           join(LIVE_ACTIVITY_DIR, 'MomoLiveActivityWidget.swift'),
         ],
         {stdio: 'pipe'},
