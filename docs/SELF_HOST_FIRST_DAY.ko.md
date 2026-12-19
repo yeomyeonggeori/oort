@@ -104,29 +104,22 @@ MOMO_CLAIM_PATH`). 첫 `up` 에서 migrate가 한 번 찍는
 
 ### 키 둘
 
-생성 env(`infra/rust/local.secrets.env`)에 다음이 **이미** 들어 있다. 손으로
-채우지 않는다.
+설치기가 다음 두 설정을 서로 다른 파일에 만든다.
 
 | 키 | 하는 일 | 좌표 |
 |---|---|---|
 | `PLATFORM_ADMIN_EMAILS` | 첫 owner를 인스턴스 운영자로 선언. **설정 › AI 연결** · **새 워크스페이스 만들기**가 열린다 | `scripts/self_host_env.sh:668-679` |
-| `PROVIDER_LINK_MASTER_KEY` | provider 키를 DB에 암호화해 저장. 없으면 AI 연결이 503 | `scripts/self_host_env.sh:630` |
+| `PROVIDER_LINK_MASTER_KEY` | provider 키를 DB에 암호화해 저장. 없으면 AI 연결이 503 | `infra/rust/local.secrets.env.model.secrets.env` |
 
-기존 env에는 그 줄이 없을 수 있다. 같은 모드로 `scripts/self_host_env.sh`를
-다시 실행하면 **그 줄만 덧붙인다** — 시크릿은 다시 만들지 않는다
-(`ensure_operator_allowlist`, `scripts/self_host_env.sh:300-318`). 덧붙인 뒤
-api는 `--compose up -d` 로 재시작한다. `--claim` 없이 claim env를 다시
-돌리면 claim으로 남는다(비밀번호 키를 넣지 않는다).
-
-확인:
+같은 모드로 설치기를 다시 실행하면 기존 마스터를 전용 파일로 옮긴다.
+`--compose up -d`로 다시 띄운다. claim 모드에 비밀번호를 추가하지 않는다.
+값을 출력하지 않고 전용 파일 경로만 확인한다.
 
 ```sh
-grep -E '^(PLATFORM_ADMIN_EMAILS|PROVIDER_LINK_MASTER_KEY|MOMO_CORS_ALLOWED_ORIGINS)=' \
+scripts/self_host_env.sh --worker-env-path && echo
+grep -E '^(PLATFORM_ADMIN_EMAILS|MOMO_CORS_ALLOWED_ORIGINS)=' \
   infra/rust/local.secrets.env
 ```
-
-`PLATFORM_ADMIN_EMAILS`는 이메일이 보여도 된다. `PROVIDER_LINK_MASTER_KEY`의
-값은 화면에 붙여 넣지 않는다 — 줄이 **있는지만** 본다.
 
 ### 데스크탑 CORS (T-A / #1607 — 자리 표시가 아니다)
 
@@ -567,7 +560,7 @@ mock을 `0.0.0.0` 에 바인드한 뒤, 여기에 또는 REST
 | 화면 | 원인 |
 |---|---|
 | 「provider 연결은 이 서버의 운영자만 바꿀 수 있습니다.」 | 403. `PLATFORM_ADMIN_EMAILS` (`AiLinkSection.tsx:428-430`) |
-| 503 | `PROVIDER_LINK_MASTER_KEY` 없이 api가 뜸 (문서 승계: [`SELF_HOST.md`](SELF_HOST.md) 「막히면」) |
+| 503 | agent-worker 전용 파일과 내부 인증 키 확인 (문서 승계: [`SELF_HOST.md`](SELF_HOST.md) 「막히면」) |
 
 키 저장은 DB 행이라 **재시작하지 않는다**. `PLATFORM_ADMIN_EMAILS`만 api
 재시작이 필요하다 ([`SELF_HOST.md`](SELF_HOST.md) §5 표,
@@ -684,7 +677,7 @@ agent-worker`(문서 승계: [`SELF_HOST.md`](SELF_HOST.md) 「막히면」).
 | 증상 | 원인과 조치 | 검증 |
 |---|---|---|
 | 설정 › AI 연결 / 워크스페이스 만들기가 운영자 안내문으로 바뀐다 | `PLATFORM_ADMIN_EMAILS` 없음 또는 이 이메일이 아님. env에 줄을 덧붙인 뒤 api 재시작 | code-derived · 문서 승계 |
-| AI 연결 503 | `PROVIDER_LINK_MASTER_KEY` 없이 api가 뜸 | 문서 승계 |
+| AI 연결 503 | agent-worker 전용 파일과 내부 인증 키 확인 | 문서 승계 |
 | 초대 만들기 버튼이 흐리고 「연결이 끊겨 지금은 초대 링크를 만들 수 없습니다. …」 | 오프라인 (`InviteSection.tsx:67-68,306-313`) | code-derived |
 | 웹에서 딥링크 `oort://join`을 주소창에 넣는다 | 커스텀 스킴은 브라우저 경로가 아니다. 5A를 탄다 | code-derived |
 | 데스크탑 로그인 뒤 실시간만 안 된다 | REST CORS와 Centrifugo origin은 별개. `CENTRIFUGO_ALLOWED_ORIGINS`에 tauri 2종이 있는지 본다 | code-derived (#1607) |

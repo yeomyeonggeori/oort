@@ -702,14 +702,16 @@ claims:
     proofs:
       - "server-rust/bins/momo-server/src/config.rs#a_placeholder_proxy_secret_is_a_boot_error_only_in_strict_environments"
   - id: CFG-2
-    claim: "momo-server refuses to start when the provider master key reuses a webhook key, the GitHub App master key reuses another root secret, or two rotated webhook keys land on one value."
-    scope: "Configuration parsing. A webhook key equal to the JWT secret is not refused: a legacy install may still hold webhook keys copied from it (doctor warns); that case is documented, not claimed."
+    claim: "momo-server refuses to start when the GitHub App master key reuses another root secret or two rotated webhook keys land on one value, and never reads PROVIDER_LINK_MASTER_KEY; momo-agent-worker rejects PROVIDER_LINK_MASTER_KEY and disables model calls (including the environment fallback) when it is missing, empty, shorter than 32 bytes, a placeholder, or reuses another root secret present at boot, and refuses to start when MODEL_VAULT_INTERNAL_AUTH_KEY equals an accepted PROVIDER_LINK_MASTER_KEY."
+    scope: "Configuration parsing and the API static source guard (#7662). A webhook key equal to the JWT secret is not refused: a legacy install may still hold webhook keys copied from it (doctor warns); that case is documented, not claimed. Because API-only secrets are not forwarded to momo-agent-worker, cross-service reuse with secrets absent from the worker environment is checked by the self-host installer rather than worker boot."
     priority: P1
     runs: pr-ci
     proofs:
-      - "server-rust/bins/momo-server/src/config.rs#the_provider_master_key_may_reuse_neither_webhook_key"
       - "server-rust/bins/momo-server/src/config.rs#the_github_app_master_key_may_reuse_no_other_root"
       - "server-rust/bins/momo-server/src/config.rs#two_rotated_webhook_keys_that_landed_on_one_value_refuse_the_boot"
+      - "server-rust/bins/momo-server/tests/model_vault_seal_static_guard.rs#api_source_opens_no_model_key_envelope_outside_listed_exceptions"
+      - "server-rust/bins/momo-agent-worker/src/config.rs#model_master_quality_and_separation_at_worker_boot"
+      - "server-rust/bins/momo-agent-worker/src/config.rs#model_vault_seal_config_validates_and_enforces_key_separation"
   - id: CFG-3
     claim: "momo-server refuses the in-memory stub file archive in a deployed environment."
     scope: "Configuration parsing."

@@ -382,6 +382,7 @@ async fn two_workspaces_pg_candidate_order_isolation_and_zero_secret_leak() {
     // Seed workspace A's legacy personal key (owner-only).
     let fp_a = key_fingerprint(PERSONAL_SECRET_A, MASTER_KEY);
     let sealed_personal_a = seal_bearer(PERSONAL_SECRET_A, MASTER_KEY).expect("seal personal");
+    let expected_ciphertext = sealed_personal_a.clone();
     let fp_a_clone = fp_a.clone();
     let personal_link_a = with_tenant_tx(&su, ws_a.workspace_id, move |conn| {
         Box::pin(async move {
@@ -457,9 +458,12 @@ async fn two_workspaces_pg_candidate_order_isolation_and_zero_secret_leak() {
     let (owner_key_visible_in_b, personal_rows_in_b) =
         with_tenant_tx(&app, ws_b.workspace_id, move |conn| {
             Box::pin(async move {
-                let owner_key =
-                    read_owner_key_for_agent(conn, ws_a.workspace_id, ws_a.personal_agent_id)
-                        .await?;
+                let owner_key = momo_settings::find_personal_link_in_tx(
+                    conn,
+                    ws_a.workspace_id,
+                    personal_key_id_a,
+                )
+                .await?;
                 let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM personal_provider_link")
                     .fetch_one(&mut *conn)
                     .await?;
@@ -478,16 +482,19 @@ async fn two_workspaces_pg_candidate_order_isolation_and_zero_secret_leak() {
     );
 
     // Positive control under the same non-bypass `momo_app` role: workspace A DOES read
-    // its own pin and personal key.
+    // its own pin and personal key metadata. The worker alone reads the body.
     let (pin_visible_in_a, owner_key_visible_in_a) =
         with_tenant_tx(&app, ws_a.workspace_id, move |conn| {
             Box::pin(async move {
                 let pin = read_agent_pin(conn, ws_a.workspace_id, ws_a.pinned_agent_id)
                     .await
                     .expect("read_agent_pin A");
-                let owner_key =
-                    read_owner_key_for_agent(conn, ws_a.workspace_id, ws_a.personal_agent_id)
-                        .await?;
+                let owner_key = momo_settings::find_personal_link_in_tx(
+                    conn,
+                    ws_a.workspace_id,
+                    personal_key_id_a,
+                )
+                .await?;
                 Ok((pin, owner_key))
             })
         })
@@ -501,9 +508,23 @@ async fn two_workspaces_pg_candidate_order_isolation_and_zero_secret_leak() {
     );
     assert_eq!(
         owner_key_visible_in_a
-            .expect("owner key A under momo_app")
-            .link_id,
+            .expect("owner key metadata A under momo_app")
+            .id,
         personal_key_id_a
+    );
+    let mut worker = momo_worker_pool().await.acquire().await.unwrap();
+    let owner_key =
+        read_owner_key_for_agent(&mut worker, ws_a.workspace_id, ws_a.personal_agent_id)
+            .await
+            .unwrap()
+            .expect("owner key A under momo_worker");
+    assert_eq!(owner_key.link_id, personal_key_id_a);
+    assert!(owner_key.bearer_ciphertext == expected_ciphertext);
+    assert!(
+        read_owner_key_for_agent(&mut worker, ws_b.workspace_id, ws_a.personal_agent_id)
+            .await
+            .unwrap()
+            .is_none()
     );
 
     // Assemble policy candidates from the PG rows (no bearer material ever enters the policy).

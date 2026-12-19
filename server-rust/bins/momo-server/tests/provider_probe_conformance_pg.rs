@@ -55,7 +55,6 @@ async fn start_server_for(pool: PgPool, operator_emails: &[&str]) -> String {
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(TEST_PROVIDER_MASTER_KEY.to_string()),
         env_provider: momo_settings::ProviderConfig {
             allow_local_loopback: true,
             ..Default::default()
@@ -76,7 +75,7 @@ async fn start_server_for(pool: PgPool, operator_emails: &[&str]) -> String {
         },
         std::time::Duration::from_secs(5),
     )));
-    serve_state(common::with_real_worker_sealer(state).await).await
+    serve_state(common::with_real_worker_sealer(state, Some(TEST_PROVIDER_MASTER_KEY)).await).await
 }
 
 // ---------------------------------------------------------------------------

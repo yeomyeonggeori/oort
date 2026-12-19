@@ -161,6 +161,79 @@ fail() { printf '[self-host] %s\n' "$*" >&2; exit 1; }
 gen() { openssl rand -hex 24; }
 gen_instance_id() { printf 'inst-%s' "$(openssl rand -hex 16)"; }
 
+# ADR-0228 D4. Only the worker service consumes this file. Keep the path tied
+# to the selected installation, including day-2 commands using --env.
+MODEL_ENV="${ENV_FILE}.model.secrets.env"
+
+model_env_is_private() {
+  local mode
+  [ -f "$MODEL_ENV" ] && [ ! -L "$MODEL_ENV" ] && [ -O "$MODEL_ENV" ] || return 1
+  mode="$(stat -c '%a' "$MODEL_ENV" 2>/dev/null || stat -f '%Lp' "$MODEL_ENV")"
+  case "$mode" in 400|600) ;; *) return 1 ;; esac
+  # One assignment only. Never allow a second environment setting or interpolation.
+  LC_ALL=C awk 'NR != 1 || !/^PROVIDER_LINK_MASTER_KEY=[-A-Za-z0-9._~!@%^+=,:\/]*$/ { bad=1 }
+    END { exit (bad || NR != 1) }' "$MODEL_ENV"
+}
+
+# Output is a path only. A missing file or reuse closes just the model path.
+# Compare API-only roots here, without sending them to the worker.
+model_env_path() {
+  if ! model_env_is_private || ! LC_ALL=C awk '
+    NR == FNR { sub(/^PROVIDER_LINK_MASTER_KEY=/,""); master=$0; next }
+    /^[A-Za-z_][A-Za-z0-9_]*(PASSWORD|SECRET|KEY|HMAC|TOKEN)=/ {
+      sub(/^[^=]*=/,""); gsub(/^["\047]|["\047]$/,"")
+      if (length(master) && "x" $0 == "x" master) reused=1
+    }
+    END { exit reused }' "$MODEL_ENV" "$ENV_FILE"; then
+    printf '[self-host] PROVIDER_LINK_MASTER_KEY 파일 없음, 권한·형식 오류 또는 다른 키 재사용 — 모델 기능을 닫는다.\n' >&2
+    return 0
+  fi
+  case "$MODEL_ENV" in
+    /*) printf '%s' "$MODEL_ENV" ;;
+    *) printf '%s/%s' "$REPO_ROOT" "$MODEL_ENV" ;;
+  esac
+}
+
+# Installer-internal read-only lookup shared with oort_compose.
+if [ "$#" -eq 1 ] && [ "$1" = "--worker-env-path" ]; then
+  model_env_path
+  exit 0
+fi
+
+# Publish atomically without replacing an existing key, even if two installers
+# race. A retry after publication but before the env rewrite checks equality.
+install_model_env() (
+  local master="$1" tmp stage
+  validate_env_scalar PROVIDER_LINK_MASTER_KEY "$master"
+  [[ "$master" =~ ^[-A-Za-z0-9._~!@%^+=,:/]*$ ]] ||
+    fail "PROVIDER_LINK_MASTER_KEY가 설치기 리터럴 형식이 아니다. 원래 값을 보존해 전용 파일로 옮겨야 한다."
+  stage="$(mktemp -d "${MODEL_ENV}.XXXXXX")"
+  tmp="$stage/model.secrets.env"
+  trap 'unlink "$tmp" 2>/dev/null || true; rmdir "$stage"' EXIT
+  printf 'PROVIDER_LINK_MASTER_KEY=%s\n' "$master" >"$tmp"
+  chmod 600 "$tmp"
+  ln "$tmp" "$MODEL_ENV" || fail "모델 전용 파일을 만들 수 없다."
+)
+
+move_model_env() (
+  local legacy tmp stage
+  [ "$(env_key_count PROVIDER_LINK_MASTER_KEY)" -eq 1 ] || return 0
+  legacy="$(env_value_once PROVIDER_LINK_MASTER_KEY)"
+  if [ -e "$MODEL_ENV" ] || [ -L "$MODEL_ENV" ]; then
+    model_env_is_private && [ "$(cat "$MODEL_ENV")" = "PROVIDER_LINK_MASTER_KEY=$legacy" ] ||
+      fail "기존 모델 전용 파일과 PROVIDER_LINK_MASTER_KEY가 다르거나 권한이 잘못됐다. 두 파일을 보존한다."
+  else
+    install_model_env "$legacy"
+  fi
+  stage="$(mktemp -d "${ENV_FILE}.XXXXXX")"
+  tmp="$stage/shared.secrets.env"
+  trap 'if [ -e "$tmp" ]; then unlink "$tmp"; fi; rmdir "$stage"' EXIT
+  awk '!/^PROVIDER_LINK_MASTER_KEY=/' "$ENV_FILE" >"$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$ENV_FILE"
+  printf '[self-host] PROVIDER_LINK_MASTER_KEY를 agent-worker 전용 파일로 옮겼다.\n' >&2
+)
+
 # Canonical public-edge env key names (#1926). The Caddyfile placeholders,
 # caddy.override.yml interpolation, and docs/SELF_HOST.md all derive from
 # this list — do not type the names in a second place.
@@ -1236,6 +1309,12 @@ ensure_instance_id() {
 # add-only: 이미 정해진 값은 절대 덮어쓰지 않고, 새로 만들 때 PROVIDER_LINK_MASTER_KEY와 다른 난수를 쓴다.
 ensure_model_vault_internal_auth_key() {
   local count value existing master tries
+  master=""
+  if [ "$(env_key_count PROVIDER_LINK_MASTER_KEY)" -eq 1 ]; then
+    master="$(env_value_once PROVIDER_LINK_MASTER_KEY)"
+  elif model_env_is_private; then
+    master="$(sed 's/^PROVIDER_LINK_MASTER_KEY=//' "$MODEL_ENV")"
+  fi
   count="$(env_key_count MODEL_VAULT_INTERNAL_AUTH_KEY)"
   [ "$count" -le 1 ] ||
     fail "${ENV_FILE}의 MODEL_VAULT_INTERNAL_AUTH_KEY 항목은 최대 한 번만 있어야 한다."
@@ -1243,18 +1322,13 @@ ensure_model_vault_internal_auth_key() {
     existing="$(env_value_once MODEL_VAULT_INTERNAL_AUTH_KEY)"
     if [ -n "$existing" ]; then
       validate_model_vault_internal_auth_key "$existing"
-      # #7223: 이미 적힌 값이 마스터 키와 같으면 api · agent-worker 재시작에서 거절되기 전에
+      # #7223: 이미 적힌 값이 마스터 키와 같으면 모델 기능이 닫히기 전에
       # 업그레이드 단계에서 먼저 말한다(경고, 실패 아님 — env는 고치지 않고 값도 찍지 않는다).
-      if [ "$(env_key_count PROVIDER_LINK_MASTER_KEY)" -eq 1 ] &&
-        [ "$existing" = "$(env_value_once PROVIDER_LINK_MASTER_KEY)" ]; then
-        printf '[self-host] 경고: %s의 MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다. api · agent-worker가 기동을 거부한다. MODEL_VAULT_INTERNAL_AUTH_KEY 줄을 지우고 --ensure-managed-keys로 다시 실행하면 새 값을 만든다.\n' "$ENV_FILE" >&2
+      if [ "$existing" = "$master" ]; then
+        printf '[self-host] 경고: %s의 MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다. 모델 기능이 닫힌다. MODEL_VAULT_INTERNAL_AUTH_KEY 줄을 지우고 --ensure-managed-keys로 다시 실행하면 새 값을 만든다.\n' "$ENV_FILE" >&2
       fi
     fi
     return 0
-  fi
-  master=""
-  if [ "$(env_key_count PROVIDER_LINK_MASTER_KEY)" -eq 1 ]; then
-    master="$(env_value_once PROVIDER_LINK_MASTER_KEY)"
   fi
   if [ -n "${MODEL_VAULT_INTERNAL_AUTH_KEY:-}" ]; then
     value="$MODEL_VAULT_INTERNAL_AUTH_KEY"
@@ -2079,7 +2153,6 @@ platform_value_for() {
     CENT_TOKEN_HMAC) printf '%s' "$CENT_TOKEN_SECRET" ;;
     CENT_API_KEY) printf '%s' "$CENT_API_SECRET" ;;
     CENT_PROXY_SECRET) printf '%s' "$CENT_PROXY_SECRET_VALUE" ;;
-    PROVIDER_LINK_MASTER_KEY) printf '%s' "$PROVIDER_LINK_SECRET" ;;
     MOMO_INSTANCE_ID) printf '%s' "$INSTANCE_ID" ;;
     MODEL_VAULT_INTERNAL_AUTH_KEY) printf '%s' "$MODEL_VAULT_INTERNAL_AUTH_SECRET" ;;
     GITHUB_APP_MASTER_KEY) printf '%s' "$GITHUB_APP_SECRET" ;;
@@ -2162,17 +2235,12 @@ emit_managed_platform_env() {
   CENT_TOKEN_SECRET="$(platform_secret CENT_TOKEN_HMAC)"
   CENT_API_SECRET="$(platform_secret CENT_API_KEY)"
   CENT_PROXY_SECRET_VALUE="$(platform_secret CENT_PROXY_SECRET)"
-  PROVIDER_LINK_SECRET="$(platform_secret PROVIDER_LINK_MASTER_KEY)"
   # ADR-0146 / ADR-0228 D4 (#6552): shared installation id for api and agent-worker.
   INSTANCE_ID="${MOMO_INSTANCE_ID:-$(gen_instance_id)}"
   validate_instance_id "$INSTANCE_ID"
   # ADR-0228 D4 금1 ②-1 (#6665): mutual auth secret for api → agent-worker seal door.
   MODEL_VAULT_INTERNAL_AUTH_SECRET="$(platform_secret MODEL_VAULT_INTERNAL_AUTH_KEY)"
   validate_model_vault_internal_auth_key "$MODEL_VAULT_INTERNAL_AUTH_SECRET"
-  if [ -n "${MODEL_VAULT_INTERNAL_AUTH_KEY:-}" ] && \
-     [ "$MODEL_VAULT_INTERNAL_AUTH_SECRET" = "$PROVIDER_LINK_SECRET" ]; then
-    fail "MODEL_VAULT_INTERNAL_AUTH_KEY는 PROVIDER_LINK_MASTER_KEY와 같은 값을 쓸 수 없다."
-  fi
   # ADR-0205 D1 (#3947): independent sealing key for the GitHub App credential.
   GITHUB_APP_SECRET="$(platform_secret GITHUB_APP_MASTER_KEY)"
   # ADR-0004 증보 4 D1 (#2066). Independent from JWT_HMAC and from each other on
@@ -2197,7 +2265,7 @@ emit_managed_platform_env() {
 
   for key in PROJECT IMAGE APP_PASSWORD RELAY_PASSWORD WORKER_PASSWORD \
              NOTIFIER_PASSWORD JWT_SECRET CENT_TOKEN_SECRET CENT_API_SECRET \
-             CENT_PROXY_SECRET_VALUE PROVIDER_LINK_SECRET INSTANCE_ID \
+             CENT_PROXY_SECRET_VALUE INSTANCE_ID \
              MODEL_VAULT_INTERNAL_AUTH_SECRET GITHUB_APP_SECRET \
              WEBHOOK_INGRESS_SECRET OUTBOUND_WEBHOOK_SECRET OWNER_EMAIL SITE_HOST \
              CSP CENTRIFUGO_ORIGINS APP_DATABASE_URL RELAY_DB_URL NOTIFIER_DB_URL; do
@@ -2217,6 +2285,7 @@ EOF
   printf 'MOMO_SELF_HOST_PLATFORM=%s\n' "$name"
   printf '[self-host] --platform %s 키 %s개를 stdout에 썼다 (파일 없음).\n' \
     "$name" "$(($(oort_emit_canonical_keys | grep -c .) + 1))" >&2
+  printf '[self-host] PROVIDER_LINK_MASTER_KEY는 agent-worker 서비스에만 비밀 변수로 둔다.\n' >&2
   printf '[self-host] 손으로 넣는 키(생성기가 내지 않는다): %s · 내부 호스트 접미사: %s\n' \
     "$hand_keys" "$internal" >&2
   # D2(a) 이행 복사를 했으면 말한다. 값은 절대 출력하지 않는다.
@@ -2511,7 +2580,7 @@ run_self_host_compose() {
       fail "host-network overlay가 없다: $HOST_NETWORK_OVERLAY"
     compose_args+=(-f "$HOST_NETWORK_OVERLAY")
   fi
-  env "${unset_args[@]}" "$DOCKER_BIN" compose "${compose_args[@]}" "$@"
+  env "${unset_args[@]}" OORT_MODEL_VAULT_ENV_FILE="$(model_env_path)" "$DOCKER_BIN" compose "${compose_args[@]}" "$@"
 }
 
 verify_published_compose_image() {
@@ -2682,6 +2751,7 @@ if [ -e "$ENV_FILE" ]; then
   ensure_github_app_master_key
   ensure_instance_id
   ensure_model_vault_internal_auth_key
+  move_model_env
   if [ "$REQUESTED_ACTION" = "ensure-managed-keys" ]; then
     exit 0
   fi
@@ -2799,7 +2869,6 @@ JWT_SECRET="$(gen)"
 CENT_TOKEN_SECRET="$(gen)"
 CENT_API_SECRET="$(gen)"
 CENT_PROXY_SECRET_VALUE="$(gen)"
-PROVIDER_LINK_SECRET="$(gen)"
 # ADR-0146 / ADR-0228 D4 (#6552) — api와 agent-worker가 공유하는 설치 식별자.
 INSTANCE_ID="${MOMO_INSTANCE_ID:-$(gen_instance_id)}"
 validate_instance_id "$INSTANCE_ID"
@@ -2832,7 +2901,7 @@ fi
 # Keep every interpolation used by the env-file sink on the same scalar guard.
 for key in MODE IMAGE PG_PASSWORD APP_PASSWORD RELAY_PASSWORD WORKER_PASSWORD \
            NOTIFIER_PASSWORD JWT_SECRET CENT_TOKEN_SECRET CENT_API_SECRET \
-           CENT_PROXY_SECRET_VALUE PROVIDER_LINK_SECRET INSTANCE_ID MODEL_VAULT_INTERNAL_AUTH_SECRET GITHUB_APP_SECRET WEB_PORT API_PORT \
+           CENT_PROXY_SECRET_VALUE INSTANCE_ID MODEL_VAULT_INTERNAL_AUTH_SECRET GITHUB_APP_SECRET WEB_PORT API_PORT \
            CENT_PORT OWNER_EMAIL SELF_HOST_DESKTOP_CORS_ORIGINS \
            SELF_HOST_DESKTOP_CENTRIFUGO_ORIGINS CENTRIFUGO_ORIGINS \
            DRIVE_LOCAL_DIR DRIVE_VOLUME DRIVE_LOCAL_BASE PG_HOST PG_PORT; do
@@ -2840,6 +2909,12 @@ for key in MODE IMAGE PG_PASSWORD APP_PASSWORD RELAY_PASSWORD WORKER_PASSWORD \
 done
 
 mkdir -p "$(dirname "$ENV_FILE")"
+if [ ! -e "$MODEL_ENV" ] && [ ! -L "$MODEL_ENV" ]; then
+  model_secret="$(openssl rand -hex 32)"
+  [[ "$model_secret" =~ ^[0-9a-f]{64}$ ]] || fail "모델 전용 난수 생성 실패"
+  install_model_env "$model_secret"
+  unset model_secret
+fi
 cat >"$ENV_FILE" <<EOF
 # oort 로컬 셀프호스트 env — scripts/self_host_env.sh 가 생성했다 (#1229).
 # 절차: docs/SELF_HOST.md · 커밋 금지(*.secrets.env 는 gitignore 대상).
@@ -2878,7 +2953,6 @@ JWT_HMAC=$JWT_SECRET
 CENT_TOKEN_HMAC=$CENT_TOKEN_SECRET
 CENT_API_KEY=$CENT_API_SECRET
 CENT_PROXY_SECRET=$CENT_PROXY_SECRET_VALUE
-PROVIDER_LINK_MASTER_KEY=$PROVIDER_LINK_SECRET
 # ADR-0146 / ADR-0228 D4 (#6552) — api와 agent-worker가 같은 출처에서 읽는 설치 식별자.
 # 모델 금고 새 봉투 결합과 기기 키 서명에 쓰이므로 이미 사용 중인 값은 바꾸지 않는다.
 MOMO_INSTANCE_ID=$INSTANCE_ID

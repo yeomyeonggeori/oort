@@ -93,10 +93,10 @@ pub use agent_pin::{
 };
 pub use chain::{
     attemptable_hops, cascade_plan, classify_probe_reason, decrypt_chain_entry,
-    decrypt_chain_entry_for_vault, delete_all_chain_entries, read_chain, replace_chain,
-    replace_chain_entries, CascadeDecision, CascadeHop, CascadeSource, ChainEntryInput,
-    ChainWriteEntry, DecryptedChainEntry, StoredChainEntry, MAX_CHAIN_ENTRIES, RATE_LIMITED_REASON,
-    UNREACHABLE_REASON,
+    decrypt_chain_entry_for_vault, delete_all_chain_entries, read_chain, read_chain_metadata,
+    replace_chain, replace_chain_entries, CascadeDecision, CascadeHop, CascadeSource,
+    ChainEntryInput, ChainWriteEntry, DecryptedChainEntry, StoredChainEntry, MAX_CHAIN_ENTRIES,
+    RATE_LIMITED_REASON, UNREACHABLE_REASON,
 };
 pub use crypto::{
     classify_sealed_box_header, masked_tail, open_bearer, open_bearer_call_count, open_domain,
@@ -142,10 +142,10 @@ pub use key_mask::{
     record_link_mask_in_tx, team_key_opens_from_mask, StoredKeyMask,
 };
 pub use link::{
-    decrypt_link, decrypt_link_for_vault, delete_link, read_link, reseal_link_credential,
-    reseal_link_envelope, resolve_link, upsert_link, upsert_link_envelope, upsert_link_with_id,
-    DecryptedProviderLink, NewProviderLinkEnvelope, ProviderSource, ResealProviderLinkEnvelope,
-    ResolvedProvider, StoredProviderLink,
+    decrypt_link, decrypt_link_for_vault, delete_link, read_link, read_link_metadata,
+    reseal_link_credential, reseal_link_envelope, resolve_link, upsert_link, upsert_link_envelope,
+    upsert_link_with_id, DecryptedProviderLink, NewProviderLinkEnvelope, ProviderSource,
+    ResealProviderLinkEnvelope, ResolvedProvider, StoredProviderLink,
 };
 pub use membership_lifecycle::{
     change_channel_role_in_tx, change_workspace_role_in_tx, create_workspace_ban_in_tx,

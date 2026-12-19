@@ -5537,3 +5537,36 @@
         activityId: {type: string, minLength: 1, maxLength: 128}
         endReason: {type: string, enum: [stopped_by_user]}
         reason: {type: string, enum: [already_ended_or_replaced]}
+
+    SharedRunnerProfileCreatorDto:
+      type: object
+      additionalProperties: false
+      required: [memberId, displayName, handle, designatedAtMs]
+      properties:
+        memberId: {type: string, format: uuid}
+        displayName: {type: string}
+        handle: {type: string}
+        designatedByMemberId: {type: string, format: uuid, nullable: true}
+        designatedAtMs: {type: integer, format: int64}
+
+    SharedRunnerProfileCreatorListResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, creationEnabled, items]
+      properties:
+        schema: {type: string, enum: [momo.shared_runner.profile_creators.v1]}
+        creationEnabled: {type: boolean}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/SharedRunnerProfileCreatorDto'}
+
+    SharedRunnerProfileCreatorMutationResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, memberId, designated, changed]
+      properties:
+        schema: {type: string, enum: [momo.shared_runner.profile_creator.v1]}
+        memberId: {type: string, format: uuid}
+        designated: {type: boolean}
+        changed: {type: boolean}
+        designatedAtMs: {type: integer, format: int64}
