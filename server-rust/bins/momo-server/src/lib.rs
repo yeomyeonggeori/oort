@@ -2951,7 +2951,7 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/webhooks/{installation}",
-            delete(routes::webhooks::revoke),
+            patch(routes::webhooks::update).delete(routes::webhooks::revoke),
         )
         .route(
             "/v1/workspaces/{ws}/event-subscriptions",
