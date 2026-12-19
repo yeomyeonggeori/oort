@@ -1821,3 +1821,60 @@ async fn the_real_database_locks_down_the_agent_port_event_tables() {
     );
     assert!(checked >= 4 * 2 * 7, "measured {checked} cells");
 }
+
+#[tokio::test]
+#[ignore = "needs a migrated isolated PostgreSQL database"]
+async fn the_real_database_locks_down_agent_teammate_call() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    let protected: bool = sqlx::query_scalar(
+        "SELECT c.relrowsecurity AND c.relforcerowsecurity AND EXISTS \
+         (SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid AND p.polname='ws_isolation') \
+         FROM pg_class c WHERE c.oid='public.agent_teammate_call'::regclass",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(protected);
+    for role in LOCKDOWN_ROLES
+        .into_iter()
+        .chain(["public", "momo_key_ledger_worker"])
+    {
+        if role != "public" && !role_exists(&pool, role).await {
+            assert!(
+                !matches!(
+                    role,
+                    "momo_app" | "momo_worker" | "momo_relay" | "momo_notifier"
+                ),
+                "missing {role}"
+            );
+            continue;
+        }
+        for privilege in [
+            "SELECT",
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "TRUNCATE",
+            "REFERENCES",
+            "TRIGGER",
+        ] {
+            let actual: bool = sqlx::query_scalar(
+                "SELECT has_table_privilege($1::name, 'public.agent_teammate_call', $2)",
+            )
+            .bind(role)
+            .bind(privilege)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                actual,
+                matches!(
+                    (role, privilege),
+                    ("momo_app", "SELECT" | "INSERT" | "UPDATE") | ("momo_worker", "SELECT")
+                ),
+                "{role} {privilege}"
+            );
+        }
+    }
+}

@@ -6348,6 +6348,15 @@
         agent: {$ref: "#/components/schemas/PersonalAgentSummary"}
         reused: {type: boolean}
 
+    ServerPersonalAgentTeammateCalls:
+      type: object
+      required: [enabled, ownerPays]
+      properties:
+        enabled: {type: boolean, default: false}
+        ownerPays:
+          type: boolean
+          description: True for the owner's subscription or personal key, false for a team key.
+
     DisablePersonalAgentResponse:
       type: object
       required: [agent]

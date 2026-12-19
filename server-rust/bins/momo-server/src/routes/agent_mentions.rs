@@ -320,7 +320,7 @@ pub(crate) async fn route_agent_mentions_in_tx(
             let mut proposed = agent.clone();
             proposed.is_channel_member = true;
             proposed.hosted_channel_approved = true;
-            if dm_admission_invocable(&proposed, &send) {
+            if dm_admission_invocable_in_tx(conn, &proposed, &send, Some(send.channel_id)).await? {
                 if let Err(invalid) = resolve_mention_routing(agent, send.routing) {
                     return Ok(Err(ApiError::bad_request(invalid.to_string())));
                 }
@@ -360,7 +360,7 @@ pub(crate) async fn route_agent_mentions_in_tx(
             }
             continue;
         }
-        let gate = delivery_gate(agent, &send);
+        let gate = message_gate_in_tx(conn, agent, &send, *addressing).await?;
         let hosted_connection_id = match gate {
             DeliveryGate::Open {
                 hosted_connection_id,
@@ -844,6 +844,44 @@ impl DeliveryGate {
     }
 }
 
+async fn message_gate_in_tx(
+    conn: &mut PgConnection,
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+    addressing: Addressing,
+) -> Result<DeliveryGate, DbError> {
+    use teammate_call::server::{call_in_tx, Call, Entry};
+    if agent.classification != Some(momo_agent::AgentClassification::Personal)
+        || agent.hosted_delivery_disabled
+        || agent.connector_owner.is_some()
+        || !agent.is_channel_member
+    {
+        return Ok(delivery_gate(agent, send));
+    }
+    let entry = match addressing {
+        Addressing::Mention => Entry::Mention,
+        Addressing::DirectMessage => Entry::DirectMessage,
+        Addressing::ThreadReply => Entry::ThreadReply,
+    };
+    let call = call_in_tx(
+        conn,
+        send.workspace_id,
+        send.channel_id,
+        agent.member_id,
+        entry,
+        send.author_member_id,
+    )
+    .await?;
+    match call {
+        Call::Other => Ok(delivery_gate(agent, send)),
+        Call::Closed => Ok(DeliveryGate::OwnerOnly(SubscriptionNoticeKind::NonOwner)),
+        Call::Allowed { .. } if send.author_is_human && !send.author_is_agent => {
+            Ok(delivery_gate_with_permission(agent, send, true))
+        }
+        Call::Allowed { .. } => Ok(DeliveryGate::ConnectorOwnerNonPerson),
+    }
+}
+
 /// The per-agent gate chain, in the order the mention path has always applied
 /// it: personal agent → channel membership → `owner_only` (ADR-0193 D4·D6·D18)
 /// → the hosted per-agent delivery selector (ADR-0162 HAP-E5: feature gate,
@@ -853,9 +891,20 @@ impl DeliveryGate {
 /// is taken on the agent's own hosted state and never consults
 /// `gateway_enabled`.
 fn delivery_gate(agent: &MentionCandidate, send: &MentionSend<'_>) -> DeliveryGate {
+    delivery_gate_with_permission(agent, send, false)
+}
+
+fn delivery_gate_with_permission(
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+    server_call_allowed: bool,
+) -> DeliveryGate {
     let owner_gate = || {
         owner_only_gate(
-            agent.owner_only.as_ref(),
+            agent
+                .owner_only
+                .as_ref()
+                .filter(|scope| !(server_call_allowed && scope.uses_owner_key)),
             agent.connector_owner.as_ref(),
             send.author_member_id,
             send.subscription_agents_enabled,
@@ -1364,7 +1413,7 @@ async fn wake_thread_opener_in_tx(
         }
         _ => {}
     }
-    let gate = delivery_gate(agent, send);
+    let gate = message_gate_in_tx(conn, agent, send, Addressing::ThreadReply).await?;
     let DeliveryGate::Open {
         hosted_connection_id,
     } = gate
@@ -1391,15 +1440,30 @@ async fn wake_thread_opener_in_tx(
     // the reply from every turn. The job row is locked by the lookup (claimers
     // skip it until this send commits), and the snapshot is re-read here,
     // anchored on this reply, in the same transaction.
-    if let Some(pending) = find_unclaimed_thread_run_in_tx(
+    let pending = find_unclaimed_thread_run_in_tx(
         &mut *conn,
         send.workspace_id,
         agent.member_id,
         send.channel_id,
         root_id,
     )
-    .await?
-    {
+    .await?;
+    // A teammate's wake must stay revocable independently of a queued
+    // owner turn in this thread. Only fold calls by the same person.
+    use teammate_call::server::{queued_call_in_tx, Call};
+    let pending = match pending {
+        Some(turn) if agent.classification == Some(momo_agent::AgentClassification::Personal) => {
+            match queued_call_in_tx(conn, send.workspace_id, agent.member_id, Some(turn.run_id))
+                .await?
+            {
+                Call::Other => Some(turn),
+                Call::Allowed { caller, .. } if caller == send.author_member_id => Some(turn),
+                _ => None,
+            }
+        }
+        other => other,
+    };
+    if let Some(pending) = pending {
         let window = agent_context_window_for_member_in_tx(
             &mut *conn,
             send.channel_id,
@@ -2636,12 +2700,17 @@ async fn paused(
     Ok(())
 }
 
-/// Test the ordinary invocation gates with only the proposed seat/room approval supplied.
+/// Test the ordinary invocation gates with only the proposed seat/room approval supplied,
+/// after reading the server personal agent teammate-call gate from `teammate_call::server`.
 ///
 /// Matches [`reprove_dm_admission_in_tx`] and migration 156's `hosted_connection_channel_ids`:
 /// a hosted runtime must have an active connection confirmed by the agent's owner, and a
 /// `hosted_dial_in` agent without any live connection is never invocable.
-pub(crate) fn dm_admission_invocable(agent: &MentionCandidate, send: &MentionSend<'_>) -> bool {
+fn dm_admission_invocable_with_call(
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+    server_call: teammate_call::server::Call,
+) -> bool {
     // #7075 (R87): a member's own connection is not offered into a DM while the workspace's
     // member registration switch is off — the switch the mention pass reads.
     if agent.personal_external.is_some()
@@ -2674,7 +2743,48 @@ pub(crate) fn dm_admission_invocable(agent: &MentionCandidate, send: &MentionSen
     {
         return false;
     }
-    matches!(delivery_gate(agent, send), DeliveryGate::Open { .. })
+    let server_call_allowed = match server_call {
+        teammate_call::server::Call::Other => false,
+        teammate_call::server::Call::Closed => return false,
+        teammate_call::server::Call::Allowed { .. }
+            if send.author_is_human && !send.author_is_agent =>
+        {
+            true
+        }
+        teammate_call::server::Call::Allowed { .. } => return false,
+    };
+    matches!(
+        delivery_gate_with_permission(agent, send, server_call_allowed),
+        DeliveryGate::Open { .. }
+    )
+}
+
+/// Prove that `send.author_member_id` may invite `agent` into a DM — passing `Some(channel)`
+/// for an existing DM (mention proposal / vote re-proof) or `None` before a group DM room is
+/// created. Unifies DM admission with [`teammate_call::server`] (ADR-0229 R08 · R66 · R68).
+pub(crate) async fn dm_admission_invocable_in_tx(
+    conn: &mut PgConnection,
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+    channel: Option<Uuid>,
+) -> Result<bool, DbError> {
+    let server_call = if agent.classification == Some(momo_agent::AgentClassification::Personal)
+        && !agent.hosted_delivery_disabled
+        && agent.connector_owner.is_none()
+        && agent.personal_external.is_none()
+    {
+        teammate_call::server::dm_admission_call_in_tx(
+            conn,
+            send.workspace_id,
+            channel,
+            agent.member_id,
+            send.author_member_id,
+        )
+        .await?
+    } else {
+        teammate_call::server::Call::Other
+    };
+    Ok(dm_admission_invocable_with_call(agent, send, server_call))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2736,10 +2846,13 @@ pub(crate) async fn reprove_dm_admission_in_tx(
     agent.is_channel_member = true;
     agent.hosted_channel_approved = true;
     let attest = state.cohosted.config.attest();
-    Ok(dm_admission_invocable(
+    dm_admission_invocable_in_tx(
+        conn,
         &agent,
         &admission_send(state, ws, channel, requester, Uuid::nil(), 0, "", &attest),
-    ))
+        Some(channel),
+    )
+    .await
 }
 
 /// Prove that `requester` may currently invoke **every** selected agent in
@@ -2783,7 +2896,7 @@ pub(crate) async fn prove_group_dm_agents_in_tx(
         let mut proposed = candidate.clone();
         proposed.is_channel_member = true;
         proposed.hosted_channel_approved = true;
-        if !dm_admission_invocable(&proposed, &send) {
+        if !dm_admission_invocable_in_tx(conn, &proposed, &send, None).await? {
             return Ok(None);
         }
         proved.push(candidate.clone());
@@ -2820,7 +2933,7 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
         .ok_or(sqlx::Error::RowNotFound)?;
     let DeliveryGate::Open {
         hosted_connection_id,
-    } = delivery_gate(agent, &send)
+    } = message_gate_in_tx(conn, agent, &send, Addressing::Mention).await?
     else {
         return Err(sqlx::Error::Protocol("admitted agent failed delivery gate".into()).into());
     };
@@ -3704,14 +3817,20 @@ mod tests {
         assert_eq!(THREAD_REPLY_WAKE_REASON, Addressing::ThreadReply.as_label());
     }
 
-    /// ADR-0221 D7 (#5391): `dm_admission_invocable` enforces owner-confirmed hosted
-    /// connections, `hosted_dial_in` liveness, personal-agent exclusion, owner-only
-    /// ownership, classification status, connector ownership, and paused state.
+    /// ADR-0221 D7 (#5391) & ADR-0229 R08/R66/R68 (#7657): `dm_admission_invocable_with_call`
+    /// enforces owner-confirmed hosted connections, `hosted_dial_in` liveness, personal-agent
+    /// exclusion, owner-only ownership, classification status, connector ownership, paused state,
+    /// and the server personal-agent teammate-call decision.
     #[test]
     fn dm_admission_invocable_enforces_hosted_owner_confirmation_and_d7_gates() {
+        use teammate_call::server::Call;
+
         let owner = Uuid::from_u128(1);
         let stranger = Uuid::from_u128(2);
         let conn_id = Uuid::from_u128(99);
+        let check = |agent: &MentionCandidate, send: &MentionSend<'_>| {
+            dm_admission_invocable_with_call(agent, send, Call::Other)
+        };
 
         let send_claude_off = |author: Uuid| MentionSend {
             claude_subscription_agents_enabled: false,
@@ -3720,12 +3839,12 @@ mod tests {
 
         // Team managed agent: callable by anyone.
         let team = candidate(Uuid::from_u128(101), "team");
-        assert!(dm_admission_invocable(&team, &send_for(stranger)));
+        assert!(check(&team, &send_for(stranger)));
 
         // Paused team agent: refused.
         let mut paused = team.clone();
         paused.paused = true;
-        assert!(!dm_admission_invocable(&paused, &send_for(owner)));
+        assert!(!check(&paused, &send_for(owner)));
 
         // Hosted agent with active owner-confirmed connection: callable.
         let mut hosted = team.clone();
@@ -3733,20 +3852,17 @@ mod tests {
         hosted.hosted_active_connection_id = Some(conn_id);
         hosted.hosted_channel_approved = true;
         hosted.hosted_confirmed_by_owner = true;
-        assert!(dm_admission_invocable(&hosted, &send_for(stranger)));
+        assert!(check(&hosted, &send_for(stranger)));
 
         // Hosted agent whose active connection was NOT confirmed by owner: refused.
         let mut hosted_unconfirmed = hosted.clone();
         hosted_unconfirmed.hosted_confirmed_by_owner = false;
-        assert!(!dm_admission_invocable(
-            &hosted_unconfirmed,
-            &send_for(owner)
-        ));
+        assert!(!check(&hosted_unconfirmed, &send_for(owner)));
 
         // Hosted dial-in agent with no active connection row at all: refused.
         let mut dial_in_offline = team.clone();
         dial_in_offline.config = serde_json::json!({"execution_mode": "hosted_dial_in"});
-        assert!(!dm_admission_invocable(&dial_in_offline, &send_for(owner)));
+        assert!(!check(&dial_in_offline, &send_for(owner)));
 
         // Owner-only agent (classified personal): callable by owner, refused for stranger.
         let mut owner_only = team.clone();
@@ -3761,14 +3877,77 @@ mod tests {
             uses_owner_key: true,
             personal_agent: false,
         });
-        assert!(dm_admission_invocable(&owner_only, &send_for(owner)));
-        assert!(!dm_admission_invocable(&owner_only, &send_for(stranger)));
+        assert!(check(&owner_only, &send_for(owner)));
+        assert!(!check(&owner_only, &send_for(stranger)));
 
-        // Personal agent: refused even for its own owner.
+        // #7657 (R08 · R66 · R68): server personal agent teammate-call gate applies to both
+        // team-key (invocation_scope='workspace') and personal-key (uses_owner_key=true) agents.
+        let mut team_key_personal = team.clone();
+        team_key_personal.classification = Some(momo_agent::AgentClassification::Personal);
+        team_key_personal.classification_status = momo_agent::AgentClassificationStatus::Classified;
+        assert!(!dm_admission_invocable_with_call(
+            &team_key_personal,
+            &send_for(stranger),
+            Call::Closed
+        ));
+        assert!(dm_admission_invocable_with_call(
+            &team_key_personal,
+            &send_for(stranger),
+            Call::Allowed {
+                owner,
+                caller: stranger,
+            }
+        ));
+        let mut paused_personal = team_key_personal.clone();
+        paused_personal.paused = true;
+        assert!(!dm_admission_invocable_with_call(
+            &paused_personal,
+            &send_for(stranger),
+            Call::Allowed {
+                owner,
+                caller: stranger,
+            }
+        ));
+        let agent_send = MentionSend {
+            author_is_agent: true,
+            author_is_human: false,
+            ..send_for(stranger)
+        };
+        assert!(!dm_admission_invocable_with_call(
+            &team_key_personal,
+            &agent_send,
+            Call::Allowed {
+                owner,
+                caller: stranger,
+            }
+        ));
+        assert!(!dm_admission_invocable_with_call(
+            &owner_only,
+            &send_for(owner),
+            Call::Closed
+        ));
+        assert!(dm_admission_invocable_with_call(
+            &owner_only,
+            &send_for(stranger),
+            Call::Allowed {
+                owner,
+                caller: stranger,
+            }
+        ));
+
+        // Personal agent: refused even for its own owner (even if server call were Allowed).
         let mut personal = owner_only.clone();
         personal.owner_only.as_mut().unwrap().personal_agent = true;
-        assert!(!dm_admission_invocable(&personal, &send_for(owner)));
-        assert!(!dm_admission_invocable(&personal, &send_for(stranger)));
+        assert!(!check(&personal, &send_for(owner)));
+        assert!(!check(&personal, &send_for(stranger)));
+        assert!(!dm_admission_invocable_with_call(
+            &personal,
+            &send_for(owner),
+            Call::Allowed {
+                owner,
+                caller: owner,
+            }
+        ));
 
         // Claude subscription agent when claude_subscription_agents_enabled=false ("brain unavailable"): refused.
         let mut claude_sub = hosted.clone();
@@ -3783,10 +3962,7 @@ mod tests {
             uses_owner_key: false,
             personal_agent: false,
         });
-        assert!(!dm_admission_invocable(
-            &claude_sub,
-            &send_claude_off(owner)
-        ));
+        assert!(!check(&claude_sub, &send_claude_off(owner)));
 
         // #7075 (R87): a member's own external connection is offered to its owner only while
         // the workspace's member registration switch is on; off (or absent) refuses it.
@@ -3798,21 +3974,21 @@ mod tests {
             channel_value: None,
         });
         own.workspace_settings = serde_json::json!({"member_personal_hosted_connections": true});
-        assert!(dm_admission_invocable(&own, &send_for(owner)));
+        assert!(check(&own, &send_for(owner)));
         // #7098: switch on, but only its owner may offer it — never another member.
-        assert!(!dm_admission_invocable(&own, &send_for(stranger)));
+        assert!(!check(&own, &send_for(stranger)));
         // #7098: an owner who left or became a guest cannot offer it either (T6).
         let mut away = own.clone();
         away.personal_external.as_mut().unwrap().owner_standing = false;
-        assert!(!dm_admission_invocable(&away, &send_for(owner)));
+        assert!(!check(&away, &send_for(owner)));
         for off in [
             serde_json::json!({}),
             serde_json::json!({"member_personal_hosted_connections": false}),
         ] {
             own.workspace_settings = off;
-            assert!(!dm_admission_invocable(&own, &send_for(owner)));
+            assert!(!check(&own, &send_for(owner)));
         }
         // A team connection does not read the switch.
-        assert!(dm_admission_invocable(&hosted, &send_for(owner)));
+        assert!(check(&hosted, &send_for(owner)));
     }
 }
