@@ -623,6 +623,8 @@ async fn acc1_non_public_channels_never_enqueue_mentions_approvals_or_work_statu
     assert_eq!(stats.delivered, 1);
     assert_eq!(subscriber.received.load(Ordering::SeqCst), 1);
     assert_eq!(subscriber.forged.load(Ordering::SeqCst), 0);
+    let log = subscriber.log.lock().unwrap();
+    assert_eq!(log[0].2["schema"], "oort.event.v1");
 }
 
 // ---------------------------------------------------------------------------
@@ -732,7 +734,7 @@ async fn acc2_connector_marked_messages_never_enqueue_while_clean_public_message
     let log = subscriber.log.lock().unwrap().clone();
     let ids: Vec<String> = log
         .iter()
-        .map(|(_, _, body)| body["id"].as_str().unwrap_or_default().to_string())
+        .map(|(_, _, body)| body["data"]["message_id"].as_str().unwrap().to_string())
         .collect();
     assert_eq!(
         ids,
@@ -778,7 +780,7 @@ async fn acc3_public_channel_mentions_approvals_and_work_status_deliver_with_val
         &ws,
         public_ch,
         "approve deploy",
-        json!({"approval_id": Uuid::new_v4().to_string()}),
+        json!({"approval_id": Uuid::new_v4(), "source":"github", "github_installation_id":42}),
     )
     .await;
     let session_id = seed_and_end_work_session(&su, &ws, public_ch, json!({})).await;
@@ -795,18 +797,26 @@ async fn acc3_public_channel_mentions_approvals_and_work_status_deliver_with_val
     assert_eq!(subscriber.forged.load(Ordering::SeqCst), 0);
 
     let log = subscriber.log.lock().unwrap().clone();
-    let pairs: Vec<(String, String)> = log
-        .iter()
-        .map(|(_, kind, body)| (kind.clone(), body["id"].as_str().unwrap().to_string()))
-        .collect();
-    assert_eq!(
-        pairs,
-        vec![
-            ("mention".to_string(), mention_id.to_string()),
-            ("approval_request".to_string(), approval_id.to_string()),
-            ("work.status_changed".to_string(), session_id.to_string()),
-        ]
-    );
+    for (_, kind, event) in &log {
+        let data = &event["data"];
+        assert_eq!(
+            *event,
+            json!({
+                "schema": "oort.event.v1", "id": event["id"], "type": kind, "workspace_id": ws.workspace,
+                "occurred_at": event["occurred_at"], "channel": {"id":public_ch,"kind":"public"},
+                "actor": {"member_id":ws.owner,"kind":"human"}, "origin": null, "seq":data["seq"], "data":data
+            })
+        );
+        assert!(event["occurred_at"].is_string());
+    }
+    assert_eq!(log[0].2["data"]["body"], "@peer release ready");
+    assert_eq!(log[1].2["data"]["body"], "approve deploy");
+    assert_eq!(log[0].1, "mention.created");
+    assert_eq!(log[0].2["data"]["message_id"], json!(mention_id));
+    assert_eq!(log[1].1, "approval.requested");
+    assert_eq!(log[1].2["data"]["message_id"], json!(approval_id));
+    assert_eq!(log[2].1, "work.session.status_changed");
+    assert_eq!(log[2].2["data"]["work_session_id"], json!(session_id));
 
     let audits = delivery_audits(&su, ws.workspace).await;
     assert_eq!(audits.len(), 3);
@@ -814,6 +824,26 @@ async fn acc3_public_channel_mentions_approvals_and_work_status_deliver_with_val
         let rendered = detail.to_string();
         assert!(!rendered.contains("release ready"));
         assert!(!rendered.contains("approve deploy"));
+    }
+
+    let (_, second) = install_subscription(&su, &ws, &["work.status_changed"]).await;
+    let session = seed_and_end_work_session(&su, &ws, public_ch, json!({})).await;
+    sqlx::query("UPDATE work_session SET status='running', ended_at=NULL WHERE id=$1")
+        .bind(session)
+        .execute(&su)
+        .await
+        .unwrap();
+    let stats = sender_for(momo_relay_pool().await).drain_to_empty().await;
+    assert_eq!(stats.delivered, 4);
+    let first = subscriber.log.lock().unwrap();
+    let other = second.log.lock().unwrap();
+    assert_eq!(first.len(), 5);
+    assert_eq!(other.len(), 2);
+    assert_eq!(first[3].2, other[0].2);
+    assert_eq!(first[4].2, other[1].2);
+    let mut ids = std::collections::HashSet::new();
+    for (_, _, e) in first.iter() {
+        assert!(ids.insert(Uuid::parse_str(e["id"].as_str().unwrap()).unwrap()));
     }
 }
 
@@ -1210,6 +1240,29 @@ async fn acc5_runtime_roles_momo_app_momo_notifier_and_momo_relay_enforce_same_g
 
     // 1. momo_app (NOBYPASSRLS + SET LOCAL app.workspace_id): write through tenant tx
     let app_pool = momo_app_pool().await;
+    let read = "SELECT envelope_version FROM event_subscription WHERE id=$1";
+    for (tenant, expected) in [(ws.workspace, Some("v1")), (Uuid::new_v4(), None)] {
+        let version: Option<String> = with_tenant_tx(&app_pool, tenant, move |conn| {
+            Box::pin(async move {
+                Ok(sqlx::query_scalar(read)
+                    .bind(sub_id)
+                    .fetch_optional(conn)
+                    .await?)
+            })
+        })
+        .await
+        .unwrap();
+        assert_eq!(version.as_deref(), expected);
+    }
+    for sql in [
+        "UPDATE event_subscription SET envelope_version='v0' WHERE id=$1",
+        "INSERT INTO event_subscription (workspace_id,url,secret_ref,event_kinds,created_by,updated_by,envelope_version)
+         SELECT workspace_id,url,secret_ref,event_kinds,created_by,updated_by,'v2' FROM event_subscription WHERE id=$1",
+    ] {
+        let err = sqlx::query(sql).bind(sub_id).execute(&su).await.unwrap_err();
+        let code = err.as_database_error().unwrap().code();
+        assert_eq!(code.as_deref(), Some("23514"));
+    }
     let owner = ws.owner;
     let peer = ws.peer_a;
     let workspace_id = ws.workspace;

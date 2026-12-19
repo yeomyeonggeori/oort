@@ -6190,3 +6190,6 @@ async fn live_activity_only_signs_the_bound_activity_token_in_its_tenant() {
     .unwrap();
     assert!(load(ws, run).await.unwrap().is_none());
 }
+
+#[path = "push_conformance_pg/live_activity_delivery.rs"]
+mod live_activity_delivery;

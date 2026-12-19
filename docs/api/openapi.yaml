@@ -144,7 +144,23 @@ tags:
   - name: work-tool-profiles
     description: Workspace-admin tool catalog and enabled host launch projection.
   - name: event-subscriptions
-    description: Workspace-admin signed outbound event webhook subscriptions.
+    description: |
+      Signed oort deliveries are at least once, with no ordering guarantee.
+      Existing subscriptions keep momo.event.v0. New ones use oort.event.v1 with
+      exactly schema, id, type, workspace_id, occurred_at, channel, actor, origin, seq, data.
+      Actor kind is human, agent or service. Origin and message seq are nullable.
+      Subscription filters mention, approval_request and work.status_changed map to
+      mention.created, approval.requested and work.session.status_changed in v1.
+
+      | Header | Value |
+      |---|---|
+      | X-Momo-Delivery | Delivery id, stable across retries |
+      | X-Momo-Event | Event name in this version |
+      | X-Momo-Event-Id | Occurrence UUID shared across subscriptions and re-deliveries |
+      | X-Momo-Attempt | Attempt number starting at 1 for each delivery |
+      | X-Momo-Redelivery | true only for manual re-delivery |
+      | X-Momo-Timestamp | Unix seconds |
+      | X-Momo-Signature | v1= followed by HMAC-SHA256 of timestamp, dot and exact body |
   - name: messages
     description: Channel messages — the single write path (REST -> PG -> outbox).
   - name: reminders

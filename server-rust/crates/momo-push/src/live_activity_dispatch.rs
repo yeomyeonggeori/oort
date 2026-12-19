@@ -10,6 +10,10 @@ use crate::live_activity::{
     expected_live_activity_topic, LiveActivityContentState, LiveActivityStatus,
 };
 
+pub(crate) fn stale_date(timestamp: i64, confirmed: i64) -> i64 {
+    timestamp.max(confirmed + 300)
+}
+
 /// One delivery, deliberately neither Debug, Clone nor Deserialize. No raw-token constructor.
 pub struct LiveActivityTarget {
     id: Uuid,
@@ -18,6 +22,9 @@ pub struct LiveActivityTarget {
     topic: String,
     state: LiveActivityContentState,
     ended_at: Option<i64>,
+    pub(crate) recheck: bool,
+    // Freeze the exact value also written to the registration at settlement.
+    pub(crate) dispatch_timestamp: Option<i64>,
 }
 
 impl LiveActivityTarget {
@@ -46,7 +53,7 @@ impl LiveActivityTarget {
               WHERE la.workspace_id = $1 AND la.id = $2 AND la.run_id = $3
                 AND la.ended_at IS NULL AND la.activity_push_token IS NOT NULL
                 AND la.token_hash = sha256(convert_to(la.activity_push_token, 'UTF8'))
-                AND ($4 OR (la.expires_at > now()
+                AND ($4 OR (la.expires_at > clock_timestamp()
                      AND floor(extract(epoch FROM la.selected_at))::bigint = $5))
                 AND NOT EXISTS (SELECT 1 FROM push_token t
                                  WHERE t.workspace_id = la.workspace_id
@@ -67,7 +74,50 @@ impl LiveActivityTarget {
             topic,
             state,
             ended_at,
+            recheck: false,
+            dispatch_timestamp: None,
         }))
+    }
+
+    /// E1 closes and clears the active binding atomically. A short-lived dismissal
+    /// capability can only build the fixed empty end, never a progress update.
+    pub(crate) async fn dismissal_in_tx(
+        conn: &mut PgConnection,
+        workspace: Uuid,
+        registration: Uuid,
+    ) -> Result<Option<Self>, DbError> {
+        let row = sqlx::query_as::<_, (String, String, String)>(
+            "SELECT la.pending_end_token, la.apns_env::text, la.apns_topic
+               FROM live_activity_registration la
+               JOIN apns_token_purpose p ON p.workspace_id = la.workspace_id
+                AND p.apns_env = la.apns_env AND p.purpose = 'live_activity'
+                AND p.token_hash = sha256(convert_to(la.pending_end_token, 'UTF8'))
+              WHERE la.workspace_id = $1 AND la.id = $2
+                AND la.ended_at > clock_timestamp() - interval '5 minutes'
+                AND la.activity_push_token IS NULL AND la.token_hash IS NULL
+                AND la.end_reason IN ('session_ended','permission_revoked','device_revoked',
+                                      'replaced','stopped_by_user','ttl_expired')
+                AND NOT EXISTS (SELECT 1 FROM push_token t WHERE t.workspace_id = $1
+                                  AND t.apns_token = la.pending_end_token)
+                AND NOT EXISTS (SELECT 1 FROM live_activity_registration other
+                                 WHERE other.workspace_id = $1 AND other.ended_at IS NULL
+                                   AND other.apns_env = la.apns_env AND other.token_hash = p.token_hash)
+              FOR UPDATE OF la",
+        ).bind(workspace).bind(registration).fetch_optional(conn).await?;
+        Ok(row.map(|(token, environment, topic)| Self {
+            id: registration,
+            token,
+            environment,
+            topic,
+            state: crate::ended_live_activity_content_state(),
+            ended_at: None,
+            recheck: false,
+            dispatch_timestamp: None,
+        }))
+    }
+
+    pub fn approval_recheck(&self) -> bool {
+        self.recheck && self.state.status == LiveActivityStatus::AwaitingApproval
     }
 
     /// Serialize once. The notifier signs these exact bytes at dispatch time.
@@ -79,6 +129,7 @@ impl LiveActivityTarget {
         timestamp: i64,
     ) -> Option<Vec<u8>> {
         use LiveActivityStatus::{AwaitingApproval, Delayed, Ended};
+        let timestamp = self.dispatch_timestamp.unwrap_or(timestamp);
         let state = self.state;
         if server_id.is_empty()
             || !matches!(environment, "sandbox" | "production")
@@ -113,7 +164,7 @@ impl LiveActivityTarget {
                 ("dismissal_date", timestamp.max(at + 300))
             }
             (Delayed, None) => ("stale_date", timestamp),
-            (_, None) if !end => ("stale_date", timestamp.max(state.last_confirmed_at + 300)),
+            (_, None) if !end => ("stale_date", stale_date(timestamp, state.last_confirmed_at)),
             _ => return None,
         };
         let body = json!({
@@ -123,7 +174,7 @@ impl LiveActivityTarget {
             "apns_env": self.environment,
             "apns_topic": self.topic,
             "collapse_id": format!("la:{}", self.id),
-            "priority": if end || state.status == AwaitingApproval { 10 } else { 5 },
+            "priority": if end || (state.status == AwaitingApproval && !self.recheck) { 10 } else { 5 },
             "event": if end { "end" } else { "update" },
             "timestamp": timestamp,
             (date_key): date,
@@ -146,6 +197,8 @@ mod tests {
             environment: "production".into(),
             topic: "app.momo.ios.push-type.liveactivity".into(),
             ended_at: None,
+            recheck: false,
+            dispatch_timestamp: None,
             state: LiveActivityContentState {
                 status,
                 selected_at: 1797340800,
@@ -203,6 +256,35 @@ mod tests {
             assert_eq!(body["stale_date"], stale);
             assert_eq!(body["priority"], 5);
         }
+    }
+
+    #[test]
+    fn live_activity_heartbeat_keeps_the_status_and_end_wins_the_same_second() {
+        let now = 1_797_341_040;
+        let encode = |delivery: LiveActivityTarget| -> Value {
+            serde_json::from_slice(
+                &delivery
+                    .into_body("srv-01", "production", DEFAULT_IOS_BUNDLE_ID, now)
+                    .unwrap(),
+            )
+            .unwrap()
+        };
+        let mut heartbeat = target(LiveActivityStatus::AwaitingApproval);
+        heartbeat.state.last_confirmed_at = now;
+        heartbeat.recheck = true;
+        assert!(heartbeat.approval_recheck());
+        let body = encode(heartbeat);
+        assert_eq!(body["priority"], 5);
+        assert_eq!(body["content_state"]["status"], "awaiting_approval");
+        assert_eq!(body["stale_date"], now + 300);
+        let mut end = target(LiveActivityStatus::Succeeded);
+        end.dispatch_timestamp = Some(now + 1);
+        end.ended_at = Some(now);
+        let body = encode(end);
+        assert_eq!(body["event"], "end");
+        assert_eq!(body["priority"], 10);
+        assert_eq!(body["timestamp"], now + 1);
+        assert_eq!(body["dismissal_date"], now + 300);
     }
 
     #[test]
