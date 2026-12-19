@@ -280,6 +280,11 @@ pub async fn create(
                 // boundary and stays in force once hosted work runs exist.
                 // There is no thread to answer in here, so the refusal is the
                 // response itself rather than an agent-attributed notice.
+                use momo_agent::teammate_call::server::{call_in_tx, Call, Entry};
+                let call = call_in_tx(conn, workspace_id, channel_id, agent_member_id, Entry::Work, actor_member_id).await?;
+                if call == Call::Closed {
+                    return Ok(Err(ApiError::forbidden("personal agent call not allowed")));
+                }
                 let is_owner_only =
                     momo_agent::agent_is_owner_only_in_tx(conn, workspace_id, agent_member_id)
                         .await?;
@@ -287,7 +292,7 @@ pub async fn create(
                     let owner = momo_agent::agent_owner_in_tx(conn, workspace_id, agent_member_id)
                         .await?
                         .flatten();
-                    if owner != Some(actor_member_id) {
+                    if owner != Some(actor_member_id) && !call.allowed() {
                         return Ok(Err(ApiError::forbidden(
                             "this subscription agent takes requests from its owner only",
                         )));

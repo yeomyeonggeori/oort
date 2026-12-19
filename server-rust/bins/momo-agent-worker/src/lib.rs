@@ -1158,6 +1158,34 @@ impl AgentWorker {
             return Settlement::Skipped;
         };
 
+        // R08: the principal for this turn comes from the stored run, including
+        // the parent of a delegation. Never infer it from a job or an approver.
+        use momo_agent::teammate_call::server::{queued_call_in_tx, Call};
+        let (ws, agent) = (job.workspace_id, payload.agent_member_id);
+        let call = with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(queued_call_in_tx(conn, ws, agent, Some(run_id)))
+        })
+        .await;
+        let call = match call {
+            Ok(Call::Closed) => {
+                self.mark_run_failed(ws, run_id, "personal agent call closed", false)
+                    .await;
+                self.settle_done(job.id, Some("personal agent call closed"))
+                    .await;
+                return Settlement::Skipped;
+            }
+            Ok(call) => call,
+            Err(error) => {
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("personal call check: {error}"),
+                        &personal::neutral_endpoint(),
+                    )
+                    .await;
+            }
+        };
+
         // #3396 — the owner-key door and the team door are two roads that never
         // meet: an owner-key turn resolves its owner's key here and does not
         // compute the team transport, the 「기본 AI」 row or any chain hop at
@@ -1189,12 +1217,16 @@ impl AgentWorker {
                 .await
             {
                 personal::OwnerKeyTransport::Ready(transport, holder) => {
-                    // Defence in depth behind the delivery gates: the turn's
-                    // caller (the author, or the approver of a resumed tool)
-                    // must be the holder. Every door already refuses anyone
-                    // else; this keeps a future door from spending the key.
-                    let caller = payload.approved_by.or(payload.author_member_id);
-                    if caller != Some(holder) {
+                    // Bind the live key to the same owner checked at claim.
+                    // A resumed tool still requires the holder's own approval.
+                    let permitted = match call {
+                        Call::Allowed { owner, .. } => owner == holder,
+                        Call::Other => {
+                            payload.approved_by.or(payload.author_member_id) == Some(holder)
+                        }
+                        Call::Closed => false,
+                    };
+                    if !permitted || payload.approved_by.is_some_and(|id| id != holder) {
                         return self
                             .settle_personal_key_unavailable(
                                 &job,
@@ -3727,6 +3759,25 @@ impl AgentWorker {
                 }
                 if snapshot.status == RunStatus::TimedOut {
                     return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_TIMED_OUT));
+                }
+                if momo_agent::teammate_call::server::queued_call_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                    Some(run_id),
+                )
+                .await?
+                    == momo_agent::teammate_call::server::Call::Closed
+                {
+                    close_ineligible_resume_run_in_tx(
+                        conn,
+                        workspace_id,
+                        run_id,
+                        channel_id,
+                        agent_member_id,
+                    )
+                    .await?;
+                    return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_OR_AGENT_INELIGIBLE));
                 }
                 // ADR-0229 R22 (#6666) — re-read right before the answer is posted:
                 // the channel may have been archived while the model was answering.

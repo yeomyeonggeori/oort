@@ -191,16 +191,26 @@ pub async fn route_a2a_mentions_in_tx(
             .await?;
             continue;
         }
-        // ADR-0193 D4 (#2897) — a subscription (`owner_only`) agent is its
-        // owner's alone, and an agent is never that owner. Refused here on the
-        // scope itself, not left to the hosted skip below: an `owner_only`
-        // agent whose connection row is gone has nothing for that skip to see,
-        // and the team worker would otherwise run it on the team's key. The
-        // reason word is the human path's (`routes::agent_mentions`), so one
-        // query answers for both. Audit only — the D4 sentence speaks to a
-        // person who called, and nobody did. `evaluate_a2a_spawn` refuses the
-        // same target again from its own read of the column.
-        if agent.owner_only.is_some() {
+        // R08: only the parent's human requester can authorize a server
+        // personal target. An agent acting on its own has no such grant.
+        use momo_agent::teammate_call::server::{call_in_tx, Call, Entry};
+        let call = if agent.classification == Some(momo_agent::AgentClassification::Personal)
+            && !agent.hosted_delivery_disabled
+            && agent.connector_owner.is_none()
+        {
+            call_in_tx(
+                conn,
+                send.workspace_id,
+                send.channel_id,
+                agent.member_id,
+                Entry::Delegation,
+                send.source_run_id,
+            )
+            .await?
+        } else {
+            Call::Other
+        };
+        if call == Call::Closed || (agent.owner_only.is_some() && !call.allowed()) {
             skip_reason(
                 &mut *conn,
                 &send,

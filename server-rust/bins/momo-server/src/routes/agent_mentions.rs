@@ -360,7 +360,7 @@ pub(crate) async fn route_agent_mentions_in_tx(
             }
             continue;
         }
-        let gate = delivery_gate(agent, &send);
+        let gate = message_gate_in_tx(conn, agent, &send, *addressing).await?;
         let hosted_connection_id = match gate {
             DeliveryGate::Open {
                 hosted_connection_id,
@@ -844,6 +844,44 @@ impl DeliveryGate {
     }
 }
 
+async fn message_gate_in_tx(
+    conn: &mut PgConnection,
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+    addressing: Addressing,
+) -> Result<DeliveryGate, DbError> {
+    use teammate_call::server::{call_in_tx, Call, Entry};
+    if agent.classification != Some(momo_agent::AgentClassification::Personal)
+        || agent.hosted_delivery_disabled
+        || agent.connector_owner.is_some()
+        || !agent.is_channel_member
+    {
+        return Ok(delivery_gate(agent, send));
+    }
+    let entry = match addressing {
+        Addressing::Mention => Entry::Mention,
+        Addressing::DirectMessage => Entry::DirectMessage,
+        Addressing::ThreadReply => Entry::ThreadReply,
+    };
+    let call = call_in_tx(
+        conn,
+        send.workspace_id,
+        send.channel_id,
+        agent.member_id,
+        entry,
+        send.author_member_id,
+    )
+    .await?;
+    match call {
+        Call::Other => Ok(delivery_gate(agent, send)),
+        Call::Closed => Ok(DeliveryGate::OwnerOnly(SubscriptionNoticeKind::NonOwner)),
+        Call::Allowed { .. } if send.author_is_human && !send.author_is_agent => {
+            Ok(delivery_gate_with_permission(agent, send, true))
+        }
+        Call::Allowed { .. } => Ok(DeliveryGate::ConnectorOwnerNonPerson),
+    }
+}
+
 /// The per-agent gate chain, in the order the mention path has always applied
 /// it: personal agent → channel membership → `owner_only` (ADR-0193 D4·D6·D18)
 /// → the hosted per-agent delivery selector (ADR-0162 HAP-E5: feature gate,
@@ -853,9 +891,20 @@ impl DeliveryGate {
 /// is taken on the agent's own hosted state and never consults
 /// `gateway_enabled`.
 fn delivery_gate(agent: &MentionCandidate, send: &MentionSend<'_>) -> DeliveryGate {
+    delivery_gate_with_permission(agent, send, false)
+}
+
+fn delivery_gate_with_permission(
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+    server_call_allowed: bool,
+) -> DeliveryGate {
     let owner_gate = || {
         owner_only_gate(
-            agent.owner_only.as_ref(),
+            agent
+                .owner_only
+                .as_ref()
+                .filter(|scope| !(server_call_allowed && scope.uses_owner_key)),
             agent.connector_owner.as_ref(),
             send.author_member_id,
             send.subscription_agents_enabled,
@@ -1364,7 +1413,7 @@ async fn wake_thread_opener_in_tx(
         }
         _ => {}
     }
-    let gate = delivery_gate(agent, send);
+    let gate = message_gate_in_tx(conn, agent, send, Addressing::ThreadReply).await?;
     let DeliveryGate::Open {
         hosted_connection_id,
     } = gate
@@ -1391,15 +1440,30 @@ async fn wake_thread_opener_in_tx(
     // the reply from every turn. The job row is locked by the lookup (claimers
     // skip it until this send commits), and the snapshot is re-read here,
     // anchored on this reply, in the same transaction.
-    if let Some(pending) = find_unclaimed_thread_run_in_tx(
+    let pending = find_unclaimed_thread_run_in_tx(
         &mut *conn,
         send.workspace_id,
         agent.member_id,
         send.channel_id,
         root_id,
     )
-    .await?
-    {
+    .await?;
+    // A teammate's wake must stay revocable independently of a queued
+    // owner turn in this thread. Only fold calls by the same person.
+    use teammate_call::server::{queued_call_in_tx, Call};
+    let pending = match pending {
+        Some(turn) if agent.classification == Some(momo_agent::AgentClassification::Personal) => {
+            match queued_call_in_tx(conn, send.workspace_id, agent.member_id, Some(turn.run_id))
+                .await?
+            {
+                Call::Other => Some(turn),
+                Call::Allowed { caller, .. } if caller == send.author_member_id => Some(turn),
+                _ => None,
+            }
+        }
+        other => other,
+    };
+    if let Some(pending) = pending {
         let window = agent_context_window_for_member_in_tx(
             &mut *conn,
             send.channel_id,
@@ -2820,7 +2884,7 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
         .ok_or(sqlx::Error::RowNotFound)?;
     let DeliveryGate::Open {
         hosted_connection_id,
-    } = delivery_gate(agent, &send)
+    } = message_gate_in_tx(conn, agent, &send, Addressing::Mention).await?
     else {
         return Err(sqlx::Error::Protocol("admitted agent failed delivery gate".into()).into());
     };

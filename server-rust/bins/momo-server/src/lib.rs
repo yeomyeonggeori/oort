@@ -2572,6 +2572,11 @@ pub fn build_app(state: AppState) -> Router {
             post(routes::personal_agents::disable),
         )
         .route(
+            "/v1/workspaces/{ws}/personal-agents/{agent}/teammate-calls",
+            get(routes::personal_agents::read_teammate_calls)
+                .put(routes::personal_agents::put_teammate_calls),
+        )
+        .route(
             "/v1/workspaces/{ws}/hosted-agent-connections",
             post(routes::hosted_agent_connections::create)
                 .get(routes::hosted_agent_connections::list),

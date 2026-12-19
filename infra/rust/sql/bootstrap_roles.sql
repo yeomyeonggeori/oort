@@ -3066,4 +3066,27 @@ BEGIN
 END $$;
 -- END dev-credential-call-lockdown
 
+-- BEGIN agent-teammate-call-lockdown (#7657, ADR-0229 R07/R08).
+DO $$
+DECLARE
+  r text;
+BEGIN
+  IF to_regclass('public.agent_teammate_call') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.agent_teammate_call FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN (
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin',
+    'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ) LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.agent_teammate_call FROM %I', r);
+    IF r = 'momo_app' THEN
+      GRANT SELECT, INSERT, UPDATE ON TABLE public.agent_teammate_call TO momo_app;
+    ELSIF r = 'momo_worker' THEN
+      GRANT SELECT ON TABLE public.agent_teammate_call TO momo_worker;
+    END IF;
+  END LOOP;
+END $$;
+-- END agent-teammate-call-lockdown
+
 COMMIT;
