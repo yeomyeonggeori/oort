@@ -3904,6 +3904,8 @@ export interface MessageSearchPage {
   hits: MessageSearchHit[];
   /** 다음 페이지가 없으면 서버가 이 키를 아예 빼고 보낸다. */
   nextCursor?: string;
+  /** 조건이 적용된 서버 전체 건수(나27 계약). 구형 서버에서는 생략된다. */
+  totalCount?: number;
 }
 
 function searchHitFromWire(value: unknown): MessageSearchHit | null {
@@ -3950,6 +3952,9 @@ export async function searchMessages(
     limit?: number;
     cursor?: string;
     channelId?: string;
+    authorMemberId?: string;
+    fromMs?: number;
+    toMs?: number;
     signal?: AbortSignal;
   } = {}
 ): Promise<MessageSearchPage> {
@@ -3957,6 +3962,9 @@ export async function searchMessages(
   params.set("limit", String(options.limit ?? SEARCH_LIMIT_DEFAULT));
   if (options.cursor !== undefined) params.set("cursor", options.cursor);
   if (options.channelId !== undefined) params.set("channel", options.channelId);
+  if (options.authorMemberId !== undefined) params.set("author", options.authorMemberId);
+  if (options.fromMs !== undefined) params.set("from", String(Math.trunc(options.fromMs)));
+  if (options.toMs !== undefined) params.set("to", String(Math.trunc(options.toMs)));
   const res = await request<unknown>(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId
@@ -3966,11 +3974,17 @@ export async function searchMessages(
   const source = responseRecord(res);
   const hits = arrayField<unknown>(source, "hits") ?? [];
   const nextCursor = str(source, "nextCursor");
+  const rawTotal = num(source, "totalCount");
+  const totalCount =
+    rawTotal !== undefined && Number.isInteger(rawTotal) && rawTotal >= 0
+      ? rawTotal
+      : undefined;
   return {
     hits: hits
       .map(searchHitFromWire)
       .filter((hit): hit is MessageSearchHit => hit !== null),
     ...(nextCursor === undefined ? {} : { nextCursor }),
+    ...(totalCount === undefined ? {} : { totalCount }),
   };
 }
 

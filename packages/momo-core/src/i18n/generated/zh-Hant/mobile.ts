@@ -38,6 +38,18 @@ export const catalog: MessageCatalog = {
       "value": "取消"
     }
   ],
+  "mobile.convSearch.chipDate": [
+    {
+      "type": 0,
+      "value": "日期"
+    }
+  ],
+  "mobile.convSearch.chipPerson": [
+    {
+      "type": 0,
+      "value": "傳送者"
+    }
+  ],
   "mobile.convSearch.clearFilter": [
     {
       "type": 0,
@@ -46,6 +58,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "label"
+    }
+  ],
+  "mobile.convSearch.clearFilters": [
+    {
+      "type": 0,
+      "value": "清除條件"
     }
   ],
   "mobile.convSearch.continueSearch": [
@@ -88,6 +106,68 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "今天"
+    }
+  ],
+  "mobile.convSearch.datePresetLast30Days": [
+    {
+      "type": 0,
+      "value": "過去30天"
+    }
+  ],
+  "mobile.convSearch.datePresetLast7Days": [
+    {
+      "type": 0,
+      "value": "過去7天"
+    }
+  ],
+  "mobile.convSearch.datePresetToday": [
+    {
+      "type": 0,
+      "value": "今天"
+    }
+  ],
+  "mobile.convSearch.datePresetYesterday": [
+    {
+      "type": 0,
+      "value": "昨天"
+    }
+  ],
+  "mobile.convSearch.dateRangeEndHint": [
+    {
+      "type": 0,
+      "value": "請選擇結束日期"
+    }
+  ],
+  "mobile.convSearch.dateRangeStartHint": [
+    {
+      "type": 0,
+      "value": "請選擇開始日期"
+    }
+  ],
+  "mobile.convSearch.dateRangeToggle": [
+    {
+      "type": 0,
+      "value": "選擇範圍"
+    }
+  ],
+  "mobile.convSearch.emptyFilterGuide": [
+    {
+      "type": 0,
+      "value": "沒有符合條件（"
+    },
+    {
+      "type": 1,
+      "value": "filters"
+    },
+    {
+      "type": 0,
+      "value": "）的結果。"
+    }
+  ],
+  "mobile.convSearch.emptyQueryGuide": [
+    {
+      "type": 0,
+      "value": "試試其他關鍵字。"
     }
   ],
   "mobile.convSearch.filterDate": [
@@ -159,7 +239,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "/"
+      "value": " / "
     },
     {
       "type": 1,
@@ -173,7 +253,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "/"
+      "value": " / "
     },
     {
       "type": 1,
