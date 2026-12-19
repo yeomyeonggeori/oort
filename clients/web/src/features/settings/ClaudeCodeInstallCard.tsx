@@ -42,7 +42,11 @@ import {
 } from "@/lib/tauri";
 import { devCredentialsQueryPrefix } from "./devAccessQuery";
 import { SecretInput } from "./SecretInput";
-import { Field } from "./SettingsFields";
+import {
+  Field,
+  SETTINGS_COLLAPSIBLE_CARD_CLASS,
+  SETTINGS_COLLAPSIBLE_SUMMARY_CLASS,
+} from "./SettingsFields";
 import { SettingsSection } from "./shell/SettingsSection";
 import { CardBody } from "./workTierPolicy";
 
@@ -493,7 +497,7 @@ export function ClaudeCodeInstallCard({
               </p>
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => void handleDisconnect()}
                 aria-busy={disconnecting}
@@ -509,7 +513,7 @@ export function ClaudeCodeInstallCard({
               <Button
                 ref={openButtonRef}
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 disabled={!canCreate || offline || opening}
                 aria-busy={opening}
@@ -607,13 +611,13 @@ export function ClaudeCodeInstallCard({
                 </p>
               )}
               <details
-                className="rounded-md border border-line-subtle bg-surface-subtle px-3 py-2"
+                className={SETTINGS_COLLAPSIBLE_CARD_CLASS}
                 data-testid="claude-assist-manual-details"
               >
-                <summary className="cursor-pointer text-body font-medium text-ink focus-visible:focus-ring">
+                <summary className={SETTINGS_COLLAPSIBLE_SUMMARY_CLASS}>
                   {formatMessage("settings.claudeAssist.manualToggle")}
                 </summary>
-                <p className="mt-2 break-keep text-meta text-ink-muted">
+                <p className="border-t border-line px-3 py-2 break-keep text-meta text-ink-muted">
                   {formatMessage("settings.claudeAssist.manualGuidance")}
                 </p>
               </details>
@@ -756,7 +760,7 @@ export function ClaudeCodeInstallCard({
                 >
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     onClick={handleCancel}
                     disabled={submitting}
                     data-testid="claude-assist-cancel"
