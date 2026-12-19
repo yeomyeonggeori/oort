@@ -1039,6 +1039,7 @@
   "settings.buttonShape.samplePrimary": "儲存",
   "settings.buttonShape.persistNote": "更換主題後，按鈕形狀仍會保持不變。",
   "settings.buttonShape.reset": "恢復預設",
+  "settings.buttonShape.phoneNote": "頂部的圓形玻璃按鈕和訊息氣泡保持不變。",
   "settings.devAccess.guideTitle": "程式工具連線方法",
   "settings.devAccess.guideDescription": "建立連線後也可以隨時在這裡重新複製各工具已驗證的指令與提示詞。不包含實際權杖或密碼。",
   "settings.devAccess.guideTabsLabel": "依程式工具查看連線指引",

@@ -1728,6 +1728,12 @@ export const catalog: MessageCatalog = {
       "value": "更換主題後，按鈕形狀仍會保持不變。"
     }
   ],
+  "settings.buttonShape.phoneNote": [
+    {
+      "type": 0,
+      "value": "頂部的圓形玻璃按鈕和訊息氣泡保持不變。"
+    }
+  ],
   "settings.buttonShape.pill": [
     {
       "type": 0,

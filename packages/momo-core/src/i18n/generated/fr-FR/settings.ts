@@ -1736,6 +1736,12 @@ export const catalog: MessageCatalog = {
       "value": "La forme des boutons reste la même même si vous changez de thème."
     }
   ],
+  "settings.buttonShape.phoneNote": [
+    {
+      "type": 0,
+      "value": "Les boutons ronds en verre de l'en-tête et les bulles ne changent pas."
+    }
+  ],
   "settings.buttonShape.pill": [
     {
       "type": 0,

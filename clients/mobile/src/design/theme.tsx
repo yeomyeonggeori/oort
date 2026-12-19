@@ -23,6 +23,11 @@ import {
   workspaceDefaultAppearanceEqual,
   type WorkspaceDefaultAppearance,
 } from '@momo/core/design/workspaceDefaultAppearance';
+import {
+  DEFAULT_BUTTON_SHAPE,
+  normalizeButtonShape,
+  type ButtonShape,
+} from '@momo/core/design/buttonShape';
 import {sanitizePhoneBubbleChoice} from '@momo/core/design/bubble';
 import {normalizeHex, parseHex} from '@momo/core/design/color';
 import {resolveAppearance, signalKey, type SignalState} from './appearanceState';
@@ -196,6 +201,31 @@ function writeStoredAppearance(next: MobileAppearance): void {
   }
 }
 
+/** 이 기기에 저장된 단추 모양. 없거나 셋 밖의 값이면 알약이다(ADR-0186 증보 v10 C10-16). */
+function readStoredButtonShape(): ButtonShape {
+  try {
+    return normalizeButtonShape(nonSecretStore().getString(NON_SECRET_KEYS.buttonShape));
+  } catch {
+    return DEFAULT_BUTTON_SHAPE;
+  }
+}
+
+function writeStoredButtonShape(next: ButtonShape): void {
+  try {
+    nonSecretStore().set(NON_SECRET_KEYS.buttonShape, next);
+  } catch {
+    // 저장소가 막혀도 이번 실행에는 적용된다.
+  }
+}
+
+function clearStoredButtonShape(): void {
+  try {
+    nonSecretStore().remove(NON_SECRET_KEYS.buttonShape);
+  } catch {
+    // 저장소가 막혀도 이번 실행에는 알약으로 돌아간다.
+  }
+}
+
 /** 커스텀 hex 를 저장 모양(`#RRGGBB` 대문자)으로. 형식이 틀리면 `null`. */
 export function normalizeCustomHex(raw: string): string | null {
   const trimmed = raw.trim();
@@ -250,6 +280,11 @@ interface ThemeValue {
   setBubble: (next: BubbleChoice | undefined) => void;
   /** 직접 고르지 않은 기기가 현재 워크스페이스 기본 모양을 따르는 중인가(ADR-0174 W3, #7478). */
   followingWorkspaceDefault: boolean;
+  /** 단추 모양(#7703, 이 기기 별도 키). 기본은 알약(`pill`). */
+  buttonShape: ButtonShape;
+  setButtonShape: (next: unknown) => void;
+  /** 저장된 단추 모양 키를 지우고 알약으로 되돌린다. */
+  resetButtonShape: () => void;
 }
 
 // ---- 워크스페이스 기본 모양(메모리 전용, 개인 설정 저장소에 절대 쓰지 않는다) ----
@@ -340,6 +375,9 @@ const DETACHED: ThemeValue = {
   bubble: undefined,
   setBubble: () => {},
   followingWorkspaceDefault: false,
+  buttonShape: DEFAULT_BUTTON_SHAPE,
+  setButtonShape: () => {},
+  resetButtonShape: () => {},
 };
 
 const ThemeContext = createContext<ThemeValue>(DETACHED);
@@ -357,6 +395,11 @@ export function usePalette(): Palette {
 /** 말풍선 개인 덮어쓰기(#4383). 말풍선을 그리는 자리가 읽는다. 프로바이더 밖이면 `undefined`(기본). */
 export function useBubbleChoice(): BubbleChoice | undefined {
   return useContext(ThemeContext).bubble;
+}
+
+/** 단추 모양(#7703). 공용 단추 넷과 보내기 단추가 읽는다. 프로바이더 밖이면 알약(`pill`). */
+export function useButtonShape(): ButtonShape {
+  return useContext(ThemeContext).buttonShape;
 }
 
 /**
@@ -429,6 +472,7 @@ export function ThemeProvider({
   // 초기값을 lazy initializer 로 읽는다: MMKV 읽기는 싸지만 매 렌더 할 일은
   // 아니고, 무엇보다 **첫 렌더에 이미 답이 있어야** 한다.
   const [appearance, setAppearance] = useState<MobileAppearance>(readStoredAppearance);
+  const [buttonShape, setButtonShapeState] = useState<ButtonShape>(readStoredButtonShape);
   // 앱 전체에서 시스템을 구독하는 **유일한** 자리다 (파일 머리 주석).
   const system = useColorScheme();
   // 배경은 React 밖의 저장소가 들고(로그아웃이 그곳을 부른다) 프로바이더는 구독만 한다.
@@ -486,6 +530,17 @@ export function ThemeProvider({
     [update],
   );
 
+  const setButtonShape = useCallback((next: unknown) => {
+    const shape = normalizeButtonShape(next);
+    setButtonShapeState(shape);
+    writeStoredButtonShape(shape);
+  }, []);
+
+  const resetButtonShape = useCallback(() => {
+    setButtonShapeState(DEFAULT_BUTTON_SHAPE);
+    clearStoredButtonShape();
+  }, []);
+
   const signalId = signalKey(effectiveAppearance.signal);
   // 값이 바뀔 때만 컨텍스트를 다시 만든다 — 저장 정규화가 같은 내용에 같은 문자열을 준다.
   const bubbleKey = JSON.stringify(effectiveAppearance.bubble ?? null);
@@ -517,6 +572,9 @@ export function ThemeProvider({
       bubble: effectiveAppearance.bubble,
       setBubble,
       followingWorkspaceDefault,
+      buttonShape,
+      setButtonShape,
+      resetButtonShape,
     };
     // `signalId` 를 의존으로 쓰는 것은 객체 동일성이 아니라 값이 바뀔 때만 다시 풀기
     // 위해서다. `effectiveAppearance.signal` 의 내용은 그 키가 대신한다.
@@ -536,6 +594,9 @@ export function ThemeProvider({
     bubbleKey,
     setBubble,
     followingWorkspaceDefault,
+    buttonShape,
+    setButtonShape,
+    resetButtonShape,
   ]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -556,6 +617,7 @@ export function FixedScheme({
   signal = null,
   background = NO_BACKGROUND,
   bubble,
+  buttonShape = DEFAULT_BUTTON_SHAPE,
   children,
 }: {
   scheme: ColorScheme;
@@ -565,6 +627,8 @@ export function FixedScheme({
   background?: BackgroundChoice;
   /** 하네스가 줄 보기·말풍선 덮어쓰기를 MMKV 없이 못 박아 찍는다(#4383). */
   bubble?: BubbleChoice;
+  /** 하네스·시험이 단추 모양을 MMKV 없이 못 박아 찍는다(#7703). */
+  buttonShape?: ButtonShape;
   children: React.ReactNode;
 }): React.JSX.Element {
   // 시스템도 인자를 따른다. 하네스가 스킴을 못 박는 이유가 「같은 명령이 기기 상태에
@@ -596,9 +660,12 @@ export function FixedScheme({
       bubble,
       setBubble: () => {},
       followingWorkspaceDefault: false,
+      buttonShape,
+      setButtonShape: () => {},
+      resetButtonShape: () => {},
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scheme, theme, key, background, bubbleKey]);
+  }, [scheme, theme, key, background, bubbleKey, buttonShape]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
@@ -622,10 +689,11 @@ export function BrandAppearance({children}: {children: React.ReactNode}): React.
       themeId: DEFAULT_THEME_ID,
       signal: null,
       signalState: resolved.signal,
-      // 온보딩은 배경도 영향 밖이다 — 사용자의 사진이 로그인 화면 뒤에 깔리지 않는다.
+      // 온보딩은 배경·단추 모양도 영향 밖이다 — 로그인 전 화면은 늘 알약 단추다(ADR-0186 증보 v10 C10-16).
       backgroundActive: false,
       backgroundFallback: null,
       followingWorkspaceDefault: false,
+      buttonShape: DEFAULT_BUTTON_SHAPE,
     };
   }, [parent, scheme]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
