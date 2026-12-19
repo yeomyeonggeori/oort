@@ -351,6 +351,10 @@ pub struct AppState {
     /// ADR-0233 (#7720) — operator switch for `message.created` outbound event subscriptions.
     /// **Off** by default (`MOMO_EVENT_SUBSCRIPTION_MESSAGE_CREATED_ENABLED=true` opens it).
     pub message_created_events_enabled: bool,
+    /// ADR-0233 (#7734) — operator switch for `approval.resolved` and `subscription.disabled`
+    /// outbound event subscriptions. **Off** by default
+    /// (`MOMO_EVENT_SUBSCRIPTION_LIFECYCLE_EVENTS_ENABLED=true` opens it).
+    pub lifecycle_events_enabled: bool,
     /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
     /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
     /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off** by default and are read through
@@ -586,6 +590,7 @@ impl AppState {
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
             message_created_events_enabled: false,
+            lifecycle_events_enabled: false,
             memory_operator_switches: momo_agent::MemoryOperatorSwitches::default(),
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             scheduler_health: Arc::new(scheduler::SchedulerHealth::default()),
@@ -1128,6 +1133,13 @@ impl AppState {
     /// Set the `message.created` outbound subscription switch (ADR-0233, #7720). Default: off.
     pub fn with_message_created_events_enabled(mut self, enabled: bool) -> Self {
         self.message_created_events_enabled = enabled;
+        self
+    }
+
+    /// Set the `approval.resolved` · `subscription.disabled` outbound subscription switch
+    /// (ADR-0233, #7734). Default: off.
+    pub fn with_lifecycle_events_enabled(mut self, enabled: bool) -> Self {
+        self.lifecycle_events_enabled = enabled;
         self
     }
 

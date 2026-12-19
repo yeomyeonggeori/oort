@@ -1973,3 +1973,473 @@ async fn bench_message_created_send_latency_pg() {
         results[0].1, results[0].2, results[1].1, results[1].2, results[2].1, results[2].2
     );
 }
+
+fn sender_for_lifecycle(
+    pool: PgPool,
+    enabled: bool,
+    disable_after: i32,
+) -> WebhookSender<LoopbackTransport> {
+    let mut config = SenderConfig::for_target(database_url(), TEST_MASTER_KEY)
+        .with_lifecycle_events_enabled(enabled);
+    config.allow_development_http = true;
+    config.disable_rule = momo_webhook::DisableRule::ConsecutiveFailures;
+    config.disable_after_failures = disable_after;
+    WebhookSender::new(pool, LoopbackTransport, config)
+}
+
+async fn start_status_endpoint(status: StatusCode) -> String {
+    let app = Router::new().route("/hook", post(move || async move { status }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr: SocketAddr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    format!("http://{addr}/hook")
+}
+
+async fn seed_approval_in_channel(
+    su: &PgPool,
+    ws: &WorkspaceSeed,
+    agent_id: Uuid,
+    channel_id: Uuid,
+    body_marker: &str,
+) -> Uuid {
+    let run_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_run (id, workspace_id, channel_id, agent_member_id, status) \
+         VALUES ($1, $2, $3, $4, 'awaiting_approval')",
+    )
+    .bind(run_id)
+    .bind(ws.workspace)
+    .bind(channel_id)
+    .bind(agent_id)
+    .execute(su)
+    .await
+    .unwrap();
+    let seq = next_seq(su, channel_id).await;
+    let msg_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO message \
+           (id, workspace_id, channel_id, seq, hlc_ts, author_member_id, type, body) \
+         VALUES ($1, $2, $3, $4, $5, $6, 'approval_request', $7)",
+    )
+    .bind(msg_id)
+    .bind(ws.workspace)
+    .bind(channel_id)
+    .bind(seq)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(agent_id)
+    .bind(body_marker)
+    .execute(su)
+    .await
+    .unwrap();
+    let approval_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO approval \
+           (id, workspace_id, run_id, channel_id, request_message_id, requested_by, action_type, payload, status) \
+         VALUES ($1, $2, $3, $4, $5, $6, 'tool_call', '{\"tool\":\"run\"}'::jsonb, 'pending')",
+    )
+    .bind(approval_id)
+    .bind(ws.workspace)
+    .bind(run_id)
+    .bind(channel_id)
+    .bind(msg_id)
+    .bind(agent_id)
+    .execute(su)
+    .await
+    .unwrap();
+    approval_id
+}
+
+#[tokio::test]
+#[ignore = "requires isolated Postgres 18 with #7734 migration"]
+async fn acc_approval_resolved_and_subscription_disabled_pg() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clear_other_pending_webhooks(&su).await;
+    let app = momo_app_pool().await;
+    let ws = seed_workspace(&su, "lc7734").await;
+    let agent = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'agent', 'bot', 'bot7734')",
+    )
+    .bind(agent)
+    .bind(ws.workspace)
+    .execute(&su)
+    .await
+    .unwrap();
+    let members = [ws.owner, ws.peer_a, ws.peer_b, agent];
+    let pub_ch = seed_channel(&su, &ws, "public", Some("lc-pub"), None, false, &members).await;
+    let priv_ch = seed_channel(&su, &ws, "private", Some("lc-priv"), None, false, &members).await;
+    let dm_ch = seed_channel(
+        &su,
+        &ws,
+        "dm",
+        None,
+        Some("dm:lc:ab"),
+        false,
+        &[ws.owner, ws.peer_a, agent],
+    )
+    .await;
+    let gdm_ch = seed_channel(&su, &ws, "dm", None, Some("group:lc:abc"), false, &members).await;
+    let conv_ch = seed_channel(&su, &ws, "public", Some("lc-conv"), None, false, &members).await;
+
+    let (sub_obs, rx_obs) =
+        install_subscription(&su, &ws, &["approval.resolved", "subscription.disabled"]).await;
+
+    // DB CHECK rejects v0 subscription with new kinds; RLS isolates workspace rows.
+    let bad_v0 = sqlx::query(
+        "INSERT INTO event_subscription (workspace_id,url,secret_ref,event_kinds,created_by,updated_by,envelope_version) \
+         SELECT workspace_id,url,secret_ref,event_kinds,created_by,updated_by,'v0' FROM event_subscription WHERE id=$1",
+    )
+    .bind(sub_obs)
+    .execute(&su)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        bad_v0.as_database_error().unwrap().code().as_deref(),
+        Some("23514")
+    );
+
+    // 1) approval.resolved: switch OFF -> 0 rows; negative controls (private/DM/group DM) -> 0 rows.
+    const BODY_MARKER: &str = "APR_REQ_BODY_MARK_7734";
+    for ch in [priv_ch, dm_ch, gdm_ch] {
+        let ap_id = seed_approval_in_channel(&su, &ws, agent, ch, BODY_MARKER).await;
+        with_tenant_tx(&app, ws.workspace, move |conn| {
+            Box::pin(async move {
+                assert!(
+                    momo_agent::mark_approval_decided_in_tx(
+                        conn,
+                        ap_id,
+                        "approved",
+                        ws.owner,
+                        chrono::Utc::now(),
+                        Some("ok"),
+                    )
+                    .await?
+                );
+                let n = momo_outbox::enqueue_approval_resolved_in_tx(
+                    conn,
+                    ws.workspace,
+                    ap_id,
+                    ch,
+                    "approved",
+                    chrono::Utc::now(),
+                    true,
+                )
+                .await?;
+                assert_eq!(
+                    n, 0,
+                    "non-public channel {ch} must enqueue 0 approval.resolved rows"
+                );
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+    }
+
+    // Public approval: switch OFF -> 0, rollback -> 0, commit -> 1, duplicate resolve -> still 1.
+    let pub_ap = seed_approval_in_channel(&su, &ws, agent, pub_ch, BODY_MARKER).await;
+    let mut rb_tx = su.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+        .bind(ws.workspace)
+        .execute(&mut *rb_tx)
+        .await
+        .unwrap();
+    assert!(momo_agent::mark_approval_decided_in_tx(
+        &mut rb_tx,
+        pub_ap,
+        "approved",
+        ws.owner,
+        chrono::Utc::now(),
+        None,
+    )
+    .await
+    .unwrap());
+    assert_eq!(
+        momo_outbox::enqueue_approval_resolved_in_tx(
+            &mut rb_tx,
+            ws.workspace,
+            pub_ap,
+            pub_ch,
+            "approved",
+            chrono::Utc::now(),
+            false,
+        )
+        .await
+        .unwrap(),
+        0
+    );
+    assert_eq!(
+        momo_outbox::enqueue_approval_resolved_in_tx(
+            &mut rb_tx,
+            ws.workspace,
+            pub_ap,
+            pub_ch,
+            "approved",
+            chrono::Utc::now(),
+            true,
+        )
+        .await
+        .unwrap(),
+        1
+    );
+    rb_tx.rollback().await.unwrap();
+    assert_eq!(outbox_rows(&su, sub_obs).await.len(), 0);
+
+    with_tenant_tx(&app, ws.workspace, move |conn| {
+        Box::pin(async move {
+            let now = chrono::Utc::now();
+            assert!(
+                momo_agent::mark_approval_decided_in_tx(
+                    conn,
+                    pub_ap,
+                    "rejected",
+                    ws.owner,
+                    now,
+                    Some("FREE_REASON_7734")
+                )
+                .await?
+            );
+            assert!(
+                !momo_agent::mark_approval_decided_in_tx(
+                    conn, pub_ap, "approved", ws.owner, now, None
+                )
+                .await?,
+                "second resolve must be a no-op"
+            );
+            assert_eq!(
+                momo_outbox::enqueue_approval_resolved_in_tx(
+                    conn,
+                    ws.workspace,
+                    pub_ap,
+                    pub_ch,
+                    "rejected",
+                    now,
+                    true
+                )
+                .await?,
+                1
+            );
+            assert_eq!(
+                momo_outbox::enqueue_approval_resolved_in_tx(
+                    conn,
+                    ws.workspace,
+                    pub_ap,
+                    pub_ch,
+                    "rejected",
+                    now,
+                    true
+                )
+                .await?,
+                0,
+                "duplicate enqueue for same approval must produce 0 extra rows"
+            );
+            Ok(())
+        })
+    })
+    .await
+    .unwrap();
+
+    // Send-time double-check: public approval turned private before drain -> 0 delivered.
+    let conv_ap = seed_approval_in_channel(&su, &ws, agent, conv_ch, BODY_MARKER).await;
+    with_tenant_tx(&app, ws.workspace, move |conn| {
+        Box::pin(async move {
+            let now = chrono::Utc::now();
+            assert!(momo_agent::mark_approval_expired_in_tx(conn, conv_ap, now, "late").await?);
+            assert_eq!(
+                momo_outbox::enqueue_approval_resolved_in_tx(
+                    conn,
+                    ws.workspace,
+                    conv_ap,
+                    conv_ch,
+                    "expired",
+                    now,
+                    true
+                )
+                .await?,
+                1
+            );
+            Ok(())
+        })
+    })
+    .await
+    .unwrap();
+    sqlx::query("UPDATE channel SET kind = 'private' WHERE id = $1")
+        .bind(conv_ch)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    let stats = sender_for_lifecycle(momo_relay_pool().await, true, 2)
+        .drain_to_empty()
+        .await;
+    assert_eq!(stats.delivered, 1, "{stats:?}");
+    assert_eq!(stats.skipped, 1, "{stats:?}");
+    {
+        let log = rx_obs.log.lock().unwrap();
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].1, "approval.resolved");
+        assert_eq!(
+            log[0].2["data"],
+            json!({"approval_id": pub_ap, "channel_id": pub_ch, "result": "rejected"})
+        );
+        let wire = log[0].2.to_string();
+        assert!(!wire.contains(BODY_MARKER), "body leaked: {wire}");
+        assert!(!wire.contains("FREE_REASON_7734"), "reason leaked: {wire}");
+    }
+
+    // 2) subscription.disabled: self-exclusion guard (active sub), manual disable = 0,
+    //    auto-disable (410 gone & consecutive failures) = 1 to other sub, 0 to self, 0 URL/secret.
+    let mut self_conn = su.acquire().await.unwrap();
+    assert_eq!(
+        momo_outbox::enqueue_subscription_disabled_in_tx(
+            &mut self_conn,
+            ws.workspace,
+            sub_obs,
+            momo_webhook::DISABLED_REASON_DESTINATION_GONE,
+            chrono::Utc::now(),
+            true,
+        )
+        .await
+        .unwrap(),
+        0,
+        "a subscription must never receive subscription.disabled for itself"
+    );
+    let self_scope = momo_webhook::DeliveryEventScope {
+        workspace_id: ws.workspace,
+        event_kind: momo_webhook::DeliveryEventKind::SubscriptionDisabled,
+        event_id: sub_obs,
+        channel_id: None,
+        message_id: None,
+    };
+    assert!(
+        !momo_webhook::is_delivery_eligible(&mut self_conn, &self_scope, sub_obs)
+            .await
+            .unwrap(),
+        "send-time check must refuse self-delivery"
+    );
+
+    // Manual disable -> 0 subscription.disabled events.
+    let (sub_manual, _) = install_subscription(&su, &ws, &["mention"]).await;
+    with_tenant_tx(&app, ws.workspace, move |conn| {
+        Box::pin(async move {
+            momo_webhook::update_subscription(
+                conn,
+                ws.workspace,
+                sub_manual,
+                momo_webhook::SubscriptionFormat::Oort,
+                None,
+                None,
+                None,
+                None,
+                Some(false),
+                ws.owner,
+            )
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .unwrap();
+    let manual_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'webhook_delivery' \
+         AND payload->'event'->>'kind' = 'subscription.disabled'",
+    )
+    .bind(ws.workspace)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(manual_events, 0);
+
+    // Auto-disable via 410 gone -> 1 event to sub_obs, 0 to sub_gone, 0 URL/secret.
+    let gone_url = start_status_endpoint(StatusCode::GONE).await;
+    let gone_ref = momo_webhook::random_reference();
+    let gone_secret = momo_webhook::outbound_secret(TEST_MASTER_KEY, &gone_ref);
+    let sub_gone: Uuid = sqlx::query_scalar(
+        "INSERT INTO event_subscription (workspace_id, url, secret_ref, event_kinds, created_by, updated_by) \
+         VALUES ($1, $2, $3, ARRAY['mention','subscription.disabled'], $4, $4) RETURNING id",
+    )
+    .bind(ws.workspace)
+    .bind(&gone_url)
+    .bind(&gone_ref)
+    .bind(ws.owner)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let _ = insert_mention_direct(&su, &ws, pub_ch, "@peer gone trigger", json!({})).await;
+    let s1 = sender_for_lifecycle(momo_relay_pool().await, true, 2)
+        .drain_to_empty()
+        .await;
+    assert!(s1.failed >= 1, "{s1:?}");
+    let _s2 = sender_for_lifecycle(momo_relay_pool().await, true, 2)
+        .drain_to_empty()
+        .await;
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'webhook_delivery' \
+             AND payload->>'subscription_id' = $2 AND payload->'event'->>'kind' = 'subscription.disabled'"
+        )
+        .bind(ws.workspace)
+        .bind(sub_gone.to_string())
+        .fetch_one(&su)
+        .await
+        .unwrap(),
+        0,
+        "disabled subscription must get 0 subscription.disabled rows for itself"
+    );
+
+    // Auto-disable via consecutive failures (threshold = 2) -> 1 event to sub_obs.
+    let fail_url = start_status_endpoint(StatusCode::INTERNAL_SERVER_ERROR).await;
+    let sub_fail: Uuid = sqlx::query_scalar(
+        "INSERT INTO event_subscription (workspace_id, url, secret_ref, event_kinds, created_by, updated_by) \
+         VALUES ($1, $2, $3, ARRAY['mention'], $4, $4) RETURNING id",
+    )
+    .bind(ws.workspace)
+    .bind(&fail_url)
+    .bind(momo_webhook::random_reference())
+    .bind(ws.owner)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    for i in 0..2 {
+        let _ =
+            insert_mention_direct(&su, &ws, pub_ch, &format!("@peer fail {i}"), json!({})).await;
+        let _ = sender_for_lifecycle(momo_relay_pool().await, true, 2)
+            .drain_to_empty()
+            .await;
+    }
+    let _ = sender_for_lifecycle(momo_relay_pool().await, true, 2)
+        .drain_to_empty()
+        .await;
+
+    let log = rx_obs.log.lock().unwrap();
+    let disabled_msgs: Vec<&Value> = log
+        .iter()
+        .filter(|(_, kind, _)| kind == "subscription.disabled")
+        .map(|(_, _, body)| body)
+        .collect();
+    assert_eq!(
+        disabled_msgs.len(),
+        2,
+        "expected 410 + consecutive_failures: {disabled_msgs:?}"
+    );
+    assert_eq!(
+        disabled_msgs[0]["data"],
+        json!({"subscription_id": sub_gone, "reason": "destination_gone"})
+    );
+    assert_eq!(
+        disabled_msgs[1]["data"],
+        json!({"subscription_id": sub_fail, "reason": "consecutive_failures"})
+    );
+    for msg in &disabled_msgs {
+        assert!(msg["channel"].is_null(), "{msg}");
+        let wire = msg.to_string();
+        assert!(!wire.contains(&gone_url), "url leaked: {wire}");
+        assert!(!wire.contains(&fail_url), "url leaked: {wire}");
+        assert!(!wire.contains(&gone_secret), "secret leaked: {wire}");
+    }
+}

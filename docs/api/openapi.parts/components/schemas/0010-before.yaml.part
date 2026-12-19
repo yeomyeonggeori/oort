@@ -11693,7 +11693,7 @@
 
     EventSubscriptionKind:
       type: string
-      enum: [mention, approval_request, work.status_changed, message.created]
+      enum: [mention, approval_request, work.status_changed, message.created, approval.resolved, subscription.disabled]
 
     EventSubscriptionFormat:
       type: string
@@ -11732,7 +11732,7 @@
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 4
+          maxItems: 6
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         includeBody:
@@ -11759,7 +11759,7 @@
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 4
+          maxItems: 6
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         includeBody: {type: boolean, default: false}
@@ -11776,7 +11776,7 @@
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 4
+          maxItems: 6
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         includeBody: {type: boolean}

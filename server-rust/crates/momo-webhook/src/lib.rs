@@ -148,7 +148,7 @@ pub use subscriptions::{
     reset_delivery_failures, update_subscription, validated_channel_ids, validated_kinds,
     DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget, EventKind,
     RegisteredFailure, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
-    UpdateDestination, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS,
+    UpdateDestination, APPROVAL_RESOLVED_EVENT_KIND, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS,
     MAX_SUBSCRIPTIONS_PER_WORKSPACE, MAX_SUBSCRIPTION_CHANNELS, MESSAGE_CREATED_EVENT_KIND,
-    SUBSCRIPTION_FORMATS,
+    SUBSCRIPTION_DISABLED_EVENT_KIND, SUBSCRIPTION_FORMATS,
 };

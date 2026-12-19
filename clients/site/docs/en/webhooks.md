@@ -85,6 +85,8 @@ Send what happens in the workspace to an HTTPS address of yours. A subscription 
 | `approval_request` | An approval request is raised |
 | `work.status_changed` | A run changes state |
 | `message.created` | A message is posted in a public channel (v1 oort subscriptions; id-only by default, body included only when `includeBody` is enabled) |
+| `approval.resolved` | An approval request in a public channel resolves (v1 oort subscriptions; closed result `approved`/`rejected`/`expired`/`cancelled` only, no request body) |
+| `subscription.disabled` | Another subscription in the workspace is automatically disabled (v1 oort workspace subscriptions; disabled subscription id and reason only, never sent to itself, no URL or secret) |
 
 Only live public channels qualify. Delivery is at least once, with no ordering guarantee.
 Existing subscriptions keep `momo.event.v0` and the names above. New oort subscriptions use `oort.event.v1` and, respectively, `mention.created`, `approval.requested` and `work.session.status_changed`.

@@ -30,14 +30,20 @@ use uuid::Uuid;
 
 /// New opt-in channel-post event kind (#7720, ADR-0233 D2 · D3).
 pub const MESSAGE_CREATED_EVENT_KIND: &str = "message.created";
+/// New opt-in approval-resolution event kind (#7734, ADR-0233 D2 · D3).
+pub const APPROVAL_RESOLVED_EVENT_KIND: &str = "approval.resolved";
+/// New opt-in auto-disable notification event kind (#7734, ADR-0233 D2 · D7).
+pub const SUBSCRIPTION_DISABLED_EVENT_KIND: &str = "subscription.disabled";
 
 /// The closed set `event_subscription_event_kinds_ck` accepts, in the order the
 /// panel offers them.
-pub const EVENT_KINDS: [&str; 4] = [
+pub const EVENT_KINDS: [&str; 6] = [
     "mention",
     "approval_request",
     "work.status_changed",
     MESSAGE_CREATED_EVENT_KIND,
+    APPROVAL_RESOLVED_EVENT_KIND,
+    SUBSCRIPTION_DISABLED_EVENT_KIND,
 ];
 
 /// The closed set `event_subscription_format_ck` accepts (ADR-0233 D9 / #6714).
@@ -582,6 +588,8 @@ pub enum DeliveryEventKind {
     ApprovalRequest,
     WorkStatusChanged,
     MessageCreated,
+    ApprovalResolved,
+    SubscriptionDisabled,
 }
 
 impl DeliveryEventKind {
@@ -591,6 +599,8 @@ impl DeliveryEventKind {
             "approval_request" => Some(Self::ApprovalRequest),
             "work.status_changed" => Some(Self::WorkStatusChanged),
             "message.created" => Some(Self::MessageCreated),
+            "approval.resolved" => Some(Self::ApprovalResolved),
+            "subscription.disabled" => Some(Self::SubscriptionDisabled),
             _ => None,
         }
     }
@@ -601,6 +611,8 @@ impl DeliveryEventKind {
             Self::ApprovalRequest => "approval_request",
             Self::WorkStatusChanged => "work.status_changed",
             Self::MessageCreated => "message.created",
+            Self::ApprovalResolved => "approval.resolved",
+            Self::SubscriptionDisabled => "subscription.disabled",
         }
     }
 }
@@ -613,7 +625,7 @@ pub struct DeliveryEventScope {
     pub workspace_id: Uuid,
     pub event_kind: DeliveryEventKind,
     pub event_id: Uuid,
-    pub channel_id: Uuid,
+    pub channel_id: Option<Uuid>,
     pub message_id: Option<Uuid>,
 }
 
@@ -695,12 +707,12 @@ pub fn extract_delivery_event_scope(
         DeliveryScopeRejection::InvalidScope("event data must be a JSON object"),
     )?;
 
-    let channel_id = parse_uuid_field(data_obj, "channel_id", "missing or invalid channel_id")?;
-
-    let message_id = match event_kind {
+    let (channel_id, message_id) = match event_kind {
         DeliveryEventKind::Mention
         | DeliveryEventKind::ApprovalRequest
         | DeliveryEventKind::MessageCreated => {
+            let channel_id =
+                parse_uuid_field(data_obj, "channel_id", "missing or invalid channel_id")?;
             let msg_id = parse_uuid_field(data_obj, "message_id", "missing or invalid message_id")?;
             if msg_id != event_id {
                 return Err(DeliveryScopeRejection::InvalidScope(
@@ -712,9 +724,11 @@ pub fn extract_delivery_event_scope(
                     return Err(DeliveryScopeRejection::ConnectorMarkedPayload);
                 }
             }
-            Some(msg_id)
+            (Some(channel_id), Some(msg_id))
         }
         DeliveryEventKind::WorkStatusChanged => {
+            let channel_id =
+                parse_uuid_field(data_obj, "channel_id", "missing or invalid channel_id")?;
             if let Some(raw_session_id) = data_obj.get("work_session_id") {
                 let parsed = raw_session_id
                     .as_str()
@@ -728,7 +742,7 @@ pub fn extract_delivery_event_scope(
                     ));
                 }
             }
-            match data_obj.get("root_message_id") {
+            let root = match data_obj.get("root_message_id") {
                 None | Some(Value::Null) => None,
                 Some(raw_root) => {
                     let parsed = raw_root
@@ -739,7 +753,33 @@ pub fn extract_delivery_event_scope(
                         ))?;
                     Some(parsed)
                 }
+            };
+            (Some(channel_id), root)
+        }
+        DeliveryEventKind::ApprovalResolved => {
+            let channel_id =
+                parse_uuid_field(data_obj, "channel_id", "missing or invalid channel_id")?;
+            let approval_id =
+                parse_uuid_field(data_obj, "approval_id", "missing or invalid approval_id")?;
+            if approval_id != event_id {
+                return Err(DeliveryScopeRejection::InvalidScope(
+                    "event approval_id does not match event id",
+                ));
             }
+            (Some(channel_id), None)
+        }
+        DeliveryEventKind::SubscriptionDisabled => {
+            let sub_id = parse_uuid_field(
+                data_obj,
+                "subscription_id",
+                "missing or invalid subscription_id",
+            )?;
+            if sub_id != event_id {
+                return Err(DeliveryScopeRejection::InvalidScope(
+                    "event subscription_id does not match event id",
+                ));
+            }
+            (None, None)
         }
     };
 
@@ -764,6 +804,28 @@ pub async fn is_delivery_eligible(
     scope: &DeliveryEventScope,
     subscription_id: Uuid,
 ) -> Result<bool, DbError> {
+    if scope.event_kind == DeliveryEventKind::SubscriptionDisabled {
+        if subscription_id == scope.event_id {
+            return Ok(false);
+        }
+        let eligible: bool = sqlx::query_scalar(
+            "SELECT public.event_subscription_delivery_eligible($1, $2, $3, NULL, NULL) \
+                AND EXISTS ( \
+                  SELECT 1 FROM public.event_subscription s \
+                   WHERE s.workspace_id = $1 AND s.id = $4 AND s.scope = 'workspace' \
+                )",
+        )
+        .bind(scope.workspace_id)
+        .bind(scope.event_kind.as_str())
+        .bind(scope.event_id)
+        .bind(subscription_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        return Ok(eligible);
+    }
+    let Some(channel_id) = scope.channel_id else {
+        return Ok(false);
+    };
     let eligible: bool = sqlx::query_scalar(
         "SELECT public.event_subscription_delivery_eligible($1, $2, $3, $4, $5) \
             AND public.event_subscription_scope_allows($1, $6, $4)",
@@ -771,7 +833,7 @@ pub async fn is_delivery_eligible(
     .bind(scope.workspace_id)
     .bind(scope.event_kind.as_str())
     .bind(scope.event_id)
-    .bind(scope.channel_id)
+    .bind(channel_id)
     .bind(scope.message_id)
     .bind(subscription_id)
     .fetch_one(&mut *conn)
@@ -805,7 +867,9 @@ pub async fn load_delivery_target(
              AND $3::text IN ('mention','approval_request','message.created')
          LEFT JOIN work_session ws ON ws.workspace_id = s.workspace_id AND ws.id = $2
              AND $3 = 'work.status_changed'
-         LEFT JOIN member m ON m.workspace_id = s.workspace_id AND m.id = COALESCE(msg.author_member_id,ws.member_id)
+         LEFT JOIN approval ap ON ap.workspace_id = s.workspace_id AND ap.id = $2
+             AND $3 = 'approval.resolved'
+         LEFT JOIN member m ON m.workspace_id = s.workspace_id AND m.id = COALESCE(msg.author_member_id,ws.member_id,ap.decided_by)
          LEFT JOIN LATERAL (SELECT id FROM webhook_installation
              WHERE workspace_id = s.workspace_id AND author_member_id = msg.author_member_id
              ORDER BY created_at, id LIMIT 1) w ON true
@@ -867,7 +931,10 @@ pub enum RegisteredFailure {
     /// Counted, and the threshold tripped: the subscription is now off and an
     /// `event_subscription.auto_disabled` audit row names why. A gone
     /// destination switches off without adding one (#6951).
-    AutoDisabled { failure_count: i32 },
+    AutoDisabled {
+        failure_count: i32,
+        reason: &'static str,
+    },
 }
 
 /// Count one destination-side 5xx against the subscription, disabling it once
@@ -956,12 +1023,16 @@ mod tests {
             validated_kinds(&[
                 "work.status_changed".into(),
                 "message.created".into(),
+                "approval.resolved".into(),
+                "subscription.disabled".into(),
                 "mention".into(),
                 "mention".into()
             ]),
             Some(vec![
+                "approval.resolved".to_string(),
                 "mention".to_string(),
                 "message.created".to_string(),
+                "subscription.disabled".to_string(),
                 "work.status_changed".to_string()
             ])
         );
@@ -1057,7 +1128,7 @@ mod tests {
                 workspace_id: ws,
                 event_kind: DeliveryEventKind::Mention,
                 event_id: msg,
-                channel_id: ch,
+                channel_id: Some(ch),
                 message_id: Some(msg),
             })
         );
@@ -1079,7 +1150,7 @@ mod tests {
                 workspace_id: ws,
                 event_kind: DeliveryEventKind::ApprovalRequest,
                 event_id: msg,
-                channel_id: ch,
+                channel_id: Some(ch),
                 message_id: Some(msg),
             })
         );
@@ -1102,7 +1173,7 @@ mod tests {
                 workspace_id: ws,
                 event_kind: DeliveryEventKind::WorkStatusChanged,
                 event_id: sess,
-                channel_id: ch,
+                channel_id: Some(ch),
                 message_id: Some(msg),
             })
         );
@@ -1123,7 +1194,7 @@ mod tests {
                 workspace_id: ws,
                 event_kind: DeliveryEventKind::WorkStatusChanged,
                 event_id: sess,
-                channel_id: ch,
+                channel_id: Some(ch),
                 message_id: None,
             })
         );
@@ -1141,8 +1212,44 @@ mod tests {
                 workspace_id: ws,
                 event_kind: DeliveryEventKind::MessageCreated,
                 event_id: msg,
-                channel_id: ch,
+                channel_id: Some(ch),
                 message_id: Some(msg),
+            })
+        );
+
+        let resolved = serde_json::json!({
+            "schema": "momo.event.v0",
+            "id": sess.to_string(),
+            "kind": "approval.resolved",
+            "workspace_id": ws.to_string(),
+            "data": { "approval_id": sess.to_string(), "channel_id": ch.to_string(), "result": "approved" }
+        });
+        assert_eq!(
+            extract_delivery_event_scope(&resolved, ws),
+            Ok(DeliveryEventScope {
+                workspace_id: ws,
+                event_kind: DeliveryEventKind::ApprovalResolved,
+                event_id: sess,
+                channel_id: Some(ch),
+                message_id: None,
+            })
+        );
+
+        let disabled = serde_json::json!({
+            "schema": "momo.event.v0",
+            "id": sess.to_string(),
+            "kind": "subscription.disabled",
+            "workspace_id": ws.to_string(),
+            "data": { "subscription_id": sess.to_string(), "reason": "destination_gone" }
+        });
+        assert_eq!(
+            extract_delivery_event_scope(&disabled, ws),
+            Ok(DeliveryEventScope {
+                workspace_id: ws,
+                event_kind: DeliveryEventKind::SubscriptionDisabled,
+                event_id: sess,
+                channel_id: None,
+                message_id: None,
             })
         );
     }
