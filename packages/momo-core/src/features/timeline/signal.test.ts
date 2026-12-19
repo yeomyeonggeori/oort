@@ -1,26 +1,36 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageService } from "../../i18n/service";
-import type { Message } from "../../lib/api";
+import { ApiError, searchMessages, type Message, type RosterMember } from "../../lib/api";
+import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
+import { parseMemoryDigest } from "../memory/model";
 import { notifyDecision } from "../notifications/model";
 import { requestMarker } from "../workItems/cards";
 import { workItemFromWire } from "../workItems/model";
+import { bubbleLayout } from "./bubbleLayout";
+import { startsAuthorGroup } from "./model";
 import {
   canControlSignal,
   canViewSignalRawPayload,
   containsSignalRawMarker,
   formatSignalSummary,
+  hasSignalRawPayload,
+  isSignalRawPayloadExpired,
   parseSignalMessage,
   parseSignalRawPayload,
+  resolveEffectiveSignalStatus,
   resolveSignalGroupRootId,
   resolveSignalStatusLine,
+  resolveSignalViewerMembership,
   safeSignalSourceUrl,
   signalAvailableActions,
   SIGNAL_DETAIL_MAX_CHARS,
   SIGNAL_HEADLINE_MAX_CHARS,
+  SIGNAL_RAW_RETENTION_MS,
   type SignalStateSnapshot,
 } from "./signal";
+import { fetchSignalRawPayload } from "./signalApi";
 
 const ko = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog });
 const en = createMessageService({ messageLocale: "en-US", catalog: enCatalog });
@@ -63,6 +73,7 @@ function baseState(over: Partial<SignalStateSnapshot> = {}): SignalStateSnapshot
     assigneeMemberId: "m-human",
     assigneeName: "민지",
     workItemNumber: 12,
+    workItemVerifiedByServer: true,
     prNumber: 345,
     prVerifiedByServer: true,
     mergeVerifiedByServer: true,
@@ -444,5 +455,542 @@ describe("signal message model (#7468 wh-U1)", () => {
     expect(decision).toEqual({ show: false, skip: "not-notifiable" });
     expect(containsSignalRawMarker({ body: "요약", rawPayload: "{}" })).toBe(true);
     expect(containsSignalRawMarker({ body: "요약" })).toBe(false);
+  });
+
+  // ---- Security review #7468 r1 regression coverage (High 1–4 · Medium 1–2) ----
+
+  describe("security review regressions (High 1–4 · Medium 1–2)", () => {
+    function installTestHost(): void {
+      const session: SessionPort = {
+        getAccessToken: () => "tok",
+        getRefreshToken: () => null,
+        getPersistedSession: () => null,
+        applyLogin: () => {},
+        applyRotation: () => {},
+        markAuthExpired: () => {},
+        clearSession: () => {},
+      };
+      installCoreHost({
+        apiBase: () => "https://api.oort.test",
+        absoluteApiBase: () => "https://api.oort.test",
+        buildMode: () => "test",
+        session,
+      });
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      resetCoreHost();
+    });
+
+    it("High 1: fails closed on control and raw-view eligibility when roster/role/human/workspace/channel is missing or revoked", () => {
+      const ws = "00000000-0000-7000-8000-000000000001";
+      const otherWs = "00000000-0000-7000-8000-000000000099";
+      const ch = "00000000-0000-7000-8000-000000000002";
+      const assigneeId = "00000000-0000-7000-8000-000000000101";
+
+      // Control must fail closed when roster is unloaded (viewerRole is null/undefined), even if viewerMemberId === assignedHumanId.
+      expect(
+        canControlSignal({ viewerMemberId: assigneeId, viewerRole: null, assignedHumanId: assigneeId })
+      ).toBe(false);
+      expect(
+        canControlSignal({ viewerMemberId: assigneeId, viewerRole: undefined, assignedHumanId: assigneeId })
+      ).toBe(false);
+      expect(
+        canControlSignal({
+          viewerMemberId: assigneeId,
+          viewerRole: "member",
+          viewerIsHuman: false,
+          assignedHumanId: assigneeId,
+        })
+      ).toBe(false);
+      expect(
+        canControlSignal({
+          viewerMemberId: assigneeId,
+          viewerRole: "admin",
+          viewerStatus: "suspended",
+          assignedHumanId: assigneeId,
+        })
+      ).toBe(false);
+      expect(
+        canControlSignal({
+          viewerMemberId: assigneeId,
+          viewerRole: "member",
+          workspaceId: ws,
+          viewerWorkspaceId: otherWs,
+          assignedHumanId: assigneeId,
+        })
+      ).toBe(false);
+      expect(
+        canControlSignal({
+          viewerMemberId: assigneeId,
+          viewerRole: "member",
+          isChannelActiveMember: false,
+          assignedHumanId: assigneeId,
+        })
+      ).toBe(false);
+
+      // Raw payload viewing denies agents, suspended members, and mismatched workspaces even if isChannelActiveMember is true.
+      expect(
+        canViewSignalRawPayload({ surface: "web", isChannelActiveMember: true, viewerIsAgent: true })
+      ).toBe(false);
+      expect(
+        canViewSignalRawPayload({ surface: "desktop", isChannelActiveMember: true, viewerIsHuman: false })
+      ).toBe(false);
+      expect(
+        canViewSignalRawPayload({ surface: "web", isChannelActiveMember: true, viewerStatus: "suspended" })
+      ).toBe(false);
+      expect(
+        canViewSignalRawPayload({
+          surface: "web",
+          isChannelActiveMember: true,
+          workspaceId: ws,
+          viewerWorkspaceId: otherWs,
+        })
+      ).toBe(false);
+
+      // resolveSignalViewerMembership: active human in channel vs departed / suspended / agent / unloaded / wrong workspace
+      const activeHuman: RosterMember = {
+        id: assigneeId,
+        workspaceId: ws,
+        kind: "human",
+        status: "active",
+        displayName: "민지",
+        handle: "minji",
+        role: "member",
+        channelCount: 1,
+        channelIds: [ch],
+        capabilities: [],
+        createdAtMs: 1,
+        updatedAtMs: 1,
+      };
+      const sessionHuman = { id: assigneeId, workspaceId: ws, kind: "human" as const };
+
+      expect(
+        resolveSignalViewerMembership({
+          workspaceId: ws,
+          channelId: ch,
+          viewerMember: activeHuman,
+          sessionMember: sessionHuman,
+        }).isChannelActiveMember
+      ).toBe(true);
+      expect(
+        resolveSignalViewerMembership({
+          workspaceId: ws,
+          channelId: ch,
+          viewerMember: null,
+          sessionMember: sessionHuman,
+        }).isChannelActiveMember
+      ).toBe(false);
+      expect(
+        resolveSignalViewerMembership({
+          workspaceId: ws,
+          channelId: ch,
+          viewerMember: { ...activeHuman, channelIds: [] },
+          sessionMember: sessionHuman,
+        }).isChannelActiveMember
+      ).toBe(false);
+      expect(
+        resolveSignalViewerMembership({
+          workspaceId: ws,
+          channelId: ch,
+          viewerMember: { ...activeHuman, kind: "agent" },
+          sessionMember: sessionHuman,
+        }).isChannelActiveMember
+      ).toBe(false);
+      expect(
+        resolveSignalViewerMembership({
+          workspaceId: ws,
+          channelId: ch,
+          viewerMember: { ...activeHuman, status: "suspended" },
+          sessionMember: sessionHuman,
+        }).isChannelActiveMember
+      ).toBe(false);
+      expect(
+        resolveSignalViewerMembership({
+          workspaceId: ws,
+          channelId: ch,
+          viewerMember: activeHuman,
+          sessionMember: sessionHuman,
+          hostChannelActive: false,
+        }).isChannelActiveMember
+      ).toBe(false);
+    });
+
+    it("High 3: parses live engine webhook_* props, fetches /messages/{id}/webhook-payload, rejects mismatched IDs, and never guesses expiry from 404", async () => {
+      const ws = "00000000-0000-7000-8000-000000000001";
+      const msgId = "00000000-0000-7000-8000-000000000501";
+      const otherMsgId = "00000000-0000-7000-8000-000000000502";
+      const now = 1_800_000_000_000;
+
+      // Live engine webhook_ingress.rs raw_json message
+      const rawJsonWebhookMsg: Message = {
+        id: msgId,
+        channelId: "ch-1",
+        seq: 20,
+        hlcTs: now,
+        hlcCount: 0,
+        authorMemberId: "m-webhook",
+        type: "text",
+        body: "결제 장애 감지\nhttps://ops.example.com/1",
+        createdAtMs: now - 60_000,
+        state: "sent",
+        props: {
+          source: "external_webhook",
+          webhook_installation_id: "inst-1",
+          webhook_mode: "raw_json",
+          webhook_label: "결제 경보",
+          webhook_has_raw_payload: true,
+          webhook_redacted_count: 3,
+          webhook_truncated_string_count: 1,
+        },
+      };
+      const parsedWebhook = parseSignalMessage(rawJsonWebhookMsg);
+      expect(parsedWebhook).not.toBeNull();
+      expect(parsedWebhook!.originFormat).toBe("webhook_props");
+      expect(parsedWebhook!.addressLabel).toBe("결제 경보");
+      expect(parsedWebhook!.payload.stored).toBe(true);
+      expect(parsedWebhook!.payload.maskedCount).toBe(3);
+      expect(parsedWebhook!.payload.truncated16k).toBe(true);
+      expect(hasSignalRawPayload(parsedWebhook!)).toBe(true);
+      expect(isSignalRawPayloadExpired(parsedWebhook!, rawJsonWebhookMsg.createdAtMs, now)).toBe(false);
+      expect(
+        isSignalRawPayloadExpired(parsedWebhook!, now - SIGNAL_RAW_RETENTION_MS - 1, now)
+      ).toBe(true);
+
+      // Native webhook without raw_json sidecar has no raw payload viewer slot
+      const nativeWebhook = parseSignalMessage({
+        ...rawJsonWebhookMsg,
+        props: {
+          source: "external_webhook",
+          webhook_installation_id: "inst-1",
+          webhook_mode: "native",
+          webhook_label: "배포 알림",
+        },
+      });
+      expect(nativeWebhook).not.toBeNull();
+      expect(hasSignalRawPayload(nativeWebhook!)).toBe(false);
+
+      // Server-assigned rootId always wins over client group_key matching
+      const first = makeSignalMessage({ id: "m-sig-1" }, { group_key: "inc-99" });
+      const serverThreaded = makeSignalMessage(
+        { id: "m-sig-2", rootId: "m-server-root" },
+        { group_key: "inc-99" }
+      );
+      expect(resolveSignalGroupRootId(serverThreaded, [first])).toBe("m-server-root");
+
+      // fetchSignalRawPayload calls real engine endpoint and parses WebhookRawPayloadResponse
+      installTestHost();
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: "raw-row-1",
+            messageId: msgId,
+            channelId: "ch-1",
+            installationId: "inst-1",
+            receiptId: "rcpt-1",
+            payload: { alert: "checkout", secret: "[REDACTED]" },
+            payloadBytes: 512,
+            redactedCount: 2,
+            truncatedStringCount: 1,
+            createdAtMs: now - 1000,
+            expiresAtMs: now + SIGNAL_RAW_RETENTION_MS,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+      const raw = await fetchSignalRawPayload(ws, msgId, { nowMs: now });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [calledUrl, calledInit] = fetchSpy.mock.calls[0]!;
+      expect(String(calledUrl)).toBe(
+        `https://api.oort.test/v1/workspaces/${ws}/messages/${msgId}/webhook-payload`
+      );
+      expect(calledInit?.cache).toBe("no-store");
+      expect(raw.messageId).toBe(msgId);
+      expect(raw.maskedCount).toBe(2);
+      expect(raw.truncated16k).toBe(true);
+      expect(raw.expired30d).toBe(false);
+      expect(raw.maskedJson).toContain("[REDACTED]");
+
+      // Mismatched messageId in response must be rejected (never rendered under wrong message)
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: "raw-row-2",
+            messageId: otherMsgId,
+            payload: { leaked: true },
+            redactedCount: 0,
+            truncatedStringCount: 0,
+            expiresAtMs: now + SIGNAL_RAW_RETENTION_MS,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+      await expect(fetchSignalRawPayload(ws, msgId, { nowMs: now })).rejects.toBeInstanceOf(ApiError);
+
+      // HTTP 404 must propagate as ApiError(404) — NEVER fabricated as expired30d: true
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { message: "webhook payload not found" } }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+      await expect(fetchSignalRawPayload(ws, msgId, { nowMs: now })).rejects.toMatchObject({
+        status: 404,
+      });
+    });
+
+    it("High 4: fails closed on missing origin/verification flags, blocks agent-reported work_opened, and keeps controls open on unverified resolved", () => {
+      // Missing status_origin & verification flags must NOT be treated as server facts
+      const missingMetaPr = parseSignalMessage(
+        makeSignalMessage({}, { state: { status: "pr_opened", pr_number: 345 } })
+      );
+      expect(missingMetaPr!.state.statusOrigin).toBe("unknown");
+      expect(missingMetaPr!.state.prVerifiedByServer).toBe(false);
+      expect(resolveSignalStatusLine(ko.formatMessage, missingMetaPr!.state).kind).toBe("working");
+
+      const missingMetaResolved = parseSignalMessage(
+        makeSignalMessage({}, { state: { status: "resolved" } })
+      );
+      expect(missingMetaResolved!.state.statusOrigin).toBe("unknown");
+      expect(missingMetaResolved!.state.mergeVerifiedByServer).toBe(false);
+      expect(resolveSignalStatusLine(ko.formatMessage, missingMetaResolved!.state).kind).toBe(
+        "awaiting_merge"
+      );
+
+      // Agent-reported work_opened must NOT display confirmed work item number
+      const agentWorkOpened = parseSignalMessage(
+        makeSignalMessage(
+          {},
+          {
+            state: {
+              status: "work_opened",
+              status_origin: "agent_report",
+              work_item_number: 77,
+              work_item_verified_by_server: true,
+              server_verified_status: "triaging",
+              agent_name: "코더",
+              assignee_name: "민지",
+            },
+          }
+        )
+      );
+      expect(agentWorkOpened!.state.workItemVerifiedByServer).toBe(false);
+      const agentWorkLine = resolveSignalStatusLine(ko.formatMessage, agentWorkOpened!.state);
+      expect(agentWorkLine.kind).toBe("triaging");
+      expect(agentWorkLine.text).not.toContain("#77");
+
+      // Missing work_item_verified_by_server must also fail closed even with status_origin: "server"
+      const unverifiedWork = parseSignalMessage(
+        makeSignalMessage(
+          {},
+          {
+            state: {
+              status: "work_opened",
+              status_origin: "server",
+              work_item_number: 77,
+              agent_name: "코더",
+              assignee_name: "민지",
+            },
+          }
+        )
+      );
+      expect(unverifiedWork!.state.workItemVerifiedByServer).toBe(false);
+      expect(resolveSignalStatusLine(ko.formatMessage, unverifiedWork!.state).kind).toBe("triaging");
+
+      // Normal server-verified work_opened / pr_opened / resolved pass end-to-end from parser to status line
+      const verifiedWork = parseSignalMessage(
+        makeSignalMessage(
+          {},
+          {
+            state: {
+              status: "work_opened",
+              status_origin: "server",
+              work_item_number: 77,
+              work_item_verified_by_server: true,
+              assignee_name: "민지",
+            },
+          }
+        )
+      );
+      expect(resolveSignalStatusLine(ko.formatMessage, verifiedWork!.state)).toMatchObject({
+        kind: "work_opened",
+        text: "업무 #77 · 담당 민지",
+      });
+
+      // Unverified resolved state must NOT disable human pause / take-over controls
+      const unverifiedResolvedState = baseState({
+        status: "resolved",
+        statusOrigin: "agent_report",
+        mergeVerifiedByServer: false,
+        serverVerifiedStatus: "working",
+      });
+      expect(resolveEffectiveSignalStatus(unverifiedResolvedState)).toBe("working");
+      const actions = signalAvailableActions(unverifiedResolvedState, {
+        viewerMemberId: "m-human",
+        viewerRole: "member",
+        viewerIsHuman: true,
+        viewerStatus: "active",
+        assignedHumanId: "m-human",
+      });
+      expect(actions.canPause).toBe(true);
+      expect(actions.canTakeOver).toBe(true);
+    });
+
+    it("Medium 1: breaks author groups and bubble shapes across test/non-test or signal/non-signal rows and never marks signals as mine", () => {
+      const t0 = 1_700_000_000_000;
+      const prodSig = makeSignalMessage({ id: "m-1", authorMemberId: "m-self", createdAtMs: t0 });
+      const testSig = makeSignalMessage(
+        { id: "m-2", authorMemberId: "m-self", createdAtMs: t0 + 1_000 },
+        { test: true }
+      );
+      const normalMsg: Message = {
+        ...prodSig,
+        id: "m-3",
+        createdAtMs: t0 + 2_000,
+        props: {},
+      };
+
+      expect(startsAuthorGroup(prodSig, testSig)).toBe(true);
+      expect(startsAuthorGroup(testSig, normalMsg)).toBe(true);
+
+      const layout = bubbleLayout({
+        rows: [
+          {
+            kind: "message",
+            authorMemberId: prodSig.authorMemberId,
+            createdAtMs: prodSig.createdAtMs,
+            props: prodSig.props,
+            state: prodSig.state,
+          },
+          {
+            kind: "message",
+            authorMemberId: testSig.authorMemberId,
+            createdAtMs: testSig.createdAtMs,
+            props: testSig.props,
+            state: testSig.state,
+          },
+        ],
+        viewerMemberId: "m-self",
+        conversation: "channel",
+        screen: "desktop",
+      });
+      expect(layout[0]?.showName).toBe(true);
+      expect(layout[1]?.showName).toBe(true);
+      expect(layout[0]?.shapePosition).toBe("single");
+      expect(layout[1]?.shapePosition).toBe("single");
+    });
+
+    it("Medium 2: silences info/notice in a followed thread while notifying normal, and keeps raw markers out of real search, push, and memory projections", async () => {
+      const makeThreadSignalEvent = (severity: string) => ({
+        v: 1 as const,
+        ts: 1_700_000_000_000,
+        seq: 12,
+        type: "message.new" as const,
+        payload: {
+          id: `m-sig-${severity}`,
+          channel_id: "ch-1",
+          root_id: "m-thread-root",
+          seq: 12,
+          hlc_ts: 1_700_000_000_000,
+          hlc_count: 0,
+          author_member_id: "m-webhook",
+          type: "text",
+          body: "결제 지연 요약",
+          created_at_ms: 1_700_000_000_000,
+          props: {
+            rawPayload: "SECRET_RAW_ONLY_MARKER",
+            signal: {
+              v: 1,
+              id: `sig-${severity}`,
+              origin: { kind: "webhook", address_id: "addr-1", label: "모니터링" },
+              severity,
+              trust: "external",
+              payload: { stored: true, masked: 1, bytes: 100 },
+            },
+          },
+        },
+      });
+
+      const ctx = {
+        isDesktop: true,
+        selfMemberId: "m-human",
+        windowFocused: false,
+        nowMs: 1_700_000_001_000,
+        isMuted: () => false,
+        isAnnounced: () => false,
+        isFollowingThread: () => true,
+        actorFor: () => "모니터링",
+        inviteLinkSentence: () => "",
+        formatMessage: (k: Parameters<typeof ko.formatMessage>[0], v?: unknown) =>
+          ko.formatMessage(k, v as never),
+      };
+
+      // Differential: normal signal notifies in followed thread; info & notice are silent
+      const normalPush = notifyDecision(makeThreadSignalEvent("normal"), ctx);
+      expect(normalPush.show).toBe(true);
+      if (normalPush.show) {
+        expect(normalPush.notification.body).toContain("결제 지연 요약");
+      }
+      expect(containsSignalRawMarker(normalPush)).toBe(false);
+      expect(JSON.stringify(normalPush)).not.toContain("SECRET_RAW_ONLY_MARKER");
+
+      expect(notifyDecision(makeThreadSignalEvent("info"), ctx)).toEqual({
+        show: false,
+        skip: "not-notifiable",
+      });
+      expect(notifyDecision(makeThreadSignalEvent("notice"), ctx)).toEqual({
+        show: false,
+        skip: "not-notifiable",
+      });
+
+      // Real search projection drops raw-only fields and retains summary
+      installTestHost();
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            hits: [
+              {
+                messageId: "m-sig-normal",
+                channelId: "ch-1",
+                seq: 12,
+                authorMemberId: "m-webhook",
+                body: "결제 지연 요약",
+                snippet: "결제 지연 요약",
+                createdAtMs: 1_700_000_000_000,
+                rawPayload: "SECRET_RAW_ONLY_MARKER",
+                masked_payload: { token: "SECRET_RAW_ONLY_MARKER" },
+              },
+            ],
+            nextCursor: null,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+      const searchPage = await searchMessages("ws-1", "결제");
+      expect(searchPage.hits).toHaveLength(1);
+      expect(searchPage.hits[0]!.snippet).toContain("결제 지연 요약");
+      expect(containsSignalRawMarker(searchPage)).toBe(false);
+      expect(JSON.stringify(searchPage)).not.toContain("SECRET_RAW_ONLY_MARKER");
+
+      // Real team memory digest projection drops raw-only fields and retains summary
+      const digest = parseMemoryDigest({
+        id: "dig-1",
+        channelId: "ch-1",
+        level: "window",
+        fromSeq: 1,
+        toSeq: 20,
+        body: "결제 지연 요약",
+        sourceCount: 1,
+        createdAtMs: 1_700_000_000_000,
+        evidence: [{ messageId: "m-sig-normal", channelId: "ch-1", seq: 12 }],
+        rawPayload: "SECRET_RAW_ONLY_MARKER",
+        webhook_raw_payload: { secret: "SECRET_RAW_ONLY_MARKER" },
+      });
+      expect(digest).not.toBeNull();
+      expect(digest!.body).toContain("결제 지연 요약");
+      expect(containsSignalRawMarker(digest)).toBe(false);
+      expect(JSON.stringify(digest)).not.toContain("SECRET_RAW_ONLY_MARKER");
+    });
   });
 });

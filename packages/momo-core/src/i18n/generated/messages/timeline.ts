@@ -596,6 +596,7 @@ export const messageKeys = [
   "timeline.sentVia.dev",
   "timeline.sentVia.devTooltip",
   "timeline.signal.actionCloseRaw",
+  "timeline.signal.actionFailed",
   "timeline.signal.actionOpenEarlierSignal",
   "timeline.signal.actionPause",
   "timeline.signal.actionRevertDecision",
@@ -1754,6 +1755,7 @@ export const argumentSpecs = {
   "timeline.sentVia.dev": {},
   "timeline.sentVia.devTooltip": {},
   "timeline.signal.actionCloseRaw": {},
+  "timeline.signal.actionFailed": {},
   "timeline.signal.actionOpenEarlierSignal": {},
   "timeline.signal.actionPause": {},
   "timeline.signal.actionRevertDecision": {},
@@ -2795,6 +2797,7 @@ export interface MessageArgs {
   "timeline.sentVia.dev": Record<string, never>;
   "timeline.sentVia.devTooltip": Record<string, never>;
   "timeline.signal.actionCloseRaw": Record<string, never>;
+  "timeline.signal.actionFailed": Record<string, never>;
   "timeline.signal.actionOpenEarlierSignal": Record<string, never>;
   "timeline.signal.actionPause": Record<string, never>;
   "timeline.signal.actionRevertDecision": Record<string, never>;

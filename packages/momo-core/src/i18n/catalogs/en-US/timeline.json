@@ -851,5 +851,6 @@
   "timeline.signal.rawLoading": "Loading masked payload…",
   "timeline.signal.rawUnauthorized": "Only members of this channel can view the raw payload.",
   "timeline.signal.rawFailed": "Could not load the raw payload.",
+  "timeline.signal.actionFailed": "Could not complete the signal action. Please try again.",
   "timeline.signal.phoneRawNotice": "View the raw payload on web or Mac"
 }

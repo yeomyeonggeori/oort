@@ -121,5 +121,6 @@
   "timeline.signal.rawLoading": "マスク済み原文を読み込み中…",
   "timeline.signal.rawUnauthorized": "このチャンネルのメンバーのみ原文を表示できます。",
   "timeline.signal.rawFailed": "原文を読み込めませんでした。",
+  "timeline.signal.actionFailed": "シグナル操作を完了できませんでした。もう一度お試しください。",
   "timeline.signal.phoneRawNotice": "原文はWebまたはMacで確認できます"
 }

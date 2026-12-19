@@ -1,17 +1,25 @@
-import { ApiError } from "../../lib/api";
+import { ApiError, uuidEq } from "../../lib/api";
 import { fetchWithDeadline } from "../../lib/http";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import { responseRecord } from "../../lib/wire";
 import { parseSignalRawPayload, type SignalRawPayloadView } from "./signal";
 
 // =============================================================================
-// Signal actions & masked raw payload REST client (ADR-0235 D3 · D5, #7468).
+// Signal masked raw payload REST client (ADR-0235 D3, #6711 · #7468).
 //
-// Wire endpoints (aligned with wh-SG2 / wh-IN2):
-//   GET  /v1/workspaces/{ws}/signals/{id}/raw              fetchSignalRawPayload
-//   POST /v1/workspaces/{ws}/signals/{id}/pause            pauseSignalExecution
-//   POST /v1/workspaces/{ws}/signals/{id}/take-over        takeOverSignal
-//   POST /v1/workspaces/{ws}/signals/{id}/revert-decision  revertSignalDecision
+// Live engine endpoint (`server-rust/bins/momo-server/src/lib.rs`,
+// `docs/api/openapi.yaml` `getMessageWebhookPayload`):
+//   GET /v1/workspaces/{ws}/messages/{messageId}/webhook-payload
+//
+// Security invariants:
+//   - Always sends `cache: "no-store"` and verifies the returned `messageId`
+//     matches the requested `messageId` so stale or mismatched responses are
+//     never displayed under another message.
+//   - Never infers 30-day expiry or message existence from HTTP 404 (the engine
+//     returns 404 identically for expired, non-member, deleted, and unknown).
+//   - Signal control mutations (pause / take-over / revert-decision) are NOT
+//     exposed on the current engine router/OpenAPI; callers must only open
+//     controls when a verified host handler is wired.
 // =============================================================================
 
 async function signalRequest(path: string, init: RequestInit = {}): Promise<unknown> {
@@ -28,65 +36,31 @@ async function signalRequest(path: string, init: RequestInit = {}): Promise<unkn
   return responseRecord(res.json<unknown>());
 }
 
-function signalBase(workspaceId: string, signalId: string): string {
-  return `/v1/workspaces/${encodeURIComponent(workspaceId)}/signals/${encodeURIComponent(signalId)}`;
-}
-
 /**
- * Fetches the masked raw payload for a signal (web/desktop active channel member only).
- * Server returns 410 Gone when the 30-day retention window has elapsed.
+ * Fetches the redacted raw JSON payload stored for a webhook/signal message
+ * (`GET /v1/workspaces/{ws}/messages/{messageId}/webhook-payload`).
+ *
+ * Rejects malformed or mismatched-`messageId` responses rather than rendering
+ * an empty payload, and propagates HTTP 403/404 without guessing expiry.
  */
 export async function fetchSignalRawPayload(
   workspaceId: string,
-  signalId: string
+  messageId: string,
+  options?: { signal?: AbortSignal; nowMs?: number }
 ): Promise<SignalRawPayloadView> {
-  try {
-    const data = await signalRequest(`${signalBase(workspaceId, signalId)}/raw`, {
-      method: "GET",
-      cache: "no-store",
-    });
-    const parsed = parseSignalRawPayload(data);
-    if (parsed !== null) return parsed;
-    return {
-      signalId,
-      maskedJson: null,
-      maskedCount: 0,
-      truncated16k: false,
-      expired30d: false,
-      sourceUrl: null,
-    };
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 410) {
-      return {
-        signalId,
-        maskedJson: null,
-        maskedCount: 0,
-        truncated16k: false,
-        expired30d: true,
-        sourceUrl: null,
-      };
-    }
-    throw err;
+  const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}/webhook-payload`;
+  const data = await signalRequest(path, {
+    method: "GET",
+    cache: "no-store",
+    ...(options?.signal ? { signal: options.signal } : {}),
+  });
+  const parsed = parseSignalRawPayload(data, options?.nowMs);
+  if (parsed === null) {
+    throw new ApiError(502, "invalid webhook raw payload response");
   }
-}
-
-export function pauseSignalExecution(workspaceId: string, signalId: string): Promise<unknown> {
-  return signalRequest(`${signalBase(workspaceId, signalId)}/pause`, {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
-}
-
-export function takeOverSignal(workspaceId: string, signalId: string): Promise<unknown> {
-  return signalRequest(`${signalBase(workspaceId, signalId)}/take-over`, {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
-}
-
-export function revertSignalDecision(workspaceId: string, signalId: string): Promise<unknown> {
-  return signalRequest(`${signalBase(workspaceId, signalId)}/revert-decision`, {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
+  const responseId = parsed.messageId ?? parsed.signalId;
+  if (!uuidEq(responseId, messageId)) {
+    throw new ApiError(502, "webhook raw payload message id mismatch");
+  }
+  return parsed;
 }

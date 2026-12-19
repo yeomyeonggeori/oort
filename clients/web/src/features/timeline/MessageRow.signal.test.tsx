@@ -6,10 +6,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { Message, RosterMember } from "@momo/core/lib/api";
+import { ApiError, type Message, type RosterMember } from "@momo/core/lib/api";
 import type { MessageUnfurl } from "@momo/core/features/timeline/unfurl";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { WorkItem } from "@momo/core/features/workItems/model";
+import { installCoreHost, resetCoreHost, type SessionPort } from "@momo/core/runtime/host";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { WorkItemDetail } from "@/features/workItems/WorkItemDetail";
@@ -19,6 +20,7 @@ import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { MessageRow } from "./MessageRow";
 import type { SignalRowHandlers } from "./SignalMessageParts";
+import { ThreadPanel } from "./ThreadPanel";
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000002";
@@ -84,6 +86,8 @@ function unmountCurrent() {
 
 afterEach(() => {
   unmountCurrent();
+  vi.restoreAllMocks();
+  resetCoreHost();
 });
 
 function roster(): RosterMember[] {
@@ -519,5 +523,490 @@ describe("MessageRow signal rendering (#7468 wh-U1)", () => {
       $("signal-action-view-raw")!.click();
     });
     expect(root.textContent ?? "").not.toMatch(/[가-힣]/);
+  });
+
+  // ---- Security review #7468 r1 regression coverage (High 1–4 · Medium 1) ----
+
+  it("High 1: derives channel membership from directory/host (never session !== null), blocks departed/unloaded/agent/suspended, and works through ThreadPanel", () => {
+    // 1) Active human member in directory WITHOUT signalHandlers override -> allowed
+    const dir = makeDirectory(roster());
+    const allowed = renderEl(
+      createElement(MessageRow, {
+        message: signalMessage(),
+        startsGroup: true,
+        directory: dir,
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    expect(allowed.$("signal-action-view-raw")).not.toBeNull();
+    unmountCurrent();
+
+    // 2) Departed member (channelIds: []) WITHOUT signalHandlers override -> denied even though session exists
+    const departedRoster = roster().map((m) =>
+      m.id === HUMAN_ASSIGNEE ? { ...m, channelIds: [] } : m
+    );
+    const departed = renderEl(
+      createElement(MessageRow, {
+        message: signalMessage(),
+        startsGroup: true,
+        directory: makeDirectory(departedRoster),
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    expect(departed.$("signal-action-view-raw")).toBeNull();
+    unmountCurrent();
+
+    // 3) Unloaded roster (empty directory) -> denied for both raw view and controls even if assignee ID matches
+    const unloaded = renderEl(
+      createElement(MessageRow, {
+        message: signalMessage(),
+        startsGroup: true,
+        directory: makeDirectory([]),
+        signalHandlers: {
+          onPauseSignal: vi.fn(),
+          onTakeOverSignal: vi.fn(),
+        },
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    expect(unloaded.$("signal-action-view-raw")).toBeNull();
+    expect(unloaded.$("signal-action-pause")).toBeNull();
+    expect(unloaded.$("signal-action-take-over")).toBeNull();
+    unmountCurrent();
+
+    // 4) Agent viewer in channel -> denied even when in channelIds
+    const agentView = renderEl(
+      createElement(MessageRow, {
+        message: signalMessage(),
+        startsGroup: true,
+        directory: dir,
+      }),
+      { viewerId: AGENT_ID }
+    );
+    expect(agentView.$("signal-action-view-raw")).toBeNull();
+    unmountCurrent();
+
+    // 5) Suspended human viewer in channel -> denied
+    const suspendedRoster = roster().map((m) =>
+      m.id === HUMAN_ASSIGNEE ? { ...m, status: "suspended" as const } : m
+    );
+    const suspended = renderEl(
+      createElement(MessageRow, {
+        message: signalMessage(),
+        startsGroup: true,
+        directory: makeDirectory(suspendedRoster),
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    expect(suspended.$("signal-action-view-raw")).toBeNull();
+    unmountCurrent();
+
+    // 6) Real caller ThreadPanel: enforces isChannelActiveMember and forwards onJumpToMessage (Medium 1)
+    const onJump = vi.fn();
+    const dupRoot = signalMessage(
+      { id: "m-root-dup" },
+      {},
+      {
+        status: "dismissed",
+        dismiss_kind: "duplicate",
+        duplicate_of_message_id: "m-prev-sig",
+        decision_reversible: true,
+      }
+    );
+    const threadDenied = renderEl(
+      createElement(ThreadPanel, {
+        workspaceId: WS,
+        channelId: CH,
+        root: dupRoot,
+        directory: dir,
+        channels: [],
+        isChannelActiveMember: false,
+        onJumpToMessage: onJump,
+        onClose: () => undefined,
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    expect(threadDenied.$("signal-action-view-raw")).toBeNull();
+    expect(threadDenied.$("signal-jump-earlier")).not.toBeNull();
+    act(() => {
+      threadDenied.$("signal-jump-earlier")!.click();
+    });
+    expect(onJump).toHaveBeenCalledWith("m-prev-sig", null);
+    unmountCurrent();
+
+    const threadAllowed = renderEl(
+      createElement(ThreadPanel, {
+        workspaceId: WS,
+        channelId: CH,
+        root: dupRoot,
+        directory: dir,
+        channels: [],
+        isChannelActiveMember: true,
+        onJumpToMessage: onJump,
+        onClose: () => undefined,
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    expect(threadAllowed.$("signal-action-view-raw")).not.toBeNull();
+  });
+
+  it("High 2: clears loaded raw payload immediately on signal/message switch or permission loss and discards late/mismatched responses", async () => {
+    const dir = makeDirectory(roster());
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    mountedRoot = createRoot(host);
+
+    const wrap = (el: ReactElement, viewerId = HUMAN_ASSIGNEE) =>
+      createElement(
+        QueryClientProvider,
+        { client: qc },
+        createElement(
+          LocaleContext.Provider,
+          { value: ko },
+          createElement(
+            SessionProvider,
+            { value: sessionFor(viewerId) },
+            createElement(
+              MemoryRouter,
+              null,
+              createElement(OpenMemberProfileContext.Provider, { value: () => undefined }, el)
+            )
+          )
+        )
+      );
+
+    const msgA = signalMessage(
+      { id: "m-sig-a" },
+      { id: "sig-a", source_url: "https://tracker.example.com/A" }
+    );
+    const msgB = signalMessage(
+      { id: "m-sig-b" },
+      { id: "sig-b", source_url: "https://tracker.example.com/B" }
+    );
+
+    // Case 1: already-loaded raw payload from Signal A must vanish immediately when switched to Signal B
+    const loadA = vi.fn().mockResolvedValue({
+      signalId: "sig-a",
+      messageId: "m-sig-a",
+      maskedJson: '{"secret_from":"signal-A"}',
+      maskedCount: 1,
+      truncated16k: false,
+      expired30d: false,
+      sourceUrl: "https://tracker.example.com/A",
+    });
+
+    act(() => {
+      mountedRoot!.render(
+        wrap(
+          createElement(MessageRow, {
+            message: msgA,
+            startsGroup: true,
+            directory: dir,
+            signalHandlers: { isChannelActiveMember: true, onLoadSignalRaw: loadA },
+          })
+        )
+      );
+    });
+    await act(async () => {
+      (host!.querySelector('[data-testid="signal-action-view-raw"]') as HTMLElement).click();
+    });
+    expect(host!.querySelector('[data-testid="signal-raw-json"]')?.textContent).toContain("signal-A");
+    expect(host!.querySelector('[data-testid="signal-raw-source-url"]')?.textContent).toContain("/A");
+
+    // Switch same slot to Signal B
+    act(() => {
+      mountedRoot!.render(
+        wrap(
+          createElement(MessageRow, {
+            message: msgB,
+            startsGroup: true,
+            directory: dir,
+            signalHandlers: { isChannelActiveMember: true, onLoadSignalRaw: vi.fn() },
+          })
+        )
+      );
+    });
+    expect(host!.querySelector('[data-testid="signal-raw-viewer"]')).toBeNull();
+    expect(host!.textContent).not.toContain("signal-A");
+    expect(host!.textContent).not.toContain("https://tracker.example.com/A");
+
+    // Case 2: late-arriving response from Signal B must be discarded after switching to Signal A
+    let resolveLateB!: (v: unknown) => void;
+    const lateBPromise = new Promise((res) => {
+      resolveLateB = res;
+    });
+    const loadLateB = vi.fn().mockReturnValue(lateBPromise);
+
+    act(() => {
+      mountedRoot!.render(
+        wrap(
+          createElement(MessageRow, {
+            message: msgB,
+            startsGroup: true,
+            directory: dir,
+            signalHandlers: { isChannelActiveMember: true, onLoadSignalRaw: loadLateB },
+          })
+        )
+      );
+    });
+    act(() => {
+      (host!.querySelector('[data-testid="signal-action-view-raw"]') as HTMLElement).click();
+    });
+    expect(host!.querySelector('[data-testid="signal-raw-loading"]')).not.toBeNull();
+
+    // Switch away to Signal A before B's request resolves
+    act(() => {
+      mountedRoot!.render(
+        wrap(
+          createElement(MessageRow, {
+            message: msgA,
+            startsGroup: true,
+            directory: dir,
+            signalHandlers: { isChannelActiveMember: true, onLoadSignalRaw: loadA },
+          })
+        )
+      );
+    });
+    await act(async () => {
+      resolveLateB({
+        signalId: "sig-b",
+        messageId: "m-sig-b",
+        maskedJson: '{"leaked":"late-B"}',
+        maskedCount: 1,
+        truncated16k: false,
+        expired30d: false,
+        sourceUrl: "https://tracker.example.com/B",
+      });
+      await Promise.resolve();
+    });
+    expect(host!.querySelector('[data-testid="signal-raw-viewer"]')).toBeNull();
+    expect(host!.textContent).not.toContain("late-B");
+
+    // Case 3: mismatched response ID is rejected and never rendered
+    const mismatched = vi.fn().mockResolvedValue({
+      signalId: "sig-other",
+      messageId: "m-sig-other",
+      maskedJson: '{"leaked":"wrong-id"}',
+      maskedCount: 0,
+      truncated16k: false,
+      expired30d: false,
+      sourceUrl: "https://tracker.example.com/WRONG",
+    });
+    act(() => {
+      mountedRoot!.render(
+        wrap(
+          createElement(MessageRow, {
+            message: msgA,
+            startsGroup: true,
+            directory: dir,
+            signalHandlers: { isChannelActiveMember: true, onLoadSignalRaw: mismatched },
+          })
+        )
+      );
+    });
+    await act(async () => {
+      (host!.querySelector('[data-testid="signal-action-view-raw"]') as HTMLElement).click();
+    });
+    expect(host!.querySelector('[data-testid="signal-raw-error"]')).not.toBeNull();
+    expect(host!.querySelector('[data-testid="signal-raw-json"]')).toBeNull();
+    expect(host!.textContent).not.toContain("wrong-id");
+  });
+
+  it("High 3: renders live engine webhook_* messages, fetches /messages/{id}/webhook-payload, hides unconfirmed controls, surfaces action failures, and never guesses 404 as expiry", async () => {
+    const dir = makeDirectory(roster());
+    const now = Date.now();
+    const webhookMsgId = "00000000-0000-7000-8000-000000000777";
+    const liveEngineMsg: Message = {
+      id: webhookMsgId,
+      channelId: CH,
+      seq: 30,
+      hlcTs: now,
+      hlcCount: 0,
+      authorMemberId: HUMAN_OTHER,
+      type: "text",
+      body: "결제 API 500 증가\nhttps://ops.example.com/alert/1",
+      state: "sent",
+      createdAtMs: now - 30_000,
+      props: {
+        source: "external_webhook",
+        webhook_installation_id: "inst-live-1",
+        webhook_mode: "raw_json",
+        webhook_label: "운영 경보",
+        webhook_has_raw_payload: true,
+        webhook_redacted_count: 2,
+        webhook_truncated_string_count: 1,
+      },
+    };
+
+    const sessionPort: SessionPort = {
+      getAccessToken: () => "tok",
+      getRefreshToken: () => null,
+      getPersistedSession: () => null,
+      applyLogin: () => {},
+      applyRotation: () => {},
+      markAuthExpired: () => {},
+      clearSession: () => {},
+    };
+    installCoreHost({
+      apiBase: () => "https://api.oort.test",
+      absoluteApiBase: () => "https://api.oort.test",
+      buildMode: () => "test",
+      session: sessionPort,
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          id: "raw-1",
+          messageId: webhookMsgId,
+          channelId: CH,
+          installationId: "inst-live-1",
+          receiptId: "rcpt-1",
+          payload: { service: "billing", apiKey: "[REDACTED]" },
+          payloadBytes: 256,
+          redactedCount: 2,
+          truncatedStringCount: 1,
+          createdAtMs: now - 30_000,
+          expiresAtMs: now + 86_400_000,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    const liveView = renderEl(
+      createElement(MessageRow, {
+        message: liveEngineMsg,
+        startsGroup: true,
+        directory: dir,
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    expect(liveView.$("signal-author-name")?.textContent).toBe("운영 경보");
+    expect(liveView.$("signal-external-badge")).not.toBeNull();
+    expect(liveView.$("signal-plain-body")?.querySelectorAll("a").length).toBe(0);
+    // Unconfirmed control handlers are NOT passed -> 0 control buttons opened
+    expect(liveView.$("signal-action-pause")).toBeNull();
+    expect(liveView.$("signal-action-take-over")).toBeNull();
+    expect(liveView.$("signal-action-revert")).toBeNull();
+
+    await act(async () => {
+      liveView.$("signal-action-view-raw")!.click();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0]![0])).toBe(
+      `https://api.oort.test/v1/workspaces/${WS}/messages/${webhookMsgId}/webhook-payload`
+    );
+    expect(liveView.$("signal-raw-json")?.textContent).toContain("[REDACTED]");
+    expect(liveView.$("signal-raw-masked")?.textContent).toContain("2");
+    expect(liveView.$("signal-raw-truncated")?.textContent).toContain("16KiB");
+    unmountCurrent();
+
+    // HTTP 404 must render error, NEVER 30-day expired notice
+    const view404 = renderEl(
+      createElement(MessageRow, {
+        message: signalMessage(),
+        startsGroup: true,
+        directory: dir,
+        signalHandlers: {
+          isChannelActiveMember: true,
+          onLoadSignalRaw: vi.fn().mockRejectedValue(new ApiError(404, "not found")),
+        },
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    await act(async () => {
+      view404.$("signal-action-view-raw")!.click();
+    });
+    expect(view404.$("signal-raw-error")).not.toBeNull();
+    expect(view404.$("signal-raw-expired")).toBeNull();
+    unmountCurrent();
+
+    // Control action failure surfaces inline alert to the user
+    const failPause = vi.fn().mockRejectedValue(new Error("500"));
+    const failView = renderEl(
+      createElement(MessageRow, {
+        message: signalMessage(),
+        startsGroup: true,
+        directory: dir,
+        signalHandlers: {
+          isChannelActiveMember: true,
+          onPauseSignal: failPause,
+        },
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    await act(async () => {
+      failView.$("signal-action-pause")!.click();
+    });
+    expect(failPause).toHaveBeenCalledWith("sig-1");
+    expect(failView.$("signal-action-error")?.getAttribute("role")).toBe("alert");
+  });
+
+  it("High 4 & Medium 1: blocks unverified work_opened/resolved on screen, keeps controls open on unverified resolved, and preserves origin/test badges on continuation rows", () => {
+    const dir = makeDirectory(roster());
+
+    // Agent-reported work_opened does not render confirmed work item number
+    const unverifiedWork = renderEl(
+      createElement(MessageRow, {
+        message: signalMessage(
+          {},
+          {},
+          {
+            status: "work_opened",
+            status_origin: "agent_report",
+            work_item_number: 99,
+            work_item_verified_by_server: true,
+            server_verified_status: "triaging",
+          }
+        ),
+        startsGroup: true,
+        directory: dir,
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    expect(unverifiedWork.$("signal-status-line")?.dataset.signalStatus).toBe("triaging");
+    expect(unverifiedWork.$("signal-status-line")?.textContent).not.toContain("#99");
+    unmountCurrent();
+
+    // Unverified resolved keeps pause & take-over controls open
+    const unverifiedResolved = renderEl(
+      createElement(MessageRow, {
+        message: signalMessage(
+          {},
+          {},
+          {
+            status: "resolved",
+            status_origin: "agent_report",
+            merge_verified_by_server: false,
+            server_verified_status: "working",
+          }
+        ),
+        startsGroup: true,
+        directory: dir,
+        signalHandlers: {
+          isChannelActiveMember: true,
+          onPauseSignal: vi.fn(),
+          onTakeOverSignal: vi.fn(),
+        },
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    expect(unverifiedResolved.$("signal-status-line")?.dataset.signalStatus).toBe("working");
+    expect(unverifiedResolved.$("signal-action-pause")).not.toBeNull();
+    expect(unverifiedResolved.$("signal-action-take-over")).not.toBeNull();
+    unmountCurrent();
+
+    // Medium 1: continuation row (startsGroup: false) still shows external & test badges
+    const continuation = renderEl(
+      createElement(MessageRow, {
+        message: signalMessage({}, { test: true }),
+        startsGroup: false,
+        directory: dir,
+      }),
+      { viewerId: HUMAN_ASSIGNEE }
+    );
+    expect(continuation.$("signal-external-badge")?.textContent).toContain("바깥에서 온 글");
+    expect(continuation.$("signal-test-badge")?.textContent).toContain("시험 신호");
   });
 });

@@ -121,5 +121,6 @@
   "timeline.signal.rawLoading": "Chargement de la charge masquée…",
   "timeline.signal.rawUnauthorized": "Seuls les membres de ce canal peuvent voir la charge brute.",
   "timeline.signal.rawFailed": "Impossible de charger la charge brute.",
+  "timeline.signal.actionFailed": "Impossible d'exécuter l'action du signal. Veuillez réessayer.",
   "timeline.signal.phoneRawNotice": "Consultez la charge brute sur le web ou sur Mac"
 }

@@ -121,5 +121,6 @@
   "timeline.signal.rawLoading": "正在加载已遮罩原文…",
   "timeline.signal.rawUnauthorized": "仅此频道成员可查看原文。",
   "timeline.signal.rawFailed": "无法加载原文。",
+  "timeline.signal.actionFailed": "无法完成信号操作，请稍后再试。",
   "timeline.signal.phoneRawNotice": "请在网页端或 Mac 查看原文"
 }

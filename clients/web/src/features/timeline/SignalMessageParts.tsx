@@ -1,24 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Radio, X } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { isDesktop } from "@/lib/tauri";
-import type { MembershipRole } from "@momo/core/lib/api";
+import { uuidEq, type MembershipRole } from "@momo/core/lib/api";
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
 import {
   canViewSignalRawPayload,
   formatSignalSummary,
+  hasSignalRawPayload,
+  isSignalRawPayloadExpired,
   resolveSignalStatusLine,
   signalAvailableActions,
   type SignalMessageInfo,
   type SignalRawPayloadView,
 } from "@momo/core/features/timeline/signal";
-import {
-  fetchSignalRawPayload,
-  pauseSignalExecution,
-  revertSignalDecision,
-  takeOverSignal,
-} from "@momo/core/features/timeline/signalApi";
+import { fetchSignalRawPayload } from "@momo/core/features/timeline/signalApi";
 import { MESSAGE_BODY_CLASS } from "./MessageBody";
 
 // =============================================================================
@@ -28,11 +25,12 @@ import { MESSAGE_BODY_CLASS } from "./MessageBody";
 //   - Address label appears once in the author slot; 「바깥에서 온 글」 sits next to the name.
 //   - Test signals show the 「시험 신호」 marker.
 //   - Summary body (120 + 300 chars) is strict plain text (0 markdown, 0 mentions, 0 commands, 0 unfurls).
-//   - Exactly one status line across all 13 S3 sentences; agent reports never claim PR/merge.
-//   - Pause / take over / revert are rendered only for assigned human or workspace owner/admin.
-//   - Masked raw payload viewer is rendered only for active channel members on web/desktop,
-//     distinguishing masked count, 16KiB truncation, and 30-day expiry; source_url is plain text
-//     with 0 copy buttons and 0 anchor links.
+//   - Exactly one status line across all 13 S3 sentences; unverified/agent reports never claim work/PR/merge.
+//   - Pause / take over / revert are rendered ONLY when viewer is authorized AND a verified host
+//     handler is supplied; failures are always surfaced inline (`role="alert"`).
+//   - Masked raw payload viewer is rendered ONLY for verified active human channel members on
+//     web/desktop, scoped to `(workspace, channel, message, signal, viewer)` with request
+//     cancellation, response-ID validation, and zero stale leakage across switches.
 // =============================================================================
 
 export interface SignalRowHandlers {
@@ -40,7 +38,10 @@ export interface SignalRowHandlers {
   viewerMemberId?: string | null;
   viewerRole?: MembershipRole | null;
   viewerIsAgent?: boolean;
-  /** Defaults to true when rendered inside an active channel view; false blocks raw payload viewing. */
+  viewerIsHuman?: boolean | null;
+  viewerStatus?: string | null;
+  viewerWorkspaceId?: string | null;
+  /** Must be explicitly true (verified active human member of this channel) to open raw payload viewing. */
   isChannelActiveMember?: boolean;
   onJumpToMessage?: (messageId: string) => void;
   onPauseSignal?: (signalId: string) => Promise<void> | void;
@@ -95,21 +96,54 @@ export function SignalPlainBody({
   );
 }
 
+interface ScopedRawState {
+  scope: string;
+  open: boolean;
+  loading: boolean;
+  error: "unauthorized" | "failed" | null;
+  data: SignalRawPayloadView | null;
+}
+
+interface ScopedActionError {
+  scope: string;
+  message: string;
+}
+
+function emptyRawState(scope: string): ScopedRawState {
+  return { scope, open: false, loading: false, error: null, data: null };
+}
+
+function rawResponseMatchesTarget(
+  loaded: SignalRawPayloadView,
+  messageId: string,
+  signalId: string
+): boolean {
+  if (loaded.messageId !== undefined && loaded.messageId !== null) {
+    return uuidEq(loaded.messageId, messageId);
+  }
+  return uuidEq(loaded.signalId, signalId) || uuidEq(loaded.signalId, messageId);
+}
+
 export function SignalStatusStrip({
+  messageId,
+  channelId,
+  messageCreatedAtMs,
   signal,
   directory,
   handlers,
 }: {
+  messageId: string;
+  channelId: string;
+  messageCreatedAtMs?: number;
   signal: SignalMessageInfo;
   directory: Directory;
   handlers?: SignalRowHandlers;
 }) {
   const formatMessage = useFormatMessage();
+  const scopeKey = `${handlers?.workspaceId ?? ""}|${channelId}|${messageId}|${signal.id}|${handlers?.viewerMemberId ?? ""}`;
   const [busyAction, setBusyAction] = useState<"pause" | "takeOver" | "revert" | null>(null);
-  const [rawOpen, setRawOpen] = useState(false);
-  const [rawLoading, setRawLoading] = useState(false);
-  const [rawError, setRawError] = useState<"unauthorized" | "failed" | null>(null);
-  const [rawData, setRawData] = useState<SignalRawPayloadView | null>(null);
+  const [actionErrorState, setActionErrorState] = useState<ScopedActionError | null>(null);
+  const [rawState, setRawState] = useState<ScopedRawState>(() => emptyRawState(scopeKey));
 
   const agentMember = signal.state.agentMemberId
     ? memberFor(directory, signal.state.agentMemberId)
@@ -127,94 +161,206 @@ export function SignalStatusStrip({
     viewerMemberId: handlers?.viewerMemberId,
     viewerRole: handlers?.viewerRole,
     viewerIsAgent: handlers?.viewerIsAgent,
+    viewerIsHuman: handlers?.viewerIsHuman,
+    viewerStatus: handlers?.viewerStatus,
+    workspaceId: handlers?.workspaceId,
+    viewerWorkspaceId: handlers?.viewerWorkspaceId,
+    isChannelActiveMember: handlers?.isChannelActiveMember,
     assignedHumanId: signal.state.assigneeMemberId,
   });
 
+  // Only render a control when BOTH authorized AND a verified host handler is wired.
+  const showPause = actions.canPause && handlers?.onPauseSignal !== undefined;
+  const showTakeOver = actions.canTakeOver && handlers?.onTakeOverSignal !== undefined;
+  const showRevert = actions.canRevertDecision && handlers?.onRevertSignalDecision !== undefined;
+
   const surface = isDesktop() ? "desktop" : "web";
-  const canViewRaw = canViewSignalRawPayload({
-    surface,
-    isChannelActiveMember: handlers?.isChannelActiveMember ?? false,
-  });
+  const canViewRaw =
+    hasSignalRawPayload(signal) &&
+    canViewSignalRawPayload({
+      surface,
+      isChannelActiveMember: handlers?.isChannelActiveMember === true,
+      viewerIsAgent: handlers?.viewerIsAgent,
+      viewerIsHuman: handlers?.viewerIsHuman,
+      viewerStatus: handlers?.viewerStatus,
+      workspaceId: handlers?.workspaceId,
+      viewerWorkspaceId: handlers?.viewerWorkspaceId,
+    });
+
+  // Refs track the live scope & authorization so in-flight responses arriving after
+  // a switch or permission revocation are aborted and discarded immediately.
+  const activeScopeRef = useRef(scopeKey);
+  activeScopeRef.current = scopeKey;
+  const canViewRawRef = useRef(canViewRaw);
+  canViewRawRef.current = canViewRaw;
+  const requestSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (!rawOpen) return;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    requestSeqRef.current += 1;
+    setRawState(emptyRawState(scopeKey));
+    setActionErrorState(null);
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      requestSeqRef.current += 1;
+    };
+  }, [scopeKey, canViewRaw]);
+
+  const currentRaw =
+    canViewRaw && rawState.scope === scopeKey ? rawState : emptyRawState(scopeKey);
+  const actionError =
+    actionErrorState !== null && actionErrorState.scope === scopeKey
+      ? actionErrorState.message
+      : null;
+
+  useEffect(() => {
+    if (!currentRaw.open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
-        setRawOpen(false);
+        abortRef.current?.abort();
+        abortRef.current = null;
+        requestSeqRef.current += 1;
+        setRawState(emptyRawState(activeScopeRef.current));
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [rawOpen]);
+  }, [currentRaw.open]);
 
   const runAction = async (kind: "pause" | "takeOver" | "revert") => {
     if (busyAction !== null) return;
+    const handler =
+      kind === "pause"
+        ? handlers?.onPauseSignal
+        : kind === "takeOver"
+          ? handlers?.onTakeOverSignal
+          : handlers?.onRevertSignalDecision;
+    if (!handler) return;
+    const scopeAtStart = scopeKey;
     setBusyAction(kind);
+    setActionErrorState(null);
     try {
-      if (kind === "pause") {
-        if (handlers?.onPauseSignal) {
-          await handlers.onPauseSignal(signal.id);
-        } else if (handlers?.workspaceId) {
-          await pauseSignalExecution(handlers.workspaceId, signal.id);
-        }
-      } else if (kind === "takeOver") {
-        if (handlers?.onTakeOverSignal) {
-          await handlers.onTakeOverSignal(signal.id);
-        } else if (handlers?.workspaceId) {
-          await takeOverSignal(handlers.workspaceId, signal.id);
-        }
-      } else {
-        if (handlers?.onRevertSignalDecision) {
-          await handlers.onRevertSignalDecision(signal.id);
-        } else if (handlers?.workspaceId) {
-          await revertSignalDecision(handlers.workspaceId, signal.id);
-        }
+      await handler(signal.id);
+    } catch {
+      if (activeScopeRef.current === scopeAtStart) {
+        setActionErrorState({
+          scope: scopeAtStart,
+          message: formatMessage("timeline.signal.actionFailed"),
+        });
       }
     } finally {
       setBusyAction(null);
     }
   };
 
+  const closeRawViewer = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    requestSeqRef.current += 1;
+    setRawState(emptyRawState(activeScopeRef.current));
+  };
+
   const openRawViewer = async () => {
     if (!canViewRaw) return;
-    setRawOpen(true);
-    if (signal.payload.expired30d) {
-      setRawData({
-        signalId: signal.id,
-        maskedJson: null,
-        maskedCount: signal.payload.maskedCount,
-        truncated16k: signal.payload.truncated16k,
-        expired30d: true,
-        sourceUrl: signal.sourceUrl,
+    const scopeAtStart = scopeKey;
+    const targetMessageId = messageId;
+    const targetSignalId = signal.id;
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqSeq = ++requestSeqRef.current;
+
+    if (isSignalRawPayloadExpired(signal, messageCreatedAtMs)) {
+      setRawState({
+        scope: scopeAtStart,
+        open: true,
+        loading: false,
+        error: null,
+        data: {
+          signalId: targetSignalId,
+          messageId: targetMessageId,
+          maskedJson: null,
+          maskedCount: signal.payload.maskedCount,
+          truncated16k: signal.payload.truncated16k,
+          expired30d: true,
+          sourceUrl: signal.sourceUrl,
+        },
       });
-      setRawError(null);
       return;
     }
-    setRawLoading(true);
-    setRawError(null);
+
+    setRawState({
+      scope: scopeAtStart,
+      open: true,
+      loading: true,
+      error: null,
+      data: null,
+    });
+
     try {
       const loaded = handlers?.onLoadSignalRaw
-        ? await handlers.onLoadSignalRaw(signal.id)
+        ? await handlers.onLoadSignalRaw(targetSignalId)
         : handlers?.workspaceId
-          ? await fetchSignalRawPayload(handlers.workspaceId, signal.id)
-          : {
-              signalId: signal.id,
-              maskedJson: null,
-              maskedCount: signal.payload.maskedCount,
-              truncated16k: signal.payload.truncated16k,
-              expired30d: signal.payload.expired30d,
-              sourceUrl: signal.sourceUrl,
-            };
-      setRawData({
-        ...loaded,
-        sourceUrl: loaded.sourceUrl ?? signal.sourceUrl,
+          ? await fetchSignalRawPayload(handlers.workspaceId, targetMessageId, {
+              signal: controller.signal,
+            })
+          : null;
+
+      if (
+        requestSeqRef.current !== reqSeq ||
+        activeScopeRef.current !== scopeAtStart ||
+        !canViewRawRef.current
+      ) {
+        return;
+      }
+
+      if (loaded === null || !rawResponseMatchesTarget(loaded, targetMessageId, targetSignalId)) {
+        setRawState({
+          scope: scopeAtStart,
+          open: true,
+          loading: false,
+          error: "failed",
+          data: null,
+        });
+        return;
+      }
+
+      setRawState({
+        scope: scopeAtStart,
+        open: true,
+        loading: false,
+        error: null,
+        data: {
+          ...loaded,
+          maskedJson: loaded.expired30d ? null : loaded.maskedJson,
+          sourceUrl: loaded.sourceUrl ?? signal.sourceUrl,
+        },
       });
     } catch (err) {
-      const status = typeof err === "object" && err !== null && "status" in err ? (err as { status?: number }).status : undefined;
-      setRawError(status === 403 || status === 404 ? "unauthorized" : "failed");
-    } finally {
-      setRawLoading(false);
+      if (
+        requestSeqRef.current !== reqSeq ||
+        activeScopeRef.current !== scopeAtStart ||
+        !canViewRawRef.current
+      ) {
+        return;
+      }
+      const status =
+        typeof err === "object" && err !== null && "status" in err
+          ? (err as { status?: number }).status
+          : undefined;
+      // Never infer expiry or existence from 404; only 403 maps to explicit unauthorized.
+      setRawState({
+        scope: scopeAtStart,
+        open: true,
+        loading: false,
+        error: status === 403 ? "unauthorized" : "failed",
+        data: null,
+      });
     }
   };
 
@@ -244,7 +390,7 @@ export function SignalStatusStrip({
             {formatMessage("timeline.signal.actionOpenEarlierSignal")}
           </button>
         )}
-        {actions.canPause && (
+        {showPause && (
           <button
             type="button"
             className={ACTION_BTN_CLASS}
@@ -256,7 +402,7 @@ export function SignalStatusStrip({
             {formatMessage("timeline.signal.actionPause")}
           </button>
         )}
-        {actions.canTakeOver && (
+        {showTakeOver && (
           <button
             type="button"
             className={ACTION_BTN_CLASS}
@@ -268,7 +414,7 @@ export function SignalStatusStrip({
             {formatMessage("timeline.signal.actionTakeOver")}
           </button>
         )}
-        {actions.canRevertDecision && (
+        {showRevert && (
           <button
             type="button"
             className={ACTION_BTN_CLASS}
@@ -293,7 +439,13 @@ export function SignalStatusStrip({
         )}
       </div>
 
-      {rawOpen && canViewRaw && (
+      {actionError !== null && (
+        <p role="alert" className="text-meta text-danger" data-testid="signal-action-error">
+          {actionError}
+        </p>
+      )}
+
+      {currentRaw.open && canViewRaw && (
         <section
           role="region"
           aria-label={formatMessage("timeline.signal.rawTitle")}
@@ -309,42 +461,42 @@ export function SignalStatusStrip({
               className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-surface-hover focus-visible:focus-ring"
               aria-label={formatMessage("timeline.signal.actionCloseRaw")}
               data-testid="signal-raw-close"
-              onClick={() => setRawOpen(false)}
+              onClick={closeRawViewer}
             >
               <X className="size-4" aria-hidden="true" />
             </button>
           </div>
 
-          {rawLoading ? (
+          {currentRaw.loading ? (
             <p className="mt-2 text-ink-muted" data-testid="signal-raw-loading">
               {formatMessage("timeline.signal.rawLoading")}
             </p>
-          ) : rawError !== null ? (
+          ) : currentRaw.error !== null ? (
             <p className="mt-2 text-danger" data-testid="signal-raw-error">
               {formatMessage(
-                rawError === "unauthorized"
+                currentRaw.error === "unauthorized"
                   ? "timeline.signal.rawUnauthorized"
                   : "timeline.signal.rawFailed"
               )}
             </p>
-          ) : rawData !== null ? (
+          ) : currentRaw.data !== null ? (
             <div className="mt-2 flex min-w-0 flex-col gap-2">
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className={BADGE_CLASS} data-testid="signal-raw-masked">
-                  {rawData.maskedCount > 0
+                  {currentRaw.data.maskedCount > 0
                     ? formatMessage("timeline.signal.rawMaskedCount", {
-                        count: rawData.maskedCount,
+                        count: currentRaw.data.maskedCount,
                       })
                     : formatMessage("timeline.signal.rawMaskedNone")}
                 </span>
-                {rawData.truncated16k && (
+                {currentRaw.data.truncated16k && (
                   <span className={BADGE_CLASS} data-testid="signal-raw-truncated">
                     {formatMessage("timeline.signal.rawTruncated16k")}
                   </span>
                 )}
               </div>
 
-              {rawData.sourceUrl !== null && (
+              {currentRaw.data.sourceUrl !== null && (
                 <div className="flex min-w-0 flex-wrap items-baseline gap-1.5" data-testid="signal-raw-source-url-row">
                   <span className="shrink-0 font-medium text-ink-muted">
                     {formatMessage("timeline.signal.rawSourceUrlLabel")}
@@ -353,12 +505,12 @@ export function SignalStatusStrip({
                     className="min-w-0 break-all font-mono text-ink"
                     data-testid="signal-raw-source-url"
                   >
-                    {rawData.sourceUrl}
+                    {currentRaw.data.sourceUrl}
                   </span>
                 </div>
               )}
 
-              {rawData.expired30d ? (
+              {currentRaw.data.expired30d ? (
                 <p className="text-ink-muted" data-testid="signal-raw-expired">
                   {formatMessage("timeline.signal.rawExpired30d")}
                 </p>
@@ -367,7 +519,7 @@ export function SignalStatusStrip({
                   className="max-h-60 overflow-auto rounded-sm border border-line bg-surface p-2 font-mono text-meta text-ink whitespace-pre-wrap break-all"
                   data-testid="signal-raw-json"
                 >
-                  {rawData.maskedJson ?? "{}"}
+                  {currentRaw.data.maskedJson ?? "{}"}
                 </pre>
               )}
             </div>

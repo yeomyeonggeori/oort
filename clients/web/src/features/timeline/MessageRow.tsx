@@ -127,7 +127,10 @@ import type { BubblePosition } from "@momo/core/features/timeline/bubbleLayout";
 import { MessageEditor } from "./MessageEditor";
 import { EditedMark } from "./EditedMark";
 import { SentViaMark } from "./SentViaMark";
-import { parseSignalMessage } from "@momo/core/features/timeline/signal";
+import {
+  parseSignalMessage,
+  resolveSignalViewerMembership,
+} from "@momo/core/features/timeline/signal";
 import {
   SignalOriginBadges,
   SignalPlainBody,
@@ -582,22 +585,37 @@ export function MessageRow({
   const owner = isAgent ? memberFor(directory, author?.ownerHumanId) : null;
   const viewerId = signalHandlers?.viewerMemberId ?? actions?.myMemberId ?? session?.member.id ?? null;
   const viewerMember = viewerId ? memberFor(directory, viewerId) : null;
-  const effectiveSignalHandlers: SignalRowHandlers | undefined = signal === null
-    ? undefined
-    : {
-        workspaceId,
-        viewerMemberId: viewerId,
-        viewerRole: signalHandlers?.viewerRole ?? viewerMember?.role ?? null,
-        viewerIsAgent: signalHandlers?.viewerIsAgent ?? (viewerMember?.kind === "agent" || session?.member.kind === "agent"),
-        isChannelActiveMember: signalHandlers?.isChannelActiveMember ?? session !== null,
-        onJumpToMessage:
-          signalHandlers?.onJumpToMessage ??
-          (onJumpToMessage ? (id) => onJumpToMessage(id, null) : undefined),
-        onPauseSignal: signalHandlers?.onPauseSignal,
-        onTakeOverSignal: signalHandlers?.onTakeOverSignal,
-        onRevertSignalDecision: signalHandlers?.onRevertSignalDecision,
-        onLoadSignalRaw: signalHandlers?.onLoadSignalRaw,
-      };
+  const resolvedViewer =
+    signal === null
+      ? null
+      : resolveSignalViewerMembership({
+          workspaceId,
+          channelId: message.channelId,
+          viewerMember,
+          sessionMember: session?.member ?? null,
+          viewerIdOverridden: signalHandlers?.viewerMemberId !== undefined,
+          hostChannelActive: signalHandlers?.isChannelActiveMember,
+        });
+  const effectiveSignalHandlers: SignalRowHandlers | undefined =
+    signal === null || resolvedViewer === null
+      ? undefined
+      : {
+          workspaceId,
+          viewerMemberId: resolvedViewer.viewerMemberId,
+          viewerRole: signalHandlers?.viewerRole ?? resolvedViewer.viewerRole,
+          viewerIsAgent: signalHandlers?.viewerIsAgent ?? resolvedViewer.viewerIsAgent,
+          viewerIsHuman: signalHandlers?.viewerIsHuman ?? resolvedViewer.viewerIsHuman,
+          viewerStatus: signalHandlers?.viewerStatus ?? resolvedViewer.viewerStatus,
+          viewerWorkspaceId: signalHandlers?.viewerWorkspaceId ?? resolvedViewer.viewerWorkspaceId,
+          isChannelActiveMember: resolvedViewer.isChannelActiveMember,
+          onJumpToMessage:
+            signalHandlers?.onJumpToMessage ??
+            (onJumpToMessage ? (id) => onJumpToMessage(id, null) : undefined),
+          onPauseSignal: signalHandlers?.onPauseSignal,
+          onTakeOverSignal: signalHandlers?.onTakeOverSignal,
+          onRevertSignalDecision: signalHandlers?.onRevertSignalDecision,
+          onLoadSignalRaw: signalHandlers?.onLoadSignalRaw,
+        };
   const deleted = message.state === "deleted";
   // 에이전트를 부른 메시지(누가 불렀든, #4619): 칩이 서는 행이다. 칩이 있는 머리 줄은 줄바꿈이 없고, 머리 줄이 없는
   // 이어지는 행에서는 시각이 서는 거터 칸에 아이콘 칩이 선다.
@@ -1297,6 +1315,11 @@ export function MessageRow({
             )}
           </div>
         )}
+        {signal !== null && !bubble?.showName && !(startsGroup && !bubble) && (
+          <div className="mb-0.5 flex min-w-0 flex-wrap items-center gap-1" data-testid="signal-continuation-origin">
+            <SignalOriginBadges signal={signal} />
+          </div>
+        )}
         {/* 본문 **위**: 본문을 싸는 카드의 윗칸이다(#5381 Q4). 스레드 롤업이 본문 아래 꼬리에
             있는 것과 대칭이고, 그 대칭이 ADR-0148의 두 장치를 화면에서 갈라 놓는 첫 번째 축이다.
             tombstone에도 그린다: 지워진 메시지도 무언가를 가리켰다는 사실은
@@ -1389,6 +1412,10 @@ export function MessageRow({
         {/* 신호 글 상태 한 줄 · 조작 · 가려진 원문 보기 (ADR-0235 D3 · D5, #7468). */}
         {!deleted && signal !== null && (
           <SignalStatusStrip
+            key={`${workspaceId}:${message.channelId}:${message.id}:${signal.id}:${viewerId ?? ""}`}
+            messageId={message.id}
+            channelId={message.channelId}
+            messageCreatedAtMs={message.createdAtMs}
             signal={signal}
             directory={directory}
             handlers={effectiveSignalHandlers}

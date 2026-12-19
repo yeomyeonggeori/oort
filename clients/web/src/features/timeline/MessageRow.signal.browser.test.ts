@@ -250,9 +250,19 @@ describe.skipIf(ENGINES.length === 0)("신호 글 브라우저 기하 (#7468)", 
         const p = await ctx.newPage();
         await p.setContent(pageHtml(css, scene.width, scene.theme, html), { waitUntil: "load" });
 
-        // Tab through signal action buttons to verify keyboard focusability
-        await p.keyboard.press("Tab");
-        await p.keyboard.press("Tab");
+        // Tab through signal action buttons and record which signal buttons receive focus
+        const focusedTestIds: string[] = [];
+        for (let step = 0; step < 8; step += 1) {
+          await p.keyboard.press("Tab");
+          const activeId = await p.evaluate(() => {
+            const el = document.activeElement;
+            if (!el || el.tagName !== "BUTTON") return null;
+            return el.getAttribute("data-testid");
+          });
+          if (activeId && activeId.startsWith("signal-") && !focusedTestIds.includes(activeId)) {
+            focusedTestIds.push(activeId);
+          }
+        }
 
         const metrics = await p.evaluate(() => {
           const col = document.getElementById("col")!;
@@ -276,6 +286,9 @@ describe.skipIf(ENGINES.length === 0)("신호 글 브라우저 기하 (#7468)", 
 
         expect(metrics.colOverflow).toBe(false);
         expect(metrics.buttonCount).toBeGreaterThanOrEqual(4);
+        expect(focusedTestIds.length).toBeGreaterThanOrEqual(4);
+        expect(focusedTestIds).toContain("signal-action-pause");
+        expect(focusedTestIds).toContain("signal-action-view-raw");
         expect(metrics.clippedCount).toBe(0);
         expect(metrics.externalBadgeCount).toBe(1);
         expect(metrics.testBadgeCount).toBe(1);

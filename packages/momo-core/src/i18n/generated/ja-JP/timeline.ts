@@ -549,6 +549,12 @@ export const catalog: MessageCatalog = {
       "value": "閉じる"
     }
   ],
+  "timeline.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "シグナル操作を完了できませんでした。もう一度お試しください。"
+    }
+  ],
   "timeline.signal.actionOpenEarlierSignal": [
     {
       "type": 0,

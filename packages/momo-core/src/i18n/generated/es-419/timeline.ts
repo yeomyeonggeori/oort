@@ -686,6 +686,12 @@ export const catalog: MessageCatalog = {
       "value": "Cerrar"
     }
   ],
+  "timeline.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo completar la acción de la señal. Inténtalo de nuevo."
+    }
+  ],
   "timeline.signal.actionOpenEarlierSignal": [
     {
       "type": 0,

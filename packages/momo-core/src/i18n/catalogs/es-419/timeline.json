@@ -121,5 +121,6 @@
   "timeline.signal.rawLoading": "Cargando carga enmascarada…",
   "timeline.signal.rawUnauthorized": "Solo los miembros de este canal pueden ver la carga original.",
   "timeline.signal.rawFailed": "No se pudo cargar la carga original.",
+  "timeline.signal.actionFailed": "No se pudo completar la acción de la señal. Inténtalo de nuevo.",
   "timeline.signal.phoneRawNotice": "Consulta la carga original en la web o en Mac"
 }

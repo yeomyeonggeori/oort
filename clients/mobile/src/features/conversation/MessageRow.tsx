@@ -22,13 +22,9 @@ import {
   formatSignalSummary,
   parseSignalMessage,
   resolveSignalStatusLine,
+  resolveSignalViewerMembership,
   signalAvailableActions,
 } from '@momo/core/features/timeline/signal';
-import {
-  pauseSignalExecution,
-  revertSignalDecision,
-  takeOverSignal,
-} from '@momo/core/features/timeline/signalApi';
 import {
   dayDividerLabel,
   dayDividerSegments,
@@ -3614,11 +3610,24 @@ function MessageRowInner({
   // 「수정됨」과 고친 시각 (#5326). 낱말은 사전, 시각 문장은 웹과 같은 코어 함수다. 지워진 행에는 없다.
   const editedTail = deleted ? null : editedMark(locale, message, nowMs);
 
+  const signalOriginSpoken =
+    !deleted && signal !== null
+      ? [
+          formatMessage('timeline.signal.externalBadge'),
+          ...(signal.isTest ? [formatMessage('timeline.signal.testBadge')] : []),
+        ]
+      : undefined;
+  const signalSummarySpoken =
+    !deleted && signal !== null && signalSummary !== null
+      ? [signalSummary.headline, ...(signalSummary.detail !== null ? [signalSummary.detail] : [])].join(', ')
+      : null;
+
   const tail = [
-    // 신호 글(ADR-0235 D1 · D5, #7468): 낭독 순서를 「글쓴이 → 바깥에서 온 글(→ 시험 신호) → 요약 → 상태 한 줄」로 맞춘다.
-    signal !== null ? formatMessage('timeline.signal.externalBadge') : null,
-    signal !== null && signal.isTest ? formatMessage('timeline.signal.testBadge') : null,
+    // 신호 글(ADR-0235 D1 · D5, #7468): 상태 한 줄과 에이전트 보고 표식을 요약 뒤에 읽는다.
     signalStatusLine !== null ? signalStatusLine.text : null,
+    signalStatusLine !== null && signalStatusLine.includesAgentReport
+      ? formatMessage('timeline.signal.agentReportTag')
+      : null,
     // 「수정됨」보다 **앞**이다. 안쪽에서 바깥쪽 규칙에서 이보다 안쪽인 서술은
     // 없다 — 이 낱말은 본문이 여기서 끝났다고 말하고, 나머지는 그 본문에
     // **대해** 말한다. 이 배열이 낭독 라벨의 재료이므로 순서는 귀에도 그대로 간다.
@@ -3668,6 +3677,7 @@ function MessageRowInner({
   // 내 글 판정은 목록과 같은 `uuidEq` 다(와이어가 대소문자를 섞어 보낸다). 이 판정이 이제 말풍선의 **자리**도 정하므로, 메아리(언제나 내 글)가
   // 서버 사본으로 바뀔 때 판정이 갈리면 말풍선이 왼쪽으로 건너뛴다.
   const rowBubble =
+    signal === null &&
     (shape?.mine ?? (standby || (actions?.myMemberId !== undefined && uuidEq(message.authorMemberId, actions.myMemberId))))
       ? 'mine'
       : 'other';
@@ -3745,9 +3755,13 @@ function MessageRowInner({
   const rowLabel = [
       rowAccessibilityLabel({
       formatMessage,
-      message: {...message, body: spokenExpression(message.body ?? '')},
+      message: {
+        ...message,
+        body: signalSummarySpoken ?? spokenExpression(message.body ?? ''),
+      },
       authorLabel,
-      authorIsAgent: memberFor(directory, message.authorMemberId)?.kind === 'agent',
+      authorIsAgent: signal === null && memberFor(directory, message.authorMemberId)?.kind === 'agent',
+      signalOrigin: signalOriginSpoken,
       chips: chips.map(chip => ({...chip, emoji: spokenExpression(chip.emoji)})),
       tail,
       deleted,
@@ -4500,43 +4514,50 @@ function MessageRowInner({
             signal !== null && !deleted
               ? (() => {
                   const viewer = memberFor(directory, actions.myMemberId);
+                  const membership = resolveSignalViewerMembership({
+                    workspaceId: actions.workspaceId,
+                    channelId: message.channelId,
+                    viewerMember: viewer,
+                  });
                   const sigActions = signalAvailableActions(signal.state, {
-                    viewerMemberId: actions.myMemberId,
-                    viewerRole: viewer?.role,
-                    viewerIsAgent: viewer?.kind === 'agent',
+                    viewerMemberId: membership.viewerMemberId,
+                    viewerRole: membership.viewerRole,
+                    viewerIsAgent: membership.viewerIsAgent,
+                    viewerIsHuman: membership.viewerIsHuman,
+                    viewerStatus: membership.viewerStatus,
+                    workspaceId: actions.workspaceId,
+                    viewerWorkspaceId: membership.viewerWorkspaceId,
+                    isChannelActiveMember: membership.isChannelActiveMember,
                     assignedHumanId: signal.state.assigneeMemberId,
                   });
+                  const runMobileSignalAction = (
+                    fn: (signalId: string) => Promise<void> | void,
+                  ) => {
+                    setSheetOpen(false);
+                    setRowError(null);
+                    void Promise.resolve()
+                      .then(() => fn(signal.id))
+                      .catch(() => {
+                        setRowError(formatMessage('timeline.signal.actionFailed'));
+                      });
+                  };
+                  const canPause = sigActions.canPause && actions.onPauseSignal !== undefined;
+                  const canTakeOver = sigActions.canTakeOver && actions.onTakeOverSignal !== undefined;
+                  const canRevertDecision =
+                    sigActions.canRevertDecision && actions.onRevertSignalDecision !== undefined;
                   return {
-                    ...sigActions,
-                    onPause: sigActions.canPause
-                      ? () => {
-                          setSheetOpen(false);
-                          if (actions.onPauseSignal) {
-                            void actions.onPauseSignal(signal.id);
-                          } else if (actions.workspaceId) {
-                            void pauseSignalExecution(actions.workspaceId, signal.id);
-                          }
-                        }
+                    canPause,
+                    canTakeOver,
+                    canRevertDecision,
+                    earlierSignalMessageId: sigActions.earlierSignalMessageId,
+                    onPause: canPause
+                      ? () => runMobileSignalAction(actions.onPauseSignal!)
                       : undefined,
-                    onTakeOver: sigActions.canTakeOver
-                      ? () => {
-                          setSheetOpen(false);
-                          if (actions.onTakeOverSignal) {
-                            void actions.onTakeOverSignal(signal.id);
-                          } else if (actions.workspaceId) {
-                            void takeOverSignal(actions.workspaceId, signal.id);
-                          }
-                        }
+                    onTakeOver: canTakeOver
+                      ? () => runMobileSignalAction(actions.onTakeOverSignal!)
                       : undefined,
-                    onRevertDecision: sigActions.canRevertDecision
-                      ? () => {
-                          setSheetOpen(false);
-                          if (actions.onRevertSignalDecision) {
-                            void actions.onRevertSignalDecision(signal.id);
-                          } else if (actions.workspaceId) {
-                            void revertSignalDecision(actions.workspaceId, signal.id);
-                          }
-                        }
+                    onRevertDecision: canRevertDecision
+                      ? () => runMobileSignalAction(actions.onRevertSignalDecision!)
                       : undefined,
                     onJumpToEarlierSignal:
                       sigActions.earlierSignalMessageId !== null && actions.onOpenMessage
@@ -4878,6 +4899,7 @@ export function rowAccessibilityLabel({
   tombstoneText,
   replyTo,
   quoted,
+  signalOrigin,
 }: {
   /** 첨부 한 줄(`attachmentMetaLine`)을 지금 언어로 말하는 서비스(#6058). */
   formatMessage: LocaleService['formatMessage'];
@@ -4915,11 +4937,14 @@ export function rowAccessibilityLabel({
    * (the count this client cut from 6 to 1 on the web side).
    */
   quoted?: string | null;
+  /** External/test signal provenance badges spoken BEFORE the summary body. */
+  signalOrigin?: readonly string[];
 }): string {
   const photos = !deleted && message.attachments?.every(showsInlinePreview) && message.attachments.length > 1;
   const parts = [
     authorIsAgent ? formatMessage('chat.row.agentAuthor', { author:authorLabel}) : authorLabel,
     timeLabel(message.createdAtMs),
+    ...(signalOrigin ?? []),
     replyTo ?? '',
     quoted ?? '',
     deleted ? tombstoneText ?? formatMessage('chat.row.deleted') : (message.body ?? '').trim(),

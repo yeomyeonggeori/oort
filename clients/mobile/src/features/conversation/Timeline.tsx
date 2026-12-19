@@ -1617,6 +1617,8 @@ function TimelineInner({
       const {card, artifact} = rowPresentation(message, memberFor(directory, authorMemberId)?.kind);
       return {
         kind, startsGroup, authorMemberId, createdAtMs,
+        props: message.props,
+        state: message.state,
         content: bubbleContent(message.body ?? '', !!card || !!artifact),
         hasReactions: chipsFor(reactions ?? NO_REACTIONS, id, myMemberId).length > 0,
         hasThreadRow: showRollup && rollupFor(message, threads, myMemberId,

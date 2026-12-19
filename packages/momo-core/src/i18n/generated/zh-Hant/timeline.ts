@@ -573,6 +573,12 @@ export const catalog: MessageCatalog = {
       "value": "關閉"
     }
   ],
+  "timeline.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "無法完成訊號操作，請稍後再試。"
+    }
+  ],
   "timeline.signal.actionOpenEarlierSignal": [
     {
       "type": 0,

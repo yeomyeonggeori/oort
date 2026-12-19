@@ -341,6 +341,7 @@ export function Timeline({
   canAddMember = false,
   channelName,
   channelTopic,
+  isChannelActiveMember,
   onVisibleSeqRange,
 }: {
   messages: Message[];
@@ -366,6 +367,8 @@ export function Timeline({
   channelName?: string;
   /** Channel topic, quoted as the intro body when present. */
   channelTopic?: string;
+  /** Host-verified active membership in this channel (ADR-0235 D3, #7468). */
+  isChannelActiveMember?: boolean;
   /**
    * Older history is exhausted. The intro is a leading row only at the start
    * of the channel, never mid-window while a previous page is still loading.
@@ -1304,6 +1307,11 @@ export function Timeline({
               runStatus={runStatusFor(item.message)}
               showThought={channelKind === "dm" && peer?.kind === "agent"}
               onOpenRemind={handleOpenRemind}
+              signalHandlers={
+                isChannelActiveMember !== undefined
+                  ? { isChannelActiveMember }
+                  : undefined
+              }
             />
           );
         }}

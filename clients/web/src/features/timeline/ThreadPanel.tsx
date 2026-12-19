@@ -91,6 +91,9 @@ type ThreadPanelProps = {
   /** 이슈 #1112 — a reply is pinned from where it is read, like every other action. */
   pins?: PinMap;
   onOpenWorkSession?: OpenWorkSession;
+  onJumpToMessage?: (messageId: string, seq: number | null) => void;
+  /** Host-verified active membership in this channel (ADR-0235 D3, #7468). */
+  isChannelActiveMember?: boolean;
   onClose: () => void;
   isPlayEntrance?: (messageId: string) => boolean;
   onEntranceConsumed?: (messageId: string) => void;
@@ -160,6 +163,8 @@ function ThreadPanelFrame({
   reactions,
   pins,
   onOpenWorkSession,
+  onJumpToMessage,
+  isChannelActiveMember,
   onClose: closePanel,
   isPlayEntrance,
   onEntranceConsumed,
@@ -572,11 +577,18 @@ function ThreadPanelFrame({
             (죽은 컨트롤을 없앴다), 나머지 절반이 이것이다: 글이어도 여기서는 할 말이
             없다. */}
         <MessageRow
+          key={root.id}
           message={root}
           startsGroup
           directory={directory}
           actions={rowActions(root)}
           onOpenWorkSession={onOpenWorkSession}
+          onJumpToMessage={onJumpToMessage}
+          signalHandlers={
+            isChannelActiveMember !== undefined
+              ? { isChannelActiveMember }
+              : undefined
+          }
           showRollup={false}
           runStatus={runStatusFor(root)}
           showThought={threadHasRuns}
@@ -629,6 +641,12 @@ function ThreadPanelFrame({
                 directory={directory}
                 actions={rowActions(reply)}
                 onOpenWorkSession={onOpenWorkSession}
+                onJumpToMessage={onJumpToMessage}
+                signalHandlers={
+                  isChannelActiveMember !== undefined
+                    ? { isChannelActiveMember }
+                    : undefined
+                }
                 // 답글은 애초에 롤업을 갖지 않는다(서버 투영이 `root_id IS NULL` 로
                 // 거른다 — 스레드는 한 단계다). 명시해 두는 것은 그 불변식이 깨져
                 // 답글에 `thread` 가 실려 오는 날에도 이 화면이 답글 밑에 답글이 있다고
