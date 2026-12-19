@@ -39,7 +39,7 @@ fn static_openapi_and_migration_contract_hold() {
     ] {
         assert!(spec.contains(needle), "missing {needle} in openapi.yaml");
     }
-    let mig = include_str!("../../../../server/Migrations/282_shared_runner_profile_creator.sql");
+    let mig = include_str!("../../../../server/Migrations/283_shared_runner_profile_creator.sql");
     assert!(mig.contains("ENABLE ROW LEVEL SECURITY"));
     assert!(mig.contains("FORCE ROW LEVEL SECURITY"));
     assert!(mig.contains("BEGIN shared-runner-profile-creator-lockdown"));
