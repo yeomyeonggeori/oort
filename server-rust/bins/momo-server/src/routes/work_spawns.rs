@@ -61,9 +61,8 @@ use momo_db::sqlx::Row;
 use momo_db::{sqlx, PgConnection};
 use momo_t3::work_control::{
     insert_work_control_in_tx, lock_work_control_in_tx, remote_host_refuses_tool_in_tx,
-    target_work_host_in_tx, tool_is_claude_in_tx, validated_label, validated_tool_key,
-    NewWorkControl, WorkControlRow, HOST_SCOPE_MEMBER, KIND_SPAWN, REFUSAL_REMOTE_HOST_SHELL,
-    STATUS_DISPATCHED,
+    tool_is_claude_in_tx, validated_label, validated_tool_key, work_target_in_tx, NewWorkControl,
+    WorkControlRow, HOST_SCOPE_MEMBER, KIND_SPAWN, REFUSAL_REMOTE_HOST_SHELL, STATUS_DISPATCHED,
 };
 use momo_t3::{
     acquire_slot_in_tx, is_active_channel_member_in_tx, work_tool_is_enabled_in_tx, T3Error,
@@ -597,20 +596,16 @@ async fn spawn_in_tx(
     // Re-read the chosen host under a share lock (a revoke lands first or
     // waits for this commit): member scope, owner == requester, not revoked,
     // online — `online` is `momo_wire::work_host_online_sql`.
-    let Some(host) = target_work_host_in_tx(conn, workspace_id, derived.id).await? else {
+    let Some((host, true)) = work_target_in_tx(conn, workspace_id, derived.id, member_id)
+        .await?
+        .filter(|(host, _)| host.scope == HOST_SCOPE_MEMBER)
+    else {
         return Ok(Err(ApiError::coded(
             StatusCode::NOT_FOUND,
             CODE_HOST_NOT_FOUND,
             "no work host of yours can take this task",
         )));
     };
-    if host.scope != HOST_SCOPE_MEMBER || host.owner_member_id != member_id {
-        return Ok(Err(ApiError::coded(
-            StatusCode::NOT_FOUND,
-            CODE_HOST_NOT_FOUND,
-            "no work host of yours can take this task",
-        )));
-    }
     if !host.online {
         return Ok(Err(ApiError::coded(
             StatusCode::CONFLICT,
