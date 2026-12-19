@@ -268,16 +268,17 @@ export function SignalInboxSection({
                 </Button>
 
                 {item.prUrl !== null && (
-                  <a
-                    href={item.prUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid={`inbox-signal-open-pr-${item.signalId}`}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-meta font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:focus-ring"
-                  >
-                    <span>{formatMessage("inbox.signal.openPr")}</span>
-                    <ExternalLink className="size-3.5" aria-hidden="true" />
-                  </a>
+                  <Button asChild size="sm" variant="secondary" className="shrink-0">
+                    <a
+                      href={item.prUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid={`inbox-signal-open-pr-${item.signalId}`}
+                    >
+                      <span>{formatMessage("inbox.signal.openPr")}</span>
+                      <ExternalLink aria-hidden="true" />
+                    </a>
+                  </Button>
                 )}
 
                 {item.escalation === "address_paused" &&

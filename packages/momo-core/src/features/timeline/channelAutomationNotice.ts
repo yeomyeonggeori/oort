@@ -180,7 +180,7 @@ function firstString(
  * 정본 5종 `props.kind`가 모두 일치할 때만 인정한다(미검증 출처·일반 글·미보호 별칭 스푸핑 차단).
  */
 export function parseChannelAutomationNotice(
-  message: Pick<Message, "id" | "seq" | "type" | "props" | "authorMemberId">
+  message: Partial<Pick<Message, "id" | "seq" | "type" | "props" | "authorMemberId">>
 ): ChannelAutomationNotice | null {
   if (message.type !== "system") return null;
   const props = record(message.props);
@@ -244,9 +244,10 @@ export function parseChannelAutomationNotice(
     "idempotencyKey",
     "idempotency_key",
   ]);
+  const messageId = typeof message.id === "string" ? message.id.toLowerCase() : "";
   const dedupeKey = explicitEventKey
     ? `${kind}:${explicitEventKey.toLowerCase()}`
-    : `${kind}:msg:${message.id.toLowerCase()}`;
+    : `${kind}:msg:${messageId}`;
 
   return {
     kind,
@@ -262,7 +263,7 @@ export function parseChannelAutomationNotice(
 }
 
 export function isChannelAutomationNotice(
-  message: Pick<Message, "id" | "seq" | "type" | "props" | "authorMemberId">
+  message: Partial<Pick<Message, "id" | "seq" | "type" | "props" | "authorMemberId">>
 ): boolean {
   return parseChannelAutomationNotice(message) !== null;
 }

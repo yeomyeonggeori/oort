@@ -20,15 +20,7 @@ export function isSystemLineMessage(
   message: Pick<Message, 'type' | 'props' | 'body' | 'state'> &
     Partial<Pick<Message, 'id' | 'seq' | 'authorMemberId'>>,
 ): boolean {
-  if (
-    parseChannelAutomationNotice({
-      id: message.id ?? '',
-      seq: message.seq ?? 0,
-      type: message.type,
-      props: message.props,
-      authorMemberId: message.authorMemberId ?? '',
-    }) !== null
-  ) {
+  if (parseChannelAutomationNotice(message) !== null) {
     return true;
   }
   return (

@@ -51,16 +51,7 @@ export function SystemLine({
   clearsToolbarBand?: boolean;
 }) {
   const formatMessage = useFormatMessage();
-  const notice =
-    message.type === "system"
-      ? parseChannelAutomationNotice({
-          id: message.id,
-          seq: message.seq,
-          type: message.type,
-          props: message.props,
-          authorMemberId: message.authorMemberId ?? "",
-        })
-      : null;
+  const notice = parseChannelAutomationNotice(message);
   const text =
     notice !== null
       ? formatChannelAutomationNotice(notice, formatMessage, {
