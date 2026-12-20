@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createChannelArchiveController } from "../features/channels/archive";
+import { createChannelArchiveController, type ChannelArchiveActionResult } from "../features/channels/archive";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../runtime/host";
 import { ApiError, archiveChannel, buildUnarchiveChannelBody, CHANNEL_ARCHIVE_CONFLICT_CODES, channelArchiveResultFromWire, leaveChannel, listChannels, unarchiveChannel, type Channel, type UnarchiveChannelOptions } from "./api";
 import { nextSessionEpoch } from "./sessionStamp";
@@ -168,5 +168,75 @@ describe("archiveChannel & unarchiveChannel (#7884)", () => {
     releaseWsA(jsonRes({ channel: wire({ id: CH_PUB }) }));
     expect(await wsAPending).toMatchObject({ applied: false, discardReason: "scope_mismatch" });
     expect(wsCtrl.channels().map((c) => c.workspaceId)).toEqual([WS_B]);
+  });
+
+  it("re-checks session, workspace scope, purge, and same-tick 403 boundaries after query.run() before updating list", async () => {
+    const restoredPriv = wire({ id: CH_PRIV, kind: "private", name: "ops" });
+    const archivedPriv = row({ id: CH_PRIV, kind: "private", name: "ops", archivedAtMs: ARCHIVED_AT });
+    const wsBRow = row({ id: CH_OTHER, workspaceId: WS_B, name: "other-ws" });
+
+    // 1. Account switch inside subscribe listener when granted fires must not leak private channel into guest list.
+    const host1 = setupHost(ADMIN, WS_A);
+    vi.stubGlobal("fetch", vi.fn(async () => jsonRes({ channel: restoredPriv })));
+    const accCtrl = createChannelArchiveController();
+    accCtrl.setChannels(WS_A, [archivedPriv]);
+    accCtrl.subscribe((state) => {
+      if (state.status === "granted") host1.switchAccount(GUEST, WS_B);
+    });
+    const accRes = await accCtrl.unarchive(WS_A, CH_PRIV);
+    expect(accRes).toMatchObject({ applied: false, discardReason: "session_mismatch", state: { status: "checking" }, channels: [] });
+    expect(accCtrl.channels()).toEqual([]);
+    expect(accCtrl.getState().status).toBe("checking");
+    expect(accCtrl.lastChannel()).toBeNull();
+
+    // 2. Workspace switch via setChannels(WS_B, ...) inside subscribe listener must not append WS_A channel to WS_B list.
+    setupHost(ADMIN, WS_A);
+    vi.stubGlobal("fetch", vi.fn(async () => jsonRes({ channel: restoredPriv })));
+    const wsSwitchCtrl = createChannelArchiveController();
+    wsSwitchCtrl.setChannels(WS_A, [archivedPriv]);
+    wsSwitchCtrl.subscribe((state) => {
+      if (state.status === "granted") wsSwitchCtrl.setChannels(WS_B, [wsBRow]);
+    });
+    const wsSwitchRes = await wsSwitchCtrl.unarchive(WS_A, CH_PRIV);
+    expect(wsSwitchRes).toMatchObject({ applied: false, discardReason: "scope_mismatch", state: { status: "checking" }, channels: [wsBRow] });
+    expect(wsSwitchCtrl.channels()).toEqual([wsBRow]);
+    expect(wsSwitchCtrl.channels().map((c) => c.workspaceId)).toEqual([WS_B]);
+
+    // 3. purgeScope() inside subscribe listener must keep list empty.
+    setupHost(ADMIN, WS_A);
+    vi.stubGlobal("fetch", vi.fn(async () => jsonRes({ channel: restoredPriv })));
+    const purgeCtrl = createChannelArchiveController();
+    purgeCtrl.setChannels(WS_A, [archivedPriv]);
+    purgeCtrl.subscribe((state) => {
+      if (state.status === "granted") purgeCtrl.purgeScope();
+    });
+    const purgeRes = await purgeCtrl.unarchive(WS_A, CH_PRIV);
+    expect(purgeRes).toMatchObject({ applied: false, discardReason: "scope_mismatch", state: { status: "checking" }, channels: [] });
+    expect(purgeCtrl.channels()).toEqual([]);
+
+    // 4. Subsequent 403 triggered inside subscribe listener on granted must block list mutation from the earlier 200 snapshot.
+    setupHost(ADMIN, WS_A);
+    let raceStep = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => (++raceStep === 1 ? jsonRes({ channel: restoredPriv }) : errRes(403, "forbidden"))));
+    const raceCtrl = createChannelArchiveController();
+    raceCtrl.setChannels(WS_A, [archivedPriv]);
+    let triggered403 = false;
+    let followup403: Promise<ChannelArchiveActionResult> | undefined;
+    const observedStatuses: string[] = [];
+    raceCtrl.subscribe((state) => {
+      observedStatuses.push(state.status);
+      if (state.status === "granted" && !triggered403) {
+        triggered403 = true;
+        followup403 = raceCtrl.unarchive(WS_A, CH_PRIV);
+      }
+    });
+    const r200 = await raceCtrl.unarchive(WS_A, CH_PRIV);
+    const r403 = await followup403!;
+    expect(observedStatuses).toContain("granted");
+    expect(observedStatuses.at(-1)).toBe("denied");
+    expect(r200).toMatchObject({ applied: false, discardReason: "stale_seq", channels: [archivedPriv] });
+    expect(r403).toMatchObject({ applied: true, state: { status: "denied" }, error: { status: 403, code: "forbidden" }, channels: [archivedPriv] });
+    expect(raceCtrl.getState().status).toBe("denied");
+    expect(raceCtrl.channels()).toEqual([archivedPriv]);
   });
 });

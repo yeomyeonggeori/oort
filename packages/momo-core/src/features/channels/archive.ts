@@ -1,5 +1,5 @@
 import { archiveChannel, buildUnarchiveChannelBody, unarchiveChannel, type Channel, type UnarchiveChannelOptions } from "../../lib/api";
-import { createGuardedQuery, sameSessionStamp, snapshotSessionStamp, type GuardedQueryOptions, type GuardedQuerySettleResult, type GuardedQueryState } from "../../lib/guardedQuery";
+import { createGuardedQuery, sameSessionStamp, snapshotSessionStamp, type GuardedQueryDiscardReason, type GuardedQueryOptions, type GuardedQuerySettleResult, type GuardedQueryState } from "../../lib/guardedQuery";
 import { sessionStamp } from "../../lib/sessionStamp";
 
 /** Scope key isolating channel archive/unarchive transitions and local channel list by workspace. */
@@ -37,6 +37,24 @@ export function createChannelArchiveController(options: GuardedQueryOptions = {}
     let caught: unknown = undefined;
     const settled = await query.run(async ({ signal }) => { try { return await runAction(signal); } catch (err) { caught = err; throw err; } }, { scopeKey });
     syncBoundary();
+    const currentState = query.getState();
+    const boundaryMatches =
+      currentState === settled.state &&
+      listScopeKey === scopeKey &&
+      sameSessionStamp(listSession, settled.state.session);
+    if (!boundaryMatches) {
+      const discardReason: GuardedQueryDiscardReason =
+        !sameSessionStamp(listSession, settled.state.session) ||
+        !sameSessionStamp(currentState.session, settled.state.session) ||
+        (!settled.applied && settled.discardReason === "session_mismatch")
+          ? "session_mismatch"
+          : listScopeKey !== scopeKey || currentState.scopeKey !== scopeKey || currentState.scopeEpoch !== settled.state.scopeEpoch
+            ? "scope_mismatch"
+            : currentState.status === "denied"
+              ? "denied_lock"
+              : (settled.discardReason ?? "stale_seq");
+      return { state: currentState, applied: false, discardReason, error: caught, channels: list };
+    }
     if (settled.applied && settled.state.status === "granted") list = applyChannelArchiveUpdate(list, settled.state.data);
     return { ...settled, error: caught, channels: list };
   };
@@ -45,8 +63,9 @@ export function createChannelArchiveController(options: GuardedQueryOptions = {}
     lastChannel: () => { syncBoundary(); const s = query.getState(); return s.status === "granted" ? s.data : null; },
     setChannels(workspaceId, rows) {
       const ws = workspaceId.trim().toLowerCase(), scopeKey = channelArchiveScopeKey(ws), current = snapshotSessionStamp(readStamp());
-      if (query.getState().scopeKey !== scopeKey || !sameSessionStamp(listSession, current)) query.purgeScope(scopeKey);
+      const needsPurge = query.getState().scopeKey !== scopeKey || !sameSessionStamp(listSession, current);
       listScopeKey = scopeKey; listSession = current; list = rows.filter((row) => row.workspaceId.trim().toLowerCase() === ws);
+      if (needsPurge) query.purgeScope(scopeKey);
     },
     subscribe: (listener) => query.subscribe(listener),
     archive: (workspaceId, channelId) => execute(workspaceId, (signal) => archiveChannel(workspaceId, channelId, { signal })),
