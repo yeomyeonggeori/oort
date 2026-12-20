@@ -5,7 +5,7 @@ import { GithubHandoffPage } from "@/features/github/GithubHandoffPage";
 import { GithubPublicReturn } from "@/features/github/GithubPublicReturn";
 import { isGithubHandoffPath } from "@/features/github/handoff";
 import { githubReturnFromSearch } from "@momo/core/features/github/model";
-import { queryClient } from "@/app/queryClient";
+import { currentQueryClient } from "@/app/queryClient";
 import { SessionProvider, useRestoredSession } from "@/app/session";
 import { ConnectionProvider } from "@/features/common/connectionModel";
 import {
@@ -28,9 +28,15 @@ import {
 } from "@/features/onboarding/ownerOnboardingStore";
 import { AppShell } from "@/app/AppShell";
 import { RestoringScreen } from "@/app/RestoringScreen";
+import { WorkspaceSwitchingScreen } from "@/app/WorkspaceSwitchingScreen";
+import {
+  cancelSlowWorkspaceSwitch,
+  cancelWorkspaceReauth,
+  completeWorkspaceReauth,
+  useWorkspaceSwitch,
+} from "@/app/workspaceSwitch";
 import { Skeleton } from "@/features/common/States";
 import { RenderErrorBoundary } from "@/features/common/RenderErrorBoundary";
-import { ChatShell } from "@/features/chat/ChatShell";
 import { ChannelRoute } from "@/features/channels/ChannelRoute";
 import { InboxRoute } from "@/features/inbox/InboxRoute";
 import { DraftsRoute } from "@/features/drafts/DraftsRoute";
@@ -41,6 +47,7 @@ import { SettingsRoute } from "@/features/settings/SettingsRoute";
 import { AgentHubRoute } from "@/features/agentHub/AgentHubRoute";
 import { AiHubRoute } from "@/features/aiHub/AiHubRoute";
 import { MemoryBrowserRoute } from "@/features/memory/MemoryBrowserRoute";
+import { MemorySettingsRoute } from "@/features/memory/MemorySettingsRoute";
 import { WorkstreamListRoute } from "@/features/workstreams/WorkstreamListRoute";
 import { WorkstreamDetailRoute } from "@/features/workstreams/WorkstreamDetailRoute";
 import { SearchRoute } from "@/features/search/SearchRoute";
@@ -50,15 +57,20 @@ import { forgetQuota } from "@momo/core/features/settings/quotaModel";
 import { forgetUsage } from "@momo/core/features/settings/usageModel";
 import { resetAdeDrawer } from "@/features/ade/adeDrawerStore";
 import { WorkRoute } from "@/features/workTab/WorkRoute";
+import { WorkItemDetailRoute } from "@/features/workItems/WorkItemDetailRoute";
+import { WORK_ITEMS_LEDGER_ENABLED } from "@momo/core/features/workItems/model";
 import { OAuthConsentRoute } from "@/features/hostedAgents/OAuthConsentRoute";
 import { isOauthConsentPath } from "@/features/hostedAgents/oauthConsentPath";
 import { CliConsentRoute } from "@/features/cliLogin/CliConsentRoute";
 import { isCliConsentPath } from "@/features/cliLogin/cliConsentPath";
 import { restoreSession, type LoginResponse, type Member } from "@momo/core/lib/api";
 import { SessionNotice } from "@/app/SessionNotice";
-import { hasPersistedSession } from "@/lib/session";
+import { rowOf, slotScopedName } from "@momo/core/lib/accountSet";
+import { getAccountLedger, hasPersistedSession, getCurrentSlot } from "@/lib/session";
 import { clearSessionNotices } from "@/lib/sessionNotice";
 import { FirstAgentStage } from "@/features/welcome/FirstAgentStage";
+import { OnboardingFlow } from "@/features/welcome/OnboardingFlow";
+import { markOnboardingSeenOnThisDevice } from "@/features/welcome/onboardingFlowStore";
 import { readFirstAgentCapturePoseFromLocation } from "@/features/welcome/firstAgent";
 import { AiConnectReentryRoute } from "@/features/welcome/AiConnectReentryRoute";
 import { takeFirstAgentResumeHash } from "@/features/welcome/firstAgentStore";
@@ -176,6 +188,7 @@ function FirstRunSession({
 export function App() {
   const { status, session, signIn, signOut, replaceSessionMember } =
     useRestoredSession();
+  const workspaceSwitch = useWorkspaceSwitch();
   // 로그인 화면 위 「서버에 닿지 못했어요」의 다시 시도(#5221): 저장된 로그인으로 복원을 한 번 더 시도한다. 회전은 한 번에 하나만
   // 날아간다(`rotationInFlight`)라서 처음 시도가 아직 끝나지 않았어도 같은 요청에 합류한다.
   const retryRestore = useCallback(async () => {
@@ -233,11 +246,28 @@ export function App() {
     if (session) setPublicGithubReturn(null);
   }, [session]);
 
+  // 온보딩이 넘긴 첫 대화 주소는 앱이 처음 설 때 쓴다(#6725). 가입 직후에는 그때 게이트가
+  // 「킥오프 홀드」라서(킥오프가 그 채널에서 돈다) 「앱」만 기다리지 않는다.
   useEffect(() => {
-    if (firstRun !== "app") return;
+    if (firstRun === null || firstRun === "first-agent") return;
     const resumeHash = takeFirstAgentResumeHash();
     if (resumeHash) window.location.hash = resumeHash;
   }, [firstRun, firstRunTick]);
+
+  // 이미 들어와 있던 세션이 앱을 열면 이 기기에 「본 것」 표지를 남긴다(#6725). 앱만 새 판으로
+  // 바뀐 사람이 나중에 다시 로그인해도 온보딩이 서지 않게. 온보딩이 서 있는 동안에는 찍지
+  // 않는다(그때는 온보딩이 끝날 때 찍는다). 이 표지는 게이트가 읽지 않는다.
+  const shellShown =
+    session !== null &&
+    status === "signed-in" &&
+    workspaceSwitch.phase === "idle" &&
+    capturePose === null &&
+    firstRun !== null &&
+    firstRun !== "first-agent" &&
+    !ownerOnboardingShouldMount();
+  useEffect(() => {
+    if (shellShown) markOnboardingSeenOnThisDevice();
+  }, [shellShown]);
 
   // GitHub 앱 만들기의 브라우저 쪽 문(#4220)도 HashRouter 밖의 실경로다. 데스크탑이 시스템 브라우저로
   // 여는 `/github/handoff#<payload>` 는 세션과 무관한 공개 페이지라서 복원을 기다리지도, 로그인을
@@ -261,6 +291,36 @@ export function App() {
   // 서버의 authorize 가 `/oauth/cli?request=...` 로 넘긴다(cliConsentPath.ts).
   if (isCliConsentPath(window.location.pathname)) {
     return <CliConsentRoute status={status} session={session} onLoggedIn={signIn} />;
+  }
+
+  if (workspaceSwitch.phase === "switching") {
+    // ADR-0227 D4 ② · Acceptance #4: 전환이 시작되는 첫 프레임부터 앞 워크스페이스의
+    // 대화·초안·이름을 화면과 DOM에서 즉시 비우고 뼈대를 보여 준다.
+    return (
+      <WorkspaceSwitchingScreen
+        targetSlot={workspaceSwitch.targetSlot}
+        targetLabel={workspaceSwitch.targetLabel}
+        slow={workspaceSwitch.slow}
+        onReturnPrevious={cancelSlowWorkspaceSwitch}
+      />
+    );
+  }
+
+  if (workspaceSwitch.phase === "reauth") {
+    // ADR-0227 D7 · D8: 만료(reauth) 타일의 「다시 로그인」은 기존 로그인 화면(ConnectPage)으로
+    // 연결해 계정 더하기(addAccount) 흐름으로 그 칸을 복구한다. 지금 계정은 성공 전까지 그대로다(I-8).
+    return (
+      <ConnectPage
+        onLoggedIn={signIn}
+        reauth={{
+          serverBase: workspaceSwitch.serverBase,
+          workspaceId: workspaceSwitch.workspaceId,
+          workspaceName: rowOf(getAccountLedger(), workspaceSwitch.targetSlot)?.workspaceName,
+          onCancel: cancelWorkspaceReauth,
+          onCompleted: completeWorkspaceReauth,
+        }}
+      />
+    );
   }
 
   if (status === "restoring") {
@@ -293,16 +353,11 @@ export function App() {
         </HashRouter>
       );
     }
-    return (
-      <>
-        <SessionNotice onRetryRestore={retryRestore} />
-        <ConnectPage onLoggedIn={signIn} />
-      </>
-    );
+    return <ConnectPage onLoggedIn={signIn} sessionNotice={<SessionNotice onRetryRestore={retryRestore} />} />;
   }
 
-  // ADR-0181 kickoff lives in the welcome channel, so a fresh signup holds the
-  // app open first. Then first-agent (#2216). The phone link is not a stage:
+  // 들어온 뒤의 온보딩(단계 목록)이 앱보다 앞에 선다(#6725). 앱은 그 다음에 처음 보이고,
+  // ADR-0181 킥오프는 그때 웰컴 채널에서 돈다. The phone link is not a stage:
   // it is a card in the first-conversation channel (#2818, ADR-0193 D7).
   const bumpFirstRun = () => setFirstRunTick((n) => n + 1);
 
@@ -327,7 +382,12 @@ export function App() {
         session={session}
         replaceSessionMember={replaceSessionMember}
       >
-        <FirstAgentStage onContinue={bumpFirstRun} mode="onboarding" />
+        {firstRun === "first-agent" ? (
+          <OnboardingFlow onLeave={bumpFirstRun} />
+        ) : (
+          // 캡처 자세(design 모드)만: 흐름을 지나지 않고 장 하나를 그대로 세운다. 멈춘 장도 쓰지 않는다.
+          <FirstAgentStage onContinue={bumpFirstRun} mode="onboarding" />
+        )}
       </FirstRunSession>
     );
   }
@@ -352,27 +412,32 @@ export function App() {
               message="이 서버에서 받은 내용을 읽지 못했습니다. 로그아웃하면 연결 화면에서 서버 주소를 다시 고를 수 있습니다."
               retryLabel="로그아웃하고 연결 화면 열기"
               onRetry={() => {
+                // The cache that goes is the leaving account's (ADR-0227 D5).
+                const leaving = currentQueryClient();
+                const leavingKey = slotScopedName(session.member.workspaceId, getCurrentSlot());
                 signOut();
-                queryClient.clear();
-                forgetUsage();
-                forgetQuota();
+                leaving.clear();
+                forgetUsage(leavingKey);
+                forgetQuota(leavingKey);
                 resetAdeDrawer();
               }}
             >
               <AppShell
                 session={session}
                 replaceSessionMember={replaceSessionMember}
-                onLogout={() => {
+                onLogout={(options) => {
                   // Cached workspace data belongs to the session that is ending,
                   // so it goes with it: no roster, channel or read-state row from
                   // the previous member survives into the next login.
-                  signOut();
-                  queryClient.clear();
+                  const leaving = currentQueryClient();
+                  const leavingKey = slotScopedName(session.member.workspaceId, getCurrentSlot());
+                  signOut(options);
+                  leaving.clear();
                   // The 사용량 fallbacks live outside the query cache (they have
                   // to outlive the failing query), so they are cleared by hand
                   // here: the cost ledger and the provider quota gauges alike.
-                  forgetUsage();
-                  forgetQuota();
+                  forgetUsage(leavingKey);
+                  forgetQuota(leavingKey);
                   // 관제 서랍의 열림 상태도 모듈 스코프라 세션보다 오래 산다
                   // (design-review ADE 2단계 M1). 열어 둔 채 로그아웃하면 다음
                   // 사람이 로그인하자마자 라우트가 inert인 채 덮여 있는 화면을
@@ -383,7 +448,10 @@ export function App() {
             </RenderErrorBoundary>
           }
         >
-          <Route index element={<ChatShell />} />
+          {/* `/` 와 `/c/:channelId` 는 같은 라우트 컴포넌트(`ChannelRoute`)를 쓴다(#6377):
+              로그인 직후 `/` 로 첫 채널이 선 상태에서 같은 채널을 눌러 `/c/:channelId` 로 옮길 때
+              라우트 컴포넌트가 바뀌어 `ChatShell` 이 언마운트·재마운트되고 글·반응·고정을 한 번 더 읽는 일을 막는다. */}
+          <Route index element={<ChannelRoute />} />
           <Route path="c/:channelId" element={<ChannelRoute />} />
           <Route path="inbox" element={<InboxRoute />} />
           <Route path="drafts" element={<DraftsRoute />} />
@@ -406,9 +474,21 @@ export function App() {
               )
             }
           />
+          <Route
+            path="memory/settings"
+            element={
+              isSurfaceProvided("teamMemory") ? (
+                <MemorySettingsRoute />
+              ) : (
+                <SurfaceUnavailableRoute surface="teamMemory" />
+              )
+            }
+          />
           {/* 「내 작업」·「팀 작업」·작업 콘솔이 한 라우트를 나눠 쓴다(#2854). 콘솔은
               WorkRoute 안에서 여전히 SurfaceRoute(#2780) 뒤에 선다. */}
           <Route path="work" element={<WorkRoute />} />
+          {/* 업무 상세(#7270). 서버 몫이 착륙해 기능 표시가 켜질 때만 주소가 선다. */}
+          {WORK_ITEMS_LEDGER_ENABLED && <Route path="work/:number" element={<WorkItemDetailRoute />} />}
           {/* 메시지 검색 (goal B12 H5). 서버가 이미 싣고 있는 경로 위에 선다. */}
           <Route
             path="search"

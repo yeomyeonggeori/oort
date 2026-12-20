@@ -9,6 +9,7 @@ import { InlineBanner, Skeleton } from "@/features/common/States";
 import { LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
+import { sanitizeImageFile } from "@/features/attachments/imageSanitize";
 import { putAttachmentBytes } from "@/features/attachments/uploadTransport";
 import { useWorkspaceAvatar } from "@/features/sidebar/useWorkspaceAvatar";
 import { useSession } from "@/app/session";
@@ -20,9 +21,10 @@ import {
   uuidEq,
 } from "@momo/core/lib/api";
 import { ApiError } from "@momo/core/lib/api";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import {
-  DEFAULT_ROLE_LABELS,
   ROLE_KEYS,
+  roleKeyLabel,
   type RoleKey,
   type RoleLabels,
 } from "@momo/core/features/directory/model";
@@ -56,14 +58,15 @@ import {
   workspaceIdentityKey,
 } from "@/features/workspace/useWorkspace";
 import {
-  WELCOME_PROMPT_LIMIT_SENTENCE,
+  WELCOME_PROMPT_LIMIT_REF,
   welcomePromptTooLong,
 } from "@/features/welcome/welcomeKickoff";
 import { CopyButton, Field, OperatorNotice, SaveButton } from "./SettingsFields";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { absoluteApiBase } from "@/lib/serverBase";
 import {
-  NEW_WORKSPACE_ENTRY_GUIDE,
-  NEW_WORKSPACE_ID_ONCE_NOTICE,
+  formatNewWorkspaceEntryGuide,
+  NEW_WORKSPACE_ID_ONCE_NOTICE_KEY,
 } from "@/features/auth/loginWorkspaceEntry";
 import { useEscapeGuard } from "@/design/ui/escapeLayer";
 import { Switch } from "@/design/ui/switch";
@@ -72,6 +75,8 @@ import { SettingsSection } from "./shell/SettingsSection";
 import { CardBody } from "./workTierPolicy";
 import { TeamAiSetting } from "./TeamAiSetting";
 import { AgentInitiativeSetting } from "./AgentInitiativeSetting";
+import { WorkspaceDefaultAppearanceCard } from "./WorkspaceDefaultAppearanceCard";
+import { MemberRegistrationSetting } from "./MemberRegistrationSetting";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
 // =============================================================================
@@ -88,7 +93,7 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 // 답하므로 그 답이 오면 카드 안에서 `OperatorNotice`(bare)로 누가 바꿀 수 있는지 말한다.
 // =============================================================================
 
-const OWNER_CONTACT = "바꿔야 한다면 이 워크스페이스의 소유자에게 문의하세요.";
+const OWNER_CONTACT_KEY = "settings.workspace.ownerContact" satisfies PlainMessageKey;
 
 /** 5 MiB — server `workspace_avatar_size_ck`. Checked here so an oversize file
  *  is a clear message rather than a 413 after the bytes are read. */
@@ -101,6 +106,7 @@ function WorkspaceUnfurlSetting({
   workspaceId: string;
   offline: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const queryKey = ["settings", "workspace-unfurls", workspaceId];
   const query = useQuery({
@@ -130,8 +136,8 @@ function WorkspaceUnfurlSetting({
 
   return (
     <SettingsSection
-      title="링크 확인(서버)"
-      description="워크스페이스 전체에서 서버가 새 링크를 확인하고 미리보기를 만들지 정해요. 개인의 「링크 미리보기 접기」는 보이는 방식만 바꾸고 이 서버 설정과는 별개예요."
+      title={formatMessage("settings.workspace.unfurlTitle")}
+      description={formatMessage("settings.workspace.unfurlDescription")}
       testId="workspace-unfurl-card"
     >
       {query.isPending && (
@@ -143,8 +149,8 @@ function WorkspaceUnfurlSetting({
         <CardBody>
           <OperatorNotice
             bare
-            who="링크 확인은 워크스페이스 소유자와 관리자만 바꿀 수 있어요."
-            contact={OWNER_CONTACT}
+            who={formatMessage("settings.workspace.unfurlOperatorOnly")}
+            contact={formatMessage(OWNER_CONTACT_KEY)}
           />
         </CardBody>
       )}
@@ -166,12 +172,12 @@ function WorkspaceUnfurlSetting({
             <span aria-live="polite">
               {save.isPending
                 ? shownEnabled
-                  ? "새 링크 미리보기 켜는 중"
-                  : "새 링크 미리보기 끄는 중"
-                : "새 링크 미리보기 만들기"}
+                  ? formatMessage("settings.workspace.unfurlTurningOn")
+                  : formatMessage("settings.workspace.unfurlTurningOff")
+                : formatMessage("settings.workspace.unfurlLabel")}
             </span>
           }
-          description="끄면 서버가 새 링크를 가져오지 않아요. 이미 만들어진 카드는 남고, 인스턴스 운영자가 기능을 꺼 둔 경우에는 이 설정이 켜져 있어도 카드가 생기지 않아요."
+          description={formatMessage("settings.workspace.unfurlHint")}
           labelId={nameId}
           descriptionId={descId}
           keep
@@ -204,7 +210,7 @@ function WorkspaceUnfurlSetting({
             role="alert"
             data-testid="workspace-unfurls-save-error"
           >
-            설정을 저장하지 못했어요. 연결을 확인하고 다시 시도하세요.
+            {formatMessage("settings.workspace.unfurlSaveError")}
           </p>
         </CardBody>
       )}
@@ -230,6 +236,7 @@ function WorkspaceAvatarField({
   avatarUrl?: string;
   offline: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const { session } = useSession();
   const directoryQuery = useDirectory(workspaceId);
@@ -245,22 +252,37 @@ function WorkspaceAvatarField({
 
   const upload = useMutation({
     mutationFn: async (file: File) => {
+      const sanitized = await sanitizeImageFile(file);
+      if (!sanitized.ok) {
+        throw new ApiError(
+          0,
+          formatMessage("settings.workspace.avatarUploadFailed"),
+        );
+      }
+      const uploadFile = sanitized.file;
+      const uploadMime = uploadFile.type === "" ? file.type : uploadFile.type;
+      if (uploadFile.size > MAX_AVATAR_BYTES) {
+        throw new ApiError(
+          0,
+          formatMessage("settings.workspace.avatarTooLarge"),
+        );
+      }
       const created = await createWorkspaceAvatarUpload(workspaceId, {
-        name: file.name,
-        mime: file.type,
-        size: file.size,
+        name: uploadFile.name,
+        mime: uploadMime,
+        size: uploadFile.size,
       });
       const put = putAttachmentBytes(
         created.uploadUrl,
-        file,
-        file.type,
+        uploadFile,
+        uploadMime,
         () => {},
       );
       const result = await put.done;
       if (!result.ok) {
         throw new ApiError(
           result.status ?? 0,
-          "이미지를 올리지 못했어요. 다시 시도하세요.",
+          formatMessage("settings.workspace.avatarUploadFailed"),
         );
       }
       await completeWorkspaceAvatarUpload(workspaceId, created.id);
@@ -282,11 +304,11 @@ function WorkspaceAvatarField({
     setLocalError(null);
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      setLocalError("이미지 파일만 워크스페이스 아바타로 쓸 수 있어요.");
+      setLocalError(formatMessage("settings.workspace.avatarImageOnly"));
       return;
     }
     if (file.size > MAX_AVATAR_BYTES) {
-      setLocalError("아바타는 5MB까지 올릴 수 있어요.");
+      setLocalError(formatMessage("settings.workspace.avatarTooLarge"));
       return;
     }
     upload.mutate(file);
@@ -303,11 +325,11 @@ function WorkspaceAvatarField({
       {/* 미리보기: 있으면 이미지, 없으면 designed empty("아바타 없음"). 레일 타일과
           같은 44px·rounded-md 로, 설정에서 본 것이 레일에서 나오는 것과 같게. */}
       <SettingsRow
-        label="아바타"
+        label={formatMessage("settings.workspace.avatarLabel")}
         description={
           confirmedNonOperator
-            ? "워크스페이스 아바타는 소유자와 관리자가 바꿀 수 있어요."
-            : "PNG, JPG, WebP. 5MB까지. 소유자와 관리자가 바꿀 수 있어요."
+            ? formatMessage("settings.workspace.avatarReadonlyHint")
+            : formatMessage("settings.workspace.avatarHint")
         }
         keep
         testId="workspace-avatar-row"
@@ -324,7 +346,7 @@ function WorkspaceAvatarField({
             className="flex size-rail-tile items-center justify-center rounded-md border border-line bg-surface text-meta text-ink-muted"
             data-testid="workspace-avatar-empty"
           >
-            없음
+            {formatMessage("settings.workspace.avatarNone")}
           </div>
         )}
         {confirmedNonOperator ? null : (
@@ -338,7 +360,7 @@ function WorkspaceAvatarField({
               같은 갈라내기다.) */}
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             aria-disabled={offline || undefined}
             aria-busy={uploading || undefined}
@@ -350,7 +372,7 @@ function WorkspaceAvatarField({
             data-testid="workspace-avatar-change"
           >
             {uploading && <Loader2 aria-hidden="true" className="spinner-busy" />}
-            {uploading ? "올리는 중" : "이미지 변경"}
+            {uploading ? formatMessage("settings.workspace.avatarUploading") : formatMessage("settings.workspace.avatarChange")}
           </Button>
           <input
             ref={inputRef}
@@ -369,8 +391,8 @@ function WorkspaceAvatarField({
         <CardBody>
           <OperatorNotice
             bare
-            who="워크스페이스 아바타는 소유자와 관리자만 바꿀 수 있어요."
-            contact={OWNER_CONTACT}
+            who={formatMessage("settings.workspace.avatarOperatorOnly")}
+            contact={formatMessage(OWNER_CONTACT_KEY)}
           />
         </CardBody>
       )}
@@ -440,6 +462,7 @@ function RoleLabelsEditor({
   offline: boolean;
 }) {
   const { session } = useSession();
+  const formatMessage = useFormatMessage();
   const directoryQuery = useDirectory(workspaceId);
   const client = useQueryClient();
   const self = memberFor(directoryQuery.directory, session.member.id);
@@ -509,19 +532,17 @@ function RoleLabelsEditor({
   const readOnly = !canEdit;
   const confirmedNonOperator = readOnly && directoryQuery.isSuccess;
   const locked = readOnly || offline;
-  const effectiveRows = ROLE_KEYS.map((key) => {
-    const override = labels[key]?.trim();
-    return {
-      key: DEFAULT_ROLE_LABELS[key],
-      value: override || DEFAULT_ROLE_LABELS[key],
-      prose: true,
-    };
-  });
+  const effectiveRows = ROLE_KEYS.map((key) => ({
+    roleKey: key,
+    key: roleKeyLabel(key, undefined, formatMessage),
+    value: roleKeyLabel(key, labels, formatMessage),
+    prose: true,
+  }));
 
   return (
     <SettingsSection
-      title="역할 표시명"
-      description="이름만 바뀌고 권한은 그대로예요. 소유자를 마스터로 불러도 권한은 같아요. 칸을 비우고 저장하면 기본 이름으로 돌아가요."
+      title={formatMessage("settings.workspace.roleLabelsTitle")}
+      description={formatMessage("settings.workspace.roleLabelsDescription")}
       testId="workspace-role-labels-card"
     >
       {(confirmedNonOperator || denied) && (
@@ -531,9 +552,9 @@ function RoleLabelsEditor({
             who={
               denied
                 ? roleLabelsSaveMessage(save.error)
-                : "역할 표시명은 워크스페이스 소유자와 관리자만 바꿀 수 있어요."
+                : formatMessage("settings.workspace.roleLabelsOperatorOnly")
             }
-            contact={OWNER_CONTACT}
+            contact={formatMessage(OWNER_CONTACT_KEY)}
           />
         </CardBody>
       )}
@@ -543,7 +564,7 @@ function RoleLabelsEditor({
           data-testid="workspace-role-labels"
         >
           {effectiveRows.map((row) => (
-            <SettingsRow key={row.key} label={row.key}>
+            <SettingsRow key={row.roleKey} label={row.key}>
               <span className="break-keep text-body text-ink">{row.value}</span>
             </SettingsRow>
           ))}
@@ -563,7 +584,7 @@ function RoleLabelsEditor({
             return (
               <div key={key} className="px-4 py-3">
                 <Field
-                  label={DEFAULT_ROLE_LABELS[key]}
+                  label={roleKeyLabel(key, undefined, formatMessage)}
                   htmlFor={fieldId}
                   error={error}
                 >
@@ -571,7 +592,7 @@ function RoleLabelsEditor({
                     id={fieldId}
                     name={fieldId}
                     value={draft[key]}
-                    placeholder={DEFAULT_ROLE_LABELS[key]}
+                    placeholder={roleKeyLabel(key, undefined, formatMessage)}
                     readOnly={locked}
                     aria-readonly={locked || undefined}
                     className={cn(locked && "opacity-50")}
@@ -609,7 +630,8 @@ function RoleLabelsEditor({
           {canEdit && (
             <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-3">
               <SaveButton
-                label="표시명 저장"
+                label={formatMessage("settings.workspace.roleLabelsSave")}
+                busyLabel={formatMessage("common.state.saving")}
                 canSave={canSave}
                 busy={save.isPending}
                 onSave={handleSave}
@@ -623,7 +645,7 @@ function RoleLabelsEditor({
   );
 }
 
-const WELCOME_AGENT_DEFAULT_LABEL = "기본값 (첫 활성 에이전트)";
+const WELCOME_AGENT_DEFAULT_KEY = "settings.workspace.welcomeAgentDefault" satisfies PlainMessageKey;
 
 /**
  * Operator-only welcome kickoff fields (#1800 pattern: non-optimistic save,
@@ -640,6 +662,7 @@ function WelcomeKickoffEditor({
   prompt: string;
   offline: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const { session } = useSession();
   const directoryQuery = useDirectory(workspaceId);
   const client = useQueryClient();
@@ -650,7 +673,7 @@ function WelcomeKickoffEditor({
   );
   const [draftAgent, setDraftAgent] = useState(agentMemberId ?? "");
   const [draftPrompt, setDraftPrompt] = useState(prompt);
-  const [promptError, setPromptError] = useState<string | null>(null);
+  const [promptError, setPromptError] = useState<ReturnType<typeof welcomePromptTooLong>>(null);
   const saveStarted = useRef(false);
 
   useEffect(() => {
@@ -712,12 +735,12 @@ function WelcomeKickoffEditor({
   const locked = readOnly || offline;
   const agentLabel =
     agents.find((member) => uuidEq(member.id, agentMemberId ?? ""))
-      ?.displayName ?? WELCOME_AGENT_DEFAULT_LABEL;
+      ?.displayName ?? formatMessage(WELCOME_AGENT_DEFAULT_KEY);
 
   return (
     <SettingsSection
-      title="웰컴 킥오프"
-      description="새로 들어온 사람에게 첫 메시지를 보내는 에이전트와 프롬프트예요. 비워 두면 첫 활성 에이전트와 서버 기본 프롬프트가 쓰여요."
+      title={formatMessage("settings.workspace.welcomeTitle")}
+      description={formatMessage("settings.workspace.welcomeDescription")}
       testId="workspace-welcome-card"
     >
       {(confirmedNonOperator || denied) && (
@@ -727,9 +750,9 @@ function WelcomeKickoffEditor({
             who={
               denied
                 ? errorMessage(save.error)
-                : "웰컴 킥오프는 워크스페이스 소유자와 관리자만 바꿀 수 있어요."
+                : formatMessage("settings.workspace.welcomeOperatorOnly")
             }
-            contact={OWNER_CONTACT}
+            contact={formatMessage(OWNER_CONTACT_KEY)}
           />
         </CardBody>
       )}
@@ -738,12 +761,12 @@ function WelcomeKickoffEditor({
           className="flex min-w-0 flex-col divide-y divide-line"
           data-testid="workspace-welcome-kickoff"
         >
-          <SettingsRow label="웰컴 에이전트">
+          <SettingsRow label={formatMessage("settings.workspace.welcomeAgent")}>
             <span className="break-keep text-body text-ink">{agentLabel}</span>
           </SettingsRow>
-          <SettingsRow label="웰컴 프롬프트" stack>
+          <SettingsRow label={formatMessage("settings.workspace.welcomePrompt")} stack>
             <p className="min-w-0 whitespace-pre-wrap break-keep text-body text-ink">
-              {prompt || WELCOME_AGENT_DEFAULT_LABEL}
+              {prompt || formatMessage(WELCOME_AGENT_DEFAULT_KEY)}
             </p>
           </SettingsRow>
         </div>
@@ -758,10 +781,10 @@ function WelcomeKickoffEditor({
         >
           <div className="px-4 py-3">
             <Field
-              label="웰컴 에이전트"
+              label={formatMessage("settings.workspace.welcomeAgent")}
               htmlFor="welcome-agent"
               hint={
-                locked ? undefined : "비우면 첫 활성 에이전트가 웰컴을 보내요."
+                locked ? undefined : formatMessage("settings.workspace.welcomeAgentHint")
               }
             >
               <ListboxSelect
@@ -770,9 +793,9 @@ function WelcomeKickoffEditor({
                 aria-labelledby="welcome-agent-label"
                 value={draftAgent}
                 disabled={locked}
-                placeholder={WELCOME_AGENT_DEFAULT_LABEL}
+                placeholder={formatMessage(WELCOME_AGENT_DEFAULT_KEY)}
                 options={[
-                  { value: "", label: WELCOME_AGENT_DEFAULT_LABEL },
+                  { value: "", label: formatMessage(WELCOME_AGENT_DEFAULT_KEY) },
                   ...agents.map((member) => ({ value: member.id, label: member.displayName })),
                 ]}
                 onValueChange={(next) => {
@@ -785,14 +808,14 @@ function WelcomeKickoffEditor({
           </div>
           <div className="px-4 py-3">
             <Field
-              label="웰컴 프롬프트"
+              label={formatMessage("settings.workspace.welcomePrompt")}
               htmlFor="welcome-prompt"
               hint={
                 locked || promptError
                   ? undefined
-                  : WELCOME_PROMPT_LIMIT_SENTENCE
+                  : formatMessage(WELCOME_PROMPT_LIMIT_REF.key, WELCOME_PROMPT_LIMIT_REF.values)
               }
-              error={promptError}
+              error={promptError ? formatMessage(promptError.key, promptError.values) : undefined}
             >
               <textarea
                 id="welcome-prompt"
@@ -837,7 +860,8 @@ function WelcomeKickoffEditor({
           {canEdit && (
             <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-3">
               <SaveButton
-                label="웰컴 저장"
+                label={formatMessage("settings.workspace.welcomeSave")}
+                busyLabel={formatMessage("common.state.saving")}
                 canSave={canSave}
                 busy={save.isPending}
                 onSave={handleSave}
@@ -862,6 +886,7 @@ function WorkspaceRenameField({
   updatedAtMs: number;
   offline: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const { session } = useSession();
   const directoryQuery = useDirectory(workspaceId);
   const client = useQueryClient();
@@ -985,7 +1010,7 @@ function WorkspaceRenameField({
   const confirmedNonOperator = !canEdit && directoryQuery.isSuccess;
   if (confirmedNonOperator) {
     return (
-      <SettingsRow label="이름" testId="workspace-name-readonly">
+      <SettingsRow label={formatMessage("settings.workspace.nameLabel")} testId="workspace-name-readonly">
         <span className="min-w-0 break-keep text-body text-ink">{name}</span>
       </SettingsRow>
     );
@@ -1008,7 +1033,7 @@ function WorkspaceRenameField({
       data-testid="workspace-rename"
     >
       <Field
-        label="워크스페이스 이름"
+        label={formatMessage("settings.workspace.workspaceNameLabel")}
         htmlFor="workspace-rename-name"
         error={fieldError}
       >
@@ -1066,7 +1091,8 @@ function WorkspaceRenameField({
       {canEdit && !staleName && (
         <div className="flex flex-wrap items-center justify-end gap-2">
           <SaveButton
-            label="이름 저장"
+            label={formatMessage("settings.workspace.nameSave")}
+            busyLabel={formatMessage("common.state.saving")}
             canSave={canSave}
             busy={save.isPending}
             onSave={handleSave}
@@ -1097,8 +1123,9 @@ function WorkspaceIdRow({
   /** 새로 만든 값처럼 지금 복사해야 하는 줄이면 본문색, 참고용이면 한 단계 물린다. */
   strong?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   return (
-    <SettingsRow label="워크스페이스 ID" stack>
+    <SettingsRow label={formatMessage("settings.workspace.idLabel")} stack>
       <div className="@container min-w-0 flex-1">
         <div className="flex min-w-0 flex-col items-start gap-2 @sm:flex-row @sm:items-center">
           <p
@@ -1113,8 +1140,61 @@ function WorkspaceIdRow({
           </p>
           <CopyButton
             value={id}
-            subject="워크스페이스 ID"
+            words={{
+              label: formatMessage("settings.copy.label"),
+              copiedLabel: formatMessage("settings.copy.copied"),
+              name: formatMessage("settings.workspace.idCopyName"),
+              copiedName: formatMessage("settings.workspace.idCopiedName"),
+              failed: formatMessage("settings.copy.failed"),
+            }}
             testId={copyTestId}
+            className="tap-target"
+          />
+        </div>
+      </div>
+    </SettingsRow>
+  );
+}
+
+/**
+ * 「서버 주소」 한 줄(#6082 — 프로필 메뉴의 「서버 주소 복사」가 옮겨 온 자리). 값은 이 기기가 붙은 서버 주소
+ * (`absoluteApiBase`)이고 로그인 화면의 첫 칸이 그 글을 그대로 받는다. 워크스페이스 ID는 싣지 않는다: 로그인 화면의 그
+ * 칸은 ID를 읽지 않고, 클라이언트는 지금 워크스페이스가 서버의 기본인지 모른다. 그래서 설명 줄이 늘 「기본이 아닌
+ * 워크스페이스는 ID도 필요해요」라고 말하고, ID는 바로 위 줄에서 복사한다. 값이 화면에 있어(`select-all`) 복사가 막혀도
+ * 사람이 직접 고를 수 있고, 막혔다는 것은 한 줄로 말한다. 주소는 이 기기의 값이라 워크스페이스 조회를 기다리지 않는다: 조회가
+ * 늦거나 실패해도 이 줄은 선다(#6082 r1 H5).
+ */
+function ServerAddressRow() {
+  const formatMessage = useFormatMessage();
+  const address = absoluteApiBase();
+  return (
+    <SettingsRow
+      label={formatMessage("workspace.serverAddress.label")}
+      description={formatMessage("workspace.serverAddress.note")}
+      stack
+      testId="workspace-server-address-row"
+    >
+      <div className="@container min-w-0 flex-1">
+        <div className="flex min-w-0 flex-col items-start gap-2 @sm:flex-row @sm:items-center">
+          <p
+            className="min-w-0 select-all break-all font-mono text-meta text-ink-muted"
+            data-testid="workspace-server-address"
+          >
+            {address}
+          </p>
+          {/* 옆 「워크스페이스 ID」 줄과 같은 단추이고, 낱말만 사전에서 읽는다(#6082 r1 H4): 보이는 글 · 접근 이름 · 막혔을 때의
+              안내가 지금 언어다. 접근 이름은 결과를 따라 바뀐다(「서버 주소 복사」 → 「서버 주소 복사됨」). */}
+          <CopyButton
+            value={address}
+            words={{
+              label: formatMessage("workspace.serverAddress.copy"),
+              copiedLabel: formatMessage("workspace.serverAddress.copied"),
+              name: formatMessage("workspace.serverAddress.copyName"),
+              copiedName: formatMessage("workspace.serverAddress.copiedName"),
+              failed: formatMessage("workspace.serverAddress.copyFailed"),
+            }}
+            testId="workspace-server-address-copy"
+            failedTestId="workspace-server-address-copy-failed"
             className="tap-target"
           />
         </div>
@@ -1172,7 +1252,7 @@ export function WorkspaceSection({
     },
     onError: (error) => {
       if (isSlugConflict(error)) {
-        setFieldErrors({ slug: "이미 쓰이는 슬러그예요. 다른 값을 고르세요." });
+        setFieldErrors({ slug: formatMessage("settings.workspace.slugTaken") });
       }
     },
   });
@@ -1204,8 +1284,8 @@ export function WorkspaceSection({
   return (
     <div className="flex min-w-0 flex-col gap-8" data-testid="workspace-page">
       <SettingsSection
-        title="일반"
-        description="지금 열려 있는 워크스페이스예요. 이름과 아바타는 소유자와 관리자가 바꿀 수 있어요."
+        title={formatMessage("settings.workspace.generalTitle")}
+        description={formatMessage("settings.workspace.generalDescription")}
         testId="workspace-card"
       >
         {query.isPending && (
@@ -1217,7 +1297,7 @@ export function WorkspaceSection({
           <CardBody>
             <InlineBanner
               message={errorMessage(query.error)}
-              actionLabel="다시 시도"
+              actionLabel={formatMessage("common.action.retry")}
               onAction={() => void query.refetch()}
               separator={false}
               className="px-0"
@@ -1238,7 +1318,7 @@ export function WorkspaceSection({
               avatarUrl={query.data.avatarUrl}
               offline={offline}
             />
-            <SettingsRow label="슬러그" keep>
+            <SettingsRow label={formatMessage("settings.workspace.slugLabel")} keep>
               <span
                 className="min-w-0 break-all font-mono text-body text-ink-muted"
                 data-numeric=""
@@ -1253,6 +1333,8 @@ export function WorkspaceSection({
             />
           </>
         )}
+        {/* 조회가 성공하면 워크스페이스 ID 바로 다음 줄이다(설명이 가리키는 ID). 읽는 중 · 실패에도 선다. */}
+        <ServerAddressRow />
       </SettingsSection>
 
       <WorkspaceUnfurlSetting workspaceId={workspaceId} offline={offline} />
@@ -1260,6 +1342,16 @@ export function WorkspaceSection({
       <TeamAiSetting workspaceId={workspaceId} offline={offline} />
 
       <AgentInitiativeSetting workspaceId={workspaceId} offline={offline} />
+
+      <MemberRegistrationSetting workspaceId={workspaceId} offline={offline} />
+
+      {query.data && (
+        <WorkspaceDefaultAppearanceCard
+          workspaceId={workspaceId}
+          defaultAppearance={query.data.defaultAppearance}
+          offline={offline}
+        />
+      )}
 
       {query.data && (
         <RoleLabelsEditor
@@ -1279,7 +1371,7 @@ export function WorkspaceSection({
       )}
 
       <SettingsSection
-        title="새 워크스페이스 만들기"
+        title={formatMessage("settings.workspace.createTitle")}
         // 레일 「+」 창의 만들기 걸음과 같은 문장이다(같은 사전 키, #5785).
         description={formatMessage("workspace.create.lead")}
         testId="workspace-create-card"
@@ -1289,7 +1381,7 @@ export function WorkspaceSection({
             <OperatorNotice
               bare
               who={formatMessage("workspace.create.operatorOnly")}
-              contact="워크스페이스가 필요하면 이 서버를 운영하는 사람에게 문의하세요."
+              contact={formatMessage("settings.workspace.createContact")}
             />
           </CardBody>
         ) : (
@@ -1300,9 +1392,9 @@ export function WorkspaceSection({
           >
             <div className="px-4 py-3">
               <Field
-                label="이름"
+                label={formatMessage("settings.workspace.nameLabel")}
                 htmlFor="workspace-name"
-                hint="사람이 읽는 이름이에요. 80자까지 쓸 수 있어요."
+                hint={formatMessage("settings.workspace.createNameHint")}
                 error={fieldErrors.name}
               >
                 <Input
@@ -1320,7 +1412,7 @@ export function WorkspaceSection({
             </div>
             <div className="px-4 py-3">
               <Field
-                label="슬러그"
+                label={formatMessage("settings.workspace.slugLabel")}
                 htmlFor="workspace-slug"
                 hint={formatMessage("workspace.create.slugHint")}
                 error={fieldErrors.slug}
@@ -1371,7 +1463,7 @@ export function WorkspaceSection({
                 className={cn(offline && "opacity-50")}
                 data-testid="workspace-create"
               >
-                {creating ? "만드는 중" : "워크스페이스 만들기"}
+                {creating ? formatMessage("common.state.creating") : formatMessage("settings.workspace.createSubmit")}
               </Button>
             </div>
           </form>
@@ -1383,13 +1475,13 @@ export function WorkspaceSection({
           ref={createdRef}
           tabIndex={-1}
           role="group"
-          aria-label={`${created.name} 워크스페이스를 만들었어요.`}
+          aria-label={formatMessage("settings.workspace.created", { name: created.name })}
           className="-my-1 rounded-lg py-1 focus-visible:focus-ring"
           data-testid="workspace-created"
         >
           <SettingsSection
-            title={`${created.name} 워크스페이스를 만들었어요.`}
-            description={NEW_WORKSPACE_ID_ONCE_NOTICE}
+            title={formatMessage("settings.workspace.created", { name: created.name })}
+            description={formatMessage(NEW_WORKSPACE_ID_ONCE_NOTICE_KEY)}
           >
             <WorkspaceIdRow
               id={created.workspaceId}
@@ -1397,7 +1489,7 @@ export function WorkspaceSection({
               copyTestId="workspace-created-copy"
               strong
             />
-            <SettingsRow label="슬러그" keep>
+            <SettingsRow label={formatMessage("settings.workspace.slugLabel")} keep>
               <span
                 className="min-w-0 break-all font-mono text-meta text-ink-muted"
                 data-numeric=""
@@ -1410,7 +1502,7 @@ export function WorkspaceSection({
               className="break-keep px-4 py-3 text-meta text-ink-muted"
               data-testid="workspace-created-guide"
             >
-              {NEW_WORKSPACE_ENTRY_GUIDE}
+              {formatNewWorkspaceEntryGuide(formatMessage)}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-3">
               <Button
@@ -1420,7 +1512,7 @@ export function WorkspaceSection({
                 onClick={dismissCreated}
                 data-testid="workspace-created-done"
               >
-                닫기
+                {formatMessage("common.action.close")}
               </Button>
             </div>
           </SettingsSection>

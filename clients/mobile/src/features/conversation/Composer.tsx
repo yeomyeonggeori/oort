@@ -20,11 +20,11 @@ import type {MessageAttachment, RosterMember} from '@momo/core/lib/api';
 import {
   ATTACH_COPY,
   MAX_ATTACHMENTS_PER_MESSAGE,
-  sendBlockCopy,
+  sendBlockKey,
   sendBlockReason,
 } from '@momo/core/features/attachments/model';
 import {
-  COMPOSER_OFFLINE_COPY,
+  COMPOSER_OFFLINE_KEY,
   composerFieldLabel,
   composerPlaceholderClauses,
   fitComposerPlaceholder,
@@ -33,7 +33,6 @@ import {
 import type {RecipientKind} from '@momo/core/lib/koreanParticle';
 import {
   containsSecretKey,
-  SECRET_KEY_BLOCK_COPY,
 } from '@momo/core/features/chat/secretKey';
 import {
   slashCommands,
@@ -78,9 +77,9 @@ import {
   type TextInputSelectionChangeEventData,
   type TextLayoutEventData,
 } from 'react-native';
-import {Sentence} from '../../design/atoms';
+import {buttonShapeRadius} from '@momo/core/design/buttonShape';
 import {font, line, radius, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
-import {useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
+import {useButtonShape, useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
 import {GlassSurface, useGlassMaterial} from '../../design/glass';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from '../../design/icons';
 import {CARD_ICONS} from '../../design/icons/cardIcons';
@@ -104,14 +103,22 @@ import {useReplyCopy} from './replyCopy';
 import type {ReplyTarget} from './replyTarget';
 import {ComposerLinkPreview} from './ComposerLinkPreview';
 import {useComposerLinkPreview} from './useComposerLinkPreview';
+import {AbsentAgentGroup, absentAgentsFor, MentionGuide, usePhoneEntry} from '../hostedAgents/PhoneEntry';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
-import {AttachMenu} from '../attachments/AttachMenu';
+import {AttachMenu, type AttachMenuPaste} from '../attachments/AttachMenu';
+import {
+  clipboardHasImage,
+  discardTemporaryFile,
+  pastedImageToFile,
+} from '../attachments/clipboardImage';
 import {AttachmentTray} from '../attachments/AttachmentTray';
 import {
   addPickedFiles,
+  attachmentRoom,
   attachmentSurfaceKey,
   clearSurface,
   dropDraft,
+  recordAttachmentOverflow,
   retryDraft,
   setPickerIssue,
   takeSent,
@@ -140,7 +147,7 @@ export {PHONE_COMPOSER_MAX_ROWS as COMPOSER_MAX_ROWS} from './convDesign';
 //
 // ## The one rule this file exists to keep: `value` is SYNCHRONOUS
 //
-// Spike #837 gate 1, measured on 성재's iPhone 17 (iOS 26.5.1). Five composer
+// Spike #837 gate 1, measured on owner's iPhone 17 (iOS 26.5.1). Five composer
 // shapes were typed by hand with the standard and the 10-key Korean keyboards.
 // Four produced `안녕하세요`. The fifth — identical except that it applied the
 // value one tick late, `setTimeout(() => setValue(next), 0)` — produced
@@ -315,7 +322,7 @@ const SUGGEST_REPLACED_KEY = 'expressions.suggest.replaced';
 /** 작은 창·큰 글자에서도 편집 중인 줄과 그 앞 줄을 남긴다. */
 const MIN_ROWS = 2;
 /** 펼침 도구 줄도 전체 높이 예산 안에 든다(#4467). */
-export const COMPOSER_TOOLS_HEIGHT = TOUCH_TARGET;
+const COMPOSER_TOOLS_HEIGHT = TOUCH_TARGET;
 
 /** 입력창 상하 패딩 한쪽. 상한 계산과 실제 스타일이 같은 값을 읽는다. */
 const INPUT_PAD_Y = space.sm;
@@ -423,7 +430,8 @@ export function composerExpandedMaxHeight(
 export function composerMaxHeight(
   fontScale: number, windowHeight: number, agentNoticeShown = false,
 ): number {
-  return composerExpandedMaxHeight(fontScale, windowHeight, agentNoticeShown) - COMPOSER_TOOLS_HEIGHT - PILL_CHROME;
+  return ( composerExpandedMaxHeight(fontScale, windowHeight, agentNoticeShown) - COMPOSER_TOOLS_HEIGHT - PILL_CHROME
+  );
 }
 
 /** Two notice lines normally; one scrollable line when SE + AX needs the space. */
@@ -454,7 +462,7 @@ function conversationColumn(windowHeight: number): number {
  * 계산하지 않았다. 이제 주장이 값이다 — 계측 하네스가 이것을 사진에 적고
  * (`measure/surfaces.tsx` 의 `GrowthProbe`), 테스트가 이것으로 불변식을 단정한다.
  */
-export interface ComposerColumnBudget {
+interface ComposerColumnBudget {
   /** 키보드가 가져가는 몫. */
   readonly keyboard: number;
   /** 대화 열 위의 크롬(세이프 에리어 + 헤더). */
@@ -675,9 +683,9 @@ const RIGHT_RESERVE = CONV.composerCircle + CONV.composerExpression;
 // 보내기가 오른쪽 아래)을 오간다 (Buzz `compose_bar` 의 `isExpanded`). 펼침의 조건은 **누르는 중** 또는
 // **포커스가 있다** 또는 **글이 있다**(`pressing || focused || text !== ''`)다.
 //
-// #4305 는 글이 있을 때만 펼쳤다: 「포커스로 펼치면 보내서 비는 순간 같은 프레임에 한 줄로 돌아오는 것이
-// 키보드가 떠 있는 동안 성립하지 않는다」(owner 10-24, iOS 3053 실기 — 보낸 직후에도 포커스는 그대로다).
-// owner 10-25 가 그 결정을 뒤집었다(「치기 시작해야 바뀌는 게 아니라 포커싱만 돼도」). 그 근거가 풀리는 까닭은
+// #4305는 글이 있을 때만 펼쳤다: iOS 3053 실기에서는 보낸 직후에도 포커스가 유지되어, 포커스만으로 펼치면
+// 보내서 비는 순간 같은 프레임에 한 줄로 돌아오기 어렵다고 보았기 때문이다.
+// #4456에서 입력 시작이 아니라 포커스 진입만으로 펼치도록 규칙을 바꿨다. 그 근거가 풀리는 까닭은
 // **두 축이 갈라져 있어서**다. 알약이 펼쳐지는가(`expanded` — 포커스 또는 글)와 글 칸의 높이를 한 줄로 못 박는가
 // (`text === ''` — 아래 `TextInput` 의 `height`)는 다른 문제고, 보낸 뒤 두 줄 높이가 남던 결함을 고친 것은 뒤쪽의
 // 못 박기다. 그래서 포커스가 남은 채 보내면 글 칸은 한 줄로 못 박힌 채 도구 줄만 남는다 — **빈 펼침 높이**
@@ -690,7 +698,7 @@ const RIGHT_RESERVE = CONV.composerCircle + CONV.composerExpression;
 // 동안이 아니다 — 하드웨어 키보드로 캐럿이 서 있을 때도 펼침이다. 키보드만 내려가고 포커스가 남는 길(앱이 백그라운드로
 // 갔다 옴·하드웨어 키보드)은 일부러 듣지 않는다: 포커스가 곧 「입력 중」이고, iOS 는 돌아올 때 자판을 되살린다.
 //
-// **누르는 순간 시작한다**(#4518, owner 10-25 「누르는 순간 바로」). 포커스 이벤트는 손을 뗀 뒤 RN 의 `onPress → focus()` · 네이티브를 돌아 JS 에 닿아서
+// **누르는 순간 시작한다**(#4518, 터치 즉시 펼침 시작). 포커스 이벤트는 손을 뗀 뒤 RN 의 `onPress → focus()` · 네이티브를 돌아 JS 에 닿아서
 // 첫 포커스에서 `keyboardWillShow` 보다도 39~120ms 늦었다(#4456 실측) — 펼침이 키보드를 뒤따랐다. 그래서 손가락이 입력창에 닿는 순간(`composer-field` 의
 // `touchStart`)에 펼침을 시작한다. 단 **누름은 약속이지 사실이 아니다**: 탭이 포커스로 이어지지 않으면 되돌린다 — 손가락이 `PRESS_DRAG_SLOP_PT` 를 넘게
 // 움직임(끌기) · 터치 취소 · 손을 뗀 뒤 `PRESS_FOCUS_GRACE_MS` 안에 `onFocus` 가 안 옴. 손이 닿아 있는 동안에는 시간이 흘러도 되돌리지 않는다(길게 누르면
@@ -739,7 +747,7 @@ export const PRESS_FOCUS_GRACE_MS = 500;
 export const PRESS_DRAG_LOCK_RELEASE_MS = 150;
 /** 도구 줄에 서는 도구들. 마이크(#4306)·예약 보내기(#4216)·사진 여러 장(#4296)은 여기에 붙는다. */
 const TOOL_SLOTS: readonly 'mention'[] = ['mention'];
-const TOOL_COPY = {mention: '@로 부르기'} as const;
+const TOOL_COPY = {mention: 'chat.composer.mentionTool'} as const;
 
 /**
  * 접힘 상자의 높이 — 글이 비었을 때 입력창이 **명시적으로** 갖는 높이. 엄지 바닥(44)과 한 줄(글자
@@ -776,7 +784,7 @@ const MENTION_MIN_ROWS = 2;
  * 서고 그때 문자열은 언제나 이것이라, 두 자리에 각자 적으면 사본이 조용히 갈라진다
  * (디자인 시스템 §5.5).
  */
-const MENTION_AGENT_KIND = '에이전트';
+const MENTION_AGENT_KIND_KEY = 'chat.composer.agentKind' as const;
 
 /**
  * 후보 한 행의 세로.
@@ -815,7 +823,7 @@ export function slashRowHeight(fontScale: number): number {
 }
 
 /** 슬래시 목록 머리(「명령」)의 높이. 행 예산 밖에 선다. */
-export function slashHeadHeight(fontScale: number): number {
+function slashHeadHeight(fontScale: number): number {
   return Math.ceil(line.meta * fontScale) + space.sm + space.xs;
 }
 
@@ -835,7 +843,7 @@ export function slashListMaxHeight(fontScale: number, windowHeight: number): num
 /**
  * 보조 줄(`쓰는 AI · 부를 수 있는 사람 · 맥 꺼짐`)이 접힐 수 있는 줄 수 (AIH-9b, #3440).
  *
- * 가장 긴 줄(「곽성재 개인 구독 · 곽성재만 부를 수 있어요 · 맥 꺼짐」, 스무 자 남짓)은
+ * 가장 긴 줄(「한지후 개인 구독 · 한지후만 부를 수 있어요 · 맥 꺼짐」, 스무 자 남짓)은
  * 오른쪽 칩이 서는 기본 크기에서 왼쪽 칸(~250pt)에 두 줄이 든다. 글자가 커지면
  * 줄 수를 늘리는 대신 **한 줄로 줄이고 말줄임**한다 — 슬래시 목록(`slashHintLines`)과
  * 반대 방향인 이유는 시트가 열린 도크가 열 안에 들어야 해서다(`mentionSheetMaxHeight`):
@@ -961,7 +969,7 @@ export function withLatinWordBreaks(text: string): string {
 // 아래 서술 중 상자 글자리(`composerMaxHeight − INPUT_CHROME`)와 줄 수 실측은 **옛 판**이다.
 // 알약이 Buzz 와 같은 40pt 로 떠 글 칸이 214pt 가 되자(402pt 기준) 어떤 안내 문장도 한 줄에 안
 // 들고(일반 215.5 · grok 232.3 · 김인턴 243.2 · hermes 256.0), 옛 문턱에서는 그 접힘이 「든다」였으므로
-// **빈 알약이 두 줄로 자랐다**(72.7pt, Buzz 53.3pt). 성재 결정(2026-10-21, 「40 + 문장 한 줄」):
+// **빈 알약이 두 줄로 자랐다**(72.7pt, Buzz 53.3pt). #4179(알약 높이 40pt · 안내 문장 한 줄 기준):
 // 여백은 Buzz 와 같게 두고 문장을 한 줄로 맞춘다 — 한 줄에 안 들면 뒷절(「@로 부르기」)이 이 절의
 // 규칙대로 절 경계에서 빠지고 머리 절만 남는다.
 //
@@ -1068,7 +1076,7 @@ function placeholderCandidates(
 }
 
 /**
- * 안내 문장이 설 수 있는 **줄 수** — 한 줄 (#4179, 성재 결정 2026-10-21 「40 + 문장 한 줄」).
+ * 안내 문장이 설 수 있는 **줄 수** — 한 줄 (#4179, 알약 40pt · 문장 한 줄 기준).
  *
  * 옛 예산은 상자가 담는 글자리였고(기본 크기 115pt = 5줄) 그래서 문장은 두세 줄로 접혀도 「든다」였다.
  * 알약이 Buzz 와 같은 40pt 로 뜨면서 글 칸이 214pt 가 되자 그 접힘은 빈 알약이 두 줄로 자라는
@@ -1107,7 +1115,7 @@ export function placeholderRoom(fontScale: number): number {
  * 으로 값을 읽어** 사진을 찍고 단정한다. 문장을 베껴 적으면 배송되는 문장이
  * 바뀌어도 사진은 옛말을 계속 한다.
  */
-export {COMPOSER_OFFLINE_COPY};
+export {COMPOSER_OFFLINE_KEY};
 
 export interface ComposerSendOptions {
   attachments?: MessageAttachment[];
@@ -1130,15 +1138,12 @@ export interface ComposerSendOptions {
  * 끝 문장은 「카드의 입력 칸을 쓰라」인데 폰 카드에는 입력 칸이 없다(Q5). 없는
  * 칸을 권하지 않고, 키를 넣는 자리(맥·웹)를 말한다.
  */
-export const PHONE_SECRET_KEY_BLOCK_COPY = {
-  lead: SECRET_KEY_BLOCK_COPY.lead,
-  tail: '키는 맥이나 웹의 AI 화면에 넣어요. 저장만 되고 다시 보이지 않아요.',
-} as const;
-
 /** 슬래시 목록의 머리(시안 `.menu .mh`). */
-export const SLASH_LIST_HEAD = '명령';
+const SLASH_LIST_HEAD_KEY = 'chat.composer.commandListTitle' as const;
+
+
 /** 첫 줄의 낭독 힌트 — 보내기가 이 줄을 고른다. */
-const SLASH_DEFAULT_HINT = '보내기를 누르면 이 명령을 실행해요';
+const SLASH_DEFAULT_HINT_KEY = 'chat.composer.commandHint' as const;
 /** 시안 `.mi .mic` 28pt 상자와 그 안 글리프. */
 const SLASH_ICON_BOX = 28;
 const SLASH_GLYPH = 16;
@@ -1161,11 +1166,12 @@ export function Composer({
   onCancelReply,
   attachmentTarget,
   placeholder: placeholderProp,
-  sendLabel: sendLabelProp = '보내기',
+  sendLabel: sendLabelProp ,
   inputRef: externalInputRef,
   onSlashCommand,
   onKeyBlockedChange,
   expressionBundle = false,
+  onRequestChannelAddition,
 }: {
   channelLabel: string;
   channel?: Channel | null;
@@ -1289,9 +1295,13 @@ export function Composer({
    * 답글 머리말(밀어서 답장)이 걸려 있어도 같다 - 미리 보기와 머리말이 함께 서고, 호스트가 두 메시지를 같은 스레드에 단다. 켜지 않으면(하네스·시험) 고른 이모티콘은 `:이름:` 글로 입력칸에 들어간다.
    */
   expressionBundle?: boolean;
+  /** E-5a3: 「이 채널에 없는 내 에이전트」 줄의 「채널에 추가 요청」. 넘기지 않으면 단추 없이 덧말만 선다(처리는 #7152). */
+  onRequestChannelAddition?: (agent: RosterMember) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const buttonShape = useButtonShape();
+  const sendBorderRadius = buttonShapeRadius(buttonShape, 'regular', CONV.composerCircle / 2);
   // 답글 대상이 걸려 있으면 입력칸의 안내 글이 「답글 입력」이 되고 보내기의 낭독 이름이 「답글 보내기」가 된다 — 위에 선
   // 머리말이 말하는 곳으로 나간다(#4869). 안내 글은 넘겨받은 문장으로 취급되어 절 예산의 프로브도 서지 않는다.
   const replyCopy = useReplyCopy(directory);
@@ -1301,7 +1311,6 @@ export function Composer({
   const openMadeConversation = useMakeLanding();
   const replying = !!replyTarget && onCancelReply !== undefined;
   const placeholder = replying ? replyCopy.placeholder() : placeholderProp;
-  const sendLabel = replying ? replyCopy.send() : sendLabelProp;
   const keyboardAppearance = useKeyboardAppearance();
   // 성장 상한은 **스타일시트에 못 박히지 않는다** (#1443). 글자 배수와 창 높이가
   // 정하고, 둘 다 사람이 설정에서 바꾸는 값이라 렌더마다 다시 읽는다 —
@@ -1429,12 +1438,15 @@ export function Composer({
   );
   const attachmentSurface = useAttachmentSurface(attachmentKey);
   const attachmentBlock = sendBlockReason(attachmentSurface.drafts);
-  const attachmentBlockCopy = sendBlockCopy(attachmentSurface.drafts);
+  const attachmentBlockKey = sendBlockKey(attachmentSurface.drafts);
 
   // 링크를 넣고 멈추면 입력창 위에 카드가 뜬다(#5016, 웹 입력칸 #5005 와 같은 규칙). 보낼 방은 첨부가 올라가는 방과
   // 같다(워크스페이스·채널, 스레드면 뿌리 메시지까지) — 이 입력창은 채널과 스레드가 함께 쓰고, 방을 모르면(첨부 대상이
   // 없는 하네스·시험) 아무것도 묻지 않는다. 오프라인에서는 묻지 않고, 풀리면 이어서 묻는다.
   const formatMessage = useFormatMessage();
+  const sendLabel = replying
+    ? replyCopy.send()
+    : sendLabelProp ?? formatMessage('chat.composer.send');
   const linkPreview = useComposerLinkPreview({
     workspaceId: attachmentWorkspaceId,
     channelId: attachmentChannelId,
@@ -1505,10 +1517,57 @@ export function Composer({
   );
 
   // 누르는 순간 같은 프레임에 햅틱(`haptics.ts` 계약 1) — 메뉴가 열린다는 사실이 손에도 닿는다.
+  // 복사해 둔 그림이 있는지(#6367, 시안 9 V2). 클립보드를 묻는 곳은 **메뉴를 여는 이 순간 하나뿐**이고, 「있는지」만
+  // 묻는다(내용을 읽지 않는다 — 허용 알림이 서지 않는다). 답이 올 때까지 메뉴는 움직임을 늦춘다(`asking`).
+  const [pasteState, setPasteState] = useState<AttachMenuPaste['state']>('none');
+  const pasteAskRef = useRef(0);
   const openAttachMenu = useCallback(() => {
     haptics.light();
+    pasteAskRef.current += 1;
+    const ask = pasteAskRef.current;
+    setPasteState('asking');
     setAttachmentPickerOpen(true);
+    void clipboardHasImage().then(has => {
+      if (pasteAskRef.current === ask) setPasteState(has ? 'image' : 'none');
+    });
   }, []);
+
+  // 시스템 붙여넣기 단추가 건넨 그림 → 캐시 파일 → 지금의 첨부 흐름(같은 칸 · 같은 썸네일 · 같은 거절). 보내기는 사람이 누른다.
+  const pasteImage = useCallback(
+    (payload: Parameters<AttachMenuPaste['onPaste']>[0]) => {
+      setAttachmentPickerOpen(false);
+      if (stableAttachmentTarget === null || attachmentKey === null) return;
+      let file: PickedAttachmentFile | null = null;
+      try {
+        if (attachmentRoom(attachmentKey) <= 0) {
+          recordAttachmentOverflow(attachmentKey, 1);
+          return;
+        }
+        setPickerIssue(attachmentKey, null);
+        file = pastedImageToFile(payload);
+        if (file === null) {
+          setPickerIssue(attachmentKey, 'unavailable');
+          return;
+        }
+        if (attachmentRoom(attachmentKey) <= 0) {
+          discardTemporaryFile(file);
+          file = null;
+          recordAttachmentOverflow(attachmentKey, 1);
+          return;
+        }
+        addPickedFiles(attachmentKey, stableAttachmentTarget, [file]);
+        file = null;
+      } catch {
+        if (file !== null) discardTemporaryFile(file);
+        setPickerIssue(attachmentKey, 'unavailable');
+      }
+    },
+    [attachmentKey, stableAttachmentTarget],
+  );
+  const pasteMenu = useMemo<AttachMenuPaste>(
+    () => ({state: pasteState, onPaste: pasteImage}),
+    [pasteState, pasteImage],
+  );
 
   // 초안 자리도 거울로 든다. 위와 같은 이유다 — `draftKey` 를 `onChangeText` 의
   // 의존성으로 들면 채널을 옮길 때마다 핸들러가 새로 만들어진다.
@@ -1581,20 +1640,33 @@ export function Composer({
   const slashGlyph = Math.round(SLASH_GLYPH * glyphScale);
 
   const query = mentionOpen && !showSlash ? mentionQueryAt(text, caret) : null;
-  const candidates = useMemo(
-    () => (query ? matchMembers(dmAdmissionCandidates(channel, directory.members, viewerHumanId ?? ''), query.text) : []),
-    [query, directory.members, channel, viewerHumanId],
+  const entryChannelId = channel?.kind === 'dm' ? null : channel?.id ?? null;
+  // E-5a3: 이 채널에 없는 내 에이전트는 후보에서 빼고(멘션으로 넣지 않음) 따로 묶는다. 6줄 셈 밖이다.
+  const absent = useMemo(
+    () => absentAgentsFor(directory, viewerHumanId, entryChannelId),
+    [directory, viewerHumanId, entryChannelId],
   );
+  const candidates = useMemo(() => {
+    if (!query) return [];
+    const apart = new Set(absent.map(member => member.id));
+    const pool = dmAdmissionCandidates(channel, directory.members, viewerHumanId ?? '');
+    return matchMembers(pool.filter(member => !apart.has(member.id)), query.text);
+  }, [query, directory.members, channel, viewerHumanId, absent]);
+  const absentMatches = useMemo(() => (query ? matchMembers(absent, query.text) : []), [query, absent]);
   const admissionHint = dmAdmissionHint(text, channel, directory, viewerHumanId ?? '');
-  const showMentions = candidates.length > 0;
+  const showMentions = candidates.length > 0 || absentMatches.length > 0;
+  const phoneEntry = usePhoneEntry(
+    {source: 'mention', channelId: entryChannelId},
+    directory, showMentions ? viewerHumanId ?? undefined : undefined,
+  );
   // 후보의 AI 보조 줄 (AIH-9b). 문장은 전부 코어 `mentionAnnotation` 이 만든다 — 폰은
   // 그리기만 한다. 서버가 쓰는 AI를 안 알려 준 에이전트(구서버)는 null 이라 줄이 없다.
   const annotations = useMemo(
     () =>
       new Map(
-        candidates.map(member => [member.id, mentionAnnotation(member, viewerHumanId)] as const),
+        candidates.map(member => [member.id, mentionAnnotation(formatMessage, member, viewerHumanId)] as const),
       ),
-    [candidates, viewerHumanId],
+    [formatMessage, candidates, viewerHumanId],
   );
   const annotated = candidates.some(member => annotations.get(member.id)?.line != null);
   // 보조 줄이 있는 시트는 행이 크다 — 높이를 같은 식에서 읽어야 반 행이 안 생긴다.
@@ -1606,12 +1678,13 @@ export function Composer({
   const agentNotice = useMemo(
     () =>
       composerAgentNotice(
+        formatMessage,
         calledAgents(mentionRoutingTarget(text, directory.members)),
         viewerHumanId,
         // 두 줄에 안 드는 큰 글자에서는 꼬리가 잘리므로 「보내도 답하지 않아요」를 앞에 둔다.
         {essentialFirst: noticeEssentialFirst(fontScale)},
       ),
-    [text, directory.members, viewerHumanId, fontScale],
+    [formatMessage, text, directory.members, viewerHumanId, fontScale],
   );
   // iOS 에는 `accessibilityLiveRegion` 이 없다(Android 전용). 한 줄이 새로 서거나 말이 바뀔
   // 때 VoiceOver 에 직접 알린다. 같은 말은 다시 읽지 않고(글을 치는 동안 효과가 되돌지 않게
@@ -1822,7 +1895,7 @@ export function Composer({
       // iOS 에는 live region 이 없다(design-review #2945 R4-H1). 막을 때마다 — 이미
       // 안내가 서 있어도 — 소리로 알린다. 웹은 안내를 새로 붙여 다시 읽힌다.
       AccessibilityInfo.announceForAccessibility(
-        `${PHONE_SECRET_KEY_BLOCK_COPY.lead} ${PHONE_SECRET_KEY_BLOCK_COPY.tail}`,
+        formatMessage('chat.composer.secretKeyBlocked'),
       );
       // 자판을 내린다(design-review #2945 R3-B1): 큰 글씨 SE 에서 자판 + 세 줄
       // 입력창 + 안내가 한 화면을 넘어 안내의 첫 문장이 잘린다. 읽을 자리를 먼저
@@ -1838,8 +1911,8 @@ export function Composer({
       return;
     }
     const preview = previewing ? expressionPreview : null;
+    // #6027: 오프라인에서도 보내기를 막지 않는다 — 보내기 줄(`sendLine`)이 대기 사본으로 받아 자동 재시도한다.
     if (
-      offline === true ||
       attachmentBlock !== null ||
       (body === '' && !hasAttachments && preview === null)
     ) {
@@ -1900,7 +1973,6 @@ export function Composer({
     setKeyBlocked,
     text,
     onSend,
-    offline,
     attachmentBlock,
     attachmentKey,
     attachmentSurface.drafts.length,
@@ -1913,18 +1985,15 @@ export function Composer({
     previewing,
     expressionPreview,
     expressionStore,
+    formatMessage,
   ]);
 
-  // 보낼 수 있는가 — 두 조건이고 둘은 다른 종류다. 하나는 「보낼 것이 있는가」,
-  // 하나는 「지금 나갈 수 있는가」다.
-  //
-  // 명령은 네트워크를 타지 않으므로(이 화면에 카드를 여는 일이다) 오프라인에서도
-  // 누를 수 있다.
+  // 보낼 수 있는가 — 오프라인에서도 글을 쓰고 보낼 수 있다(#6027: 보내기 줄이 대기 사본으로 받아
+  // 자동 재시도하고 한도 뒤 실패·다시 보내기를 세운다). 첨부 올리기(`canAttach`)만 오프라인에서 막는다.
   const canSend =
     parsedCommand !== null ||
     showSlash ||
-    (offline !== true &&
-      attachmentBlock === null &&
+    (attachmentBlock === null &&
       (text.trim() !== '' ||
         attachmentSurface.drafts.length > 0 ||
         (previewing && expressionPreview !== null)));
@@ -2057,7 +2126,7 @@ export function Composer({
   // ---- 두 상태 (#4305 → #4456 → #4518) -------------------------------------
   // 누르는 중 **또는** 포커스 **또는** 글. 펼침의 첫 프레임은 이 조건이 처음 참이 되는 렌더이고, 아래 효과가 같은 커밋에서 스프링을 건다.
   // 누르는 중(`pressing`)이 있는 까닭은 **시작 시각**이다: 포커스 이벤트는 손을 뗀 뒤 RN `onPress → focus()` · 네이티브 · JS 를 돌아 와서 첫 포커스에서
-  // `keyboardWillShow` 보다도 39~120ms 늦게 닿았다(시뮬레이터 실측, #4456). 손이 닿는 순간 시작하면(owner 10-25 「누르는 순간 바로」) 그 지연이 없다.
+  // `keyboardWillShow` 보다도 39~120ms 늦게 닿았다(시뮬레이터 실측, #4456). 손이 닿는 순간 즉시 시작하면 그 지연이 없다.
   // 글이 있어도 입력창이 **쉬는 중**이면 그 글은 펼침의 이유가 아니다(위 `restedFlag`). 포커스·누름은 여전히 이유다. 글이 없으면 쉴 것이 없으니 표식은 글이 있을 때만 읽는다.
   const rested = restedFlag && text !== '';
   // 글이 비면(보냄·명령) 표식을 걷는다 — 걷지 않으면 이 방에서 포커스 없이 글이 다시 채워지는 길이 생길 때 낡은 표식이 그 글을 쉬는 초안으로 되살린다. 지금 그런 길은 없어서(글을 치려면 포커스가 먼저다) 방어선이다.
@@ -2372,9 +2441,9 @@ export function Composer({
   const clauses = useMemo(
     () =>
       placeholder === undefined
-        ? composerPlaceholderClauses(channelLabel, recipient)
+        ? composerPlaceholderClauses(formatMessage, channelLabel, recipient)
         : null,
-    [placeholder, channelLabel, recipient],
+    [placeholder, channelLabel, recipient, formatMessage],
   );
   const placeholderProbes = useMemo(
     () => (clauses === null ? [] : placeholderCandidates(clauses)),
@@ -2439,11 +2508,13 @@ export function Composer({
       : clauses.find(clause => clause.id === 'mention-affordance')?.text;
 
   return (
-    <View style={styles.root} testID="composer-root">
+    // `box-none`: 위 빈 여백(`composerTopAir` 8pt)의 탭만 바로 위 레일(`RAIL_HIT_SLOP.bottom`)로 흘려 보내고,
+    // 알약과 모든 컴포저 자식은 그대로 터치를 받는다(#6149).
+    <View pointerEvents="box-none" style={styles.root} testID="composer-root">
       {showSlash ? (
         <View style={styles.mentions} testID="slash-list">
           <Text style={styles.slashHead} accessibilityRole="header">
-            {SLASH_LIST_HEAD}
+            {formatMessage(SLASH_LIST_HEAD_KEY)}
           </Text>
           <ScrollView
             style={{maxHeight: slashListMaxHeight(fontScale, windowHeight)}}
@@ -2455,7 +2526,7 @@ export function Composer({
                 accessibilityRole="button"
                 accessibilityLabel={`${row.label} ${row.hint}`}
                 onPress={() => acceptSlash(row)}
-                accessibilityHint={index === 0 ? SLASH_DEFAULT_HINT : undefined}
+                accessibilityHint={index === 0 ? formatMessage(SLASH_DEFAULT_HINT_KEY) : undefined}
                 style={({pressed}) => [
                   styles.slashRow,
                   {minHeight: slashRowHeight(fontScale)},
@@ -2492,6 +2563,7 @@ export function Composer({
           </ScrollView>
         </View>
       ) : null}
+      {phoneEntry.showing ? <MentionGuide onClose={phoneEntry.close} /> : null}
       {showMentions ? (
         <View
           style={[styles.mentions, {maxHeight: mentionsMaxHeight}]}
@@ -2548,7 +2620,7 @@ export function Composer({
                   accessibilityLabel={[
                     member.displayName,
                     mentionHandleLabel(member, query?.text ?? ''),
-                    member.kind === 'agent' ? MENTION_AGENT_KIND : null,
+                    member.kind === 'agent' ? formatMessage(MENTION_AGENT_KIND_KEY) : null,
                     annotationLine,
                   ]
                     .filter(Boolean)
@@ -2633,7 +2705,7 @@ export function Composer({
                     // `flexShrink`) 한 줄로 안 묶이면 접히고, 접힌 행은 이 배치가
                     // 세운 정수 행 산술이 세는 높이를 넘는다.
                     <Text style={styles.mentionKind} numberOfLines={1}>
-                      {MENTION_AGENT_KIND}
+                      {formatMessage(MENTION_AGENT_KIND_KEY)}
                     </Text>
                   ) : null}
                     </>
@@ -2641,6 +2713,9 @@ export function Composer({
                 </Pressable>
               );
             })}
+            <AbsentAgentGroup agents={absentMatches} directory={directory} query={query?.text ?? ''}
+              onRequest={onRequestChannelAddition} />
+            {phoneEntry.row}
           </ScrollView>
           {sheetHasMore && !sheetAtEnd ? (
             // 한 행만 보이는 큰 글자(막대는 끄는 동안에만 보인다)에서 「아래에 더 있다」. 높이를
@@ -2669,7 +2744,8 @@ export function Composer({
         />
       ) : null}
 
-      {admissionHint !== null ? <Text style={styles.hint} accessibilityLiveRegion="polite" testID="composer-dm-admission-hint">{admissionHint}</Text> : null}
+      {admissionHint !== null ? ( <Text style={styles.hint} accessibilityLiveRegion="polite" testID="composer-dm-admission-hint">{admissionHint}</Text>
+      ) : null}
       {dmHint !== undefined ? (
         dmHint !== null && text.trim() === '' ? (
           <Text style={styles.hint} testID="composer-dm-hint">
@@ -2712,17 +2788,12 @@ export function Composer({
           accessibilityRole="alert"
           testID="composer-key-blocked">
           <Text style={styles.keyBlockText} lineBreakStrategyIOS="hangul-word">
-            {`${PHONE_SECRET_KEY_BLOCK_COPY.lead} ${PHONE_SECRET_KEY_BLOCK_COPY.tail}`}
+            {formatMessage('chat.composer.secretKeyBlocked')}
           </Text>
         </View>
       ) : null}
 
-      {offline ? (
-        // 완성된 문장이라 `Sentence` 다 — 어절 가운데서 꺾이지 않는다(5a M1, #5288).
-        <Sentence style={styles.offline} testID="composer-offline">
-          {offlineNote ?? COMPOSER_OFFLINE_COPY}
-        </Sentence>
-      ) : null}
+      {/* #6027: 입력창 위 오프라인 안내 문장을 두지 않는다 — 끊김·복귀 때 입력창과 마지막 줄이 움직이지 않게. */}
 
       {/* 보내기 전 링크 미리보기(#5016): 알약 바로 위, 인용 줄 위다(웹과 같은 순서 — 인용이 입력창에 가장
           가깝다). 알약 **밖**이라 ✕가 보내기를 일으키지 않는다. 높이 예산(`composerColumnBudget`)에는 넣지 않는다 —
@@ -2806,6 +2877,7 @@ export function Composer({
           inset={INPUT_TEXT_LEFT}
           drafts={attachmentSurface.drafts}
           pickerIssue={attachmentSurface.pickerIssue}
+          rejected={attachmentSurface.rejected}
           onRemove={localId => dropDraft(attachmentKey, localId)}
           onRetry={localId => {
             if (stableAttachmentTarget !== null) {
@@ -2826,13 +2898,14 @@ export function Composer({
           <Pressable
             ref={attachRef}
             accessibilityRole="button"
-            accessibilityLabel={ATTACH_COPY.attach}
+            accessibilityLabel={formatMessage(ATTACH_COPY.attach)}
             accessibilityHint={
               offline
-                ? offlineNote ?? COMPOSER_OFFLINE_COPY
+                ? offlineNote ?? formatMessage(COMPOSER_OFFLINE_KEY)
                 : attachmentSurface.drafts.length >=
                     MAX_ATTACHMENTS_PER_MESSAGE
-                  ? `첨부는 ${MAX_ATTACHMENTS_PER_MESSAGE}개까지 고를 수 있어요`
+                  ? formatMessage('chat.composer.attachmentLimit', {
+                      count:MAX_ATTACHMENTS_PER_MESSAGE})
                   : undefined
             }
             accessibilityState={{disabled: !canAttach}}
@@ -2890,7 +2963,7 @@ export function Composer({
           // 버튼을 뺐으므로(DS2-4 검수 M-4). `textFaint` 는 알약 위 3.6~3.8:1 이었다.
           placeholderTextColor={palette.textMuted}
           keyboardAppearance={keyboardAppearance}
-          accessibilityLabel={placeholder ?? composerFieldLabel(channelLabel, recipient)}
+          accessibilityLabel={placeholder ?? composerFieldLabel(formatMessage, channelLabel, recipient)}
           accessibilityHint={placeholderHint}
           multiline
           // 쉬는 초안(#4614)은 스크롤하지 않는다: 입력창 안이 끝 쪽으로 스크롤된 채(캐럿이 끝에 있었다) 한 줄로 줄면 그 스크롤이 남아 첫 줄이 아니라 중간 줄이 알약에 보였다(시뮬레이터 실측).
@@ -2997,12 +3070,13 @@ export function Composer({
             {TOOL_SLOTS.includes('mention') ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={TOOL_COPY.mention}
+                accessibilityLabel={formatMessage(TOOL_COPY.mention)}
                 hitSlop={ATTACH_SLOP}
                 onPress={insertMention}
                 style={({pressed}) => [styles.tool, pressed && styles.pressed]}
                 testID="composer-tool-mention">
-                <Text allowFontScaling={false} style={styles.toolGlyph}>@</Text>
+                <Text allowFontScaling={false} style={styles.toolGlyph}>@
+                  </Text>
               </Pressable>
             ) : null}
           </Animated.View>
@@ -3034,9 +3108,9 @@ export function Composer({
           // 안 들린다. 위의 문장은 별개의 요소라 순서대로 훑어야 닿는데, 버튼에
           // 먼저 도착하는 길(로터·직접 탐색)이 있다. 이유는 버튼이 함께 든다.
           accessibilityHint={
-            offline
-              ? offlineNote ?? COMPOSER_OFFLINE_COPY
-              : attachmentBlockCopy ?? undefined
+            attachmentBlockKey === null
+              ? undefined
+              : formatMessage(attachmentBlockKey)
           }
           accessibilityState={{disabled: !canSend}}
           disabled={!canSend}
@@ -3044,12 +3118,13 @@ export function Composer({
           onPress={submit}
           style={({pressed}) => [
             styles.send,
+            {borderRadius: sendBorderRadius},
             !canSend && styles.sendDisabled,
             pressed && canSend && styles.sendPressed,
           ]}
           testID="composer-send">
           {/* 시안 `.a-send` — 잉크 원 안의 ↑. 이름(「보내기」·「답글 보내기」)은
-              보이는 글자에서 낭독 라벨로만 옮겼다 — owner 표 「오른쪽 원형 ↑」. */}
+              보이는 글자에서 낭독 라벨로만 옮겼다 — DS2-4 규격 오른쪽 원형 ↑. */}
           <Image
             source={CONV_ICONS.up}
             style={[styles.sendGlyph, {tintColor: palette.onPrimary}]}
@@ -3066,6 +3141,7 @@ export function Composer({
         onPickFile={() => chooseAttachment('file')}
         onDismissed={() => void runPendingPick()}
         photos={photoCard}
+        paste={pasteMenu}
       />
     </View>
   );
@@ -3396,7 +3472,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     color: color.textFaint,
   },
   // 못 부르는 행은 이름·핸들·자물쇠·칩만 흐리게 한다 — 보조 줄은 **흐리지 않다**. 그 줄이 못
-  // 부르는 까닭(「박다연 님만 부를 수 있어요」)의 유일한 눈에 보이는 문장이라, 행 전체에 0.6 을
+  // 부르는 까닭(「박서연 님만 부를 수 있어요」)의 유일한 눈에 보이는 문장이라, 행 전체에 0.6 을
   // 주면 가장 안 읽히는 글자가 가장 중요한 말을 든다(design-review H1). 눌린 동안은 흐리지 않다.
   mentionLockedDim: {opacity: 0.6},
   // 「아래에 더 있다」 표지가 서는 오른쪽 띠. 행이 이 띠를 비워 두므로 줄이 표지 밑으로 안 간다.
@@ -3485,12 +3561,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
    * 코어 `approvalNote.ts` §색 계약이고, 그 답이 갈라지지 않게 지키는 것이
    * `approvalCard.test.tsx` 의 대조 고정 단정이다.
    */
-  offline: {
-    paddingHorizontal: CONV.composerDockInset,
-    paddingTop: space.sm,
-    fontSize: font.meta,
-    color: color.text,
-  },
   pressed: {backgroundColor: color.surfacePressed},
   // ---- 슬래시 목록 (#2945, 시안 `.menu`·`.mi`) ------------------------------
   slashHead: {

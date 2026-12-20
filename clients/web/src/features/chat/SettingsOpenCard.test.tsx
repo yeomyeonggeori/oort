@@ -5,7 +5,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import type { Message, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import * as surfaces from "@momo/core/features/capabilities/serverSurfaces";
@@ -36,7 +39,7 @@ function member(id: string, kind: "human" | "agent", displayName: string, handle
 }
 
 const directory = makeDirectory([
-  member(HUMAN, "human", "곽성재", "sj"),
+  member(HUMAN, "human", "한지후", "sj"),
   member(OTHER, "human", "김하늘", "sky"),
   member(AGENT, "agent", "hermes", "hermes"),
 ]);
@@ -70,7 +73,7 @@ const SESSION: SessionContextValue = {
   session: {
     accessToken: "access",
     refreshToken: "refresh",
-    member: { id: HUMAN, workspaceId: "w", kind: "human", displayName: "곽성재", handle: "sj" },
+    member: { id: HUMAN, workspaceId: "w", kind: "human", displayName: "한지후", handle: "sj" },
     realtimeWebSocketUrl: "wss://example.test/connection/websocket",
   },
   workspaceId: "w",
@@ -81,12 +84,20 @@ const SESSION: SessionContextValue = {
 };
 
 /** 표면 판정 훅(`useSurfaceProvidedPredicate`)이 세션·쿼리 문맥을 요구한다. 호스트 목록은 못 받아 「없음」이다. */
+// 이 파일은 한국어 문구를 단정한다(#6044): 공급자 밖의 화면은 번들된 영어로 그리므로 한국어 언어 객체로 감싼다.
+let ko: AppLocale;
+beforeAll(async () => {
+  ko = await koreanLocale();
+});
+
 function Providers({ children }: { children: React.ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return (
     <QueryClientProvider client={client}>
       <SessionProvider value={SESSION}>
-        <MemoryRouter initialEntries={["/c/general"]}>{children}</MemoryRouter>
+        <LocaleProvider locale={ko}>
+          <MemoryRouter initialEntries={["/c/general"]}>{children}</MemoryRouter>
+        </LocaleProvider>
       </SessionProvider>
     </QueryClientProvider>
   );
@@ -135,7 +146,7 @@ describe("SettingsOpenSuggestion", () => {
 
   it("남에게는 한 줄이고 버튼이 없다", () => {
     mount(cardFor({ section: "notifications" }), OTHER);
-    expect(screen.getByTestId("settings-suggest-line").textContent).toContain("곽성재에게 「알림 설정 열기」 카드를 제안했어요");
+    expect(screen.getByTestId("settings-suggest-line").textContent).toContain("한지후에게 「알림 설정 열기」 카드를 제안했어요");
     expect(screen.queryByRole("button")).toBeNull();
   });
 
@@ -162,6 +173,22 @@ describe("SettingsOpenSuggestion", () => {
     );
     const { container } = mount(cardFor({ section: "code" }, "실행 호스트 설정 열기"), HUMAN);
     expect(container.querySelector("[data-testid='settings-suggest']")).toBeNull();
+  });
+
+  it("기억 섹션은 teamMemory 표면이 켜졌을 때만 카드가 서고 미제공 서버에서는 숨는다 (#6679)", () => {
+    const real = surfaces.isSurfaceProvided;
+    vi.spyOn(surfaces, "isSurfaceProvided").mockImplementation((id) =>
+      id === "teamMemory" ? false : real(id)
+    );
+    const hidden = mount(cardFor({ section: "memory" }, "기억 설정 열기"), HUMAN);
+    expect(hidden.container.querySelector("[data-testid='settings-suggest']")).toBeNull();
+    hidden.unmount();
+
+    vi.restoreAllMocks();
+    mount(cardFor({ section: "memory" }, "기억 설정 열기"), HUMAN);
+    expect(screen.getByTestId("settings-suggest-label").textContent).toContain("기억 설정");
+    fireEvent.click(screen.getByTestId("settings-suggest-open"));
+    expect(screen.getByTestId("where").textContent).toContain("/settings?section=memory");
   });
 
   it("ai.connect 제안은 여전히 연결 카드 자리로 간다(분기가 settings.open만 가른다)", () => {

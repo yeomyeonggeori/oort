@@ -194,7 +194,7 @@ describe("키가 없으면 「나중에」로 넘어가고 도우미는 꺼진 �
     expect(q("onboarding-team-ai-key-input")).not.toBeNull();
     expect(q("onboarding-team-ai-key-save")).not.toBeNull();
     expect(q("onboarding-team-ai-key-cancel")).toBeNull();
-    expect(q("onboarding-team-ai-title")?.textContent).toBe("팀 AI 키를 넣어 볼까요?");
+    expect(q("onboarding-team-ai-title")?.textContent).toBe("팀 API 키를 넣어 볼까요?");
     expect(q("onboarding-team-ai-skip")?.textContent).toBe("나중에");
     await click("onboarding-team-ai-skip");
     expect(onSkip).toHaveBeenCalledTimes(1);
@@ -208,7 +208,7 @@ describe("키가 없으면 「나중에」로 넘어가고 도우미는 꺼진 �
     await settle();
     expect(view()).toBe("not-operator");
     expect(q("onboarding-team-ai-key-input")).toBeNull();
-    expect(q("onboarding-team-ai-title")?.textContent).toBe("팀 AI 키는 서버 운영자가 넣어요.");
+    expect(q("onboarding-team-ai-title")?.textContent).toBe("팀 API 키는 서버 운영자가 넣어요.");
     await click("onboarding-team-ai-continue-skip");
     expect(onSkip).toHaveBeenCalledTimes(1);
     expect(writesSoFar()).toBe(0);

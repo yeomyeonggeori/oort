@@ -1,5 +1,6 @@
 import { ApiError, type MembershipRole, type RosterMember } from "@momo/core/lib/api";
 import { uuidEq } from "@momo/core/lib/api";
+import { isPersonalAgent, isPersonalAgentOwner } from "@momo/core/features/agents/hubModel";
 
 // 에이전트 프로필 카드의 판정 (#3821, #3729 흡수). 화면은 이 두 함수의 답만 그린다.
 
@@ -10,9 +11,13 @@ import { uuidEq } from "@momo/core/lib/api";
  */
 export function canEditAgentIdentity(
   viewer: { id: string; kind: "human" | "agent"; role: MembershipRole | undefined },
-  agent: Pick<RosterMember, "ownerHumanId">
+  agent: Pick<
+    RosterMember,
+    "ownerHumanId" | "owner" | "classification" | "classificationStatus" | "brain" | "callableBy" | "executionPlace"
+  >
 ): boolean {
   if (viewer.kind !== "human") return false;
+  if (isPersonalAgent(agent)) return isPersonalAgentOwner(viewer, agent);
   if (viewer.role === "owner" || viewer.role === "admin") return true;
   return uuidEq(agent.ownerHumanId, viewer.id);
 }

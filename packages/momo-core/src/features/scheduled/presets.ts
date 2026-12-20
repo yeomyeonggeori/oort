@@ -1,3 +1,5 @@
+import type { LocaleService } from "../../i18n/context";
+import { formatCalendarTimeSlot } from "../../lib/calendar";
 import {
   customDueAtMs,
   localDateInputValue,
@@ -5,7 +7,7 @@ import {
   localTimeInputValue,
   nextMondayLocalHour,
 } from "../reminders/presets";
-import { SCHEDULED_COPY } from "./copy";
+import { SCHEDULED_COPY, type ScheduledPlainKey, type ScheduledRef } from "./copy";
 import { SCHEDULED_MAX_LEAD_MS, SCHEDULED_MIN_LEAD_MS } from "./types";
 
 // =============================================================================
@@ -24,9 +26,11 @@ import { SCHEDULED_MAX_LEAD_MS, SCHEDULED_MIN_LEAD_MS } from "./types";
 /** 프리셋이 걸리는 현지 시각. */
 export const SCHEDULED_PRESET_HOUR = 9;
 
-const WEEKDAY_SHORT = ["일", "월", "화", "수", "목", "금", "토"] as const;
-const WEEKDAY_LONG = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"] as const;
+/** 시각·날짜 표기에 필요한 언어 서비스의 일부. 화면은 설치된 `LocaleService`를 통째로 넘긴다. */
+export type ScheduledTimeLocale = Pick<LocaleService, "formatMessage" | "context">;
+
 const DAY_MS = 86_400_000;
+const intlFormatters = new Map<string, Intl.DateTimeFormat>();
 
 /** 현지 달력의 날짜 번호. 시간대와 무관한 정수라서 「며칠 뒤」를 24시간 곱으로 세지 않는다. */
 function localDayNumber(ms: number): number {
@@ -34,31 +38,107 @@ function localDayNumber(ms: number): number {
   return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS);
 }
 
-/** 「오전 9:00」·「오후 3:05」: 12시간제, 분은 두 자리, 시는 한 자리도 된다(명세 0.2). */
-function timeLabel(atMs: number): string {
-  const date = new Date(atMs);
-  const hour = date.getHours();
-  const minute = String(date.getMinutes()).padStart(2, "0");
-  const period = hour < 12 ? "오전" : "오후";
-  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${period} ${hour12}:${minute}`;
+function formatIntl(
+  formatLocale: string,
+  options: Intl.DateTimeFormatOptions,
+  atMs: number
+): string {
+  const zone = deviceZoneName();
+  const key = `${zone}|${formatLocale}|${JSON.stringify(options)}`;
+  try {
+    let formatter = intlFormatters.get(key);
+    if (formatter === undefined) {
+      formatter = new Intl.DateTimeFormat(formatLocale, options);
+      if (intlFormatters.size >= 64) intlFormatters.clear();
+      intlFormatters.set(key, formatter);
+    }
+    return formatter.format(atMs);
+  } catch {
+    return new Intl.DateTimeFormat("en-US", options).format(atMs);
+  }
 }
 
-function yearPrefix(atMs: number, nowMs: number): string {
-  const year = new Date(atMs).getFullYear();
-  return year === new Date(nowMs).getFullYear() ? "" : `${year}년 `;
+/**
+ * 예약 화면의 단일 시각 표기(12시간 · 24시간, 명세 0.2 · #6539).
+ *
+ * 12시간 · 24시간 선택은 언제나 언어 서비스의 `hourCycle` 하나만 따른다.
+ * - `ko-KR`의 12시간제(`h11` · `h12`)는 Node/ICU 판에 따라 「AM 9:00」으로 떨어질 수 있어
+ *   사전의 `scheduled.time.clock12`(「오전 9:00」 · 「오후 3:05」)를 쓴다.
+ * - `ko-KR`의 24시간제(`h23` · `h24`)와 그 밖의 모든 언어(12시간 · 24시간 모두)는
+ *   `Intl.DateTimeFormat`(`formatCalendarTimeSlot`) 표기를 그대로 쓴다.
+ *
+ * 결과 문장 · 빠른 시각 칩 · 시각 입력 칸 · 30분 시각 목록이 모두 이 함수를 거쳐
+ * 한 화면 안에서 12시간과 24시간 표기가 섞이지 않는다.
+ */
+export function formatScheduledClock(
+  locale: ScheduledTimeLocale,
+  hour: number,
+  minute: number
+): string {
+  const { messageLocale, formatLocale, hourCycle } = locale.context;
+  if (messageLocale === "ko-KR" && (hourCycle === "h11" || hourCycle === "h12")) {
+    const meridiem = hour < 12 ? "am" : "pm";
+    const hour12 =
+      hourCycle === "h11"
+        ? String(hour % 12)
+        : String(hour % 12 === 0 ? 12 : hour % 12);
+    return locale.formatMessage(SCHEDULED_COPY.time.clock12, {
+      meridiem,
+      hour: hour12,
+      minute: String(minute).padStart(2, "0"),
+    });
+  }
+  return formatCalendarTimeSlot(hour, minute, formatLocale, hourCycle);
+}
+
+function timeLabel(locale: ScheduledTimeLocale, atMs: number): string {
+  const date = new Date(atMs);
+  return formatScheduledClock(locale, date.getHours(), date.getMinutes());
 }
 
 /** 「10월 26일 (월)」, 다른 해는 「2027년 1월 4일 (월)」. 「오늘·내일」 같은 말이 아닌 날짜 표기다. */
-export function formatScheduledDate(atMs: number, nowMs: number): string {
-  const date = new Date(atMs);
-  return `${yearPrefix(atMs, nowMs)}${date.getMonth() + 1}월 ${date.getDate()}일 (${WEEKDAY_SHORT[date.getDay()]})`;
+export function formatScheduledDate(
+  locale: ScheduledTimeLocale,
+  atMs: number,
+  nowMs: number
+): string {
+  const sameYear = new Date(atMs).getFullYear() === new Date(nowMs).getFullYear();
+  const { formatLocale } = locale.context;
+  const date = formatIntl(
+    formatLocale,
+    sameYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" },
+    atMs
+  );
+  const weekday = formatIntl(formatLocale, { weekday: "short" }, atMs);
+  return locale.formatMessage(SCHEDULED_COPY.time.dateShort, { date, weekday });
 }
 
 /** 「10월 23일 금요일」, 다른 해는 연도 포함. 낭독용으로 요일을 푼다. */
-function dateAria(atMs: number, nowMs: number): string {
-  const date = new Date(atMs);
-  return `${yearPrefix(atMs, nowMs)}${date.getMonth() + 1}월 ${date.getDate()}일 ${WEEKDAY_LONG[date.getDay()]}`;
+function dateAria(locale: ScheduledTimeLocale, atMs: number, nowMs: number): string {
+  const sameYear = new Date(atMs).getFullYear() === new Date(nowMs).getFullYear();
+  return formatIntl(
+    locale.context.formatLocale,
+    sameYear
+      ? { month: "long", day: "numeric", weekday: "long" }
+      : { year: "numeric", month: "long", day: "numeric", weekday: "long" },
+    atMs
+  );
+}
+
+/**
+ * 0·1·2일 뒤를 「오늘·내일·모레」 같은 말로 바꾼다. 언어에 고유 낱말이 없을 때(예: 영어 2일 뒤 `in 2 days`)
+ * `Intl.RelativeTimeFormat`이 숫자(`integer`)를 내므로 `null`로 돌려 날짜 표기로 넘긴다.
+ */
+function spokenDay(locale: ScheduledTimeLocale, diffDays: number): string | null {
+  if (diffDays !== 0 && diffDays !== 1 && diffDays !== 2) return null;
+  try {
+    const rtf = new Intl.RelativeTimeFormat(locale.context.formatLocale, { numeric: "auto" });
+    const parts = rtf.formatToParts(diffDays, "day");
+    if (parts.some((part) => part.type === "integer")) return null;
+    return parts.map((part) => part.value).join("");
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -79,13 +159,21 @@ export interface ScheduledAtParts {
   aria: string;
 }
 
-export function formatScheduledAt(atMs: number, nowMs: number): ScheduledAtParts {
+export function formatScheduledAt(
+  locale: ScheduledTimeLocale,
+  atMs: number,
+  nowMs: number
+): ScheduledAtParts {
   const diffDays = localDayNumber(atMs) - localDayNumber(nowMs);
-  const time = timeLabel(atMs);
-  const spoken = diffDays === 0 ? "오늘" : diffDays === 1 ? "내일" : diffDays === 2 ? "모레" : null;
-  const day = spoken ?? formatScheduledDate(atMs, nowMs);
-  const full = `${day} ${time}`;
-  const aria = spoken === null ? `${dateAria(atMs, nowMs)} ${time}` : `${full}, ${dateAria(atMs, nowMs)}`;
+  const time = timeLabel(locale, atMs);
+  const spoken = spokenDay(locale, diffDays);
+  const day = spoken ?? formatScheduledDate(locale, atMs, nowMs);
+  const full = locale.formatMessage(SCHEDULED_COPY.time.dayTime, { day, time });
+  const ariaDate = dateAria(locale, atMs, nowMs);
+  const aria =
+    spoken === null
+      ? locale.formatMessage(SCHEDULED_COPY.time.ariaDate, { date: ariaDate, time })
+      : locale.formatMessage(SCHEDULED_COPY.time.ariaSpoken, { when: full, date: ariaDate });
   return { day, time, full, aria };
 }
 
@@ -122,9 +210,9 @@ export function scheduledZoneLabel(atMs: number, zoneName: string = deviceZoneNa
   return zoneName === "" ? offset : `${zoneName} (${offset})`;
 }
 
-/** 메뉴·대화상자의 안내 줄 한 문장: 「Asia/Seoul (UTC+9) 기준이에요」. */
-export function scheduledZoneLine(atMs: number, zoneName?: string): string {
-  return SCHEDULED_COPY.menu.zone(scheduledZoneLabel(atMs, zoneName));
+/** 메뉴·대화상자의 안내 줄 한 문장 「Asia/Seoul (UTC+9) 기준이에요」의 키와 값. */
+export function scheduledZoneLine(atMs: number, zoneName?: string): ScheduledRef {
+  return { key: SCHEDULED_COPY.menu.zone, values: { zone: scheduledZoneLabel(atMs, zoneName) } };
 }
 
 // ---- 프리셋 -----------------------------------------------------------------------
@@ -133,8 +221,8 @@ export type ScheduledPresetId = "tomorrow" | "next-monday";
 
 export interface ScheduledPreset {
   id: ScheduledPresetId;
-  /** 이름: 「내일」·「다음 주 월요일」. */
-  label: string;
+  /** 이름 「내일」·「다음 주 월요일」의 키. */
+  labelKey: ScheduledPlainKey;
   atMs: number;
   /** 「오전 9:00」. */
   time: string;
@@ -144,15 +232,31 @@ export interface ScheduledPreset {
   aria: string;
 }
 
-function presetFor(id: ScheduledPresetId, atMs: number, nowMs: number): ScheduledPreset {
-  const parts = formatScheduledAt(atMs, nowMs);
+function presetFor(
+  locale: ScheduledTimeLocale,
+  id: ScheduledPresetId,
+  atMs: number,
+  nowMs: number
+): ScheduledPreset {
+  const parts = formatScheduledAt(locale, atMs, nowMs);
+  const labelKey = id === "tomorrow" ? SCHEDULED_COPY.preset.tomorrow : SCHEDULED_COPY.preset.nextMonday;
+  // 보내기 메뉴와 예약 대화 상자 빠른 칩이 같은 낭독 이름을 쓴다(#6539): 같은 해에는 해를 빼고,
+  // 두 프리셋 모두 보이는 글(「내일 …」·「다음 주 월요일 …」)로 시작한다. 보이는 이름이 낭독 이름
+  // 안에 있어야 음성 제어가 그 단추를 찾는다.
+  const aria = locale.formatMessage(SCHEDULED_COPY.time.ariaSpoken, {
+    when: locale.formatMessage(SCHEDULED_COPY.preset.labelTime, {
+      label: locale.formatMessage(labelKey),
+      time: parts.time,
+    }),
+    date: dateAria(locale, atMs, nowMs),
+  });
   return {
     id,
-    label: id === "tomorrow" ? SCHEDULED_COPY.preset.tomorrow : SCHEDULED_COPY.preset.nextMonday,
+    labelKey,
     atMs,
     time: parts.time,
-    date: formatScheduledDate(atMs, nowMs),
-    aria: parts.aria,
+    date: formatScheduledDate(locale, atMs, nowMs),
+    aria,
   };
 }
 
@@ -161,11 +265,11 @@ function presetFor(id: ScheduledPresetId, atMs: number, nowMs: number): Schedule
  * 같은 시각이라(다음 주 월요일이 곧 내일) 둘째를 숨긴다. 요일이 아니라 **시각이 같은지**로
  * 판정해서, 같은 시각 두 줄이 서는 길 자체가 없다.
  */
-export function scheduledPresets(nowMs: number): ScheduledPreset[] {
+export function scheduledPresets(locale: ScheduledTimeLocale, nowMs: number): ScheduledPreset[] {
   const tomorrow = localHourOnOffsetDay(nowMs, 1, SCHEDULED_PRESET_HOUR);
   const nextMonday = nextMondayLocalHour(nowMs, SCHEDULED_PRESET_HOUR);
-  const presets = [presetFor("tomorrow", tomorrow, nowMs)];
-  if (nextMonday !== tomorrow) presets.push(presetFor("next-monday", nextMonday, nowMs));
+  const presets = [presetFor(locale, "tomorrow", tomorrow, nowMs)];
+  if (nextMonday !== tomorrow) presets.push(presetFor(locale, "next-monday", nextMonday, nowMs));
   return presets;
 }
 
@@ -187,15 +291,15 @@ export function validateSendAt(atMs: number | null, nowMs: number): SendAtProble
   return null;
 }
 
-/** 검증 결과의 오류 줄 문장. */
-export function sendAtProblemSentence(problem: SendAtProblem): string {
+/** 검증 결과의 오류 줄 문장의 키. */
+export function sendAtProblemRef(problem: SendAtProblem): ScheduledRef {
   switch (problem) {
     case "soon":
-      return SCHEDULED_COPY.dialog.errSoon;
+      return { key: SCHEDULED_COPY.dialog.errSoon };
     case "far":
-      return SCHEDULED_COPY.dialog.errFar;
+      return { key: SCHEDULED_COPY.dialog.errFar };
     case "invalid":
-      return SCHEDULED_COPY.dialog.errInvalid;
+      return { key: SCHEDULED_COPY.dialog.errInvalid };
   }
 }
 

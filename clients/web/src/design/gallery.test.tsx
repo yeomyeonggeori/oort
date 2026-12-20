@@ -428,6 +428,122 @@ describe("src/design/ui export 전수", () => {
   it("출하 Dialog 프리미티브에 갤러리 마커가 없다", () => {
     expect(DIALOG_SRC).not.toMatch(/data-gallery-export/);
   });
+
+  it("창 부품 견본 넷(보기·입력·짧은 확인·긴 몸)이 Q7·Q8·Q10 규격으로 렌더된다 (#7486)", () => {
+    const host = renderGallery();
+    const section = host.querySelector('[data-testid="dialog-components-gallery"]');
+    expect(section).not.toBeNull();
+
+    const view = section?.querySelector('[data-testid="gallery-dialog-view"]');
+    const input = section?.querySelector('[data-testid="gallery-dialog-input"]');
+    const confirm = section?.querySelector('[data-testid="gallery-dialog-confirm"]');
+    const scroll = section?.querySelector('[data-testid="gallery-dialog-scroll"]');
+    expect(view).not.toBeNull();
+    expect(input).not.toBeNull();
+    expect(confirm).not.toBeNull();
+    expect(scroll).not.toBeNull();
+
+    // Q7: 보기 창만 X 1개, 입력·짧은 확인·긴 몸은 X 0개
+    expect(view?.querySelectorAll("[data-dialog-close]").length).toBe(1);
+    expect(input?.querySelectorAll("[data-dialog-close]").length).toBe(0);
+    expect(confirm?.querySelectorAll("[data-dialog-close]").length).toBe(0);
+    expect(scroll?.querySelectorAll("[data-dialog-close]").length).toBe(0);
+
+    // Q8: 보기 창 위험 입구는 빨강 글자 + 채움 없음, 짧은 확인만 빨강 채움
+    const dangerEntry = view?.querySelector("[data-dialog-danger-entry]");
+    expect(dangerEntry).not.toBeNull();
+    expect(dangerEntry?.className).toContain("text-danger");
+    expect(dangerEntry?.className).not.toContain("bg-danger-fill");
+    const confirmPrimary = confirm?.querySelector("[data-dialog-primary]");
+    expect(confirmPrimary?.className).toContain("bg-danger-fill");
+
+    // Q10: 긴 몸 창은 감지점 2개와 dialog-scroll-edge · 공용 초점 고리를 갖는다
+    const scrollBody = scroll?.querySelector("[data-dialog-body]");
+    expect(scrollBody?.className).toContain("dialog-scroll-edge");
+    expect(scrollBody?.querySelectorAll("[data-dialog-sentinel]").length).toBe(2);
+    const scrollport = scrollBody?.querySelector("[data-dialog-scrollport]");
+    expect(scrollport?.className).toContain("focus-visible:focus-ring");
+
+    // 긴 몸 견본은 판 전체 높이를 360px로 자르지 않고 몸 스크롤 칸을 제한해 발이 판 밖으로 나가지 않는다
+    const previewCss = readFileSync(PREVIEW_PATH, "utf8");
+    expect(previewCss).toMatch(
+      /\.gallery-dialog-scroll-panel\s*\{\s*max-block-size:\s*none;\s*\}/
+    );
+    expect(previewCss).toMatch(
+      /\.gallery-dialog-scroll-panel\s+\[data-dialog-scrollport\]\s*\{\s*max-block-size:\s*\d+px;\s*\}/
+    );
+
+    // 창 제목은 두 줄 자르기 없이 끝까지 줄바꿈한다
+    for (const heading of section?.querySelectorAll('[data-dialog-header] h2') ?? []) {
+      expect(heading.className).not.toMatch(/\bline-clamp-/);
+      expect(heading.className).toContain("break-keep");
+      expect(heading.className).toContain("[overflow-wrap:anywhere]");
+    }
+
+    // 보기 창 닫기 X는 폰 폭 44px tap-target을 갖는다
+    const closeBtn = view?.querySelector("[data-dialog-close]");
+    expect(closeBtn?.className).toContain("tap-target");
+
+    // 회색 안내 상자 0개
+    // 안내가 0개여도 통과하지 않게 개수(갤러리 견본 5개)와 뜻 종류를 먼저 센다.
+    const notes = [...(section?.querySelectorAll("[data-dialog-note]") ?? [])];
+    expect(notes.length).toBe(5);
+    expect(notes.filter((note) => note.getAttribute("data-dialog-note-tone") === "warn").length).toBe(2);
+    for (const note of notes) {
+      expect(note.className).not.toContain("bg-surface-muted");
+    }
+  });
+});
+
+describe("단추 종류 × 상태 (DS-05 #6074)", () => {
+  it("종류 4 × 상태 6 = 24칸이 서고, 진행 중 칸만 aria-busy다", () => {
+    const host = renderGallery();
+    const grid = host.querySelector('[data-testid="button-kind-state-grid"]');
+    const cells = [...(grid?.querySelectorAll("[data-button-cell]") ?? [])];
+    const kinds = ["default", "secondary", "ghost", "destructive"];
+    const states = ["rest", "hover", "active", "focus", "disabled", "busy"];
+    const expected = kinds.flatMap((kind) => states.map((state) => `${kind}|${state}`));
+    expect(cells.map((cell) => cell.getAttribute("data-button-cell")).sort()).toEqual(
+      [...expected].sort()
+    );
+    for (const cell of cells) {
+      const busy = cell.querySelector("button")?.getAttribute("aria-busy") === "true";
+      expect(busy, cell.getAttribute("data-button-cell") ?? "").toBe(
+        cell.getAttribute("data-button-cell")?.endsWith("|busy")
+      );
+    }
+  });
+});
+
+describe("아이콘 단추 크기 × 상태 (DS-12 #6080)", () => {
+  it("크기 3 × 상태 6 = 18칸과 종류 4가 서고, 모든 단추에 aria-label이 있고 title은 0개다", () => {
+    const host = renderGallery();
+    const grid = host.querySelector('[data-testid="icon-button-size-state-grid"]');
+    const cells = [...(grid?.querySelectorAll("[data-icon-button-cell]") ?? [])];
+    const sizes = ["sm", "md", "default"];
+    const states = ["rest", "hover", "active", "focus", "disabled", "busy"];
+    const expected = sizes.flatMap((size) => states.map((state) => `${size}|${state}`));
+    expect(cells.map((cell) => cell.getAttribute("data-icon-button-cell")).sort()).toEqual(
+      [...expected].sort()
+    );
+    for (const cell of cells) {
+      const buttons = [...cell.querySelectorAll("button")];
+      expect(buttons.length).toBeGreaterThanOrEqual(1);
+      const expectBusy = cell.getAttribute("data-icon-button-cell")?.endsWith("|busy") ?? false;
+      for (const button of buttons) {
+        expect(button.getAttribute("aria-busy") === "true").toBe(expectBusy);
+        expect((button.getAttribute("aria-label") ?? "").trim().length).toBeGreaterThan(0);
+        expect(button.hasAttribute("title")).toBe(false);
+      }
+    }
+    const variants = [
+      ...(grid?.querySelectorAll("[data-icon-button-variant]") ?? []),
+    ].map((node) => node.getAttribute("data-icon-button-variant"));
+    expect(variants.sort()).toEqual(["default", "destructive", "ghost", "secondary"]);
+    expect(
+      grid?.querySelector('[data-testid="icon-button-variants"] [data-testid="tooltip"]')
+    ).not.toBeNull();
+  });
 });
 
 describe("production hover 변이", () => {

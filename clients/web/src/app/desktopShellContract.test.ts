@@ -125,7 +125,7 @@ describe("전체 화면 상태 읽기 (#4591)", () => {
 // 내용 상자가 40px이고 `align-items: center`라 토글 중심은 20.0px, 곧 잡기 띠의 가운데다. 예전에는 투명
 // 1px 테두리가 내용 상자를 39로 줄여 토글과 신호등이 19.5(띠 가운데보다 0.5pt 위)에서 만났다. 그때
 // 허용 오차 1pt는 그 어긋남도 통과시켰다: 이제 띠 가운데에 맞추므로 0.25pt로 조인다(y 21.5로 되돌리면
-// 이 시험이 붉어진다). 수정 전(y=14)에는 7.5pt 어긋나 있었다(성재 스크린샷과 같은 모양).
+// 이 시험이 붉어진다). 수정 전(y=14)에는 7.5pt 어긋나 있었다(owner 스크린샷과 같은 모양).
 // -----------------------------------------------------------------------------
 
 /** 신호등 중심 − `trafficLightPosition.y` (pt). 음수 = 중심이 y보다 위. 위 실측. */
@@ -242,5 +242,52 @@ describe("메뉴 막대 아이콘의 권한 (#5193)", () => {
   it("tauri의 JS 트레이 API(core:tray)는 명령마다 막혀 있고, 허용하는 줄은 하나도 없다", () => {
     const tray = ids.filter((id) => id.startsWith("core:tray:"));
     expect(tray.slice().sort()).toEqual(TRAY_PLUGIN_COMMANDS.map((c) => `core:tray:deny-${c}`).sort());
+  });
+});
+
+// -----------------------------------------------------------------------------
+// #6603 — 설치된 글꼴 이름 목록 명령(`installed_fonts_list`):
+// 인자 0개, 이름 문자열만, macOS 로컬 main 웹뷰 전용(`capabilities/fonts.json`).
+// -----------------------------------------------------------------------------
+
+interface WebviewCapability extends Capability {
+  webviews?: string[];
+  platforms?: string[];
+  remote?: unknown;
+}
+
+describe("설치된 글꼴 목록 명령 계약 (#6603)", () => {
+  const fontsCap = readShellJson("capabilities/fonts.json") as WebviewCapability;
+  const buildRs = readFileSync(fileURLToPath(new URL("build.rs", desktopDir)), "utf8");
+  const installedFontsRs = readFileSync(
+    fileURLToPath(new URL("src/installed_fonts.rs", desktopDir)),
+    "utf8"
+  );
+
+  it("fonts.json은 macOS 로컬 main 웹뷰에만 allow-installed-fonts-list 하나를 연다", () => {
+    expect(fontsCap.webviews).toEqual(["main"]);
+    expect(fontsCap.windows).toBeUndefined();
+    expect(fontsCap.platforms).toEqual(["macOS"]);
+    expect(fontsCap.remote).toBeUndefined();
+    expect(permissionIds(fontsCap)).toEqual(["allow-installed-fonts-list"]);
+  });
+
+  it("default.json은 글꼴 목록 권한을 중복 부여하지 않고, build.rs 매니페스트에 등록돼 있다", () => {
+    expect(permissionIds(capability)).not.toContain("allow-installed-fonts-list");
+    expect(buildRs).toContain('"installed_fonts_list"');
+  });
+
+  it("Rust 명령은 받는 인자 0개이고 이름 · 지원 언어 표지만 담은 닫힌 구조체 목록을 돌려준다", () => {
+    expect(installedFontsRs).toContain(
+      "pub async fn installed_fonts_list() -> Result<Vec<InstalledFont>, String>"
+    );
+    expect(installedFontsRs).toContain("pub struct InstalledFont");
+    expect(installedFontsRs).toContain("pub name: String");
+    expect(installedFontsRs).toContain("pub localized_name: Option<String>");
+    expect(installedFontsRs).toContain("pub languages: Vec<String>");
+    const prodCode = installedFontsRs.split("#[cfg(test)]")[0] ?? "";
+    expect(prodCode).not.toContain("kCTFontURLAttribute");
+    expect(prodCode).not.toContain("CFURL");
+    expect(prodCode).not.toContain("std::fs");
   });
 });

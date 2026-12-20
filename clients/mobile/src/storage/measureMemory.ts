@@ -11,7 +11,7 @@ import {NON_SECRET_KEYS, nonSecretStore} from './kv';
 // 항목 수는 상한이 있고 오래된 것부터 잊는다. 읽기는 처음 부를 때 한 번 하고(`hydrate`), 못 읽으면 빈 채로 시작한다.
 // =============================================================================
 
-export interface MeasureMemory {
+interface MeasureMemory {
   /** 이 id 의 기억한 값. 모르면 `null`. 값이 같으면 **같은 배열**을 돌려준다(구독 비교가 동일성으로 끝난다). */
   get(id: string): readonly number[] | null;
   /** 값을 기억한다. 유한하고 0보다 큰 숫자 `arity` 개만 받는다. 받지 못하면 `null`. */

@@ -9,6 +9,9 @@
 
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,10 +30,12 @@ import { OpenMemberProfileContext } from "@/features/directory/memberProfileCont
 import { detectLocalHarnesses } from "@/lib/tauri";
 import { MemoryRouter } from "react-router-dom";
 import { AiConnectCard, AiConnectSuggestion } from "@/features/chat/AiConnectCard";
-import { CommandSuggestSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
+import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot, type ExternalConnectSlotProps } from "./commandSuggestSlot";
 import { readDraft, writeDraft } from "@/features/chat/draftStore";
 import { MessageRow, type MessageRowActions } from "./MessageRow";
 import { ThreadComposer } from "./ThreadComposer";
+
+// 로그인 단추 낱말은 사전에 있다(#6064). 화면은 한국어 언어 객체 아래에서 그린다.
 
 const envSlot = vi.hoisted(() => ({ tauri: true, flag: true }));
 
@@ -74,6 +79,19 @@ vi.mock("@/features/welcome/harnessLogin/HarnessLoginDialog", () => ({
 }));
 vi.mock("@/features/reminders/RemindDialog", () => ({ RemindDialog: () => null }));
 vi.mock("@/features/emoji/EmojiPickerDialog", () => ({ EmojiPickerDialog: () => null }));
+
+// #6957 (#6943 검수 M-1): 서버 허용목록에 바깥 에이전트 연결이 들어와 레지스트리가 그 명령을 제안 가능으로 켠 빌드를
+// 흉내 낸다. 이 화면은 그 카드를 그릴 줄 모르니 본문으로 남아야 하고, AI 연결 카드로 넘어가면 안 된다.
+vi.mock("@momo/core/features/commands/registry", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@momo/core/features/commands/registry")>();
+  return {
+    ...actual,
+    AGENT_SUGGESTABLE_COMMANDS: [
+      ...actual.AGENT_SUGGESTABLE_COMMANDS,
+      { id: actual.EXTERNAL_CONNECT_COMMAND_ID, kind: "client" },
+    ],
+  };
+});
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000002";
@@ -121,7 +139,7 @@ function person(id: string, kind: "human" | "agent", displayName: string, handle
 }
 
 const directory = makeDirectory([
-  person(REQUESTER, "human", "곽성재", "seongjae"),
+  person(REQUESTER, "human", "한지후", "jihu"),
   { ...person(SKY, "human", "김하늘", "sky"), role: "owner" },
   person(AGENT, "agent", "hermes", "hermes"),
 ]);
@@ -184,7 +202,11 @@ const actEnv = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: bo
 let roots: Root[] = [];
 let hosts: HTMLElement[] = [];
 
-beforeAll(() => {
+// 이 파일은 한국어 문구를 단정한다(#6044): 공급자 밖의 화면은 번들된 영어로 그리므로 한국어 언어 객체로 감싼다.
+let ko: AppLocale;
+
+beforeAll(async () => {
+  ko = await koreanLocale();
   actEnv.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(HTMLElement.prototype, "offsetParent", {
     configurable: true,
@@ -229,7 +251,7 @@ beforeEach(() => {
   });
   vi.mocked(fetchRoster)
     .mockReset()
-    .mockResolvedValue([{ ...person(REQUESTER, "human", "곽성재", "seongjae"), role: "owner" }]);
+    .mockResolvedValue([{ ...person(REQUESTER, "human", "한지후", "jihu"), role: "owner" }]);
   vi.mocked(fetchProviderLink).mockReset().mockResolvedValue(KEY_LINK);
   vi.mocked(fetchProviderChain).mockReset().mockRejectedValue(new ApiError(404, "not found"));
   vi.mocked(detectLocalHarnesses).mockReset().mockResolvedValue(LOGIN);
@@ -250,7 +272,7 @@ function mount(node: ReactElement, me: string): HTMLElement {
   roots.push(root);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   act(() => {
-    root.render(
+    root.render(createElement(LocaleProvider, { locale: ko, children: 
       createElement(
         MemoryRouter,
         null,
@@ -264,7 +286,7 @@ function mount(node: ReactElement, me: string): HTMLElement {
           )
         )
       )
-    );
+     }));
   });
   return host;
 }
@@ -351,7 +373,7 @@ describe("대상 본인 — 조작 카드(시안 ③ 요청자)", () => {
     const host = mountRow(suggestion({ ...G3, state: "ready", status: "connected" }), REQUESTER);
     const line = await until(host, "ai-suggest");
     expect(line.dataset.viewer).toBe("other");
-    expect(line.textContent).toContain("곽성재에게 AI 계정 연결을 제안했어요");
+    expect(line.textContent).toContain("한지후에게 AI 계정 연결을 제안했어요");
     expect(controls(line)).toBe(0);
     expect(host.textContent).not.toMatch(/준비됨|connected/);
   });
@@ -365,7 +387,7 @@ describe("대상이 아닌 사람 — 한 줄(시안 ③ 김하늘)", () => {
     await waitFor(() => expect(fetchProviderLink).toHaveBeenCalled());
     await act(async () => undefined);
     expect(line.dataset.viewer).toBe("other");
-    expect(q(line, "ai-suggest-line")?.textContent).toBe("곽성재에게 AI 계정 연결을 제안했어요");
+    expect(q(line, "ai-suggest-line")?.textContent).toBe("한지후에게 AI 계정 연결을 제안했어요");
     expect(controls(line)).toBe(0);
     expect(line.textContent).not.toContain("내 계정");
     expect(host.textContent).toContain(BODY);
@@ -385,7 +407,7 @@ describe("대상이 아닌 사람 — 한 줄(시안 ③ 김하늘)", () => {
     const open = await until(host, "ai-suggest-team-open");
     const line = q(host, "ai-suggest") as HTMLElement;
     expect(line.dataset.viewer).toBe("operator");
-    expect(open.textContent).toBe("팀 AI 키 보기");
+    expect(open.textContent).toBe("팀 API 키 보기");
     expect(open.getAttribute("aria-expanded")).toBe("false");
     expect(q(line, "ai-suggest-team-panel")).toBeNull();
     act(() => open.click());
@@ -404,6 +426,10 @@ describe("본문 폴백 — 카드를 세울 근거가 없다", () => {
     ["모르는 command_id", suggestion({ ...G3, command_id: "invite.create" })],
     ["멤버 목록에 없는 대상", suggestion({ ...G3, for_member_id: "nobody" })],
     ["문자열 봉투", suggestion(JSON.stringify(G3))],
+    [
+      "제안 목록에 있지만 이 화면이 모르는 명령(바깥 에이전트 연결, #6957)",
+      suggestion({ v: 1, command_id: "agent.external.connect", args: {}, for_member_id: REQUESTER }),
+    ],
   ])("%s", async (_name, message) => {
     const host = mountRow(message, REQUESTER);
     await act(async () => undefined);
@@ -416,6 +442,31 @@ describe("본문 폴백 — 카드를 세울 근거가 없다", () => {
     await until(host, "ai-suggest");
     expect(host.querySelector("img[src='x']")).toBeNull();
     expect(host.textContent).not.toContain("onerror");
+  });
+});
+
+describe("코메토 카드 「바깥 에이전트 연결」의 자리 (#7240, 시안 E-4a · E-4d)", () => {
+  const EXTERNAL = { v: 1, command_id: "agent.external.connect", args: {}, for_member_id: REQUESTER };
+  const Stub = (props: ExternalConnectSlotProps) =>
+    createElement("p", { "data-testid": "external-slot" }, props.suggestion.forMemberId);
+  const withSlot = (message: Message) =>
+    mount(
+      createElement(ExternalConnectSlot.Provider, { value: Stub },
+        createElement(CommandSuggestSlot.Provider, { value: AiConnectSuggestion }, rowElement(message, REQUESTER))),
+      REQUESTER
+    );
+
+  it("자리를 건넨 표면에서 바깥 연결 제안은 그 자리로 가고, AI 연결 카드는 서지 않는다", async () => {
+    const host = withSlot(suggestion(EXTERNAL));
+    expect((await until(host, "external-slot")).textContent).toBe(REQUESTER);
+    expect(q(host, "ai-suggest")).toBeNull();
+    expect(host.textContent).toContain(BODY);
+  });
+
+  it("AI 연결 제안은 바깥 연결 자리로 가지 않는다", async () => {
+    const host = withSlot(suggestion(G3));
+    await until(host, "ai-suggest");
+    expect(q(host, "external-slot")).toBeNull();
   });
 });
 

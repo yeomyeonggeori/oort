@@ -12,8 +12,8 @@
 #     -> PASS/FAIL table with a screenshot path for every failure
 #     -> stack torn down, volumes included
 #
-# It exists because of one instruction: "maestro나 뭔가 써서 알아서 확인좀 하고,
-# 최종검수 같은거에만 날 부르면 안돼?" So the bar is not "a test suite runs" — it is
+# Automated phone verification (Maestro/simulator) must cover surface regressions
+# before manual final sign-off. So the bar is not "a test suite runs" — it is
 # that a batch's phone surface can be checked WITHOUT a person driving it, and
 # that what still needs a person is named explicitly rather than left implied.
 # The 실기기 파이널 체크 block at the end is that naming; a green table here does
@@ -56,7 +56,7 @@
 #     the mock container actually logged the warm-up request, and the warm-up
 #     reply is the mock's own fixed string. See `assert_provider_is_the_mock`.
 #
-# ## Isolation and reclaim (성재's Docker heat, [[momo-docker-resource-accumulation]])
+# ## Isolation and reclaim (owner's Docker heat, [[momo-docker-resource-accumulation]])
 #
 # One dedicated compose project on loopback ports nothing else uses. Teardown is
 # `down -v --remove-orphans` in a trap, so it runs on failure and on Ctrl-C, not

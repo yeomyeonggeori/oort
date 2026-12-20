@@ -1,9 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import enJson from "../../i18n/catalogs/en-US/myTools.json";
+import koJson from "../../i18n/catalogs/ko-KR/myTools.json";
+import koCommonJson from "../../i18n/catalogs/ko-KR/common.json";
+import koAiHubJson from "../../i18n/catalogs/ko-KR/aiHub.json";
+import enAiHubJson from "../../i18n/catalogs/en-US/aiHub.json";
 import { installCoreHost, resetCoreHost } from "../../runtime/host";
+
+const enCatalog: Readonly<Record<string, string>> = { ...enAiHubJson, ...enJson };
+const koCatalog: Readonly<Record<string, string>> = { ...koCommonJson, ...koAiHubJson, ...koJson };
 import { ApiError } from "../../lib/api";
 import { findLegacyTerms } from "./aiHubModel";
 import {
-  PERSONAL_KEYS_COPY,
+  PERSONAL_KEYS_OPERATOR_KEYS,
+  PERSONAL_KEY_AGENT_DIALOG_KEYS,
+  PERSONAL_KEY_MINE_KEYS,
+  PERSONAL_KEY_MODEL_PLACEHOLDER_KEYS,
+  PERSONAL_KEY_REVOKE_KEYS,
+  PERSONAL_KEY_STATUS_KEYS,
   issuePersonalKey,
   listMyPersonalKeys,
   listPersonalKeys,
@@ -13,7 +26,13 @@ import {
   parsePersonalKeyList,
   personalAgentDefaults,
   personalAgentHandleValid,
-  personalKeyErrorMessage,
+  personalKeyAgentCreated,
+  personalKeyErrorKey,
+  personalKeyHasAgent,
+  personalKeyIssuedOn,
+  personalKeyRevokeBody,
+  personalKeyRevokeTitle,
+  personalKeyRevokedAt,
 } from "./personalKeys";
 
 const ROW = {
@@ -49,14 +68,17 @@ describe("개인 키 읽기", () => {
 });
 
 describe("거절 문장", () => {
-  it("서버 코드를 사람 말로 옮기고 키 값은 말하지 않는다", () => {
-    const own = personalKeyErrorMessage(new ApiError(409, "x", "personal_key_owner_has_active_key"), "issue");
-    expect(own).toContain("먼저 그 키를 회수");
-    expect(personalKeyErrorMessage(new ApiError(409, "x", "personal_agent_exists"), "agent")).toContain("이미");
-    expect(personalKeyErrorMessage(new ApiError(409, "x", "personal_key_revoked"), "agent")).toContain("회수된 키");
-    expect(personalKeyErrorMessage(new ApiError(403, "x"), "agent")).toContain("게스트");
-    expect(personalKeyErrorMessage(new ApiError(503, "x"), "issue")).toContain("서버 운영자");
-    expect(personalKeyErrorMessage(new TypeError("net"), "issue")).toContain("다시 시도");
+  const ko = (key: string) => koCatalog[key];
+
+  it("서버 코드를 사전 키로 옮기고 키 값은 말하지 않는다", () => {
+    const own = personalKeyErrorKey(new ApiError(409, "x", "personal_key_owner_has_active_key"), "issue");
+    expect(ko(own)).toContain("먼저 그 키를 회수");
+    expect(ko(personalKeyErrorKey(new ApiError(409, "x", "personal_agent_exists"), "agent"))).toContain("이미");
+    expect(ko(personalKeyErrorKey(new ApiError(409, "x", "personal_key_revoked"), "agent"))).toContain("회수된 키");
+    expect(ko(personalKeyErrorKey(new ApiError(403, "x"), "agent"))).toContain("게스트");
+    expect(ko(personalKeyErrorKey(new ApiError(503, "x"), "issue"))).toContain("서버 운영자");
+    expect(ko(personalKeyErrorKey(new TypeError("net"), "issue"))).toContain("다시 시도");
+    expect(enCatalog[own]).not.toMatch(/[가-힣]/);
   });
 });
 
@@ -77,17 +99,54 @@ describe("에이전트 처음 값", () => {
 describe("문구", () => {
   it("옛 말이 없고 em-dash가 없다", () => {
     const strings: string[] = [];
-    const walk = (v: unknown): void => {
-      if (typeof v === "string") strings.push(v);
-      else if (typeof v === "function") strings.push((v as (...a: string[]) => string)("가", "나"));
-      else if (v && typeof v === "object") Object.values(v).forEach(walk);
+    const dictKeys: string[] = [];
+    const walkKeys = (v: unknown): void => {
+      if (typeof v === "string") dictKeys.push(v);
+      else if (v && typeof v === "object") Object.values(v).forEach(walkKeys);
     };
-    walk(PERSONAL_KEYS_COPY);
+    walkKeys(PERSONAL_KEYS_OPERATOR_KEYS);
+    dictKeys.push(
+      ...Object.values(PERSONAL_KEY_STATUS_KEYS),
+      ...Object.values(PERSONAL_KEY_MINE_KEYS),
+      ...Object.values(PERSONAL_KEY_REVOKE_KEYS),
+      ...Object.values(PERSONAL_KEY_AGENT_DIALOG_KEYS),
+      ...Object.values(PERSONAL_KEY_MODEL_PLACEHOLDER_KEYS),
+      personalKeyIssuedOn("9월 27일").key,
+      personalKeyRevokedAt("9월 27일").key,
+      personalKeyHasAgent("a").key,
+      personalKeyAgentCreated("a").key,
+      personalKeyRevokeTitle("가", "나").key,
+      personalKeyRevokeBody("가").key,
+    );
+    for (const key of dictKeys) {
+      // 키는 한국어 사전에 있어야 하고, 단정은 푼 한국어 문장을 본다(키 글자를 보지 않는다).
+      expect(koCatalog[key], key).toMatch(/[가-힣]/);
+      strings.push(koCatalog[key]);
+    }
     expect(strings.length).toBeGreaterThan(30);
     for (const s of strings) {
       expect(findLegacyTerms(s), s).toEqual([]);
       expect(s).not.toMatch(/[—–]/);
     }
+  });
+});
+
+describe("운영자 구획 문구(사전으로 옮긴 한국어 그대로, #6831)", () => {
+  it("한국어 사전 값이 예전 화면 글과 글자째 같고, 영어 값에는 한글이 없다", () => {
+    const K = PERSONAL_KEYS_OPERATOR_KEYS;
+    expect(koCatalog[K.heading]).toBe("개인 API 키");
+    expect(koCatalog[K.operatorBody]).toBe(
+      "한 사람에게 하나씩 발급해요. 받은 사람만 부를 수 있는 에이전트가 이 키를 써요. 팀 API 키로 대신 답하지 않아요."
+    );
+    expect(koCatalog[K.form.keyRequired]).toBe("API 키를 붙여 넣어 주세요. 저장한 키는 다시 볼 수 없어 매번 입력해야 해요.");
+    expect(koCatalog[K.form.cancel]).toBe("취소");
+    const keys: string[] = [];
+    const walkKeys = (v: unknown): void => {
+      if (typeof v === "string") keys.push(v);
+      else if (v && typeof v === "object") Object.values(v).forEach(walkKeys);
+    };
+    walkKeys(K);
+    for (const key of keys.filter((k) => k.startsWith("aiHub."))) expect(enCatalog[key], key).not.toMatch(/[가-힣]/);
   });
 });
 
@@ -168,8 +227,8 @@ describe("실제 API 클라이언트: 키는 발급 요청 하나에만 한 번 
       ownerMemberId: ROW.ownerMemberId, apiKey: SECRET, format: "openai", baseUrl: "https://api.openai.com/v1",
     }).catch((e: unknown) => e);
     for (const action of ["issue", "revoke", "agent", "list"] as const) {
-      expect(personalKeyErrorMessage(error, action)).not.toContain(SECRET);
+      expect(koCatalog[personalKeyErrorKey(error, action)]).not.toContain(SECRET);
     }
-    expect(personalKeyErrorMessage(new ApiError(418, `echo ${SECRET}`), "issue")).not.toContain(SECRET);
+    expect(koCatalog[personalKeyErrorKey(new ApiError(418, `echo ${SECRET}`), "issue")]).not.toContain(SECRET);
   });
 });

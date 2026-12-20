@@ -1,4 +1,5 @@
 import { catalog as ko } from "@momo/core/i18n/generated/ko-KR";
+import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 
 // 시험용: 한국어 언어 객체. 공급자 밖의 화면은 번들된 영어로 물러나므로(`useFormatMessage`), 한국어 문구를 단정하는
@@ -14,3 +15,16 @@ export async function koreanLocale(): Promise<AppLocale> {
     { loadCatalog: async () => ko, applyLang: () => undefined }
   );
 }
+
+const koreanService = createLocaleService(resolveLocaleContext("ko-KR", {
+  languages: ["ko-KR"],
+  timeZone: "Asia/Seoul",
+}));
+koreanService.updateContext({
+  ...koreanService.context,
+  messageLocale: "ko-KR",
+  catalog: ko,
+});
+
+/** Pure-model tests pass the same generated Korean formatter that LocaleProvider uses. */
+export const koreanFormatMessage = koreanService.formatMessage;

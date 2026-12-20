@@ -20,7 +20,7 @@ import { cn } from "@/design/lib/cn";
 import { isDesktop, openExternalUrl } from "@/lib/tauri";
 import { StateChip, LaneLabel } from "./TeamBoardParts";
 import { ApprovalCardLink, ReportedFacts } from "@/features/workTab/jobs/WorkJobParts";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 
 // =============================================================================
 // 세션 상세 드로어 (#2863, 제안서 §4.3, 시안 ④ `.drawer`).
@@ -46,8 +46,9 @@ export const TeamBoardDrawer = forwardRef<
     stateLabel?: string;
     /** 승인 대기 줄의 안내 문장을 바꿀 때(목록에서 바로 결정하는 줄). 없으면 「승인은 그 카드에서 해요」. */
     approvalHint?: string;
+    approvalSummary?: string | null;
   }
->(function TeamBoardDrawer({ item, nowMs, onClose, stateLabel, approvalHint }, ref) {
+>(function TeamBoardDrawer({ item, nowMs, onClose, stateLabel, approvalHint, approvalSummary }, ref) {
   const where = whereLabel(item);
   const facts = diffFacts(item.diff);
   const markers = stageMarkers(item);
@@ -67,17 +68,18 @@ export const TeamBoardDrawer = forwardRef<
       <div className="flex flex-col gap-2 border-b border-line px-4 pt-3 pb-3">
         <div className="flex items-center gap-2">
           <LaneLabel item={item} />
-          <Tooltip label={`${TEAM_BOARD_COPY.drawerClose} (Esc)`} side="bottom" className="ms-auto">
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={TEAM_BOARD_COPY.drawerClose}
-              data-testid="team-board-drawer-close"
-              className="flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-            >
-              <X aria-hidden className="size-4" />
-            </button>
-          </Tooltip>
+          <IconButton
+            size="sm"
+            label={TEAM_BOARD_COPY.drawerClose}
+            tooltip={`${TEAM_BOARD_COPY.drawerClose} (Esc)`}
+            tooltipSide="bottom"
+            tooltipClassName="ms-auto"
+            onClick={onClose}
+            data-testid="team-board-drawer-close"
+            className="rounded-md text-ink-muted"
+          >
+            <X aria-hidden className="size-4" />
+          </IconButton>
         </div>
         <h2
           id="team-board-drawer-title"
@@ -108,6 +110,7 @@ export const TeamBoardDrawer = forwardRef<
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+        {approvalSummary && <p className="break-words px-4 py-2 text-body text-ink">{approvalSummary}</p>}
         {markers.length > 0 && (
           <section aria-labelledby="team-board-progress">
             <h3 id="team-board-progress" className={SECTION_HEADING}>

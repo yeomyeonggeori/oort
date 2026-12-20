@@ -1,9 +1,9 @@
 import type { RefObject } from "react";
-import { Button } from "@/design/ui/button";
-import { cn } from "@/design/lib/cn";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
-import { PERSONAL_KEYS_COPY as COPY } from "@momo/core/features/ai/personalKeys";
+import { KeyRound } from "lucide-react";
+import { ConfirmDialog } from "@/design/ui/confirm-dialog";
+import { PERSONAL_KEY_REVOKE_KEYS as KEYS } from "@momo/core/features/ai/personalKeys";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 const OFFLINE_ID = "ai-personal-revoke-offline";
 
@@ -32,60 +32,29 @@ export function PersonalKeyRevokeDialog({
   error: string | null;
   onConfirm: () => void;
 }) {
-  const locked = busy || offline;
-  const copy = COPY.revokeDialog;
+  const formatMessage = useFormatMessage();
   return (
-    <Dialog open={open} onOpenChange={(next) => (busy && !next ? undefined : onOpenChange(next))}>
-      {open && (
-        <DialogContent
-          role="alertdialog"
-          opener={opener?.current ?? null}
-          className="gap-3 p-4"
-          data-testid="ai-personal-revoke-dialog"
-        >
-          <DialogTitle className="shrink-0 [overflow-wrap:anywhere]">{title}</DialogTitle>
-          <DialogDescription className="shrink-0 break-keep" data-testid="ai-personal-revoke-body">
-            {body}
-          </DialogDescription>
-          {error && (
-            <p className="break-keep text-meta text-danger" role="alert" data-testid="ai-personal-revoke-error">
-              {error}
-            </p>
-          )}
-          {offline && (
-            <p id={OFFLINE_ID} className="break-keep text-meta text-ink-muted">
-              <BlockedReason frame="revokeKey" />
-            </p>
-          )}
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 pt-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="tap-target"
-              onClick={() => onOpenChange(false)}
-              data-testid="ai-personal-revoke-cancel"
-            >
-              {copy.cancel}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              className={cn("tap-target", offline && !busy && "opacity-50 hover:opacity-50")}
-              aria-disabled={locked || undefined}
-              aria-busy={busy || undefined}
-              aria-describedby={offline ? OFFLINE_ID : undefined}
-              onClick={() => {
-                if (!locked) onConfirm();
-              }}
-              data-testid="ai-personal-revoke-confirm"
-            >
-              {busy ? copy.confirming : copy.confirm}
-            </Button>
-          </div>
-        </DialogContent>
-      )}
-    </Dialog>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      opener={opener?.current ?? null}
+      icon={<KeyRound aria-hidden="true" />}
+      title={title}
+      description={body}
+      descriptionTestId="ai-personal-revoke-body"
+      tone="destructive"
+      confirmLabel={formatMessage(KEYS.confirm)}
+      busyLabel={formatMessage(KEYS.confirming)}
+      cancelLabel={formatMessage(KEYS.cancel)}
+      busy={busy}
+      error={error}
+      lockedReason={offline ? <BlockedReason frame="revokeKey" /> : undefined}
+      lockedReasonId={OFFLINE_ID}
+      onConfirm={onConfirm}
+      testId="ai-personal-revoke-dialog"
+      cancelTestId="ai-personal-revoke-cancel"
+      confirmTestId="ai-personal-revoke-confirm"
+      errorTestId="ai-personal-revoke-error"
+    />
   );
 }

@@ -22,9 +22,9 @@ import {SettingsPage} from '../src/features/profile/SettingsPage';
 // =============================================================================
 
 jest.mock('../src/push/usePushSwitch', () => ({
-  PUSH_SWITCH_LABEL: '푸시 알림',
-  PUSH_SWITCH_OFF_FAILED: 'x',
-  pushSwitchDetail: () => '',
+  PUSH_SWITCH_LABEL_KEY: 'notifications.phoneSwitch.title',
+  PUSH_SWITCH_OFF_FAILED_KEY: 'notifications.phoneSwitch.offFailed',
+  pushSwitchDetailKey: () => 'notifications.phoneSwitch.off',
   usePushSwitch: () => ({
     on: false,
     busy: false,
@@ -53,7 +53,7 @@ jest.mock('../src/features/deviceKey/useDeviceKey', () => ({
 }));
 jest.mock('../src/features/deviceKey/copy', () => ({
   ...jest.requireActual('../src/features/deviceKey/copy'),
-  deviceKeyCopy: () => ({badge: '연결 안 됨', detail: ''}),
+  deviceKeyCopy: () => ({badgeKey: 'common.state.notConnected', detailKey: null}),
 }));
 jest.mock('../src/features/appUpdate/useAppUpdateOffer', () => ({
   useAppUpdateOffer: () => ({offer: null}),

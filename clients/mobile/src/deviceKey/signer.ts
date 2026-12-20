@@ -3,7 +3,7 @@ import {
   type SigningContext,
 } from '@momo/core/features/auth/deviceKeys';
 import {
-  ALLOW_NEEDS_PREVIEW_LINE,
+  ALLOW_NEEDS_PREVIEW_KEY,
   SignerRefusal,
   type ControlToSign,
   type HumanControlSigner,
@@ -33,7 +33,7 @@ import {DeviceKeyError} from './native';
 // v2 vector bytes (cross test in `__tests__/phoneSigner.test.ts`).
 // =============================================================================
 
-export function phoneContent(content: ControlToSign['content']): HumanControlContent {
+function phoneContent(content: ControlToSign['content']): HumanControlContent {
   switch (content.kind) {
     case 'input':
       return {kind: 'input', mode: content.mode, text: content.text};
@@ -65,7 +65,7 @@ export function phoneContent(content: ControlToSign['content']): HumanControlCon
   }
 }
 
-export interface PhoneSignerIdentity {
+interface PhoneSignerIdentity {
   workspaceId: string;
   memberId: string;
   /** This phone's `member_device_key` row id (the approved one). */
@@ -102,7 +102,7 @@ export function phoneSignerRefusal(error: unknown): SignerRefusal {
     );
   }
   if (error instanceof HumanControlInputError && /preview/.test(error.message)) {
-    return new SignerRefusal(ALLOW_NEEDS_PREVIEW_LINE);
+    return new SignerRefusal({key: ALLOW_NEEDS_PREVIEW_KEY});
   }
   if (error instanceof HumanControlInputError) {
     return new SignerRefusal(
@@ -138,7 +138,7 @@ export function phoneSignerRefusal(error: unknown): SignerRefusal {
   }
 }
 
-export interface PhoneSignerDeps {
+interface PhoneSignerDeps {
   context: (workspaceId: string) => Promise<SigningContext>;
   sign: typeof signHumanControl;
   now: () => number;

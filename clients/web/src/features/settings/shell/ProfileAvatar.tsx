@@ -1,8 +1,10 @@
-import { avatarIdentity } from "@momo/core/features/workspace/avatar";
+import { avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
 import type { RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { avatarFillClass, avatarSurfaceClass } from "@/features/common/avatarTone";
 import { useMemberAvatar } from "@/features/sidebar/useMemberAvatar";
+import { DefaultIdentityFace } from "@/features/common/DefaultIdentityFace";
+import { PROFILE_AVATAR_PX } from "@/features/common/avatarFaceSize";
 
 // 크기 변형이 있는 아바타 (#3578 S2). 타임라인 행의 `Avatar`(size-8 고정,
 // `avatarSize.test.ts`가 32를 못 박는다)는 건드리지 않고, 같은 `avatarIdentity`와
@@ -26,12 +28,16 @@ export function ProfileAvatar({
   const uploaded = useMemberAvatar(identity.contentPath ?? undefined);
   const imageSrc = identity.imageUrl ?? uploaded;
   const hero = size === "hero";
+  const brandFace = defaultIdentityFace(member, identity, PROFILE_AVATAR_PX[size]);
+  const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
   return (
     <span
       aria-hidden="true"
       data-testid="profile-avatar"
       data-avatar-kind={identity.kind}
       data-avatar-size={size}
+      data-face-size={PROFILE_AVATAR_PX[size]}
+      data-brand-face={brandFace ?? undefined}
       className={cn(
         "flex shrink-0 items-center justify-center overflow-hidden font-semibold",
         hero ? "avatar-hero" : "size-8 text-meta",
@@ -43,7 +49,9 @@ export function ProfileAvatar({
           : avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null)
       )}
     >
-      {imageSrc !== null ? (
+      {brandFace !== null ? (
+        <DefaultIdentityFace face={brandFace} fallback={initial} />
+      ) : imageSrc !== null ? (
         <img
           src={imageSrc}
           alt=""

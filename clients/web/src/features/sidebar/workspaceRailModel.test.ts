@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { workspaceRailTile } from "./workspaceRailModel";
+import { workspaceRailTile as buildWorkspaceRailTile } from "./workspaceRailModel";
+import { koreanFormatMessage } from "@/testing/koLocale";
+
+const workspaceRailTile = (query: Parameters<typeof buildWorkspaceRailTile>[1], workspaceId: string) =>
+  buildWorkspaceRailTile(koreanFormatMessage, query, workspaceId);
 
 const railSource = readFileSync(
   fileURLToPath(new URL("./WorkspaceRail.tsx", import.meta.url)),
@@ -78,8 +82,8 @@ describe("workspaceRailTile", () => {
 
 describe("레일 묶음 (M-4)", () => {
   it("워크스페이스 nav 안에는 현재 타일과 추가만 산다", () => {
-    const navOpen = railSource.indexOf('aria-label="워크스페이스"');
-    const navClose = railSource.indexOf("</nav>");
+    const navOpen = railSource.indexOf('aria-label={formatMessage("workspace.menu.fallbackTitle")}');
+    const navClose = railSource.indexOf("</nav>", navOpen);
     const add = railSource.indexOf('data-testid="add-workspace"');
     const current = railSource.indexOf('data-testid="workspace-current"');
     expect(navOpen).toBeGreaterThan(-1);

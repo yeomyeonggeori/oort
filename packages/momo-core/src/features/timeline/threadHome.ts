@@ -1,3 +1,4 @@
+import type { LocaleService } from "../../i18n/context";
 import type { Message } from "../../lib/api";
 import { isPhotoAttachment } from "../attachments/model";
 import { expressionMessageSize, tokenizeExpressions } from "../expressions/message";
@@ -34,7 +35,7 @@ import { quoteDraftFor } from "./quote";
 //   · `alsoInChannel === true` 인 행 하나 — 옛 서버는 이 키를 영영 안 보낸다. 이 클라이언트가 켜지 못하게 된 뒤에도 서버에 남은 옛 행은 그 증거다.
 //
 // 둘 중 하나라도 불러온 목록에 있으면 이 서버는 새 서버이고 (a)를 그대로 쓴다. 하나도 없으면 **모르는 것이고, 모를 때는 답글을 숨기지 않는다**
-// (「답글이 사라져 보이면 안 돼요」가 이 판정의 계약이다).
+// (구 서버에서 답글이 보이지 않게 되는 회귀를 막는 것이 이 판정의 계약이다).
 //
 // 알려진 틈: 스레드가 하나도 없던 창에서 첫 답글이 실시간으로 오면(루트는 아직 요약이 없고, 프레임에는 키가 없다) 새 서버여도 그 답글은 요약이 든
 // 쪽을 다시 읽을 때까지 본류에 보인다. TS 클라이언트는 `thread.updated` 를 소비하지 않아서(`Message.thread` 주석) 요약은 쪽 읽기에서만 바뀐다. 반대
@@ -97,6 +98,7 @@ export type MessageExcerpt =
  * `expressions` 는 이모티콘만 보낸 메시지(본문이 `:이름:` 토큰)를 알아보려는 명부다. 주지 않으면 그 판정은 하지 않는다.
  */
 export function messageExcerpt(
+  formatMessage: LocaleService["formatMessage"],
   message: Message,
   expressions: readonly Expression[] = []
 ): MessageExcerpt {
@@ -109,7 +111,7 @@ export function messageExcerpt(
   ) {
     return { kind: "expression" };
   }
-  const draft = quoteDraftFor(message);
+  const draft = quoteDraftFor(formatMessage, message);
   const lines = draft?.block.kind === "ready" ? draft.block.lines : [];
   if (lines.length > 0) return { kind: "text", text: lines.join(" ") };
   const attachments = message.attachments ?? [];
@@ -147,6 +149,7 @@ export type ReplyHomeLine =
  * 쓴다. **여기서 요청은 일어나지 않는다.**
  */
 export function replyHomeLineOf(
+  formatMessage: LocaleService["formatMessage"],
   rootId: string,
   root: Message | undefined,
   expressions: readonly Expression[] = []
@@ -159,6 +162,6 @@ export function replyHomeLineOf(
     kind: "ready",
     rootId: root.id,
     rootAuthorMemberId: root.authorMemberId,
-    excerpt: messageExcerpt(root, expressions),
+    excerpt: messageExcerpt(formatMessage, root, expressions),
   };
 }

@@ -11,9 +11,10 @@ import {
   hostedListRow,
   type HostedListRow,
 } from '@momo/core/features/hostedAgents/status';
+import {hostedConnectionListRow} from '@momo/core/features/hostedAgents/listRow';
 import {isHostedOperatorDenied} from '@momo/core/features/hostedAgents/model';
 import {memberFor, memberNameParts} from '@momo/core/features/workspace/directory';
-import React, {useCallback, useMemo} from 'react';
+import React, {useCallback, useEffect, useMemo, useReducer} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
 import {
   EmptyState,
@@ -33,6 +34,7 @@ import {useHostedConnections} from '../features/hostedAgents/queries';
 import {explicitTimeLabel} from '../features/work/model';
 import {useDirectory} from '../features/workspace/queries';
 import {useOnline} from '../features/inbox/useOnline';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useSession} from '../session/useSession';
 import type {OpenHostedConnection} from '../nav/state';
 
@@ -69,6 +71,8 @@ export default function HostedConnectionsScreen({
   const directoryQuery = useDirectory(workspaceId);
   const online = useOnline();
 
+  const [, refreshClock] = useReducer((tick: number) => tick + 1, 0);
+  const nowMs = Date.now();
   const rows = useMemo<HostedRowItem[]>(() => {
     const connections = connectionsQuery.data ?? [];
     return connections.map(connection => {
@@ -80,10 +84,23 @@ export default function HostedConnectionsScreen({
       const member = memberFor(directoryQuery.directory, connection.agentMemberId);
       return {
         row: hostedListRow(connection, parts.name),
+        chips: hostedConnectionListRow(connection, nowMs),
         handle: member?.handle ?? null,
       };
     });
-  }, [connectionsQuery.data, directoryQuery.directory]);
+  }, [connectionsQuery.data, directoryQuery.directory, nowMs]);
+
+  // 상세 아래에 남아 있는 목록은 타이머를 쉬고, 돌아온 순간의 시각으로 다시 그린다.
+  const nextExpiry = rows.reduce((next, {chips}) => {
+    const expiry = chips.deadline?.expiresAtMs;
+    return expiry !== undefined && expiry > nowMs ? Math.min(next, expiry) : next;
+  }, Infinity);
+  useEffect(() => {
+    if (!active || !Number.isFinite(nextExpiry)) return;
+    const delay = Math.max(0, nextExpiry - Date.now());
+    const timer = setTimeout(refreshClock, Math.min(delay, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [active, nextExpiry, nowMs]);
 
   const refetch = connectionsQuery.refetch;
   const {refreshControl, scrollProps, notice} = usePullRefresh(
@@ -125,6 +142,7 @@ export const UNKNOWN_AGENT_LABEL = '이름 확인 안 됨';
 
 export interface HostedRowItem {
   row: HostedListRow;
+  chips: ReturnType<typeof hostedConnectionListRow>;
   handle: string | null;
 }
 
@@ -245,10 +263,15 @@ function Row({
   onPress: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const {row, handle} = item;
-  // The whole row is one accessibility element: title, handle, status word, and
-  // the status sentence read as one utterance rather than four silent children.
-  const label = `${row.title}${handle ? `, @${handle}` : ''}, ${row.statusLabel}. ${row.statusDetail}`;
+  const {row, handle, chips} = item;
+  const formatMessage = useFormatMessage();
+  const method = formatMessage(chips.methodKey);
+  const status = formatMessage(chips.statusKey);
+  const detail = chips.metaKey && chips.status === 'expired'
+    ? formatMessage(chips.metaKey)
+    : chips.metaDetail ?? row.statusDetail;
+  // Keep the full words in the row announcement even when the chips truncate.
+  const label = `${row.title}${handle ? `, @${handle}` : ''}, ${method}, ${status}. ${detail}`;
   return (
     <TapRow
       accessibilityLabel={label}
@@ -266,14 +289,23 @@ function Row({
           ) : null}
         </View>
         <Sentence style={styles.rowDetail} numberOfLines={2}>
-          {row.statusDetail}
+          {detail}
         </Sentence>
       </View>
-      <StatusChip
-        tone={row.statusTone}
-        label={row.statusLabel}
-        testID={`hosted-row-chip-${row.connectionId}`}
-      />
+      <View style={styles.chips} testID={`hosted-row-chips-${row.connectionId}`}>
+        <StatusChip
+          singleLine
+          tone={chips.methodTone}
+          label={method}
+          testID={`hosted-row-method-${row.connectionId}`}
+        />
+        <StatusChip
+          singleLine
+          tone={chips.statusTone}
+          label={status}
+          testID={`hosted-row-chip-${row.connectionId}`}
+        />
+      </View>
     </TapRow>
   );
 }
@@ -289,7 +321,8 @@ const buildStyles = (color: Palette) =>
     },
     leadText: {fontSize: font.label, color: color.textMuted, lineHeight: line.label},
     readonlyText: {fontSize: font.meta, color: color.textFaint, lineHeight: line.meta},
-    rowText: {flex: 1, gap: space.xs},
+    rowText: {flexGrow: 1, flexShrink: 1, flexBasis: '50%', gap: space.xs},
+    chips: {flexDirection: 'row', flexShrink: 1, gap: space.xs},
     rowTitleLine: {flexDirection: 'row', alignItems: 'center', gap: space.xs},
     rowTitle: {fontSize: font.body, color: color.agent, flexShrink: 1},
     rowHandle: {fontSize: font.meta, color: color.textFaint, flexShrink: 1},

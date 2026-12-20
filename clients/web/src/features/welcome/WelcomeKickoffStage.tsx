@@ -6,16 +6,16 @@ import {
   WELCOME_KICKOFF_EXIT_CLASS,
 } from "@/design/motion";
 import { KomettoFace } from "@/features/onboarding/guide/KomettoFace";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
-  WELCOME_BACKSTOP_AFTER,
-  WELCOME_BACKSTOP_BEFORE,
+  WELCOME_BACKSTOP_DETAIL_KEY,
   WELCOME_BACKSTOP_HREF,
   WELCOME_BACKSTOP_LINK_LABEL,
-  WELCOME_BACKSTOP_TITLE,
+  WELCOME_BACKSTOP_TITLE_KEY,
   WELCOME_BAND_EXPRESSION,
-  WELCOME_BAND_JOY_COPY,
+  WELCOME_BAND_JOY_COPY_KEY,
   WELCOME_BAND_JOY_HOLD_MS,
-  WELCOME_BAND_SLEEPY_COPY,
+  WELCOME_BAND_SLEEPY_COPY_KEY,
   decideWelcomeBand,
   welcomeBandWorkingCopy,
   type WelcomeBandSpeaker,
@@ -29,9 +29,9 @@ import {
 // 첫 대화 코메토 띠 (#2817, ADR-0193 D5·D11, ADR-0181 D7).
 //
 // 예전 킥오프 스테이지(타임라인 머리 행의 별자리)를 시안 D5 `.kband`로 바꿨다.
-// 자리는 타임라인 아래·컴포저 바로 위이고 「폰에서도」 카드(#2818)와 같은
-// 자리다. 둘은 겹치지 않는다: 이 띠는 킥오프 phase가 stage·backstop·exiting일
-// 때만, 카드는 hidden이고 정착한 뒤에만 선다(`shouldMountPhoneLinkCard`).
+// 자리는 타임라인 아래·컴포저 바로 위다. 「폰에서도」 카드(#2818)는 이제 글 목록 위의
+// 「시작 카드」 묶음 안에 서서(#6840, ADR-0193 D26 — 카드 묶음 → 글 → 띠 → 입력창) 이 띠와
+// 함께 설 수 있고 겹치지 않는다. 이 띠는 킥오프 phase가 stage·backstop·exiting일 때만 선다.
 //
 // 상태와 표정은 1:1이고 문장이 함께 간다(D11).
 //   - 오기 전: 작업 중 + 「{에이전트}가 인사하러 오고 있어요.」
@@ -54,6 +54,7 @@ export function WelcomeKickoffStage({
   speaker: WelcomeBandSpeaker;
   onExitComplete: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const state = decideWelcomeBand({ phase, sleepy: speaker.sleepy }) ?? "working";
   const exiting = phase === "exiting";
   const [collapsing, setCollapsing] = useState(false);
@@ -74,14 +75,20 @@ export function WelcomeKickoffStage({
     onExitComplete();
   };
 
+  const working = welcomeBandWorkingCopy(speaker.name);
   const title =
     state === "joy"
-      ? WELCOME_BAND_JOY_COPY
+      ? formatMessage(WELCOME_BAND_JOY_COPY_KEY)
       : state === "sleepy"
-        ? WELCOME_BAND_SLEEPY_COPY
+        ? formatMessage(WELCOME_BAND_SLEEPY_COPY_KEY)
         : state === "backstop"
-          ? WELCOME_BACKSTOP_TITLE
-          : welcomeBandWorkingCopy(speaker.name);
+          ? formatMessage(WELCOME_BACKSTOP_TITLE_KEY)
+          : formatMessage(working.key, working.values as never);
+
+  const linkSlot = "\uFFFC";
+  const [beforeLink, afterLink] = state === "backstop"
+    ? formatMessage(WELCOME_BACKSTOP_DETAIL_KEY, { link: linkSlot }).split(linkSlot)
+    : [];
 
   return (
     <div
@@ -96,21 +103,21 @@ export function WelcomeKickoffStage({
       <div className="welcome-band-clip">
         <section
           className="flex items-center gap-3 rounded-lg bg-surface-muted py-2 pl-2 pr-card"
-          aria-label="첫 대화"
+          aria-label={formatMessage("onboarding.welcomeBand.label")}
         >
           <KomettoFace expression={WELCOME_BAND_EXPRESSION[state]} size="band" />
           <div role="status" className="min-w-0 flex-1 break-keep">
             <p className="text-body font-semibold text-ink">{title}</p>
             {state === "backstop" && (
               <p className="text-meta text-ink-muted">
-                {WELCOME_BACKSTOP_BEFORE}
+                {beforeLink}
                 <Link
                   to={WELCOME_BACKSTOP_HREF}
                   className="touch-target press rounded-sm text-ink underline underline-offset-2 hover:text-ink-muted focus-visible:focus-ring"
                 >
-                  {WELCOME_BACKSTOP_LINK_LABEL}
+                  {formatMessage(WELCOME_BACKSTOP_LINK_LABEL)}
                 </Link>
-                {WELCOME_BACKSTOP_AFTER}
+                {afterLink}
               </p>
             )}
           </div>

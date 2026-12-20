@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readSharedTokensCss } from "../../scripts/lib/cssSource.mjs";
 
 // =============================================================================
 // 오르트 구름 — 비색(非色) 축의 정본 자기 검사 (#1211 D2·D3)
@@ -22,8 +23,7 @@ import { describe, expect, it } from "vitest";
 // (그 결정은 소비자 쪽 대조가 잡는다), 성질이 바뀌는 것은 사고다.
 // =============================================================================
 
-const TOKENS_CSS_PATH = fileURLToPath(new URL("./tokens.css", import.meta.url));
-const CSS = readFileSync(TOKENS_CSS_PATH, "utf8");
+const CSS = readSharedTokensCss();
 const MOTION_CSS = readFileSync(
   fileURLToPath(new URL("./motion.css", import.meta.url)),
   "utf8"
@@ -254,6 +254,7 @@ const FONT_SIZE_ALLOW: Array<{ decl: RegExp; why: string }> = [
   { decl: /^font-size:\s*40px;/, why: "S0 환영 화면 워드마크(스케일 밖 의도된 예외, ADR-0193)" },
   { decl: /^font-size:\s*calc\(var\(--spacing-avatar-hero\)/, why: "히어로 아바타 이니셜은 아바타 크기의 비율" },
   { decl: /^font-size:\s*calc\(var\(--text-title\) \* 20 \/ 17\);/, why: "줄 도구 막대의 빠른 반응 이모지 20px(#4324): 역할을 늘리지 않고 --text-title의 20/17배" },
+  { decl: /^font-size:\s*calc\(var\(--text-body\) \* 2\);/, why: "큰 이모지(R-9, #6768): 이모지만 보낸 글 줄, 역할을 늘리지 않고 --text-body의 두 배(기본 30px)" },
   { decl: /^font-size:\s*clamp\(/, why: "S0 워드마크 유동 크기(--font-onboarding-wordmark)" },
   { decl: /^font-size:\s*var\(--field-text-floor\);/, why: "입력 칸 16px 바닥(플랫폼 문턱, 롤 아님)" },
   { decl: /^font-size:\s*var\(--session-text-/, why: "세션 목록 지역 별칭, 값은 --text-*에 묶인다(아래 별도 시험)" },
@@ -340,11 +341,43 @@ describe("반경 축", () => {
 
   it("프리미티브가 사다리의 자기 자리에 선다", () => {
     const read = (file: string) => codeOnly(readFileSync(`${UI_DIR}/${file}`, "utf8"));
-    expect(read("button.tsx")).toMatch(/\brounded-full\b/);
+    expect(read("button.tsx")).toMatch(/\brounded-button\b/);
     expect(read("input.tsx")).toMatch(/\brounded-lg\b/);
     expect(read("select.tsx")).toMatch(/\brounded-lg\b/);
     expect(read("card.tsx")).toMatch(/\brounded-2xl\b/);
     expect(read("dialog.tsx")).toMatch(/\brounded-2xl\b/);
+  });
+
+  it("창 부품 토큰과 규칙(#7486): --spacing-dialog-fact-min 140px, --spacing-dialog-body-min 120px, 역할 무관 dialog-panel-width, dialog-scroll-edge, dialog-panel-header-scroll", () => {
+    const factMin = SPACING.find((step) => step.name === "dialog-fact-min");
+    expect(factMin?.px).toBe(140);
+    const bodyMin = SPACING.find((step) => step.name === "dialog-body-min");
+    expect(bodyMin?.px).toBe(120);
+
+    const dialogPanel = /@utility dialog-panel\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(dialogPanel).toContain("max-block-size: calc(100dvh - var(--spacing-8) * 2);");
+    expect(dialogPanel).not.toContain('role="alertdialog"');
+
+    const dialogPanelWidth = /@utility dialog-panel-width\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(dialogPanelWidth).toContain("inline-size: calc(100% - var(--spacing-4) * 2);");
+    expect(dialogPanelWidth).not.toContain('role="alertdialog"');
+
+    const headerScroll = /@utility dialog-panel-header-scroll\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(headerScroll).toContain('&[data-dialog-header-scroll="true"]');
+    expect(headerScroll).toContain("overflow-y: auto;");
+    expect(headerScroll).toContain("min-block-size: min(var(--spacing-dialog-body-min), 100%);");
+    expect(headerScroll).toContain("overflow-y: visible;");
+    expect(headerScroll).toContain("position: sticky;");
+    expect(headerScroll).toContain("inset-block-end: 0;");
+
+    const scrollEdge = /@utility dialog-scroll-edge\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(scrollEdge).toContain('&[data-scroll-top="true"]::before');
+    expect(scrollEdge).toContain('&[data-scroll-bottom="true"]::after');
+    expect(scrollEdge).toContain("background-color: var(--line);");
+
+    const factsGrid = /@utility dialog-facts-grid\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+    expect(factsGrid).toContain("var(--spacing-dialog-fact-min)");
+    expect(factsGrid).toContain("50%");
   });
 });
 
@@ -365,27 +398,34 @@ describe("반경 축", () => {
  */
 const CONTROL_PRIMITIVES = [
   "button.tsx",
+  "icon-button.tsx",
   "input.tsx",
   "listbox-select.tsx",
+  "radio-tile.tsx",
+  "secret-input.tsx",
   "segmented-control.tsx",
   "select.tsx",
   "slider.tsx",
   "switch.tsx",
+  "underline-tabs.tsx",
 ] as const;
 
 /**
- * 컨테이너 프리미티브 — 담는 상자. 경계는 나누는 선이므로 `--line` 이 옳다.
- * (감사: *"card.tsx·dialog.tsx·dropdown-menu.tsx 도 border-line 이지만 그것들은
- * 컨테이너라 정당하다"*.)
+ * 컨테이너 프리미티브 — 담는 상자. 경계는 나누는 선이므로 `--line` 이 옳다
+ * (`card.tsx`·`dialog.tsx`·`dropdown-menu.tsx` 의 `border-line` 은 컨테이너 경계로 허용).
  */
 const CONTAINER_PRIMITIVES = [
+  "calendar.tsx",
+  "card-head.tsx",
   "card.tsx",
   "confirm-dialog.tsx",
   "context-menu.tsx",
   "dialog.tsx",
   "dropdown-menu.tsx",
   "list-row.tsx",
+  "permission-indicator.tsx",
   "popover.tsx",
+  "status-chip.tsx",
   "tooltip.tsx",
 ] as const;
 
@@ -508,6 +548,12 @@ describe("컴포넌트는 스타일을 짓지 않는다 — 런타임 몫", () =
     // #4775: thumbnail/photo computed border radius is measured at runtime; the crop's WAAPI
     // frames likewise interpolate getBoundingClientRect geometry. Fixed visibility/transform live in CSS.
     "features/attachments/useStageHero.ts",
+    // #5738: 「작업」 표의 바닥(min-height)은 그 표가 지금까지 선 가장 큰 높이를 잰 값이다 — 아래 줄이 빠져도 내용이 줄지 않아
+    // 브라우저가 끝에 맞춰 굴림을 줄이지 않게(위 결정 단추가 손 밑으로 내려오지 않게). 지어낸 값이 없다.
+    "features/workTab/jobs/WorkJobsRoute.tsx",
+    // #6082 수리 1: 상태 쓰기 실패 한 줄은 트리거 바로 앞(탭 차례)에 서지만 `position: fixed`로 떠서, 자리를 기대는 상자(프로필 줄 ·
+    // 접힘에서는 입력창 카드)의 잰 사각형에서 left · top 을 정한다. 지어낸 값이 없다(틈 8 · 가장자리 8은 메뉴 · 팝오버의 그 값).
+    "features/sidebar/PresenceFailedLine.tsx",
   ];
 
   it("런타임 스타일 작성자가 잔량 목록보다 늘지 않는다", () => {

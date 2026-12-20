@@ -1,5 +1,9 @@
 import { useEffect } from "react";
 import { Lock } from "lucide-react";
+import { PermissionIndicator } from "@/design/ui/permission-indicator";
+import { StatusChip } from "@/design/ui/status-chip";
+import { InlineBanner } from "@/features/common/States";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   AI_DEFAULT_ROWS,
   AI_DEFAULT_UNSET_LABEL,
@@ -33,7 +37,7 @@ import {
 } from "@momo/core/features/settings/defaultAi";
 import {
   AI_HUB_DEFAULT_ROWS,
-  AI_TEAM_KEYS_COPY,
+  AI_TEAM_KEYS_KEYS,
   aiDefaultFeatureRow,
   defaultAiUnsetSentence,
 } from "@momo/core/features/ai/aiHubModel";
@@ -70,14 +74,8 @@ import { useBlockedReason } from "@/features/common/BlockedReason";
 // `off`만 받아 읽기 전용이다.
 // =============================================================================
 
-/** 운영자, 팀 줄을 아직 읽는 중. 실패라고 말하지 않는다(design-review #3042 H1). */
-const TEAM_FOOT_OPERATOR_LOADING = "팀 줄은 운영자만 바꿔요.";
-/** 운영자인데 팀 줄을 읽지 못했다(옛 서버 404·오류). 저장 칸이 없다는 사실만. */
-const TEAM_FOOT_OPERATOR =
-  "팀 줄은 운영자만 바꿔요. 이 서버에서 팀 줄을 불러오지 못해 지금은 서버가 정한 값을 보여 줘요.";
-const TEAM_FOOT_MEMBER = "팀 줄은 이 서버의 운영자만 바꿀 수 있어요.";
-const PERSONAL_FOOT =
-  "내 구독은 나만 보는 결과에만 쓰여요. 팀 에이전트와 요약은 내 구독으로 넘어가지 않아요.";
+/** 허브 표의 묶음 차례(시안 10 H4): 「팀 모두」 → 「나만」. 줄의 묶음은 코어 `AI_HUB_DEFAULT_ROWS`의 `serves`가 정한다. */
+const HUB_GROUPS = ["team", "me"] as const;
 
 /**
  * 팀 줄의 서버 값(#3042). `ready` = default-ai GET 200(운영자), `hidden` = 403,
@@ -102,6 +100,7 @@ export function AiDefaultsTable({
   browserTab,
   team,
   variant = "settings",
+  summaryResting = false,
 }: {
   teamKey: AiDefaultsTeamKey;
   /** 서버가 운영자라고 답했나(200)·아니라고 답했나(403). 모르면 null. */
@@ -114,7 +113,14 @@ export function AiDefaultsTable({
    * 것인지와 「고르지 않으면」 문장을 붙인다. 선택 칸·저장·폴백 판정은 그대로다.
    */
   variant?: "settings" | "hub";
+  /**
+   * 허브(「모델과 키」, 시안 10 H4 · #6741): 팀 기억은 켜져 있는데 요약 AI가 비어 새 요약을 만들지 않는 상태
+   * (`judgeAiMemoryStatus(...).summaryPaused`, 기억 탭 · 탭의 점과 같은 판정). 참이면 「첫 인사 · 채널 요약」 줄에
+   * 경고 칩 하나와 까닭 띠 한 줄이 선다. 설정 판은 이 값을 읽지 않는다.
+   */
+  summaryResting?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const prefs = useAiDefaults();
   const accounts = useMyAccounts();
   const input: AiDefaultsInput = { accounts: accounts ?? [], teamKey, browserTab };
@@ -145,37 +151,94 @@ export function AiDefaultsTable({
           onFallbackStarted={remoteLoginClosed}
         />
       )}
-      <ul className="flex min-w-0 flex-col" aria-label="기능마다 부를 AI" data-testid="ai-defaults-table">
-        {tableRows.map((row, index) => (
-          <DefaultRow
-            key={row.id}
-            row={row}
-            hub={variant === "hub"}
-            operator={operator}
-            last={index === tableRows.length - 1}
-            prefs={prefs}
-            input={input}
-            accountsKnown={accounts !== null}
-            team={team}
-            remote={remote}
-          />
-        ))}
-      </ul>
-      <AiFoot>{variant === "hub" ? AI_TEAM_KEYS_COPY.defaultsFootPersonal : PERSONAL_FOOT}</AiFoot>
+      {variant === "hub" ? (
+        // 허브: 한 표를 묶음 둘로 가른다(「팀 모두」 → 「나만」). 줄은 그대로이고 묶음은 코어의 `serves`가 정한다.
+        <div className="flex min-w-0 flex-col gap-4" data-testid="ai-defaults-table">
+          {HUB_GROUPS.map((serves) => {
+            const groupRows = tableRows.filter((row) => aiDefaultFeatureRow(row.id).serves === serves);
+            const headId = `ai-defaults-group-${serves}-title`;
+            return (
+              <section
+                key={serves}
+                aria-labelledby={headId}
+                className="flex min-w-0 flex-col gap-1"
+                data-testid={`ai-defaults-group-${serves}`}
+              >
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" data-defaults-group-head="">
+                  <h3 id={headId} className="text-meta font-semibold text-ink-muted">
+                    {formatMessage(aiDefaultFeatureRow(groupRows[0]!.id).servesTextKey)}
+                  </h3>
+                  {serves === "team" ? (
+                    <PermissionIndicator scope="operator" testId="ai-defaults-group-team-permission" />
+                  ) : (
+                    <span className="text-meta text-ink-muted" data-testid="ai-defaults-group-me-note">
+                      {formatMessage("aiHub.modelsKeys.groupMineNote")}
+                    </span>
+                  )}
+                </div>
+                <ul className="@container flex min-w-0 flex-col" aria-labelledby={headId}>
+                  {groupRows.map((row) => (
+                    <DefaultRow
+                      key={row.id}
+                      row={row}
+                      hub
+                      operator={operator}
+                      last
+                      prefs={prefs}
+                      input={input}
+                      accountsKnown={accounts !== null}
+                      team={team}
+                      remote={remote}
+                      summaryResting={row.id === "summary" && summaryResting}
+                    />
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <ul
+          className="flex min-w-0 flex-col"
+          aria-label={formatMessage("settings.aiDefaults.tableLabel")}
+          data-testid="ai-defaults-table"
+        >
+          {tableRows.map((row, index) => (
+            <DefaultRow
+              key={row.id}
+              row={row}
+              hub={false}
+              operator={operator}
+              last={index === tableRows.length - 1}
+              prefs={prefs}
+              input={input}
+              accountsKnown={accounts !== null}
+              team={team}
+              remote={remote}
+              summaryResting={false}
+            />
+          ))}
+        </ul>
+      )}
+      <AiFoot>
+        {variant === "hub"
+          ? formatMessage(AI_TEAM_KEYS_KEYS.defaultsFootPersonal)
+          : formatMessage("settings.aiDefaults.personalFoot")}
+      </AiFoot>
       {operator !== null && (
         <AiFoot>
           <span data-testid="ai-defaults-team-foot" data-operator={operator ? "yes" : "no"}>
             {!operator
               ? variant === "hub"
-                ? AI_TEAM_KEYS_COPY.readOnlyDefaults
-                : TEAM_FOOT_MEMBER
+                ? formatMessage("aiHub.modelsKeys.readOnlyFoot")
+                : formatMessage("settings.aiDefaults.teamFootMember")
               : team?.status === "ready"
                 ? variant === "hub"
-                  ? AI_TEAM_KEYS_COPY.defaultsFootTeam
+                  ? formatMessage(AI_TEAM_KEYS_KEYS.defaultsFootTeam)
                   : TEAM_DEFAULTS_APPLIED
                 : team?.status === "error"
-                  ? TEAM_FOOT_OPERATOR
-                  : TEAM_FOOT_OPERATOR_LOADING}
+                  ? formatMessage("settings.aiDefaults.teamFootOperator")
+                  : formatMessage("settings.aiDefaults.teamFootOperatorLoading")}
           </span>
         </AiFoot>
       )}
@@ -193,9 +256,12 @@ function DefaultRow({
   accountsKnown,
   team,
   remote,
+  summaryResting,
 }: {
   row: AiDefaultRow;
   hub: boolean;
+  /** 허브의 요약 줄: 팀 기억이 켜져 있는데 요약 AI가 비어 있다(경고 칩 + 까닭 띠). */
+  summaryResting: boolean;
   operator: boolean | null;
   last: boolean;
   prefs: AiDefaultsPrefs;
@@ -215,24 +281,31 @@ function DefaultRow({
   const describedBy = ["model", "note", "fallback", "saved", "error"].map(lineId).join(" ");
 
   let choice;
-  // 허브 「바꾸는 사람」 칸의 개인 줄 문장. 칸이 잠겨 있으면 「내가 바꿔요」라고 말하지 않는다.
-  let personalWho = "내가 바꿔요";
+  // 허브 「바꾸는 사람」 칸의 잠긴 개인 줄 문장. 바꿀 수 있으면 null(표시하지 않는다).
+  let personalWho: string | null = null;
   // 운영자에게 열린 팀 줄: 「운영자」 표지에 자물쇠를 달지 않는다(잠김이 아니다).
   let teamEditable = false;
+  const formatMessage = useFormatMessage();
   if (personal) {
     const id = row.id as PersonalRowId;
     const saved = prefs[id] ?? null;
     if (id !== "appCommand" && input.browserTab) {
-      choice = <ReadOnlyBox>데스크탑 앱에서 고를 수 있어요</ReadOnlyBox>;
-      personalWho = "데스크탑에서 바꿔요";
+      choice = (
+        <ReadOnlyBox hub={hub} locked lockTestId={`ai-default-${row.id}-locked`}>
+          {formatMessage("settings.aiDefaults.pickInDesktop")}
+        </ReadOnlyBox>
+      );
+      personalWho = formatMessage("settings.aiDefaults.changeInDesktop");
     } else if (id !== "appCommand" && !accountsKnown) {
-      choice = <ReadOnlyBox>이 맥의 계정을 확인하고 있어요</ReadOnlyBox>;
+      choice = <ReadOnlyBox hub={hub}>{formatMessage("settings.aiDefaults.checkingMacAccounts")}</ReadOnlyBox>;
     } else if (id === "appCommand" && input.teamKey.status !== "present") {
       // 팀 키가 있다고 읽은 때만 고르는 칸이다. 그 밖에는 이유를 적은 읽기 전용 칸.
       choice = (
-        <ReadOnlyBox>{resolved.state === "blocked" ? "쓸 수 있는 자격이 없어요" : resolved.using}</ReadOnlyBox>
+        <ReadOnlyBox hub={hub} locked lockTestId={`ai-default-${row.id}-locked`}>
+          {resolved.state === "blocked" ? formatMessage("settings.aiDefaults.noUsableCredential") : resolved.using}
+        </ReadOnlyBox>
       );
-      personalWho = "지금은 팀 키만 써요";
+      personalWho = formatMessage("settings.aiDefaults.teamKeyOnlyNow");
     } else {
       const options = optionsFor(id, input);
       // 저장한 계정이 목록에서 사라졌으면 그 값을 선택지로 남겨 둔다: 칸이 다른 값을
@@ -243,7 +316,7 @@ function DefaultRow({
               key: credentialKey(saved),
               name: credentialName(saved, input.teamKey),
               source: credentialSource(saved),
-              unavailable: "목록에 없음",
+              unavailable: formatMessage("settings.aiDefaults.notInList"),
             }
           : null;
       const value = saved ? credentialKey(saved) : id === "appCommand" ? "teamKey" : "";
@@ -257,16 +330,24 @@ function DefaultRow({
           aria-describedby={describedBy}
           value={value}
           title={fullText}
-          placeholder={id === "appCommand" ? "선택하세요" : AI_DEFAULT_UNSET_LABEL[id]}
+          placeholder={
+            id === "appCommand" ? formatMessage("settings.aiDefaults.selectPlaceholder") : AI_DEFAULT_UNSET_LABEL[id]
+          }
           options={[
             ...(id !== "appCommand" ? [{ value: "", label: AI_DEFAULT_UNSET_LABEL[id] }] : []),
             ...options.map((option) => ({ value: option.key, label: optionText(option) })),
             ...(orphan ? [{ value: orphan.key, label: optionText(orphan) }] : []),
             ...(id === "appCommand"
-              ? [{ value: "profile-pending", label: "내 구독 · 준비 중", disabled: true }]
+              ? [
+                  {
+                    value: "profile-pending",
+                    label: formatMessage("settings.aiDefaults.mySubscriptionPending"),
+                    disabled: true,
+                  },
+                ]
               : []),
           ]}
-          className="h-control rounded-md text-meta"
+          className={cn(hub ? "h-field" : "h-control", "rounded-md text-meta")}
           // 이 맥에 넘기는 동안(로그인 창 포함)은 두 번째 고름이 끼지 않게 잠근다.
           disabled={id === "remoteWork" && remote.applying}
           onValueChange={(next) => {
@@ -312,7 +393,11 @@ function DefaultRow({
     if (!canPick) {
       // 확인 전에는 고를 모델을 모른다. 지어낸 목록 대신 저장된 값과 할 일을 말한다.
       // 저장된 연결이 바뀌었으면 그 문장(밑)이 할 일까지 순서대로 말한다.
-      choice = <ReadOnlyBox>{teamChoiceText(id, saved)}</ReadOnlyBox>;
+      choice = (
+        <ReadOnlyBox hub={hub} labelledBy={titleId} describedBy={describedBy}>
+          {teamChoiceText(id, saved)}
+        </ReadOnlyBox>
+      );
       if (team.offline) {
         // 확인 버튼도 잠긴 동안에는 「연결 확인을 하면」을 말하지 않는다.
         lines.push({ key: "note", text: offlineNote, tone: "muted" });
@@ -331,9 +416,12 @@ function DefaultRow({
           aria-describedby={describedBy}
           value={value}
           title={current?.text}
-          placeholder="선택하세요"
+          placeholder={formatMessage("settings.aiDefaults.selectPlaceholder")}
           options={options.map((option) => ({ value: option.key, label: option.text }))}
-          className="h-control rounded-md text-meta aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className={cn(
+            hub ? "h-field" : "h-control",
+            "rounded-md text-meta aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          )}
           // 오프라인이면 잠근다(팀 AI 키 절의 확인·끊기와 같다). 저장이 날고 있는 동안은
           // 초점을 뺏지 않게 aria-disabled 로만 막는다: 두 번째 고름이 첫 저장과 경합하지 않게.
           disabled={team.offline}
@@ -350,7 +438,7 @@ function DefaultRow({
       if (note) lines.push({ key: "model", text: note, tone: "muted" });
     }
     if (pending !== undefined) {
-      lines.push({ key: "saved", text: "저장하고 있어요", tone: "muted" });
+      lines.push({ key: "saved", text: formatMessage("settings.aiDefaults.saving"), tone: "muted" });
     }
     if (saved && !saved.linkResolved && pending === undefined) {
       lines.push({ key: "saved", text: linkUnresolvedSentence(saved, canPick), tone: "warn" });
@@ -362,7 +450,18 @@ function DefaultRow({
       lines.push({ key: "error", text: team.saveError.message, tone: "warn" });
     }
   } else {
-    choice = <ReadOnlyBox>{resolved.using}</ReadOnlyBox>;
+    // 이 사람에게 영구히 막힌 팀 줄(운영자가 아님 · 서버가 `off`만 받는 가드레일)에만 자물쇠를 단다.
+    choice = (
+      <ReadOnlyBox
+        hub={hub}
+        labelledBy={titleId}
+        describedBy={describedBy}
+        locked={operator === false || row.id === "guardrail"}
+        lockTestId={`ai-default-${row.id}-locked`}
+      >
+        {resolved.using}
+      </ReadOnlyBox>
+    );
     if (row.id === "summary" && input.teamKey.status === "present" && resolved.state === "ok") {
       lines.push({ key: "model", text: modelLine({ kind: "teamKey" }, input.teamKey), tone: "muted" });
     }
@@ -377,6 +476,66 @@ function DefaultRow({
   }
 
   const hubRow = hub ? aiDefaultFeatureRow(row.id) : null;
+  if (hubRow) {
+    // 허브(「모델과 키」, 시안 10 H4 · #6741): 이름 / 고르개 두 칸(좁으면 두 층). 「고르지 않으면」 도움말은 고르개 바로 아래,
+    // 누구 몫인지는 묶음 머리(「팀 모두」 · 「나만」)가 말한다.
+    return (
+      <li
+        className="ai-default-row-hub py-2"
+        data-testid={`ai-default-${row.id}`}
+        data-audience={row.audience}
+        data-state={resolved.state}
+      >
+        <div data-slot="feature" className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span id={titleId} className="break-keep text-body font-semibold text-ink">
+              {formatMessage(hubRow.featureKey)}
+            </span>
+            {summaryResting ? (
+              <StatusChip tone="warn" testId={`ai-default-${row.id}-resting-chip`}>
+                {formatMessage("aiHub.memory.chipSummaryPaused")}
+              </StatusChip>
+            ) : null}
+          </span>
+          <span className="break-keep text-meta text-ink-muted">{formatMessage(hubRow.hintKey)}</span>
+        </div>
+        <div data-slot="choice" className="flex min-w-0 flex-col gap-1">
+          {choice}
+          <span className="break-keep text-timestamp text-ink-muted" data-testid={`ai-default-${row.id}-unset`}>
+            <b className="font-semibold text-ink">{formatMessage(AI_TEAM_KEYS_KEYS.defaultsColumns.unset)} </b>
+            {formatMessage(defaultAiUnsetSentence(row.id, input.teamKey.status))}
+          </span>
+          {lines.map((line) => (
+            <span
+              key={line.key}
+              id={lineId(line.key)}
+              className={cn("break-keep text-timestamp", line.tone === "warn" ? "text-warn" : "text-ink-muted")}
+              data-testid={`ai-default-${row.id}-${line.key}`}
+              role={line.key === "error" ? "alert" : undefined}
+            >
+              {line.text}
+            </span>
+          ))}
+          {/* 잠긴 내 줄의 까닭(앱 명령은 팀 키만). 브라우저 탭 줄은 값 자체가 「데스크탑 앱에서 고를 수 있어요」라 되풀이하지 않는다. */}
+          {personal && personalWho !== null && !(row.id !== "appCommand" && input.browserTab) ? (
+            <span className="break-keep text-timestamp text-ink-muted" data-testid={`ai-default-${row.id}-who`}>
+              {personalWho}
+            </span>
+          ) : null}
+        </div>
+        {summaryResting ? (
+          <div data-slot="band" className="min-w-0">
+            <InlineBanner
+              variant="band"
+              tone="warn"
+              message={formatMessage("aiHub.modelsKeys.summaryRestingReason")}
+              testId={`ai-default-${row.id}-resting-band`}
+            />
+          </div>
+        ) : null}
+      </li>
+    );
+  }
   return (
     <li
       className={cn("ai-default-row px-2 py-2", !last && "border-b border-line")}
@@ -386,9 +545,9 @@ function DefaultRow({
     >
       <div data-slot="feature" className="flex min-w-0 flex-col">
         <span id={titleId} className="break-keep text-body font-semibold text-ink">
-          {hubRow ? hubRow.feature : row.title}
+          {row.title}
         </span>
-        <span className="break-keep text-meta text-ink-muted">{hubRow ? hubRow.hint : row.hint}</span>
+        <span className="break-keep text-meta text-ink-muted">{row.hint}</span>
       </div>
       <div data-slot="choice" className="flex min-w-0 flex-col gap-1">
         {choice}
@@ -406,56 +565,72 @@ function DefaultRow({
             {line.text}
           </span>
         ))}
-        {hubRow && (
-          <span className="break-keep text-timestamp text-ink-muted" data-testid={`ai-default-${row.id}-unset`}>
-            <b className="font-semibold text-ink">고르지 않으면 </b>
-            {defaultAiUnsetSentence(row.id, input.teamKey.status)}
-          </span>
-        )}
       </div>
-      <span data-slot="who" className={cn("flex text-meta", hubRow ? "flex-col gap-1 pt-1" : "h-control items-center")}>
-        {hubRow ? (
-          <>
-            <span className="font-semibold text-ink" data-testid={`ai-default-${row.id}-serves`}>
-              {hubRow.servesText}
-            </span>
-            <span className="inline-flex items-center gap-1 text-timestamp text-ink-muted">
-              {/* 자물쇠는 이 사람에게 영구히 막힌 줄에만: 운영자가 연결 확인 전이라 못 고르는 줄은 잠긴 게 아니다. */}
-              {personal || operator !== false ? null : (
-                <Lock className="size-3 shrink-0" aria-hidden="true" data-testid={`ai-default-${row.id}-locked`} />
-              )}
-              {personal ? personalWho : "운영자가 바꿔요"}
-            </span>
-          </>
-        ) : personal ? (
-          <span className="text-agent">내 AI 계정</span>
+      <span data-slot="who" className="flex h-control items-center text-meta">
+        {personal ? (
+          <span className="text-agent">{formatMessage("settings.aiDefaults.whoMyAccount")}</span>
         ) : teamEditable ? (
-          <span className="text-ink-muted">운영자</span>
+          <span className="text-ink-muted">{formatMessage("settings.aiDefaults.whoOperator")}</span>
         ) : (
           <span className="inline-flex items-center gap-1 text-ink-muted">
             <Lock className="size-3 shrink-0" aria-hidden="true" />
-            운영자
+            {formatMessage("settings.aiDefaults.whoOperator")}
           </span>
         )}
       </span>
     </li>
   );
 }
-
 function optionText(option: Pick<AiDefaultOption, "name" | "source" | "unavailable">): string {
   const base = option.source ? `${option.name} · ${option.source}` : option.name;
   return option.unavailable ? `${base} (${option.unavailable})` : base;
 }
 
-/** 시안 `.sel-box.ro`: 고를 수 없는 칸은 점선 테두리로 값만 보인다. */
-function ReadOnlyBox({ children }: { children: string }) {
+/**
+ * 고를 수 없는 칸은 공용 고르개의 읽기 전용 상태(테두리 0 · 화살표 0, 시안 10 H3 · #6590)로 값만 보인다.
+ *
+ * 허브(시안 10 H4 · #6741)에서는 그 값을 높이 36 · 면 `--surface-muted` · 테두리 없는 자리에 놓고, 이 사람에게 영구히 막힌
+ * 줄에만 자물쇠(12)를 단다. 고르개 부품 자체의 규격은 건드리지 않는다(면은 이 자리의 그릇이다).
+ */
+function ReadOnlyBox({
+  children,
+  hub = false,
+  labelledBy,
+  describedBy,
+  locked = false,
+  lockTestId,
+}: {
+  children: string;
+  hub?: boolean;
+  labelledBy?: string;
+  describedBy?: string;
+  locked?: boolean;
+  lockTestId?: string;
+}) {
+  // 잘린 값도 끝까지 읽을 수 있게 공용 고르개의 읽기 전용 공용 Tooltip이 전체 글자를 보여 준다(서버 주소는 길다).
+  const value = (
+    <ListboxSelect
+      readOnly
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
+      value=""
+      options={[]}
+      placeholder={children}
+      onValueChange={() => undefined}
+      className={hub ? "h-auto min-w-0 text-meta text-ink" : "h-control text-meta"}
+    />
+  );
+  if (!hub) return value;
   return (
-    // 잘린 값도 끝까지 읽을 수 있게 전체 글자를 title로 둔다(서버 주소는 길다).
-    <span
-      title={children}
-      className="flex h-control min-w-0 items-center rounded-md border border-dashed border-line px-3 text-meta text-ink-muted"
+    <div
+      className="flex h-field min-w-0 items-center gap-2 rounded-md bg-surface-muted px-3"
+      data-readonly-value=""
+      data-locked={locked ? "true" : undefined}
     >
-      <span className="truncate">{children}</span>
-    </span>
+      {locked ? (
+        <Lock className="size-3 shrink-0 text-ink-muted" aria-hidden="true" data-testid={lockTestId} />
+      ) : null}
+      <div className="flex min-w-0 flex-1">{value}</div>
+    </div>
   );
 }

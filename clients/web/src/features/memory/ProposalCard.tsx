@@ -36,6 +36,7 @@ import {
   useProposalDecision,
   useRunProposals,
 } from "./useMemory";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 「기억해 둘게요」 제안 카드 (ADR-0196 D4 · D12 V3, #3170).
@@ -376,6 +377,7 @@ function ProposalEvidence({
   const { session } = useSession();
   const directory = useDirectory(workspaceId).directory;
   const texts = useEvidenceMessages(workspaceId, channelId, proposal.evidence, true);
+  const formatMessage = useFormatMessage();
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid="memory-proposal-evidence">
       <p className="text-meta font-medium text-ink-muted">{PROPOSAL_EVIDENCE_HEADING}</p>
@@ -412,7 +414,7 @@ function ProposalEvidence({
                   onClick={() => onJump(row.messageId, row.seq)}
                   data-testid="memory-proposal-evidence-jump"
                 >
-                  원본으로 이동
+                  {formatMessage("memory.proposal.jump")}
                 </button>
               ) : null}
             </li>

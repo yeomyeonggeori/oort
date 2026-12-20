@@ -1,3 +1,6 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {ApiError, type AgentRunProgress, type Channel} from '@momo/core/lib/api';
 import {signalFromProgress} from '@momo/core/features/agents/runPhase';
 import {
@@ -17,6 +20,8 @@ import {AgentLivenessLabel} from '../src/features/agents/AgentLivenessLabel';
 import {darkPalette, lightPalette} from '../src/design/tokens';
 import {WorkingCard} from '../src/screens/SidebarScreen';
 import {TurnsActivityRail} from '../src/features/agents/ActivityRail';
+import {catalog as enCatalog} from '@momo/core/i18n/generated/en-US';
+import {createMessageCopy} from '@momo/core/testkit/i18n';
 import {buildWorkingCard, workingStep} from '../src/features/home/workingCard';
 
 // =============================================================================
@@ -55,8 +60,8 @@ jest.mock('../src/features/workspace/queries', () => ({
           workspaceId: '00000000-0000-7000-8000-000000000001',
           kind: 'human',
           status: 'active',
-          displayName: '곽성재',
-          handle: 'seongjae',
+          displayName: '한지후',
+          handle: 'jihu',
           role: mockState.role,
           channelCount: 1,
           channelIds: [],
@@ -128,7 +133,7 @@ const CHANNELS = [
 ] as unknown as Channel[];
 
 function card(signal: AgentWorkingSignal) {
-  return buildWorkingCard({
+  return buildWorkingCard(koFormat, {
     signals: new Map([[`${signal.channelId}|${signal.memberId}`, signal]]),
     nowMs: Date.now(),
     directory: DIRECTORY,
@@ -207,7 +212,7 @@ describe('홈 카드: 서버가 말한 단계 그대로', () => {
 
 describe('홈 카드 본문', () => {
   it('장소도 한 줄도 없을 때 「대화」 뒤에 근거 줄이 붙어 읽히지 않고 구분자가 선다', () => {
-    const model = buildWorkingCard({
+    const model = buildWorkingCard(koFormat, {
       signals: new Map([['x|y', signalOf({queuePosition: 2, aheadTotal: 1})]]),
       nowMs: Date.now(),
       directory: DIRECTORY,
@@ -333,5 +338,105 @@ describe('생존 라벨', () => {
     // 같은 사실, 같은 낱말. 할 수 있는 일이 없는 사람에게는 색이 경고하지 않는다.
     expect(memberText).toHaveTextContent('깨웠지만 아직 안 가져감');
     expect(flat(memberText)).not.toEqual(ownerColor);
+  });
+
+  it('영어 화면 (#6473): 생존 라벨의 표시 낱말과 보조기술 뜻에 한글이 남지 않는다', async () => {
+    const cases: Array<[string, number | undefined, string, string]> = [
+      ['responsive', 3, 'Responded 3 min ago', 'recently checked for or picked up work'],
+      ['alive_idle', undefined, 'Alive · Idle', 'not picking up work'],
+      ['woken_not_collected', undefined, 'Woken, not picked up yet', "hasn't picked up the work"],
+      ['unresponsive', 12, 'No response for 12 min', 'No signals for a long time'],
+    ];
+    for (const [state, minutesAgo, expectedText, meaningPart] of cases) {
+      mockFetchLiveness.mockResolvedValue({
+        agentMemberId: AGENT,
+        state,
+        ...(minutesAgo === undefined ? {} : {lastSignalAtMs: Date.now() - minutesAgo * MIN}),
+      });
+      client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+      const view = render(
+        <MobileLocaleProvider
+          createController={() =>
+            createMobileLocaleController({
+              port: {
+                readPreference: () => 'en-US',
+                writePreference: () => {},
+                readDevice: () => ({languages: ['en-US']}),
+              },
+              initializeIntl: () => {},
+            })
+          }>
+          <QueryClientProvider client={client}>
+            <AgentLivenessLabel agentId={AGENT} />
+          </QueryClientProvider>
+        </MobileLocaleProvider>,
+      );
+      const textNode = await screen.findByTestId('agent-liveness-text');
+      expect(textNode).toHaveTextContent(expectedText);
+      const rowLabel = String(screen.getByTestId('agent-liveness').props.accessibilityLabel ?? '');
+      expect(rowLabel).toContain(expectedText);
+      expect(rowLabel).toContain(meaningPart);
+      expect(rowLabel).not.toMatch(/[가-힣]/);
+      view.unmount();
+      client.clear();
+      client = null;
+    }
+  });
+
+  it('영어 화면 (#6524): 폰 홈 카드(buildWorkingCard)의 상태 낱말과 오프라인 낭독에 한글이 남지 않는다', () => {
+    const enFormat = createMessageCopy({messageLocale: 'en-US', catalog: enCatalog});
+    const enDir = makeDirectory([
+      {id: AGENT, displayName: 'Atlas', handle: 'atlas', kind: 'agent', role: 'member', status: 'active'} as never,
+    ]);
+    const nowMs = 1_700_000_000_000;
+    const channelId = '00000000-0000-7000-8000-000000000201';
+    const enChannels = [{id: channelId, name: 'general', kind: 'public' as const}];
+
+    const makeCard = (overrides: Partial<AgentWorkingSignal>, live = true) =>
+      buildWorkingCard(enFormat, {
+        signals: new Map([
+          [
+            `${channelId}:${AGENT}`,
+            {
+              memberId: AGENT,
+              channelId,
+              state: 'working',
+              source: 'run',
+              headlines: [],
+              lastActivityAtMs: nowMs,
+              ...overrides,
+            },
+          ],
+        ]),
+        nowMs,
+        directory: enDir as never,
+        channels: enChannels as never,
+        selfMemberId: 'human-1',
+        live,
+      });
+
+    const workingCard = makeCard({state: 'working'});
+    expect(workingCard?.liveText).toBe('Working');
+    expect(workingCard?.accessibilityLabel).not.toMatch(/[가-힣]/);
+
+    const approvalCard = makeCard({state: 'awaiting_approval'}, false);
+    expect(approvalCard?.liveText).toBe('Approval needed');
+    expect(approvalCard?.accessibilityLabel).toContain('Approval needed');
+    expect(approvalCard?.accessibilityLabel).toContain('Disconnected, so updates paused');
+    expect(approvalCard?.accessibilityLabel).not.toMatch(/[가-힣]/);
+
+    const claimedCard = makeCard({
+      state: 'queued',
+      server: {phase: 'claimed', leaseState: 'live', queuedAtMs: nowMs - 10_000},
+    });
+    expect(claimedCard?.liveText).toBe('Picked up');
+    expect(claimedCard?.accessibilityLabel).not.toMatch(/[가-힣]/);
+
+    const queuedCard = makeCard({
+      state: 'queued',
+      server: {phase: 'queued', leaseState: 'none', queuedAtMs: nowMs - 10_000, queuePosition: 2},
+    });
+    expect(queuedCard?.liveText).toBe('Queued #2');
+    expect(queuedCard?.liveText).not.toMatch(/[가-힣]/);
   });
 });

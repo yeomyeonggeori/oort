@@ -23,8 +23,8 @@ import { notificationRulesQueryKey } from "@/features/settings/notificationRules
 // 이쪽은 모른다.
 // =============================================================================
 
-/** 낙관 갱신: 명부의 내 행에 방금 쓴 선언 상태와 기한을 칠한다. */
-function paintPresence(row: RosterMember, write: PresenceWrite): RosterMember {
+/** 낙관 갱신: 명부의 내 행에 방금 쓴 선언 상태와 기한을 칠한다. 프로필 메뉴의 고르기(`useSelfPresenceChoice`)도 같은 칠하기를 쓴다. */
+export function paintPresence(row: RosterMember, write: PresenceWrite): RosterMember {
   const next: RosterMember = { ...row, presenceStatus: write.status };
   if (write.status !== "dnd" || write.dndUntilMs === null) {
     // 방해 금지가 아니면 기한도 없다. `null` 은 기한 없음이다.

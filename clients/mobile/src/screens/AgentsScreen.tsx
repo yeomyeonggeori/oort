@@ -1,5 +1,6 @@
+import {useFormatMessage} from '../i18n/useFormatMessage';
 import {AgentUsageStatus, useAgentUsage} from '../features/agents/AgentUsage';
-import {AGENT_USAGE_COPY, agentUsageLine, usageForAgent} from '@momo/core/features/settings/agentUsage';
+import {agentUsageLine, usageForAgent} from '@momo/core/features/settings/agentUsage';
 import React, {useCallback, useMemo} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {
@@ -21,14 +22,16 @@ import {useStyles} from '../design/theme';
 import {RUNNING_SESSION_PILL} from '@momo/core/features/agents/agentOps';
 import {
   agentTurnBadgeCopy,
-  TURN_STALE_SENTENCE,
-  UNKNOWN_AGENT_NAME,
+  turnStaleSentence,
+  unknownAgentName,
 } from '@momo/core/features/agents/turnCopy';
 import {
+  memberFor,
   memberNameParts,
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {Avatar} from '../features/conversation/Avatar';
+import {defaultIdentityStatusKey} from '@momo/core/features/workspace/avatar';
 import {
   agentRowMeta,
   buildAgentRows,
@@ -128,6 +131,7 @@ export default function AgentsScreen({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const {workspaceId} = useSession();
+  const formatMessage = useFormatMessage();
   const usageQuery = useAgentUsage(workspaceId);
   const directoryQuery = useDirectory(workspaceId);
   const channelsQuery = useChannels(workspaceId);
@@ -147,8 +151,9 @@ export default function AgentsScreen({
         channels: channelsQuery.groups.channels,
         dms: channelsQuery.groups.dms,
         sessions: sessionsQuery.data,
+        formatMessage,
       }),
-    [members, channelsQuery.groups, sessionsQuery.data],
+    [members, channelsQuery.groups, sessionsQuery.data, formatMessage],
   );
 
   // The ROSTER is this list. Without it there are no rows at all, so its failure
@@ -306,7 +311,9 @@ export default function AgentsScreen({
               row={item}
               usage={!usageQuery.data ? null : (() => {
                 const row = usageForAgent(usageQuery.data, item.memberId);
-                return row ? agentUsageLine(row, directoryQuery.directory.members.find(member => member.id.toLowerCase() === item.memberId.toLowerCase())?.brain) : null;
+                if (!row) return null;
+                const brain = directoryQuery.directory.members.find(member => member.id.toLowerCase() === item.memberId.toLowerCase())?.brain;
+                return formatMessage('settings.agentUsage.titleLine', {line: agentUsageLine(formatMessage, row, brain)});
               })()}
               directory={directoryQuery.directory}
               turn={agentTurnBadgeCopy(
@@ -315,8 +322,9 @@ export default function AgentsScreen({
                   memberNameParts(
                     directoryQuery.directory,
                     memberId,
-                    UNKNOWN_AGENT_NAME,
+                    unknownAgentName(formatMessage),
                   ),
+                formatMessage,
               )}
               railLive={railLive}
               onPress={() => onOpenAgent(item)}
@@ -349,6 +357,7 @@ function Row({
   onPress: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   // The turn sentence is folded into the ROW's label, not left on the badge.
   // `TapRow` is a `Pressable` with its own `accessibilityLabel`, so its subtree
   // is one accessibility element and nothing inside it is announced separately —
@@ -360,18 +369,20 @@ function Row({
   const aliveText =
     liveness === null || liveness === undefined
       ? null
-      : livenessView(liveness, nowMs).text;
-  const base = aliveText
-    ? `${row.accessibilityLabel}, ${aliveText}`
-    : row.accessibilityLabel;
+      : livenessView(liveness, nowMs, formatMessage).text;
+  // 기본 신원(코메토)이 잠든 동안의 상태 글(#6826, 장면 K-10). 깨어났거나 서버가 판정을 적지 않았으면 없다.
+  const asleepKey = defaultIdentityStatusKey(memberFor(directory, row.memberId));
+  const asleepText = asleepKey ? formatMessage(asleepKey) : null;
+  const known = asleepText ? `${row.accessibilityLabel}, ${asleepText}` : row.accessibilityLabel;
+  const base = aliveText ? `${known}, ${aliveText}` : known;
   const label = turn
     ? `${base}, ${
-        railLive ? turn.label : `${turn.label} ${TURN_STALE_SENTENCE}`
+        railLive ? turn.label : `${turn.label} ${turnStaleSentence(formatMessage)}`
       }`
     : base;
   return (
     <TapRow
-      accessibilityLabel={usage ? `${label}, ${AGENT_USAGE_COPY.title}: ${usage}` : label}
+      accessibilityLabel={usage ? `${label}, ${usage}` : label}
       onPress={onPress}
       testID={`agent-row-${row.memberId}`}>
       {/* The same mark the sidebar uses for an agent: the agent colour, on a
@@ -394,7 +405,12 @@ function Row({
         <Text style={styles.rowMeta} numberOfLines={2}>
           {agentRowMeta(row)}
         </Text>
-        {usage && <Sentence style={styles.rowMeta}>{AGENT_USAGE_COPY.title}: {usage}</Sentence>}
+        {asleepText ? (
+          <Text style={styles.rowMeta} numberOfLines={2} testID={`agent-asleep-${row.memberId}`}>
+            {asleepText}
+          </Text>
+        ) : null}
+        {usage && <Sentence style={styles.rowMeta}>{usage}</Sentence>}
         {/* 「활성」 같은 연결 상태가 아니라 지금 살아 있는가. 서버가 모르는 에이전트에는
             아무것도 서지 않는다. */}
         <AgentLivenessLabel

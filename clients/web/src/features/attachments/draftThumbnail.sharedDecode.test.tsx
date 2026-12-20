@@ -16,6 +16,17 @@ vi.mock("@momo/core/lib/api", () => ({
   completeAttachmentUpload: () => new Promise(() => {}),
 }));
 
+// 사진은 올리기 전에 메타데이터 정리를 거친다(#7345). 이 시험의 가짜 바이트는 사진이 아니라 정리가 거절하므로(칩이 「올리기 실패」로
+// 바뀌어 썸네일 카드가 사라진다) 정리는 이 파일의 관심 밖이다: 그대로 통과시킨다. `draftThumbnail.test.tsx` 와 같은 자리.
+vi.mock("./imageSanitize", () => ({
+  sanitizeImageFile: async (file: File) => ({
+    ok: true as const,
+    file,
+    changed: false,
+    action: "pass-through" as const,
+  }),
+}));
+
 const createImageBitmap = vi.fn();
 
 const { addFiles, draftFile, readSurface, resetAttachmentDraftsForTest, surfaceKey } =

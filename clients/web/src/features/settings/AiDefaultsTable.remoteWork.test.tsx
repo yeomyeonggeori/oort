@@ -19,7 +19,11 @@ const shell = vi.hoisted(() => ({
 
 vi.mock("@/lib/tauri", async (original) => ({
   ...(await original<typeof import("@/lib/tauri")>()),
-  desktopRemoteProfile: { set: shell.set, prepare: shell.prepare },
+  // The account the command comes from (ADR-0227 마3-23) is the bridge's third argument; this file reads harness and label.
+  desktopRemoteProfile: {
+    set: (harness: string, label: string | null) => shell.set(harness, label),
+    prepare: (harness: string, label: string) => shell.prepare(harness, label),
+  },
   harnessProfileRemoteStatus: shell.status,
 }));
 

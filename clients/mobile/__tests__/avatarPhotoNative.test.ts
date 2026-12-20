@@ -1,4 +1,9 @@
+import {readFileSync} from 'fs';
+import {resolve} from 'path';
+
+import {inspectImageMarkers} from '@momo/core/features/attachments/imageSanitizeInspect';
 import * as Device from 'expo-device';
+import {File} from 'expo-file-system';
 import {ImageManipulator} from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -11,6 +16,13 @@ import {nativeAvatarPhotoPorts} from '../src/features/profile/avatarPhotoNative'
 // 시스템 편집기(정사각 자르기)를 켠다 · EXIF 를 달고 오지 않는다 · 카메라는 권한을 먼저 받고
 // 실기기가 아니면 열지 않는다 · 줄일 때 JPEG 로 다시 쓴다.
 // =============================================================================
+
+const FIXTURE_DIR = resolve(
+  __dirname,
+  '../../../packages/momo-core/src/features/attachments/__fixtures__/image-sanitize',
+);
+const fixture = (name: string) =>
+  new Uint8Array(readFileSync(resolve(FIXTURE_DIR, name)));
 
 const mockPutBytes = jest.fn();
 jest.mock('../src/features/attachments/uploadTransport', () => ({
@@ -100,7 +112,7 @@ describe('카메라', () => {
 });
 
 describe('줄이기와 올리기', () => {
-  function spyContext() {
+  function spyContext(saved: Uint8Array = fixture('clean/photo-clean.jpg')) {
     const calls: string[] = [];
     const context: {
       crop: jest.Mock;
@@ -112,6 +124,7 @@ describe('줄이기와 올리기', () => {
       renderAsync: jest.fn(async () => ({
         saveAsync: jest.fn(async (options: unknown) => {
           calls.push(`save:${JSON.stringify(options)}`);
+          new File('file:///cache/out.jpg').write(saved);
           return {uri: 'file:///cache/out.jpg', width: 512, height: 512};
         }),
       })),
@@ -149,6 +162,28 @@ describe('줄이기와 올리기', () => {
     expect(context.crop).not.toHaveBeenCalled();
     expect(context.resize).not.toHaveBeenCalled();
     expect(calls).toEqual(['save:{"compress":0.85,"format":"jpeg"}']);
+  });
+
+  it('다시 쓴 JPEG 에 위치 정보가 남아 있으면 지운 바이트로 덮어쓴다(올리는 바이트 표지 0건)', async () => {
+    spyContext(fixture('photo-gps-meta.jpg'));
+    const out = await nativeAvatarPhotoPorts.shrink('file:///cache/a.jpg', {
+      crop: null,
+      resizeLongSide: null,
+      quality: 0.85,
+    });
+    const stored = new Uint8Array(await new File(out.uri).bytes());
+    expect(inspectImageMarkers(stored).count).toBe(0);
+  });
+
+  it('깨진 결과는 던진다 — 올리기 요청 전에 읽지 못함으로 간다', async () => {
+    spyContext(new Uint8Array([1, 2, 3, 4]));
+    await expect(
+      nativeAvatarPhotoPorts.shrink('file:///cache/a.jpg', {
+        crop: null,
+        resizeLongSide: null,
+        quality: 0.85,
+      }),
+    ).rejects.toThrow();
   });
 
   it('올리기는 capability URL 로 JPEG 바이트를 보내고 성공 여부만 돌려준다', async () => {

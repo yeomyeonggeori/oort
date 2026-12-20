@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
@@ -11,6 +11,15 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { ScheduledMessage } from "@momo/core/features/scheduled/types";
 import type { QuoteDraft } from "@momo/core/features/timeline/quote";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+
+// 화면 문구는 사전에서 나오고 공급자 밖의 화면은 번들된 영어로 물러난다. 한국어 문장을 단정하는 이 시험은 한국어 언어 객체로 감싸 그대로 단정한다(#6058).
+let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
+beforeAll(async () => {
+  koLocale = await koreanLocale();
+});
+const withKo = (element: ReactElement) => createElement(LocaleProvider, { locale: koLocale, children: element });
 
 // =============================================================================
 // ADR-0208 부록 B(#4215): 채널 입력창의 「예약해서 보내기」 한 벌.
@@ -204,7 +213,7 @@ async function mount(options: MountOptions = {}): Promise<HTMLElement> {
   mountedRoot = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await act(async () => {
-    mountedRoot?.render(
+    mountedRoot?.render(withKo(
       createElement(
         QueryClientProvider,
         { client },
@@ -223,7 +232,7 @@ async function mount(options: MountOptions = {}): Promise<HTMLElement> {
           )
         )
       )
-    );
+    ));
   });
   await settle();
   return host;
@@ -348,8 +357,11 @@ describe("입구: 서버에 예약이 있을 때만 선다 (UI 명세 0.4 첫 �
     expect(trigger.getAttribute("aria-label")).toBe("예약해서 보내기");
     expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    // 보내기와 ▾가 한 알약이다: 보내기는 오른쪽 모서리를 접는다.
-    expect(need("composer-send").className).toContain("rounded-r-none");
+    // 시계 단추는 보내기 원 왼쪽에 따로 선 34 원이고, 보내기도 언제나 완전한 원이다(#6586 시안 7 D4).
+    const send = need("composer-send");
+    expect(send.className).toContain("rounded-button");
+    expect(send.className).not.toContain("rounded-r-none");
+    expect(trigger.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("첫 목록이 404면 ▾도 배너도 서지 않고 보내기는 예전 그대로 원 하나다", async () => {
@@ -696,8 +708,8 @@ describe("예약 흐름 (UI 명세 0.5, ADR-0208 D16)", () => {
     await choose("composer-schedule-preset-tomorrow");
 
     expect(byId("schedule-dialog")).not.toBeNull();
-    expect((need("schedule-dialog-date") as HTMLInputElement).value).toBe("2026-10-23");
-    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe("09:00");
+    expect(need("schedule-dialog-calendar-panel").getAttribute("data-value")).toBe("2026-10-23");
+    expect(need("schedule-dialog-time").getAttribute("data-value")).toBe("09:00");
     expect(textOf("schedule-dialog-error")).toBe("1분 뒤부터 예약할 수 있어요");
     expect(need("schedule-dialog-error").getAttribute("role")).toBe("alert");
     expect(inputEl().value).toBe("남아야 하는 글");
@@ -738,13 +750,7 @@ describe("예약 흐름 (UI 명세 0.5, ADR-0208 D16)", () => {
     await type("글");
     await openMenu();
     await choose("composer-schedule-preset-tomorrow");
-    const date = need("schedule-dialog-date") as HTMLInputElement;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    await act(async () => {
-      setter?.call(date, "2026-10-24");
-      date.dispatchEvent(new Event("input", { bubbles: true }));
-      date.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await click("schedule-dialog-day-2026-10-24");
     await click("schedule-dialog-commit");
     expect(createdWith(1).sendAtMs).toBe(new Date("2026-10-24T09:00:00+09:00").getTime());
     expect(createdWith(1).clientRequestId).not.toBe(createdWith(0).clientRequestId);
@@ -771,8 +777,8 @@ describe("예약 흐름 (UI 명세 0.5, ADR-0208 D16)", () => {
     await type("글");
     await openMenu();
     await choose("composer-schedule-custom");
-    expect(document.activeElement).toBe(need("schedule-dialog-date"));
-    await keydown(need("schedule-dialog-date"), "Escape");
+    expect(document.activeElement).toBe(need("schedule-dialog-day-2026-10-23"));
+    await keydown(need("schedule-dialog-day-2026-10-23"), "Escape");
     await settle(2);
     expect(byId("schedule-dialog")).toBeNull();
     expect(document.activeElement).toBe(triggerEl());
@@ -785,12 +791,10 @@ describe("예약 흐름 (UI 명세 0.5, ADR-0208 D16)", () => {
     await type("글");
     await openMenu();
     await choose("composer-schedule-custom");
-    const date = need("schedule-dialog-date") as HTMLInputElement;
+    await click("schedule-dialog-day-2026-10-22");
     const time = need("schedule-dialog-time") as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     await act(async () => {
-      setter?.call(date, "2026-10-22");
-      date.dispatchEvent(new Event("input", { bubbles: true }));
       setter?.call(time, "14:30");
       time.dispatchEvent(new Event("input", { bubbles: true }));
     });
@@ -877,7 +881,7 @@ describe("메뉴의 키보드와 접근성 (UI 명세 1.10)", () => {
     await type("글");
     await openMenu();
     expect(need("composer-schedule-preset-tomorrow").getAttribute("aria-label")).toBe("내일 오전 9:00, 10월 23일 금요일");
-    expect(need("composer-schedule-preset-next-monday").getAttribute("aria-label")).toBe("10월 26일 월요일 오전 9:00");
+    expect(need("composer-schedule-preset-next-monday").getAttribute("aria-label")).toBe("다음 주 월요일 오전 9:00, 10월 26일 월요일");
   });
 
   it("일요일에는 「다음 주 월요일」이 없다(내일과 같은 시각이라 숨긴다)", async () => {

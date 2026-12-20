@@ -1,4 +1,5 @@
 import {refreshSessionOutcome} from '@momo/core/lib/api';
+import {createDeferred} from '@momo/core/testkit';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, waitFor} from '@testing-library/react-native';
 import {requireOptionalNativeModule} from 'expo-modules-core';
@@ -15,6 +16,7 @@ import {
   rememberConversation,
   rememberSearch,
 } from '../src/features/search/searchRecents';
+import {PUSH_ACTION_NATIVE_MODULE} from '../src/push/contract';
 import {SessionProvider, useSession} from '../src/session/useSession';
 import {__setNonSecretStore, NON_SECRET_KEYS} from '../src/storage/kv';
 import {
@@ -60,8 +62,8 @@ const LOGIN_BODY = {
     id: '11111111-1111-4111-8111-111111111111',
     workspaceId: WS,
     kind: 'human' as const,
-    displayName: 'Seongjae Kwak',
-    handle: 'seongjae',
+    displayName: 'Jihu Han',
+    handle: 'jihu',
   },
 };
 
@@ -261,6 +263,55 @@ describe('로그아웃 — 알림 확장에게 건넨 것을 지운다 (#4316)',
   });
 });
 
+// =============================================================================
+// #6036 · #6092 (보안 검수 r1 M3 · L1) — 로그아웃은 잠금 화면 답장의 보관 목록을 지운다.
+//
+// 목록은 사람이 쓴 글이고, 다음 사람의 이름으로 가면 안 된다. 「목록을 지운다」 함수만 따로 부르는 시험은 로그아웃이
+// 그것을 부르지 않게 돼도 초록이었다 — 여기서는 앱의 실제 `signOut` 으로 잰다. 그리고 처리기는 세션 항목이 있으면 답장을
+// 그 사람의 것으로 남기므로, 그 항목이 실제로 지워지기 **전** 몇 ms 사이에 온 답장도 남지 않아야 한다.
+// =============================================================================
+describe('로그아웃 — 잠금 화면 답장의 보관 목록을 지운다 (#6036 · #6092)', () => {
+  const requireNative = requireOptionalNativeModule as unknown as jest.Mock;
+  let list: Map<string, string>;
+
+  beforeEach(() => {
+    list = new Map([['aaaaaaaa-0000-4000-8000-000000000001', '{"v":1}']]);
+    requireNative.mockImplementation((name: string) => {
+      if (name === PUSH_ACTION_NATIVE_MODULE) {
+        return {
+          handlesReplyActions: true,
+          queuedReplies: () => [...list.values()],
+          removeQueuedReply: (id: string) => void list.delete(id),
+          markQueuedReplyRefused: () => true,
+          clearQueuedReplies: () => list.clear(),
+        };
+      }
+      return null;
+    });
+  });
+
+  afterEach(() => {
+    requireNative.mockImplementation(() => null);
+  });
+
+  it('로그아웃하는 그 순간 목록이 빈다 — 망도 키체인도 기다리지 않는다', () => {
+    signOutFromApp()();
+
+    expect(getAccessToken()).toBeNull();
+    expect(list.size).toBe(0);
+  });
+
+  it('첫 지우기 뒤 · 자격 지우기가 끝나기 전에 앞 사람 이름으로 남은 답장도, 자격 지우기가 끝난 뒤 지운다', async () => {
+    signOutFromApp()();
+    expect(list.size).toBe(0);
+
+    // 세션 항목을 지우는 일(`clearPushActionSession`, 비동기)이 끝나기 전에 처리기가 답장 하나를 앞 사람의 것으로 남겼다.
+    list.set('aaaaaaaa-0000-4000-8000-000000000002', '{"v":1}');
+
+    await waitFor(() => expect(list.size).toBe(0));
+  });
+});
+
 describe('로그아웃 — 검색 탭의 최근 목록을 지운다 (#5365)', () => {
   it('최근 검색·최근 연 대화는 사람이 나갈 때 통째로 비워진다 — 다음 사람의 첫 화면에 앞 사람의 검색어가 비치지 않는다', () => {
     __resetSearchRecentsCache();
@@ -285,19 +336,6 @@ describe('로그아웃 — 검색 탭의 최근 목록을 지운다 (#5365)', ()
 // P2는 서버에서 30일 산다. QR 연결 폰은 회전이 P1의 access까지 죽였으므로
 // DELETE도 401이고, 등록도 산다. 아래 가짜 서버는 그 상태를 그대로 들고 있다.
 // =============================================================================
-
-interface Deferred<T> {
-  promise: Promise<T>;
-  resolve: (value: T) => void;
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>(settle => {
-    resolve = settle;
-  });
-  return {promise, resolve};
-}
 
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
@@ -338,7 +376,7 @@ function fakeServer({linked}: {linked: boolean}) {
   const accessOf = new Map([['refresh-token-1', 'access-token-1']]);
   const live = new Set(['access-token-1', 'refresh-token-1']);
   const state = {registrationLive: true, deleteStatus: null as number | null};
-  const rotationAnswer = deferred<void>();
+  const rotationAnswer = createDeferred<void>();
   releaseOutstandingRotation = () => rotationAnswer.resolve();
   let minted = 1;
   globalThis.fetch = jest.fn(
@@ -461,7 +499,7 @@ describe('로그아웃 — 진행 중인 회전에 합류한다 (#2677 리뷰 M1
 describe('로그아웃 — 기기 등록 삭제를 기다린다 (#2677 리뷰 L4)', () => {
   it('DELETE가 끝나기 전에는 POST /v1/auth/logout이 없다', async () => {
     store.set(NON_SECRET_KEYS.pushDeviceId, DEVICE);
-    const gate = deferred<void>();
+    const gate = createDeferred<void>();
     globalThis.fetch = jest.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const call = record(input, init);

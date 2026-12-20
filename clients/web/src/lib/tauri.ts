@@ -19,6 +19,7 @@
 // =============================================================================
 
 import { IS_TAURI } from "./env";
+import { ACCOUNT_SLOTS, FIRST_SLOT, type AccountLedger } from "@momo/core/lib/accountSet";
 import { keyPlatformOf } from "@momo/core/features/workbench/keymap";
 import {
   CLICKABLE_OUTCOME,
@@ -27,8 +28,15 @@ import {
   type NotificationClick,
 } from "@momo/core/features/notifications/bannerClick";
 import type { HostedAgentProbe as HostedAgentProbeWire } from "@momo/core/features/hostedAgents/detect";
-import type { LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
-import type { LocalWorkHostStatus } from "@momo/core/features/settings/thisMacHost";
+import type {
+  LocalHarnessProbe,
+  LocalToolProbe,
+} from "@momo/core/features/hostedAgents/detect";
+import type {
+  LocalWorkHostStatus,
+  LocalWorkHostToolsSynced,
+  WorkHostAccount,
+} from "@momo/core/features/settings/thisMacHost";
 import type {
   HarnessProfileRef,
   ProfileRemoveOutcome,
@@ -240,6 +248,76 @@ export async function setAppTheme(scheme: "light" | "dark" | "system"): Promise<
   } catch (error) {
     console.warn("[momo] app theme failed", error);
     return false;
+  }
+}
+
+// ---- installed font families (#6603, #6703) ----------------------------------
+
+import type { FontLanguageGroup } from "@momo/core/design/fontGroups";
+
+export interface DesktopInstalledFont {
+  name: string;
+  localizedName?: string;
+  languages: FontLanguageGroup[];
+}
+
+export type DesktopInstalledFontsResult =
+  | { status: "ok"; families: string[]; fonts: DesktopInstalledFont[] }
+  | { status: "unsupported" }
+  | { status: "error" };
+
+/**
+ * Read installed font family names and supported CJK language markers on this
+ * Mac (`installed_fonts_list`, #6603, #6703). Takes zero arguments and returns
+ * sanitized family names, optional localized names, and closed language tags
+ * only (no file paths, no URLs, no bytes). Off macOS desktop this resolves
+ * immediately to `{ status: "unsupported" }` without requesting
+ * `@tauri-apps/api/core`.
+ */
+export async function listDesktopInstalledFonts(): Promise<DesktopInstalledFontsResult> {
+  if (!isMacDesktop()) return { status: "unsupported" };
+  try {
+    const raw = await invoke<unknown>("installed_fonts_list");
+    if (!Array.isArray(raw)) return { status: "error" };
+    const [{ normalizeFontName }, { normalizeFontKey, normalizeFontLanguageTags }] =
+      await Promise.all([
+        import("@momo/core/design/fontName"),
+        import("@momo/core/design/fontGroups"),
+      ]);
+    const byKey = new Map<string, DesktopInstalledFont>();
+    for (const item of raw) {
+      if (typeof item !== "object" || item === null) continue;
+      const record = item as { name?: unknown; localizedName?: unknown; languages?: unknown };
+      if (!Array.isArray(record.languages)) continue;
+      const name = normalizeFontName(record.name);
+      if (name === undefined || name.startsWith(".")) continue;
+      const key = normalizeFontKey(name);
+      const rawLocalized = normalizeFontName(record.localizedName);
+      const localizedName =
+        rawLocalized !== undefined &&
+        !rawLocalized.startsWith(".") &&
+        normalizeFontKey(rawLocalized) !== key
+          ? rawLocalized
+          : undefined;
+      const languages = normalizeFontLanguageTags(record.languages);
+      const existing = byKey.get(key);
+      if (existing) {
+        if (!existing.localizedName && localizedName) existing.localizedName = localizedName;
+        if (languages.length > 0) {
+          existing.languages = normalizeFontLanguageTags([...existing.languages, ...languages]);
+        }
+      } else {
+        byKey.set(key, localizedName ? { name, localizedName, languages } : { name, languages });
+      }
+    }
+    const fonts = [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, "en"));
+    return {
+      status: "ok",
+      families: fonts.map((font) => font.name),
+      fonts,
+    };
+  } catch {
+    return { status: "error" };
   }
 }
 
@@ -513,13 +591,17 @@ export async function detectHostedAgents(): Promise<HostedAgentProbe[]> {
   }
 }
 
-// ---- local harness detection (#2813) ---------------------------------------
+// ---- local harness detection (#2813, #6494) --------------------------------
 
 /**
  * `claude`·`codex` on this Mac and what each CLI says about its login, as
  * three values (ADR-0190 D3-a). The shell runs only `claude auth status` and
  * `codex login status`, reads the exit code only, and takes no arguments from
  * here. A browser tab and a failed call both read as "not installed".
+ *
+ * Returns only the two auth-checked harnesses (`claude`, `codex`) so surfaces
+ * like first-run, Add Subscription, and the sign-in dialog never see login UI
+ * for install-only tools (ADR-0228 로1).
  */
 export async function detectLocalHarnesses(): Promise<LocalHarnessProbe[]> {
   // Loaded on call, like `@tauri-apps/api`, so the boot chunk does not grow.
@@ -533,6 +615,28 @@ export async function detectLocalHarnesses(): Promise<LocalHarnessProbe[]> {
     );
   } catch {
     return normalizeLocalHarnessProbes([]);
+  }
+}
+
+/**
+ * All four allowlisted local tools on this Mac (ADR-0228 D1 · 상한 · 로1, #6494):
+ * - `claude` · `codex`: installed + 3-value login state (exit code only)
+ * - `grok` · `antigravity` (executable `agy`): installed only (0 status commands; `auth` is always `"unknown"`)
+ *
+ * Calls the same zero-argument `detect_local_harnesses` shell command once.
+ * A browser tab and a failed call both read as all four not installed.
+ */
+export async function detectLocalTools(): Promise<LocalToolProbe[]> {
+  const { normalizeLocalToolProbes } = await import(
+    "@momo/core/features/hostedAgents/detect"
+  );
+  if (!IS_TAURI) return normalizeLocalToolProbes([]);
+  try {
+    return normalizeLocalToolProbes(
+      await invoke<unknown>("detect_local_harnesses")
+    );
+  } catch {
+    return normalizeLocalToolProbes([]);
   }
 }
 
@@ -809,31 +913,54 @@ export const desktopStart = {
  * `register` hands the owner's access token to the shell, which passes it to
  * `momo-workd register` in that child's environment only.
  */
+/** The account a work-host command comes from (ADR-0227 마3-23): `work_host.rs` `OwnerClaim`. */
+export type WorkHostOwner = WorkHostAccount;
+
+/** Every work-host command names its account; the shell runs it for the registering one only. */
+const ownerArg = (owner: WorkHostOwner | null) => (owner ? { owner } : {});
+
+/** Answer the shell's fresh read of the main window's non-secret account ledger. */
+export async function listenForWorkHostLedger(read: () => AccountLedger | null): Promise<void> {
+  if (!IS_TAURI) return;
+  const { emit } = await events();
+  await listen<string>("momo:read-account-ledger", nonce => {
+    if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(nonce)) {
+      void emit(`momo:account-ledger-${nonce}`, read()).catch(() => {});
+    }
+  });
+}
+
 export const desktopWorkHost = {
   async status(): Promise<LocalWorkHostStatus | null> {
     if (!IS_TAURI) return null;
     return invoke<LocalWorkHostStatus>("work_host_status");
   },
-  async register(request: {
-    serverUrl: string;
-    workspaceId: string;
-    displayName: string;
-    accessToken: string;
-  }): Promise<LocalWorkHostStatus> {
+  // The account (ADR-0227 마3-23, #6176) rides on every command: the shell
+  // records which account registered this Mac and refuses another's commands.
+  async register(
+    request: {
+      serverUrl: string;
+      workspaceId: string;
+      displayName: string;
+      accessToken: string;
+    },
+    owner: WorkHostOwner | null
+  ): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_register", { request });
+    return invoke<LocalWorkHostStatus>("work_host_register", { request: { ...request, ...ownerArg(owner) } });
   },
-  async start(): Promise<LocalWorkHostStatus> {
+  async start(owner: WorkHostOwner | null): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_start");
+    return invoke<LocalWorkHostStatus>("work_host_start", ownerArg(owner));
   },
-  async stop(): Promise<LocalWorkHostStatus> {
+  async stop(owner: WorkHostOwner | null): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_stop");
+    return invoke<LocalWorkHostStatus>("work_host_stop", ownerArg(owner));
   },
-  async forget(): Promise<LocalWorkHostStatus> {
+  /** `orphan`: the registering account is not on this device; any account may clear it. */
+  async forget(owner: WorkHostOwner | null, orphan = false, hostId?: string): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_forget");
+    return invoke<LocalWorkHostStatus>("work_host_forget", { ...ownerArg(owner), ...(orphan ? { orphan: true, hostId } : {}) });
   },
   /**
    * 「채널에 공유」·「공유 끄기」(#2867): hand the shell one shared pane's S1 body.
@@ -843,9 +970,18 @@ export const desktopWorkHost = {
    * closed code: workd's `share_*` labels (`share_forbidden`, `share_session_ended`…)
    * or a socket code (`not_running`, `socket_unavailable`).
    */
-  async share(sessionId: string, body: Record<string, unknown>): Promise<void> {
+  async share(sessionId: string, body: Record<string, unknown>, owner: WorkHostOwner | null): Promise<void> {
     if (!IS_TAURI) throw "unsupported_platform";
-    await invoke<void>("work_host_share", { sessionId, body });
+    await invoke<void>("work_host_share", { sessionId, body, ...ownerArg(owner) });
+  },
+  /**
+   * 「다시 맞추기」(#7704): re-scan the closed adapter table on PATH, rewrite
+   * `workd.json`'s `tools` without changing host identity, and restart workd.
+   * Invoked only on explicit user click; returns tool keys and running state only.
+   */
+  async syncTools(owner: WorkHostOwner | null): Promise<LocalWorkHostToolsSynced> {
+    if (!IS_TAURI) throw "unsupported_platform";
+    return invoke<LocalWorkHostToolsSynced>("work_host_sync_tools", ownerArg(owner));
   },
 };
 
@@ -857,22 +993,27 @@ export const desktopWorkHost = {
 export const desktopRemoteProfile = {
   async set(
     harness: "claude" | "codex",
-    label: string | null
+    label: string | null,
+    owner: WorkHostOwner | null
   ): Promise<{ ok: true; reset: boolean } | { ok: false; code: string }> {
     if (!IS_TAURI) return { ok: false, code: "unsupported_platform" };
     const { remoteProfileCodeOf } = await import("@momo/core/features/settings/remoteWorkProfile");
     try {
-      const answer = await invoke<{ reset?: unknown }>("work_host_set_remote_profile", { harness, label });
+      const answer = await invoke<{ reset?: unknown }>("work_host_set_remote_profile", { harness, label, ...ownerArg(owner) });
       return { ok: true, reset: answer?.reset === true };
     } catch (error) {
       return { ok: false, code: remoteProfileCodeOf(error) };
     }
   },
-  async prepare(harness: "claude" | "codex", label: string): Promise<{ ok: true } | { ok: false; code: string }> {
+  async prepare(
+    harness: "claude" | "codex",
+    label: string,
+    owner: WorkHostOwner | null
+  ): Promise<{ ok: true } | { ok: false; code: string }> {
     if (!IS_TAURI) return { ok: false, code: "unsupported_platform" };
     const { remoteProfileCodeOf } = await import("@momo/core/features/settings/remoteWorkProfile");
     try {
-      await invoke<void>("work_host_prepare_remote_profile", { harness, label });
+      await invoke<void>("work_host_prepare_remote_profile", { harness, label, ...ownerArg(owner) });
       return { ok: true };
     } catch (error) {
       return { ok: false, code: remoteProfileCodeOf(error) };
@@ -1222,6 +1363,289 @@ export async function agentPortRetireLegacy(): Promise<AgentPortRetireOutcome | 
   }
 }
 
+// ---- assisted Claude Code personal MCP install (#7459, ADR-0190 D3-j / D3-k) -
+
+export type DevMcpInstallTool = "claude_code";
+
+export type DevMcpInstallManualReason =
+  | "assist_disabled"
+  | "unsupported_tool"
+  | "unsupported_platform"
+  | "endpoint_not_allowed"
+  | "helper_path_not_allowed"
+  | "legacy_not_retired"
+  | "cli_missing"
+  | "preview_missing"
+  | "preview_path_changed"
+  | "approval_missing"
+  | "user_cancelled"
+  | "store_failed"
+  | "cli_failed"
+  | "cli_timeout";
+
+const DEV_MCP_MANUAL_REASONS: readonly DevMcpInstallManualReason[] = [
+  "assist_disabled",
+  "unsupported_tool",
+  "unsupported_platform",
+  "endpoint_not_allowed",
+  "helper_path_not_allowed",
+  "legacy_not_retired",
+  "cli_missing",
+  "preview_missing",
+  "preview_path_changed",
+  "approval_missing",
+  "user_cancelled",
+  "store_failed",
+  "cli_failed",
+  "cli_timeout",
+];
+
+function parseDevMcpReason(raw: unknown): DevMcpInstallManualReason {
+  return DEV_MCP_MANUAL_REASONS.find((known) => known === raw) ?? "cli_failed";
+}
+
+export type DevMcpInstallDisconnectBlockReason =
+  | "assist_disabled"
+  | "owner_mismatch"
+  | "user_cancelled"
+  | "not_installed";
+
+const DEV_MCP_DISCONNECT_BLOCK_REASONS: readonly DevMcpInstallDisconnectBlockReason[] = [
+  "assist_disabled",
+  "owner_mismatch",
+  "user_cancelled",
+  "not_installed",
+];
+
+function parseDevMcpDisconnectBlockReason(
+  raw: unknown
+): DevMcpInstallDisconnectBlockReason | null {
+  return DEV_MCP_DISCONNECT_BLOCK_REASONS.find((known) => known === raw) ?? null;
+}
+
+export type DevMcpInstallPreviewOutcome =
+  | {
+      outcome: "ready";
+      tool: DevMcpInstallTool;
+      executablePath: string;
+      helperPath: string;
+      endpoint: string;
+      commandPreview: string;
+    }
+  | {
+      outcome: "manual";
+      reason: DevMcpInstallManualReason;
+    };
+
+export type DevMcpInstallPrepareOutcome =
+  | { outcome: "approved" }
+  | { outcome: "manual"; reason: DevMcpInstallManualReason; storeCleaned: boolean };
+
+export type DevMcpInstallStageOutcome =
+  | { outcome: "staged" }
+  | { outcome: "failed"; reason: DevMcpInstallManualReason; storeCleaned: boolean };
+
+export type DevMcpInstallExecuteOutcome =
+  | { outcome: "connected"; connectionId: string }
+  | { outcome: "manual"; reason: DevMcpInstallManualReason; storeCleaned: boolean };
+
+export interface DevMcpInstallStatus {
+  installed: boolean;
+  connectionId: string | null;
+  origin: string | null;
+}
+
+export interface DevMcpInstallDisconnectOutcome {
+  removedStore: boolean;
+  removedCli: boolean;
+  cliRequired: boolean;
+  connectionId: string | null;
+  blockedReason: DevMcpInstallDisconnectBlockReason | null;
+}
+
+export interface DevMcpInstallScopedRequest {
+  tool: DevMcpInstallTool;
+  workspaceId: string;
+  memberId: string;
+}
+
+/** Read-only preview (0 CLI runs, 0 server calls). Input is strictly `{ tool: "claude_code" }`. */
+export async function devMcpInstallPreview(
+  tool: DevMcpInstallTool
+): Promise<DevMcpInstallPreviewOutcome> {
+  if (!isMacDesktop()) return { outcome: "manual", reason: "unsupported_platform" };
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_preview", {
+      request: { tool },
+    });
+    if (
+      raw?.outcome === "ready" &&
+      raw.tool === "claude_code" &&
+      typeof raw.executablePath === "string" &&
+      typeof raw.helperPath === "string" &&
+      typeof raw.endpoint === "string" &&
+      typeof raw.commandPreview === "string"
+    ) {
+      return {
+        outcome: "ready",
+        tool: "claude_code",
+        executablePath: raw.executablePath,
+        helperPath: raw.helperPath,
+        endpoint: raw.endpoint,
+        commandPreview: raw.commandPreview,
+      };
+    }
+    return { outcome: "manual", reason: parseDevMcpReason(raw?.reason) };
+  } catch {
+    return { outcome: "manual", reason: "cli_failed" };
+  }
+}
+
+/**
+ * Pre-issuance gate (#7459, mcp-E9 §6.3): re-verifies pinned preview paths/origin and
+ * obtains native OS confirmation BEFORE creating a server credential. Input is strictly `{ tool }`.
+ */
+export async function devMcpInstallPrepare(
+  tool: DevMcpInstallTool
+): Promise<DevMcpInstallPrepareOutcome> {
+  if (!isMacDesktop()) {
+    return { outcome: "manual", reason: "unsupported_platform", storeCleaned: true };
+  }
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_prepare", {
+      request: { tool },
+    });
+    if (raw?.outcome === "approved") {
+      return { outcome: "approved" };
+    }
+    return {
+      outcome: "manual",
+      reason: parseDevMcpReason(raw?.reason),
+      storeCleaned: raw?.storeCleaned === true,
+    };
+  } catch {
+    return { outcome: "manual", reason: "cli_failed", storeCleaned: false };
+  }
+}
+
+/** Separate credential store path (ADR-0190 D3-j). Runs 0 CLI commands. Never logs. */
+export async function devMcpInstallStageCredential(request: {
+  connectionId: string;
+  credential: string;
+  workspaceId: string;
+  memberId: string;
+}): Promise<DevMcpInstallStageOutcome> {
+  if (!isMacDesktop()) {
+    return { outcome: "failed", reason: "unsupported_platform", storeCleaned: true };
+  }
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_stage_credential", {
+      request,
+    });
+    if (raw?.outcome === "staged") {
+      return { outcome: "staged" };
+    }
+    return {
+      outcome: "failed",
+      reason: parseDevMcpReason(raw?.reason),
+      storeCleaned: raw?.storeCleaned === true,
+    };
+  } catch {
+    return { outcome: "failed", reason: "store_failed", storeCleaned: false };
+  }
+}
+
+/** Clear active preview/approval pin and remove any staged (uninstalled) credential files. */
+export async function devMcpInstallClearStaged(): Promise<boolean> {
+  if (!isMacDesktop()) return true;
+  try {
+    return (await invoke<boolean>("dev_mcp_install_clear_staged")) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Execute D3-j Row 1 (`claude mcp add-json --scope user oort <JSON>`).
+ * Input is strictly `{ tool: "claude_code" }` (D3-k #2).
+ */
+export async function devMcpInstallExecute(
+  tool: DevMcpInstallTool
+): Promise<DevMcpInstallExecuteOutcome> {
+  if (!isMacDesktop()) {
+    return { outcome: "manual", reason: "unsupported_platform", storeCleaned: true };
+  }
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_execute", {
+      request: { tool },
+    });
+    if (raw?.outcome === "connected" && typeof raw.connectionId === "string") {
+      return { outcome: "connected", connectionId: raw.connectionId };
+    }
+    return {
+      outcome: "manual",
+      reason: parseDevMcpReason(raw?.reason),
+      storeCleaned: raw?.storeCleaned === true,
+    };
+  } catch {
+    return { outcome: "manual", reason: "cli_failed", storeCleaned: false };
+  }
+}
+
+/** Read-only status of the app-installed Claude Code personal MCP connection for this owner scope. */
+export async function devMcpInstallStatus(
+  request: DevMcpInstallScopedRequest
+): Promise<DevMcpInstallStatus> {
+  if (!isMacDesktop()) return { installed: false, connectionId: null, origin: null };
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_status", {
+      request,
+    });
+    return {
+      installed: raw?.installed === true,
+      connectionId: typeof raw?.connectionId === "string" ? raw.connectionId : null,
+      origin: typeof raw?.origin === "string" ? raw.origin : null,
+    };
+  } catch {
+    return { installed: false, connectionId: null, origin: null };
+  }
+}
+
+/** Disconnect: verifies owner scope & native approval, removes store entry, runs `claude mcp remove` only when app-added. */
+export async function devMcpInstallDisconnect(
+  request: DevMcpInstallScopedRequest
+): Promise<DevMcpInstallDisconnectOutcome> {
+  if (!isMacDesktop()) {
+    return {
+      removedStore: false,
+      removedCli: false,
+      cliRequired: false,
+      connectionId: null,
+      blockedReason: "assist_disabled",
+    };
+  }
+  try {
+    const raw = await invoke<Record<string, unknown>>("dev_mcp_install_disconnect", {
+      request,
+    });
+    return {
+      removedStore: raw?.removedStore === true,
+      removedCli: raw?.removedCli === true,
+      cliRequired: raw?.cliRequired === true,
+      connectionId: typeof raw?.connectionId === "string" ? raw.connectionId : null,
+      blockedReason: parseDevMcpDisconnectBlockReason(raw?.blockedReason),
+    };
+  } catch {
+    return {
+      removedStore: false,
+      removedCli: false,
+      cliRequired: true,
+      connectionId: null,
+      blockedReason: null,
+    };
+  }
+}
+
 // ---- native notifications ---------------------------------------------------
 
 /** Same vocabulary as the browser Notification API, minus the prompt variants. */
@@ -1237,7 +1661,8 @@ export async function notificationPermission(): Promise<DesktopNotificationPermi
   }
 }
 
-let permissionPromise: Promise<DesktopNotificationPermission> | null = null;
+/** The one ask of this run (#2684): set by the first ask, from a banner or from settings, and kept. */
+let askPromise: Promise<DesktopNotificationPermission> | null = null;
 
 /**
  * Ensure permission, asking at most once per app run.
@@ -1245,15 +1670,22 @@ let permissionPromise: Promise<DesktopNotificationPermission> | null = null;
  * The prompt is deliberately not fired at boot: an OS permission dialog before
  * someone has any reason to want notifications is the fastest way to get a
  * permanent "no". Call this at the moment a notification is first worth showing.
+ * On macOS the shell's ask is the OS permission alert itself (#2684), so the
+ * banner that asked waits for the answer and is shown after 허용 instead of
+ * being spent on the alert.
+ *
+ * Only the ask is kept for the run; the state is read every time. The shell
+ * reports the OS decision, which the person can change in 시스템 설정 › 알림
+ * while the app runs, and a kept answer would keep banners off after they
+ * turned them back on (or keep asking the shell to show what macOS drops).
  */
 export async function ensureNotificationPermission(): Promise<DesktopNotificationPermission> {
   if (!IS_TAURI) return "denied";
-  permissionPromise ??= (async () => {
-    const current = await notificationPermission();
-    if (current !== "default") return current;
-    return requestNotificationPermission();
-  })();
-  return permissionPromise;
+  const current = await notificationPermission();
+  if (current !== "default") return current;
+  // Concurrent first banners share the one ask; after it, an undecided state stays undecided.
+  askPromise ??= requestNotificationPermission();
+  return askPromise;
 }
 
 /**
@@ -1261,8 +1693,8 @@ export async function ensureNotificationPermission(): Promise<DesktopNotificatio
  * path still goes through `ensureNotificationPermission` so a first banner can
  * prompt when nobody opened settings.
  *
- * The result replaces the per-run cache, so a grant from settings is what
- * `showNotification` sees on the next event.
+ * An ask from settings counts as this run's ask, so a banner after it does not
+ * raise the OS alert a second time.
  */
 export async function requestNotificationPermission(): Promise<DesktopNotificationPermission> {
   if (!IS_TAURI) return "denied";
@@ -1274,8 +1706,23 @@ export async function requestNotificationPermission(): Promise<DesktopNotificati
   } catch {
     next = "denied";
   }
-  permissionPromise = Promise.resolve(next);
+  askPromise = Promise.resolve(next);
   return next;
+}
+
+/**
+ * Open 시스템 설정 › 알림 at oort (#2684) — the only way back after 허용 안 함,
+ * because macOS never asks a decided app again. `false` when nothing opened:
+ * a browser tab, another OS, or a shell build without the command.
+ */
+export async function openNotificationSettings(): Promise<boolean> {
+  if (!IS_TAURI) return false;
+  try {
+    await invoke("notification_settings_open");
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1469,10 +1916,10 @@ export const desktopKeychain = {
    * (`desktopSession.refreshAttempt`), so the webview only needs to tell one
    * stored token from another.
    */
-  async handle(): Promise<string | null> {
+  async handle(slot?: number): Promise<string | null> {
     if (!IS_TAURI) return null;
     try {
-      return await invoke<string | null>("keychain_refresh_token_handle");
+      return await invoke<string | null>("keychain_refresh_token_handle", slotArg(slot));
     } catch (error) {
       console.warn("[momo] keychain read failed", error);
       return null;
@@ -1484,10 +1931,10 @@ export const desktopKeychain = {
    * belongs to — the shell presents it nowhere else (#3106). Returns false
    * if it did not land.
    */
-  async store(token: string, origin?: string): Promise<boolean> {
+  async store(token: string, origin?: string, slot?: number): Promise<boolean> {
     if (!IS_TAURI) return false;
     try {
-      await invoke<void>("keychain_store_refresh_token", { token, origin: origin || null });
+      await invoke<void>("keychain_store_refresh_token", { token, origin: origin || null, ...slotArg(slot) });
       return true;
     } catch (error) {
       console.warn("[momo] keychain write failed", error);
@@ -1496,17 +1943,56 @@ export const desktopKeychain = {
   },
 
   /** Delete the stored refresh token. Succeeds when there was nothing to delete. */
-  async clear(): Promise<boolean> {
+  async clear(slot?: number, expectedHandle?: string): Promise<boolean> {
     if (!IS_TAURI) return false;
     try {
-      await invoke<void>("keychain_clear_refresh_token");
+      await invoke<void>("keychain_clear_refresh_token", { ...slotArg(slot), ...(expectedHandle ? { expectedHandle } : {}) });
       return true;
     } catch (error) {
       console.warn("[momo] keychain clear failed", error);
       return false;
     }
   },
+
+  /**
+   * Which account slots hold a token (ADR-0227 D3, #6176): `present`, `absent`
+   * or `unreadable` — a locked keychain or a refused prompt is not absence.
+   * Every slot `unreadable` when the shell could not answer. Slot 1's item is
+   * read only with `includeFirst`.
+   */
+  async slotStates(includeFirst: boolean): Promise<Map<number, KeychainSlotState>> {
+    const unreadable = () =>
+      new Map<number, KeychainSlotState>(ACCOUNT_SLOTS.map((slot) => [slot, "unreadable"]));
+    if (!IS_TAURI) return unreadable();
+    try {
+      const answer = await invoke<Array<{ slot: number; state: KeychainSlotState }>>("keychain_slot_states", {
+        includeFirst,
+      });
+      const states = unreadable();
+      // Slot 1 is read only when there is a session to resume (MOMO-606);
+      // otherwise nothing is stored for it, by the webview's own record.
+      if (!includeFirst) states.set(FIRST_SLOT, "absent");
+      for (const { slot, state } of answer) {
+        if (states.has(slot) && (state === "present" || state === "absent")) states.set(slot, state);
+      }
+      return states;
+    } catch (error) {
+      console.warn("[momo] keychain slot read failed", error);
+      return unreadable();
+    }
+  },
 };
+
+export type KeychainSlotState = "present" | "absent" | "unreadable";
+
+/**
+ * The `slot` argument of a keychain or session command (ADR-0227 D2, #6176).
+ * Slot 1 sends none: the single-login build's sign-in is slot 1, and its IPC
+ * stays exactly what it was. The shell accepts only 1..9.
+ */
+function slotArg(slot: number | undefined): { slot?: number } {
+  return slot === undefined || slot === FIRST_SLOT ? {} : { slot };
+}
 
 /**
  * Tells the shell a refresh rotation is open (#3098), so closing the window
@@ -1554,23 +2040,30 @@ export interface DesktopRefreshAnswer {
  * reads that as `unreachable` and keeps the session).
  */
 export const desktopSession = {
-  async refreshAttempt(request: {
-    apiBase: string;
-    workspaceId: string;
-    memberId: string;
-    skewMs: number;
-  }): Promise<DesktopRefreshAnswer> {
-    return invoke<DesktopRefreshAnswer>("session_refresh_attempt", { request });
+  async refreshAttempt(
+    request: {
+      apiBase: string;
+      workspaceId: string;
+      memberId: string;
+      skewMs: number;
+    },
+    slot?: number
+  ): Promise<DesktopRefreshAnswer> {
+    return invoke<DesktopRefreshAnswer>("session_refresh_attempt", { request: { ...request, ...slotArg(slot) } });
   },
 
   /** Logout's server half, with the token only the shell holds. */
-  async revoke(request: {
-    apiBase: string;
-    accessToken: string;
-    workspaceId: string;
-    memberId: string;
-  }): Promise<boolean> {
-    return invoke<boolean>("session_revoke", { request });
+  async revoke(
+    request: {
+      apiBase: string;
+      accessToken: string;
+      workspaceId: string;
+      memberId: string;
+      expectedHandle?: string;
+    },
+    slot?: number
+  ): Promise<boolean> {
+    return invoke<boolean>("session_revoke", { request: { ...request, ...slotArg(slot) } });
   },
 };
 
@@ -1596,6 +2089,8 @@ export interface AvailableUpdate {
   notes: string | null;
   /** The manifest's publish timestamp (RFC 3339), verbatim. May be absent. */
   publishedAt: string | null;
+  /** Optional untrusted JSON from the offered version's manifest. */
+  oortNotes?: unknown;
 }
 
 export interface UpdateProgress {

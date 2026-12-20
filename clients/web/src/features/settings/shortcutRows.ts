@@ -5,6 +5,7 @@
 // =============================================================================
 
 import { TERMINAL_APP_BINDINGS, type KeyPlatform } from "@momo/core/features/workbench/keymap";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import { SHORTCUT_HELP_GROUPS } from "@/app/keyboardShortcuts";
 import { isCustomized } from "@/app/shortcutBindings";
 
@@ -26,31 +27,70 @@ export interface ShortcutRow {
 }
 
 export const TERMINAL_GROUP_ID = "workspace-terminal";
-const TERMINAL_GROUP_TITLE = "작업 공간과 터미널";
+
+export const TERMINAL_BINDING_KEYS: Readonly<
+  Record<string, { descriptionKey: PlainMessageKey; noteKey?: PlainMessageKey }>
+> = {
+  "toggle-dock": {
+    descriptionKey: "settings.terminal.bindingToggleDock",
+    noteKey: "settings.terminal.bindingToggleDockNote",
+  },
+  "toggle-fullscreen": {
+    descriptionKey: "settings.terminal.bindingToggleFullscreen",
+    noteKey: "settings.terminal.bindingToggleFullscreenNote",
+  },
+  "new-session": {
+    descriptionKey: "settings.terminal.bindingNewSession",
+    noteKey: "settings.terminal.bindingNewSessionNote",
+  },
+  "split-right": { descriptionKey: "settings.terminal.bindingSplitRight" },
+  "split-down": { descriptionKey: "settings.terminal.bindingSplitDown" },
+  "focus-direction": { descriptionKey: "settings.terminal.bindingFocusDirection" },
+  "focus-cycle": { descriptionKey: "settings.terminal.bindingFocusCycle" },
+  "focus-index": { descriptionKey: "settings.terminal.bindingFocusIndex" },
+  "toggle-maximize": { descriptionKey: "settings.terminal.bindingToggleMaximize" },
+  close: { descriptionKey: "settings.terminal.bindingClose" },
+  "jump-palette": { descriptionKey: "settings.terminal.bindingJumpPalette" },
+  "next-waiting": { descriptionKey: "settings.terminal.bindingNextWaiting" },
+  "toggle-sidebar": {
+    descriptionKey: "settings.terminal.bindingToggleSidebar",
+    noteKey: "settings.terminal.bindingToggleSidebarNote",
+  },
+};
 
 /** 묶음 머리 아래 한 번만 적는 설명. 줄마다 같은 문장을 되풀이하지 않는다. */
-export function groupDescription(groupId: string, desktop: boolean): string | null {
+export function groupDescription(
+  groupId: string,
+  desktop: boolean,
+  formatMessage: (key: PlainMessageKey) => string
+): string | null {
   if (groupId !== TERMINAL_GROUP_ID) return null;
-  return desktop
-    ? "터미널에 포커스가 있어도 앱이 받는 키예요. 바꿀 수 없고, 같은 키를 다른 항목에 지정할 수도 없어요."
-    : "데스크탑 앱의 작업 공간과 터미널에서 쓰는 키예요. 이 브라우저에서는 동작하지 않아요.";
+  return formatMessage(
+    desktop
+      ? "settings.shortcuts.groupWorkspaceTerminalDescDesktop"
+      : "settings.shortcuts.groupWorkspaceTerminalDescWeb"
+  );
 }
 
-const SIDEBAR_TERMINAL_NOTE =
-  "macOS에서는 터미널 안에서도 ⌘B로 접혀요. 이 키를 바꿔도 터미널 안의 동작은 그대로예요. 다른 플랫폼의 Ctrl+B는 터미널이 받아요.";
-
-export function buildShortcutRows(desktop: boolean): ShortcutRow[] {
+export function buildShortcutRows(
+  desktop: boolean,
+  formatMessage: (key: PlainMessageKey) => string
+): ShortcutRow[] {
   const rows: ShortcutRow[] = [];
   for (const group of SHORTCUT_HELP_GROUPS) {
+    const groupTitle = formatMessage(group.titleKey);
     for (const shortcut of group.shortcuts) {
       // 터미널 안내는 터미널에서 다르게 움직이는 줄만 단다(⌘B). 나머지 줄은 같은 규칙
       // (포커스가 터미널에 있으면 터미널이 키를 가진다)이라 구역 머리말이 한 번 말한다.
-      const terminalNote = desktop && shortcut.id === "toggle-sidebar" ? SIDEBAR_TERMINAL_NOTE : null;
+      const terminalNote =
+        desktop && shortcut.id === "toggle-sidebar"
+          ? formatMessage("settings.shortcuts.sidebarTerminalNote")
+          : null;
       rows.push({
         id: shortcut.id,
-        name: shortcut.description,
+        name: formatMessage(shortcut.descriptionKey),
         groupId: group.id,
-        groupTitle: group.title,
+        groupTitle,
         keycaps: shortcut.keycaps,
         range: false,
         rebindable: shortcut.rebindable === true,
@@ -61,20 +101,26 @@ export function buildShortcutRows(desktop: boolean): ShortcutRow[] {
     }
   }
   const registered = new Set(rows.map((row) => row.id));
+  const terminalGroupTitle = formatMessage("settings.shortcuts.groupWorkspaceTerminal");
   for (const binding of TERMINAL_APP_BINDINGS) {
     // ⌘B는 웹 등록표가 정본이다(위에서 한 번 적었다). 표를 두 번 그리지 않는다.
     if (registered.has(binding.id)) continue;
+    const keys = TERMINAL_BINDING_KEYS[binding.id];
     rows.push({
       id: `terminal:${binding.id}`,
-      name: binding.description,
+      name: keys ? formatMessage(keys.descriptionKey) : binding.description,
       groupId: TERMINAL_GROUP_ID,
-      groupTitle: TERMINAL_GROUP_TITLE,
+      groupTitle: terminalGroupTitle,
       keycaps: binding.keycaps,
       range: binding.id === "focus-index",
       rebindable: false,
       customized: false,
       desktopOnly: true,
-      terminalNote: desktop ? (binding.note ?? null) : null,
+      terminalNote: desktop
+        ? keys?.noteKey
+          ? formatMessage(keys.noteKey)
+          : (binding.note ?? null)
+        : null,
     });
   }
   return rows;

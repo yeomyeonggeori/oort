@@ -10,7 +10,7 @@ import {
   within,
 } from '@testing-library/react-native';
 import React from 'react';
-import {StyleSheet} from 'react-native';
+import {Dimensions, StyleSheet} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -39,7 +39,7 @@ const DM_BOT = 'aaaaaaaa-0000-4000-8000-000000000003';
 const BASE = 'https://api.example.com';
 const NOW = 1_700_000_000_000;
 
-const SELF: Member = {id: ME, workspaceId: WS, kind: 'human', displayName: '곽성재', handle: 'seongjae'};
+const SELF: Member = {id: ME, workspaceId: WS, kind: 'human', displayName: '한지후', handle: 'jihu'};
 const LOGIN_BODY = {
   accessToken: 'access-token-1',
   refreshToken: 'refresh-token-1',
@@ -51,7 +51,7 @@ const person = (id: string, kind: string, displayName: string, handle: string, e
   channelIds: [GENERAL, DM_SEO, DM_BOT], capabilities: [], createdAtMs: 0, updatedAtMs: 0, ...extra,
 });
 const ROSTER = [
-  person(ME, 'human', '곽성재', 'seongjae'),
+  person(ME, 'human', '한지후', 'jihu'),
   person(SEO, 'human', '서연', 'seoyeon'),
   person(BOT, 'agent', '김인턴', 'kim-intern', {ownerHumanId: ME}),
 ];
@@ -99,12 +99,12 @@ function fullWorld(): World {
       payload: {tool_call: {name: 'work.session.end'}},
     }],
     messages: {
-      [GENERAL]: [root, msg(GENERAL, 8, SEO, '@seongjae 배포 전에 확인 부탁해요', {props: {mention_member_ids: [ME]}})],
+      [GENERAL]: [root, msg(GENERAL, 8, SEO, '@jihu 배포 전에 확인 부탁해요', {props: {mention_member_ids: [ME]}})],
       [DM_SEO]: [msg(DM_SEO, 7, SEO, '잠깐 얘기 가능해요?'), msg(DM_SEO, 8, SEO, '오늘 4시 리뷰 같이 봐요')],
       [DM_BOT]: [msg(DM_BOT, 3, ME, '요약 부탁'), msg(DM_BOT, 4, BOT, '정리해서 올렸어요')],
     },
     afterMessages: {
-      [GENERAL]: [msg(GENERAL, 8, SEO, '@seongjae 배포 전에 확인 부탁해요', {props: {mention_member_ids: [ME]}})],
+      [GENERAL]: [msg(GENERAL, 8, SEO, '@jihu 배포 전에 확인 부탁해요', {props: {mention_member_ids: [ME]}})],
     },
   };
 }
@@ -208,32 +208,43 @@ describe('인박스 「전체」 (#3663)', () => {
     expect(keys.some(k => k.startsWith('mention:'))).toBe(true);
   });
 
-  // #5696: 이름 아래 출처 한 줄은 웹과 같은 코어 판정이다 — 처리할 일은 종류 표시, DM은 「DM · 이름」, 내 글의 스레드는
-  // 「스레드 · #채널」, 채널 멘션은 「#채널」. 낭독 이름에도 같은 출처가 든다.
-  it('줄마다 이름 아래 출처 한 줄: 처리할 일 · DM · 스레드 · 채널 멘션이 같은 자리에 선다', async () => {
-    installFetch(fullWorld());
-    await openInbox();
-    await waitFor(() => expect(rowKeys().length).toBe(5), {timeout: 10_000});
-    const sourceOf = (prefix: string) => {
-      const key = rowKeys().find(k => k.startsWith(prefix));
-      return key === undefined ? '' : screen.getByTestId(`mailbox-source-${key}`);
-    };
-    expect(sourceOf('approval:')).toHaveTextContent('처리할 일 · 승인 요청');
-    expect(sourceOf(`dm:${DM_SEO}`)).toHaveTextContent('DM · 서연');
-    expect(sourceOf(`dm:${DM_BOT}`)).toHaveTextContent('DM · 김인턴');
-    expect(sourceOf('thread:')).toHaveTextContent('스레드 · #general');
-    expect(sourceOf('mention:')).toHaveTextContent(/^#general$/);
-    const mentionKey = rowKeys().find(k => k.startsWith('mention:'));
-    const mentionButton = within(screen.getByTestId(`mailbox-row-${mentionKey}`)).getByRole('button');
-    expect(mentionButton.props.accessibilityLabel).toMatch(/^안 읽음, 멘션, #general, /);
-    // 줄 높이: 출처는 모든 줄에서 비지 않은 한 줄이다(출처가 무엇이든 그 자리가 같은 높이로 선다).
-    for (const key of rowKeys()) {
-      const source = screen.getByTestId(`mailbox-source-${key}`);
-      expect(source.props.numberOfLines).toBe(1);
-      expect(String(source.props.children).trim()).not.toBe('');
-      // 글자색은 둘째 등급(본문 AA 4.5:1 이상)이다 — 셋째 등급(textFaint)은 3.76~3.89:1이라 출처를 말하는 줄에 못 쓴다.
-      const ink = StyleSheet.flatten(source.props.style).color;
-      expect([darkPalette.textMuted, lightPalette.textMuted]).toContain(ink);
+  // #5696 · #7511: 이름 옆 출처는 한 자리로 맞춘다 — 처리할 일은 「승인 요청 · #채널」, DM은 제목에 상대 이름이 서고
+  // 출처는 「DM」, 내 글의 스레드는 「스레드 · #채널」, 채널 멘션은 「#채널」. 낭독 이름에도 같은 출처가 든다.
+  it('줄마다 이름 옆 출처 한 줄: 처리할 일 · DM · 스레드 · 채널 멘션이 같은 자리에 선다', async () => {
+    // RN Jest 프리셋의 기본 fontScale 은 2(큰 글자 구간)라 기본 글자(1.0) 한 줄 규격을 잴 때 명시한다.
+    const baseWindow = Dimensions.get('window');
+    const defaultWindow = {...baseWindow, fontScale: 1};
+    Dimensions.set({window: defaultWindow, screen: defaultWindow});
+    try {
+      installFetch(fullWorld());
+      await openInbox();
+      await waitFor(() => expect(rowKeys().length).toBe(5), {timeout: 10_000});
+      const sourceOf = (prefix: string) => {
+        const key = rowKeys().find(k => k.startsWith(prefix));
+        return key === undefined ? '' : screen.getByTestId(`mailbox-source-${key}`);
+      };
+      expect(sourceOf('approval:')).toHaveTextContent('승인 요청 · #general');
+      expect(sourceOf(`dm:${DM_SEO}`)).toHaveTextContent(/^DM$/);
+      expect(sourceOf(`dm:${DM_BOT}`)).toHaveTextContent(/^DM$/);
+      expect(screen.getByTestId(`mailbox-title-dm:${DM_SEO}`)).toHaveTextContent('서연');
+      expect(screen.getByTestId(`mailbox-title-dm:${DM_BOT}`)).toHaveTextContent('김인턴');
+      expect(sourceOf('thread:')).toHaveTextContent('스레드 · #general');
+      expect(sourceOf('mention:')).toHaveTextContent(/^#general$/);
+      const mentionKey = rowKeys().find(k => k.startsWith('mention:'));
+      const mentionButton = within(screen.getByTestId(`mailbox-row-${mentionKey}`)).getByRole('button');
+      expect(mentionButton.props.accessibilityLabel).toMatch(/^안 읽음, 멘션, #general, /);
+      // 줄 높이: 기본 글자에서 출처는 모든 줄에서 비지 않은 한 줄이다(출처가 무엇이든 그 자리가 같은 높이로 선다).
+      for (const key of rowKeys()) {
+        const source = screen.getByTestId(`mailbox-source-${key}`);
+        expect(source.props.numberOfLines).toBe(1);
+        expect(String(source.props.children).trim()).not.toBe('');
+        // 글자색은 둘째 등급(본문 AA 4.5:1 이상)이다 — 셋째 등급(textFaint)은 3.76~3.89:1이라 출처를 말하는 줄에 못 쓴다.
+        const ink = StyleSheet.flatten(source.props.style).color;
+        expect([darkPalette.textMuted, lightPalette.textMuted]).toContain(ink);
+      }
+    } finally {
+      cleanup();
+      Dimensions.set({window: baseWindow, screen: baseWindow});
     }
   });
 

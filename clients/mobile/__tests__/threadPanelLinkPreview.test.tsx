@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import type {Message, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {UnfurlPreview} from '@momo/core/features/timeline/unfurl';
@@ -52,7 +53,7 @@ function member(id: string, name: string): RosterMember {
     updatedAtMs: 0,
   } as RosterMember;
 }
-const DIRECTORY = makeDirectory([member(SELF, '곽성재'), member(OTHER, '김인턴')]);
+const DIRECTORY = makeDirectory([member(SELF, '한지후'), member(OTHER, '김인턴')]);
 
 const ROOT: Message = {
   id: ROOT_ID,
@@ -168,3 +169,6 @@ describe('폰 스레드 패널의 링크 미리보기 (#5016)', () => {
     expect(sendReply).toHaveBeenCalledWith(ROOT_ID, LINK, undefined, undefined);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

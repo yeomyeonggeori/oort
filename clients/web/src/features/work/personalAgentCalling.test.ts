@@ -13,24 +13,36 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
 
 import { ApiError, type HumanSignatureRequest, type Message, type RosterMember, type WorkHost } from "@momo/core/lib/api";
 import {
-  CALL_MAC_OFF_LINE,
-  CALL_NEEDS_APP_LINE,
+  CALL_MAC_OFF_KEY,
+  CALL_NEEDS_APP_KEY,
   resendPersonalAgentCall,
 } from "@momo/core/features/auth/personalAgentCall";
+import { failureMessageText } from "@momo/core/features/auth/failureMessage";
+import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import type { ControlToSign, HumanControlSigner } from "@momo/core/features/auth/signedControl";
+import { callReadiness } from "@momo/core/features/auth/callReadiness";
 import {
   callTargetFor,
-  FLAG_OFF_LINE,
+  FLAG_OFF_MESSAGE,
   flagOffSigner,
   harnessName,
   myPersonalAgent,
-  NO_MAC_LINE,
+  NO_MAC_MESSAGE,
   pickCallHost,
   previewFor,
   runPersonalAgentCall,
   workRequestTarget,
   type PersonalCallSpec,
 } from "./personalAgentCalling";
+
+// 사유의 문장은 사전에 있다(#6064). 한국어 생성물로 풀어 예전 한국어를 그대로 단정한다.
+const { formatMessage } = createLocaleService({
+  ...resolveLocaleContext("ko-KR", { languages: ["ko-KR"] }),
+  catalog: koCatalog,
+});
+const CALL_NEEDS_APP_LINE = formatMessage(CALL_NEEDS_APP_KEY);
+const CALL_MAC_OFF_LINE = formatMessage(CALL_MAC_OFF_KEY);
 
 const ME = "00000000-0000-7000-8000-00000000000a";
 const OTHER = "00000000-0000-7000-8000-00000000000b";
@@ -61,7 +73,7 @@ function agent(handle: string, personal: Record<string, unknown> | null, over: P
 const mine = (over: Record<string, unknown> = {}) => ({
   label: "내 Claude Code",
   ownerId: ME,
-  ownerDisplayName: "곽성재",
+  ownerDisplayName: "한지후",
   harness: "claude",
   enabled: true,
   mentionable: true,
@@ -81,7 +93,7 @@ function host(over: Partial<WorkHost> = {}): WorkHost {
     scope: "member",
     ownerMemberId: ME,
     type: "app",
-    displayName: "성재의 MacBook",
+    displayName: "지후의 MacBook",
     capabilities: {},
     createdAtMs: 0,
     online: true,
@@ -167,7 +179,7 @@ describe("who can call (the roster, read narrowly)", () => {
 describe("where it goes", () => {
   it("takes my own live member host with its question folder, preferring one that is online", () => {
     const off = host({ id: "h-off", online: false, displayName: "꺼진 맥" });
-    expect(pickCallHost([off, host()], ME)).toMatchObject({ hostId: HOST, hostName: "성재의 MacBook", folderId: FOLDER });
+    expect(pickCallHost([off, host()], ME)).toMatchObject({ hostId: HOST, hostName: "지후의 MacBook", folderId: FOLDER });
     expect(pickCallHost([off], ME)).toMatchObject({ hostId: "h-off", online: false });
   });
 
@@ -180,14 +192,55 @@ describe("where it goes", () => {
   });
 
   it("shows 「내 맥 · <기기> · Claude Code」 before sending, and says why when it cannot", () => {
-    expect(previewFor(spec())).toMatchObject({ destination: "내 맥 · 성재의 MacBook · Claude Code", blocked: null, audience: "channel" });
+    const shown = previewFor(spec());
+    expect(shown).toMatchObject({ blocked: null, audience: "channel", step: null });
+    expect(formatMessage("chat.personalCall.destination", shown.destination!)).toBe("내 맥 · 지후의 MacBook · Claude Code");
     expect(previewFor(spec({ audience: "dm" })).audience).toBe("dm");
-    expect(previewFor(spec({ host: null })).blocked).toBe(NO_MAC_LINE);
+    expect(previewFor(spec({ host: null })).blocked).toEqual(NO_MAC_MESSAGE);
+    expect(failureMessageText(formatMessage, NO_MAC_MESSAGE)).toContain("연결된 내 맥을 찾지 못했어요");
     const web = previewFor(spec({ signer: null }));
     expect(web.destination).toBeNull();
-    expect(web.blocked).toContain(CALL_NEEDS_APP_LINE);
-    expect(harnessName("codex")).toBe("Codex");
+    expect(web.blocked === null ? "" : failureMessageText(formatMessage, web.blocked)).toContain(CALL_NEEDS_APP_LINE);
+    expect(harnessName("codex")).toBe("Codex CLI");
     expect(harnessName("some-new-tool")).toBe("some-new-tool");
+  });
+});
+
+describe("the line before sending reads 「부를 준비」 (#6739)", () => {
+  const readiness = (over: Partial<Parameters<typeof callReadiness>[0]> = {}) =>
+    callReadiness({
+      client: "desktop",
+      signatureRequired: true,
+      signingDevice: { kind: "unknown" },
+      localHost: { kind: "unknown" },
+      hosts: [host()],
+      selfId: ME,
+      workspaceId: WS,
+      serverOrigin: "https://team.example.test",
+      harness: "claude",
+      ...over,
+    });
+
+  it("says the first step left, not the destination", () => {
+    const off = previewFor(spec({ readiness: readiness({ signatureRequired: false }) }));
+    expect(off).toMatchObject({ destination: null, step: "server_not_accepting", blocked: { key: "auth.personalCall.spawnDisabled" } });
+    const folder = previewFor(spec({ readiness: readiness({ hosts: [host({ defaultFolderId: undefined })] }) }));
+    expect(folder.step).toBe("no_question_folder");
+    expect(failureMessageText(formatMessage, folder.blocked!)).toBe(
+      "내 맥이 질문용 폴더를 아직 알리지 않았어요. 잠시 뒤 다시 확인해 주세요."
+    );
+  });
+
+  it("no step left (unknowns are not steps): today's destination line", () => {
+    const shown = previewFor(spec({ readiness: readiness() }));
+    expect(shown.blocked).toBeNull();
+    expect(shown.destination).toEqual({ host: "지후의 MacBook", tool: "Claude Code" });
+  });
+
+  it("no host of mine yet and nothing else left: today's 「내 맥을 찾지 못했어요」", () => {
+    const shown = previewFor(spec({ host: null, readiness: readiness({ hosts: [] }) }));
+    expect(shown.step).toBe("host_not_registered");
+    expect(shown.blocked).toEqual(NO_MAC_MESSAGE);
   });
 });
 
@@ -242,7 +295,7 @@ describe("the call, as the composer runs it", () => {
     const result = await run(spec({ signer: null, host: null }));
     expect(api.sendMessage).toHaveBeenCalledTimes(1);
     expect(api.postWorkSpawn).not.toHaveBeenCalled();
-    expect(result.call).toMatchObject({ state: "message_only", reason: "no_signer", text: CALL_NEEDS_APP_LINE });
+    expect(result.call).toMatchObject({ state: "message_only", reason: "no_signer", message: { key: CALL_NEEDS_APP_KEY } });
   });
 
   it("no Mac registered: the message goes and the sentence says so; nothing is signed", async () => {
@@ -251,7 +304,7 @@ describe("the call, as the composer runs it", () => {
     expect(api.sendMessage).toHaveBeenCalledTimes(1);
     expect(signed).toHaveLength(0);
     expect(api.postWorkSpawn).not.toHaveBeenCalled();
-    expect(result.call).toMatchObject({ state: "not_delivered", text: NO_MAC_LINE, signed: null });
+    expect(result.call).toMatchObject({ state: "not_delivered", message: NO_MAC_MESSAGE, signed: null });
   });
 
   it("the Mac is off: 「내 맥이 꺼져 있어요」, and the SAME signed body is resent — no second sign, no second message", async () => {
@@ -260,7 +313,7 @@ describe("the call, as the composer runs it", () => {
     const result = await run(spec({ signer }));
     expect(result.call.state).toBe("not_delivered");
     if (result.call.state !== "not_delivered") throw new Error("unreachable");
-    expect(result.call.text).toBe(CALL_MAC_OFF_LINE);
+    expect(failureMessageText(formatMessage, result.call.message)).toBe(CALL_MAC_OFF_LINE);
     expect(result.call.signed).not.toBeNull();
     const firstBody = api.postWorkSpawn.mock.calls[0]![1];
     const again = await resendPersonalAgentCall(WS, result.call.signed!);
@@ -274,14 +327,14 @@ describe("the call, as the composer runs it", () => {
   it("the server has signed spawns off: the flag line, no retry (the same body would be refused again)", async () => {
     api.postWorkSpawn.mockRejectedValueOnce(new ApiError(403, "off", "signed_spawn_disabled"));
     const result = await run(spec());
-    expect(result.call).toMatchObject({ state: "not_delivered", text: FLAG_OFF_LINE, signed: null });
+    expect(result.call).toMatchObject({ state: "not_delivered", message: FLAG_OFF_MESSAGE, signed: null });
   });
 
   it("a flag known to be off skips the Touch ID prompt but the message still goes", async () => {
     const result = await run(spec({ signer: flagOffSigner() }));
     expect(api.sendMessage).toHaveBeenCalledTimes(1);
     expect(api.postWorkSpawn).not.toHaveBeenCalled();
-    expect(result.call).toMatchObject({ state: "not_delivered", stage: "sign", text: FLAG_OFF_LINE, signed: null });
+    expect(result.call).toMatchObject({ state: "not_delivered", stage: "sign", message: FLAG_OFF_MESSAGE, signed: null });
   });
 
   it("a message that cannot be sent throws before anything is signed", async () => {

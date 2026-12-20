@@ -1,10 +1,8 @@
+import type {MessageService, PlainMessageKey} from '@momo/core/i18n';
 import {
-  AI_HUB_ACCOUNTS_COPY,
-  AI_HUB_COPY,
-  HARNESS_LABEL,
+  AI_HUB_ACCOUNTS_KEYS,
   mySubscriptionAgents,
-  subscriptionAgentStatus,
-  subscriptionAgentText,
+  subscriptionAgentLine,
   type AiHarness,
 } from '@momo/core/features/ai/aiHubModel';
 import {agentMembers} from '@momo/core/features/agents/hubModel';
@@ -53,15 +51,18 @@ import {
 } from 'react-native';
 
 import {
+  buttonInk,
   FOLDED_MAX_SCALE,
   HEAD_MAX_SCALE,
+  OutlineButton,
   Sentence,
   STACK_PILL_SCALE,
 } from '../../design/atoms';
-import {CONV} from '../conversation/convDesign';
+import {conversationTailHeight} from '../conversation/TypingBar';
 import {useHostedConnections} from '../hostedAgents/queries';
 import {useDirectory} from '../workspace/queries';
 import {useKeyboardShown} from '../../lib/useKeyboardShown';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {CARD_ICONS} from '../../design/icons/cardIcons';
 import {HOME_ICONS, SHEET_ICONS} from '../../design/icons';
 import {usePalette, useStyles} from '../../design/theme';
@@ -69,6 +70,7 @@ import {
   ds2Radius,
   font,
   line as lineHeight,
+  PRESSED_OPACITY,
   radius,
   slopTo,
   space,
@@ -112,39 +114,33 @@ export const TEAM_QUERY_KEY = ['settings', 'provider-link'] as const;
  * 같은 뜻의 상수가 있지만 클라이언트끼리 import 할 수 없다
  * (`__tests__/projectShape.test.ts`). 코어로 옮기는 일은 후속으로 남긴다.
  */
-export const AI_CONNECT_CARD_COPY = {
-  title: 'AI 계정',
-  onlyMe: '나에게만',
-  close: 'AI 계정 카드 닫기',
-  mineHead: '내 계정 · 맥',
+export const AI_CONNECT_CARD_KEYS = {
+  title: 'onboarding.phoneAiCard.title',
+  onlyMe: 'onboarding.phoneAiCard.onlyMe',
+  close: 'onboarding.phoneAiCard.close',
+  mineHead: 'onboarding.phoneAiCard.mineHead',
   /**
    * 시안은 「이 폰에서는 상태만 봐요」다. 호스트가 보고한 구독 상태(#2781·#2782)가
    * 아직 폰에 오지 않으므로, 보여 주지 않는 상태를 약속하지 않는다(brief §3.6
    * 「그 전에는 절 자체를 『맥에서 확인』 한 줄로」).
    */
-  mineLine: AI_HUB_COPY.phoneAccountsNotice,
-  teamHead: '팀 AI 키 · 이 서버',
-  teamLoading: '팀 AI 키를 불러오는 중이에요.',
-  teamDenied: '팀 키는 운영자만 바꾸고 확인할 수 있어요.',
-  teamLoadFailed: '팀 AI 키를 불러오지 못했어요.',
-  teamReload: '다시 불러오기',
-  teamEmptyName: '팀 AI 키',
-  teamEmptySub: '아직 없어요. 팀 에이전트가 대답하려면 키가 필요해요',
-  teamEnvSub: '서버 환경값',
-  teamDefault: '팀 AI 키',
+  mineLine: 'onboarding.phoneAiCard.mineLine',
+  teamHead: 'onboarding.phoneAiTeam.heading',
+  teamLoading: 'onboarding.phoneAiTeam.loading',
+  teamDenied: 'onboarding.phoneAiTeam.operatorOnly',
+  teamReload: 'common.action.reload',
+  teamEmptyName: 'onboarding.phoneAiTeam.keyName',
+  teamEmptySub: 'onboarding.phoneAiTeam.empty',
+  teamEnvSub: 'onboarding.phoneAiTeam.env',
   /** 자판이 올라와 몸을 접었을 때 머리에 붙는 말(design-review #2945 H1). */
-  folded: '자판을 내리고 카드 펼치기',
-  source: 'API 키',
-  legacySource: '내부용',
-  check: '연결 확인',
-  checking: '확인 중',
-  checkedOk: '응답을 확인했어요',
-  /** 확인 실패 뒤: 폰에는 「키 바꾸기」가 없으므로 어디서 바꾸는지를 말한다. */
-  changeOnMac: '키는 맥·웹에서 바꿀 수 있어요.',
-  offline: '연결이 끊겨 지금은 팀 AI 키를 확인할 수 없어요.',
-  lastReceived: '마지막으로 받은 값',
-  foot: '키 입력은 맥·웹에서 해요',
-} as const;
+  folded: 'onboarding.phoneAiCard.expand',
+  source: 'onboarding.phoneAiTeam.apiKey',
+  legacySource: 'onboarding.phoneAiTeam.legacyKey',
+  check: 'onboarding.phoneAiTeam.check',
+  checking: 'common.state.checking',
+  offline: 'onboarding.phoneAiTeam.offline',
+  foot: 'onboarding.phoneAiCard.foot',
+} as const satisfies Record<string, PlainMessageKey>;
 
 /**
  * 폰 슬래시 목록에 세울 줄인가 (design-review #2945 M1).
@@ -164,9 +160,9 @@ interface RowResult {
   text: string;
 }
 
-function shortDate(ms: number): string {
+function shortDate(formatMessage: MessageService["formatMessage"], ms: number): string {
   const date = new Date(ms);
-  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+  return formatMessage('onboarding.phoneAiTeam.shortDate', {month: String(date.getMonth() + 1), day: String(date.getDate())});
 }
 
 function markFor(label: string): string {
@@ -199,7 +195,7 @@ const CardScrollRevealContext = createContext<(() => void) | null>(null);
  *
  * 몸은 창 높이의 절반 안에서 스크롤한다. 큰 글씨에서 카드가 대화를 다 덮지 않게.
  */
-export function AiConnectCardShell({
+function AiConnectCardShell({
   variant,
   header,
   children,
@@ -210,6 +206,7 @@ export function AiConnectCardShell({
   children: React.ReactNode;
   testID?: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const {height} = useWindowDimensions();
   const scrollRef = useRef<ScrollView>(null);
@@ -245,7 +242,7 @@ export function AiConnectCardShell({
           style={({pressed}) => [styles.foldedRow, pressed && styles.pressed]}
           testID="ai-connect-card-folded">
           <Text style={styles.folded} maxFontSizeMultiplier={FOLDED_MAX_SCALE}>
-            {AI_CONNECT_CARD_COPY.folded}
+            {formatMessage(AI_CONNECT_CARD_KEYS.folded)}
           </Text>
         </Pressable>
       ) : null}
@@ -290,8 +287,14 @@ export function AiConnectCard({
    */
   foldForKey?: boolean;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const {fontScale} = useWindowDimensions();
+  // 위 여백 12 = 목록 꼬리 8 + 카드 위 4 였다(#4264). 대화 목록 꼬리가 배율을 따라
+  // `conversationTailHeight(fontScale)`(1x 12 → 상한 1.6에서 21.6)로 자라므로, 카드 위 여백은
+  // 0 아래로 내리지 않는다(음수 걸침을 주면 큰 글자에서 「작성 중」 글줄·유리 알약을 덮는다, #6560).
+  const topAir = Math.max(0, space.xs + space.sm - conversationTailHeight(fontScale));
   // 머리는 화면 막대처럼 글자 배수 상한을 둔다(design-review #2945 R5-H1): 큰 글씨
   // SE 에서 제목과 표지가 두 줄로 접히면, 자판이 오른 접힘 상태(머리 + 접힌 줄)가
   // 판 위로 넘쳐 머리·닫기가 잘린다. 상한 안에서는 한 줄로 선다.
@@ -311,7 +314,7 @@ export function AiConnectCard({
           style={styles.headTitle}
           accessibilityRole="header"
           maxFontSizeMultiplier={HEAD_MAX_SCALE}>
-          {AI_CONNECT_CARD_COPY.title}
+          {formatMessage(AI_CONNECT_CARD_KEYS.title)}
         </Text>
         <View style={styles.onlyChip} testID="ai-connect-card-only-me">
           <Image
@@ -320,13 +323,13 @@ export function AiConnectCard({
             accessibilityIgnoresInvertColors
           />
           <Text style={styles.onlyText} maxFontSizeMultiplier={HEAD_MAX_SCALE}>
-            {AI_CONNECT_CARD_COPY.onlyMe}
+            {formatMessage(AI_CONNECT_CARD_KEYS.onlyMe)}
           </Text>
         </View>
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={AI_CONNECT_CARD_COPY.close}
+        accessibilityLabel={formatMessage(AI_CONNECT_CARD_KEYS.close)}
         onPress={onClose}
         hitSlop={slopTo(scaled(CLOSE_BOX))}
         style={({pressed}) => [
@@ -346,7 +349,7 @@ export function AiConnectCard({
   );
   return (
     <View
-      style={[styles.wrap, foldForKey && styles.hidden]}
+      style={[styles.wrap, {paddingTop: topAir}, foldForKey && styles.hidden]}
       testID="ai-connect-card-wrap">
       <AiConnectCardShell
         variant="local"
@@ -364,7 +367,7 @@ export function AiConnectCard({
  * 두 절과 발. `line`은 `/연결 claude`·`/연결 팀키`가 싣는 의도다 — 웹과 같은
  * 규칙으로 그 절만 보인다(`null`이면 둘 다).
  */
-export function AiConnectCardBody({
+function AiConnectCardBody({
   line,
   offline,
   mine,
@@ -373,6 +376,7 @@ export function AiConnectCardBody({
   offline: boolean;
   mine?: MineAgentsScope;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const scaled = useScaled();
@@ -384,7 +388,7 @@ export function AiConnectCardBody({
       {showMine ? (
         <View style={styles.section} testID="ai-connect-card-mine">
           <Text style={styles.sectionHead} accessibilityRole="header">
-            {AI_CONNECT_CARD_COPY.mineHead}
+            {formatMessage(AI_CONNECT_CARD_KEYS.mineHead)}
           </Text>
           <View style={styles.note}>
             <View style={[styles.noteIconBox, {height: scaled(lineHeight.meta)}]}>
@@ -395,7 +399,7 @@ export function AiConnectCardBody({
               />
             </View>
             <Sentence style={styles.noteText}>
-              {AI_CONNECT_CARD_COPY.mineLine}
+              {formatMessage(AI_CONNECT_CARD_KEYS.mineLine)}
             </Sentence>
           </View>
           {mine ? <AiConnectMineAgents scope={mine} /> : null}
@@ -408,13 +412,13 @@ export function AiConnectCardBody({
           style={[glyph(13), {tintColor: palette.icon}]}
           accessibilityIgnoresInvertColors
         />
-        <Sentence style={styles.footText}>{AI_CONNECT_CARD_COPY.foot}</Sentence>
+        <Sentence style={styles.footText}>{formatMessage(AI_CONNECT_CARD_KEYS.foot)}</Sentence>
       </View>
     </View>
   );
 }
 
-export interface MineAgentsScope {
+interface MineAgentsScope {
   workspaceId: string;
   /** 보는 사람의 사람 멤버 id. */
   memberId: string;
@@ -427,7 +431,8 @@ const MINE_HARNESSES: readonly AiHarness[] = ['claude_code', 'codex'];
  * 코어 문장이다: Claude는 보수 모드(#3397) 동안 「문의 중」이고 부를 수 있다고 하지 않는다.
  * 못 읽으면 없다고 하지 않고 줄을 만들지 않는다.
  */
-export function AiConnectMineAgents({scope}: {scope: MineAgentsScope}): React.JSX.Element | null {
+function AiConnectMineAgents({scope}: {scope: MineAgentsScope}): React.JSX.Element | null {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const directory = useDirectory(scope.workspaceId);
   const hosted = useHostedConnections(scope.workspaceId);
@@ -442,23 +447,13 @@ export function AiConnectMineAgents({scope}: {scope: MineAgentsScope}): React.JS
   return (
     <View testID="ai-connect-card-mine-agents">
       <Text style={styles.sectionHead} accessibilityRole="header">
-        {AI_HUB_ACCOUNTS_COPY.phone.myAgentsHead}
+        {formatMessage(AI_HUB_ACCOUNTS_KEYS.phone.myAgentsHead)}
       </Text>
       {MINE_HARNESSES.map(harness => {
         const agent = agents.find(a => a.harness === harness) ?? null;
-        const status = subscriptionAgentStatus(harness, agent !== null);
-        const head = [
-          HARNESS_LABEL[harness],
-          subscriptionAgentText(agent?.name),
-          status.chip?.text,
-        ]
-          .filter(Boolean)
-          .join(' · ');
         return (
           <View key={harness} style={styles.note} testID={`ai-connect-card-mine-${harness}`}>
-            <Sentence style={styles.noteText}>
-              {status.detail ? `${head}. ${status.detail}` : head}
-            </Sentence>
+            <Sentence style={styles.noteText}>{subscriptionAgentLine(formatMessage, harness, agent)}</Sentence>
           </View>
         );
       })}
@@ -486,6 +481,7 @@ export function AiConnectTeamSection({
   sectionStyle?: StyleProp<ViewStyle>;
   headStyle?: StyleProp<TextStyle>;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const query = useQuery({
     queryKey: TEAM_QUERY_KEY,
@@ -512,7 +508,7 @@ export function AiConnectTeamSection({
       <View style={styles.inline} testID={`${idPrefix}-team-loading`}>
         <ActivityIndicator size="small" />
         <Sentence style={styles.noteText}>
-          {AI_CONNECT_CARD_COPY.teamLoading}
+          {formatMessage(AI_CONNECT_CARD_KEYS.teamLoading)}
         </Sentence>
       </View>
     );
@@ -522,10 +518,12 @@ export function AiConnectTeamSection({
     body = (
       <View style={styles.errorBox} testID={`${idPrefix}-team-error`}>
         <Sentence style={styles.errorText} accessibilityRole="alert">
-          {`${AI_CONNECT_CARD_COPY.teamLoadFailed} ${errorMessage(query.error)}`}
+          {formatMessage('onboarding.phoneAiTeam.loadFailed', {reason: errorMessage(query.error)})}
         </Sentence>
-        <SecondaryButton
-          label={AI_CONNECT_CARD_COPY.teamReload}
+        <OutlineButton
+          onCard
+          size="small"
+          label={formatMessage(AI_CONNECT_CARD_KEYS.teamReload)}
           onPress={() => void query.refetch()}
           testID={`${idPrefix}-team-reload`}
         />
@@ -551,12 +549,12 @@ export function AiConnectTeamSection({
   return (
     <View style={sectionStyle ?? styles.section} testID={`${idPrefix}-team-section`}>
       <Text style={headStyle ?? styles.sectionHead} accessibilityRole="header">
-        {AI_CONNECT_CARD_COPY.teamHead}
+        {formatMessage(AI_CONNECT_CARD_KEYS.teamHead)}
       </Text>
       {body}
       {offline && operator ? (
         <Sentence style={styles.offlineNote} testID={`${idPrefix}-offline`}>
-          {AI_CONNECT_CARD_COPY.offline}
+          {formatMessage(AI_CONNECT_CARD_KEYS.offline)}
         </Sentence>
       ) : null}
     </View>
@@ -564,6 +562,7 @@ export function AiConnectTeamSection({
 }
 
 function DeniedLine({testID}: {testID: string}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const scaled = useScaled();
@@ -578,7 +577,7 @@ function DeniedLine({testID}: {testID: string}): React.JSX.Element {
         />
       </View>
       <Sentence style={styles.deniedText}>
-        {AI_CONNECT_CARD_COPY.teamDenied}
+        {formatMessage(AI_CONNECT_CARD_KEYS.teamDenied)}
       </Sentence>
     </View>
   );
@@ -603,6 +602,7 @@ function TeamRow({
   onCheck: () => void;
   idPrefix: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const scaled = useScaled(MARK_SCALE_CAP);
@@ -625,7 +625,7 @@ function TeamRow({
       tone: core.tone,
       text:
         core.tone === 'bad'
-          ? `${core.text} ${AI_CONNECT_CARD_COPY.changeOnMac}`
+          ? formatMessage('onboarding.phoneAiTeam.changeOnMac', {reason: core.text})
           : core.text,
     };
   }
@@ -637,19 +637,19 @@ function TeamRow({
 
   const name = hasRow
     ? link.configured
-      ? `${link.endpointLabel} · ${AI_CONNECT_CARD_COPY.teamDefault}`
+      ? formatMessage('onboarding.phoneAiTeam.configuredName', {endpoint: link.endpointLabel})
       : link.endpointLabel
-    : AI_CONNECT_CARD_COPY.teamEmptyName;
+    : formatMessage(AI_CONNECT_CARD_KEYS.teamEmptyName);
   let sub: string;
-  if (!hasRow) sub = AI_CONNECT_CARD_COPY.teamEmptySub;
-  else if (!link.configured) sub = AI_CONNECT_CARD_COPY.teamEnvSub;
+  if (!hasRow) sub = formatMessage(AI_CONNECT_CARD_KEYS.teamEmptySub);
+  else if (!link.configured) sub = formatMessage(AI_CONNECT_CARD_KEYS.teamEnvSub);
   else {
-    const tail = offline
-      ? ` · ${AI_CONNECT_CARD_COPY.lastReceived}`
+    const mask = maskedBearer(link.bearerLast4);
+    sub = offline
+      ? formatMessage('onboarding.phoneAiTeam.lastReceived', {mask})
       : link.updatedAtMs
-        ? ` · ${shortDate(link.updatedAtMs)} 저장`
-        : '';
-    sub = `${maskedBearer(link.bearerLast4)}${tail}`;
+        ? formatMessage('onboarding.phoneAiTeam.savedDate', {mask, date: shortDate(formatMessage, link.updatedAtMs)})
+        : mask;
   }
   const mono = hasRow && link.configured;
 
@@ -672,7 +672,7 @@ function TeamRow({
             </Sentence>
             <View style={styles.source}>
               <Text style={styles.sourceText} numberOfLines={1}>
-                {legacy ? AI_CONNECT_CARD_COPY.legacySource : AI_CONNECT_CARD_COPY.source}
+                {legacy ? formatMessage(AI_CONNECT_CARD_KEYS.legacySource) : formatMessage(AI_CONNECT_CARD_KEYS.source)}
               </Text>
             </View>
           </View>
@@ -697,9 +697,11 @@ function TeamRow({
       </View>
       {canCheck ? (
         <View style={[styles.rowAction, {paddingLeft: scaled(MARK_SIZE) + space.sm}]}>
-          <SecondaryButton
-            label={checking ? AI_CONNECT_CARD_COPY.checking : AI_CONNECT_CARD_COPY.check}
-            icon={checking ? null : CARD_ICONS.refresh}
+          <OutlineButton
+            onCard
+            size="small"
+            label={checking ? formatMessage(AI_CONNECT_CARD_KEYS.checking) : formatMessage(AI_CONNECT_CARD_KEYS.check)}
+            icon={<ButtonGlyph source={CARD_ICONS.refresh} />}
             busy={checking}
             disabled={locked}
             onPress={onCheck}
@@ -735,8 +737,6 @@ function TeamRow({
 
 // ---- 부품 ----------------------------------------------------------------------
 
-const PILL_LABEL = '상태';
-
 export function Pill({
   view,
   testID,
@@ -744,6 +744,7 @@ export function Pill({
   view: AiPillView;
   testID: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const tone = pillColors(palette, view.tone);
@@ -751,7 +752,7 @@ export function Pill({
     <View
       style={[styles.pill, {backgroundColor: tone.bg}]}
       accessible
-      accessibilityLabel={`${PILL_LABEL} ${view.text}`}
+      accessibilityLabel={formatMessage('onboarding.phoneAiTeam.statusLabel', {status: view.text})}
       testID={testID}>
       {view.tone === 'run' ? (
         <ActivityIndicator size="small" color={tone.fg} style={styles.pillSpin} />
@@ -781,56 +782,25 @@ function pillColors(palette: Palette, tone: AiPillTone): {bg: string; fg: string
   }
 }
 
-function SecondaryButton({
-  label,
-  icon = null,
-  busy = false,
-  disabled = false,
-  onPress,
-  testID,
+/**
+ * 단추 낱말 앞의 작은 글리프(「연결 확인」의 새로 고침). 단추는 공용 보조 단추(작게)이고(#6075), 글리프는 카드의 다른 글리프와
+ * 같은 배율 상한으로 자란다. 색은 보조 단추의 글자색이다(`buttonInk`).
+ */
+function ButtonGlyph({
+  source,
 }: {
-  label: string;
-  icon?: React.ComponentProps<typeof Image>['source'] | null;
-  busy?: boolean;
-  disabled?: boolean;
-  onPress: () => void;
-  testID?: string;
+  source: React.ComponentProps<typeof Image>['source'];
 }): React.JSX.Element {
-  const styles = useStyles(buildStyles);
   const palette = usePalette();
   const scaled = useScaled();
-  const glyph = (size: number) => ({width: scaled(size), height: scaled(size)});
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{disabled, busy}}
-      onPress={disabled ? undefined : onPress}
-      hitSlop={slopTo(scaled(BUTTON_HEIGHT))}
-      style={({pressed}) => [
-        styles.button,
-        disabled && styles.buttonLocked,
-        pressed && !disabled && styles.pressed,
-      ]}
-      testID={testID}>
-      {icon ? (
-        <Image
-          source={icon}
-          style={[glyph(14), {tintColor: palette.text}]}
-          accessibilityIgnoresInvertColors
-        />
-      ) : null}
-      <Text style={styles.buttonText} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
+    <Image
+      source={source}
+      style={{width: scaled(14), height: scaled(14), tintColor: buttonInk(palette, 'secondary')}}
+      accessibilityIgnoresInvertColors
+    />
   );
 }
-
-// ---- 스타일 --------------------------------------------------------------------
-
-/** 시안 `.btn` 높이. 44pt 는 슬롭이 채운다(`slopTo`). */
-const BUTTON_HEIGHT = 30;
 /**
  * 카드(머리 + 몸)가 창에서 가져갈 수 있는 몫(자판이 내려가 있을 때만 몸이 선다).
  * 나머지는 화면 머리·입력창·대화의 것이다. 375×667 큰 글씨(AXL)에서 머리 두 줄
@@ -861,10 +831,9 @@ function buildStyles(color: Palette) {
   // 자리(10→8, 14→12 등)는 PR 「시안과의 차이」 표에 있다.
   return StyleSheet.create({
     // 시안 `.pcomp{left:12px;right:12px}` — 입력창과 같은 가장자리에 선다.
-    // 위 여백 12 = 목록 꼬리 8 + 4 였다. 대화 화면이 꼬리를 줄인 만큼(`CONV.conversationTail`) 이 카드가 진다(#4264).
+    // `paddingTop` 은 렌더 때 `Math.max(0, 12 - conversationTailHeight(fontScale))` 로 얹는다(#4264 · #6560).
     wrap: {
       paddingHorizontal: space.md,
-      paddingTop: space.xs + space.sm - CONV.conversationTail,
       paddingBottom: space.sm,
     },
     card: {
@@ -914,7 +883,7 @@ function buildStyles(color: Palette) {
       justifyContent: 'center',
       borderRadius: ds2Radius.pill,
     },
-    pressed: {opacity: 0.6},
+    pressed: {opacity: PRESSED_OPACITY},
     section: {paddingTop: space.xs, paddingBottom: space.xs, paddingHorizontal: space.md},
     sectionHead: {
       fontSize: font.meta,
@@ -984,20 +953,6 @@ function buildStyles(color: Palette) {
     pillSpin: {width: PILL_SPIN, height: PILL_SPIN, transform: [{scale: 0.6}]},
     pillText: {fontSize: font.meta, lineHeight: lineHeight.head, fontWeight: '600'},
     // 높이가 아니라 **바닥**이다(design-review #2945 H2): 큰 글씨에서 라벨이 자란다.
-    button: {
-      minHeight: BUTTON_HEIGHT,
-      paddingVertical: space.xs,
-      paddingHorizontal: space.md,
-      borderRadius: ds2Radius.pill,
-      borderWidth: StyleSheet.hairlineWidth * 2,
-      borderColor: color.border,
-      backgroundColor: color.surface,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: space.xs,
-    },
-    buttonLocked: {opacity: 0.5},
-    buttonText: {fontSize: font.label, fontWeight: '600', color: color.text},
     foot: {
       flexDirection: 'row',
       alignItems: 'center',

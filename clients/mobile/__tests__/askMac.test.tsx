@@ -108,8 +108,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 const CHANNELS = [
@@ -125,7 +125,7 @@ function hostWire(over: Record<string, unknown> = {}) {
     scope: 'member',
     ownerMemberId: SELF_ID,
     type: 'workd',
-    displayName: '성재의 MacBook',
+    displayName: '지후의 MacBook',
     capabilities: {},
     createdAtMs: 1,
     lastSeenAtMs: 1000,
@@ -281,16 +281,16 @@ describe('① 도착지는 항상 「내 맥 · <기기> · <하네스>」', () 
     installFetch({});
     mount(fakePort().port);
     await screen.findByTestId('ask-mac-form');
-    expect(destinationText()).toBe('내 맥 · 성재의 MacBook · Claude Code');
+    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Claude Code');
     fireEvent.press(screen.getByTestId('ask-mac-harness-codex'));
-    expect(destinationText()).toBe('내 맥 · 성재의 MacBook · Codex');
+    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Codex CLI');
   });
 
   it('맥이 꺼져 있어도 도착지 줄은 서 있다(기기 이름과 꺼짐)', async () => {
     installFetch({hosts: [hostWire({online: false})]});
     mount(fakePort().port);
     await screen.findByTestId('ask-mac-off');
-    expect(destinationText()).toBe('내 맥 · 성재의 MacBook · 꺼져 있음');
+    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · 꺼져 있음');
   });
 });
 
@@ -349,7 +349,7 @@ describe('③ 하네스는 마지막에 쓴 것이 기본이다', () => {
     installFetch({});
     mount(fakePort().port);
     await screen.findByTestId('ask-mac-form');
-    expect(destinationText()).toBe('내 맥 · 성재의 MacBook · Codex');
+    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Codex CLI');
   });
 
   it('순수 규칙: 기억한 하네스가 이 맥에 없으면 첫째', () => {
@@ -442,7 +442,7 @@ describe('⑤ 전송 뒤에는 내 요청이 만든 세션의 N3 화면으로 �
     });
     await screen.findByTestId('ask-mac-waiting');
     // 기다리는 동안에도 도착지가 보인다.
-    expect(destinationText()).toBe('내 맥 · 성재의 MacBook · Claude Code');
+    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Claude Code');
     await waitFor(() => expect(handlers.onOpenSession).toHaveBeenCalledWith('sess-new'), {
       timeout: 6000,
     });
@@ -485,7 +485,7 @@ describe('⑥ 과금을 단정하지 않는다(#3566 미측정)', () => {
   it('켜짐·꺼짐·막힘·거절 어느 판에도 그런 문장이 없다', async () => {
     const seen: string[] = [];
     installFetch({});
-    const a = mount(fakePort({kind: 'refused', sentence: '서버가 받지 않았어요.'}).port);
+    const a = mount(fakePort({kind: 'refused', message: {raw: '서버가 받지 않았어요.'}}).port);
     await screen.findByTestId('ask-mac-form');
     seen.push(JSON.stringify(screen.toJSON()));
     await pickChannelAndType();
@@ -643,7 +643,7 @@ describe('보낼 글과 집 채널', () => {
 
   it('Face ID를 취소하면 오류 배너 없이 폼으로 돌아온다', async () => {
     installFetch({});
-    mount(fakePort({kind: 'cancelled', sentence: 'x'}).port);
+    mount(fakePort({kind: 'cancelled', message: {raw: 'x'}}).port);
     await screen.findByTestId('ask-mac-form');
     await pickChannelAndType();
     await act(async () => {
@@ -842,7 +842,7 @@ describe('⑨ 도우미의 「작업 요청 열기」 카드가 미리 채운 �
       ['ask-mac-mode-ask', false],
       ['ask-mac-mode-work', true],
     ]);
-    expect(destinationText()).toBe('내 맥 · 성재의 MacBook · Codex');
+    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Codex CLI');
     // 작업 요청은 프로젝트 폴더를 고르기 전에는 보낼 수 없다 — 폴더·채널은 사람이 고른다.
     expect(screen.getByTestId('ask-mac-send')).toBeDisabled();
     expect(port.spawn).not.toHaveBeenCalled();
@@ -867,7 +867,7 @@ describe('⑨ 도우미의 「작업 요청 열기」 카드가 미리 채운 �
     installFetch({});
     mount(fakePort().port, {initialPrompt: PROMPT, initialHarness: 'opencode'});
     await screen.findByTestId('ask-mac-form');
-    expect(destinationText()).toBe('내 맥 · 성재의 MacBook · Claude Code');
+    expect(destinationText()).toBe('내 맥 · 지후의 MacBook · Claude Code');
     expect(screen.getByTestId('ask-mac-prompt').props.value).toBe(PROMPT);
   });
 

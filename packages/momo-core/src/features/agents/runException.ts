@@ -1,3 +1,4 @@
+import type { MessageService } from "../../i18n/types";
 import { runBundleSnapshot, requestBundleState, type RequestBundleSnapshot } from "../timeline/requestBundle";
 import type { AgentLiveness, AgentRunProgress } from "../../lib/api";
 import {
@@ -20,7 +21,7 @@ import {
 } from "./runWaiting";
 
 // =============================================================================
-// 타임라인에 남기는 「예외」 한 줄의 판정 (#4619, owner 10-26 「ㄱㄱ」: #4577 권장 D).
+// 타임라인에 남기는 「예외」 한 줄의 판정 (#4619, #4577 권장 D).
 //
 // 평소의 진행(받음 → 가져감 → 작업 중 → 답)은 입력창 레일과 메시지의 작은 칩이 말한다.
 // 대화 본 줄에 따로 줄을 세우는 것은 **사람이 움직여야 할 수 있는 상태**뿐이다:
@@ -150,6 +151,7 @@ export interface RunExceptionContext {
  * 찍히고, 가져간 뒤의 실패는 이 run과 무관한 다른 요청의 신호일 수 있다).
  */
 export function runException(
+  formatMessage: MessageService["formatMessage"],
   progress: AgentRunProgress,
   nowMs: number,
   context: RunExceptionContext = {}
@@ -201,7 +203,7 @@ export function runException(
     }
     case "failed":
     case "timed_out": {
-      const reason = endReasonText(progress.endReason);
+      const reason = endReasonText(progress.endReason, formatMessage);
       // 서버가 「아무도 가져가지 않아」 끝낸 run은 일하다 멈춘 것이 아니다: 열린 「아직 받지 않았어요」와 같은 낱말이다.
       if (
         progress.phase === "timed_out" &&
@@ -220,7 +222,7 @@ export function runException(
       return {
         ...base,
         kind: progress.phase === "failed" ? "failed" : "timed_out",
-        headline: runPhaseLabel(facts),
+        headline: runPhaseLabel(facts, formatMessage),
         ...(reason !== undefined ? { reason } : {}),
         open: false,
         actions: [],

@@ -12,7 +12,7 @@ import {
   type ReadProjectionPhase,
 } from '@momo/core/features/sidebar/goneDm';
 import {
-  channelLabelParts,
+  channelLabelKind,
   idKey,
   type Directory,
 } from '@momo/core/features/workspace/directory';
@@ -84,7 +84,7 @@ export function dmVerdicts(input: DmVerdictsInput): Map<string, DmVerdict> {
   const out = new Map<string, DmVerdict>();
   for (const dm of input.dms) {
     const id = idKey(dm.id);
-    const label = channelLabelParts(
+    const labelKind = channelLabelKind(
       dm,
       input.directory,
       input.selfMemberId,
@@ -92,11 +92,11 @@ export function dmVerdicts(input: DmVerdictsInput): Map<string, DmVerdict> {
     );
     // 명부를 믿을 수 있을 때만 「나간 멤버」다(D8 `unknown`): 못 받았거나 한도에서 잘렸으면 6번을 건너뛴다.
     const counterpart: DmCounterpart =
-      label.kind === 'gone'
+      labelKind === 'gone'
         ? rosterComplete
           ? 'gone'
           : 'unknown'
-        : label.kind === 'pending'
+        : labelKind === 'pending'
           ? 'unknown'
           : 'present';
     const read = input.byChannel.get(id);

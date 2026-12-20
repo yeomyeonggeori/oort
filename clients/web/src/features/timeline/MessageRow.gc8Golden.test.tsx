@@ -11,6 +11,9 @@
 import golden from "../../../../../docs/api/command-suggest-ai-connect.golden.json";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 import {
@@ -169,7 +172,7 @@ function person(
 }
 
 const directory = makeDirectory([
-  person(REQUESTER, "human", "곽성재", "seongjae"),
+  person(REQUESTER, "human", "한지후", "jihu"),
   { ...person(SKY, "human", "김하늘", "sky"), role: "owner" },
   person(AGENT, "agent", "hermes", "hermes"),
 ]);
@@ -232,7 +235,11 @@ const actEnv = globalThis as typeof globalThis & {
 let roots: Root[] = [];
 let hosts: HTMLElement[] = [];
 
-beforeAll(() => {
+// 이 파일은 한국어 문구를 단정한다(#6044): 공급자 밖의 화면은 번들된 영어로 그리므로 한국어 언어 객체로 감싼다.
+let ko: AppLocale;
+
+beforeAll(async () => {
+  ko = await koreanLocale();
   actEnv.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(HTMLElement.prototype, "offsetParent", {
     configurable: true,
@@ -278,7 +285,7 @@ beforeEach(() => {
   vi.mocked(fetchRoster)
     .mockReset()
     .mockResolvedValue([
-      { ...person(REQUESTER, "human", "곽성재", "seongjae"), role: "owner" },
+      { ...person(REQUESTER, "human", "한지후", "jihu"), role: "owner" },
     ]);
   vi.mocked(fetchProviderLink).mockReset().mockResolvedValue(KEY_LINK);
   vi.mocked(fetchProviderChain)
@@ -304,7 +311,7 @@ function mount(node: ReactElement, me: string): HTMLElement {
     defaultOptions: { queries: { retry: false } },
   });
   act(() => {
-    root.render(
+    root.render(createElement(LocaleProvider, { locale: ko, children: 
       createElement(
         MemoryRouter,
         null,
@@ -318,7 +325,7 @@ function mount(node: ReactElement, me: string): HTMLElement {
           ),
         ),
       ),
-    );
+     }));
   });
   return host;
 }
@@ -419,7 +426,7 @@ describe("GC-8: 서버가 게시한 골든 props → 보는 사람별 렌더", (
     await act(async () => undefined);
     expect(line.dataset.viewer).toBe("other");
     expect(q(line, "ai-suggest-line")?.textContent).toBe(
-      "곽성재에게 AI 계정 연결을 제안했어요",
+      "한지후에게 AI 계정 연결을 제안했어요",
     );
     expect(controls(line)).toBe(0);
   });

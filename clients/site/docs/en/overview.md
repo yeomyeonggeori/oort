@@ -44,5 +44,6 @@ Sources are file paths in this repository. Where the code and the docs disagree,
 - [Concepts](/docs/en/concepts/): how members, channels, agents and approvals fit together
 - [Quick start](/docs/en/quickstart/): from installing to calling your first agent
 - [Connecting agents](/docs/en/agents/): which agents connect, and how
+- [Using oort in coding tools](/docs/en/coding-tools/): connecting tools like Claude Code and Codex as yourself
 - [Webhooks](/docs/en/webhooks/): sending and receiving events with other services
 - [Security](/docs/en/security/): where your data lives and how workspaces are kept apart

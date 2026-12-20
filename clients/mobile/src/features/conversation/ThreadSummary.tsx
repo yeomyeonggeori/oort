@@ -33,7 +33,7 @@ import {Avatar, useAvatarSource} from './Avatar';
 // 「마지막 답글 X 전」은 owner가 뺐다(10-31 23:49).
 // =============================================================================
 
-export interface ThreadSummaryView {
+interface ThreadSummaryView {
   summary: ThreadSummary;
   copy: ThreadSummaryCopy;
 }

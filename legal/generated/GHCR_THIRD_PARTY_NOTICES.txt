@@ -9,11 +9,11 @@
 # inside each image; GPL/LGPL there are copyleft, not permissive.
 #
 # cargo.lock.sha256: eb7bc4988b860ed9487cc203ea03dc5971aae3df8fe3a3f4e19db83162205b7e
-# web.package-lock.sha256: 5d60526b85c766c0ce1cc75151df378d40895f393abb46db2bbf1e19ef0c8565
+# web.package-lock.sha256: 839f770d71b5fac5c996e6c14c49a6d93def54eaec0f86ef1693e4e7f1b122f1
 # clarify.sha256: 06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad
 # cargo.packages: 431
-# npm.packages: 451
-# unique.license.blobs: 463
+# npm.packages: 452
+# unique.license.blobs: 464
 #
 ## Package index
 # ecosystem <TAB> name <TAB> version <TAB> spdx <TAB> copyright <TAB> source <TAB> file_sha256[,file_sha256]
@@ -629,6 +629,7 @@ npm	@tanstack/react-query	5.101.4	MIT	Copyright (c) 2021-present Tanner Linsley	
 npm	@tauri-apps/api	2.11.1	Apache-2.0 OR MIT	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright (c) 2017 - Present Tauri Apps Contributors	package-tree	0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594,9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d
 npm	@testing-library/dom	10.4.1	MIT	Copyright (c) 2017 Kent C. Dodds	package-tree	bf8fd38056b7606deccfcadb4d8ca1c210082d8ef5513426d2650daedc30bed3
 npm	@testing-library/react	16.3.3	MIT	Copyright (c) 2017-Present Kent C. Dodds	package-tree	9680978280d509520d2a7b51e93ffbf7d9ec2b9de4411a6989daba5b659048e0
+npm	@testing-library/user-event	14.6.1	MIT	Copyright (c) 2020 Giorgio Polvara	package-tree	b5a4028c49c48f820831421de69c8ea83d621a062914bf16739fd0703c7c9fba
 npm	@tybys/wasm-util	0.10.2	MIT	copyright not stated in license file	optional-not-installed	f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d
 npm	@types/aria-query	5.0.4	MIT	Copyright (c) Microsoft Corporation.	package-tree	c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383
 npm	@types/babel__core	7.20.5	MIT	Copyright (c) Microsoft Corporation.	package-tree	c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383
@@ -22152,6 +22153,31 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+-----
+
+### sha256:b5a4028c49c48f820831421de69c8ea83d621a062914bf16739fd0703c7c9fba
+# as-filed: LICENSE
+-----
+The MIT License (MIT)
+Copyright (c) 2020 Giorgio Polvara
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 -----
 
 ### sha256:b5acfd21b3b61508365224c40ec1b03ec71091248baaf989d4be916551e7d532

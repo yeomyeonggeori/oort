@@ -127,7 +127,7 @@ it.each([
   [new ApiError(409, "only a live public channel can be shown in channel browse", "channel_not_listable"), EN["channels.browse.switchNotListable"]],
   [new ApiError(404, "channel not found"), EN["channels.browse.switchNotFound"]],
   [new ApiError(429, "rate limited", undefined, 30), EN["channels.browse.rateLimited"]],
-  [new NetworkError("unreachable", 15_000), EN["channels.browse.switchNetwork"].replace("{reason}", new NetworkError("unreachable", 15_000).message)],
+  [new NetworkError("unreachable", 15_000), EN["channels.browse.switchNetworkFixed"]],
 ])("실패는 메뉴의 한 줄 문장으로 말하고 값은 그대로다: %o", async (error, sentence) => {
   core.setChannelBrowseListed.mockReset();
   core.setChannelBrowseListed.mockRejectedValue(error);

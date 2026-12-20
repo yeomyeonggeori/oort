@@ -58,7 +58,7 @@ import {
   type WorkConsoleLocation,
 } from "./model";
 import { BlockedReason } from "@/features/common/BlockedReason";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 
 // =============================================================================
 // 작업 콘솔 (#1289).
@@ -262,10 +262,11 @@ export function WorkConsoleRoute() {
           ? "대화 상대 확인 중"
           : "대화 상대 조회 실패";
       }
-      const label = channelLabel(channel, directory, auth.member.id);
+      const label = channelLabel(formatMessage, channel, directory, auth.member.id);
       return channel.kind === "dm" ? label : `#${label}`;
     };
   }, [
+    formatMessage,
     auth.member.id,
     channels,
     channelsQuery.data,
@@ -365,7 +366,7 @@ export function WorkConsoleRoute() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {panelChannelId !== null && (
-            <Button variant="outline" size="sm" className="tap-target" asChild>
+            <Button variant="secondary" size="sm" className="tap-target" asChild>
               <Link
                 to={`/c/${panelChannelId}?work-panel=1`}
                 data-testid="open-work-panel"
@@ -540,24 +541,31 @@ export function WorkConsoleRoute() {
                     {selectedLocation?.host?.displayName ?? "실행하는 컴퓨터 정보 없음"}
                   </span>
                 </span>
-                <Tooltip label={detailWide ? "세션 목록 보이기" : "상세 넓게 보기"} side="bottom" className="pane-wide-toggle">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setWideSessionId(detailWide ? null : selected.id)
-                    }
-                    aria-pressed={detailWide}
-                    aria-label="세션 상세 넓게 보기"
-                    aria-controls="work-console-session-list"
-                    data-testid="work-console-detail-wide"
-                    className="pane-wide-toggle flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-                  >
-                    {/* 아이콘은 하나다(#3280): 상태는 aria-pressed와 툴팁이 말한다. 좌측 사이드바
-                        접기 단추(제목줄)와 같은 28px 계열이고, 의미가 「접기」가 아니라 「확대」라
-                        모양만 좌측 패널 아이콘 한 개로 고정한다. */}
-                    <PanelLeft className="size-4" />
-                  </button>
-                </Tooltip>
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    setWideSessionId(detailWide ? null : selected.id)
+                  }
+                  aria-pressed={detailWide}
+                  // 낭독 이름은 하나로 고정하고 눌림은 `aria-pressed`만 말한다(#6871). 풍선(`aria-hidden`)은 그대로 다음 동작을 말한다.
+                  label={formatMessage("desktop.workConsole.expandDetail")}
+                  tooltip={formatMessage(
+                    detailWide
+                      ? "desktop.workConsole.showSessionList"
+                      : "desktop.workConsole.expandDetail"
+                  )}
+                  tooltipSide="bottom"
+                  tooltipClassName="pane-wide-toggle"
+                  aria-controls="work-console-session-list"
+                  data-testid="work-console-detail-wide"
+                  className="pane-wide-toggle rounded-md text-ink-muted"
+                >
+                  {/* 아이콘은 하나다(#3280): 눌린 상태에 따라 바뀌는 것은 풍선 글뿐이고 낭독 이름은 고정이다(#6871).
+                      좌측 사이드바 접기 단추(제목줄)와 같은 28px 계열이고, 의미가 「접기」가
+                      아니라 「확대」라 모양만 좌측 패널 아이콘 한 개로 고정한다. */}
+                  <PanelLeft className="size-4" aria-hidden="true" />
+                </IconButton>
               </div>
               <WorkSessionDetail
                 session={selected}

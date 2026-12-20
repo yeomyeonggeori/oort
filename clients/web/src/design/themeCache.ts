@@ -32,7 +32,7 @@ export interface CacheStorage {
 }
 
 /** 캐시가 꽂아 둔 인라인 변수를 걷을 수 있는 루트. */
-export interface CacheRoot {
+interface CacheRoot {
   style?: { removeProperty(name: string): unknown };
 }
 

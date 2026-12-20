@@ -210,7 +210,7 @@ export function initialPolicyState(
   };
 }
 
-export interface PolicyStep {
+interface PolicyStep {
   state: RealtimePolicyState;
   actions: RealtimeAction[];
 }

@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@momo/core/lib/api";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
+import { createDeferred } from "@momo/core/testkit";
 import { useTimeline } from "./useTimeline";
 import type { RealtimeHandle } from "@/lib/realtime";
 
@@ -107,17 +108,6 @@ function confirmedMessage(body: string): Message {
   };
 }
 
-/** 응답을 우리가 정하는 sendMessage 호출 하나. */
-function deferred<T>() {
-  let resolve: (value: T) => void = () => undefined;
-  let reject: (reason: unknown) => void = () => undefined;
-  const promise = new Promise<T>((ok, no) => {
-    resolve = ok;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
 describe("useTimeline.discard: 보내지 못한 메시지를 이 기기에서만 지운다", () => {
   it("실패한 행을 지우면 줄이 사라지고 서버 호출은 늘지 않는다. 지운 뒤 다시 보내기는 요청을 내지 않는다", async () => {
     api.sendMessage.mockRejectedValueOnce(new Error("offline"));
@@ -153,7 +143,7 @@ describe("useTimeline.discard: 보내지 못한 메시지를 이 기기에서만
   });
 
   it("보내는 중인 행은 지우지 않는다. 응답이 오면 확정 메시지 하나로 모인다", async () => {
-    const first = deferred<Message>();
+    const first = createDeferred<Message>();
     api.sendMessage.mockReturnValueOnce(first.promise);
     await act(async () => {
       void out.send!("보내는 중");
@@ -185,7 +175,7 @@ describe("useTimeline.discard: 보내지 못한 메시지를 이 기기에서만
     const id = out.pending[0]!.clientMsgId;
     expect(out.pending[0]?.status).toBe("failed");
 
-    const second = deferred<Message>();
+    const second = createDeferred<Message>();
     api.sendMessage.mockReturnValueOnce(second.promise);
     await act(async () => {
       void out.resend!(id);

@@ -508,7 +508,7 @@ function outsidePoints(kind: "shell" | "web" | "settings", collapsed: boolean): 
   return points;
 }
 
-describe("판 바깥은 사이드바와 같은 색이다 (#4591, owner 10-26 「테마가 바뀌었을 때 우측 부분이 UI가 좀 이상해」)", () => {
+describe("판 바깥은 사이드바와 같은 색이다 (#4591 — 테마 전환 시 판 오른쪽·아래 여백도 띠 색으로 통일)", () => {
   it.skipIf(ENGINES.length === 0)(
     "테마마다: 위 띠·오른쪽·아래 여백과 판 모서리 뒤 = 사이드바의 색(띠가 있으면 띠, 없으면 바닥 그라데이션)이다",
     async () => {

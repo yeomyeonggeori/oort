@@ -2,20 +2,39 @@
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { TERMINAL_APP_BINDINGS } from "@momo/core/features/workbench/keymap";
 import { TERMINAL_THEME_ENTRY } from "@momo/core/features/workbench/terminalTheme";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { resetTerminalThemeForTest, terminalThemeSnapshot } from "@/features/workbench/local/terminalTheme";
 import { TerminalSection, keycapLabel } from "./TerminalSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-function render(desktop: boolean, platform: "mac" | "other" = "mac") {
+let ko: AppLocale;
+beforeAll(async () => {
+  ko = await koreanLocale();
+});
+
+function render(desktop: boolean, platform: "mac" | "other" = "mac", locale: AppLocale | null = ko) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  act(() => root.render(createElement(TerminalSection, { desktop, platform })));
-  return { host, unmount: () => act(() => root.unmount()) };
+  const section = createElement(TerminalSection, { desktop, platform });
+  act(() =>
+    root.render(
+      locale === null ? section : createElement(LocaleProvider, { locale, children: section })
+    )
+  );
+  return {
+    host,
+    unmount: () => {
+      act(() => root.unmount());
+      host.remove();
+    },
+  };
 }
 
 describe("설정 > 터미널 (#2774, ADR-0190 D5 「이 목록은 설정에서 볼 수 있다」)", () => {
@@ -98,5 +117,13 @@ describe("설정 > 터미널 색 (#2849)", () => {
     const { host, unmount } = render(false);
     expect(radios(host)).toHaveLength(0);
     unmount();
+  });
+
+  it("영어 화면에서 터미널 안내와 행 설명에 한글이 0자다 (#6608)", () => {
+    for (const desktop of [false, true]) {
+      const { host, unmount } = render(desktop, "mac", null);
+      expect(host.textContent ?? "", `desktop=${desktop}`).not.toMatch(/[가-힣]/);
+      unmount();
+    }
   });
 });

@@ -23,7 +23,7 @@ export const SET_WORD = {
 export const DASH = '-';
 
 /** 이름 조각을 점으로 잇는다(`expression-set-tile` + 3 → `expression-set-tile-3`). */
-export const joinId = (...parts: ReadonlyArray<string | number>): string =>
+const joinId = (...parts: ReadonlyArray<string | number>): string =>
   parts.join(DASH);
 
 /**

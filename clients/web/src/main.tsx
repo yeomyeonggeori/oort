@@ -6,17 +6,19 @@ import { appLocaleReady } from "@/i18n/boot";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import ReactDOM from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { queryClient } from "@/app/queryClient";
+import { AccountQueryProvider } from "@/app/AccountQueryProvider";
 import { App } from "@/app/App";
+import { osNotifier } from "@/features/notifications/osNotifier";
 import { PwaBanner } from "@/features/pwa/PwaBanner";
 import { startPwa } from "@/features/pwa/store";
-import { hasPersistedSession, initSessionStore } from "@/lib/session";
+import { listenForWorkHostLedger } from "@/lib/tauri";
+import { hasAnyPersistedSession, initSessionStore, workHostLedgerSnapshot } from "@/lib/session";
 import { startExpressionDiskBoot } from "@/features/expressions/disk/boot";
 import { releaseAfter, SESSION_HYDRATE_BUDGET_MS } from "@/app/boot";
 import { trackViewportHeight } from "@/app/viewportHeight";
 import { initFocusModality } from "@/design/focusModality";
 import { initTheme } from "@/design/theme";
+import { initButtonShape } from "@/design/buttonShape";
 import { startDerivedTheme } from "@/design/themes/applyDerived";
 import { installDesktopDropGuard } from "@/lib/desktopDropGuard";
 import { installDesktopFullscreenMark } from "@/lib/desktopFullscreen";
@@ -36,6 +38,8 @@ trackViewportHeight();
 // 없다. 이 줄이 지키는 것은 그 스크립트가 오지 못한 경우(오프라인 콜드 스타트)와
 // 모듈이 가진 선택이 문서와 어긋나지 않는다는 사실이다.
 initTheme();
+// 이 기기의 단추 모양(C10-16). 외양 레코드와 따로 저장되고, 고르지 않았으면 아무것도 찍지 않는다.
+initButtonShape();
 // 카탈로그·사용자 테마는 정적 CSS가 없어 변수를 루트에 꽂아야 서고, 그 길은 저장소 구독이다(AP-1b #4188).
 // 엔진은 지연 로드라 첫 페인트는 부트 캐시가 맡는다(`public/theme-boot.js`).
 startDerivedTheme();
@@ -71,16 +75,17 @@ if (IS_TAURI) installDesktopEffects();
 // 그리지 않는 평소(데스크탑, 이미 설치, 이미 본 사람)에는 앱이 예전과 똑같이
 // 창 전체를 받는다.
 function render(locale: AppLocale) {
+  osNotifier(locale.service.formatMessage);
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <LocaleProvider locale={locale}>
-      <QueryClientProvider client={queryClient}>
+      <AccountQueryProvider>
         <div className="flex h-full min-h-0 flex-col">
           <PwaBanner />
           <div className="min-h-0 flex-1 overflow-y-auto">
             <App />
           </div>
         </div>
-      </QueryClientProvider>
+      </AccountQueryProvider>
     </LocaleProvider>
   );
 }
@@ -92,7 +97,8 @@ startPwa();
 
 // 이모티콘 그림의 기기 캐시 시작 청소 (ADR-0218 §14 M2.5): 세션을 복원하기 **전에** 시작한다. 수명이 지난 항목을 지우고, 세션 저장소가 자리를 잡은 뒤 저장된 자격이
 // 없으면 모든 보관 칸을 지운다(로그아웃을 거치지 않은 종료가 남긴 것). 첫 페인트를 기다리게 하지 않는다.
-void startExpressionDiskBoot({ ready: initSessionStore(), hasCredentials: hasPersistedSession });
+void listenForWorkHostLedger(workHostLedgerSnapshot).catch(() => {});
+void startExpressionDiskBoot({ ready: initSessionStore(), hasCredentials: hasAnyPersistedSession });
 
 // Settle session storage before the first render (ADR-0133 P2, MOMO-603) — but
 // only for as long as that is free. In the desktop shell the refresh token comes

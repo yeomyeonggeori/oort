@@ -604,7 +604,7 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
 //
 // 위 표는 **프로덕션 빌드가 이야기하는 서버**에 대한 사실이다. Playwright 게이트는
 // 그 서버가 아니라 자기 픽스처를 띄우고, 그 픽스처는 해당 경로를 **실제로 답한다**
-// (gates/gate-workstream.mjs, gates/gate-agent-hub.mjs). 그 빌드에서까지 표면을
+// (예: gates/gate-agent-hub.mjs, gates/gate-my-sessions.mjs). 그 빌드에서까지 표면을
 // 접으면 게이트는 아무것도 검증하지 못한 채 초록으로 남고, 라우트가 이식되는 날
 // 아무도 그 사실을 모른다.
 //
@@ -620,7 +620,6 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
 // 옮겼다(웹 호스트가 같은 `import.meta.env.MODE` 를 넘긴다 — clients/web/src/lib/
 // coreHost.ts). 판정도 표도 바뀌지 않는다.
 const GATE_FIXTURE_SURFACES: Record<string, readonly SurfaceId[]> = {
-  "workstream-gate": ["workstreams"],
   "work-console-gate": ["workConsole", "work"],
   "agent-hub-gate": ["agentRunHistory"],
   "ade-gate": ["ade"],

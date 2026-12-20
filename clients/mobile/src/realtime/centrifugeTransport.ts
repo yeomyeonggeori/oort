@@ -89,7 +89,7 @@ export interface RealtimeTransport {
   policy(): RealtimePolicyState;
 }
 
-export interface RealtimeTransportOptions {
+interface RealtimeTransportOptions {
   /**
    * The address login returned, used VERBATIM (ADR-0110). It is never derived
    * from the API base: the server is the only authority on where its own
@@ -150,7 +150,7 @@ export const TOKEN_RESPONSE_MAX_AGE_MS = 30_000;
  * miss 6 s here would miss the handshake's 5 s too. A request given up this way is simply abandoned (it ends
  * on its own deadline); the next attempt is a fresh request.
  */
-export const TOKEN_FETCH_BUDGET_MS = 6_000;
+const TOKEN_FETCH_BUDGET_MS = 6_000;
 
 /**
  * An explicit recovery (a return, a network kind change, reachability coming back, the person's tap on the
@@ -159,7 +159,7 @@ export const TOKEN_FETCH_BUDGET_MS = 6_000;
  * row) churns the handshake. A healthy token request answers in well under a second, so a request still
  * waiting after 3 s is on a road that was not usable when it left.
  */
-export const STUCK_TOKEN_FETCH_MS = 3_000;
+const STUCK_TOKEN_FETCH_MS = 3_000;
 
 /** Give a promise a deadline. The promise itself is not cancelled; the caller just stops waiting for it. */
 function withinBudget<T>(promise: Promise<T>, ms: number): Promise<T> {

@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Channel } from "@momo/core/lib/api";
 import { channelLeaveFailure } from "@momo/core/features/channels/model";
+import { createDeferred } from "@momo/core/testkit";
 import enTimeline from "../../../../../packages/momo-core/src/i18n/catalogs/en-US/timeline.json";
 import { resetEscapeLayers } from "@/design/ui/escapeLayer";
 import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
@@ -111,17 +112,6 @@ function channelFixture(over: Partial<Channel> = {}): Channel {
     muted: false,
     ...over,
   };
-}
-
-/** 서버가 아직 답하지 않은 왕복. 시험이 그 순간을 붙잡는다. */
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
 }
 
 async function flush() {
@@ -245,7 +235,7 @@ const SURFACES = [
 for (const surface of SURFACES) {
   describe(`나가기 왕복 — ${surface.name}`, () => {
     it("확인 뒤에도 다이얼로그가 서서 「나가는 중」이라 말한다", async () => {
-      const pending = deferred<unknown>();
+      const pending = createDeferred<unknown>();
       leaveChannel.mockReturnValue(pending.promise);
       surface.mount();
       click(surface.leaveItem);
@@ -271,7 +261,7 @@ for (const surface of SURFACES) {
     });
 
     it("403 이면 그 자리에서 이유를 말하고 채널은 그대로 남는다", async () => {
-      const pending = deferred<unknown>();
+      const pending = createDeferred<unknown>();
       leaveChannel.mockReturnValue(pending.promise);
       surface.mount();
       click(surface.leaveItem);
@@ -304,7 +294,7 @@ for (const surface of SURFACES) {
     });
 
     it("성공하면 그때 목록에서 사라지고 다이얼로그가 닫힌다", async () => {
-      const pending = deferred<unknown>();
+      const pending = createDeferred<unknown>();
       leaveChannel.mockReturnValue(pending.promise);
       surface.mount();
       click(surface.leaveItem);
@@ -349,7 +339,7 @@ for (const surface of SURFACES) {
     });
 
     it("이미 나간 채널(404)을 낡은 화면에서 또 나가면 줄을 걷고 확인 창을 닫는다 (#5818 검수 M2)", async () => {
-      const pending = deferred<unknown>();
+      const pending = createDeferred<unknown>();
       leaveChannel.mockReturnValue(pending.promise);
       surface.mount();
       click(surface.leaveItem);
@@ -367,7 +357,7 @@ for (const surface of SURFACES) {
     });
 
     it("요청이 도는 동안 Esc·바깥 누름·취소는 확인 창을 닫지 않는다 (#5818 검수 M4)", async () => {
-      const pending = deferred<unknown>();
+      const pending = createDeferred<unknown>();
       leaveChannel.mockReturnValue(pending.promise);
       surface.mount();
       click(surface.leaveItem);
@@ -412,7 +402,7 @@ for (const surface of SURFACES) {
 
     for (const role of ["member", "guest"] as const) {
       it(`${role} 도 나가기를 보고, 누르면 관리자 길이 아니라 본인 나가기 길을 부른다 (#5778)`, async () => {
-        const pending = deferred<unknown>();
+        const pending = createDeferred<unknown>();
         leaveChannel.mockReturnValue(pending.promise);
         surface.mount(role);
         expect(byId(surface.leaveItem)).not.toBeNull();
@@ -543,5 +533,292 @@ describe("나간 뒤 초점", () => {
     expect(document.activeElement).toBe(opener);
     region.remove();
     opener.remove();
+  });
+});
+
+// =============================================================================
+// #5913 — 좁은 화면(서랍이 열려 `#app-route` 가 `inert`)에서 취소 · 다른 채널 나가기 뒤 초점이 돌아갈 자리.
+// =============================================================================
+describe("취소 · 다른 채널 나가기 뒤 초점 (#5913)", () => {
+  const OTHER_A = "00000000-0000-7000-8000-000000000299";
+  const CHANNEL_B = CHANNEL_ID;
+  const CHANNEL_C = "00000000-0000-7000-8000-000000000202";
+
+  function mountNarrowDrawer(
+    channels: Channel[],
+    openPath: string,
+    options: { withDrawerClose?: boolean } = {}
+  ) {
+    const region = document.createElement("div");
+    region.id = ROUTE_REGION_DOM_ID;
+    region.tabIndex = -1;
+    // 좁은 화면에서 서랍이 열려 있는 동안 본문은 `inert` 라 `focus()` 가 조용히 거절된다.
+    region.focus = () => undefined;
+    document.body.append(region);
+
+    client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    client.setQueryData<Channel[]>(["channels", WS], channels);
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedHost = host;
+    mountedRoot = createRoot(host);
+
+    const renderList = (list: Channel[]) => {
+      act(() => {
+        mountedRoot?.render(
+          createElement(
+            MemoryRouter,
+            { initialEntries: [openPath] },
+            createElement(
+              QueryClientProvider,
+              { client: client! },
+              createElement(
+                "div",
+                { id: "sidebar-drawer" },
+                options.withDrawerClose
+                  ? createElement("button", { type: "button", "data-testid": "sidebar-drawer-close" }, "닫기")
+                  : null,
+                createElement(
+                  "nav",
+                  null,
+                  createElement(
+                    "ul",
+                    null,
+                    list.map((ch) =>
+                      createElement(
+                        "li",
+                        { key: ch.id },
+                        createElement(SidebarRowContextMenu, {
+                          workspaceId: WS,
+                          channel: ch,
+                          title: ch.name ?? ch.id,
+                          selfMemberId: ME,
+                          selfRole: "member",
+                          readState: null,
+                          children: createElement(
+                            "a",
+                            {
+                              href: `/c/${ch.id}`,
+                              "data-testid": `channel-row-${ch.name}`,
+                              "data-sidebar-row": "",
+                              "data-channel-id": ch.id,
+                            },
+                            ch.name ?? ch.id
+                          ),
+                        })
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        );
+      });
+    };
+
+    renderList(channels);
+    const unsub = client.getQueryCache().subscribe(() => {
+      const next = client?.getQueryData<Channel[]>(["channels", WS]) ?? [];
+      renderList(next);
+    });
+    return {
+      region,
+      cleanup: () => {
+        unsub();
+        region.remove();
+      },
+    };
+  }
+
+  it("헤더 ⋮ 에서 나가기 확인을 취소하면 연 ⋮ 단추로 초점이 돌아온다", async () => {
+    const region = document.createElement("div");
+    region.id = ROUTE_REGION_DOM_ID;
+    region.tabIndex = -1;
+    document.body.append(region);
+    try {
+      SURFACES[0].mount("member");
+      click("channel-leave");
+      await flush();
+      expect(byId("channel-leave-confirm")).not.toBeNull();
+      click("channel-leave-confirm-cancel");
+      await flush();
+      await flush();
+      expect(byId("channel-leave-confirm")).toBeNull();
+      expect(document.activeElement).toBe(byId("channel-title-menu"));
+    } finally {
+      region.remove();
+    }
+  });
+
+  it("좁은 화면 서랍의 줄 메뉴에서 나가기 확인을 취소하면 body 가 아니라 연 줄로 초점이 돌아온다", async () => {
+    const env = mountNarrowDrawer(
+      [channelFixture({ id: CHANNEL_B, name: "beta" }), channelFixture({ id: CHANNEL_C, name: "gamma" })],
+      `/c/${OTHER_A}`,
+      { withDrawerClose: true }
+    );
+    try {
+      const betaRow = byId("channel-row-beta")!;
+      act(() => {
+        betaRow.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 12, clientY: 40 })
+        );
+      });
+      click("channel-row-leave");
+      await flush();
+      expect(byId("channel-row-leave-confirm")).not.toBeNull();
+
+      click("channel-row-leave-confirm-cancel");
+      await flush();
+      await flush();
+      expect(byId("channel-row-leave-confirm")).toBeNull();
+      expect(document.activeElement).toBe(betaRow);
+      expect(document.activeElement).not.toBe(document.body);
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it("좁은 화면 서랍에서 열려 있지 않은 다른 채널을 나가면 body 가 아니라 이웃 채널 줄로 초점이 간다", async () => {
+    leaveChannel.mockResolvedValue({ channelId: CHANNEL_B, memberId: ME, archived: false });
+    const env = mountNarrowDrawer(
+      [channelFixture({ id: CHANNEL_B, name: "beta" }), channelFixture({ id: CHANNEL_C, name: "gamma" })],
+      `/c/${OTHER_A}`,
+      { withDrawerClose: true }
+    );
+    try {
+      const betaRow = byId("channel-row-beta")!;
+      act(() => {
+        betaRow.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 12, clientY: 40 })
+        );
+      });
+      click("channel-row-leave");
+      await flush();
+      await armedClick("channel-row-leave-confirm-confirm");
+      await flush();
+      await flush();
+
+      expect(byId("channel-row-beta")).toBeNull();
+      expect(document.activeElement).toBe(byId("channel-row-gamma"));
+      expect(document.activeElement).not.toBe(document.body);
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it("좁은 화면 서랍에서 이웃이 없는 마지막 다른 채널을 나가면 body 가 아니라 서랍 닫기 단추로 초점이 간다", async () => {
+    leaveChannel.mockResolvedValue({ channelId: CHANNEL_B, memberId: ME, archived: false });
+    const env = mountNarrowDrawer(
+      [channelFixture({ id: CHANNEL_B, name: "beta" })],
+      `/c/${OTHER_A}`,
+      { withDrawerClose: true }
+    );
+    try {
+      const betaRow = byId("channel-row-beta")!;
+      act(() => {
+        betaRow.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 12, clientY: 40 })
+        );
+      });
+      click("channel-row-leave");
+      await flush();
+      await armedClick("channel-row-leave-confirm-confirm");
+      await flush();
+      await flush();
+
+      expect(byId("channel-row-beta")).toBeNull();
+      expect(document.activeElement).toBe(byId("sidebar-drawer-close"));
+      expect(document.activeElement).not.toBe(document.body);
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it("보안 대조(High 2): 비공개 채널을 나가면 받은함 캐시에 남은 해당 채널의 신호도 즉시 제거한다", async () => {
+    leaveChannel.mockResolvedValue({ channelId: CHANNEL_B, memberId: ME, archived: false });
+    const env = mountNarrowDrawer(
+      [
+        channelFixture({ id: CHANNEL_B, kind: "private", name: "beta" }),
+        channelFixture({ id: CHANNEL_C, kind: "public", name: "gamma" }),
+      ],
+      `/c/${OTHER_A}`,
+      { withDrawerClose: true }
+    );
+    try {
+      client!.setQueryData(["inbox", WS, "all"], {
+        pages: [
+          {
+            items: [],
+            nextCursor: null,
+            unreadCount: 2,
+            signalItems: [
+              {
+                id: "row-beta",
+                signalId: "sig-beta",
+                installationId: "wh-beta",
+                channelId: CHANNEL_B,
+                channelName: "beta",
+                messageId: "m-beta",
+                messageSeq: 1,
+                addressLabel: "비공개 주소",
+                assignedHumanId: ME,
+                status: "paused",
+                severity: "urgent",
+                automationStage: "pull_request",
+                summary: "비공개 채널 신호",
+                createdAtMs: 1_000,
+                updatedAtMs: 1_000,
+                claimedAtMs: null,
+                readAtMs: null,
+                automationPaused: true,
+              },
+              {
+                id: "row-gamma",
+                signalId: "sig-gamma",
+                installationId: "wh-gamma",
+                channelId: CHANNEL_C,
+                channelName: "gamma",
+                messageId: "m-gamma",
+                messageSeq: 2,
+                addressLabel: "공개 주소",
+                assignedHumanId: ME,
+                status: "failed",
+                severity: "normal",
+                automationStage: "triage_and_work",
+                summary: "공개 채널 신호",
+                createdAtMs: 1_000,
+                updatedAtMs: 1_000,
+                claimedAtMs: null,
+                readAtMs: null,
+              },
+            ],
+          },
+        ],
+        pageParams: [undefined],
+      });
+
+      const betaRow = byId("channel-row-beta")!;
+      act(() => {
+        betaRow.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 12, clientY: 40 })
+        );
+      });
+      click("channel-row-leave");
+      await flush();
+      await armedClick("channel-row-leave-confirm-confirm");
+      await flush();
+      await flush();
+
+      const inbox = client!.getQueryData<{
+        pages: Array<{ signalItems?: Array<{ signalId: string }> }>;
+      }>(["inbox", WS, "all"]);
+      expect(inbox?.pages[0]?.signalItems?.map((s) => s.signalId)).toEqual(["sig-gamma"]);
+    } finally {
+      env.cleanup();
+    }
   });
 });

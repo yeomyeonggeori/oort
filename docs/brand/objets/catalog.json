@@ -1,0 +1,555 @@
+{
+  "name": "oort 오브제",
+  "version": "0.1 (2026-12-10 시안, 저장소에 옮겨 담음 #6727)",
+  "count": 20,
+  "grammar": {
+    "grid": 64,
+    "viewBox": "0 0 64 64",
+    "stroke": 2,
+    "linecap": "round",
+    "linejoin": "round",
+    "rules": [
+      "얇은 잉크 선 하나의 굵기(64 격자에서 2)",
+      "면은 종이색 플랫 채움. 그라데이션 · 그림자 · 광택 없음",
+      "주황 포인트는 오브제마다 한 덩어리, 테두리 없음",
+      "작은 점(별)은 우주 장면 오브제에만 셋까지",
+      "얼굴 · 눈 · 마스코트를 그리지 않음. 오브제는 사물",
+      "파일 안에 id · 마스크 · 필터 없음(여러 번 인라인해도 안 부딪힘)"
+    ]
+  },
+  "colors": {
+    "ink": {
+      "file": "#16171b",
+      "token": "--objet-ink",
+      "binds": "--ink",
+      "light": "#16171b",
+      "dark": "#f1f1f3"
+    },
+    "paper": {
+      "file": "#fffefc",
+      "token": "--objet-paper",
+      "binds": "--surface",
+      "light": "#fffefc",
+      "dark": "#1b1e25"
+    },
+    "accent": {
+      "file": "#ff8a3d",
+      "token": "--objet-accent",
+      "binds": "--signal",
+      "light": "#c2410c",
+      "dark": "#ff8a4c",
+      "note": "시안 카탈로그는 밝은 바탕에서 #ff8a3d 고정이었어요. 앱은 그 값의 토큰이 없어 지금은 --signal 에 묶어요"
+    }
+  },
+  "sizes": [
+    {
+      "id": "L",
+      "px": 96,
+      "range": "80 ~ 112",
+      "strokeWidth": 2,
+      "use": "온보딩 장 머리 · 쪽 전체 빈 화면"
+    },
+    {
+      "id": "M",
+      "px": 56,
+      "range": "40 ~ 64",
+      "strokeWidth": 2.2,
+      "use": "카드 머리 · 시작 카드 · 권한 줄"
+    },
+    {
+      "id": "S",
+      "px": 32,
+      "range": "24 ~ 36",
+      "strokeWidth": 2.8,
+      "use": "한 줄 안내 · 알약 안"
+    }
+  ],
+  "usage": {
+    "file": "파일은 색을 hex로 담아요(어디서나 열림). 앱에서는 인라인하고 hex 셋을 토큰으로 바꿔요",
+    "inline": "fill/stroke의 #16171b → var(--objet-ink), #fffefc → var(--objet-paper), #ff8a3d → var(--objet-accent)",
+    "where": "온보딩 · 빈 화면 · 시작 카드 · 권한 안내. 기능 단추의 아이콘 자리에는 쓰지 않아요(그 자리는 Lucide)",
+    "app": "원본은 이 폴더 하나예요. 웹 · 맥 앱 그림과 폰 그림은 clients/web/scripts/objets.mjs 가 여기서 만들어요(손으로 고치지 않아요)",
+    "catalogOnly": "catalogOnly 가 참인 이름은 카탈로그 전용이에요: 지금 시안의 장면이 부르지 않아요(scenes 가 비어 있음)"
+  },
+  "objets": [
+    {
+      "name": "orbit",
+      "ko": "궤도",
+      "file": "orbit.svg",
+      "use": [
+        "환영",
+        "들어가기",
+        "워크스페이스 빈 화면"
+      ],
+      "scenes": [
+        "O1",
+        "P1"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "comet",
+      "ko": "혜성",
+      "file": "comet.svg",
+      "use": [
+        "빈 세션",
+        "보내는 중",
+        "빠른 시작"
+      ],
+      "scenes": [
+        "T1"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "flag",
+      "ko": "깃발",
+      "file": "flag.svg",
+      "use": [
+        "준비 끝",
+        "단계 완료"
+      ],
+      "scenes": [
+        "O5",
+        "P3"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "speech-bubble",
+      "ko": "말풍선",
+      "file": "speech-bubble.svg",
+      "use": [
+        "첫 대화",
+        "빈 채널",
+        "인사"
+      ],
+      "scenes": [],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": true
+    },
+    {
+      "name": "envelope",
+      "ko": "봉투",
+      "file": "envelope.svg",
+      "use": [
+        "팀원 초대",
+        "초대 링크"
+      ],
+      "scenes": [
+        "O6"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "key",
+      "ko": "열쇠",
+      "file": "key.svg",
+      "use": [
+        "로그인",
+        "금고",
+        "키 넣기"
+      ],
+      "scenes": [],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": true
+    },
+    {
+      "name": "puzzle",
+      "ko": "퍼즐",
+      "file": "puzzle.svg",
+      "use": [
+        "연동",
+        "플러그인",
+        "스킬 설치"
+      ],
+      "scenes": [
+        "O1",
+        "O3"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "hand",
+      "ko": "손",
+      "file": "hand.svg",
+      "use": [
+        "시스템 권한",
+        "허락 요청"
+      ],
+      "scenes": [
+        "O3"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "bell",
+      "ko": "종",
+      "file": "bell.svg",
+      "use": [
+        "알림 권한",
+        "알림 설정"
+      ],
+      "scenes": [
+        "O3b",
+        "P2"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "mic",
+      "ko": "마이크",
+      "file": "mic.svg",
+      "use": [
+        "마이크 권한",
+        "허들",
+        "음성"
+      ],
+      "scenes": [
+        "O3b"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "screen",
+      "ko": "화면",
+      "file": "screen.svg",
+      "use": [
+        "화면 기록 권한",
+        "화면 공유"
+      ],
+      "scenes": [
+        "O3b"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "phone",
+      "ko": "폰",
+      "file": "phone.svg",
+      "use": [
+        "폰 연결",
+        "QR",
+        "폰에서도"
+      ],
+      "scenes": [
+        "O6"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "laptop",
+      "ko": "맥 앱",
+      "file": "laptop.svg",
+      "use": [
+        "맥 앱 받기",
+        "내 컴퓨터"
+      ],
+      "scenes": [
+        "O4f",
+        "P3",
+        "P4"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "terminal-window",
+      "ko": "터미널 창",
+      "file": "terminal-window.svg",
+      "use": [
+        "에이전트 연결",
+        "세션",
+        "터미널"
+      ],
+      "scenes": [
+        "O1",
+        "O4",
+        "O6"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "palette",
+      "ko": "팔레트",
+      "file": "palette.svg",
+      "use": [
+        "모양 고르기",
+        "테마",
+        "꾸미기"
+      ],
+      "scenes": [
+        "O1",
+        "O2"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "plug",
+      "ko": "플러그",
+      "file": "plug.svg",
+      "use": [
+        "연동",
+        "연결하는 중",
+        "연결 끊김"
+      ],
+      "scenes": [
+        "O3"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "box",
+      "ko": "상자",
+      "file": "box.svg",
+      "use": [
+        "설치",
+        "깔려 있지 않음",
+        "내려받기"
+      ],
+      "scenes": [
+        "O4e"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "telescope",
+      "ko": "망원경",
+      "file": "telescope.svg",
+      "use": [
+        "찾기",
+        "서버 찾기",
+        "결과 없음"
+      ],
+      "scenes": [],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": true
+    },
+    {
+      "name": "satellite",
+      "ko": "위성",
+      "file": "satellite.svg",
+      "use": [
+        "AI 붙이기",
+        "에이전트",
+        "팀 AI"
+      ],
+      "scenes": [
+        "O6"
+      ],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": false
+    },
+    {
+      "name": "lock",
+      "ko": "자물쇠",
+      "file": "lock.svg",
+      "use": [
+        "나만 보기",
+        "비공개",
+        "보관"
+      ],
+      "scenes": [],
+      "sizes": [
+        "L",
+        "M",
+        "S"
+      ],
+      "colors": [
+        "ink",
+        "paper",
+        "accent"
+      ],
+      "catalogOnly": true
+    }
+  ],
+  "notObjets": {
+    "mark": "docs/brand/mark (정본 마크, 그대로)",
+    "icons": "lucide-react (기능 아이콘)"
+  }
+}

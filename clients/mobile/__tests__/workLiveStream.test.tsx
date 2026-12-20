@@ -66,8 +66,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 const LOGIN_BODY = {
   accessToken: 'access-token-1',
@@ -105,7 +105,7 @@ const HOSTS = [
     scope: 'member',
     ownerMemberId: SELF_ID,
     type: 'app',
-    displayName: '성재 맥북',
+    displayName: '지후 맥북',
     capabilities: {},
     createdAtMs: 0,
     online: true,

@@ -3,17 +3,17 @@ import type {PendingMessage} from '@momo/core/features/timeline/model';
 import type {ReactionMap} from '@momo/core/features/timeline/reactions';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {AccessibilityInfo, Dimensions, PixelRatio, Settings, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Dimensions, PixelRatio, Settings, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import type {GestureResponderEvent} from 'react-native';
 import {Screen} from '../src/design/atoms';
 import {Composer} from '../src/features/conversation/Composer';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
 import {ConversationLayout} from '../src/features/conversation/ConversationLayout';
-import {CONV} from '../src/features/conversation/convDesign';
 import {clearDraft} from '../src/features/conversation/drafts';
 import type {MessageRowActions} from '../src/features/conversation/MessageRow';
 import {Timeline} from '../src/features/conversation/Timeline';
 import type {PillState, ScrollLogEntry, TimelineGeometry} from '../src/features/conversation/Timeline';
+import {conversationTailHeight} from '../src/features/conversation/TypingBar';
 
 // =============================================================================
 // 「최신 메시지로 이동」 알약(아래 알약, `jump-latest`)을 **멀리서** 눌렀을 때의 계측 표면 (#4689).
@@ -385,6 +385,7 @@ const NO_PRESS_MS = 300_000;
 const VISIBLE_TOL_PT = 2;
 
 export function JumpLatestSurface({which}: {which: string}): React.JSX.Element {
+  const {fontScale} = useWindowDimensions();
   const config = useMemo(() => parseFlags(which), [which]);
   const room = useMemo(() => buildRoom(config.rows + ARRIVALS), [config.rows]);
   const base = useMemo(() => room.slice(0, config.rows), [room, config.rows]);
@@ -863,7 +864,7 @@ export function JumpLatestSurface({which}: {which: string}): React.JSX.Element {
               reachedStart={reachedStart}
               loadingOlder={loadingOlder}
               onStartReached={onStartReached}
-              tailGap={CONV.conversationTail}
+              tailGap={conversationTailHeight(fontScale)}
               jumpPills
               pillsRef={pillsRef}
               metricsRef={metricsRef}

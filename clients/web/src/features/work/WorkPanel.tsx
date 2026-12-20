@@ -11,7 +11,9 @@
 // ObserverTerminal 을 두 번 마운트하지 않기 위해 ChatShell 이 둘을 XOR 한다.
 // 입력 왕복은 여기도 도크도 없다.
 import { useHumanControlSigning, useResumeWorkSession } from "./signedWork";
-import { resumeFailureLine } from "@momo/core/features/auth/signedControl";
+import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
+import { failureMessageText } from "@momo/core/features/auth/failureMessage";
+import { resumeFailureMessage } from "@momo/core/features/auth/signedControl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanelRight, X } from "lucide-react";
 import { cn } from "@/design/lib/cn";
@@ -80,7 +82,7 @@ import {
 import { TakeoverBlock } from "./TakeoverBlock";
 import { WorkSessionDetail } from "./WorkSessionDetail";
 import { BlockedReason } from "@/features/common/BlockedReason";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 
 // =============================================================================
 // 작업 세션 패널 (AX-3 / MOMO-618). The web sibling of the mac Work Console
@@ -184,6 +186,7 @@ function SessionRow({
   onPeek: () => void;
   rowRef: (element: HTMLButtonElement | null) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   // 이 행의 검증 칩 (#1463). 스레드를 넘기지 않으므로 이 행은 `/replies` 를 열지
   // 않는다 — 원천은 채널 히스토리 스캔이고, 같은 채널의 행이 몇 개든 요청은
@@ -197,7 +200,7 @@ function SessionRow({
   // (코어 `sessionElapsedReadout`). 판정이 코어에 있는 이유는 상세가 같은 답을
   // 그려야 하기 때문이다 — 목록과 상세가 서로 다른 격으로 같은 세션을 말하면
   // 안 된다.
-  const elapsed = sessionElapsedReadout(session, nowMs);
+  const elapsed = sessionElapsedReadout(session, nowMs, formatMessage);
   return (
     <button
       ref={rowRef}
@@ -406,7 +409,7 @@ function MySessionRow({
           {hostName}
         </span>
         <span className="shrink-0">·</span>
-        {/* 같은 카드의 배지와 같은 말(owner 2026-11-09 「연결 안 됨」, #5593 수리 3회차 M2): 폰 정보 칸·목록 맥 줄과 한 정의다. */}
+        {/* 같은 카드의 배지와 같은 말(「연결 안 됨」, #5593 수리 3회차 M2): 폰 정보 칸·목록 맥 줄과 한 정의다. */}
         <span className="shrink-0" data-testid="my-work-session-host-state">
           {hostOnline === true
             ? MAC_HOST_ON_LABEL
@@ -517,7 +520,7 @@ function MySessionRow({
         {verb === null && (
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={onOpenThread}
             disabled={openingThread}
@@ -688,7 +691,7 @@ function SessionPeek({
         )}
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="sm"
           onClick={onOpen}
           data-testid="work-session-open"
@@ -740,6 +743,7 @@ export function WorkPanel({
   onOpenThread: (session: WorkSession) => void;
   onClose: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const { session: auth, workspaceId, connStatus } = useSession();
   const signing = useHumanControlSigning(workspaceId, true);
   const resume = useResumeWorkSession(workspaceId, signing.signed);
@@ -841,10 +845,10 @@ export function WorkPanel({
     return (id: string): string => {
       const channel: Channel | undefined = channels.find((c) => uuidEq(c.id, id));
       if (!channel) return "다른 채널";
-      const label = channelLabel(channel, directory, auth.member.id);
+      const label = channelLabel(formatMessage, channel, directory, auth.member.id);
       return channel.kind === "dm" ? label : `#${label}`;
     };
-  }, [channels, directoryQuery.directory, auth.member.id]);
+  }, [formatMessage, channels, directoryQuery.directory, auth.member.id]);
 
   const scopeLabel = channelId === null ? "전체" : nameOf(channelId);
   // Looked up inside the CURRENT scope, not the whole workspace, so the body
@@ -900,12 +904,16 @@ export function WorkPanel({
         // 슬롯이 찼을 때도 멀쩡한 호스트를 고치라고 시켰다. 서버의 거절 어휘는
         // 닫혀 있으므로(pool_exhausted · member_limit · …) 코어가 그것을 행동으로
         // 번역한다 (ADR-0154 D3 「실패를 무엇을 하면 되는지로」).
-        setResumeError(resumeFailureLine(error, takeoverFailureCopy));
+        // 사유의 문장은 사전에 있어 지금 언어로 풀어 둔다(이 상태는 다른 묶음의 글과 한 줄에 선다).
+        setResumeError(
+          failureMessageText(formatMessage, resumeFailureMessage(error, takeoverFailureCopy))
+        );
       } finally {
         setResumingHostId(null);
       }
     },
     [
+      formatMessage,
       onSelectedIdChange,
       resume,
       resumingHostId,
@@ -957,6 +965,8 @@ export function WorkPanel({
       data-scope={scope}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
+        if (event.defaultPrevented) return;
+        if (isComposingEvent(event.nativeEvent)) return;
         // Escape steps back one level rather than closing everything: out of the
         // detail to the list, out of the peek to the plain list, then out.
         if (selectedId !== null) {
@@ -983,29 +993,36 @@ export function WorkPanel({
           {/* Icon only, so it carries its own name, and `aria-pressed` because
               it is a state and not a one-way action. Hidden below 900px, where
               the pane is already the whole surface (tokens.css). */}
-          <Tooltip label={wide ? "패널 좁게 보기" : "패널 넓게 보기"} side="bottom" className="pane-wide-toggle">
-            <button
-              type="button"
-              onClick={() => setWide((current) => !current)}
-              aria-pressed={wide}
-              aria-label="패널 넓게 보기"
-              data-testid="work-panel-wide"
-              // 좌측 사이드바 접기 단추(제목줄)와 같은 28px 계열이다(#3280). 아이콘은 하나이고
-              // 상태는 aria-pressed·툴팁이 말한다(이름이 상태마다 바뀌면 pressed와 겹쳐 두 번 말한다).
-              className="pane-wide-toggle flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-            >
-              <PanelRight className="size-4" />
-            </button>
-          </Tooltip>
-          <button
-            type="button"
-            onClick={closePanel}
-            aria-label="작업 세션 닫기"
-            data-testid="work-panel-close"
-            className="flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
+          <IconButton
+            size="sm"
+            onClick={() => setWide((current) => !current)}
+            aria-pressed={wide}
+            // 낭독 이름은 하나로 고정하고 눌림은 `aria-pressed`만 말한다(#6871): 이름까지 바뀌면 「좁게 보기, 눌림」처럼
+            // 두 말이 겹친다. 눈으로 보는 풍선(`aria-hidden`)은 지금 모양 그대로 다음 동작을 말한다.
+            label={formatMessage("desktop.workPanel.expandWide")}
+            tooltip={formatMessage(
+              wide
+                ? "desktop.workPanel.narrowPanel"
+                : "desktop.workPanel.expandWide"
+            )}
+            tooltipSide="bottom"
+            tooltipClassName="pane-wide-toggle"
+            data-testid="work-panel-wide"
+            // 좌측 사이드바 접기 단추(제목줄)와 같은 28px 계열이다(#3280). 아이콘은 하나이고
+            // 눌린 상태에 따라 바뀌는 것은 풍선 글뿐이다(낭독 이름은 위에서 고정).
+            className="pane-wide-toggle rounded-md text-ink-muted"
           >
-            <X className="size-4" />
-          </button>
+            <PanelRight className="size-4" aria-hidden="true" />
+          </IconButton>
+          <IconButton
+            size="sm"
+            onClick={closePanel}
+            label={formatMessage("desktop.workPanel.close")}
+            data-testid="work-panel-close"
+            className="rounded-md text-ink-muted"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </IconButton>
         </div>
         {/* The pair is one control, so it is announced as one: without the
             group a screen reader reads "#agent-lab, 눌림, 버튼" then "전체,
@@ -1175,7 +1192,7 @@ export function WorkPanel({
                 actions={
                   scope === "channel" ? (
                     <Button
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       onClick={() => onScopeChange("all")}
                       data-testid="work-empty-all"

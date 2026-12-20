@@ -18,12 +18,14 @@ import {
   copyText,
 } from '../src/features/conversation/copy';
 import { SHEET_ICONS } from '../src/design/icons';
-import { slopTo, SHEET, TOUCH_TARGET } from '../src/design/tokens';
+import { darkPalette, lightPalette, slopTo, SHEET, TOUCH_TARGET } from '../src/design/tokens';
 import {
   MessageRow,
   type MessageRowActions,
 } from '../src/features/conversation/MessageRow';
 import { MemberProfileSheet } from '../src/features/directory/MemberProfileSheet';
+import { createMobileLocaleController } from '../src/i18n/controller';
+import { MobileLocaleProvider } from '../src/i18n/LocaleProvider';
 import {
   tileLabelWidth,
   tilesFitInRow,
@@ -40,8 +42,8 @@ import {
 } from './fixtures/sheetContract';
 
 // =============================================================================
-// 다른 사람 프로필 시트 (#4319). 옛 시트는 자체 Modal·글자 「닫기」·「구분·상태·역할」 키-값 줄·테두리 안내 상자였고 owner 의 평가는
-// 「우리꺼는 너무 구려」였다. 이제 공용 시트(`PageSheet` + `SheetHeader` + `SheetScroll`)에 가운데 큰 얼굴·이름·상태 칩·큰 행동 타일이다.
+// 다른 사람 프로필 시트 (#4319). 옛 시트는 자체 Modal·글자 「닫기」·「구분·상태·역할」 키-값 줄·테두리 안내 상자였으나,
+// 이제 공용 시트(`PageSheet` + `SheetHeader` + `SheetScroll`)에 가운데 큰 얼굴·이름·상태 칩·큰 행동 타일 구조로 정리했다.
 //
 // 인물은 모두 가상이다(이도현·박서연·최민수·정하윤, 회사 「달무리 스튜디오」).
 // =============================================================================
@@ -287,6 +289,18 @@ describe('다른 사람 프로필 시트 — 상태 칩과 한 줄 상태 (#4319
     expect(flatten(dot.props.style).backgroundColor).toBeDefined();
   });
 
+  it('사람의 오프라인은 회색으로 채운 점, 에이전트 꺼짐은 그대로 속 빈 고리다 (#6023)', () => {
+    const MUTED_GREY = [lightPalette.textMuted, darkPalette.textMuted];
+    renderProfile(HUMAN, { status: { tone: 'muted', label: '오프라인' } });
+    const human = flatten(screen.getByTestId('profile-status-dot', { includeHiddenElements: true }).props.style);
+    expect(MUTED_GREY).toContain(human.backgroundColor);
+    screen.unmount();
+    renderProfile(AGENT_MEMBER, { status: { tone: 'muted', label: '꺼짐' } });
+    const agent = flatten(screen.getByTestId('profile-status-dot', { includeHiddenElements: true }).props.style);
+    expect(MUTED_GREY).not.toContain(agent.backgroundColor);
+    expect([lightPalette.textFaint, darkPalette.textFaint]).toContain(agent.borderColor);
+  });
+
   it('에이전트의 생존 판정도 같은 칩이다', () => {
     renderProfile(AGENT_MEMBER, { status: RESPONSIVE });
     expect(
@@ -296,7 +310,7 @@ describe('다른 사람 프로필 시트 — 상태 칩과 한 줄 상태 (#4319
 
   it.each([
     ['invited', '초대됨'],
-    ['suspended', '정지됨'],
+    ['suspended', '이용 정지됨'],
     ['deleted', '삭제됨'],
   ] as const)(
     '%s 멤버십은 칩이 그 낱말을 말한다 — 점이 없고, 같이 온 상태보다 먼저 말한다',
@@ -413,7 +427,7 @@ describe('다른 사람 프로필 시트 — 어느 타일이 서는가 (#4319)'
 
   it.each([
     ['invited', '초대됨'],
-    ['suspended', '정지됨'],
+    ['suspended', '이용 정지됨'],
     ['deleted', '삭제됨'],
   ] as const)(
     '%s 멤버는 죽은 DM 타일 대신 까닭을 말한다 — 멘션 복사는 그대로다',
@@ -602,6 +616,24 @@ describe('다른 사람 프로필 시트 — 이메일 자리 (#4319)', () => {
     expect(card.getByTestId('profile-owner')).toBeTruthy();
     expect(card.getAllByTestId('group-divider')).toHaveLength(1);
   });
+
+  // #6826 (장면 K-10): 기본 신원(코메토)이 잠든 동안만 상태 글 한 줄, 깨어났거나 모르면 없다. 얼굴은 늘 배지.
+  it.each([
+    [true, '정해진 말만 해요 · AI를 붙이면 깨어나요'],
+    [false, null],
+    [undefined, null],
+  ] as const)('기본 신원 asleep=%s → 상태 글 %s', (asleep, text) => {
+    const kometto = { ...AGENT_MEMBER, displayName: '코메토', handle: 'kometto', defaultIdentity: true as const, asleep };
+    renderProfile(kometto, { directory: makeDirectory([SELF_MEMBER, HUMAN, kometto]) });
+    const card = within(screen.getByTestId('profile-details'));
+    expect(card.getByTestId('profile-owner')).toBeTruthy();
+    if (text === null) {
+      expect(card.queryByTestId('profile-asleep')).toBeNull();
+    } else {
+      expect(within(card.getByTestId('profile-asleep')).getByText(text)).toBeTruthy();
+    }
+    expect(screen.getAllByTestId('avatar-default-identity-badge', { includeHiddenElements: true }).length).toBeGreaterThan(0);
+  });
 });
 
 describe('다른 사람 프로필 시트 — 큰 얼굴 크게 보기 (#4319)', () => {
@@ -769,5 +801,52 @@ describe('메시지의 프로필 문은 얼굴이다 — 이름은 문이 아니
     );
     expect(screen.queryByTestId('profile-author-target')).toBeNull();
     expect(screen.getByText('박서연')).toBeTruthy();
+  });
+});
+
+describe('영어 화면 (#6473): 멤버 프로필 시트의 역할 이름이 영어 사전에서 나오고 한글이 없다', () => {
+  it('네 기본 역할 모두 영어로 보이고 워크스페이스 덮어쓰기는 그대로 남는다', async () => {
+    for (const [role, expected] of [
+      ['owner', 'Owner'],
+      ['admin', 'Admin'],
+      ['member', 'Member'],
+      ['guest', 'Guest'],
+    ] as const) {
+      const enPerson = member({
+        id: OTHER,
+        displayName: 'Alex Park',
+        handle: 'alex',
+        role,
+      });
+      const view = render(
+        <MobileLocaleProvider
+          createController={() =>
+            createMobileLocaleController({
+              port: {
+                readPreference: () => 'en-US',
+                writePreference: () => {},
+                readDevice: () => ({ languages: ['en-US'] }),
+              },
+              initializeIntl: () => {},
+            })
+          }>
+          <MemberProfileSheet
+            member={enPerson}
+            directory={makeDirectory([SELF_MEMBER, AGENT_MEMBER, enPerson])}
+            selfMemberId={SELF}
+            online
+            dmPending={false}
+            dmError={null}
+            nowMs={BASE_MS}
+            onClose={jest.fn()}
+            onOpenDm={jest.fn()}
+          />
+        </MobileLocaleProvider>,
+      );
+      const roleNode = await screen.findByTestId('profile-role');
+      expect(roleNode).toHaveTextContent(expected);
+      expect(String(roleNode.props.children)).not.toMatch(/[가-힣]/);
+      view.unmount();
+    }
   });
 });

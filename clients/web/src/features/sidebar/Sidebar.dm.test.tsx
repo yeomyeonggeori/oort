@@ -29,6 +29,13 @@ import {
   reloadClosedDmsForTest,
 } from "./sidebarDmClosure";
 
+// 화면 문구는 사전에서 읽는다(#6045). 한국어를 단정하던 시험은 한국어 언어 객체로 감싸 같은 문장을 그대로 단정한다.
+let koLocale: AppLocale;
+beforeAll(async () => {
+  koLocale = await koreanLocale();
+});
+const withKo = (element: ReactElement) => createElement(LocaleProvider, { locale: koLocale, children: element });
+
 const WS = "00000000-0000-7000-8000-000000000001";
 const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
 const CH_GENERAL = "00000000-0000-7000-8000-000000000202";
@@ -96,7 +103,7 @@ function member(id: string, patch: Partial<RosterMember>): RosterMember {
     ...patch,
   };
 }
-const self = member(MEMBER_ID, { displayName: "곽성재", handle: "seongjae", role: "owner" });
+const self = member(MEMBER_ID, { displayName: "한지후", handle: "jihu", role: "owner" });
 const roster = [
   self,
   member(PEER_PLAIN, { displayName: "이도현", handle: "dohyun" }),
@@ -343,8 +350,8 @@ function sessionValue(): SessionContextValue {
         id: MEMBER_ID,
         workspaceId: WS,
         kind: "human",
-        displayName: "곽성재",
-        handle: "seongjae",
+        displayName: "한지후",
+        handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
@@ -408,7 +415,7 @@ async function mount(initialPath = "/"): Promise<HTMLElement> {
   queryClient = null;
   currentPath = initialPath;
   await act(async () => {
-    mountedRoot?.render(buildTree());
+    mountedRoot?.render(withKo(buildTree()));
     await Promise.resolve();
   });
   return host;
@@ -417,7 +424,7 @@ async function mount(initialPath = "/"): Promise<HTMLElement> {
 /** 같은 트리를 다시 그린다(라우터 상태는 남는다). 훅 대역의 값을 바꾼 뒤에 쓴다. */
 async function rerender(): Promise<void> {
   await act(async () => {
-    mountedRoot?.render(buildTree());
+    mountedRoot?.render(withKo(buildTree()));
     await Promise.resolve();
   });
 }
@@ -613,8 +620,8 @@ describe("사이드바 DM 구획 (#3662)", () => {
     );
     expect(labels.filter((t) => t === "다이렉트 메시지")).toEqual([]);
     const selfRow = dmRow(host, DM_ID(5));
-    expect(selfRow.textContent).toContain("곽성재 (나)");
-    expect(selfRow.querySelector('[data-testid="dm-avatar"]')?.textContent).toBe("곽");
+    expect(selfRow.textContent).toContain("한지후 (나)");
+    expect(selfRow.querySelector('[data-testid="dm-avatar"]')?.textContent).toBe("한");
     // 명부에 없는 상대의 DM 은 안 읽음이 없으면 목록에 없다(#4252): 「닫은 대화」에 있다. 이름은 멘션이 행을 세운 판에서 잰다.
     expect(dmRow(host, DM_ID(6))).toBeNull();
     expect(closedCount(host)).toBe(1);
@@ -716,7 +723,7 @@ describe("DM 호버 X (#3963)", () => {
   });
 });
 
-describe("DM 닫기는 안 읽음이 없을 때만 (#3963, 소유자 결정 2026-10-17 「안 읽음 있으면 X 숨김」)", () => {
+describe("DM 닫기는 안 읽음이 없을 때만 — 안 읽음이 있으면 X를 숨긴다 (#3963)", () => {
   const menuOpen = () => document.querySelector('[data-testid="channel-row-menu"]') !== null;
   const menuCloseItem = () => document.querySelector('[data-testid="channel-row-close-dm"]');
   const rightClickRow = (host: HTMLElement, channelId: string) =>
@@ -1225,10 +1232,13 @@ describe("DM 행의 상태 점 (#3964)", () => {
       await settle();
       const dot = dotOf(host, AGENT_DM)!;
       expect(dot.getAttribute("data-tone"), state).toBe(tone);
+      expect(dot.dataset.shape, state).toBe(tone === "muted" ? "ring" : "fill");
       // 점이 있으면 아바타가 도려내진다(24 칸).
       const avatar = dmRow(host, AGENT_DM).querySelector('[data-testid="dm-avatar"]')!;
       expect(avatar.hasAttribute("data-status-cut"), state).toBe(true);
       expect(avatar.getAttribute("data-status-face"), state).toBe("24");
+      // 에이전트 꺼짐은 사람 오프라인처럼 줄지 않는다: 24 얼굴의 기본 지름 8(#6084).
+      expect(avatar.getAttribute("data-status-dot-size"), state).toBe("8");
       act(() => mountedRoot?.unmount());
       mountedHost?.remove();
     }
@@ -1255,7 +1265,7 @@ describe("DM 행의 상태 점 (#3964)", () => {
     expect(dmRow(host, DM_ID(3)).querySelector(".sr-only")?.textContent).toBe(", 자리 비움");
   });
 
-  it("사람: 접속 중은 채운 초록, 접속 없음은 속 빈 고리 — 낱말은 숨은 글과 툴팁에 있다 (#4692)", async () => {
+  it("사람: 접속 중은 채운 초록, 접속 없음은 작은 회색 원 — 낱말은 숨은 글과 툴팁에 있다 (#4692)", async () => {
     setOnline({ [PEER_PLAIN]: true, [PEER_PHOTO]: false });
     const host = await mount();
     await settle();
@@ -1268,7 +1278,11 @@ describe("DM 행의 상태 점 (#3964)", () => {
     ).toBe("온라인");
 
     const off = dotOf(host, DM_ID(2))!;
-    // 속이 빈 고리(muted): 채운 점과 한 점이 되지 않는다(살아 있음과 꺼짐은 모양이 다르다 — CSS 가 톤으로 그린다).
+    // 점과 도려낸 원의 지름은 아바타 틀의 `data-status-dot-size`가 CSS에 넘긴다: 24 얼굴에서 온라인 8 · 오프라인 6(#6084).
+    const dotSize = (dm: string) =>
+      dmRow(host, dm).querySelector('[data-testid="dm-avatar"]')?.getAttribute("data-status-dot-size");
+    expect([dotSize(DM_ID(1)), dotSize(DM_ID(2))]).toEqual(["8", "6"]);
+    expect(off.dataset.shape).toBe("fill");
     expect(off.getAttribute("data-tone")).toBe("muted");
     expect(dmRow(host, DM_ID(2)).querySelector(".sr-only")?.textContent).toBe(", 오프라인");
   });
@@ -1345,7 +1359,7 @@ describe("DM 행의 상태 점 (#3964)", () => {
 
 // =============================================================================
 // 나간 멤버와의 대화는 안 읽음이 없으면 기본으로 접힌다 (#4252)
-// 성재(2026-10-20·22): 「나간 멤버랑 Claude Code X로 계속 제거하는데 왜 계속 뜨냐」.
+// 나간 멤버나 끈 에이전트와의 DM을 닫아도 목록에 반복 재노출되는 현상을 막는다.
 // 규칙은 코어 `dmHiddenAsGone` 이 갖고(시험: `goneDm.test.ts`), 여기서는 사이드바가 그것을 제대로 배선했는지 잰다.
 // =============================================================================
 

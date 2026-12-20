@@ -22,8 +22,7 @@ import {
 
 // =============================================================================
 // 오르트 로더 (#3961, 시안 A 「공전」). 연결이 끊겼거나 다시 연결하는 중, 첫 로딩,
-// 그리고 당겨서 새로고침(#3962)에서 도는 브랜드 표시다. owner 2026-10-17:
-// 「A가 심플하고 좋아보이네. A 방향으로 가자.」
+// 그리고 당겨서 새로고침(#3962)에서 도는 브랜드 표시다(간결한 시안 A 「공전」 채택).
 //
 // 링(사람·팀)은 가만히 있고, 위성(에이전트)이 홈에서 나와 한 바퀴 돌고 다시 꽂힌다.
 // 웹 `OortLoader`(`clients/web/src/design/brand/OortLoader.tsx`)와 같은 움직임이다.
@@ -74,7 +73,7 @@ const RING: Record<'small' | 'display', ImageSourcePropType> = {
   display: require('./oort-loader-ring-display.png') as ImageSourcePropType,
 };
 
-export interface OortLoaderProps {
+interface OortLoaderProps {
   /** 정사각 무대의 한 변(pt). 32 이하는 small 마크, 그보다 크면 display 마크(40 부터 꼬리 점). */
   size?: number;
   /** 진행 중이 아니다: 위성을 홈에 꽂은 정지 마크. */

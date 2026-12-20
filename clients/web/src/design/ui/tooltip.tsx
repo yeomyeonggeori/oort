@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { cn } from "@/design/lib/cn";
 import { tooltipGroup } from "./tooltipGroup";
 import { TOOLTIP_DELAY_MS, TOOLTIP_MOTION } from "@/design/motion";
-import { clipRange, fitTooltipElement, TOOLTIP_EDGE_PAD } from "./tooltipFit";
+import { clipRange, clipRangeY, fitTooltipElement, TOOLTIP_EDGE_PAD, tooltipVerticalSide } from "./tooltipFit";
 
 // 공용 툴팁 (#4324). Buzz `shared/ui/tooltip.tsx`의 동작을 우리 토큰으로 옮긴 것이다.
 //
@@ -32,10 +32,14 @@ import { clipRange, fitTooltipElement, TOOLTIP_EDGE_PAD } from "./tooltipFit";
 //     잘린다. 열릴 때 한 번 재서 판(과 창) 안으로 밀어 넣고, 판보다 넓으면 판 폭에서 줄바꿈한다(`tooltipFit.ts`).
 
 /**
- * `right`는 트리거 오른쪽 바깥에 한 줄로 서고, 자르는 조상(좁은 레일의 `overflow-x-hidden` 등) 밖으로 나가려고 `document.body`로 그린다(#5779).
- * 위치는 열릴 때 한 번 재어 CSS 변수로 넘긴다(`--tooltip-x`·`--tooltip-y`, `tooltip-surface[data-fixed]`가 읽는다). `top`·`bottom`의 동작은 그대로다.
+ * `right`는 트리거 오른쪽 바깥에 서고, 자르는 조상(좁은 레일의 `overflow-x-hidden` 등) 밖으로 나가려고 `document.body`로 그린다(#5779).
+ * 위치는 열릴 때 한 번 재어 CSS 변수로 넘긴다(`--tooltip-x`·`--tooltip-y`, `tooltip-surface[data-fixed]`가 읽는다).
+ * 폭은 막힌 까닭과 같은 228 상한에서 어절로 줄을 바꾼다(`data-max-width="reason"`, #5966 시안 11 X5-가): 긴 워크스페이스 이름이 창 밖으로 나가지 않는다.
+ * 층은 떠 있는 표면(`layer-overlay-surface`)이라 좁은 창의 서랍(같은 층, 먼저 그려짐) 위에 선다.
+ *
+ * `top`·`bottom`은 고른 방향에 자리가 없고 반대쪽에 있으면 열릴 때 스스로 뒤집는다(`tooltipVerticalSide`, #5966). `data-side`는 실제로 선 방향이다.
  */
-export type TooltipSide = "top" | "bottom" | "right";
+type TooltipSide = "top" | "bottom" | "right";
 
 /** 위·아래 알약과 트리거 사이의 틈(px). 감싸개 안에 그릴 때의 `mb-1`/`mt-1`과 같은 4다. `portal`의 자리 계산이 쓴다. */
 const TOOLTIP_GAP = 4;
@@ -46,6 +50,16 @@ export type TooltipAlign = "center" | "end";
 interface TooltipProps {
   /** 비었거나(`undefined`·`""`) 없으면 툴팁은 뜨지 않고 감싸개만 남는다(이유가 있을 때만 이름이 있는 단추: 막힘 사유 등). */
   label: string | undefined;
+  /**
+   * 이름 옆에 붙는 자판 단축키 칩(예: `["⌘", "B"]`, #6505 시안 7 D2).
+   * 툴팁 전체가 시각 보조(`aria-hidden="true"`)라 칩이 붙어도 트리거 단추의 접근 이름(`aria-label`)은 달라지지 않는다.
+   */
+  shortcut?: readonly string[];
+  /**
+   * 툴팁 가로 상한(#6586, 시안 7 D6 답 가). `"reason"`은 면(`--muted-soft`)을 그대로 둔 채 폭 228 안에서
+   * 어절(`keep-all`)로 줄바꿈해 긴 막힌 까닭이 한 줄로 판 가장자리까지 뻗지 않게 한다.
+   */
+  maxWidth?: "reason";
   side?: TooltipSide;
   align?: TooltipAlign;
   /**
@@ -87,6 +101,8 @@ function isKeyboardFocus(target: EventTarget): boolean {
 
 export function Tooltip({
   label,
+  shortcut,
+  maxWidth,
   side = "top",
   align = "center",
   portal = false,
@@ -96,7 +112,12 @@ export function Tooltip({
   children,
 }: TooltipProps) {
   const enabled = label !== undefined && label !== "";
+  const hasShortcut = shortcut !== undefined && shortcut.length > 0;
+  const shortcutKey = hasShortcut ? shortcut.join("\u0000") : "";
   const [open, setOpen] = React.useState(defaultOpen && enabled);
+  // 고른 방향(`side`)에 자리가 없어 반대쪽으로 섰는가(#5966). 열릴 때마다 고른 방향에서 다시 재고, 닫히면 걷는다.
+  const [flipped, setFlipped] = React.useState(false);
+  const shown: TooltipSide = flipped && side !== "right" ? (side === "top" ? "bottom" : "top") : side;
   // 초점이 나가며 닫힌 툴팁이 숨긴 채 남아 있는 한 박자(머리말 「보이는 닫힘은 즉시다」). 보이는지는 `open`만 정한다.
   const [leaving, setLeaving] = React.useState(false);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -109,6 +130,9 @@ export function Tooltip({
     if (!open || tip === null) return;
     if (side !== "right" && !portal) {
       fitTooltipElement(tip, align);
+      // 가로를 맞춘 뒤의 높이로 잰다(판보다 넓어 줄바꿈하면 높아진다). 뒤집혀도 가로 자리는 같다.
+      const box = tip.parentElement?.getBoundingClientRect();
+      if (box !== undefined) setFlipped(tooltipVerticalSide(box, tip.offsetHeight, side, clipRangeY(tip), TOOLTIP_GAP) !== side);
       return;
     }
     const anchor = wrapRef.current;
@@ -123,10 +147,14 @@ export function Tooltip({
         side === "right"
           ? Math.min(box.right + pad, Math.max(pad, window.innerWidth - width - pad))
           : Math.min(Math.max(pad, box.left + box.width / 2 - width / 2), Math.max(pad, window.innerWidth - width - pad));
+      // 위·아래는 창에 자리가 없으면 뒤집는다(감싸개 밖 `body`라 자르는 조상은 없고 창만 본다).
+      const vertical =
+        side === "right" ? null : tooltipVerticalSide(box, height, side, { top: 0, bottom: window.innerHeight }, TOOLTIP_GAP);
+      setFlipped(vertical !== null && vertical !== side);
       const natural =
-        side === "right"
+        vertical === null
           ? box.top + box.height / 2 - height / 2
-          : side === "top"
+          : vertical === "top"
             ? box.top - height - TOOLTIP_GAP
             : box.bottom + TOOLTIP_GAP;
       const y = Math.min(Math.max(pad, natural), Math.max(pad, window.innerHeight - height - pad));
@@ -150,7 +178,7 @@ export function Tooltip({
     };
     document.addEventListener("scroll", onScroll, true);
     return () => document.removeEventListener("scroll", onScroll, true);
-  }, [open, label, align, side, portal]);
+  }, [open, label, shortcutKey, maxWidth, align, side, portal]);
 
   const clear = React.useCallback(() => {
     if (timer.current !== null) {
@@ -177,6 +205,9 @@ export function Tooltip({
     }, 0);
   }, [clear, open, leaving]);
   React.useEffect(() => clear, [clear]);
+  React.useEffect(() => {
+    if (!open) setFlipped(false);
+  }, [open]);
   // 떠 있는 동안 무리에 「떠 있음」을 알린다. 정리 함수가 닫힘·언마운트를 모두 맡는다(포인터가 나가서 닫히든, 트리거가 사라져
   // 닫히든 같은 길이다). 지연 없는 옮겨 가기는 이 기록에서 나온다.
   React.useEffect(() => {
@@ -196,15 +227,40 @@ export function Tooltip({
         // 숨긴 채 남은 한 박자의 노드는 「툴팁」으로 세지 않는다: 시험·게이트·캡처의 `[data-testid="tooltip"]`은 보이는 것만 본다.
         data-testid={open ? "tooltip" : undefined}
         data-tooltip-leaving={open ? undefined : ""}
-        data-side={side}
+        data-side={shown}
         data-fixed={fixed ? "" : undefined}
+        data-max-width={maxWidth ?? (side === "right" ? "reason" : undefined)}
         className={
           fixed
-            ? cn("tooltip-surface text-meta", portal ? "layer-overlay-surface" : "layer-content-float", TOOLTIP_MOTION)
-            : cn(TOOLTIP_CLASS, TOOLTIP_SIDE_CLASS[side], TOOLTIP_MOTION, align === "end" && TOOLTIP_END_CLASS)
+            ? cn(
+                "tooltip-surface text-meta",
+                hasShortcut && "inline-flex items-center gap-2",
+                "layer-overlay-surface",
+                TOOLTIP_MOTION
+              )
+            : cn(
+                TOOLTIP_CLASS,
+                hasShortcut && "inline-flex items-center gap-2",
+                TOOLTIP_SIDE_CLASS[shown],
+                TOOLTIP_MOTION,
+                align === "end" && TOOLTIP_END_CLASS
+              )
         }
       >
-        {label}
+        {hasShortcut ? (
+          <>
+            <span>{label}</span>
+            <span className="inline-flex items-center gap-1" data-tooltip-shortcut="">
+              {shortcut.map((keycap, index) => (
+                <kbd key={`${keycap}-${index}`} className="tooltip-keycap">
+                  {keycap}
+                </kbd>
+              ))}
+            </span>
+          </>
+        ) : (
+          label
+        )}
       </span>
     );
     return fixed ? createPortal(tip, document.body) : tip;

@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
+import { contrast, parseLightDarkTokens } from "./tokens.contrast.test";
 
 /**
  * 포커스 링은 '테두리 밖에 뜬 링'이 아니라 '엣지를 감싸는 링'이다 (검수 피드백 #1).
@@ -73,11 +74,50 @@ function focusRingRule(css: string, candidate: string) {
   return rule;
 }
 
-/** outline-offset 값을 px 수로. 부호가 요점이라 부호째 읽는다. */
+/** outline-offset 값을 px 수로. 부호가 요점이라 부호째 읽는다(`var(--focus-ring-offset, -2px)` 폴백 포함). */
 function outlineOffsetPx(body: string): number {
-  const m = body.match(/outline-offset:\s*(-?\d+(?:\.\d+)?)px/);
+  const m = body.match(/outline-offset:\s*(?:var\(--focus-ring-offset,\s*)?(-?\d+(?:\.\d+)?)px\)?/);
   if (!m) throw new Error(`outline-offset 선언이 없다: ${body}`);
   return Number(m[1]);
+}
+
+/**
+ * `--focus-ring-offset` 값이 엄격한 음수 길이(`< 0`)인지 판정한다(#6468).
+ * 양수 · 0 · 음수를 보장할 수 없는 식은 모두 `null`(음수 범위 이탈)로 돌려준다.
+ */
+function parseStrictNegativeOffset(rawValue: string): number | null {
+  const cleaned = rawValue.replace(/\s*!important\s*$/i, "").trim();
+  const match = cleaned.match(/^(-\d+(?:\.\d+)?)(?:px|rem|em)$/);
+  if (!match) return null;
+  const numeric = Number(match[1]);
+  return Number.isFinite(numeric) && numeric < 0 ? numeric : null;
+}
+
+function stripCodeComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, " "))
+    .replace(/(^|[^\S\r\n])\/\/.*$/gm, "$1");
+}
+
+function scanFocusRingOffsetValues(source: string): { value: string; valid: boolean }[] {
+  const code = stripCodeComments(source);
+  const found: { value: string; valid: boolean }[] = [];
+  // CSS 선언(`--focus-ring-offset: -4px;`) 및 Tailwind 임의 속성(`[--focus-ring-offset:2px]`).
+  for (const match of code.matchAll(/(?<![A-Za-z0-9_'"-])--focus-ring-offset\s*:\s*([^;}\n\]"']+)/g)) {
+    const value = match[1].trim();
+    found.push({ value, valid: parseStrictNegativeOffset(value) !== null });
+  }
+  // JS/TS 인라인 스타일 객체(`"--focus-ring-offset": "2px"` · `"--focus-ring-offset": 2`).
+  for (const match of code.matchAll(/["']--focus-ring-offset["']\s*:\s*(?:["']([^"'\n]+)["']|([^,}\s\n]+))/g)) {
+    const value = (match[1] ?? match[2] ?? "").trim();
+    found.push({ value, valid: parseStrictNegativeOffset(value) !== null });
+  }
+  // `var(--focus-ring-offset, <fallback>)`의 폴백 값.
+  for (const match of code.matchAll(/var\(\s*--focus-ring-offset\s*,\s*([^)]+)\)/g)) {
+    const value = match[1].trim();
+    found.push({ value, valid: parseStrictNegativeOffset(value) !== null });
+  }
+  return found;
 }
 
 describe("검수 #1 — focus-ring 유틸", () => {
@@ -141,12 +181,14 @@ describe("검수 #1 재검토 — 채워진 컨트롤 위 대비 (design-review 
     return m[1].trim();
   }
 
-  it("focus-ring-on-fill 은 링 색을 채움 전경색(--on-accent)으로 세운다", async () => {
+  it("focus-ring-on-fill 은 링 색(--on-accent)과 안쪽 당김(--focus-ring-offset: -4px)을 세운다", async () => {
     const css = await buildCss(["focus-ring-on-fill"]);
     const rule = focusRingRule(css, "focus-ring-on-fill");
     // 변형 없이(bare) 붙는다: :focus-visible 로 게이트되지 않는다(변수만 세팅).
     expect(rule.selector).not.toContain(":focus");
     expect(rule.body).toMatch(/--focus-ring-ink:\s*var\(--on-accent\)/);
+    // #6447: -2px는 바깥 면과 같은 색이 가장자리를 깎아 알약이 작아진 것처럼 보인다. -4px로 안쪽으로 더 당긴다.
+    expect(rule.body).toMatch(/--focus-ring-offset:\s*-4px/);
   });
 
   it("링 색(--on-accent) ≠ 채움 색(--accent) — amber-on-amber 로 사라지지 않는다", () => {
@@ -159,12 +201,106 @@ describe("검수 #1 재검토 — 채워진 컨트롤 위 대비 (design-review 
     expect(tokenValue("--on-signal")).toEqual(tokenValue("--on-danger-fill"));
   });
 
-  it("focus-ring-on-primary 는 링 색을 잉크 채움의 전경색(--on-primary)으로 세운다 (DS2-1)", async () => {
+  it("focus-ring-on-primary 는 링 색(--on-primary)과 안쪽 당김(--focus-ring-offset: -4px)을 세운다 (DS2-1 · #6447)", async () => {
     const css = await buildCss(["focus-ring-on-primary"]);
     const rule = focusRingRule(css, "focus-ring-on-primary");
     expect(rule.selector).not.toContain(":focus");
     expect(rule.body).toMatch(/--focus-ring-ink:\s*var\(--on-primary\)/);
+    expect(rule.body).toMatch(/--focus-ring-offset:\s*-4px/);
     expect(tokenValue("--on-primary")).not.toEqual(tokenValue("--primary"));
+  });
+
+  it("--focus-ring-offset 변수의 모든 선언과 폴백은 음수(< 0) 범위를 지켜야 한다 (#6468)", async () => {
+    // 1. 컴파일된 채움 유틸리티가 세우는 --focus-ring-offset 값은 모두 엄격한 음수다.
+    const compiled = await buildCss(["focus-ring-on-fill", "focus-ring-on-primary"]);
+    for (const candidate of ["focus-ring-on-fill", "focus-ring-on-primary"]) {
+      const rule = focusRingRule(compiled, candidate);
+      const scanned = scanFocusRingOffsetValues(rule.body);
+      expect(scanned.length, `${candidate}에 --focus-ring-offset 선언`).toBeGreaterThan(0);
+      for (const entry of scanned) {
+        expect(entry.valid, `${candidate}: ${entry.value}`).toBe(true);
+        expect(parseStrictNegativeOffset(entry.value), `${candidate}: ${entry.value}`).toBeLessThan(0);
+      }
+    }
+
+    // 2. 제품 소스 전체(.css · .ts · .tsx)에서 --focus-ring-offset을 양수 · 0 · 비음수 식으로 세우는 자리가 없다.
+    const { globSync } = require_("node:fs") as typeof import("node:fs");
+    const productFiles = (globSync("**/*.{css,ts,tsx}", { cwd: HERE + "/.." }) as string[]).filter(
+      (file) => !/\.test\.tsx?$/.test(file)
+    );
+    let totalFound = 0;
+    const violations: string[] = [];
+    for (const file of productFiles) {
+      const source = readFileSync(`${HERE}/../${file}`, "utf8");
+      for (const entry of scanFocusRingOffsetValues(source)) {
+        totalFound += 1;
+        if (!entry.valid) violations.push(`${file}: --focus-ring-offset = ${entry.value}`);
+      }
+    }
+    // tokens.css의 폴백(-2px)과 채움 유틸 둘(-4px)이 실제로 잡혀야 거짓 통과가 아니다.
+    expect(totalFound).toBeGreaterThanOrEqual(3);
+    expect(violations, "음수 범위를 벗어난 --focus-ring-offset 선언").toEqual([]);
+
+    // 3. 가드 자체의 양성 · 음성 대조: 음수 길이는 통과하고 0 · 양수 · 비음수 식은 모두 잡는다.
+    for (const validSample of [
+      ".ok { --focus-ring-offset: -4px; }",
+      ".ok { --focus-ring-offset: -0.25rem; }",
+      '<button className="[--focus-ring-offset:-2px]" />',
+      'style={{ "--focus-ring-offset": "-3px" }}',
+      "outline-offset: var(--focus-ring-offset, -2px);",
+    ]) {
+      const entries = scanFocusRingOffsetValues(validSample);
+      expect(entries.length, validSample).toBe(1);
+      expect(entries[0]?.valid, validSample).toBe(true);
+    }
+    for (const invalidSample of [
+      ".bad { --focus-ring-offset: 2px; }",
+      ".bad { --focus-ring-offset: +4px; }",
+      ".bad { --focus-ring-offset: 0px; }",
+      ".bad { --focus-ring-offset: 0; }",
+      ".bad { --focus-ring-offset: -0px; }",
+      ".bad { --focus-ring-offset: calc(2px); }",
+      '<button className="[--focus-ring-offset:2px]" />',
+      'style={{ "--focus-ring-offset": "2px" }}',
+      'style={{ "--focus-ring-offset": 0 }}',
+      "outline-offset: var(--focus-ring-offset, 2px);",
+    ]) {
+      const entries = scanFocusRingOffsetValues(invalidSample);
+      expect(entries.length, invalidSample).toBe(1);
+      expect(entries[0]?.valid, invalidSample).toBe(false);
+    }
+  });
+
+  it("ok 채움 위 인셋 링: 기본 --accent 는 대비가 안 되고, Button 기본 종류의 --on-primary 는 두 스킴에서 3:1 이상이다 (#2766 · #6447)", () => {
+    // 허들 머리 · 카드 참가 알약은 공용 HuddleJoinPill(Button `variant="default"`, `focus-ring-on-primary` 포함) 위에 `bg-ok`만 얹는다.
+    // 기본 `--accent`는 초록 채움 위에서 1.09 / 1.06 으로 묻히고, `--on-primary`는 두 스킴 모두 3:1 이상(5.58 / 8.11)으로 선다.
+    const tokens = parseLightDarkTokens(readFileSync(`${HERE}/tokens.css`, "utf8"));
+    for (const [scheme, index] of [["light", 0], ["dark", 1]] as const) {
+      const ok = tokens.ok[index];
+      expect(
+        contrast(tokens.accent[index], ok),
+        `--accent on --ok (${scheme}) — 기본 링만 쓰면 묻히는 반례`
+      ).toBeLessThan(3);
+      expect(
+        contrast(tokens["on-primary"][index], ok),
+        `--on-primary on --ok (${scheme})`
+      ).toBeGreaterThanOrEqual(3);
+    }
+    const joinPill = readFileSync(
+      `${HERE}/../features/huddles/HuddleJoinPill.tsx`,
+      "utf8"
+    );
+    expect(joinPill).toMatch(/<Button[\s\S]*?variant="default"[\s\S]*?bg-ok/);
+    const huddleHeader = readFileSync(
+      `${HERE}/../features/huddles/HuddleHeaderControl.tsx`,
+      "utf8"
+    );
+    const huddleRecord = readFileSync(
+      `${HERE}/../features/huddles/HuddleRecordRow.tsx`,
+      "utf8"
+    );
+    expect(huddleHeader).toMatch(/<HuddleJoinPill\b/);
+    expect(huddleRecord).toMatch(/<HuddleJoinPill\b/);
   });
 
   it("accent/danger 채움 컨트롤은 focus-ring-on-fill 을 든다", () => {
@@ -300,7 +436,7 @@ describe("검수 #1 — 전면 치환", () => {
 });
 
 // =============================================================================
-// #2938 ② 포인터로 움직일 때 링이 서지 않는다 (성재 0.1.12 실사용).
+// #2938 ② 포인터로 움직일 때 링이 서지 않는다 (owner 0.1.12 실사용).
 //
 // 실측(scripts/capture-focus-ring.mjs, 제품 빌드 · WebKit·Chromium): 마우스로 쓰던
 // 사람이 Esc로 설정을 닫으면 캐럿 복귀 대상(프로필 카드)에 링이 섰고, 마우스로 누른
@@ -402,5 +538,31 @@ describe("#2938 ② 포인터 모달리티에서는 링이 서지 않는다", ()
     for (const rule of rules) expect(rule.selector).toContain('[data-focus-ring="always"]');
     const surface = readFileSync(`${HERE}/../features/work/DisplayController.tsx`, "utf8");
     expect(surface).toMatch(/data-testid="work-control-surface"\s+data-focus-ring="always"/);
+  });
+});
+
+describe("목록 묶음 첫 줄·마지막 줄 초점 고리 모서리 (#6486, README §2.14 ②)", () => {
+  it("pane(Card)과 sheet 그릇이 안쪽 반경을 변수로 내고, 첫 줄 위·마지막 줄 아래 단추 모서리가 따른다", async () => {
+    const css = await buildCss(["focus-visible:focus-ring"]);
+    const pane = rulesMatching(css, (s) => s.includes('[data-list-surface="pane"]'))[0];
+    const sheet = rulesMatching(css, (s) => s.includes('[data-list-surface="sheet"]'))[0];
+    const first = rulesMatching(
+      css,
+      (s) => s.includes("[data-list-surface]") && s.includes(":first-child")
+    )[0];
+    const last = rulesMatching(
+      css,
+      (s) => s.includes("[data-list-surface]") && s.includes(":last-child")
+    )[0];
+
+    expect(pane?.body).toMatch(/--list-surface-radius:\s*calc\(var\(--radius-2xl\)\s*-\s*1px\)/);
+    expect(sheet?.body).toMatch(/--list-surface-radius:\s*var\(--radius-lg\)/);
+    expect(first?.selector).toContain("li:first-child > button:first-child");
+    expect(first?.body).toContain("border-top-left-radius: var(--list-surface-radius)");
+    expect(first?.body).toContain("border-top-right-radius: var(--list-surface-radius)");
+    // `after` 문장이 붙은 마지막 줄에서는 button 이 :last-child 가 아니라 아래 모서리를 둥글리지 않는다.
+    expect(last?.selector).toContain("li:last-child > button:last-child");
+    expect(last?.body).toContain("border-bottom-left-radius: var(--list-surface-radius)");
+    expect(last?.body).toContain("border-bottom-right-radius: var(--list-surface-radius)");
   });
 });

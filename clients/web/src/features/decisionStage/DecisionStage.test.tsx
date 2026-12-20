@@ -41,7 +41,7 @@ function approval(id: string, patch: Partial<AgentApprovalCard> = {}): AgentAppr
       id: "channel.pin", rows: [{ label: "채널", value: "출시 준비" }], omittedRows: 0,
       rationale: "안내를 대화 위에 두려고 해요", requiredRole: "admin",
     },
-    detail: { rows: [{ label: "영향", value: "채널 위에 안내가 보여요" }], withheld: 1 },
+    detail: { rows: [{ labelKey: "timeline.card.impact", value: "채널 위에 안내가 보여요" }], withheld: 1 },
     bundle: { canDecide: true, actionType: "workspace_action" }, ...patch,
   };
 }
@@ -54,7 +54,7 @@ function request(patch: Partial<DecisionStageRequest> = {}): DecisionStageReques
   };
 }
 function open(patch: Partial<DecisionStageRequest> = {}) {
-  render(<DecisionStageHost />);
+  render(<LocaleProvider locale={ko}><DecisionStageHost /></LocaleProvider>);
   let controller!: ReturnType<typeof openDecisionStage>;
   act(() => { controller = openDecisionStage(request(patch)); });
   return controller;
@@ -229,6 +229,7 @@ describe("decision stage", () => {
     expect(title.classList.contains("sr-only")).toBe(true);
     expect(title.classList.contains("glass")).toBe(false);
     expect(title.classList.contains("rounded-full")).toBe(false);
+    expect(title.classList.contains("rounded-button")).toBe(false);
     expect(screen.getByRole("dialog", { name: "결정 보기" })).toBeTruthy();
     // 유리 알약은 눌리는 단추의 문법이다: 헤더의 알약은 닫기 하나뿐이다.
     const header = stage()!.querySelector("header")!;
@@ -487,4 +488,54 @@ describe("decision stage: 막힘 배너의 원인 (#5260)", () => {
     expect(banner()).toBeNull();
     expect(screen.getByRole("button", { name: "승인" })).toBeTruthy();
   });
+});
+
+it("renders estimated cost and decision controls in English", () => {
+  render(<DecisionStageHost />);
+  act(() => {
+    openDecisionStage(request({ cards: [{ id: "first", card: approval("first", { estimatedMicroUsd: 1 }) }] }));
+  });
+  expect(screen.getByRole("button", { name: "Close decision stage" })).toBeTruthy();
+  const amount = screen.getByText(/under \$0\.001/i);
+  expect(amount.classList.contains("font-mono")).toBe(true);
+  expect(amount.parentElement?.textContent).toBe("Estimated cost: under $0.001");
+});
+
+it("#6473: renders approval required role and 403 role-required copy in English with zero Hangul", async () => {
+  transport.decide.mockResolvedValue({
+    kind: "error",
+    errorCode: "forbidden",
+  } satisfies DecisionOutcome);
+  render(<DecisionStageHost />);
+  act(() => {
+    openDecisionStage(
+      request({
+        cards: [
+          {
+            id: "first",
+            card: approval("first", {
+              title: "Pin channel guide",
+              summary: "Keep the guide easy to find",
+              action: {
+                id: "channel.pin",
+                rows: [{ label: "Channel", value: "launch-prep" }],
+                omittedRows: 0,
+                rationale: "Keep the guide at the top",
+                requiredRole: "admin",
+              },
+              detail: { rows: [], withheld: 0 },
+            }),
+          },
+        ],
+      })
+    );
+  });
+  const roleNote = screen.getByText("Only Admin can approve this.");
+  expect(roleNote.textContent ?? "").not.toMatch(/[가-힣]/);
+
+  await clickDecision(true);
+  const forbiddenNote = screen.getByText(
+    "Admin must approve this. This request is still pending, so let someone who can decide know."
+  );
+  expect(forbiddenNote.textContent ?? "").not.toMatch(/[가-힣]/);
 });

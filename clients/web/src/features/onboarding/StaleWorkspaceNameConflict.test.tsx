@@ -8,7 +8,10 @@ import {
   StaleWorkspaceNameConflict,
   WORD_JOINER,
 } from "./StaleWorkspaceNameConflict";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
+const ko = await koreanLocale();
 const LONG_NAME =
   "여명거리 스튜디오 Dawn Street Studio 서울 본사 디자인 엔지니어링 팀 2026 상반기";
 
@@ -42,19 +45,18 @@ function mountPhrase(otherName: string) {
   mountedHost = host;
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(
-      createElement(
-        "div",
-        { className: "w-full max-w-sm", "data-testid": "stale-card" },
-        createElement(StaleWorkspaceNameConflict, {
-          otherName,
-          onKeepTheirs: vi.fn(),
-          onKeepMine: vi.fn(),
-          messageId: "stale-message",
-          testIdPrefix: "onboarding-s1",
-        })
-      )
+    const card = createElement(
+      "div",
+      { className: "w-full max-w-sm", "data-testid": "stale-card" },
+      createElement(StaleWorkspaceNameConflict, {
+        otherName,
+        onKeepTheirs: vi.fn(),
+        onKeepMine: vi.fn(),
+        messageId: "stale-message",
+        testIdPrefix: "onboarding-s1",
+      })
     );
+    mountedRoot?.render(<LocaleProvider locale={ko}>{card}</LocaleProvider>);
   });
   return host;
 }

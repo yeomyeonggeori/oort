@@ -1,7 +1,9 @@
 import { useMemo } from "react";
+import { useMatch } from "react-router-dom";
 import { useSession } from "@/app/session";
 import {
   listWorkspaceDrafts,
+  openDraftChannelId,
   useDraftsEpoch,
   type DraftRecord,
 } from "@/features/chat/draftStore";
@@ -11,6 +13,7 @@ import {
   type Directory,
 } from "@/features/workspace/useWorkspace";
 import type { Channel } from "@momo/core/lib/api";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   liveChannelIdSet,
   shouldShowDraftsNav,
@@ -45,6 +48,7 @@ function channelsById(channels: Channel[]): Map<string, Channel> {
 }
 
 function viewItems(
+  formatMessage: ReturnType<typeof useFormatMessage>,
   drafts: DraftRecord[],
   live: Channel[],
   directory: Directory,
@@ -55,7 +59,7 @@ function viewItems(
   for (const draft of drafts) {
     const channel = byId.get(draft.channelId.toLowerCase());
     if (!channel) continue;
-    items.push(toDraftViewItem(draft, channel, directory, selfMemberId));
+    items.push(toDraftViewItem(formatMessage, draft, channel, directory, selfMemberId));
   }
   return items;
 }
@@ -68,6 +72,7 @@ function viewItems(
  * `readDraft`가 정리한다.
  */
 export function useDraftsPanel(): DraftsPanelState {
+  const formatMessage = useFormatMessage();
   const { session, workspaceId } = useSession();
   const epoch = useDraftsEpoch();
   const channelsQuery = useChannels(workspaceId);
@@ -80,15 +85,19 @@ export function useDraftsPanel(): DraftsPanelState {
     () => listWorkspaceDrafts(workspaceId),
     [workspaceId, epoch]
   );
+  // 지금 열어 둔 대화(#6030): 주소가 대화를 가리키면 그것, 아니면(첫 화면 `/`) 입력창이 건 대화. 주소를 먼저 보는 까닭은
+  // 그 대화에서 새로고침하면 입력창이 서기 전에 사이드바가 먼저 그려져, 그사이 줄이 섰다 걷히기 때문이다.
+  const routeChannelId = useMatch("/c/:channelId")?.params.channelId ?? null;
+  const openChannelId = routeChannelId ?? openDraftChannelId(workspaceId);
 
   const visible = visibleDrafts(drafts, liveIds, channelsReady);
   const items = channelsReady
-    ? viewItems(visible, live, directoryQuery.directory, session.member.id)
+    ? viewItems(formatMessage, visible, live, directoryQuery.directory, session.member.id)
     : [];
 
   return {
     items,
-    showNav: shouldShowDraftsNav(drafts, liveIds, channelsReady),
+    showNav: shouldShowDraftsNav(drafts, liveIds, channelsReady, openChannelId),
     isPending: channelsQuery.isPending && channelsQuery.data === undefined,
     isError: channelsQuery.isError && channelsQuery.data === undefined,
     error: channelsQuery.error,

@@ -61,8 +61,8 @@ const session: LoginResponse = {
     id: "00000000-0000-7000-8000-000000000101",
     workspaceId: "00000000-0000-7000-8000-000000000001",
     kind: "human",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   },
   realtimeWebSocketUrl: "wss://example.test/connection/websocket",
 };
@@ -131,7 +131,7 @@ async function mountApp(): Promise<HTMLElement> {
 
 // 첫 테스트가 App 모듈 그래프를 처음 불러와 몇 초가 걸린다.
 describe("App: /ai 라우트 (AIH-3, #3393)", { timeout: 20_000 }, () => {
-  it.each(["/ai", "/ai/accounts", "/ai/team-keys", "/ai/agents", "/ai/external"])(
+  it.each(["/ai", "/ai/accounts", "/ai/team-keys", "/ai/agents", "/ai/external", "/ai/memory"])(
     "#%s 는 허브를 세우고 대화(홈)로 튕기지 않는다",
     async (path) => {
       applyLogin(session);

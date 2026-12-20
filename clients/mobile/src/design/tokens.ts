@@ -4,7 +4,7 @@
 // These are not a new palette. They are the values `ConnectScreen` already shipped
 // with in goal RN-C2, lifted out of that one file so the four screens this batch
 // adds cannot each invent a slightly different grey. Nothing here is a guess about
-// what the product should look like — that conversation belongs with 성재 and the
+// what the product should look like — that conversation belongs with owner and the
 // design-taste skills, neither of which has an RN dialect yet.
 //
 // Two values below are NOT taste, they are constraints, and they are the reason
@@ -47,6 +47,17 @@ import {
 /** iOS HIG minimum tappable edge, in points. Not negotiable per-screen. */
 export const TOUCH_TARGET = 44;
 
+/**
+ * 눌림 · 잠김 흐림. 화면마다 `opacity` 숫자를 적지 않고 이름으로 쓴다 (#6022).
+ * 눌림 0.6 은 누르는 동안 몸통을 옅게 하는 값, 잠김 0.55 는 `sheetParts` 의
+ * `rowDisabled` 와 같은 값(시험이 묶는다). 다른 흐림 값(0.85 · 0.8 · 0.5 …)은 아직
+ * 화면마다 따로이고 `designSystemResidue.test.ts` 의 잔량 표에 남아 있다.
+ */
+export const PRESSED_OPACITY = 0.6;
+export const DISABLED_OPACITY = 0.55;
+/** 위험 채움과 낱말을 바탕에 합성한 뒤에도 대비 3:1을 지킨다. */
+export const DANGER_DISABLED_OPACITY = 0.7;
+
 /** Shared horizontal inset. One number, so no two surfaces disagree. */
 export const SAFE_GUTTER = 16;
 
@@ -70,6 +81,8 @@ export const ATTACHMENT_INLINE_IMAGE = {
   maxHeight: 320,
   tile: 136,
   tileSmall: 88,
+  /** A-2 격자 마지막 칸의 남은 사진 수. */
+  moreCount: {fontSize: 18},
 } as const;
 export const ATTACHMENT_CHIP_THUMB = 64;
 
@@ -544,20 +557,16 @@ export const space = {
   xl: 24,
 } as const;
 
+/**
+ * 폰 반경 표 — 하나 (#6077, DS-07). 이름만 한 표로 모았고 값은 하나도 바꾸지 않았다.
+ *
+ * 예전에는 `radius`(여명 3단)와 `ds2Radius`(DS2 사다리)가 따로 살아 화면마다 다른 표를
+ * 봤다. 이제 정의는 여기 하나이고, 옛 `ds2Radius` 는 이 표의 같은 이름을 가리키는 얇은
+ * 별칭이다. ADR-0189 D6: 폰·웹 반경은 값을 대조하지 않고 이름만 공유한다.
+ */
 export const radius = {
   sm: 6,
   md: 8,
-  pill: 999,
-} as const;
-
-/**
- * 디자인 시스템 2.0 폰 반경 사다리 (ADR-0189 D6, themes-2.0 §5).
- *
- * `radius`(여명 3단)와 따로 둔다: 그 표는 웹 `--radius-*`와 이름을 대조하는
- * 시험(`designSystem.test.ts`)이 아직 읽고, ADR-0189 D6은 폰·웹 반경의 값 대조를
- * 폐기했다 — 이름만 공유하고 값은 플랫폼마다다. DS2 화면(셸부터)은 이 사다리를 쓴다.
- */
-export const ds2Radius = {
   /** 배지·태그. */
   badge: 10,
   /** 행 선택·입력. */
@@ -573,6 +582,16 @@ export const ds2Radius = {
   /** 페이지 시트 위 모서리. */
   sheet: 30,
   pill: 999,
+} as const;
+
+/** 옛 이름(DS2 사다리) — `radius` 의 같은 이름을 가리키는 별칭. 새 코드는 `radius` 를 쓴다. */
+export const ds2Radius = {
+  badge: radius.badge,
+  row: radius.row,
+  card: radius.card,
+  composer: radius.composer,
+  sheet: radius.sheet,
+  pill: radius.pill,
 } as const;
 
 /**
@@ -608,6 +627,16 @@ export const font = {
   meta: 12,
   /** 배지·태그·알약 안 글자. 500, 자간 +0.02em. */
   caption: 11,
+} as const;
+
+/** ADR-0189 증보 8 R-1. 면 폭과 겹침은 코어에서 읽는다. */
+export const reactionPill = {
+  faceHeight: 20,
+  tailGap: 6,
+  controlPadX: 5,
+  rim: 2,
+  emoji: {fontSize: 14},
+  countGap: 3,
 } as const;
 
 /**
@@ -666,6 +695,29 @@ export const line = {
   display: 36,
   /** Menlo 12 코드 — `meta`(16)와 뜻이 다르다: 고정폭이라 한 단 더 숨 쉰다. */
   code: 17,
+} as const;
+
+/**
+ * 폰 단추 네 종류의 치수 (#6075, `docs/design-system/components.md` 「폰 단추」 절이 규격이다).
+ *
+ * 높이 44 · 38 은 폰에 이미 있던 두 값이다(`TOUCH_TARGET` · 작은 알약). 옆 여백 20 은 2026-11-20 시안 장면 4가
+ * 제안하고 이 칸에서 규격으로 정한 값이라 `space` 의 단이 아니다 — 이름이 여기 하나뿐인 까닭이다. 작게는 그려지는 상자가
+ * 38 이고 누르는 자리는 `slopTo(smallHeight)` 로 위아래를 채워 44 를 지킨다(손으로 적은 슬롭이 아니라 도출식).
+ * 모서리는 언제나 `radius.pill` 이다 — 반경 표에 새 단을 들이지 않는다.
+ */
+export const BUTTON = {
+  /** 기본 높이. 글자가 자라면 `minHeight` 라 함께 자란다. */
+  height: TOUCH_TARGET,
+  /** 작게 — 줄 안·카드 안의 단추. 누르는 자리는 44. */
+  smallHeight: 38,
+  /** 기본 옆 여백(시안 제안 값, 이 칸에서 확정). */
+  padX: 20,
+  /** 작게의 옆 여백. */
+  smallPadX: space.lg,
+  /** 표시기 · 아이콘과 낱말 사이. */
+  gap: space.sm,
+  /** 두 줄로 접힌 낱말이 알약 끝에 닿지 않게 두는 위아래 여백(한 줄이면 높이를 정하지 않는다). */
+  padY: space.sm,
 } as const;
 
 // =============================================================================
@@ -732,7 +784,7 @@ export const SHEET = {
 // 관계**를 시험이 잰다(`docs/design-system/README.md` §6 「폰에 값을 더할 때」, `attachmentViewer.test.tsx` 「⑧ 검정 무대는 테마와
 // 무관하다」): ① 무대는 두 테마에서 같다 ② 무대 위 글자·글리프는 무대와 7:1 이상 ③ 유리의 불투명·대체 면 위 글리프도 7:1 이상.
 //
-// hex 는 이 파일에만 둔다(`conversationHygiene.test.tsx` M-13). 소비처는 `features/attachments/viewerDesign.ts` 하나다.
+// hex 는 이 파일에만 둔다(`conversationHygiene.test.tsx` M-13). 보기 화면과 격자의 사진 위 글자에 쓴다.
 // =============================================================================
 export const photoStage = {
   /** 무대 바닥. 순흑. */
@@ -787,4 +839,148 @@ export const photoStage = {
     fallback: 'rgba(28, 28, 30, 0.94)',
     opaque: '#2C2C2E',
   },
+} as const;
+
+/** 사진 위 글자 전용. 흰 사진에서도 보기 화면의 가장 옅은 판과 같은 대비를 지킨다. */
+export const photoCaption = {
+  cover: `rgba(${photoStage.scrim.rgb}, ${photoStage.scrim.plateau[1]})`,
+  ink: photoStage.ink,
+} as const;
+
+// E-5a · E-5a2
+export const phoneEntry = {
+  gap: 10, tile: 28, tileRadius: 8, plus: 16, laptop: 12, chipHeight: 20, inset: 14,
+  stepsGap: 6, stepIndent: 20,
+  meta: {fontSize: 12, lineHeight: 18},
+  label: {fontSize: 14, lineHeight: 20},
+  body: {fontSize: 15, lineHeight: 22},
+} as const;
+
+/**
+ * 인박스 · 검색 공용 줄 · 칩 · 바탕 카드 규격 (#7511 IFS-1, 12-15 확정 시안 P1 규격).
+ *
+ * 색은 전부 기존 `Palette` 역할만 쓰고(새 색 0), 글자 크기는 기존 `font` · `line` 표만 쓴다.
+ */
+export const FEED_ROW = {
+  /** 기본 글자에서 줄의 최소 높이(pt). */
+  minHeight: 64,
+  /** 바탕 카드 바깥 일반 줄의 좌우·상하 여백(pt): 시안 `.ir { padding: 10px 20px }`. */
+  padX: 20,
+  padY: 10,
+  /** 바탕 카드 안 줄의 사방 여백(pt): 시안 `.well .ir { padding: 12px }`. */
+  cardPad: space.md,
+  /** 얼굴과 본문 사이 간격(pt): 시안 `.ir { gap: 12px }`. */
+  leadGap: space.md,
+  /** 얼굴 한 변(pt): 시안 `.lead` · `.av` 44pt. */
+  face: TOUCH_TARGET,
+  /** 처리할 일 · 에이전트 · 채널 타일 반경(pt): 시안 반경 13pt. */
+  tileRadius: 13,
+  /** 타일 안 아이콘 크기(pt): 시안 `.av .ico` 22pt. */
+  tileIcon: 22,
+  /** 그룹 DM 겹친 원 지름(pt): 시안 `.av.grp span` 28pt. */
+  groupFace: 28,
+  /** 그룹 DM 겹친 원 테두리 두께(pt): 시안 2pt. */
+  groupRim: 2,
+  /** 종류 배지 지름(pt) · 안쪽 글리프(pt) · 돌출 오프셋(pt) · 멘션 테두리(pt). */
+  badgeSize: 20,
+  badgeIcon: 12,
+  badgeOffset: -space.xs,
+  badgeSignalRim: 2,
+  /** 본문 줄 사이 세로 틈(pt): 시안 `.rb { gap: 2px }`. */
+  bodyGap: 2,
+  /** 첫 줄(이름 · 출처 · 시각) 조각 사이 가로 틈(pt): 시안 `.r1 { gap: 6px }`. */
+  headGap: 6,
+  /** 출처 최소 폭(pt) — 긴 이름 옆에서도 출처가 완전히 사라지지 않게: 시안 `.src { min-width: 56px }`. */
+  sourceMinWidth: 56,
+  /** 둘째 줄 미리보기와 오른쪽 표시 사이 간격(pt): 시안 `.r2 { gap: 8px }`. */
+  previewGap: space.sm,
+  /** 안 읽음 점 지름(pt): 시안 `.dot` 8pt. */
+  dot: space.sm,
+  /** 이동 줄 오른쪽 셰브런(pt): 시안 `.chev .ico` 18pt. */
+  chevron: 18,
+  /** 단추 줄 위 간격 · 단추 사이 간격(pt): 시안 `.acts` 8pt. */
+  actionsGap: space.sm,
+  actionsTop: space.sm,
+  /** 바탕 카드 양옆 바깥 여백(pt)과 반경(pt): 시안 `.well` 12pt · 반경 20pt. */
+  cardMarginX: space.md,
+  cardRadius: radius.card,
+  /** 칩 보이는 높이(pt) · 좌우 여백(pt) · 조각 간격(pt) · 아이콘(pt): 시안 `.cp` 36 · 14 · 5 · 16. */
+  chipHeight: 36,
+  chipPadX: 14,
+  chipGap: 5,
+  chipIcon: 16,
+  /** 고른 칩 안 개수의 투명도: 시안 `.cp.on .n` 0.72. */
+  chipCountOnOpacity: 0.72,
+  /** 칩 줄 간격 · 여백(pt): 시안 `.chips` gap 8 · padding 12 16 4. */
+  chipsGap: space.sm,
+  chipsPadX: SAFE_GUTTER,
+  chipsPadTop: space.md,
+  chipsPadBottom: space.xs,
+  /** 인박스 · 검색 큰 제목 자간(pt): 시안 `.lt` 30/36 700 · −1.05(홈과 같음). */
+  largeTitleTracking: -1.05,
+  /** 묶음 머리 위아래 여백(pt): 시안 `.sh` padding 14 20 6. */
+  sectionPadTop: 14,
+  sectionPadBottom: 6,
+  /** 빈 상태 타일(pt): 시안 `.empty .tile` 56 · 반경 18 · 아이콘 26 · 설명 최대 폭 280. */
+  emptyTileSize: 56,
+  emptyTileRadius: 18,
+  emptyTileIcon: 26,
+  emptyPadTop: 64,
+  emptyPadX: 32,
+  emptyMaxWidth: 280,
+  /** 조용한 안내 아이콘 크기(pt): 시안 `.quiet .ico` 16. */
+  quietIcon: 16,
+} as const;
+
+/**
+ * + 메뉴 작은 팝오버 규격 (#7514 IFS-4, 12-15 확정 시안 P3-M1~M2 · Q15).
+ *
+ * `PlusMenu.tsx` 가 이 상수를 그대로 `PLUS_MENU` 로 재노출한다. 색은 `Palette` 역할만,
+ * 글자 크기는 `font.body`(16) · `line.heading`(22) 만 쓴다.
+ */
+export const PLUS_MENU_CHROME = {
+  /** 기본 팝오버 폭(pt). */
+  width: 236,
+  /** + 원 위쪽과의 틈(pt). */
+  gap: space.sm,
+  /** 그릇 안쪽 여백(pt): 시안 `.pop { padding: 6px }`. */
+  padding: 6,
+  /** 항목 줄 최소 높이(pt, 터치 44pt 이상): 시안 `.pop .mi { height: 48px }`. */
+  rowHeight: 48,
+  /** 항목 아이콘 크기(pt): 시안 `.pop .mi .ico` 20pt. */
+  iconSize: 20,
+  /** 열림 애니메이션 길이(ms). */
+  appearMs: 140,
+} as const;
+
+/**
+ * 검색 탭 머리 · 입력칸 · 최근/제안 · 빈 결과 규격 (#7513 IFS-3, 12-15 확정 시안 P2-1 ~ P2-5).
+ *
+ * 색은 전부 기존 `Palette` 역할만 쓰고(새 색 0), 글자 크기는 기존 `font` · `line` 표만 쓴다.
+ */
+export const SEARCH_CHROME = {
+  /** 검색 큰 제목 자간 · 머리 줄 최소 높이(시안 `.hdr` 52 · `.lt` -1.05). */
+  largeTitleTracking: -1.05,
+  headerMinHeight: TOUCH_TARGET + space.sm,
+  /** 입력칸 좌우 여백 · 앞 아이콘 · 칸 안 지우기 원과 X 글리프(시안 `.sf` 14 · 18 · 20 · 12). */
+  fieldPadX: 14,
+  fieldIcon: 18,
+  clearBadge: 20,
+  clearGlyph: 12,
+  /** 섹션 머리 위 · 아래 여백(시안 `.sh` 14 · 6). */
+  sectionPadTop: 14,
+  sectionPadBottom: 6,
+  /** 최근 연 대화 · 제안 사람 얼굴(52) · 칸 폭(68) · 둥근 네모 반경(16) · 이름 간격(6). */
+  recentFace: TOUCH_TARGET + space.sm,
+  recentItemWidth: TOUCH_TARGET + space.sm + space.lg,
+  recentTileRadius: space.lg,
+  faceGap: 6,
+  /** 최근 검색 줄 최소 높이(시안 `.rs` 48). */
+  recentRowMinHeight: TOUCH_TARGET + space.xs,
+  /** 빈 결과 아이콘 타일 · 반경 · 아이콘 · 설명 최대 폭(시안 `.empty` 56 · 18 · 26 · 280). */
+  emptyTop: TOUCH_TARGET + space.xs,
+  emptyTileSize: 56,
+  emptyTileRadius: 18,
+  emptyTileIcon: 26,
+  emptyDetailMaxWidth: 280,
 } as const;

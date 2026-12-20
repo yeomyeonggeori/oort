@@ -7,6 +7,7 @@ import {
   fetchMessages,
   uuidEq,
   type ApprovalStatus,
+  type Channel,
   type Message,
 } from "@momo/core/lib/api";
 import { advertiseReadState } from "@/features/chat/advertiseReadState";
@@ -35,6 +36,7 @@ import {
   serverSaysAbsent,
 } from "@momo/core/features/capabilities/serverSurfaces";
 import type { ApprovalWait } from "@momo/core/features/agents/workingSignal";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   mailboxPlace,
   type MailboxPlace,
@@ -101,6 +103,14 @@ export interface Feed {
 
 export interface FeedContext {
   directory: Directory;
+  /** 현재 가입된 채널 원본 목록(신호 접근권 확인용, #7471). */
+  channels?: readonly Channel[];
+  /** 채널 목록 조회가 오류 없이 완료됐는지(pending·error면 false, fail-closed). */
+  channelsReady?: boolean;
+  /** 명부 조회가 오류 없이 완료됐는지(pending·error면 false, fail-closed). */
+  rosterReady?: boolean;
+  /** 명부 조회 오류(401/403 시 관리자 조작 차단). */
+  rosterError?: unknown;
   labelFor: (channelId: string) => string;
   /**
    * 받은함 출처 줄의 장소(#5696, 코어 `mailboxPlace`). 내 채널 목록에 있으면 그 채널로, 없으면 `wire`(서버 항목이 준
@@ -112,6 +122,7 @@ export interface FeedContext {
 }
 
 export function useFeedContext(): FeedContext {
+  const formatMessage = useFormatMessage();
   const { session, workspaceId } = useSession();
   const channelsQuery = useChannels(workspaceId);
   const directoryQuery = useDirectory(workspaceId);
@@ -128,34 +139,59 @@ export function useFeedContext(): FeedContext {
       const channel = channels.find((c) => uuidEq(c.id, channelId));
       // An id we cannot resolve is shown as an id, never as a made-up name.
       if (!channel) return channelId.slice(0, 8);
-      return channelLabel(channel, directory, selfId);
+      return channelLabel(formatMessage, channel, directory, selfId);
     },
-    [channels, directory, selfId]
+    [formatMessage, channels, directory, selfId]
   );
 
   const placeFor = useCallback(
     (channelId: string, wire?: MailboxWireChannel): MailboxPlace =>
       mailboxPlace({
+        formatMessage,
         channel: channels.find((c) => uuidEq(c.id, channelId)),
         ...(wire === undefined ? {} : { wire }),
         directory,
         selfMemberId: selfId,
       }),
-    [channels, directory, selfId]
+    [formatMessage, channels, directory, selfId]
   );
 
   const actorFor = useCallback(
-    (memberId: string): ActorNames => actorNamesIn(directory, memberId),
-    [directory]
+    (memberId: string): ActorNames => actorNamesIn(formatMessage, directory, memberId),
+    [formatMessage, directory]
   );
 
   const isLoading = channelsQuery.isLoading || directoryQuery.isLoading;
+  const rawChannels = channelsQuery.data;
+  const channelsReady = !channelsQuery.isPending && !channelsQuery.isError;
+  const rosterReady = !directoryQuery.isPending && !directoryQuery.isError;
+  const rosterError = directoryQuery.error;
 
   // Stable identity: every feed below memoises its rows against this object, so
   // a fresh one per render would rebuild the whole list on every keystroke.
   return useMemo(
-    () => ({ directory, labelFor, placeFor, actorFor, isLoading }),
-    [directory, labelFor, placeFor, actorFor, isLoading]
+    () => ({
+      directory,
+      channels: rawChannels,
+      channelsReady,
+      rosterReady,
+      rosterError,
+      labelFor,
+      placeFor,
+      actorFor,
+      isLoading,
+    }),
+    [
+      directory,
+      rawChannels,
+      channelsReady,
+      rosterReady,
+      rosterError,
+      labelFor,
+      placeFor,
+      actorFor,
+      isLoading,
+    ]
   );
 }
 
@@ -262,11 +298,13 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
   const progress = useSyncExternalStore(subscribeRunProgress, runProgressSnapshot, runProgressSnapshot);
   const query = useApprovalPage("pending", enabled);
 
+  const formatMessage = useFormatMessage();
   const items = useMemo(() => {
     const nowMs = Date.now();
     return orderFeed(
       (query.data ?? []).map((approval) =>
         approvalItem(
+          formatMessage,
           approval,
           context.actorFor(approval.requestedBy),
           context.labelFor(approval.channelId),
@@ -275,7 +313,7 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
         )
       )
     );
-  }, [query.data, context, progress]);
+  }, [query.data, context, progress, formatMessage]);
 
   return {
     items,
@@ -382,11 +420,13 @@ export function useMentions(enabled: boolean): Feed {
   const client = useQueryClient();
   const { results, readStates } = useMentionMessages(enabled);
 
+  const formatMessage = useFormatMessage();
   const items = useMemo(() => {
     const nowMs = Date.now();
     return orderFeed(
       results.messages.map((message) =>
         mentionItem(
+          formatMessage,
           message,
           context.actorFor(message.authorMemberId),
           context.labelFor(message.channelId),
@@ -394,7 +434,7 @@ export function useMentions(enabled: boolean): Feed {
         )
       )
     );
-  }, [results.messages, context]);
+  }, [results.messages, context, formatMessage]);
 
   const refetch = useCallback(() => {
     void readStates.refetch();
@@ -543,6 +583,7 @@ export function useAgentFeed(
   });
 
   const ownedBy = options.ownedBy;
+  const formatMessage = useFormatMessage();
   const items = useMemo(() => {
     const nowMs = Date.now();
     /** Owner attribution decides membership of the "my agents" tab (ADR-0131). */
@@ -557,6 +598,7 @@ export function useAgentFeed(
       if (!mine(approval.requestedBy)) continue;
       rows.push(
         approvalItem(
+          formatMessage,
           approval,
           context.actorFor(approval.requestedBy),
           context.labelFor(approval.channelId),
@@ -569,6 +611,7 @@ export function useAgentFeed(
       if (!mine(run.agentMemberId)) continue;
       rows.push(
         runItem(
+          formatMessage,
           run,
           context.actorFor(run.agentMemberId),
           context.labelFor(run.channelId),
@@ -577,7 +620,7 @@ export function useAgentFeed(
       );
     }
     return orderFeed(rows);
-  }, [approvalQueries.approvals, runQueries.runs, context, ownedBy, progress]);
+  }, [approvalQueries.approvals, runQueries.runs, context, ownedBy, progress, formatMessage]);
 
   const refetch = useCallback(() => {
     void client.invalidateQueries({ queryKey: ["approvals", workspaceId] });

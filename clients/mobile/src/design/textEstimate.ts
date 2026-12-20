@@ -7,11 +7,11 @@
 // =============================================================================
 
 /** 한글 음절 한 글자의 폭(em). */
-export const HANGUL_EM = 1;
+const HANGUL_EM = 1;
 /** 공백의 폭(em). */
-export const SPACE_EM = 0.3;
+const SPACE_EM = 0.3;
 /** 한글 음절·공백이 아닌 글자의 폭(em) — 영문·숫자·기호. */
-export const OTHER_EM = 0.6;
+const OTHER_EM = 0.6;
 
 const HANGUL_SYLLABLE = /[가-힣]/;
 

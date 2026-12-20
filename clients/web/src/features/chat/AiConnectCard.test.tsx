@@ -27,6 +27,13 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { detectLocalHarnesses } from "@/lib/tauri";
 import { AiLinkSection } from "@/features/settings/AiLinkSection";
 import { AiConnectCard } from "./AiConnectCard";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+
+// 로그인 줄의 문장은 사전(`onboarding.json`)에 있다(#6064). 그 문장을 한국어로 단정하는 시험만 한국어 언어 객체 아래에서 그린다
+// (공급자가 없으면 번들된 영어로 물러나고, 다른 시험은 그 영어를 그대로 쓴다).
+const koLocale = await koreanLocale();
+let koreanMode = false;
 
 // =============================================================================
 // 로컬 연결 카드 (#2944 GC-3). brief §3.3~3.5, §5.
@@ -166,8 +173,8 @@ function me(role: RosterMember["role"]): RosterMember {
     workspaceId: WS,
     kind: "human",
     status: "active",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
     role,
     channelCount: 0,
     channelIds: [],
@@ -182,7 +189,7 @@ function session(): SessionContextValue {
     session: {
       accessToken: "access",
       refreshToken: "refresh",
-      member: { id: ME, workspaceId: WS, kind: "human", displayName: "곽성재", handle: "seongjae" },
+      member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
     workspaceId: WS,
@@ -200,17 +207,16 @@ let client: QueryClient;
 
 function renderInto(root: Root, element: ReturnType<typeof createElement>) {
   act(() => {
-    root.render(
+    const tree = createElement(
+      QueryClientProvider,
+      { client },
       createElement(
-        QueryClientProvider,
-        { client },
-        createElement(
-          SessionProvider,
-          { value: session() },
-          createElement(MemoryRouter, null, element)
-        )
+        SessionProvider,
+        { value: session() },
+        createElement(MemoryRouter, null, element)
       )
     );
+    root.render(koreanMode ? createElement(LocaleProvider, { locale: koLocale, children: tree }) : tree);
   });
 }
 
@@ -286,25 +292,30 @@ afterEach(() => {
   for (const host of hosts) host.remove();
   roots = [];
   hosts = [];
+  koreanMode = false;
 });
 
 describe("카드의 겉 (#2944 시안 ①)", () => {
   it("「나에게만 보여요」, 에이전트 이름·아바타 없음, 두 절과 Grok 준비 중", async () => {
+    koreanMode = true;
     const host = mountCard();
     await until(host, "ai-connect-card-team");
     await until(host, "ai-connect-card-claude");
     expect(q(host, "ai-connect-card-only-me")?.textContent).toContain("나에게만 보여요");
     const card = q(host, "ai-connect-card") as HTMLElement;
     expect(card.textContent).toContain("내 계정 · 이 맥");
-    expect(card.textContent).toContain("팀 AI 키 · 이 서버");
+    expect(card.textContent).toContain("팀 API 키 · 이 서버");
     expect(card.textContent).not.toMatch(/hermes|에이전트가 제안/);
     expect(pillOf(q(host, "ai-connect-card-grok")).text).toBe("준비 중");
+    // 줄 이름은 코어 도구 이름 표의 글자다(ADR-0228 A4, #7224).
+    expect(q(host, "ai-connect-card-grok")?.querySelector(".truncate")?.textContent).toBe("Grok Build");
     // 알약 하나에 버튼 하나.
     expect(q(host, "ai-connect-card-claude-login")?.textContent).toBe("Claude Code로 로그인");
     expect(q(host, "ai-connect-card-team-check")?.textContent).toContain("연결 확인");
   });
 
   it("열리면 제목에 초점, 다시 마운트돼 claimFocus가 거짓이면 초점을 빼앗지 않는다", async () => {
+    koreanMode = true;
     const host = mountCard();
     await until(host, "ai-connect-card-team");
     expect(document.activeElement?.textContent).toBe("AI 계정");
@@ -334,6 +345,7 @@ describe("카드의 겉 (#2944 시안 ①)", () => {
   });
 
   it("「AI에서 열기」는 설정이 아니라 AI 허브 내 AI 계정으로 간다 (AIH-3)", async () => {
+    koreanMode = true;
     navigateSpy.mockClear();
     const host = mountCard();
     await until(host, "ai-connect-card-team");
@@ -357,11 +369,12 @@ describe("카드의 겉 (#2944 시안 ①)", () => {
   });
 
   it("브라우저 탭에서는 내 계정 절이 설정과 같은 한 줄이다", async () => {
+    koreanMode = true;
     envSlot.tauri = false;
     const host = mountCard();
     const line = await until(host, "ai-connect-card-browser");
     expect(line.textContent).toBe(
-      "구독 계정은 데스크탑 앱에서만 연결하고 볼 수 있어요. 이 브라우저 탭에는 이 맥의 CLI가 없어요."
+      "구독 계정을 보거나 연결하려면 데스크탑 앱을 열어 주세요. 웹에서는 이 맥의 명령줄 도구를 쓸 수 없어요."
     );
   });
 });
@@ -391,6 +404,17 @@ describe("같은 입력 → 같은 알약: 설정 × 카드 (#2941·#2944)", () 
     const cardRow = await until(card, "ai-connect-card-team");
     expect(pillOf(cardRow)).toEqual({ tone: "mute", text: "읽기 전용" });
     expect(pillOf(settingsRow.querySelector("[data-slot='state']") as HTMLElement)).toEqual(pillOf(cardRow));
+  });
+
+  it("팀 줄: 내부용 연결의 키 칸은 끝자리 없이 「내부용 · 새로 만들 수 없음」 한 줄(#7281)", async () => {
+    vi.mocked(fetchProviderLink).mockResolvedValue({ ...KEY_LINK, credentialKind: "oauth-openai" } as ProviderLink);
+    koreanMode = true;
+    const card = mountCard();
+    const cardRow = await until(card, "ai-connect-card-team");
+    expect(cardRow.textContent).toContain("내부용 · 새로 만들 수 없음");
+    expect(cardRow.textContent).not.toContain("a4f2");
+    expect(cardRow.textContent).not.toContain("저장된 키 없음");
+    expect(cardRow.querySelector(".font-mono")).toBeNull();
   });
 
   it("팀 줄: 빈 서버(설정은 줄 없이 「API 키 추가」)는 카드가 코어 판정 그대로", async () => {
@@ -429,6 +453,7 @@ describe("같은 입력 → 같은 알약: 설정 × 카드 (#2941·#2944)", () 
   });
 
   it("구독 줄: 같은 CLI 감지에 같은 알약", async () => {
+    koreanMode = true;
     vi.mocked(detectLocalHarnesses).mockResolvedValue(READY);
     const settings = mountEl(createElement(AiLinkSection, { offline: false, workspaceId: "ws-1" }));
     const card = mountCard();
@@ -460,6 +485,7 @@ describe("같은 폼 · 같은 결과 문장: 설정 × 카드 (#2880)", () => {
   }
 
   it("키 폼은 한 컴포넌트다: 칩·password 칸 속성·버튼이 같다(설정만 「직접 주소」 칩을 더 세운다)", async () => {
+    koreanMode = true;
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     const settings = mountEl(createElement(AiLinkSection, { offline: false, workspaceId: WS }));
     const card = mountCard({ line: "team" });
@@ -614,6 +640,7 @@ describe("같은 폼 · 같은 결과 문장: 설정 × 카드 (#2880)", () => {
 
 describe("흐름 ① 구독 로그인 (#2816 모달)", () => {
   it("로그인 성공: 모달이 닫히면 그 줄만 「준비됨」+ 결과 줄", async () => {
+    koreanMode = true;
     const host = mountCard();
     const login = await until(host, "ai-connect-card-claude-login");
     act(() => login.click());
@@ -630,6 +657,7 @@ describe("흐름 ① 구독 로그인 (#2816 모달)", () => {
   });
 
   it("취소: 카드는 남고 그 줄에 「로그인이 끝나지 않았어요」+ 다시 시도", async () => {
+    koreanMode = true;
     const host = mountCard();
     const login = await until(host, "ai-connect-card-codex-login");
     act(() => login.click());
@@ -733,13 +761,14 @@ describe("흐름 ② 팀 키 (운영자) · 비밀값", () => {
   });
 
   it("빈 키는 보내지 않고 칸 옆에서 말한다", async () => {
+    koreanMode = true;
     vi.mocked(fetchProviderLink).mockResolvedValue(EMPTY_LINK);
     const host = mountCard({ line: "team" });
     // /연결 팀키 + 빈 서버: 폼이 바로 열린다.
     await until(host, "ai-connect-card-key-input");
     act(() => (q(host, "ai-connect-card-key-save") as HTMLButtonElement).click());
     expect(putProviderLink).not.toHaveBeenCalled();
-    expect(q(host, "ai-connect-card-key-form")?.textContent).toContain("키를 붙여 넣으세요");
+    expect(q(host, "ai-connect-card-key-form")?.textContent).toContain("API 키를 붙여 넣어 주세요");
   });
 
   it("Esc 는 폼을 먼저 닫고, 카드는 그다음이다", async () => {
@@ -780,7 +809,7 @@ describe("오프라인 저장 (review #2961 H1)", () => {
     const save = q(host, "ai-connect-card-key-save") as HTMLButtonElement;
     expect(save.getAttribute("aria-disabled")).toBe("true");
     expect(document.getElementById(save.getAttribute("aria-describedby")?.split(" ")[0] ?? "")?.textContent).toContain(
-      "You're offline, so you can't check or change the team AI key right now."
+      "You're offline, so you can't check or change the team API key right now."
     );
     input.value = SECRET;
     await act(async () => save.click());
@@ -823,6 +852,7 @@ describe("오프라인 저장 (review #2961 H1)", () => {
 
 describe("이미 쓰는 키를 바꿀 때 (design-review #2944 H1)", () => {
   it("버튼 이름이 순서를 말하고, 대체 전에 한 번 묻는다. 묻는 동안 저장은 없다", async () => {
+    koreanMode = true;
     vi.mocked(testProviderLink).mockResolvedValue(probe(false, "provider_auth_failed"));
     const host = mountCard();
     const check = await until(host, "ai-connect-card-team-check");
@@ -888,6 +918,7 @@ describe("프리셋에 없는 지금 주소 (review #2961 M4)", () => {
   });
 
   it("다른 프리셋을 고르면 대체 확인이 주소가 바뀐다고 말한다", async () => {
+    koreanMode = true;
     vi.mocked(fetchProviderLink).mockResolvedValue(CORP);
     vi.mocked(testProviderLink).mockResolvedValue(probe(false, "provider_auth_failed"));
     const host = mountCard();
@@ -906,6 +937,7 @@ describe("프리셋에 없는 지금 주소 (review #2961 M4)", () => {
 
 describe("흐름 ③ 연결 확인 · ④ 실패 제자리", () => {
   it("확인 중… → 확인됨, 그 줄에서만", async () => {
+    koreanMode = true;
     let resolveTest: (t: ProviderLinkTest) => void = () => undefined;
     vi.mocked(testProviderLink).mockImplementation(
       () => new Promise<ProviderLinkTest>((resolve) => (resolveTest = resolve))
@@ -922,6 +954,7 @@ describe("흐름 ③ 연결 확인 · ④ 실패 제자리", () => {
   });
 
   it("확인 실패: 알약은 bad, 결과 줄이 사유를 말하고 행동은 「키 바꾸기」 하나", async () => {
+    koreanMode = true;
     vi.mocked(testProviderLink).mockResolvedValue(probe(false, "provider_auth_failed"));
     const host = mountCard();
     const check = await until(host, "ai-connect-card-team-check");
@@ -936,6 +969,7 @@ describe("흐름 ③ 연결 확인 · ④ 실패 제자리", () => {
   });
 
   it("구독 연결 확인은 상태 명령만 다시 묻는다", async () => {
+    koreanMode = true;
     vi.mocked(detectLocalHarnesses).mockResolvedValue(READY);
     const host = mountCard();
     const check = await until(host, "ai-connect-card-claude-check");
@@ -957,6 +991,7 @@ describe("흐름 ③ 연결 확인 · ④ 실패 제자리", () => {
 
 describe("네 상태 · 권한", () => {
   it("운영자가 아니면(403) 한 줄, 입력·버튼 0", async () => {
+    koreanMode = true;
     vi.mocked(fetchProviderLink).mockRejectedValue(new ApiError(403, "operator required"));
     const host = mountCard({ line: "team" });
     const line = await until(host, "ai-connect-card-team-denied");
@@ -968,10 +1003,11 @@ describe("네 상태 · 권한", () => {
   });
 
   it("불러오기 실패는 그 절에서 말하고 다시 불러온다", async () => {
+    koreanMode = true;
     vi.mocked(fetchProviderLink).mockRejectedValue(new ApiError(500, "서버 오류"));
     const host = mountCard({ line: "team" });
     const error = await until(host, "ai-connect-card-team-error");
-    expect(error.textContent).toContain("팀 AI 키를 불러오지 못했어요");
+    expect(error.textContent).toContain("팀 API 키를 불러오지 못했어요");
     vi.mocked(fetchProviderLink).mockResolvedValue(KEY_LINK);
     act(() => error.querySelector("button")?.click());
     await until(host, "ai-connect-card-team");
@@ -982,7 +1018,7 @@ describe("네 상태 · 권한", () => {
     const check = await until(host, "ai-connect-card-team-check");
     expect(check.getAttribute("aria-disabled")).toBe("true");
     const reason = check.getAttribute("aria-describedby") as string;
-    expect(document.getElementById(reason)?.textContent).toContain("You're offline, so you can't check or change the team AI key right now.");
+    expect(document.getElementById(reason)?.textContent).toContain("You're offline, so you can't check or change the team API key right now.");
     act(() => check.click());
     expect(testProviderLink).not.toHaveBeenCalled();
   });

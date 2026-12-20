@@ -59,5 +59,14 @@
   "recovery.claim.passwordHint": "{min, number}자 이상, {maxBytes, number}바이트 이하로 정해요. 한글은 한 자에 3바이트라 한글만이면 {maxHangul, number}자까지예요.",
   "recovery.claim.resetExpired": "이 링크는 24시간이 지나 만료되었습니다. 관리자에게 새 링크를 요청하세요.",
   "recovery.claim.resetUsed": "이 링크는 이미 사용되었거나 새 링크로 바뀌었습니다. 비밀번호를 이미 정했다면 로그인하세요. 아니라면 관리자에게 새 링크를 요청하세요.",
-  "recovery.claim.invalidChar": "비밀번호에 사용할 수 없는 문자가 들어 있습니다."
+  "recovery.claim.invalidChar": "비밀번호에 사용할 수 없는 문자가 들어 있습니다.",
+  "recovery.claim.blockedLine": "이 링크로는 비밀번호를 정할 수 없어요.",
+  "recovery.claim.troubleLine": "비밀번호를 아직 정하지 못했어요.",
+  "recovery.claim.invalidLink": "이 링크는 유효하지 않습니다. 받은 주소를 그대로 여세요.",
+  "recovery.claim.newPassword": "새 비밀번호",
+  "recovery.claim.confirmPassword": "비밀번호 확인",
+  "recovery.claim.passwordMismatch": "두 칸의 비밀번호가 같지 않습니다.",
+  "recovery.claim.settingPassword": "설정 중…",
+  "recovery.claim.setPassword": "비밀번호 설정",
+  "recovery.claim.openSignIn": "로그인 화면 열기"
 }

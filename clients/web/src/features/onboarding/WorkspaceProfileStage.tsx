@@ -1,3 +1,4 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   useEffect,
   useRef,
@@ -46,22 +47,22 @@ import {
 } from "./guide/OnboardingFrame";
 import { hasOwnerOnboardingSettingsDoor } from "./ownerOnboardingStore";
 import {
-  S1_DETAIL,
+  S1_DETAIL_KEY,
   S1_DISPLAY_ERROR_ID,
-  S1_FAILURE,
+  S1_FAILURE_KEY,
   S1_HANDLE_ERROR_ID,
   S1_OFFLINE_NOTE_ID,
-  S1_PRIMARY_BUSY,
-  S1_PRIMARY_LABEL,
-  S1_PRIMARY_RETRY,
-  S1_REENTRY,
-  S1_SKIP_LABEL,
-  S1_ACCEPT_DEFAULT_LABEL,
+  S1_PRIMARY_BUSY_KEY,
+  S1_PRIMARY_LABEL_KEY,
+  S1_PRIMARY_RETRY_KEY,
+  S1_REENTRY_KEY,
+  S1_SKIP_LABEL_KEY,
+  S1_ACCEPT_DEFAULT_LABEL_KEY,
   s1AcceptDefaultNote,
-  S1_STALE_LINE,
+  S1_STALE_LINE_KEY,
   S1_STALE_MESSAGE_ID,
-  S1_TITLE,
-  S1_TROUBLE_LINE,
+  S1_TITLE_KEY,
+  S1_TROUBLE_LINE_KEY,
   S1_WORKSPACE_ERROR_ID,
 } from "./s1Copy";
 import { clearS1Draft, readS1Draft, resolveS1Seeds, writeS1Draft } from "./s1Draft";
@@ -107,6 +108,7 @@ export function WorkspaceProfileStage({
   /** 단계 착지 포커스(OwnerOnboarding). 코메토의 문장이 받는다. */
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
+  const formatMessage = useFormatMessage();
   const offline = useBrowserOffline();
   // 막은 원인을 말하는 문장(#5260). 이 단계의 게이트는 브라우저 오프라인이라 원인은 기기 오프라인이다.
   const offlineLine = useBlockedReason("waitAMoment");
@@ -143,7 +145,7 @@ export function WorkspaceProfileStage({
   const [displayError, setDisplayError] = useState<string | null>(null);
   const [handleError, setHandleError] = useState<string | null>(null);
   const [staleName, setStaleName] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<typeof S1_FAILURE_KEY | null>(null);
 
   useEffect(() => {
     if (workspaceEdited.current) return;
@@ -247,7 +249,7 @@ export function WorkspaceProfileStage({
       if (renamedNameRef.current !== nextName) {
         const token = updatedAtMs ?? (await refetchWorkspaceToken())?.updatedAtMs;
         if (token === undefined) {
-          setFormError(S1_FAILURE);
+          setFormError(S1_FAILURE_KEY);
           requestFocus();
           return;
         }
@@ -276,7 +278,7 @@ export function WorkspaceProfileStage({
           setStaleName(latest.name);
           renamedNameRef.current = null;
         } else {
-          setFormError(S1_FAILURE);
+          setFormError(S1_FAILURE_KEY);
         }
         requestFocus();
         return;
@@ -297,7 +299,7 @@ export function WorkspaceProfileStage({
         requestFocus();
         return;
       }
-      setFormError(S1_FAILURE);
+      setFormError(S1_FAILURE_KEY);
       requestFocus();
     } finally {
       setBusy(false);
@@ -349,11 +351,8 @@ export function WorkspaceProfileStage({
     offline || formError || staleName ? "trouble" : "awaiting";
   const guideLine = offline
     ? offlineLine
-    : staleName
-      ? S1_STALE_LINE
-      : formError
-        ? S1_TROUBLE_LINE
-        : S1_TITLE;
+    : formatMessage(staleName ? S1_STALE_LINE_KEY : formError ? S1_TROUBLE_LINE_KEY : S1_TITLE_KEY);
+  const acceptDefaultNote = s1AcceptDefaultNote(workspaceName);
   const previewName = workspaceDraft.trim();
   const previewDisplay = displayName.trim();
   const previewHandle = normalizeHandle(handle);
@@ -373,7 +372,7 @@ export function WorkspaceProfileStage({
           as="h1"
           expression={expressionForState(guideState)}
           line={guideLine}
-          detail={guideState === "awaiting" ? S1_DETAIL : undefined}
+          detail={guideState === "awaiting" ? formatMessage(S1_DETAIL_KEY) : undefined}
           lineRef={headingRef}
           lineTestId="onboarding-s1-title"
         />
@@ -406,7 +405,7 @@ export function WorkspaceProfileStage({
           >
             <InlineBanner
               tone="error"
-              message={formError}
+              message={formatMessage(formError)}
               testId="onboarding-s1-error"
             />
           </div>
@@ -416,7 +415,7 @@ export function WorkspaceProfileStage({
           htmlFor="onboarding-s1-workspace-name"
           className="flex flex-col gap-1 text-body"
         >
-          <span className="text-ink-muted">워크스페이스 이름</span>
+          <span className="text-ink-muted">{formatMessage("onboarding.workspaceProfile.workspaceName")}</span>
           <Input
             ref={workspaceInputRef}
             id="onboarding-s1-workspace-name"
@@ -459,7 +458,7 @@ export function WorkspaceProfileStage({
             htmlFor="onboarding-s1-display-name"
             className="flex min-w-0 flex-col gap-1 text-body"
           >
-            <span className="text-ink-muted">표시 이름</span>
+            <span className="text-ink-muted">{formatMessage("onboarding.workspaceProfile.displayName")}</span>
             <Input
               ref={displayInputRef}
               id="onboarding-s1-display-name"
@@ -519,7 +518,7 @@ export function WorkspaceProfileStage({
             className={cn(ONBOARDING_ACTION_CLASS, offline && "opacity-50")}
             data-testid="onboarding-s1-submit"
           >
-            {busy ? S1_PRIMARY_BUSY : formError ? S1_PRIMARY_RETRY : S1_PRIMARY_LABEL}
+            {formatMessage(busy ? S1_PRIMARY_BUSY_KEY : formError ? S1_PRIMARY_RETRY_KEY : S1_PRIMARY_LABEL_KEY)}
           </Button>
         )}
 
@@ -533,10 +532,10 @@ export function WorkspaceProfileStage({
               onClick={onAcceptDefault}
               data-testid="onboarding-s1-accept-default"
             >
-              {S1_ACCEPT_DEFAULT_LABEL}
+              {formatMessage(S1_ACCEPT_DEFAULT_LABEL_KEY)}
             </Button>
             <p className="break-keep text-center text-meta text-ink-muted">
-              {s1AcceptDefaultNote(workspaceName)}
+              {formatMessage(acceptDefaultNote.key, acceptDefaultNote.values as never)}
             </p>
           </div>
         ) : null}
@@ -551,12 +550,12 @@ export function WorkspaceProfileStage({
                 onClick={handleSkip}
                 data-testid="onboarding-s1-skip"
               >
-                {S1_SKIP_LABEL}
+                {formatMessage(S1_SKIP_LABEL_KEY)}
               </Button>
               <span className="onboarding-reentry-sep" aria-hidden="true"> · </span>
             </>
           ) : null}
-          {showAcceptDefault ? null : S1_REENTRY}
+          {showAcceptDefault ? null : formatMessage(S1_REENTRY_KEY)}
         </p>
       </form>
 
@@ -567,7 +566,7 @@ export function WorkspaceProfileStage({
         aria-hidden="true"
         data-testid="onboarding-s1-preview"
       >
-        <p className="text-meta font-bold text-ink-muted">사이드바 미리보기</p>
+        <p className="text-meta font-bold text-ink-muted">{formatMessage("onboarding.workspaceProfile.sidebarPreview")}</p>
         <div className="flex min-w-0 items-center gap-2 font-bold text-ink">
           <span className="onboarding-preview-ws" data-empty={previewName ? undefined : ""}>
             {initialOf(previewName)}
@@ -576,7 +575,7 @@ export function WorkspaceProfileStage({
             className={cn("truncate", !previewName && "font-normal text-ink-muted")}
             data-testid="onboarding-s1-preview-workspace"
           >
-            {previewName || "워크스페이스 이름"}
+            {previewName || formatMessage("onboarding.workspaceProfile.workspaceName")}
           </span>
         </div>
         <div className="flex min-w-0 items-center gap-2">
@@ -589,10 +588,10 @@ export function WorkspaceProfileStage({
               )}
               data-testid="onboarding-s1-preview-name"
             >
-              {previewDisplay || "표시 이름"}
+              {previewDisplay || formatMessage("onboarding.workspaceProfile.displayName")}
             </b>
             <span className="truncate font-mono text-meta text-ink-muted">
-              @{previewHandle || "핸들"}
+              @{previewHandle || formatMessage("onboarding.workspaceProfile.handle")}
             </span>
           </span>
         </div>

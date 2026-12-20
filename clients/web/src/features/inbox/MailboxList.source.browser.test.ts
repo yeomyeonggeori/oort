@@ -23,6 +23,7 @@ import { MailboxList } from "./MailboxList";
 //   ② 출처 줄은 한 줄이고 긴 출처는 말줄임으로 접히며(대조: 그 줄은 실제로 넘친다) 이름 줄과 겹치지 않는다.
 //   ③ 줄 이동 0: 읽음으로 바뀔 때 모든 줄의 위치가 그대로이고(Δ 0), 이름이 늦게 풀려 출처 글이 바뀌어도 그대로이며,
 //      새 항목이 맨 위에 올 때 기존 줄은 높이가 그대로이고 정확히 한 줄 높이만큼만 내려간다.
+//   ④ 꼬리 「· ○○ 님 요청」(#7210)이 늦게 풀려 출처 줄 끝에 붙어도 모든 줄의 위치 · 높이가 그대로다(Δ 0).
 //
 // 이름은 모두 가상 인물이다.
 // =============================================================================
@@ -163,12 +164,20 @@ describe("받은함 출처 한 줄의 기하 (#5696)", () => {
         }),
         ...before,
       ];
-      const hosts = { before, allRead, pending, arrived };
+      // 꼬리가 늦게 풀린다(#7210): 풀기 읽기 답이 와서 스레드 · DM · 긴 채널 줄 끝에 「· ○○ 님 요청」이 붙는다.
+      const tailed = before.map((e) =>
+        e.key === "thread" || e.key === "dm" || e.key === "mention"
+          ? { ...e, requester: { kind: "named" as const, name: "한서연" } }
+          : e
+      );
+      const hosts = { before, allRead, pending, arrived, tailed };
       const html = Object.fromEntries(
         Object.entries(hosts).map(([id, list]) => [id, markup(list, locale)])
       ) as Record<keyof typeof hosts, string>;
       expect(html.before).toContain("스레드 · #workbench");
       expect(html.before).not.toContain("##");
+      expect(html.tailed).toContain("스레드 · #workbench · 한서연 님 요청");
+      expect(html.before).not.toContain("님 요청");
 
       const candidates = [...Object.values(html).join("").matchAll(/class="([^"]*)"/g)]
         .flatMap((m) => (m[1] ?? "").split(/\s+/))
@@ -237,6 +246,7 @@ describe("받은함 출처 한 줄의 기하 (#5696)", () => {
                       allRead: rows("allRead"),
                       pending: rows("pending"),
                       arrived: rows("arrived"),
+                      tailed: rows("tailed"),
                       sources,
                     };
                   });
@@ -276,6 +286,7 @@ describe("받은함 출처 한 줄의 기하 (#5696)", () => {
                   };
                   shift(result.before, result.allRead, "읽음으로 바뀜");
                   shift(result.before, result.pending, "늦게 풀린 이름");
+                  shift(result.before, result.tailed, "늦게 풀린 요청 꼬리");
                   const fresh = result.arrived[0] as RowBox;
                   result.before.forEach((row: RowBox, i: number) => {
                     const after = result.arrived[i + 1] as RowBox;

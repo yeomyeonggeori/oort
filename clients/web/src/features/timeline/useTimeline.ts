@@ -4,6 +4,7 @@ import {
   pruneRecoveryMarkers,
   RECOVERY_MARKER_TTL_MS,
 } from "@momo/core/features/timeline/divider";
+import { isSignalMessage } from "@momo/core/features/timeline/signal";
 import {
   deleteMessage as deleteMessageRequest,
   editMessage as editMessageRequest,
@@ -12,7 +13,6 @@ import {
   fetchMessages,
   fetchReactionSnapshot,
   removeMessageUnfurls,
-  sendMessage,
   setPin,
   setReaction,
   uuidEq,
@@ -26,49 +26,23 @@ import {
   pinnedPayloadToWire,
   type RealtimeHandle,
 } from "@/lib/realtime";
-import { subscribeRestOutcome } from "@momo/core/lib/http";
 import { causeOfFailure } from "@momo/core/features/connection/failure";
-import { isBelowHistoryFloor, isMessageBeforeLeave, pendingAfterSendFailure } from "@momo/core/features/channels/dmLeave";
+import { isBelowHistoryFloor } from "@momo/core/features/channels/dmLeave";
 import type { ConnectionCause } from "@momo/core/features/connection/model";
 import { deviceOnlineNow } from "@/lib/deviceOnline";
-import {
-  bundleCarriesOptions,
-  bundleHead,
-  bundleMayPost,
-  failBundleTail,
-  planSendBundle,
-  postBundleInOrder,
-  retryBundleTail,
-  type BundlePoster,
-} from "@momo/core/features/expressions/sendBundle";
+import { bundleCarriesOptions, planSendBundle } from "@momo/core/features/expressions/sendBundle";
 import type { Expression } from "@momo/core/features/expressions/types";
+import type { SendFailureKind } from "@momo/core/features/connection/sendFailure";
+import { acquireSendLine, type SendLine } from "./sendLine";
+import { noteSendConfirmed } from "./sendMarkFade";
+import type { SendEntry } from "@momo/core/features/connection/sendQueue";
+import { getCurrentSlot } from "@/lib/session";
 import {
-  BROWSER_ONLINE_EVENT,
-  PAGE_LEAVE_EVENT,
-  isFailedRow,
-  isSendingRow,
-  isServerAnswer,
-  pickAutoResends,
-  recordSendFailure,
-  resendAllContinuesAfter,
-  type SendFailureKind,
-  type SendFailureRecord,
-} from "@momo/core/features/connection/sendFailure";
-import {
-  forgetFailedSend,
-  readFailedSends,
-  rememberFailedSend,
-} from "@/features/chat/draftStore";
-import {
-  addPending,
   applyEditedMessage,
   applyTombstone,
-  discardPending,
   emptyTimeline,
-  failPending,
   pinSettledEchoes,
   reconcileMessages,
-  removePending,
   unsettledPending,
   type EchoPins,
   type PendingMessage,
@@ -101,17 +75,17 @@ import {
   NO_RECOVERY,
   type RecoveryMarkerVerdict,
 } from "@momo/core/features/timeline/recoveryMarker";
-import {
-  runPersonalAgentCall,
-  type PersonalCallSpec,
-} from "@/features/work/personalAgentCalling";
+import type { PersonalCallSpec } from "@/features/work/personalAgentCalling";
 import { prefersReducedMotion } from "@/app/sidebarPane";
+import { grantBigEmojiPop } from "./bigEmojiPop";
+import { ingestReactionChange } from "./reactionChipMotion";
+import type { ReactionChangeSource } from "@momo/core/features/timeline/reactionMotion";
 import {
-  applyReactionDelta,
   clearMessageReactions,
   emptyReactions,
   normalizeReactionSnapshot,
   toggleDirection,
+  type ReactionChange,
   type ReactionMap,
 } from "@momo/core/features/timeline/reactions";
 import {
@@ -147,6 +121,31 @@ const PAGE_LIMIT = 50;
 /** 대화를 바꾼 첫 렌더가 내주는 빈 상태(#5678). 렌더마다 새 객체를 만들지 않는다. */
 const SWITCHING_STATE: TimelineState = emptyTimeline();
 const NO_MARKERS: RecoveryMarker[] = [];
+const NO_PENDING: PendingMessage[] = [];
+const NO_FAILURE_KINDS: ReadonlyMap<string, SendFailureKind> = new Map();
+
+/** 같은 행들(같은 객체, 같은 차례)인가. 보내기 줄은 바뀌지 않은 행을 같은 객체로 준다. */
+function samePendingRows(a: readonly PendingMessage[], b: readonly PendingMessage[]): boolean {
+  return a.length === b.length && a.every((row, index) => row === b[index]);
+}
+
+function sameFailureKinds(
+  a: ReadonlyMap<string, SendFailureKind>,
+  b: ReadonlyMap<string, SendFailureKind>
+): boolean {
+  if (a.size !== b.size) return false;
+  for (const [id, kind] of a) if (b.get(id) !== kind) return false;
+  return true;
+}
+
+const NO_SEND_ENTRIES: ReadonlyMap<string, SendEntry> = new Map();
+
+/** 줄의 기록은 바뀔 때만 새 객체다(코어 `replace`): 같은 열쇠의 같은 객체면 그대로다. */
+function sameSendEntries(a: ReadonlyMap<string, SendEntry>, b: ReadonlyMap<string, SendEntry>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [id, entry] of a) if (b.get(id) !== entry) return false;
+  return true;
+}
 
 /**
  * 옛 쪽 읽기가 `failures` 번 이어 실패한 뒤, 맨 위 닿음으로 다시 읽기까지 둘 간격(#5662): 1초에서 두 배씩, 30초에서 멈춘다.
@@ -222,12 +221,21 @@ export interface UseTimelineResult {
    */
   discard: (clientMsgId: string) => PendingMessage | null;
   /**
-   * 실패한 모든 행을 보낸 순서대로 같은 키로 다시 보낸다(#5221). 손으로 누른 것이므로 서버가 거절했던 글도 포함한다.
+   * 실패한 모든 행을 보낸 순서대로 같은 키로 다시 보낸다(#5221). 서버가 거절한 글은 다시 보내도 같은 답이라 세우지 않는다(#6852).
    * 네트워크로 또 실패하면 멈춘다(뒤의 글이 앞의 글을 앞지르지 않게). 서버가 거절한 글은 건너뛰고 이어 간다.
    */
   resendAll: () => Promise<void>;
   /** 실패한 행마다 원인 한 줄의 종류(#5221). 알 수 없는 오류는 항목이 없다. 되살린 행도 남겨 둔 종류가 돌아온다. */
   failureKinds: ReadonlyMap<string, SendFailureKind>;
+  /**
+   * 이 대화의 행마다 보내기 줄의 기록(#6852): 단계 · 이번 5분이 시작된 때 · 시도 수 · 실패 이유. 글 옆의 표시(시계 · 점 · 실패 아이콘 ·
+   * 연필)가 읽는다. 줄이 모르는 행은 키가 없다.
+   */
+  sendEntries: ReadonlyMap<string, SendEntry>;
+  /** 이 대화의 실패한 글(거절 포함)을 모두 이 기기에서 지운다(#6852 알약의 「모두 지우기」 — 확인은 부르는 쪽이 받는다). 지운 수. */
+  discardAll: () => number;
+  /** 「모두 지우기」가 지금 지울 글의 수(#6920, 줄의 `discardableCount`). 다른 창이 보내는 중인 글은 빠진다. 확인 창이 이 수를 말한다. */
+  discardableCount: number;
   /**
    * 맨 위에 닿았을 때의 옛 쪽 읽기. 거부하지 않는다(실패는 `olderFailed`). 이미 읽는 중이면 하나 더 내지 않고, 실패가 이어지면
    * 닿을 때마다 바로 다시 내지 않고 간격을 둔다(#5662).
@@ -356,6 +364,9 @@ export function useTimeline(
   const olderVisitRef = useRef(0);
   // 이어진 옛 쪽 실패 수와 마지막 실패 시각 — 맨 위 닿음으로 다시 읽을 때의 간격(`olderRetryGapMs`).
   const olderFailuresRef = useRef({ count: 0, atMs: 0 });
+  // 이 방문에서 마지막으로 합친 옛 쪽의 다음 읽을 자리. 합친 쪽이 `state.oldestSeq` 에 비치는 것은 다음 렌더라, 읽기가 끝난 뒤 그 렌더
+  // 전에 오는 부름(타이머로 나가는 맨 위 닿음 · 가상 목록 `startReached`)은 앞 렌더의 `readOlder` 로 같은 쪽을 한 번 더 읽는다.
+  const olderCursorRef = useRef<{ visit: number; before: number | null } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   // B11. Kept beside the messages rather than inside them: a reaction changes
   // far more often than the message it annotates, and folding it into the row
@@ -426,10 +437,12 @@ export function useTimeline(
     },
     [workspaceId, applyPins]
   );
+  // 반응 지도를 바꾸는 문(#6847). `source` 는 그 변화가 어디서 왔는지다: 실시간 프레임(`live`)과 이 화면의 내 누름(`mine`)만 칩의
+  // 움직임 장부에 적히고(`reactionChipMotion.ts`), 나머지(실패한 누름의 되돌림 등)는 끝 상태만 맞춘다.
   const applyReaction = useCallback(
-    (change: Parameters<typeof applyReactionDelta>[1]) => {
+    (change: ReactionChange, source: ReactionChangeSource, occurredAtMs?: number) => {
       touchResync(change.messageId);
-      reactionsRef.current = applyReactionDelta(reactionsRef.current, change);
+      reactionsRef.current = ingestReactionChange(reactionsRef.current, change, source, occurredAtMs);
       setReactions(reactionsRef.current);
     },
     [touchResync]
@@ -440,6 +453,16 @@ export function useTimeline(
   const newestSeqRef = useRef<number | null>(null);
   // 레일 없이 기록만 읽은 채널. 레일이 뒤늦게 와서 효과가 다시 돌 때 화면의 기록을 지우지 않는다.
   const restOnlyChannelRef = useRef<string | null>(null);
+  // 지금 대화를 여는 머리 · 반응 읽기(#6708). 레일만 늦게 와 효과가 다시 돌 때 이 읽기를 끊지 않고 이어 쓴다. `key` 는 그 읽기를 연 대화 ·
+  // 계정 · 다시 읽기 차례, `failed` 는 머리 읽기가 실패했는가.
+  const coldReadRef = useRef<{ key: string | null; cancelled: boolean; failed: boolean } | null>(null);
+  useEffect(
+    () => () => {
+      if (coldReadRef.current) coldReadRef.current.cancelled = true;
+      coldReadRef.current = null;
+    },
+    []
+  );
   // 받아 둔 글이 있으면(= 머리 읽기가 실패했어도 레일이 글을 줬다) 다시 읽기가 그 글을 비우지 않는다. 비우면 「받아 둔 글은
   // 유지」가 다시 시도를 누르는 순간 깨진다.
   const keepOnReloadRef = useRef(false);
@@ -509,7 +532,11 @@ export function useTimeline(
           alreadyHeld: heldIdsRef.current.has(key),
           reducedMotion,
         });
-        if (play === 1) playOnMountRef.current.add(key);
+        if (play === 1) {
+          playOnMountRef.current.add(key);
+          // 큰 이모지의 튐(R-9)도 같은 도착에서만 허락한다. 줄 등장의 상한(동시 3)과 따로 세고, 1초 안에 처음 그려질 때만 쓴다.
+          grantBigEmojiPop(message.id);
+        }
         heldIdsRef.current.add(key);
       }
       // Same-tick Centrifugo bursts call applyBatch once per publication
@@ -596,41 +623,20 @@ export function useTimeline(
   }, []);
 
   // ---- optimistic send (M10) ------------------------------------------------
-  // The pending list is mirrored in a ref so a retry can read the row it is
-  // retrying without making the callbacks depend on the list (which would
-  // rebuild the composer's handler on every keystroke of every other sender).
-  const updatePending = useCallback(
-    (fn: (list: PendingMessage[]) => PendingMessage[]) => {
-      pendingRef.current = fn(pendingRef.current);
-      setPending(pendingRef.current);
-    },
-    []
-  );
-
-  // 보내지 못한 글의 장부(#5221). 코어 `PendingMessage`는 폰과 나눠 쓰므로 건드리지 않고 행 곁에 clientMsgId로 둔다
-  // (`callSpecsRef`와 같은 모양). 자동 재전송의 판정(어떤 실패를 몇 번 얼마 동안)은 코어 `pickAutoResends` 하나다.
-  const failuresRef = useRef(new Map<string, SendFailureRecord>());
+  // 보내기 · 다시 보내기 · 모두 다시 보내기 · 지우기는 세션의 보내기 줄(`sendLine.ts` → 코어 실행기 #6720) 하나를 지난다(#6804). 다시 보낼지 ·
+  // 언제 · 몇 번 · 언제 실패로 둘지는 코어가 정하고, 줄은 세션에 하나라 채널을 옮겨도 이어 보낸다. 이 훅은 자기 채널의 행을 읽기만 한다
+  // (`pending` · `failureKinds`). 스스로 다시 보내는 동안 행은 보내는 중 모양 그대로이고, 실패 모양은 끝에 한 번 선다.
+  // The pending list is mirrored in a ref so the merge gate (`applyBatch`) and the settle sweep read it without depending on the list.
   const [failureKinds, setFailureKinds] = useState<ReadonlyMap<string, SendFailureKind>>(
     () => new Map()
   );
-  const syncFailureKinds = useCallback(() => {
-    const next = new Map<string, SendFailureKind>();
-    for (const [id, record] of failuresRef.current) {
-      if (record.kind !== null) next.set(id, record.kind);
-    }
-    setFailureKinds(next);
-  }, []);
-  // 채널을 떠날 때 아직 날아가던 요청의 열쇠. 그 요청이 실패로 끝나면 이 기기에 남겨 돌아왔을 때 실패 행이 되게 한다.
-  const orphansRef = useRef(new Set<string>());
-  /** 이 글은 끝났다(보냈다·지웠다·서버가 이미 받았다): 장부와 이 기기의 저장본에서 지운다. */
-  const forgetRow = useCallback(
-    (row: Pick<PendingMessage, "clientMsgId" | "channelId">) => {
-      orphansRef.current.delete(row.clientMsgId);
-      forgetFailedSend(workspaceId, row.channelId, row.clientMsgId);
-      if (failuresRef.current.delete(row.clientMsgId)) syncFailureKinds();
-    },
-    [workspaceId, syncFailureKinds]
-  );
+  const [sendEntries, setSendEntries] = useState<ReadonlyMap<string, SendEntry>>(() => NO_SEND_ENTRIES);
+  const [discardableCount, setDiscardableCount] = useState(0);
+  /** 기록의 `inFlightElsewhere`를 마지막으로 읽은 값(#6920). 기록 객체는 그대로인 채 값만 바뀌므로 따로 견준다. */
+  const elsewhereRef = useRef("");
+  // 이 타임라인이 마운트된 계정 칸. 보내기 줄과 이 기기의 저장본은 이 칸의 것이다(ADR-0227 D4 · I-3 · #6368).
+  const [accountSlot] = useState(getCurrentSlot);
+  const lineRef = useRef<SendLine | null>(null);
 
   // Which channel the hook is currently showing, read by in-flight sends that
   // resolved after the user moved on. Without it a POST for channel A could
@@ -646,6 +652,8 @@ export function useTimeline(
     (messages: readonly Message[], channel: string) => {
       const candidates = messages.filter((message) => {
         const folded = message.id.toLowerCase();
+        // ADR-0235 D3 · D7 (#7468): 신호 글은 링크 미리보기 요청 자체를 보내지 않는다.
+        if (isSignalMessage(message)) return false;
         if (!messageMayHaveUnfurls(message.body)) return false;
         if (unfurlReadsRef.current.has(folded)) return false;
         unfurlReadsRef.current.add(folded);
@@ -670,144 +678,71 @@ export function useTimeline(
     [workspaceId, applyUnfurls]
   );
 
-  // 개인 에이전트를 부른 전송의 계획. 코어 `PendingMessage`는 폰과 나눠 쓰므로 건드리지
-  // 않고 이 훅 안에 clientMsgId로 둔다. 메시지가 확정되면(= 호출까지 끝나면) 지운다.
-  const callSpecsRef = useRef(new Map<string, PersonalCallSpec>());
   const { store: expressionStore } = useExpressions();
 
-  const post = useCallback(
-    /** 보냈으면 true, 실패했으면 false. */
-    async (row: PendingMessage, automatic = false): Promise<boolean> => {
-      try {
-        const deliver = () =>
-          sendMessage(
-          workspaceId,
-          row.channelId,
-          row.clientMsgId,
-          row.body,
-          {
-            ...(row.routing ? { routing: row.routing } : {}),
-            ...(row.replyToId === undefined
-              ? {}
-              : { replyToId: row.replyToId }),
-            // ADR-0151 — 재시도가 **같은 파일들**을 다시 묶는다. 서버는 이미
-            // 묶인 첨부를 두 번 묶기를 거절하지만(`AlreadyLinked`), 같은 멱등키의
-            // 재전송은 첫 요청이 만든 메시지를 그대로 돌려주므로 그 거절에
-            // 닿지 않는다. 여기서 id 를 떨구면 재시도가 파일 없는 메시지를
-            // 보내게 되고, 그것이 서버가 롤백으로까지 막는 바로 그 결과다.
-            ...(row.attachments === undefined || row.attachments.length === 0
-              ? {}
-              : { attachmentIds: row.attachments.map((a) => a.id) }),
-            // #5005 — 입력칸 ✕로 끈 채 보낸 메시지의 재시도도 **같은 요청**이다. 서버는 이미 저장된
-            // 메시지의 재시도에서 이 필드를 다시 판단하지 않으므로, 첫 요청이 닿지 못했다면 여기서
-            // 떨군 순간 사람이 끈 카드가 되살아난다.
-            ...(row.suppressUnfurl === true ? { suppressUnfurl: true } : {}),
-          }
-        );
-        const spec = callSpecsRef.current.get(row.clientMsgId);
-        let confirmed: Message;
-        let callResult: Awaited<ReturnType<typeof runPersonalAgentCall>> | null = null;
-        if (spec) {
-          callResult = await runPersonalAgentCall({
-            workspaceId,
-            channelId: row.channelId,
-            clientMsgId: row.clientMsgId,
-            text: row.body,
-            spec,
-            deliver,
-          });
-          confirmed = callResult.message;
-        } else {
-          confirmed = await deliver();
-        }
-        // The response IS the committed server echo (seq-authoritative), so
-        // merging it is not optimistic rendering: it is the same reconcile the
-        // realtime frame gets, and whichever arrives second dedupes by seq.
-        expressionStore?.recordSuccess(row.body, confirmed.id);
-        // 나가기 전 글의 늦은 성공이 나간 뒤의 화면에 되살아나지 않게: 하한 아래 seq 는 그리지 않는다(`historyFloorOf`).
-        if (
-          channelRef.current === row.channelId &&
-          !isBelowHistoryFloor(confirmed.seq, historyFloorOfRef.current?.(row.channelId) ?? null)
-        ) {
-          applyBatch([confirmed]);
-        }
-        updatePending((list) => removePending(list, row.clientMsgId));
-        forgetRow(row);
-        if (spec && callResult) {
-          // 메시지는 확정됐다. 이후의 재시도는 메시지가 아니라 호출 쪽의 것이다.
-          callSpecsRef.current.delete(row.clientMsgId);
-          spec.onResult(callResult);
-        }
-        return true;
-      } catch (error) {
-        // ADR-0177 증보 2026-11-14 D17: 같은 키의 글이 이미 내 읽기 하한 아래에 저장돼 있다(나가기 전 대화의 글). 실패 행·실패
-        // 기록·이 기기의 못 보낸 글로 남기지 않고 조용히 지운다.
-        if (isMessageBeforeLeave(error)) {
-          updatePending((list) => pendingAfterSendFailure(list, row.clientMsgId, error).list);
-          forgetRow(row);
-          return false;
-        }
-        // The row stays where it is and states 전송 실패 with a retry (R-1 §3),
-        // which is the same inline failure path a server-stored `failed`
-        // message row uses. No toast, no banner far from the message.
-        const record = recordSendFailure(
-          failuresRef.current.get(row.clientMsgId),
-          error,
-          deviceOnlineNow(),
-          Date.now(),
-          automatic
-        );
-        const listed = pendingRef.current.some((p) => p.clientMsgId === row.clientMsgId);
-        const orphan = orphansRef.current.delete(row.clientMsgId);
-        // 목록에도 없고 떠난 채널의 고아도 아니면 서버의 echo 가 이미 정착시킨 행이다(응답만 늦게 실패했다):
-        // 글은 서버에 있으므로 되살릴 것이 없다.
-        if (listed || orphan) {
-          failuresRef.current.set(row.clientMsgId, record);
-          syncFailureKinds();
-          if (listed) updatePending((list) => failPending(list, row.clientMsgId));
-          // 개인 에이전트 호출의 계획은 함수를 들고 있어 남길 수 없다. 그런 전송만 메모리에 둔다(지금까지와 같다).
-          if (!callSpecsRef.current.has(row.clientMsgId)) {
-            rememberFailedSend(workspaceId, row, record.kind);
-          }
-        }
-        return false;
+  /** 줄에서 이 채널의 행과 실패 이유를 다시 읽는다. 바뀌지 않았으면 그리지 않는다. */
+  const syncPending = useCallback(() => {
+    const line = lineRef.current;
+    const channel = channelRef.current;
+    const next = line === null || channel === null ? NO_PENDING : line.rowsFor(channel);
+    if (!samePendingRows(next, pendingRef.current)) {
+      pendingRef.current = next;
+      setPending(next);
+    }
+    const kinds = line === null ? NO_FAILURE_KINDS : line.failureKinds();
+    setFailureKinds((previous) => (sameFailureKinds(previous, kinds) ? previous : new Map(kinds)));
+    // 줄의 기록(#6852): 스스로 다시 보내는 동안 행은 그대로라도 단계 · 시도 수가 바뀐다 - 점은 그것을 읽는다.
+    const entries = new Map<string, SendEntry>();
+    if (line !== null) {
+      for (const row of pendingRef.current) {
+        const entry = line.entryFor(row.clientMsgId);
+        if (entry !== undefined) entries.set(row.clientMsgId, entry);
       }
-    },
-    [workspaceId, applyBatch, updatePending, expressionStore, forgetRow, syncFailureKinds]
-  );
+    }
+    // 다른 창이 보내는 중(#6920)은 같은 기록 객체의 값만 바뀐다: 그 값이 바뀌면 새 지도로 다시 그린다.
+    const elsewhere = [...entries].filter(([, entry]) => entry.inFlightElsewhere === true).map(([id]) => id).join("\n");
+    const elsewhereChanged = elsewhere !== elsewhereRef.current;
+    elsewhereRef.current = elsewhere;
+    setSendEntries((previous) => (!elsewhereChanged && sameSendEntries(previous, entries) ? previous : entries));
+    setDiscardableCount(line === null || channel === null ? 0 : line.discardableCount(channel));
+  }, []);
 
-  // 이모티콘 + 글 묶음의 앞 메시지가 나가지 못했다(#5453): 보내지 않은 뒤 메시지를 실패 모양으로 맞춘다. 글을 잃지 않게 행은 남기고, 이유 한 줄은 앞
-  // 메시지와 같다(같은 실패다). 이 기기에도 남겨서 새로고침 뒤에도 같은 순서 규칙(`after`)이 돌아온다.
-  const heldRows = useCallback(
-    (rows: PendingMessage[], because: PendingMessage) => {
-      const record = failuresRef.current.get(because.clientMsgId);
-      updatePending((list) => failBundleTail(list, because.clientMsgId));
-      for (const row of rows) {
-        if (record !== undefined) {
-          failuresRef.current.set(
-            row.clientMsgId,
-            recordSendFailure(failuresRef.current.get(row.clientMsgId), record.failure, deviceOnlineNow(), Date.now(), false)
-          );
-        }
-        if (!callSpecsRef.current.has(row.clientMsgId)) rememberFailedSend(workspaceId, row, record?.kind ?? null);
-      }
-      syncFailureKinds();
-    },
-    [workspaceId, updatePending, syncFailureKinds]
-  );
+  // 서버가 확정한 글: 응답이 곧 확정본이라(seq) 실시간 프레임과 같은 문으로 들인다. 떠난 채널의 글은 들이지 않는다(그 채널을 다시 열면 읽힌다).
+  // 행을 줄에서 빼기 **전에** 들여서(`applyBatch`가 `pendingRef`의 에코를 본다) 에코의 시각이 확정본으로 이어진다(#5624).
+  const onConfirmedRef = useRef<(message: Message, row: PendingMessage | null) => void>(() => undefined);
+  onConfirmedRef.current = (message, row) => {
+    // 확정으로 내려가는 대기 줄의 시계는 제자리에서 흐리게 사라진다(#6852).
+    if (row !== null) noteSendConfirmed(row.clientMsgId);
+    if (row !== null) expressionStore?.recordSuccess(row.body, message.id);
+    const channel = row?.channelId ?? message.channelId;
+    // 나가기 전 글의 늦은 성공이 나간 뒤의 화면에 되살아나지 않게: 하한 아래 seq 는 그리지 않는다(`historyFloorOf`).
+    if (
+      channelRef.current === channel &&
+      !isBelowHistoryFloor(message.seq, historyFloorOfRef.current?.(channel) ?? null)
+    ) {
+      applyBatch([message]);
+    }
+  };
 
-  /** 머리 행을 보내고, 묶음이면 뒤 행을 이어서 보낸다. 처음 보내기·다시·모두 다시·저절로 다시가 모두 이 한 길을 지난다(순서 문은 코어 `postBundleInOrder`). */
-  const postChain = useCallback(
-    (head: PendingMessage, automatic: boolean): Promise<boolean> => {
-      const poster: BundlePoster = {
-        list: () => pendingRef.current,
-        post: (row) => post(row, automatic),
-        held: heldRows,
-      };
-      return postBundleInOrder(head, poster);
-    },
-    [post, heldRows]
-  );
+  // 세션의 보내기 줄(로그인한 셸이 쥔다 - `useSessionSendLine`)을 이 화면도 잡는다. 셸 없이 뜬 화면(하네스 · 시험)에서는 이 화면이 줄의 주인이다.
+  // 대화가 없는 화면(스트레스 도구 - `channelId` null)은 줄을 잡지 않는다: 남은 글을 몰래 이어 보내 재는 값에 네트워크가 섞이지 않게.
+  const wantsLine = channelId !== null;
+  useEffect(() => {
+    if (!wantsLine) return;
+    const handle = acquireSendLine({ workspaceId, memberId: authorMemberId, slot: accountSlot });
+    const line = handle.line;
+    lineRef.current = line;
+    const unsubscribe = line.subscribe((event) => {
+      if (event.type === "confirmed") onConfirmedRef.current(event.message, event.row);
+      syncPending();
+    });
+    syncPending();
+    return () => {
+      unsubscribe();
+      if (lineRef.current === line) lineRef.current = null;
+      handle.release();
+    };
+  }, [wantsLine, workspaceId, authorMemberId, accountSlot, syncPending]);
 
   const send = useCallback(
     async (body: string, options?: TimelineSendOptions) => {
@@ -848,119 +783,40 @@ export function useTimeline(
           : bundle.messages.map((message, index) =>
               makeRow(message.clientMsgId, message.body, bundleCarriesOptions(bundle.messages, index), message.after)
             );
-      if (options?.personalCall) {
-        callSpecsRef.current.set(rows[rows.length - 1].clientMsgId, options.personalCall);
-      }
-      updatePending((list) => rows.reduce(addPending, list));
-      await postChain(rows[0], false);
+      const line = lineRef.current;
+      if (line === null) return;
+      await line.send(rows, options?.personalCall);
     },
-    [channelId, authorMemberId, postChain, updatePending]
+    [channelId, authorMemberId]
   );
 
-  const resend = useCallback(
-    async (clientMsgId: string) => {
-      const row = pendingRef.current.find((p) => p.clientMsgId === clientMsgId);
-      if (!row || isSendingRow(row)) return;
-      // 이모티콘 + 글 묶음의 뒤 메시지에서 눌러도 앞 메시지부터다(#5453): 뒤가 앞지르지 못한다. 묶음이 아니면 머리는 이 행 자신이다.
-      const head = bundleHead(pendingRef.current, row);
-      if (isSendingRow(head)) return;
-      updatePending((list) => retryBundleTail(list, head.clientMsgId));
-      await postChain(head, false);
-    },
-    [postChain, updatePending]
-  );
+  const resend = useCallback(async (clientMsgId: string) => {
+    // 같은 열쇠 · 같은 본문, 새 5분. 묶음의 뒤 메시지에서 눌러도 앞 메시지부터다(코어 `resendSend` · `bundleHead`).
+    await lineRef.current?.resend(clientMsgId);
+  }, []);
 
   const resendAll = useCallback(async () => {
-    // 지금 실패한 행의 사본(보낸 순서). 도는 동안 정착·삭제된 행은 건너뛴다.
-    const failed = pendingRef.current.filter(isFailedRow);
-    for (const snapshot of failed) {
-      const row = pendingRef.current.find((p) => p.clientMsgId === snapshot.clientMsgId);
-      if (!row || !isFailedRow(row)) continue;
-      // 묶음의 뒤 메시지는 앞 메시지의 차례에 함께 나간다(#5453). 앞이 서버에 거절돼 남아 있어도 뒤가 앞지르지 않는다.
-      if (!bundleMayPost(row, pendingRef.current)) continue;
-      updatePending((list) => retryBundleTail(list, row.clientMsgId));
-      const sent = await postChain(row, false);
-      // 네트워크로 또 실패하면 멈춘다(뒤의 글이 앞의 글을 앞지르지 않게). 서버가 거절한 글은 건너뛰고 이어 간다.
-      if (!sent && !resendAllContinuesAfter(failuresRef.current.get(row.clientMsgId))) break;
-    }
-  }, [postChain, updatePending]);
-
-  // 결정 ⑤: 네트워크로 못 보낸 글만 연결이 돌아오면 같은 멱등 키로 저절로 다시 보낸다(한 글 3회·5분). 한 번에 한
-  // 행이고, 실패하면 다음 신호까지 쉰다. 기기가 꺼져 있다고 알면 신호(online)를 기다린다.
-  const autoRunningRef = useRef(false);
-  const autoResendPass = useCallback(async () => {
-    if (autoRunningRef.current || deviceOnlineNow() === false) return;
-    autoRunningRef.current = true;
-    try {
-      for (;;) {
-        const [id] = pickAutoResends(pendingRef.current, failuresRef.current, Date.now());
-        const row = id === undefined ? undefined : pendingRef.current.find((p) => p.clientMsgId === id);
-        if (row === undefined) return;
-        updatePending((list) => retryBundleTail(list, row.clientMsgId));
-        if (!(await postChain(row, true))) return;
-      }
-    } finally {
-      autoRunningRef.current = false;
-    }
-  }, [postChain, updatePending]);
-
-  // 「연결이 돌아왔다」는 신호 둘: 브라우저가 온라인을 알렸다, 서버가 답했다(5xx 응답은 아니다). 실패한 행이 없으면
-  // 콜백은 아무 일도 하지 않는다. S-A 모델이 「서버에 닿음」을 선언·해제하는 것과 같은 사실이다.
-  useEffect(() => {
-    const trigger = () => {
-      void autoResendPass();
-    };
-    window.addEventListener(BROWSER_ONLINE_EVENT, trigger);
-    const unsubscribe = subscribeRestOutcome((outcome) => {
-      if (isServerAnswer(outcome)) trigger();
-    });
-    return () => {
-      window.removeEventListener(BROWSER_ONLINE_EVENT, trigger);
-      unsubscribe();
-    };
-  }, [autoResendPass]);
+    // 이 채널의 실패한 글을 보낸 차례로 다시 세운다. 한 대화에 한 줄이라 앞 글이 끝나기 전에 뒤 글은 나가지 않고, 거절된 글 뒤의 글은 이어 나간다.
+    const channel = channelRef.current;
+    if (channel !== null) await lineRef.current?.resendAll(channel);
+  }, []);
 
   const discard = useCallback(
     (clientMsgId: string): PendingMessage | null => {
-      const result = discardPending(pendingRef.current, clientMsgId);
-      if (result.discarded === null) return null;
-      // 개인 에이전트 호출의 계획은 이 전송의 것이었다. 행이 사라지면 아무도 다시 읽지 않는다.
-      callSpecsRef.current.delete(clientMsgId);
-      forgetRow(result.discarded);
-      updatePending(() => result.list);
-      return result.discarded;
+      // 날아가는 중인 글(이 창이든 다른 창이든)은 지우지 않는다: 서버가 받았을 수 있다.
+      const discarded = lineRef.current?.discard(clientMsgId) ?? null;
+      syncPending();
+      return discarded;
     },
-    [updatePending, forgetRow]
+    [syncPending]
   );
 
-  // 이 채널을 떠날 때(채널 이동·화면 닫힘)와 페이지를 떠날 때(새로고침·창 닫기): 아직 날아가는 요청의 결과는 알 수
-  // 없다. 그 글을 이 기기에 「못 보낸 글」로 남겨 돌아왔을 때 같은 키의 실패 행이 되게 한다(서버가 이미 받았다면
-  // 채널을 열 때 확정 메시지와 만나 정리된다). 이미 실패한 행은 실패한 순간에 남겨 두었다.
-  useEffect(() => {
-    if (!channelId) return;
-    // 장부는 한 번 만든 Map 하나를 끝까지 쓴다(다시 대입하지 않는다). 정리 함수가 같은 Map 을 읽는다.
-    const failures = failuresRef.current;
-    const keepInFlight = (leaving: boolean) => {
-      for (const row of pendingRef.current) {
-        if (row.channelId !== channelId || !isSendingRow(row)) continue;
-        if (callSpecsRef.current.has(row.clientMsgId)) continue;
-        if (leaving) orphansRef.current.add(row.clientMsgId);
-        rememberFailedSend(workspaceId, row, null);
-      }
-    };
-    const onPageHide = () => keepInFlight(false);
-    window.addEventListener(PAGE_LEAVE_EVENT, onPageHide);
-    return () => {
-      window.removeEventListener(PAGE_LEAVE_EVENT, onPageHide);
-      keepInFlight(true);
-      // 떠난 채널 행의 기록은 더 읽는 곳이 없다(돌아오면 남겨 둔 저장본에서 새로 만든다).
-      let changed = false;
-      for (const row of pendingRef.current) {
-        if (row.channelId === channelId && failures.delete(row.clientMsgId)) changed = true;
-      }
-      if (changed) syncFailureKinds();
-    };
-  }, [workspaceId, channelId, syncFailureKinds]);
+  const discardAll = useCallback((): number => {
+    const channel = channelRef.current;
+    const gone = channel === null ? 0 : (lineRef.current?.discardAll(channel) ?? 0);
+    syncPending();
+    return gone;
+  }, [syncPending]);
 
   const backfillAfter = useCallback(
     async (channel: string, stillCurrent: () => boolean) => {
@@ -1014,15 +870,34 @@ export function useTimeline(
   useEffect(() => {
     const open = unsettledPending(state.messages, pendingRef.current);
     if (open.length !== pendingRef.current.length) {
-      // 정착한 행은 이 기기의 저장본에서도 지운다(되살아난 실패 행이 사실은 서버에 있던 글인 경우가 이것이다).
+      // 정착한 행은 보내기 줄에서도 뺀다(날아가는 요청이 없으면 저장본까지 - 되살아난 실패 행이 사실은 서버에 있던 글인 경우가 이것이다).
       const keep = new Set(open.map((p) => p.clientMsgId));
-      for (const row of pendingRef.current) if (!keep.has(row.clientMsgId)) forgetRow(row);
-      updatePending(() => open);
+      for (const row of pendingRef.current) {
+        if (keep.has(row.clientMsgId)) continue;
+        noteSendConfirmed(row.clientMsgId);
+        lineRef.current?.settled(row.clientMsgId);
+      }
+      syncPending();
     }
-  }, [state.messages, updatePending, forgetRow]);
+  }, [state.messages, syncPending]);
 
   useEffect(() => {
     setStateChannelId(channelId);
+    // #6708: 레일만 늦게 온 같은 대화의 재실행이면 머리 · 반응 · 고정을 다시 읽지 않고 구독만 붙인다. 앞 실행의 읽기가 끝났거나
+    // 아직 날아가는 중이면 그 답을 그대로 쓴다(그래서 그 읽기는 효과 정리가 아니라 다음 「여는」 실행 · 언마운트가 끊는다). 앞 읽기가
+    // 실패했으면 지금처럼 레일이 온 김에 다시 읽는다. 구독과 머리 읽기 사이에 온 글은 첫 구독의 꼬리 읽기(`backfillAfter`)가 메운다.
+    const readKey = channelId ? [accountSlot, workspaceId, channelId, authorMemberId, reloadNonce].join("\u0000") : null;
+    const prevRead = coldReadRef.current;
+    const railArrived =
+      realtime !== null &&
+      restOnlyChannelRef.current === channelId &&
+      prevRead !== null &&
+      prevRead.key === readKey &&
+      !prevRead.failed;
+    if (!railArrived && prevRead !== null) {
+      prevRead.cancelled = true;
+      coldReadRef.current = null;
+    }
     if (!channelId) return;
     let cancelled = false;
     // #3676: 기록(REST 머리)은 실시간 레일과 무관하게 읽을 수 있다. 레일이 아직 없거나 끝내 안 와도
@@ -1032,90 +907,79 @@ export function useTimeline(
     const keepLoaded = restOnlyChannelRef.current === channelId || keepOnReloadRef.current;
     keepOnReloadRef.current = false;
     restOnlyChannelRef.current = realtime ? null : channelId;
-    setLoadCause(null);
-    firstSubscribeRef.current = true;
-    newestSeqRef.current = null;
-    markerCounterRef.current = 0;
-    heldIdsRef.current = new Set();
-    replayWatchRef.current = null;
-    consumedArrivalIdsRef.current = new Set();
-    playOnMountRef.current = new Set();
-    // 다른 채널의 행은 비우고, 이 채널의 행은 남긴다(같은 채널에서 이 효과만 다시 도는 경우: 레일이 늦게 와 구독을
-    // 붙일 때). 여기에 이 기기가 남겨 둔 이 채널의 못 보낸 글을 더한다(#5221). 되살린 행은 자동 재전송 대상이
-    // 아니다(처음 실패한 때를 몰라 5분을 셀 수 없다): 장부에는 원인 한 줄의 종류만 남긴다.
-    const restored = readFailedSends(workspaceId, channelId, authorMemberId);
-    updatePending((list) => {
-      const mine = list.filter((p) => p.channelId === channelId);
-      const have = new Set(mine.map((p) => p.clientMsgId));
-      const back = restored.filter((r) => !have.has(r.row.clientMsgId));
-      for (const { row, kind } of back) {
-        if (!failuresRef.current.has(row.clientMsgId)) {
-          failuresRef.current.set(row.clientMsgId, {
-            failure: null,
-            kind,
-            firstFailedAt: row.createdAtMs,
-            autoAttempts: 0,
-          });
-        }
+    // 이 채널의 행은 세션의 보내기 줄이 든다(#6804): 떠났다 돌아와도 그 줄에서 읽고, 이 기기가 남겨 둔 이 채널의 글 중 줄에 없는 것을 들인다
+    // (5분 안이고 거절이 아니면 이어 보내고, 넘었으면 실패 줄 - 코어 `restoreDecision`). 레일만 늦게 온 재실행(`railArrived`)에서도 돈다.
+    lineRef.current?.restoreChannel(channelId);
+    syncPending();
+    if (!railArrived) {
+      const openRead = { key: readKey, cancelled: false, failed: false };
+      coldReadRef.current = openRead;
+      setLoadCause(null);
+      firstSubscribeRef.current = true;
+      newestSeqRef.current = null;
+      markerCounterRef.current = 0;
+      heldIdsRef.current = new Set();
+      replayWatchRef.current = null;
+      consumedArrivalIdsRef.current = new Set();
+      playOnMountRef.current = new Set();
+      if (!keepLoaded) {
+        setState(emptyTimeline());
+        setStatus("loading");
+        setReachedStart(false);
+        setOlderFailed(false);
+        olderFailuresRef.current = { count: 0, atMs: 0 };
+        olderVisitRef.current += 1;
+        olderCursorRef.current = null;
       }
-      return [...mine, ...back.map((r) => r.row)].sort((a, b) => a.createdAtMs - b.createdAtMs);
-    });
-    syncFailureKinds();
-    if (!keepLoaded) {
-      setState(emptyTimeline());
-      setStatus("loading");
-      setReachedStart(false);
-      setOlderFailed(false);
-      olderFailuresRef.current = { count: 0, atMs: 0 };
-      olderVisitRef.current += 1;
+      setRecoveryMarkers([]);
+      setResume({ lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0 });
+      reactionsRef.current = emptyReactions();
+      setReactions(reactionsRef.current);
+      applyPins(emptyPins());
+      unfurlReadsRef.current = new Set();
+      applyUnfurls(emptyUnfurls());
+      visibleRangeRef.current = null;
+
+      // 1) REST head (descending page; merge is order-agnostic).
+      fetchMessages(workspaceId, channelId, { limit: HEAD_LIMIT })
+        .then((page) => {
+          if (openRead.cancelled) return;
+          applyBatch(page.messages);
+          hydrateUnfurls(page.messages, channelId);
+          setReachedStart(page.nextBefore === undefined);
+          setStatus("ready");
+        })
+        .catch((error: unknown) => {
+          if (openRead.cancelled) return;
+          openRead.failed = true;
+          setLoadCause(causeOfFailure(error, deviceOnlineNow()));
+          setStatus("error");
+        });
+
+      // 1b) The channel's reaction map, in parallel and deliberately not fatal.
+      // A channel whose messages loaded but whose chips did not is a channel you
+      // can still read and still send in; turning that into the error state would
+      // trade the whole surface for an annotation.
+      fetchReactionSnapshot(workspaceId, channelId)
+        .then((wire) => {
+          if (openRead.cancelled) return;
+          // Merge rather than replace: a reaction that arrived on the realtime
+          // rail while this request was in flight would otherwise be erased by an
+          // older snapshot.
+          const cold = normalizeReactionSnapshot(wire);
+          reactionsRef.current = { ...cold, ...reactionsRef.current };
+          setReactions(reactionsRef.current);
+        })
+        .catch(() => {
+          /* chips stay empty; the channel is still fully usable */
+        });
+
+      // 1c) The channel's pins, on the same terms as the snapshot above: in
+      // parallel, and not fatal. A header list that failed to load is an absent
+      // accessory; a channel that refuses to open because of one is a broken app.
+      // 이슈 #1146 M2 — "absent" is now something the list can say out loud.
+      loadPins(channelId);
     }
-    setRecoveryMarkers([]);
-    setResume({ lastRecovered: null, lastBackfillCount: 0, resubscribeCount: 0 });
-    reactionsRef.current = emptyReactions();
-    setReactions(reactionsRef.current);
-    applyPins(emptyPins());
-    unfurlReadsRef.current = new Set();
-    applyUnfurls(emptyUnfurls());
-    visibleRangeRef.current = null;
-
-    // 1) REST head (descending page; merge is order-agnostic).
-    fetchMessages(workspaceId, channelId, { limit: HEAD_LIMIT })
-      .then((page) => {
-        if (cancelled) return;
-        applyBatch(page.messages);
-        hydrateUnfurls(page.messages, channelId);
-        setReachedStart(page.nextBefore === undefined);
-        setStatus("ready");
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setLoadCause(causeOfFailure(error, deviceOnlineNow()));
-        setStatus("error");
-      });
-
-    // 1b) The channel's reaction map, in parallel and deliberately not fatal.
-    // A channel whose messages loaded but whose chips did not is a channel you
-    // can still read and still send in; turning that into the error state would
-    // trade the whole surface for an annotation.
-    fetchReactionSnapshot(workspaceId, channelId)
-      .then((wire) => {
-        if (cancelled) return;
-        // Merge rather than replace: a reaction that arrived on the realtime
-        // rail while this request was in flight would otherwise be erased by an
-        // older snapshot.
-        const cold = normalizeReactionSnapshot(wire);
-        reactionsRef.current = { ...cold, ...reactionsRef.current };
-        setReactions(reactionsRef.current);
-      })
-      .catch(() => {
-        /* chips stay empty; the channel is still fully usable */
-      });
-
-    // 1c) The channel's pins, on the same terms as the snapshot above: in
-    // parallel, and not fatal. A header list that failed to load is an absent
-    // accessory; a channel that refuses to open because of one is a broken app.
-    // 이슈 #1146 M2 — "absent" is now something the list can say out loud.
-    loadPins(channelId);
 
     // 2) Realtime rail with resume healing.
     if (!realtime) {
@@ -1243,12 +1107,17 @@ export function useTimeline(
         if (cancelled || belowFloor(event.seq)) return;
         // Idempotent both ways, which is what lets the echo of my own optimistic
         // click land harmlessly on top of it.
-        applyReaction({
-          messageId: event.payload.message_id,
-          memberId: event.payload.member_id,
-          emoji: event.payload.emoji,
-          action: event.payload.action,
-        });
+        // 일어난 때는 서버 시각에서 시계 차를 뺀 이 기기 시각이다: 다시 붙으며 되받은 지난 프레임은 1초가 지나 움직이지 않는다.
+        applyReaction(
+          {
+            messageId: event.payload.message_id,
+            memberId: event.payload.member_id,
+            emoji: event.payload.emoji,
+            action: event.payload.action,
+          },
+          "live",
+          Number.isFinite(event.ts) && event.ts > 0 ? event.ts - serverOffsetRef.current : undefined
+        );
       },
       // 이슈 #1112 — the header list stays live off these two frames alone. The
       // `message.pinned` payload IS the list entry, so nothing here re-reads
@@ -1290,6 +1159,7 @@ export function useTimeline(
       unsub();
     };
   }, [
+    accountSlot,
     realtime,
     workspaceId,
     channelId,
@@ -1302,8 +1172,7 @@ export function useTimeline(
     hydrateUnfurls,
     loadPins,
     addMarker,
-    updatePending,
-    syncFailureKinds,
+    syncPending,
     authorMemberId,
     reloadNonce,
     touchResync,
@@ -1350,8 +1219,14 @@ export function useTimeline(
     async (manual: boolean) => {
       const visit = olderVisitRef.current;
       if (!channelId || reachedStart || olderFlightRef.current === visit) return;
-      const oldest = state.oldestSeq;
+      let oldest = state.oldestSeq;
       if (oldest === null) return;
+      const cursor = olderCursorRef.current;
+      if (cursor !== null && cursor.visit === visit) {
+        // 더 읽을 쪽이 없다는 답을 합친 뒤(`reachedStart` 가 아직 렌더 전)에는 읽지 않는다.
+        if (cursor.before === null) return;
+        oldest = Math.min(oldest, cursor.before);
+      }
       const failures = olderFailuresRef.current;
       if (!manual && failures.count > 0 && Date.now() - failures.atMs < olderRetryGapMs(failures.count)) return;
       olderFlightRef.current = visit;
@@ -1364,6 +1239,7 @@ export function useTimeline(
         // 떠난 대화의 쪽은 지금 대화에 합치지 않는다(합치면 앞 대화 줄이 섞이고, 가장 옛 줄이 내려가 지금 대화의 그 사이를 건너뛴다).
         if (channelRef.current !== channelId || olderVisitRef.current !== visit) return;
         applyBatch(page.messages);
+        olderCursorRef.current = { visit, before: page.nextBefore ?? null };
         hydrateUnfurls(page.messages, channelId);
         if (page.nextBefore === undefined) setReachedStart(true);
         if (channelRef.current === channelId) {
@@ -1423,17 +1299,21 @@ export function useTimeline(
         emoji,
         action,
       };
-      applyReaction(change);
+      applyReaction(change, "mine");
       try {
         await setReaction(workspaceId, message.id, emoji, action);
         // 다시 읽기가 이 요청보다 먼저 읽기 시작했으면 그 답에는 이 반응이 없다 — 그 답이 덮지 않게 한 번 더 알린다(#5885).
         touchResync(message.id);
         if (action === "added") expressionStore?.recordSuccess(emoji, crypto.randomUUID());
       } catch (error) {
-        applyReaction({
-          ...change,
-          action: action === "added" ? "removed" : "added",
-        });
+        // 되돌림은 끝 상태만 맞춘다(움직임 0): 실패는 칩 줄 아래의 오류 문장이 말한다.
+        applyReaction(
+          {
+            ...change,
+            action: action === "added" ? "removed" : "added",
+          },
+          "resync"
+        );
         throw error;
       }
     },
@@ -1535,6 +1415,9 @@ export function useTimeline(
     discard,
     resendAll,
     failureKinds,
+    sendEntries,
+    discardAll,
+    discardableCount,
     loadOlder,
     reload,
     loadingOlder,

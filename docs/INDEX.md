@@ -57,6 +57,7 @@
 | [`docs/runbooks/pgbackrest-pitr.md`](runbooks/pgbackrest-pitr.md) | pgBackRest PITR 폐곡선 |
 | [`docs/runbooks/selfhost-pg-dump-restore.md`](runbooks/selfhost-pg-dump-restore.md) | 셀프호스터 `pg_dump` 백업·복원 |
 | [`docs/runbooks/local-resource-reclaim.md`](runbooks/local-resource-reclaim.md) | 로컬 리소스 회수 |
+| [`docs/runbooks/account-removal-device-data.md`](runbooks/account-removal-device-data.md) | 계정 제거 뒤 이 기기에 지워지는 것 · 남는 것(웹 · 데스크탑) |
 | [`docs/runbooks/cubesandbox-host-install.md`](runbooks/cubesandbox-host-install.md) | CubeSandbox 호스트 설치 |
 | [`docs/runbooks/t3-unsettled-usage-repair.md`](runbooks/t3-unsettled-usage-repair.md) | T3 unsettled usage 수리 |
 | [`docs/runbooks/internal-alpha-onboarding.md`](runbooks/internal-alpha-onboarding.md) | 내부 알파 온보딩 런북 |

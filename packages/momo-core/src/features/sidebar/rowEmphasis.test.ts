@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CHIP_COUNT_CAP,
   CHIP_TONE,
+  formatChipCount,
   readPhaseMayDim,
   rowEmphasis,
   type RowEmphasisInput,
@@ -60,6 +61,9 @@ describe("rowEmphasis — 읽은 줄·안 읽은 줄·열린 줄·음소거 줄"
 
   it("칩 숫자는 99 에서 멈춘다", () => {
     expect(CHIP_COUNT_CAP).toBe(99);
+    expect(formatChipCount(99)).toBe("99");
+    expect(formatChipCount(100)).toBe("99+");
+    expect(formatChipCount(105)).toBe("99+");
     expect(rowEmphasis({ ...READ, unreadCount: 100 }).chip?.glyphs).toBe("99+");
   });
 });

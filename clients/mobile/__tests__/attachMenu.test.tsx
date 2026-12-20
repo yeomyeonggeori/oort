@@ -58,7 +58,7 @@ jest.mock('react-native/Libraries/ReactNative/RendererProxy', () => ({
 const hapticCalls = (jest.requireMock('expo-haptics') as {__calls: string[]})
   .__calls;
 
-// 성재가 고른 Buzz 캡처(IMG_4319)에서 잰 + 원: 중심 (67.5, 819), 지름 35pt, 창 402×874.
+// owner가 고른 Buzz 캡처(IMG_4319)에서 잰 + 원: 중심 (67.5, 819), 지름 35pt, 창 402×874.
 const BUZZ_WINDOW = {width: 402, height: 874};
 const BUZZ_ANCHOR: Rect = {x: 50, y: 801.5, width: 35, height: 35};
 const NO_INSETS = {top: 0, left: 0, right: 0};

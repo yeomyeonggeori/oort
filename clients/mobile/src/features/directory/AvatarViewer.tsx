@@ -23,9 +23,10 @@ import {
   chromeStops,
   scaleStops,
 } from '../attachments/viewerDismiss';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 
 // =============================================================================
-// 프로필 사진 크게 보기 (#4319, owner 10-24 「프로필 이미지 누르면 미리보기로 크게 보이는 기능」).
+// 프로필 사진 크게 보기 (#4319 — 프로필 아바타를 누르면 전체 화면 미리보기로 확대).
 //
 // `AttachmentViewer`(#4293) 의 **형제**다. 그 뷰어는 메시지 첨부(`MessageAttachment`)에 묶여 있다 — 미리보기를 서버에서 받아 오고
 // 저장·공유 단추와 「N장 중 n번」 위치가 있다. 프로필 사진은 이미 손에 든 주소(`file://`·`data:`) 한 장이라 그것들이 필요 없다. 그래서
@@ -54,7 +55,7 @@ import {
 const CLAIM_EVERY_START = () => true;
 const SHIELD = { flex: 1 } as const;
 
-export interface AvatarViewerProps {
+interface AvatarViewerProps {
   /** 사진 주소 — `file://`(받아 둔 업로드 사진)·`data:image/`·서버의 절대 주소. `useAvatarSource` 가 돌려준 것이다. */
   uri: string;
   /** 사진의 이름 — 「이도현 프로필 사진」. 보조기술이 사진을 읽는 이름이고 닫기 단추의 이름 앞에 붙는다. */
@@ -100,6 +101,7 @@ function ViewerFrame({
   label,
   onClose,
 }: AvatarViewerProps): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -157,7 +159,7 @@ function ViewerFrame({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${label} 닫기`}
+          accessibilityLabel={formatMessage('directory.profile.closePhoto', {label})}
           onPress={onClose}
           style={({ pressed }) => [
             styles.viewerButton,

@@ -1,3 +1,5 @@
+import type { LocaleService } from "@momo/core/i18n";
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import type { CatalogEmoji, SkinTone } from "@/features/emoji/catalog";
 import { displayGlyph } from "@/features/emoji/catalog";
@@ -46,12 +48,13 @@ export type ComposerTriggerKind = "mention" | "channel" | "emoji" | "command";
  * 에서만 로딩·오류·무결과를 그리고, `@`·`#` 는 예전처럼 후보가 없으면 아무것도
  * 그리지 않는다.
  */
+/** 키 표다(#6058): 목록이 그릴 때 `formatMessage`로 푼다. */
 export interface ComposerDeferredCopy {
-  error: string;
-  offline: string;
-  retry: string;
-  emptyHeadline: string;
-  emptyDetail: string;
+  error: PlainMessageKey;
+  offline: PlainMessageKey;
+  retry: PlainMessageKey;
+  emptyHeadline: PlainMessageKey;
+  emptyDetail: PlainMessageKey;
 }
 
 /**
@@ -73,7 +76,7 @@ export interface ComposerTriggerSpec {
    */
   minQuery: number;
   /** listbox 의 접근 이름. */
-  listLabel: string;
+  listLabelKey: PlainMessageKey;
   /** DOM id·testid 의 조각. */
   slug: string;
   /**
@@ -100,21 +103,21 @@ export const COMPOSER_TRIGGER_SPECS: readonly ComposerTriggerSpec[] = [
     kind: "mention",
     char: "@",
     minQuery: 0,
-    listLabel: "멘션 선택",
+    listLabelKey: "chat.autocomplete.mentionLabel",
     slug: "mention",
   },
   {
     kind: "channel",
     char: "#",
     minQuery: 0,
-    listLabel: "채널 선택",
+    listLabelKey: "chat.autocomplete.channelLabel",
     slug: "channel",
   },
   {
     kind: "emoji",
     char: ":",
     minQuery: 2,
-    listLabel: "이모지 선택",
+    listLabelKey: "chat.autocomplete.emojiLabel",
     slug: "emoji",
     deferred: EMOJI_CATALOG_COPY,
   },
@@ -125,7 +128,7 @@ export const COMPOSER_TRIGGER_SPECS: readonly ComposerTriggerSpec[] = [
     kind: "command",
     char: "/",
     minQuery: 0,
-    listLabel: "명령",
+    listLabelKey: "chat.autocomplete.commandLabel",
     slug: "command",
     anchor: "message-start",
   },
@@ -144,7 +147,7 @@ const SPEC_BY_KIND = new Map(
 
 export function composerTriggerSpec(kind: ComposerTriggerKind): ComposerTriggerSpec {
   const spec = SPEC_BY_KIND.get(kind);
-  if (!spec) throw new Error(`알 수 없는 트리거 ${kind}`);
+  if (!spec) throw new Error(`Unknown composer trigger: ${kind}`);
   return spec;
 }
 
@@ -417,13 +420,14 @@ export function matchChannels(
 }
 
 export function memberCandidates(
+  formatMessage: LocaleService["formatMessage"],
   members: RosterMember[],
   query: string,
   limit = COMPOSER_CANDIDATE_LIMIT,
   viewerHumanId?: string | null
 ): ComposerCandidate[] {
   return matchMembers(members, query, limit).map((member) => {
-    const note = mentionAnnotation(member, viewerHumanId);
+    const note = mentionAnnotation(formatMessage, member, viewerHumanId);
     // 별칭이 있는 멤버(도우미)는 별칭으로 넣는다. 넣는 이름은 멘션 문법이 다시 읽을 수
     // 있는 ASCII 별칭뿐이고(`@오르`를 쳐도 `@oort`), 없으면 핸들이다. 별칭이 없는 서버에서는
     // 아래 세 칸이 #1930 이전과 한 글자도 다르지 않다.

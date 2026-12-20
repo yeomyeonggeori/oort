@@ -56,7 +56,14 @@ import {
 
 // ---- vocabulary --------------------------------------------------------------
 
-export const DEV_TOOLS = ["claude_code", "codex", "cli", "other"] as const;
+export const DEV_TOOLS = [
+  "claude_code",
+  "codex",
+  "grok_build",
+  "antigravity",
+  "cli",
+  "other",
+] as const;
 /** What the maker says a token is for. A value they chose, never a verified fact. */
 export type DevTool = (typeof DEV_TOOLS)[number];
 
@@ -73,8 +80,33 @@ export const DEV_SCOPES = [
 ] as const;
 export type DevScope = (typeof DEV_SCOPES)[number];
 
+/** Base seven selectable scope groups on the server (10 wire names including `dev:identity`, ADR-0216 D15). */
+export const DEV_BASE_SCOPES = [
+  "dev:identity",
+  "dev:channels:read",
+  "dev:messages:read",
+  "dev:messages:write",
+  "dev:inbox:read",
+  "dev:search",
+  "dev:reactions:write",
+  "dev:dms:open",
+  "dev:read-state:write",
+  "dev:members:read",
+] as const;
+
+/** Two work scopes added when the work surface ships (ADR-0216 D15 / D19, making nine selectable groups). */
+export const DEV_WORK_SCOPES = ["dev:work:read", "dev:work:write"] as const;
+
+/** All known wire scopes across the base seven and work-enabled nine selectable groups. */
+export const DEV_ALL_KNOWN_SCOPES = [...DEV_BASE_SCOPES, ...DEV_WORK_SCOPES] as const;
+export type DevKnownScope = (typeof DEV_ALL_KNOWN_SCOPES)[number];
+
 export function isDevScope(value: unknown): value is DevScope {
   return typeof value === "string" && (DEV_SCOPES as readonly string[]).includes(value);
+}
+
+export function isDevKnownScope(value: unknown): value is DevKnownScope {
+  return typeof value === "string" && (DEV_ALL_KNOWN_SCOPES as readonly string[]).includes(value);
 }
 
 /** The two presets a screen offers. The server only ever sees the scope list. */
@@ -128,8 +160,10 @@ export interface DevCredential {
   name: string;
   /** Absent for a login session, which has no maker-chosen tool. */
   tool?: DevTool;
-  /** Known names are `DevScope`; an unknown name is kept as it arrived. */
+  /** Known names are `DevKnownScope`; an unknown name is kept as it arrived. */
   scopes: string[];
+  /** Scopes currently blocked by workspace ceiling or role cap (mcp-E3 #7446). Absent on older servers. */
+  cappedScopes?: string[];
   channelRestricted: boolean;
   /** A login session's device name, a label the connecting side chose. Never on a card. */
   deviceName?: string;
@@ -260,6 +294,14 @@ export function parseDevAccessPolicy(value: unknown): DevAccessPolicy {
   return result;
 }
 
+function optionalStringArray(source: unknown, key: string): string[] | undefined {
+  const raw = record(source)?.[key];
+  if (raw === undefined || raw === null) return undefined;
+  const parsed = stringArrayField(source, key);
+  if (parsed === null) throw new WireShapeError();
+  return parsed;
+}
+
 export function parseDevCredential(value: unknown): DevCredential {
   const source = record(value);
   if (source === null) throw new WireShapeError();
@@ -268,6 +310,7 @@ export function parseDevCredential(value: unknown): DevCredential {
   const kind = readKind(source);
   const name = required(source, "name");
   const scopes = requiredScopes(source);
+  const cappedScopes = optionalStringArray(source, "cappedScopes");
   const channelRestricted = requiredBool(source, "channelRestricted");
   const createdAtMs = requiredNumber(source, "createdAtMs");
   const expiresAtMs = requiredNumber(source, "expiresAtMs");
@@ -282,6 +325,7 @@ export function parseDevCredential(value: unknown): DevCredential {
     name,
     ...(tool === undefined ? {} : { tool }),
     scopes,
+    ...(cappedScopes === undefined ? {} : { cappedScopes }),
     channelRestricted,
     ...(deviceName === undefined ? {} : { deviceName }),
     createdAtMs,

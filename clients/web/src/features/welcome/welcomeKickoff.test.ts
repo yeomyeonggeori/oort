@@ -2,14 +2,15 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  WELCOME_BACKSTOP_COPY,
+  WELCOME_BACKSTOP_DETAIL_KEY,
   WELCOME_BACKSTOP_HREF,
   WELCOME_BACKSTOP_LINK_LABEL,
   WELCOME_BACKSTOP_MS,
-  WELCOME_PROMPT_LIMIT_SENTENCE,
+  WELCOME_BACKSTOP_TITLE_KEY,
+  WELCOME_PROMPT_LIMIT_REF,
   WELCOME_SHOWN_STORAGE_PREFIX,
   WELCOME_BAND_EXPRESSION,
-  WELCOME_BAND_SLEEPY_COPY,
+  WELCOME_BAND_SLEEPY_COPY_KEY,
   countActiveAgents,
   decideWelcomeBand,
   decideWelcomeMount,
@@ -19,11 +20,12 @@ import {
   messagesBelongToChannel,
   readShownMarker,
   welcomeBandSpeaker,
-  welcomeBandWorkingCopy,
+  welcomeBandWorkingCopy as welcomeBandWorkingRef,
   welcomePromptTooLong,
   welcomeShownKey,
   writeShownMarker,
 } from "./welcomeKickoff";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import { AGENTS_NAV } from "@/features/sidebar/workspaceNav";
 import type { RosterMember } from "@momo/core/lib/api";
 import { GUIDE_STATE_TABLE } from "@momo/core/features/onboarding/guide";
@@ -57,6 +59,14 @@ function mount(over: Partial<Parameters<typeof decideWelcomeMount>[0]> = {}) {
 afterEach(() => {
   localStorage.removeItem(welcomeShownKey(WS, MEMBER));
 });
+
+const WELCOME_BACKSTOP_TITLE = koreanFormatMessage(WELCOME_BACKSTOP_TITLE_KEY);
+const WELCOME_BAND_SLEEPY_COPY = koreanFormatMessage(WELCOME_BAND_SLEEPY_COPY_KEY);
+
+function welcomeBandWorkingCopy(speaker: string | null) {
+  const ref = welcomeBandWorkingRef(speaker);
+  return koreanFormatMessage(ref.key, ref.values as never);
+}
 
 describe("decideWelcomeMount early returns", () => {
   it("no-fresh-signup", () => {
@@ -305,6 +315,8 @@ describe("copy and constants", () => {
   });
 
   it("band sentences (issue #2817 / #2814 착수 전 확인 결과)", () => {
+    expect(welcomeBandWorkingCopy("grok")).toBe("grok이 인사하러 오고 있어요.");
+    expect(welcomeBandWorkingCopy("하나")).toBe("하나가 인사하러 오고 있어요.");
     expect(welcomeBandWorkingCopy("hermes")).toBe("hermes가 인사하러 오고 있어요.");
     expect(welcomeBandWorkingCopy("김인턴")).toBe("김인턴이 인사하러 오고 있어요.");
     expect(welcomeBandWorkingCopy(null)).toBe("에이전트가 인사하러 오고 있어요.");
@@ -313,14 +325,16 @@ describe("copy and constants", () => {
   });
 
   it("backstop sentence has no failure wording and names the agents nav", () => {
-    expect(WELCOME_BACKSTOP_COPY).toBe(
-      `아직 준비하고 있어요. 진행 상황은 ${AGENTS_NAV.label}에서 볼 수 있어요.`
+    const agentsLabel = koreanFormatMessage(AGENTS_NAV.labelKey);
+    const copy = `${WELCOME_BACKSTOP_TITLE} ${koreanFormatMessage(WELCOME_BACKSTOP_DETAIL_KEY, { link: agentsLabel })}`;
+    expect(copy).toBe(
+      "아직 준비하고 있어요. 진행 상황은 에이전트에서 볼 수 있어요."
     );
-    expect(WELCOME_BACKSTOP_COPY).not.toMatch(/실패|오류|error|fail/i);
-    expect(WELCOME_BACKSTOP_COPY.endsWith(".")).toBe(true);
-    expect(WELCOME_BACKSTOP_LINK_LABEL).toBe(AGENTS_NAV.label);
+    expect(copy).not.toMatch(/실패|오류|error|fail/i);
+    expect(copy.endsWith(".")).toBe(true);
+    expect(WELCOME_BACKSTOP_LINK_LABEL).toBe(AGENTS_NAV.labelKey);
     expect(WELCOME_BACKSTOP_HREF).toBe(AGENTS_NAV.to);
-    expect(WELCOME_BACKSTOP_COPY.split(AGENTS_NAV.label).length - 1).toBe(1);
+    expect(copy.split(agentsLabel).length - 1).toBe(1);
   });
 
   it("band state → expression is a row of the ADR-0193 D11 table (no seventh mapping)", () => {
@@ -346,10 +360,9 @@ describe("copy and constants", () => {
 
   it("2001 characters is a sentence rejection", () => {
     expect(welcomePromptTooLong("가".repeat(2000))).toBeNull();
-    expect(welcomePromptTooLong("가".repeat(2001))).toBe(
-      WELCOME_PROMPT_LIMIT_SENTENCE
-    );
-    expect(WELCOME_PROMPT_LIMIT_SENTENCE).toBe("2000자까지 쓸 수 있어요.");
+    const error = welcomePromptTooLong("가".repeat(2001));
+    expect(error).toBe(WELCOME_PROMPT_LIMIT_REF);
+    expect(koreanFormatMessage(error!.key, error!.values)).toBe("2000자까지 쓸 수 있어요.");
   });
 });
 
@@ -395,19 +408,19 @@ describe("welcomeBandSpeaker (who the band waits for)", () => {
     expect(
       welcomeBandSpeaker(
         [
-          agent({ displayName: "곽성재의 Claude", paused: true, ownerHumanId: MEMBER.toUpperCase() }),
+          agent({ displayName: "한지후의 Claude", paused: true, ownerHumanId: MEMBER.toUpperCase() }),
           agent({ id: "y", displayName: "팀봇", paused: true, ownerHumanId: OTHER_MEMBER }),
         ],
         MEMBER
       )
-    ).toEqual({ name: "곽성재의 Claude", sleepy: true });
+    ).toEqual({ name: "한지후의 Claude", sleepy: true });
   });
 
   it("an awake agent beats my paused one (someone can already speak)", () => {
     expect(
       welcomeBandSpeaker(
         [
-          agent({ displayName: "곽성재의 Claude", paused: true, ownerHumanId: MEMBER }),
+          agent({ displayName: "한지후의 Claude", paused: true, ownerHumanId: MEMBER }),
           agent({ id: "z", displayName: "김인턴", paused: false }),
         ],
         MEMBER

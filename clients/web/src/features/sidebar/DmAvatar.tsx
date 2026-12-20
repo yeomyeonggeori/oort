@@ -1,5 +1,5 @@
 import { User } from "lucide-react";
-import { avatarIdentity } from "@momo/core/features/workspace/avatar";
+import { avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
 import { statusDotTooltip } from "@momo/core/features/presence/statusDot";
 import type { RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
@@ -7,6 +7,10 @@ import { avatarSurfaceClass } from "@/features/common/avatarTone";
 import { AvatarStatus } from "@/features/presence/AvatarStatus";
 import { useDmStatusDot } from "./useDmStatusDot";
 import { useMemberAvatar } from "./useMemberAvatar";
+import { DefaultIdentityFace } from "@/features/common/DefaultIdentityFace";
+
+/** DM 행 얼굴의 한 변(px) — `size-6`, `AvatarStatus face`와 같은 값. 기본 신원은 이 자리에서 작은 마크다(#6826). */
+export const DM_AVATAR_PX = 24;
 
 // 사이드바 DM 행의 상대 아바타 (#3662). 행의 아이콘 자리(18px)보다 조금 큰 24px 판이다 — 타임라인의
 // `Avatar`(32px)와 같은 정체 문법(사람 원 · 에이전트 둥근 사각 + agent 토큰, 사진이 없거나
@@ -40,9 +44,11 @@ export function DmAvatar({
   const uploaded = useMemberAvatar(identity.contentPath ?? undefined);
   const imageSrc = identity.imageUrl ?? uploaded;
   const dot = useDmStatusDot(member, viewerMayAct, nowMs);
+  const brandFace = defaultIdentityFace(member, identity, DM_AVATAR_PX);
+  const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
   return (
     <AvatarStatus
-      face={24}
+      face={DM_AVATAR_PX}
       tone={dot?.tone ?? null}
       kind={identity.kind === "agent" ? "agent" : "human"}
       dotTestId="dm-peer-dot"
@@ -52,13 +58,18 @@ export function DmAvatar({
       title={dot ? statusDotTooltip(dot) : undefined}
     >
       <span
+        data-testid="dm-avatar-face"
+        data-face-size={DM_AVATAR_PX}
+        data-brand-face={brandFace ?? undefined}
         className={cn(
           "flex size-6 items-center justify-center overflow-hidden text-meta font-semibold",
           identity.kind === "agent" ? "rounded-sm" : "rounded-full",
           avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null)
         )}
       >
-        {imageSrc !== null ? (
+        {brandFace !== null ? (
+          <DefaultIdentityFace face={brandFace} fallback={initial} />
+        ) : imageSrc !== null ? (
           <img
             src={imageSrc}
             alt=""

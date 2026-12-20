@@ -11,7 +11,7 @@ import { reloadDesktopNotificationKindsForTest } from "./preference";
 import { resetViewedThreadForTest, viewThread } from "./viewedThread";
 
 // =============================================================================
-// #5660 (owner 11-11 「켜줘」) · 서버 #5667 — 따라가는 스레드의 답글 몫이 맥의 독 배지(=메뉴 막대 점과 같은 수)에 닿는 길을 실제 훅으로 잠근다:
+// #5660 · 서버 #5667 — 따라가는 스레드의 답글 몫이 맥의 독 배지(=메뉴 막대 점과 같은 수)에 닿는 길을 실제 훅으로 잠근다:
 // 서버 신호 `followed_unread.updated` → 읽음 투영 다시 읽기(250ms 합치기) → 채널 줄의 `followedUnreadReplyCount` → 배지 수.
 // 다른 기기에서 그 스레드를 읽으면 서버가 같은 신호를 보내고, 다시 읽은 투영의 0으로 표시가 꺼진다. 인박스 신호는 한 번도 쏘지 않는다
 // (직접 따라가기만 누른 사람에게는 인박스 항목이 없다, migration 126).

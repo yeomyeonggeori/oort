@@ -56,9 +56,9 @@
 // is exactly the kind of thing that spans them.
 // =============================================================================
 
-export const DIAGNOSTICS_CAPACITY = 128;
+const DIAGNOSTICS_CAPACITY = 128;
 
-export type RealtimeDiagnosticKind =
+type RealtimeDiagnosticKind =
   | 'connecting'
   | 'connected'
   | 'disconnected'
@@ -68,7 +68,7 @@ export type RealtimeDiagnosticKind =
   | 'app-state'
   | 'token';
 
-export interface RealtimeDiagnostic {
+interface RealtimeDiagnostic {
   /** Wall clock, ms. */
   at: number;
   kind: RealtimeDiagnosticKind;

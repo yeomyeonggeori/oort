@@ -1,0 +1,1 @@
+export const WALLPAPER_BEHIND_CONVERSATION_ROW_OPEN = true;

@@ -6,6 +6,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Channel, ReadState, RosterMember } from "@momo/core/lib/api";
 import { AVAILABILITY_REFRESH_MS } from "@momo/core/features/presence/model";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageCopy } from "@momo/core/testkit";
 import {
   useDirectory,
   channelLabel,
@@ -63,10 +65,10 @@ const DEMO = member({
   displayName: "데모 사용자",
   handle: "demo",
 });
-const SEONGJAE = member({
+const JIHU = member({
   id: "00000000-0000-7000-8000-0000000005d1",
-  displayName: "곽성재",
-  handle: "seongjae",
+  displayName: "한지후",
+  handle: "jihu",
 });
 const INTERN_HUMAN = member({
   id: "00000000-0000-7000-8000-0000000005d2",
@@ -81,7 +83,7 @@ const INTERN_AGENT = member({
   ownerHumanId: DEMO.id,
 });
 
-const DIRECTORY = makeDirectory([DEMO, SEONGJAE, INTERN_HUMAN, INTERN_AGENT]);
+const DIRECTORY = makeDirectory([DEMO, JIHU, INTERN_HUMAN, INTERN_AGENT]);
 
 function dm(peerId: string, id = "019f98d1-9d84-7625-9034-17f83367ca8a"): Channel {
   return {
@@ -98,7 +100,7 @@ describe("makeDirectory / isAmbiguousName", () => {
   it("marks a display name carried by more than one member", () => {
     expect(isAmbiguousName(DIRECTORY, INTERN_HUMAN)).toBe(true);
     expect(isAmbiguousName(DIRECTORY, INTERN_AGENT)).toBe(true);
-    expect(isAmbiguousName(DIRECTORY, SEONGJAE)).toBe(false);
+    expect(isAmbiguousName(DIRECTORY, JIHU)).toBe(false);
   });
 
   it("folds case and edge whitespace when comparing names", () => {
@@ -118,8 +120,8 @@ describe("makeDirectory / isAmbiguousName", () => {
 
 describe("dmPeer", () => {
   it("resolves the other participant whatever case the ids arrive in", () => {
-    const channel = dm(SEONGJAE.id.toUpperCase());
-    expect(dmPeer(channel, DIRECTORY, DEMO.id)?.handle).toBe("seongjae");
+    const channel = dm(JIHU.id.toUpperCase());
+    expect(dmPeer(channel, DIRECTORY, DEMO.id)?.handle).toBe("jihu");
   });
 
   it("is null for a channel, which has no single other participant", () => {
@@ -147,14 +149,14 @@ describe("dmAutoReplyAgent", () => {
   });
 
   it("is null when the counterpart is a human, who does not run", () => {
-    expect(dmAutoReplyAgent(dm(SEONGJAE.id), DIRECTORY, DEMO.id)).toBeNull();
+    expect(dmAutoReplyAgent(dm(JIHU.id), DIRECTORY, DEMO.id)).toBeNull();
   });
 
   it("is null for a group DM, which is back to \"who did you mean\"", () => {
     const group: Channel = {
       ...dm(INTERN_AGENT.id),
       dmKey: "admitted:group",
-      memberIds: [DEMO.id, INTERN_AGENT.id, SEONGJAE.id],
+      memberIds: [DEMO.id, INTERN_AGENT.id, JIHU.id],
     };
     expect(dmAutoReplyAgent(group, DIRECTORY, DEMO.id)).toBeNull();
     expect(dmPeer(group, DIRECTORY, DEMO.id)).toBeNull();
@@ -162,7 +164,7 @@ describe("dmAutoReplyAgent", () => {
 
   it("requires the human sender to be one of exactly two participants", () => {
     expect(dmAutoReplyAgent({ ...dm(INTERN_AGENT.id), memberIds: [INTERN_AGENT.id] }, DIRECTORY, DEMO.id)).toBeNull();
-    expect(dmAutoReplyAgent(dm(INTERN_AGENT.id), DIRECTORY, SEONGJAE.id)).toBeNull();
+    expect(dmAutoReplyAgent(dm(INTERN_AGENT.id), DIRECTORY, JIHU.id)).toBeNull();
     expect(dmAutoReplyAgent(dm(INTERN_AGENT.id), DIRECTORY, INTERN_AGENT.id)).toBeNull();
   });
 
@@ -187,15 +189,17 @@ describe("dmAutoReplyAgent", () => {
   });
 });
 
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
 describe("channelLabelParts", () => {
   it("carries the handle when the name alone names two members", () => {
-    expect(channelLabelParts(dm(INTERN_HUMAN.id), DIRECTORY, DEMO.id)).toEqual({
+    expect(channelLabelParts(ko, dm(INTERN_HUMAN.id), DIRECTORY, DEMO.id)).toEqual({
       text: "김인턴",
       handle: "@intern-kim",
       isAgent: false,
       kind: "peer",
     });
-    expect(channelLabelParts(dm(INTERN_AGENT.id), DIRECTORY, DEMO.id)).toEqual({
+    expect(channelLabelParts(ko, dm(INTERN_AGENT.id), DIRECTORY, DEMO.id)).toEqual({
       text: "김인턴",
       handle: "@kim-intern",
       isAgent: true,
@@ -204,8 +208,8 @@ describe("channelLabelParts", () => {
   });
 
   it("leaves the handle off when the name is already unique", () => {
-    expect(channelLabelParts(dm(SEONGJAE.id), DIRECTORY, DEMO.id)).toEqual({
-      text: "곽성재",
+    expect(channelLabelParts(ko, dm(JIHU.id), DIRECTORY, DEMO.id)).toEqual({
+      text: "한지후",
       handle: null,
       isAgent: false,
       kind: "peer",
@@ -214,7 +218,7 @@ describe("channelLabelParts", () => {
 
   it("falls back without inventing a name when the roster has not loaded", () => {
     const empty = makeDirectory([]);
-    expect(channelLabelParts(dm(SEONGJAE.id), empty, DEMO.id)).toEqual({
+    expect(channelLabelParts(ko, dm(JIHU.id), empty, DEMO.id)).toEqual({
       text: "불러오는 중",
       handle: null,
       isAgent: false,
@@ -230,7 +234,7 @@ describe("channelLabelParts", () => {
       name: "general",
       muted: false,
     };
-    expect(channelLabelParts(channel, DIRECTORY, DEMO.id)).toEqual({
+    expect(channelLabelParts(ko, channel, DIRECTORY, DEMO.id)).toEqual({
       text: "general",
       handle: null,
       isAgent: false,
@@ -241,10 +245,10 @@ describe("channelLabelParts", () => {
 
 describe("channelLabel", () => {
   it("keeps the disambiguator in the one-string form", () => {
-    expect(channelLabel(dm(INTERN_AGENT.id), DIRECTORY, DEMO.id)).toBe(
+    expect(channelLabel(ko, dm(INTERN_AGENT.id), DIRECTORY, DEMO.id)).toBe(
       "김인턴 @kim-intern"
     );
-    expect(channelLabel(dm(SEONGJAE.id), DIRECTORY, DEMO.id)).toBe("곽성재");
+    expect(channelLabel(ko, dm(JIHU.id), DIRECTORY, DEMO.id)).toBe("한지후");
   });
 });
 
@@ -256,8 +260,8 @@ describe("memberNameParts", () => {
       name: "김인턴",
       handle: "@kim-intern",
     });
-    expect(memberNameParts(DIRECTORY, SEONGJAE.id, "에이전트")).toEqual({
-      name: "곽성재",
+    expect(memberNameParts(DIRECTORY, JIHU.id, "에이전트")).toEqual({
+      name: "한지후",
     });
   });
 

@@ -152,11 +152,23 @@ export interface MemberMemorySettings {
   paused: boolean;
 }
 
+/**
+ * Operator-level memory feature switches exposed to active workspace owners
+ * and admins only (ADR-0196 증보 2026-12-02 · ADR-0229 D3, #7377).
+ * Absent for ordinary members, guests, and older servers.
+ */
+export interface MemoryOperatorSwitches {
+  readToolsEnabled: boolean;
+  offServerDeliveryEnabled: boolean;
+}
+
 export interface MemorySettings {
   workspace: WorkspaceMemorySettings;
   /** Channels with an explicit row that the caller can read. */
   channels: ChannelMemorySettings[];
   me: MemberMemorySettings;
+  /** Present only for active workspace owners/admins on servers that expose it. */
+  operatorSwitches?: MemoryOperatorSwitches;
 }
 
 /** What one `POST …/memory/reset` removed, per table (counts only). */
@@ -528,15 +540,31 @@ export function parseMemberMemorySettings(value: unknown): MemberMemorySettings 
   return { paused };
 }
 
+export function parseMemoryOperatorSwitches(value: unknown): MemoryOperatorSwitches {
+  const rec = record(value);
+  if (rec === null) throw new WireShapeError();
+  const readToolsEnabled = bool(rec, "readToolsEnabled");
+  const offServerDeliveryEnabled = bool(rec, "offServerDeliveryEnabled");
+  if (readToolsEnabled === undefined || offServerDeliveryEnabled === undefined) {
+    throw new WireShapeError();
+  }
+  return { readToolsEnabled, offServerDeliveryEnabled };
+}
+
 export function parseMemorySettings(value: unknown): MemorySettings {
   const source = record(value);
   if (source === null) throw new WireShapeError();
   const channels = arrayField(source, "channels");
   if (channels === null) throw new WireShapeError();
+  const operatorSwitches =
+    "operatorSwitches" in source && source.operatorSwitches !== undefined
+      ? parseMemoryOperatorSwitches(source.operatorSwitches)
+      : undefined;
   return {
     workspace: parseWorkspaceMemorySettings(source.workspace),
     channels: channels.map(parseChannelMemorySettings),
     me: parseMemberMemorySettings(source.me),
+    ...(operatorSwitches !== undefined ? { operatorSwitches } : {}),
   };
 }
 

@@ -1,3 +1,4 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -39,31 +40,51 @@ function useAgentUsage(workspaceId: string) {
  * 문장이 열한 번 서던 것을 걷는다). 낱말은 한 덩어리로 줄바꿈한다(`break-keep`): 좁은 칸에서 「비/용」으로 끊기던 것을 막는다.
  */
 export function AgentUsageLine({ agentId, className, compact = false }: { agentId: string; className?: string; compact?: boolean }) {
+  const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const query = useAgentUsage(workspaceId);
   const { directory } = useDirectory(workspaceId);
   const row = query.data && usageForAgent(query.data, agentId);
   if (query.data && !row) return null;
   if (compact && !row) return null;
+  const usage = query.fetchStatus === "paused" ? formatMessage("settings.agentUsage.offline")
+    : query.isError ? formatMessage("settings.agentUsage.error")
+    : query.isPending ? formatMessage("settings.agentUsage.loading")
+    : row ? agentUsageLine(formatMessage, row, memberFor(directory, agentId)?.brain)
+    : formatMessage("settings.agentUsage.unavailable");
   return (
     <span className={cn("block whitespace-normal break-keep text-meta text-ink-muted", className)} data-testid="agent-month-usage" data-numeric>
-      {compact ? COPY.period + " · " : COPY.title + ": "}{query.fetchStatus === "paused" ? COPY.offline : query.isError ? COPY.error : query.isPending ? COPY.loading : row ? agentUsageLine(row, memberFor(directory, agentId)?.brain) : COPY.unavailable}
+      {formatMessage(compact ? "settings.agentUsage.periodLine" : "settings.agentUsage.titleLine", { line: usage })}
     </span>
   );
 }
 
 /** Count only, independent of the roster's identities and never a derived cost. */
-export function HiddenAgentUsage({ workspaceId }: { workspaceId: string }) {
+export function HiddenAgentUsage({
+  workspaceId,
+  suppressHiddenCount = false,
+}: {
+  workspaceId: string;
+  suppressHiddenCount?: boolean;
+}) {
+  const formatMessage = useFormatMessage();
   const query = useAgentUsage(workspaceId);
-  const label = query.data && hiddenUsageLabel(query.data.hiddenPersonalAgents);
-  const message = query.fetchStatus === "paused" ? COPY.offline : query.isError ? COPY.error : query.isPending ? COPY.loading : label;
+  const label =
+    !suppressHiddenCount && query.data
+      ? hiddenUsageLabel(formatMessage, query.data.hiddenPersonalAgents)
+      : null;
+  const message = query.fetchStatus === "paused" ? formatMessage("settings.agentUsage.offline")
+    : query.isError ? formatMessage("settings.agentUsage.error")
+    : query.isPending ? formatMessage("settings.agentUsage.loading")
+    : label;
   return message ? <div className="flex flex-wrap items-center gap-2 px-4 py-2">
     <p className="text-meta text-ink-muted" role="status" data-numeric>{message}</p>
-    {query.isError && <Button variant="secondary" onClick={() => void query.refetch()}>다시 불러오기</Button>}
+    {query.isError && <Button variant="secondary" onClick={() => void query.refetch()}>{formatMessage("common.action.reload")}</Button>}
   </div> : null;
 }
 
 function SubscriptionEditor({ workspaceId, row }: { workspaceId: string; row: AgentUsage }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const inputId = useId();
   const [value, setValue] = useState(row.subscriptionFee ? String(row.subscriptionFee.monthlyMicroUsd / 1_000_000) : "");
@@ -100,32 +121,34 @@ function SubscriptionEditor({ workspaceId, row }: { workspaceId: string; row: Ag
             disabled가 되는 순간 초점이 body로 떨어졌다(#4986). 진행은 단추의 aria-busy + 바뀐 낱말이 말한다(#1486 문법). */}
         <Input id={inputId} inputMode="decimal" value={value} readOnly={saving} onChange={event => setValue(event.target.value)} />
       </label>
-      <Button type="submit" variant="secondary" aria-busy={saving || undefined}>{saving ? "저장하고 있어요" : "저장"}</Button>
-      <span className="text-meta text-ink-muted">비워서 저장하면 정액을 지워요.</span>
+      <Button type="submit" variant="secondary" aria-busy={saving || undefined}>{saving ? formatMessage("settings.agentUsage.saving") : formatMessage("common.action.save")}</Button>
+      <span className="text-meta text-ink-muted">{formatMessage("settings.agentUsage.clearHint")}</span>
       <p className={failed ? "w-full text-meta text-danger" : "w-full text-meta text-ink-muted"} role={failed ? "alert" : "status"}>{message}</p>
     </form>
   );
 }
 
 export function AgentMonthlyReport({ workspaceId }: { workspaceId: string }) {
+  const formatMessage = useFormatMessage();
   const query = useAgentUsage(workspaceId);
   const roster = useDirectory(workspaceId);
   const { directory } = roster;
   const data = query.data;
+  const hidden = data && hiddenUsageLabel(formatMessage, data.hiddenPersonalAgents);
   const offline = query.fetchStatus === "paused";
   const unavailable = query.isError || offline;
   // 명단을 못 읽었으면 보고는 남지만 어느 줄이 누구인지 모른다. 옛 명단이 있으면 이름은 아직 아는 것이라 말하지 않는다.
   // (이 문장은 보고가 있는 분기 안에만 선다: 보고가 없으면 이름이 빌 줄도 없다.)
   const rosterMissing = roster.isError && !roster.data;
   return (
-    <SettingsSection title={COPY.report} description={COPY.note} testId="agent-monthly-report"
+    <SettingsSection title={COPY.report} description={formatMessage("settings.agentUsage.reportNote")} testId="agent-monthly-report"
       // 다시 불러오기는 섹션 머리 오른쪽의 라벨 폭 단추 하나다(#4986). 예전에는 카드 맨 위의 카드 폭 단추였고 그 아래
       // 오류 줄이 다음 행동보다 늦게 읽혔다. 비용 집계·구독 잔여량의 새로 고침과 같은 자리·모양·낱말이다.
       // 진행·잠금 문법(#1486): 불러오는 동안은 aria-busy + 바뀐 낱말이고 잠그지 않는다(초점을 쥔 단추가 disabled가 되면
       // 초점이 body로 떨어진다). 연결이 없을 때만 aria-disabled + 흐림이고 가드가 누름을 막는다.
       action={
         <Button
-          variant="outline"
+          variant="secondary"
           size="sm"
           aria-busy={query.isFetching || undefined}
           aria-disabled={offline || undefined}
@@ -137,33 +160,33 @@ export function AgentMonthlyReport({ workspaceId }: { workspaceId: string }) {
             if (rosterMissing) void roster.refetch();
           }}
         >
-          {query.isFetching ? "불러오는 중" : "다시 불러오기"}
+          {formatMessage(query.isFetching ? "common.state.loading" : "common.action.reload")}
         </Button>
       }
     >
       <div className="flex flex-col gap-3 p-4" aria-busy={query.isFetching}>
-        {unavailable ? <p role="status" className="text-meta text-ink-muted">{query.fetchStatus === "paused" ? COPY.offline : COPY.error}</p>
-          : query.isPending ? <p role="status">{COPY.loading}</p> : data ? <>
-            <p className="text-meta text-ink-muted">{data.range.from.slice(0, 10)} ~ {data.range.to.slice(0, 10)} (UTC)</p>
-            {data.totals.workspace ? <p data-numeric>워크스페이스 전체 · {usageLine(data.totals.workspace)}</p> : <>
-              <p data-numeric>내 에이전트 · {usageLine(data.totals.mine)}</p>
-              <p data-numeric>공유 에이전트 · {usageLine(data.totals.shared)}</p>
+        {unavailable ? <p role="status" className="text-meta text-ink-muted">{query.fetchStatus === "paused" ? formatMessage("settings.agentUsage.offline") : formatMessage("settings.agentUsage.error")}</p>
+          : query.isPending ? <p role="status">{formatMessage("settings.agentUsage.loading")}</p> : data ? <>
+            <p className="text-meta text-ink-muted">{formatMessage("settings.agentUsage.rangeUtc", { from: data.range.from.slice(0, 10), to: data.range.to.slice(0, 10) })}</p>
+            {data.totals.workspace ? <p data-numeric>{formatMessage("settings.agentUsage.workspaceLine", { line: usageLine(formatMessage, data.totals.workspace) })}</p> : <>
+              <p data-numeric>{formatMessage("settings.agentUsage.mineLine", { line: usageLine(formatMessage, data.totals.mine) })}</p>
+              <p data-numeric>{formatMessage("settings.agentUsage.sharedLine", { line: usageLine(formatMessage, data.totals.shared) })}</p>
             </>}
             {rosterMissing && <p role="status" className="text-meta text-ink-muted" data-testid="agent-usage-roster-error">{COPY.rosterError}</p>}
-            {data.agents.length === 0 && <p>{COPY.empty}</p>}
+            {data.agents.length === 0 && <p>{formatMessage("settings.agentUsage.empty")}</p>}
             <ul className="divide-y divide-line">
               {data.agents.map(row => {
                 const member = memberFor(directory, row.agentMemberId);
                 // Ownership comes from the roster; absent facts never grant a write.
                 const editable = data.totals.workspace !== undefined && member?.callableBy === "everyone";
                 return <li className="min-w-0 py-3" key={row.agentMemberId}>
-                  <p className="break-words font-medium">{member?.displayName ?? "에이전트"}{member?.handle ? ` (@${member.handle})` : ""}</p>
-                  <p className="break-words text-meta text-ink-muted" data-numeric>{agentUsageLine(row, member?.brain)}</p>
+                  <p className="break-words font-medium">{member?.displayName ?? formatMessage("settings.agentUsage.unknownAgent")}{member?.handle ? ` (@${member.handle})` : ""}</p>
+                  <p className="break-words text-meta text-ink-muted" data-numeric>{agentUsageLine(formatMessage, row, member?.brain)}</p>
                   {editable && <SubscriptionEditor key={row.agentMemberId} workspaceId={workspaceId} row={row} />}
                 </li>;
               })}
             </ul>
-            {hiddenUsageLabel(data.hiddenPersonalAgents) && <p className="text-meta text-ink-muted" data-numeric>{hiddenUsageLabel(data.hiddenPersonalAgents)}</p>}
+            {hidden && <p className="text-meta text-ink-muted" data-numeric>{hidden}</p>}
           </> : null}
       </div>
     </SettingsSection>

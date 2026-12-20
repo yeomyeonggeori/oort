@@ -16,7 +16,7 @@ import "./slider.css";
 // `aria-valuetext`다: 숫자만으로는 무엇의 몇 퍼센트인지 읽히지 않는 자리의 문장(「80% 불투명」).
 // 범위가 한 점(min ≥ max)이면 움직일 수 없으므로 잠근다.
 
-export interface SliderProps {
+interface SliderProps {
   value: number;
   min: number;
   max: number;

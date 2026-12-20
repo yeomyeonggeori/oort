@@ -40,12 +40,24 @@ function pick<T extends object>(input: T, keys: readonly string[]): T {
 const DATE_KEYS = ['weekday', 'year', 'month', 'day', 'hour', 'minute', 'second', 'timeZoneName'];
 const NUMBER_KEYS = ['useGrouping', 'minimumIntegerDigits', 'minimumFractionDigits', 'maximumFractionDigits', 'minimumSignificantDigits', 'maximumSignificantDigits'];
 const compareId = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+function sameFormatConfig(a: LocaleServiceContext | undefined, b: LocaleServiceContext): boolean {
+  return Boolean(
+    a
+    && a.messageLocale === b.messageLocale
+    && a.catalog === b.catalog
+    && a.fallbackCatalog === b.fallbackCatalog
+    && a.timeZone === b.timeZone
+    && a.formatLocale === b.formatLocale
+    && a.hourCycle === b.hourCycle,
+  );
+}
 
 /** One platform-free context for messages and regional formats; initialize Intl prerequisites first. */
 export function createLocaleService(initial: LocaleServiceContext): LocaleService {
-  let config: LocaleServiceContext;
+  let config: LocaleServiceContext | undefined;
   let context: LocaleContext;
   let messages: MessageService;
+  let formatMessage: LocaleService['formatMessage'];
   let dates: Map<string, Intl.DateTimeFormat>;
   let numbers: Map<string, Intl.NumberFormat>;
   let plurals: Map<string, Intl.PluralRules>;
@@ -53,17 +65,27 @@ export function createLocaleService(initial: LocaleServiceContext): LocaleServic
   let collators: Map<string, Intl.Collator>;
   const listeners = new Set<(context: LocaleContext) => void>();
   const replace = (next: LocaleServiceContext) => {
+    const prev = config;
+    const sameFormat = sameFormatConfig(prev, next);
     config = { ...next };
-    context = Object.freeze({
-      messageLocale: next.messageLocale, formatLocale: next.formatLocale, timeZone: next.timeZone,
-      hourCycle: next.hourCycle, weekStartsOn: next.weekStartsOn,
-    });
-    messages = createMessageService(config);
-    dates = new Map(); numbers = new Map(); plurals = new Map(); relatives = new Map(); collators = new Map();
+    if (!sameFormat || prev?.weekStartsOn !== next.weekStartsOn) {
+      context = Object.freeze({
+        messageLocale: next.messageLocale, formatLocale: next.formatLocale, timeZone: next.timeZone,
+        hourCycle: next.hourCycle, weekStartsOn: next.weekStartsOn,
+      });
+    }
+    if (!sameFormat || prev?.onDiagnostic !== next.onDiagnostic) {
+      messages = createMessageService(config);
+    }
+    if (!sameFormat) {
+      // Refresh function identity only when message/format settings change so focus refreshes keep memoization intact.
+      formatMessage = (key, ...args) => messages.formatMessage(key, ...args);
+      dates = new Map(); numbers = new Map(); plurals = new Map(); relatives = new Map(); collators = new Map();
+    }
   };
   replace(initial);
   const diagnostic = () => {
-    try { config.onFormatDiagnostic?.({ code: 'locale-format-failed' }); }
+    try { config?.onFormatDiagnostic?.({ code: 'locale-format-failed' }); }
     catch { /* Never expose native errors or caller values through diagnostics. */ }
   };
   const cached = <T>(cache: Map<string, T>, locale: string, options: object, make: () => T): T => {
@@ -100,7 +122,7 @@ export function createLocaleService(initial: LocaleServiceContext): LocaleServic
   return {
     get context() { return context; },
     get messageLocale() { return context.messageLocale; },
-    formatMessage: (key, ...args) => messages.formatMessage(key, ...args),
+    get formatMessage() { return formatMessage; },
     updateContext(next) {
       replace(next);
       for (const listener of listeners) {

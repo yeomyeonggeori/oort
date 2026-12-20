@@ -1,4 +1,5 @@
 import {login, refreshSessionOutcome} from '@momo/core/lib/api';
+import {createDeferred} from '@momo/core/testkit';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -73,8 +74,8 @@ const MEMBER = {
   id: '11111111-1111-4111-8111-111111111111',
   workspaceId: '22222222-2222-4222-8222-222222222222',
   kind: 'human',
-  displayName: 'Seongjae Kwak',
-  handle: 'seongjae',
+  displayName: 'Jihu Han',
+  handle: 'jihu',
 };
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -83,16 +84,6 @@ function jsonResponse(status: number, body: unknown): Response {
     ok: status >= 200 && status < 300,
     text: async () => JSON.stringify(body),
   } as unknown as Response;
-}
-
-function deferred<T>(): {promise: Promise<T>; resolve: (v: T) => void; reject: (e: unknown) => void} {
-  let resolve!: (v: T) => void;
-  let reject!: (e: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return {promise, resolve, reject};
 }
 
 /** Let every queued microtask and resolved promise run. */
@@ -115,16 +106,16 @@ async function signedInWithSlowRotation() {
       member: MEMBER,
     }),
   );
-  await login('seongjae@example.com', 'pw');
+  await login('jihu@example.com', 'pw');
   await keychainSettled();
   mockLog.length = 0;
 
-  const server = deferred<Response>();
+  const server = createDeferred<Response>();
   fetchMock.mockImplementationOnce((url: string) => {
     mockLog.push(`fetch:${url.replace('https://api.example.com', '')}`);
     return server.promise;
   });
-  const write = deferred<void>();
+  const write = createDeferred<void>();
   keychain.setGenericPassword.mockImplementationOnce(async (...args: unknown[]) => {
     mockLog.push('keychain:write-started');
     await write.promise;

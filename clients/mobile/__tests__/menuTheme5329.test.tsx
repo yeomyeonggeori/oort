@@ -90,17 +90,17 @@ afterEach(() => {
 
 // ---- 홈 + 메뉴 ---------------------------------------------------------------------
 
-const ITEMS: PlusMenuItem[] = [
-  {key: 'dm', icon: 'dm', label: '새 DM', hint: '사람을 골라요', onPress: jest.fn()},
-  {key: 'channel', icon: 'channel', label: '새 채널', hint: '채널을 만들어요', onPress: jest.fn()},
-  {key: 'ai', icon: 'agent', label: 'AI', hint: 'AI 를 열어요', onPress: jest.fn()},
-  {key: 'work', icon: 'work', label: '작업', hint: '작업을 열어요', onPress: jest.fn()},
+const ITEMS: (PlusMenuItem & {label: string})[] = [
+  {key: 'dm', icon: 'dm', label: '새 DM', labelKey: 'sidebar.newDm.title', hintKey: 'sidebar.plus.newDmHint', onPress: jest.fn()},
+  {key: 'channel', icon: 'channel', label: '새 채널', labelKey: 'channels.create.phoneTitle', hintKey: 'sidebar.plus.newChannelHint', onPress: jest.fn()},
+  {key: 'ai', icon: 'agent', label: 'AI', labelKey: 'sidebar.ai.title', hintKey: 'sidebar.plus.aiHint', onPress: jest.fn()},
+  {key: 'work', icon: 'work', label: '작업', labelKey: 'sidebar.plus.work', hintKey: 'sidebar.plus.workHint', onPress: jest.fn()},
 ];
 
 describe.each(DS2_COMBOS)('%s %s — 홈 + 메뉴(PlusMenu)가 테마를 따른다 (#5329)', (theme, mode) => {
   const p = paletteFrom(theme, mode);
 
-  it('그릇은 surface · 행 타일은 text 8%(눌림 16%) · 글자와 아이콘은 text · 그림자는 elevationFloat 이다', () => {
+  it('그릇은 surface + 1px border · 평소 줄은 회색 타일 0 · 눌림은 surfacePressed · 글자와 아이콘은 text · 그림자는 elevationFloat 이다', () => {
     render(
       <FixedScheme theme={theme} scheme={mode}>
         <PlusMenu items={ITEMS} onClose={jest.fn()} />
@@ -108,19 +108,24 @@ describe.each(DS2_COMBOS)('%s %s — 홈 + 메뉴(PlusMenu)가 테마를 따른�
     );
     const menu = flat('plus-menu');
     expect(menu.backgroundColor).toBe(p.surface);
+    expect(menu.borderWidth).toBe(1);
+    expect(menu.borderColor).toBe(p.border);
     expect(menu.boxShadow).toBe(p.elevationFloat);
     for (const item of ITEMS) {
       expect([item.key, flat(`plus-menu-${item.key}`).backgroundColor]).toEqual([
         item.key,
-        `${p.text}14`,
+        undefined,
       ]);
-      expect([item.key, pressedFill(`plus-menu-${item.key}`)]).toEqual([item.key, `${p.text}29`]);
+      expect([item.key, pressedFill(`plus-menu-${item.key}`)]).toEqual([
+        item.key,
+        p.surfacePressed,
+      ]);
       expect([item.key, flat(`plus-menu-${item.key}-icon`).tintColor]).toEqual([item.key, p.text]);
       expect([item.key, textStyle(item.label).color]).toEqual([item.key, p.text]);
     }
   });
 
-  it('어두운 모드의 그릇은 어둡고 밝은 모드의 그릇은 밝다 — 주 행동 색(잉크 반전)이면 방향이 뒤집힌다', () => {
+  it('어두운 모드의 그릇은 어둡고 밝은 모드의 그릇은 밝다 — 평소(surface)와 눌림(surfacePressed) 모두 글자 4.5:1 이상', () => {
     render(
       <FixedScheme theme={theme} scheme={mode}>
         <PlusMenu items={ITEMS} onClose={jest.fn()} />
@@ -128,11 +133,8 @@ describe.each(DS2_COMBOS)('%s %s — 홈 + 메뉴(PlusMenu)가 테마를 따른�
     );
     const plate = flat('plus-menu').backgroundColor as string;
     expectPlateFollowsMode(p, plate, textStyle('새 DM').color as string);
-    // 글자는 행 타일(그릇 위 text 8%) 위에서도 읽힌다.
-    for (const alpha of ['14', '29']) {
-      const tile = over(`${p.text}${alpha}`, plate);
-      expect([alpha, contrast(p.text, tile) >= 4.5]).toEqual([alpha, true]);
-    }
+    expect(contrast(p.text, plate)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(p.text, p.surfacePressed)).toBeGreaterThanOrEqual(4.5);
   });
 });
 
