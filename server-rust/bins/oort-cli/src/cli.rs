@@ -65,7 +65,7 @@ pub enum Command {
     Members(MembersArgs),
     /// 채널 하나 또는 받은함 한 건을 읽음 처리해요
     MarkRead(MarkReadArgs),
-    /// 업무를 봐요
+    /// 업무를 보거나 만들어요
     Work(WorkArgs),
     /// 지금 쓸 토큰을 표준출력으로 내보내요
     Token(TokenArgs),
@@ -252,6 +252,8 @@ pub enum WorkCommand {
     List(WorkListArgs),
     /// 번호로 업무 한 건을 읽어요
     Get(WorkGetArgs),
+    /// 내 업무를 한 건 만들어요
+    Create(WorkCreateArgs),
 }
 
 #[derive(Args, Debug)]
@@ -268,6 +270,17 @@ pub struct WorkListArgs {
 pub struct WorkGetArgs {
     /// 읽을 업무 번호 (1 이상의 자연수)
     pub number: String,
+}
+
+#[derive(Args, Debug)]
+pub struct WorkCreateArgs {
+    /// 집 채널 (`#이름` 또는 채널 id)
+    pub channel: String,
+    /// 업무 제목 (1~200자)
+    pub title: String,
+    /// 같은 값으로 다시 보내면 한 번만 만들어져요 (생략하면 새로 만들어요)
+    #[arg(long, value_name = "키")]
+    pub client_request_id: Option<String>,
 }
 
 #[derive(Args, Debug)]
@@ -409,5 +422,15 @@ mod tests {
             .map(|arg| arg.get_id().as_str())
             .collect();
         assert_eq!(get_ids, ["number"]);
+
+        let create = work.find_subcommand("create").expect("work create");
+        let c_ids: Vec<&str> = create
+            .get_arguments()
+            .map(|a| a.get_id().as_str())
+            .collect();
+        assert_eq!(c_ids, ["channel", "title", "client_request_id"]);
+        for bad in ["--assignee", "--requested-by", "--on-behalf-of", "--number"] {
+            assert!(Cli::try_parse_from(["oort", "work", "create", "#g", "t", bad, "1"]).is_err());
+        }
     }
 }

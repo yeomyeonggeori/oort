@@ -1,5 +1,5 @@
 //! `logout` · `whoami` · `channels` · `read` · `post` · `inbox` · `search` · `react` ·
-//! `dm open` · `members` · `mark-read` · `work list` · `work get` · `token`.
+//! `dm open` · `members` · `mark-read` · `work list` · `work get` · `work create` · `token`.
 //!
 //! Every command prints **one** document in `--json` mode (`schema` first, unknown fields only
 //! ever added) and short readable lines otherwise. No command but `token` can print a secret:
@@ -1008,7 +1008,7 @@ struct WorkListDoc<'a> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct WorkGetDoc<'a> {
+struct WorkItemDoc<'a> {
     schema: &'static str,
     work_item: &'a WorkItem,
 }
@@ -1023,10 +1023,29 @@ fn parse_work_number(raw: &str) -> Result<i64, CliError> {
         .ok_or_else(|| CliError::usage("invalid_number", "업무 번호는 1 이상의 자연수여야 해요."))
 }
 
+fn parse_work_title(raw: &str) -> Result<&str, CliError> {
+    let t = raw.trim();
+    let ok = (1..=200).contains(&t.chars().count()) && !t.chars().any(char::is_control);
+    let m = "제목은 제어 문자 없이 1자에서 200자 사이여야 해요.";
+    ok.then_some(t)
+        .ok_or_else(|| CliError::usage("invalid_title", m))
+}
+
+fn parse_client_request_id(raw: &str) -> Result<String, CliError> {
+    let ok = (1..=128).contains(&raw.len())
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    let m = "--client-request-id는 영문·숫자·_·- 1~128자여야 해요.";
+    ok.then(|| raw.into())
+        .ok_or_else(|| CliError::usage("invalid_client_request_id", m))
+}
+
 pub fn work(ctx: &Ctx, args: &WorkArgs) -> Result<(), CliError> {
     let list = match &args.command {
         WorkCommand::List(list) => list,
         WorkCommand::Get(get) => return work_get(ctx, get),
+        WorkCommand::Create(create) => return work_create(ctx, create),
     };
     if list.limit.is_some_and(|n| !(1..=100).contains(&n)) {
         return Err(CliError::usage(
@@ -1084,7 +1103,7 @@ fn work_get(ctx: &Ctx, get: &crate::cli::WorkGetArgs) -> Result<(), CliError> {
     let path = Route::WorkItem.fill_work_item(&active.workspace_id, number);
     let page: WorkItemResponse = parse_json(&active.get(ctx, &path, &[])?)?;
     if ctx.json {
-        return emit(&WorkGetDoc {
+        return emit(&WorkItemDoc {
             schema: "oort.cli.work.get.v1",
             work_item: &page.work_item,
         });
@@ -1109,9 +1128,39 @@ fn work_get(ctx: &Ctx, get: &crate::cli::WorkGetArgs) -> Result<(), CliError> {
     Ok(())
 }
 
+fn work_create(ctx: &Ctx, create: &crate::cli::WorkCreateArgs) -> Result<(), CliError> {
+    let title = parse_work_title(&create.title)?;
+    let key = match create.client_request_id.as_deref() {
+        Some(given) => parse_client_request_id(given)?,
+        None => Uuid::new_v4().to_string(),
+    };
+    let mut active = Active::resolve(ctx)?;
+    let ch_id = resolve_channel(&mut active, ctx, &create.channel)?;
+    let body = json!({ "title": title, "homeChannelId": ch_id, "clientRequestId": key });
+    let path = active.path(Route::WorkItemCreate, None, None);
+    let reply = active.post_json(ctx, &path, &body);
+    let page: WorkItemResponse = reply.and_then(|r| parse_json(&r)).map_err(|mut e| {
+        if matches!(e.kind, Kind::Server | Kind::RateLimited) {
+            let tail = format!("같은 업무를 다시 보내려면 `--client-request-id {key}`를 붙여 주세요(한 번만 만들어져요).");
+            e.message = sanitize(&format!("{} {tail}", e.message));
+        }
+        e
+    })?;
+    if ctx.json {
+        return emit(&WorkItemDoc {
+            schema: "oort.cli.work.create.v1",
+            work_item: &page.work_item,
+        });
+    }
+    let item = &page.work_item;
+    let t = sanitize(&item.title);
+    crate::outln!("업무를 만들었어요: #{}\t{t}", item.number);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::parse_work_number;
+    use super::{parse_client_request_id, parse_work_number, parse_work_title};
 
     #[test]
     fn parse_work_number_accepts_positive_decimals_and_refuses_path_injection() {
@@ -1125,6 +1174,24 @@ mod tests {
                 ("invalid_number", 2),
                 "{bad}"
             );
+        }
+    }
+
+    #[test]
+    fn parse_work_title_and_request_id_enforce_exact_bounds() {
+        let (ok_t, bad_t) = ("나".repeat(200), "나".repeat(201));
+        assert_eq!(parse_work_title("가").unwrap(), "가");
+        assert_eq!(parse_work_title(&ok_t).unwrap(), ok_t);
+        for bad in ["", "   ", bad_t.as_str(), "줄\n바꿈", "탭\t포함"] {
+            let e = parse_work_title(bad).expect_err(bad);
+            assert!(e.code == "invalid_title" && e.exit_code() == 2);
+        }
+        let (ok_id, bad_id) = ("a".repeat(128), "a".repeat(129));
+        assert_eq!(parse_client_request_id(&ok_id).unwrap(), ok_id);
+        assert_eq!(parse_client_request_id("req_1-A").unwrap(), "req_1-A");
+        for bad in ["", bad_id.as_str(), "a b", "a/b", "한글"] {
+            let e = parse_client_request_id(bad).expect_err(bad);
+            assert!(e.code == "invalid_client_request_id" && e.exit_code() == 2);
         }
     }
 }
