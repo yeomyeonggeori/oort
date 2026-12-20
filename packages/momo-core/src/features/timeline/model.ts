@@ -281,6 +281,17 @@ function keepHeldProjection(held: Message, incoming: Message): Message {
   if (incoming.runEnded !== true && held.runEnded === true) {
     kept.runEnded = true;
   }
+  // ADR-0226 수정 프레임 증보: `refs` 키가 빠지면 기존 자리표를 지키고, 들어오면 교체한다.
+  const effectiveRefs = incoming.refs !== undefined ? incoming.refs : held.refs;
+  if (incoming.refs === undefined && held.refs !== undefined && held.refs.length > 0) {
+    kept.refs = held.refs;
+  }
+  if (incoming.resolvedRefs === undefined && held.resolvedRefs?.length && effectiveRefs?.length) {
+    const surviving = held.resolvedRefs.filter((row) =>
+      effectiveRefs.some((stub) => uuidEq(stub.id, row.id))
+    );
+    if (surviving.length > 0) kept.resolvedRefs = surviving;
+  }
 
   return Object.keys(kept).length === 0 ? incoming : { ...incoming, ...kept };
 }

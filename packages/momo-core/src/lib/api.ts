@@ -105,8 +105,18 @@ import {
 import { normalizeWorkRunInput, type WorkRunDraft } from "../features/agents/workRunRequest";
 import { APPROVAL_AVATAR_PREVIEW_PATH } from "../features/approvals/avatarPreview";
 import { parseAliases } from "../features/routing/helperAliases";
+import {
+  chunkMessageIdsForResolve, messageRefStubsFromWire, pendingOriginRefMessageIds,
+  RESOLVE_MESSAGE_REFS_BATCH_SIZE, resolvedMessageRefsFromWire,
+  type MessageRefKind, type MessageRefRole, type MessageRefStub,
+  type OriginRefMessageShape, type ResolvedMessageRef, type ResolveMessageRefsResponse,
+} from "../features/timeline/originRef";
 
-export type { AgentToolCatalogEntry };
+export { RESOLVE_MESSAGE_REFS_BATCH_SIZE };
+export type {
+  AgentToolCatalogEntry, MessageRefKind, MessageRefRole, MessageRefStub,
+  ResolvedMessageRef, ResolveMessageRefsResponse,
+};
 
 export type { PresenceSnapshot, PresenceWrite } from "../features/presence/customStatus";
 
@@ -764,6 +774,10 @@ export interface Message {
    * 쓴 다른 행 — 실시간으로 뒤늦게 도착한 행까지 — 이 같은 답을 받는다.
    */
   runEnded?: boolean;
+  /** ADR-0226 D5 (#6366 · #7813): 비민감 참조 자리표 목록(`origin` · `mention`). */
+  refs?: MessageRefStub[];
+  /** ADR-0226 D5 (#6366 · #7813): 앱 세션 읽기 응답에 함께 실리는 보는 사람 기준 풀린 답. */
+  resolvedRefs?: ResolvedMessageRef[];
 }
 
 function isMessage(value: unknown): value is Message {
@@ -788,16 +802,23 @@ function isMessage(value: unknown): value is Message {
  * 입력을 그대로 돌려준다. `null`이나 모르는 값이 실려 와도 글 자체는 버리지 않고 `sentVia` 키만 뗀다.
  */
 export function normalizeMessageFromWire(message: Message): Message {
-  if (message === null || typeof message !== "object" || !("sentVia" in message)) {
-    return message;
+  if (message === null || typeof message !== "object" || (!("sentVia" in message) && !("refs" in message) && !("resolvedRefs" in message))) return message;
+  let copy: Message | null = null;
+  if ("sentVia" in message) {
+    const raw = (message as { sentVia?: unknown }).sentVia, sentVia = messageSentViaFromWire(raw);
+    if (sentVia === undefined || sentVia !== raw) { copy = { ...message }; delete copy.sentVia; if (sentVia !== undefined) copy.sentVia = sentVia; }
   }
-  const raw = (message as { sentVia?: unknown }).sentVia;
-  const sentVia = messageSentViaFromWire(raw);
-  if (sentVia !== undefined && sentVia === raw) return message;
-  const copy: Message = { ...message };
-  delete copy.sentVia;
-  if (sentVia !== undefined) copy.sentVia = sentVia;
-  return copy;
+  if ("refs" in message) {
+    copy ??= { ...message };
+    const stubs = messageRefStubsFromWire((message as { refs?: unknown }).refs);
+    if (stubs.length > 0) copy.refs = stubs; else delete copy.refs;
+  }
+  if ("resolvedRefs" in message) {
+    copy ??= { ...message };
+    const resolved = resolvedMessageRefsFromWire((message as { resolvedRefs?: unknown }).resolvedRefs);
+    if (resolved.length > 0) copy.resolvedRefs = resolved; else delete copy.resolvedRefs;
+  }
+  return copy ?? message;
 }
 
 /** Normalised reply rollup, or null when the message has no replies. */
@@ -4247,6 +4268,31 @@ export function fetchSentPlaces(workspaceId: string, messageIds: readonly string
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/message-refs/sent-places`,
     { method: "POST", body: JSON.stringify({ messageIds: unique }) }
   );
+}
+
+/** 실시간 글 등의 참조를 보는 사람 권한으로 묶어 푼다(ADR-0226 D5 · D10, 최대 50개씩 분할). */
+export async function resolveMessageRefs(
+  workspaceId: string, messageIds: readonly string[], init?: Pick<RequestInit, "signal">
+): Promise<ResolveMessageRefsResponse> {
+  const chunks = chunkMessageIdsForResolve(messageIds, RESOLVE_MESSAGE_REFS_BATCH_SIZE);
+  if (chunks.length === 0) return { refs: {} };
+  const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/message-refs/resolve`, merged: Record<string, ResolvedMessageRef[]> = {};
+  for (const chunk of chunks) {
+    const raw = await request<unknown>(path, { method: "POST", body: JSON.stringify({ messageIds: chunk }), ...(init?.signal ? { signal: init.signal } : {}) });
+    const map = record(record(raw)?.refs);
+    if (map) for (const [id, entries] of Object.entries(map)) merged[id] = resolvedMessageRefsFromWire(entries);
+  }
+  return { refs: merged };
+}
+
+/** 현재 보이는 글 중 읽기 응답에 풀린 답이 없는 출처 글만 골라 `resolveMessageRefs`를 부른다. */
+export function resolveVisibleOriginRefs(
+  workspaceId: string, visibleMessages: readonly OriginRefMessageShape[],
+  resolvedByMessageId?: ReadonlyMap<string, readonly ResolvedMessageRef[]> | ReadonlySet<string>,
+  init?: Pick<RequestInit, "signal">
+): Promise<ResolveMessageRefsResponse> {
+  const ids = pendingOriginRefMessageIds(visibleMessages, resolvedByMessageId);
+  return ids.length === 0 ? Promise.resolve({ refs: {} }) : resolveMessageRefs(workspaceId, ids, init);
 }
 
 function threadFollowPath(workspaceId: string, channelId: string, rootId: string): string {
