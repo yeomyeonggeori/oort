@@ -19,6 +19,8 @@
 //! * **Zero channel leak.** Notification summary lines and realtime frames
 //!   carry zero channel names, zero channel IDs, and zero message bodies.
 
+use std::collections::{HashMap, HashSet};
+
 use chrono::{DateTime, Duration, Utc};
 use momo_db::DbError;
 use serde_json::json;
@@ -156,7 +158,28 @@ pub async fn emit_due_read_grant_reconfirm_notices_in_tx(
     .fetch_all(&mut *conn)
     .await?;
 
-    let mut inserted = Vec::new();
+    if grant_rows.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    struct PendingReconfirmGrant {
+        grant_id: Uuid,
+        channel_id: Uuid,
+        agent_member_id: Uuid,
+        tier: ChannelReadTier,
+        approved_at: DateTime<Utc>,
+        cycle: u32,
+        days: u64,
+        summary_line: String,
+        dedup_key: String,
+        recipients: Vec<Uuid>,
+    }
+
+    let mut owner_cache: HashMap<Uuid, Option<Uuid>> = HashMap::new();
+    let mut candidates: Vec<PendingReconfirmGrant> = Vec::with_capacity(grant_rows.len());
+    let mut candidate_recipient_set: HashSet<Uuid> = HashSet::new();
+    let mut candidate_dedup_keys: Vec<String> = Vec::with_capacity(grant_rows.len());
+
     for row in grant_rows {
         let grant_id: Uuid = row.try_get("grant_id")?;
         let channel_id: Uuid = row.try_get("channel_id")?;
@@ -174,9 +197,15 @@ pub async fn emit_due_read_grant_reconfirm_notices_in_tx(
         };
         let agent_display_name: String = row.try_get("agent_display_name")?;
         let eligible_approver_id: Option<Uuid> = row.try_get("eligible_approver_id")?;
-        let current_owner_id = load_agent_current_owner_in_tx(conn, workspace_id, agent_member_id)
-            .await?
-            .flatten();
+        let current_owner_id = if let Some(&cached) = owner_cache.get(&agent_member_id) {
+            cached
+        } else {
+            let loaded = load_agent_current_owner_in_tx(conn, workspace_id, agent_member_id)
+                .await?
+                .flatten();
+            owner_cache.insert(agent_member_id, loaded);
+            loaded
+        };
 
         let recipients = reconfirmation_recipients(eligible_approver_id, current_owner_id);
         if recipients.is_empty() {
@@ -187,12 +216,79 @@ pub async fn emit_due_read_grant_reconfirm_notices_in_tx(
         let dedup_key = format!("reconfirm_90d:{grant_id}:{cycle}");
         let days = u64::from(cycle) * (RECONFIRM_INTERVAL_DAYS as u64);
 
-        for recipient_id in recipients {
+        for &recipient_id in &recipients {
+            candidate_recipient_set.insert(recipient_id);
+        }
+        candidate_dedup_keys.push(dedup_key.clone());
+        candidates.push(PendingReconfirmGrant {
+            grant_id,
+            channel_id,
+            agent_member_id,
+            tier,
+            approved_at,
+            cycle,
+            days,
+            summary_line,
+            dedup_key,
+            recipients,
+        });
+    }
+
+    if candidates.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    // Read-only pre-filter against `agent_channel_access_notification_dedup_uq` so
+    // already-notified cycles never execute `INSERT ... ON CONFLICT DO NOTHING`,
+    // never fire the BEFORE INSERT trigger, never allocate a transaction XID, and
+    // never leave dead tuples behind (#7758 review High-2).
+    let candidate_recipients: Vec<Uuid> = candidate_recipient_set.into_iter().collect();
+    let existing_rows = sqlx::query(
+        "SELECT recipient_member_id, dedup_key \
+           FROM agent_channel_access_notification \
+          WHERE workspace_id = $1 \
+            AND recipient_member_id = ANY($2) \
+            AND kind = $3 \
+            AND dedup_key = ANY($4)",
+    )
+    .bind(workspace_id)
+    .bind(&candidate_recipients)
+    .bind(ACCESS_NOTIF_KIND_RECONFIRM_90D)
+    .bind(&candidate_dedup_keys)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut already_emitted: HashMap<String, Vec<Uuid>> =
+        HashMap::with_capacity(existing_rows.len());
+    for row in existing_rows {
+        let recipient_id: Uuid = row.try_get("recipient_member_id")?;
+        let dedup_key: String = row.try_get("dedup_key")?;
+        already_emitted
+            .entry(dedup_key)
+            .or_default()
+            .push(recipient_id);
+    }
+
+    let mut inserted = Vec::new();
+    for candidate in candidates {
+        let emitted_for_key = already_emitted.get(&candidate.dedup_key);
+        for recipient_id in candidate.recipients {
+            if emitted_for_key.is_some_and(|rs| rs.contains(&recipient_id)) {
+                continue;
+            }
             let notif_row = sqlx::query(
                 "INSERT INTO agent_channel_access_notification \
                    (workspace_id, recipient_member_id, kind, channel_id, agent_member_id, \
                     request_id, grant_id, requested_tier, execution_place, dedup_key, summary_line) \
-                 VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, NULL, $8, $9) \
+                 SELECT $1, $2, $3, $4, $5, NULL, $6, $7, NULL, $8, $9 \
+                  WHERE NOT EXISTS ( \
+                    SELECT 1 \
+                      FROM agent_channel_access_notification existing \
+                     WHERE existing.workspace_id = $1 \
+                       AND existing.recipient_member_id = $2 \
+                       AND existing.kind = $3 \
+                       AND existing.dedup_key = $8 \
+                  ) \
                  ON CONFLICT (workspace_id, recipient_member_id, kind, dedup_key) DO NOTHING \
                  RETURNING id, workspace_id, recipient_member_id, kind, channel_id, \
                            agent_member_id, request_id, grant_id, requested_tier, \
@@ -201,12 +297,12 @@ pub async fn emit_due_read_grant_reconfirm_notices_in_tx(
             .bind(workspace_id)
             .bind(recipient_id)
             .bind(ACCESS_NOTIF_KIND_RECONFIRM_90D)
-            .bind(channel_id)
-            .bind(agent_member_id)
-            .bind(grant_id)
-            .bind(tier.as_str())
-            .bind(&dedup_key)
-            .bind(&summary_line)
+            .bind(candidate.channel_id)
+            .bind(candidate.agent_member_id)
+            .bind(candidate.grant_id)
+            .bind(candidate.tier.as_str())
+            .bind(&candidate.dedup_key)
+            .bind(&candidate.summary_line)
             .fetch_optional(&mut *conn)
             .await?;
 
@@ -218,18 +314,18 @@ pub async fn emit_due_read_grant_reconfirm_notices_in_tx(
                         workspace_id,
                         AUDIT_CHANNEL_READ_GRANT_RECONFIRM_NOTIFIED,
                     )
-                    .about(agent_member_id)
-                    .target("channel", channel_id)
+                    .about(candidate.agent_member_id)
+                    .target("channel", candidate.channel_id)
                     .with_schema(
                         AUDIT_CHANNEL_READ_GRANT_RECONFIRM_NOTIFIED_SCHEMA,
                         json!({
-                            "grantId": grant_id,
+                            "grantId": candidate.grant_id,
                             "notificationId": notice.id,
                             "recipientMemberId": recipient_id,
-                            "cycle": cycle,
-                            "days": days,
-                            "tier": tier.as_str(),
-                            "approvedAtMs": approved_at.timestamp_millis(),
+                            "cycle": candidate.cycle,
+                            "days": candidate.days,
+                            "tier": candidate.tier.as_str(),
+                            "approvedAtMs": candidate.approved_at.timestamp_millis(),
                         }),
                     ),
                 )

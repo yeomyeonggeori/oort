@@ -50,6 +50,7 @@ const HOSTED_SCOPES: &[&str] = &[
     momo_auth::SCOPE_MESSAGES_WRITE,
     momo_auth::SCOPE_AGENT_JOBS_READ,
     momo_auth::SCOPE_AGENT_RUNS_CALLBACK,
+    momo_auth::SCOPE_WORKSPACE_PROPOSE,
 ];
 
 struct Human {
@@ -529,13 +530,13 @@ async fn req_json(
     (status, json_body)
 }
 
-async fn call_mcp_tool(
+async fn call_mcp_tool_raw(
     client: &reqwest::Client,
     base: &str,
     bearer: &str,
     name: &str,
     arguments: Value,
-) -> Value {
+) -> (StatusCode, Value) {
     let payload = json!({
         "jsonrpc": "2.0",
         "id": Uuid::new_v4().to_string(),
@@ -563,6 +564,17 @@ async fn call_mcp_tool(
         .expect("mcp request");
     let status = resp.status();
     let body: Value = resp.json().await.unwrap_or(Value::Null);
+    (status, body)
+}
+
+async fn call_mcp_tool(
+    client: &reqwest::Client,
+    base: &str,
+    bearer: &str,
+    name: &str,
+    arguments: Value,
+) -> Value {
+    let (status, body) = call_mcp_tool_raw(client, base, bearer, name, arguments).await;
     assert_eq!(status, StatusCode::OK, "mcp {name} failed: {body}");
     assert!(
         body.get("error").is_none() && body["result"]["isError"] != json!(true),
@@ -1115,6 +1127,28 @@ async fn ac2_revocation_closes_inflight_wide_reads_across_all_six_surfaces() {
         t0 + Duration::seconds(10),
     )
     .await;
+    let msg_hosted_trigger_inflight = seed_message(
+        &su,
+        ws,
+        ch,
+        admin.id,
+        "HOSTED-INFLIGHT-TRIGGER-7758",
+        t0 + Duration::seconds(13),
+        None,
+        Some(hosted_agent),
+    )
+    .await;
+    let msg_hosted_trigger_after = seed_message(
+        &su,
+        ws,
+        ch,
+        admin.id,
+        "HOSTED-POST-REVOKE-TRIGGER-7758",
+        t0 + Duration::seconds(14),
+        None,
+        Some(hosted_agent),
+    )
+    .await;
 
     let msg_trigger_2 = seed_message(
         &su,
@@ -1238,6 +1272,44 @@ async fn ac2_revocation_closes_inflight_wide_reads_across_all_six_surfaces() {
             )
             .await
             .map_err(momo_db::DbError::from)?;
+
+            // Also queue one pre-revocation hosted run + job for `hosted_agent` so we can
+            // claim its sealed lease handle BEFORE revoke and verify all three Agent Port
+            // publish tools (`oort_message_post`, `oort_action_propose`, `oort_card_suggest`)
+            // refuse it after revoke (#7758 review High-1).
+            let r_hosted = create_agent_run_in_tx(
+                &mut *conn,
+                ws,
+                NewAgentRun {
+                    channel_id: ch,
+                    trigger: RunTrigger::Mention {
+                        message_id: msg_hosted_trigger_inflight,
+                        agent_member_id: hosted_agent,
+                    },
+                    input: json!({"prompt": "hosted-inflight"}),
+                    parent_run_id: None,
+                    max_steps: 20,
+                    depth: 0,
+                },
+            )
+            .await?;
+            emit_outbox(
+                &mut *conn,
+                ws,
+                OutboxKind::AgentJob,
+                "gateway",
+                &json!({
+                    "run_id": r_hosted.id,
+                    "workspace_id": ws,
+                    "channel_id": ch,
+                    "agent_member_id": hosted_agent,
+                    "trigger_message_id": msg_hosted_trigger_inflight,
+                    "prompt": "HOSTED-INFLIGHT-TRIGGER-7758",
+                }),
+                Some(hosted_agent),
+            )
+            .await
+            .map_err(momo_db::DbError::from)?;
             Ok::<(Uuid, Uuid), momo_db::DbError>((r1.id, r2.id))
         })
     })
@@ -1322,6 +1394,28 @@ async fn ac2_revocation_closes_inflight_wide_reads_across_all_six_surfaces() {
         "positive control: job claimed before revoke carried wide context"
     );
     let _ = (run_pending, run_inflight);
+
+    // Claim the pre-revocation hosted run handle BEFORE revocation.
+    let hosted_claim_before = call_mcp_tool(
+        &client,
+        &base,
+        &hosted_bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    let hosted_jobs_before = hosted_claim_before["result"]["structuredContent"]["jobs"]
+        .as_array()
+        .expect("hosted jobs array");
+    assert_eq!(
+        hosted_jobs_before.len(),
+        1,
+        "expected one pre-revocation hosted job claimed: {hosted_claim_before}"
+    );
+    let pre_revoke_hosted_handle = hosted_jobs_before[0]["leaseHandle"]
+        .as_str()
+        .expect("pre-revocation hosted leaseHandle")
+        .to_string();
 
     // --- REVOKE BOTH GRANTS VIA DELETE ENDPOINT ---
     for (label, target_agent) in [("gw_agent", gw_agent), ("hosted_agent", hosted_agent)] {
@@ -1503,6 +1597,187 @@ async fn ac2_revocation_closes_inflight_wide_reads_across_all_six_surfaces() {
         posted_leaked, 0,
         "(6) refused publish must write 0 messages"
     );
+
+    // (6b) Agent Port publish tools (`oort_message_post(leaseHandle)`, `oort_action_propose`,
+    //      `oort_card_suggest`) MUST ALL refuse the pre-revocation hosted run handle with
+    //      `HandleRefused` (403 / -32003) and write 0 messages and 0 approvals (#7758 review High-1).
+    let channel_msgs_before_hosted_refusal: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM message WHERE workspace_id = $1 AND channel_id = $2",
+    )
+    .bind(ws)
+    .bind(ch)
+    .fetch_one(&su)
+    .await
+    .expect("count channel messages before hosted refusal");
+    let approvals_before_hosted_refusal: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM approval WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&su)
+            .await
+            .expect("count approvals before hosted refusal");
+
+    for (tool_name, tool_args) in [
+        (
+            "oort_message_post",
+            json!({
+                "channelId": ch,
+                "leaseHandle": pre_revoke_hosted_handle,
+                "clientMsgId": Uuid::new_v4(),
+                "body": "INFLIGHT-HOSTED-POST-7758-MUST-NOT-POST",
+            }),
+        ),
+        (
+            "oort_action_propose",
+            json!({
+                "handle": pre_revoke_hosted_handle,
+                "actionId": "invite.create",
+                "args": {"role": "member", "maxUses": 2, "expiresInDays": 3},
+                "rationale": "INFLIGHT-HOSTED-PROPOSE-7758-MUST-NOT-POST",
+            }),
+        ),
+        (
+            "oort_card_suggest",
+            json!({
+                "handle": pre_revoke_hosted_handle,
+                "clientMsgId": Uuid::new_v4(),
+                "commandId": "ai.connect",
+                "body": "INFLIGHT-HOSTED-SUGGEST-7758-MUST-NOT-POST",
+            }),
+        ),
+    ] {
+        let (st, refused) =
+            call_mcp_tool_raw(&client, &base, &hosted_bearer, tool_name, tool_args).await;
+        assert_eq!(
+            st,
+            StatusCode::FORBIDDEN,
+            "(6b) {tool_name} must refuse pre-revocation handle with 403 HandleRefused: {refused}"
+        );
+        assert_eq!(
+            refused["error"]["code"],
+            json!(-32003),
+            "(6b) {tool_name} expected JSON-RPC -32003 (HandleRefused): {refused}"
+        );
+    }
+
+    let channel_msgs_after_hosted_refusal: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM message WHERE workspace_id = $1 AND channel_id = $2",
+    )
+    .bind(ws)
+    .bind(ch)
+    .fetch_one(&su)
+    .await
+    .expect("count channel messages after hosted refusal");
+    let approvals_after_hosted_refusal: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM approval WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&su)
+            .await
+            .expect("count approvals after hosted refusal");
+    assert_eq!(
+        channel_msgs_after_hosted_refusal, channel_msgs_before_hosted_refusal,
+        "(6b) refused Agent Port publish/propose/suggest must write 0 messages"
+    );
+    assert_eq!(
+        approvals_after_hosted_refusal, approvals_before_hosted_refusal,
+        "(6b) refused oort_action_propose must write 0 approvals"
+    );
+
+    // Positive control for (6b): a fresh hosted run started AFTER revocation (under ①)
+    // succeeds across all three Agent Port tools (`oort_message_post`, `oort_card_suggest`,
+    // and `oort_action_propose` last since it parks the run).
+    with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let r = create_agent_run_in_tx(
+                conn,
+                ws,
+                NewAgentRun {
+                    channel_id: ch,
+                    trigger: RunTrigger::Mention {
+                        message_id: msg_hosted_trigger_after,
+                        agent_member_id: hosted_agent,
+                    },
+                    input: json!({"prompt": "hosted-after-revoke"}),
+                    parent_run_id: None,
+                    max_steps: 20,
+                    depth: 0,
+                },
+            )
+            .await?;
+            emit_outbox(
+                conn,
+                ws,
+                OutboxKind::AgentJob,
+                "gateway",
+                &json!({
+                    "run_id": r.id,
+                    "workspace_id": ws,
+                    "channel_id": ch,
+                    "agent_member_id": hosted_agent,
+                    "trigger_message_id": msg_hosted_trigger_after,
+                    "prompt": "hosted-after-revoke",
+                }),
+                Some(hosted_agent),
+            )
+            .await
+            .map_err(momo_db::DbError::from)?;
+            Ok::<(), momo_db::DbError>(())
+        })
+    })
+    .await
+    .expect("seed post-revocation hosted run");
+    let hosted_claim_after = call_mcp_tool(
+        &client,
+        &base,
+        &hosted_bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    let post_revoke_hosted_handle = hosted_claim_after["result"]["structuredContent"]["jobs"]
+        .as_array()
+        .and_then(|arr| arr.first())
+        .and_then(|j| j["leaseHandle"].as_str())
+        .expect("post-revocation hosted leaseHandle")
+        .to_string();
+    let _ = call_mcp_tool(
+        &client,
+        &base,
+        &hosted_bearer,
+        "oort_message_post",
+        json!({
+            "channelId": ch,
+            "leaseHandle": post_revoke_hosted_handle,
+            "clientMsgId": Uuid::new_v4(),
+            "body": "TIER-1-POST-REVOKE-HOSTED-POST-7758",
+        }),
+    )
+    .await;
+    let _ = call_mcp_tool(
+        &client,
+        &base,
+        &hosted_bearer,
+        "oort_card_suggest",
+        json!({
+            "handle": post_revoke_hosted_handle,
+            "clientMsgId": Uuid::new_v4(),
+            "commandId": "ai.connect",
+            "body": "TIER-1-POST-REVOKE-HOSTED-SUGGEST-7758",
+        }),
+    )
+    .await;
+    let _ = call_mcp_tool(
+        &client,
+        &base,
+        &hosted_bearer,
+        "oort_action_propose",
+        json!({
+            "handle": post_revoke_hosted_handle,
+            "actionId": "invite.create",
+            "args": {"role": "member", "maxUses": 2, "expiresInDays": 3},
+            "rationale": "TIER-1-POST-REVOKE-HOSTED-PROPOSE-7758",
+        }),
+    )
+    .await;
 
     // Positive control for (6): a fresh run started AFTER revocation (under ①) publishes normally.
     let fresh_run = with_tenant_tx(&app, ws, move |conn| {
@@ -1715,9 +1990,14 @@ async fn ac3_and_ac4_reconfirm_90d_and_180d_distinct_and_same_person_preserves_g
         let pool = app.clone();
         async move {
             with_tenant_tx(&pool, ws, move |conn| {
-                Box::pin(
-                    async move { sweep_workspace_channel_read_reconfirm_in_tx(conn, ws, at).await },
-                )
+                Box::pin(async move {
+                    let count = sweep_workspace_channel_read_reconfirm_in_tx(conn, ws, at).await?;
+                    let xid_assigned: bool =
+                        sqlx::query_scalar("SELECT pg_current_xact_id_if_assigned() IS NOT NULL")
+                            .fetch_one(&mut *conn)
+                            .await?;
+                    Ok::<(usize, bool), momo_db::DbError>((count, xid_assigned))
+                })
             })
             .await
             .expect("sweep reconfirm")
@@ -1742,27 +2022,46 @@ async fn ac3_and_ac4_reconfirm_90d_and_180d_distinct_and_same_person_preserves_g
         }
     };
 
-    // 1. Just before 90 days (90d - 1ms): 0 notifications.
-    let n_before = run_sweep_at(approved_at + Duration::days(90) - Duration::milliseconds(1)).await;
+    // 1. Just before 90 days (90d - 1ms): 0 notifications, strictly read-only (no XID).
+    let (n_before, xid_before) =
+        run_sweep_at(approved_at + Duration::days(90) - Duration::milliseconds(1)).await;
     assert_eq!(n_before, 0, "1ms before 90d must emit 0 notifications");
+    assert!(
+        !xid_before,
+        "1ms before 90d sweep must stay read-only without allocating an XID"
+    );
 
     // 2. At 90 days: distinct sample -> 2 (approver + owner), same-person sample -> 1 (total 3).
-    let n_90 = run_sweep_at(approved_at + Duration::days(90)).await;
+    let (n_90, xid_90) = run_sweep_at(approved_at + Duration::days(90)).await;
     assert_eq!(
         n_90, 3,
         "at 90d: 2 for distinct (approver + owner) + 1 for same-person = 3"
     );
-    // Re-running at 90d + 1h produces 0 duplicates.
+    assert!(
+        xid_90,
+        "positive control: emitting 90d notices allocates a write XID"
+    );
+    // Re-running at 90d + 1h produces 0 duplicates AND allocates 0 XIDs (no INSERT/trigger/dead tuple).
+    let (n_90_repeat, xid_90_repeat) =
+        run_sweep_at(approved_at + Duration::days(90) + Duration::hours(1)).await;
     assert_eq!(
-        run_sweep_at(approved_at + Duration::days(90) + Duration::hours(1)).await,
-        0,
+        n_90_repeat, 0,
         "repeat sweep in same 90d cycle must emit 0 duplicates"
     );
-    // Just before 180d (180d - 1ms) produces 0 new notices.
+    assert!(
+        !xid_90_repeat,
+        "repeat sweep in same 90d cycle must stay strictly read-only (no INSERT / no XID / no dead tuples)"
+    );
+    // Just before 180d (180d - 1ms) produces 0 new notices and allocates 0 XIDs.
+    let (n_before_180, xid_before_180) =
+        run_sweep_at(approved_at + Duration::days(180) - Duration::milliseconds(1)).await;
     assert_eq!(
-        run_sweep_at(approved_at + Duration::days(180) - Duration::milliseconds(1)).await,
-        0,
+        n_before_180, 0,
         "1ms before 180d must emit 0 new notifications"
+    );
+    assert!(
+        !xid_before_180,
+        "1ms before 180d repeat sweep must stay strictly read-only (no XID)"
     );
 
     let (approver_90, approver_raw) = list_reconfirm(&approver_admin.jwt).await;
@@ -1802,11 +2101,18 @@ async fn ac3_and_ac4_reconfirm_90d_and_180d_distinct_and_same_person_preserves_g
     assert_eq!(st_guest, StatusCode::FORBIDDEN);
 
     // 3. At 180 days: 3 more notifications (total 2 each for approver, owner, same-person).
-    let n_180 = run_sweep_at(approved_at + Duration::days(180)).await;
+    let (n_180, xid_180) = run_sweep_at(approved_at + Duration::days(180)).await;
     assert_eq!(n_180, 3, "at 180d: 2 for distinct + 1 for same-person = 3");
-    assert_eq!(
-        run_sweep_at(approved_at + Duration::days(180) + Duration::minutes(5)).await,
-        0
+    assert!(
+        xid_180,
+        "positive control: emitting 180d notices allocates a write XID"
+    );
+    let (n_180_repeat, xid_180_repeat) =
+        run_sweep_at(approved_at + Duration::days(180) + Duration::minutes(5)).await;
+    assert_eq!(n_180_repeat, 0);
+    assert!(
+        !xid_180_repeat,
+        "repeat sweep after 180d must stay strictly read-only (no INSERT / no XID / no dead tuples)"
     );
 
     assert_eq!(list_reconfirm(&approver_admin.jwt).await.0.len(), 2);

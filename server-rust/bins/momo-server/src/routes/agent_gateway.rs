@@ -261,7 +261,7 @@ async fn personal_call_closed(
 /// ADR-0229 D2 R28 · D1-5 (#7758): returns `true` when a wider channel read
 /// grant (②/③) for `run`'s seat was revoked strictly after `run.created_at`
 /// (excluding the workspace's team AI helper, D3 helper exception).
-async fn channel_read_grant_revoked_for_run_in_tx(
+pub(crate) async fn channel_read_grant_revoked_for_run_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     run: &GatewayRunSnapshot,
