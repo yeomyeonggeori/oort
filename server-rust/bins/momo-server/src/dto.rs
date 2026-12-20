@@ -7636,6 +7636,8 @@ pub struct CreateEventSubscriptionRequest {
     pub scope: Option<String>,
     #[serde(default)]
     pub channel_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub client_request_id: Option<String>,
 }
 
 /// Every field optional — `null` means "leave alone", and an entirely empty body
@@ -7660,6 +7662,8 @@ pub struct UpdateEventSubscriptionRequest {
     pub scope: Option<String>,
     #[serde(default)]
     pub channel_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub client_request_id: Option<String>,
 }
 
 impl UpdateEventSubscriptionRequest {
@@ -7764,6 +7768,7 @@ impl std::fmt::Debug for CreateEventSubscriptionRequest {
             .field("format", &self.format)
             .field("scope", &self.scope)
             .field("channel_ids", &self.channel_ids)
+            .field("client_request_id", &self.client_request_id)
             .finish()
     }
 }
@@ -7777,6 +7782,7 @@ impl std::fmt::Debug for UpdateEventSubscriptionRequest {
             .field("enabled", &self.enabled)
             .field("scope", &self.scope)
             .field("channel_ids", &self.channel_ids)
+            .field("client_request_id", &self.client_request_id)
             .finish()
     }
 }
