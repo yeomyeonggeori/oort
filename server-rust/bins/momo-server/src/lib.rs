@@ -3021,6 +3021,10 @@ pub fn build_app(state: AppState) -> Router {
             get(routes::webhooks::list_receipts),
         )
         .route(
+            "/v1/workspaces/{ws}/webhooks/{installation}/test",
+            post(routes::webhooks::send_test),
+        )
+        .route(
             "/v1/workspaces/{ws}/event-subscriptions",
             get(routes::event_subscriptions::list).post(routes::event_subscriptions::create),
         )

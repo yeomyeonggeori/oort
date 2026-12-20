@@ -18,7 +18,7 @@ use serde_json::Value;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-use crate::ingress::{ingress_gate, AddressGateState, IngressGate};
+use crate::ingress::{ingress_gate, ingress_gate_for_signal, AddressGateState, IngressGate};
 use crate::signal_limits::{signal_run_limit, SignalLimitDecision, SignalLimitHit};
 use crate::signal_run_counts::count_signal_runs;
 
@@ -30,6 +30,7 @@ pub enum PostOnlyReason {
     AutomationPaused,
     NoAssignedAgent,
     NotifyOnly,
+    TestSignal,
 }
 
 /// The reason behind [`IngressGate::PostOnly`], in the gate's own order; `None` for any other gate.
@@ -303,13 +304,42 @@ pub async fn decide_signal_job_for_delivery_in_tx(
     author_member_id: Option<Uuid>,
     self_reentry: bool,
 ) -> Result<SignalDispatch, DbError> {
-    match (ingress_gate(state), post_only_reason(state)) {
-        (IngressGate::Reject, _) => return Ok(SignalDispatch::Reject),
-        (IngressGate::PostOnly, reason) => {
-            let reason = reason.unwrap_or(PostOnlyReason::NoAssignedAgent);
+    decide_signal_job_for_signal_in_tx(
+        conn,
+        at,
+        state,
+        remaining,
+        group_key,
+        author_member_id,
+        self_reentry,
+        false,
+    )
+    .await
+}
+
+/// Same as [`decide_signal_job_for_delivery_in_tx`] with server-owned `is_test` (#7754).
+#[allow(clippy::too_many_arguments)]
+pub async fn decide_signal_job_for_signal_in_tx(
+    conn: &mut PgConnection,
+    at: SignalAddress,
+    state: &AddressGateState,
+    remaining: RemainingChecks,
+    group_key: Option<&str>,
+    author_member_id: Option<Uuid>,
+    self_reentry: bool,
+    is_test: bool,
+) -> Result<SignalDispatch, DbError> {
+    match ingress_gate_for_signal(state, is_test) {
+        IngressGate::Reject => return Ok(SignalDispatch::Reject),
+        IngressGate::PostOnly => {
+            let reason = if is_test {
+                PostOnlyReason::TestSignal
+            } else {
+                post_only_reason(state).unwrap_or(PostOnlyReason::NoAssignedAgent)
+            };
             return Ok(SignalDispatch::PostOnly(reason));
         }
-        (IngressGate::NextChecks, _) => {}
+        IngressGate::NextChecks => {}
     }
     let Some(agent) = state.assigned_agent_id else {
         return Ok(SignalDispatch::PostOnly(PostOnlyReason::NoAssignedAgent));
@@ -418,6 +448,9 @@ mod tests {
                                 assert!(!automation_paused && assigned_agent_id.is_some());
                                 assert_eq!(automation_stage, AutomationStage::NotifyOnly);
                                 seen[2] += 1;
+                            }
+                            Some(PostOnlyReason::TestSignal) => {
+                                panic!("address state alone is never TestSignal");
                             }
                             None => {}
                         }

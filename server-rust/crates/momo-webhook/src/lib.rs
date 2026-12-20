@@ -90,13 +90,13 @@ pub use github::{
     GITHUB_DEFAULT_FEATURES, GITHUB_FEATURES, GITHUB_MAXIMUM_BODY_BYTES,
 };
 pub use ingress::{
-    attach_receipt_message, default_automation_stage, ingress_gate, insert_ingress_log,
-    insert_receipt, list_ingress_logs, load_native_ingress, load_native_ingress_at,
-    load_native_receipt, load_slack_ingress, load_slack_receipt, load_url_token_ingress,
-    load_url_token_ingress_at, load_url_token_receipt, native_hmac_secret,
+    attach_receipt_message, default_automation_stage, ingress_gate, ingress_gate_for_signal,
+    insert_ingress_log, insert_receipt, list_ingress_logs, load_native_ingress,
+    load_native_ingress_at, load_native_receipt, load_slack_ingress, load_slack_receipt,
+    load_url_token_ingress, load_url_token_ingress_at, load_url_token_receipt, native_hmac_secret,
     validated_group_key_path, AddressGateState, AutomationStage, IngressGate, IngressLogRow,
     IngressReceipt, IngressStatus, IngressTarget, NewIngressLog, NewReceipt, ReceiptOutcome,
-    SignalSeverity, SignalType, RECEIPT_LOG_LIMIT,
+    SignalSeverity, SignalType, RECEIPT_LOG_LIMIT, WEBHOOK_TEST_PROPS_KEY,
 };
 pub use installations::{
     agent_eligible_for_webhook_channel, channel_accepts_installation_by, create_installation,
@@ -133,10 +133,11 @@ pub use raw_payload::{
     RAW_PAYLOAD_RETENTION_DAYS,
 };
 pub use signal_dispatch::{
-    author_is_agent_in_tx, decide_signal_job_for_delivery_in_tx, decide_signal_job_in_tx,
-    insert_signal_state_in_tx, is_self_outbound_reentry, is_signal_group_idle_in_tx,
-    outbound_delivery_exists_in_tx, post_only_reason, OutboundReentryHeaders, PostOnlyReason,
-    RemainingChecks, SignalAddress, SignalCheck, SignalDispatch,
+    author_is_agent_in_tx, decide_signal_job_for_delivery_in_tx,
+    decide_signal_job_for_signal_in_tx, decide_signal_job_in_tx, insert_signal_state_in_tx,
+    is_self_outbound_reentry, is_signal_group_idle_in_tx, outbound_delivery_exists_in_tx,
+    post_only_reason, OutboundReentryHeaders, PostOnlyReason, RemainingChecks, SignalAddress,
+    SignalCheck, SignalDispatch,
 };
 pub use signal_limits::{
     signal_run_limit, SignalLimitDecision, SignalLimitHit, SignalRunCounts,
