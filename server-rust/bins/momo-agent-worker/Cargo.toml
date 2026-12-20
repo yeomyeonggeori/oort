@@ -35,6 +35,8 @@ momo-expressions = { path = "../../crates/momo-expressions" }
 momo-messaging = { path = "../../crates/momo-messaging" }
 momo-outbox = { path = "../../crates/momo-outbox" }
 momo-settings = { path = "../../crates/momo-settings" }
+# #7772 (ADR-0235 D9): single source of truth for signal PR ceilings (`signal_pr_limit`).
+momo-webhook = { path = "../../crates/momo-webhook" }
 # #2976: the egress guard's reqwest plumbing, shared with momo-provider-probe.
 momo-egress = { path = "../../crates/momo-egress" }
 # ADR-0228 D4 금1 ②-2b (#7223): the photo emoji's one call is made by the internal model vault door.

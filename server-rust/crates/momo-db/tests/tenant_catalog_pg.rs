@@ -2374,3 +2374,129 @@ async fn the_real_database_locks_down_agent_promotion() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "needs a migrated isolated PostgreSQL database"]
+async fn the_real_database_locks_down_github_signal_branch_pr() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    for table in [
+        "public.github_signal_branch_pr",
+        "public.github_signal_branch_pr_request",
+    ] {
+        let protected: bool = sqlx::query_scalar(
+            "SELECT c.relrowsecurity AND c.relforcerowsecurity AND EXISTS \
+             (SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid AND p.polname='ws_isolation') \
+             FROM pg_class c WHERE c.oid = $1::regclass",
+        )
+        .bind(table)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            protected,
+            "{table} must have ENABLE + FORCE RLS + ws_isolation"
+        );
+    }
+
+    // Dedicated worker write role: NOLOGIN NOSUPERUSER NOBYPASSRLS, zero CREATE on public,
+    // SET-only (INHERIT FALSE) from momo_worker alone, and passes role_boundary_violations.
+    let role_ok: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+            SELECT 1 FROM pg_roles \
+             WHERE rolname = 'momo_github_signal_pr_worker' \
+               AND NOT rolsuper AND NOT rolbypassrls AND NOT rolcanlogin \
+         ) \
+         AND NOT has_schema_privilege('momo_github_signal_pr_worker', 'public', 'CREATE') \
+         AND NOT pg_has_role('momo_worker', 'momo_github_signal_pr_worker', 'USAGE') \
+         AND pg_has_role('momo_worker', 'momo_github_signal_pr_worker', 'SET')",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        role_ok,
+        "momo_github_signal_pr_worker must be NOLOGIN NOSUPERUSER NOBYPASSRLS and SET-only for momo_worker"
+    );
+    let role_violations =
+        role_boundary_violations(&pool, "momo_github_signal_pr_worker", None).await;
+    assert!(
+        role_violations.is_empty(),
+        "momo_github_signal_pr_worker failed role boundary checks: {role_violations:?}"
+    );
+    for other in LOCKDOWN_ROLES.into_iter().chain(["momo_key_ledger_worker"]) {
+        if other == "momo_worker" || !role_exists(&pool, other).await {
+            continue;
+        }
+        let member: bool = sqlx::query_scalar(
+            "SELECT pg_has_role($1::name, 'momo_github_signal_pr_worker', 'MEMBER')",
+        )
+        .bind(other)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            !member,
+            "{other} must not be a member of momo_github_signal_pr_worker"
+        );
+    }
+
+    for table in [
+        "public.github_signal_branch_pr",
+        "public.github_signal_branch_pr_request",
+    ] {
+        for role in LOCKDOWN_ROLES.into_iter().chain([
+            "public",
+            "momo_key_ledger_worker",
+            "momo_github_signal_pr_worker",
+        ]) {
+            if role != "public" && !role_exists(&pool, role).await {
+                assert!(
+                    !matches!(
+                        role,
+                        "momo_app"
+                            | "momo_worker"
+                            | "momo_relay"
+                            | "momo_notifier"
+                            | "momo_github_signal_pr_worker"
+                    ),
+                    "missing {role}"
+                );
+                continue;
+            }
+            for privilege in [
+                "SELECT",
+                "INSERT",
+                "UPDATE",
+                "DELETE",
+                "TRUNCATE",
+                "REFERENCES",
+                "TRIGGER",
+            ] {
+                let actual: bool =
+                    sqlx::query_scalar("SELECT has_table_privilege($1::name, $2, $3)")
+                        .bind(role)
+                        .bind(table)
+                        .bind(privilege)
+                        .fetch_one(&pool)
+                        .await
+                        .unwrap();
+                let expected = matches!(
+                    (table, role, privilege),
+                    (_, "momo_app", "SELECT")
+                        | (
+                            "public.github_signal_branch_pr",
+                            "momo_github_signal_pr_worker",
+                            "SELECT" | "INSERT" | "UPDATE" | "DELETE",
+                        )
+                        | (
+                            "public.github_signal_branch_pr_request",
+                            "momo_github_signal_pr_worker",
+                            "SELECT" | "INSERT",
+                        )
+                );
+                assert_eq!(actual, expected, "{table} {role} {privilege}");
+            }
+        }
+    }
+}
