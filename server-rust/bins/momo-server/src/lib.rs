@@ -309,6 +309,10 @@ pub struct AppState {
     pub team_agent_archive_enabled: bool,
     /// ADR-0228 D3 (#7757): installation ceilings for per-requester team subscription turn limits.
     pub team_subscription_turn_caps: momo_agent::team_subscription::TeamSubscriptionTurnCaps,
+    /// ADR-0229 D3 · R13~R15 (#7756): personal-to-team agent promotion switch
+    /// (`MOMO_AGENT_PROMOTION_ENABLED`, default **off**). While off, new promotion proposals
+    /// and decisions are refused before any DB access while already-promoted agents stay intact.
+    pub agent_promotion_enabled: bool,
     /// ADR-0228 「상한과 끄는 값」 (#7702): shared-runner personal profile creation switch
     /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, default **off**). Creator list reads stay open.
     pub shared_runner_profiles_enabled: bool,
@@ -580,6 +584,7 @@ impl AppState {
             team_agent_archive_enabled: false,
             team_subscription_turn_caps:
                 momo_agent::team_subscription::TeamSubscriptionTurnCaps::default(),
+            agent_promotion_enabled: false,
             shared_runner_profiles_enabled: false,
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
@@ -1078,6 +1083,13 @@ impl AppState {
         caps: momo_agent::team_subscription::TeamSubscriptionTurnCaps,
     ) -> Self {
         self.team_subscription_turn_caps = caps;
+        self
+    }
+
+    /// Enable or disable personal-to-team agent promotion
+    /// (`MOMO_AGENT_PROMOTION_ENABLED`, ADR-0229 D3 · R13~R15, #7756). Default: off.
+    pub fn with_agent_promotion_enabled(mut self, enabled: bool) -> Self {
+        self.agent_promotion_enabled = enabled;
         self
     }
 
@@ -2812,6 +2824,16 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/classification-confirmations",
             post(routes::agent_classification::confirm),
+        )
+        // #7756 (ADR-0229 D1-4 · R13~R15 · D3) — personal-to-team agent promotion.
+        // Full human app session only; behind `agent_promotion_enabled` (default off).
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/promotion-proposals",
+            post(routes::agent_promotion::propose),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/promotion-proposals/{proposal}/decisions",
+            post(routes::agent_promotion::decide),
         )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}",
