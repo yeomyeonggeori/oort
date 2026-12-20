@@ -1,0 +1,5 @@
+# hosted-quick-add-preview-lockdown (#7505; ADR-0162 증보 17 QA2 §4 · QA3 §2): momo_app alone holds
+# SELECT/INSERT/DELETE on hosted_quick_add_preview_consumption (no UPDATE: a consumed jti row is immutable;
+# DELETE of an unexpired row is refused by trigger).
+hosted_quick_add_preview_consumption
+allow hosted_quick_add_preview_consumption momo_app SELECT,INSERT,DELETE

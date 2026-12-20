@@ -31,7 +31,7 @@
 ## 반드시 보존할 계약
 - Rust/Axum `server-rust/`, React/Vite `clients/web/`, Tauri `clients/desktop/`, React Native `clients/mobile/`, 공유 TS `packages/momo-core/`가 현행이다. 삭제된 Swift 서버·클라 트리를 새 작업 대상으로 삼지 않는다. `server/Migrations/`는 계속 사용하는 정본 DDL이다.
 - **REST send → channel_seq 증가 + message INSERT + outbox INSERT 단일 tx → relay → Centrifugo**. Postgres가 원본, Centrifugo는 전송만 담당한다. 클라이언트 직접 publish 금지. 순서는 `message.seq`, 재시도는 `client_msg_id` 멱등성으로 보장한다.
-- 에이전트는 `member.kind='agent'`인 1급 멤버다. 모든 테넌트 경로는 `workspace_id` + RLS FORCE + tx마다 `SET LOCAL app.workspace_id`. 쓰기 경로 BYPASSRLS 금지; 전 테넌트 폴링용 relay·agent-worker의 기존 예외만 유지한다.
+- 에이전트는 `member.kind='agent'`인 1급 멤버다. 모든 테넌트 경로는 `workspace_id` + RLS FORCE + tx마다 `SET LOCAL app.workspace_id`. 쓰기 경로 BYPASSRLS 금지. 전 테넌트 폴링용 로그인 역할 `momo_relay`·`momo_worker`·`momo_notifier`의 기존 예외만 유지한다(웹훅 송신기는 기본으로 `momo_relay`를 쓴다).
 - `schema_v0.sql` 수정·이동 금지. 확장은 `server/Migrations/` 신규 migration으로 하며 신규 테넌트 테이블을 RLS 정책 대상에 포함한다. Rust는 라이브 DB를 요구하는 `query!` 대신 sqlx 런타임 쿼리를 쓴다.
 - 공개 API·보안 경계·DB 계약·제품 방향·스택 변경은 **Accepted ADR** 참조가 머지 조건이다(ADR-0100). 일반 유지보수에 새 ADR을 의무화하지 않는다.
 - 시크릿·사용자 데이터·빌드 산출물 커밋 금지. 다른 세션의 dirty 파일을 stash/reset/삭제하거나 함께 커밋하지 않는다. 명시적 파일 목록으로 stage한다.

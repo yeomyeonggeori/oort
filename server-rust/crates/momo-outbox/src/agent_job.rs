@@ -52,16 +52,24 @@
 //! | `channel_id` | ✅ | ✅ | **yes** — nowhere to answer |
 //! | `run_id` | ✅ | ✅ | in practice (a job without one is retired) |
 //! | `model`, `prompt` | ✅ | ✅ | no (defaults) |
-//! | `recent_messages`, `system_prompt`, `tools`, `tool_grants` | ✅ | ❌ | no |
+//! | `recent_messages`, `system_prompt`, `enabled_tools`, `tools`, `tool_grants` | ✅ | ❌ | no |
 //! | `resume_from_approval_id` | ❌ | ✅ | no — its **presence is the discriminator** |
 //! | `approved_tool_call`, `approved_by` | ❌ | ✅ | no, but a resume without them runs nothing |
 //! | `step_count`, `max_steps`, `depth` | ❌ | ✅ | no — carries the G3 budget across the pause |
 //!
 //! The two shapes agree on exactly the fields the consumer requires, which is
 //! what lets one claim, one decoder and one per-agent lease serve both. A
-//! `resume_approval` row is deliberately *smaller*: the transcript is re-read
-//! from the channel on resume, so re-shipping it would have made the approval
-//! payload a second, staler copy of the conversation.
+//! `resume_approval` row is deliberately *smaller*: rather than freezing a
+//! stale copy across an approval wait, `momo-agent-worker/src/lib.rs`
+//! (`AgentWorker::hydrate_resume_context`) re-reads the live channel window
+//! (`momo_messaging::agent_context_window_for_member_in_tx`), the agent's
+//! current effective system prompt and profile `enabled_tools`
+//! (`momo_agent::load_agent_resume_context_in_tx`), and applies the current
+//! channel read tier (`momo-agent-worker/src/read_floor.rs`
+//! `hold_recent_messages_to_read_floor`) right before running the approved tool.
+//! `AgentWorker::process` then re-evaluates team memory (`serving::serve`),
+//! assembles the chat array under `max_context_chars` (`context::assemble`),
+//! and appends the tool result as the final user turn.
 //!
 //! `partition_key` is `agent_member_id` for **both**, and that is not a detail:
 //! it is what stops a first-turn job and a resume job for the same agent from
@@ -232,8 +240,30 @@ pub async fn claim_agent_job_batch(
     )> = sqlx::query_as(
         "WITH eligible AS ( \
              SELECT o.id, \
+                    ( \
+                      SELECT max(prev.started_at) \
+                        FROM team_subscription_turn cur \
+                        JOIN team_subscription_turn prev \
+                          ON prev.workspace_id = cur.workspace_id \
+                         AND prev.login_key = cur.login_key \
+                         AND prev.requester_member_id = cur.requester_member_id \
+                         AND prev.started_at IS NOT NULL \
+                       WHERE cur.workspace_id = o.workspace_id \
+                         AND lower(cur.run_id::text) = lower(COALESCE(o.payload->>'run_id', '')) \
+                    ) AS requester_last_started_at, \
                     row_number() OVER ( \
-                      PARTITION BY o.partition_key ORDER BY o.id \
+                      PARTITION BY o.partition_key \
+                      ORDER BY ( \
+                        SELECT max(prev.started_at) \
+                          FROM team_subscription_turn cur \
+                          JOIN team_subscription_turn prev \
+                            ON prev.workspace_id = cur.workspace_id \
+                           AND prev.login_key = cur.login_key \
+                           AND prev.requester_member_id = cur.requester_member_id \
+                           AND prev.started_at IS NOT NULL \
+                         WHERE cur.workspace_id = o.workspace_id \
+                           AND lower(cur.run_id::text) = lower(COALESCE(o.payload->>'run_id', '')) \
+                      ) ASC NULLS FIRST, o.id ASC \
                     ) AS rank_in_partition \
                FROM outbox o \
               WHERE o.kind = 'agent_job' \
@@ -264,11 +294,35 @@ pub async fn claim_agent_job_batch(
                                OR inflight.lease_expires_at > now() \
                              ) \
                     ) \
+                AND NOT EXISTS ( \
+                      SELECT 1 \
+                        FROM team_subscription_turn tst \
+                       WHERE tst.workspace_id = o.workspace_id \
+                         AND lower(tst.run_id::text) = lower(COALESCE(o.payload->>'run_id', '')) \
+                         AND tst.status = 'waiting' \
+                         AND ( \
+                           SELECT count(*) \
+                             FROM team_subscription_turn active_tst \
+                             JOIN agent_run active_r \
+                               ON active_r.workspace_id = active_tst.workspace_id \
+                              AND active_r.id = active_tst.run_id \
+                            WHERE active_tst.workspace_id = tst.workspace_id \
+                              AND active_tst.login_key = tst.login_key \
+                              AND active_tst.requester_member_id = tst.requester_member_id \
+                              AND active_tst.status = 'running' \
+                              AND active_r.status IN ('queued', 'running', 'awaiting_approval') \
+                         ) >= GREATEST(1, COALESCE( \
+                           (SELECT p.max_concurrent_per_requester \
+                              FROM team_subscription_turn_policy p \
+                             WHERE p.workspace_id = tst.workspace_id), \
+                           1 \
+                         )) \
+                    ) \
          ), candidate AS ( \
              SELECT o.id \
                FROM outbox o \
                JOIN eligible e ON e.id = o.id AND e.rank_in_partition = 1 \
-              ORDER BY o.id \
+              ORDER BY e.requester_last_started_at ASC NULLS FIRST, o.id ASC \
               FOR UPDATE OF o SKIP LOCKED \
               LIMIT $1 \
          ) \
@@ -316,6 +370,30 @@ pub async fn claim_agent_job_batch(
             },
         )
         .collect())
+}
+
+/// Hand a claimed worker job back to `pending` while waiting for a team subscription
+/// concurrency slot (#7757). Preserves attempt count so turn waiting never exhausts retries.
+pub async fn requeue_for_turn_wait(
+    pool: &PgPool,
+    id: i64,
+    delay_seconds: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE outbox \
+            SET status = 'pending', \
+                attempts = GREATEST(attempts - 1, 0), \
+                lease_owner = NULL, \
+                lease_acquired_at = NULL, \
+                lease_expires_at = NULL, \
+                available_at = now() + make_interval(secs => $2) \
+          WHERE id = $1 AND status = 'processing'",
+    )
+    .bind(id)
+    .bind(delay_seconds.max(0) as f64)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// Retire every **unclaimed** `agent_job` belonging to a run a human just

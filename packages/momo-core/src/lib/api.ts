@@ -415,11 +415,17 @@ export interface Channel {
   isDefault?: boolean;
   /**
    * ADR-0122 증보 2026-09-26 D-H6 (#2763, additive). 이 채널에 서 있는 허들 — 사이드바가 채널을 열지 않고도 어디서 통화 중인지 안다.
-   * **와이어 그대로 snake_case**다(채널 DTO의 다른 키는 camelCase지만 이 키만 ADR이 적은 모양이다). 채널 목록과 채널 응답에는 늘 실리고
-   * 허들이 없으면 `null`이다. 옛 서버 · DM 목록(`GET …/dms`)은 키 자체가 없다 — 없음은 「여기서는 읽지 않았다」이지 「허들 없음」이 아니다.
-   * 읽을 때는 `channelActiveHuddleOf`(huddleModel)를 거친다: 모양이 어긋난 값은 그리지 않는다.
+   * **와이어 그대로 snake_case**다(채널 DTO의 다른 키는 camelCase지만 이 키만 ADR이 적은 모양이다). `listChannels` 는 이 값을
+   * `channelActiveHuddleFromWire` 로 풀어 `activeHuddle` 에 싣고, `channelActiveHuddleOf`(huddleModel)는 `activeHuddle` 과 원시
+   * `active_huddle` 둘 다 읽는다.
    */
   active_huddle?: ChannelActiveHuddleWire | null;
+  /**
+   * ADR-0122 증보 D-H6 (#2763, additive). 이 채널에서 지금 열려 있는 허들 — 사이드바가 채널을 열지 않고 읽는다.
+   * `listChannels` 가 wire 의 `active_huddle` 을 `channelActiveHuddleFromWire` 로 풀어 싣는다: 허들이 없거나, 옛 서버가 싣지
+   * 않았거나, 모양이 틀리면 `null`. 다른 길(만들기 · 고치기 · 들어가기 · DM 응답)은 풀지 않아 `undefined` 다.
+   */
+  activeHuddle?: ChannelActiveHuddle | null;
 }
 
 /** `Channel.active_huddle`의 와이어 모양 (openapi `ChannelActiveHuddle`). */
@@ -431,6 +437,42 @@ export interface ChannelActiveHuddleWire {
   participant_count: number;
   /** 그 참가자 중 최대 셋, 참가 순서. */
   member_ids: string[];
+}
+
+/** ADR-0122 증보 D-H6 — 채널 줄의 진행 중 허들. 그 채널을 읽을 수 있는 사람의 응답에만 실린다. */
+export interface ChannelActiveHuddle {
+  huddleId: string;
+  /** wire `started_at`(RFC 3339)을 epoch ms 로. */
+  startedAtMs: number;
+  /** 지금 채널에 남아 있는 참가자 수. */
+  participantCount: number;
+  /** 그중 최대 셋, 참가 순서. */
+  memberIds: string[];
+}
+
+/**
+ * wire `active_huddle`(snake_case, ADR-0122 증보 D-H6)을 읽는다. 없거나(`undefined` · `null`) 모양이 틀리면 `null` —
+ * 사이드바는 허들 표시를 그리지 않을 뿐 목록 자체를 버리지 않는다. 모르는 칸은 무시한다.
+ */
+export function channelActiveHuddleFromWire(value: unknown): ChannelActiveHuddle | null {
+  const source = record(value);
+  if (source === null) return null;
+  const huddleId = str(source, "huddle_id");
+  const startedAt = str(source, "started_at");
+  const startedAtMs = startedAt === undefined ? Number.NaN : Date.parse(startedAt);
+  const participantCount = num(source, "participant_count");
+  const memberIds = stringArrayField(source, "member_ids");
+  if (
+    huddleId === undefined ||
+    !Number.isFinite(startedAtMs) ||
+    participantCount === undefined ||
+    !Number.isInteger(participantCount) ||
+    participantCount < 0 ||
+    memberIds === null
+  ) {
+    return null;
+  }
+  return { huddleId, startedAtMs, participantCount, memberIds: memberIds.slice(0, 3) };
 }
 
 /**
@@ -701,6 +743,14 @@ export interface Message {
     unread_reply_count?: number;
   };
   /**
+   * ADR-0216 D8 (#4660) · D24 — 서버가 인증된 자격에서 파생한 보낸 길(읽기 전용).
+   *
+   * 값이 있을 때만 키가 실린다(`"dev"` · `"server_template"`). 앱에서 보낸 글이나 옛 서버 응답에는
+   * 키 자체가 없다(없다고 글을 버리지 않는다). 전송 응답·목록·스레드 답글·편집·삭제 응답과
+   * 실시간 `message.new` · `message.edited`(`sent_via`)에 모두 실린다.
+   */
+  sentVia?: MessageSentVia;
+  /**
    * #1166 — 이 반쪽 답을 쓴 run 이 **끝났다**고 서버가 말한 것.
    *
    * 페이지 읽기(히스토리·답글)에만, 그리고 `true` 일 때만 실린다. 없다는 것은
@@ -714,11 +764,6 @@ export interface Message {
    * 쓴 다른 행 — 실시간으로 뒤늦게 도착한 행까지 — 이 같은 답을 받는다.
    */
   runEnded?: boolean;
-  /**
-   * ADR-0216 D8 — 개발자 토큰(`"dev"`)이나 서버 템플릿(`"server_template"`)처럼
-   * 서버가 인증 자격에서 파생해 실어 주는 전송 경로. 앱 글이나 옛 응답에는 키가 없다.
-   */
-  sentVia?: MessageSentVia;
 }
 
 function isMessage(value: unknown): value is Message {
@@ -2591,7 +2636,12 @@ export async function listChannels(workspaceId: string): Promise<Channel[]> {
   const res = await request<{ channels: Channel[] }>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels`
   );
-  return arrayField<Channel>(res, "channels") ?? [];
+  return (arrayField<Channel>(res, "channels") ?? []).map((row) => {
+    // A row that is not an object stays as it was: this decoder adds one field, it does not judge rows.
+    if (record(row) === null) return row;
+    const { active_huddle: wire, ...channel } = row as Channel & { active_huddle?: unknown };
+    return { ...channel, activeHuddle: channelActiveHuddleFromWire(wire) };
+  });
 }
 
 /** Channel membership row, as the write endpoints return it. */

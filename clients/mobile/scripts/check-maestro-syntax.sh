@@ -3,7 +3,7 @@
 # clients/mobile/scripts/check-maestro-syntax.sh — `maestro check-syntax` over every flow
 #
 # `npm run check:maestro-syntax` (from clients/mobile). PR CI runs the same file in
-# the `node_mobile` job of .github/workflows/pr-ci.yml, with Maestro pinned there.
+# the path-filtered `maestro_syntax` job of .github/workflows/pr-ci.yml, with Maestro pinned there.
 #
 # ## Why this exists
 #
@@ -149,7 +149,7 @@ esac
 if ! command -v maestro >/dev/null 2>&1; then
   say "maestro is not on PATH." >&2
   say "  locally: bash clients/mobile/scripts/install_maestro.sh" >&2
-  say "  in CI:   the pinned install step in the node_mobile job of pr-ci.yml" >&2
+  say "  in CI:   the pinned install step in the maestro_syntax job of pr-ci.yml" >&2
   exit 2
 fi
 MAESTRO_VERSION_LINE="$(maestro --version 2>/dev/null | tail -n 1)" || MAESTRO_VERSION_LINE="unknown"

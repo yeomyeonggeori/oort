@@ -118,6 +118,7 @@ const ADR_DEFAULTS: DevAccessConfig = DevAccessConfig {
     per_token_limit: 240,
     per_member_limit: 480,
     write_per_token_limit: 30,
+    search_per_token_limit: 20,
 };
 
 /// Small budgets over a long window: `(per token, per member, sends per token)`.
@@ -127,6 +128,7 @@ fn budgets(per_token: u32, per_member: u32, write: u32) -> DevAccessConfig {
         per_token_limit: per_token,
         per_member_limit: per_member,
         write_per_token_limit: write,
+        search_per_token_limit: 20,
     }
 }
 
@@ -1126,6 +1128,7 @@ async fn a_zero_or_unparsable_budget_keeps_the_default_and_never_switches_the_do
         per_token_limit: 0,
         per_member_limit: 0,
         write_per_token_limit: 0,
+        search_per_token_limit: 0,
     };
     thirty_sends_are_served_and_the_next_is_refused(
         &World::boot(zeros).await,
@@ -1239,6 +1242,7 @@ async fn the_default_budgets_are_the_adrs_numbers_and_the_builder_never_stores_a
         per_token_limit: 0,
         per_member_limit: 7,
         write_per_token_limit: 0,
+        search_per_token_limit: 0,
     });
     assert_eq!(
         *state.dev_access,
@@ -1247,6 +1251,7 @@ async fn the_default_budgets_are_the_adrs_numbers_and_the_builder_never_stores_a
             per_token_limit: 240,
             per_member_limit: 7,
             write_per_token_limit: 30,
+            search_per_token_limit: 20,
         }
     );
     // And what nobody configured at all is the default.
@@ -1859,6 +1864,15 @@ async fn scope_and_policy_refusals_leave_one_row_per_token_per_window_and_touch_
     assert_eq!(world.count_audit(SCOPE_DENIED, None).await, 2);
 
     // ---- policy: an admin demoted to member is refused on the next request ----
+    // (under `admins`: nothing stored now admits a member, ADR-0216 증보 D13)
+    sqlx::query(
+        "INSERT INTO workspace_dev_access_policy (workspace_id, policy) VALUES ($1, 'admins') \
+         ON CONFLICT (workspace_id) DO UPDATE SET policy = EXCLUDED.policy",
+    )
+    .bind(world.workspace)
+    .execute(&world.su)
+    .await
+    .expect("store the switch");
     let holder = world.card(seoyeon, &DEV_SCOPES).await;
     let steady = world.card(minsu, &DEV_SCOPES).await;
     expect_status(
@@ -1979,6 +1993,7 @@ async fn a_refusal_row_is_written_again_in_a_later_window() {
         per_token_limit: 100_000,
         per_member_limit: 100_000,
         write_per_token_limit: 100_000,
+        search_per_token_limit: 100_000,
     })
     .await;
     let member = world.admin("lee-dohyeon").await;

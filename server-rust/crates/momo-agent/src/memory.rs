@@ -153,6 +153,17 @@ pub async fn channel_eligible(conn: &mut PgConnection, channel_id: Uuid) -> Resu
         .await?)
 }
 
+/// Is team memory switched on for `channel_id`? `mem_channel_switch`: the workspace row is
+/// `enabled` and not `paused` (no row = on, ADR-0196 D9) **and** the channel is neither excluded nor
+/// paused. The team AI's persona reads it (#6794) so its correction line never rides a turn whose
+/// team memory is off. Memory tx only — `momo_worker` itself may not read `mem_settings`.
+pub async fn channel_switch(conn: &mut PgConnection, channel_id: Uuid) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar("SELECT mem_channel_switch($1)")
+        .bind(channel_id)
+        .fetch_one(&mut *conn)
+        .await?)
+}
+
 #[derive(Debug, Clone)]
 pub struct CursorState {
     pub last_seq: i64,
@@ -570,6 +581,183 @@ pub async fn serve_items_fused(
     Ok(serve_items_from_rows(&rows))
 }
 
+/// One live evidence reference returned inside a served topic (#6504 / ADR-0196 증보 기1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServeTopicEvidenceRef {
+    pub item_id: Uuid,
+    pub message_id: Uuid,
+    pub channel_id: Uuid,
+    pub seq: i64,
+}
+
+/// One topic `mem_serve_topics` says may ride an agent reply. All four fields (name/path, count,
+/// summary, evidence) are judged inside `mem_read_topics_core`, the exact same DB core used by
+/// human topic reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServeTopic {
+    pub topic_id: Uuid,
+    pub channel_id: Uuid,
+    pub parent_id: Option<Uuid>,
+    pub depth: i16,
+    pub label: String,
+    pub path: Vec<String>,
+    pub item_count: i32,
+    pub summary: Option<String>,
+    pub summary_created_at: Option<DateTime<Utc>>,
+    pub latest_item_at: DateTime<Utc>,
+    pub evidence: Vec<ServeTopicEvidenceRef>,
+}
+
+/// What the database lets ride this run's answer from the topic layer, newest first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServeTopics {
+    pub requester: Uuid,
+    pub answer_channel: Uuid,
+    pub topics: Vec<ServeTopic>,
+}
+
+fn parse_serve_topic_evidence(
+    value: &serde_json::Value,
+) -> Result<Vec<ServeTopicEvidenceRef>, DbError> {
+    let arr = value.as_array().ok_or_else(|| {
+        DbError::from(sqlx::Error::Decode(
+            "mem_serve_topics evidence must be a JSON array".into(),
+        ))
+    })?;
+    let mut out = Vec::with_capacity(arr.len());
+    for entry in arr {
+        let item_id = entry
+            .get("itemId")
+            .and_then(|v| v.as_str())
+            .and_then(|s| Uuid::parse_str(s).ok())
+            .ok_or_else(|| {
+                DbError::from(sqlx::Error::Decode(
+                    "mem_serve_topics evidence missing itemId".into(),
+                ))
+            })?;
+        let message_id = entry
+            .get("messageId")
+            .and_then(|v| v.as_str())
+            .and_then(|s| Uuid::parse_str(s).ok())
+            .ok_or_else(|| {
+                DbError::from(sqlx::Error::Decode(
+                    "mem_serve_topics evidence missing messageId".into(),
+                ))
+            })?;
+        let channel_id = entry
+            .get("channelId")
+            .and_then(|v| v.as_str())
+            .and_then(|s| Uuid::parse_str(s).ok())
+            .ok_or_else(|| {
+                DbError::from(sqlx::Error::Decode(
+                    "mem_serve_topics evidence missing channelId".into(),
+                ))
+            })?;
+        let seq = entry.get("seq").and_then(|v| v.as_i64()).ok_or_else(|| {
+            DbError::from(sqlx::Error::Decode(
+                "mem_serve_topics evidence missing seq".into(),
+            ))
+        })?;
+        out.push(ServeTopicEvidenceRef {
+            item_id,
+            message_id,
+            channel_id,
+            seq,
+        });
+    }
+    Ok(out)
+}
+
+const SERVE_TOPIC_COLS: &str = "requester_member_id, answer_channel_id, topic_id, channel_id, \
+     parent_id, depth, label, path, item_count, summary, summary_created_at, latest_item_at, \
+     evidence";
+
+/// Topics permitted for `run_id`'s answer, or `None` when the run has no human requester, a
+/// memory switch is off, or no topic passes all four field rules. Calls `mem_serve_topics`, which
+/// derives requester, answer channel, and restricted-run status from the `agent_run` row in DB
+/// (#6544) and delegates directly to `mem_read_topics_core` — zero post-filtering in Rust.
+///
+/// **First page only (#6597, intentional).** The worker path never follows the continuation
+/// watermark: `mem_serve_topics` does not return it and `SERVE_TOPIC_COLS` does not select it.
+/// A page is bounded by the per-request judgment cap, so `None` / a short list means "nothing
+/// shown on the first page", NOT "no topic exists for this answer" — a caller must never turn an
+/// empty result into a claim that the team has no memory on a subject. Before this feeds the answer
+/// assembly as an exhaustive source, add a `next_before_*` pair to `mem_serve_topics` and loop
+/// here (limits: ADR-0196 증보 「주제 읽기 상한」).
+pub async fn serve_topics(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    limit: i32,
+) -> Result<Option<ServeTopics>, DbError> {
+    let rows = sqlx::query(&format!(
+        "SELECT {SERVE_TOPIC_COLS} FROM mem_serve_topics($1, $2)"
+    ))
+    .bind(run_id)
+    .bind(limit)
+    .fetch_all(&mut *conn)
+    .await?;
+    let Some(first) = rows.first() else {
+        return Ok(None);
+    };
+    let requester: Uuid = first.try_get("requester_member_id")?;
+    let answer_channel: Uuid = first.try_get("answer_channel_id")?;
+    let mut topics = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let ev_val: serde_json::Value = row.try_get("evidence")?;
+        topics.push(ServeTopic {
+            topic_id: row.try_get("topic_id")?,
+            channel_id: row.try_get("channel_id")?,
+            parent_id: row.try_get("parent_id")?,
+            depth: row.try_get("depth")?,
+            label: row.try_get("label")?,
+            path: row.try_get("path")?,
+            item_count: row.try_get("item_count")?,
+            summary: row.try_get("summary")?,
+            summary_created_at: row.try_get("summary_created_at")?,
+            latest_item_at: row.try_get("latest_item_at")?,
+            evidence: parse_serve_topic_evidence(&ev_val)?,
+        });
+    }
+    Ok(Some(ServeTopics {
+        requester,
+        answer_channel,
+        topics,
+    }))
+}
+
+/// Re-check topic evidence references for `run_id` (`mem_serve_topic_evidence` ->
+/// `mem_read_topic_evidence_core`). Restricted-run status is derived by the DB from `agent_run`
+/// (#6544), never supplied by the caller.
+pub async fn serve_topic_evidence(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    topic_id: Uuid,
+    item_id: Option<Uuid>,
+    message_id: Option<Uuid>,
+) -> Result<Vec<ServeTopicEvidenceRef>, DbError> {
+    let rows = sqlx::query(
+        "SELECT item_id, message_id, channel_id, seq \
+           FROM mem_serve_topic_evidence($1, $2, $3, $4)",
+    )
+    .bind(run_id)
+    .bind(topic_id)
+    .bind(item_id)
+    .bind(message_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(ServeTopicEvidenceRef {
+                item_id: row.try_get("item_id")?,
+                message_id: row.try_get("message_id")?,
+                channel_id: row.try_get("channel_id")?,
+                seq: row.try_get("seq")?,
+            })
+        })
+        .collect::<Result<_, sqlx::Error>>()
+        .map_err(DbError::from)
+}
+
 /// Live items with no embedding for `model` yet, newest first (`mem_items_to_embed`). One path
 /// for new items, edited copies, accepted proposals and the backfill.
 pub async fn items_to_embed(
@@ -631,17 +819,6 @@ pub async fn workspace_ids(
     Ok(rows.iter().map(|row| row.get("id")).collect())
 }
 
-/// The digest ids already recorded on `run_id`'s receipt, `None` when there is no receipt.
-pub async fn serving_of(
-    conn: &mut PgConnection,
-    run_id: Uuid,
-) -> Result<Option<Vec<Uuid>>, DbError> {
-    Ok(sqlx::query_scalar("SELECT mem_serving_of($1)")
-        .bind(run_id)
-        .fetch_one(&mut *conn)
-        .await?)
-}
-
 /// The digest **and item** ids already recorded on `run_id`'s receipt, `None` when there is no
 /// receipt. A retried job compares both with the block it just built (#3163 F2 covers items too).
 pub async fn serving_record_of(
@@ -680,6 +857,198 @@ pub async fn record_serving(
             .bind(withheld)
             .bind(budget_chars)
             .bind(used_chars)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+/// Retention window for per-run context and memory serving statistics (#7415, ADR-0196 D28).
+pub const RUN_STATS_RETENTION_DAYS: i32 = 90;
+
+/// Numeric-only context and memory serving counts for one agent run (#7415, ADR-0196 D28).
+///
+/// Carries zero message bodies, search queries, channel names, withheld counts, or token counts
+/// (token usage lives in `usage_ledger` and joins by `run_id`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunContextStats {
+    pub window_message_count: i32,
+    pub dropped_turn_count: i32,
+    pub context_chars: i32,
+    pub served_digest_count: i32,
+    pub served_digest_chars: i32,
+    pub served_item_count: i32,
+    pub served_item_chars: i32,
+    pub memory_tool_call_count: i32,
+}
+
+impl RunContextStats {
+    /// Convert non-negative `usize` counters into `i32` without wrapping negative on overflow.
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_counts(
+        window_message_count: usize,
+        dropped_turn_count: usize,
+        context_chars: usize,
+        served_digest_count: usize,
+        served_digest_chars: usize,
+        served_item_count: usize,
+        served_item_chars: usize,
+        memory_tool_call_count: usize,
+    ) -> Self {
+        let clamp = |v: usize| i32::try_from(v).unwrap_or(i32::MAX);
+        Self {
+            window_message_count: clamp(window_message_count),
+            dropped_turn_count: clamp(dropped_turn_count),
+            context_chars: clamp(context_chars),
+            served_digest_count: clamp(served_digest_count),
+            served_digest_chars: clamp(served_digest_chars),
+            served_item_count: clamp(served_item_count),
+            served_item_chars: clamp(served_item_chars),
+            memory_tool_call_count: clamp(memory_tool_call_count),
+        }
+    }
+}
+
+/// Closed kind vocabulary for `mem_run_read_scope` (#7380, ADR-0196 증보 불변식 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunReadKind {
+    Message,
+    Digest,
+    Item,
+    Topic,
+}
+
+impl RunReadKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            RunReadKind::Message => "message",
+            RunReadKind::Digest => "digest",
+            RunReadKind::Item => "item",
+            RunReadKind::Topic => "topic",
+        }
+    }
+}
+
+/// Record (or update on retry) one numeric stats row for `run_id` through `mem_record_run_stats`
+/// (#7415, ADR-0196 D28). Runs inside a `momo_memory` transaction (`NOBYPASSRLS`).
+pub async fn record_run_stats(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    stats: &RunContextStats,
+) -> Result<(), DbError> {
+    sqlx::query("SELECT public.mem_record_run_stats($1, $2, $3, $4, $5, $6, $7, $8, $9)")
+        .bind(run_id)
+        .bind(stats.window_message_count)
+        .bind(stats.dropped_turn_count)
+        .bind(stats.context_chars)
+        .bind(stats.served_digest_count)
+        .bind(stats.served_digest_chars)
+        .bind(stats.served_item_count)
+        .bind(stats.served_item_chars)
+        .bind(stats.memory_tool_call_count)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Delete one bounded batch of `mem_run_stats` rows older than `retention_days` in the current
+/// workspace through `mem_purge_expired_run_stats` (#7415, ADR-0196 D28).
+pub async fn purge_expired_run_stats(
+    conn: &mut PgConnection,
+    retention_days: i32,
+    batch_limit: i32,
+) -> Result<i32, DbError> {
+    let deleted: i32 = sqlx::query_scalar("SELECT public.mem_purge_expired_run_stats($1, $2)")
+        .bind(retention_days)
+        .bind(batch_limit)
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok(deleted)
+}
+
+/// Record the conversation-window messages handed to a run (`mem_record_run_window_reads`, #7380).
+/// Must run inside a `momo_memory` memory transaction (`SET LOCAL ROLE momo_memory`). Idempotent on
+/// retry (`ON CONFLICT DO NOTHING`); returns the count of newly inserted rows.
+pub async fn record_run_window_reads(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    message_ids: &[Uuid],
+) -> Result<i32, DbError> {
+    if message_ids.is_empty() {
+        return Ok(0);
+    }
+    Ok(
+        sqlx::query_scalar("SELECT mem_record_run_window_reads($1, $2)")
+            .bind(run_id)
+            .bind(message_ids)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+/// Record references read by a run through a tool (`mem_record_run_tool_reads`, #7380).
+/// For `Digest` and `Item`, the database expands and records their evidence messages atomically in
+/// the same call. Idempotent on retry; returns the count of newly inserted rows.
+pub async fn record_run_tool_reads(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    kind: RunReadKind,
+    ref_ids: &[Uuid],
+) -> Result<i32, DbError> {
+    if ref_ids.is_empty() {
+        return Ok(0);
+    }
+    Ok(
+        sqlx::query_scalar("SELECT mem_record_run_tool_reads($1, $2, $3)")
+            .bind(run_id)
+            .bind(kind.as_str())
+            .bind(ref_ids)
+            .fetch_one(&mut *conn)
+            .await?,
+    )
+}
+
+/// Whether any recorded reference is outside the run's own answer channel, including
+/// automatic serving. Call in a memory transaction. An unknown run is an error, never a narrow read.
+pub async fn run_read_outside_answer(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT public.mem_run_read_outside_answer($1)")
+            .bind(run_id)
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
+/// Check the recorded scope against the current audience in a memory transaction.
+/// The intended destination must match the run. Only `Ok(true)` permits use of this context.
+pub async fn run_read_scope_valid(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+    answer_channel_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT public.mem_run_read_scope_valid($1, $2)")
+            .bind(run_id)
+            .bind(answer_channel_id)
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
+/// Purge `mem_run_read_scope` rows belonging to runs finished past `retention_days` (same window
+/// as [`crate::run_event::RUN_EVENT_RETENTION_DAYS`], #7380). Runs inside a `momo_memory` memory
+/// transaction.
+pub async fn purge_expired_run_read_scope(
+    conn: &mut PgConnection,
+    retention_days: i32,
+    batch: i32,
+) -> Result<i32, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT mem_purge_expired_run_read_scope($1, $2)")
+            .bind(retention_days)
+            .bind(batch)
             .fetch_one(&mut *conn)
             .await?,
     )
@@ -815,21 +1184,6 @@ pub async fn read_clock(conn: &mut PgConnection) -> Result<DateTime<Utc>, DbErro
     Ok(sqlx::query_scalar("SELECT clock_timestamp()")
         .fetch_one(&mut *conn)
         .await?)
-}
-
-/// The channel's head `seq`; `None` if the channel is not in this workspace.
-pub async fn channel_head(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    channel_id: Uuid,
-) -> Result<Option<i64>, DbError> {
-    Ok(sqlx::query_scalar(
-        "SELECT last_seq FROM channel_seq WHERE workspace_id = $1 AND channel_id = $2",
-    )
-    .bind(workspace_id)
-    .bind(channel_id)
-    .fetch_optional(&mut *conn)
-    .await?)
 }
 
 /// Highest `seq` of a message older than `days` — where a never-summarised channel starts
@@ -1189,115 +1543,7 @@ pub fn local_day_bounds(
     (start, start + Duration::days(1))
 }
 
-/// Does the text look like it carries a credential? Checked *before* a body is sent to a
-/// model; a hit replaces the body with a placeholder (the message still counts as evidence,
-/// so deleting it still hides the digest). A conservative token-shape scan, not a guarantee.
-pub fn looks_like_secret(text: &str) -> bool {
-    const PREFIXES: [&str; 15] = [
-        "sk-",
-        "sk_live_",
-        "sk_test_",
-        "ghp_",
-        "gho_",
-        "github_pat_",
-        "xoxb-",
-        "xoxp-",
-        "xapp-",
-        "glpat-",
-        "AIza",
-        "AKIA",
-        "ya29.",
-        "SG.",
-        "whsec_",
-    ];
-    if text.contains("-----BEGIN") && text.contains("PRIVATE KEY") {
-        return true;
-    }
-    text.split(|c: char| {
-        c.is_whitespace()
-            || matches!(
-                c,
-                '"' | '\'' | '`' | ',' | ';' | '(' | ')' | '<' | '>' | '=' | ':'
-            )
-    })
-    .any(|token| {
-        let token = token
-            .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-' && c != '.');
-        if token.len() < 16 {
-            return false;
-        }
-        if PREFIXES.iter().any(|p| token.starts_with(p)) && token.len() >= 20 {
-            return true;
-        }
-        // JWT: three base64url parts, the first starting `eyJ`.
-        token.starts_with("eyJ") && token.matches('.').count() == 2
-    }) || has_bearer_credential(text)
-        || has_url_credential(text)
-        || has_prose_password(text)
-}
-
-/// `scheme://user:pass@host` — a password inside a URL.
-fn has_url_credential(text: &str) -> bool {
-    text.match_indices("://").any(|(at, _)| {
-        let scheme_ok = text[..at]
-            .chars()
-            .rev()
-            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
-            .last()
-            .is_some_and(|c| c.is_ascii_alphabetic());
-        let rest = &text[at + 3..];
-        let authority: &str = rest
-            .split(|c: char| c.is_whitespace() || c == '/')
-            .next()
-            .unwrap_or("");
-        scheme_ok
-            && authority.split_once('@').is_some_and(|(userinfo, _)| {
-                userinfo
-                    .split_once(':')
-                    .is_some_and(|(user, pass)| !user.is_empty() && !pass.is_empty())
-            })
-    })
-}
-
-/// Prose such as 「비밀번호는 abc12345」 / "password is hunter22": a password keyword, an optional
-/// connector, then a value whose first six characters are printable ASCII and which holds a digit
-/// or a symbol (so 「비밀번호는 짧게」 and "password is required" are prose, not secrets).
-fn has_prose_password(text: &str) -> bool {
-    const KEYWORDS: [&str; 6] = ["비밀번호", "패스워드", "암호", "password", "passwd", "pwd"];
-    let lower = text.to_lowercase();
-    KEYWORDS.iter().any(|keyword| {
-        lower.match_indices(keyword).any(|(at, _)| {
-            let mut rest = lower[at + keyword.len()..].trim_start();
-            if let Some(stripped) = rest
-                .strip_prefix(['는', '은', '이', '가', ':', '='])
-                .or_else(|| {
-                    let after = rest.strip_prefix("is")?;
-                    after.starts_with(char::is_whitespace).then_some(after)
-                })
-            {
-                rest = stripped.trim_start();
-            }
-            let token = rest.split_whitespace().next().unwrap_or("");
-            let head_ok = token.chars().take(6).count() == 6
-                && token.chars().take(6).all(|c| c.is_ascii_graphic());
-            head_ok
-                && token
-                    .chars()
-                    .any(|c| c.is_ascii_digit() || "!@#$%^&*".contains(c))
-        })
-    })
-}
-
-fn has_bearer_credential(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    lower.match_indices("bearer ").any(|(at, _)| {
-        text[at + 7..].split_whitespace().next().is_some_and(|t| {
-            t.len() >= 20
-                && t.chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "-._~+/=".contains(c))
-        })
-    })
-}
+pub use crate::memory_sensitive::{detect_sensitive_shape, looks_like_secret, SensitiveKind};
 
 #[cfg(test)]
 mod tests {
@@ -1371,6 +1617,26 @@ mod tests {
             let text = text.as_str().unwrap();
             assert!(!looks_like_secret(text), "should be prose: {text}");
         }
+        for (kind_key, samples) in shapes["pii_positives"].as_object().unwrap() {
+            let expected = SensitiveKind::from_fixture_key(kind_key).expect("known pii kind");
+            for parts in samples.as_array().unwrap() {
+                let text: String = parts
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| p.as_str().unwrap())
+                    .collect();
+                assert_eq!(
+                    detect_sensitive_shape(&text),
+                    Some(expected),
+                    "should match pii kind {kind_key}"
+                );
+            }
+        }
+        for text in shapes["pii_negatives"].as_array().unwrap() {
+            let text = text.as_str().unwrap();
+            assert!(!looks_like_secret(text), "should not match pii: {text}");
+        }
     }
 
     #[test]
@@ -1380,5 +1646,74 @@ mod tests {
         assert!(!ApplyFailure::Switched.retryable());
         assert!(!ApplyFailure::LeaseHeld.retryable());
         assert!(!ApplyFailure::Other.retryable());
+    }
+
+    #[test]
+    fn serve_topic_evidence_json_parses_and_rejects_missing_fields() {
+        let item_id = Uuid::from_u128(10);
+        let message_id = Uuid::from_u128(20);
+        let channel_id = Uuid::from_u128(30);
+        let ok = serde_json::json!([
+            {
+                "itemId": item_id.to_string(),
+                "messageId": message_id.to_string(),
+                "channelId": channel_id.to_string(),
+                "seq": 7
+            }
+        ]);
+        let parsed = parse_serve_topic_evidence(&ok).expect("valid array");
+        assert_eq!(
+            parsed,
+            vec![ServeTopicEvidenceRef {
+                item_id,
+                message_id,
+                channel_id,
+                seq: 7,
+            }]
+        );
+        assert!(parse_serve_topic_evidence(&serde_json::json!([{"itemId": "bad"}])).is_err());
+    }
+
+    #[test]
+    fn run_context_stats_clamps_counts_and_keeps_90_day_retention_contract() {
+        assert_eq!(RUN_STATS_RETENTION_DAYS, 90);
+        let stats = RunContextStats::from_counts(9, 3, 1_234, 1, 442, 2, 510, 2);
+        assert_eq!(stats.window_message_count, 9);
+        assert_eq!(stats.dropped_turn_count, 3);
+        assert_eq!(stats.context_chars, 1_234);
+        assert_eq!(stats.served_digest_count, 1);
+        assert_eq!(stats.served_digest_chars, 442);
+        assert_eq!(stats.served_item_count, 2);
+        assert_eq!(stats.served_item_chars, 510);
+        assert_eq!(stats.memory_tool_call_count, 2);
+
+        let saturated = RunContextStats::from_counts(usize::MAX, 0, usize::MAX, 0, 0, 0, 0, 0);
+        assert_eq!(saturated.window_message_count, i32::MAX);
+        assert_eq!(saturated.context_chars, i32::MAX);
+    }
+
+    #[test]
+    fn run_stats_lockdown_names_stay_in_sync() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let roles = std::fs::read_to_string(root.join("infra/rust/sql/bootstrap_roles.sql"))
+            .expect("read bootstrap_roles.sql");
+        let runtime =
+            std::fs::read_to_string(root.join("infra/rust/sql/bootstrap_runtime_roles.sql"))
+                .expect("read bootstrap_runtime_roles.sql");
+        for (label, sql) in [
+            ("bootstrap_roles.sql", roles),
+            ("bootstrap_runtime_roles.sql", runtime),
+        ] {
+            for needle in [
+                "'mem_run_stats'",
+                "'mem_purge_expired_run_stats(integer, integer)'",
+                "'mem_record_run_stats(uuid, integer, integer, integer, integer, integer, integer, integer, integer)'",
+            ] {
+                assert!(
+                    sql.contains(needle),
+                    "{label} mem-lockdown must include {needle}"
+                );
+            }
+        }
     }
 }

@@ -87,6 +87,13 @@ Slack의 수신 웹훅(Incoming Webhooks)을 쓰던 도구는 주소만 바꾸�
 | `mention` | 멘션이 생겼을 때 |
 | `approval_request` | 승인 요청이 올라왔을 때 |
 | `work.status_changed` | 작업 상태가 바뀌었을 때 |
+| `message.created` | 공개 채널에 글이 올라왔을 때(v1 oort 구독 · 기본 id만, 구독의 `includeBody`를 켠 경우에만 본문 포함) |
+| `approval.resolved` | 공개 채널의 승인 요청이 끝났을 때(v1 oort 구독 · 결과 `approved`/`rejected`/`expired`/`cancelled`만, 요청 본문 없음) |
+| `subscription.disabled` | 같은 워크스페이스의 다른 구독이 자동으로 꺼졌을 때(v1 oort 워크스페이스 구독 · 꺼진 구독 id와 까닭만, 자신에게는 보내지 않으며 주소·비밀 없음) |
+
+공개 채널에서 나온 이벤트만 보내요. 「한 번 이상, 순서 약속 없음」이 원칙이에요.
+기존 구독은 `momo.event.v0`과 위 이름을 유지해요. 새 oort 구독은 `oort.event.v1`을 받고 위 순서대로 `mention.created`, `approval.requested`, `work.session.status_changed`를 써요.
+봉투에는 `schema`, `id`, `type`, `workspace_id`, `occurred_at`, `channel`, `actor`, `origin`, `seq`, `data`가 있어요. `actor.kind`는 `human`, `agent`, `service` 중 하나예요. 외부 출처가 없으면 `origin`, 채널 글이 아니면 `seq`가 `null`이에요.
 
 ### 보내는 꼴
 
@@ -105,15 +112,17 @@ Slack의 수신 웹훅(Incoming Webhooks)을 쓰던 도구는 주소만 바꾸�
 
 ### oort 서명과 비밀 다시 만들기
 
-`oort` 꼴로 보낼 때 붙이는 헤더예요.
+`oort` 꼴로 보낼 때 붙이는 헤더예요. oort 구독의 서명 시각이 5분 넘게 차이 나면 거절하고, 전달 id를 하루 동안 기억해 중복을 걸러요.
 
 | 헤더 | 값 |
 |---|---|
 | `X-Momo-Event` | 이벤트 이름 |
 | `X-Momo-Delivery` | 전달 id |
+| `X-Momo-Event-Id` | 같은 이벤트는 구독이 다르거나 다시 보내도 같은 UUID를 써요. v1의 `id`와 같아요 |
+| `X-Momo-Attempt` | 전달마다 1부터 시작하는 시도 번호 |
+| `X-Momo-Redelivery` | 수동으로 다시 보낼 때만 `true`. 전달 id는 새로 발급해요 |
 | `X-Momo-Timestamp` | 보낸 시각(유닉스 초) |
 | `X-Momo-Signature` | `v1=` 뒤에 HMAC-SHA256 서명(16진수). 겹침 기간에는 새 서명, 옛 서명 순으로 쉼표로 이어요 |
-| `X-Momo-Redelivery` | 다시 보낸 전달일 때만 `true` |
 
 받는 쪽은 구독을 만들 때 받은 비밀값을 키로 `<X-Momo-Timestamp 값>.<본문>`의 HMAC-SHA256을 구해 서명과 비교해요. 시각이 서명 안에 들어 있어서, 시각만 바꿔 다시 보내면 서명이 맞지 않아요.
 

@@ -12,19 +12,29 @@
 //! found probabilistic text matching passing against messages that had already
 //! drifted.
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
+mod common;
 
+#[path = "common/expression_children.rs"]
+mod expression_children;
+
+use std::io::Cursor;
+
+use base64::Engine as _;
+use common::serve_state_with_connect_info;
 use momo_auth::AgentBearerIdentity;
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::{with_tenant_tx, PgPool};
+use momo_expressions::media::RenditionTable;
 use momo_mcp::TOOL_CATALOG;
-use momo_server::config::{AgentGatewayMode, AgentGatewaySettings, AgentPortConfig};
-use momo_server::{build_app, AppState};
+use momo_server::config::{
+    AgentGatewayMode, AgentGatewaySettings, AgentPortConfig, AgentUploadsConfig, T3Settings,
+};
+use momo_server::routes::agent_port_tools::{ConditionalHostedToolGate, CONDITIONAL_HOSTED_TOOLS};
+use momo_server::AppState;
+use momo_test_support::{
+    ensure_schema_and_roles_pg_env as ensure_schema_and_roles, momo_app_pool_with_max,
+    superuser_pool,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -46,142 +56,57 @@ const HOSTED_SCOPES: [&str; 6] = [
 /// `oort_card_suggest`, #3069) is expected here without a second list to
 /// forget; the scope filter is what this test adds, not a copy of the catalog.
 fn product_tools() -> Vec<&'static str> {
+    // 기본 시험 서버는 public_base_url이 없고(ADR-0162 증보 7 I3) 반응 기본값이 status이며(ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10) 표현 등록(ADR-0218 증보 13 §19)도 범위·허가·설정이 닫혀 있어 조건부 도구(`CONDITIONAL_HOSTED_TOOLS`)는 목록에 없다. 세 관문을 모두 연 연결에서의 끊기 전·후 계약은 `disconnect_closes_every_conditional_tool_when_enabled`가 잰다.
     TOOL_CATALOG
         .iter()
-        .filter(|tool| HOSTED_SCOPES.contains(&tool.required_scope))
+        .filter(|tool| {
+            HOSTED_SCOPES.contains(&tool.required_scope)
+                && !CONDITIONAL_HOSTED_TOOLS
+                    .iter()
+                    .any(|&(name, _)| name == tool.name)
+        })
         .map(|tool| tool.name)
         .collect()
 }
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated PostgreSQL 18 URL")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-fn required_pg_env(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| {
-        panic!("set {name}; scripts/verify_hosted_disconnect.sh supplies private PG client env")
-    })
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to the disconnect conformance DB as superuser")
-}
-
 async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(options.username("momo_app").password(&momo_app_password()))
-        .await
-        .expect("connect as momo_app after bootstrap_roles.sql")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for directory in std::env::split_paths(&paths) {
-            let candidate = directory.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema setup mutex is healthy");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration on the disconnect conformance DB");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .args([
-            "-h",
-            &required_pg_env("PGHOST"),
-            "-p",
-            &required_pg_env("PGPORT"),
-            "-U",
-            &required_pg_env("PGUSER"),
-            "-d",
-        ])
-        .arg(required_pg_env("PGDATABASE"))
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .env("PGPASSWORD", required_pg_env("PGPASSWORD"))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
+    momo_app_pool_with_max(16).await
 }
 
 async fn start_server(pool: PgPool) -> String {
-    let state = AppState::new(
-        pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
-    )
-    .with_agent_gateway(AgentGatewaySettings {
-        mode: AgentGatewayMode::Gateway,
-        secret: "hosted-disconnect-conformance-gateway-secret".to_string(),
-        allow_legacy_secret: false,
-    })
-    .with_agent_port(AgentPortConfig {
-        external_origin: None,
-        window_seconds: 60,
-        per_token_limit: 0,
-        per_agent_limit: 0,
-        per_ip_limit: 0,
-        // HAP-E6 removed the `cfg` that made this unreachable in release, but
-        // the default is still closed. A fixture that needs delivery opens it
-        // by construction, exactly as an operator now opens it by env var.
-        hosted_delivery_enabled: true,
-        hosted_lease_seconds: momo_outbox::HOSTED_LEASE_SECONDS_DEFAULT,
-        subscription_agents_enabled: true,
-        // #3397: these suites drive Claude subscription agents; the opt-in is on.
-        claude_subscription_agents_enabled: true,
-        oauth: Default::default(),
-    });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind disconnect conformance server");
-    let address: SocketAddr = listener.local_addr().expect("disconnect server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
+    start_server_with(pool, |state| state).await
+}
+
+async fn start_server_with(pool: PgPool, tune: impl FnOnce(AppState) -> AppState) -> String {
+    let state = tune(
+        AppState::new(
+            pool,
+            TEST_JWT_SECRET.to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
         )
-        .await;
-    });
-    format!("http://{address}")
+        .with_agent_gateway(AgentGatewaySettings {
+            mode: AgentGatewayMode::Gateway,
+            secret: "hosted-disconnect-conformance-gateway-secret".to_string(),
+            allow_legacy_secret: false,
+        })
+        .with_agent_port(AgentPortConfig {
+            external_origin: None,
+            window_seconds: 60,
+            per_token_limit: 0,
+            per_agent_limit: 0,
+            per_ip_limit: 0,
+            // HAP-E6 removed the `cfg` that made this unreachable in release, but
+            // the default is still closed. A fixture that needs delivery opens it
+            // by construction, exactly as an operator now opens it by env var.
+            hosted_delivery_enabled: true,
+            hosted_lease_seconds: momo_outbox::HOSTED_LEASE_SECONDS_DEFAULT,
+            subscription_agents_enabled: true,
+            // #3397: these suites drive Claude subscription agents; the opt-in is on.
+            claude_subscription_agents_enabled: true,
+            oauth: Default::default(),
+        }),
+    );
+    serve_state_with_connect_info(state).await
 }
 
 // ---------------------------------------------------------------------------
@@ -2852,4 +2777,716 @@ async fn a_retried_disconnect_merges_newly_found_artifacts_without_restarting() 
         "saying the same thing twice is not a second extension"
     );
     assert_eq!(third["startedNow"], json!(false));
+}
+
+// ---------------------------------------------------------------------------
+// #6122 — the status eye on the two hand-back routes (ADR-0200 증보 8 LA4)
+// ---------------------------------------------------------------------------
+
+/// LA4 at the route level: a claim through the Agent Port puts the eye on the mention, the
+/// agent's own `oort_job_release` takes it off in that request, a second claim puts it back, and
+/// the owner's disconnect takes it off again — each as rows of `reaction`, right after the answer.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_hand_back_and_a_disconnect_each_take_the_status_eye_off() {
+    const EYE: &str = "\u{1F440}";
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app).await;
+    let client = reqwest::Client::new();
+    let agent = fixture.hosted.agent;
+
+    let handle = mention_and_claim(&client, &base, &su, &fixture, &fixture.hosted).await;
+    let trigger: Uuid = sqlx::query_scalar(
+        "SELECT trigger_message_id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
+          ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(fixture.workspace)
+    .bind(agent)
+    .fetch_one(&su)
+    .await
+    .expect("the mention's run names its trigger");
+    let eyes = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM reaction WHERE message_id=$1 AND member_id=$2 AND emoji=$3",
+        )
+        .bind(trigger)
+        .bind(agent)
+        .bind(EYE)
+        .fetch_one(&su)
+        .await
+        .expect("eye count")
+    };
+    assert_eq!(eyes().await, 1, "the claim took the job");
+
+    let (status, released) = call(
+        &client,
+        &base,
+        &fixture.hosted.bearer,
+        "oort_job_release",
+        json!({"leaseHandle": handle}),
+    )
+    .await;
+    assert_eq!(status, 200, "{released}");
+    assert_eq!(
+        structured(&released)["status"],
+        json!("released"),
+        "{released}"
+    );
+    assert_eq!(eyes().await, 0, "handed back: queued again, no eye");
+
+    let (status, claimed) = call(
+        &client,
+        &base,
+        &fixture.hosted.bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    assert_eq!(status, 200, "{claimed}");
+    assert!(
+        structured(&claimed)["jobs"][0]["leaseHandle"].is_string(),
+        "{claimed}"
+    );
+    assert_eq!(eyes().await, 1, "taken again");
+
+    let (code, started) = post_json(
+        &client,
+        &base,
+        &fixture.human_jwt,
+        &disconnect_path(fixture.workspace, fixture.hosted.connection),
+        json!({"artifacts": []}),
+    )
+    .await;
+    assert_eq!(code, 200, "{started}");
+    assert_eq!(
+        eyes().await,
+        0,
+        "the disconnect dropped the lease and the eye with it"
+    );
+}
+
+/// LA1 ① ② ③ and LA2 at the route level: a hosted run that was taken ends through the agent's
+/// `oort_run_complete` (succeeded / failed) or the person's stop route, and right after each answer
+/// its trigger has no eye; only the success has the check.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn every_route_end_of_a_taken_hosted_run_leaves_no_eye() {
+    const EYE: &str = "\u{1F440}";
+    const CHECK: &str = "\u{2705}";
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app).await;
+    let client = reqwest::Client::new();
+    let agent = fixture.hosted.agent;
+    let count = |message: Uuid, emoji: &'static str| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM reaction WHERE message_id=$1 AND member_id=$2 AND emoji=$3",
+            )
+            .bind(message)
+            .bind(agent)
+            .bind(emoji)
+            .fetch_one(&su)
+            .await
+            .expect("reaction count")
+        }
+    };
+    for end in ["succeeded", "failed", "stop"] {
+        let handle = mention_and_claim(&client, &base, &su, &fixture, &fixture.hosted).await;
+        let (run, trigger): (Uuid, Uuid) = sqlx::query_as(
+            "SELECT id, trigger_message_id FROM agent_run \
+              WHERE workspace_id=$1 AND agent_member_id=$2 ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(fixture.workspace)
+        .bind(agent)
+        .fetch_one(&su)
+        .await
+        .expect("the mention's run");
+        assert_eq!(count(trigger, EYE).await, 1, "{end}: taken");
+        let (status, body) = match end {
+            "stop" => {
+                post_json(
+                    &client,
+                    &base,
+                    &fixture.human_jwt,
+                    &format!(
+                        "/v1/workspaces/{}/agent-runs/{run}/cancel",
+                        fixture.workspace
+                    ),
+                    json!({}),
+                )
+                .await
+            }
+            "failed" => {
+                call(
+                    &client,
+                    &base,
+                    &fixture.hosted.bearer,
+                    "oort_run_complete",
+                    json!({"leaseHandle": handle, "status": "failed", "error": "could not finish"}),
+                )
+                .await
+            }
+            _ => call(
+                &client,
+                &base,
+                &fixture.hosted.bearer,
+                "oort_run_complete",
+                json!({"leaseHandle": handle, "status": "succeeded", "body": "here is the answer"}),
+            )
+            .await,
+        };
+        assert_eq!(status, 200, "{end}: {body}");
+        let stored: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id=$1")
+            .bind(run)
+            .fetch_one(&su)
+            .await
+            .expect("run status");
+        let expected = match end {
+            "stop" => "cancelled",
+            other => other,
+        };
+        assert_eq!(stored, expected, "{end}: {body}");
+        assert_eq!(
+            count(trigger, EYE).await,
+            0,
+            "{end}: the eye came off in the same request"
+        );
+        assert_eq!(
+            count(trigger, CHECK).await,
+            i64::from(end == "succeeded"),
+            "{end}: the check only for a success"
+        );
+    }
+}
+
+/// LA1 ④ at the route level: a taken run parked on an approval keeps its eye, and the person's
+/// rejection through the decision route ends the run and takes the eye off in that request (no
+/// check). The park itself is a fixture (status + one pending approval row) — the decision route
+/// and everything after it are the real ones.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_rejected_approval_takes_the_status_eye_off() {
+    const EYE: &str = "\u{1F440}";
+    const CHECK: &str = "\u{2705}";
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app).await;
+    let client = reqwest::Client::new();
+    let agent = fixture.hosted.agent;
+    mention_and_claim(&client, &base, &su, &fixture, &fixture.hosted).await;
+    let (run, trigger): (Uuid, Uuid) = sqlx::query_as(
+        "SELECT id, trigger_message_id FROM agent_run \
+          WHERE workspace_id=$1 AND agent_member_id=$2 ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(fixture.workspace)
+    .bind(agent)
+    .fetch_one(&su)
+    .await
+    .expect("the mention's run");
+    sqlx::query("UPDATE agent_run SET status='awaiting_approval' WHERE id=$1")
+        .bind(run)
+        .execute(&su)
+        .await
+        .expect("park the run");
+    let approval = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO approval \
+           (id, workspace_id, run_id, channel_id, requested_by, action_type, payload, \
+            status, expires_at) \
+         VALUES ($1, $2, $3, $4, $5, 'tool_call', $6, 'pending', now() + interval '1 hour')",
+    )
+    .bind(approval)
+    .bind(fixture.workspace)
+    .bind(run)
+    .bind(fixture.channel)
+    .bind(agent)
+    .bind(json!({"tool_call": {"call_id": "6122-reject", "name": "github.search_issues", "arguments": {}}}))
+    .execute(&su)
+    .await
+    .expect("pending approval");
+    let count = |emoji: &'static str| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM reaction WHERE message_id=$1 AND member_id=$2 AND emoji=$3",
+            )
+            .bind(trigger)
+            .bind(agent)
+            .bind(emoji)
+            .fetch_one(&su)
+            .await
+            .expect("reaction count")
+        }
+    };
+    assert_eq!(count(EYE).await, 1, "parked on an approval: the eye stays");
+
+    let (status, body) = post_json(
+        &client,
+        &base,
+        &fixture.human_jwt,
+        &format!(
+            "/v1/workspaces/{}/approvals/{approval}/decision",
+            fixture.workspace
+        ),
+        json!({"approvalId": approval, "approve": false, "clientDecisionId": Uuid::new_v4()}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let stored: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id=$1")
+        .bind(run)
+        .fetch_one(&su)
+        .await
+        .expect("run status");
+    assert_eq!(stored, "cancelled", "the rejection ended the run");
+    assert_eq!(
+        count(EYE).await,
+        0,
+        "the eye came off in the decision's request"
+    );
+    assert_eq!(count(CHECK).await, 0);
+}
+
+// ---------------------------------------------------------------------------
+// #6352 · #6373 — conditionally gated tools close with the rest of the connection
+// ---------------------------------------------------------------------------
+
+fn require_expression_decoder() {
+    if std::env::var_os("OORT_EXPRESSION_DECODER").is_some() {
+        return;
+    }
+    let path = expression_children::ready("momo-expression-decoder");
+    assert!(
+        path.is_ok(),
+        "build the decoder first: cargo build -p momo-expressions --bins ({path:?})"
+    );
+}
+
+fn expression_register_args(name: &str) -> Value {
+    let image = image::RgbaImage::from_fn(96, 96, |x, y| image::Rgba([x as u8, y as u8, 90, 255]));
+    let mut png = Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .expect("encode test png");
+    json!({
+        "clientRequestId": Uuid::new_v4(),
+        "name": name,
+        "displayName": "끊김 시험 별",
+        "tags": ["별"],
+        "image": {
+            "source": "generated",
+            "mime": "image/png",
+            "dataBase64": base64::engine::general_purpose::STANDARD.encode(png.into_inner()),
+            "prompt": "disconnect contract test star",
+        }
+    })
+}
+
+/// With every runtime gate that opens [`CONDITIONAL_HOSTED_TOOLS`] turned on (picture upload,
+/// free reactions, and `oort_expression_register` scope + grant + workspace/server settings):
+/// 1. before disconnect, every conditional tool is listed and accepts a real call;
+/// 2. after disconnect, none is listed and every call is refused with 401 (no row written),
+///    while an active sibling connection on the same server still sees the full catalog and can
+///    still register an expression.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn disconnect_closes_every_conditional_tool_when_enabled() {
+    const CONDITIONAL_PUBLIC_ORIGIN: &str = "https://oort.example.test";
+    const THUMBS_UP: &str = "\u{1F44D}";
+    const EXPRESSION_BEFORE: &str = "disconnect-before";
+    const EXPRESSION_AFTER: &str = "disconnect-after";
+    const EXPRESSION_SIBLING: &str = "disconnect-sibling";
+
+    assert!(
+        !CONDITIONAL_HOSTED_TOOLS.is_empty(),
+        "CONDITIONAL_HOSTED_TOOLS must not be empty"
+    );
+    let mut enable_pictures = false;
+    let mut enable_reactions = false;
+    let mut enable_expression_register = false;
+    for &(_, gate) in &CONDITIONAL_HOSTED_TOOLS {
+        match gate {
+            ConditionalHostedToolGate::PictureUpload => enable_pictures = true,
+            ConditionalHostedToolGate::AgentReactionsFree => enable_reactions = true,
+            ConditionalHostedToolGate::ExpressionRegister => enable_expression_register = true,
+        }
+    }
+    if enable_expression_register {
+        require_expression_decoder();
+    }
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    if enable_reactions {
+        sqlx::query(
+            "UPDATE workspace SET settings = coalesce(settings, '{}'::jsonb) \
+               || jsonb_build_object('agent_reactions', 'free') WHERE id = $1",
+        )
+        .bind(fixture.workspace)
+        .execute(&su)
+        .await
+        .expect("open workspace agent_reactions=free");
+    }
+    if enable_expression_register {
+        sqlx::query(
+            "UPDATE workspace SET settings = coalesce(settings, '{}'::jsonb) \
+               || jsonb_build_object('agent_self_expressions', true) WHERE id = $1",
+        )
+        .bind(fixture.workspace)
+        .execute(&su)
+        .await
+        .expect("open workspace agent_self_expressions=true");
+        for identity in [&fixture.hosted, &fixture.sibling] {
+            sqlx::query(
+                "UPDATE hosted_agent_connection \
+                    SET approved_scopes = array_append(approved_scopes, $3) \
+                  WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(fixture.workspace)
+            .bind(identity.connection)
+            .bind(momo_auth::SCOPE_WORKSPACE_PROPOSE)
+            .execute(&su)
+            .await
+            .expect("widen approved_scopes with workspace:propose");
+            sqlx::query(
+                "UPDATE token \
+                    SET scopes = array_append(scopes, $3) \
+                  WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(fixture.workspace)
+            .bind(identity.token)
+            .bind(momo_auth::SCOPE_WORKSPACE_PROPOSE)
+            .execute(&su)
+            .await
+            .expect("widen token scopes with workspace:propose");
+        }
+    }
+    let base = start_server_with(app, |mut state| {
+        if enable_pictures {
+            state = state
+                .with_agent_uploads(AgentUploadsConfig {
+                    pictures_enabled: true,
+                    trusted_edge: false,
+                })
+                .with_t3(T3Settings {
+                    public_base_url: Some(CONDITIONAL_PUBLIC_ORIGIN.to_string()),
+                    ..T3Settings::default()
+                });
+        }
+        if enable_expression_register {
+            state = state.with_expression_rendition_table(RenditionTable::Wide);
+        }
+        state
+    })
+    .await;
+    let client = reqwest::Client::new();
+
+    if enable_expression_register {
+        // Negative control: scope and settings alone must not expose oort_expression_register
+        // until a human administrator grants this agent.
+        let (status, tools_ungranted) = list_tools(&client, &base, &fixture.hosted.bearer).await;
+        assert_eq!(status, 200);
+        assert!(
+            !tools_ungranted
+                .iter()
+                .any(|listed| listed == momo_mcp::TOOL_EXPRESSION_REGISTER),
+            "oort_expression_register must stay hidden before grant"
+        );
+        for identity in [&fixture.hosted, &fixture.sibling] {
+            let response = client
+                .put(format!(
+                    "{base}/v1/workspaces/{}/agents/{}/expression-grant",
+                    fixture.workspace, identity.agent
+                ))
+                .bearer_auth(&fixture.human_jwt)
+                .send()
+                .await
+                .expect("put expression grant");
+            let status = response.status().as_u16();
+            let body: Value = response.json().await.unwrap_or(Value::Null);
+            assert_eq!(status, 200, "grant expression register: {body}");
+            assert_eq!(body["granted"], json!(true), "{body}");
+        }
+    }
+
+    // ---- before disconnect: listed and callable ----------------------------
+    let mut active_scopes: Vec<&str> = HOSTED_SCOPES.to_vec();
+    if enable_expression_register {
+        active_scopes.push(momo_auth::SCOPE_WORKSPACE_PROPOSE);
+    }
+    let expected_all: Vec<&'static str> = TOOL_CATALOG
+        .iter()
+        .filter(|tool| active_scopes.contains(&tool.required_scope))
+        .map(|tool| tool.name)
+        .collect();
+    let (status, tools_before) = list_tools(&client, &base, &fixture.hosted.bearer).await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        tools_before, expected_all,
+        "with conditional gates open, every scoped tool is listed"
+    );
+    for &(tool, _) in &CONDITIONAL_HOSTED_TOOLS {
+        assert!(
+            tools_before.iter().any(|listed| listed == tool),
+            "conditional tool {tool} must be listed before disconnect"
+        );
+    }
+
+    let handle = mention_and_claim(&client, &base, &su, &fixture, &fixture.hosted).await;
+    let trigger: Uuid = sqlx::query_scalar(
+        "SELECT trigger_message_id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
+          ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("the mention's run names its trigger");
+
+    let conditional_args = |tool: &str, reaction_action: &str, expression_name: &str| match tool {
+        momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN => json!({"channelId": fixture.channel}),
+        momo_mcp::TOOL_REACTION_SET => json!({
+            "handle": handle,
+            "messageId": trigger,
+            "emoji": THUMBS_UP,
+            "action": reaction_action,
+        }),
+        momo_mcp::TOOL_EXPRESSION_NAMES => json!({"handle": handle}),
+        momo_mcp::TOOL_EXPRESSION_REGISTER => expression_register_args(expression_name),
+        other => {
+            panic!("add a pre/post-disconnect call fixture for conditional hosted tool {other}")
+        }
+    };
+
+    for &(tool, _) in &CONDITIONAL_HOSTED_TOOLS {
+        let (status, body) = call(
+            &client,
+            &base,
+            &fixture.hosted.bearer,
+            tool,
+            conditional_args(tool, "add", EXPRESSION_BEFORE),
+        )
+        .await;
+        assert_eq!(status, 200, "{tool} before disconnect: {body}");
+        assert!(
+            body.get("error").is_none(),
+            "{tool} before disconnect returned an error envelope: {body}"
+        );
+        match tool {
+            momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN => {
+                let url = structured(&body)["uploadUrl"]
+                    .as_str()
+                    .expect("uploadUrl before disconnect");
+                assert!(
+                    url.starts_with(&format!("{CONDITIONAL_PUBLIC_ORIGIN}/v1/agent-uploads/")),
+                    "{tool} before disconnect: unexpected uploadUrl {url}"
+                );
+            }
+            momo_mcp::TOOL_REACTION_SET => {
+                assert_eq!(
+                    structured(&body)["changed"],
+                    json!(true),
+                    "{tool} before disconnect: {body}"
+                );
+            }
+            momo_mcp::TOOL_EXPRESSION_NAMES => {
+                assert!(
+                    structured(&body)["names"].is_array(),
+                    "{tool} before disconnect: {body}"
+                );
+            }
+            momo_mcp::TOOL_EXPRESSION_REGISTER => {
+                let expression_id = structured(&body)["expressionId"]
+                    .as_str()
+                    .expect("expressionId before disconnect");
+                Uuid::parse_str(expression_id).expect("expressionId is a valid UUID");
+                assert_eq!(
+                    structured(&body)["name"],
+                    json!(EXPRESSION_BEFORE),
+                    "{tool} before disconnect: {body}"
+                );
+            }
+            other => panic!("add a success assertion for conditional hosted tool {other}"),
+        }
+    }
+    let upload_tokens_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_upload_token WHERE workspace_id=$1 AND agent_member_id=$2",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("upload token count before disconnect");
+    assert_eq!(upload_tokens_before, 1);
+    let thumbs_before: i64 = sqlx::query_scalar(
+        // The stored spelling is the picker's (it may carry a variation selector), so match by the base glyph.
+        "SELECT count(*) FROM reaction WHERE message_id=$1 AND member_id=$2 AND emoji LIKE $3 || '%'",
+    )
+    .bind(trigger)
+    .bind(fixture.hosted.agent)
+    .bind(THUMBS_UP)
+    .fetch_one(&su)
+    .await
+    .expect("thumbs-up count before disconnect");
+    let rows_before: Vec<(String, Uuid)> =
+        sqlx::query_as("SELECT emoji, member_id FROM reaction WHERE message_id=$1")
+            .bind(trigger)
+            .fetch_all(&su)
+            .await
+            .expect("reaction rows before disconnect");
+    assert_eq!(
+        thumbs_before, 1,
+        "the agent's chosen reaction is stored before disconnect; rows on the trigger: {rows_before:?}"
+    );
+    let expressions_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM expression \
+          WHERE workspace_id=$1 AND proposed_by=$2 AND grant_id IS NOT NULL",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("self-registered expression count before disconnect");
+    assert_eq!(
+        expressions_before, 1,
+        "the granted agent's expression is stored before disconnect"
+    );
+    let register_calls_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM expression_agent_call \
+          WHERE workspace_id=$1 AND agent_member_id=$2",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("expression register call count before disconnect");
+    assert_eq!(register_calls_before, 1);
+
+    // ---- disconnect --------------------------------------------------------
+    let (code, started) = post_json(
+        &client,
+        &base,
+        &fixture.human_jwt,
+        &disconnect_path(fixture.workspace, fixture.hosted.connection),
+        json!({}),
+    )
+    .await;
+    assert_eq!(code, 200, "{started}");
+    assert_eq!(started["connection"]["status"], json!("cleanup_pending"));
+    assert_eq!(started["startedNow"], json!(true));
+
+    // ---- after disconnect: unlisted and refused ----------------------------
+    let (status, tools_after) = list_tools(&client, &base, &fixture.hosted.bearer).await;
+    assert_eq!(status, 401, "the transport refuses the revoked bearer");
+    assert!(tools_after.is_empty());
+    for &(tool, _) in &CONDITIONAL_HOSTED_TOOLS {
+        assert!(
+            !tools_after.iter().any(|listed| listed == tool),
+            "conditional tool {tool} must not be listed after disconnect"
+        );
+    }
+    for &(tool, _) in &CONDITIONAL_HOSTED_TOOLS {
+        let (status, body) = call(
+            &client,
+            &base,
+            &fixture.hosted.bearer,
+            tool,
+            conditional_args(tool, "remove", EXPRESSION_AFTER),
+        )
+        .await;
+        assert_eq!(status, 401, "{tool} after disconnect: {body}");
+    }
+    let upload_tokens_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_upload_token WHERE workspace_id=$1 AND agent_member_id=$2",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("upload token count after disconnect");
+    assert_eq!(
+        upload_tokens_after, upload_tokens_before,
+        "disconnected agent cannot issue a new upload token"
+    );
+    let thumbs_after: i64 = sqlx::query_scalar(
+        // The stored spelling is the picker's (it may carry a variation selector), so match by the base glyph.
+        "SELECT count(*) FROM reaction WHERE message_id=$1 AND member_id=$2 AND emoji LIKE $3 || '%'",
+    )
+    .bind(trigger)
+    .bind(fixture.hosted.agent)
+    .bind(THUMBS_UP)
+    .fetch_one(&su)
+    .await
+    .expect("thumbs-up count after disconnect");
+    assert_eq!(
+        thumbs_after, thumbs_before,
+        "disconnected agent cannot mutate reactions"
+    );
+    let expressions_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM expression \
+          WHERE workspace_id=$1 AND proposed_by=$2 AND grant_id IS NOT NULL",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("self-registered expression count after disconnect");
+    assert_eq!(
+        expressions_after, expressions_before,
+        "disconnected agent cannot register a new expression"
+    );
+    let register_calls_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM expression_agent_call \
+          WHERE workspace_id=$1 AND agent_member_id=$2",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("expression register call count after disconnect");
+    assert_eq!(
+        register_calls_after, register_calls_before,
+        "disconnected agent cannot record a new register call"
+    );
+
+    // ---- control: gates remain open for an active sibling connection -------
+    let (sibling_status, sibling_tools) = list_tools(&client, &base, &fixture.sibling.bearer).await;
+    assert_eq!(sibling_status, 200);
+    assert_eq!(
+        sibling_tools, expected_all,
+        "sibling connection still sees every scoped tool while conditional gates stay open"
+    );
+    if enable_expression_register {
+        let (sibling_call_status, sibling_call_body) = call(
+            &client,
+            &base,
+            &fixture.sibling.bearer,
+            momo_mcp::TOOL_EXPRESSION_REGISTER,
+            expression_register_args(EXPRESSION_SIBLING),
+        )
+        .await;
+        assert_eq!(
+            sibling_call_status, 200,
+            "active sibling connection can still call oort_expression_register: {sibling_call_body}"
+        );
+        assert!(
+            sibling_call_body.get("error").is_none(),
+            "active sibling oort_expression_register returned an error envelope: {sibling_call_body}"
+        );
+        assert_eq!(
+            structured(&sibling_call_body)["name"],
+            json!(EXPRESSION_SIBLING),
+            "active sibling oort_expression_register: {sibling_call_body}"
+        );
+    }
 }

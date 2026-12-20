@@ -129,6 +129,7 @@ export interface SignalMessageInfo {
 export function safeSignalSourceUrl(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
+  // eslint-disable-next-line no-control-regex -- ADR-0235 D1: reject control characters in source_url.
   if (trimmed.length === 0 || /[\u0000-\u001F\u007F]/.test(trimmed)) return null;
   try {
     const parsed = new URL(trimmed);

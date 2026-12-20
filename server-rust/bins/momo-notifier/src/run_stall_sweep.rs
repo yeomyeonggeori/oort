@@ -303,6 +303,11 @@ async fn settle_stalled_run_in_tx(
 
     // E4: nobody is waiting for a welcome run (the server raised it, not a person), so no
     // code says anything in the channel. The ledger and the audit row still record it.
+    //
+    // ADR-0229 R22 (#6666): an archived channel takes no new line either, and the run must
+    // still close — so the line alone is skipped there. An unlocked read (this role takes no
+    // row locks): should an archive commit between it and the line, the spine refuses, this
+    // run's transaction rolls back, and the next sweep reads the archive and closes it.
     if !ancient
         && !run.is_welcome
         && momo_messaging::dm::dm_agent_can_speak_in_tx(
@@ -312,6 +317,7 @@ async fn settle_stalled_run_in_tx(
             run.agent_member_id,
         )
         .await?
+        && !momo_messaging::channel_archived_in_tx(&mut *conn, run.channel_id).await?
     {
         let line = match run.kind {
             StallKind::LeaseAbandoned => LINE_LEASE_ABANDONED,

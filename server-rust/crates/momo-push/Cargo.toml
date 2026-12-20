@@ -22,6 +22,7 @@ momo-auth = { path = "../momo-auth" }
 # owns `remote_host_owner_in_tx`. The push judgment CALLS the functions the
 # route calls. Neither depends on this crate (momo-agent -> momo-db; momo-t3 ->
 # momo-db, momo-provider, momo-wire), so the edges add no cycle.
+momo-outbox = { path = "../momo-outbox" } # read-only delivery lease facts and retry backoff
 momo-agent = { path = "../momo-agent" }
 momo-t3 = { path = "../momo-t3" }
 # ADR-0186 v8 X8-3: who may decide an `expression.create` card is the ONE predicate
@@ -39,6 +40,7 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+momo-test-support = { path = "../momo-test-support" }
 tokio = { workspace = true }
 
 [lints]

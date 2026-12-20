@@ -39,17 +39,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let doorbell_transport =
         SafeWebhookTransport::new(config.allow_development_http, config.doorbell_timeout);
     let doorbell = DoorbellWorker::new(sender.pool().clone(), doorbell_transport, config.clone());
+    // ADR-0162 증보 12 (#6767): the event-subscription drain. Idle unless
+    // MOMO_AGENT_PORT_EVENTS_ENABLED is exactly `true`.
+    let events = momo_webhook_sender::agent_events::EventSignalWorker::new(
+        sender.pool().clone(),
+        momo_webhook_sender::agent_events::PinnedEventTransport {
+            timeout: std::time::Duration::from_secs(
+                momo_webhook::agent_events::SEND_TIMEOUT_SECONDS,
+            ),
+        },
+        momo_webhook_sender::agent_events::EventSenderConfig::from_env(&config.signing_master_key),
+    );
     if unfurl_config.enabled {
         let unfurl = UnfurlWorker::connect(unfurl_config).await?;
         tokio::select! {
             _ = sender.run(shutdown_signal()) => {}
             _ = doorbell.run(std::future::pending()) => {}
+            _ = events.run(std::future::pending()) => {}
             _ = unfurl.run(std::future::pending()) => {}
         }
     } else {
         tokio::select! {
             _ = sender.run(shutdown_signal()) => {}
             _ = doorbell.run(std::future::pending()) => {}
+            _ = events.run(std::future::pending()) => {}
         }
     }
     Ok(())

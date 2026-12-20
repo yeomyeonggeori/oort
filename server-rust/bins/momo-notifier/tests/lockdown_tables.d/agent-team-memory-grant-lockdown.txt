@@ -1,0 +1,4 @@
+# agent-team-memory-grant-lockdown (#6668; ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56):
+# momo_app alone holds SELECT/INSERT/UPDATE (also measured by tenant_catalog_pg and agent_team_memory_grant_pg).
+agent_team_memory_grant
+allow agent_team_memory_grant momo_app SELECT,INSERT,UPDATE

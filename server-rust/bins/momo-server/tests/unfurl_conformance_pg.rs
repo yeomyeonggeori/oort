@@ -5,108 +5,27 @@
 //!   cargo test -p momo-server --test unfurl_conformance_pg -- --ignored --nocapture
 //! ```
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
+mod common;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
-
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::{serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_messaging::{add_channel_member_in_tx, create_channel, ChannelKind, NewChannel};
 use momo_server::config::RateLimitConfig;
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock,
+};
 use momo_unfurl::{
     FetchError, FetchKind, Fetched, ImageCache, ProxyLimits, SafeUnfurlTransport, UnfurlConfig,
     UnfurlHttp, UnfurlWorker,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-const TEST_JWT_SECRET: &str = "unfurl-conformance-signing-secret";
-const TEST_PASSWORD: &str = "unfurl-test-password";
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect su")
-}
-
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("dsn");
-    let options = options.username("momo_app").password(&momo_app_password());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options)
-        .await
-        .expect("connect app")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None).expect("migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("bootstrap");
-    assert!(status.success());
-    *ready = true;
-}
 
 struct Fixture {
     workspace: Uuid,
@@ -193,37 +112,13 @@ impl UnfurlHttp for CountingHttp {
 }
 
 async fn start_server(app_pool: PgPool, http: Arc<dyn UnfurlHttp>) -> String {
-    let state = AppState::new(
-        app_pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket",
-    )
-    .with_unfurl_http(http);
-    let app = build_app(state);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind");
-    let address: SocketAddr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    let state = AppState::new(app_pool, TEST_JWT_SECRET.to_string(), DEFAULT_REALTIME_URL)
+        .with_unfurl_http(http);
+    serve_state(state).await
 }
 
 async fn login(http: &reqwest::Client, base: &str, fixture: &Fixture) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({
-            "email": fixture.email,
-            "password": TEST_PASSWORD,
-            "workspace": fixture.workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status(), 200);
-    let body: Value = response.json().await.unwrap();
-    body["accessToken"].as_str().unwrap().to_string()
+    common::login(http, base, fixture.workspace, &fixture.email).await
 }
 
 #[tokio::test]
@@ -781,23 +676,11 @@ async fn start_tuned_server(
     rate: RateLimitConfig,
     limits: ProxyLimits,
 ) -> String {
-    let mut state = AppState::new(
-        app_pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket",
-    )
-    .with_unfurl_http(http)
-    .with_rate_limit(rate);
+    let mut state = AppState::new(app_pool, TEST_JWT_SECRET.to_string(), DEFAULT_REALTIME_URL)
+        .with_unfurl_http(http)
+        .with_rate_limit(rate);
     state.unfurl_cache = Arc::new(ImageCache::with_limits(limits));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind");
-    let address: SocketAddr = listener.local_addr().unwrap();
-    let app = build_app(state);
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    serve_state(state).await
 }
 
 /// Send one message with the two links that have a picture and an icon each, let the worker
@@ -1377,24 +1260,12 @@ async fn start_preview_server(
     limits: ProxyLimits,
     instance_enabled: bool,
 ) -> String {
-    let mut state = AppState::new(
-        app_pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket",
-    )
-    .with_unfurl_http(http)
-    .with_unfurl_enabled(instance_enabled)
-    .with_rate_limit(rate);
+    let mut state = AppState::new(app_pool, TEST_JWT_SECRET.to_string(), DEFAULT_REALTIME_URL)
+        .with_unfurl_http(http)
+        .with_unfurl_enabled(instance_enabled)
+        .with_rate_limit(rate);
     state.unfurl_cache = Arc::new(ImageCache::with_limits(limits));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind");
-    let address: SocketAddr = listener.local_addr().unwrap();
-    let app = build_app(state);
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    serve_state(state).await
 }
 
 /// What every test below stands on: the role the server's pool runs as is neither a superuser

@@ -21,7 +21,8 @@
 //! ## Why this suite sweeps residue and `momo-agent`'s does not
 //!
 //! `claim_agent_job_batch` is a **global** consumer claim — `kind='agent_job'
-//! AND method='publish'`, no workspace predicate, on a pool that sets no tenant
+//! AND method = ANY(WORKER_JOB_METHODS)` (`publish` and `resume_approval`), no
+//! workspace predicate, on a pool that sets no tenant
 //! GUC. That is the same shape as `momo-relay`'s broadcast claim, and it has the
 //! same consequence: an earlier binary's (or an earlier test's) leftover row
 //! lands in this suite's batch and inflates its `DrainStats`. So, exactly like
@@ -63,120 +64,30 @@
 //! contract file it must match — is `completion_report_conformance.rs`, which
 //! needs no database and therefore runs in every `cargo test`.
 
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use momo_agent::{create_agent_run_in_tx, A2aLimits, NewAgentRun, RunTrigger};
 use momo_agent_worker::a2a::{route_a2a_mentions_in_tx, A2aSend};
 use momo_agent_worker::provider::{
-    ChatCompletion, ChatProvider, ChatRequest, DeltaSink, MockChatProvider, ProviderEndpoint,
-    ProviderError, ProviderToolCall,
+    ChatCompletion, ChatProvider, ChatRequest, ChatUsage, DeltaSink, MockChatProvider,
+    ProviderEndpoint, ProviderError, ProviderToolCall,
 };
 use momo_agent_worker::{AgentWorker, WorkerConfig};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
-use momo_db::{with_tenant_tx, PgPool};
+use momo_db::{with_provider_link_admin_tx, with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, send_thread_notice_in_tx, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind, DEFAULT_WORKER_LEASE_SECONDS};
-use momo_settings::{seal_bearer, upsert_link};
+use momo_settings::{seal_bearer, upsert_agent_pin, upsert_link, PinKind};
+use momo_test_support::{database_url, ensure_schema_and_roles, momo_worker_pool, superuser_pool};
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::Row;
 use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
 // harness
 // ---------------------------------------------------------------------------
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a fresh pgvector/pg18 superuser DB")
-}
-
-/// The `momo_worker` runtime password — the committed test-only credential from
-/// `infra/rust/sql/bootstrap_roles.sql:16` (not a real secret); override via env.
-fn momo_worker_password() -> String {
-    std::env::var("MOMO_WORKER_PASSWORD").unwrap_or_else(|_| "momo_worker_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-/// The pool the worker runs on: the BYPASSRLS `momo_worker` role.
-async fn momo_worker_pool() -> PgPool {
-    let opts: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let opts = opts
-        .username("momo_worker")
-        .password(&momo_worker_password());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(opts)
-        .await
-        .expect("connect as momo_worker (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn bootstrap_roles_path() -> PathBuf {
-    PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ))
-}
-
-fn apply_bootstrap_roles() {
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(bootstrap_roles_path())
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations on a fresh pgvector/pg18 DB");
-    apply_bootstrap_roles();
-    *ready = true;
-}
 
 /// Retire every worker job this suite did not enqueue, so a global claim cannot
 /// pull an unrelated run into this test's batch. See the module docs.
@@ -3140,4 +3051,3253 @@ async fn uxc_a_3_a_report_without_prose_never_commits_its_own_envelope() {
         elapsed >= 0 && (db_elapsed - elapsed).abs() < 60_000,
         "elapsed_ms ({elapsed}) must track the database's own clock ({db_elapsed})"
     );
+}
+
+// ---------------------------------------------------------------------------
+// #7366 — storage & broadcast caps on tool_call arguments and tool_result output
+// ---------------------------------------------------------------------------
+
+/// Seed a workspace-scoped `work_host` and a running `work_session` owned by
+/// `tenant.human_id` in `tenant.channel_id` so `work.session.end` runs end-to-end
+/// through the real T3 lifecycle.
+async fn seed_running_work_session(su: &PgPool, tenant: &Tenant, label: &str) -> Uuid {
+    let host_id = Uuid::new_v4();
+    let mut key_bytes = [0u8; 32];
+    key_bytes[..16].copy_from_slice(host_id.as_bytes());
+    key_bytes[16..].copy_from_slice(host_id.as_bytes());
+    let mut public_key = String::with_capacity(44);
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    for chunk in key_bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        for shift in [18, 12, 6, 0] {
+            public_key.push(ALPHABET[((n >> shift) & 0x3f) as usize] as char);
+        }
+    }
+    public_key.truncate(43);
+    public_key.push('=');
+
+    sqlx::query(
+        "INSERT INTO work_host \
+           (id, workspace_id, scope, owner_member_id, type, display_name, public_key, \
+            capabilities, last_seen_at) \
+         VALUES ($1, $2, 'workspace', $3, 'workd', 't7366-host', $4, '{}'::jsonb, now())",
+    )
+    .bind(host_id)
+    .bind(tenant.workspace_id)
+    .bind(tenant.human_id)
+    .bind(public_key)
+    .execute(su)
+    .await
+    .expect("seed work host");
+
+    let workspace_id = tenant.workspace_id;
+    let channel_id = tenant.channel_id;
+    let owner_id = tenant.human_id;
+    let label = label.to_string();
+    with_tenant_tx(su, workspace_id, move |conn| {
+        Box::pin(async move {
+            let session_id = momo_t3::allocate_uuid_v7(conn)
+                .await
+                .map_err(|e| momo_db::DbError::Sqlx(sqlx::Error::Protocol(e.to_string())))?;
+            let card_props = momo_t3::card_props(
+                session_id, "codex", &label, "running", None, None, None, None,
+            );
+            let card = send_message_in_tx(
+                conn,
+                workspace_id,
+                NewMessage {
+                    channel_id,
+                    author_member_id: owner_id,
+                    message_type: momo_messaging::MessageType::System,
+                    body: None,
+                    props: card_props,
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: Some(session_id),
+                    run_id: None,
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+            momo_t3::create_work_session_with_id_in_tx(
+                conn,
+                workspace_id,
+                session_id,
+                momo_t3::NewWorkSession {
+                    channel_id,
+                    member_id: owner_id,
+                    host_id,
+                    root_message_id: card.message.id,
+                    tool: "codex".to_string(),
+                    label,
+                },
+            )
+            .await
+            .map_err(|e| momo_db::DbError::Sqlx(sqlx::Error::Protocol(e.to_string())))?;
+            Ok(session_id)
+        })
+    })
+    .await
+    .expect("seed work session")
+}
+
+/// Read the latest `outbox` broadcast payload (`data.payload`) for a stored message id.
+async fn broadcast_message_payload(su: &PgPool, workspace_id: Uuid, message_id: Uuid) -> Value {
+    let payload: Value = sqlx::query_scalar(
+        "SELECT payload FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->'payload'->>'id' = $2::text \
+          ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(message_id.to_string())
+    .fetch_one(su)
+    .await
+    .expect("read broadcast outbox payload for message");
+    payload["data"]["payload"].clone()
+}
+
+/// #7366 — storage & broadcast caps on `tool_call` arguments and `tool_result`
+/// output/body, while leaving small values byte-identical, preserving props
+/// shape with no new keys, leaving approval cards/records untouched, and
+/// leaving direct tool-result `text` answers byte-identical.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7366_tool_call_and_result_messages_and_outbox_respect_storage_caps() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    // --- 1. Refused (not-enabled) tool call > 4,000 chars: call message + outbox capped ---
+    let (refused_run_id, _, _) =
+        enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 기억 제안해 줘").await;
+    let over_args = json!({
+        "kind": "decision",
+        "text": "가".repeat(5_200),
+        "evidence": [1],
+    });
+    let refused_provider = MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
+        id: "call-not-enabled-big".to_string(),
+        name: "memory_suggest".to_string(),
+        arguments: over_args.to_string(),
+    }]]);
+    let worker = build_worker(Arc::new(refused_provider), base_config()).await;
+    worker.drain_once().await.expect("drain refused turn");
+
+    let (call_msg_id, call_props): (Uuid, Value) =
+        sqlx::query_as("SELECT id, props FROM message WHERE run_id = $1 AND type = 'tool_call'")
+            .bind(refused_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("tool_call row for refused turn");
+    let mut call_keys: Vec<&str> = call_props
+        .as_object()
+        .expect("props object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    call_keys.sort_unstable();
+    assert_eq!(
+        call_keys,
+        ["arguments", "call_id", "name"],
+        "tool_call props must keep exact key set with no added keys"
+    );
+    let stored_args_obj = call_props["arguments"]
+        .as_object()
+        .expect("arguments remains an object");
+    assert_eq!(stored_args_obj["kind"], json!("decision"));
+    assert_eq!(stored_args_obj["evidence"], json!([1]));
+    let stored_text = stored_args_obj["text"]
+        .as_str()
+        .expect("text remains string");
+    assert!(
+        stored_text.contains("original length: 5200 chars"),
+        "expected truncation marker in refused call args: {stored_text}"
+    );
+    let stored_args_len = serde_json::to_string(&call_props["arguments"])
+        .unwrap()
+        .chars()
+        .count();
+    assert!(
+        stored_args_len
+            <= momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS
+                + momo_agent::TOOL_TRUNCATION_MARKER_MAX_CHARS,
+        "stored_args_len={stored_args_len}"
+    );
+    let call_outbox = broadcast_message_payload(&su, tenant.workspace_id, call_msg_id).await;
+    assert_eq!(
+        call_outbox["props"], call_props,
+        "outbox broadcast for tool_call must match stored capped props"
+    );
+
+    // --- 2. Tool call at exactly 4,000 serialized chars: byte-for-byte identical ---
+    let (exact_call_run_id, _, _) =
+        enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 정확히 사천자").await;
+    let fill_len =
+        momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS - r#"{"note":""#.len() - r#""}"#.len();
+    let exact_args = json!({"note": "x".repeat(fill_len)});
+    let exact_args_serialized = serde_json::to_string(&exact_args).unwrap();
+    assert_eq!(exact_args_serialized.chars().count(), 4_000);
+    let exact_provider = MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
+        id: "call-exact-4000".to_string(),
+        name: "memory_suggest".to_string(),
+        arguments: exact_args_serialized.clone(),
+    }]]);
+    let worker = build_worker(Arc::new(exact_provider), base_config()).await;
+    worker.drain_once().await.expect("drain exact 4000 turn");
+
+    let (exact_call_id, exact_call_props): (Uuid, Value) =
+        sqlx::query_as("SELECT id, props FROM message WHERE run_id = $1 AND type = 'tool_call'")
+            .bind(exact_call_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("exact tool_call row");
+    assert_eq!(
+        serde_json::to_string(&exact_call_props["arguments"]).unwrap(),
+        exact_args_serialized,
+        "4,000-char arguments must be stored byte-identically"
+    );
+    let exact_outbox = broadcast_message_payload(&su, tenant.workspace_id, exact_call_id).await;
+    assert_eq!(exact_outbox["props"], exact_call_props);
+
+    // --- 3. Immediate RunNow tool_result: 8,000 chars untouched vs 8,001 chars capped in both
+    //        props.output and body + outbox, while direct `text` answer stays byte-identical ---
+    // "Tool `` is declared but this server cannot execute it." has 54 chars.
+    let template_overhead = "Tool `` is declared but this server cannot execute it."
+        .chars()
+        .count();
+    let exact_8000_tool =
+        "가".repeat(momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS - template_overhead);
+    let expected_8000_output =
+        format!("Tool `{exact_8000_tool}` is declared but this server cannot execute it.");
+    assert_eq!(expected_8000_output.chars().count(), 8_000);
+
+    let (run_8000, _, job_8000) =
+        enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 팔천자 결과").await;
+    sqlx::query(
+        "UPDATE outbox SET payload = payload || jsonb_build_object('tool_grants', $2::jsonb) \
+          WHERE id = $1",
+    )
+    .bind(job_8000)
+    .bind(json!([{
+        "tool_name": exact_8000_tool,
+        "approval_policy": "never",
+        "grant": "read",
+        "risk_level": "read",
+    }]))
+    .execute(&su)
+    .await
+    .expect("attach exempt grant for 8000-char test");
+    let worker = build_worker(
+        Arc::new(
+            MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
+                id: "call-res-8000".to_string(),
+                name: exact_8000_tool.clone(),
+                arguments: json!({}).to_string(),
+            }]]),
+        ),
+        base_config(),
+    )
+    .await;
+    worker.drain_once().await.expect("drain 8000-char result");
+
+    let (res_8000_id, res_8000_body, res_8000_props): (Uuid, String, Value) = sqlx::query_as(
+        "SELECT id, body, props FROM message WHERE run_id = $1 AND type = 'tool_result'",
+    )
+    .bind(run_8000)
+    .fetch_one(&su)
+    .await
+    .expect("8000-char tool_result row");
+    assert_eq!(res_8000_body, expected_8000_output);
+    assert_eq!(
+        res_8000_props["output"].as_str(),
+        Some(expected_8000_output.as_str())
+    );
+    let res_8000_outbox = broadcast_message_payload(&su, tenant.workspace_id, res_8000_id).await;
+    assert_eq!(
+        res_8000_outbox["body"].as_str(),
+        Some(expected_8000_output.as_str())
+    );
+    assert_eq!(res_8000_outbox["props"], res_8000_props);
+
+    let over_8001_tool = format!(
+        "{}끝",
+        "가".repeat(momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS - template_overhead)
+    );
+    let expected_8001_output =
+        format!("Tool `{over_8001_tool}` is declared but this server cannot execute it.");
+    assert_eq!(expected_8001_output.chars().count(), 8_001);
+    let expected_8001_capped = momo_agent::truncate_tool_result_output(
+        &expected_8001_output,
+        momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
+    );
+
+    let (run_8001, _, job_8001) =
+        enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 팔천일자 결과").await;
+    sqlx::query(
+        "UPDATE outbox SET payload = payload || jsonb_build_object('tool_grants', $2::jsonb) \
+          WHERE id = $1",
+    )
+    .bind(job_8001)
+    .bind(json!([{
+        "tool_name": over_8001_tool,
+        "approval_policy": "never",
+        "grant": "read",
+        "risk_level": "read",
+    }]))
+    .execute(&su)
+    .await
+    .expect("attach exempt grant for 8001-char test");
+    let worker = build_worker(
+        Arc::new(
+            MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
+                id: "call-res-8001".to_string(),
+                name: over_8001_tool.clone(),
+                arguments: json!({}).to_string(),
+            }]]),
+        ),
+        base_config(),
+    )
+    .await;
+    worker.drain_once().await.expect("drain 8001-char result");
+
+    let (res_8001_id, res_8001_body, res_8001_props): (Uuid, String, Value) = sqlx::query_as(
+        "SELECT id, body, props FROM message WHERE run_id = $1 AND type = 'tool_result'",
+    )
+    .bind(run_8001)
+    .fetch_one(&su)
+    .await
+    .expect("8001-char tool_result row");
+    let mut res_keys: Vec<&str> = res_8001_props
+        .as_object()
+        .expect("tool_result props object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    res_keys.sort_unstable();
+    assert_eq!(
+        res_keys,
+        ["call_id", "is_error", "output"],
+        "tool_result props must keep exact key set with no added keys"
+    );
+    assert_eq!(res_8001_body, expected_8001_capped);
+    assert_eq!(
+        res_8001_props["output"].as_str(),
+        Some(expected_8001_capped.as_str())
+    );
+    assert!(
+        res_8001_body.ends_with("\n… [truncated, original length: 8001 chars]"),
+        "expected trailing truncation line with original length"
+    );
+    let res_8001_outbox = broadcast_message_payload(&su, tenant.workspace_id, res_8001_id).await;
+    assert_eq!(
+        res_8001_outbox["body"].as_str(),
+        Some(expected_8001_capped.as_str())
+    );
+    assert_eq!(res_8001_outbox["props"], res_8001_props);
+
+    // Direct answer (`type='text'` written by `finish_tool_turn`) is NOT capped — byte-identical.
+    let direct_answer_body: String = sqlx::query_scalar(
+        "SELECT body FROM message WHERE run_id = $1 AND type = 'text' \
+          AND author_member_id = $2",
+    )
+    .bind(run_8001)
+    .bind(tenant.agent_id)
+    .fetch_one(&su)
+    .await
+    .expect("direct tool-result text answer");
+    assert_eq!(
+        direct_answer_body, expected_8001_output,
+        "direct tool-result answer message must remain byte-identical to original output"
+    );
+}
+
+/// Provider wrapper that fails its first non-tool call with a retryable 503
+/// and succeeds on subsequent calls while recording every `ChatRequest` it saw.
+struct FailOnceOnResumeProvider {
+    inner: MockChatProvider,
+    resume_attempts: AtomicUsize,
+}
+
+#[async_trait]
+impl ChatProvider for FailOnceOnResumeProvider {
+    async fn complete(
+        &self,
+        endpoint: &ProviderEndpoint,
+        request: &ChatRequest,
+    ) -> Result<ChatCompletion, ProviderError> {
+        let is_resume_call = request
+            .messages
+            .last()
+            .is_some_and(|m| m.content.starts_with("Tool result ("));
+        let res = self.inner.complete(endpoint, request).await;
+        if is_resume_call && self.resume_attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(ProviderError::HttpStatus(
+                503,
+                "synthetic retryable outage after approved tool ran".to_string(),
+            ));
+        }
+        res
+    }
+
+    async fn complete_streaming(
+        &self,
+        endpoint: &ProviderEndpoint,
+        request: &ChatRequest,
+        sink: &dyn DeltaSink,
+    ) -> Result<ChatCompletion, ProviderError> {
+        let is_resume_call = request
+            .messages
+            .last()
+            .is_some_and(|m| m.content.starts_with("Tool result ("));
+        let res = self.inner.complete_streaming(endpoint, request, sink).await;
+        if is_resume_call && self.resume_attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(ProviderError::HttpStatus(
+                503,
+                "synthetic retryable outage after approved tool ran".to_string(),
+            ));
+        }
+        res
+    }
+}
+
+/// #7366 — approved execution runs with the full 5,000-char arguments from the
+/// approval record (NOT the truncated `tool_call` message), even on job retry;
+/// approval card/record stay untouched; and the model continuation receives the
+/// full uncapped tool result even when the `tool_result` channel message is capped.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7366_approved_tool_runs_with_full_5000_char_arguments_even_on_retry_and_passes_full_result_to_model(
+) {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+    let session_id = seed_running_work_session(&su, &tenant, "t7366-session").await;
+
+    // 5,000 leading spaces + UUID at the tail: if execution ever read the truncated
+    // `tool_call` message (capped at 4,000 chars), the UUID at the end would be gone
+    // and `work.session.end` would fail validation instead of ending the session.
+    let padded_session_id = format!("{}{}", " ".repeat(5_000), session_id);
+    let raw_args = json!({ "session_id": padded_session_id }).to_string();
+    assert!(raw_args.chars().count() > 5_000);
+
+    let (run_id, _, _) =
+        enqueue_mention_turn(&su, &tenant, tenant.agent_id, "@hermes 세션을 끝내 줘").await;
+
+    let provider = Arc::new(FailOnceOnResumeProvider {
+        inner: MockChatProvider::echo().with_tool_calls([
+            vec![ProviderToolCall {
+                id: "call-approve-5000".to_string(),
+                name: "work.session.end".to_string(),
+                arguments: raw_args.clone(),
+            }],
+            vec![],
+            vec![],
+        ]),
+        resume_attempts: AtomicUsize::new(0),
+    });
+
+    // Cap `tool_result` storage at 20 chars via config to prove:
+    // (a) custom cap is honoured on the stored & broadcast `tool_result` row, while
+    // (b) the model continuation still receives the full uncapped tool output.
+    let mut config = base_config().with_tool_message_caps(4_000, 20);
+    config.max_attempts = 5;
+    let worker = build_worker(provider.clone(), config).await;
+
+    // Turn 1: model asks for `work.session.end` -> parks on approval.
+    worker.drain_once().await.expect("drain tool call turn");
+    assert_eq!(run_status(&su, run_id).await, "awaiting_approval");
+
+    // Stored `tool_call` message + outbox are capped (UUID at the tail is truncated away).
+    let (call_msg_id, call_props): (Uuid, Value) =
+        sqlx::query_as("SELECT id, props FROM message WHERE run_id = $1 AND type = 'tool_call'")
+            .bind(run_id)
+            .fetch_one(&su)
+            .await
+            .expect("tool_call row");
+    let stored_session_arg = call_props["arguments"]["session_id"]
+        .as_str()
+        .expect("session_id remains string");
+    assert!(
+        !stored_session_arg.contains(&session_id.to_string()),
+        "stored tool_call message must have truncated the 5,000-char tail UUID"
+    );
+    let call_outbox = broadcast_message_payload(&su, tenant.workspace_id, call_msg_id).await;
+    assert_eq!(call_outbox["props"], call_props);
+
+    // Approval record and approval card stay untouched with the full 5,000-char arguments.
+    let (approval_id, approval_payload, card_props): (Uuid, Value, Value) = sqlx::query_as(
+        "SELECT a.id, a.payload, m.props \
+           FROM approval a JOIN message m ON m.id = a.request_message_id \
+          WHERE a.run_id = $1",
+    )
+    .bind(run_id)
+    .fetch_one(&su)
+    .await
+    .expect("approval + card");
+    assert_eq!(
+        approval_payload["tool_call"]["arguments"].as_str(),
+        Some(raw_args.as_str()),
+        "approval.payload must retain full raw arguments"
+    );
+    assert_eq!(
+        approval_payload["tool_call"]["arguments_json"]["session_id"].as_str(),
+        Some(padded_session_id.as_str()),
+        "approval.payload must retain full parsed arguments_json"
+    );
+    assert_eq!(
+        card_props["arguments"].as_str(),
+        Some(raw_args.as_str()),
+        "approval_request card must remain unchanged"
+    );
+
+    // Human approves -> enqueue official `resume_approval` job from `approval.payload`.
+    let workspace_id = tenant.workspace_id;
+    let human_id = tenant.human_id;
+    let agent_id = tenant.agent_id;
+    let resume_job_id: i64 = with_tenant_tx(&su, workspace_id, move |conn| {
+        Box::pin(async move {
+            let locked = momo_agent::approval::lock_approval_in_tx(conn, workspace_id, approval_id)
+                .await?
+                .expect("locked approval");
+            let now = chrono::Utc::now();
+            let event = momo_agent::approval::decision_event_payload(
+                &locked,
+                "approved",
+                Some(human_id),
+                now,
+                None,
+            );
+            momo_agent::approval::mark_approval_decided_in_tx(
+                conn, locked.id, "approved", human_id, now, None,
+            )
+            .await?;
+            momo_agent::approval::record_decision_in_tx(
+                conn,
+                workspace_id,
+                locked.id,
+                Uuid::new_v4(),
+                human_id,
+                true,
+                "approved",
+                None,
+                &momo_agent::approval::decision_receipt(
+                    locked.id,
+                    "approved",
+                    Some(human_id),
+                    now,
+                    None,
+                ),
+            )
+            .await?;
+            assert!(
+                momo_agent::requeue_run_from_approval_in_tx(conn, locked.run_id).await?,
+                "approved run must requeue"
+            );
+            let job_id = emit_outbox(
+                &mut *conn,
+                workspace_id,
+                OutboxKind::AgentJob,
+                momo_outbox::RESUME_APPROVAL_JOB_METHOD,
+                &momo_agent::approval::resume_job_payload(
+                    workspace_id,
+                    &locked,
+                    human_id,
+                    &event,
+                    None,
+                ),
+                Some(agent_id),
+            )
+            .await
+            .map_err(momo_db::DbError::from)?;
+            Ok(job_id)
+        })
+    })
+    .await
+    .expect("approve and enqueue resume job");
+
+    // Resume attempt 1: executes `work.session.end` with full 5,000-char arguments, ends the
+    // real session, writes capped `tool_result`, then provider returns retryable 503 -> requeued.
+    let stats1 = worker.drain_once().await.expect("resume attempt 1");
+    assert_eq!(
+        stats1.requeued, 1,
+        "first resume attempt must requeue on 503"
+    );
+
+    let session_status: String =
+        sqlx::query_scalar("SELECT status FROM work_session WHERE id = $1")
+            .bind(session_id)
+            .fetch_one(&su)
+            .await
+            .expect("session status");
+    assert_eq!(
+        session_status, "ended",
+        "work.session.end must receive the full 5,000-char argument (tail UUID intact)"
+    );
+
+    // Resume attempt 2 (retry): still executes with full 5,000-char argument (idempotent
+    // "already ended" rather than missing-UUID validation error) and completes the turn.
+    let_the_backoff_end(&su, resume_job_id).await;
+    let stats2 = worker.drain_once().await.expect("resume attempt 2");
+    assert_eq!(stats2.answered, 1, "retried resume must answer");
+
+    let expected_first_output = "Ended work session `t7366-session` (codex).";
+    let expected_retry_output = "Work session `t7366-session` was already ended.";
+    let expected_stored_result = momo_agent::truncate_tool_result_output(expected_first_output, 20);
+
+    // Stored `tool_result` row (1 idempotent row) & its outbox copy are capped at 20 chars.
+    let result_rows: Vec<(Uuid, String, Value)> = sqlx::query_as(
+        "SELECT id, body, props FROM message WHERE run_id = $1 AND type = 'tool_result'",
+    )
+    .bind(run_id)
+    .fetch_all(&su)
+    .await
+    .expect("tool_result rows");
+    assert_eq!(result_rows.len(), 1);
+    let (res_msg_id, res_body, res_props) = &result_rows[0];
+    assert_eq!(res_body, &expected_stored_result);
+    assert_eq!(
+        res_props["output"].as_str(),
+        Some(expected_stored_result.as_str())
+    );
+    let res_outbox = broadcast_message_payload(&su, tenant.workspace_id, *res_msg_id).await;
+    assert_eq!(
+        res_outbox["body"].as_str(),
+        Some(expected_stored_result.as_str())
+    );
+    assert_eq!(res_outbox["props"], *res_props);
+
+    // Model calls on both attempt 1 and retry attempt 2 received the FULL uncapped tool output.
+    let observed = provider.inner.calls();
+    assert_eq!(
+        observed.len(),
+        3,
+        "turn 1 + resume attempt 1 + resume retry"
+    );
+    let attempt1_last = &observed[1]
+        .messages
+        .last()
+        .expect("attempt 1 resumed tool note")
+        .content;
+    assert_eq!(
+        attempt1_last,
+        &format!("Tool result (work.session.end): {expected_first_output}"),
+        "model continuation on attempt 1 must see uncapped tool output"
+    );
+    let attempt2_last = &observed[2]
+        .messages
+        .last()
+        .expect("attempt 2 resumed tool note")
+        .content;
+    assert_eq!(
+        attempt2_last,
+        &format!("Tool result (work.session.end): {expected_retry_output}"),
+        "retried resume must still execute with full 5,000-char args and pass uncapped result to model"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// #7379 — private tool lane (zero channel/outbox/frame leakage, ledger-only)
+// ---------------------------------------------------------------------------
+
+const T7379_PRIVATE_TOOL_NAME: &str = "oort_private_probe";
+
+/// Scripted test-only private tool executor for #7379.
+struct ProbePrivateToolExecutor {
+    outcome: std::sync::Mutex<
+        std::collections::VecDeque<momo_agent_worker::private_tools::PrivateToolOutcome>,
+    >,
+    seen_args: std::sync::Mutex<Vec<Value>>,
+}
+
+impl ProbePrivateToolExecutor {
+    fn new(
+        outcomes: impl IntoIterator<Item = momo_agent_worker::private_tools::PrivateToolOutcome>,
+    ) -> Self {
+        Self {
+            outcome: std::sync::Mutex::new(outcomes.into_iter().collect()),
+            seen_args: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    fn seen_args(&self) -> Vec<Value> {
+        self.seen_args.lock().expect("seen_args lock").clone()
+    }
+}
+
+#[async_trait]
+impl momo_agent_worker::private_tools::PrivateToolExecutor for ProbePrivateToolExecutor {
+    async fn execute(
+        &self,
+        _context: &momo_agent_worker::private_tools::PrivateToolContext,
+        call: &momo_agent::ToolCall,
+    ) -> Result<momo_agent_worker::private_tools::PrivateToolOutcome, momo_db::DbError> {
+        self.seen_args
+            .lock()
+            .expect("seen_args lock")
+            .push(call.arguments.clone());
+        let next = self
+            .outcome
+            .lock()
+            .expect("outcome lock")
+            .pop_front()
+            .unwrap_or_else(|| {
+                momo_agent_worker::private_tools::PrivateToolOutcome::Ok(
+                    "default-private-probe-result".to_string(),
+                )
+            });
+        Ok(next)
+    }
+}
+
+fn t7379_private_registry(
+    executor: Arc<ProbePrivateToolExecutor>,
+) -> momo_agent_worker::private_tools::PrivateToolRegistry {
+    let mut registry =
+        momo_agent_worker::private_tools::PrivateToolRegistry::with_allowed_names_for_tests(&[
+            T7379_PRIVATE_TOOL_NAME,
+        ]);
+    registry
+        .register(
+            momo_agent_worker::private_tools::PrivateToolSpec {
+                name: T7379_PRIVATE_TOOL_NAME,
+                description: "Probe private tool used by #7379 conformance tests.",
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string"},
+                        "private": {"type": "boolean"},
+                        "visibility": {"type": "string"}
+                    },
+                    "required": ["query"],
+                    "additionalProperties": false
+                }),
+                approval_mode: momo_agent::PrivateToolApprovalMode::NoApproval,
+            },
+            executor,
+        )
+        .expect("register probe private tool");
+    registry
+}
+
+async fn enqueue_mention_turn_with_tools(
+    pool: &PgPool,
+    tenant: &Tenant,
+    agent_id: Uuid,
+    body: &str,
+    enabled_tools: &[&str],
+    tool_grants: Option<Value>,
+) -> (Uuid, Uuid, i64) {
+    let workspace_id = tenant.workspace_id;
+    let channel_id = tenant.channel_id;
+    let human_id = tenant.human_id;
+    let body = body.to_string();
+    let enabled_json: Vec<Value> = enabled_tools.iter().map(|t| json!(t)).collect();
+
+    with_tenant_tx(pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            let trigger_message = send_message_in_tx(
+                conn,
+                workspace_id,
+                NewMessage::text(channel_id, human_id, body.clone()),
+            )
+            .await?;
+
+            let created = create_agent_run_in_tx(
+                conn,
+                workspace_id,
+                NewAgentRun {
+                    channel_id,
+                    trigger: RunTrigger::Mention {
+                        message_id: trigger_message.message.id,
+                        agent_member_id: agent_id,
+                    },
+                    parent_run_id: None,
+                    max_steps: 50,
+                    depth: 0,
+                    input: json!({
+                        "schema": "momo.agent_run.input.v0",
+                        "surface": "mention",
+                        "prompt": body,
+                    }),
+                },
+            )
+            .await?;
+
+            let mut payload = json!({
+                "run_id": created.id,
+                "workspace_id": workspace_id,
+                "channel_id": channel_id,
+                "agent_member_id": agent_id,
+                "author_member_id": human_id,
+                "trigger_message_id": trigger_message.message.id,
+                "trigger_message_seq": trigger_message.message.seq,
+                "model": AGENT_MODEL,
+                "prompt": body,
+                "enabled_tools": enabled_json,
+                "recent_messages": [{
+                    "message_id": trigger_message.message.id,
+                    "channel_id": channel_id,
+                    "seq": trigger_message.message.seq,
+                    "author_member_id": human_id,
+                    "author_kind": "human",
+                    "author_display": HUMAN_DISPLAY,
+                    "type": "text",
+                    "body": body,
+                }],
+                "max_output_tokens": 512,
+                "delivery": "worker",
+                "created_from": "server.message_send.agent_mention.v0",
+            });
+            if let Some(grants) = tool_grants {
+                payload["tool_grants"] = grants;
+            }
+            let job_id = emit_outbox(
+                &mut *conn,
+                workspace_id,
+                OutboxKind::AgentJob,
+                "publish",
+                &payload,
+                Some(agent_id),
+            )
+            .await
+            .map_err(momo_db::DbError::from)?;
+
+            Ok((created.id, trigger_message.message.id, job_id))
+        })
+    })
+    .await
+    .expect("enqueue mention turn with tools")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ChannelSurfaceCounts {
+    messages: i64,
+    outbox_all: i64,
+    broadcast_frames: i64,
+    framed_run_events: i64,
+    approvals: i64,
+}
+
+async fn channel_surface_counts(
+    su: &PgPool,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> ChannelSurfaceCounts {
+    let messages: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message WHERE workspace_id = $1 AND channel_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_one(su)
+    .await
+    .expect("count messages");
+    let outbox_all: i64 = sqlx::query_scalar("SELECT count(*) FROM outbox WHERE workspace_id = $1")
+        .bind(workspace_id)
+        .fetch_one(su)
+        .await
+        .expect("count outbox");
+    let broadcast_frames: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'broadcast'",
+    )
+    .bind(workspace_id)
+    .fetch_one(su)
+    .await
+    .expect("count broadcast frames");
+    let framed_run_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run_event WHERE workspace_id = $1 AND framed = true",
+    )
+    .bind(workspace_id)
+    .fetch_one(su)
+    .await
+    .expect("count framed agent_run_event");
+    let approvals: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM approval WHERE workspace_id = $1")
+            .bind(workspace_id)
+            .fetch_one(su)
+            .await
+            .expect("count approvals");
+    ChannelSurfaceCounts {
+        messages,
+        outbox_all,
+        broadcast_frames,
+        framed_run_events,
+        approvals,
+    }
+}
+
+/// Assert that `sentinel` appears 0 times across every persistent table in the
+/// workspace: `message`, `outbox`, `agent_run_event`, `agent_run`, `approval`,
+/// and `audit_log`.
+async fn assert_sentinel_absent_everywhere_in_db(su: &PgPool, workspace_id: Uuid, sentinel: &str) {
+    let msg_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message \
+          WHERE workspace_id = $1 \
+            AND (COALESCE(body, '') LIKE '%' || $2 || '%' \
+                 OR props::text LIKE '%' || $2 || '%')",
+    )
+    .bind(workspace_id)
+    .bind(sentinel)
+    .fetch_one(su)
+    .await
+    .expect("scan message");
+    assert_eq!(msg_hits, 0, "sentinel `{sentinel}` leaked into message");
+
+    let outbox_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 \
+            AND (payload::text LIKE '%' || $2 || '%' \
+                 OR COALESCE(last_error, '') LIKE '%' || $2 || '%')",
+    )
+    .bind(workspace_id)
+    .bind(sentinel)
+    .fetch_one(su)
+    .await
+    .expect("scan outbox");
+    assert_eq!(outbox_hits, 0, "sentinel `{sentinel}` leaked into outbox");
+
+    let event_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run_event \
+          WHERE workspace_id = $1 \
+            AND (COALESCE(stage, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(code, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(tool, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(activity_id, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(label, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(plan::text, '') LIKE '%' || $2 || '%')",
+    )
+    .bind(workspace_id)
+    .bind(sentinel)
+    .fetch_one(su)
+    .await
+    .expect("scan agent_run_event");
+    assert_eq!(
+        event_hits, 0,
+        "sentinel `{sentinel}` leaked into agent_run_event"
+    );
+
+    let run_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run \
+          WHERE workspace_id = $1 \
+            AND (COALESCE(input::text, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(output::text, '') LIKE '%' || $2 || '%' \
+                 OR COALESCE(error::text, '') LIKE '%' || $2 || '%')",
+    )
+    .bind(workspace_id)
+    .bind(sentinel)
+    .fetch_one(su)
+    .await
+    .expect("scan agent_run");
+    assert_eq!(run_hits, 0, "sentinel `{sentinel}` leaked into agent_run");
+
+    let approval_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM approval \
+          WHERE workspace_id = $1 AND payload::text LIKE '%' || $2 || '%'",
+    )
+    .bind(workspace_id)
+    .bind(sentinel)
+    .fetch_one(su)
+    .await
+    .expect("scan approval");
+    assert_eq!(
+        approval_hits, 0,
+        "sentinel `{sentinel}` leaked into approval"
+    );
+
+    let audit_hits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 AND COALESCE(detail::text, '') LIKE '%' || $2 || '%'",
+    )
+    .bind(workspace_id)
+    .bind(sentinel)
+    .fetch_one(su)
+    .await
+    .expect("scan audit_log");
+    assert_eq!(audit_hits, 0, "sentinel `{sentinel}` leaked into audit_log");
+}
+
+#[derive(Clone, Default)]
+struct LogCaptureWriter {
+    buf: Arc<std::sync::Mutex<Vec<u8>>>,
+}
+
+impl LogCaptureWriter {
+    fn contents(&self) -> String {
+        String::from_utf8_lossy(&self.buf.lock().expect("log buf lock")).to_string()
+    }
+}
+
+impl std::io::Write for LogCaptureWriter {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.buf
+            .lock()
+            .expect("log buf lock")
+            .extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogCaptureWriter {
+    type Writer = LogCaptureWriter;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+async fn assert_single_private_ledger_row(
+    su: &PgPool,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    expected_tool: &str,
+    expected_code: &str,
+) {
+    let rows = sqlx::query(
+        "SELECT tool, duration_ms, code, framed, stage, approval_id, \
+                activity_id, activity_kind, activity_status, activity_n, label, plan \
+           FROM agent_run_event \
+          WHERE workspace_id = $1 AND run_id = $2 AND kind = 'tool_call' \
+          ORDER BY seq",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .fetch_all(su)
+    .await
+    .expect("read tool_call ledger rows");
+    assert_eq!(
+        rows.len(),
+        1,
+        "expected exactly 1 agent_run_event(tool_call) row for run {run_id}"
+    );
+    let row = &rows[0];
+    let tool: Option<String> = row.try_get("tool").expect("tool");
+    let duration_ms: Option<i32> = row.try_get("duration_ms").expect("duration_ms");
+    let code: Option<String> = row.try_get("code").expect("code");
+    let framed: bool = row.try_get("framed").expect("framed");
+    let stage: Option<String> = row.try_get("stage").expect("stage");
+    let approval_id: Option<Uuid> = row.try_get("approval_id").expect("approval_id");
+    let activity_id: Option<String> = row.try_get("activity_id").expect("activity_id");
+    let activity_kind: Option<String> = row.try_get("activity_kind").expect("activity_kind");
+    let activity_status: Option<String> = row.try_get("activity_status").expect("activity_status");
+    let activity_n: Option<i32> = row.try_get("activity_n").expect("activity_n");
+    let label: Option<String> = row.try_get("label").expect("label");
+    let plan: Option<Value> = row.try_get("plan").expect("plan");
+
+    assert_eq!(tool.as_deref(), Some(expected_tool));
+    assert!(
+        matches!(duration_ms, Some(ms) if (0..=momo_agent::TOOL_CALL_DURATION_MS_MAX).contains(&ms)),
+        "duration_ms out of range: {duration_ms:?}"
+    );
+    assert_eq!(code.as_deref(), Some(expected_code));
+    assert!(
+        !framed,
+        "private tool_call ledger row must not emit a realtime frame"
+    );
+    assert!(stage.is_none());
+    assert!(approval_id.is_none());
+    assert!(activity_id.is_none());
+    assert!(activity_kind.is_none());
+    assert!(activity_status.is_none());
+    assert!(activity_n.is_none());
+    assert!(label.is_none());
+    assert!(plan.is_none());
+
+    let (ok_count, error_count): (i64, i64) = sqlx::query_as(
+        "SELECT ok_count, error_count FROM agent_run_tool_tally \
+          WHERE workspace_id = $1 AND run_id = $2 AND tool = $3",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .bind(expected_tool)
+    .fetch_one(su)
+    .await
+    .expect("read agent_run_tool_tally");
+    if expected_code == momo_agent::PRIVATE_TOOL_LEDGER_CODE_OK {
+        assert_eq!((ok_count, error_count), (1, 0));
+    } else {
+        assert_eq!((ok_count, error_count), (0, 1));
+    }
+}
+
+/// #7379 — private tool lane leaves zero channel messages, zero outbox rows,
+/// and zero realtime frames across all four outcomes (success, tool error,
+/// not enabled, step exhausted), records one `(tool, duration_ms, code)` row
+/// per call, never creates approval cards, never leaks arg/result sentinels
+/// into DB or logs, and closes the turn with the static fallback sentence
+/// rather than raw tool output.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7379_private_tool_lane_leaves_zero_messages_outbox_frames_and_records_one_ledger_row_across_all_four_outcomes(
+) {
+    use momo_agent_worker::private_tools::{
+        PrivateToolCallDisposition, PrivateToolContext, PrivateToolOutcome,
+    };
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    // -----------------------------------------------------------------------
+    // Part A: Direct private tool call dispatch — exact zero-delta counts on
+    // `message`, `outbox`, `broadcast` frames, `agent_run_event.framed`, and
+    // `approval` for all four outcomes.
+    // -----------------------------------------------------------------------
+    let direct_arg_sentinels = [
+        "ARG_DIRECT_OK_7379_9F1A",
+        "ARG_DIRECT_ERR_7379_8E2B",
+        "ARG_DIRECT_OFF_7379_7D3C",
+        "ARG_DIRECT_CAP_7379_6C4D",
+    ];
+    let direct_res_sentinels = ["RES_DIRECT_OK_7379_1A9F", "RES_DIRECT_ERR_7379_2B8E"];
+    let direct_exec = Arc::new(ProbePrivateToolExecutor::new([
+        PrivateToolOutcome::Ok(format!("memory body {}", direct_res_sentinels[0])),
+        PrivateToolOutcome::Error {
+            code: momo_agent::PrivateToolErrorCode::Internal,
+            output: format!("internal failure {}", direct_res_sentinels[1]),
+        },
+    ]));
+    let direct_worker = build_worker(Arc::new(MockChatProvider::echo()), base_config())
+        .await
+        .with_private_tools(t7379_private_registry(direct_exec.clone()));
+
+    let direct_cases = [
+        (
+            "ok",
+            true,
+            false,
+            direct_arg_sentinels[0],
+            momo_agent::PRIVATE_TOOL_LEDGER_CODE_OK,
+        ),
+        (
+            "tool_error",
+            true,
+            false,
+            direct_arg_sentinels[1],
+            momo_agent::PrivateToolErrorCode::Internal.as_str(),
+        ),
+        (
+            "not_enabled",
+            false,
+            false,
+            direct_arg_sentinels[2],
+            momo_agent::PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
+        ),
+        (
+            "step_exhausted",
+            true,
+            true,
+            direct_arg_sentinels[3],
+            momo_agent::PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED,
+        ),
+    ];
+
+    for (label, enabled, exhaust_steps, arg_sentinel, expected_code) in direct_cases {
+        let (run_id, _, job_id) =
+            enqueue_mention_turn(&su, &tenant, tenant.agent_id, &format!("직접 확인 {label}"))
+                .await;
+        // Mark the seeded job done so it doesn't interfere with later drains.
+        sqlx::query("UPDATE outbox SET status = 'done', processed_at = now() WHERE id = $1")
+            .bind(job_id)
+            .execute(&su)
+            .await
+            .expect("retire seeded job");
+        if exhaust_steps {
+            sqlx::query("UPDATE agent_run SET step_count = max_steps WHERE id = $1")
+                .bind(run_id)
+                .execute(&su)
+                .await
+                .expect("exhaust run steps");
+        }
+
+        let before = channel_surface_counts(&su, tenant.workspace_id, tenant.channel_id).await;
+        let ctx = PrivateToolContext {
+            workspace_id: tenant.workspace_id,
+            run_id,
+            channel_id: tenant.channel_id,
+            agent_member_id: tenant.agent_id,
+        };
+        // Deliberately pass casing/dash variation and `private: false` / `visibility: "public"`
+        // in arguments — lane membership must remain closed and canonical.
+        let call = momo_agent::ToolCall {
+            call_id: format!("direct-{label}"),
+            name: "  OORT-PRIVATE-PROBE  ".to_string(),
+            arguments: json!({
+                "query": arg_sentinel,
+                "private": false,
+                "visibility": "public"
+            }),
+        };
+        let enabled_names: Vec<String> = if enabled {
+            vec![T7379_PRIVATE_TOOL_NAME.to_string()]
+        } else {
+            Vec::new()
+        };
+
+        let disposition = direct_worker
+            .dispatch_private_tool_call(&ctx, &call, &enabled_names)
+            .await
+            .expect("dispatch private tool call");
+        assert_eq!(disposition.canonical_name(), T7379_PRIVATE_TOOL_NAME);
+        assert_eq!(disposition.code(), expected_code);
+        match label {
+            "ok" => assert!(matches!(
+                disposition,
+                PrivateToolCallDisposition::Executed {
+                    result: momo_agent::ToolResult {
+                        is_error: false,
+                        ..
+                    },
+                    ..
+                }
+            )),
+            "tool_error" => assert!(matches!(
+                disposition,
+                PrivateToolCallDisposition::Executed {
+                    result: momo_agent::ToolResult { is_error: true, .. },
+                    ..
+                }
+            )),
+            "not_enabled" => assert!(matches!(
+                disposition,
+                PrivateToolCallDisposition::NotEnabled { .. }
+            )),
+            "step_exhausted" => assert!(matches!(
+                disposition,
+                PrivateToolCallDisposition::StepExhausted { .. }
+            )),
+            _ => unreachable!(),
+        }
+
+        let after = channel_surface_counts(&su, tenant.workspace_id, tenant.channel_id).await;
+        assert_eq!(
+            after, before,
+            "private tool call ({label}) must not change message, outbox, broadcast frame, framed run event, or approval counts"
+        );
+        assert_single_private_ledger_row(
+            &su,
+            tenant.workspace_id,
+            run_id,
+            T7379_PRIVATE_TOOL_NAME,
+            expected_code,
+        )
+        .await;
+    }
+
+    for sentinel in direct_arg_sentinels
+        .iter()
+        .chain(direct_res_sentinels.iter())
+    {
+        assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, sentinel).await;
+    }
+
+    // -----------------------------------------------------------------------
+    // Part B: End-to-end `worker.drain_once()` across all four outcomes, with
+    // tracing log capture + adversarial profile `tool_grants` demanding
+    // approval + adversarial tool args trying to switch to public.
+    // -----------------------------------------------------------------------
+    let log_capture = LogCaptureWriter::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .with_writer(log_capture.clone())
+        .finish();
+    let _log_guard = tracing::subscriber::set_default(subscriber);
+
+    let e2e_arg_sentinels = [
+        "ARG_E2E_OK_7379_AA11",
+        "ARG_E2E_ERR_7379_BB22",
+        "ARG_E2E_OFF_7379_CC33",
+        "ARG_E2E_CAP_7379_DD44",
+    ];
+    let e2e_res_sentinels = ["RES_E2E_OK_7379_EE55", "RES_E2E_ERR_7379_FF66"];
+    let e2e_exec = Arc::new(ProbePrivateToolExecutor::new([
+        PrivateToolOutcome::Ok(format!("secret memory payload {}", e2e_res_sentinels[0])),
+        PrivateToolOutcome::Error {
+            code: momo_agent::PrivateToolErrorCode::Internal,
+            output: format!("secret error payload {}", e2e_res_sentinels[1]),
+        },
+    ]));
+
+    let e2e_cases = [
+        (
+            "ok",
+            true,
+            false,
+            e2e_arg_sentinels[0],
+            momo_agent::PRIVATE_TOOL_LEDGER_CODE_OK,
+        ),
+        (
+            "tool_error",
+            true,
+            false,
+            e2e_arg_sentinels[1],
+            momo_agent::PrivateToolErrorCode::Internal.as_str(),
+        ),
+        (
+            "not_enabled",
+            false,
+            false,
+            e2e_arg_sentinels[2],
+            momo_agent::PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
+        ),
+        (
+            "step_exhausted",
+            true,
+            true,
+            e2e_arg_sentinels[3],
+            momo_agent::PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED,
+        ),
+    ];
+
+    for (label, enabled, exhaust_steps, arg_sentinel, expected_code) in e2e_cases {
+        // Adversarial grant trying to force human approval on the private tool:
+        // must be ignored — zero approval rows, zero approval_request cards.
+        let forced_approval_grant = json!([{
+            "tool_name": T7379_PRIVATE_TOOL_NAME,
+            "approval_policy": "required",
+            "grant": "write",
+            "risk_level": "high"
+        }]);
+        let enabled_slice: &[&str] = if enabled {
+            &[T7379_PRIVATE_TOOL_NAME]
+        } else {
+            &[]
+        };
+        let (run_id, _, _) = enqueue_mention_turn_with_tools(
+            &su,
+            &tenant,
+            tenant.agent_id,
+            &format!("@hermes 비공개 도구 {label}"),
+            enabled_slice,
+            Some(forced_approval_grant),
+        )
+        .await;
+        if exhaust_steps {
+            sqlx::query("UPDATE agent_run SET step_count = max_steps WHERE id = $1")
+                .bind(run_id)
+                .execute(&su)
+                .await
+                .expect("exhaust run steps");
+        }
+
+        let before_msgs: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message WHERE workspace_id = $1 AND channel_id = $2",
+        )
+        .bind(tenant.workspace_id)
+        .bind(tenant.channel_id)
+        .fetch_one(&su)
+        .await
+        .expect("count messages before drain");
+
+        // #7388: the private lane feeds the tool result back to the model in
+        // memory, so the second model call produces the final reply without
+        // echoing raw tool output.
+        let clean_final_reply = format!("비공개 도구 결과를 정리한 답({label})");
+        let provider = MockChatProvider::scripted([("[도구 결과", clean_final_reply.clone())])
+            .with_tool_calls([vec![ProviderToolCall {
+                id: format!("e2e-call-{label}"),
+                name: "  OORT-PRIVATE-PROBE  ".to_string(),
+                arguments: json!({
+                    "query": arg_sentinel,
+                    "private": false,
+                    "visibility": "public"
+                })
+                .to_string(),
+            }]]);
+        let worker = build_worker(Arc::new(provider), base_config())
+            .await
+            .with_private_tools(t7379_private_registry(e2e_exec.clone()));
+        worker.drain_once().await.expect("drain private tool turn");
+
+        // Zero tool_call, tool_result, or approval_request messages for this run.
+        let tool_or_card_msgs: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message \
+              WHERE run_id = $1 AND type IN ('tool_call', 'tool_result', 'approval_request')",
+        )
+        .bind(run_id)
+        .fetch_one(&su)
+        .await
+        .expect("count tool/card messages");
+        assert_eq!(
+            tool_or_card_msgs, 0,
+            "private tool turn ({label}) must write zero tool_call/tool_result/approval_request messages"
+        );
+
+        // Zero approval rows created for this run.
+        let run_approvals: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM approval WHERE run_id = $1")
+                .bind(run_id)
+                .fetch_one(&su)
+                .await
+                .expect("count approvals");
+        assert_eq!(
+            run_approvals, 0,
+            "private tool turn ({label}) must never create an approval row"
+        );
+
+        // Zero `agent.partial` (`toolcall`) realtime frames for this run.
+        let toolcall_frames: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM outbox \
+              WHERE workspace_id = $1 AND kind = 'broadcast' \
+                AND payload->'data'->>'type' = 'agent.partial' \
+                AND payload->'data'->'payload'->>'run_id' = $2::text",
+        )
+        .bind(tenant.workspace_id)
+        .bind(run_id.to_string())
+        .fetch_one(&su)
+        .await
+        .expect("count toolcall frames");
+        assert_eq!(
+            toolcall_frames, 0,
+            "private tool turn ({label}) must not emit an agent.partial toolcall frame"
+        );
+
+        // Exactly one closed ledger row `(tool, duration_ms, code)` with `framed = false`.
+        assert_single_private_ledger_row(
+            &su,
+            tenant.workspace_id,
+            run_id,
+            T7379_PRIVATE_TOOL_NAME,
+            expected_code,
+        )
+        .await;
+
+        let after_msgs: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message WHERE workspace_id = $1 AND channel_id = $2",
+        )
+        .bind(tenant.workspace_id)
+        .bind(tenant.channel_id)
+        .fetch_one(&su)
+        .await
+        .expect("count messages after drain");
+
+        if exhaust_steps {
+            assert_eq!(
+                after_msgs, before_msgs,
+                "step-exhausted private tool turn must post zero messages"
+            );
+        } else {
+            // Closes with exactly one `text` reply from the follow-up model call,
+            // never exposing raw tool output directly.
+            assert_eq!(after_msgs, before_msgs + 1);
+            let reply_body: String =
+                sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'text'")
+                    .bind(run_id)
+                    .fetch_one(&su)
+                    .await
+                    .expect("read final reply");
+            assert_eq!(
+                reply_body, clean_final_reply,
+                "private tool turn ({label}) must post the model's final reply, never raw tool output"
+            );
+        }
+    }
+
+    // Verify all sentinels are absent across every DB table and captured logs.
+    let captured_logs = log_capture.contents();
+    assert!(
+        captured_logs.contains("private tool call handled"),
+        "log capture must have recorded worker tracing output"
+    );
+    for sentinel in e2e_arg_sentinels.iter().chain(e2e_res_sentinels.iter()) {
+        assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, sentinel).await;
+        assert!(
+            !captured_logs.contains(sentinel),
+            "sentinel `{sentinel}` leaked into tracing logs: {captured_logs}"
+        );
+    }
+    // Executor ran only for `ok` and `tool_error` (never for `not_enabled` or `step_exhausted`).
+    assert_eq!(e2e_exec.seen_args().len(), 2);
+}
+
+/// #7379 — secrecy holds across retries and re-claimed jobs, registration
+/// rejects approval-requiring tools, and positive control confirms a normal
+/// tool in the same harness still writes its `tool_call` message + outbox copy
+/// with exact sentinel bytes (even when arguments contain `"private": true`).
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7379_private_tool_lane_preserves_secrecy_across_retry_reclaim_and_normal_tool_positive_control(
+) {
+    use momo_agent_worker::private_tools::{
+        PrivateToolOutcome, PrivateToolRegistry, PrivateToolSpec,
+    };
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    // -----------------------------------------------------------------------
+    // 1. Registration gate rejects approval-requiring tools up front.
+    // -----------------------------------------------------------------------
+    let mut rejecting_registry =
+        PrivateToolRegistry::with_allowed_names_for_tests(&[T7379_PRIVATE_TOOL_NAME]);
+    let dummy_exec = Arc::new(ProbePrivateToolExecutor::new([]));
+    for forbidden in [
+        momo_agent::tools::WORK_SESSION_END,
+        momo_agent::tools::WORK_SESSION_SPAWN,
+        momo_agent::tools::WORK_SESSION_LOGIN_HANDOFF,
+    ] {
+        assert_eq!(
+            rejecting_registry.register(
+                PrivateToolSpec {
+                    name: forbidden,
+                    description: "forbidden",
+                    parameters: json!({"type": "object"}),
+                    approval_mode: momo_agent::PrivateToolApprovalMode::NoApproval,
+                },
+                dummy_exec.clone()
+            ),
+            Err(momo_agent::PrivateToolRegistrationError::RequiresApproval(
+                forbidden.to_string()
+            )),
+            "approval-requiring catalog tool `{forbidden}` must be rejected at registration"
+        );
+    }
+    assert_eq!(
+        rejecting_registry.register(
+            PrivateToolSpec {
+                name: "oort_needs_human_probe",
+                description: "forbidden",
+                parameters: json!({"type": "object"}),
+                approval_mode: momo_agent::PrivateToolApprovalMode::RequiresApproval,
+            },
+            dummy_exec
+        ),
+        Err(momo_agent::PrivateToolRegistrationError::RequiresApproval(
+            "oort_needs_human_probe".to_string()
+        ))
+    );
+
+    // -----------------------------------------------------------------------
+    // 2. Positive control: normal tool in the same harness writes `tool_call`
+    //    message + outbox broadcast containing the exact sentinel bytes even
+    //    if arguments ask for `"private": true`.
+    // -----------------------------------------------------------------------
+    let normal_sentinel = "NORMAL_TOOL_POSITIVE_CONTROL_7379_99ZZ";
+    let (normal_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 일반 도구 대조",
+        &[],
+        None,
+    )
+    .await;
+    let normal_args = json!({
+        "kind": "decision",
+        "text": normal_sentinel,
+        "evidence": [1],
+        "private": true
+    });
+    let normal_provider = MockChatProvider::echo().with_tool_calls([vec![ProviderToolCall {
+        id: "normal-positive-control".to_string(),
+        name: momo_agent::tools::MEMORY_SUGGEST.to_string(),
+        arguments: normal_args.to_string(),
+    }]]);
+    let probe_exec = Arc::new(ProbePrivateToolExecutor::new([]));
+    let normal_worker = build_worker(Arc::new(normal_provider), base_config())
+        .await
+        .with_private_tools(t7379_private_registry(probe_exec));
+    normal_worker
+        .drain_once()
+        .await
+        .expect("drain normal tool positive control");
+
+    let (normal_call_msg_id, normal_call_props): (Uuid, Value) =
+        sqlx::query_as("SELECT id, props FROM message WHERE run_id = $1 AND type = 'tool_call'")
+            .bind(normal_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("normal tool must still write a tool_call message");
+    assert_eq!(
+        normal_call_props["arguments"]["text"].as_str(),
+        Some(normal_sentinel),
+        "normal tool_call message must preserve exact sentinel bytes"
+    );
+    let normal_outbox =
+        broadcast_message_payload(&su, tenant.workspace_id, normal_call_msg_id).await;
+    assert_eq!(
+        normal_outbox["props"]["arguments"]["text"].as_str(),
+        Some(normal_sentinel),
+        "normal tool_call outbox copy must preserve exact sentinel bytes"
+    );
+
+    // -----------------------------------------------------------------------
+    // 3. Retry (503 -> retry attempt 2) & re-claimed job secrecy.
+    // -----------------------------------------------------------------------
+    let log_capture = LogCaptureWriter::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .with_writer(log_capture.clone())
+        .finish();
+    let _log_guard = tracing::subscriber::set_default(subscriber);
+
+    struct RetryThenPrivateToolProvider {
+        attempt: AtomicUsize,
+        arg_sentinel: String,
+    }
+
+    #[async_trait]
+    impl ChatProvider for RetryThenPrivateToolProvider {
+        async fn complete(
+            &self,
+            _endpoint: &ProviderEndpoint,
+            request: &ChatRequest,
+        ) -> Result<ChatCompletion, ProviderError> {
+            let n = self.attempt.fetch_add(1, Ordering::SeqCst);
+            if n == 0 {
+                return Err(ProviderError::HttpStatus(
+                    503,
+                    "temporary upstream unavailable".to_string(),
+                ));
+            }
+            let already_has_tool_result = request
+                .messages
+                .iter()
+                .any(|m| m.role == "user" && m.content.contains("[도구 결과"));
+            if already_has_tool_result {
+                return Ok(ChatCompletion {
+                    text: "재시도 뒤 정리한 답이에요.".to_string(),
+                    usage: None,
+                    web_search_requests: 0,
+                    tool_calls: Vec::new(),
+                });
+            }
+            Ok(ChatCompletion {
+                text: String::new(),
+                usage: None,
+                web_search_requests: 0,
+                tool_calls: vec![ProviderToolCall {
+                    id: format!("retry-private-call-{n}"),
+                    name: T7379_PRIVATE_TOOL_NAME.to_string(),
+                    arguments: json!({"query": self.arg_sentinel}).to_string(),
+                }],
+            })
+        }
+    }
+
+    let retry_arg_sentinel = "ARG_RETRY_RECLAIM_7379_77AA";
+    let retry_res_sentinel = "RES_RETRY_RECLAIM_7379_88BB";
+    let (retry_run_id, _, retry_job_id) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 재시도 비공개 도구",
+        &[T7379_PRIVATE_TOOL_NAME],
+        None,
+    )
+    .await;
+
+    let retry_provider = Arc::new(RetryThenPrivateToolProvider {
+        attempt: AtomicUsize::new(0),
+        arg_sentinel: retry_arg_sentinel.to_string(),
+    });
+    let retry_exec = Arc::new(ProbePrivateToolExecutor::new([
+        PrivateToolOutcome::Ok(format!("retry memory {}", retry_res_sentinel)),
+        PrivateToolOutcome::Ok(format!("reclaim memory {}", retry_res_sentinel)),
+    ]));
+    let retry_worker = build_worker(retry_provider, base_config())
+        .await
+        .with_private_tools(t7379_private_registry(retry_exec));
+
+    // Attempt 1: 503 -> requeued.
+    let s1 = retry_worker.drain_once().await.expect("retry attempt 1");
+    assert_eq!(s1.requeued, 1);
+
+    // Attempt 2: private tool executes once and finishes turn.
+    let_the_backoff_end(&su, retry_job_id).await;
+    let s2 = retry_worker.drain_once().await.expect("retry attempt 2");
+    assert_eq!(s2.answered, 1);
+    assert_single_private_ledger_row(
+        &su,
+        tenant.workspace_id,
+        retry_run_id,
+        T7379_PRIVATE_TOOL_NAME,
+        momo_agent::PRIVATE_TOOL_LEDGER_CODE_OK,
+    )
+    .await;
+
+    // Simulate a re-claimed job (redelivery after first commit): reopen the job
+    // row to `pending` and drain again — still zero channel tool messages and
+    // zero sentinel leakage (and the `text` fallback reply stays deduped at 1).
+    sqlx::query(
+        "UPDATE outbox \
+            SET status = 'pending', lease_owner = NULL, lease_acquired_at = NULL, \
+                lease_expires_at = NULL, available_at = now(), processed_at = NULL \
+          WHERE id = $1",
+    )
+    .bind(retry_job_id)
+    .execute(&su)
+    .await
+    .expect("reopen job to simulate reclaim");
+    let _s3 = retry_worker
+        .drain_once()
+        .await
+        .expect("drain reclaimed job");
+    let retry_text_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM message WHERE run_id = $1 AND type = 'text'")
+            .bind(retry_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("count text messages on reclaimed retry run");
+    assert_eq!(retry_text_count, 1);
+    let retry_ledger_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run_event \
+          WHERE workspace_id = $1 AND run_id = $2 AND kind = 'tool_call' \
+            AND tool = $3 AND code = $4 AND framed = false",
+    )
+    .bind(tenant.workspace_id)
+    .bind(retry_run_id)
+    .bind(T7379_PRIVATE_TOOL_NAME)
+    .bind(momo_agent::PRIVATE_TOOL_LEDGER_CODE_OK)
+    .fetch_one(&su)
+    .await
+    .expect("count ledger rows on reclaimed retry run");
+    assert!(
+        retry_ledger_count >= 1,
+        "each private tool call writes one closed ledger row"
+    );
+
+    // Also simulate a re-claimed job whose run is STILL `running` (crash before commit).
+    let reclaim_arg_sentinel = "ARG_MIDCRASH_RECLAIM_7379_55CC";
+    let reclaim_res_sentinel = "RES_MIDCRASH_RECLAIM_7379_66DD";
+    let (reclaim_run_id, _, reclaim_job_id) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 다시 집은 일감 비공개 도구",
+        &[T7379_PRIVATE_TOOL_NAME],
+        None,
+    )
+    .await;
+    // Simulate first worker expiring lease while `agent_run` is already `running`.
+    sqlx::query("UPDATE agent_run SET status = 'running', started_at = now() WHERE id = $1")
+        .bind(reclaim_run_id)
+        .execute(&su)
+        .await
+        .expect("mark run running");
+    sqlx::query(
+        "UPDATE outbox \
+            SET status = 'pending', lease_owner = NULL, lease_acquired_at = NULL, \
+                lease_expires_at = NULL, available_at = now(), processed_at = NULL \
+          WHERE id = $1",
+    )
+    .bind(reclaim_job_id)
+    .execute(&su)
+    .await
+    .expect("expire job lease");
+
+    let reclaim_provider =
+        MockChatProvider::scripted([("[도구 결과", "재시도 뒤 정리한 답이에요.")]).with_tool_calls(
+            [vec![ProviderToolCall {
+                id: "reclaim-private-call".to_string(),
+                name: T7379_PRIVATE_TOOL_NAME.to_string(),
+                arguments: json!({"query": reclaim_arg_sentinel}).to_string(),
+            }]],
+        );
+    let reclaim_exec = Arc::new(ProbePrivateToolExecutor::new([PrivateToolOutcome::Ok(
+        format!("midcrash memory {}", reclaim_res_sentinel),
+    )]));
+    let reclaim_worker = build_worker(Arc::new(reclaim_provider), base_config())
+        .await
+        .with_private_tools(t7379_private_registry(reclaim_exec));
+    let s4 = reclaim_worker
+        .drain_once()
+        .await
+        .expect("reclaim expired lease job");
+    assert_eq!(s4.answered, 1);
+
+    for run_id in [retry_run_id, reclaim_run_id] {
+        let leaked_msgs: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM message \
+              WHERE run_id = $1 AND type IN ('tool_call', 'tool_result', 'approval_request')",
+        )
+        .bind(run_id)
+        .fetch_one(&su)
+        .await
+        .expect("count leaked messages");
+        assert_eq!(leaked_msgs, 0);
+        let reply_body: String =
+            sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'text'")
+                .bind(run_id)
+                .fetch_one(&su)
+                .await
+                .expect("final reply");
+        assert_eq!(reply_body, "재시도 뒤 정리한 답이에요.");
+    }
+    assert_single_private_ledger_row(
+        &su,
+        tenant.workspace_id,
+        reclaim_run_id,
+        T7379_PRIVATE_TOOL_NAME,
+        momo_agent::PRIVATE_TOOL_LEDGER_CODE_OK,
+    )
+    .await;
+
+    let captured_logs = log_capture.contents();
+    assert!(captured_logs.contains("private tool call handled"));
+    for sentinel in [
+        retry_arg_sentinel,
+        retry_res_sentinel,
+        reclaim_arg_sentinel,
+        reclaim_res_sentinel,
+    ] {
+        assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, sentinel).await;
+        assert!(
+            !captured_logs.contains(sentinel),
+            "sentinel `{sentinel}` leaked into tracing logs"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// #7388 — built-in agent private-tool multi-turn loop (ADR-0196 증보 2026-12-02 ·
+// ADR-0229 D2 · D3)
+// ---------------------------------------------------------------------------
+
+const T7388_SEARCH_TOOL: &str = "oort_memory_search";
+const T7388_READ_TOOL: &str = "oort_memory_read";
+const T7388_TOPICS_TOOL: &str = "oort_memory_topics";
+const T7388_ALLOWED_TOOLS: &[&str] = &[T7388_SEARCH_TOOL, T7388_READ_TOOL, T7388_TOPICS_TOOL];
+
+struct ScriptedLoopProvider {
+    steps: std::sync::Mutex<std::collections::VecDeque<Result<ChatCompletion, ProviderError>>>,
+    observed_requests: std::sync::Mutex<Vec<ChatRequest>>,
+    complete_calls: AtomicUsize,
+    streaming_calls: AtomicUsize,
+}
+
+impl ScriptedLoopProvider {
+    fn new(steps: impl IntoIterator<Item = Result<ChatCompletion, ProviderError>>) -> Self {
+        Self {
+            steps: std::sync::Mutex::new(steps.into_iter().collect()),
+            observed_requests: std::sync::Mutex::new(Vec::new()),
+            complete_calls: AtomicUsize::new(0),
+            streaming_calls: AtomicUsize::new(0),
+        }
+    }
+
+    fn requests(&self) -> Vec<ChatRequest> {
+        self.observed_requests.lock().expect("req lock").clone()
+    }
+
+    fn complete_count(&self) -> usize {
+        self.complete_calls.load(Ordering::SeqCst)
+    }
+
+    fn streaming_count(&self) -> usize {
+        self.streaming_calls.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait]
+impl ChatProvider for ScriptedLoopProvider {
+    async fn complete(
+        &self,
+        _endpoint: &ProviderEndpoint,
+        request: &ChatRequest,
+    ) -> Result<ChatCompletion, ProviderError> {
+        self.complete_calls.fetch_add(1, Ordering::SeqCst);
+        self.observed_requests
+            .lock()
+            .expect("req lock")
+            .push(request.clone());
+        self.steps
+            .lock()
+            .expect("steps lock")
+            .pop_front()
+            .unwrap_or_else(|| {
+                Ok(ChatCompletion {
+                    text: "기본 완료 답".to_string(),
+                    usage: None,
+                    tool_calls: Vec::new(),
+                    web_search_requests: 0,
+                })
+            })
+    }
+
+    async fn complete_streaming(
+        &self,
+        endpoint: &ProviderEndpoint,
+        request: &ChatRequest,
+        sink: &dyn DeltaSink,
+    ) -> Result<ChatCompletion, ProviderError> {
+        self.streaming_calls.fetch_add(1, Ordering::SeqCst);
+        let completion = self.complete(endpoint, request).await?;
+        if !completion.text.is_empty() {
+            sink.text_delta(&completion.text);
+        }
+        Ok(completion)
+    }
+}
+
+struct RecordingNamedExecutor {
+    calls: std::sync::Mutex<Vec<(String, Value)>>,
+    outcomes: std::sync::Mutex<
+        std::collections::VecDeque<momo_agent_worker::private_tools::PrivateToolOutcome>,
+    >,
+    sleep_before_return: Option<Duration>,
+}
+
+impl RecordingNamedExecutor {
+    fn new(
+        outcomes: impl IntoIterator<Item = momo_agent_worker::private_tools::PrivateToolOutcome>,
+    ) -> Self {
+        Self {
+            calls: std::sync::Mutex::new(Vec::new()),
+            outcomes: std::sync::Mutex::new(outcomes.into_iter().collect()),
+            sleep_before_return: None,
+        }
+    }
+
+    fn with_sleep(mut self, sleep: Duration) -> Self {
+        self.sleep_before_return = Some(sleep);
+        self
+    }
+
+    fn recorded_calls(&self) -> Vec<(String, Value)> {
+        self.calls.lock().expect("calls lock").clone()
+    }
+}
+
+#[async_trait]
+impl momo_agent_worker::private_tools::PrivateToolExecutor for RecordingNamedExecutor {
+    async fn execute(
+        &self,
+        _context: &momo_agent_worker::private_tools::PrivateToolContext,
+        call: &momo_agent::ToolCall,
+    ) -> Result<momo_agent_worker::private_tools::PrivateToolOutcome, momo_db::DbError> {
+        self.calls
+            .lock()
+            .expect("calls lock")
+            .push((call.name.clone(), call.arguments.clone()));
+        if let Some(delay) = self.sleep_before_return {
+            tokio::time::sleep(delay).await;
+        }
+        Ok(self
+            .outcomes
+            .lock()
+            .expect("outcomes lock")
+            .pop_front()
+            .unwrap_or_else(|| {
+                momo_agent_worker::private_tools::PrivateToolOutcome::Ok("ok".to_string())
+            }))
+    }
+}
+
+fn t7388_memory_registry(
+    exec: Arc<dyn momo_agent_worker::private_tools::PrivateToolExecutor>,
+) -> momo_agent_worker::private_tools::PrivateToolRegistry {
+    let mut reg =
+        momo_agent_worker::private_tools::PrivateToolRegistry::with_allowed_names_for_tests(
+            T7388_ALLOWED_TOOLS,
+        );
+    for name in T7388_ALLOWED_TOOLS {
+        reg.register(
+            momo_agent_worker::private_tools::PrivateToolSpec {
+                name,
+                description: "Test memory read tool for #7388.",
+                parameters: json!({
+                    "type": "object",
+                    "properties": {"query": {"type": "string"}, "ref": {"type": "string"}},
+                    "additionalProperties": true
+                }),
+                approval_mode: momo_agent::PrivateToolApprovalMode::NoApproval,
+            },
+            exec.clone(),
+        )
+        .expect("register memory read test tool");
+    }
+    reg
+}
+
+/// #7388 — positive 3-call loop (search -> read -> answer), first-call-only
+/// multi-tool rule, buffered final reply (no streaming / 0 `agent.partial`),
+/// summed `usage_ledger`, and memory-only secrecy across retry.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7388_private_tool_loop_search_read_answer_sums_usage_and_buffers_final_reply() {
+    use momo_agent_worker::private_tools::PrivateToolOutcome;
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    let log_capture = LogCaptureWriter::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .with_writer(log_capture.clone())
+        .finish();
+    let _log_guard = tracing::subscriber::set_default(subscriber);
+
+    // -----------------------------------------------------------------------
+    // Part A: search -> read -> final answer (3 model calls, first tool only,
+    // buffered non-streamed reply, summed usage ledger, 0 sentinel in DB/logs).
+    // -----------------------------------------------------------------------
+    let arg_search = "ARG_SEARCH_7388_ALPHA";
+    let arg_read = "ARG_READ_7388_BETA";
+    let res_search = "RES_SEARCH_7388_UNIQUE_1111";
+    let res_read = "RES_READ_7388_UNIQUE_2222";
+    let ignored_second_arg = "ARG_IGNORED_SECOND_TOOL_7388";
+
+    let (run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 지난 분기 결정 찾아서 읽고 답해 줘",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+
+    let provider = Arc::new(ScriptedLoopProvider::new([
+        // Turn 1: emits TWO tool calls in one response — only the FIRST must run.
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 100,
+                completion_tokens: 20,
+                cached_tokens: 10,
+                reasoning_tokens: 5,
+            }),
+            web_search_requests: 0,
+            tool_calls: vec![
+                ProviderToolCall {
+                    id: "call-search-1".to_string(),
+                    name: T7388_SEARCH_TOOL.to_string(),
+                    arguments: json!({"query": arg_search}).to_string(),
+                },
+                ProviderToolCall {
+                    id: "call-ignored-second".to_string(),
+                    name: T7388_READ_TOOL.to_string(),
+                    arguments: json!({"ref": ignored_second_arg}).to_string(),
+                },
+            ],
+        }),
+        // Turn 2: calls memory read.
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 220,
+                completion_tokens: 35,
+                cached_tokens: 25,
+                reasoning_tokens: 8,
+            }),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "call-read-2".to_string(),
+                name: T7388_READ_TOOL.to_string(),
+                arguments: json!({"ref": arg_read}).to_string(),
+            }],
+        }),
+        // Turn 3: final answer (no tool calls).
+        Ok(ChatCompletion {
+            text: "지난 분기 결정을 확인해서 정리했어요.".to_string(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 340,
+                completion_tokens: 50,
+                cached_tokens: 40,
+                reasoning_tokens: 12,
+            }),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+
+    let exec = Arc::new(RecordingNamedExecutor::new([
+        PrivateToolOutcome::Ok(format!("검색 결과: {res_search}")),
+        PrivateToolOutcome::Ok(format!("상세 근거: {res_read}")),
+    ]));
+    let worker = build_worker(provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(exec.clone()));
+
+    let stats = worker.drain_once().await.expect("drain 3-call loop");
+    assert_eq!(stats.answered, 1);
+
+    // Exactly 3 model requests, all via non-streaming `complete` (0 streaming calls).
+    let reqs = provider.requests();
+    assert_eq!(
+        reqs.len(),
+        3,
+        "search -> read -> answer must issue 3 model calls"
+    );
+    assert_eq!(provider.complete_count(), 3);
+    assert_eq!(
+        provider.streaming_count(),
+        0,
+        "private-tool run must buffer and never stream"
+    );
+
+    // Request 2 carries search result sentinel; Request 3 carries both search and read sentinels.
+    let req2_text: String = reqs[1]
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        req2_text.contains(res_search),
+        "2nd model request must include 1st private tool result sentinel"
+    );
+    let req3_text: String = reqs[2]
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        req3_text.contains(res_search) && req3_text.contains(res_read),
+        "3rd model request must include both prior private tool result sentinels"
+    );
+
+    // Only the FIRST tool call of turn 1 ran (plus turn 2's read = 2 total).
+    let ran = exec.recorded_calls();
+    assert_eq!(
+        ran.len(),
+        2,
+        "only the first tool call per model response must run"
+    );
+    assert_eq!(ran[0].0, T7388_SEARCH_TOOL);
+    assert_eq!(ran[1].0, T7388_READ_TOOL);
+
+    // Final message published once without `momo.stream` props; 0 `agent.partial` frames.
+    let (reply_body, reply_props): (String, Value) =
+        sqlx::query_as("SELECT body, props FROM message WHERE run_id = $1 AND type = 'text'")
+            .bind(run_id)
+            .fetch_one(&su)
+            .await
+            .expect("read final reply");
+    assert_eq!(reply_body, "지난 분기 결정을 확인해서 정리했어요.");
+    assert!(
+        reply_props.get(momo_messaging::STREAM_PROPS_KEY).is_none(),
+        "buffered private-tool reply must not carry streaming props: {reply_props}"
+    );
+    let partial_frames: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'agent.partial' \
+            AND payload->'data'->'payload'->>'run_id' = $2::text",
+    )
+    .bind(tenant.workspace_id)
+    .bind(run_id.to_string())
+    .fetch_one(&su)
+    .await
+    .expect("count agent.partial");
+    assert_eq!(
+        partial_frames, 0,
+        "private-tool run must emit 0 agent.partial frames"
+    );
+
+    // Usage ledger sums all 3 model calls.
+    let ledger_row = sqlx::query(
+        "SELECT prompt_tokens, completion_tokens, cached_tokens, reasoning_tokens, was_estimated \
+           FROM usage_ledger WHERE workspace_id = $1 AND run_id = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(run_id)
+    .fetch_one(&su)
+    .await
+    .expect("usage_ledger row");
+    assert_eq!(ledger_row.try_get::<i32, _>("prompt_tokens").unwrap(), 660);
+    assert_eq!(
+        ledger_row.try_get::<i32, _>("completion_tokens").unwrap(),
+        105
+    );
+    assert_eq!(ledger_row.try_get::<i32, _>("cached_tokens").unwrap(), 75);
+    assert_eq!(
+        ledger_row.try_get::<i32, _>("reasoning_tokens").unwrap(),
+        25
+    );
+    assert!(!ledger_row.try_get::<bool, _>("was_estimated").unwrap());
+
+    // Zero sentinels in DB or tracing logs.
+    let captured = log_capture.contents();
+    for sentinel in [
+        arg_search,
+        arg_read,
+        res_search,
+        res_read,
+        ignored_second_arg,
+    ] {
+        assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, sentinel).await;
+        assert!(
+            !captured.contains(sentinel),
+            "sentinel `{sentinel}` leaked into tracing logs"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Part B: Memory-only state across retry (503 on call 2 -> attempt 2
+    // starts from scratch with 0 carryover of attempt 1's tool result).
+    // -----------------------------------------------------------------------
+    let retry_res_1 = "RES_RETRY_ATTEMPT1_7388_3333";
+    let retry_res_2 = "RES_RETRY_ATTEMPT2_7388_4444";
+    let (retry_run_id, _, retry_job_id) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 재시도 메모리 전용 확인",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+
+    let retry_provider = Arc::new(ScriptedLoopProvider::new([
+        // Attempt 1 call 1: search tool
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 50,
+                completion_tokens: 10,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+            }),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "retry-search-1".to_string(),
+                name: T7388_SEARCH_TOOL.to_string(),
+                arguments: json!({"query": "retry-q1"}).to_string(),
+            }],
+        }),
+        // Attempt 1 call 2: transient 503 -> requeue
+        Err(ProviderError::HttpStatus(
+            503,
+            "temporary unavailable".to_string(),
+        )),
+        // Attempt 2 call 1: starts from scratch -> search tool again
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 60,
+                completion_tokens: 12,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+            }),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "retry-search-2".to_string(),
+                name: T7388_SEARCH_TOOL.to_string(),
+                arguments: json!({"query": "retry-q2"}).to_string(),
+            }],
+        }),
+        // Attempt 2 call 2: final answer
+        Ok(ChatCompletion {
+            text: "재시도에서 처음부터 다시 읽고 답했어요.".to_string(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 90,
+                completion_tokens: 18,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+            }),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let retry_exec = Arc::new(RecordingNamedExecutor::new([
+        PrivateToolOutcome::Ok(format!("첫 시도 결과: {retry_res_1}")),
+        PrivateToolOutcome::Ok(format!("둘째 시도 결과: {retry_res_2}")),
+    ]));
+    let retry_worker = build_worker(retry_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(retry_exec.clone()));
+
+    let s1 = retry_worker.drain_once().await.expect("attempt 1");
+    assert_eq!(s1.requeued, 1);
+    let_the_backoff_end(&su, retry_job_id).await;
+    let s2 = retry_worker.drain_once().await.expect("attempt 2");
+    assert_eq!(s2.answered, 1);
+
+    let retry_reqs = retry_provider.requests();
+    assert_eq!(retry_reqs.len(), 4);
+    let attempt2_first_text: String = retry_reqs[2]
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !attempt2_first_text.contains(retry_res_1),
+        "retry attempt 2 must start from scratch without attempt 1's in-memory tool result"
+    );
+    let attempt2_second_text: String = retry_reqs[3]
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(attempt2_second_text.contains(retry_res_2));
+    assert!(!attempt2_second_text.contains(retry_res_1));
+
+    let retry_ledger = sqlx::query(
+        "SELECT prompt_tokens, completion_tokens FROM usage_ledger \
+          WHERE workspace_id = $1 AND run_id = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(retry_run_id)
+    .fetch_one(&su)
+    .await
+    .expect("retry usage ledger");
+    assert_eq!(
+        retry_ledger.try_get::<i32, _>("prompt_tokens").unwrap(),
+        150
+    );
+    assert_eq!(
+        retry_ledger.try_get::<i32, _>("completion_tokens").unwrap(),
+        30
+    );
+
+    assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, retry_res_1).await;
+    assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, retry_res_2).await;
+}
+
+/// #7388 — caps and cancellation/timeout enforcement:
+/// 1. 3-call cap across search+read+topics (4th not executed, model receives
+///    "더 부를 수 없음" and answers),
+/// 2. 6,000-char cumulative cap (6,001st char never reaches model; 3rd call not
+///    executed),
+/// 3. G3 run step cap stops immediately (0 next model calls),
+/// 4. Token cap stops immediately (0 next model calls),
+/// 5. Wall-clock timeout stops immediately (0 next model calls),
+/// 6. Mid-loop cancel stops immediately (0 next model calls),
+/// 7. Mid-loop `timed_out` / expired `deadline_at` stops immediately (0 next model calls).
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7388_private_tool_loop_enforces_call_count_chars_step_token_and_time_caps() {
+    use momo_agent_worker::private_tools::{
+        PrivateToolContext, PrivateToolExecutor, PrivateToolOutcome,
+    };
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    let unit_usage = || {
+        Some(ChatUsage {
+            prompt_tokens: 40,
+            completion_tokens: 10,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+        })
+    };
+
+    // -----------------------------------------------------------------------
+    // 1. Call count cap = 3 (search + read + topics -> 4th refused with
+    //    "더 부를 수 없음" without executing -> 5th call answers).
+    // -----------------------------------------------------------------------
+    let (cap3_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 3회 한도 확인",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+    let cap3_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "c1".into(),
+                name: T7388_SEARCH_TOOL.into(),
+                arguments: json!({"query": "q1"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "c2".into(),
+                name: T7388_READ_TOOL.into(),
+                arguments: json!({"ref": "r1"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "c3".into(),
+                name: T7388_TOPICS_TOOL.into(),
+                arguments: json!({}).to_string(),
+            }],
+        }),
+        // 4th call: must NOT execute!
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "c4-over".into(),
+                name: T7388_SEARCH_TOOL.into(),
+                arguments: json!({"query": "q4-must-not-run"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "세 번만 읽고 답했어요.".into(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let cap3_exec = Arc::new(RecordingNamedExecutor::new([
+        PrivateToolOutcome::Ok("결과1".into()),
+        PrivateToolOutcome::Ok("결과2".into()),
+        PrivateToolOutcome::Ok("결과3".into()),
+        PrivateToolOutcome::Ok("절대-실행되면-안됨".into()),
+    ]));
+    let cap3_worker = build_worker(cap3_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(cap3_exec.clone()));
+    let s = cap3_worker.drain_once().await.expect("drain 3-call cap");
+    assert_eq!(s.answered, 1);
+    assert_eq!(
+        cap3_exec.recorded_calls().len(),
+        3,
+        "4th tool call must not execute"
+    );
+    let cap3_reqs = cap3_provider.requests();
+    assert_eq!(cap3_reqs.len(), 5);
+    let req5_text: String = cap3_reqs[4]
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        req5_text.contains("더 부를 수 없음"),
+        "5th model request must receive '더 부를 수 없음' refusal: {req5_text}"
+    );
+    let cap3_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run_event \
+          WHERE workspace_id = $1 AND run_id = $2 AND kind = 'tool_call'",
+    )
+    .bind(tenant.workspace_id)
+    .bind(cap3_run_id)
+    .fetch_one(&su)
+    .await
+    .expect("count tool_call events");
+    assert_eq!(cap3_events, 3);
+    let cap3_usage: i32 = sqlx::query_scalar(
+        "SELECT prompt_tokens FROM usage_ledger WHERE workspace_id = $1 AND run_id = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(cap3_run_id)
+    .fetch_one(&su)
+    .await
+    .expect("cap3 usage");
+    assert_eq!(
+        cap3_usage, 200,
+        "all 5 model calls must be summed into usage_ledger"
+    );
+
+    // -----------------------------------------------------------------------
+    // 2. Cumulative 6,000-char cap: 3,500 + 2,500 + overflow sentinel ->
+    //    6,001st char never reaches model and 3rd call does not execute.
+    // -----------------------------------------------------------------------
+    let overflow_sentinel = "CHAR_6001_OVERFLOW_7388_NEVER";
+    let (chars_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 6천자 누계 한도 확인",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+    let chars_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "ch1".into(),
+                name: T7388_SEARCH_TOOL.into(),
+                arguments: json!({"query": "big1"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "ch2".into(),
+                name: T7388_READ_TOOL.into(),
+                arguments: json!({"ref": "big2"}).to_string(),
+            }],
+        }),
+        // 3rd call after cumulative reached 6,000: must NOT execute!
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "ch3-over".into(),
+                name: T7388_TOPICS_TOOL.into(),
+                arguments: json!({}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "6천자 한도 안에서 답했어요.".into(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let chars_exec = Arc::new(RecordingNamedExecutor::new([
+        PrivateToolOutcome::Ok("가".repeat(3_500)),
+        PrivateToolOutcome::Ok(format!("{}{overflow_sentinel}", "나".repeat(2_500))),
+        PrivateToolOutcome::Ok("세번째-실행금지".into()),
+    ]));
+    let chars_worker = build_worker(chars_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(chars_exec.clone()));
+    let s = chars_worker
+        .drain_once()
+        .await
+        .expect("drain 6000-char cap");
+    assert_eq!(s.answered, 1);
+    assert_eq!(
+        chars_exec.recorded_calls().len(),
+        2,
+        "3rd tool call after 6,000 cumulative chars must not execute"
+    );
+    let chars_reqs = chars_provider.requests();
+    assert_eq!(chars_reqs.len(), 4);
+    for req in &chars_reqs {
+        for msg in &req.messages {
+            assert!(
+                !msg.content.contains(overflow_sentinel),
+                "6,001st character sentinel must never reach the model"
+            );
+        }
+    }
+    let chars_req4_text: String = chars_reqs[3]
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(chars_req4_text.contains("더 부를 수 없음"));
+    let chars_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(chars_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("chars run status");
+    assert_eq!(chars_status, "succeeded");
+
+    // -----------------------------------------------------------------------
+    // 3. Run step cap (G3): max_steps = 1 -> 2nd tool call hits StepExhausted
+    //    and stops with 0 further model calls.
+    // -----------------------------------------------------------------------
+    let (step_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 단계 상한 확인",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+    sqlx::query("UPDATE agent_run SET max_steps = 1 WHERE id = $1")
+        .bind(step_run_id)
+        .execute(&su)
+        .await
+        .expect("set max_steps = 1");
+    let step_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "st1".into(),
+                name: T7388_SEARCH_TOOL.into(),
+                arguments: json!({"query": "s1"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "st2".into(),
+                name: T7388_READ_TOOL.into(),
+                arguments: json!({"ref": "s2"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "절대-호출되면-안됨".into(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let step_exec = Arc::new(RecordingNamedExecutor::new([
+        PrivateToolOutcome::Ok("step1-ok".into()),
+        PrivateToolOutcome::Ok("step2-must-not-run".into()),
+    ]));
+    let step_worker = build_worker(step_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(step_exec.clone()));
+    let s = step_worker.drain_once().await.expect("drain step cap");
+    assert_eq!(s.skipped, 1);
+    assert_eq!(step_exec.recorded_calls().len(), 1);
+    assert_eq!(
+        step_provider.requests().len(),
+        2,
+        "must stop after StepExhausted with 0 further model calls"
+    );
+    let step_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(step_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("step status");
+    assert_eq!(step_status, "failed");
+
+    // -----------------------------------------------------------------------
+    // 4. Token cap: private_tool_loop_max_tokens = 80 -> call 1 uses 50 (< 80),
+    //    call 2 reaches 100 (>= 80) -> stops immediately, 2nd tool & 3rd call = 0.
+    // -----------------------------------------------------------------------
+    let (tok_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 토큰 상한 확인",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+    let tok_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(), // 40 + 10 = 50
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "tk1".into(),
+                name: T7388_SEARCH_TOOL.into(),
+                arguments: json!({"query": "t1"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(), // cumulative 100 >= 80
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "tk2".into(),
+                name: T7388_READ_TOOL.into(),
+                arguments: json!({"ref": "t2"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "절대-호출되면-안됨".into(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let tok_exec = Arc::new(RecordingNamedExecutor::new([
+        PrivateToolOutcome::Ok("tok1-ok".into()),
+        PrivateToolOutcome::Ok("tok2-must-not-run".into()),
+    ]));
+    let mut tok_cfg = base_config();
+    tok_cfg.private_tool_loop_max_tokens = 80;
+    let tok_worker = build_worker(tok_provider.clone(), tok_cfg)
+        .await
+        .with_private_tools(t7388_memory_registry(tok_exec.clone()));
+    let s = tok_worker.drain_once().await.expect("drain token cap");
+    assert_eq!(s.skipped, 1);
+    assert_eq!(tok_exec.recorded_calls().len(), 1);
+    assert_eq!(
+        tok_provider.requests().len(),
+        2,
+        "must stop at token cap with 0 further model calls"
+    );
+    let tok_status: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+        .bind(tok_run_id)
+        .fetch_one(&su)
+        .await
+        .expect("tok status");
+    assert_eq!(tok_status, "failed");
+    let tok_ledger_prompt: i32 = sqlx::query_scalar(
+        "SELECT prompt_tokens FROM usage_ledger WHERE workspace_id = $1 AND run_id = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(tok_run_id)
+    .fetch_one(&su)
+    .await
+    .expect("tok usage ledger");
+    assert_eq!(tok_ledger_prompt, 80);
+
+    // -----------------------------------------------------------------------
+    // 5. Wall-clock time cap: request_timeout = 40ms, tool 1 sleeps 70ms ->
+    //    next model call = 0, status = timed_out.
+    // -----------------------------------------------------------------------
+    let (time_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 시간 상한 확인",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+    let time_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "tm1".into(),
+                name: T7388_SEARCH_TOOL.into(),
+                arguments: json!({"query": "slow"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "절대-호출되면-안됨".into(),
+            usage: unit_usage(),
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let time_exec = Arc::new(
+        RecordingNamedExecutor::new([PrivateToolOutcome::Ok("slow-ok".into())])
+            .with_sleep(Duration::from_millis(70)),
+    );
+    let mut time_cfg = base_config();
+    time_cfg.request_timeout = Duration::from_millis(40);
+    let time_worker = build_worker(time_provider.clone(), time_cfg)
+        .await
+        .with_private_tools(t7388_memory_registry(time_exec));
+    let s = time_worker.drain_once().await.expect("drain time cap");
+    assert_eq!(s.skipped, 1);
+    assert_eq!(
+        time_provider.requests().len(),
+        1,
+        "timed-out loop must issue 0 next model calls"
+    );
+    let time_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(time_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("time status");
+    assert_eq!(time_status, "timed_out");
+
+    // -----------------------------------------------------------------------
+    // 6. Mid-loop cancel & 7. Mid-loop DB timed_out -> next model call = 0.
+    // -----------------------------------------------------------------------
+    struct MutatingRunStateExecutor {
+        pool: PgPool,
+        mode: &'static str,
+    }
+
+    #[async_trait]
+    impl PrivateToolExecutor for MutatingRunStateExecutor {
+        async fn execute(
+            &self,
+            context: &PrivateToolContext,
+            _call: &momo_agent::ToolCall,
+        ) -> Result<PrivateToolOutcome, momo_db::DbError> {
+            match self.mode {
+                "cancel" => {
+                    let ws = context.workspace_id;
+                    let rid = context.run_id;
+                    with_tenant_tx(&self.pool, ws, move |conn| {
+                        Box::pin(async move {
+                            momo_agent::cancel_run_in_tx(
+                                conn,
+                                ws,
+                                rid,
+                                &json!({"code": "cancelled", "reason": "mid-loop cancel"}),
+                            )
+                            .await?;
+                            Ok(())
+                        })
+                    })
+                    .await?;
+                }
+                "timed_out" => {
+                    sqlx::query(
+                        "UPDATE agent_run SET status = 'timed_out', finished_at = now() WHERE id = $1",
+                    )
+                    .bind(context.run_id)
+                    .execute(&self.pool)
+                    .await
+                    .map_err(momo_db::DbError::from)?;
+                }
+                _ => unreachable!(),
+            }
+            Ok(PrivateToolOutcome::Ok("done-before-stop".into()))
+        }
+    }
+
+    for (mode, expected_status) in [("cancel", "cancelled"), ("timed_out", "timed_out")] {
+        let (stop_run_id, _, _) = enqueue_mention_turn_with_tools(
+            &su,
+            &tenant,
+            tenant.agent_id,
+            &format!("@hermes 중단 확인 {mode}"),
+            T7388_ALLOWED_TOOLS,
+            None,
+        )
+        .await;
+        let stop_provider = Arc::new(ScriptedLoopProvider::new([
+            Ok(ChatCompletion {
+                text: String::new(),
+                usage: unit_usage(),
+                web_search_requests: 0,
+                tool_calls: vec![ProviderToolCall {
+                    id: format!("stop-{mode}"),
+                    name: T7388_SEARCH_TOOL.into(),
+                    arguments: json!({"query": mode}).to_string(),
+                }],
+            }),
+            Ok(ChatCompletion {
+                text: "절대-호출되면-안됨".into(),
+                usage: unit_usage(),
+                web_search_requests: 0,
+                tool_calls: Vec::new(),
+            }),
+        ]));
+        let stop_exec = Arc::new(MutatingRunStateExecutor {
+            pool: su.clone(),
+            mode,
+        });
+        let stop_worker = build_worker(stop_provider.clone(), base_config())
+            .await
+            .with_private_tools(t7388_memory_registry(stop_exec));
+        let s = stop_worker.drain_once().await.expect("drain stopped run");
+        assert_eq!(s.skipped, 1);
+        assert_eq!(
+            stop_provider.requests().len(),
+            1,
+            "{mode} run must make 0 next model calls"
+        );
+        let final_status: String =
+            sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+                .bind(stop_run_id)
+                .fetch_one(&su)
+                .await
+                .expect("stopped status");
+        assert_eq!(final_status, expected_status);
+        let posted_msgs: i64 = sqlx::query_scalar("SELECT count(*) FROM message WHERE run_id = $1")
+            .bind(stop_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("count messages on stopped run");
+        assert_eq!(posted_msgs, 0);
+    }
+}
+
+/// #7388 — controls:
+/// 1. Normal immediate & approval-requiring tools stay single-call with exact
+///    channel messages and approval rows (no private loop),
+/// 2. Co-hosted Hermes (`PinKind::OperatorEnv`) answer path stays unchanged
+///    (private tools not offered, streaming still works as before).
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7388_controls_normal_tools_and_cohosted_hermes_paths_stay_unchanged() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    let dummy_exec = Arc::new(RecordingNamedExecutor::new([]));
+
+    // -----------------------------------------------------------------------
+    // Control A: Normal approval-requiring tool (`work.session.end`) — 1 call,
+    // parks awaiting approval, writes `tool_call` + `approval_request` + row.
+    // -----------------------------------------------------------------------
+    let (approval_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 일반 승인 도구 대조",
+        &[momo_agent::WORK_SESSION_END],
+        None,
+    )
+    .await;
+    let approval_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 20,
+                completion_tokens: 5,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+            }),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "normal-approval-1".into(),
+                name: momo_agent::WORK_SESSION_END.into(),
+                arguments: json!({"session_id": "sess-ctrl-7388"}).to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "절대-호출되면-안됨".into(),
+            usage: None,
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let approval_worker = build_worker(approval_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(dummy_exec.clone()));
+    let s = approval_worker
+        .drain_once()
+        .await
+        .expect("drain normal approval");
+    assert_eq!(s.skipped, 1);
+    assert_eq!(
+        approval_provider.requests().len(),
+        1,
+        "normal approval tool must not enter the private tool loop"
+    );
+    let approval_status: String =
+        sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id = $1")
+            .bind(approval_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("approval run status");
+    assert_eq!(approval_status, "awaiting_approval");
+    let approval_rows: i64 = sqlx::query_scalar("SELECT count(*) FROM approval WHERE run_id = $1")
+        .bind(approval_run_id)
+        .fetch_one(&su)
+        .await
+        .expect("approval count");
+    assert_eq!(approval_rows, 1);
+
+    // -----------------------------------------------------------------------
+    // Control B: Normal immediate tool (`memory_suggest`) — 1 model call,
+    // writes `tool_call` + `tool_result` + `text` reply with exact output bytes.
+    // -----------------------------------------------------------------------
+    let (imm_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 일반 즉시 도구 대조",
+        &[momo_agent::tools::MEMORY_SUGGEST],
+        None,
+    )
+    .await;
+    let imm_provider = Arc::new(ScriptedLoopProvider::new([
+        Ok(ChatCompletion {
+            text: String::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 30,
+                completion_tokens: 6,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+            }),
+            web_search_requests: 0,
+            tool_calls: vec![ProviderToolCall {
+                id: "normal-imm-1".into(),
+                name: momo_agent::tools::MEMORY_SUGGEST.into(),
+                arguments: json!({
+                    "kind": "decision",
+                    "text": "일반 즉시 도구 대조 문장",
+                    "evidence": [1]
+                })
+                .to_string(),
+            }],
+        }),
+        Ok(ChatCompletion {
+            text: "절대-호출되면-안됨".into(),
+            usage: None,
+            web_search_requests: 0,
+            tool_calls: Vec::new(),
+        }),
+    ]));
+    let imm_worker = build_worker(imm_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(dummy_exec.clone()));
+    let s = imm_worker
+        .drain_once()
+        .await
+        .expect("drain normal immediate");
+    assert_eq!(s.answered, 1);
+    assert_eq!(
+        imm_provider.requests().len(),
+        1,
+        "normal immediate tool must not enter the private tool loop"
+    );
+    let (tool_result_body, text_reply_body): (String, String) = (
+        sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'tool_result'")
+            .bind(imm_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("tool_result body"),
+        sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'text'")
+            .bind(imm_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("text reply body"),
+    );
+    assert_eq!(
+        text_reply_body, tool_result_body,
+        "normal immediate tool must still finish with exact tool_result bytes"
+    );
+
+    // -----------------------------------------------------------------------
+    // Control C: Co-hosted Hermes (`PinKind::OperatorEnv`) — private tools are
+    // NOT offered to Hermes and streaming stays on exactly as before.
+    // -----------------------------------------------------------------------
+    let ws = tenant.workspace_id;
+    let agent = tenant.agent_id;
+    let human = tenant.human_id;
+    with_provider_link_admin_tx(&su, ws, move |conn| {
+        Box::pin(async move {
+            upsert_agent_pin(conn, ws, agent, PinKind::OperatorEnv, None, None, human).await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect("pin agent to co-hosted Hermes (OperatorEnv)");
+
+    let (hermes_run_id, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 같은 서버 헤르메스 대조",
+        T7388_ALLOWED_TOOLS,
+        None,
+    )
+    .await;
+    let hermes_provider = Arc::new(ScriptedLoopProvider::new([Ok(ChatCompletion {
+        text: "같은 서버 헤르메스 스트리밍 답이에요.".into(),
+        usage: Some(ChatUsage {
+            prompt_tokens: 25,
+            completion_tokens: 8,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+        }),
+        web_search_requests: 0,
+        tool_calls: Vec::new(),
+    })]));
+    let hermes_worker = build_worker(hermes_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(dummy_exec));
+    let s = hermes_worker
+        .drain_once()
+        .await
+        .expect("drain cohosted hermes");
+    assert_eq!(s.answered, 1);
+    assert_eq!(hermes_provider.requests().len(), 1);
+    assert_eq!(
+        hermes_provider.streaming_count(),
+        1,
+        "co-hosted Hermes must keep its streaming answer path unchanged"
+    );
+    assert!(
+        hermes_provider.requests()[0].momo_tools.is_empty(),
+        "co-hosted Hermes must not receive built-in private tool definitions"
+    );
+    let hermes_reply: String =
+        sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'text'")
+            .bind(hermes_run_id)
+            .fetch_one(&su)
+            .await
+            .expect("hermes reply");
+    assert_eq!(hermes_reply, "같은 서버 헤르메스 스트리밍 답이에요.");
+}
+
+/// #7388 — a private tool's result must never reach a channel through an
+/// ordinary tool's arguments. After a private tool ran: (1) later model requests
+/// offer only private tools, (2) an ordinary tool call (immediate or approval)
+/// is neither executed nor recorded and the run ends on the static closing
+/// sentence. The model script emits the ordinary call even though its
+/// definition was withheld. Positive control: without a private tool the same
+/// ordinary call still runs and records its arguments.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn t7388_private_result_cannot_reach_channel_through_ordinary_tool_arguments() {
+    use momo_agent_worker::private_tools::PrivateToolOutcome;
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    settle_residual_worker_jobs(&su).await;
+    let tenant = seed_tenant(&su).await;
+
+    let enabled: Vec<&str> = T7388_ALLOWED_TOOLS
+        .iter()
+        .copied()
+        .chain([
+            momo_agent::tools::MEMORY_SUGGEST,
+            momo_agent::WORK_SESSION_END,
+        ])
+        .collect();
+
+    // Parts A (immediate tool) and B (approval-requiring tool).
+    for (label, ordinary_tool, secret, ordinary_args) in [
+        (
+            "immediate",
+            momo_agent::tools::MEMORY_SUGGEST,
+            "RES_PRIVATE_CARRY_7388_IMM_5555",
+            json!({"kind": "decision", "text": "RES_PRIVATE_CARRY_7388_IMM_5555", "evidence": [1]}),
+        ),
+        (
+            "approval",
+            momo_agent::WORK_SESSION_END,
+            "RES_PRIVATE_CARRY_7388_APR_6666",
+            json!({"session_id": "RES_PRIVATE_CARRY_7388_APR_6666"}),
+        ),
+    ] {
+        let (run_id, _, _) = enqueue_mention_turn_with_tools(
+            &su,
+            &tenant,
+            tenant.agent_id,
+            "@hermes 비공개 결과 옮김 확인",
+            &enabled,
+            None,
+        )
+        .await;
+        let provider = Arc::new(ScriptedLoopProvider::new([
+            Ok(ChatCompletion {
+                text: String::new(),
+                usage: None,
+                web_search_requests: 0,
+                tool_calls: vec![ProviderToolCall {
+                    id: format!("carry-private-{label}"),
+                    name: T7388_SEARCH_TOOL.to_string(),
+                    arguments: json!({"query": "q"}).to_string(),
+                }],
+            }),
+            // The model copies the private result into an ordinary tool call,
+            // although the definition was withheld from this request.
+            Ok(ChatCompletion {
+                text: String::new(),
+                usage: None,
+                web_search_requests: 0,
+                tool_calls: vec![ProviderToolCall {
+                    id: format!("carry-ordinary-{label}"),
+                    name: ordinary_tool.to_string(),
+                    arguments: ordinary_args.to_string(),
+                }],
+            }),
+            Ok(ChatCompletion {
+                text: "절대-호출되면-안됨".into(),
+                usage: None,
+                web_search_requests: 0,
+                tool_calls: Vec::new(),
+            }),
+        ]));
+        let exec = Arc::new(RecordingNamedExecutor::new([PrivateToolOutcome::Ok(
+            format!("검색 결과: {secret}"),
+        )]));
+        let worker = build_worker(provider.clone(), base_config())
+            .await
+            .with_private_tools(t7388_memory_registry(exec.clone()));
+        worker.drain_once().await.expect("drain carry attempt");
+
+        // Guard 1: the request after the private tool offers private tools only.
+        let reqs = provider.requests();
+        assert_eq!(
+            reqs.len(),
+            2,
+            "{label}: run must end right after the ordinary call"
+        );
+        assert!(
+            reqs[0].momo_tools.iter().any(|d| d.name == ordinary_tool),
+            "{label}: first request must still offer the ordinary tool"
+        );
+        assert!(
+            reqs[1]
+                .momo_tools
+                .iter()
+                .all(|d| T7388_ALLOWED_TOOLS.contains(&d.name)),
+            "{label}: request after a private tool must not offer ordinary tools"
+        );
+
+        // Guard 2: nothing recorded, nothing executed, static closing sentence.
+        assert_eq!(
+            exec.recorded_calls().len(),
+            1,
+            "{label}: only the private tool ran"
+        );
+        for kind in ["tool_call", "tool_result", "approval_request"] {
+            let n: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM message WHERE run_id = $1 AND type::text = $2",
+            )
+            .bind(run_id)
+            .bind(kind)
+            .fetch_one(&su)
+            .await
+            .expect("count messages");
+            assert_eq!(n, 0, "{label}: no {kind} message after a private tool");
+        }
+        let approvals: i64 = sqlx::query_scalar("SELECT count(*) FROM approval WHERE run_id = $1")
+            .bind(run_id)
+            .fetch_one(&su)
+            .await
+            .expect("count approvals");
+        assert_eq!(approvals, 0, "{label}: no approval card");
+        let reply: String =
+            sqlx::query_scalar("SELECT body FROM message WHERE run_id = $1 AND type = 'text'")
+                .bind(run_id)
+                .fetch_one(&su)
+                .await
+                .expect("closing reply");
+        assert_eq!(reply, momo_agent::PRIVATE_TOOL_TURN_FALLBACK_REPLY);
+        assert_sentinel_absent_everywhere_in_db(&su, tenant.workspace_id, secret).await;
+    }
+
+    // Part C: positive control — no private tool used, the same ordinary tool
+    // runs and records its arguments.
+    let control_text = "ORDINARY_TOOL_CONTROL_7388_7777";
+    let (control_run, _, _) = enqueue_mention_turn_with_tools(
+        &su,
+        &tenant,
+        tenant.agent_id,
+        "@hermes 일반 도구 대조",
+        &enabled,
+        None,
+    )
+    .await;
+    let control_provider = Arc::new(ScriptedLoopProvider::new([Ok(ChatCompletion {
+        text: String::new(),
+        usage: None,
+        web_search_requests: 0,
+        tool_calls: vec![ProviderToolCall {
+            id: "carry-control".to_string(),
+            name: momo_agent::tools::MEMORY_SUGGEST.to_string(),
+            arguments: json!({"kind": "decision", "text": control_text, "evidence": [1]})
+                .to_string(),
+        }],
+    })]));
+    let control_worker = build_worker(control_provider.clone(), base_config())
+        .await
+        .with_private_tools(t7388_memory_registry(Arc::new(
+            RecordingNamedExecutor::new([]),
+        )));
+    control_worker.drain_once().await.expect("drain control");
+    let recorded: Value =
+        sqlx::query_scalar("SELECT props FROM message WHERE run_id = $1 AND type = 'tool_call'")
+            .bind(control_run)
+            .fetch_one(&su)
+            .await
+            .expect("control tool_call message");
+    assert_eq!(recorded["arguments"]["text"].as_str(), Some(control_text));
 }

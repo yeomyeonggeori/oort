@@ -4,7 +4,7 @@
 //!
 //! | test | proves | goes red if |
 //! |---|---|---|
-//! | `the_login_wire_constants_are_the_servers` | client id, the five loopback ports, callback path, resource path, scope vocabulary, the MCP era, both envelope prefixes | either side changes one without the other |
+//! | `the_login_wire_constants_are_the_servers` | client id, the five loopback ports, callback path, resource path, the requested scopes = the scopes the closed table routes (in the server's order), the MCP era, both envelope prefixes | either side changes one without the other |
 //! | `the_routes_the_cli_calls_are_exactly_the_closed_table` | the eight (method, template) pairs equal `DEV_ROUTE_TABLE` | the server renames or closes a row, or the CLI calls a route off the table |
 //! | `the_envelope_grammar_is_the_servers` | what the server mints, the CLI parses; the CLI and the server's workspace readers agree on good and bad strings | the grammar differs on either side |
 
@@ -36,7 +36,18 @@ fn the_login_wire_constants_are_the_servers() {
         assert!(oort_cli_redirect_uri_is_registered(uri), "{uri}");
     }
     assert_eq!(RESOURCE_PATH, momo_server::config::DEV_LOGIN_RESOURCE_PATH);
-    assert_eq!(REQUESTED_SCOPES, DEV_SCOPES);
+    // The CLI asks for exactly the scopes the closed table routes today, in the server's
+    // canonical order; the ADR-0216 증보 D15 scopes join when their commands do (a later cell).
+    let routed: BTreeSet<&str> = DEV_ROUTE_TABLE
+        .iter()
+        .filter(|route| !NOT_YET_A_COMMAND.contains(&(route.method, route.template)))
+        .map(|route| route.scope)
+        .collect();
+    assert_eq!(
+        REQUESTED_SCOPES.iter().copied().collect::<BTreeSet<_>>(),
+        routed
+    );
+    assert_eq!(REQUESTED_SCOPES[..], DEV_SCOPES[..REQUESTED_SCOPES.len()]);
     assert_eq!(
         oort_cli::mcp::LEGACY_VERSION,
         momo_mcp::LEGACY_PROTOCOL_VERSION
@@ -56,6 +67,26 @@ fn the_login_wire_constants_are_the_servers() {
     );
 }
 
+/// Closed-table rows the server serves (to the human MCP and REST) that no `oort` command calls
+/// yet (ADR-0216 증보 D27: their commands are a later cell). Spelled out, so the next row added to
+/// the table without a command is still red.
+const NOT_YET_A_COMMAND: [(&str, &str); 11] = [
+    ("GET", "/v1/workspaces/{ws}/work-items"),
+    ("GET", "/v1/workspaces/{ws}/work-items/{number}"),
+    ("POST", "/v1/workspaces/{ws}/work-items"),
+    ("POST", "/v1/workspaces/{ws}/work-items/{number}/close"),
+    ("GET", "/v1/workspaces/{ws}/search/messages"),
+    ("POST", "/v1/workspaces/{ws}/dms"),
+    ("GET", "/v1/workspaces/{ws}/roster"),
+    ("PUT", "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}"),
+    (
+        "DELETE",
+        "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+    ),
+    ("PUT", "/v1/workspaces/{ws}/channels/{ch}/read-state"),
+    ("PUT", "/v1/workspaces/{ws}/inbox/{item}/read"),
+];
+
 #[test]
 fn the_routes_the_cli_calls_are_exactly_the_closed_table() {
     let ours: BTreeSet<(&str, &str)> = Route::ALL
@@ -65,7 +96,11 @@ fn the_routes_the_cli_calls_are_exactly_the_closed_table() {
     let theirs: BTreeSet<(&str, &str)> = DEV_ROUTE_TABLE
         .iter()
         .map(|route| (route.method, route.template))
+        .filter(|pair| !NOT_YET_A_COMMAND.contains(pair))
         .collect();
+    assert!(NOT_YET_A_COMMAND.iter().all(|pair| DEV_ROUTE_TABLE
+        .iter()
+        .any(|r| (r.method, r.template) == *pair)));
     assert_eq!(
         ours.len(),
         Route::ALL.len(),

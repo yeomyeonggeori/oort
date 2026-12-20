@@ -97,28 +97,35 @@ tenant-isolation, auth, push, attachment and webhook suites listed in
   log in as it, and every long-running service uses one of the roles above. The
   stack creates no other login role that bypasses RLS; the helper roles that
   migrations add are `NOLOGIN NOBYPASSRLS`.
-- **Role posture is checked at deploy time, not when the API starts.** In the
+- **Database role checks at deploy time and API startup.** In the
   self-host stack the `runtime-roles` service provisions the roles,
   `momo-migrate` refuses to migrate unless the four runtime roles have exactly
   that posture, and the API, relay, webhook sender and agent worker start only
   after `migrate` has succeeded (`infra/rust/docker-compose.rust.yml`,
   `server-rust/bins/momo-migrate/src/main.rs`). `scripts/oort doctor` reports a
-  blocker when the API's database URL does not use `momo_app`. The API's request
-  pool does not check which role it connected as. One part of the API process
-  does: the scheduled-message tick (ADR-0208) asks its own pool which role it is
+  blocker when the API's database URL does not use `momo_app`. Before listening,
+  the API checks `current_user` on its request pool and exits if the role is a
+  superuser, has `BYPASSRLS`, or cannot be verified (TEN-17). This one-time
+  check tests privileges and does not enforce a particular role name.
+  The scheduled-message tick (ADR-0208) checks its own pool the same way
   at boot (and again every tick interval while the database could not answer),
   and on a role that skips row-level security it neither ticks nor accepts
   schedules (the routes answer 503 `scheduler_disabled`).
 - **Fail-closed configuration.** `momo-server` refuses to start when, in
   `staging`, `prod`, `production` or `internal-host`, the realtime proxy secret
-  is missing or a placeholder; when `PROVIDER_LINK_MASTER_KEY` or
-  `GITHUB_APP_MASTER_KEY` reuses the JWT secret or another master key; when a
-  webhook master key is missing, or the two webhook master keys are the same
-  value (unless both are still the legacy copy of the JWT secret, which boots
-  with a warning); or when the in-memory `stub` file archive is selected in a
-  deployed environment
+  is missing or a placeholder; when `GITHUB_APP_MASTER_KEY` reuses the JWT
+  secret or another root secret; when a webhook master key is missing, or the
+  two webhook master keys are the same value (unless both are still the legacy
+  copy of the JWT secret, which boots with a warning); or when the in-memory
+  `stub` file archive is selected in a deployed environment
   (`server-rust/bins/momo-server/src/config.rs`, covered by unit tests that run
-  in PR CI).
+  in PR CI). `momo-server` never reads `PROVIDER_LINK_MASTER_KEY`
+  (`server-rust/bins/momo-server/tests/model_vault_seal_static_guard.rs`);
+  `momo-agent-worker` rejects `PROVIDER_LINK_MASTER_KEY` and disables model
+  calls (including the environment fallback) when it is missing, empty, shorter
+  than 32 bytes, a placeholder, or reuses another root secret present at boot,
+  and refuses to start when `MODEL_VAULT_INTERNAL_AUTH_KEY` equals an accepted
+  `PROVIDER_LINK_MASTER_KEY` (`server-rust/bins/momo-agent-worker/src/config.rs`).
 - **Image provenance.** Published images come from a manually dispatched
   workflow that runs only on `main` and waits for the `release` Environment's
   required reviewer. It builds each architecture with buildx provenance and an
@@ -173,9 +180,12 @@ separate random values for a fresh install, and writes the env file with mode
 two webhook keys as copies of the JWT secret and `oort doctor` warns until you
 rotate them (ADR-0004 amendment 4). Public PR CI runs gitleaks on every pull
 request into `main` or a track branch (`.github/workflows/pr-ci.yml`). Use a
-separate value for each trust domain:
-the server refuses to start when `PROVIDER_LINK_MASTER_KEY` or
-`GITHUB_APP_MASTER_KEY` reuses the JWT secret or another master key.
+separate value for each trust domain: `momo-server` refuses to start when
+`GITHUB_APP_MASTER_KEY` reuses the JWT secret or another root secret and never
+reads `PROVIDER_LINK_MASTER_KEY`, while `momo-agent-worker` rejects a missing,
+short, placeholder or reused `PROVIDER_LINK_MASTER_KEY` (disabling model calls,
+including the environment fallback) and refuses to start if
+`MODEL_VAULT_INTERNAL_AUTH_KEY` equals an accepted `PROVIDER_LINK_MASTER_KEY`.
 
 Model-provider credentials follow
 [ADR-0004](docs/adr/0004-codex-oauth-hermes-provider-boundary.md) and its

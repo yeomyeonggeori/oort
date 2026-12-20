@@ -82,6 +82,8 @@ pub enum ConfigError {
     MissingDatabaseUrl,
     #[error("{0} must be a number")]
     NotANumber(&'static str),
+    #[error("{0} must be >= 0")]
+    MustBeNonNegative(&'static str),
     #[error(
         "push drain is enabled but no relay signing key is configured: set \
          MOMO_PUSH_RELAY_PRIVATE_KEY_PATH to an Ed25519 key, or set \
@@ -89,6 +91,13 @@ pub enum ConfigError {
          local mock relay accepts those — the Dawn relay answers 403)"
     )]
     PushRelaySigningKeyMissing,
+    /// ADR-0122 증보 2026-11-30 D-H11 2 (#6235 ④). Names the keys, never the value.
+    #[error(
+        "MOMO_HUDDLE_SWEEP_LIVEKIT_URL (or MOMO_LIVEKIT_URL) must be wss:// or https:// \
+         unless it names a loopback or private-range IP or a single-label service name \
+         (ADR-0122 증보 D-H11)"
+    )]
+    PlaintextLiveKitUrl,
 }
 
 /// Push-candidate drain configuration (ADR-0120, batch P2).
@@ -210,6 +219,12 @@ pub struct NotifierConfig {
     /// payload that expires after 30 days does not need the 300 ms tier-sweep
     /// cadence the loop used to borrow.
     pub share_retention_interval: Duration,
+    /// #7414 (ADR-0196 증보 2026-12-14 D29 · ADR-0200): `MOMO_TOOL_MESSAGE_RETENTION_DAYS`
+    /// (default 30; `0` disables pruning; negative values refuse to boot).
+    pub tool_message_retention_days: i32,
+    /// #7414: `MOMO_TOOL_MESSAGE_RETENTION_BATCH` (default 100, clamped `1..=500`) — max
+    /// `tool_call` / `tool_result` rows pruned per workspace per tick.
+    pub tool_message_retention_batch: i64,
     /// ADR-0200 D1-4 (#3744): when the stall sweep ends a hosted run whose agent went quiet.
     /// `MOMO_RUN_LEASE_ABANDON_HOURS` (2, clamped 1..=168): the lease expired this long ago, no
     /// one re-claimed it and the run has had no event. `MOMO_RUN_UNCLAIMED_EXPIRE_HOURS` (24,
@@ -246,6 +261,63 @@ fn env_number_from<T: std::str::FromStr>(
     }
 }
 
+/// Parse `(retention_days, batch)` for the built-in agent tool message retention sweep (#7414).
+///
+/// * `MOMO_TOOL_MESSAGE_RETENTION_DAYS`: default 30, `0` = disabled ("정리 안 함"), negative =
+///   boot refusal.
+/// * `MOMO_TOOL_MESSAGE_RETENTION_BATCH`: default 100, clamped `1..=500`.
+pub(crate) fn tool_message_retention_from(
+    get: &dyn Fn(&str) -> Option<String>,
+) -> Result<(i32, i64), ConfigError> {
+    let days = env_number_from(
+        get,
+        "MOMO_TOOL_MESSAGE_RETENTION_DAYS",
+        momo_messaging::DEFAULT_TOOL_MESSAGE_RETENTION_DAYS,
+    )?;
+    if days < 0 {
+        return Err(ConfigError::MustBeNonNegative(
+            "MOMO_TOOL_MESSAGE_RETENTION_DAYS",
+        ));
+    }
+    let batch = env_number_from(
+        get,
+        "MOMO_TOOL_MESSAGE_RETENTION_BATCH",
+        momo_messaging::DEFAULT_TOOL_MESSAGE_RETENTION_BATCH,
+    )?
+    .clamp(
+        momo_messaging::MIN_TOOL_MESSAGE_RETENTION_BATCH,
+        momo_messaging::MAX_TOOL_MESSAGE_RETENTION_BATCH,
+    );
+    Ok((days, batch))
+}
+
+/// The huddle sweep part of the config, read through `get` so a test can hand
+/// in a map. Incomplete or malformed LiveKit values leave the sweep off, as
+/// before; a complete unit whose effective URL is plaintext to anything but a
+/// loopback or private-range IP or a single-label service name refuses to boot
+/// (ADR-0122 증보 2026-11-30 D-H11 2, #6235 ④).
+fn huddle_sweep_from(
+    get: &dyn Fn(&str) -> Option<String>,
+    interval: Duration,
+) -> Result<Option<HuddleSweepConfig>, ConfigError> {
+    // The server's own route to LiveKit may differ from the one clients use
+    // (compose: `http://livekit:7880` on the private network vs a
+    // loopback/public ws URL). Default: the same.
+    let url = get("MOMO_HUDDLE_SWEEP_LIVEKIT_URL").or_else(|| get("MOMO_LIVEKIT_URL"));
+    let Some(config) = HuddleSweepConfig::parse(
+        get("MOMO_LIVEKIT_API_KEY").as_deref(),
+        get("MOMO_LIVEKIT_API_SECRET").as_deref(),
+        url.as_deref(),
+        interval,
+    ) else {
+        return Ok(None);
+    };
+    if !momo_messaging::huddle::livekit_url_transport_allowed(url.as_deref().unwrap_or_default()) {
+        return Err(ConfigError::PlaintextLiveKitUrl);
+    }
+    Ok(Some(config))
+}
+
 /// The attachment Drive reclaim part of the config, read through `get` so a test can hand in a
 /// map. The one line that matters is the first argument: `MOMO_ATTACHMENT_RECLAIM` is what turns
 /// the delete on (exactly `1`), and it reaches [`AttachmentReclaimConfig::delete_enabled`] here.
@@ -279,6 +351,8 @@ impl NotifierConfig {
         // LiveKit call per active huddle, so it must never inherit the 300 ms
         // poll cadence.
         let huddle_sweep_ms: u64 = env_number("MOMO_HUDDLE_SWEEP_INTERVAL_MS", 30_000u64)?;
+        let (tool_message_retention_days, tool_message_retention_batch) =
+            tool_message_retention_from(&env)?;
 
         Ok(NotifierConfig {
             database_url,
@@ -292,17 +366,10 @@ impl NotifierConfig {
             host_offline_grace_seconds: env_number("MOMO_HOST_OFFLINE_GRACE_S", 90i64)?.max(1),
             t3_enabled: env("MOMO_T3_ENABLED").as_deref() == Some("1"),
             push: PushConfig::from_env(poll_ms)?,
-            huddle_sweep: HuddleSweepConfig::parse(
-                env("MOMO_LIVEKIT_API_KEY").as_deref(),
-                env("MOMO_LIVEKIT_API_SECRET").as_deref(),
-                // The server's own route to LiveKit may differ from the one
-                // clients use (compose: `http://livekit:7880` on the private
-                // network vs a loopback/public ws URL). Default: the same.
-                env("MOMO_HUDDLE_SWEEP_LIVEKIT_URL")
-                    .or_else(|| env("MOMO_LIVEKIT_URL"))
-                    .as_deref(),
+            huddle_sweep: huddle_sweep_from(
+                &env,
                 Duration::from_millis(huddle_sweep_ms.max(1_000)),
-            ),
+            )?,
             huddle_sweep_database_url: env("MOMO_HUDDLE_SWEEP_DATABASE_URL"),
             avatar_reclaim: AvatarReclaimConfig::parse(
                 env("MOMO_DRIVE_ARCHIVE_BACKEND")
@@ -329,6 +396,8 @@ impl NotifierConfig {
             share_retention_interval: Duration::from_millis(
                 env_number("MOMO_SHARE_RETENTION_INTERVAL_MS", 600_000u64)?.max(10_000),
             ),
+            tool_message_retention_days,
+            tool_message_retention_batch,
             run_stall: momo_outbox::StallPolicy {
                 lease_grace_seconds: env_number("MOMO_RUN_LEASE_ABANDON_HOURS", 2i64)?
                     .clamp(1, 168)
@@ -366,6 +435,8 @@ impl NotifierConfig {
             share_retention_database_url: None,
             work_permission_sweep_database_url: None,
             share_retention_interval: Duration::from_millis(300),
+            tool_message_retention_days: momo_messaging::DEFAULT_TOOL_MESSAGE_RETENTION_DAYS,
+            tool_message_retention_batch: momo_messaging::DEFAULT_TOOL_MESSAGE_RETENTION_BATCH,
             run_stall: momo_outbox::StallPolicy::default(),
         }
     }
@@ -525,6 +596,66 @@ mod tests {
         assert!(local.is_none());
     }
 
+    /// #6235 ④: the sweep judges its effective URL (the override, else the
+    /// client one); outside plaintext refuses to boot, an unset huddle boots.
+    #[test]
+    fn huddle_sweep_outside_plaintext_url_refuses_to_boot_and_an_unset_huddle_still_boots() {
+        let tick = Duration::from_secs(30);
+        let sweep = |pairs: Vec<(&'static str, &'static str)>| {
+            huddle_sweep_from(
+                &move |key: &str| {
+                    pairs
+                        .iter()
+                        .find(|(k, _)| *k == key)
+                        .map(|(_, v)| (*v).to_string())
+                },
+                tick,
+            )
+        };
+        let keys = [
+            ("MOMO_LIVEKIT_API_KEY", "key"),
+            ("MOMO_LIVEKIT_API_SECRET", "secret"),
+        ];
+        let with = |extra: &[(&'static str, &'static str)]| {
+            let mut pairs = keys.to_vec();
+            pairs.extend_from_slice(extra);
+            sweep(pairs)
+        };
+        assert!(matches!(
+            with(&[("MOMO_LIVEKIT_URL", "ws://media.example.com:7880")]),
+            Err(ConfigError::PlaintextLiveKitUrl)
+        ));
+        assert!(matches!(
+            with(&[
+                ("MOMO_LIVEKIT_URL", "wss://media.example.com"),
+                (
+                    "MOMO_HUDDLE_SWEEP_LIVEKIT_URL",
+                    "http://media.example.com:7880"
+                ),
+            ]),
+            Err(ConfigError::PlaintextLiveKitUrl)
+        ));
+        assert!(matches!(
+            sweep(vec![("MOMO_LIVEKIT_URL", "ws://media.example.com:7880")]),
+            Ok(None)
+        ));
+        assert!(matches!(sweep(vec![]), Ok(None)));
+        for allowed in [
+            "ws://127.0.0.1:7880",
+            "http://10.0.0.4:7880",
+            "http://livekit:7880",
+            "wss://media.example.com",
+        ] {
+            assert!(
+                matches!(
+                    with(&[("MOMO_HUDDLE_SWEEP_LIVEKIT_URL", allowed)]),
+                    Ok(Some(_))
+                ),
+                "{allowed}"
+            );
+        }
+    }
+
     #[test]
     fn log_filter_prefers_rust_log_then_the_compose_log_level() {
         assert_eq!(choose_log_filter(None, None), "info");
@@ -591,5 +722,58 @@ mod tests {
         assert_eq!(config.sweep_interval, Duration::from_millis(300));
         assert_eq!(config.lifecycle_claim_delay_seconds, 5);
         assert_eq!(config.host_offline_grace_seconds, 90);
+        assert_eq!(config.tool_message_retention_days, 30);
+        assert_eq!(config.tool_message_retention_batch, 100);
+    }
+
+    #[test]
+    fn t7414_tool_message_retention_config_defaults_allows_zero_and_rejects_negative() {
+        let lookup = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| (*v).to_string())
+            }
+        };
+        assert_eq!(
+            tool_message_retention_from(&lookup(&[])).unwrap(),
+            (30, 100)
+        );
+        assert_eq!(
+            tool_message_retention_from(&lookup(&[("MOMO_TOOL_MESSAGE_RETENTION_DAYS", "0")]))
+                .unwrap(),
+            (0, 100)
+        );
+        assert_eq!(
+            tool_message_retention_from(&lookup(&[
+                ("MOMO_TOOL_MESSAGE_RETENTION_DAYS", "14"),
+                ("MOMO_TOOL_MESSAGE_RETENTION_BATCH", "50"),
+            ]))
+            .unwrap(),
+            (14, 50)
+        );
+        assert_eq!(
+            tool_message_retention_from(&lookup(&[("MOMO_TOOL_MESSAGE_RETENTION_BATCH", "0"),]))
+                .unwrap()
+                .1,
+            1
+        );
+        assert_eq!(
+            tool_message_retention_from(&lookup(&[("MOMO_TOOL_MESSAGE_RETENTION_BATCH", "9999"),]))
+                .unwrap()
+                .1,
+            500
+        );
+        assert!(matches!(
+            tool_message_retention_from(&lookup(&[("MOMO_TOOL_MESSAGE_RETENTION_DAYS", "-1")])),
+            Err(ConfigError::MustBeNonNegative(
+                "MOMO_TOOL_MESSAGE_RETENTION_DAYS"
+            ))
+        ));
+        assert!(matches!(
+            tool_message_retention_from(&lookup(&[("MOMO_TOOL_MESSAGE_RETENTION_DAYS", "abc")])),
+            Err(ConfigError::NotANumber("MOMO_TOOL_MESSAGE_RETENTION_DAYS"))
+        ));
     }
 }

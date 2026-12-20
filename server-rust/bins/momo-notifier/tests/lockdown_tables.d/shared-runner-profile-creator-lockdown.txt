@@ -1,0 +1,4 @@
+# #7702 ADR-0228 D2 · ADR-0229 R73: shared-runner personal profile creator designation table.
+# momo_app alone holds SELECT/INSERT/UPDATE.
+shared_runner_profile_creator
+allow shared_runner_profile_creator momo_app SELECT,INSERT,UPDATE

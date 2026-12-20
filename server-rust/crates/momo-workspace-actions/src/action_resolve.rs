@@ -17,9 +17,10 @@ use momo_messaging::name_guard::{
     validated_agent_status_emoji, validated_agent_status_text, validated_agent_tagline, RosterName,
 };
 use momo_messaging::{
-    load_roster_names_in_tx, lock_display_name_namespace_in_tx, normalize_channel_kind,
-    normalize_channel_name, normalize_channel_topic, read_agent_card_in_tx, AgentCard, FieldPatch,
-    PinAction,
+    create_hits_general_lock, fold_channel_name, load_roster_names_in_tx,
+    lock_display_name_namespace_in_tx, normalize_channel_kind, normalize_channel_name,
+    normalize_channel_topic, read_agent_card_in_tx, AgentCard, FieldPatch, PinAction,
+    LOCKED_CHANNEL_NAME,
 };
 use momo_settings::{
     is_valid_handle, merge_workspace_settings, normalized_invite_role, read_workspace_settings,
@@ -97,8 +98,34 @@ pub enum CardAudience {
 /// * its `topic`, like the card's `rationale`, is the agent's own sentence to a person who did
 ///   not ask: at most 140 characters
 ///   under the profile-tagline rules (no controls, links or mentions), and what is stored is the
-///   sentence **as those rules normalised it** (review M4).
+///   sentence **as those rules normalised it** (review M4);
+/// * `expression.create` is **one picture** (ADR-0186 v9 X9-2, #6137): exactly one candidate — or, on
+///   the stored form, one draft — made by the agent (`generated`, so no link the server would fetch,
+///   no attachment and no kept assembly that need a person's run), with nobody's face declared. The
+///   stored draft's own origin and face are proved by the resolver ([`resolve_action_with_origin_in_tx`]).
 pub fn initiative_args_checks(validated: &mut ValidatedActionArgs) -> Result<(), ActionRejection> {
+    if let ActionArgs::ExpressionCreate {
+        candidates,
+        drafts,
+        subject,
+    } = &validated.args
+    {
+        let not_one = || ActionRejection::new("an unasked expression is one generated picture");
+        let pictures = if candidates.is_empty() {
+            drafts.len()
+        } else {
+            candidates.len()
+        };
+        if pictures != 1 || subject.is_some() {
+            return Err(not_one());
+        }
+        if candidates.iter().any(|candidate| {
+            !matches!(candidate.image, ExpressionImageSpec::Generated { .. })
+                || candidate.meta.subject_member_id.is_some()
+        }) {
+            return Err(not_one());
+        }
+    }
     if let ActionArgs::ChannelCreate { kind, topic, .. } = &mut validated.args {
         if *kind != "private" {
             return Err(ActionRejection::new("channel kind is not proposable"));
@@ -749,6 +776,12 @@ pub fn channel_create_args(args: &Value) -> Result<ValidatedActionArgs, ActionRe
         optional_string(object, "name")?.ok_or_else(|| ActionRejection::new("name is required"))?;
     let name = normalize_channel_name(raw_name)
         .map_err(|invalid| ActionRejection::new(invalid.to_string()))?;
+    // ADR-0225 D10 (#6550): archiving `general` never frees the name for a new channel.
+    if create_hits_general_lock(&name) {
+        return Err(ActionRejection::new(
+            "the general channel cannot be renamed or taken as a name",
+        ));
+    }
     // Private unless the proposal says otherwise, and `dm` is not a kind here.
     let kind_raw = optional_string(object, "kind")?;
     if let Some(kind) = kind_raw {
@@ -2411,11 +2444,34 @@ pub async fn resolve_visible_channel_in_tx(
     }))
 }
 
-/// ADR-0225 D7: a live public or private channel whose name is a **different** name
-/// that reads the same as the proposed `name`
+/// ADR-0225 D7 · D10 (#6594): whether `proposed` looks like the reserved
+/// `general` channel name ([`LOCKED_CHANNEL_NAME`]).
+///
+/// Checked on agent `channel.create` proposals and decisions even when the
+/// workspace's `general` channel is archived (or absent), matching the create
+/// path's post-archive `general` lock while leaving look-alikes of other
+/// archived channels allowed.
+pub fn proposed_channel_name_looks_like_general(proposed: &str) -> bool {
+    channel_names_look_alike(LOCKED_CHANNEL_NAME, proposed)
+}
+
+/// What [`lookalike_channel_in_tx`] matched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LookalikeChannelMatch {
+    /// A concrete public/private channel row in this workspace (live, or an
+    /// archived `general` channel).
+    Channel(Uuid),
+    /// The reserved `general` channel name (`LOCKED_CHANNEL_NAME`), when no
+    /// `general` row exists in the workspace.
+    LockedGeneral,
+}
+
+/// ADR-0225 D7 · D10: a live public or private channel — or the workspace's
+/// archived/reserved `general` channel (#6594) — whose name is a **different**
+/// name that reads the same as the proposed `name`
 /// ([`channel_names_look_alike`]), or `None`.
 ///
-/// Which channels are compared depends on when this runs — here and nowhere else:
+/// Which live channels are compared depends on when this runs — here and nowhere else:
 ///
 /// * on the **proposal**, the channels the proposer can see (open to people, or the
 ///   agent a live member — the [`resolve_visible_channel_in_tx`] rule). A
@@ -2426,13 +2482,18 @@ pub async fn resolve_visible_channel_in_tx(
 ///   The tap is then refused like a name taken since the proposal
 ///   (`action_args_invalid`), which tells nobody more than that, and a look-alike
 ///   made between the proposal and the tap is caught.
+/// * in **both** stages, `LOCKED_CHANNEL_NAME` (`"general"`) is always compared
+///   even after the workspace's `general` channel has been archived, so archiving
+///   `general` never lets an agent raise an approval card for a `general`
+///   look-alike. Because `"general"` is a fixed reserved name, refusing its
+///   look-alikes reveals nothing about any private channel.
 async fn lookalike_channel_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     proposer_member_id: Uuid,
     name: &str,
     origin: ArgsOrigin,
-) -> Result<Option<Uuid>, momo_db::DbError> {
+) -> Result<Option<LookalikeChannelMatch>, momo_db::DbError> {
     let seen_by = match origin {
         ArgsOrigin::Proposal => Some(proposer_member_id),
         ArgsOrigin::Stored => None,
@@ -2450,10 +2511,35 @@ async fn lookalike_channel_in_tx(
         .bind(seen_by)
         .fetch_all(&mut *conn)
         .await?;
-    Ok(rows
+    if let Some((id, _)) = rows
         .into_iter()
         .find(|(_, existing)| channel_names_look_alike(existing, name))
-        .map(|(id, _)| id))
+    {
+        return Ok(Some(LookalikeChannelMatch::Channel(id)));
+    }
+
+    if proposed_channel_name_looks_like_general(name) {
+        let rows: Vec<(Uuid, String)> = momo_db::sqlx::query_as(
+            "SELECT c.id, c.name FROM channel c \
+              WHERE c.workspace_id = $1 \
+                AND c.kind IN ('public', 'private') \
+                AND c.name IS NOT NULL \
+              ORDER BY (c.archived_at IS NULL) DESC, c.id",
+        )
+        .bind(workspace_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        let general_id = rows
+            .into_iter()
+            .find(|(_, existing)| fold_channel_name(existing) == LOCKED_CHANNEL_NAME)
+            .map(|(id, _)| id);
+        return Ok(Some(match general_id {
+            Some(id) => LookalikeChannelMatch::Channel(id),
+            None => LookalikeChannelMatch::LockedGeneral,
+        }));
+    }
+
+    Ok(None)
 }
 
 /// Look `handles` up among the workspace's active members.
@@ -2710,6 +2796,26 @@ pub async fn resolve_pin_target_scoped_in_tx(
 
 /// The proposer must be an active, unpaused agent member of this workspace *now*
 /// (the hosted identity check requires `paused = false` too).
+/// #6760: the refusal a member's own external connection gets for any card that would seat it.
+pub const PERSONAL_CONNECTION_SEAT_IS_A_REQUEST: &str =
+    "a personal connection is seated through a seat request";
+
+/// #6760 (ADR-0162 증보 13 PX2): is the proposer a member's own external connection
+/// (`agent.personal_external_owner_id` set)?
+async fn proposer_is_personal_external_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    proposer_member_id: Uuid,
+) -> Result<bool, DbError> {
+    Ok(momo_agent::teammate_call::personal_external_owner_in_tx(
+        conn,
+        workspace_id,
+        proposer_member_id,
+    )
+    .await?
+    .is_some())
+}
+
 pub async fn proposer_is_live_agent_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -3160,9 +3266,13 @@ pub async fn resolve_action_with_origin_in_tx(
                                 ArgsOrigin::Proposal => "proposal",
                                 ArgsOrigin::Stored => "decision",
                             },
-                            // An id, never a name: who reads the audit log may not be
-                            // in that private channel.
-                            "similar_channel_id": similar.to_string(),
+                            // An id (or null for the reserved `general` lock with no row),
+                            // never a name: who reads the audit log may not be in that
+                            // private channel.
+                            "similar_channel_id": match similar {
+                                LookalikeChannelMatch::Channel(id) => Value::String(id.to_string()),
+                                LookalikeChannelMatch::LockedGeneral => Value::Null,
+                            },
                         }),
                     ),
                 )
@@ -3173,6 +3283,16 @@ pub async fn resolve_action_with_origin_in_tx(
             else {
                 return Ok(Err(ActionRejection::new("member handle did not resolve")));
             };
+            // #6760 (PX2): seating a member's own external connection in the new room would
+            // widen its approved set with no seat request — the same door as above.
+            if *add_proposer
+                && proposer_is_personal_external_in_tx(conn, workspace_id, proposer_member_id)
+                    .await?
+            {
+                return Ok(Err(ActionRejection::new(
+                    PERSONAL_CONNECTION_SEAT_IS_A_REQUEST,
+                )));
+            }
             // `addProposer: false` with the proposer's own handle in the list
             // would make the card contradict itself (「참여: 아니요」 beside the
             // agent in the member list) and seat the agent anyway.
@@ -3336,6 +3456,15 @@ pub async fn resolve_action_with_origin_in_tx(
         } => {
             if !proposer_is_live_agent_in_tx(conn, workspace_id, proposer_member_id).await? {
                 return Ok(Err(ActionRejection::new("proposer is not an active agent")));
+            }
+            // #6760 (ADR-0162 증보 13 PX2): a member's own external connection is seated only
+            // through its owner's seat request and another approver's decision (the request
+            // table's rules), never through this card. Judged on the proposal and again on the
+            // stored arguments at the decision.
+            if proposer_is_personal_external_in_tx(conn, workspace_id, proposer_member_id).await? {
+                return Ok(Err(ActionRejection::new(
+                    PERSONAL_CONNECTION_SEAT_IS_A_REQUEST,
+                )));
             }
             // The connection row is locked FIRST (the hosted canon's order:
             // connection before channel and membership rows). Only the
@@ -3828,112 +3957,160 @@ pub async fn resolve_action_with_origin_in_tx(
             if !proposer_is_live_agent_in_tx(conn, workspace_id, proposer_member_id).await? {
                 return Ok(Err(ActionRejection::new("proposer is not an active agent")));
             }
-            // The run was raised by a person (never from an argument): attachments are that
-            // person's, in the conversation the agent was called in.
             let unresolved = || ActionRejection::new("expression target did not resolve");
-            let Some(run_id) = run_id else {
-                return Ok(Err(unresolved()));
-            };
-            let Some((requester, run_channel)) = momo_messaging::requester_of_run_in_tx(
-                conn,
-                workspace_id,
-                run_id,
-                proposer_member_id,
-            )
-            .await?
-            else {
-                return Ok(Err(unresolved()));
-            };
-            if origin == ArgsOrigin::Proposal {
-                // The face, if any, is a live human of THIS conversation: a card must never be
-                // the first to say that somebody outside the room exists.
-                if let Some(face) = *subject {
-                    if !face_is_human_in_room_in_tx(conn, workspace_id, face, run_channel).await? {
+            // **A card nobody asked for** (ADR-0186 v9 X9-2, #6137): one picture the agent made, with
+            // nobody's face — `initiative_args_checks` has already narrowed the arguments, and there
+            // is no person's run to resolve attachments against. A decision proves the stored draft is
+            // still exactly that: this approval's one draft, by this proposer, generated, faceless, no
+            // original photo.
+            if matches!(audience, CardAudience::Owner(_)) {
+                if origin == ArgsOrigin::Proposal {
+                    validated.rows = vec![actions::action_row(
+                        "후보",
+                        "1개 — 에이전트가 먼저 만든 그림이에요. 저장될 그림을 보고 승인해요",
+                    )];
+                } else {
+                    let Some(approval_id) = decision_approval_id else {
+                        return Ok(Err(unresolved()));
+                    };
+                    let rows = momo_db::sqlx::query_as::<_, (Uuid, bool)>(
+                        "SELECT id, (subject_member_id IS NULL AND creator = $3 \
+                                     AND origin->>'kind' = 'generated' \
+                                     AND origin_source_attachment_id IS NULL) \
+                           FROM expression_draft \
+                          WHERE workspace_id = $1 AND approval_id = $2 ORDER BY candidate_index",
+                    )
+                    .bind(workspace_id)
+                    .bind(approval_id)
+                    .bind(proposer_member_id)
+                    .fetch_all(&mut *conn)
+                    .await?;
+                    if rows.len() != 1
+                        || rows.iter().map(|row| row.0).collect::<Vec<_>>() != *drafts
+                        || !rows[0].1
+                    {
                         return Ok(Err(unresolved()));
                     }
                 }
-                // V4's own judgement, reused: the requester's, complete, undeleted, in this
-                // conversation. Another person's photo, another conversation's file and an
-                // unknown id are the same refusal.
-                let mut from_attachment = false;
-                for candidate in candidates.iter() {
-                    if let ExpressionImageSpec::Attachment(attachment_id) = &candidate.image {
-                        from_attachment = true;
-                        // The expression's own use of the judgement: a GIF and a video are
-                        // sources too (ADR-0186 X8-1/X8-2). `prepare_expression` asks for the
-                        // same use, so the two never disagree about which file exists.
-                        let found = momo_messaging::find_requester_attachment_for_in_tx(
-                            conn,
-                            workspace_id,
-                            requester,
-                            run_channel,
-                            *attachment_id,
-                            momo_expressions::INPUT_BYTES as i64,
-                            momo_messaging::RequesterAttachmentUse::ExpressionSource,
-                        )
-                        .await?;
-                        if found.is_none() {
+                *subject = None;
+                validated.rows.push(actions::action_row(
+                    "얼굴",
+                    "없음 — 사람 얼굴이 없다고 에이전트가 밝혔어요",
+                ));
+                validated.rows.push(actions::action_row(
+                    "보관 범위",
+                    "승인하면 팀 보관함에 저장돼 워크스페이스 전체가 쓸 수 있어요",
+                ));
+                GateSubject::Workspace
+            } else {
+                // The run was raised by a person (never from an argument): attachments are that
+                // person's, in the conversation the agent was called in.
+                let Some(run_id) = run_id else {
+                    return Ok(Err(unresolved()));
+                };
+                let Some((requester, run_channel)) = momo_messaging::requester_of_run_in_tx(
+                    conn,
+                    workspace_id,
+                    run_id,
+                    proposer_member_id,
+                )
+                .await?
+                else {
+                    return Ok(Err(unresolved()));
+                };
+                if origin == ArgsOrigin::Proposal {
+                    // The face, if any, is a live human of THIS conversation: a card must never be
+                    // the first to say that somebody outside the room exists.
+                    if let Some(face) = *subject {
+                        if !face_is_human_in_room_in_tx(conn, workspace_id, face, run_channel)
+                            .await?
+                        {
                             return Ok(Err(unresolved()));
                         }
                     }
-                }
-                validated.rows = vec![actions::action_row(
-                    "후보",
-                    format!("{}개 — 저장될 그림을 보고 하나를 골라요", candidates.len()),
-                )];
-                if from_attachment {
-                    validated.rows.push(actions::action_row(
+                    // V4's own judgement, reused: the requester's, complete, undeleted, in this
+                    // conversation. Another person's photo, another conversation's file and an
+                    // unknown id are the same refusal.
+                    let mut from_attachment = false;
+                    for candidate in candidates.iter() {
+                        if let ExpressionImageSpec::Attachment(attachment_id) = &candidate.image {
+                            from_attachment = true;
+                            // The expression's own use of the judgement: a GIF and a video are
+                            // sources too (ADR-0186 X8-1/X8-2). `prepare_expression` asks for the
+                            // same use, so the two never disagree about which file exists.
+                            let found = momo_messaging::find_requester_attachment_for_in_tx(
+                                conn,
+                                workspace_id,
+                                requester,
+                                run_channel,
+                                *attachment_id,
+                                momo_expressions::INPUT_BYTES as i64,
+                                momo_messaging::RequesterAttachmentUse::ExpressionSource,
+                            )
+                            .await?;
+                            if found.is_none() {
+                                return Ok(Err(unresolved()));
+                            }
+                        }
+                    }
+                    validated.rows = vec![actions::action_row(
+                        "후보",
+                        format!("{}개 — 저장될 그림을 보고 하나를 골라요", candidates.len()),
+                    )];
+                    if from_attachment {
+                        validated.rows.push(actions::action_row(
                         "보관 범위",
                         "첨부를 원본으로 쓰면 팀 보관함에 저장돼 워크스페이스 전체가 쓸 수 있어요",
                     ));
-                }
-            } else {
-                // A decision: the drafts the card stands on are this approval's own, made by
-                // this proposer, in candidate order, all naming the same face.
-                let Some(approval_id) = decision_approval_id else {
-                    return Ok(Err(unresolved()));
-                };
-                let rows = momo_db::sqlx::query_as::<_, (Uuid, Option<Uuid>, Uuid)>(
-                    "SELECT id, subject_member_id, creator FROM expression_draft \
+                    }
+                } else {
+                    // A decision: the drafts the card stands on are this approval's own, made by
+                    // this proposer, in candidate order, all naming the same face.
+                    let Some(approval_id) = decision_approval_id else {
+                        return Ok(Err(unresolved()));
+                    };
+                    let rows = momo_db::sqlx::query_as::<_, (Uuid, Option<Uuid>, Uuid)>(
+                        "SELECT id, subject_member_id, creator FROM expression_draft \
                       WHERE workspace_id = $1 AND approval_id = $2 ORDER BY candidate_index",
-                )
-                .bind(workspace_id)
-                .bind(approval_id)
-                .fetch_all(&mut *conn)
-                .await?;
-                let same_ids = rows.iter().map(|row| row.0).collect::<Vec<_>>() == *drafts;
-                let face = rows.first().and_then(|row| row.1);
-                if !same_ids
-                    || rows
-                        .iter()
-                        .any(|row| row.1 != face || row.2 != proposer_member_id)
-                {
-                    return Ok(Err(unresolved()));
+                    )
+                    .bind(workspace_id)
+                    .bind(approval_id)
+                    .fetch_all(&mut *conn)
+                    .await?;
+                    let same_ids = rows.iter().map(|row| row.0).collect::<Vec<_>>() == *drafts;
+                    let face = rows.first().and_then(|row| row.1);
+                    if !same_ids
+                        || rows
+                            .iter()
+                            .any(|row| row.1 != face || row.2 != proposer_member_id)
+                    {
+                        return Ok(Err(unresolved()));
+                    }
+                    *subject = face;
                 }
-                *subject = face;
-            }
-            if let Some(face) = *subject {
-                let person = momo_db::sqlx::query_as::<_, (String, String)>(
+                if let Some(face) = *subject {
+                    let person = momo_db::sqlx::query_as::<_, (String, String)>(
                     "SELECT display_name, handle FROM member WHERE workspace_id = $1 AND id = $2",
                 )
                 .bind(workspace_id)
                 .bind(face)
                 .fetch_optional(&mut *conn)
                 .await?;
-                let label = person
-                    .map(|(name, handle)| actions::member_card_label(&name, &handle, false))
-                    .unwrap_or_else(|| "알 수 없는 멤버".to_string());
-                validated.rows.push(actions::action_row(
-                    "얼굴",
-                    format!("{label} — 그 본인만 승인할 수 있어요"),
-                ));
-            } else {
-                validated.rows.push(actions::action_row(
-                    "얼굴",
-                    "없음 — 사람 얼굴이 없다고 에이전트가 밝혔어요",
-                ));
+                    let label = person
+                        .map(|(name, handle)| actions::member_card_label(&name, &handle, false))
+                        .unwrap_or_else(|| "알 수 없는 멤버".to_string());
+                    validated.rows.push(actions::action_row(
+                        "얼굴",
+                        format!("{label} — 그 본인만 승인할 수 있어요"),
+                    ));
+                } else {
+                    validated.rows.push(actions::action_row(
+                        "얼굴",
+                        "없음 — 사람 얼굴이 없다고 에이전트가 밝혔어요",
+                    ));
+                }
+                GateSubject::Workspace
             }
-            GateSubject::Workspace
         }
         ActionArgs::PluginInstall { plugin_id, plugin } => {
             if !proposer_is_live_agent_in_tx(conn, workspace_id, proposer_member_id).await? {
@@ -4492,6 +4669,95 @@ mod tests {
         }
     }
 
+    /// ADR-0200 증보 8 L10 · LA5 (#6067): the agent reaction switch is not something a proposal
+    /// can write — neither the workspace key (`workspace.settings.update` takes two other keys) nor
+    /// the agent's own value (`agent.profile.update` takes closed profile fields). Every spelling,
+    /// alone or beside a legal key, is an argument error. The Agent Port's `oort_action_propose`
+    /// judges its arguments with this same function, so it is the Agent Port tool's door too.
+    #[test]
+    fn no_proposal_can_name_the_agent_reaction_switch() {
+        for (id, legal) in [
+            (
+                actions::ACTION_WORKSPACE_SETTINGS_UPDATE,
+                json!({"welcomePrompt": "환영해요"}),
+            ),
+            (
+                actions::ACTION_AGENT_PROFILE_UPDATE,
+                json!({"tagline": "회의록 정리"}),
+            ),
+        ] {
+            let action = actions::action_by_id(id).expect("registered");
+            assert!(
+                validated_action_args(action, &legal, 0).is_ok(),
+                "{id}: the control passes"
+            );
+            for key in ["agentReactions", "agent_reactions"] {
+                for value in [json!("free"), json!("off"), Value::Null] {
+                    let mut alone = serde_json::Map::new();
+                    alone.insert(key.to_string(), value.clone());
+                    let mut beside = legal.as_object().cloned().expect("object");
+                    beside.insert(key.to_string(), value.clone());
+                    for args in [Value::Object(alone), Value::Object(beside)] {
+                        assert!(
+                            validated_action_args(action, &args, 0).is_err(),
+                            "{id}: {args} must be refused"
+                        );
+                    }
+                }
+            }
+            let schema = action.args_schema();
+            let properties = schema["properties"].as_object().expect("closed schema");
+            assert!(
+                !properties.contains_key("agentReactions")
+                    && !properties.contains_key("agent_reactions")
+            );
+        }
+    }
+
+    /// ADR-0186 v9 X9-2 (#6137 · YA10): an unasked `expression.create` is one picture the agent made with
+    /// nobody's face — judged on the proposal (one `generated` candidate, no face) and on the stored form
+    /// (one draft). Two candidates, a link, an attachment, a kept assembly, a face and two drafts are each
+    /// refused; a card a person asked for keeps its four.
+    #[test]
+    fn an_unasked_expression_is_one_generated_faceless_picture() {
+        let action = actions::action_by_id(actions::ACTION_EXPRESSION_CREATE).expect("registered");
+        let generated = json!({"source": "generated", "mime": "image/png", "dataBase64": "iVBORw0KGgo=", "prompt": "별"});
+        let candidate = |subject: Value, image: Value| json!({"name": "unasked-comet", "displayName": "혜성", "tags": ["별"], "subjectMemberId": subject, "image": image});
+        let face = Uuid::from_u128(3).to_string();
+        let narrowed = |args: Value| {
+            let mut validated =
+                expression_create_args(&args, ArgsOrigin::Proposal).expect("parses");
+            initiative_args_checks(&mut validated)
+        };
+        assert!(
+            narrowed(json!({"candidates": [candidate(json!(null), generated.clone())]})).is_ok()
+        );
+        for refused in [
+            json!({"candidates": [candidate(json!(null), generated.clone()), candidate(json!(null), generated.clone())]}),
+            json!({"candidates": [candidate(json!(null), json!({"source": "url", "url": "https://example.com/a.png"}))]}),
+            json!({"candidates": [candidate(json!(null), json!({"source": "attachment", "attachmentId": face}))]}),
+            json!({"candidates": [candidate(json!(null), json!({"source": "assembled", "assemblyId": face, "index": 0}))]}),
+            json!({"candidates": [candidate(json!(face), generated.clone())]}),
+        ] {
+            assert!(narrowed(refused.clone()).is_err(), "{refused}");
+        }
+        let stored = |drafts: Vec<String>| {
+            let mut validated =
+                expression_create_args(&json!({"drafts": drafts}), ArgsOrigin::Stored)
+                    .expect("parses");
+            initiative_args_checks(&mut validated)
+        };
+        assert!(stored(vec![Uuid::from_u128(1).to_string()]).is_ok());
+        assert!(stored(vec![
+            Uuid::from_u128(1).to_string(),
+            Uuid::from_u128(2).to_string()
+        ])
+        .is_err());
+        // A card a person asked for is not narrowed: the checks are the unasked card's only.
+        let four = json!({"candidates": [candidate(json!(null), generated.clone()), candidate(json!(null), generated.clone())]});
+        assert!(validated_action_args(action, &four, 0).is_ok());
+    }
+
     /// ADR-0186 증보 v5 U-b-3 (#4704): the switch that bounds an agent's unasked cards is **not**
     /// something a proposal can write. `workspace.settings.update` takes exactly two keys, and
     /// `agent_initiative` — spelled as the bag spells it or as the wire would — is neither: refused,
@@ -4564,6 +4830,46 @@ mod tests {
                 .iter()
                 .all(|key| !key.to_lowercase().contains("limit")),
             "the tool the helper reads must not advertise a limits key: {advertised:?}"
+        );
+    }
+
+    /// ADR-0174 증보 2026-11-30 W2 (#6647): workspace default appearance is human-admin-only via
+    /// `PATCH …/settings`. An agent's `workspace.settings.update` proposal cannot name
+    /// `defaultAppearance` or `default_appearance` (alone, null, or beside a legal key), and the
+    /// action registry schema carries zero references to it.
+    #[test]
+    fn a_settings_proposal_cannot_name_default_appearance() {
+        let action =
+            actions::action_by_id(actions::ACTION_WORKSPACE_SETTINGS_UPDATE).expect("registered");
+        for args in [
+            json!({"defaultAppearance": {"theme": "graphite"}}),
+            json!({"default_appearance": {"theme": "graphite"}}),
+            json!({"defaultAppearance": null}),
+            json!({"default_appearance": null}),
+            json!({"welcomePrompt": "환영해요", "defaultAppearance": {"theme": "catalog:nord"}}),
+            json!({"roleLabels": {"owner": "대표"}, "default_appearance": {"accent": "seongun"}}),
+        ] {
+            assert!(
+                validated_action_args(action, &args, 0).is_err(),
+                "{args} must be refused"
+            );
+        }
+        // Positive control: legal keys are still accepted.
+        assert!(validated_action_args(action, &json!({"welcomePrompt": "환영해요"}), 0).is_ok());
+
+        let stored: Vec<&str> = SETTINGS_KEYS.iter().map(|(_, stored, _)| *stored).collect();
+        assert_eq!(stored, ["welcome_prompt", "role_labels"]);
+
+        let schema = action.args_schema();
+        let encoded = schema.to_string();
+        assert!(
+            !encoded.contains("defaultAppearance") && !encoded.contains("default_appearance"),
+            "workspace.settings.update args schema must not mention default appearance: {encoded}"
+        );
+        assert!(
+            !action.summary.contains("defaultAppearance")
+                && !action.summary.contains("default_appearance"),
+            "workspace.settings.update summary must not mention default appearance"
         );
     }
 
@@ -4813,6 +5119,68 @@ mod tests {
             long_domain.as_str(),
         ] {
             assert!(!plausible_egress_domain(bad), "{bad:?}");
+        }
+    }
+
+    /// ADR-0225 D10 (#6550): an agent cannot propose `channel.create` for `general`
+    /// under any folded spelling, while ordinary names and D7 lookalikes still pass
+    /// the pure argument check.
+    #[test]
+    fn channel_create_args_locks_every_folded_general_spelling_and_allows_others() {
+        for locked in [
+            "general",
+            "General",
+            "  GENERAL  ",
+            "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+        ] {
+            for kind in [None, Some("public"), Some("private")] {
+                let mut payload = json!({ "name": locked });
+                if let Some(kind) = kind {
+                    payload["kind"] = json!(kind);
+                }
+                let err = channel_create_args(&payload)
+                    .expect_err("general channel.create proposal must be refused");
+                assert_eq!(err.status, 400, "{payload}");
+            }
+        }
+        for allowed in ["general-2", "lounge", "g\u{0435}neral"] {
+            assert!(
+                channel_create_args(&json!({ "name": allowed })).is_ok(),
+                "{allowed:?} should pass pure channel.create validation"
+            );
+        }
+    }
+
+    /// ADR-0225 D7 · D10 (#6594): `general` look-alikes are detected regardless of
+    /// whether the workspace's `general` channel is live or archived, while ordinary
+    /// names and look-alikes of other names pass.
+    #[test]
+    fn proposed_channel_name_looks_like_general_blocks_lookalikes_and_allows_others() {
+        for lookalike in [
+            "g\u{0435}neral",
+            "gen\u{0435}r\u{0430}l",
+            "g\u{04bd}neral",
+            "g\u{0435}ne\u{0433}al",
+            "  G\u{0415}NERAL  ",
+        ] {
+            assert!(
+                proposed_channel_name_looks_like_general(lookalike),
+                "{lookalike:?} must be caught as a general look-alike"
+            );
+        }
+        for allowed in [
+            "general-2",
+            "general_chat",
+            "lounge",
+            "l\u{0435}gacy",
+            // Exact folded `general` is caught by `create_hits_general_lock`, not D7 look-alike.
+            "general",
+            "General",
+        ] {
+            assert!(
+                !proposed_channel_name_looks_like_general(allowed),
+                "{allowed:?} must not trigger the archived-general look-alike guard"
+            );
         }
     }
 }

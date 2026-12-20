@@ -1003,7 +1003,7 @@ WEBHOOK_INGRESS_MASTER_KEY=$WEBHOOK_INGRESS_MASTER_KEY
 OUTBOUND_WEBHOOK_MASTER_KEY=$OUTBOUND_WEBHOOK_MASTER_KEY
 MOMO_LIVEKIT_API_KEY=$LIVEKIT_API_KEY
 MOMO_LIVEKIT_API_SECRET=$LIVEKIT_API_SECRET
-MOMO_LIVEKIT_URL=ws://livekit.invalid:7880
+MOMO_LIVEKIT_URL=wss://livekit.invalid:7880
 AGENT_GATEWAY_MODE=gateway
 AGENT_GATEWAY_SECRET=$GATEWAY_SECRET
 MOMO_ALLOW_LEGACY_GATEWAY_SECRET=1
@@ -3780,6 +3780,39 @@ sample approvals-list get "/v1/workspaces/{workspaceId}/approvals" \
 guard_jq --arg id "$APPROVAL_UUID" '.approvals | map(select(.id == $id)) | length == 1' \
   "pending approvals include the rust gate fixture"
 
+# 받은함 읽기(#7237, ADR-0226 증보 E6) — 승인이 아직 pending 인 이 자리에서 읽어 `approvalsPending` 도
+# 표본에 실린다. 게이트 사람의 글에 게이트 에이전트가 단 스레드 답(thread_reply 항목)에 출처 줄(대신한
+# 사람 = 게이트 peer)과 고른 참조 줄을 심고, 항목이 자리표(순서 포함)만 싣고 peer id 는 싣지 않는지 본다.
+INBOX_ROOT_ID="$(lower_uuid)"
+INBOX_REPLY_ID="$(lower_uuid)"
+run_sql <<SQL
+BEGIN;
+SET LOCAL app.workspace_id = '$WS';
+SET LOCAL row_security = off;
+UPDATE channel_seq SET last_seq = last_seq + 1 WHERE workspace_id = '$WS' AND channel_id = '$GENERAL_CHANNEL_ID';
+INSERT INTO message (id, workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body)
+SELECT '$INBOX_ROOT_ID', '$WS', '$GENERAL_CHANNEL_ID', last_seq, 0, 0, '$GATE_MEMBER_ID', 'text', 'openapi inbox root'
+  FROM channel_seq WHERE workspace_id = '$WS' AND channel_id = '$GENERAL_CHANNEL_ID';
+UPDATE channel_seq SET last_seq = last_seq + 1 WHERE workspace_id = '$WS' AND channel_id = '$GENERAL_CHANNEL_ID';
+INSERT INTO message (id, workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body, root_id)
+SELECT '$INBOX_REPLY_ID', '$WS', '$GENERAL_CHANNEL_ID', last_seq, 0, 0, '$GATE_AGENT_ID', 'text', 'openapi inbox reply', '$INBOX_ROOT_ID'
+  FROM channel_seq WHERE workspace_id = '$WS' AND channel_id = '$GENERAL_CHANNEL_ID';
+INSERT INTO message_ref (workspace_id, message_id, ordinal, role, kind, target_id, run_id, on_behalf_of_member_id)
+VALUES ('$WS', '$INBOX_REPLY_ID', 0, 'origin', 'channel', '$GENERAL_CHANNEL_ID', '$CONTROL_RUN_UUID', '$GATE_PEER_ID'),
+       ('$WS', '$INBOX_REPLY_ID', 1, 'mention', 'channel', '$GENERAL_CHANNEL_ID', NULL, NULL);
+COMMIT;
+SQL
+sample inbox-list get "/v1/workspaces/{workspaceId}/inbox" \
+  "/v1/workspaces/$WS/inbox" 200 "" "$ACCESS"
+guard_jq --arg m "$INBOX_REPLY_ID" \
+  '[.items[] | select((.message.id | ascii_downcase) == $m) | .refs | map(.ordinal)] == [[0, 1]]' \
+  "the inbox item carries its reference stubs in ordinal order"
+guard_jq --arg m "$INBOX_REPLY_ID" --arg p "$GATE_PEER_ID" \
+  '[.items[] | select((.message.id | ascii_downcase) == $m)] | tostring | ascii_downcase | contains($p) | not' \
+  "the inbox item never names the person the run acted for"
+guard_jq --arg id "$APPROVAL_UUID" '.approvalsPending | map(select(.id == $id)) | length == 1' \
+  "the first inbox page merges the pending approval"
+
 sample approval-decision post \
   "/v1/workspaces/{workspaceId}/approvals/{approvalId}/decision" \
   "/v1/workspaces/$WS/approvals/$APPROVAL_UUID/decision" 200 \
@@ -3818,18 +3851,82 @@ sample channel-rename patch "/v1/workspaces/{workspaceId}/channels/{channelId}" 
 guard_jq --arg n "rust-gate-renamed-$RUN_EPOCH" '.channel.name == $n' \
   "channel rename answers the stored name"
 
+# ADR-0225 증보 I1·I3 (#6548) — 갓 만든 채널에 이모지 아이콘을 정하고 둘러보기 · 목록에서
+# `icon` 응답 모양을 잰 뒤 null 로 비워 키 생략을 확인한다(뒤 표본에 부작용 없음).
+sample channel-icon-set patch "/v1/workspaces/{workspaceId}/channels/{channelId}" \
+  "/v1/workspaces/$WS/channels/$GATE_CHANNEL_ID" 200 \
+  '{"icon":{"kind":"emoji","value":"🚀"}}' "$ACCESS"
+guard_jq '.channel.icon.kind == "emoji" and .channel.icon.value == "🚀"' \
+  "channel icon set answers the stored closed emoji icon"
+
 # ADR-0224 D3·D4 — 둘러보기 목록과 스스로 참여. 갓 만든 공개 채널은 둘러보기에 켜진 채
 # 생기고, 만든 사람은 이미 멤버라 참여는 아무것도 쓰지 않는 200 이다(뒤 표본에 부작용 없음).
 sample channel-browse get "/v1/workspaces/{workspaceId}/channels/browse" \
   "/v1/workspaces/$WS/channels/browse" 200 "" "$ACCESS"
 guard_jq --arg id "$GATE_CHANNEL_ID" \
-  'any(.channels[]; (.id | ascii_downcase) == $id and .isMember == true)' \
-  "channel browse lists the new public channel as joined"
+  'any(.channels[]; (.id | ascii_downcase) == $id and .isMember == true and .icon.kind == "emoji" and .icon.value == "🚀")' \
+  "channel browse lists the new public channel as joined with its icon"
+sample channels-list-with-icon get "/v1/workspaces/{workspaceId}/channels" \
+  "/v1/workspaces/$WS/channels" 200 "" "$ACCESS"
+guard_jq --arg id "$GATE_CHANNEL_ID" \
+  'any(.channels[]; (.id | ascii_downcase) == $id and .icon.kind == "emoji" and .icon.value == "🚀")' \
+  "channel list carries the stored icon"
+sample channel-icon-clear patch "/v1/workspaces/{workspaceId}/channels/{channelId}" \
+  "/v1/workspaces/$WS/channels/$GATE_CHANNEL_ID" 200 \
+  '{"icon":null}' "$ACCESS"
+guard_jq '(.channel | has("icon")) | not' \
+  "clearing channel icon omits the icon key"
 sample channel-join post "/v1/workspaces/{workspaceId}/channels/{channelId}/members/me" \
   "/v1/workspaces/$WS/channels/$GATE_CHANNEL_ID/members/me" 200 "" "$ACCESS"
 guard_jq --arg id "$GATE_CHANNEL_ID" \
   '(.channel.id | ascii_downcase) == $id and .newlyJoined == false' \
   "joining a channel one is already in writes nothing"
+
+# ADR-0222 원장-1 (#6066) — 작업 원장. 방금 만든 공개 채널(만든 사람이 멤버)에 작업을 하나 만들고,
+# 읽고, 자기 자신에게 담당자를 다시 넘긴 뒤(바뀌는 것 없음) 완료로 닫는다. 다른 표본은 이 작업을 읽지 않는다.
+sample work-item-create post "/v1/workspaces/{workspaceId}/work-items" \
+  "/v1/workspaces/$WS/work-items" 201 \
+  "$(jq -cn --arg c "$GATE_CHANNEL_ID" '{title:"rust gate work item", homeChannelId:$c}')" "$ACCESS"
+GATE_WORK_ITEM_NUMBER="$(printf '%s' "$RESPONSE_BODY" | jq -er '.workItem.number')"
+GATE_WORK_ITEM_ASSIGNEE="$(printf '%s' "$RESPONSE_BODY" | jq -er '.workItem.assigneeMemberId')"
+guard_jq '.workItem.state == "open" and .workItem.requestedByMemberId == .workItem.assigneeMemberId
+  and .workItem.onBehalfOfMemberId == .workItem.assigneeMemberId' \
+  "a new work item names its creator as requester, on-behalf-of and assignee"
+sample work-item-list get "/v1/workspaces/{workspaceId}/work-items" \
+  "/v1/workspaces/$WS/work-items" 200 "" "$ACCESS"
+guard_jq --argjson n "$GATE_WORK_ITEM_NUMBER" 'any(.workItems[]; .number == $n)' \
+  "the work item list holds the new item"
+sample work-item-get get "/v1/workspaces/{workspaceId}/work-items/{number}" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER" 200 "" "$ACCESS"
+sample work-item-assignee put "/v1/workspaces/{workspaceId}/work-items/{number}/assignee" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/assignee" 200 \
+  "$(jq -cn --arg m "$GATE_WORK_ITEM_ASSIGNEE" '{memberId:$m}')" "$ACCESS"
+# ADR-0222 원장-2 (#6070) — 진행 기록 쓰기(사람 prompt → origin=human)와 병합 읽기.
+sample work-item-event-create post "/v1/workspaces/{workspaceId}/work-items/{number}/events" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/events" 201 \
+  '{"kind":"prompt","body":"rust gate work item prompt"}' "$ACCESS"
+guard_jq '.event.kind == "prompt" and .event.origin == "human" and .event.isIntermediate == false' \
+  "a human work item event records prompt with human origin"
+sample work-item-event-list get "/v1/workspaces/{workspaceId}/work-items/{number}/events" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/events" 200 "" "$ACCESS"
+guard_jq '(.events | length) >= 1 and all(.events[]; (.origin | IN("server", "agent", "human", "external")))' \
+  "the merged work item event list returns events with closed origins"
+# ADR-0222 증보 2026-12-14 H2 (#7263) — 함께: 만든 사람(채널의 비게스트 사람)을 함께로 더하고, 읽고, 뺀다.
+# 사람을 더하는 길이라 틀 글 · run 은 생기지 않는다. 다른 표본은 이 줄을 읽지 않는다.
+sample work-item-participant-add post "/v1/workspaces/{workspaceId}/work-items/{number}/participants" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/participants" 201 \
+  "$(jq -cn --arg m "$GATE_WORK_ITEM_ASSIGNEE" '{memberId:$m}')" "$ACCESS"
+guard_jq '.created == true and .participant.kind == "human" and .runId == null' \
+  "adding a person to a work item records a human participant and wakes no run"
+sample work-item-participant-list get "/v1/workspaces/{workspaceId}/work-items/{number}/participants" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/participants" 200 "" "$ACCESS"
+guard_jq '(.participants | length) == 1' "the participant list holds the added person"
+sample work-item-participant-remove delete "/v1/workspaces/{workspaceId}/work-items/{number}/participants/{memberId}" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/participants/$GATE_WORK_ITEM_ASSIGNEE" 204 "" "$ACCESS"
+sample work-item-close post "/v1/workspaces/{workspaceId}/work-items/{number}/close" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/close" 200 '{"state":"done"}' "$ACCESS"
+guard_jq '.workItem.state == "done" and (.workItem.closedAtMs | type) == "number"' \
+  "closing a work item records done"
 # ADR-0224 D5 — 참여 전 미리 보기. 읽기만 하므로 뒤 표본에 부작용이 없다.
 sample channel-preview get "/v1/workspaces/{workspaceId}/channels/{channelId}/preview" \
   "/v1/workspaces/$WS/channels/$GATE_CHANNEL_ID/preview" 200 "" "$ACCESS"
@@ -4291,20 +4388,47 @@ guard_jq '(.runs | type) == "array" and (.agents | type) == "array"' \
 # 본인 전용 에이전트가 쓴다. 키는 쓰기 전용이라 응답 어디에도 나오면 안 된다(비밀 needle 로 등록).
 PERSONAL_KEY_SECRET="sk-openapi-gate-personal-$(rand_hex)"
 append_secret_with_derivatives "$PERSONAL_KEY_SECRET"
+# #7274 (ADR-0228 D4 금1 ②-1 · #7227): 키를 봉인해 저장하는 것은 api 가 아니라 agent-worker 의 안쪽 봉인
+# 문이다. 이 패스는 api 만 올리므로(문 키 · 설치 id 없음) 발급은 `503 model_vault_sealer_unavailable` 로
+# 닫히고 아무것도 저장하지 않는다 — 그 닫힌 답을 실제 라우트에서 표본으로 잰다. 문이 실제로 봉인해 201 을
+# 내는 길과 그 모양은 model_vault_seal_pg(실제 봉인 문)가 잰다.
 sample personal-key-issue post "/v1/workspaces/{workspaceId}/personal-keys" \
-  "/v1/workspaces/$WS/personal-keys" 201 \
+  "/v1/workspaces/$WS/personal-keys" 503 \
   "$(jq -cn --arg m "$GATE_PEER_ID" --arg k "$PERSONAL_KEY_SECRET" \
       '{ownerMemberId:$m,apiKey:$k,baseUrl:"https://api.personal.openapi.example.test/v1",label:"gate"}')" \
   "$ACCESS"
-PERSONAL_KEY_ID="$(printf '%s' "$RESPONSE_BODY" | jq -er '.id')"
-guard_jq --arg m "$GATE_PEER_ID" '.status == "active" and (.ownerMemberId | ascii_downcase) == $m' \
-  "the key is issued to the named member and is active"
+guard_jq '.error.code == "model_vault_sealer_unavailable"' \
+  "without the seal door a personal key is not issued"
+PERSONAL_KEY_ROWS="$(run_sql -tA -v owner="$GATE_PEER_ID" <<'SQL'
+SELECT count(*) FROM personal_provider_link WHERE owner_member_id = :'owner'::uuid;
+SQL
+)"
+[ "$(printf '%s' "$PERSONAL_KEY_ROWS" | tr -d '[:space:]')" = "0" ] \
+  || gate_fail "guard" "a refused issue stored no key" "rows=$PERSONAL_KEY_ROWS"
+# 아래 목록 · 내 것 · 에이전트 · 해지는 봉인된 키를 열지 않는 읽기 · 쓰기다. 그래서 발급된 키 한 줄을 SQL 로
+# 심고 실제 라우트로 왕복한다 — model-key-limit 표본과 같은 규칙이다: 서버가 문을 통해 만드는 바로 그 상태를,
+# 이 패스에 없는 문 대신 심는다(봉인 바이트는 열리지 않는 자리표시다).
+PERSONAL_KEY_ID="$(lower_uuid)"
+run_sql -v ws="$WS" -v id="$PERSONAL_KEY_ID" -v owner="$GATE_PEER_ID" -v issuer="$GATE_MEMBER_ID" <<'SQL'
+BEGIN;
+SET LOCAL app.workspace_id = :'ws';
+INSERT INTO personal_provider_link
+  (id, workspace_id, owner_member_id, format, base_url, bearer_ciphertext, key_fingerprint, label, issued_by)
+VALUES (:'id'::uuid, :'ws'::uuid, :'owner'::uuid, 'openai', 'https://api.personal.openapi.example.test/v1',
+        decode('01020304', 'hex'), encode(sha256(convert_to(:'id', 'UTF8')), 'hex'), 'gate', :'issuer'::uuid);
+COMMIT;
+SQL
 sample personal-key-list get "/v1/workspaces/{workspaceId}/personal-keys" \
   "/v1/workspaces/$WS/personal-keys" 200 "" "$ACCESS"
 guard_jq '(.keys | length) >= 1' "the operator list shows the issued key"
 sample personal-key-mine get "/v1/workspaces/{workspaceId}/personal-keys/mine" \
   "/v1/workspaces/$WS/personal-keys/mine" 200 "" "$ACCESS"
 guard_jq '.keys | type == "array"' "a member's own list is an array"
+# #6484 (ADR-0228 D5 · 로3) — 역할별 금고 상태 읽기 전용 조회.
+sample vault-status get "/v1/workspaces/{workspaceId}/vault/status" \
+  "/v1/workspaces/$WS/vault/status" 200 "" "$ACCESS"
+guard_jq '.schema == "momo.vault.status.v0" and .sections.workspace.status == "ok" and .sections.personal.status == "ok" and (.sections.installation.status == "ok" or .sections.installation.status == "no_permission") and ((.sections.workspace.rows[] | select(.key == "workspace.legacy_assigned_keys") | .value.items | all(has("alias") | not)))' \
+  "vault status carries workspace and personal sections without leaking personal aliases"
 sample personal-key-agent post \
   "/v1/workspaces/{workspaceId}/personal-keys/{keyId}/agent" \
   "/v1/workspaces/$WS/personal-keys/$PERSONAL_KEY_ID/agent" 201 \
@@ -4316,6 +4440,55 @@ sample personal-key-revoke post \
   "/v1/workspaces/{workspaceId}/personal-keys/{keyId}/revoke" \
   "/v1/workspaces/$WS/personal-keys/$PERSONAL_KEY_ID/revoke" 200 "" "$ACCESS"
 guard_jq '.status == "revoked" and (.revokedAtMs | type) == "number"' "the key is revoked"
+
+# #6510 (ADR-0147 증보 2026-12-02 D1 · 로18 ①) — 키마다 선택 금액 한도와 이 공간의 기간 쓰임
+# 어림액. 키 참조의 범위·주인은 서버가 실제 키 기록에서 정하고, 없는 참조와 볼 수 없는 참조는 같은 404다.
+MODEL_KEY_LIMIT_REF_ID="00000000-0000-4000-8000-000000006510"
+run_sql -v ref_id="$MODEL_KEY_LIMIT_REF_ID" <<'SQL'
+BEGIN;
+SET LOCAL app.provider_link_admin = 'on';
+INSERT INTO provider_link_chain (id, position, base_url, bearer_ciphertext, mode, enabled)
+VALUES (:'ref_id'::uuid, 96510, 'https://api.openapi-gate.example.test/v1', decode('01020304', 'hex'), 'external-hermes', true)
+ON CONFLICT (position) DO UPDATE SET id = EXCLUDED.id, enabled = true;
+COMMIT;
+SQL
+sample model-key-limit-put put \
+  "/v1/workspaces/{workspaceId}/model-key-limits/{keyRefId}" \
+  "/v1/workspaces/$WS/model-key-limits/$MODEL_KEY_LIMIT_REF_ID" 200 \
+  '{"keyScope":"team","optionalLimitMicroUsd":0,"periodTz":"Asia/Seoul"}' \
+  "$ACCESS"
+guard_jq '.schema == "momo.model_key_limit.v0" and .scopeNote == "workspace_recorded_estimate_only" and .optionalLimitMicroUsd == 0 and .periodTz == "Asia/Seoul" and (has("remainingBalance") | not) and (has("actualBalance") | not)' \
+  "team key limit accepts explicit zero and exposes only workspace spend estimate"
+sample model-key-limit-list get \
+  "/v1/workspaces/{workspaceId}/model-key-limits" \
+  "/v1/workspaces/$WS/model-key-limits" 200 "" "$ACCESS"
+guard_jq --arg ref "$MODEL_KEY_LIMIT_REF_ID" '.schema == "momo.model_key_limits.v0" and .scopeNote == "workspace_recorded_estimate_only" and ([.limits[] | select(.keyRefId == $ref)] | length) == 1' \
+  "the workspace admin list shows the saved team key limit"
+sample model-key-monthly-cap-put put \
+  "/v1/workspaces/{workspaceId}/model-key-monthly-cap" \
+  "/v1/workspaces/$WS/model-key-monthly-cap" 200 \
+  '{"monthlyCapMicroUsd":10000000}' \
+  "$ACCESS"
+guard_jq '.schema == "momo.workspace_model_key_monthly_cap.v0" and .monthlyCapMicroUsd == 10000000' \
+  "workspace admin sets integer micro-USD workspace monthly cap"
+sample model-key-monthly-cap-get get \
+  "/v1/workspaces/{workspaceId}/model-key-monthly-cap" \
+  "/v1/workspaces/$WS/model-key-monthly-cap" 200 "" "$ACCESS"
+guard_jq '.schema == "momo.workspace_model_key_monthly_cap.v0" and .monthlyCapMicroUsd == 10000000' \
+  "workspace admin reads the saved workspace monthly cap"
+sample model-key-monthly-cap-clear put \
+  "/v1/workspaces/{workspaceId}/model-key-monthly-cap" \
+  "/v1/workspaces/$WS/model-key-monthly-cap" 200 \
+  '{"monthlyCapMicroUsd":null}' \
+  "$ACCESS"
+guard_jq '.schema == "momo.workspace_model_key_monthly_cap.v0" and .monthlyCapMicroUsd == null' \
+  "workspace admin clears workspace monthly cap back to unlimited"
+run_sql -v ref_id="$MODEL_KEY_LIMIT_REF_ID" <<'SQL'
+BEGIN;
+SET LOCAL app.provider_link_admin = 'on';
+DELETE FROM provider_link_chain WHERE id = :'ref_id'::uuid;
+COMMIT;
+SQL
 
 # #3500 (ADR-0197 M1) — 개인 클라우드 박스 수명주기. 런너(M2)가 아직 없으므로 박스는 `creating` 에
 # 머문다. 런너의 「준비됨」 보고만 SQL 로 대신해 running 을 만든 뒤 나머지 동사를 왕복한다.
