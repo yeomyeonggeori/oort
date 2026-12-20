@@ -8,7 +8,7 @@ Prevents the class of bug where a gate script starts reading another repo file
 path rule stays narrow and silently skips the step on PRs editing that file.
 
 Usage:
-  python3 scripts/tests/check_local_gate_step_reads.py [--gate-script PATH] [--self-test]
+  python3 scripts/tests/check_local_gate_step_reads.py [--repo-root PATH] [--gate-script PATH] [--self-test]
 """
 from __future__ import annotations
 
@@ -1102,11 +1102,100 @@ def parse_rules(gate_text: str) -> dict[str, tuple[str, list[str]]]:
     return rules
 
 
-def list_docs_full_steps(gate_script: Path, rules: dict[str, tuple[str, list[str]]]) -> list[tuple[str, str]]:
+_GIT_ENV_STRIP = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
+
+
+def _clean_git_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if k not in _GIT_ENV_STRIP}
+
+
+def load_tracked_paths(repo_root: Path) -> tuple[frozenset[str], frozenset[str]]:
+    """Return (tracked_files, tracked_paths) from `git ls-files -z` with exact case.
+
+    tracked_files: POSIX relative paths of git-tracked entries.
+    tracked_paths: tracked_files union all non-empty ancestor directories of tracked files.
+    """
+    proc = subprocess.run(
+        ["git", "-C", str(repo_root), "ls-files", "-z"],
+        capture_output=True,
+        check=False,
+        env=_clean_git_env(),
+    )
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"git ls-files -z failed in {repo_root}: {err}")
+    tracked_files: set[str] = set()
+    tracked_dirs: set[str] = set()
+    for raw in proc.stdout.split(b"\x00"):
+        if not raw:
+            continue
+        rel = os.fsdecode(raw)
+        tracked_files.add(rel)
+        parts = rel.split("/")
+        for idx in range(1, len(parts)):
+            tracked_dirs.add("/".join(parts[:idx]))
+    files_fs = frozenset(tracked_files)
+    paths_fs = frozenset(tracked_files | tracked_dirs)
+    return files_fs, paths_fs
+
+
+def _glob_match_parts(rel_parts: tuple[str, ...], pat_parts: tuple[str, ...]) -> bool:
+    """Case-sensitive segment-aware glob matching supporting `*`, `?`, `[...]`, and `**`."""
+    n_rel = len(rel_parts)
+    n_pat = len(pat_parts)
+    memo: dict[tuple[int, int], bool] = {}
+
+    def match(ri: int, pi: int) -> bool:
+        key = (ri, pi)
+        cached = memo.get(key)
+        if cached is not None:
+            return cached
+        if pi == n_pat:
+            res = ri == n_rel
+        elif pat_parts[pi] == "**":
+            res = match(ri, pi + 1) or (ri < n_rel and match(ri + 1, pi))
+        elif ri == n_rel:
+            res = False
+        else:
+            res = fnmatch.fnmatchcase(rel_parts[ri], pat_parts[pi]) and match(ri + 1, pi + 1)
+        memo[key] = res
+        return res
+
+    return match(0, 0)
+
+
+def match_tracked_glob(pattern: str, tracked_paths: frozenset[str]) -> list[str]:
+    """Return sorted tracked paths matching `pattern` with exact case and segment boundaries."""
+    clean = pattern.rstrip("/")
+    if not clean:
+        return []
+    pat_parts = tuple(p for p in clean.split("/") if p)
+    if not pat_parts:
+        return []
+    first = pat_parts[0]
+    has_literal_head = not any(c in first for c in "*?[") and first != "**"
+    head_prefix = first + "/"
+    matched: list[str] = []
+    for rel in tracked_paths:
+        if has_literal_head and rel != first and not rel.startswith(head_prefix):
+            continue
+        if _glob_match_parts(tuple(rel.split("/")), pat_parts):
+            matched.append(rel)
+    matched.sort()
+    return matched
+
+
+def list_docs_full_steps(
+    gate_script: Path,
+    rules: dict[str, tuple[str, list[str]]],
+    *,
+    repo_root: Path = REPO_ROOT,
+) -> list[tuple[str, str]]:
     out = subprocess.check_output(
         ["bash", str(gate_script), "--profile", "docs-full", "--list"],
-        cwd=REPO_ROOT,
+        cwd=repo_root,
         text=True,
+        env=_clean_git_env(),
     )
     planned: list[tuple[str, str]] = []
     in_planned = False
@@ -1207,11 +1296,19 @@ SH_DIRECT_VAR_CALL_RE = re.compile(
 )
 
 
-def trace_shell_paths(text: str, script_rel: str) -> tuple[set[str], set[str], list[str]]:
+def trace_shell_paths(
+    text: str,
+    script_rel: str,
+    *,
+    repo_root: Path = REPO_ROOT,
+    tracked_files: frozenset[str] | None = None,
+) -> tuple[set[str], set[str], list[str]]:
     """Resolve simple shell variable assignments and string concatenations into repo paths.
 
     Returns (resolved_tokens, invoked_subscripts, untraceable_expressions).
     """
+    if tracked_files is None:
+        tracked_files, _ = load_tracked_paths(repo_root)
     nc = strip_comments(text)
     script_dir = posixpath.dirname(script_rel) if "/" in script_rel else ""
     env: dict[str, str] = {
@@ -1329,8 +1426,8 @@ def trace_shell_paths(text: str, script_rel: str) -> tuple[set[str], set[str], l
         if var in ROOT_VAR_NAMES or var == "SCRIPT_DIR":
             continue
         nr = norm_repo_rel(val)
-        # Emit concrete repo files (avoid noisy top-level dir prefixes like `SCRIPTS="$REPO_ROOT/scripts"`).
-        if nr and (REPO_ROOT / nr).is_file():
+        # Emit concrete tracked repo files (avoid noisy top-level dir prefixes like `SCRIPTS="$REPO_ROOT/scripts"`).
+        if nr and nr in tracked_files:
             resolved.add(nr)
 
     for lineno, line in enumerate(lines, 1):
@@ -1341,7 +1438,7 @@ def trace_shell_paths(text: str, script_rel: str) -> tuple[set[str], set[str], l
                 v = m.group(1)
                 if v in env and env[v] != ".":
                     cand = env[v]
-                    if (REPO_ROOT / cand).is_file() and cand != "scripts/local_gate.sh":
+                    if cand in tracked_files and (repo_root / cand).is_file() and cand != "scripts/local_gate.sh":
                         sub_scripts.add(cand)
             for m in SH_INVOKE_VAR_RE.finditer(line):
                 flags = m.group(1) or ""
@@ -1358,7 +1455,12 @@ def trace_shell_paths(text: str, script_rel: str) -> tuple[set[str], set[str], l
                         nr = norm_repo_rel(val)
                         if nr:
                             resolved.add(nr)
-                            if not syntax_only and (REPO_ROOT / nr).is_file() and nr != "scripts/local_gate.sh":
+                            if (
+                                not syntax_only
+                                and nr in tracked_files
+                                and (repo_root / nr).is_file()
+                                and nr != "scripts/local_gate.sh"
+                            ):
                                 sub_scripts.add(nr)
                     else:
                         vnames = [vm.group(1) or vm.group(3) for vm in SH_VAR_REF_RE.finditer(arg)]
@@ -1368,7 +1470,12 @@ def trace_shell_paths(text: str, script_rel: str) -> tuple[set[str], set[str], l
                     nr = norm_repo_rel(arg)
                     if nr:
                         resolved.add(nr)
-                        if not syntax_only and (REPO_ROOT / nr).is_file() and nr != "scripts/local_gate.sh":
+                        if (
+                            not syntax_only
+                            and nr in tracked_files
+                            and (repo_root / nr).is_file()
+                            and nr != "scripts/local_gate.sh"
+                        ):
                             sub_scripts.add(nr)
 
         for tm in SH_TOKEN_RE.finditer(line):
@@ -1394,8 +1501,16 @@ def trace_shell_paths(text: str, script_rel: str) -> tuple[set[str], set[str], l
     return resolved, sub_scripts, untraceable
 
 
-def trace_python_paths(text: str, script_rel: str) -> tuple[set[str], list[str]]:
+def trace_python_paths(
+    text: str,
+    script_rel: str,
+    *,
+    repo_root: Path = REPO_ROOT,
+    tracked_files: frozenset[str] | None = None,
+) -> tuple[set[str], list[str]]:
     """Resolve simple Python variable assignments, Path joins, os.path.join, + concat, and f-strings."""
+    if tracked_files is None:
+        tracked_files, _ = load_tracked_paths(repo_root)
     resolved: set[str] = set()
     untraceable: list[str] = []
     try:
@@ -1518,7 +1633,7 @@ def trace_python_paths(text: str, script_rel: str) -> tuple[set[str], list[str]]
         if name in ROOT_VAR_NAMES or name in ("HERE", "SCRIPT_DIR"):
             continue
         nr = norm_repo_rel(val)
-        if nr and (REPO_ROOT / nr).is_file():
+        if nr and nr in tracked_files:
             resolved.add(nr)
 
     for node in ast.walk(tree):
@@ -1576,14 +1691,24 @@ def trace_python_paths(text: str, script_rel: str) -> tuple[set[str], list[str]]
     return resolved, untraceable
 
 
-_SCRIPT_ANALYSIS_CACHE: dict[tuple[str, int, int], tuple[set[str], set[str], list[str], set[str]]] = {}
+_SCRIPT_ANALYSIS_CACHE: dict[
+    tuple[str, frozenset[str], str, int, int],
+    tuple[set[str], set[str], list[str], set[str]],
+] = {}
 
 
-def analyze_script_cached(sc: str) -> tuple[set[str], set[str], list[str], set[str]]:
+def analyze_script_cached(
+    sc: str,
+    *,
+    repo_root: Path = REPO_ROOT,
+    tracked_files: frozenset[str] | None = None,
+) -> tuple[set[str], set[str], list[str], set[str]]:
     """Return (tokens, var_sub_scripts, untraceable_exprs, literal_sub_scripts) for a repo script."""
-    path = REPO_ROOT / sc
+    if tracked_files is None:
+        tracked_files, _ = load_tracked_paths(repo_root)
+    path = repo_root / sc
     st = path.stat()
-    key = (sc, st.st_mtime_ns, st.st_size)
+    key = (str(repo_root.resolve()), tracked_files, sc, st.st_mtime_ns, st.st_size)
     cached = _SCRIPT_ANALYSIS_CACHE.get(key)
     if cached is not None:
         return cached
@@ -1594,10 +1719,10 @@ def analyze_script_cached(sc: str) -> tuple[set[str], set[str], list[str], set[s
     var_subs: set[str] = set()
     ut: list[str] = []
     if is_py:
-        traced, ut = trace_python_paths(txt, sc)
+        traced, ut = trace_python_paths(txt, sc, repo_root=repo_root, tracked_files=tracked_files)
         tokens.update(traced)
     else:
-        traced, var_subs, ut = trace_shell_paths(txt, sc)
+        traced, var_subs, ut = trace_shell_paths(txt, sc, repo_root=repo_root, tracked_files=tracked_files)
         tokens.update(traced)
     lit_subs: set[str] = set()
     for line in nc.splitlines():
@@ -1611,12 +1736,17 @@ def analyze_script_cached(sc: str) -> tuple[set[str], set[str], list[str], set[s
     return result
 
 
-def audit(gate_script: Path) -> tuple[list[str], dict[str, list[str]]]:
+def audit(
+    gate_script: Path,
+    *,
+    repo_root: Path = REPO_ROOT,
+) -> tuple[list[str], dict[str, list[str]]]:
     errors: list[str] = []
     untraceable_by_step: dict[str, list[str]] = {}
+    tracked_files, tracked_paths = load_tracked_paths(repo_root)
     gate_text = gate_script.read_text(encoding="utf-8")
     rules = parse_rules(gate_text)
-    steps = list_docs_full_steps(gate_script, rules)
+    steps = list_docs_full_steps(gate_script, rules, repo_root=repo_root)
 
     seen_step_labels = {lbl for lbl, _ in steps}
     for rule_lbl in sorted(rules.keys()):
@@ -1641,11 +1771,7 @@ def audit(gate_script: Path) -> tuple[list[str], dict[str, list[str]]]:
             if lbl in SYNTHETIC_FIXTURE_STRING_STEPS and tok in SYNTHETIC_FIXTURE_STRING_STEPS[lbl][0]:
                 used_bulk[lbl].add(tok)
                 return
-            matched_files = [
-                p.relative_to(REPO_ROOT).as_posix()
-                for p in sorted(REPO_ROOT.glob(tok))
-                if p.exists()
-            ]
+            matched_files = match_tracked_glob(tok, tracked_paths)
             if matched_files:
                 for rel in matched_files:
                     if matches_any(rel, pats):
@@ -1670,7 +1796,7 @@ def audit(gate_script: Path) -> tuple[list[str], dict[str, list[str]]]:
             )
             return
 
-        if not (REPO_ROOT / tok).exists():
+        if tok not in tracked_paths:
             return
         if matches_any(tok, pats):
             return
@@ -1699,10 +1825,10 @@ def audit(gate_script: Path) -> tuple[list[str], dict[str, list[str]]]:
             errors.append(f"step {lbl!r} has unexpected DOCS_STEP_MODE={mode!r}")
             continue
 
-        # Syntax loops: verify every concrete file listed in the command matches the step's patterns
+        # Syntax loops: verify every concrete tracked file listed in the command matches the step's patterns
         if lbl in ("shell syntax", "python syntax"):
             for tok in sorted(extract_repo_tokens(cmd)):
-                if (REPO_ROOT / tok).exists() and not matches_any(tok, pats):
+                if tok in tracked_paths and not matches_any(tok, pats):
                     errors.append(
                         f"[{lbl}] listed file {tok!r} is NOT covered by patterns {pats}"
                     )
@@ -1716,7 +1842,12 @@ def audit(gate_script: Path) -> tuple[list[str], dict[str, list[str]]]:
         invoked: list[str] = []
         for m in CMD_INVOKE_RE.finditer(cmd):
             sc = m.group(1)
-            if sc != "scripts/local_gate.sh" and sc not in invoked and (REPO_ROOT / sc).is_file():
+            if (
+                sc != "scripts/local_gate.sh"
+                and sc not in invoked
+                and sc in tracked_files
+                and (repo_root / sc).is_file()
+            ):
                 invoked.append(sc)
 
         all_tokens = set(cmd_tokens)
@@ -1725,14 +1856,23 @@ def audit(gate_script: Path) -> tuple[list[str], dict[str, list[str]]]:
         queue = list(invoked)
         while queue:
             sc = queue.pop(0)
-            sc_tokens, var_subs, ut, lit_subs = analyze_script_cached(sc)
+            sc_tokens, var_subs, ut, lit_subs = analyze_script_cached(
+                sc,
+                repo_root=repo_root,
+                tracked_files=tracked_files,
+            )
             all_tokens.update(sc_tokens)
             step_untrace.extend(ut)
             for sub in sorted(var_subs | lit_subs):
                 if (lbl, sub) in EXEMPTIONS:
                     all_tokens.add(sub)
                     continue
-                if sub != "scripts/local_gate.sh" and sub not in seen_scripts and (REPO_ROOT / sub).is_file():
+                if (
+                    sub != "scripts/local_gate.sh"
+                    and sub not in seen_scripts
+                    and sub in tracked_files
+                    and (repo_root / sub).is_file()
+                ):
                     seen_scripts.add(sub)
                     queue.append(sub)
 
@@ -1753,7 +1893,10 @@ def audit(gate_script: Path) -> tuple[list[str], dict[str, list[str]]]:
         )
 
     # Check for stale exemptions and stale baseline entries (only when auditing the real gate script)
-    if gate_script.resolve() == (REPO_ROOT / "scripts/local_gate.sh").resolve():
+    if (
+        repo_root.resolve() == REPO_ROOT.resolve()
+        and gate_script.resolve() == (REPO_ROOT / "scripts/local_gate.sh").resolve()
+    ):
         stale_baseline = sorted(UNTRACEABLE_STEP_BASELINE - actual_untraceable)
         if stale_baseline:
             errors.append(
@@ -1828,106 +1971,299 @@ def self_test() -> int:
             print(f"[step-reads-audit] PASS self-test mutation caught RED: {name}")
 
         # Mutation 7 (#6339) & Mutation 8 (#6379): adding an untraceable step outside the
-        # baseline set fails RED both when count increases (13 vs 12) and when an existing
-        # baseline step is fixed in the same edit so the count stays equal (12 vs 12).
-        dyn_probe_rel = "scripts/tests/.selftest_dyn_probe.sh"
-        clean_probe_rel = "scripts/tests/.selftest_clean_probe.sh"
-        dyn_probe_path = REPO_ROOT / dyn_probe_rel
-        clean_probe_path = REPO_ROOT / clean_probe_rel
-        try:
-            dyn_probe_path.write_text(
-                '#!/usr/bin/env bash\nREPO_ROOT="."\ncat "$REPO_ROOT/$dynamic_file"\n',
-                encoding="utf-8",
-            )
-            clean_probe_path.write_text("#!/usr/bin/env bash\ntrue\n", encoding="utf-8")
-            os.chmod(dyn_probe_path, 0o755)
-            os.chmod(clean_probe_path, 0o755)
-            rule_anchor = '    "release manifest contract")\n'
-            cmd_anchor = "  add_cmd_once \"release manifest contract\" 'scripts/tests/test_release_manifest.sh'\n"
-            swap_pat_anchor = '        "scripts/tests/test_goal_claim_base_resolution.sh"\n'
-            swap_cmd_anchor = (
-                '  add_cmd_once "goal claim base resolution isolated regression" '
-                "'scripts/tests/test_goal_claim_base_resolution.sh'\n"
-            )
-            if (
-                rule_anchor not in orig
-                or cmd_anchor not in orig
-                or swap_pat_anchor not in orig
-                or swap_cmd_anchor not in orig
-            ):
-                print("[step-reads-audit] FAIL self-test untraceable anchor missing", file=sys.stderr)
-                return 1
-            extra_rule = (
-                '    "selftest untraceable dynamic step")\n'
-                '      DOCS_STEP_MODE="paths"\n'
-                f'      DOCS_STEP_RULE="{dyn_probe_rel}"\n'
-                f'      DOCS_STEP_PATTERNS=("{dyn_probe_rel}")\n'
-                '      ;;\n'
-            )
-            extra_cmd = f'  add_cmd_once "selftest untraceable dynamic step" \'{dyn_probe_rel}\'\n'
-            mutated_dyn = orig.replace(rule_anchor, extra_rule + rule_anchor, 1).replace(
-                cmd_anchor, extra_cmd + cmd_anchor, 1
-            )
-            mut_path = Path(tmp) / "local_gate.dyn.sh"
-            mut_path.write_text(mutated_dyn, encoding="utf-8")
-            os.chmod(mut_path, 0o755)
-            errs, untrace = audit(mut_path)
-            if "selftest untraceable dynamic step" not in untrace or not any(
-                "outside baseline" in e and "selftest untraceable dynamic step" in e for e in errs
-            ):
-                print(
-                    f"[step-reads-audit] FAIL self-test untraceable ceiling was NOT caught (errs={errs}, untrace={sorted(untrace)})",
-                    file=sys.stderr,
-                )
-                return 1
-            print("[step-reads-audit] PASS self-test mutation caught RED: untraceable dynamic-path step outside baseline")
-
-            # Mutation 8 (#6379): 1-out, 1-in swap keeping total untraceable count equal to baseline.
-            mutated_swap = (
-                mutated_dyn.replace(swap_pat_anchor, f'        "{clean_probe_rel}"\n', 1)
-                .replace(
-                    swap_cmd_anchor,
-                    f'  add_cmd_once "goal claim base resolution isolated regression" \'{clean_probe_rel}\'\n',
-                    1,
-                )
-            )
-            mut_swap_path = Path(tmp) / "local_gate.swap.sh"
-            mut_swap_path.write_text(mutated_swap, encoding="utf-8")
-            os.chmod(mut_swap_path, 0o755)
-            errs_swap, untrace_swap = audit(mut_swap_path)
-            if (
-                len(untrace_swap) != len(UNTRACEABLE_STEP_BASELINE)
-                or "goal claim base resolution isolated regression" in untrace_swap
-                or "selftest untraceable dynamic step" not in untrace_swap
-                or not any(
-                    "outside baseline" in e and "selftest untraceable dynamic step" in e
-                    for e in errs_swap
-                )
-            ):
-                print(
-                    f"[step-reads-audit] FAIL self-test same-count baseline swap was NOT caught "
-                    f"(count={len(untrace_swap)}/{len(UNTRACEABLE_STEP_BASELINE)}, errs={errs_swap}, untrace={sorted(untrace_swap)})",
-                    file=sys.stderr,
-                )
-                return 1
+        # baseline set fails RED both when count increases (14 vs 13) and when an existing
+        # baseline step is fixed in the same edit so the count stays equal (13 vs 13).
+        # Reuses an already-tracked untraceable script so REPO_ROOT stays completely clean.
+        dyn_probe_rel = "scripts/tests/test_goal_claim_base_resolution.sh"
+        rule_anchor = '    "release manifest contract")\n'
+        cmd_anchor = "  add_cmd_once \"release manifest contract\" 'scripts/tests/test_release_manifest.sh'\n"
+        swap_cmd_anchor = (
+            '  add_cmd_once "goal claim base resolution isolated regression" '
+            "'scripts/tests/test_goal_claim_base_resolution.sh'\n"
+        )
+        if rule_anchor not in orig or cmd_anchor not in orig or swap_cmd_anchor not in orig:
+            print("[step-reads-audit] FAIL self-test untraceable anchor missing", file=sys.stderr)
+            return 1
+        extra_rule = (
+            '    "selftest untraceable dynamic step")\n'
+            '      DOCS_STEP_MODE="paths"\n'
+            f'      DOCS_STEP_RULE="{dyn_probe_rel}"\n'
+            '      DOCS_STEP_PATTERNS=("*")\n'
+            "      ;;\n"
+        )
+        extra_cmd = f'  add_cmd_once "selftest untraceable dynamic step" \'bash {dyn_probe_rel}\'\n'
+        mutated_dyn = orig.replace(rule_anchor, extra_rule + rule_anchor, 1).replace(
+            cmd_anchor, extra_cmd + cmd_anchor, 1
+        )
+        mut_path = Path(tmp) / "local_gate.dyn.sh"
+        mut_path.write_text(mutated_dyn, encoding="utf-8")
+        os.chmod(mut_path, 0o755)
+        errs, untrace = audit(mut_path)
+        if "selftest untraceable dynamic step" not in untrace or not any(
+            "outside baseline" in e and "selftest untraceable dynamic step" in e for e in errs
+        ):
             print(
-                "[step-reads-audit] PASS self-test mutation caught RED: "
-                f"same-count untraceable step swap ({len(untrace_swap)}/{len(UNTRACEABLE_STEP_BASELINE)}) outside baseline"
+                f"[step-reads-audit] FAIL self-test untraceable ceiling was NOT caught (errs={errs}, untrace={sorted(untrace)})",
+                file=sys.stderr,
             )
-        finally:
-            if dyn_probe_path.exists():
-                dyn_probe_path.unlink()
-            if clean_probe_path.exists():
-                clean_probe_path.unlink()
+            return 1
+        print("[step-reads-audit] PASS self-test mutation caught RED: untraceable dynamic-path step outside baseline")
+
+        # Mutation 8 (#6379): 1-out, 1-in swap keeping total untraceable count equal to baseline.
+        mutated_swap = mutated_dyn.replace(
+            swap_cmd_anchor,
+            '  add_cmd_once "goal claim base resolution isolated regression" \'true\'\n',
+            1,
+        )
+        mut_swap_path = Path(tmp) / "local_gate.swap.sh"
+        mut_swap_path.write_text(mutated_swap, encoding="utf-8")
+        os.chmod(mut_swap_path, 0o755)
+        errs_swap, untrace_swap = audit(mut_swap_path)
+        if (
+            len(untrace_swap) != len(UNTRACEABLE_STEP_BASELINE)
+            or "goal claim base resolution isolated regression" in untrace_swap
+            or "selftest untraceable dynamic step" not in untrace_swap
+            or not any(
+                "outside baseline" in e and "selftest untraceable dynamic step" in e
+                for e in errs_swap
+            )
+        ):
+            print(
+                f"[step-reads-audit] FAIL self-test same-count baseline swap was NOT caught "
+                f"(count={len(untrace_swap)}/{len(UNTRACEABLE_STEP_BASELINE)}, errs={errs_swap}, untrace={sorted(untrace_swap)})",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            "[step-reads-audit] PASS self-test mutation caught RED: "
+            f"same-count untraceable step swap ({len(untrace_swap)}/{len(UNTRACEABLE_STEP_BASELINE)}) outside baseline"
+        )
+
+    return self_test_tracked_paths()
+
+
+def _write_mini_gate(path: Path, rule_arms: str, planned_lines: list[str]) -> None:
+    planned_block = "\n".join(f"  {i}. {line}" for i, line in enumerate(planned_lines, 1))
+    content = (
+        "#!/usr/bin/env bash\n"
+        "docs_pr_step_rule() {\n"
+        '  case "$1" in\n'
+        f"{rule_arms}"
+        "  esac\n"
+        "}\n"
+        "\n"
+        "docs_pr_should_run() { :; }\n"
+        "cat <<'EOF'\n"
+        "planned commands:\n"
+        f"{planned_block}\n"
+        "skipped commands:\n"
+        "EOF\n"
+    )
+    path.write_text(content, encoding="utf-8")
+    os.chmod(path, 0o755)
+
+
+def self_test_tracked_paths() -> int:
+    """Isolated git-repo proofs for #7925:
+    - untracked files/dirs and case-only variants do NOT fail the audit;
+    - tracked files, tracked parent dirs, tracked glob matches, and tracked syntax entries
+      missing from rules/exemptions STILL fail RED;
+    - non-git directories fail closed instead of silently ignoring all paths.
+    """
+    git_env = _clean_git_env()
+    with tempfile.TemporaryDirectory(prefix="momo-step-reads-tracked.") as tmp:
+        repo = Path(tmp) / "repo"
+        (repo / "docs/nested").mkdir(parents=True)
+        (repo / "server-rust/src").mkdir(parents=True)
+        (repo / "scripts/tests").mkdir(parents=True)
+
+        (repo / "docs/TRACKS.md").write_text("# tracks\n", encoding="utf-8")
+        (repo / "docs/tracks_lower.md").write_text("# lowercase tracked\n", encoding="utf-8")
+        (repo / "docs/nested/keep.md").write_text("# nested\n", encoding="utf-8")
+        (repo / "server-rust/src/lib.rs").write_text("pub fn ok() {}\n", encoding="utf-8")
+        (repo / "scripts/listed_helper.sh").write_text("#!/usr/bin/env bash\ntrue\n", encoding="utf-8")
+        (repo / "scripts/unlisted_helper.sh").write_text("#!/usr/bin/env bash\ntrue\n", encoding="utf-8")
+        (repo / "scripts/tests/probe_clean.sh").write_text(
+            "#!/usr/bin/env bash\n"
+            'UNTRACKED_VAR="$REPO_ROOT/infra/local.env"\n'
+            'CASE_VAR="$REPO_ROOT/docs/tracks.md"\n'
+            "echo server-rust/target\n"
+            "echo server-rust/target/debug/app.bin\n"
+            "echo infra/local.env\n"
+            "echo clients/iOS/OldView.swift\n"
+            "echo docs/tracks.md\n"
+            "echo DOCS/TRACKS.md\n"
+            "echo docs/tracks*.md\n"
+            "echo server-rust/**/*.rs\n",
+            encoding="utf-8",
+        )
+        (repo / "scripts/tests/probe_clean_py.py").write_text(
+            "from pathlib import Path\n"
+            "REPO_ROOT = Path(__file__).resolve().parents[2]\n"
+            '_a = REPO_ROOT / "docs" / "tracks.md"\n'
+            '_b = REPO_ROOT / "infra" / "local.env"\n'
+            '_c = REPO_ROOT / "server-rust" / "target" / "debug" / "app.bin"\n',
+            encoding="utf-8",
+        )
+        (repo / "scripts/tests/probe_tracked_file.sh").write_text(
+            "#!/usr/bin/env bash\ncat docs/TRACKS.md\n",
+            encoding="utf-8",
+        )
+        (repo / "scripts/tests/probe_tracked_dir.sh").write_text(
+            "#!/usr/bin/env bash\nls docs/nested\n",
+            encoding="utf-8",
+        )
+
+        subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(repo), "config", "user.name", "Step Reads Test"], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(repo), "config", "user.email", "step-reads@oort.invalid"], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(repo), "commit", "-qm", "seed tracked fixture"], check=True, env=git_env)
+
+        # Untracked on-disk files/dirs placed after commit (must NOT be treated as repo paths).
+        (repo / "server-rust/target/debug").mkdir(parents=True)
+        (repo / "server-rust/target/debug/app.bin").write_text("artifact\n", encoding="utf-8")
+        (repo / "server-rust/target/gen.rs").write_text("// generated\n", encoding="utf-8")
+        (repo / "infra").mkdir(parents=True)
+        (repo / "infra/local.env").write_text("LOCAL_FLAG=1\n", encoding="utf-8")
+        (repo / "clients/iOS").mkdir(parents=True)
+        (repo / "clients/iOS/OldView.swift").write_text("// leftover\n", encoding="utf-8")
+        (repo / "scripts/untracked_only.sh").write_text("#!/usr/bin/env bash\ntrue\n", encoding="utf-8")
+
+        # 1) Untracked files + case-only variants pass cleanly.
+        gate_clean = Path(tmp) / "gate_clean.sh"
+        _write_mini_gate(
+            gate_clean,
+            '    "probe clean sh")\n'
+            '      DOCS_STEP_MODE="paths"\n'
+            "      DOCS_STEP_PATTERNS=(\n"
+            '        "scripts/tests/probe_clean.sh"\n'
+            '        "docs/tracks_*.md"\n'
+            '        "server-rust/src/*"\n'
+            "      )\n"
+            "      ;;\n"
+            '    "probe clean py")\n'
+            '      DOCS_STEP_MODE="paths"\n'
+            "      DOCS_STEP_PATTERNS=(\n"
+            '        "scripts/tests/probe_clean_py.py"\n'
+            "      )\n"
+            "      ;;\n"
+            '    "shell syntax")\n'
+            '      DOCS_STEP_MODE="paths"\n'
+            "      DOCS_STEP_PATTERNS=(\n"
+            '        "scripts/listed_helper.sh"\n'
+            "      )\n"
+            "      ;;\n",
+            [
+                "probe clean sh: bash scripts/tests/probe_clean.sh",
+                "probe clean py: python3 scripts/tests/probe_clean_py.py",
+                "shell syntax: for f in scripts/listed_helper.sh scripts/untracked_only.sh; do bash -n \"$f\"; done",
+            ],
+        )
+        errs_clean, _ = audit(gate_clean, repo_root=repo)
+        if errs_clean:
+            print(
+                f"[step-reads-audit] FAIL self-test tracked-paths clean fixture failed: {errs_clean}",
+                file=sys.stderr,
+            )
+            return 1
+        print("[step-reads-audit] PASS self-test tracked-paths fixture ignores untracked files and case-only variants")
+
+        # 2) Tracked file missing from rule/exemptions MUST fail RED.
+        gate_file = Path(tmp) / "gate_tracked_file.sh"
+        _write_mini_gate(
+            gate_file,
+            '    "probe tracked file")\n'
+            '      DOCS_STEP_MODE="paths"\n'
+            '      DOCS_STEP_PATTERNS=("scripts/tests/probe_tracked_file.sh")\n'
+            "      ;;\n",
+            ["probe tracked file: bash scripts/tests/probe_tracked_file.sh"],
+        )
+        errs_file, _ = audit(gate_file, repo_root=repo)
+        if not any("docs/TRACKS.md" in e for e in errs_file):
+            print(
+                f"[step-reads-audit] FAIL self-test tracked file violation was NOT caught (errs={errs_file})",
+                file=sys.stderr,
+            )
+            return 1
+        print("[step-reads-audit] PASS self-test tracked file missing from rule caught RED")
+
+        # 3) Tracked parent directory missing from rule/exemptions MUST fail RED.
+        gate_dir = Path(tmp) / "gate_tracked_dir.sh"
+        _write_mini_gate(
+            gate_dir,
+            '    "probe tracked dir")\n'
+            '      DOCS_STEP_MODE="paths"\n'
+            '      DOCS_STEP_PATTERNS=("scripts/tests/probe_tracked_dir.sh")\n'
+            "      ;;\n",
+            ["probe tracked dir: bash scripts/tests/probe_tracked_dir.sh"],
+        )
+        errs_dir, _ = audit(gate_dir, repo_root=repo)
+        if not any("docs/nested" in e for e in errs_dir):
+            print(
+                f"[step-reads-audit] FAIL self-test tracked parent dir violation was NOT caught (errs={errs_dir})",
+                file=sys.stderr,
+            )
+            return 1
+        print("[step-reads-audit] PASS self-test tracked parent directory missing from rule caught RED")
+
+        # 4) Once a file matched by glob becomes tracked, the same clean gate MUST fail RED.
+        (repo / "server-rust/unlisted").mkdir(parents=True)
+        (repo / "server-rust/unlisted/mod.rs").write_text("pub fn unlisted() {}\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "add", "server-rust/unlisted/mod.rs"], check=True, env=git_env)
+        subprocess.run(["git", "-C", str(repo), "commit", "-qm", "track unlisted rs"], check=True, env=git_env)
+        errs_glob, _ = audit(gate_clean, repo_root=repo)
+        if not any("server-rust/unlisted/mod.rs" in e for e in errs_glob):
+            print(
+                f"[step-reads-audit] FAIL self-test tracked glob violation was NOT caught (errs={errs_glob})",
+                file=sys.stderr,
+            )
+            return 1
+        print("[step-reads-audit] PASS self-test newly tracked glob match caught RED")
+
+        # 5) Tracked file listed in shell syntax missing from rule MUST fail RED.
+        gate_syntax = Path(tmp) / "gate_syntax.sh"
+        _write_mini_gate(
+            gate_syntax,
+            '    "shell syntax")\n'
+            '      DOCS_STEP_MODE="paths"\n'
+            '      DOCS_STEP_PATTERNS=("scripts/listed_helper.sh")\n'
+            "      ;;\n",
+            ["shell syntax: for f in scripts/listed_helper.sh scripts/unlisted_helper.sh; do bash -n \"$f\"; done"],
+        )
+        errs_syntax, _ = audit(gate_syntax, repo_root=repo)
+        if not any("scripts/unlisted_helper.sh" in e for e in errs_syntax):
+            print(
+                f"[step-reads-audit] FAIL self-test tracked syntax file violation was NOT caught (errs={errs_syntax})",
+                file=sys.stderr,
+            )
+            return 1
+        print("[step-reads-audit] PASS self-test tracked syntax file missing from rule caught RED")
+
+        # 6) Non-git directory fails closed.
+        non_git = Path(tmp) / "not_a_git_repo"
+        non_git.mkdir()
+        try:
+            load_tracked_paths(non_git)
+        except RuntimeError:
+            print("[step-reads-audit] PASS self-test non-git directory fails closed")
+        else:
+            print("[step-reads-audit] FAIL self-test non-git directory did NOT raise RuntimeError", file=sys.stderr)
+            return 1
     return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument(
+        "--repo-root",
+        default=str(REPO_ROOT),
+        help="Git repository root to audit against",
+    )
+    ap.add_argument(
         "--gate-script",
-        default=str(REPO_ROOT / "scripts/local_gate.sh"),
-        help="Path to local_gate.sh to audit",
+        default=None,
+        help="Path to local_gate.sh to audit (defaults to <repo-root>/scripts/local_gate.sh)",
     )
     ap.add_argument(
         "--self-test",
@@ -1936,7 +2272,10 @@ def main() -> int:
     )
     args = ap.parse_args()
 
-    errs, untraceable = audit(Path(args.gate_script))
+    repo_root = Path(args.repo_root)
+    gate_script = Path(args.gate_script) if args.gate_script else repo_root / "scripts/local_gate.sh"
+
+    errs, untraceable = audit(gate_script, repo_root=repo_root)
     print(
         f"[step-reads-audit] untraceable dynamic-path steps ({len(untraceable)} / baseline {len(UNTRACEABLE_STEP_BASELINE)}):"
     )
