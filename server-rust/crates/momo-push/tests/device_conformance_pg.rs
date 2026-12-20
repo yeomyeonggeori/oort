@@ -49,100 +49,19 @@
 //! | `a_registration_waiting_on_the_member_lock_ends_as_a_retryable_409_after_three_seconds` | (#5091 review M-1) drop the `lock_timeout` statement (the queued registration never gives up) / drop the 55P03·40P01 → 409 mapping (a 500) / make the bound 1 s or 30 s |
 //! | `a_burst_of_one_members_registrations_loses_no_lock_race_and_ends_at_exactly_the_cap` | (#5091 review M-2) move the member lock to after the token write, before the cap statement (registrations deadlock; the mapping turns them into 409s the test counts) / drop the lock statement |
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
 use std::time::Duration;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::PgPool;
 use momo_push::{
     list_devices, member_registration_lock_key, register_device, revoke_device, DeviceRegistration,
     DeviceRejection, PushError, RegisterOutcome, MEMBER_MAX_ACTIVE_TOKENS,
     MEMBER_REGISTRATION_LOCK_SQL,
 };
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool};
 use sqlx::Row;
 use uuid::Uuid;
 
 const TOPIC: &str = "kim.dawn.momo.e2e";
-
-// ---------------------------------------------------------------------------
-// harness
-// ---------------------------------------------------------------------------
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-/// The runtime API role: NOBYPASSRLS, so the RLS policies actually apply.
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let password =
-        std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string());
-    let options = options.username("momo_app").password(&password);
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options)
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
 
 // ---------------------------------------------------------------------------
 // fixtures

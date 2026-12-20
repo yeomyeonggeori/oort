@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readComposedTokensCss } from "../../scripts/lib/cssSource.mjs";
 
 // #4591: 셸이 창의 전체 화면 상태를 루트 표지(`data-window-fullscreen`)로 옮긴다. CSS가 그 표지로 신호등 자리 80px을 접는다.
 
@@ -52,10 +53,7 @@ describe("installDesktopFullscreenMark (#4591)", () => {
 
   it("표지 이름은 CSS가 읽는 이름과 같다", () => {
     expect(FULLSCREEN_ATTRIBUTE).toBe("data-window-fullscreen");
-    const tokens = readFileSync(
-      fileURLToPath(new URL("../design/tokens.css", import.meta.url)),
-      "utf8"
-    );
+    const tokens = readComposedTokensCss();
     expect(tokens).toContain(`:root[${FULLSCREEN_ATTRIBUTE}] {`);
   });
 

@@ -313,18 +313,20 @@ describe('초안 수명 — 보낼 때까지, 다만 영원은 아니다', () =>
 });
 
 // -----------------------------------------------------------------------------
-describe('오프라인 — 지금은 못 보낸다고 말하고, 실제로 막는다', () => {
-  it('전송 버튼이 꺼진다 — 문장만 띄우고 열어 두지 않는다', () => {
+describe('오프라인 — 안내 문장·보내기 잠금 없이 그대로 보낸다 (#6027)', () => {
+  it('오프라인에서도 안내 문장이 없고 보내기 단추가 열려 있으며 누르면 onSend 가 호출된다', () => {
     const onSend = jest.fn();
     composer({offline: true, onSend, draftKey: CH});
+    expect(screen.queryByTestId('composer-offline')).toBeNull();
     fireEvent.changeText(screen.getByTestId('composer-input'), '보낼 글');
     const send = screen.getByTestId('composer-send');
-    expect(send.props.accessibilityState.disabled).toBe(true);
+    expect(send.props.accessibilityState.disabled).toBe(false);
+    expect(send.props.accessibilityHint).toBeUndefined();
     fireEvent.press(send);
-    expect(onSend).not.toHaveBeenCalled();
+    expect(onSend).toHaveBeenCalledWith('보낼 글');
   });
 
-  it('막는 동안 쓰던 글은 그대로 있다 — 그래야 문장이 참이다', () => {
+  it('오프라인에서 아직 보내지 않은 초안은 그대로 보존된다', () => {
     composer({offline: true, draftKey: CH});
     fireEvent.changeText(screen.getByTestId('composer-input'), '연결되면 보낼 글');
     expect(screen.getByTestId('composer-input').props.value).toBe(
@@ -333,22 +335,10 @@ describe('오프라인 — 지금은 못 보낸다고 말하고, 실제로 막�
     expect(readDraft(CH)).toBe('연결되면 보낼 글');
   });
 
-  it('이유를 말한다 — 화면에도, 버튼에도', () => {
-    composer({offline: true});
-    expect(screen.getByTestId('composer-offline').props.children).toBe(
-      COMPOSER_OFFLINE_COPY,
-    );
-    // 완성된 문장이라 어절 가운데서 꺾이지 않는다(5a M1, #5288) — `Sentence` 로 그린다. 깨뜨리면(날 `Text` 로) 빨개진다.
-    expect(screen.getByTestId('composer-offline').props.lineBreakStrategyIOS).toBe('hangul-word');
-    // 흐려진 버튼에 먼저 도착하는 길이 있다(로터·직접 탐색). 이유는 버튼도 든다.
-    expect(screen.getByTestId('composer-send').props.accessibilityHint).toBe(
-      COMPOSER_OFFLINE_COPY,
-    );
-  });
-
-  it('연결이 돌아오면 다시 보낼 수 있다', () => {
+  it('오프라인에서 온라인으로 돌아와도 안내 문장은 서지 않는다', () => {
     const onSend = jest.fn();
     const view = composer({offline: true, onSend});
+    expect(screen.queryByTestId('composer-offline')).toBeNull();
     fireEvent.changeText(screen.getByTestId('composer-input'), '보낼 글');
     view.rerender(
       <Composer recipient="place"

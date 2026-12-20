@@ -27,101 +27,36 @@
 //! | `a_team_hermes_outside_the_channel_is_not_on_the_buttons` | drop the `membership` predicate (or its `left_at IS NULL`) |
 //! | `the_helpers_hand_off_line_asks_the_query_about_the_person_who_asked` | hand the worker's call a `Uuid` other than the requester's (every id there is a `Uuid`, so it compiles), or leave the requester out of the judgement |
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
 use momo_agent_worker::provider::MockChatProvider;
 use momo_agent_worker::{AgentWorker, WorkerConfig};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_settings::{seal_bearer, upsert_link};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_pool_with_max, momo_worker_pool_with_max,
+    superuser_pool_with_max,
+};
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
 // --- harness (the shape of `team_ai_limits_conformance_pg.rs`, trimmed) --------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated pgvector/pg18 DB")
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-/// A pool for one of the bootstrap roles (`infra/rust/sql/bootstrap_roles.sql`).
-async fn role_pool(role: &str, password_env: &str, default_password: &str) -> PgPool {
-    let opts: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(opts.username(role).password(
-            &std::env::var(password_env).unwrap_or_else(|_| default_password.to_string()),
-        ))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {role} (bootstrap_roles.sql): {error}"))
+    superuser_pool_with_max(4).await
 }
 
 /// The API's role: `NOBYPASSRLS`, so row-level security is in force for every read below.
 async fn momo_app_pool() -> PgPool {
-    role_pool("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await
+    momo_app_pool_with_max(4).await
 }
 
 /// The worker's role: `BYPASSRLS`, the one that really calls `delegation_candidates_in_tx`.
 async fn momo_worker_pool() -> PgPool {
-    role_pool("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
+    momo_worker_pool_with_max(4).await
 }
 
 /// A workspace with a plain member (the requester), an owner (a second person), the team AI

@@ -1,0 +1,4 @@
+# work-item-link-lockdown (#7265; ADR-0222 데이터 계약 「링크」): momo_app alone holds SELECT/INSERT/UPDATE
+# on work_item_link (no DELETE: detaching is soft).
+work_item_link
+allow work_item_link momo_app SELECT,INSERT,UPDATE

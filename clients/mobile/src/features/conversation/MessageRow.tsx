@@ -19,6 +19,17 @@ import {
 } from '@momo/core/lib/api';
 import {messageMayHaveUnfurls, type MessageUnfurl} from '@momo/core/features/timeline/unfurl';
 import {
+  applySignalControlResult,
+  formatSignalSummary,
+  parseSignalMessage,
+  resolveSignalState,
+  resolveSignalStatusLine,
+  resolveSignalViewerMembership,
+  signalAvailableActions,
+  type SignalControlAction,
+  type SignalStateSnapshot,
+} from '@momo/core/features/timeline/signal';
+import {
   dayDividerLabel,
   dayDividerSegments,
   recoveryDividerLabel,
@@ -757,6 +768,7 @@ function Capped({
 function Author({
   directory,
   memberId,
+  overrideName,
   time,
   pendingMark,
   requestChip,
@@ -767,6 +779,8 @@ function Author({
 }: {
   directory: Directory;
   memberId: string;
+  /** 신호 글의 주소 이름(한 번만 표시, 에이전트/핸들 꼬리 없음). */
+  overrideName?: string;
   /**
    * 이름 뒤 같은 줄의 시각 (DS2-4 규격: 이름 굵게 + 시간 회색 한 줄).
    *
@@ -816,7 +830,7 @@ function Author({
     memberId,
     formatMessage(missingMemberLabelKey(directory)),
   );
-  const isAgent = member?.kind === 'agent';
+  const isAgent = overrideName === undefined && member?.kind === 'agent';
   const owner =
     isAgent && member?.ownerHumanId
       ? memberFor(directory, member.ownerHumanId)
@@ -832,10 +846,11 @@ function Author({
           // 머리 줄 높이가 바뀌는 일이 없다.
           chipHead || (timeAtEnd && time !== undefined) ? styles.authorNameShrink : null,
         ]}
-        numberOfLines={1}>
-        {parts.name}
+        numberOfLines={1}
+        testID={overrideName !== undefined ? 'signal-author-name' : undefined}>
+        {overrideName ?? parts.name}
       </Text>
-      {parts.handle ? (
+      {overrideName === undefined && parts.handle ? (
         <Text style={styles.authorHandle} numberOfLines={1}>
           {parts.handle}
         </Text>
@@ -2563,6 +2578,10 @@ export interface MessageRowActions {
    * 눌러도 아무 일 없는 버튼을 두지 않는다.
    */
   onRepropose?: (draft: string) => boolean;
+  /** 신호 글 조작 핸들러 (ADR-0235 D5, #7468). */
+  onPauseSignal?: (signalId: string) => Promise<SignalStateSnapshot | void> | SignalStateSnapshot | void;
+  onTakeOverSignal?: (signalId: string) => Promise<SignalStateSnapshot | void> | SignalStateSnapshot | void;
+  onRevertSignalDecision?: (signalId: string) => Promise<SignalStateSnapshot | void> | SignalStateSnapshot | void;
 }
 
 export interface MessageRowProps {
@@ -2591,6 +2610,11 @@ export interface MessageRowProps {
   pinned?: boolean;
   /** This paused-agent notice stands in for N of them (core folded the rest). */
   pausedRepeat?: number;
+  /**
+   * 이 행에 적용할 서버 확인 `signal_state` 스냅샷 (ADR-0235 D1, #7468).
+   * 원글은 불변이므로 바뀐 상태가 별도로 전달될 때 행의 상태 한 줄·조작 자격만 갱신한다.
+   */
+  signalState?: SignalStateSnapshot;
   /**
    * 이 묘비가 자기를 포함해 **몇 개의 삭제된 메시지를 대신하는가** (2 이상, 감사 M-1).
    *
@@ -2833,6 +2857,7 @@ function MessageRowInner({
   requestThinking,
   registerRowNode,
   standby,
+  signalState,
 }: MessageRowProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   // 좌우 배치(#6187)는 말풍선 배치에서만이다 — 줄 보기 배치(`layout: 'row'`)에서는 모든 글이 예전처럼 왼쪽이다.
@@ -3537,11 +3562,55 @@ function MessageRowInner({
     formatMessage,
   ]);
 
-  const authorLabel = memberNameParts(
-    directory,
-    message.authorMemberId,
-    formatMessage(missingMemberLabelKey(directory)),
-  ).name;
+  const signal = useMemo(() => parseSignalMessage(message), [message]);
+  const signalScopeKey = `${actions?.workspaceId ?? ''}|${message.channelId}|${message.id}|${signal?.id ?? ''}|${actions?.myMemberId ?? ''}`;
+  const signalScopeRef = useRef(signalScopeKey);
+  signalScopeRef.current = signalScopeKey;
+  const [signalStateOverride, setSignalStateOverride] = useState<{
+    scope: string;
+    state: SignalStateSnapshot;
+  } | null>(null);
+  useEffect(() => {
+    setSignalStateOverride(null);
+  }, [signalScopeKey, signalState]);
+  const effectiveSignalState = useMemo(
+    () =>
+      signal === null
+        ? null
+        : resolveSignalState(
+            signal.state,
+            (signalStateOverride !== null && signalStateOverride.scope === signalScopeKey
+              ? signalStateOverride.state
+              : null) ?? signalState,
+          ),
+    [signal, signalStateOverride, signalScopeKey, signalState],
+  );
+  const signalSummary = useMemo(
+    () => (signal === null ? null : formatSignalSummary(formatMessage, message.body, signal.addressLabel)),
+    [signal, formatMessage, message.body],
+  );
+  const signalStatusLine = useMemo(() => {
+    if (signal === null || effectiveSignalState === null) return null;
+    const agentMember = effectiveSignalState.agentMemberId
+      ? memberFor(directory, effectiveSignalState.agentMemberId)
+      : null;
+    const assigneeMember = effectiveSignalState.assigneeMemberId
+      ? memberFor(directory, effectiveSignalState.assigneeMemberId)
+      : null;
+    return resolveSignalStatusLine(formatMessage, effectiveSignalState, {
+      agentName: agentMember?.displayName ?? effectiveSignalState.agentName,
+      assigneeName: assigneeMember?.displayName ?? effectiveSignalState.assigneeName,
+    });
+  }, [signal, effectiveSignalState, directory, formatMessage]);
+
+  const authorLabel =
+    signal !== null
+      ? signal.addressLabel
+      : memberNameParts(
+          directory,
+          message.authorMemberId,
+          formatMessage(missingMemberLabelKey(directory)),
+        ).name;
 
   // 접힌 묘비의 문장. 접히지 않았으면 한 낱말이다 — 「삭제된 메시지 1개」라고
   // 세는 화면은 아무도 묻지 않은 것을 센다.
@@ -3566,14 +3635,36 @@ function MessageRowInner({
   const stopMarkKey = deleted ? null : streamStopMarkKey(message, runEnded === true);
   const stopMark = stopMarkKey === null ? null : formatMessage(stopMarkKey);
 
+  // 「명령줄에서」 표식 (ADR-0216 D8 · S7, #7454). 개발자 토큰(`sentVia === 'dev'`)으로 보낸 글의 본문 아래, 「수정됨」 앞에
+  // 터미널 아이콘(12)과 함께 선다. 앱 글·누락·모르는 값·지워진 글에는 없으며, 폰에서는 누르는 동작이 0개다.
+  const devMarkLabel = !deleted && message.sentVia === 'dev' ? formatMessage('timeline.sentVia.dev') : null;
+
   // 「수정됨」과 고친 시각 (#5326). 낱말은 사전, 시각 문장은 웹과 같은 코어 함수다. 지워진 행에는 없다.
   const editedTail = deleted ? null : editedMark(locale, message, nowMs);
 
+  const signalOriginSpoken =
+    !deleted && signal !== null
+      ? [
+          formatMessage('timeline.signal.externalBadge'),
+          ...(signal.isTest ? [formatMessage('timeline.signal.testBadge')] : []),
+        ]
+      : undefined;
+  const signalSummarySpoken =
+    !deleted && signal !== null && signalSummary !== null
+      ? [signalSummary.headline, ...(signalSummary.detail !== null ? [signalSummary.detail] : [])].join(', ')
+      : null;
+
   const tail = [
+    // 신호 글(ADR-0235 D1 · D5, #7468): 상태 한 줄과 에이전트 보고 표식을 요약 뒤에 읽는다.
+    signalStatusLine !== null ? signalStatusLine.text : null,
+    signalStatusLine !== null && signalStatusLine.includesAgentReport
+      ? formatMessage('timeline.signal.agentReportTag')
+      : null,
     // 「수정됨」보다 **앞**이다. 안쪽에서 바깥쪽 규칙에서 이보다 안쪽인 서술은
     // 없다 — 이 낱말은 본문이 여기서 끝났다고 말하고, 나머지는 그 본문에
     // **대해** 말한다. 이 배열이 낭독 라벨의 재료이므로 순서는 귀에도 그대로 간다.
     stopMark,
+    devMarkLabel,
     // 낭독은 낱말이 아니라 시각 문장이다: 행이 접근성 원소 하나라 안쪽 `Pressable` 의 누르기는 VoiceOver 에 닿지 않으므로,
     // 시각은 행의 문장에 실려야 귀에 닿는다(시각을 모르는 줄은 낱말만).
     editedTail === null ? null : editedTail.full,
@@ -3618,6 +3709,7 @@ function MessageRowInner({
   // 내 글 판정은 목록과 같은 `uuidEq` 다(와이어가 대소문자를 섞어 보낸다). 이 판정이 이제 말풍선의 **자리**도 정하므로, 메아리(언제나 내 글)가
   // 서버 사본으로 바뀔 때 판정이 갈리면 말풍선이 왼쪽으로 건너뛴다.
   const rowBubble =
+    signal === null &&
     (shape?.mine ?? (standby || (actions?.myMemberId !== undefined && uuidEq(message.authorMemberId, actions.myMemberId))))
       ? 'mine'
       : 'other';
@@ -3695,9 +3787,13 @@ function MessageRowInner({
   const rowLabel = [
       rowAccessibilityLabel({
       formatMessage,
-      message: {...message, body: spokenExpression(message.body ?? '')},
+      message: {
+        ...message,
+        body: signalSummarySpoken ?? spokenExpression(message.body ?? ''),
+      },
       authorLabel,
-      authorIsAgent: memberFor(directory, message.authorMemberId)?.kind === 'agent',
+      authorIsAgent: signal === null && memberFor(directory, message.authorMemberId)?.kind === 'agent',
+      signalOrigin: signalOriginSpoken,
       chips: chips.map(chip => ({...chip, emoji: spokenExpression(chip.emoji)})),
       tail,
       deleted,
@@ -3865,6 +3961,7 @@ function MessageRowInner({
             compact={grouped}
             directory={directory}
             memberId={message.authorMemberId}
+            overrideName={signal?.addressLabel}
             // 남의 글(#6188)은 시각이 말풍선 옆으로 갔다 — 이름 줄은 덩어리가 없는 묶음에서만 시각을 오른쪽 끝에 진다.
             time={!sideOther || otherHeadTime ? timeLabel(message.createdAtMs) : undefined}
             timeAtEnd={sideOther}
@@ -3915,6 +4012,20 @@ function MessageRowInner({
           </Capped>
         ) : null}
 
+        {/* 신호 글 출처 표식 (ADR-0235 D1, #7468): 폰에서는 말풍선 위에 선다. */}
+        {!deleted && signal !== null ? (
+          <View style={styles.signalAboveBubble} testID="signal-above-bubble">
+            <Text style={styles.signalBadgeText} testID="signal-external-badge">
+              {formatMessage('timeline.signal.externalBadge')}
+            </Text>
+            {signal.isTest ? (
+              <Text style={styles.signalBadgeText} testID="signal-test-badge">
+                {formatMessage('timeline.signal.testBadge')}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
         {deleted ? (
           // Meta size, not body size, and never through a body renderer: a
           // tombstone is a statement ABOUT a message, not a message. Web R2 M5
@@ -3928,7 +4039,18 @@ function MessageRowInner({
           </Text>
         ) : (
           <>
-            {presentation.keepsBody && hasBody ? (
+            {signal !== null && signalSummary !== null ? (
+              <View style={styles.signalPlainBubble} testID="signal-plain-body">
+                <Text style={styles.signalHeadline} testID="signal-summary-headline">
+                  {signalSummary.headline}
+                </Text>
+                {signalSummary.detail !== null ? (
+                  <Text style={styles.signalDetail} testID="signal-summary-detail">
+                    {signalSummary.detail}
+                  </Text>
+                ) : null}
+              </View>
+            ) : presentation.keepsBody && hasBody ? (
               // 시각 칸의 여백은 여기 없다. 그릇(`rowTimeReserve`)이 진다 —
               // 본문에 걸어 두었더니 본문이 첫 자식이 아닌 행마다 구멍이었다
               // (design-review M-1).
@@ -4079,7 +4201,7 @@ function MessageRowInner({
 
             {/* 링크 카드(#4883)는 첨부 **아래**다 — 파일은 작성자가 이 메시지에 직접 붙인 것이고, 카드는 그 메시지에
                 **대해** 서버가 말하는 것이다(웹과 같은 순서, ADR-0151 D2). 끄면(`off`) 카드는 아무것도 그리지 않는다. */}
-            {unfurls.length > 0 || (!deleted && messageMayHaveUnfurls(message.body)) ? (
+            {signal === null && (unfurls.length > 0 || (!deleted && messageMayHaveUnfurls(message.body))) ? (
               <UnfurlCards
                 join={join}
                 unfurls={unfurls}
@@ -4125,6 +4247,19 @@ function MessageRowInner({
           </View>
         ) : null}
 
+        {!deleted && signalStatusLine !== null ? (
+          <View style={styles.signalStatusRow} testID="signal-status-strip">
+            <Text style={styles.signalStatusText} testID="signal-status-line">
+              {signalStatusLine.text}
+            </Text>
+            {signalStatusLine.includesAgentReport ? (
+              <Text style={styles.signalBadgeText} testID="signal-agent-report-tag">
+                {formatMessage('timeline.signal.agentReportTag')}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
         {pausedRepeat !== undefined && pausedRepeat > 1 ? (
           <Text style={styles.cardMeta}>
             {formatMessage('chat.row.pausedRepeat', { count:pausedRepeat})}
@@ -4141,6 +4276,18 @@ function MessageRowInner({
               <Text style={styles.tailMark} testID="stream-stop-mark">
                 {stopMark}
               </Text>
+            ) : null}
+            {devMarkLabel ? (
+              <View style={styles.sentViaMark} testID="sent-via-mark">
+                <Image
+                  source={CONV_ICONS.terminal}
+                  style={styles.sentViaIcon}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                  testID="sent-via-icon"
+                />
+                <Text style={[styles.tailMark, styles.sentViaLabel]}>{devMarkLabel}</Text>
+              </View>
             ) : null}
             {editedTail === null ? null : editedTail.hasTime ? (
               // 누르면 고친 시각 문장으로 펼쳐지고 다시 누르면 낱말로 접힌다(#5326). 길게 누르기 시트 머리도 같은 문장을 말한다.
@@ -4221,7 +4368,13 @@ function MessageRowInner({
 
         {/* 상태 줄은 말풍선 보기에서 알약 아래, 줄 보기에서 칩 위에 선다. */}
         {requestThinking ? (
-          <RequestThinkingLine progress={requestRun ?? runStatus?.[0]} directory={directory} nowMs={nowMs} end={sideMine ? mineMax : undefined} />
+          <RequestThinkingLine
+            progress={requestRun ?? runStatus?.[0]}
+            directory={directory}
+            nowMs={nowMs}
+            end={sideMine ? mineMax : undefined}
+            requesterId={message.authorMemberId}
+          />
         ) :
         // 예외 줄(#4620 D): 서는지는 코어 `runException`이 정한다(없으면 아무것도 그리지 않는다). 칩이 「받음」인데 깨우는 신호가
         // 닿지 않은 run 도 줄이 서므로 칩의 종류로 미리 거르지 않는다.
@@ -4395,6 +4548,82 @@ function MessageRowInner({
             setEditError(null);
             setEditing(true);
           }}
+          signalSheetActions={
+            signal !== null && effectiveSignalState !== null && !deleted
+              ? (() => {
+                  const viewer = memberFor(directory, actions.myMemberId);
+                  const membership = resolveSignalViewerMembership({
+                    workspaceId: actions.workspaceId,
+                    channelId: message.channelId,
+                    viewerMember: viewer,
+                  });
+                  const sigActions = signalAvailableActions(effectiveSignalState, {
+                    viewerMemberId: membership.viewerMemberId,
+                    viewerRole: membership.viewerRole,
+                    viewerIsAgent: membership.viewerIsAgent,
+                    viewerIsHuman: membership.viewerIsHuman,
+                    viewerStatus: membership.viewerStatus,
+                    workspaceId: actions.workspaceId,
+                    viewerWorkspaceId: membership.viewerWorkspaceId,
+                    isChannelActiveMember: membership.isChannelActiveMember,
+                    assignedHumanId: effectiveSignalState.assigneeMemberId,
+                  });
+                  const runMobileSignalAction = (
+                    kind: SignalControlAction,
+                    fn: (signalId: string) => Promise<SignalStateSnapshot | void> | SignalStateSnapshot | void,
+                  ) => {
+                    const scopeAtStart = signalScopeKey;
+                    const stateAtStart = effectiveSignalState;
+                    setSheetOpen(false);
+                    setRowError(null);
+                    void Promise.resolve()
+                      .then(() => fn(signal.id))
+                      .then((returned) => {
+                        if (signalScopeRef.current !== scopeAtStart) return;
+                        const outcome = applySignalControlResult(stateAtStart, kind, returned);
+                        if (!outcome.ok) {
+                          setRowError(formatMessage('timeline.signal.actionFailed'));
+                          return;
+                        }
+                        if (returned !== undefined) {
+                          setSignalStateOverride({scope: scopeAtStart, state: outcome.state});
+                        }
+                      })
+                      .catch(() => {
+                        if (signalScopeRef.current === scopeAtStart) {
+                          setRowError(formatMessage('timeline.signal.actionFailed'));
+                        }
+                      });
+                  };
+                  const canPause = sigActions.canPause && actions.onPauseSignal !== undefined;
+                  const canTakeOver = sigActions.canTakeOver && actions.onTakeOverSignal !== undefined;
+                  const canRevertDecision =
+                    sigActions.canRevertDecision && actions.onRevertSignalDecision !== undefined;
+                  return {
+                    canPause,
+                    canTakeOver,
+                    canRevertDecision,
+                    earlierSignalMessageId: sigActions.earlierSignalMessageId,
+                    onPause: canPause
+                      ? () => runMobileSignalAction('pause', actions.onPauseSignal!)
+                      : undefined,
+                    onTakeOver: canTakeOver
+                      ? () => runMobileSignalAction('takeOver', actions.onTakeOverSignal!)
+                      : undefined,
+                    onRevertDecision: canRevertDecision
+                      ? () => runMobileSignalAction('revert', actions.onRevertSignalDecision!)
+                      : undefined,
+                    onJumpToEarlierSignal:
+                      sigActions.earlierSignalMessageId !== null && actions.onOpenMessage
+                        ? (earlierId: string) => {
+                            setSheetOpen(false);
+                            actions.onOpenMessage?.(message.channelId, earlierId);
+                          }
+                        : undefined,
+                  };
+                })()
+              : undefined
+          }
           onDelete={() => {
             haptics.event('deleteConfirmed');
             setDeletePending(true);
@@ -4553,6 +4782,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   requestThinking: true,
   registerRowNode: true,
   standby: true,
+  signalState: true,
 };
 
 /**
@@ -4651,7 +4881,9 @@ export function sameMessageRowProps(
     // 가지 못한다.
     a.registerRowNode === b.registerRowNode &&
     // #4455 r3 H3. 대기에서 드러남으로 바뀔 때 이 행이 다시 그려져야 한다 — 빠지면 서버 사본이 투명한 채 남는다.
-    a.standby === b.standby
+    a.standby === b.standby &&
+    // #7468 (ADR-0235 D1). 원글은 불변이고 서버 신호 상태만 바뀔 때 해당 행을 다시 그린다.
+    a.signalState === b.signalState
   );
 }
 
@@ -4724,6 +4956,7 @@ export function rowAccessibilityLabel({
   tombstoneText,
   replyTo,
   quoted,
+  signalOrigin,
 }: {
   /** 첨부 한 줄(`attachmentMetaLine`)을 지금 언어로 말하는 서비스(#6058). */
   formatMessage: LocaleService['formatMessage'];
@@ -4761,11 +4994,14 @@ export function rowAccessibilityLabel({
    * (the count this client cut from 6 to 1 on the web side).
    */
   quoted?: string | null;
+  /** External/test signal provenance badges spoken BEFORE the summary body. */
+  signalOrigin?: readonly string[];
 }): string {
   const photos = !deleted && message.attachments?.every(showsInlinePreview) && message.attachments.length > 1;
   const parts = [
     authorIsAgent ? formatMessage('chat.row.agentAuthor', { author:authorLabel}) : authorLabel,
     timeLabel(message.createdAtMs),
+    ...(signalOrigin ?? []),
     replyTo ?? '',
     quoted ?? '',
     deleted ? tombstoneText ?? formatMessage('chat.row.deleted') : (message.body ?? '').trim(),
@@ -5577,6 +5813,73 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 같은 격이므로 같은 상자를 쓴다: meta 글자, 강조 없음. 잉크는 `textMuted`(AA 4.5:1)다 - 「수정됨」은 눌러서 고친 시각 문장으로 펼치는 단추의 이름이자
   // 시각 정보라 `textFaint`(3:1, 읽기만 하는 힌트의 잉크)로는 모자랐다(6a 디자인 검수 H1: 밝음 3.24·어두움 3.89:1). 웹 꼬리는 `text-meta text-ink-muted`.
   tailMark: {fontSize: font.meta, color: color.textMuted},
+  sentViaMark: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    flexShrink: 1,
+    maxWidth: '100%',
+  },
+  sentViaLabel: {
+    flexShrink: 1,
+  },
+  sentViaIcon: {
+    width: CONV_ICON_SIZE.terminal,
+    height: CONV_ICON_SIZE.terminal,
+    tintColor: color.textMuted,
+    flexShrink: 0,
+  },
+  signalAboveBubble: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.xs,
+    marginBottom: 4,
+  },
+  signalBadgeText: {
+    fontSize: font.meta,
+    lineHeight: line.meta,
+    color: color.textMuted,
+    backgroundColor: color.surfaceMuted,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.badge,
+    flexShrink: 1,
+  },
+  signalPlainBubble: {
+    backgroundColor: color.surfaceMuted,
+    borderRadius: radius.row,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    gap: 4,
+    maxWidth: '100%',
+  },
+  signalHeadline: {
+    fontSize: font.body,
+    lineHeight: line.body,
+    color: color.text,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  signalDetail: {
+    fontSize: font.body,
+    lineHeight: line.body,
+    color: color.textMuted,
+    flexShrink: 1,
+  },
+  signalStatusRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.xs,
+    marginTop: 4,
+  },
+  signalStatusText: {
+    fontSize: font.meta,
+    lineHeight: line.meta,
+    color: color.textMuted,
+    flexShrink: 1,
+  },
   tailRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -365,7 +365,9 @@ describe("PauseUntilDialog 직접 고르기", () => {
     expect(dialog.querySelectorAll('input[type="date"], input[type="time"]')).toHaveLength(0);
     expect(dialog.className).toContain("max-w-pane-calendar");
     expect(dialog.className).toContain("overflow-hidden");
-    expect(q("pause-until-dialog-body")!.className).toContain("overflow-y-auto");
+    expect(
+      q("pause-until-dialog-body")!.querySelector("[data-dialog-scrollport]")?.className
+    ).toContain("overflow-y-auto");
     expect(q("pause-until-dialog-footer")!.className).toContain("shrink-0");
     expect(q("pause-until-custom-date")!.getAttribute("data-value")).toBe("2026-10-16");
     expect(q<HTMLInputElement>("pause-until-custom-time")!.getAttribute("data-value")).toBe("22:07");

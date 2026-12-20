@@ -1,0 +1,7 @@
+# mention-renotify-lockdown (#7508; ADR-0199 증보 3 R5): momo_app holds SELECT/INSERT/DELETE
+# (no UPDATE — append-only, expiry via DELETE); momo_notifier reads only (workspace_id, retain_until)
+# by column for the two-pool retention sweep (zero BYPASSRLS writes); every other role and PUBLIC
+# hold nothing.
+mention_renotify_request
+allow mention_renotify_request momo_app SELECT,INSERT,DELETE
+col-select mention_renotify_request momo_notifier workspace_id,retain_until

@@ -16,11 +16,13 @@ import {
   localAgentAliasDialogTitle,
 } from "@momo/core/features/onboarding/localAgentStage";
 import { defaultAgentHandle } from "@momo/core/features/onboarding/subscriptionRegister";
-import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
 } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
@@ -115,6 +117,7 @@ function AliasDialogBody({
   const [alias, setAlias] = useState(defaultHandle);
   const [errorKey, setErrorKey] = useState<PlainMessageKey | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const formId = useId();
   const fieldId = useId();
   const hintId = `${fieldId}-hint`;
   const errorId = `${fieldId}-error`;
@@ -190,89 +193,83 @@ function AliasDialogBody({
         event.preventDefault();
       }}
     >
-      <form
-        className="flex min-w-0 flex-col gap-4 p-6"
-        data-testid="local-agent-alias-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <div className="flex min-w-0 flex-col gap-1">
-          <DialogTitle data-testid="local-agent-alias-title">
-            {formatMessage(titleMsg.key, titleMsg.values)}
-          </DialogTitle>
-          <DialogDescription>
-            {formatMessage(LOCAL_AGENT_STAGE_KEYS.aliasDialogDetail)}
-          </DialogDescription>
-        </div>
+      <DialogHeader>
+        <DialogTitle data-testid="local-agent-alias-title">
+          {formatMessage(titleMsg.key, titleMsg.values)}
+        </DialogTitle>
+        <DialogDescription>
+          {formatMessage(LOCAL_AGENT_STAGE_KEYS.aliasDialogDetail)}
+        </DialogDescription>
+      </DialogHeader>
 
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={fieldId} className="text-meta text-ink-muted">
-            {formatMessage(PERSONAL_AGENT_KEYS.aliasLabel)}
-          </label>
-          <div className="flex min-w-0 items-center gap-2">
-            <span aria-hidden="true" className="text-body text-ink-muted">
-              @
-            </span>
-            <Input
-              ref={inputRef}
-              id={fieldId}
-              value={alias}
-              placeholder={defaultHandle}
-              onChange={(event) => {
-                setAlias(event.target.value);
-                setErrorKey(null);
-              }}
-              autoComplete="off"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              aria-invalid={errorKey !== null ? true : undefined}
-              aria-describedby={errorKey ? `${hintId} ${errorId}` : hintId}
-              className="min-w-0 flex-1 font-mono"
-              data-testid="local-agent-alias-input"
-            />
-          </div>
-          <p id={hintId} className="break-keep text-meta text-ink-muted">
-            {formatMessage(PERSONAL_AGENT_KEYS.aliasHint)}
-          </p>
-          {errorKey && (
-            <p
-              id={errorId}
-              role="alert"
-              className="break-keep text-meta text-danger"
-              data-testid="local-agent-alias-error"
-            >
-              {formatMessage(errorKey)}
+      <DialogBody>
+        <form
+          id={formId}
+          className="flex min-w-0 flex-col gap-4"
+          data-testid="local-agent-alias-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor={fieldId} className="text-meta text-ink-muted">
+              {formatMessage(PERSONAL_AGENT_KEYS.aliasLabel)}
+            </label>
+            <div className="flex min-w-0 items-center gap-2">
+              <span aria-hidden="true" className="text-body text-ink-muted">
+                @
+              </span>
+              <Input
+                ref={inputRef}
+                id={fieldId}
+                value={alias}
+                placeholder={defaultHandle}
+                onChange={(event) => {
+                  setAlias(event.target.value);
+                  setErrorKey(null);
+                }}
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                aria-invalid={errorKey !== null ? true : undefined}
+                aria-describedby={errorKey ? `${hintId} ${errorId}` : hintId}
+                className="min-w-0 flex-1 font-mono"
+                data-testid="local-agent-alias-input"
+              />
+            </div>
+            <p id={hintId} className="break-keep text-meta text-ink-muted">
+              {formatMessage(PERSONAL_AGENT_KEYS.aliasHint)}
             </p>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={onClose}
-            data-testid="local-agent-alias-cancel"
-          >
-            {formatMessage(PERSONAL_AGENT_KEYS.cancel)}
-          </Button>
-          <Button
-            type="submit"
-            size="sm"
-            busy={busy}
-            disabled={offline || alias.trim() === ""}
-            data-testid="local-agent-alias-confirm"
-          >
-            {formatMessage(
-              busy ? LOCAL_AGENT_STAGE_KEYS.aliasConnecting : LOCAL_AGENT_STAGE_KEYS.aliasConfirm
+            {errorKey && (
+              <p
+                id={errorId}
+                role="alert"
+                className="break-keep text-meta text-danger"
+                data-testid="local-agent-alias-error"
+              >
+                {formatMessage(errorKey)}
+              </p>
             )}
-          </Button>
-        </div>
-      </form>
+          </div>
+        </form>
+      </DialogBody>
+
+      <DialogFooter
+        cancelLabel={formatMessage(PERSONAL_AGENT_KEYS.cancel)}
+        cancelDisabled={busy}
+        cancelTestId="local-agent-alias-cancel"
+        onCancel={onClose}
+        primaryLabel={formatMessage(
+          busy ? LOCAL_AGENT_STAGE_KEYS.aliasConnecting : LOCAL_AGENT_STAGE_KEYS.aliasConfirm
+        )}
+        primaryType="submit"
+        primaryForm={formId}
+        primaryBusy={busy}
+        primaryDisabled={offline || alias.trim() === ""}
+        primaryTestId="local-agent-alias-confirm"
+      />
     </DialogContent>
   );
 }

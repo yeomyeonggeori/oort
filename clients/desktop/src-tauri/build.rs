@@ -10,6 +10,20 @@ fn main() {
     if std::env::var("MOMO_CHANNEL_BUILD").ok().as_deref() == Some("1") {
         println!("cargo:rustc-cfg=momo_channel_build");
     }
+    // Assisted Claude Code personal MCP install (#7459, ADR-0190 D3-j):
+    // compile-time default OFF until live tools/call 401 + /v1/mcp/me verification.
+    // Mirrors `clients/web/src/lib/env.ts` (`VITE_MOMO_CLAUDE_MCP_ASSIST`).
+    println!("cargo:rerun-if-env-changed=VITE_MOMO_CLAUDE_MCP_ASSIST");
+    println!("cargo:rustc-check-cfg=cfg(momo_claude_mcp_assist)");
+    if matches!(
+        std::env::var("VITE_MOMO_CLAUDE_MCP_ASSIST")
+            .ok()
+            .as_deref()
+            .map(str::trim),
+        Some("1" | "true")
+    ) {
+        println!("cargo:rustc-cfg=momo_claude_mcp_assist");
+    }
     // Declaring the app's commands turns on Tauri's ACL for app commands
     // (#2772): from here on a command runs only if a capability grants it to
     // the calling window and origin. Every existing command is granted to the
@@ -113,6 +127,15 @@ const APP_COMMANDS: &[&str] = &[
     "agent_port_disconnect",
     // One-time cleanup of what the old app registered (#3567, ADR-0198 증보 1 D2 4).
     "agent_port_retire_legacy",
+    // Assisted Claude Code personal MCP install (#7459, ADR-0190 D3-j / D3-k).
+    // Granted only by capabilities/dev-mcp-install.json (local main, macOS only).
+    "dev_mcp_install_preview",
+    "dev_mcp_install_prepare",
+    "dev_mcp_install_stage_credential",
+    "dev_mcp_install_clear_staged",
+    "dev_mcp_install_execute",
+    "dev_mcp_install_status",
+    "dev_mcp_install_disconnect",
     // Account profile folders (ADR-0191 D1, ADR-0190 D3-f, #2878). Granted
     // only by capabilities/harness-profile.json.
     "harness_profile_list",
@@ -135,6 +158,9 @@ const APP_COMMANDS: &[&str] = &[
     // 「채널에 공유」(#2867): the webview hands workd one S1 body; workd signs and
     // sends the share PATCH as this host. Granted only by capabilities/work-host.json.
     "work_host_share",
+    // 「다시 맞추기」(#7704): re-scan the closed adapter table on PATH, rewrite
+    // workd.json's tools, and restart workd. Granted only by capabilities/work-host.json.
+    "work_host_sync_tools",
     // This Mac's human device key (ADR-0146 개정 R2-E5, #3025). Granted only
     // by capabilities/device-key.json.
     "device_key_status",

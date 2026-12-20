@@ -32,23 +32,24 @@
 //! | `ade1_5_the_spawn_tool_closes_the_loop_from_model_to_session` | remove `work.session.spawn` from `CATALOG`, run it without approval, or have the executor ignore `approved_host_id` |
 //! | `ade1_6_a_tool_result_stands_beside_its_call_and_survives_a_replay` (#1133, **red proof 1+2**) | revert `write_result` to `call_message_id` (the result folds into the card), or give it a non-deterministic key (a replay posts a second result) |
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex};
+mod common;
 
+use std::sync::Arc;
+
+use common::{login, start_server, TEST_PASSWORD};
 use momo_agent_worker::provider::{MockChatProvider, ProviderToolCall};
 use momo_agent_worker::tool_exec::{self, ToolContext};
 use momo_agent_worker::{AgentWorker, WorkerConfig};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::sqlx::Row;
 use momo_db::PgPool;
 use momo_messaging::{
     create_channel, send_message_in_tx, ChannelKind, MessageType, NewChannel, NewMessage,
 };
-use momo_server::{build_app, AppState};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_password, momo_worker_password, role_pool,
+    superuser_pool,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -56,122 +57,26 @@ use uuid::Uuid;
 // harness
 // ---------------------------------------------------------------------------
 
-const TEST_JWT_SECRET: &str = "ade1-work-control-spawn-conformance-secret";
-const TEST_PASSWORD: &str = "ade1-conformance-password";
 const AGENT_MODEL: &str = "hermes-agent";
 const TOOL: &str = "codex";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-fn momo_worker_password() -> String {
-    std::env::var("MOMO_WORKER_PASSWORD").unwrap_or_else(|_| "momo_worker_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn role_pool(username: &str, password: &str) -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username(username).password(password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {username} (bootstrap_roles.sql?): {error}"))
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn apply_bootstrap_roles() {
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    apply_bootstrap_roles();
-    *ready = true;
-}
 
 /// Retire every worker job this suite did not enqueue — `claim_agent_job_batch`
 /// is a **global** claim, so a leftover row from another binary would land in
 /// this suite's batch.
+///
+/// The sweep names every method the claim takes (`WORKER_JOB_METHODS`:
+/// `publish` **and** `resume_approval`), not just the one this suite enqueues —
+/// `sec07_gateway_pg` leaves a pending `resume_approval` row behind (#7044).
 async fn settle_residual_worker_jobs(su: &PgPool) {
     sqlx::query(
         "UPDATE outbox SET status = 'done', processed_at = now() \
-          WHERE kind = 'agent_job' AND method = 'publish' \
+          WHERE kind = 'agent_job' AND method = ANY($1) \
             AND status IN ('pending', 'processing')",
     )
+    .bind(momo_outbox::WORKER_JOB_METHODS.map(str::to_string).to_vec())
     .execute(su)
     .await
     .expect("sweep residual worker agent_jobs");
-}
-
-async fn start_server(pool: PgPool) -> String {
-    let state = AppState::new(
-        pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
-    );
-    let app = build_app(state);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
 }
 
 // ---------------------------------------------------------------------------
@@ -423,25 +328,6 @@ async fn agent_bearer(su: &PgPool, tenant: &Tenant, agent: Uuid) -> String {
 // HTTP helpers
 // ---------------------------------------------------------------------------
 
-async fn login(http: &reqwest::Client, base: &str, workspace: Uuid, email: &str) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({
-            "email": email,
-            "password": TEST_PASSWORD,
-            "workspace": workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status(), 200, "the seeded human logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"]
-        .as_str()
-        .expect("accessToken")
-        .to_string()
-}
-
 async fn request_spawn(
     http: &reqwest::Client,
     base: &str,
@@ -493,6 +379,50 @@ async fn decide(
     .send()
     .await
     .expect("decide approval")
+}
+
+async fn open_and_ack_spawn(
+    http: &reqwest::Client,
+    base: &str,
+    token: &str,
+    tenant: &Tenant,
+    vps: Uuid,
+    control: Uuid,
+) -> Uuid {
+    let created = http
+        .post(format!(
+            "{base}/v1/workspaces/{}/work-sessions",
+            tenant.workspace
+        ))
+        .bearer_auth(token)
+        .json(&json!({
+            "channelId": tenant.channel,
+            "hostId": vps,
+            "tool": TOOL,
+            "label": "리팩터링",
+        }))
+        .send()
+        .await
+        .expect("create work session");
+    assert_eq!(created.status(), 201);
+    let created: Value = created.json().await.expect("session body");
+    let session_id: Uuid = created["workSession"]["id"]
+        .as_str()
+        .and_then(|raw| Uuid::parse_str(raw).ok())
+        .expect("session id");
+
+    let acked = http
+        .post(format!(
+            "{base}/v1/workspaces/{}/work-controls/{control}/ack",
+            tenant.workspace
+        ))
+        .bearer_auth(token)
+        .json(&json!({"ok": true, "sessionId": session_id}))
+        .send()
+        .await
+        .expect("ack the control");
+    assert_eq!(acked.status(), 200, "the registered host owner may ack");
+    session_id
 }
 
 async fn error_message(response: reqwest::Response) -> String {
@@ -790,39 +720,7 @@ async fn ade1_1_a_spawn_waits_for_a_human_then_reaches_the_host_they_chose() {
     );
 
     // ---- the session, and the ack that binds it ----------------------------
-    let created = http
-        .post(format!(
-            "{base}/v1/workspaces/{}/work-sessions",
-            tenant.workspace
-        ))
-        .bearer_auth(&token)
-        .json(&json!({
-            "channelId": tenant.channel,
-            "hostId": vps,
-            "tool": TOOL,
-            "label": "리팩터링",
-        }))
-        .send()
-        .await
-        .expect("create work session");
-    assert_eq!(created.status(), 201);
-    let created: Value = created.json().await.expect("session body");
-    let session_id: Uuid = created["workSession"]["id"]
-        .as_str()
-        .and_then(|raw| Uuid::parse_str(raw).ok())
-        .expect("session id");
-
-    let acked = http
-        .post(format!(
-            "{base}/v1/workspaces/{}/work-controls/{control}/ack",
-            tenant.workspace
-        ))
-        .bearer_auth(&token)
-        .json(&json!({"ok": true, "sessionId": session_id}))
-        .send()
-        .await
-        .expect("ack the control");
-    assert_eq!(acked.status(), 200, "the registered host owner may ack");
+    let session_id = open_and_ack_spawn(&http, &base, &token, &tenant, vps, control).await;
     let (status, _, bound, _) = control_row(&su, control).await;
     assert_eq!(status, "acked");
     assert_eq!(
@@ -1270,6 +1168,71 @@ async fn ade1_4_a_pre_authorised_tool_dispatches_without_a_card() {
         1,
         "still exactly the one dispatch from before"
     );
+
+    seed_tool_profile(&su, tenant.workspace, tenant.human, TOOL, true).await;
+    // A standing grant covers spawn. Only its requester inherits control of
+    // the session the host acknowledged, even for agents with the same owner.
+    let control = Uuid::parse_str(body["workControl"]["id"].as_str().expect("spawn id"))
+        .expect("control uuid");
+    let session = open_and_ack_spawn(&http, &base, &token, &tenant, vps, control).await;
+    let peer = seed_channel_agent(&su, &tenant, "peer").await;
+    let peer_run = seed_run(&su, &tenant, peer, "running").await;
+    let peer_bearer = agent_bearer(&su, &tenant, peer).await;
+    for (kind, payload) in [
+        ("input", json!({"text": "continue"})),
+        ("read", json!({"tail_lines": 20})),
+        ("kill", json!({})),
+    ] {
+        let request = |run_id: Uuid, credential: &str| {
+            http.post(format!(
+                "{base}/v1/workspaces/{}/work-controls",
+                tenant.workspace
+            ))
+            .bearer_auth(credential)
+            .json(&json!({
+                "channelId": tenant.channel,
+                "runId": run_id,
+                "targetHostId": vps,
+                "sessionId": session,
+                "kind": kind,
+                "payload": payload,
+            }))
+        };
+        let denied = request(peer_run, &peer_bearer)
+            .send()
+            .await
+            .expect("peer control");
+        assert_eq!(denied.status(), 403, "{kind}");
+        assert_eq!(
+            error_message(denied).await,
+            "session is outside the approved requester lineage",
+            "{kind}"
+        );
+        let allowed = request(run, &bearer)
+            .send()
+            .await
+            .expect("requester control");
+        assert_eq!(allowed.status(), 201, "{kind}");
+        let reply: Value = allowed.json().await.expect("control");
+        assert_eq!(reply["workControl"]["status"], "dispatched", "{kind}");
+        assert_eq!(reply["workControl"]["sessionId"], session.to_string());
+    }
+    assert!(approvals(&su, tenant.workspace).await.is_empty());
+    let controls: Vec<(String, Uuid, String)> = sqlx::query_as(
+        "SELECT kind, requester_member_id, status FROM work_control \
+          WHERE workspace_id = $1 AND id <> $2 ORDER BY kind",
+    )
+    .bind(tenant.workspace)
+    .bind(control)
+    .fetch_all(&su)
+    .await
+    .expect("all follow-up controls");
+    assert_eq!(
+        controls,
+        ["input", "kill", "read"].map(|kind| (kind.to_string(), agent, "dispatched".to_string()))
+    );
+    let sent = broadcasts(&su, tenant.workspace, "work.control.dispatched").await;
+    assert_eq!(sent.len(), 4, "spawn and three requester controls");
 }
 
 // ---------------------------------------------------------------------------

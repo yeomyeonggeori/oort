@@ -196,11 +196,11 @@ export function DecisionStage({ request, open, onClose }: {
     <Dialog open={open} onOpenChange={(next) => { if (!next) requestClose(); }}>
       <DialogContent
         ref={panelRef}
+        variant="lightbox"
         opener={request.opener}
         motion=""
         overlayRef={hero.scrim}
         overlayMotion={cn("decision-stage-scrim", (stage.phase === "opening" || stage.phase === "closed") && "opacity-0")}
-        className="lightbox-panel left-0 top-0 h-full max-w-none translate-x-0 overflow-hidden rounded-none border-0 bg-transparent"
         data-decision-stage=""
         data-stage-phase={stage.phase}
         data-testid="decision-stage"

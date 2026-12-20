@@ -209,7 +209,7 @@ pub async fn lookup_in_tx(
             .await?;
     let switches = match settings {
         Some(settings) => TeamAiRoles::from_settings(&settings),
-        None => TeamAiRoles::none_on(),
+        None => TeamAiRoles::unreadable(),
     };
     if !switches.tool_allowed(roles::TOOL_READ_ATTACHMENT) || !switches.is_on(roles::FILES) {
         return Ok(Err(FILES_OFF));

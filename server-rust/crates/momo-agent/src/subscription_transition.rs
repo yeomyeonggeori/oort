@@ -660,6 +660,19 @@ async fn apply_in_tx(
     let db_user: String = sqlx::query_scalar("SELECT current_user::text")
         .fetch_one(&mut *conn)
         .await?;
+    // Capture the agent's pre-transition execution place BEFORE closing hosted
+    // connections so an agent already running outside the server is not
+    // misclassified as moving from inside to outside during conversion.
+    let previous_place = if transition == Transition::Convert {
+        crate::channel_access_request::load_agent_execution_place_in_tx(
+            conn,
+            workspace_id,
+            i.agent_member_id,
+        )
+        .await?
+    } else {
+        None
+    };
     let (closed, doorbells, revoked) =
         close_connections_and_revoke_in_tx(conn, workspace_id, i).await?;
     changes.connections_closed = closed;
@@ -712,6 +725,17 @@ async fn apply_in_tx(
                         "agent stopped being convertible mid-run; rolled back",
                     ))
                 }
+            }
+            if let Some(prev) = previous_place {
+                crate::channel_access_request::notify_approvers_on_execution_place_moved_outside_in_tx(
+                    conn,
+                    workspace_id,
+                    i.agent_member_id,
+                    prev,
+                    crate::classification::AgentExecutionPlace::LocalMachine,
+                    "subscription_transition_convert",
+                )
+                .await?;
             }
         }
         Transition::Retire => {

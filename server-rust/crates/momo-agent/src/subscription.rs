@@ -27,6 +27,7 @@
 //! model call, no subscription use. The route layer composes the two, the same
 //! split `mention.rs` documents for the paused line.
 
+use crate::classification::{resolve_agent_axes, AgentAxisInput, AgentReadAxes};
 use momo_db::DbError;
 use serde_json::{json, Value};
 use sqlx::PgConnection;
@@ -79,10 +80,15 @@ pub const SKIP_SUBSCRIPTION_AGENTS_DISABLED: &str = "subscription_agents_disable
 pub const SKIP_PERSONAL_AGENT_CLIENT_SIGNS: &str = "personal_agent_client_signs";
 
 /// Which official CLI the owner runs (`agent.subscription_harness`).
+///
+/// ADR-0188 §8.14 X5 (#7213): `grok_build` · `antigravity` are personal-agent
+/// harnesses only. The hosted subscription lanes read [`Self::parse_hosted`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubscriptionHarness {
     ClaudeCode,
     Codex,
+    GrokBuild,
+    Antigravity,
 }
 
 impl SubscriptionHarness {
@@ -90,14 +96,35 @@ impl SubscriptionHarness {
         match value {
             "claude_code" => Some(Self::ClaudeCode),
             "codex" => Some(Self::Codex),
+            "grok_build" => Some(Self::GrokBuild),
+            "antigravity" => Some(Self::Antigravity),
             _ => None,
         }
+    }
+
+    /// The harnesses a hosted subscription agent may name (ADR-0193 D2): the two
+    /// the subscription lanes always had. A personal-agent-only harness is `None`.
+    pub fn parse_hosted(value: &str) -> Option<Self> {
+        Self::parse(value).filter(|harness| matches!(harness, Self::ClaudeCode | Self::Codex))
     }
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ClaudeCode => "claude_code",
             Self::Codex => "codex",
+            Self::GrokBuild => "grok_build",
+            Self::Antigravity => "antigravity",
+        }
+    }
+
+    /// The one work-tool key a personal agent of this harness may launch
+    /// (ADR-0188 §8.14 X5: exactly one tool per harness).
+    pub fn tool_key(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "claude",
+            Self::Codex => "codex",
+            Self::GrokBuild => "grok",
+            Self::Antigravity => "antigravity",
         }
     }
 
@@ -106,6 +133,8 @@ impl SubscriptionHarness {
         match self {
             Self::ClaudeCode => "Claude Code",
             Self::Codex => "Codex",
+            Self::GrokBuild => "Grok Build",
+            Self::Antigravity => "Antigravity",
         }
     }
 }
@@ -234,11 +263,7 @@ pub fn subscription_notice_body(kind: SubscriptionNoticeKind, scope: &OwnerOnlyS
             .connector_trial_stop()
             .map(|stop| crate::connector_trial::connector_trial_notice_body(stop).to_string())
             .unwrap_or_default(),
-        SubscriptionNoticeKind::NonOwner => format!(
-            "{}의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.",
-            // #2900: the owner chose this name; it must not become markup.
-            crate::inert_display_name(&scope.owner_display_name)
-        ),
+        SubscriptionNoticeKind::NonOwner => non_owner_notice_body(&scope.owner_display_name),
         SubscriptionNoticeKind::OfflineQueued => format!(
             "지금은 오프라인이에요. 맥에서 {}를 다시 열면 이어서 답할게요.",
             scope.harness.product_name()
@@ -258,12 +283,49 @@ pub fn subscription_notice_body(kind: SubscriptionNoticeKind, scope: &OwnerOnlyS
     }
 }
 
+/// D4's sentence to a person who is not the owner. Also said by a personal external
+/// connection's closed seat (#6760), so both say exactly the same words.
+pub fn non_owner_notice_body(owner_display_name: &str) -> String {
+    format!(
+        "{}의 개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.",
+        // #2900: the owner chose this name; it must not become markup.
+        crate::inert_display_name(owner_display_name)
+    )
+}
+
 /// ADR-0113 증보 2 E3: the one sentence said, in the agent's name, to a person
 /// who called an agent that runs the owner's connected apps. Only the owner's
 /// display name is interpolated (#2900: it must not become markup).
 pub fn connector_owner_notice_body(owner_display_name: &str) -> String {
     let name = crate::inert_display_name(owner_display_name);
     format!("이 에이전트는 {name}님의 앱 권한으로 움직여서, {name}님만 부를 수 있어요.")
+}
+
+/// Guest-safe nameless copy for [`SubscriptionNoticeKind::NonOwner`] (#6521).
+/// Carries 0 chars of owner display name or id.
+pub const GUEST_NON_OWNER_NOTICE_BODY: &str =
+    "개인 에이전트예요. 팀이 함께 부르는 에이전트는 AI 화면에서 만들 수 있어요.";
+
+/// Guest-safe nameless copy for [`SubscriptionNoticeKind::ConnectorNonOwner`] (#6521).
+/// Carries 0 chars of owner display name or id.
+pub const GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY: &str =
+    "이 에이전트는 주인의 앱 권한으로 움직여서, 주인만 부를 수 있어요.";
+
+/// Returns the guest-safe nameless sentence for notice kinds that otherwise
+/// name the agent's owner (`NonOwner`, `ConnectorNonOwner`), or `None` when
+/// `kind` never interpolates an owner name (#6521).
+pub const fn guest_subscription_notice_body(kind: SubscriptionNoticeKind) -> Option<&'static str> {
+    match kind {
+        SubscriptionNoticeKind::NonOwner => Some(GUEST_NON_OWNER_NOTICE_BODY),
+        SubscriptionNoticeKind::ConnectorNonOwner => Some(GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY),
+        SubscriptionNoticeKind::OfflineQueued
+        | SubscriptionNoticeKind::OfflineNotQueued
+        | SubscriptionNoticeKind::Disabled
+        | SubscriptionNoticeKind::ClaudePaused
+        | SubscriptionNoticeKind::ConnectorTrialMembers
+        | SubscriptionNoticeKind::ConnectorTrialApps
+        | SubscriptionNoticeKind::ConnectorTrialAttest => None,
+    }
 }
 
 /// Decide whether an addressed `owner_only` agent may be called at all.
@@ -765,6 +827,14 @@ pub struct AgentReadFacts {
     /// retirement tool (`agent.subscription_retired_at`); the member is
     /// suspended and keeps every past message.
     pub subscription_retired: bool,
+    /// #6470 (ADR-0228 D1 · ADR-0229 D1-2 · ADR-0198 증보 3 D8): classification,
+    /// invocation scope, execution place, and auth location read separately in
+    /// one place.
+    pub axes: AgentReadAxes,
+    /// #6470 (ADR-0198 증보 3 D8): human co-managing owner on a team agent
+    /// (`agent.co_managing_owner_id`). Internal read fact; never exposed on
+    /// guest-visible additive fields.
+    pub co_managing_owner_id: Option<Uuid>,
 }
 
 /// What the roster says about a personal agent (#3591).
@@ -807,7 +877,32 @@ pub async fn load_agent_read_facts_in_tx(
                 a.owner_human_id, a.uses_owner_key, \
                 a.personal_agent, (m.status = 'active') AS member_active, \
                 (a.subscription_retired_at IS NOT NULL) AS subscription_retired, \
+                a.classification, a.classification_status, \
+                CASE WHEN a.classification_status = 'classified' \
+                      AND a.classification = 'team' \
+                      AND EXISTS ( \
+                        SELECT 1 \
+                          FROM member cm \
+                          JOIN workspace_membership cwm \
+                            ON cwm.workspace_id = cm.workspace_id \
+                           AND cwm.member_id = cm.id \
+                         WHERE cm.workspace_id = m.workspace_id \
+                           AND cm.id = a.co_managing_owner_id \
+                           AND cm.kind = 'human' \
+                           AND cm.status = 'active' \
+                           AND cm.deleted_at IS NULL \
+                           AND cwm.role <> 'guest' \
+                      ) \
+                     THEN a.co_managing_owner_id \
+                     ELSE NULL \
+                END AS co_managing_owner_id, \
+                a.base_url, COALESCE(a.config->>'execution_mode', '') AS execution_mode, \
                 COALESCE(a.config->>'execution_mode', '') = 'hosted_dial_in' AS config_hosted, \
+                EXISTS (SELECT 1 FROM agent_provider_pin p \
+                         WHERE p.workspace_id = m.workspace_id \
+                           AND p.agent_member_id = m.id \
+                           AND p.kind = 'operator_env') \
+                  AS has_operator_env_pin, \
                 EXISTS (SELECT 1 FROM hosted_agent_connection hc \
                          WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id) \
                   AS has_connection, \
@@ -857,6 +952,25 @@ pub async fn load_agent_read_facts_in_tx(
             .try_get::<Option<String>, _>("subscription_harness")?
             .as_deref()
             .and_then(SubscriptionHarness::parse);
+        let stored_classification: Option<String> = row.try_get("classification")?;
+        let stored_classification_status: String = row.try_get("classification_status")?;
+        let co_managing_owner_id: Option<Uuid> = row.try_get("co_managing_owner_id")?;
+        let base_url: String = row.try_get("base_url")?;
+        let execution_mode: String = row.try_get("execution_mode")?;
+        let has_operator_env_pin: bool = row.try_get("has_operator_env_pin")?;
+        let axes = resolve_agent_axes(&AgentAxisInput {
+            stored_classification: stored_classification.as_deref(),
+            stored_classification_status: &stored_classification_status,
+            invocation_scope: &scope,
+            subscription_harness: harness,
+            personal_agent: personal,
+            uses_owner_key,
+            execution_mode: &execution_mode,
+            base_url: &base_url,
+            has_operator_env_pin,
+            has_hosted_connection: has_connection,
+            is_card,
+        });
         facts.push(AgentReadFacts {
             agent_member_id: row.try_get("agent_id")?,
             brain: derive_brain(&scope, hosted, is_card, &model_source, uses_owner_key),
@@ -879,6 +993,8 @@ pub async fn load_agent_read_facts_in_tx(
                 None
             },
             subscription_retired: row.try_get("subscription_retired")?,
+            axes,
+            co_managing_owner_id,
         });
     }
     Ok(facts)
@@ -907,6 +1023,8 @@ pub fn harness_name_suffix(harness: SubscriptionHarness) -> &'static str {
     match harness {
         SubscriptionHarness::ClaudeCode => "claude",
         SubscriptionHarness::Codex => "codex",
+        SubscriptionHarness::GrokBuild => "grok",
+        SubscriptionHarness::Antigravity => "antigravity",
     }
 }
 
@@ -1115,6 +1233,32 @@ mod tests {
             owner_member_id: owner,
             owner_display_name: "세은".into(),
             trial: None,
+        }
+    }
+
+    /// #7213 (ADR-0188 §8.14 X5): four harness words, one tool each; the hosted
+    /// lanes still read only the first two, and an unknown word is refused.
+    #[test]
+    fn four_harnesses_one_tool_each_and_the_hosted_lanes_keep_two() {
+        let all = [
+            ("claude_code", "claude", true),
+            ("codex", "codex", true),
+            ("grok_build", "grok", false),
+            ("antigravity", "antigravity", false),
+        ];
+        for (word, tool, hosted) in all {
+            let harness = SubscriptionHarness::parse(word).expect(word);
+            assert_eq!(harness.as_str(), word);
+            assert_eq!(harness.tool_key(), tool, "{word}");
+            assert_eq!(
+                SubscriptionHarness::parse_hosted(word).is_some(),
+                hosted,
+                "{word}"
+            );
+        }
+        for word in ["gemini", "grok", "agy", "Codex", ""] {
+            assert_eq!(SubscriptionHarness::parse(word), None, "{word}");
+            assert_eq!(SubscriptionHarness::parse_hosted(word), None, "{word}");
         }
     }
 
@@ -1413,6 +1557,14 @@ mod tests {
             subscription_harness: harness,
             personal: None,
             subscription_retired: false,
+            axes: AgentReadAxes {
+                classification: Some(crate::classification::AgentClassification::Personal),
+                classification_status: crate::classification::AgentClassificationStatus::Classified,
+                invocation_scope: crate::classification::AgentInvocationScope::OwnerOnly,
+                execution_place: crate::classification::AgentExecutionPlace::ExternalConnection,
+                auth_location: crate::classification::AgentAuthLocation::LocalDevice,
+            },
+            co_managing_owner_id: None,
         };
         let claude = facts(Some(SubscriptionHarness::ClaudeCode));
         assert_eq!(

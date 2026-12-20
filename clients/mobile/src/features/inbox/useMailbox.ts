@@ -1,3 +1,4 @@
+import {useGuardedCachedQuery, useGuardedInfiniteQuery} from '../../query/useGuardedCachedQuery';
 import {
   fetchInbox,
   fetchMessages,
@@ -9,6 +10,11 @@ import {
   type Message,
 } from '@momo/core/lib/api';
 import {apiBase} from '@momo/core/runtime/host';
+import {
+  filterAccessibleSignalItems,
+  pruneInaccessibleSignalsFromPage,
+  type ServerInboxSignalItem,
+} from '@momo/core/features/inbox/signalInbox';
 import type {
   InboxServerFilter,
   ServerInboxPage,
@@ -29,12 +35,11 @@ import {
   type MailboxFilter,
 } from '@momo/core/features/inbox/mailbox';
 import {
-  useInfiniteQuery,
   useQueries,
-  useQuery,
   useQueryClient,
+  type InfiniteData,
 } from '@tanstack/react-query';
-import {useCallback, useMemo} from 'react';
+import {useCallback, useEffect, useMemo} from 'react';
 import {useNow} from '../../lib/useNow';
 import {invalidateAndReport} from '../../query/invalidateReport';
 import {useSession} from '../../session/useSession';
@@ -88,6 +93,8 @@ export interface Mailbox {
   entries: MailboxEntry[];
   /** 서버 투영 첫 페이지의 팀 기억 관리자 알림(#7381 · #7411). 구 서버·비어 있으면 `[]`. */
   teamMemoryNotices: TeamMemoryAdminNotice[];
+  /** 서버 투영 첫 페이지의 담당 사람 처리할 신호 항목(#7471). 구 서버·비어 있으면 `[]`. */
+  signalItems?: ServerInboxSignalItem[];
   hasMore: boolean;
   isFetchingMore: boolean;
   fetchMore: () => void;
@@ -108,7 +115,14 @@ function toServerFilter(filter: MailboxFilter): InboxServerFilter {
 /** 이 서버에 인박스 투영이 있는가. 세션 동안 한 번만 묻는다. */
 function useInboxSurface(enabled: boolean) {
   const {workspaceId} = useSession();
-  return useQuery({
+  const client = useQueryClient();
+  return useGuardedCachedQuery({
+    // A fresh probe only confirms that the API exists. It cannot authorize old pages.
+    onDenied: () => {
+      for (const page of client.getQueryCache().findAll({queryKey: ['inbox', workspaceId]})) {
+        page.reset();
+      }
+    },
     queryKey: ['inbox-surface', apiBase(), workspaceId],
     queryFn: async (): Promise<'present' | 'absent'> => {
       try {
@@ -133,12 +147,14 @@ export function useMailbox(
 ): Mailbox {
   const formatMessage = useFormatMessage();
   const {workspaceId} = useSession();
+  const client = useQueryClient();
+  const channelsQuery = useChannels(workspaceId);
   const context = useFeedContext();
   const tasksProvided = isSurfaceProvided('approvals');
   const needsAction = useNeedsAction(enabled && tasksProvided);
   const surface = useInboxSurface(enabled);
   const absent = surface.data === 'absent';
-  const serverOn = enabled && !absent && (surface.data === 'present' || surface.isError);
+  const serverOn = enabled && !absent && (surface.data === 'present' || (surface.isError && !surface.denied));
   const nowMs = useNow();
   const readStates = useReadStates(workspaceId);
 
@@ -157,7 +173,8 @@ export function useMailbox(
   const ledgerFailed = tasksInTab && !needsAction.absent && needsAction.error;
 
   const serverFilter = toServerFilter(filter);
-  const query = useInfiniteQuery({
+  const query = useGuardedInfiniteQuery({
+    scopeLength: 2,
     queryKey: ['inbox', workspaceId, serverFilter],
     initialPageParam: undefined as string | undefined,
     queryFn: ({pageParam}) =>
@@ -200,9 +217,46 @@ export function useMailbox(
     return [...orderMailbox(tasks), ...server];
   }, [needsAction.items, query.data, context, nowMs, readStates.byChannel, formatMessage]);
 
+  const channelsReady =
+    !channelsQuery.isPending && !channelsQuery.isLoading && !channelsQuery.isError;
+  const accessibleChannels = useMemo(
+    () => channelsQuery.data ?? channelsQuery.groups.channels,
+    [channelsQuery.data, channelsQuery.groups.channels],
+  );
+
+  // 채널 목록에서 빠진 방의 신호는 이전 받은함 캐시에서도 즉시 빼서 갱신 지연·실패 시 재노출을 막는다(#7471 보안 수리).
+  useEffect(() => {
+    if (!channelsReady) return;
+    const rawSignals = query.data?.pages.flatMap(page => page.signalItems ?? []) ?? [];
+    if (rawSignals.length === 0) return;
+    const allowed = filterAccessibleSignalItems(rawSignals, accessibleChannels, channelsReady);
+    if (allowed.length === rawSignals.length) return;
+    client.setQueriesData<InfiniteData<ServerInboxPage>>(
+      {queryKey: ['inbox', workspaceId]},
+      data =>
+        data === undefined || !Array.isArray(data.pages)
+          ? data
+          : {
+              ...data,
+              pages: data.pages.map(page =>
+                pruneInaccessibleSignalsFromPage(page, accessibleChannels, channelsReady),
+              ),
+            },
+    );
+  }, [accessibleChannels, channelsReady, client, query.data, workspaceId]);
+
   const teamMemoryNotices = useMemo<TeamMemoryAdminNotice[]>(
     () => query.data?.pages?.[0]?.teamMemoryNotices ?? [],
     [query.data],
+  );
+  const signalItems = useMemo<ServerInboxSignalItem[]>(
+    () =>
+      filterAccessibleSignalItems(
+        query.data?.pages?.[0]?.signalItems ?? [],
+        accessibleChannels,
+        channelsReady,
+      ),
+    [query.data, accessibleChannels, channelsReady],
   );
 
   const refetch = useCallback((): Promise<unknown> => {
@@ -219,6 +273,7 @@ export function useMailbox(
     // 투영이 답하지 못했는데 승인만 그리면 그것이 인박스 전부로 읽힌다: 오류를 말한다.
     entries: serverOn && !(query.isError && !query.data) ? entries : [],
     teamMemoryNotices: serverOn && !(query.isError && !query.data) ? teamMemoryNotices : [],
+    signalItems: serverOn && !(query.isError && !query.data) ? signalItems : [],
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
     fetchMore: () => void query.fetchNextPage(),
@@ -514,6 +569,7 @@ function useComposedMailbox(
     fetchMore: () => undefined,
     entries,
     teamMemoryNotices: [],
+    signalItems: [],
     isLoading:
       enabled &&
       (context.isLoading ||

@@ -4,6 +4,9 @@ import {getByRole, type ByRoleMatcher} from '@testing-library/react';
 import {createFlush, createMount} from '@momo/core/testkit';
 
 export {createCopy, member, message, loginBody, selfMember} from '@momo/core/testkit';
+export {
+  assertSecretAbsent, createDeferred, createOutOfOrderQueue, makeFakeSecret, runPermissionLossScenario,
+} from '@momo/core/testkit';
 
 const mounts = createMount((ui: ReactElement) => {
   const host = document.createElement('div');
@@ -28,3 +31,7 @@ export function control(host: HTMLElement, role: ByRoleMatcher, name: string | R
   }
   return getByRole(host, role, {name});
 }
+
+export {accountSwitch} from './accountSwitch';
+export {assertResponsive} from './responsive.browser';
+export {assertDialogKeyboard} from './keyboard.browser';

@@ -34,7 +34,9 @@ import {
   channelLeaveFailure,
 } from '@momo/core/features/channels/model';
 import {channelShareUrlFromServerBase} from '@momo/core/features/channels/shareLink';
-import {useQueryClient} from '@tanstack/react-query';
+import type {ServerInboxPage} from '@momo/core/features/inbox/serverInbox';
+import {omitChannelSignalsFromPage} from '@momo/core/features/inbox/signalInbox';
+import {useQueryClient, type InfiniteData} from '@tanstack/react-query';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo} from 'react-native';
 import {copyText, COPY_RECEIPT_MS} from '../conversation/copy';
@@ -472,6 +474,27 @@ export function useChannelRowActions(
       client.setQueryData<Channel[]>(workspaceKeys.channels(workspaceId), current =>
         current?.filter(known => !uuidEq(known.id, target.channel.id)),
       );
+      // 채널을 떠난 직후 이전 받은함 캐시에 남은 해당 채널의 신호·항목도 즉시 빼고 다시 읽는다(#7471 보안 수리).
+      void client.cancelQueries({queryKey: ['inbox', workspaceId]});
+      client.setQueriesData<InfiniteData<ServerInboxPage>>(
+        {queryKey: ['inbox', workspaceId]},
+        data =>
+          data === undefined || !Array.isArray(data.pages)
+            ? data
+            : {
+                ...data,
+                pages: data.pages.map(page => {
+                  const prunedSignals = omitChannelSignalsFromPage(page, target.channel.id);
+                  const nextItems = Array.isArray(prunedSignals.items)
+                    ? prunedSignals.items.filter(item => !uuidEq(item.channel.id, target.channel.id))
+                    : prunedSignals.items;
+                  return nextItems === prunedSignals.items
+                    ? prunedSignals
+                    : {...prunedSignals, items: nextItems};
+                }),
+              },
+      );
+      void client.invalidateQueries({queryKey: ['inbox', workspaceId]});
       void client.invalidateQueries({queryKey: workspaceKeys.channels(workspaceId)});
       void client.invalidateQueries({queryKey: workspaceKeys.roster(workspaceId)});
       succeeded(formatMessage('channels.rowReceipt.leave'));

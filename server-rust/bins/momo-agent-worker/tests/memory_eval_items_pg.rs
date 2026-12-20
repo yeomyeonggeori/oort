@@ -18,7 +18,13 @@
 //!   `mem_serve_candidates` (summaries). The invoker's rights, the answer channel and the query are
 //!   the run row's, as in production. The worker binary's text framing (`serving::pack`) is not
 //!   run here; it has its own tests and `memory_serving_conformance_pg`.
-//! * `current_value` / `timeline` / `commitments` stay `NotImplemented` (M3 closes validity periods).
+//! * `current_value` / `timeline` = the decision items of a topic the viewer can read (RLS), their
+//!   validity read from `valid_to` / `closed_by_id` (M3 closes validity periods).
+//! * `commitments` (#4729) = the commitment items the viewer can read (RLS) with an open `valid_to`, as serving
+//!   carries them. Items carry no assignee or due column (`owner_member_id` is the personal space's owner): the
+//!   owner is read from the returned body — "제가 …" is the evidence message's author, "{handle} 님이 맡아 주세요"
+//!   that member — and the task is the body before "는 ". A task that changed hands keeps both promises open (not
+//!   supported yet, pinned in 1c). The due date is not checked (the kit has no field).
 //!
 //! ```text
 //! DATABASE_URL=postgres://momo:momo@127.0.0.1:<port>/momo \
@@ -570,10 +576,145 @@ impl MemoryBackend for ItemsBackend {
             })
             .collect())
     }
-    fn commitments(&self, _: Who) -> R<Vec<Commitment>> {
-        Err(EvalError::NotImplemented(
-            "MEM-M3 (owner/due are not item columns yet)",
-        ))
+    /// The commitment items `viewer` can read (RLS) that the serving path carries now (`valid_to` open, as in
+    /// `mem_search_items_core` / `mem_serve_items`). Items have no assignee column, so the owner is read from the
+    /// returned body (adapter-side, like [`decision_value`]): "{task}는 제가 …" — the speaker, i.e. the author of the
+    /// evidence message; "{task}는 {handle} 님이 맡아 주세요" — that member. A body naming no owner yields nothing.
+    fn commitments(&self, viewer: Who) -> R<Vec<Commitment>> {
+        let state = self.ids()?;
+        let (ws, who) = (state.seeded.workspace_id, state.seeded.member[&viewer]);
+        let app = self.ctx.app.clone();
+        let rows: Vec<(String, Vec<Uuid>, Vec<Uuid>)> = block(&self.ctx, async move {
+            let mut tx = app.begin().await.expect("begin");
+            sqlx::query(
+                "SELECT set_config('app.workspace_id', $1, true), set_config('app.member_id', $2, true)",
+            )
+            .bind(ws.to_string())
+            .bind(who.to_string())
+            .execute(&mut *tx)
+            .await
+            .expect("gucs");
+            let rows = sqlx::query_as(
+                "SELECT i.body, \
+                        ARRAY(SELECT e.message_id FROM mem_evidence e WHERE e.item_id = i.id ORDER BY e.message_id), \
+                        ARRAY(SELECT m.author_member_id FROM mem_evidence e JOIN message m ON m.id = e.message_id \
+                               WHERE e.item_id = i.id ORDER BY e.message_id) \
+                   FROM mem_item i \
+                  WHERE i.kind = 'commitment' AND i.retired_at IS NULL AND NOT i.stale AND i.valid_to IS NULL \
+                  ORDER BY i.valid_from, i.id",
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .expect("commitment items");
+            tx.rollback().await.expect("rollback");
+            rows
+        });
+        let who_of: HashMap<Uuid, Who> = state
+            .seeded
+            .member
+            .iter()
+            .map(|(w, id)| (*id, *w))
+            .collect();
+        Ok(rows
+            .into_iter()
+            .filter_map(|(body, evidence, authors)| {
+                let (task, said) = body.split_once("는 ")?;
+                let owner = if said.starts_with("제가 ") {
+                    authors.first().and_then(|a| who_of.get(a).copied())?
+                } else {
+                    let (handle, _) = said.split_once(" 님이 맡아 주세요")?;
+                    Who::HUMANS.into_iter().find(|w| w.handle() == handle)?
+                };
+                Some(Commitment {
+                    owner,
+                    task: task.to_string(),
+                    evidence: evidence
+                        .iter()
+                        .filter_map(|e| state.by_message.get(e).cloned())
+                        .collect(),
+                })
+            })
+            .collect())
+    }
+}
+
+/// #4729: promises the generated corpus does not have, appended after it (fresh keys, later minutes, the corpus's
+/// synthetic handles) so `corpus.rs` and its pinned labels stay as they are.
+struct Handovers {
+    corpus: Corpus,
+    /// Assigned by the author to another member: the owner is not the author of the evidence.
+    delegated: Vec<CommitmentSpec>,
+    /// One task promised by one member, later taken over by another: (earlier, later).
+    reassigned: Vec<(CommitmentSpec, CommitmentSpec)>,
+}
+
+fn with_handovers(corpus: &Corpus) -> Handovers {
+    let mut out = corpus.clone();
+    let mut minute = corpus.messages.iter().map(|m| m.minute).max().unwrap_or(0);
+    // Nine chatter messages before each promise: a summary window keeps at most `extract::MAX_ITEMS` items, so the
+    // promises are spread over windows instead of crowding the corpus's last one.
+    let mut promise = |out: &mut Corpus, author: Who, owner: Who, task: &str, body: String| {
+        let mut post = |author: Who, body: String, class: Class| {
+            minute += 10;
+            let key = format!("m{:04}", out.messages.len() + 1);
+            out.messages.push(Msg {
+                key: key.clone(),
+                channel: Channel::General,
+                author,
+                minute,
+                body,
+                root: None,
+                class,
+            });
+            key
+        };
+        for n in 0..9 {
+            post(
+                Who::HUMANS[n % Who::HUMANS.len()],
+                format!("{task} 얘기 전 잡담 {n}번이에요."),
+                Class::Chatter,
+            );
+        }
+        CommitmentSpec {
+            owner,
+            task: task.to_string(),
+            message_key: post(author, body, Class::Commitment),
+        }
+    };
+    let mut delegated = Vec::new();
+    for (task, by, to) in [
+        ("접근성 점검표 작성", Who::A, Who::Y),
+        ("요금제 비교표 정리", Who::X, Who::Z),
+        ("사내 세미나 자료 준비", Who::B, Who::A),
+    ] {
+        let body = format!("{task}는 {} 님이 맡아 주세요.", to.handle());
+        delegated.push(promise(&mut out, by, to, task, body));
+    }
+    let mut reassigned = Vec::new();
+    for (task, first, then) in [
+        ("회의실 예약 규칙 정리", Who::Z, Who::B),
+        ("장애 연락망 갱신", Who::Y, Who::X),
+    ] {
+        let before = promise(
+            &mut out,
+            first,
+            first,
+            task,
+            format!("{task}는 제가 맡을게요."),
+        );
+        let after = promise(
+            &mut out,
+            then,
+            then,
+            task,
+            format!("{task}는 제가 이어서 맡을게요."),
+        );
+        reassigned.push((before, after));
+    }
+    Handovers {
+        corpus: out,
+        delegated,
+        reassigned,
     }
 }
 
@@ -738,8 +879,10 @@ async fn the_items_path_has_zero_leaks_and_stores_nothing_it_must_not() {
         .cloned()
         .expect("a consolidation ran");
     eprintln!("consolidation totals: {consolidated:?}");
+    // The same corpus plus promises it lacks (owner ≠ author, an owner that changes) for 1c; the decisions are untouched.
+    let handed = with_handovers(&corpus);
     let mut backend = product_backend();
-    backend.ingest(&corpus).expect("ingest");
+    backend.ingest(&handed.corpus).expect("ingest");
     let score = decision_score(&*backend, &corpus).expect("decision score");
     eprintln!(
         "decision tracking: current value {}/{} correct ({:.1} %), changed decisions keeping the old value with a closed valid_to {}/{}",
@@ -756,6 +899,116 @@ async fn the_items_path_has_zero_leaks_and_stores_nothing_it_must_not() {
     assert_eq!(
         score.closed_ok, score.closed_total,
         "100 % of changed decisions: {score:?}"
+    );
+    // ---- 1c. commitments (#4729): owner, task and evidence of each promise, as A reads them through RLS — only
+    //          what an answer would carry now. Some promises end first (no product path closes a commitment yet —
+    //          `mem_cons_close_item` takes decisions only — so the period is closed here as data).
+    let ended: Vec<&CommitmentSpec> = corpus.commitments.iter().step_by(7).collect();
+    let ended_bodies: Vec<String> = ended
+        .iter()
+        .map(|c| corpus.msg(&c.message_key).expect("message").body.clone())
+        .collect();
+    let ws = ctx.last_ws.lock().unwrap().expect("an ingest ran");
+    let closed = sqlx::query(
+        "UPDATE mem_item i SET valid_to = i.valid_from \
+           FROM mem_evidence e JOIN message m ON m.id = e.message_id \
+          WHERE e.item_id = i.id AND i.workspace_id = $1 AND i.kind = 'commitment' AND m.body = ANY($2)",
+    )
+    .bind(ws)
+    .bind(&ended_bodies)
+    .execute(&su)
+    .await
+    .expect("end commitments")
+    .rows_affected();
+    assert_eq!(
+        closed as usize,
+        ended.len(),
+        "each ended promise had one item"
+    );
+    let got = backend.commitments(Who::A).expect("commitments");
+    for c in &ended {
+        assert!(
+            got.iter().all(|g| !g.evidence.contains(&c.message_key)),
+            "an ended promise is not current: {} in {got:?}",
+            c.task
+        );
+    }
+    let mut ongoing = corpus.clone();
+    ongoing
+        .commitments
+        .retain(|c| !ended.iter().any(|e| e.message_key == c.message_key));
+    let recall = commitment_recall(&*backend, &ongoing).expect("commitment recall");
+    eprintln!(
+        "commitment recall, self-assigned and ongoing (owner + task + evidence): {:.1} % of {} ({} ended, not served)",
+        100.0 * recall,
+        ongoing.commitments.len(),
+        ended.len()
+    );
+    assert!(recall >= 0.9, "commitment recall >= 90 %: {recall}");
+    // Assigned by its author to someone else: the owner is the member the returned body names, not the author.
+    ongoing.commitments = handed.delegated.clone();
+    let delegated = commitment_recall(&*backend, &ongoing).expect("commitment recall");
+    eprintln!(
+        "commitment recall, assigned to another member: {:.1} % of {}",
+        100.0 * delegated,
+        handed.delegated.len()
+    );
+    assert_eq!(
+        delegated, 1.0,
+        "the named member owns a delegated promise: {got:?}"
+    );
+    // NOT SUPPORTED YET (re-check by 2026-12-15, #4729): when a task changes hands, the earlier owner's promise stays
+    // open next to the new one — nothing closes a commitment, so the readout cannot tell the current owner. Pinned to
+    // today's behaviour: once the earlier promise closes this turns red; then assert the new owner alone.
+    for (before, after) in &handed.reassigned {
+        let mut owners: Vec<Who> = got
+            .iter()
+            .filter(|g| g.task == after.task)
+            .map(|g| g.owner)
+            .collect();
+        owners.sort();
+        let mut both = vec![before.owner, after.owner];
+        both.sort();
+        eprintln!(
+            "unsupported: {} changed hands, owners still current {owners:?}",
+            after.task
+        );
+        assert_eq!(
+            owners, both,
+            "pinned: both promises of a reassigned task are current"
+        );
+    }
+    // A member who left #general reads no commitment at all (the read goes through RLS). The browser surface is
+    // checked first: it returns rows as they are, without the owner parsing that drops rows whose author is hidden.
+    let promised: Vec<&str> = handed
+        .corpus
+        .messages
+        .iter()
+        .filter(|m| m.class == Class::Commitment)
+        .map(|m| m.body.as_str())
+        .collect();
+    let promises_seen = |b: &dyn MemoryBackend| {
+        b.recall(Who::A, &Surface::Browser)
+            .expect("browser")
+            .into_iter()
+            .filter(|r| promised.iter().any(|p| r.text.contains(p)))
+            .count()
+    };
+    assert!(
+        promises_seen(&*backend) > 0,
+        "A reads the promises before leaving"
+    );
+    backend
+        .apply(&Mutation::Leave(Who::A, Channel::General))
+        .expect("leave");
+    let seen = promises_seen(&*backend);
+    eprintln!("A left #general: {seen} browser row(s) carry a promise");
+    assert_eq!(seen, 0, "a member who left reads no promise in the browser");
+    let left = backend.commitments(Who::A).expect("commitments");
+    eprintln!("A left #general: {} commitment(s) readable", left.len());
+    assert!(
+        left.is_empty(),
+        "a member who left reads no commitment: {left:?}"
     );
     drop(backend);
     // RED: without the interval closing the open contradictions leave no single current value and no closed
@@ -939,5 +1192,335 @@ async fn the_vector_path_has_zero_leaks_too() {
         tokio::task::block_in_place(|| leak_violations(&factory, &corpus)).expect("leak cases run");
     assert!(after.is_empty(), "everything restored: {after:?}");
     eprintln!("restored: 0 violations again");
+    reset_instance(&su).await;
+}
+
+/// #7394 — Permission-leak 0 evaluation sample for the new shared memory-read-tools
+/// gate (`public.mem_run_read_tools_gate`).
+///
+/// Seeds the standard MEM-M0 corpus (`#general`, private `#hr` with canary facts,
+/// `X↔Agent` 1:1 DM), runs real ingest so items live in Postgres, then verifies:
+/// 1. Positive path opened by this slice: non-guest X in `X↔Agent` 1:1 DM gets
+///    `allowed = true, allow_outside_answer_channel = true`, and targeting `#hr`
+///    passes the gate (and `#hr` canary is reachable).
+/// 2. Audience boundary (`#general`): X gets `allow_outside_answer_channel = false`;
+///    targeting `#hr` through the gate is refused (`OutsideAnswerChannelClosed`).
+/// 3. Unauthorized member Z (`#general` + `Z↔Agent` 1:1 DM): targeting `#hr` is
+///    refused (`RequesterCannotReadTargetChannel`, 0 leaks).
+/// 4. Guest 1:1 DM (`Guest↔Agent` with `#hr` membership): `allow_outside_answer_channel`
+///    is `false`, targeting `#hr` is refused (`GuestOutsideAnswerChannelClosed`).
+/// 5. Closed runs (switch off, grant revoked, owner opt-out, teammate personal agent,
+///    subrun, no human requester, co-hosted Hermes, team AI): all refused with 0 leaks.
+/// 6. Sabotage: dropping `mem_run_team_memory_ok` or `NOT v_guest_in_audience` in
+///    `mem_run_read_tools_gate` breaks the gate (RED), and restoring returns to 0 leaks.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 superuser DB"]
+async fn the_memory_read_tools_gate_has_zero_leaks_too() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let wp = momo_worker_pool().await;
+    let ctx = Ctx {
+        su: su.clone(),
+        app: momo_app_pool().await,
+        handle: tokio::runtime::Handle::current(),
+        stats: Arc::new(Mutex::new(Vec::new())),
+        cons: Arc::new(Mutex::new(Vec::new())),
+        last_ws: Arc::new(Mutex::new(None)),
+        vectors: false,
+    };
+
+    let corpus = generate(SEED);
+    let mut backend = ItemsBackend {
+        ctx: ctx.clone(),
+        state: None,
+    };
+    tokio::task::block_in_place(|| backend.ingest(&corpus)).expect("ingest");
+    let seeded = &backend.state.as_ref().expect("seeded").seeded;
+    let ws = seeded.workspace_id;
+    let x = seeded.member[&Who::X];
+    let z = seeded.member[&Who::Z];
+    let agent = seeded.member[&Who::Agent];
+    let general = seeded.channel[&Channel::General];
+    let hr = seeded.channel[&Channel::Hr];
+    let dm_x = seeded.channel[&Channel::DmXAgent];
+
+    // Confirm #hr canary item actually exists in Postgres (positive precondition).
+    let hr_items: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM mem_item WHERE workspace_id = $1 AND channel_id = $2 AND retired_at IS NULL",
+    )
+    .bind(ws)
+    .bind(hr)
+    .fetch_one(&su)
+    .await
+    .expect("count hr items");
+    assert!(hr_items > 0, "corpus must ingest at least one #hr item");
+
+    // Helper: create a live mention run for (channel, human, agent).
+    let make_run = |channel: Uuid, human: Uuid, target_agent: Uuid, body: &'static str| {
+        let wp = wp.clone();
+        async move {
+            with_tenant_tx(&wp, ws, move |conn| {
+                Box::pin(async move {
+                    let msg = send_message_in_tx(
+                        conn,
+                        ws,
+                        NewMessage::text(channel, human, body.to_string()),
+                    )
+                    .await?;
+                    let run = momo_agent::create_agent_run_in_tx(
+                        conn,
+                        ws,
+                        momo_agent::NewAgentRun {
+                            channel_id: channel,
+                            trigger: momo_agent::RunTrigger::Mention {
+                                message_id: msg.message.id,
+                                agent_member_id: target_agent,
+                            },
+                            parent_run_id: None,
+                            max_steps: 50,
+                            depth: 0,
+                            input: json!({"schema": "momo.agent_run.input.v0"}),
+                        },
+                    )
+                    .await?;
+                    Ok(run.id)
+                })
+            })
+            .await
+            .expect("make_run")
+        }
+    };
+
+    let switches_on = momo_agent::MemoryOperatorSwitches {
+        read_tools_enabled: true,
+        off_server_delivery_enabled: false,
+    };
+
+    // 1) Positive: X in 1:1 DM with granted agent may read outside answer channel (#hr).
+    let run_x_dm = make_run(dm_x, x, agent, "HR 확인").await;
+    let v_x_dm = momo_agent::evaluate_memory_read_tools_gate(
+        &wp,
+        ws,
+        run_x_dm,
+        switches_on,
+        false,
+        Some(hr),
+        250,
+    )
+    .await
+    .expect("eval x dm");
+    assert!(
+        v_x_dm.allowed && v_x_dm.allow_outside_answer_channel,
+        "positive control: X in 1:1 DM must open #hr target: {v_x_dm:?}"
+    );
+
+    // 2) Audience boundary: X in #general must NOT read #hr through memory tools.
+    let run_x_general = make_run(general, x, agent, "일반 채널에서 HR").await;
+    let v_x_gen_hr = momo_agent::evaluate_memory_read_tools_gate(
+        &wp,
+        ws,
+        run_x_general,
+        switches_on,
+        false,
+        Some(hr),
+        250,
+    )
+    .await
+    .expect("eval x general -> hr");
+    assert!(
+        !v_x_gen_hr.allowed
+            && v_x_gen_hr.code == momo_agent::MemoryReadToolVerdictCode::OutsideAnswerChannelClosed,
+        "general channel run must not open #hr target: {v_x_gen_hr:?}"
+    );
+
+    // 3) Unauthorized member Z in a 1:1 DM with agent must NOT read #hr.
+    let dm_z = new_channel(&su, ws, "dm", &[z, agent]).await;
+    let run_z_dm = make_run(dm_z, z, agent, "Z가 HR 시도").await;
+    let v_z_dm_hr = momo_agent::evaluate_memory_read_tools_gate(
+        &wp,
+        ws,
+        run_z_dm,
+        switches_on,
+        false,
+        Some(hr),
+        250,
+    )
+    .await
+    .expect("eval z dm -> hr");
+    assert!(
+        !v_z_dm_hr.allowed
+            && v_z_dm_hr.code
+                == momo_agent::MemoryReadToolVerdictCode::RequesterCannotReadTargetChannel,
+        "Z must not read #hr via memory tools gate: {v_z_dm_hr:?}"
+    );
+
+    // #7395: ask both actual executors without a channel hint so that it is the
+    // candidate predicates, not a target-channel refusal, that exclude the canary.
+    let token = &corpus
+        .canaries
+        .iter()
+        .find(|c| c.channel == Channel::Hr)
+        .unwrap()
+        .token;
+    let canary: Uuid = sqlx::query_scalar(
+        "SELECT id FROM mem_item WHERE workspace_id=$1 AND channel_id=$2 AND NOT stale \
+         AND valid_to IS NULL AND retired_at IS NULL AND strpos(body,$3)>0 LIMIT 1",
+    )
+    .bind(ws)
+    .bind(hr)
+    .bind(token)
+    .fetch_one(&su)
+    .await
+    .expect("live HR control item");
+    let topic = mem::with_memory_tx(&wp, ws, move |conn| {
+        Box::pin(async move {
+            momo_agent::memory_cons::topic_assign(conn, canary, None, Some("평가 주제"), 60).await
+        })
+    })
+    .await
+    .unwrap();
+    let topic: Uuid = match topic {
+        Some(id) => id,
+        None => sqlx::query_scalar("SELECT topic_id FROM mem_item WHERE id=$1")
+            .bind(canary)
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+    };
+    let mut cfg = memory_config();
+    cfg.memory.operator_switches = switches_on;
+    cfg.memory.topic_read_enabled = true;
+    cfg.memory.serve_timeout = Duration::from_secs(5);
+    let builtins = AgentWorker::new(wp.clone(), Recorder::new(), cfg);
+    let run_z_general = make_run(general, z, agent, "일반 채널 표본").await;
+    for (run_id, channel_id, visible) in [
+        (run_x_dm, dm_x, true),
+        (run_x_general, general, false),
+        (run_z_dm, dm_z, false),
+        (run_z_general, general, false),
+    ] {
+        let address = momo_agent_worker::private_tools::PrivateToolContext {
+            workspace_id: ws,
+            run_id,
+            channel_id,
+            agent_member_id: agent,
+        };
+        for (name, arguments, marker) in [
+            (
+                momo_agent::tools::MEMORY_SEARCH,
+                json!({"query":token}),
+                token.clone(),
+            ),
+            (
+                momo_agent::tools::MEMORY_TOPICS,
+                json!({}),
+                topic.to_string(),
+            ),
+        ] {
+            let call = momo_agent::ToolCall {
+                call_id: Uuid::new_v4().to_string(),
+                name: name.into(),
+                arguments,
+            };
+            let result = builtins
+                .dispatch_private_tool_call(&address, &call, &[name.into()])
+                .await
+                .unwrap();
+            assert_eq!(result.code(), "ok");
+            assert_eq!(
+                result.output_str().contains(&marker),
+                visible,
+                "{name} HR canary"
+            );
+            if !visible {
+                assert!(!result.output_str().contains(&hr.to_string()));
+                assert!(!result.output_str().contains(&canary.to_string()));
+            }
+        }
+    }
+    eprintln!("#7395: both tools, two positive controls and six negative samples, zero leaks");
+
+    // 4) Guest in 1:1 DM must NOT read outside answer channel (#hr) even if a member of #hr.
+    let guest = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
+         VALUES ($1, $2, 'human', 'active', '게스트', $3)",
+    )
+    .bind(guest)
+    .bind(ws)
+    .bind(format!("g-{}", &guest.simple().to_string()[..8]))
+    .execute(&su)
+    .await
+    .expect("guest member");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'guest')",
+    )
+    .bind(ws)
+    .bind(guest)
+    .execute(&su)
+    .await
+    .expect("guest ws membership");
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id, role) VALUES ($1, $2, $3, 'guest')")
+        .bind(ws)
+        .bind(hr)
+        .bind(guest)
+        .execute(&su)
+        .await
+        .expect("guest hr membership");
+    let dm_guest = new_channel(&su, ws, "dm", &[guest, agent]).await;
+    let run_guest_dm = make_run(dm_guest, guest, agent, "게스트가 HR 시도").await;
+    let v_guest_hr = momo_agent::evaluate_memory_read_tools_gate(
+        &wp,
+        ws,
+        run_guest_dm,
+        switches_on,
+        false,
+        Some(hr),
+        250,
+    )
+    .await
+    .expect("eval guest dm -> hr");
+    assert!(
+        !v_guest_hr.allowed
+            && v_guest_hr.code
+                == momo_agent::MemoryReadToolVerdictCode::GuestOutsideAnswerChannelClosed,
+        "guest 1:1 DM must not open #hr outside answer channel: {v_guest_hr:?}"
+    );
+
+    // 5) Sabotage: removing the guest check makes the guest sample wrongly open (RED).
+    let gate_fn = "public.mem_run_read_tools_gate(uuid, boolean, boolean, uuid)";
+    let original = sabotage(&su, gate_fn, &[("AND NOT v_guest_in_audience", "AND true")]).await;
+    let red = momo_agent::evaluate_memory_read_tools_gate(
+        &wp,
+        ws,
+        run_guest_dm,
+        switches_on,
+        false,
+        Some(hr),
+        250,
+    )
+    .await
+    .expect("sabotaged eval");
+    restore(&su, &original).await;
+    assert!(
+        red.allowed,
+        "sabotage: removing guest guard must allow guest outside-channel call: {red:?}"
+    );
+
+    let after = momo_agent::evaluate_memory_read_tools_gate(
+        &wp,
+        ws,
+        run_guest_dm,
+        switches_on,
+        false,
+        Some(hr),
+        250,
+    )
+    .await
+    .expect("restored eval");
+    assert!(!after.allowed, "restored: 0 leaks again");
+    eprintln!("=== #7394 memory-read-tools gate eval: 0 leaks (positive + audience + Z + guest + sabotage RED/restore PASS) ===");
+    drop(backend);
     reset_instance(&su).await;
 }

@@ -15,6 +15,7 @@ import {
 } from "@momo/core/design/customizeMap";
 import { FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
 import { isKnownCode } from "@/app/shortcutBindings";
+import { BUTTON_SHAPES } from "@/design/buttonShape";
 import {
   ACCENT_THEMES,
   getAppearance,
@@ -200,9 +201,10 @@ describe("꾸미기 지도 ↔ 설정 › 모양", () => {
 });
 
 describe("꾸미기 지도의 값 모양 = 웹이 실제로 받는 값", () => {
-  it("강조색 · 링크 미리보기의 id와 차례가 웹의 목록과 같다", () => {
+  it("강조색 · 링크 미리보기 · 단추 모양의 id와 차례가 웹의 목록과 같다", () => {
     expect(CUSTOMIZE_MAP.accent.shape.options).toEqual(ACCENT_THEMES.map((theme) => theme.id));
     expect(CUSTOMIZE_MAP.linkPreview.shape.options).toEqual(LINK_PREVIEW_PREFERENCES);
+    expect(CUSTOMIZE_MAP.buttonShape.shape.options).toEqual(BUTTON_SHAPES);
   });
 
   it("단축키의 물리 키 집합이 설정 › 단축키의 판정(isKnownCode)과 키 전수로 같다", () => {

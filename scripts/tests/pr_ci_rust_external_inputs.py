@@ -22,9 +22,18 @@ A directory target (for example `server/Migrations/`) is printed with a
 trailing `/` so the caller can decide how to probe it.
 
 Output: one repo-relative path per line, sorted, unique.
+
+With `--check-pr-ci <workflow>`, verifies both:
+  1. every extracted external Rust input (directories probed with a synthetic
+     child file) is matched by the `rust` lane filter in `<workflow>`;
+  2. if any `server-rust/**/*.rs` doc comment contains an executable rustdoc
+     code fence, the `rust` job in `<workflow>` runs `cargo test ... --doc`
+     (because `cargo nextest` skips doc tests, #5495).
 """
+import argparse
 import os
 import re
+import subprocess
 import sys
 
 ROOTS = ("server-rust", "clients/desktop/src-tauri")
@@ -34,6 +43,12 @@ TOP_LEVEL = (
 )
 INCLUDE = re.compile(r'\binclude_(?:str|bytes)?!\s*\(\s*"([^"\\]+)"\s*\)')
 LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
+DOC_COMMENT_RE = re.compile(r"^[ \t]*//[/!]")
+DOC_FENCE_RE = re.compile(r"^(?:```+|~~~+)[ \t]*(.*)$")
+DOC_EXEC_INFO_RE = re.compile(
+    r"^(?:rust|no_run|should_panic|ignore|compile_fail|edition[0-9]+|test_harness)(?:[, ]|$)"
+)
+MIN_RUST_INPUTS = 20
 
 
 TOKEN = re.compile(
@@ -79,8 +94,7 @@ def inside_roots(rel):
     return any(rel == r or rel.startswith(r + "/") for r in ROOTS)
 
 
-def main():
-    repo = os.path.abspath(sys.argv[1])
+def scan_external_inputs(repo):
     found = set()
 
     def consider(abs_path):
@@ -118,7 +132,155 @@ def main():
                         lit = re.sub(r"^\{[^}]*\}", "", lit).lstrip("/")
                         if lit and ("/" in lit or lit.startswith("..")):
                             consider(os.path.join(manifest, lit))
-    for item in sorted(found):
+    return sorted(found)
+
+
+def has_executable_doc_fence(text):
+    infence = False
+    for line in text.splitlines():
+        m = DOC_COMMENT_RE.match(line)
+        if m:
+            body = line[m.end():].lstrip()
+            fm = DOC_FENCE_RE.match(body)
+            if fm:
+                if not infence:
+                    infence = True
+                    info = fm.group(1)
+                    if info == "" or DOC_EXEC_INFO_RE.match(info):
+                        return True
+                else:
+                    infence = False
+        else:
+            infence = False
+    return False
+
+
+def scan_exec_doc_fences(repo):
+    hits = []
+    server_root = os.path.join(repo, "server-rust")
+    for dirpath, dirnames, filenames in os.walk(server_root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for name in sorted(filenames):
+            if not name.endswith(".rs"):
+                continue
+            path = os.path.join(dirpath, name)
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                if has_executable_doc_fence(handle.read()):
+                    hits.append(os.path.relpath(path, repo))
+    return sorted(hits)
+
+
+def extract_job_block(workflow_text, job_name):
+    marker = f"  {job_name}:"
+    lines = []
+    active = False
+    for line in workflow_text.splitlines():
+        if line == marker:
+            active = True
+        elif active and re.match(r"^  [A-Za-z0-9_-]+:$", line) and line != marker:
+            break
+        if active:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def extract_rust_lane_pattern(workflow_text):
+    changes = extract_job_block(workflow_text, "changes")
+    if not changes:
+        return None
+    m = re.search(
+        r"lane_hit\s+\\\n\s+'([^']+)'\s+\\\n\s+&&\s+rust=true\b",
+        changes,
+    )
+    return m.group(1) if m else None
+
+
+def check_pr_ci(repo, workflow_path):
+    with open(workflow_path, encoding="utf-8") as handle:
+        workflow_text = handle.read()
+
+    pattern = extract_rust_lane_pattern(workflow_text)
+    if not pattern:
+        print(
+            f"[rust-pr-ci-guard] FAIL: could not extract rust lane_hit pattern from {workflow_path}",
+            file=sys.stderr,
+        )
+        return 1
+
+    inputs = scan_external_inputs(repo)
+    if len(inputs) < MIN_RUST_INPUTS:
+        print(
+            f"[rust-pr-ci-guard] FAIL: only {len(inputs)} external rust inputs found (expected >= {MIN_RUST_INPUTS})",
+            file=sys.stderr,
+        )
+        return 1
+
+    probes = [
+        (item + "new-file.probe") if item.endswith("/") else item
+        for item in inputs
+    ]
+    proc = subprocess.run(
+        ["grep", "-Ev", "--", pattern],
+        input="\n".join(probes) + "\n",
+        text=True,
+        capture_output=True,
+    )
+    if proc.returncode not in (0, 1):
+        print(
+            f"[rust-pr-ci-guard] FAIL: rust lane regex check errored (grep exit {proc.returncode}): {proc.stderr.strip()}",
+            file=sys.stderr,
+        )
+        return 1
+    uncovered = [line for line in proc.stdout.splitlines() if line.strip()]
+    if uncovered:
+        print(
+            "[rust-pr-ci-guard] FAIL: Rust sources read files outside server-rust/ and src-tauri/ "
+            f"that are not covered by the rust lane filter in {workflow_path}:",
+            file=sys.stderr,
+        )
+        for path in uncovered:
+            print(f"  - {path}", file=sys.stderr)
+        return 1
+
+    fences = scan_exec_doc_fences(repo)
+    if fences:
+        rust_job = extract_job_block(workflow_text, "rust")
+        has_doc_test = any(
+            re.search(r"cargo test[^#]*--doc", line)
+            for line in rust_job.splitlines()
+            if not line.lstrip().startswith("#")
+        )
+        if not has_doc_test:
+            print(
+                "[rust-pr-ci-guard] FAIL: executable rustdoc code fences exist in server-rust/ "
+                "but the rust job does not run `cargo test --doc` (cargo nextest skips doc tests):",
+                file=sys.stderr,
+            )
+            for path in fences:
+                print(f"  - {path}", file=sys.stderr)
+            return 1
+
+    print(
+        f"[rust-pr-ci-guard] PASS: {len(inputs)} external Rust inputs covered by rust filter; "
+        f"executable doc fences={len(fences)}"
+    )
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument(
+        "--check-pr-ci",
+        metavar="WORKFLOW",
+        help="verify rust lane filter coverage and nextest doc-test guard against WORKFLOW",
+    )
+    ap.add_argument("repo", help="repository root path")
+    args = ap.parse_args()
+
+    repo = os.path.abspath(args.repo)
+    if args.check_pr_ci:
+        sys.exit(check_pr_ci(repo, args.check_pr_ci))
+    for item in scan_external_inputs(repo):
         print(item)
 
 

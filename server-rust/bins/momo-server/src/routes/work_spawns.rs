@@ -57,12 +57,12 @@ use axum::{Extension, Json};
 use momo_auth::human_control::{ControlSubject, ControlTarget};
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
+use momo_db::sqlx::Row;
 use momo_db::{sqlx, PgConnection};
 use momo_t3::work_control::{
     insert_work_control_in_tx, lock_work_control_in_tx, remote_host_refuses_tool_in_tx,
-    target_work_host_in_tx, tool_is_claude_in_tx, validated_label, validated_tool_key,
-    NewWorkControl, WorkControlRow, HOST_SCOPE_MEMBER, KIND_SPAWN, REFUSAL_REMOTE_HOST_SHELL,
-    STATUS_DISPATCHED,
+    tool_is_claude_in_tx, validated_label, validated_tool_key, work_target_in_tx, NewWorkControl,
+    WorkControlRow, HOST_SCOPE_MEMBER, KIND_SPAWN, REFUSAL_REMOTE_HOST_SHELL, STATUS_DISPATCHED,
 };
 use momo_t3::{
     acquire_slot_in_tx, is_active_channel_member_in_tx, work_tool_is_enabled_in_tx, T3Error,
@@ -388,17 +388,27 @@ async fn origin_is_valid_in_tx(
     Ok(root.is_some())
 }
 
+/// Outcome of checking a named personal agent before personal-billed spawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PersonalAgentSpawnCheck {
+    Allowed,
+    NotAllowed,
+    ClassificationPending,
+}
+
 /// A personal agent the owner named: a live `owner_only` agent owned by the
-/// requester, whose harness matches the tool.
+/// requester, whose harness matches the tool and whose classification is
+/// settled as `Classified` + `Personal` (ADR-0198 증보 3 D8 · #6521).
 async fn personal_agent_ok_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     member_id: Uuid,
     agent_member_id: Uuid,
     tool: &str,
-) -> Result<bool, T3Error> {
-    let harness: Option<String> = sqlx::query_scalar(
-        "SELECT a.subscription_harness FROM agent a \
+) -> Result<PersonalAgentSpawnCheck, T3Error> {
+    let row = sqlx::query(
+        "SELECT a.subscription_harness, a.classification, a.classification_status \
+           FROM agent a \
            JOIN member m ON m.id = a.member_id AND m.workspace_id = a.workspace_id \
           WHERE a.workspace_id = $1 AND a.member_id = $2 AND a.owner_human_id = $3 \
             AND a.invocation_scope = 'owner_only' \
@@ -410,15 +420,43 @@ async fn personal_agent_ok_in_tx(
     .fetch_optional(&mut *conn)
     .await
     .map_err(momo_db::DbError::from)?;
-    let Some(harness) = harness else {
-        return Ok(false);
+    let Some(row) = row else {
+        return Ok(PersonalAgentSpawnCheck::NotAllowed);
     };
+    let harness: Option<String> = row
+        .try_get("subscription_harness")
+        .map_err(momo_db::DbError::from)?;
+    let Some(harness) = harness else {
+        return Ok(PersonalAgentSpawnCheck::NotAllowed);
+    };
+    // ADR-0188 §8.14 X5 (#7213): each harness launches exactly one tool. Claude
+    // keeps its rename-proof test; every other harness needs its own key and a
+    // tool that is not Claude under another name.
     let claude = tool_is_claude_in_tx(conn, workspace_id, tool).await?;
-    Ok(match harness.as_str() {
-        "claude_code" => claude,
-        "codex" => !claude,
-        _ => false,
-    })
+    let harness_matches = match momo_agent::SubscriptionHarness::parse(&harness) {
+        Some(momo_agent::SubscriptionHarness::ClaudeCode) => claude,
+        Some(other) => !claude && tool == other.tool_key(),
+        None => false,
+    };
+    if !harness_matches {
+        return Ok(PersonalAgentSpawnCheck::NotAllowed);
+    }
+    let stored_classification: Option<String> = row
+        .try_get("classification")
+        .map_err(momo_db::DbError::from)?;
+    let stored_status: String = row
+        .try_get("classification_status")
+        .map_err(momo_db::DbError::from)?;
+    let (classification, status) =
+        momo_agent::parse_stored_classification(stored_classification.as_deref(), &stored_status);
+    if !momo_agent::pending_guard_allows(
+        status,
+        classification,
+        momo_agent::PendingBlockedAction::PersonalBilledExecution,
+    ) {
+        return Ok(PersonalAgentSpawnCheck::ClassificationPending);
+    }
+    Ok(PersonalAgentSpawnCheck::Allowed)
 }
 
 /// The accepted spawn a retry names, or `Err` when the nonce is on something
@@ -558,20 +596,16 @@ async fn spawn_in_tx(
     // Re-read the chosen host under a share lock (a revoke lands first or
     // waits for this commit): member scope, owner == requester, not revoked,
     // online — `online` is `momo_wire::work_host_online_sql`.
-    let Some(host) = target_work_host_in_tx(conn, workspace_id, derived.id).await? else {
+    let Some((host, true)) = work_target_in_tx(conn, workspace_id, derived.id, member_id)
+        .await?
+        .filter(|(host, _)| host.scope == HOST_SCOPE_MEMBER)
+    else {
         return Ok(Err(ApiError::coded(
             StatusCode::NOT_FOUND,
             CODE_HOST_NOT_FOUND,
             "no work host of yours can take this task",
         )));
     };
-    if host.scope != HOST_SCOPE_MEMBER || host.owner_member_id != member_id {
-        return Ok(Err(ApiError::coded(
-            StatusCode::NOT_FOUND,
-            CODE_HOST_NOT_FOUND,
-            "no work host of yours can take this task",
-        )));
-    }
     if !host.online {
         return Ok(Err(ApiError::coded(
             StatusCode::CONFLICT,
@@ -588,12 +622,22 @@ async fn spawn_in_tx(
         )));
     }
     if let Some(agent) = signature.agent_member_id {
-        if !personal_agent_ok_in_tx(conn, workspace_id, member_id, agent, &task.tool).await? {
-            return Ok(Err(ApiError::coded(
-                StatusCode::FORBIDDEN,
-                CODE_AGENT_NOT_ALLOWED,
-                "only the owner's own personal agent can be named here",
-            )));
+        match personal_agent_ok_in_tx(conn, workspace_id, member_id, agent, &task.tool).await? {
+            PersonalAgentSpawnCheck::Allowed => {}
+            PersonalAgentSpawnCheck::NotAllowed => {
+                return Ok(Err(ApiError::coded(
+                    StatusCode::FORBIDDEN,
+                    CODE_AGENT_NOT_ALLOWED,
+                    "only the owner's own personal agent can be named here",
+                )));
+            }
+            PersonalAgentSpawnCheck::ClassificationPending => {
+                return Ok(Err(ApiError::coded(
+                    StatusCode::CONFLICT,
+                    momo_agent::CODE_CLASSIFICATION_PENDING,
+                    "agent classification is pending; resolve classification before starting a personal spawn",
+                )));
+            }
         }
         if !momo_messaging::dm::dm_agent_can_speak_in_tx(
             conn,

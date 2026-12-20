@@ -1,1 +1,27 @@
-{}
+{
+  "attachments.mediaList.totalCount": "{count, plural, one {# elemento} other {# elementos}}",
+  "attachments.mediaList.totalCapped": "{count, number}+ elementos",
+  "attachments.mediaList.title": "Fotos y videos",
+  "attachments.mediaList.back": "Volver",
+  "attachments.mediaList.countShort": "{count, number}",
+  "attachments.mediaList.countCappedShort": "{count, number}+",
+  "attachments.mediaList.loading": "Cargando fotos y videos",
+  "attachments.mediaList.emptyHeadline": "Todavía no hay fotos ni videos",
+  "attachments.mediaList.emptyDetail": "Las fotos y los videos que compartan en esta conversación aparecerán aquí.",
+  "attachments.mediaList.errorHeadline": "No se pudieron cargar las fotos y los videos",
+  "attachments.mediaList.errorDetail": "Vuelve a intentarlo en un momento.",
+  "attachments.mediaList.retry": "Reintentar",
+  "attachments.mediaList.loadMoreFailed": "No se pudieron cargar más elementos",
+  "attachments.mediaList.offlineHeadline": "Sin conexión",
+  "attachments.mediaList.offlineEmptyDetail": "Vuelve a conectarte para cargar fotos y videos.",
+  "attachments.mediaList.offlineKeptDetail": "Mostrando los elementos ya cargados.",
+  "attachments.mediaList.tilePhoto": "{name}, foto",
+  "attachments.mediaList.tileVideo": "{name}, video, {duration}",
+  "attachments.mediaList.tileVideoNoDuration": "{name}, video",
+  "attachments.mediaList.tileUnsupported": "{name}, {format}",
+  "attachments.mediaList.unsupportedDetail": "Este formato no se puede ver directamente en este dispositivo.",
+  "attachments.viewer.fractionCaption": "{position, number} / {total, number}",
+  "attachments.viewer.fractionCaptionCapped": "{position, number} / {total, number}+",
+  "attachments.viewer.fractionCaptionLabel": "Elemento {position, number} de {total, number}",
+  "attachments.viewer.fractionCaptionCappedLabel": "Elemento {position, number} de {total, number}+"
+}

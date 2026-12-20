@@ -236,6 +236,23 @@ digest 모드 claim은 `--published-image … --claim` 그다음
 `--compose up -d --pull missing --wait`(빌드 오버레이 없음). claim 뒤
 첫 하루 GUI는 [`SELF_HOST_FIRST_DAY.md`](SELF_HOST_FIRST_DAY.md).
 
+**claim 때 앉는 팀 AI (`MOMO_DEFAULT_IDENTITY_SEAT`).** 첫 주인이 계정을
+받을 때 — 그리고 운영자가 워크스페이스를 더 만들 때 — api가 그 워크스페이스의
+기본 채널에 팀 AI 멤버 하나(코메토, 핸들 `kometto`)를 앉힌다. 비우거나 빈 값,
+정확히 `true`면 켬이고, 그 밖의 값(예: `MOMO_DEFAULT_IDENTITY_SEAT=false`)은
+끔이다. api가 시작할 때 한 번 읽는다. 이미 있는 워크스페이스는 어느 쪽이든
+바뀌지 않는다. 비밀번호 길(`MOMO_INITIAL_OWNER_PASSWORD`)로는 앉지 않는다.
+환경 제공자를 쓰면 api와 agent-worker에 같은 `HERMES_API_KEY`를 둔다.
+
+**모델 마스터 보관(ADR-0228 D4).** 새 설치는 설치기가 독립 난수 32바이트를 한 번 만들어
+`<공용 env 경로>.model.secrets.env`에 `PROVIDER_LINK_MASTER_KEY` 한 줄로 쓴다.
+설치 계정 소유, 권한 0600이다. `scripts/oort upgrade`는 기존 공용 env의 값을 그대로
+옮긴다. 값과 세대가 같아 다시 봉인하지 않는다. 두 파일의 값이 다르면 원본을 모두 보존하고 멈춘다.
+`scripts/self_host_env.sh --compose`는 전용 파일을 agent-worker에만 연결한다.
+원본은 DB 사본과 분리해 보관한다. Compose 설정 출력이나 컨테이너 검사 결과를 공유하지 않는다.
+파일이 없거나 값이 비었거나 32바이트보다 짧거나 자리표시·중복 값이면 모델 기능만 닫힌다.
+복원할 때는 같은 설치의 전용 파일을 되살리고 담당을 다시 띄운다. 새 키로 덮어쓰지 않는다.
+
 ## 4. 로그인
 
 브라우저에서 2단계가 인쇄한 주소 — 기본 **`http://localhost:8088`** — 를 연다.
@@ -525,6 +542,41 @@ env 는 백필하지 않는다. `--platform railway`(별칭 `--railway`)는 이 
 `_meta` 에다 `mcp-name` 요청 헤더가 필요하다
 ([`SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) §3.3.17.4).
 
+#### OAuth 만 받는 호스트 (`MOMO_AGENT_PORT_OAUTH_*`)
+
+어떤 MCP 호스트는 OAuth 로만 붙는다(고정 자격을 넣는 칸이 없다). 그런
+호스트를 위해 Agent Port 는 자기 OAuth 2.1 인가 서버를 갖고 있다(ADR-0162
+증보 1 · 11). 아래 api 변수 넷을 모두 쓰기 전에는 **꺼져** 있다. compose 는
+이 넷을 **api** 에 건네고, 비어 있으면 아무것도 바뀌지 않는다.
+
+```text
+MOMO_AGENT_PORT_OAUTH_ENABLED=true
+MOMO_AGENT_PORT_OAUTH_ISSUER=https://oort.example.com
+MOMO_AGENT_PORT_OAUTH_CONSENT_URL=https://oort.example.com/oauth/consent
+MOMO_AGENT_PORT_OAUTH_CLIENTS=client-id=https://host.example/callback
+```
+
+- **발급자** — 고정 https 주소 하나, 사람들이 여는 공개 주소다(경로 없음,
+  끝 `/` 없음). 서버가 알리는 OAuth 주소는 모두 이 값에서만 만들어지고
+  요청 헤더에서 오지 않는다. 그래서 호스트가 닿는 주소여야 한다.
+- **동의 화면 주소** — 웹 앱의 동의 화면: 발급자 뒤에 `/oauth/consent`.
+- **클라이언트 목록** — 허용할 호스트를 운영자가 적는다: `id=돌아갈주소`,
+  한 클라이언트의 돌아갈 주소 여럿은 `|`, 클라이언트 여럿은 `;` 로 잇는다.
+  id 는 200자 이하의 영숫자와 `- . _ ~ :` 이다(`oort-cli` 는 예약).
+  돌아갈 주소는 조각(`#`) 없는 정확한 https 주소(로컬 앱은
+  `http://127.0.0.1:<포트>` / `http://[::1]:<포트>`)이고 글자 그대로 비교한다.
+  스스로 등록하는 클라이언트도, 클라이언트 비밀도 없다.
+- **틀리면 서버가 뜨지 않는다**: `ENABLED=true` 인데 발급자가 https 주소
+  하나가 아니거나, 동의 화면 주소가 절대 https 주소가 아니거나, 클라이언트
+  목록이 읽히지 않으면(비어 있어도) api 가 기동을 거부한다. 정확히 소문자
+  `true` 만 켠다.
+- **api** 를 재시작하면 엣지가 세 주소를 api 로 넘긴다:
+  `/.well-known/oauth-protected-resource`,
+  `/.well-known/oauth-protected-resource/v1/mcp/agent-port`,
+  `/.well-known/oauth-authorization-server`. OAuth 가 꺼져 있으면 셋 다 404
+  다. 켜면 자격 없는 Agent Port 호출의 401 이 첫 문서를 가리키고, OAuth
+  연결의 `tools/list` 가 도구마다 읽기 전용인지 싣는다.
+
 #### 구독 에이전트 킬 스위치 (`MOMO_SUBSCRIPTION_AGENTS_ENABLED`)
 
 구독 경로(자기 맥의 Claude Code·Codex를 자기 요금제로 로그인해 붙인 것)로
@@ -664,10 +716,69 @@ MOMO_UNFURL_ENABLED=1
 
 ## 허들 (음성)
 
+허들은 **기본값 꺼짐**이다(`MOMO_LIVEKIT_API_KEY` · `MOMO_LIVEKIT_API_SECRET` ·
+`MOMO_LIVEKIT_URL`이 비어 있으면 허들 경로는 HTTP 503). compose `huddle`
+프로파일(`livekit` + `huddle-notifier`)은 옵션 하나로 켠다:
+
+```sh
+scripts/self_host_env.sh --local-build --huddle
+```
+
+이미 만든 env 파일의 시크릿을 건드리지 않고 허들만 더하려면
+`scripts/self_host_env.sh --huddle`을 실행한다(`--with-agents`와 함께 쓰면
+`COMPOSE_PROFILES`에 쉼표로 합쳐진다). 이 옵션이 하는 일:
+
+- LiveKit 키 쌍(`MOMO_LIVEKIT_API_KEY`, `MOMO_LIVEKIT_API_SECRET`)을 한 번만
+  생성한다(기존 키는 덮어쓰지 않고, 값은 출력하지 않는다).
+- `MOMO_LIVEKIT_URL`을 쓴다(기본 `ws://127.0.0.1:7880`; 공개 오리진에서
+  클라이언트가 붙을 때는 `MOMO_LIVEKIT_URL=wss://<신호 도메인>`을 넘긴다 —
+  외부 호스트에 평문 `ws://`/`http://`는 ADR-0122 D-H11에 따라 거절된다).
+- `COMPOSE_PROFILES`에 `huddle`을 합친다.
+- `infra/livekit.yaml`에 TURN 블록 템플릿을 보장한다(ADR-0122
+  D-H11·D-H12·D-H14: `room.max_participants: 15`, UDP `50000-50199`,
+  `deny_peer_cidrs: [0.0.0.0/8, 100.64.0.0/10]`,
+  `allow_restricted_peer_cidrs` 금지).
+
 허들 프로파일(`huddle`)을 켤 때 LiveKit이 ICE에 광고하는 IP는
 `MOMO_LIVEKIT_NODE_IP`다. 로컬 브라우저는 `127.0.0.1`(생성 env 기본),
 LAN·원격 클라는 그 호스트의 클라 도달 가능 IP, 미설정은 컨테이너가
 브리지 IP를 자동 감지해 대개 외부에서 도달할 수 없다.
+
+**단일 호스트 공개 443과 닫힌 포트 목록(ADR-0122 D-H12 · D-H17).**
+`infra/rust/caddy.override.yml`의 기본 `caddy:2-alpine` 이미지에는 layer4
+모듈이 없어 443 포트에서 신호 HTTPS와 TURN/TLS를 SNI 이름으로 가를 수 없다.
+공개 호스트에서는 별도 UDP 통화 서버 설치 묶음
+([`infra/livekit-udp/README.md`](../infra/livekit-udp/README.md), 권장 기본 길 —
+서로 다른 신호·TURN 두 도메인과 layer4 Caddy)을 쓰거나, 앞단에 layer4 TLS
+프록시를 두고 `infra/livekit.yaml`의 `external_tls: true`와 서로 다른 두
+도메인을 쓴다. 방화벽은 닫힌 목록(`443/tcp`, `80/tcp`, `7881/tcp`,
+`3478/udp`, `50000-50199/udp`, 관리 SSH)만 연다(`7880`은 루프백 전용).
+
+### Railway에서 허들 켜기 (외부 UDP 통화 서버)
+
+Railway는 바깥에서 들어오는 UDP를 라우팅하지 않는다. 기본 길(ADR-0122 D-H10)은
+팀 스택(`api` · Postgres · Centrifugo · `notifier` · Caddy)을 Railway에 두고,
+LiveKit과 내장 TURN만 운영자 소유의 작은 UDP 서버(Ubuntu LTS)에
+[`infra/livekit-udp/README.md`](../infra/livekit-udp/README.md)로 따로 세운다.
+`--platform railway`와 `--huddle`은 함께 쓸 수 없다(Railway는 compose `livekit`
+서비스를 띄우지 않으므로 생성기가 거절한다).
+
+UDP 통화 서버 설치가 끝난 뒤 출력된 세 값을 Railway의 **`api`와 `notifier`
+서비스 둘 다**에 같은 값으로 넣는다(시크릿은 sealed 변수):
+
+| Railway 변수 | 넣는 곳 | 값 |
+|---|---|---|
+| `MOMO_LIVEKIT_URL` | `api` + `notifier` | 외부 UDP 통화 서버의 `wss://<신호 도메인>`(외부 호스트는 `wss://` 필수, 평문 `ws://`는 부팅 거절) |
+| `MOMO_LIVEKIT_API_KEY` | `api` + `notifier` | UDP 통화 서버에서 만든 API 키 |
+| `MOMO_LIVEKIT_API_SECRET` | `api` + `notifier` (sealed) | UDP 통화 서버에서 만든 API 시크릿 |
+
+Caddy의 `OORT_CSP_CONNECT_SRC`에도 `wss://<신호 도메인>` 오리진을 덧붙인다
+(정확한 오리진만, 와일드카드 금지). 신호 도메인과 TURN 도메인은 서로 다른
+이름이어야 한다(ADR-0122 D-H12). `MOMO_LIVEKIT_*` 세 값은 모두 함께 있어야
+켜지며 하나라도 빠지면 허들은 꺼짐(HTTP 503)이다. 깔끔하게 끄려면 `api`에서
+세 값을 먼저 지우고 스윕으로 활성 허들이 0이 된 뒤 `notifier`에서 지운다.
+Railway 안에서 TCP만으로 LiveKit을 돌리는 길은 아직 실측 전인 둘째 길이다
+(ADR-0122 D-H16).
 
 ## 폰 푸시
 
@@ -711,15 +822,34 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
   새 설치는 생성기가 쓰고, 기존 설치는 `scripts/oort upgrade`가 백필한다(없을
   때만 추가, 이미 있는 값은 덮어쓰지 않고 출력하지 않는다). **선택**이다: 비어
   있으면 GitHub 표면만 503이고 나머지 라우트는 그대로다. `JWT_HMAC`, 웹훅
-  마스터키 두 개, `PROVIDER_LINK_MASTER_KEY`와 같은 값이면 api가 기동을
-  거부하고 `oort doctor`가 blocker로 알린다. **api에만** 전달한다 —
-  agent-worker와 Hermes에는 넘기지 않는다.
+  마스터키 두 개와 같은 값이면 api가 기동을 거부한다. 모델 마스터와 같으면
+  모델 기능을 닫는다. GitHub 키는 api와 agent-worker에만 전달한다.
 
-**앱이 요청하는 권한**(읽기만): `metadata`, `issues`, `pull_requests`,
-`checks`, `contents`. 쓰기 권한은 없다. 설치할 때는 “All repositories”가 아니라
-**“Only select repositories”** 로 한다. `contents: read`는 설치 화면에서 계정
-소유자에게 그대로 보이고, 좁게 설치하면 자격증명이 새도 읽히는 범위가 그
-저장소들로 줄어든다.
+**앱이 요청하는 권한**(정확히 다섯 줄, ADR-0205 증보 2026-12-10): `metadata`,
+`issues`, `checks`는 **읽기**, `contents`와 `pull_requests`는 **쓰기**다 —
+`contents: write`는 가지를 만들고 커밋하려고, `pull_requests: write`는 PR을
+열려고 받는다(신호 흐름, ADR-0235). 그 밖의 권한(`workflows`, `administration`,
+`secrets`, `actions`, `deployments`, 이슈 쓰기)은 받지 않는다. 설치할 때는
+“All repositories”가 아니라 **“Only select repositories”** 로 한다. 두 쓰기
+권한은 설치 화면에서 계정 소유자에게 그대로 보이고, 좁게 설치하면 자격증명이
+새도 닿는 범위가 그 저장소들로 줄어든다.
+
+**이 변경 전에 등록한 앱의 권한 올리기.** GitHub는 매니페스트를 앱을 등록할 때
+한 번만 읽는다. 그래서 oort를 올려도 이미 등록한 앱의 권한은 **저절로 오르지
+않는다.** GitHub에서 두 걸음이 필요하다.
+
+1. 앱 등록 소유자가 앱 설정 → 「Permissions & events」에서 **Contents**와
+   **Pull requests**를 **Read and write**로 바꾸고(다른 권한은 그대로 둔다)
+   저장한다.
+2. 앱을 설치한 계정마다 그 계정의 소유자가 새 권한을 승인한다(GitHub가 검토
+   요청 메일을 보낸다).
+
+2단계 전까지 GitHub는 옛 읽기 권한을 그대로 둔다. 알림은 계속 오고, oort는 그
+설치를 「아직」으로 적는다(`GET /v1/workspaces/{ws}/github`의
+`writePermissionsAccepted: false`). 서명된 `installation.new_permissions_accepted`
+사건이 두 쓰기 권한을 보여 주면 「승인됨」으로 적는다. **다시 내리려면** 앱
+설정에서 Contents와 Pull requests를 「Read-only」로 되돌린다 — 권한을 내리는
+것은 승인 없이 모든 설치에 바로 적용된다.
 
 **서버가 내려가 있는 동안의 이벤트는 사라진다(1단계).** GitHub는 실패한 전달을
 자동으로 다시 보내지 않는다. 놓친 전달 재조회는 2단계 기능이다.
@@ -730,7 +860,8 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
 봉인한 값은 열리지 않으므로 다시 입력). 값만 바꾸고 옛 행이 열리길 기대하지 마라.
 
 **키와 DB 덤프가 함께 유출되면** 설치된 모든 저장소의 PR·이슈·체크와 **코드**
-(`contents`)를 읽을 수 있다. 대응 순서:
+(`contents`)를 읽을 수 있고, 쓰기 권한을 승인한 설치에서는 **쓸** 수도 있다(가지 ·
+커밋 · PR — 기본 가지는 가지 보호만이 막는다). 대응 순서:
 
 1. GitHub에서 앱 개인키를 지우고 webhook secret을 교체한다.
 2. oort에서 새 `GITHUB_APP_MASTER_KEY`를 넣고 api를 재시작한 뒤 새 자격증명을
@@ -738,6 +869,16 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
 3. 필요하면 GitHub에서 앱을 삭제하고 다시 등록한다.
 
 “선택한 저장소만” 설치해 두면 1단계의 피해 반경이 작다.
+
+## 일감 인계 알림 (ADR-0222 F1 · ADR-0229 D3)
+
+`MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED`는 **기본 꺼짐**이다(소문자
+`true`만 켜지며, `infra/rust/local.secrets.env`를 바꾼 뒤 `api`를 재시작한다).
+
+- **기능 스위치가 꺼진 동안 떠난 사람의 일감은 나중에 스위치를 켜도 인계
+  대기가 생기지 않는다(되짚기 없음).**
+- 스위치를 끄면 새 퇴장의 인계 발송만 멈추며, 끄기 전에 이미 만들어진 인계
+  대기는 그대로 읽고 다시 맡길 수 있다.
 
 ## 멈추기 · 지우기
 
@@ -770,6 +911,10 @@ oort down -v
 트리의 `--compose down -v` 로 지우려고 하지 마라 — 같은 프로젝트/볼륨을 쓰는
 산 타 체크아웃이면 거절된다([두 체크아웃](#두-체크아웃을-같이-쓸-때)).
 
+## 모니터링
+
+`GET /metrics`는 api 프로세스 한 곳에서 프로메테우스 글 꼴로 지표를 낸다(워커 숫자는 각 워커가 쓰는 심장 박동 표에서 읽고, 워커는 포트를 열지 않는다). 기본은 꺼져 있다: api env에 `OORT_METRICS_ENABLED=true`와 `OORT_STATUS_TOKEN`(32바이트 이상 무작위 값, 다른 키와 모두 달라야 한다)을 **함께** 넣는다 — 토큰 없이 스위치만 켜면 기동을 거부한다. 긁기는 사설망(compose 네트워크, Railway는 `api.railway.internal:8080`)에서 `X-Oort-Status-Token` 헤더에 토큰을 실어 한다(프로메테우스는 긁기 설정의 `http_headers`). 토큰이 없거나 틀리거나 `Authorization` 헤더가 있으면 401이고, 한 주소에서 실패가 이어지면 429다. 엣지 Caddyfile 네 벌 모두 `/metrics`를 명시적 403으로 막으므로 공개 오리진에서는 열리지 않는다. 딱지는 닫힌 목록(`service` · `kind` · `route_group` · `status_class` · `version`, 자리만 잡아 둔 `format` · `result` · `reason` · `stage`)뿐이고 워크스페이스 · 채널 · 멤버 · 주소 id를 싣지 않는다. 로그 수집기를 쓰면 `LOG_FORMAT=json`으로 한 줄에 JSON 하나씩 낸다(비우면 지금의 글 꼴, 읽을 수 없는 값이면 글 꼴로 뜨고 그 사실을 한 줄로 알린다). 비밀을 가리는 규칙은 두 꼴에서 같다. `LOG_FORMAT`은 api 프로세스에만 적용된다(워커는 글 꼴 그대로). 프로메테우스 긁기 설정의 `http_headers`는 Prometheus 2.52 이상에서만 쓸 수 있으니, 더 낮은 판이면 헤더를 붙여 주는 프록시를 거친다.
+
 ## 막히면
 
 | 증상 | 원인과 조치 |
@@ -781,7 +926,8 @@ oort down -v
 | 로그인이 `invalid credentials` | 2단계가 알려 준 값을 쓴다(`grep MOMO_INITIAL_OWNER infra/rust/local.secrets.env`). 비밀번호를 바꾸려면 아래 회전 명령. |
 | 화면은 뜨는데 메시지가 실시간으로 안 온다 | outbox가 빠졌는지 먼저 본다(아래 질의). `broadcast \| done` 이면 서버 쪽은 끝난 것이고 브라우저 쪽을 본다(`oort logs api`). `pending`/`failed` 면 relay다(`oort logs relay`). |
 | 설정 › AI 연결이 **403** | 이 인스턴스에 등재된 운영자가 없다. `grep PLATFORM_ADMIN_EMAILS infra/rust/local.secrets.env` — 줄이 없으면 `scripts/self_host_env.sh --local-build`(또는 자신이 고른 모드)를 다시 실행하면 그 줄만 덧붙는다. 그 뒤 `oort up -d`로 api 재시작. [§5](#5-에이전트가-대답하게-하기-ai-연결). |
-| 설정 › AI 연결이 **503** | api가 `PROVIDER_LINK_MASTER_KEY` 없이 떴다. 2단계가 만든 env에는 있다 — 손으로 만든 env를 쓰고 있다면 그 줄을 채우고 `oort up -d`. |
+| 설정 › AI 연결이 **503** | agent-worker 전용 파일의 권한·원본과 내부 인증 키를 확인하고 `oort up -d`로 다시 띄운다. |
+| `MOMO_INSTANCE_ID` · `MODEL_VAULT_*` 오류로 `api`·`agent-worker`가 부팅을 멈춤 | `MOMO_INSTANCE_ID`, `MODEL_VAULT_MASTER_KEY_REF`, `MODEL_VAULT_WRAP_GENERATION` 설정값 끝의 줄바꿈(`\r`/`\n`)이나 제어 문자는 이제 기본값으로 넘어가지 않고 부팅을 멈춘다. 제어 문자를 없애고 두 서비스를 함께 재시작한다. |
 | 에이전트를 만들었는데 대답이 없다 | 키를 아직 안 넣었거나(§5), 넣은 엔드포인트가 응답하지 않는 것이다. 채널에 「응답하지 못했습니다」류 메시지가 뜨면 후자다(`oort logs agent-worker`). |
 | `--compose up` 이 다른 체크아웃이 같은 프로젝트/볼륨을 쓴다고 거절 | 그 체크아웃에서 `down`(볼륨은 남김) 하거나, 이 클론의 `COMPOSE_PROJECT_NAME` 과 `DB_VOLUME_NAME` 을 **함께** 바꾼다. [두 체크아웃](#두-체크아웃을-같이-쓸-때). |
 | 업그레이드 후 로그인이 안 되고 DB가 비어 보인다 | 새 env 가 `oort-pgdata` 가 아닌 볼륨을 가리키고 있을 수 있다. 데이터가 삭제된 것이 아니다 — `docker volume ls` 로 `oort-pgdata` 를 확인하고, `DB_VOLUME_NAME=oort-pgdata` 로 채택하거나 기본 프로젝트명 `oort` 로 env 를 다시 만든다. |
@@ -853,6 +999,20 @@ scripts/self_host_env.sh --public-origin https://<host>
 사이트가 SPA 와 `/v1` 을 함께 서빙하면 맞고, 아니면 틀린다. 절대 https 가 아닌
 값은 **무시되며** 기동 로그가 한 줄로 그 사실을 말한다 — 조용한 폴백은 없다.
 
+역방향 프록시나 터널·로드밸런서 뒤에서는 클라이언트가 보낸 `X-Forwarded-For`를
+떼고 **실제 클라이언트 주소를 첫 `X-Forwarded-For` 값으로 넘기게** 설정한다.
+API의 주소별 한도 — `POST /v1/auth/login`의 주소 축(보조, 창마다 실패 30회,
+ADR-0227 D9)과 `/v1/claim`·`/v1/join`·`/v1/auth/device-link/redeem` — 는
+`rate_limit::client_ip`(첫 `X-Forwarded-For` 값, 없으면 소켓 상대 주소)를
+열쇠로 쓴다. 모든 요청이 한 주소(프록시·터널·단일 NAT 주소)로 보이는 배치에서는
+모든 호출자가 한 버킷을 함께 쓰므로, 누구나 30번만 로그인에 실패해도 그 창 동안
+비밀번호 로그인 전체가 429로 막힌다(패스키와 이미 쥔 세션은 영향 없음). 앞단
+에지 뒤에 Caddy를 두는 경우 `trusted_proxies` / `trusted_proxies_strict`와
+`header_up X-Forwarded-For {client_ip}`(또는 에지가 채우는 실제 주소 헤더)를
+설정하고 [`infra/railway/README.md`](../infra/railway/README.md#client-ip-the-per-ip-limits-and-what-feeds-them)의
+두 네트워크 Client-IP gate로 확인한다. 로그인의 주소 축을 믿는 프록시가 준
+주소에만 거는 길은 따로 판단한다(#6210).
+
 공개 오버레이는 그 env 를 컨테이너로 넘긴다. env 가 비어 있으면 compose/`caddy
 validate` 가 실패한다. 그것이 ACME 오발사 차단의 실체다. 이 오버레이는 **그
 호스트의 DNS 를 가진 머신에서만** 기동한다. 로컬에서 이름 부르지 마라.
@@ -880,6 +1040,47 @@ docker compose --env-file "$ENV_FILE" \
 | 엣지 | `local.override.yml` + `Caddyfile.local` (`:80`) | `caddy.override.yml` + `Caddyfile` (`{$OORT_SITE_ADDRESS}`), `local.override.yml`(보관소 볼륨) 위에 |
 | 주소 | `http://localhost:<port>` | 운영자가 선언한 `https://<host>` |
 | CSP connect-src | 루프백 `ws://localhost:*` / `ws://127.0.0.1:*` | `--public-origin` 이 파생한 `OORT_CSP_CONNECT_SRC` |
+
+## 설치 식별자 (`MOMO_INSTANCE_ID`)
+
+`MOMO_INSTANCE_ID`는 이 설치의 이름이다. `api`와 `agent-worker`가 같은 값을
+읽고, 모델 금고는 새 형식으로 봉인하는 키마다 이 값을 묶는다(ADR-0228 D4).
+**한 번 정하면 바꾸지 않는다.** 값이 바뀌면 옛 값으로 봉인한 키가 더는 열리지
+않는다. 워커는 그 호출을 서버 환경 키로 넘기지 않고 닫는다. 저장된 키는 고쳐 쓰이지 않으므로
+옛 값을 `api`와 `agent-worker` 두 서비스에 되돌려 넣고 재시작하면 키가 다시 열린다.
+키를 다시 넣기 **전에** 먼저 되돌린다: 바뀐 값이 살아 있는 동안 저장한 키는 그 값에
+묶이므로 되돌린 뒤 한 번 더 넣어야 한다. 옛 값을 잃었을 때만 모델 키를 다시 넣어야 한다.
+
+- **env 파일 설치.** `scripts/self_host_env.sh`가 처음 한 번 쓴다. 기존 env 파일
+  (`scripts/oort upgrade`가 부르는 `--ensure-managed-keys` 포함)에서는 줄이 없을
+  때만 더하고, 이미 있는 값은 고쳐 쓰지 않는다. 빠진 줄은 export된
+  `MOMO_INSTANCE_ID`가 있으면 그 값으로, 없으면 새 난수로 채운다.
+- **env 파일은 덤프와 따로 백업한다.** `scripts/oort backup`은 DB 덤프만 만든다.
+  env 파일(`infra/rust/local.secrets.env`, 권한 0600) 사본은 덤프와 **별도 보관처**
+  (비밀 관리자나 암호화된 다른 경로)에 둔다. 덤프와 같은 아카이브·폴더·버킷에 두지
+  않는다: env 파일에 마스터 키가 있어 덤프가 한 번 새면 암호문과 키가 함께 새기
+  때문이다(ADR-0228 D4). 복원한 모델 키가 열리려면 같은 `MOMO_INSTANCE_ID`(와 같은
+  마스터 키)가 필요하다.
+- **플랫폼(Railway 등 T2)에는 env 파일이 없다.** 플랫폼 출력(`--platform railway`)은
+  export되지 않은 생성 비밀마다 새 난수를 낸다 — `MOMO_INSTANCE_ID`와 마스터 키도 마찬가지다.
+  기존 프로젝트에 새 출력을 통째로 붙여 넣지 않고, 기존 로컬 비밀 사본 위에 출력을
+  덮어쓰지도 않는다(셸은 `>` 대상 파일을 스크립트가 돌기 전에 먼저 비운다). 생성기를 다시 돌리기 전에 지금
+  쓰는 값을 전부 플랫폼 변수 화면에서 복사해 export하고(출력하지 않는다) 출력에 그 값이
+  그대로 있는지 확인하거나, 새로 더하는 줄만 옮긴다:
+
+  ```bash
+  export MOMO_INSTANCE_ID='<지금 쓰이는 값>'   # 지금 쓰는 다른 값들도 모두(RAILWAY_PUBLIC_DOMAIN · DATABASE_URL 포함)
+  umask 077; scripts/self_host_env.sh --platform railway --claim > ~/.momo-secrets/railway-oort.new.env
+  ```
+
+  위처럼 **새** 파일 이름으로 쓰고, 옛 사본과 비교한 뒤에 바꾼다. 키가 셸 기록에
+  남지 않게, 값은 직접 치지 말고 `0600` 파일에서 불러온다(예: `set -a; .
+  ~/.momo-secrets/railway-oort.env; set +a`).
+
+- **이 변수가 생기기 전의 기존 Railway 배포**는 공유 변수 `MOMO_INSTANCE_ID`를 먼저
+  만든 뒤 `api`와 `agent-worker` 서비스를 갱신해 두 서비스 모두
+  `${{shared.MOMO_INSTANCE_ID}}`를 가리키게 한다
+  ([`infra/railway/README.md`](../infra/railway/README.md)).
 
 ## Platforms
 
@@ -937,7 +1138,9 @@ Budgets 이메일, DNS A, `terraform destroy`. 게이트:
 공개 서비스는 Caddy(Railway TLS), api는 내부 — `/v1/centrifugo/*` 전용 403
 (`infra/railway/Caddyfile.railway`). Postgres는 compose와 같은 PG18 + pgvector
 이미지를 볼륨 달린 서비스로 둔다 — Railway Postgres 템플릿에는 pgvector가 없다.
-LiveKit 없음.
+Railway 스택에는 LiveKit이 포함되지 않는다. Railway에서 음성 허들을 켜려면
+[Railway에서 허들 켜기](#railway에서-허들-켜기-외부-udp-통화-서버) 절차대로
+`api`와 `notifier`가 외부 UDP 통화 서버를 가리키게 설정한다.
 
 그 서비스의 `DATABASE_URL`을 조립하고(README) caddy 공개 호스트명이 생긴 뒤,
 같은 생성기가 Railway 변수를 출력한다(파일 없음, compose 스택 발명 없음):

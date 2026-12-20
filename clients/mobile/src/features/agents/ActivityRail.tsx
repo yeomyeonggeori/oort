@@ -1,4 +1,4 @@
-import {uuidEq, type AgentRunProgress} from '@momo/core/lib/api';
+import {uuidEq, type AgentRunPhase, type AgentRunProgress} from '@momo/core/lib/api';
 import {
   activityRail,
   type ActivityRail,
@@ -28,6 +28,8 @@ import {GroupCard, ListRow, SheetScroll} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {font, line, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {AgentRailLiveActivityControl} from '../../liveActivity/LiveActivityControls';
+import {useLiveActivity} from '../../liveActivity/LiveActivityProvider';
 import {Avatar} from '../conversation/Avatar';
 import {RAIL_HIT_SLOP, railSlotHeight} from './railClock';
 import {RespondingDots} from './RespondingDots';
@@ -164,13 +166,34 @@ type StopRender = (turn: {
   wording: CancelWording;
 }) => React.ReactNode;
 
-/** 시트의 에이전트 한 행: 얼굴·이름·국면 한 줄(1분 단위 근거까지)·눌러서 작업 기록, 그 아래 중단·취소 컨트롤. */
+function liveActivityPhaseForRailAgent(
+  agent: RailAgent,
+  record: AgentRunProgress | undefined,
+): AgentRunPhase {
+  if (record !== undefined) return record.phase;
+  if (agent.server?.phase !== undefined) return agent.server.phase;
+  switch (agent.phase) {
+    case 'approval':
+      return 'awaiting_approval';
+    case 'paused':
+      return 'paused';
+    case 'claimed':
+      return 'claimed';
+    case 'working':
+      return 'running';
+    default:
+      return 'queued';
+  }
+}
+
+/** 시트의 에이전트 한 행: 얼굴·이름·국면 한 줄(1분 단위 근거까지)·눌러서 작업 기록, 그 아래 따라보기·중단·취소 컨트롤. */
 function RailAgentRows({
   agent,
   directory,
   turn,
   live,
   record,
+  requesterId,
   renderStop,
   outcome,
 }: {
@@ -179,17 +202,20 @@ function RailAgentRows({
   turn: AgentWorkingSignal | undefined;
   live: boolean;
   record: AgentRunProgress | undefined;
+  requesterId?: string;
   renderStop?: StopRender;
   /** 이 에이전트의 중단·취소 결과 한 문장. 시트가 화면의 영수증 자리를 덮으므로 시트 안에서도 말한다. */
   outcome?: CancelOutcome;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
+  const {workspaceId} = useLiveActivity();
   const name = agentLabel(agent.name);
   const detail = [agent.word, agent.stage, agent.detail]
     .filter((part): part is string => part !== undefined && part !== '')
     .join(' · ');
   const openRecord = useContext(RecordOpener);
+  const channelId = record?.channelId ?? turn?.channelId ?? '';
   return (
     <View testID={`composer-working-agent-${agent.memberId}`}>
       <ListRow
@@ -208,6 +234,18 @@ function RailAgentRows({
           : {})}
         testID={`composer-working-row-${agent.memberId}`}
       />
+      {agent.runId !== undefined ? (
+        <AgentRailLiveActivityControl
+          workspaceId={workspaceId ?? ''}
+          channelId={channelId}
+          runId={agent.runId}
+          agentMemberId={agent.memberId}
+          agentName={name}
+          phase={liveActivityPhaseForRailAgent(agent, record)}
+          requesterId={requesterId}
+          systemRun={record?.system}
+        />
+      ) : null}
       {live && agent.runId !== undefined && renderStop !== undefined ? (
         <View style={styles.stopRow}>
           {renderStop({
@@ -235,6 +273,7 @@ function RailSheetBody({
   rail,
   turns,
   runs,
+  requesterIdByRunId,
   live,
   directory,
   renderStop,
@@ -244,6 +283,7 @@ function RailSheetBody({
   rail: ActivityRail;
   turns: readonly AgentWorkingSignal[];
   runs: readonly AgentRunProgress[];
+  requesterIdByRunId?: ReadonlyMap<string, string>;
   live: boolean;
   directory: Directory;
   renderStop?: StopRender;
@@ -274,6 +314,11 @@ function RailSheetBody({
                 agent.runId === undefined
                   ? undefined
                   : runs.find(run => run.id.toLowerCase() === agent.runId?.toLowerCase())
+              }
+              requesterId={
+                agent.runId === undefined
+                  ? undefined
+                  : requesterIdByRunId?.get(agent.runId.toLowerCase())
               }
               renderStop={renderStop}
               outcome={
@@ -308,6 +353,7 @@ export function ConversationActivityRail({
   rail,
   turns,
   runs,
+  requesterIdByRunId,
   live,
   reserved,
   directory,
@@ -318,6 +364,8 @@ export function ConversationActivityRail({
   rail: ActivityRail | null;
   turns: readonly AgentWorkingSignal[];
   runs: readonly AgentRunProgress[];
+  /** run id(소문자) -> 요청자 멤버 id. 트리거 메시지로 확인된 요청자다. */
+  requesterIdByRunId?: ReadonlyMap<string, string>;
   live: boolean;
   reserved: boolean;
   directory: Directory;
@@ -371,6 +419,7 @@ export function ConversationActivityRail({
               rail={rail}
               turns={turns}
               runs={runs}
+              requesterIdByRunId={requesterIdByRunId}
               live={live}
               directory={directory}
               renderStop={renderStop}
@@ -384,6 +433,7 @@ export function ConversationActivityRail({
         <RunLedgerSheet
           progress={record}
           directory={directory}
+          requesterId={requesterIdByRunId?.get(record.id.toLowerCase())}
           onClose={() => setRecord(null)}
         />
       ) : null}

@@ -10,6 +10,7 @@
 //! | `a_connector_agents_job_carries_the_authors_live_grants_and_no_credential` | before any consent the job carries `tool_grants: []`; after install + grant it carries exactly `{grantId, pluginId, scope, tools}` equal to the projection rows, with no key outside that set and no URL/token-shaped string; an agent without the connector mark gets no key | `attach_app_tool_grants_in_tx` guard; the producer query; `AppToolGrant::to_json` |
 //! | `a_revocation_reaches_the_next_job_and_never_rewrites_a_written_one` | grant → job A lists it; revoke → job B lists none and job A is byte-identical; re-grant → listed; install disabled → none; enabled → listed; uninstalled → none; re-installed without consent → none; registry row revoked → none | any of the `plugin_grant`/`workspace_plugin_install`/`plugin_registry` predicates in `load_app_tool_grants_in_tx` |
 //! | `the_producer_reads_only_the_delegated_active_humans_rows` | the owner never sees a colleague's consent; an agent id, a suspended human and a deleted human yield none; another workspace's rows are invisible | `member.kind/status/deleted_at` joins; `pg.member_id` bind; RLS |
+//! | `a_mention_sent_through_a_developer_token_carries_no_app_grants` | ADR-0216 증보 R33: the job of a mention sent through a developer token (`sent_via = 'dev'`) carries `tool_grants: []`, between two session mentions that carry the grant | the `sent_via` read in `attach_app_tool_grants_in_tx` |
 //! | `a_stale_projection_row_never_outlives_its_grant_or_install` | a hand-revoked install (still `enabled`) and a hand-revoked grant, each with its projection rows left behind, list nothing | the install `revoked_at` predicate; the grant `status`/`revoked_at` pair (either alone is redundant by the table CHECK; both removed goes red) |
 //!
 //! Isolated database only:
@@ -20,18 +21,19 @@
 //!   cargo test -p momo-server --test tool_grants_conformance_pg -- --ignored --test-threads=1
 //! ```
 
-use std::collections::BTreeSet;
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
+mod common;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use std::collections::BTreeSet;
+
+use common::serve_state_with_connect_info;
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_server::config::{AgentGatewayMode, AgentGatewaySettings, AgentPortConfig};
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
+use momo_test_support::{
+    ensure_schema_and_roles_pg_env as ensure_schema_and_roles, momo_app_pool_with_max,
+    superuser_pool,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -39,92 +41,8 @@ const TEST_JWT_SECRET: &str = "tool-grants-pg-conformance-signing-secret";
 const AUDIENCE: &str = "/v1/mcp/agent-port";
 const GITHUB: &str = "com.momo.plugins.github";
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated PostgreSQL 18 URL")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-fn required_pg_env(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| panic!("set {name} for the private PG client"))
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
 async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(options.username("momo_app").password(&momo_app_password()))
-        .await
-        .expect("connect as momo_app after bootstrap_roles.sql")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for directory in std::env::split_paths(&paths) {
-            let candidate = directory.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema setup mutex is healthy");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .args([
-            "-h",
-            &required_pg_env("PGHOST"),
-            "-p",
-            &required_pg_env("PGPORT"),
-            "-U",
-            &required_pg_env("PGUSER"),
-            "-d",
-        ])
-        .arg(required_pg_env("PGDATABASE"))
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .env("PGPASSWORD", required_pg_env("PGPASSWORD"))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
+    momo_app_pool_with_max(16).await
 }
 
 async fn start_server(pool: PgPool) -> String {
@@ -150,18 +68,7 @@ async fn start_server(pool: PgPool) -> String {
         hosted_lease_seconds: momo_outbox::HOSTED_LEASE_SECONDS_DEFAULT,
         oauth: Default::default(),
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind conformance server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
-    format!("http://{address}")
+    serve_state_with_connect_info(state).await
 }
 
 async fn insert_member(su: &PgPool, workspace: Uuid, id: Uuid, kind: &str, handle: &str) {
@@ -921,5 +828,141 @@ async fn a_stale_projection_row_never_outlives_its_grant_or_install() {
     assert!(
         load().await.is_empty(),
         "a revoked grant lists nothing even with a stale projection"
+    );
+}
+
+/// ADR-0216 증보 D22 · I-8 · R33: a mention the owner sends **through a developer token**
+/// (`sent_via = 'dev'`) gives the agent's job `tool_grants: []` — the key is there (evaluated)
+/// and empty — while the same mention from the owner's app session, before and after, carries the
+/// owner's live grant. The check reads the stored message, so it is the same in any room.
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0216 증보 R33)"]
+async fn a_mention_sent_through_a_developer_token_carries_no_app_grants() {
+    let (su, app, f, base, client) = setup().await;
+    mark_on(&client, &base, &f, true).await;
+    install(&client, &base, &f, true).await;
+    grant(&client, &base, &f, &f.owner_jwt).await;
+    let (_, before) = mention(&su, &client, &base, &f).await;
+    assert_eq!(
+        tool_grants(&before).and_then(|list| list.as_array().map(Vec::len)),
+        Some(1),
+        "the control: the session's mention carries the grant"
+    );
+
+    let (workspace, owner) = (f.workspace, f.owner);
+    let card = momo_auth::NewDevCard {
+        label: "grants-pg".to_string(),
+        tool: momo_auth::DevTool::Cli,
+        scopes: [
+            "dev:identity",
+            "dev:channels:read",
+            "dev:messages:read",
+            "dev:inbox:read",
+            "dev:messages:write",
+            "dev:dms:open",
+        ]
+        .iter()
+        .map(|scope| (*scope).to_string())
+        .collect(),
+        channel_ids: None,
+        expires_in_days: 30,
+    };
+    let issued = momo_db::with_tenant_tx(&app, workspace, move |conn| {
+        Box::pin(async move {
+            Ok::<_, momo_db::DbError>(
+                momo_auth::issue_dev_card_in_tx(
+                    conn,
+                    workspace,
+                    owner,
+                    &card,
+                    momo_auth::DEV_FIXED_POLICY,
+                )
+                .await?,
+            )
+        })
+    })
+    .await
+    .expect("the card transaction")
+    .expect("a member may hold a card");
+    let jobs = job_payloads(&su, &f).await.len();
+    send(
+        &client,
+        &base,
+        &f,
+        &issued.secret,
+        f.channel,
+        None,
+        &format!("@{} 앱 좀 써 줘", f.handle),
+    )
+    .await;
+    let after = job_payloads(&su, &f).await;
+    assert_eq!(after.len(), jobs + 1, "the token's mention woke the agent");
+    assert_eq!(
+        tool_grants(&after.last().expect("job").1),
+        Some(json!([])),
+        "a developer token's message is not the person's consent"
+    );
+
+    // The same in a 1:1 DM the token opens with the agent (approved for the connection by SQL).
+    let opened: Value = client
+        .post(format!("{base}/v1/workspaces/{}/dms", f.workspace))
+        .bearer_auth(&issued.secret)
+        .json(&json!({"memberId": f.agent}))
+        .send()
+        .await
+        .expect("open the DM")
+        .json()
+        .await
+        .expect("the DM body");
+    let dm = Uuid::parse_str(opened["channel"]["id"].as_str().expect("dm id")).expect("uuid");
+    sqlx::query(
+        "UPDATE hosted_agent_connection SET approved_channel_ids = approved_channel_ids || $2::uuid \
+          WHERE workspace_id = $1 AND agent_member_id = $3",
+    )
+    .bind(f.workspace)
+    .bind(dm)
+    .bind(f.agent)
+    .execute(&su)
+    .await
+    .expect("approve the DM for the connection");
+    let jobs = job_payloads(&su, &f).await.len();
+    send(
+        &client,
+        &base,
+        &f,
+        &issued.secret,
+        dm,
+        None,
+        &format!("@{} DM에서도 써 줘", f.handle),
+    )
+    .await;
+    send(
+        &client,
+        &base,
+        &f,
+        &f.owner_jwt,
+        dm,
+        None,
+        &format!("@{} DM에서 앱 써 줘", f.handle),
+    )
+    .await;
+    let in_dm = job_payloads(&su, &f).await;
+    assert_eq!(in_dm.len(), jobs + 2, "both DM mentions woke the agent");
+    assert_eq!(
+        tool_grants(&in_dm[jobs].1),
+        Some(json!([])),
+        "the token's, in the DM"
+    );
+    assert_eq!(
+        tool_grants(&in_dm[jobs + 1].1).and_then(|list| list.as_array().map(Vec::len)),
+        Some(1),
+        "the session's, in the DM"
+    );
+
+    let (_, again) = mention(&su, &client, &base, &f).await;
+    assert_eq!(
+        tool_grants(&again).and_then(|list| list.as_array().map(Vec::len)),
+        Some(1),
+        "the grant itself is untouched"
     );
 }

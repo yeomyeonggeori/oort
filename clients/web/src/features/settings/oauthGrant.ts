@@ -429,6 +429,6 @@ export function accessTokenStatus(
 }
 
 /** 사용자 화면의 시각 표기는 한 곳에서만 만든다. */
-export function formatMoment(ms: number): string {
-  return new Date(ms).toLocaleString("ko-KR");
+export function formatMoment(ms: number, locale = "ko-KR"): string {
+  return new Date(ms).toLocaleString(locale);
 }

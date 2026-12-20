@@ -49,24 +49,20 @@
 //! | `t4622_the_snapshot_names_the_live_thread_the_trigger_sits_in` | stop reading the trigger's root (every answer leaves its thread again), or drop one of the root's three conditions — still live by `deleted_at`, still live by `state`, itself top-level, in this run's channel — so a deleted, nested or foreign root becomes the place an answer is written |
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
 
 use momo_agent::{
     create_agent_run_in_tx, find_agent_run_by_trigger_in_tx, load_eligible_agent_in_tx,
     lock_gateway_run_in_tx, record_run_usage_in_tx, usage_summary_in_tx, validated_window,
     NewAgentRun, RunStatus, RunTrigger, RunUsageReport, MAX_EFFORT_LENGTH,
 };
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_outbox::{
     claim_gateway_jobs_in_tx, emit_outbox, gateway_lease_authorized, lock_gateway_lease_in_tx,
     GatewayLeaseBinding, OutboxKind,
 };
+use momo_test_support::{ensure_schema_and_roles, superuser_pool};
 use serde_json::json;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::Row;
 use uuid::Uuid;
 
@@ -74,88 +70,8 @@ use uuid::Uuid;
 // harness
 // ---------------------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a fresh pgvector/pg18 superuser DB")
-}
-
-/// The `momo_app` runtime password — the committed test-only credential from
-/// `infra/rust/sql/bootstrap_roles.sql` (not a real secret); override via env.
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
 async fn momo_app_pool() -> PgPool {
-    let opts: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let opts = opts.username("momo_app").password(&momo_app_password());
-    PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(opts)
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn bootstrap_roles_path() -> PathBuf {
-    PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ))
-}
-
-fn apply_bootstrap_roles() {
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(bootstrap_roles_path())
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations on a fresh pgvector/pg18 DB");
-    apply_bootstrap_roles();
-    *ready = true;
+    momo_test_support::momo_app_pool_with_max(16).await
 }
 
 // ---------------------------------------------------------------------------
@@ -1361,4 +1277,110 @@ async fn t4646_the_snapshot_names_where_the_runs_lines_belong() {
         (None, None),
         "a work run has no trigger to root a thread at"
     );
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0229 R22 (#6666): work queued before its channel was archived
+// ---------------------------------------------------------------------------
+
+async fn set_channel_archived(su: &PgPool, channel_id: Uuid, archived: bool) {
+    sqlx::query(
+        "UPDATE channel SET archived_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1",
+    )
+    .bind(channel_id)
+    .bind(archived)
+    .execute(su)
+    .await
+    .expect("set channel archived_at");
+}
+
+async fn job_state(su: &PgPool, job_id: i64) -> (String, Option<String>, Option<Uuid>) {
+    let row = sqlx::query(
+        "SELECT status::text AS status, last_error, lease_owner FROM outbox WHERE id = $1",
+    )
+    .bind(job_id)
+    .fetch_one(su)
+    .await
+    .expect("read the job row");
+    (
+        row.get("status"),
+        row.get("last_error"),
+        row.get("lease_owner"),
+    )
+}
+
+async fn run_state(su: &PgPool, run_id: Uuid) -> (String, Option<String>) {
+    let row = sqlx::query(
+        "SELECT status::text AS status, error->>'code' AS code FROM agent_run WHERE id = $1",
+    )
+    .bind(run_id)
+    .fetch_one(su)
+    .await
+    .expect("read the run row");
+    (row.get("status"), row.get("code"))
+}
+
+/// **A gateway job queued before its channel was archived is never handed out.**
+///
+/// Two jobs are queued while the channel is live, then the channel is archived. The gateway
+/// claim returns nothing (no lease minted, so no work or conversation leaves the server), each
+/// job closes `done` with the archived reason and each run closes `cancelled` with code
+/// `channel_archived` — a recorded end, not a silent drop. After the channel is restored, new
+/// work is claimed as usual (positive control), and the closed runs stay closed.
+#[tokio::test]
+#[ignore = "requires a live pgvector/pg18 database (docker gate)"]
+async fn r22_gateway_claim_withholds_and_closes_jobs_of_an_archived_channel() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let tenant = seed_tenant(&su).await;
+
+    let (run_a, job_a) = create_run_with_job(&app, &tenant, Uuid::new_v4()).await;
+    let (run_b, job_b) = create_run_with_job(&app, &tenant, Uuid::new_v4()).await;
+    for job in [job_a, job_b] {
+        assert_eq!(
+            job_state(&su, job).await,
+            ("pending".to_string(), None, None),
+            "queued while the channel is live"
+        );
+    }
+
+    set_channel_archived(&su, tenant.channel_id, true).await;
+    let claimed = claim_agent_jobs(&app, &tenant).await;
+    assert!(
+        claimed.is_empty(),
+        "no job of an archived channel is leased: {claimed:?}"
+    );
+    for job in [job_a, job_b] {
+        assert_eq!(
+            job_state(&su, job).await,
+            (
+                "done".to_string(),
+                Some(momo_outbox::CHANNEL_ARCHIVED_JOB_LAST_ERROR.to_string()),
+                None
+            ),
+            "the job is closed with its reason and was never leased"
+        );
+    }
+    for run in [run_a, run_b] {
+        assert_eq!(
+            run_state(&su, run).await,
+            (
+                "cancelled".to_string(),
+                Some("channel_archived".to_string())
+            ),
+            "the run is closed as cancelled, code channel_archived"
+        );
+    }
+
+    set_channel_archived(&su, tenant.channel_id, false).await;
+    let (run_c, job_c) = create_run_with_job(&app, &tenant, Uuid::new_v4()).await;
+    let claimed = claim_agent_jobs(&app, &tenant).await;
+    assert_eq!(
+        claimed.keys().copied().collect::<Vec<_>>(),
+        vec![run_c],
+        "after restore, only the new job is claimed"
+    );
+    assert_eq!(claimed[&run_c].job_id, job_c);
+    assert_eq!(run_state(&su, run_a).await.0, "cancelled");
 }

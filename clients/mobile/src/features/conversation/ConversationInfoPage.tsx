@@ -34,6 +34,7 @@ import {PROFILE_FACE, useFaceRing} from '../profile/ProfileFace';
 import {avatarInitialMetrics} from './Avatar';
 import {DmLeaveConfirm} from '../sidebar/DmLeaveConfirm';
 import type {DmLeaveStepView} from '../sidebar/useChannelRowActions';
+import {ChannelMediaPreviewRow} from '../attachments/ChannelMediaPreviewRow';
 import {CONVERSATION_INFO_KEYS} from './conversationMenu';
 
 // =============================================================================
@@ -106,27 +107,36 @@ export interface ConversationInfoPageProps {
   onOpenAgent?: () => void;
   /** 큰 얼굴을 눌렀을 때 사진을 크게 보여 달라는 요청. 뷰어는 이 페이지가 아니라 대화 화면이 연다(층은 JSX 순서). 사진이 없는 얼굴은 눌리지 않는다. */
   onEnlargeAvatar?: (photo: ProfilePhoto) => void;
+  /** 「사진 · 동영상」 줄(#7678). 보관된 대화 · 꺼진 서버에서는 주지 않아 숨긴다. */
+  media?: {
+    workspaceId: string;
+    channelId: string;
+    onOpen: () => void;
+  };
+  /** 이 페이지 위에 다른 안쪽 장(「사진 · 동영상」)이 쌓여 덮였는가. 덮인 동안은 모달 경계와 낭독 초점을 윗장에 넘긴다. */
+  covered?: boolean;
 }
 
 function noop(): void {}
 
 export function ConversationInfoPage({
   onClose,
+  covered = false,
   ...rest
 }: ConversationInfoPageProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
     // 스레드 패널·고정 목록과 같은 층·같은 제스처. 대화의 엣지 스와이프 래퍼와 부모-자식으로 겹치고 안쪽이 이긴다는 판정은 `EdgeSwipeBack` 이 스스로 한다.
     <EdgeSwipeBack
-      accessibilityViewIsModal
+      accessibilityViewIsModal={!covered}
       style={styles.overlay}
       onBack={onClose}
       // 1:1 나가기 요청이 가는 동안은 가장자리 밀기로 물러나지 않는다(요청은 이미 나갔다). 꺼도 겹침 계산에는 남아 바깥 대화의 밀기가 대신 받지 않는다.
-      enabled={rest.dmLeave?.pending !== true}
+      enabled={!covered && rest.dmLeave?.pending !== true}
       // 스택의 push 처럼 오른쪽에서 밀려 들어오고, ‹ 는 오른쪽으로 물러난다(동작 줄이기면 즉시).
       enter="push"
       testID="conversation-info-pane">
-      <InfoBody onClose={onClose} {...rest} />
+      <InfoBody onClose={onClose} covered={covered} {...rest} />
     </EdgeSwipeBack>
   );
 }
@@ -157,6 +167,8 @@ function InfoBody({
   topic,
   onOpenAgent,
   onEnlargeAvatar,
+  media,
+  covered = false,
 }: ConversationInfoPageProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -225,7 +237,12 @@ function InfoBody({
 
   return (
     // VoiceOver 의 두 손가락 문지르기는 한 겹만 벗긴다 — 대화(밑의 층)까지 올라가지 않는다.
-    <View style={styles.root} onAccessibilityEscape={goBack} testID="conversation-info-page">
+    <View
+      style={styles.root}
+      accessibilityElementsHidden={covered}
+      importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+      onAccessibilityEscape={goBack}
+      testID="conversation-info-page">
       <Screen>
         <PageHeader
           title={pageTitle}
@@ -375,6 +392,13 @@ function InfoBody({
                 {dmError !== null ? ( <Sentence style={styles.error} testID="dm-agent-remove-error">{dmError}</Sentence>
                   ) : null}
               </GroupCard>
+              ) : null}
+              {media !== undefined ? (
+                <ChannelMediaPreviewRow
+                  workspaceId={media.workspaceId}
+                  channelId={media.channelId}
+                  onOpen={media.onOpen}
+                />
               ) : null}
               {mute !== undefined ? <GroupCard>{row(mute)}</GroupCard> : null}
               {copies.length > 0 ? (

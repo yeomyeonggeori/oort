@@ -27,8 +27,8 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
   it("개인 / 워크스페이스 / 앱·연결 세 그룹에 14행이다", () => {
     expect(DEFAULT_SETTINGS_SECTION).toBe("profile");
     expect(SETTINGS_GROUPS).toEqual(["personal", "workspace", "app"]);
-    expect(SETTINGS_SECTIONS).toHaveLength(14);
-    expect(idsIn("personal")).toEqual(["profile", "appearance", "notifications", "shortcuts", "devices"]);
+    expect(SETTINGS_SECTIONS).toHaveLength(15);
+    expect(idsIn("personal")).toEqual(["profile", "appearance", "notifications", "shortcuts", "devices", "security"]);
     expect(idsIn("workspace")).toEqual(["workspace", "members", "memory", "usage", "code"]);
     expect(idsIn("app")).toEqual(["updates", "releaseNotes", "devTools", "aiHub"]);
     // 업데이트 소식은 사전 키로 읽는다(`labelKey`): 한국어·영어 문구 서비스가 자기 말로 답한다(#4937).
@@ -45,6 +45,7 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
       "알림",
       "단축키",
       "기기",
+      "보안",
       "워크스페이스",
       "멤버와 초대",
       "기억 열기",
@@ -107,6 +108,7 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937: 14행, 세 그룹)",
       account: "profile",
       "link-previews": "appearance",
       terminal: "shortcuts",
+      vault: "security",
     });
     expect(resolveSettingsSection("account")).toEqual({ kind: "section", id: "profile", alias: "account" });
     expect(resolveSettingsSection("link-previews")).toEqual({ kind: "section", id: "appearance", alias: "link-previews" });

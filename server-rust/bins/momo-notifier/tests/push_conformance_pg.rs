@@ -26,6 +26,7 @@
 //! | `judgment_never_reaches_another_tenants_devices` | drop a `workspace_id` predicate from the judgment join |
 //! | `the_drain_claims_only_push_candidate_rows` | widen the claim's `kind` filter |
 //! | `a_muted_channel_suppresses_the_notification` | drop the `notification_pref` join |
+//! | `pushes_queued_before_an_archive_are_not_sent_after_it` (ADR-0229 R22, #6971) | drop `c.archived_at IS NULL` from the judgment's message join |
 //! | `dnd_suppresses_every_reason` (ADR-0124 증보 1) | drop the `notification_rule.dnd` predicate |
 //! | `a_mention_exception_delivers_through_a_channel_mute` (증보 1) | drop the `mention_overrides_mute` arm from the mute clause |
 //! | `dnd_outranks_a_mention_exception` (증보 1) | move the `dnd` predicate below the mention-exception arm |
@@ -78,115 +79,27 @@
 //! | `two_final_writes_racing_to_close_one_stream_enqueue_one_candidate` | read the stored props before taking the message's row lock |
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     opening_stream_props, presence_status_for, send_message_in_tx, set_declared_presence_in_tx,
-    stream_message_body_in_tx, CustomStatusPatch, MessageType, NewMessage, PresenceStatus,
-    StatusPatch, StreamCloseOutcome, StreamEdit, StreamOutcome, STREAM_PROPS_KEY,
+    stream_message_body_in_tx, CustomStatusPatch, EditedFrameRefs, MessageType, NewMessage,
+    PresenceStatus, StatusPatch, StreamCloseOutcome, StreamEdit, StreamOutcome, STREAM_PROPS_KEY,
 };
 use momo_notifier::{PushConfig, PushDrain};
 use momo_push::{DispatchOutcome, PushDispatch, PushDispatcher};
+use momo_test_support::{
+    ensure_schema_and_roles, momo_notifier_pool, superuser_pool, test_lock as drain_test_lock,
+};
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::Row;
 use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
 // harness
 // ---------------------------------------------------------------------------
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn role_password(env_key: &str, fallback: &str) -> String {
-    std::env::var(env_key).unwrap_or_else(|_| fallback.to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-/// The BYPASSRLS notifier credential (`bootstrap_roles.sql:33`).
-async fn momo_notifier_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let options = options.username("momo_notifier").password(&role_password(
-        "MOMO_NOTIFIER_PASSWORD",
-        "momo_notifier_dev_pw",
-    ));
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options)
-        .await
-        .expect("connect as momo_notifier (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-/// The drain claims globally, so two concurrent tests would eat each other's
-/// candidates. Serialize them.
-async fn drain_test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
 
 /// Push every push candidate this test does not own out of the claim window.
 /// Non-destructive: it only reschedules.
@@ -750,6 +663,122 @@ async fn a_muted_channel_suppresses_the_notification() {
         vec![("done".to_string(), 1)],
         "nobody to notify is a completed candidate, not a failure"
     );
+}
+
+/// ADR-0229 R22 (#6971): pushes queued before a channel was archived are not sent after it. Two
+/// mentions of the recipient in a public channel are enqueued while it is live; the channel is
+/// archived before the drain runs, and the drain consumes both candidates and dispatches nothing.
+/// The control: once the channel is unarchived, a new mention in the same fixture is dispatched —
+/// so the zero above is the archive, not a fixture that could never push.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_notifier role"]
+async fn pushes_queued_before_an_archive_are_not_sent_after_it() {
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let secrets = Secrets::mint();
+    let dm = seed_dm_fixture(&su, &secrets).await;
+
+    // A public channel in the same workspace, both people seated (archiving is a public/private
+    // channel's state; a DM's `archived_at` means something else).
+    let channel_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name, created_by) \
+         VALUES ($1, $2, 'public', $3, $4)",
+    )
+    .bind(channel_id)
+    .bind(dm.workspace_id)
+    .bind(format!("r22-{}", &channel_id.simple().to_string()[..8]))
+    .bind(dm.author_id)
+    .execute(&su)
+    .await
+    .expect("seed public channel");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(channel_id)
+        .bind(dm.workspace_id)
+        .execute(&su)
+        .await
+        .expect("seed channel_seq");
+    for member_id in [dm.author_id, dm.recipient_id] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(dm.workspace_id)
+        .bind(channel_id)
+        .bind(member_id)
+        .execute(&su)
+        .await
+        .expect("seat member in the public channel");
+    }
+    let fixture = Fixture { channel_id, ..dm };
+    focus_candidates(&su, &[fixture.workspace_id]).await;
+
+    let queued = [
+        send_mention_message(&su, &fixture, &secrets.body, 1, fixture.recipient_id).await,
+        send_mention_message(&su, &fixture, &secrets.body, 2, fixture.recipient_id).await,
+    ];
+    let set_archived = |archived: bool| {
+        let su = su.clone();
+        async move {
+            sqlx::query(
+                "UPDATE channel SET archived_at = CASE WHEN $2 THEN now() END WHERE id = $1",
+            )
+            .bind(channel_id)
+            .bind(archived)
+            .execute(&su)
+            .await
+            .expect("set channel archived_at");
+        }
+    };
+    set_archived(true).await;
+
+    let relay = RecordingDispatcher::accepting();
+    let pool = momo_notifier_pool().await;
+    let stats = drain(&pool, relay.clone())
+        .drain_once(32)
+        .await
+        .expect("drain");
+    assert_eq!(stats.claimed, 2, "both queued candidates are consumed");
+    assert!(
+        relay.sent().is_empty(),
+        "a push queued before the archive must not be sent after it: {:?}",
+        relay.sent()
+    );
+    assert_eq!(
+        candidate_status(&su, fixture.workspace_id).await,
+        vec![("done".to_string(), 1), ("done".to_string(), 1)],
+        "nobody to notify is a completed candidate, not a failure"
+    );
+    for message_id in queued {
+        let rows: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM push_dispatch_log WHERE message_id = $1")
+                .bind(message_id)
+                .fetch_one(&su)
+                .await
+                .expect("count dispatch log");
+        assert_eq!(
+            rows, 0,
+            "an archived channel's queued push leaves no dispatch-log row"
+        );
+    }
+
+    // Control: the same people, the same channel, live again — a new mention is pushed.
+    set_archived(false).await;
+    let fresh = send_mention_message(&su, &fixture, &secrets.body, 3, fixture.recipient_id).await;
+    let relay = RecordingDispatcher::accepting();
+    drain(&pool, relay.clone())
+        .drain_once(32)
+        .await
+        .expect("drain after unarchive");
+    let sent = relay.sent();
+    assert_eq!(
+        sent.len(),
+        1,
+        "the live channel's mention is pushed: {sent:?}"
+    );
+    assert_eq!(sent[0].message_id, fresh.to_string());
+    assert_eq!(sent[0].channel_id, fixture.channel_id.to_string());
+    assert_eq!(sent[0].reason, "mention");
 }
 
 /// ADR-0124 증보 1: a member's DND row suppresses every reason across the whole
@@ -3546,6 +3575,7 @@ async fn write_stream_edit(
                     outcome,
                     provisional,
                 },
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?;
             Ok::<_, DbError>(applied.expect("the domain did not refuse the slice"))
@@ -5976,6 +6006,7 @@ async fn two_final_writes_racing_to_close_one_stream_enqueue_one_candidate() {
                             outcome: None,
                             provisional: false,
                         },
+                        EditedFrameRefs::IncludeIfEnabled(true),
                     )
                     .await?;
                     let _ = locked_tx.send(());
@@ -6014,6 +6045,7 @@ async fn two_final_writes_racing_to_close_one_stream_enqueue_one_candidate() {
                             outcome: None,
                             provisional: false,
                         },
+                        EditedFrameRefs::IncludeIfEnabled(true),
                     )
                     .await?;
                     Ok::<_, DbError>(applied.expect("the domain did not refuse the close"))
@@ -6036,3 +6068,128 @@ async fn two_final_writes_racing_to_close_one_stream_enqueue_one_candidate() {
         "the stream was closed once, by whichever writer got the lock first"
     );
 }
+
+/// LA-T8: the signer only receives a purpose-bound activity target from the app transaction.
+#[tokio::test]
+#[ignore = "needs isolated PG18 with momo_app and migration 265"]
+async fn live_activity_only_signs_the_bound_activity_token_in_its_tenant() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use ed25519_dalek::SigningKey;
+    use momo_notifier::push_relay::live_activity::{ActivityOutcome, LiveActivityRelay};
+    use momo_push::{
+        live_activity_dispatch::LiveActivityTarget, LiveActivityContentState, LiveActivityStatus,
+    };
+    use momo_push_relay::{build_router, AppState, RelayConfig};
+
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_test_support::momo_app_pool().await;
+    let room = seed_approval_room(&su).await;
+    let ws = room.workspace_id;
+    let owner = room.id(Who::Owner);
+    let device = seed_device_for(&su, ws, owner).await;
+    let run = room.run_id;
+    let registration = Uuid::new_v4();
+    let token = Uuid::new_v4().simple().to_string().repeat(2);
+    let selected_at: i64 = sqlx::query_scalar(
+        "INSERT INTO live_activity_registration
+          (id, workspace_id, device_id, member_id, session_id, run_id, channel_id,
+           activity_id, activity_push_token, token_hash, token_suffix, apns_env, apns_topic, expires_at)
+         VALUES ($1, $2, $3, $4, gen_random_uuid(), $5, $6, 'activity', $7,
+                 sha256(convert_to($7, 'UTF8')), right($7, 8), 'sandbox',
+                 'app.momo.ios.push-type.liveactivity', now() + interval '1 hour')
+         RETURNING floor(extract(epoch FROM selected_at))::bigint",
+    )
+    .bind(registration).bind(ws).bind(device).bind(owner).bind(run).bind(room.channel_id)
+    .bind(&token).fetch_one(&su).await.unwrap();
+    let state = LiveActivityContentState {
+        status: LiveActivityStatus::Running,
+        selected_at,
+        last_confirmed_at: selected_at,
+    };
+    let load = |tenant, run_id| {
+        with_tenant_tx(&app, tenant, move |conn| {
+            Box::pin(LiveActivityTarget::load_in_tx(
+                conn,
+                ws,
+                registration,
+                run_id,
+                state,
+                None,
+            ))
+        })
+    };
+    assert!(load(Uuid::new_v4(), run).await.unwrap().is_none());
+    assert!(load(ws, Uuid::new_v4()).await.unwrap().is_none());
+    let target = load(ws, run).await.unwrap().unwrap();
+
+    let seed = [8; 32];
+    let public = STANDARD.encode(SigningKey::from_bytes(&seed).verifying_key().to_bytes());
+    let config = RelayConfig::load(
+        &HashMap::from([
+            (
+                "MOMO_RELAY_SERVERS".into(),
+                json!({"srv":public}).to_string(),
+            ),
+            ("MOMO_APNS_ENV".into(), "sandbox".into()),
+            ("MOMO_APNS_IOS_BUNDLE_ID".into(), "app.momo.ios".into()),
+            ("MOMO_APNS_SENDER".into(), "stub".into()),
+            ("MOMO_APNS_ALLOW_STUB".into(), "1".into()),
+        ]),
+        |_| true,
+    )
+    .unwrap();
+    let router = build_router(AppState::stub_from_config(&config));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1/push", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let sender = momo_notifier::RelayHttpDispatcher::new(url, "srv", Some(seed)).unwrap();
+    let relay = LiveActivityRelay::new(&sender, true, "sandbox", "app.momo.ios").unwrap();
+    assert_eq!(relay.dispatch(target).await, ActivityOutcome::Delivered);
+
+    // Simulate inconsistent storage. A valid hash with a non-activity purpose is insufficient.
+    sqlx::query(
+        "UPDATE apns_token_purpose SET purpose = 'alert'
+                 WHERE workspace_id = $1 AND token_hash = sha256(convert_to($2, 'UTF8'))",
+    )
+    .bind(ws)
+    .bind(&token)
+    .execute(&su)
+    .await
+    .unwrap();
+    assert!(load(ws, run).await.unwrap().is_none());
+    sqlx::query(
+        "UPDATE apns_token_purpose SET purpose = 'live_activity'
+                 WHERE workspace_id = $1 AND token_hash = sha256(convert_to($2, 'UTF8'))",
+    )
+    .bind(ws)
+    .bind(&token)
+    .execute(&su)
+    .await
+    .unwrap();
+    assert!(load(ws, run).await.unwrap().is_some());
+    // Substituting the ordinary device token cannot produce a signable target.
+    sqlx::query(
+        "UPDATE live_activity_registration la SET activity_push_token = t.apns_token
+                 FROM push_token t WHERE la.id = $1 AND t.device_id = la.device_id",
+    )
+    .bind(registration)
+    .execute(&su)
+    .await
+    .unwrap();
+    assert!(load(ws, run).await.unwrap().is_none());
+    sqlx::query(
+        "UPDATE live_activity_registration SET activity_push_token = $2,
+                 ended_at = now(), end_reason = 'run_finished' WHERE id = $1",
+    )
+    .bind(registration)
+    .bind(&token)
+    .execute(&su)
+    .await
+    .unwrap();
+    assert!(load(ws, run).await.unwrap().is_none());
+}
+
+#[path = "push_conformance_pg/live_activity_delivery.rs"]
+mod live_activity_delivery;

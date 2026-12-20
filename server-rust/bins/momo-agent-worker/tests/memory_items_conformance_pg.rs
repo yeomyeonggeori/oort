@@ -404,9 +404,16 @@ async fn an_edit_during_the_call_retries_and_only_the_second_answer_is_stored() 
                 if n == 1 {
                     with_tenant_tx(&app, ws, move |conn| {
                         Box::pin(async move {
-                            edit_message_in_tx(conn, ws, target, author, "고친 문장 B")
-                                .await?
-                                .expect("edit accepted");
+                            edit_message_in_tx(
+                                conn,
+                                ws,
+                                target,
+                                author,
+                                "고친 문장 B",
+                                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+                            )
+                            .await?
+                            .expect("edit accepted");
                             Ok(())
                         })
                     })
@@ -524,9 +531,16 @@ async fn delete_and_edit_hide_items_and_regeneration_does_not_duplicate() {
     let (ws, author, edited) = (fx.ws, fx.human, m3.0);
     with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, edited, author, "롤백은 금요일까지 정리합니다")
-                .await?
-                .expect("edit accepted");
+            edit_message_in_tx(
+                conn,
+                ws,
+                edited,
+                author,
+                "롤백은 금요일까지 정리합니다",
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit accepted");
             Ok(())
         })
     })

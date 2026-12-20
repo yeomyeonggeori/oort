@@ -17,6 +17,7 @@ use momo_db::{with_tenant_tx, DbError, PgPool};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::channel_icon::{decode_channel_icon_column, ChannelIcon, CHANNEL_VISIBLE_ICON_SQL};
 use crate::channel_restriction::ChannelRestriction;
 use crate::error::MessagingError;
 
@@ -68,20 +69,6 @@ pub struct NewChannel {
     pub created_by: Uuid,
 }
 
-fn decode_channel(row: &sqlx::postgres::PgRow) -> Result<Channel, sqlx::Error> {
-    let kind_label: String = row.try_get("kind")?;
-    let kind = ChannelKind::from_db_label(&kind_label).ok_or_else(|| {
-        sqlx::Error::Decode(format!("unknown channel_kind '{kind_label}'").into())
-    })?;
-    Ok(Channel {
-        id: row.try_get("id")?,
-        workspace_id: row.try_get("workspace_id")?,
-        kind,
-        name: row.try_get("name")?,
-        topic: row.try_get("topic")?,
-    })
-}
-
 /// A `membership` row as the channel write endpoints return it (Swift
 /// `ChannelMembershipDTO`, `DTOs.swift:543-556`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,10 +106,143 @@ fn decode_channel_membership(
     })
 }
 
+/// Outcome of [`create_channel_detailed_in_tx`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChannelCreateOutcome {
+    /// Another live non-DM channel already holds the same folded name (ADR-0225 D3 · D6).
+    NameTaken,
+    /// Creating a channel whose folded name is `general` is locked (ADR-0225 D10):
+    /// archiving the workspace's `general` channel never frees the slot for another channel.
+    GeneralLocked,
+    /// Channel, `channel_seq`, and creator `owner` membership were inserted atomically.
+    Created(Box<CreatedChannel>),
+}
+
+/// Pure check for live channel-name uniqueness using ADR-0225 D3 folding
+/// ([`fold_channel_name`]).
+///
+/// Shared by create, rename, and unarchive so legacy stored spellings
+/// (uppercase, leading/trailing spaces, fullwidth forms, inner whitespace,
+/// decomposed Hangul) are equated with their folded name and two live non-DM
+/// channels can never share a folded name (#6550).
+pub fn live_channel_names_conflict<S: AsRef<str>>(
+    live_names: impl IntoIterator<Item = S>,
+    candidate: &str,
+) -> bool {
+    let target = fold_channel_name(candidate);
+    live_names
+        .into_iter()
+        .any(|existing| fold_channel_name(existing.as_ref()) == target)
+}
+
+/// Pure decision for the ADR-0225 D10 `general` lock on channel creation
+/// ([`create_channel_detailed_in_tx`] and agent `channel.create`): any
+/// creation request whose folded name is `"general"` is locked so archiving
+/// the workspace's `general` channel never frees the name for another channel.
+pub fn create_hits_general_lock(name: &str) -> bool {
+    fold_channel_name(name) == LOCKED_CHANNEL_NAME
+}
+
+/// Serialize live non-DM channel-name acquisitions (create, rename, unarchive)
+/// within one workspace until commit.
+///
+/// `channel_name_uniq` enforces `lower(name)`, which does not equate legacy
+/// spellings that differ in whitespace, fullwidth characters, or Unicode
+/// composition (for example `"  alpha "` vs `"alpha"` vs `"ａｌｐｈａ"`).
+/// Taking this per-workspace advisory lock after any single-channel row lock
+/// (`FOR UPDATE OF c`) and optional `channel_default` advisory lock keeps the
+/// lock order strictly acyclic while ensuring concurrent writers observe every
+/// previously committed live channel name.
+async fn lock_workspace_channel_names_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 6550))")
+        .bind(format!("channel_name:{workspace_id}"))
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Read every live non-DM channel name in `workspace_id`, optionally excluding
+/// `exclude_channel_id`. Call after [`lock_workspace_channel_names_in_tx`]
+/// when guarding a write.
+///
+/// Why folding stays in Rust rather than a PostgreSQL generated column or
+/// expression index (#6594 AC 3):
+///
+/// 1. ADR-0225 D3 requires language-independent Unicode full lowercasing
+///    (context-sensitive final sigma `ΟΔΟΣ` → `οδος`, 1-to-2 expansion
+///    `İstanbul` → `i\u0307stanbul`, Kelvin sign `K` → `k`) plus preserving
+///    German `ß` (`straße` ≠ `strasse`). PostgreSQL `lower(text)` depends on
+///    DB/column collation (`C` leaves non-ASCII unchanged; glibc `C.UTF-8`
+///    `towlower` is 1:1 and context-free; PG 18 `pg_unicode_fast` `lower()`
+///    uses simple 1:1 mapping while `casefold()` folds `ß` → `ss`), and ICU
+///    collation versions are not guaranteed across self-host/CI/hosted PG 18
+///    builds without index rebuilds.
+/// 2. ADR-0225 D6 explicitly keeps `channel.name` and `channel_name_uniq`
+///    without a schema migration; the query predicate matches the partial
+///    index `channel_name_uniq (workspace_id, lower(name)) WHERE kind <> 'dm'
+///    AND archived_at IS NULL`, runs only on rare admin DDL writes (create,
+///    rename, unarchive), and reads only one short `text` column per live
+///    non-DM channel in the single workspace.
+async fn live_non_dm_channel_names_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    exclude_channel_id: Option<Uuid>,
+) -> Result<Vec<String>, DbError> {
+    sqlx::query_scalar(
+        "SELECT other.name \
+           FROM channel other \
+          WHERE other.workspace_id = $1 \
+            AND other.kind <> 'dm' \
+            AND other.archived_at IS NULL \
+            AND other.name IS NOT NULL \
+            AND ($2::uuid IS NULL OR other.id <> $2)",
+    )
+    .bind(workspace_id)
+    .bind(exclude_channel_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// Whether another archived non-DM channel in `workspace_id` already holds the
+/// canonical `"general"` name (`name = 'general'`). Call after
+/// [`lock_workspace_channel_names_in_tx`] so concurrent unarchives and archives
+/// serialize.
+async fn other_archived_canonical_general_exists_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    exclude_channel_id: Uuid,
+) -> Result<bool, DbError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS ( \
+            SELECT 1 \
+              FROM channel other \
+             WHERE other.workspace_id = $1 \
+               AND other.kind <> 'dm' \
+               AND other.archived_at IS NOT NULL \
+               AND other.id <> $2 \
+               AND other.name = $3 \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(exclude_channel_id)
+    .bind(LOCKED_CHANNEL_NAME)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
 /// Create a public/private channel + its `channel_seq` row + the creator's
 /// `owner` membership, atomically on `conn` (composable inside a larger tenant
-/// transaction). Returns `Ok(None)` if the `channel_name_uniq` guard rejects the
-/// name (a non-archived channel with the same name already exists).
+/// transaction).
+///
+/// Checks live folded-name uniqueness first ([`ChannelCreateOutcome::NameTaken`]),
+/// then enforces the ADR-0225 D10 `general` lock
+/// ([`ChannelCreateOutcome::GeneralLocked`]) so archiving the workspace's
+/// `general` channel never frees the name for a new channel (#6550).
 ///
 /// The three inserts are one statement on purpose. A channel without its
 /// `channel_seq` row cannot accept a message (the send spine `UPDATE …
@@ -139,7 +259,25 @@ pub async fn create_channel_detailed_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     spec: &NewChannel,
-) -> Result<Option<CreatedChannel>, DbError> {
+) -> Result<ChannelCreateOutcome, DbError> {
+    create_channel_detailed_inner_in_tx(conn, workspace_id, spec, true).await
+}
+
+async fn create_channel_detailed_inner_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    spec: &NewChannel,
+    enforce_general_lock: bool,
+) -> Result<ChannelCreateOutcome, DbError> {
+    lock_workspace_channel_names_in_tx(conn, workspace_id).await?;
+    let live_names = live_non_dm_channel_names_in_tx(conn, workspace_id, None).await?;
+    if live_channel_names_conflict(&live_names, &spec.name) {
+        return Ok(ChannelCreateOutcome::NameTaken);
+    }
+    if enforce_general_lock && create_hits_general_lock(&spec.name) {
+        return Ok(ChannelCreateOutcome::GeneralLocked);
+    }
+
     let row = sqlx::query(
         "WITH inserted_channel AS ( \
            INSERT INTO channel (workspace_id, kind, name, topic, created_by, browse_listed) \
@@ -194,7 +332,9 @@ pub async fn create_channel_detailed_in_tx(
     .fetch_optional(&mut *conn)
     .await?;
 
-    let Some(row) = row else { return Ok(None) };
+    let Some(row) = row else {
+        return Ok(ChannelCreateOutcome::NameTaken);
+    };
     let kind_label: String = row.try_get("kind").map_err(DbError::from)?;
     let kind = ChannelKind::from_db_label(&kind_label).ok_or_else(|| {
         DbError::from(sqlx::Error::Decode(
@@ -208,6 +348,7 @@ pub async fn create_channel_detailed_in_tx(
         name: row.try_get("name").map_err(DbError::from)?,
         topic: row.try_get("topic").map_err(DbError::from)?,
         dm_key: row.try_get("dm_key").map_err(DbError::from)?,
+        is_group: false,
         // A brand-new channel has exactly one member and is not a DM, and Swift
         // hardcodes `'memberIds', '[]'` here for the same reason the list does:
         // a non-DM channel's roster is a separate read.
@@ -219,31 +360,36 @@ pub async fn create_channel_detailed_in_tx(
         // Nobody can have muted a channel that did not exist a statement ago.
         muted: false,
         muted_until_ms: None,
+        // Nor started a huddle in it.
+        active_huddle: None,
+        // A freshly created channel starts with the default marker.
+        icon: None,
     };
     let creator_membership = decode_channel_membership(&row).map_err(DbError::from)?;
-    Ok(Some(CreatedChannel {
+    Ok(ChannelCreateOutcome::Created(Box::new(CreatedChannel {
         channel,
         creator_membership,
-    }))
+    })))
 }
 
-/// [`create_channel_detailed_in_tx`] narrowed to the spine's minimal projection.
-/// Kept so every B1 caller (and its tests) keeps the shape it was written
-/// against; the SQL lives in exactly one place.
+/// Spine-level projection of channel creation used by messaging fixtures and
+/// low-level tests; enforces folded-name uniqueness without the API-level
+/// `general` creation lock so bare test workspaces can seed `#general`.
 pub async fn create_channel_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     spec: &NewChannel,
 ) -> Result<Option<Channel>, DbError> {
-    Ok(create_channel_detailed_in_tx(conn, workspace_id, spec)
-        .await?
-        .map(|created| Channel {
+    match create_channel_detailed_inner_in_tx(conn, workspace_id, spec, false).await? {
+        ChannelCreateOutcome::Created(created) => Ok(Some(Channel {
             id: created.channel.id,
             workspace_id: created.channel.workspace_id,
             kind: created.channel.kind,
             name: created.channel.name,
             topic: created.channel.topic,
-        }))
+        })),
+        ChannelCreateOutcome::NameTaken | ChannelCreateOutcome::GeneralLocked => Ok(None),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -476,8 +622,8 @@ pub struct RenamedChannel {
 }
 
 /// A channel `PATCH …/channels/{ch}` may touch, read and row-locked by
-/// [`lock_channel_edit_target_in_tx`]. Each field piece (`name`, `browseListed`)
-/// judges its own kind rule on this one row.
+/// [`lock_channel_edit_target_in_tx`]. Each field piece (`name`, `browseListed`,
+/// `isDefault`, `icon`) judges its own kind rule on this one row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelEditTarget {
     pub id: Uuid,
@@ -488,12 +634,27 @@ pub struct ChannelEditTarget {
     pub archived: bool,
     pub browse_listed: bool,
     pub is_default: bool,
+    /// Validated stored `channel.icon` (passes [`crate::parse_channel_icon_json`],
+    /// not filtered by expression liveness so clearing an icon that points to a
+    /// later-hidden expression still sees the prior closed value). Invalid or
+    /// corrupt stored values decode to `None` so they never leak into audit `old`.
+    pub icon: Option<ChannelIcon>,
+    /// True whenever `channel.icon` is SQL `IS NOT NULL`, even when the stored
+    /// value fails closed-set decoding (`icon == None`), so clearing (`null`)
+    /// still rewrites corrupt rows to `NULL` (#6575).
+    pub icon_column_present: bool,
 }
 
 impl ChannelEditTarget {
     /// The `name` piece's rule: a live public or private channel.
     pub fn renamable(&self) -> bool {
         matches!(self.kind, ChannelKind::Public | ChannelKind::Private) && !self.archived
+    }
+
+    /// The `icon` piece's rule (ADR-0225 I2): a live public or private channel
+    /// (`general` included; DMs, group DMs, and archived channels refused).
+    pub fn iconable(&self) -> bool {
+        self.renamable()
     }
 
     /// The `browseListed` piece's rule (ADR-0224 D2): a live public channel.
@@ -524,7 +685,7 @@ pub async fn lock_channel_edit_target_in_tx(
 ) -> Result<Option<ChannelEditTarget>, DbError> {
     let sql = format!(
         "SELECT c.kind::text AS kind, c.name, c.topic, \
-                c.archived_at IS NOT NULL AS archived, c.browse_listed, c.is_default \
+                c.archived_at IS NOT NULL AS archived, c.browse_listed, c.is_default, c.icon \
            FROM channel c \
           WHERE c.id = $1 AND c.workspace_id = $2 \
             AND (EXISTS ( \
@@ -551,6 +712,8 @@ pub async fn lock_channel_edit_target_in_tx(
         ))
     })?;
     let name: Option<String> = row.try_get("name").map_err(DbError::from)?;
+    let raw_icon: Option<serde_json::Value> = row.try_get("icon").map_err(DbError::from)?;
+    let icon_column_present = raw_icon.is_some();
     Ok(Some(ChannelEditTarget {
         id: channel_id,
         workspace_id,
@@ -560,6 +723,8 @@ pub async fn lock_channel_edit_target_in_tx(
         archived: row.try_get("archived").map_err(DbError::from)?,
         browse_listed: row.try_get("browse_listed").map_err(DbError::from)?,
         is_default: row.try_get("is_default").map_err(DbError::from)?,
+        icon: decode_channel_icon_column(raw_icon),
+        icon_column_present,
     }))
 }
 
@@ -619,19 +784,9 @@ pub async fn rename_channel_in_tx(
     {
         return Ok(ChannelRenameOutcome::GeneralLocked);
     }
-    let taken: bool = sqlx::query_scalar(
-        "SELECT EXISTS ( \
-           SELECT 1 FROM channel other \
-            WHERE other.workspace_id = $1 AND other.kind <> 'dm' \
-              AND other.archived_at IS NULL AND other.id <> $2 \
-              AND lower(other.name) = lower($3))",
-    )
-    .bind(workspace_id)
-    .bind(channel_id)
-    .bind(new_name)
-    .fetch_one(&mut *conn)
-    .await?;
-    if taken {
+    lock_workspace_channel_names_in_tx(conn, workspace_id).await?;
+    let live_names = live_non_dm_channel_names_in_tx(conn, workspace_id, Some(channel_id)).await?;
+    if live_channel_names_conflict(&live_names, new_name) {
         return Ok(ChannelRenameOutcome::NameTaken);
     }
     sqlx::query("UPDATE channel SET name = $3 WHERE id = $1 AND workspace_id = $2")
@@ -759,8 +914,8 @@ pub async fn set_channel_default_in_tx(
     Ok(())
 }
 
-/// Whether a rename failed on the `channel_name_uniq` index (two requests
-/// racing for one name).
+/// Whether a rename or unarchive failed on the `channel_name_uniq` index (two
+/// requests racing for one name).
 pub fn is_channel_name_conflict(error: &DbError) -> bool {
     match error {
         DbError::Sqlx(sqlx::Error::Database(db)) => {
@@ -768,6 +923,410 @@ pub fn is_channel_name_conflict(error: &DbError) -> bool {
         }
         _ => false,
     }
+}
+
+// ---------------------------------------------------------------------------
+// channel archive and unarchive (ADR-0229 D1-8 · R19, ADR-0225, ADR-0224 D6)
+// ---------------------------------------------------------------------------
+
+/// Pure authorization and visibility verdict for channel archive / unarchive
+/// (ADR-0229 R19).
+///
+/// Separated from SQL so every `(workspace_role, channel_kind, actor_channel_role)`
+/// cell is pinned by unit tests without a database, while the query below feeds
+/// the actor's live membership **for the target channel** into this one judgment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelArchiveAccess {
+    /// Caller may archive or unarchive this channel.
+    Allowed,
+    /// Caller is outside the channel's visibility boundary (DM, private channel
+    /// the caller does not sit in, or non-member non-admin): answered with the
+    /// same 404 as an unknown channel id so private channel existence never leaks.
+    NotFound,
+    /// Caller is a workspace guest, or a live non-admin member of a visible
+    /// channel: answered 403.
+    Forbidden,
+}
+
+/// Judge archive / unarchive access for an active workspace member (ADR-0229 R19).
+///
+/// * DMs and group DMs are always `NotFound` (indistinguishable from an unknown id).
+/// * Workspace guests are always `Forbidden`, even if a stale channel membership
+///   row still carries `admin` or `owner`.
+/// * Workspace owners and admins (`is_admin`) may act on any public channel and
+///   any private channel they currently sit in; a private channel they do not sit
+///   in is `NotFound` (zero existence difference for people outside the channel).
+/// * Ordinary workspace members may act only when they hold a live `owner` or
+///   `admin` membership **in the target channel**; non-members get `NotFound`,
+///   and live non-admin members get `Forbidden`.
+pub fn judge_channel_archive_access(
+    workspace_role: momo_auth::WorkspaceRole,
+    channel_kind: ChannelKind,
+    actor_channel_role: Option<momo_auth::WorkspaceRole>,
+) -> ChannelArchiveAccess {
+    if channel_kind == ChannelKind::Dm {
+        return ChannelArchiveAccess::NotFound;
+    }
+    if workspace_role == momo_auth::WorkspaceRole::Guest {
+        return ChannelArchiveAccess::Forbidden;
+    }
+    if workspace_role.is_admin() {
+        return match channel_kind {
+            ChannelKind::Public => ChannelArchiveAccess::Allowed,
+            ChannelKind::Private => {
+                if actor_channel_role.is_some() {
+                    ChannelArchiveAccess::Allowed
+                } else {
+                    ChannelArchiveAccess::NotFound
+                }
+            }
+            ChannelKind::Dm => ChannelArchiveAccess::NotFound,
+        };
+    }
+    match actor_channel_role {
+        None => ChannelArchiveAccess::NotFound,
+        Some(role) if role.is_admin() => ChannelArchiveAccess::Allowed,
+        Some(_) => ChannelArchiveAccess::Forbidden,
+    }
+}
+
+/// A channel row locked (`FOR UPDATE`) for archive or unarchive after access
+/// judgment succeeded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelArchiveTarget {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub kind: ChannelKind,
+    pub name: String,
+    pub archived: bool,
+    pub is_default: bool,
+}
+
+/// Outcome of locking and authorizing a channel for archive / unarchive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChannelArchiveLockOutcome {
+    /// Caller is not an active workspace member (403).
+    NotWorkspaceMember,
+    /// Caller is a guest or a non-admin channel member (403).
+    Forbidden,
+    /// Target is unknown, in another workspace, a DM/group DM, or outside
+    /// visibility (404, byte-for-byte identical across all four cases).
+    NotFound,
+    /// Target is locked (`FOR UPDATE OF c`) and authorized.
+    Authorized(ChannelArchiveTarget),
+}
+
+/// Read and judge channel archive / unarchive access for `actor_id` on `channel_id`.
+///
+/// When `for_update` is `false`, performs an unlocked read used as a preflight gate
+/// before taking `L0` (`lock_membership_mutation`) so unauthorized callers and
+/// missing / DM / invisible targets are refused without queueing or locking rows.
+/// When `for_update` is `true`, locks the actor's workspace membership (`FOR UPDATE OF wm`)
+/// and member (`FOR NO KEY UPDATE OF m`) rows and the target channel (`FOR UPDATE OF c`)
+/// under `L0` to produce the authoritative judgment.
+///
+/// Both passes share [`judge_channel_archive_access`] and refuse workspace guests before
+/// reading `channel`, so refusal status and body never diverge and never leak existence.
+async fn judge_channel_archive_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    actor_id: Uuid,
+    for_update: bool,
+) -> Result<ChannelArchiveLockOutcome, DbError> {
+    let workspace_role = if for_update {
+        momo_auth::active_workspace_role_for_update(conn, workspace_id, actor_id).await?
+    } else {
+        momo_auth::active_workspace_role(conn, workspace_id, actor_id).await?
+    };
+    let Some(workspace_role) = workspace_role else {
+        return Ok(ChannelArchiveLockOutcome::NotWorkspaceMember);
+    };
+    if workspace_role == momo_auth::WorkspaceRole::Guest {
+        return Ok(ChannelArchiveLockOutcome::Forbidden);
+    }
+
+    let lock_clause = if for_update { " FOR UPDATE OF c" } else { "" };
+    let query = format!(
+        "SELECT c.kind::text AS kind, \
+                c.name, \
+                c.archived_at IS NOT NULL AS archived, \
+                c.is_default, \
+                actor.role::text AS actor_channel_role \
+           FROM channel c \
+           LEFT JOIN membership actor \
+             ON actor.workspace_id = c.workspace_id \
+            AND actor.channel_id = c.id \
+            AND actor.member_id = $3 \
+            AND actor.left_at IS NULL \
+          WHERE c.id = $1 \
+            AND c.workspace_id = $2 \
+            AND c.kind IN ('public', 'private'){lock_clause}"
+    );
+    let row = sqlx::query(&query)
+        .bind(channel_id)
+        .bind(workspace_id)
+        .bind(actor_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+
+    let Some(row) = row else {
+        return Ok(ChannelArchiveLockOutcome::NotFound);
+    };
+    let kind_label: String = row.try_get("kind").map_err(DbError::from)?;
+    let kind = ChannelKind::from_db_label(&kind_label).ok_or_else(|| {
+        DbError::from(sqlx::Error::Decode(
+            format!("unknown channel_kind '{kind_label}'").into(),
+        ))
+    })?;
+    let actor_channel_role_raw: Option<String> =
+        row.try_get("actor_channel_role").map_err(DbError::from)?;
+    let actor_channel_role = actor_channel_role_raw
+        .as_deref()
+        .and_then(momo_auth::WorkspaceRole::from_db_label);
+
+    match judge_channel_archive_access(workspace_role, kind, actor_channel_role) {
+        ChannelArchiveAccess::Allowed => {
+            let name: Option<String> = row.try_get("name").map_err(DbError::from)?;
+            Ok(ChannelArchiveLockOutcome::Authorized(
+                ChannelArchiveTarget {
+                    id: channel_id,
+                    workspace_id,
+                    kind,
+                    name: name.unwrap_or_default(),
+                    archived: row.try_get("archived").map_err(DbError::from)?,
+                    is_default: row.try_get("is_default").map_err(DbError::from)?,
+                },
+            ))
+        }
+        ChannelArchiveAccess::NotFound => Ok(ChannelArchiveLockOutcome::NotFound),
+        ChannelArchiveAccess::Forbidden => Ok(ChannelArchiveLockOutcome::Forbidden),
+    }
+}
+
+/// Authorize the caller and row-lock the target channel for archive / unarchive
+/// in a single tenant transaction (ADR-0229 R19).
+///
+/// Lock order: unlocked preflight (`judge_channel_archive_target_in_tx(..., false)`)
+/// rejects non-members, guests, non-admin members, and missing / DM / invisible
+/// channels without queueing on `L0` or locking any row; only authorized callers
+/// proceed to workspace-scoped `lock_membership_mutation` (`L0`), then authoritative
+/// re-judgment and row locks (`active_workspace_role_for_update`: `FOR UPDATE OF wm`,
+/// `FOR NO KEY UPDATE OF m`, then `FOR UPDATE OF c`). Taking `L0` before any row
+/// lock serializes channel archive/unarchive with membership lifecycle mutations
+/// (including channel leave, which holds `channel` before locking candidate `member`
+/// rows). Guests are refused before reading `channel`, so their response never
+/// depends on channel existence.
+pub async fn lock_channel_archive_target_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    actor_id: Uuid,
+) -> Result<ChannelArchiveLockOutcome, DbError> {
+    match judge_channel_archive_target_in_tx(conn, workspace_id, channel_id, actor_id, false)
+        .await?
+    {
+        ChannelArchiveLockOutcome::Authorized(_) => {}
+        preflight_refused => return Ok(preflight_refused),
+    }
+
+    momo_settings::lock_membership_mutation(conn, workspace_id).await?;
+
+    judge_channel_archive_target_in_tx(conn, workspace_id, channel_id, actor_id, true).await
+}
+
+/// Outcome of [`archive_channel_in_tx`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChannelArchiveOutcome {
+    /// Already archived: nothing written, original `archived_at` preserved, no audit row.
+    AlreadyArchived { name: String },
+    /// Live default channel cannot be archived (ADR-0224 D6).
+    DefaultChannelLocked,
+    /// Newly archived in this transaction (`archived_at = now()`).
+    Archived { name: String },
+}
+
+/// Archive a locked public or private channel (ADR-0229 D1-8 · R19).
+///
+/// Only `channel.archived_at` and `channel.updated_at` are updated. Human and
+/// agent `membership` rows, messages, and channel approvals are left untouched.
+pub async fn archive_channel_in_tx(
+    conn: &mut PgConnection,
+    target: &ChannelArchiveTarget,
+) -> Result<ChannelArchiveOutcome, DbError> {
+    if target.archived {
+        return Ok(ChannelArchiveOutcome::AlreadyArchived {
+            name: target.name.clone(),
+        });
+    }
+    if target.is_default {
+        return Ok(ChannelArchiveOutcome::DefaultChannelLocked);
+    }
+    let updated = sqlx::query(
+        "UPDATE channel \
+            SET archived_at = now(), updated_at = now() \
+          WHERE id = $1 \
+            AND workspace_id = $2 \
+            AND archived_at IS NULL",
+    )
+    .bind(target.id)
+    .bind(target.workspace_id)
+    .execute(&mut *conn)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Ok(ChannelArchiveOutcome::AlreadyArchived {
+            name: target.name.clone(),
+        });
+    }
+    Ok(ChannelArchiveOutcome::Archived {
+        name: target.name.clone(),
+    })
+}
+
+/// Outcome of [`unarchive_channel_in_tx`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChannelUnarchiveOutcome {
+    /// Channel is not archived: nothing written, no audit row.
+    NotArchived,
+    /// Unarchive with `name` attempts to rename `general` or take `general` as a name (ADR-0225 D10).
+    GeneralLocked,
+    /// Another live non-DM channel already uses the target name.
+    NameConflict,
+    /// Unarchived in this transaction (`archived_at = NULL`, same channel id).
+    Unarchived {
+        previous_name: String,
+        new_name: String,
+    },
+}
+
+/// Pure decision for the ADR-0225 D10 bidirectional `general` lock during
+/// channel unarchive ([`unarchive_channel_in_tx`]).
+///
+/// Both omitting `name` (`requested_name == None`, where `desired_name =
+/// previous_name`) and supplying `name` (`requested_name == Some(new_name)`)
+/// go through the exact same decision (#6594):
+///
+/// * Another channel (`previous_name` does not fold to `general`) requesting a
+///   name that folds to `general` is **always** `GeneralLocked` (cannot steal
+///   `general`).
+/// * Restoring under a name folding to `general` (`prev_is_general &&
+///   desired_is_general`, whether `name` is omitted or supplied):
+///   - If another **live** non-DM channel already holds a name folding to
+///     `general` (`other_live_holds_general == true`), defer to live
+///     `NameConflict`.
+///   - If this channel is a **legacy non-canonical spelling**
+///     (`previous_name != "general"`, such as `"General"`, `"  general "`, or
+///     fullwidth `ｇｅｎｅｒａｌ`) and another archived non-DM channel holds
+///     canonical `"general"` (`other_archived_holds_canonical_general == true`),
+///     return `GeneralLocked` so the legacy channel cannot steal the archived
+///     `"general"` slot (and then unlock renaming `"general"` away), whether
+///     `name` is omitted or supplied.
+///   - Otherwise (canonical `"general"` itself, or a legacy spelling when no
+///     canonical `"general"` exists), allow through to live-name uniqueness.
+/// * A `general` channel (canonical or legacy spelling) requesting a
+///   **different** (non-`general`) name is `GeneralLocked` **unless** another
+///   live non-DM channel already holds a name folding to `general`
+///   (`other_live_holds_general == true`), so an archived `general` or
+///   legacy-spelled `general` is never trapped when a live `general` (or live
+///   legacy-spelled `general`) already occupies the folded name.
+pub fn unarchive_hits_general_lock(
+    previous_name: &str,
+    requested_name: Option<&str>,
+    other_live_holds_general: bool,
+    other_archived_holds_canonical_general: bool,
+) -> bool {
+    let desired_name = requested_name.unwrap_or(previous_name);
+    let prev_is_general = fold_channel_name(previous_name) == LOCKED_CHANNEL_NAME;
+    let desired_is_general = fold_channel_name(desired_name) == LOCKED_CHANNEL_NAME;
+    match (prev_is_general, desired_is_general) {
+        (false, true) => true,
+        (true, true) => {
+            !other_live_holds_general
+                && previous_name != LOCKED_CHANNEL_NAME
+                && other_archived_holds_canonical_general
+        }
+        (true, false) => !other_live_holds_general,
+        (false, false) => false,
+    }
+}
+
+/// Unarchive a locked archived public or private channel (ADR-0229 D1-8 · R19).
+///
+/// `requested_name`, when `Some`, must already have passed [`normalize_channel_name`].
+/// If another live non-DM channel holds the target name, returns
+/// [`ChannelUnarchiveOutcome::NameConflict`] without touching either channel.
+/// Two concurrent unarchives racing for the same name hit the `channel_name_uniq`
+/// unique index; the loser fails with SQLSTATE 23505 (recognised by
+/// [`is_channel_name_conflict`]) and rolls back.
+pub async fn unarchive_channel_in_tx(
+    conn: &mut PgConnection,
+    target: &ChannelArchiveTarget,
+    requested_name: Option<&str>,
+) -> Result<ChannelUnarchiveOutcome, DbError> {
+    if !target.archived {
+        return Ok(ChannelUnarchiveOutcome::NotArchived);
+    }
+    let previous_name = target.name.clone();
+    let desired_name = requested_name.unwrap_or(target.name.as_str());
+
+    lock_workspace_channel_names_in_tx(conn, target.workspace_id).await?;
+    let live_names =
+        live_non_dm_channel_names_in_tx(conn, target.workspace_id, Some(target.id)).await?;
+
+    // ADR-0225 D10 (#6457 · #6489 · #6550 · #6594): bidirectional `general` lock
+    // evaluated identically whether `name` is omitted or supplied:
+    //   1. Restoring archived canonical `"general"` (without `name` or with the
+    //      same folded name `"general"`) is allowed through to live-name uniqueness.
+    //   2. Restoring another archived channel whose legacy spelling folds to
+    //      `"general"` while canonical `"general"` is archived (and no live
+    //      `general` exists) is locked whether `name` is omitted or `"general"`,
+    //      so it cannot steal the archived `"general"` slot.
+    //   3. Renaming archived `general` (or a legacy spelling) to another name is
+    //      unlocked only when another live non-DM channel already holds a name
+    //      folding to `general`, so it is never trapped between
+    //      `channel_name_conflict` and `general_channel_locked`.
+    let other_live_holds_general = live_channel_names_conflict(&live_names, LOCKED_CHANNEL_NAME);
+    let other_archived_holds_canonical_general = if !other_live_holds_general
+        && previous_name != LOCKED_CHANNEL_NAME
+        && fold_channel_name(&previous_name) == LOCKED_CHANNEL_NAME
+    {
+        other_archived_canonical_general_exists_in_tx(conn, target.workspace_id, target.id).await?
+    } else {
+        false
+    };
+    if unarchive_hits_general_lock(
+        &previous_name,
+        requested_name,
+        other_live_holds_general,
+        other_archived_holds_canonical_general,
+    ) {
+        return Ok(ChannelUnarchiveOutcome::GeneralLocked);
+    }
+
+    if live_channel_names_conflict(&live_names, desired_name) {
+        return Ok(ChannelUnarchiveOutcome::NameConflict);
+    }
+
+    let updated = sqlx::query(
+        "UPDATE channel \
+            SET archived_at = NULL, name = $3, updated_at = now() \
+          WHERE id = $1 \
+            AND workspace_id = $2 \
+            AND archived_at IS NOT NULL",
+    )
+    .bind(target.id)
+    .bind(target.workspace_id)
+    .bind(desired_name)
+    .execute(&mut *conn)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Ok(ChannelUnarchiveOutcome::NotArchived);
+    }
+
+    Ok(ChannelUnarchiveOutcome::Unarchived {
+        previous_name,
+        new_name: desired_name.to_string(),
+    })
 }
 
 /// Trim a topic; an empty one is `None`, not `Some("")` — Swift reads a blank
@@ -1124,24 +1683,6 @@ pub async fn create_channel(
     created.ok_or(MessagingError::ChannelNameConflict)
 }
 
-/// Look up one channel by id (RLS-scoped). `None` if absent in the caller's workspace.
-pub async fn get_channel(
-    conn: &mut PgConnection,
-    channel_id: Uuid,
-) -> Result<Option<Channel>, DbError> {
-    let row = sqlx::query(
-        "SELECT id, workspace_id, kind::text AS kind, name, topic \
-           FROM channel WHERE id = $1",
-    )
-    .bind(channel_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    match row {
-        Some(row) => Ok(Some(decode_channel(&row)?)),
-        None => Ok(None),
-    }
-}
-
 // ---------------------------------------------------------------------------
 // the workspace channel list (B4 — Swift `ChannelRoutes.fetchChannels` :401-460)
 // ---------------------------------------------------------------------------
@@ -1176,6 +1717,8 @@ pub struct ChannelSummary {
     pub name: Option<String>,
     pub topic: Option<String>,
     pub dm_key: Option<String>,
+    /// Whether this channel is a group DM (`dm_is_group(c)`, ADR-0221 D1).
+    pub is_group: bool,
     /// Active participants — DMs only; empty for public/private channels.
     pub member_ids: Vec<Uuid>,
     pub created_by: Option<Uuid>,
@@ -1192,6 +1735,28 @@ pub struct ChannelSummary {
     /// End of the CALLING member's timed mute, epoch ms — set **only while a timed mute is in
     /// progress** (ADR-0206 D12, #4343). An open-ended mute and an expired one have none.
     pub muted_until_ms: Option<i64>,
+    /// The channel's live huddle as the sidebar shows it (ADR-0122 증보 D-H6, #2763). `None`
+    /// when there is none, when the channel is archived, and whenever the VIEWING member is not
+    /// a live member of the channel — the projection itself is gated, so a caller that answers
+    /// a non-member (the PATCH of an admin outside the channel) cannot leak it.
+    pub active_huddle: Option<ActiveHuddleSummary>,
+    /// ADR-0225 증보 I1·I3 (#6548) — closed channel icon visible to every member.
+    /// `None` when unset or when a referenced team expression is no longer active.
+    pub icon: Option<ChannelIcon>,
+}
+
+/// ADR-0122 증보 D-H6 — the live-huddle fields of one channel row.
+///
+/// `participant_count` and `member_ids` count only participants who still sit in the channel
+/// as live, active members: leaving a channel does not end a huddle seat, and a person the
+/// viewer can no longer see in the channel must not be named by it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveHuddleSummary {
+    pub huddle_id: Uuid,
+    pub started_at: DateTime<Utc>,
+    pub participant_count: i64,
+    /// At most three (D-H6), in join order; `participant_count` is the full count.
+    pub member_ids: Vec<Uuid>,
 }
 
 fn decode_channel_summary(row: &sqlx::postgres::PgRow) -> Result<ChannelSummary, sqlx::Error> {
@@ -1206,6 +1771,7 @@ fn decode_channel_summary(row: &sqlx::postgres::PgRow) -> Result<ChannelSummary,
         name: row.try_get("name")?,
         topic: row.try_get("topic")?,
         dm_key: row.try_get("dm_key")?,
+        is_group: row.try_get("is_group")?,
         member_ids: row.try_get("member_ids")?,
         created_by: row.try_get("created_by")?,
         archived_at_ms: row.try_get("archived_at_ms")?,
@@ -1213,6 +1779,16 @@ fn decode_channel_summary(row: &sqlx::postgres::PgRow) -> Result<ChannelSummary,
         is_default: row.try_get("is_default")?,
         muted: row.try_get("muted")?,
         muted_until_ms: row.try_get("muted_until_ms")?,
+        active_huddle: match row.try_get::<Option<Uuid>, _>("active_huddle_id")? {
+            Some(huddle_id) => Some(ActiveHuddleSummary {
+                huddle_id,
+                started_at: row.try_get("active_huddle_started_at")?,
+                participant_count: row.try_get("active_huddle_participant_count")?,
+                member_ids: row.try_get("active_huddle_member_ids")?,
+            }),
+            None => None,
+        },
+        icon: decode_channel_icon_column(row.try_get("icon")?),
     })
 }
 
@@ -1225,6 +1801,7 @@ const CHANNEL_SUMMARY_COLUMNS: &str = "c.id, \
                 c.name, \
                 c.topic, \
                 c.dm_key, \
+                CASE WHEN c.kind = 'dm' THEN dm_is_group(c) ELSE FALSE END AS is_group, \
                 c.created_by, \
                 CASE WHEN c.archived_at IS NULL THEN NULL \
                      ELSE floor(extract(epoch from c.archived_at) * 1000)::bigint \
@@ -1252,7 +1829,43 @@ const CHANNEL_SUMMARY_COLUMNS: &str = "c.id, \
                      AND np.channel_id = c.id \
                      AND np.member_id = $2 \
                      AND np.muted_until > now() \
-                ) AS muted_until_ms";
+                ) AS muted_until_ms, \
+                ah.id AS active_huddle_id, \
+                ah.started_at AS active_huddle_started_at, \
+                ah.participant_count AS active_huddle_participant_count, \
+                ah.member_ids AS active_huddle_member_ids";
+
+/// The live huddle of the channel alias `c` (ADR-0122 증보 D-H6), as a `LEFT JOIN LATERAL`
+/// beside [`CHANNEL_SUMMARY_COLUMNS`] — one statement for the whole list however many channels
+/// it has (the partial unique index on `huddle (channel_id) WHERE ended_at IS NULL` serves the
+/// probe). The viewer (`$2`) must be a live member of a live channel, the same rule the huddle
+/// routes apply (`require_channel_member`); otherwise no row and the field is `null`.
+const ACTIVE_HUDDLE_JOIN: &str = "LEFT JOIN LATERAL ( \
+           SELECT h.id, h.started_at, \
+                  count(p.member_id) AS participant_count, \
+                  COALESCE((array_agg(p.member_id ORDER BY p.joined_at, p.member_id) \
+                              FILTER (WHERE p.member_id IS NOT NULL))[1:3], \
+                           '{}'::uuid[]) AS member_ids \
+             FROM huddle h \
+             LEFT JOIN LATERAL ( \
+               SELECT hp.member_id, hp.joined_at \
+                 FROM huddle_participant hp \
+                 JOIN membership pm ON pm.channel_id = h.channel_id \
+                  AND pm.member_id = hp.member_id AND pm.left_at IS NULL \
+                 JOIN member pmem ON pmem.id = hp.member_id \
+                  AND pmem.workspace_id = h.workspace_id \
+                  AND pmem.status = 'active' AND pmem.deleted_at IS NULL \
+                WHERE hp.huddle_id = h.id AND hp.left_at IS NULL \
+             ) p ON true \
+            WHERE h.channel_id = c.id AND h.workspace_id = c.workspace_id \
+              AND h.ended_at IS NULL \
+              AND c.archived_at IS NULL \
+              AND EXISTS ( \
+                SELECT 1 FROM membership viewer \
+                 WHERE viewer.channel_id = c.id AND viewer.member_id = $2 \
+                   AND viewer.left_at IS NULL) \
+            GROUP BY h.id, h.started_at \
+         ) ah ON true";
 
 /// One channel of `workspace_id` in the channel list's row shape, **without** the
 /// list's membership join: the caller has already decided the viewer may see it
@@ -1265,8 +1878,10 @@ pub async fn channel_summary_in_tx(
     channel_id: Uuid,
 ) -> Result<Option<ChannelSummary>, DbError> {
     let sql = format!(
-        "SELECT {columns} FROM channel c WHERE c.workspace_id = $1 AND c.id = $3",
+        "SELECT {columns}, {icon} AS icon FROM channel c {huddle} WHERE c.workspace_id = $1 AND c.id = $3",
         columns = CHANNEL_SUMMARY_COLUMNS,
+        icon = CHANNEL_VISIBLE_ICON_SQL,
+        huddle = ACTIVE_HUDDLE_JOIN,
     );
     let row = sqlx::query(&sql)
         .bind(workspace_id)
@@ -1307,6 +1922,21 @@ pub async fn list_workspace_channels(
     .await
 }
 
+/// ADR-0221 D8 empty-group-DM hide guard for [`list_workspace_channels_within`].
+///
+/// A `CASE WHEN` gates `dm_is_group(c)` behind the cheap column checks
+/// (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
+/// `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does not
+/// evaluate `THEN` when `WHEN` is false, so non-DM channels, active rooms, and
+/// the creator's own empty rooms never invoke `dm_is_group(c)` (#6585).
+const CHANNEL_LIST_D8_GUARD_SQL: &str = "AND CASE \
+              WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+               AND c.kind = 'dm' \
+               AND c.created_by IS DISTINCT FROM $2 \
+              THEN NOT dm_is_group(c) \
+              ELSE TRUE \
+            END";
+
 /// [`list_workspace_channels`], narrowed by a developer token's channel restriction
 /// (ADR-0216 D4 · R11, #4660).
 ///
@@ -1334,14 +1964,19 @@ pub async fn list_workspace_channels_within(
         ""
     };
     let sql = format!(
-        "SELECT {columns} \
+        "SELECT {columns}, {icon} AS icon \
            FROM channel c \
+           {huddle} \
            JOIN membership actor_membership \
              ON actor_membership.channel_id = c.id \
             AND actor_membership.member_id = $2 \
             AND actor_membership.left_at IS NULL \
+           LEFT JOIN channel_seq cs \
+             ON cs.workspace_id = c.workspace_id \
+            AND cs.channel_id = c.id \
           WHERE c.workspace_id = $1 \
             AND ($3 OR c.archived_at IS NULL) \
+            {d8_guard} \
           {restriction_sql}ORDER BY CASE c.kind::text \
                      WHEN 'public' THEN 0 \
                      WHEN 'private' THEN 1 \
@@ -1351,6 +1986,9 @@ pub async fn list_workspace_channels_within(
                    c.id \
           LIMIT $4",
         columns = CHANNEL_SUMMARY_COLUMNS,
+        icon = CHANNEL_VISIBLE_ICON_SQL,
+        huddle = ACTIVE_HUDDLE_JOIN,
+        d8_guard = CHANNEL_LIST_D8_GUARD_SQL,
     );
     let mut query = sqlx::query(&sql)
         .bind(workspace_id)
@@ -1633,6 +2271,371 @@ mod tests {
                 judge_channel_name(&format!("가{c}나")),
                 Err(ChannelNameRefusal::Hidden),
                 "U+{code:04X} is not on the invisible list"
+            );
+        }
+    }
+
+    /// ADR-0229 R19 (#6457): every `(workspace_role, channel_kind, actor_channel_role)`
+    /// cell is pinned. Positive controls (workspace owner/admin on public or joined
+    /// private; workspace member who is channel owner/admin) and negative controls
+    /// (DM always NotFound, outsider on private always NotFound, ordinary member
+    /// Forbidden, guest always Forbidden even with stale channel admin role).
+    #[test]
+    fn channel_archive_access_matrix_pins_every_role_and_visibility_boundary() {
+        use momo_auth::WorkspaceRole as R;
+
+        // DM / group DM is always NotFound regardless of workspace or channel role.
+        for ws_role in [R::Owner, R::Admin, R::Member, R::Guest] {
+            for ch_role in [
+                None,
+                Some(R::Owner),
+                Some(R::Admin),
+                Some(R::Member),
+                Some(R::Guest),
+            ] {
+                assert_eq!(
+                    judge_channel_archive_access(ws_role, ChannelKind::Dm, ch_role),
+                    ChannelArchiveAccess::NotFound,
+                    "DM must look like NotFound for ws={ws_role:?} ch={ch_role:?}"
+                );
+            }
+        }
+
+        // Workspace guest is always Forbidden on public/private, even with a stale
+        // channel owner/admin row.
+        for kind in [ChannelKind::Public, ChannelKind::Private] {
+            for ch_role in [
+                None,
+                Some(R::Owner),
+                Some(R::Admin),
+                Some(R::Member),
+                Some(R::Guest),
+            ] {
+                assert_eq!(
+                    judge_channel_archive_access(R::Guest, kind, ch_role),
+                    ChannelArchiveAccess::Forbidden,
+                    "guest must be Forbidden on {kind:?} even with ch={ch_role:?}"
+                );
+            }
+        }
+
+        // Workspace owner/admin: allowed on any public channel and any joined private
+        // channel; NotFound on a private channel they do not sit in (zero existence leak).
+        for ws_role in [R::Owner, R::Admin] {
+            for ch_role in [
+                None,
+                Some(R::Owner),
+                Some(R::Admin),
+                Some(R::Member),
+                Some(R::Guest),
+            ] {
+                assert_eq!(
+                    judge_channel_archive_access(ws_role, ChannelKind::Public, ch_role),
+                    ChannelArchiveAccess::Allowed,
+                    "ws {ws_role:?} allowed on public channel with ch={ch_role:?}"
+                );
+            }
+            assert_eq!(
+                judge_channel_archive_access(ws_role, ChannelKind::Private, None),
+                ChannelArchiveAccess::NotFound,
+                "ws {ws_role:?} outside private channel must get NotFound"
+            );
+            for ch_role in [Some(R::Owner), Some(R::Admin), Some(R::Member)] {
+                assert_eq!(
+                    judge_channel_archive_access(ws_role, ChannelKind::Private, ch_role),
+                    ChannelArchiveAccess::Allowed,
+                    "ws {ws_role:?} inside private channel allowed with ch={ch_role:?}"
+                );
+            }
+        }
+
+        // Workspace member: allowed ONLY when live channel owner/admin of THIS channel;
+        // NotFound outside the channel; Forbidden as ordinary member/guest inside.
+        for kind in [ChannelKind::Public, ChannelKind::Private] {
+            assert_eq!(
+                judge_channel_archive_access(R::Member, kind, None),
+                ChannelArchiveAccess::NotFound,
+                "non-member on {kind:?} must get NotFound"
+            );
+            for admin_ch in [Some(R::Owner), Some(R::Admin)] {
+                assert_eq!(
+                    judge_channel_archive_access(R::Member, kind, admin_ch),
+                    ChannelArchiveAccess::Allowed,
+                    "channel {admin_ch:?} on {kind:?} must be Allowed"
+                );
+            }
+            for non_admin_ch in [Some(R::Member), Some(R::Guest)] {
+                assert_eq!(
+                    judge_channel_archive_access(R::Member, kind, non_admin_ch),
+                    ChannelArchiveAccess::Forbidden,
+                    "channel {non_admin_ch:?} on {kind:?} must be Forbidden"
+                );
+            }
+        }
+    }
+
+    /// ADR-0225 D10 · ADR-0229 R19 (#6489 · #6594): pin both `general` unarchive
+    /// edge cases, the bidirectional lock controls, and the no-name legacy `general`
+    /// lock when canonical `"general"` is archived, without requiring a database.
+    #[test]
+    fn unarchive_general_lock_allows_same_name_and_untraps_conflicting_legacy_spellings() {
+        let general_spellings = [
+            "general",
+            "General",
+            "  general ",
+            "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+        ];
+
+        for stored in general_spellings {
+            // When no other archived canonical `"general"` exists:
+            // omitting `name` never hits the `general` lock.
+            assert!(
+                !unarchive_hits_general_lock(stored, None, false, false),
+                "stored={stored:?} without name must not hit general lock when no archived canonical general exists"
+            );
+            assert!(
+                !unarchive_hits_general_lock(stored, None, true, false),
+                "stored={stored:?} without name must not hit general lock with live conflict"
+            );
+
+            // Edge case 1: restoring `general` (or a legacy spelling when no archived
+            // canonical `general` exists) with the same folded name passes the lock.
+            for same_req in general_spellings {
+                assert!(
+                    !unarchive_hits_general_lock(stored, Some(same_req), false, false),
+                    "stored={stored:?} requested={same_req:?} must pass general lock"
+                );
+                assert!(
+                    !unarchive_hits_general_lock(stored, Some(same_req), true, false),
+                    "stored={stored:?} requested={same_req:?} must pass to conflict check"
+                );
+            }
+
+            // Negative control: when no live channel blocks it, renaming away stays locked.
+            assert!(
+                unarchive_hits_general_lock(stored, Some("general-renamed"), false, false),
+                "stored={stored:?} renamed away without live conflict must stay locked"
+            );
+            assert!(
+                unarchive_hits_general_lock(stored, Some("general-renamed"), false, true),
+                "stored={stored:?} renamed away while archived canonical general exists must stay locked"
+            );
+
+            // Edge case 2: when another live channel already holds the stored name or
+            // `general`, renaming to a non-`general` name unlocks so the channel is not trapped.
+            assert!(
+                !unarchive_hits_general_lock(stored, Some("general-renamed"), true, false),
+                "stored={stored:?} renamed away with live conflict must unlock"
+            );
+            assert!(
+                !unarchive_hits_general_lock(stored, Some("general-renamed"), true, true),
+                "stored={stored:?} renamed away with live conflict must unlock even if another archived general exists"
+            );
+        }
+
+        // #6594 AC 2: when another archived channel holds canonical `"general"` and no
+        // live `general` exists, restoring a legacy-spelled channel WITHOUT `name` or
+        // WITH `name: "general"` both hit `GeneralLocked` (identical judgment), while
+        // restoring canonical `"general"` itself stays allowed and live conflicts still
+        // defer to `NameConflict`.
+        assert!(
+            !unarchive_hits_general_lock("general", None, false, true),
+            "canonical general without name stays allowed"
+        );
+        assert!(
+            !unarchive_hits_general_lock("general", Some("general"), false, true),
+            "canonical general with same name stays allowed"
+        );
+        for legacy in [
+            "General",
+            "  general ",
+            "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+        ] {
+            assert!(
+                unarchive_hits_general_lock(legacy, None, false, true),
+                "legacy={legacy:?} without name must hit general lock while canonical general is archived"
+            );
+            assert!(
+                unarchive_hits_general_lock(legacy, Some("general"), false, true),
+                "legacy={legacy:?} with name=general must hit general lock while canonical general is archived"
+            );
+            assert!(
+                !unarchive_hits_general_lock(legacy, None, true, true),
+                "legacy={legacy:?} without name defers to live NameConflict when general is live"
+            );
+            assert!(
+                !unarchive_hits_general_lock(legacy, Some("general"), true, true),
+                "legacy={legacy:?} with name=general defers to live NameConflict when general is live"
+            );
+        }
+
+        // Negative control (Direction 2): another channel taking `general` stays locked
+        // regardless of whether a live or archived `general` exists.
+        for take_req in general_spellings {
+            for other_live in [false, true] {
+                for other_archived in [false, true] {
+                    assert!(
+                        unarchive_hits_general_lock(
+                            "lounge",
+                            Some(take_req),
+                            other_live,
+                            other_archived
+                        ),
+                        "lounge taking {take_req:?} must stay locked (live={other_live}, archived={other_archived})"
+                    );
+                }
+            }
+        }
+
+        // Positive control: unrelated channels restoring without `name` or renaming to
+        // unrelated names never hit the lock.
+        for other_live in [false, true] {
+            for other_archived in [false, true] {
+                assert!(!unarchive_hits_general_lock(
+                    "lounge",
+                    None,
+                    other_live,
+                    other_archived
+                ));
+                assert!(!unarchive_hits_general_lock(
+                    "lounge",
+                    Some("lounge-2"),
+                    other_live,
+                    other_archived
+                ));
+            }
+        }
+    }
+
+    /// #6585 Acceptance #2: `CHANNEL_LIST_D8_GUARD_SQL` must gate `dm_is_group(c)`
+    /// inside a `CASE WHEN` whose cheap `COALESCE(cs.last_readable_seq, 0) = 0`
+    /// check runs first, and `CHANNEL_SUMMARY_COLUMNS` must gate `is_group`
+    /// behind `c.kind = 'dm'` so public/private channels never call `dm_is_group(c)`.
+    #[test]
+    fn channel_list_guard_checks_readable_seq_before_dm_is_group() {
+        let case_pos = CHANNEL_LIST_D8_GUARD_SQL
+            .find("AND CASE")
+            .expect("CHANNEL_LIST_D8_GUARD_SQL must guard dm_is_group(c) with CASE WHEN");
+        let guard = &CHANNEL_LIST_D8_GUARD_SQL[case_pos..];
+        let readable_pos = guard
+            .find("WHEN COALESCE(cs.last_readable_seq, 0) = 0")
+            .expect("CASE WHEN must check last_readable_seq = 0 first");
+        let kind_pos = guard
+            .find("AND c.kind = 'dm'")
+            .expect("CASE WHEN must narrow to c.kind = 'dm'");
+        let creator_pos = guard
+            .find("AND c.created_by IS DISTINCT FROM $2")
+            .expect("CASE WHEN must exclude creator before calling dm_is_group(c)");
+        let then_pos = guard
+            .find("THEN NOT dm_is_group(c)")
+            .expect("dm_is_group(c) must sit in the THEN branch");
+        let else_pos = guard
+            .find("ELSE TRUE")
+            .expect("CASE must fall through to ELSE TRUE");
+        assert!(readable_pos < kind_pos);
+        assert!(kind_pos < creator_pos);
+        assert!(creator_pos < then_pos);
+        assert!(then_pos < else_pos);
+        assert_eq!(
+            CHANNEL_LIST_D8_GUARD_SQL.matches("dm_is_group").count(),
+            1,
+            "dm_is_group must not appear outside the guarded THEN branch"
+        );
+
+        assert!(
+            CHANNEL_SUMMARY_COLUMNS
+                .contains("CASE WHEN c.kind = 'dm' THEN dm_is_group(c) ELSE FALSE END AS is_group"),
+            "CHANNEL_SUMMARY_COLUMNS must gate is_group projection behind c.kind = 'dm'"
+        );
+        assert_eq!(
+            CHANNEL_SUMMARY_COLUMNS.matches("dm_is_group").count(),
+            1,
+            "dm_is_group must appear only inside the guarded is_group projection"
+        );
+    }
+
+    /// ADR-0225 D3 · D6 (#6550): folded live-name collision equates legacy spellings
+    /// (case, leading/trailing spaces, fullwidth, inner space, decomposed Hangul) in
+    /// every direction, including legacy-only `general` spellings.
+    #[test]
+    fn folded_live_channel_name_conflict_equates_legacy_spellings() {
+        let nfd_hangul = "\u{1112}\u{1161}\u{11AB}\u{1100}\u{1173}\u{11AF}";
+        let nfc_hangul = "\u{D55C}\u{AE00}";
+        let fullwidth_alpha = "\u{FF41}\u{FF4C}\u{FF50}\u{FF48}\u{FF41}";
+        let fullwidth_general = "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}";
+
+        let equivalent_pairs = [
+            ("Alpha", "alpha"),
+            ("  alpha ", "alpha"),
+            ("\u{3000}alpha\u{3000}", "alpha"),
+            (fullwidth_alpha, "alpha"),
+            ("  alpha ", fullwidth_alpha),
+            ("design review", "design-review"),
+            ("디자인\u{3000}리뷰", "디자인-리뷰"),
+            (nfd_hangul, nfc_hangul),
+            ("\u{FF25}\u{0301}quipe", "équipe"),
+            // AC 4: live legacy-only `general` spellings must match `LOCKED_CHANNEL_NAME`.
+            ("  general ", LOCKED_CHANNEL_NAME),
+            (fullwidth_general, LOCKED_CHANNEL_NAME),
+            ("General", LOCKED_CHANNEL_NAME),
+            ("  general ", fullwidth_general),
+        ];
+
+        for (stored, candidate) in equivalent_pairs {
+            assert!(
+                live_channel_names_conflict([stored], candidate),
+                "stored={stored:?} must conflict with candidate={candidate:?}"
+            );
+            assert!(
+                live_channel_names_conflict([candidate], stored),
+                "stored={candidate:?} must conflict with candidate={stored:?}"
+            );
+        }
+
+        // Positive controls: distinct folded names and empty live sets never conflict.
+        assert!(!live_channel_names_conflict(Vec::<String>::new(), "alpha"));
+        for (stored, candidate) in [
+            ("alpha", "alpha-2"),
+            ("  general ", "general-2"),
+            (fullwidth_general, "general-renamed"),
+            ("设计", "設計"),
+        ] {
+            assert!(
+                !live_channel_names_conflict([stored], candidate),
+                "stored={stored:?} must not conflict with distinct candidate={candidate:?}"
+            );
+        }
+    }
+
+    /// ADR-0225 D10 (#6550): channel creation locks every spelling folding to `general`
+    /// while leaving unrelated names and lookalikes (handled by D7) unlocked.
+    #[test]
+    fn create_general_lock_blocks_every_folded_spelling_and_allows_others() {
+        for locked in [
+            "general",
+            "General",
+            "GENERAL",
+            "  general ",
+            "\u{3000}General\u{3000}",
+            "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+            "\u{FF27}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+        ] {
+            assert!(
+                create_hits_general_lock(locked),
+                "create_hits_general_lock({locked:?}) must be true"
+            );
+        }
+        for allowed in [
+            "general-2",
+            "general_chat",
+            "lounge",
+            "일반",
+            // Cyrillic U+0435 is a distinct script character handled by D7 lookalike guard.
+            "g\u{0435}neral",
+        ] {
+            assert!(
+                !create_hits_general_lock(allowed),
+                "create_hits_general_lock({allowed:?}) must be false"
             );
         }
     }

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readSharedTokensCss } from "../../../scripts/lib/cssSource.mjs";
 import { ROOT_ATTRIBUTES } from "@momo/core/design/appearance";
 import { DENSITY, DENSITY_IDS, type DensityId } from "@momo/core/design/density";
 import {
@@ -37,10 +38,7 @@ import {
 // 컴파일되는지를 묻는 유일한 방법은 그 파일을 읽는 것이다.
 // =============================================================================
 
-const TOKENS_CSS_PATH = fileURLToPath(
-  new URL("../../design/tokens.css", import.meta.url)
-);
-const TOKENS_CSS = readFileSync(TOKENS_CSS_PATH, "utf8");
+const TOKENS_CSS = readSharedTokensCss();
 
 /**
  * `tokens.css`가 실제로 선언한 `--spacing-*` 단계들.

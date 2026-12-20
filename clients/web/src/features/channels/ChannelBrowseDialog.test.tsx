@@ -18,6 +18,7 @@ import zhHantChannels from "@momo/core/i18n/catalogs/zh-Hant/channels.json";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { FOCUS_MODALITY_ATTRIBUTE, applyFocusModality } from "@/design/focusModality";
+import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
@@ -113,7 +114,14 @@ const channelOf = (r: BrowseChannel): Channel => ({
 
 function Opener() {
   const open = useOpenChannelBrowse();
-  return createElement("button", { "data-testid": "opener", onClick: () => open?.() }, "open");
+  return createElement(
+    "button",
+    {
+      "data-testid": "opener",
+      onClick: (event: React.MouseEvent<HTMLElement>) => open?.({ opener: event.currentTarget }),
+    },
+    "open"
+  );
 }
 function Where() {
   return createElement("span", { "data-testid": "where" }, useLocation().pathname);
@@ -761,6 +769,323 @@ describe("채널 둘러보기 창", () => {
         expect(joining).not.toMatch(/…|\.\.\.$/);
         expect(switchBusy).not.toMatch(/…|\.\.\.$/);
         expect(switchBusyAria).toContain(switchBusy);
+      }
+    });
+  });
+
+  describe("D5 · 창 부품 이관 · 긴 목록 키보드 선택 · 닫기 뒤 초점 복귀 (#7490)", () => {
+    it("공용 머리·몸(감지점 2개)·발을 쓰고 고정 선 0곳, 긴 목록 방향키 탐색과 닫기 뒤 opener 초점 복귀를 지킨다", async () => {
+      const many = Array.from({ length: 24 }, (_, i) => row(10 + i, `channel-${i + 1}`));
+      core.browseChannels.mockResolvedValue({ channels: many, nextCursor: "page-2" });
+      await mountAndOpen();
+
+      const dlg = document.querySelector<HTMLElement>('[data-testid="channel-browse-dialog"]')!;
+      const header = dlg.querySelector<HTMLElement>("[data-dialog-header]")!;
+      const body = dlg.querySelector<HTMLElement>("[data-dialog-body]")!;
+      const footer = dlg.querySelector<HTMLElement>("[data-dialog-footer]")!;
+
+      expect(header).not.toBeNull();
+      expect(dlg.querySelectorAll("[data-dialog-close]")).toHaveLength(0);
+      expect(body.className.split(/\s+/)).toContain("dialog-scroll-edge");
+      expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+      expect(footer).not.toBeNull();
+      expect(header.className.split(/\s+/)).not.toContain("border-b");
+      expect(footer.className.split(/\s+/)).not.toContain("border-t");
+
+      // 긴 목록 방향키 이동(검색 칸 → 첫 줄 → 둘째 줄 → 첫 줄)
+      const search = document.querySelector<HTMLInputElement>('[data-testid="channel-browse-search"]')!;
+      expect(document.activeElement).toBe(search);
+      const joinBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="channel-browse-join"]')];
+      expect(joinBtns).toHaveLength(24);
+      act(() => {
+        (document.activeElement as HTMLElement).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+        );
+      });
+      expect(document.activeElement).toBe(joinBtns[0]);
+      act(() => {
+        (document.activeElement as HTMLElement).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+        );
+      });
+      expect(document.activeElement).toBe(joinBtns[1]);
+      act(() => {
+        (document.activeElement as HTMLElement).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })
+        );
+      });
+      expect(document.activeElement).toBe(joinBtns[0]);
+      act(() => {
+        (document.activeElement as HTMLElement).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })
+        );
+      });
+      expect(document.activeElement).toBe(search);
+
+      // 빈 결과 → 방향키로 검색 지우기 이동 → 실행 → 수동 focus() 없이 찾기 칸 초점 복귀
+      act(() => setInput("no-such-channel", false));
+      expect(document.querySelector('[data-testid="channel-browse-no-match"]')).not.toBeNull();
+      const clearBtn = document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-clear"]')!;
+      act(() => {
+        (document.activeElement as HTMLElement).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+        );
+      });
+      expect(document.activeElement).toBe(clearBtn);
+      await act(async () => {
+        (document.activeElement as HTMLButtonElement).click();
+        await Promise.resolve();
+      });
+      expect(search.value).toBe("");
+      expect(document.activeElement).toBe(search);
+
+      // 닫기 단추로 닫으면 opener로 초점 복귀
+      const opener = document.querySelector<HTMLButtonElement>('[data-testid="opener"]')!;
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-close"]')!.click();
+        await Promise.resolve();
+      });
+      await flush();
+      expect(document.querySelector('[data-testid="channel-browse-dialog"]')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    });
+
+    it("낮은 창·큰 글자에서는 검색 줄 높이를 반영해 머리 스크롤로 전환되고 중간 목록 상자 잘림이 풀려 마지막 줄과 더 보기까지 키보드로 닿아 선택할 수 있다 (#7490 H1)", async () => {
+      const resizeCallbacks: ResizeObserverCallback[] = [];
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(cb: ResizeObserverCallback) {
+            resizeCallbacks.push(cb);
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
+      );
+
+      try {
+        const many = Array.from({ length: 24 }, (_, i) => row(10 + i, `channel-${i + 1}`));
+        const lastRow = many[many.length - 1]!;
+        core.browseChannels.mockResolvedValue({ channels: many, nextCursor: "page-2" });
+        core.joinChannel.mockResolvedValue({ channel: channelOf(lastRow), newlyJoined: true });
+
+        await mountAndOpen({ withComposer: true });
+
+        const dlg = document.querySelector<HTMLElement>('[data-testid="channel-browse-dialog"]')!;
+        const header = dlg.querySelector<HTMLElement>("[data-dialog-header]")!;
+        const search = document.querySelector<HTMLInputElement>('[data-testid="channel-browse-search"]')!;
+        const searchChrome = search.closest("div.shrink-0") as HTMLElement;
+        const list = dlg.querySelector<HTMLElement>('[data-testid="channel-browse-list"]')!;
+        const body = dlg.querySelector<HTMLElement>("[data-dialog-body]")!;
+        const bodyContent = dlg.querySelector<HTMLElement>("[data-dialog-body-content]")!;
+        const footer = dlg.querySelector<HTMLElement>("[data-dialog-footer]")!;
+
+        // 평소 높이(h-pane)는 유지하면서 머리 스크롤 시 중간 상자 잘림을 풀 마커를 단다.
+        expect(list.className.split(/\s+/)).toEqual(expect.arrayContaining(["h-pane", "min-h-0", "overflow-hidden"]));
+        expect(list.hasAttribute("data-dialog-body-shell")).toBe(true);
+
+        // 낮은 창(340px) · 큰 글자: 머리(108) + 발(76) + pt(16)만 빼면 140px(>=120)이지만,
+        // 검색 줄(56px)을 함께 빼면 84px(<120px)이라 머리 스크롤로 전환돼야 한다.
+        let panelHeight = 340;
+        Object.defineProperty(dlg, "clientHeight", { configurable: true, get: () => panelHeight });
+        vi.spyOn(header, "getBoundingClientRect").mockImplementation(() => ({ height: 108 }) as DOMRect);
+        vi.spyOn(searchChrome, "getBoundingClientRect").mockImplementation(() => ({ height: 56 }) as DOMRect);
+        vi.spyOn(bodyContent, "getBoundingClientRect").mockImplementation(() => ({ height: 1200 }) as DOMRect);
+        vi.spyOn(footer, "getBoundingClientRect").mockImplementation(() => ({ height: 76 }) as DOMRect);
+        vi.spyOn(window, "getComputedStyle").mockImplementation(
+          (el) =>
+            ({
+              display: "flex",
+              position: "static",
+              paddingTop: el === body ? "16px" : "0px",
+              marginTop: "0px",
+              marginBottom: "0px",
+              getPropertyValue: (prop: string) => (prop === "--spacing-dialog-body-min" ? "120px" : ""),
+            }) as unknown as CSSStyleDeclaration
+        );
+
+        act(() => {
+          for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+        });
+        expect(dlg.getAttribute("data-dialog-header-scroll")).toBe("true");
+
+        // 컴파일된 CSS에서 header-scroll 상태의 [data-dialog-body-shell]이 고정 높이와 overflow-hidden을 푼다.
+        const compiled = await compileTokensCss(["dialog-panel-header-scroll", ...list.className.split(/\s+/).filter(Boolean)]);
+        expect(compiled).toContain('[data-dialog-header-scroll="true"]');
+        expect(compiled).toContain("[data-dialog-body-shell]");
+        expect(compiled).toContain("block-size: auto");
+        expect(compiled).toContain("overflow: visible");
+
+        // 창이 충분히 커지면 평소 고정 높이 목록(headerScroll 해제)으로 돌아온다.
+        panelHeight = 720;
+        act(() => {
+          for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+        });
+        expect(dlg.getAttribute("data-dialog-header-scroll")).toBeNull();
+
+        // 다시 낮은 창으로 전환한 상태에서 실제 키보드 방향키만으로 마지막 줄과 더 보기까지 이동해 마지막 줄을 선택한다.
+        panelHeight = 340;
+        act(() => {
+          for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+        });
+        expect(dlg.getAttribute("data-dialog-header-scroll")).toBe("true");
+
+        expect(document.activeElement).toBe(search);
+        const joinBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="channel-browse-join"]')];
+        const moreBtn = document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-more"]')!;
+        expect(joinBtns).toHaveLength(24);
+        expect(moreBtn).not.toBeNull();
+
+        // 검색 칸에서 ↓ 25번 → 24개 채널 줄을 지나 「더 보기」까지 닿는다.
+        for (let step = 0; step < 25; step += 1) {
+          act(() => {
+            (document.activeElement as HTMLElement).dispatchEvent(
+              new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+            );
+          });
+        }
+        expect(document.activeElement).toBe(moreBtn);
+
+        // ↑ 한 번 → 마지막(24번째) 채널 줄로 돌아와 실제 선택(참여)한다.
+        act(() => {
+          (document.activeElement as HTMLElement).dispatchEvent(
+            new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })
+          );
+        });
+        expect(document.activeElement).toBe(joinBtns[23]);
+
+        await act(async () => {
+          (document.activeElement as HTMLButtonElement).click();
+          await Promise.resolve();
+        });
+        await flush(30);
+        expect(core.joinChannel).toHaveBeenCalledTimes(1);
+        expect(core.joinChannel).toHaveBeenCalledWith(WS, lastRow.id);
+        expect(document.querySelector('[data-testid="channel-browse-dialog"]')).toBeNull();
+        expect(document.activeElement?.id).toBe("composer-input");
+      } finally {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+      }
+    });
+
+    it("낮은 창에서 바깥 스크롤 선이 가려진 쪽을 표시하고 고정 발에 가린 행 초점이 발 위로 드러나며 끝까지 닿는다 (#7490 r2 M1)", async () => {
+      const resizeCallbacks: ResizeObserverCallback[] = [];
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(cb: ResizeObserverCallback) {
+            resizeCallbacks.push(cb);
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
+      );
+
+      try {
+        const many = Array.from({ length: 24 }, (_, i) => row(100 + i, `small-view-${i + 1}`));
+        core.browseChannels.mockResolvedValue({ channels: many, nextCursor: "page-2" });
+
+        await mountAndOpen({ withComposer: true });
+
+        const dlg = document.querySelector<HTMLElement>('[data-testid="channel-browse-dialog"]')!;
+        const header = dlg.querySelector<HTMLElement>("[data-dialog-header]")!;
+        const search = document.querySelector<HTMLInputElement>('[data-testid="channel-browse-search"]')!;
+        const searchChrome = search.closest("div.shrink-0") as HTMLElement;
+        const body = dlg.querySelector<HTMLElement>("[data-dialog-body]")!;
+        const bodyContent = dlg.querySelector<HTMLElement>("[data-dialog-body-content]")!;
+        const scrollport = dlg.querySelector<HTMLElement>("[data-dialog-scrollport]")!;
+        const footer = dlg.querySelector<HTMLElement>("[data-dialog-footer]")!;
+
+        const panelHeight = 340;
+        const panelScrollHeight = 1480;
+        let panelScrollTop = 0;
+        Object.defineProperty(dlg, "clientHeight", { configurable: true, get: () => panelHeight });
+        Object.defineProperty(dlg, "scrollHeight", { configurable: true, get: () => panelScrollHeight });
+        Object.defineProperty(dlg, "scrollTop", {
+          configurable: true,
+          get: () => panelScrollTop,
+          set: (v: number) => {
+            panelScrollTop = v;
+          },
+        });
+        // 안쪽 scrollport는 완전히 펼쳐져 내부 넘침이 0이다.
+        Object.defineProperty(scrollport, "clientHeight", { configurable: true, get: () => 1200 });
+        Object.defineProperty(scrollport, "scrollHeight", { configurable: true, get: () => 1200 });
+
+        vi.spyOn(dlg, "getBoundingClientRect").mockImplementation(
+          () => ({ top: 32, bottom: 32 + panelHeight, height: panelHeight, width: 358 }) as DOMRect
+        );
+        vi.spyOn(header, "getBoundingClientRect").mockImplementation(() => ({ height: 108 }) as DOMRect);
+        vi.spyOn(searchChrome, "getBoundingClientRect").mockImplementation(() => ({ height: 56 }) as DOMRect);
+        vi.spyOn(bodyContent, "getBoundingClientRect").mockImplementation(() => ({ height: 1200 }) as DOMRect);
+        vi.spyOn(footer, "getBoundingClientRect").mockImplementation(
+          () => ({ top: 32 + panelHeight - 76, bottom: 32 + panelHeight, height: 76, width: 358 }) as DOMRect
+        );
+
+        const joinBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="channel-browse-join"]')];
+        const moreBtn = document.querySelector<HTMLButtonElement>('[data-testid="channel-browse-more"]')!;
+        joinBtns.forEach((btn, idx) => {
+          const baseTop = 212 + idx * 48;
+          vi.spyOn(btn, "getBoundingClientRect").mockImplementation(
+            () => ({ top: baseTop - panelScrollTop, bottom: baseTop + 34 - panelScrollTop, height: 34, width: 80 }) as DOMRect
+          );
+        });
+        const moreBaseTop = 212 + joinBtns.length * 48;
+        vi.spyOn(moreBtn, "getBoundingClientRect").mockImplementation(
+          () => ({ top: moreBaseTop - panelScrollTop, bottom: moreBaseTop + 34 - panelScrollTop, height: 34, width: 120 }) as DOMRect
+        );
+        vi.spyOn(window, "getComputedStyle").mockImplementation(
+          (el) =>
+            ({
+              display: "flex",
+              position: "static",
+              paddingTop: el === body ? "16px" : "0px",
+              marginTop: "0px",
+              marginBottom: "0px",
+              getPropertyValue: (prop: string) => (prop === "--spacing-dialog-body-min" ? "120px" : ""),
+            }) as unknown as CSSStyleDeclaration
+        );
+
+        act(() => {
+          for (const cb of resizeCallbacks) cb([], {} as ResizeObserver);
+        });
+        expect(dlg.getAttribute("data-dialog-header-scroll")).toBe("true");
+        // 안쪽 scrollport가 다 펼쳐졌어도 바깥 판이 아래 가림을 감지한다(0/1).
+        expect(dlg.getAttribute("data-scroll-top")).toBe("false");
+        expect(dlg.getAttribute("data-scroll-bottom")).toBe("true");
+        expect(body.getAttribute("data-scroll-top")).toBe("false");
+        expect(body.getAttribute("data-scroll-bottom")).toBe("true");
+
+        // ↓로 24개 줄과 「더 보기」까지 이동하는 매 단계마다 초점 단추가 고정 발(top=296)에 가려지지 않는다.
+        const footerTop = footer.getBoundingClientRect().top;
+        for (let step = 0; step < 25; step += 1) {
+          act(() => {
+            (document.activeElement as HTMLElement).dispatchEvent(
+              new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+            );
+          });
+          const focused = document.activeElement as HTMLElement;
+          expect(focused.getBoundingClientRect().bottom).toBeLessThanOrEqual(footerTop - 8);
+        }
+        expect(document.activeElement).toBe(moreBtn);
+        expect(panelScrollTop).toBeGreaterThan(0);
+        expect(dlg.getAttribute("data-scroll-top")).toBe("true");
+
+        // 휠·터치로 맨 끝까지 굴리면 아래 선이 꺼지고 위 선만 남는다(1/0).
+        panelScrollTop = panelScrollHeight - panelHeight;
+        act(() => {
+          dlg.dispatchEvent(new Event("scroll"));
+        });
+        expect(dlg.getAttribute("data-scroll-top")).toBe("true");
+        expect(dlg.getAttribute("data-scroll-bottom")).toBe("false");
+        expect(body.getAttribute("data-scroll-top")).toBe("true");
+        expect(body.getAttribute("data-scroll-bottom")).toBe("false");
+      } finally {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
       }
     });
   });

@@ -34,17 +34,16 @@
 //! | `i14_the_helper_raises_no_admin_link_and_a_card_that_says_admin_is_refused_at_the_decision` | r1 admin link | drop the role check from the proposal, or from `team_ai_card_gate_in_tx` |
 //! | `i15_a_link_the_helper_makes_without_numbers_is_one_use_for_one_day` | r1 default numbers | drop `team_ai_door_args` from the proposal |
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
+mod common;
+
 use std::sync::{Arc, Mutex, OnceLock};
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{create_channel, send_message_in_tx, ChannelKind, NewChannel, NewMessage};
-use momo_server::{build_app, AppState};
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool as app_pool, momo_notifier_pool_with_max, superuser_pool,
+};
 use momo_workspace_actions::team_ai::{self, ProposalContext, ProposalOk, ProposalRefusal, ViaAi};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -54,43 +53,10 @@ const TEST_PASSWORD: &str = "team-ai-invite-4965-password";
 const INVITE: &str = "invite.create";
 const PAIRING: &str = "agent.invite";
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-async fn app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_app").password(
-            &std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string()),
-        ))
-        .await
-        .expect("connect as momo_app (bootstrap_roles.sql)")
-}
-
 /// The role the push judgment runs as in production (`momo_notifier`, bootstrap_roles.sql): the
 /// judgment polls every tenant, which is its one standing exception to the row-level fence.
 async fn notifier_pool() -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(2)
-        .connect_with(
-            options.username("momo_notifier").password(
-                &std::env::var("MOMO_NOTIFIER_PASSWORD")
-                    .unwrap_or_else(|_| "momo_notifier_dev_pw".to_string()),
-            ),
-        )
-        .await
-        .expect("connect as momo_notifier (bootstrap_roles.sql)")
+    momo_notifier_pool_with_max(2).await
 }
 
 /// A DM of `members` — the DM's own key, the sequence row a channel has, one membership each.
@@ -169,66 +135,8 @@ async fn judged(
         .collect()
 }
 
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
-}
-
 async fn start_server(pool: PgPool) -> String {
-    let state = AppState::new(
-        pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
-    );
-    let app = build_app(state);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind");
-    let address: SocketAddr = listener.local_addr().expect("address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    common::start_server_with_secret(pool, TEST_JWT_SECRET).await
 }
 
 // --- a global log capture (the server's own worker threads emit; a thread-local one sees nothing) -----

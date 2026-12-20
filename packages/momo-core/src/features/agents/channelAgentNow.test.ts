@@ -307,4 +307,16 @@ describe("「지금 실행 중」 읽기 (#5686)", () => {
     expect(calls).toBe(2);
     expect(all.truncated).toBe(false);
   });
+
+  it("scope=mine을 쪽마다 그대로 전달한다(내 작업만 고르는 따라보기 입구용)", async () => {
+    const scopes: Array<string | undefined> = [];
+    await fetchAllActiveAgentRuns("ws", {
+      scope: "mine",
+      fetchPage: async (_ws, options = {}) => {
+        scopes.push(options.scope);
+        return { runs: [agentRunActivePageFromWire({ runs: [wireRun("m1")] }).runs[0]!] };
+      },
+    });
+    expect(scopes).toEqual(["mine"]);
+  });
 });

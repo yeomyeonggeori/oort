@@ -214,6 +214,11 @@ paths:
               description: Seconds until another check is admitted.
               schema:
                 type: integer
+        "503":
+          description: >-
+            `model_vault_closed` — a stored model vault envelope could not be
+            opened; no provider was called and no legacy, env, or backup
+            fallback was attempted.
 
   # ===========================================================================
   # MOMO-623 / ADR-0135 D2 — provider quota gauge.

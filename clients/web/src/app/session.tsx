@@ -4,11 +4,13 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { BOOT_RESTORE_BUDGET_MS } from "@/app/boot";
+import { SessionVisibilityContext, SignedOutContext } from "./signedOutContext";
 import { currentQueryClient } from "@/app/queryClient";
 import { rowOf } from "@momo/core/lib/accountSet";
 import {
@@ -125,6 +127,8 @@ export interface SessionLifecycle {
  */
 export function useRestoredSession(): SessionLifecycle {
   const switchState = useWorkspaceSwitch();
+  const signedOut = useContext(SignedOutContext);
+  const reportSignedIn = useContext(SessionVisibilityContext);
   const [session, setSession] = useState<LoginResponse | null>(() => {
     if (getWorkspaceSwitchState().phase === "switching") return null;
     return peekRevertSession(getCurrentSlot());
@@ -132,8 +136,12 @@ export function useRestoredSession(): SessionLifecycle {
   const [status, setStatus] = useState<SessionRestoreStatus>(() => {
     if (getWorkspaceSwitchState().phase === "switching") return "restoring";
     if (peekRevertSession(getCurrentSlot()) !== null) return "signed-in";
+    if (signedOut) return "anonymous";
     return hasPersistedSession() ? "restoring" : "anonymous";
   });
+  useLayoutEffect(() => {
+    reportSignedIn?.(status === "signed-in");
+  }, [reportSignedIn, status]);
 
   // DESK-1: whether there is something to resume is a LIVE question, not a
   // one-shot read. Boot no longer blocks the first paint on the desktop keychain
@@ -149,7 +157,8 @@ export function useRestoredSession(): SessionLifecycle {
   // on the store notification that a fresh sign-in emits, and rotate a token
   // that was issued one millisecond ago.
   const attempted = useRef(
-    getWorkspaceSwitchState().phase === "switching" ||
+    signedOut ||
+      getWorkspaceSwitchState().phase === "switching" ||
       peekRevertSession(getCurrentSlot()) !== null
   );
   // Counts sign-ins on this screen. A restore that answers after the person
