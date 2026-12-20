@@ -11,6 +11,8 @@
 //                expiresAtMs, token }
 // GET    /v1/workspaces/{ws}/dev-access/credentials[?scope=all]
 //          { credentials: DevCredential[] }   (live ones only, newest first)
+// GET    /v1/workspaces/{ws}/dev-access/credentials/{credentialId}/calls
+//          { calls: DevCredentialCall[] }     (latest 20, newest first, on demand)
 // DELETE /v1/workspaces/{ws}/dev-access/credentials/{id}
 //          { id, kind, revokedNow }           (idempotent, a repeat is 200)
 //
@@ -43,7 +45,9 @@
 // `kind` is closed (it decides which actions exist), so an unknown kind is an error.
 
 import { ApiError, authedRequest } from "../../lib/api";
+import { createGuardedQuery, type GuardedQueryOptions, type GuardedQuerySettleResult, type GuardedQueryState } from "../../lib/guardedQuery";
 import { NetworkError } from "../../lib/http";
+import { isCurrentSession, sessionStamp } from "../../lib/sessionStamp";
 import {
   arrayField,
   bool,
@@ -219,6 +223,31 @@ export interface RevokeDevCredentialResult {
   revokedNow: boolean;
 }
 
+/** Server cap on recent call history rows per connection (ADR-0216 D25, OpenAPI `maxItems: 20`). */
+export const DEV_CREDENTIAL_CALLS_MAX = 20;
+/** Closed wire vocabulary for a recorded call result (OpenAPI `DevCredentialCall.result`). */
+export const DEV_CREDENTIAL_CALL_RESULTS = [
+  "success", "scope_denied", "scope_capped", "role_denied", "rate_limited",
+] as const;
+export type DevCredentialCallResult = (typeof DEV_CREDENTIAL_CALL_RESULTS)[number];
+export function isDevCredentialCallResult(value: unknown): value is DevCredentialCallResult {
+  return typeof value === "string" && (DEV_CREDENTIAL_CALL_RESULTS as readonly string[]).includes(value);
+}
+
+/** One diagnostic call entry for a developer connection (no args, resolved paths, or secrets). */
+export interface DevCredentialCall { name: string; result: DevCredentialCallResult; calledAtMs: number }
+export interface ListDevCredentialCallsOptions { signal?: AbortSignal }
+/** Distinguishes a revoked connection's past history from an empty 200 call log (ADR-0216 D25). */
+export type DevCredentialCallsStateKind = "empty" | "active_history" | "revoked_history";
+
+export function devCredentialCallsKind(
+  calls: readonly DevCredentialCall[],
+  options: { revoked?: boolean } = {}
+): DevCredentialCallsStateKind {
+  if (calls.length === 0) return "empty";
+  return options.revoked === true ? "revoked_history" : "active_history";
+}
+
 // ---- parsers -------------------------------------------------------------------
 
 function required(source: unknown, key: string): string {
@@ -385,6 +414,28 @@ export function parseRevokeDevCredential(value: unknown): RevokeDevCredentialRes
   };
 }
 
+const CALL_NAME_FORBIDDEN =
+  /[?\r\n]|momo_dev_v\d+\.|bearer\s+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/** Keeps only `{ name, result, calledAtMs }` and fails closed on query strings, resolved UUID paths, or secret markers. */
+export function parseDevCredentialCall(value: unknown): DevCredentialCall {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const name = required(source, "name"), result = str(source, "result"), calledAtMs = requiredNumber(source, "calledAtMs");
+  if (name.trim() === "" || CALL_NAME_FORBIDDEN.test(name) || !isDevCredentialCallResult(result) || !Number.isSafeInteger(calledAtMs) || calledAtMs < 0) {
+    throw new WireShapeError();
+  }
+  return { name, result, calledAtMs };
+}
+
+/** Preserves server order and same-millisecond distinct calls; enforces OpenAPI `maxItems: 20`. */
+export function parseDevCredentialCallList(value: unknown): DevCredentialCall[] {
+  const source = record(value);
+  const rows = source === null ? null : arrayField(source, "calls");
+  if (rows === null || rows.length > DEV_CREDENTIAL_CALLS_MAX) throw new WireShapeError();
+  return rows.map(parseDevCredentialCall);
+}
+
 // ---- request body ----------------------------------------------------------------
 
 /**
@@ -481,6 +532,58 @@ export async function revokeDevCredential(
     { method: "DELETE" }
   );
   return parseRevokeDevCredential(res.jsonOrNull<unknown>());
+}
+
+function callsSessionAbortError(): Error {
+  return typeof DOMException === "function"
+    ? new DOMException("dev_credential_calls_aborted", "AbortError")
+    : Object.assign(new Error("dev_credential_calls_aborted"), { name: "AbortError" });
+}
+
+/** Latest 20 calls for one connection (ADR-0216 D25–D26), separate from `listDevCredentials`. */
+export async function listDevCredentialCalls(
+  workspaceId: string,
+  credentialId: string,
+  options: ListDevCredentialCallsOptions = {}
+): Promise<DevCredentialCall[]> {
+  if (workspaceId.trim() === "" || credentialId.trim() === "") throw new WireShapeError();
+  const startedAs = sessionStamp();
+  const res = await authedRequest(
+    `${root(workspaceId)}/credentials/${encodeURIComponent(credentialId)}/calls`,
+    { cache: "no-store", ...(options.signal === undefined ? {} : { signal: options.signal }) }
+  );
+  if (!isCurrentSession(startedAs)) throw callsSessionAbortError();
+  return parseDevCredentialCallList(res.jsonOrNull<unknown>());
+}
+
+/** Scope key isolating call-history reads per workspace and connection (case-insensitive UUIDs). */
+export function devCredentialCallsScopeKey(workspaceId: string, credentialId: string): string {
+  return `dev-credential-calls:${workspaceId.trim().toLowerCase()}:${credentialId.trim().toLowerCase()}`;
+}
+
+export interface DevCredentialCallsReader {
+  getState(): GuardedQueryState<DevCredentialCall[]>;
+  calls(): DevCredentialCall[];
+  subscribe(listener: (state: GuardedQueryState<DevCredentialCall[]>) => void): () => void;
+  read(workspaceId: string, credentialId: string): Promise<GuardedQuerySettleResult<DevCredentialCall[]>>;
+  purgeScope(nextScopeKey?: string): void;
+  syncSession(): GuardedQueryState<DevCredentialCall[]>;
+}
+
+/** Guarded reader blocking stale 200s after connection switch, permission denial, duplicate race, or session change. */
+export function createDevCredentialCallsReader(options: GuardedQueryOptions = {}): DevCredentialCallsReader {
+  const query = createGuardedQuery<DevCredentialCall[]>(options);
+  return {
+    getState: () => query.getState(),
+    calls: () => { const s = query.getState(); return s.status === "granted" ? s.data : []; },
+    subscribe: (listener) => query.subscribe(listener),
+    read: (workspaceId, credentialId) =>
+      query.run(({ signal }) => listDevCredentialCalls(workspaceId, credentialId, { signal }), {
+        scopeKey: devCredentialCallsScopeKey(workspaceId, credentialId),
+      }),
+    purgeScope: (nextScopeKey) => { query.purgeScope(nextScopeKey); },
+    syncSession: () => query.syncSession(),
+  };
 }
 
 // ---- failures ------------------------------------------------------------------------

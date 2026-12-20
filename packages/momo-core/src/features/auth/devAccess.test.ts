@@ -1,21 +1,31 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
+import { nextSessionEpoch } from "../../lib/sessionStamp";
 import { WireShapeError } from "../../lib/wire";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
 import {
   buildCreateDevCredentialBody,
   createDevCredential,
+  createDevCredentialCallsReader,
+  DEV_CREDENTIAL_CALL_RESULTS,
+  DEV_CREDENTIAL_CALLS_MAX,
   devAccessError,
+  devCredentialCallsKind,
+  devCredentialCallsScopeKey,
   getDevAccessPolicy,
+  listDevCredentialCalls,
   listDevCredentials,
   parseCreatedDevCredential,
   parseDevAccessPolicy,
   parseDevCredential,
+  parseDevCredentialCall,
+  parseDevCredentialCallList,
   parseDevCredentialList,
   parseRevokeDevCredential,
   revokeDevCredential,
   type CreateDevCredentialInput,
+  type DevCredentialCall,
 } from "./devAccess";
 
 // #4663: developer access wire (ADR-0216 D2, D3, D6, D7). The JSON below is the shape
@@ -626,5 +636,183 @@ describe("mcp-E3 / mcp-E4 / mcp-E8 wire contract (#7456)", () => {
     ["cappedScopes with non-string", { cappedScopes: ["dev:search", 9] }],
   ])("refuses a credential row with %s", (_name, patch) => {
     expect(() => parseDevCredential({ ...CARD, ...patch })).toThrow(WireShapeError);
+  });
+});
+
+describe("developer credential recent calls (#7877, ADR-0216 D25-D26/D29)", () => {
+  const WS_B = "019f9b10-0000-7000-8000-00000000a002";
+  const CALL_ROW = (overrides: Record<string, unknown> = {}) => ({
+    name: "GET /v1/workspaces/{ws}/dev-access/self", result: "success" as const, calledAtMs: 1_800_000_000_000, ...overrides,
+  });
+
+  it("reads 0, 1, and 20 calls in server order on demand and keeps listDevCredentials separate", async () => {
+    installHost();
+    const twenty = Array.from({ length: DEV_CREDENTIAL_CALLS_MAX }, (_, i) => CALL_ROW({
+      name: i % 2 === 0 ? "oort_me_read" : "GET /v1/workspaces/{ws}/channels/{ch}/messages",
+      result: DEV_CREDENTIAL_CALL_RESULTS[i % DEV_CREDENTIAL_CALL_RESULTS.length],
+      calledAtMs: 1_800_000_020_000 - i * 1000,
+    }));
+    const queue = [{ credentials: [CARD] }, { calls: [] }, { calls: [twenty[0]] }, { calls: twenty }];
+    const seen = stubFetch(() => jsonResponse(queue.shift()!));
+    await listDevCredentials(WS);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.url).toBe(`https://oort.test/v1/workspaces/${WS}/dev-access/credentials`);
+    await expect(listDevCredentialCalls(WS, CARD_ID)).resolves.toEqual([]);
+    await expect(listDevCredentialCalls(WS, CARD_ID)).resolves.toEqual([twenty[0]]);
+    const full = await listDevCredentialCalls(WS, CARD_ID);
+    expect(full).toEqual(twenty);
+    for (const req of seen.slice(1)) {
+      expect(req).toEqual({
+        url: `https://oort.test/v1/workspaces/${WS}/dev-access/credentials/${CARD_ID}/calls`,
+        method: "GET", body: undefined, cache: "no-store",
+      });
+    }
+    const encoded = stubFetch(() => jsonResponse({ calls: [] }));
+    await listDevCredentialCalls("ws/odd id", "card/../id");
+    expect(encoded[0]?.url).toBe("https://oort.test/v1/workspaces/ws%2Fodd%20id/dev-access/credentials/card%2F..%2Fid/calls");
+    await expect(listDevCredentialCalls(" ", CARD_ID)).rejects.toBeInstanceOf(WireShapeError);
+    await expect(listDevCredentialCalls(WS, "")).rejects.toBeInstanceOf(WireShapeError);
+  });
+
+  it("keeps only name, calledAtMs, and the five result values with zero args, paths, or secrets", () => {
+    const parsed = parseDevCredentialCall({
+      ...CALL_ROW({ name: "oort_me_send", result: "scope_capped" }),
+      args: { query: "private" }, path: `/v1/workspaces/${WS}/channels/${CHANNEL_A}/messages`,
+      channelId: CHANNEL_A, archived: true, secret: "x", authorization: "Bearer x",
+    });
+    expect(parsed).toEqual({ name: "oort_me_send", result: "scope_capped", calledAtMs: 1_800_000_000_000 });
+    expect(Object.keys(parsed).sort()).toEqual(["calledAtMs", "name", "result"]);
+    for (const result of DEV_CREDENTIAL_CALL_RESULTS) expect(parseDevCredentialCall(CALL_ROW({ result })).result).toBe(result);
+    const badRows: unknown[] = [
+      null, omit(CALL_ROW(), "name"), CALL_ROW({ name: "   " }),
+      CALL_ROW({ name: "GET /v1/workspaces/{ws}/channels?limit=5" }), CALL_ROW({ name: `GET /v1/workspaces/${WS}/channels` }),
+      CALL_ROW({ name: "oort_me_read momo_dev_v1.ws.ab" }), CALL_ROW({ name: "Bearer ab" }),
+      CALL_ROW({ result: "denied" }), CALL_ROW({ result: "error" }),
+      CALL_ROW({ calledAtMs: 1_800_000_000_000.5 }), CALL_ROW({ calledAtMs: -1 }), CALL_ROW({ calledAtMs: "1800000000000" }),
+    ];
+    for (const bad of badRows) expect(() => parseDevCredentialCall(bad)).toThrow(WireShapeError);
+    expect(() => parseDevCredentialCallList({})).toThrow(WireShapeError);
+    expect(() => parseDevCredentialCallList({ calls: "none" })).toThrow(WireShapeError);
+    const over = Array.from({ length: DEV_CREDENTIAL_CALLS_MAX + 1 }, (_, i) => CALL_ROW({ calledAtMs: 1_800_000_000_000 + i }));
+    expect(() => parseDevCredentialCallList({ calls: over })).toThrow(WireShapeError);
+  });
+
+  it("preserves two distinct calls at the exact same calledAtMs in server order", () => {
+    const sameMs = 1_800_000_000_123;
+    const rows: DevCredentialCall[] = [
+      { name: "oort_me_send", result: "scope_denied", calledAtMs: sameMs },
+      { name: "oort_me_read", result: "success", calledAtMs: sameMs },
+    ];
+    const sameTool: DevCredentialCall[] = [
+      { name: "oort_me_read", result: "rate_limited", calledAtMs: sameMs },
+      { name: "oort_me_read", result: "success", calledAtMs: sameMs },
+    ];
+    expect(parseDevCredentialCallList({ calls: rows })).toEqual(rows);
+    expect(parseDevCredentialCallList({ calls: sameTool })).toEqual(sameTool);
+  });
+
+  it("reads self/subordinate/guest-own calls, propagates peer-admin 404/403/503, and separates revoked history from empty", async () => {
+    installHost();
+    const guestRows: DevCredentialCall[] = [
+      { name: "POST /v1/workspaces/{ws}/channels/{ch}/messages", result: "role_denied", calledAtMs: 1_800_000_000_200 },
+      { name: "GET /v1/workspaces/{ws}/channels/{ch}/messages", result: "success", calledAtMs: 1_800_000_000_100 },
+    ];
+    stubFetch(() => jsonResponse({ calls: guestRows }));
+    const reader = createDevCredentialCallsReader();
+    expect(await reader.read(WS, CARD_ID)).toMatchObject({ applied: true, state: { status: "granted", data: guestRows } });
+    expect(devCredentialCallsKind(reader.calls(), { revoked: false })).toBe("active_history");
+
+    stubFetch(() => jsonResponse(REVOKED));
+    await expect(revokeDevCredential(WS, CARD_ID)).resolves.toEqual(REVOKED);
+    stubFetch(() => jsonResponse({ calls: [guestRows[1]] }));
+    await reader.read(WS, CARD_ID);
+    expect(reader.calls()).toEqual([guestRows[1]]);
+    expect(devCredentialCallsKind(reader.calls(), { revoked: true })).toBe("revoked_history");
+
+    stubFetch(() => jsonResponse({ calls: [] }));
+    await reader.read(WS, SESSION_ID);
+    expect(reader.getState().status).toBe("granted");
+    expect(reader.calls()).toEqual([]);
+    expect(devCredentialCallsKind([], { revoked: false })).toBe("empty");
+    expect(devCredentialCallsKind([], { revoked: true })).toBe("empty");
+
+    stubFetch(() => jsonResponse({ error: { message: "not found" } }, 404));
+    const peerDenied = await reader.read(WS, CARD_ID);
+    expect(peerDenied.state).toMatchObject({ status: "denied", deniedStatus: 404 });
+    expect(devAccessError(peerDenied.state.error)).toEqual({ kind: "not_found" });
+    expect(reader.calls()).toEqual([]);
+
+    stubFetch(() => jsonResponse({ error: { message: "no", code: "dev_route_not_allowed" } }, 403));
+    expect(devAccessError(await caught(listDevCredentialCalls(WS, CARD_ID)))).toEqual({ kind: "forbidden" });
+    stubFetch(() => jsonResponse({ error: { message: "busy" } }, 503, { "Retry-After": "4" }));
+    expect(devAccessError(await caught(listDevCredentialCalls(WS, CARD_ID)))).toEqual({ kind: "busy", retryAfterSeconds: 4 });
+    stubFetch(() => new Response("<html>gateway</html>", { status: 200 }));
+    expect(await caught(listDevCredentialCalls(WS, CARD_ID))).toBeInstanceOf(WireShapeError);
+  });
+
+  it("blocks stale 200s across connection switch, permission revocation, duplicate requests, and session change", async () => {
+    installHost();
+    expect(devCredentialCallsScopeKey(WS.toUpperCase(), CARD_ID.toUpperCase())).toBe(devCredentialCallsScopeKey(WS, CARD_ID));
+    let release!: (res: Response) => void;
+    const stallFirst = (secondRes: Response, onAbort?: () => void) => {
+      let step = 0;
+      vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+        if (++step === 1) {
+          if (onAbort) init?.signal?.addEventListener("abort", onAbort);
+          return new Promise<Response>((r) => { release = r; });
+        }
+        return Promise.resolve(secondRes);
+      }));
+    };
+
+    stallFirst(jsonResponse({ error: { message: "not found" } }, 404));
+    const revokeReader = createDevCredentialCallsReader();
+    const slowBeforeRevoke = revokeReader.read(WS, CARD_ID);
+    expect((await revokeReader.read(WS, CARD_ID)).state).toMatchObject({ status: "denied", deniedStatus: 404 });
+    release(jsonResponse({ calls: [CALL_ROW()] }));
+    expect(await slowBeforeRevoke).toMatchObject({ applied: false, discardReason: "denied_lock" });
+    expect(revokeReader.calls()).toEqual([]);
+
+    const oldCall = CALL_ROW({ name: "oort_me_read", calledAtMs: 1_800_000_000_001 });
+    const freshCall = CALL_ROW({ name: "oort_me_send", calledAtMs: 1_800_000_000_002 });
+    const newerCall = CALL_ROW({ name: "oort_me_channels", calledAtMs: 1_800_000_000_003 });
+    stallFirst(jsonResponse({ calls: [freshCall] }));
+    const dupReader = createDevCredentialCallsReader();
+    const first = dupReader.read(WS, CARD_ID);
+    expect(await dupReader.read(WS, CARD_ID)).toMatchObject({ applied: true, state: { status: "granted", data: [freshCall] } });
+    release(jsonResponse({ calls: [oldCall] }));
+    expect(await first).toMatchObject({ applied: false, discardReason: "stale_seq" });
+    expect(dupReader.calls()).toEqual([freshCall]);
+    stubFetch(() => jsonResponse({ calls: [newerCall] }));
+    expect(await dupReader.read(WS, CARD_ID)).toMatchObject({ applied: true, state: { data: [newerCall] } });
+
+    let aborted = false;
+    stallFirst(jsonResponse({ calls: [] }), () => { aborted = true; });
+    const switchReader = createDevCredentialCallsReader();
+    const pendingCardA = switchReader.read(WS, CARD_ID);
+    await switchReader.read(WS, SESSION_ID);
+    expect(aborted).toBe(true);
+    release(jsonResponse({ calls: [CALL_ROW()] }));
+    expect(await pendingCardA).toMatchObject({ applied: false, discardReason: "scope_mismatch" });
+    expect(switchReader.calls()).toEqual([]);
+
+    stallFirst(jsonResponse({ calls: [] }));
+    const pendingWsA = switchReader.read(WS, CARD_ID);
+    await switchReader.read(WS_B, CARD_ID);
+    release(jsonResponse({ calls: [CALL_ROW()] }));
+    expect(await pendingWsA).toMatchObject({ applied: false, discardReason: "scope_mismatch" });
+
+    const releases: Array<(res: Response) => void> = [];
+    stubFetch(() => jsonResponse({ calls: [CALL_ROW()] }));
+    await switchReader.read(WS, CARD_ID);
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((r) => { releases.push(r); })));
+    const pendingDirect = listDevCredentialCalls(WS, CARD_ID);
+    const pendingSession = switchReader.read(WS, CARD_ID);
+    nextSessionEpoch();
+    expect(switchReader.calls()).toEqual([]);
+    for (const r of releases) r(jsonResponse({ calls: [CALL_ROW()] }));
+    await expect(pendingDirect).rejects.toMatchObject({ name: "AbortError" });
+    expect(await pendingSession).toMatchObject({ applied: false, discardReason: "session_mismatch" });
+    expect(switchReader.calls()).toEqual([]);
   });
 });
