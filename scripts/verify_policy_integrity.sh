@@ -272,10 +272,42 @@ policy_path_exact() {
   esac
 }
 
-policy_path() {
-  if policy_path_exact "$1"; then
-    return 0
-  fi
+policy_path_is_non_ascii() {
+  local LC_ALL=C
+  case "$1" in
+    *[![:print:][:space:]]*) return 0 ;;
+  esac
+  return 1
+}
+
+policy_path_parent_dir_exact() {
+  case "$1" in
+    .github|\
+    .github/workflows|\
+    scripts|\
+    scripts/hooks|\
+    scripts/tests|\
+    scripts/tests/fixtures|\
+    scripts/tests/fixtures/advisories|\
+    scripts/tests/fixtures/policy-integrity|\
+    docs|\
+    docs/security|\
+    docs/adr|\
+    packages|\
+    packages/momo-core|\
+    packages/momo-core/src|\
+    packages/momo-core/src/i18n|\
+    packages/momo-core/src/i18n/tooling)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+policy_path_ascii_nocase() {
+  local LC_ALL=C
   local was_nocasematch=0
   local rc=1
   if shopt -q nocasematch; then
@@ -289,6 +321,51 @@ policy_path() {
     shopt -u nocasematch
   fi
   return "$rc"
+}
+
+policy_path_parent_dir_nocase() {
+  local LC_ALL=C
+  local was_nocasematch=0
+  local rc=1
+  if shopt -q nocasematch; then
+    was_nocasematch=1
+  fi
+  shopt -s nocasematch
+  if policy_path_parent_dir_exact "$1"; then
+    rc=0
+  fi
+  if [ "$was_nocasematch" -eq 0 ]; then
+    shopt -u nocasematch
+  fi
+  return "$rc"
+}
+
+policy_path() {
+  local path="$1"
+  local prefix="$path"
+  # Any non-ASCII (or control) byte is treated conservatively as a policy path
+  # so Unicode case-folding, normalization, or ignorable code points cannot
+  # overwrite protected paths on macOS case/normalization-insensitive volumes.
+  if policy_path_is_non_ascii "$path"; then
+    return 0
+  fi
+  # A leaf path colliding (case-insensitively) with a parent directory of a
+  # protected policy path would occlude that directory on macOS checkouts.
+  if policy_path_parent_dir_nocase "$path"; then
+    return 0
+  fi
+  # Walk parent directory prefixes so a file placed beneath a protected file
+  # path (e.g. agents.md/x) is also classified as a policy path.
+  while true; do
+    if policy_path_exact "$prefix" || policy_path_ascii_nocase "$prefix"; then
+      return 0
+    fi
+    case "$prefix" in
+      */*) prefix="${prefix%/*}" ;;
+      *) break ;;
+    esac
+  done
+  return 1
 }
 
 select_audit_evidence() {
@@ -450,7 +527,7 @@ read_branch_tip_sha() {
   local label="$3"
   local endpoint tip_sha
 
-  endpoint="$(branch_endpoint "$branch")"
+  endpoint="$(branch_endpoint "$branch")" || exit 1
   api_object "$endpoint" "$output" \
     || fail "$label branch tip is unavailable: $branch"
   if ! tip_sha="$(jq -er --arg branch "$branch" '
@@ -463,61 +540,67 @@ read_branch_tip_sha() {
   printf '%s\n' "$tip_sha"
 }
 
-verify_base_branch_freshness() {
-  local branch="$1"
-  local base_sha="$2"
+validate_tip_compare_response() {
+  local compare_json="$1"
+  local tip_sha="$2"
   local head_sha="$3"
-  local branch_json="$4"
-  local compare_json="$5"
-  local tip_sha
 
-  tip_sha="$(read_branch_tip_sha "$branch" "$branch_json" "canonical base")"
-  if [ "$tip_sha" != "$base_sha" ]; then
-    api_object "repos/$REPO/compare/${tip_sha}...${head_sha}" "$compare_json" \
-      || fail "base branch tip compare metadata is unavailable"
-    if ! jq -e \
-      --arg repo "$REPO" \
-      --arg tip "$tip_sha" \
-      --arg head "$head_sha" '
-      "https://api.github.com/repos/" as $api_prefix |
-      ("/compare/" + $tip + "..." + $head) as $api_suffix |
-      (.url | type == "string") and
-      (.url | startswith($api_prefix)) and
-      (.url | endswith($api_suffix)) and
-      ((.url | length) == (($api_prefix | length) + ($repo | length) + ($api_suffix | length))) and
-      ((.url | ltrimstr($api_prefix) | rtrimstr($api_suffix) | ascii_downcase) == ($repo | ascii_downcase)) and
-      (.base_commit | type == "object") and
-      .base_commit.sha == $tip and
-      (.merge_base_commit | type == "object") and
-      (.merge_base_commit.sha | type == "string" and test("^[0-9a-f]{40}$")) and
-      (.status | type == "string" and (. == "ahead" or . == "behind" or . == "diverged" or . == "identical")) and
-      (.ahead_by | type == "number" and floor == . and . >= 0) and
-      (.behind_by | type == "number" and floor == . and . >= 0) and
-      (.total_commits | type == "number" and floor == . and . >= 0) and
-      (.commits | type == "array") and
-      ((.commits | length) <= .total_commits) and
-      all(.commits[]; type == "object" and (.sha | type == "string" and test("^[0-9a-f]{40}$"))) and
-      (
-        (.total_commits == 0 and (.commits | length) == 0) or
-        (.total_commits > 0 and (.commits | length) > 0 and .commits[-1].sha == $head)
-      )
-    ' "$compare_json" >/dev/null 2>&1; then
-      fail "base branch tip compare response has an invalid shape or base/head SHA mismatch"
-    fi
-    if ! jq -e \
-      --arg tip "$tip_sha" \
-      --arg head "$head_sha" '
-      .behind_by == 0 and
-      .merge_base_commit.sha == $tip and
-      (
-        (.status == "ahead" and .ahead_by > 0 and .total_commits > 0) or
-        (.status == "identical" and .ahead_by == 0 and .total_commits == 0 and $tip == $head)
-      )
-    ' "$compare_json" >/dev/null 2>&1; then
-      fail "base 가 앞서 있어요 — 트랙에 먼저 맞추세요 (base=$branch tip=$tip_sha pr_base=$base_sha head=$head_sha)"
-    fi
+  if ! jq -e \
+    --arg repo "$REPO" \
+    --arg tip "$tip_sha" \
+    --arg head "$head_sha" '
+    "https://api.github.com/repos/" as $api_prefix |
+    ("/compare/" + $tip + "..." + $head) as $api_suffix |
+    (.url | type == "string") and
+    (.url | startswith($api_prefix)) and
+    (.url | endswith($api_suffix)) and
+    ((.url | length) == (($api_prefix | length) + ($repo | length) + ($api_suffix | length))) and
+    ((.url | ltrimstr($api_prefix) | rtrimstr($api_suffix) | ascii_downcase) == ($repo | ascii_downcase)) and
+    (.base_commit | type == "object") and
+    .base_commit.sha == $tip and
+    (.merge_base_commit | type == "object") and
+    (.merge_base_commit.sha | type == "string" and test("^[0-9a-f]{40}$")) and
+    (.status | type == "string" and (. == "ahead" or . == "behind" or . == "diverged" or . == "identical")) and
+    (.ahead_by | type == "number" and floor == . and . >= 0) and
+    (.behind_by | type == "number" and floor == . and . >= 0) and
+    (.total_commits | type == "number" and floor == . and . >= 0) and
+    (.commits | type == "array") and
+    ((.commits | length) <= .total_commits) and
+    all(.commits[]; type == "object" and (.sha | type == "string" and test("^[0-9a-f]{40}$"))) and
+    (
+      (.total_commits == 0 and (.commits | length) == 0) or
+      (.total_commits > 0 and (.commits | length) > 0 and .commits[-1].sha == $head)
+    )
+  ' "$compare_json" >/dev/null 2>&1; then
+    fail "base branch tip compare response has an invalid shape or base/head SHA mismatch"
   fi
-  printf '%s\n' "$tip_sha"
+}
+
+fetch_validated_tip_compare() {
+  local tip_sha="$1"
+  local head_sha="$2"
+  local compare_json="$3"
+
+  api_object "repos/$REPO/compare/${tip_sha}...${head_sha}" "$compare_json" \
+    || fail "base branch tip compare metadata is unavailable"
+  validate_tip_compare_response "$compare_json" "$tip_sha" "$head_sha"
+}
+
+compare_head_contains_base() {
+  local compare_json="$1"
+  local tip_sha="$2"
+  local head_sha="$3"
+
+  jq -e \
+    --arg tip "$tip_sha" \
+    --arg head "$head_sha" '
+    .behind_by == 0 and
+    .merge_base_commit.sha == $tip and
+    (
+      (.status == "ahead" and .ahead_by > 0 and .total_commits > 0) or
+      (.status == "identical" and .ahead_by == 0 and .total_commits == 0 and $tip == $head)
+    )
+  ' "$compare_json" >/dev/null 2>&1
 }
 
 read_commit_tree_sha() {
@@ -547,10 +630,58 @@ fetch_validated_commit_tree() {
   local label="$4"
   local tree_sha
 
-  tree_sha="$(read_commit_tree_sha "$commit_sha" "$commit_json" "$label")"
+  tree_sha="$(read_commit_tree_sha "$commit_sha" "$commit_json" "$label")" || exit 1
   api_object "repos/$REPO/git/trees/${tree_sha}?recursive=1" "$tree_json" \
     || fail "$label git tree is unavailable"
   validate_git_tree "$tree_json" "$tree_sha" "$label"
+}
+
+filter_policy_paths() {
+  local input_paths="$1"
+  local output_paths="$2"
+  local raw_paths="$output_paths.raw"
+  local path
+
+  : >"$raw_paths"
+  if [ -s "$input_paths" ]; then
+    while IFS= read -r path; do
+      [ -n "$path" ] || continue
+      if policy_path "$path"; then
+        printf '%s\n' "$path" >>"$raw_paths"
+      fi
+    done <"$input_paths"
+  fi
+  LC_ALL=C sort -u "$raw_paths" >"$output_paths"
+}
+
+find_base_ahead_policy_paths() {
+  local candidate_paths="$1"
+  local merge_base_tree_json="$2"
+  local head_tree_json="$3"
+  local pr_base_tree_json="$4"
+  local base_tip_tree_json="$5"
+  local output_paths="$6"
+
+  jq -R -s -r \
+    --slurpfile merge_base "$merge_base_tree_json" \
+    --slurpfile head "$head_tree_json" \
+    --slurpfile pr_base "$pr_base_tree_json" \
+    --slurpfile base_tip "$base_tip_tree_json" '
+    def leaf_map:
+      map(select(.type == "blob" or .type == "commit")
+        | {key: .path, value: (.type + ":" + .mode + ":" + .sha)})
+      | from_entries;
+    ($merge_base[0].tree | leaf_map) as $mb |
+    ($head[0].tree | leaf_map) as $h |
+    ($pr_base[0].tree | leaf_map) as $pb |
+    ($base_tip[0].tree | leaf_map) as $bt |
+    (split("\n") | map(select(length > 0)) | unique)[]
+    | . as $p
+    | select(
+        ($h[$p] == $mb[$p]) and
+        (($bt[$p] != $mb[$p]) or ($pb[$p] != $mb[$p]))
+      )
+  ' "$candidate_paths" >"$output_paths"
 }
 
 diff_tree_sets() {
@@ -596,24 +727,36 @@ collect_base_tree_diff_paths() {
   local base_sha="$1"
   local base_tip_sha="$2"
   local head_sha="$3"
-  local output_paths="$4"
+  local pr_base_tree_json="$4"
+  local base_tip_tree_json="$5"
+  local head_tree_json="$6"
+  local output_paths="$7"
+  local base_to_tip_output_paths="$8"
   local pr_base_commit_json="$TEMP_ROOT/small-pr-base-commit.json"
   local base_tip_commit_json="$TEMP_ROOT/small-base-tip-commit.json"
   local head_commit_json="$TEMP_ROOT/small-head-commit.json"
-  local pr_base_tree_json="$TEMP_ROOT/small-pr-base-tree.json"
-  local base_tip_tree_json="$TEMP_ROOT/small-base-tip-tree.json"
-  local head_tree_json="$TEMP_ROOT/small-head-tree.json"
   local base_tip_tree_arg=""
 
   fetch_validated_commit_tree "$base_sha" "$pr_base_commit_json" "$pr_base_tree_json" "PR base"
   fetch_validated_commit_tree "$head_sha" "$head_commit_json" "$head_tree_json" "PR head"
-  if [ "$base_tip_sha" != "$base_sha" ] && [ "$base_tip_sha" != "$head_sha" ]; then
+  if [ "$base_tip_sha" = "$base_sha" ]; then
+    ln -sf "$pr_base_tree_json" "$base_tip_tree_json"
+  elif [ "$base_tip_sha" = "$head_sha" ]; then
+    ln -sf "$head_tree_json" "$base_tip_tree_json"
+  else
     fetch_validated_commit_tree "$base_tip_sha" "$base_tip_commit_json" "$base_tip_tree_json" "base branch tip"
     base_tip_tree_arg="$base_tip_tree_json"
   fi
 
   if ! diff_tree_sets "$head_tree_json" "$pr_base_tree_json" "$base_tip_tree_arg" "" "$output_paths"; then
     fail "failed to diff PR base/tip and head git trees"
+  fi
+
+  : >"$base_to_tip_output_paths"
+  if [ "$base_tip_sha" != "$base_sha" ]; then
+    if ! diff_tree_sets "$base_tip_tree_json" "$pr_base_tree_json" "" "" "$base_to_tip_output_paths"; then
+      fail "failed to diff PR base and base tip git trees"
+    fi
   fi
 }
 
@@ -622,16 +765,18 @@ collect_changed_paths_from_trees() {
   local base_tip_sha="$2"
   local head_sha="$3"
   local expected_count="$4"
-  local output_paths="$5"
-  local compare_json="$TEMP_ROOT/compare.json"
+  local compare_json="$5"
+  local base_tree_json="$6"
+  local pr_base_tree_json="$7"
+  local base_tip_tree_json="$8"
+  local head_tree_json="$9"
+  local output_paths="${10}"
+  local pr_diff_output_paths="${11}"
+  local base_to_tip_output_paths="${12}"
   local merge_base_commit_json="$TEMP_ROOT/merge-base-commit.json"
   local pr_base_commit_json="$TEMP_ROOT/pr-base-commit.json"
   local base_tip_commit_json="$TEMP_ROOT/base-tip-commit.json"
   local head_commit_json="$TEMP_ROOT/head-commit.json"
-  local base_tree_json="$TEMP_ROOT/merge-base-tree.json"
-  local pr_base_tree_json="$TEMP_ROOT/pr-base-tree.json"
-  local base_tip_tree_json="$TEMP_ROOT/base-tip-tree.json"
-  local head_tree_json="$TEMP_ROOT/head-tree.json"
   local merge_base_sha path_count
   local pr_base_tree_arg=""
   local base_tip_tree_arg=""
@@ -674,16 +819,31 @@ collect_changed_paths_from_trees() {
   if [ "$merge_base_sha" != "$base_sha" ]; then
     fetch_validated_commit_tree "$base_sha" "$pr_base_commit_json" "$pr_base_tree_json" "PR base"
     pr_base_tree_arg="$pr_base_tree_json"
+  else
+    ln -sf "$base_tree_json" "$pr_base_tree_json"
   fi
-  if [ "$base_tip_sha" != "$base_sha" ] \
-    && [ "$base_tip_sha" != "$merge_base_sha" ] \
-    && [ "$base_tip_sha" != "$head_sha" ]; then
+  if [ "$base_tip_sha" = "$base_sha" ]; then
+    ln -sf "$pr_base_tree_json" "$base_tip_tree_json"
+  elif [ "$base_tip_sha" = "$merge_base_sha" ]; then
+    ln -sf "$base_tree_json" "$base_tip_tree_json"
+  elif [ "$base_tip_sha" = "$head_sha" ]; then
+    ln -sf "$head_tree_json" "$base_tip_tree_json"
+  else
     fetch_validated_commit_tree "$base_tip_sha" "$base_tip_commit_json" "$base_tip_tree_json" "base branch tip"
     base_tip_tree_arg="$base_tip_tree_json"
   fi
 
   if ! diff_tree_sets "$head_tree_json" "$base_tree_json" "$pr_base_tree_arg" "$base_tip_tree_arg" "$output_paths"; then
     fail "failed to diff base/merge-base and head git trees"
+  fi
+  if ! diff_tree_sets "$head_tree_json" "$base_tree_json" "" "" "$pr_diff_output_paths"; then
+    fail "failed to diff merge-base and head git trees"
+  fi
+  : >"$base_to_tip_output_paths"
+  if [ "$base_tip_sha" != "$base_sha" ]; then
+    if ! diff_tree_sets "$base_tip_tree_json" "$pr_base_tree_json" "" "" "$base_to_tip_output_paths"; then
+      fail "failed to diff PR base and base tip git trees"
+    fi
   fi
 
   path_count="$(wc -l <"$output_paths" | tr -d '[:space:]')"
@@ -706,11 +866,26 @@ evaluate_policy_change() {
   local base_branch_initial="$TEMP_ROOT/eval-base-branch-initial.json"
   local base_branch_final="$TEMP_ROOT/eval-base-branch-final.json"
   local base_tip_compare="$TEMP_ROOT/eval-base-tip-compare.json"
+  local large_compare="$TEMP_ROOT/compare.json"
+  local merge_base_tree_json="$TEMP_ROOT/eval-merge-base-tree.json"
+  local pr_base_tree_json="$TEMP_ROOT/eval-pr-base-tree.json"
+  local base_tip_tree_json="$TEMP_ROOT/eval-base-tip-tree.json"
+  local head_tree_json="$TEMP_ROOT/eval-head-tree.json"
+  local tip_merge_base_commit_json="$TEMP_ROOT/eval-tip-merge-base-commit.json"
+  local tip_merge_base_tree_fetched="$TEMP_ROOT/eval-tip-merge-base-tree.json"
   local pages="$TEMP_ROOT/files-pages.json"
   local paths="$TEMP_ROOT/changed-paths.txt"
+  local pr_diff_paths="$TEMP_ROOT/pr-diff-paths.txt"
   local tree_paths="$TEMP_ROOT/tree-diff-paths.txt"
-  local policy_paths_raw="$TEMP_ROOT/policy-paths-raw.txt"
+  local base_to_tip_paths="$TEMP_ROOT/base-to-tip-paths.txt"
+  local pr_policy_paths="$TEMP_ROOT/pr-policy-paths.txt"
+  local tree_policy_paths="$TEMP_ROOT/tree-policy-paths.txt"
+  local base_to_tip_policy_paths="$TEMP_ROOT/base-to-tip-policy-paths.txt"
   local policy_paths="$TEMP_ROOT/policy-paths.txt"
+  local tree_only_policy_paths="$TEMP_ROOT/tree-only-policy-paths.txt"
+  local tree_only_base_ahead_paths="$TEMP_ROOT/tree-only-base-ahead-paths.txt"
+  local base_ahead_policy_paths_raw="$TEMP_ROOT/base-ahead-policy-paths-raw.txt"
+  local base_ahead_policy_paths="$TEMP_ROOT/base-ahead-policy-paths.txt"
   local comments="$TEMP_ROOT/comments-pages.json"
   local events="$TEMP_ROOT/events-pages.json"
   local approval="$TEMP_ROOT/approval.json"
@@ -720,7 +895,8 @@ evaluate_policy_change() {
   local approval_final="$TEMP_ROOT/approval-final.json"
   local label_event_final="$TEMP_ROOT/label-event-final.json"
   local expected_count row_count unique_count initial_head initial_head_ref initial_base initial_base_sha
-  local initial_base_tip_sha final_base_tip_sha initial_author initial_author_id initial_changed path
+  local initial_base_tip_sha final_base_tip_sha initial_author initial_author_id initial_changed
+  local reusable_tip_compare_json="" large_merge_base_sha="" tip_compare_json tip_merge_base_sha tip_merge_base_tree_json
 
   read_pr "$initial"
   assert_expected_binding "$initial"
@@ -731,11 +907,12 @@ evaluate_policy_change() {
   initial_author="$(jq -r '.user.login' "$initial")"
   initial_author_id="$(jq -r '.user.id' "$initial")"
   initial_changed="$(jq -r '.changed_files' "$initial")"
-  initial_base_tip_sha="$(verify_base_branch_freshness \
-    "$initial_base" "$initial_base_sha" "$initial_head" \
-    "$base_branch_initial" "$base_tip_compare")"
+  initial_base_tip_sha="$(read_branch_tip_sha \
+    "$initial_base" "$base_branch_initial" "canonical base")" || exit 1
   expected_count="$initial_changed"
   : >"$tree_paths"
+  : >"$pr_diff_paths"
+  : >"$base_to_tip_paths"
   if [ "$expected_count" -lt 3000 ]; then
     api_pages "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" "$pages" \
       || fail "changed-file classification is unavailable"
@@ -764,27 +941,74 @@ evaluate_policy_change() {
     jq -r '[.[][] | (.filename, (.previous_filename // empty))] | unique[]' \
       "$pages" >"$paths"
     collect_base_tree_diff_paths \
-      "$initial_base_sha" "$initial_base_tip_sha" "$initial_head" "$tree_paths"
+      "$initial_base_sha" "$initial_base_tip_sha" "$initial_head" \
+      "$pr_base_tree_json" "$base_tip_tree_json" "$head_tree_json" \
+      "$tree_paths" "$base_to_tip_paths"
+    filter_policy_paths "$paths" "$pr_policy_paths"
+    filter_policy_paths "$tree_paths" "$tree_policy_paths"
+    LC_ALL=C sort -u "$pr_policy_paths" "$tree_policy_paths" >"$policy_paths"
   else
     collect_changed_paths_from_trees \
-      "$initial_base_sha" "$initial_base_tip_sha" "$initial_head" "$expected_count" "$paths"
-  fi
-  : >"$policy_paths_raw"
-  while IFS= read -r path; do
-    [ -n "$path" ] || continue
-    if policy_path "$path"; then
-      printf '%s\n' "$path" >>"$policy_paths_raw"
+      "$initial_base_sha" "$initial_base_tip_sha" "$initial_head" "$expected_count" \
+      "$large_compare" "$merge_base_tree_json" "$pr_base_tree_json" "$base_tip_tree_json" "$head_tree_json" \
+      "$paths" "$pr_diff_paths" "$base_to_tip_paths"
+    large_merge_base_sha="$(jq -r '.merge_base_commit.sha' "$large_compare")"
+    if [ "$initial_base_tip_sha" = "$initial_base_sha" ]; then
+      reusable_tip_compare_json="$large_compare"
     fi
-  done <"$paths"
-  if [ -s "$tree_paths" ]; then
-    while IFS= read -r path; do
-      [ -n "$path" ] || continue
-      if policy_path "$path"; then
-        printf '%s\n' "$path" >>"$policy_paths_raw"
-      fi
-    done <"$tree_paths"
+    filter_policy_paths "$pr_diff_paths" "$pr_policy_paths"
+    filter_policy_paths "$paths" "$policy_paths"
   fi
-  LC_ALL=C sort -u "$policy_paths_raw" >"$policy_paths"
+  filter_policy_paths "$base_to_tip_paths" "$base_to_tip_policy_paths"
+  LC_ALL=C comm -23 "$policy_paths" "$pr_policy_paths" >"$tree_only_policy_paths"
+
+  if [ -s "$tree_only_policy_paths" ] || [ -s "$base_to_tip_policy_paths" ]; then
+    if [ -n "$reusable_tip_compare_json" ]; then
+      tip_compare_json="$reusable_tip_compare_json"
+      validate_tip_compare_response "$tip_compare_json" "$initial_base_tip_sha" "$initial_head"
+    else
+      tip_compare_json="$base_tip_compare"
+      fetch_validated_tip_compare "$initial_base_tip_sha" "$initial_head" "$tip_compare_json"
+    fi
+
+    if ! compare_head_contains_base "$tip_compare_json" "$initial_base_tip_sha" "$initial_head"; then
+      : >"$base_ahead_policy_paths_raw"
+      if [ -s "$base_to_tip_policy_paths" ]; then
+        cat "$base_to_tip_policy_paths" >>"$base_ahead_policy_paths_raw"
+      fi
+      if [ -s "$tree_only_policy_paths" ]; then
+        tip_merge_base_sha="$(jq -r '.merge_base_commit.sha' "$tip_compare_json")"
+        if [ "$tip_merge_base_sha" = "$initial_base_sha" ]; then
+          tip_merge_base_tree_json="$pr_base_tree_json"
+        elif [ -n "$large_merge_base_sha" ] && [ "$tip_merge_base_sha" = "$large_merge_base_sha" ]; then
+          tip_merge_base_tree_json="$merge_base_tree_json"
+        elif [ "$tip_merge_base_sha" = "$initial_head" ]; then
+          tip_merge_base_tree_json="$head_tree_json"
+        elif [ "$tip_merge_base_sha" = "$initial_base_tip_sha" ]; then
+          tip_merge_base_tree_json="$base_tip_tree_json"
+        else
+          fetch_validated_commit_tree "$tip_merge_base_sha" \
+            "$tip_merge_base_commit_json" "$tip_merge_base_tree_fetched" \
+            "base branch tip merge-base"
+          tip_merge_base_tree_json="$tip_merge_base_tree_fetched"
+        fi
+        find_base_ahead_policy_paths \
+          "$tree_only_policy_paths" \
+          "$tip_merge_base_tree_json" \
+          "$head_tree_json" \
+          "$pr_base_tree_json" \
+          "$base_tip_tree_json" \
+          "$tree_only_base_ahead_paths"
+        cat "$tree_only_base_ahead_paths" >>"$base_ahead_policy_paths_raw"
+      fi
+      LC_ALL=C sort -u "$base_ahead_policy_paths_raw" >"$base_ahead_policy_paths"
+      if [ -s "$base_ahead_policy_paths" ]; then
+        echo "[policy-integrity] protected policy paths changed on base/tip but missing from PR head:"
+        sed 's/^/[policy-integrity]   /' "$base_ahead_policy_paths"
+        fail "base 가 먼저 바꾼 정책 파일이 머리에 없어요 — 가지를 base 에 먼저 맞추세요 (base=$initial_base tip=$initial_base_tip_sha pr_base=$initial_base_sha head=$initial_head)"
+      fi
+    fi
+  fi
 
   if [ -s "$policy_paths" ]; then
     echo "[policy-integrity] protected policy paths changed:"
@@ -864,7 +1088,7 @@ evaluate_policy_change() {
       "$final" >/dev/null \
       || fail "required current label is missing at final read: $POLICY_LABEL"
   fi
-  final_base_tip_sha="$(read_branch_tip_sha "$initial_base" "$base_branch_final" "final canonical base")"
+  final_base_tip_sha="$(read_branch_tip_sha "$initial_base" "$base_branch_final" "final canonical base")" || exit 1
   [ "$final_base_tip_sha" = "$initial_base_tip_sha" ] \
     || fail "canonical base branch tip moved during policy evaluation: $initial_base ($initial_base_tip_sha -> $final_base_tip_sha)"
 
@@ -876,7 +1100,6 @@ verify_run_provenance() {
   local final="$TEMP_ROOT/verify-pr-final.json"
   local base_branch="$TEMP_ROOT/verify-base-branch.json"
   local base_branch_final="$TEMP_ROOT/verify-base-branch-final.json"
-  local base_tip_compare="$TEMP_ROOT/verify-base-tip-compare.json"
   local workflow="$TEMP_ROOT/workflow.json"
   local workflow_final="$TEMP_ROOT/workflow-final.json"
   local repo_metadata="$TEMP_ROOT/repository.json"
@@ -899,8 +1122,7 @@ verify_run_provenance() {
   head_ref="$(jq -r '.head.ref' "$initial")"
   base="$(jq -r '.base.ref' "$initial")"
   base_sha="$(jq -r '.base.sha' "$initial")"
-  base_tip_sha="$(verify_base_branch_freshness \
-    "$base" "$base_sha" "$head" "$base_branch" "$base_tip_compare")"
+  base_tip_sha="$(read_branch_tip_sha "$base" "$base_branch" "canonical base")" || exit 1
 
   api_object "repos/$REPO" "$repo_metadata" \
     || fail "repository default-branch metadata is unavailable"
@@ -1102,7 +1324,7 @@ verify_run_provenance() {
     [ "$base_tip_sha" = "$authority_sha" ] \
       || fail "canonical base branch tip moved during provenance verification: $base ($base_tip_sha -> $authority_sha)"
   else
-    base_tip_final="$(read_branch_tip_sha "$base" "$base_branch_final" "final canonical base")"
+    base_tip_final="$(read_branch_tip_sha "$base" "$base_branch_final" "final canonical base")" || exit 1
     [ "$base_tip_final" = "$base_tip_sha" ] \
       || fail "canonical base branch tip moved during provenance verification: $base ($base_tip_sha -> $base_tip_final)"
   fi
