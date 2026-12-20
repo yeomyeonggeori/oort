@@ -1687,6 +1687,356 @@ pub fn judge_single_key_pre_call(
     }
 }
 
+/// Evaluation phase distinguishing read-only preview from live pre-send enforcement (로5, #7790).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntitlementEvalPhase {
+    /// Read-only preview: 0 ledger reservations, 0 outbound transmissions.
+    Preview,
+    /// Authoritative pre-send check immediately before outbound transmission.
+    PreSend,
+}
+
+/// Execution site of the target agent (ADR-0228 D1 · D2 · D3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntitlementExecutionSite {
+    Server,
+    OwnerDevice,
+    ExternalConnection,
+}
+
+/// Agent classification and teammate-calling authorization snapshot (ADR-0228 D1 · D3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntitlementAgentClass {
+    Team,
+    Personal {
+        owner_member_id: Uuid,
+        teammate_call_enabled: bool,
+        owner_active_non_guest: bool,
+    },
+    Pending,
+}
+
+/// Authoritative cost bearer for one model call (ADR-0228 D3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CostBearer {
+    /// Owner bears personal key and personal subscription calls (even when teammate calling is on).
+    Owner { member_id: Uuid },
+    /// Invoking human member bears team-credit calls.
+    Caller { member_id: Uuid },
+    /// Server-initiated automated work (welcome, summary, memory consolidation, diagnostic).
+    WorkspaceOwned,
+}
+
+/// Work/job authorization binding checked against live call parameters (ADR-0228 D2 · D3, #7790).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkAuthorizationBinding {
+    pub bound_workspace_id: Uuid,
+    pub bound_run_id: Uuid,
+    pub bound_requester_id: Option<Uuid>,
+    /// Inclusive expiry cutoff: when `now_ms >= expires_at_ms`, the authorization cannot be reused.
+    pub expires_at_ms: Option<i64>,
+}
+
+/// Device team-memory delivery policy snapshot (ADR-0228 D3 · 265줄, #7790).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeviceTeamMemoryPolicy {
+    pub admin_grant_active: bool,
+    pub admin_device_delivery_allowed: bool,
+    pub caller_readable_chars: usize,
+    pub caller_unreadable_chars: usize,
+}
+
+/// Compute team-memory characters permitted for `site`.
+///
+/// On [`EntitlementExecutionSite::OwnerDevice`], returns `0` unless both the admin team-memory
+/// grant and the separate admin device-delivery approval are active; even when allowed,
+/// caller-unreadable characters are always excluded (`0` chars).
+pub fn allowed_device_team_memory_chars(
+    site: EntitlementExecutionSite,
+    policy: DeviceTeamMemoryPolicy,
+) -> usize {
+    if !policy.admin_grant_active {
+        return 0;
+    }
+    if site == EntitlementExecutionSite::OwnerDevice && !policy.admin_device_delivery_allowed {
+        return 0;
+    }
+    policy.caller_readable_chars
+}
+
+/// Full input shared by model entitlement preview and pre-send execution (로5, #7790).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelEntitlementInput {
+    pub run_id: Uuid,
+    pub execution_site: EntitlementExecutionSite,
+    pub agent_class: EntitlementAgentClass,
+    pub agent_active: bool,
+    pub channel_archived: bool,
+    pub caller_can_read_channel: bool,
+    pub work_binding: WorkAuthorizationBinding,
+    pub device_memory: Option<DeviceTeamMemoryPolicy>,
+    /// In [`EntitlementEvalPhase::PreSend`] under [`TeamLimitMode::PerMember`], must be `true`
+    /// (caller-share reservation confirmed) before transmitting.
+    pub member_reservation_confirmed: bool,
+    pub evaluation: CandidateEvaluationInput,
+}
+
+/// Shared verdict returned by both [`preview_model_entitlement`] and
+/// [`evaluate_model_entitlement_pre_send`]. Holds zero secrets or fingerprints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModelEntitlementDecision {
+    pub phase: EntitlementEvalPhase,
+    pub allowed: bool,
+    pub selected_key_id: Option<Uuid>,
+    pub stop_reason: Option<ModelKeyStopReason>,
+    pub cost_bearer: Option<CostBearer>,
+    pub requires_member_reservation: bool,
+    /// Preview always performs 0 reservations.
+    pub reservations_made: usize,
+    /// Single-key / stopped paths never fall back to unspecified environment keys.
+    pub env_fallback_allowed: bool,
+    /// Team keys (original or sub-key) are never delivered to a user's device.
+    pub deliver_team_key_to_device: bool,
+    pub allowed_device_memory_chars: usize,
+    pub single_key_verdict: Option<KeyLimitVerdict>,
+}
+
+fn select_and_judge_key(
+    eval_in: &CandidateEvaluationInput,
+    required_key_id: Option<Uuid>,
+) -> Result<(Uuid, KeyLimitVerdict), (ModelKeyStopReason, Option<KeyLimitVerdict>)> {
+    let eval = evaluate_candidates(eval_in);
+    let sel_id = eval
+        .selected_key_id
+        .filter(|id| required_key_id.is_none_or(|req| *id == req))
+        .ok_or((
+            eval.stop_reason
+                .unwrap_or(ModelKeyStopReason::PermissionDenied),
+            None,
+        ))?;
+    let sel_cand = eval_in
+        .candidates
+        .iter()
+        .find(|c| c.key_id == sel_id)
+        .ok_or((ModelKeyStopReason::PermissionDenied, None))?;
+    let (verdict, _) = judge_single_key_pre_call(
+        sel_cand,
+        eval_in.estimated_max_cost_micro_usd,
+        eval_in.task_budget,
+        eval_in.workspace_monthly_cap,
+        eval_in.now_ms,
+    );
+    if verdict != KeyLimitVerdict::Fits {
+        return Err((
+            verdict
+                .stop_reason()
+                .unwrap_or(ModelKeyStopReason::BudgetExceeded),
+            Some(verdict),
+        ));
+    }
+    Ok((sel_id, verdict))
+}
+
+/// Single shared rule set for both entitlement preview and pre-send execution (ADR-0228 D3, #7790).
+///
+/// Combines liveness, channel archive/readability, work binding/expiry, teammate-calling gate,
+/// cost-bearer attribution, [`evaluate_candidates`], and [`judge_single_key_pre_call`].
+pub fn evaluate_model_entitlement(
+    phase: EntitlementEvalPhase,
+    input: &ModelEntitlementInput,
+) -> ModelEntitlementDecision {
+    let deny =
+        |stop_reason: ModelKeyStopReason,
+         requires_member_reservation: bool,
+         single_key_verdict: Option<KeyLimitVerdict>| ModelEntitlementDecision {
+            phase,
+            allowed: false,
+            selected_key_id: None,
+            stop_reason: Some(stop_reason),
+            cost_bearer: None,
+            requires_member_reservation,
+            reservations_made: 0,
+            env_fallback_allowed: false,
+            deliver_team_key_to_device: false,
+            allowed_device_memory_chars: 0,
+            single_key_verdict,
+        };
+
+    if !input.agent_active || input.channel_archived || !input.caller_can_read_channel {
+        return deny(ModelKeyStopReason::PermissionDenied, false, None);
+    }
+    if input.work_binding.bound_workspace_id != input.evaluation.workspace_id
+        || input.work_binding.bound_run_id != input.run_id
+        || input.work_binding.bound_requester_id != input.evaluation.caller_member_id
+        || input
+            .work_binding
+            .expires_at_ms
+            .is_some_and(|exp| input.evaluation.now_ms >= exp)
+    {
+        return deny(ModelKeyStopReason::PermissionDenied, false, None);
+    }
+
+    let personal_owner_teammate_on = match input.agent_class {
+        EntitlementAgentClass::Pending => {
+            return deny(ModelKeyStopReason::PermissionDenied, false, None);
+        }
+        EntitlementAgentClass::Personal {
+            owner_member_id,
+            teammate_call_enabled,
+            owner_active_non_guest,
+        } => {
+            let Some(caller) = input.evaluation.caller_member_id else {
+                return deny(ModelKeyStopReason::PermissionDenied, false, None);
+            };
+            if !owner_active_non_guest || (caller != owner_member_id && !teammate_call_enabled) {
+                return deny(ModelKeyStopReason::PermissionDenied, false, None);
+            }
+            Some((owner_member_id, teammate_call_enabled))
+        }
+        EntitlementAgentClass::Team => None,
+    };
+
+    let allowed_device_memory_chars = input
+        .device_memory
+        .map(|policy| allowed_device_team_memory_chars(input.execution_site, policy))
+        .unwrap_or(0);
+    let allow = |selected_key_id, cost_bearer, requires_member_reservation, single_key_verdict| {
+        ModelEntitlementDecision {
+            phase,
+            allowed: true,
+            selected_key_id,
+            stop_reason: None,
+            cost_bearer: Some(cost_bearer),
+            requires_member_reservation,
+            reservations_made: 0,
+            env_fallback_allowed: false,
+            deliver_team_key_to_device: false,
+            allowed_device_memory_chars,
+            single_key_verdict,
+        }
+    };
+
+    match input.evaluation.entitlement {
+        SelectedEntitlement::ExternalSubscriptionOrSelfAuth => {
+            if input.evaluation.model.trim().is_empty() {
+                return deny(ModelKeyStopReason::PermissionDenied, false, None);
+            }
+            let bearer = match personal_owner_teammate_on {
+                Some((owner_member_id, _)) => CostBearer::Owner {
+                    member_id: owner_member_id,
+                },
+                None => CostBearer::WorkspaceOwned,
+            };
+            allow(None, bearer, false, None)
+        }
+
+        SelectedEntitlement::LegacyPersonalAssigned {
+            owner_member_id,
+            assigned_key_id,
+        } => {
+            let mut eval_in = input.evaluation.clone();
+            match personal_owner_teammate_on {
+                Some((agent_owner, true)) if agent_owner == owner_member_id => {
+                    eval_in.caller_member_id = Some(owner_member_id);
+                }
+                Some((agent_owner, _)) if agent_owner != owner_member_id => {
+                    return deny(ModelKeyStopReason::PermissionDenied, false, None);
+                }
+                _ if input.evaluation.caller_member_id != Some(owner_member_id) => {
+                    return deny(ModelKeyStopReason::PermissionDenied, false, None);
+                }
+                _ => {}
+            }
+            match select_and_judge_key(&eval_in, Some(assigned_key_id)) {
+                Ok((sel_id, verdict)) => allow(
+                    Some(sel_id),
+                    CostBearer::Owner {
+                        member_id: owner_member_id,
+                    },
+                    false,
+                    Some(verdict),
+                ),
+                Err((reason, verdict)) => deny(reason, false, verdict),
+            }
+        }
+
+        SelectedEntitlement::TeamCredit {
+            limit_mode,
+            attribution,
+        }
+        | SelectedEntitlement::PinnedLink {
+            uses_team_credit: true,
+            limit_mode,
+            attribution,
+            ..
+        } => {
+            let bearer = match attribution {
+                TeamCostAttribution::HumanMember { member_id } => {
+                    if input.evaluation.caller_member_id != Some(member_id) {
+                        return deny(ModelKeyStopReason::PermissionDenied, false, None);
+                    }
+                    CostBearer::Caller { member_id }
+                }
+                TeamCostAttribution::WorkspaceOwned => {
+                    if input.evaluation.purpose != KeyUsagePurpose::AutomatedWork {
+                        return deny(ModelKeyStopReason::PermissionDenied, false, None);
+                    }
+                    CostBearer::WorkspaceOwned
+                }
+                TeamCostAttribution::Unidentified => {
+                    return deny(ModelKeyStopReason::BudgetExceeded, false, None);
+                }
+            };
+            let requires_member_res = limit_mode == TeamLimitMode::PerMember
+                && matches!(attribution, TeamCostAttribution::HumanMember { .. });
+            match select_and_judge_key(&input.evaluation, None) {
+                Ok((sel_id, verdict)) => {
+                    if phase == EntitlementEvalPhase::PreSend
+                        && requires_member_res
+                        && !input.member_reservation_confirmed
+                    {
+                        return deny(
+                            ModelKeyStopReason::MemberLimitReached,
+                            requires_member_res,
+                            Some(verdict),
+                        );
+                    }
+                    allow(Some(sel_id), bearer, requires_member_res, Some(verdict))
+                }
+                Err((reason, verdict)) => deny(reason, requires_member_res, verdict),
+            }
+        }
+
+        SelectedEntitlement::PinnedLink {
+            uses_team_credit: false,
+            ..
+        } => {
+            let bearer = match personal_owner_teammate_on {
+                Some((owner_member_id, _)) => CostBearer::Owner {
+                    member_id: owner_member_id,
+                },
+                None => CostBearer::WorkspaceOwned,
+            };
+            match select_and_judge_key(&input.evaluation, None) {
+                Ok((sel_id, verdict)) => allow(Some(sel_id), bearer, false, Some(verdict)),
+                Err((reason, verdict)) => deny(reason, false, verdict),
+            }
+        }
+    }
+}
+
+/// Preview model entitlement without creating any ledger reservation (로5, #7790).
+pub fn preview_model_entitlement(input: &ModelEntitlementInput) -> ModelEntitlementDecision {
+    evaluate_model_entitlement(EntitlementEvalPhase::Preview, input)
+}
+
+/// Authoritative pre-send model entitlement check sharing the exact preview rule set (로5, #7790).
+pub fn evaluate_model_entitlement_pre_send(
+    input: &ModelEntitlementInput,
+) -> ModelEntitlementDecision {
+    evaluate_model_entitlement(EntitlementEvalPhase::PreSend, input)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3345,5 +3695,330 @@ mod tests {
             CandidateDecisionDetail::PriorConsentMismatchOrAppRead
         );
         assert_eq!(wrong_attr.next_candidate_evaluations, 0);
+    }
+
+    fn entitlement_input(
+        eval: CandidateEvaluationInput,
+        agent_class: EntitlementAgentClass,
+    ) -> ModelEntitlementInput {
+        let run_id = Uuid::from_u128(0x7790_0001);
+        ModelEntitlementInput {
+            run_id,
+            execution_site: EntitlementExecutionSite::Server,
+            agent_class,
+            agent_active: true,
+            channel_archived: false,
+            caller_can_read_channel: true,
+            work_binding: WorkAuthorizationBinding {
+                bound_workspace_id: eval.workspace_id,
+                bound_run_id: run_id,
+                bound_requester_id: eval.caller_member_id,
+                expires_at_ms: Some(NOW_MS + 60_000),
+            },
+            device_memory: None,
+            member_reservation_confirmed: false,
+            evaluation: eval,
+        }
+    }
+
+    /// #7790 AC1 · AC2 · AC3 · AC4 · AC5: preview and pre-send share one rule set across
+    /// personal assigned keys, allowed team keys, pinned failure, teammate calling, PerMember
+    /// reservation gate, work/requester/model/expiry/channel bounds, and owner-device memory.
+    #[test]
+    fn entitlement_preview_matches_pre_send_and_enforces_all_ro5_guards() {
+        let primary = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        let fallback = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+        let env_key = team_key(
+            key(99),
+            None,
+            KeyCandidateSource::UnspecifiedEnvironment,
+            true,
+            BillingOrg::Unknown,
+        );
+        let mut personal_cand = team_key(
+            key(50),
+            Some(ws_a()),
+            KeyCandidateSource::LegacyPersonalAssigned {
+                owner_member_id: human_1(),
+            },
+            true,
+            BillingOrg::Unknown,
+        );
+        personal_cand.allowed_models = ModelAllowance::AllowList(vec!["gpt-5".to_string()]);
+
+        // 1. AC1: Allowed team key preview == pre-send (0 reservations on preview), and
+        //    revoking between preview and send blocks pre-send.
+        let mut team_in = entitlement_input(
+            base_team_input(vec![primary.clone(), fallback.clone(), env_key.clone()]),
+            EntitlementAgentClass::Team,
+        );
+        let team_prev = preview_model_entitlement(&team_in);
+        let team_send = evaluate_model_entitlement_pre_send(&team_in);
+        assert!(team_prev.allowed && team_send.allowed);
+        assert_eq!(team_prev.selected_key_id, Some(key(0)));
+        assert_eq!(team_send.selected_key_id, team_prev.selected_key_id);
+        assert_eq!(team_prev.reservations_made, 0);
+        assert_eq!(
+            team_send.cost_bearer,
+            Some(CostBearer::Caller {
+                member_id: human_1()
+            })
+        );
+        assert!(!team_send.deliver_team_key_to_device);
+
+        // Unpriced team key stopped by `judge_single_key_pre_call` parity in both preview & send.
+        let mut unpriced_team = team_in.clone();
+        unpriced_team.evaluation.estimated_max_cost_micro_usd = None;
+        let up_prev = preview_model_entitlement(&unpriced_team);
+        let up_send = evaluate_model_entitlement_pre_send(&unpriced_team);
+        assert!(!up_prev.allowed && !up_send.allowed);
+        assert_eq!(
+            up_prev.stop_reason,
+            Some(ModelKeyStopReason::BudgetExceeded)
+        );
+        assert_eq!(up_send.stop_reason, up_prev.stop_reason);
+
+        // Revoked team primary + no fallback -> pre-send blocked.
+        team_in.evaluation.candidates = vec![
+            {
+                let mut c = primary.clone();
+                c.revoked = true;
+                c
+            },
+            env_key.clone(),
+        ];
+        assert!(!evaluate_model_entitlement_pre_send(&team_in).allowed);
+
+        // 2. AC1 & AC3: Pinned key failure -> preview == pre-send refused, 0 fallback, 0 env key.
+        let mut pinned_eval = base_team_input(vec![
+            {
+                let mut c = primary.clone();
+                c.revoked = true;
+                c
+            },
+            fallback.clone(),
+            env_key.clone(),
+        ]);
+        pinned_eval.entitlement = SelectedEntitlement::PinnedLink {
+            pinned_key_id: key(0),
+            uses_team_credit: true,
+            limit_mode: TeamLimitMode::Free,
+            attribution: TeamCostAttribution::HumanMember {
+                member_id: human_1(),
+            },
+        };
+        let pinned_in = entitlement_input(pinned_eval, EntitlementAgentClass::Team);
+        let pin_prev = preview_model_entitlement(&pinned_in);
+        let pin_send = evaluate_model_entitlement_pre_send(&pinned_in);
+        assert!(!pin_prev.allowed && !pin_send.allowed);
+        assert_eq!(pin_prev.selected_key_id, None);
+        assert_eq!(pin_send.selected_key_id, None);
+        assert_eq!(pin_prev.stop_reason, pin_send.stop_reason);
+        assert!(!pin_send.env_fallback_allowed);
+
+        // 3. AC1, AC2 & AC3: Personal assigned key — owner allowed, teammate-off refused,
+        //    teammate-on -> owner pays, revoked -> 0 other/env key.
+        let mut pers_eval = base_team_input(vec![
+            personal_cand.clone(),
+            primary.clone(),
+            env_key.clone(),
+        ]);
+        pers_eval.entitlement = SelectedEntitlement::LegacyPersonalAssigned {
+            owner_member_id: human_1(),
+            assigned_key_id: key(50),
+        };
+        let pers_owner_in = entitlement_input(
+            pers_eval.clone(),
+            EntitlementAgentClass::Personal {
+                owner_member_id: human_1(),
+                teammate_call_enabled: false,
+                owner_active_non_guest: true,
+            },
+        );
+        let po_prev = preview_model_entitlement(&pers_owner_in);
+        let po_send = evaluate_model_entitlement_pre_send(&pers_owner_in);
+        assert!(po_prev.allowed && po_send.allowed);
+        assert_eq!(po_prev.selected_key_id, Some(key(50)));
+        assert_eq!(po_send.selected_key_id, po_prev.selected_key_id);
+        assert_eq!(
+            po_send.cost_bearer,
+            Some(CostBearer::Owner {
+                member_id: human_1()
+            })
+        );
+
+        // Teammate calling OFF -> colleague refused.
+        let mut colleague_eval = pers_eval.clone();
+        colleague_eval.caller_member_id = Some(human_2());
+        let colleague_off = entitlement_input(
+            colleague_eval.clone(),
+            EntitlementAgentClass::Personal {
+                owner_member_id: human_1(),
+                teammate_call_enabled: false,
+                owner_active_non_guest: true,
+            },
+        );
+        assert!(!preview_model_entitlement(&colleague_off).allowed);
+        assert!(!evaluate_model_entitlement_pre_send(&colleague_off).allowed);
+
+        // Teammate calling ON + personal key -> allowed, OWNER bears cost.
+        let mut colleague_on = colleague_off.clone();
+        colleague_on.agent_class = EntitlementAgentClass::Personal {
+            owner_member_id: human_1(),
+            teammate_call_enabled: true,
+            owner_active_non_guest: true,
+        };
+        let co_send = evaluate_model_entitlement_pre_send(&colleague_on);
+        assert!(co_send.allowed);
+        assert_eq!(co_send.selected_key_id, Some(key(50)));
+        assert_eq!(
+            co_send.cost_bearer,
+            Some(CostBearer::Owner {
+                member_id: human_1()
+            })
+        );
+
+        // Teammate calling ON + personal subscription -> allowed, OWNER bears cost.
+        let mut sub_on = colleague_on.clone();
+        sub_on.evaluation.entitlement = SelectedEntitlement::ExternalSubscriptionOrSelfAuth;
+        let sub_send = evaluate_model_entitlement_pre_send(&sub_on);
+        assert!(sub_send.allowed);
+        assert_eq!(sub_send.selected_key_id, None);
+        assert_eq!(
+            sub_send.cost_bearer,
+            Some(CostBearer::Owner {
+                member_id: human_1()
+            })
+        );
+
+        // Teammate calling ON + team credit -> allowed, CALLER bears cost.
+        let mut tc_colleague = colleague_on.clone();
+        tc_colleague.evaluation.entitlement = SelectedEntitlement::TeamCredit {
+            limit_mode: TeamLimitMode::Free,
+            attribution: TeamCostAttribution::HumanMember {
+                member_id: human_2(),
+            },
+        };
+        let tc_send = evaluate_model_entitlement_pre_send(&tc_colleague);
+        assert!(tc_send.allowed);
+        assert_eq!(
+            tc_send.cost_bearer,
+            Some(CostBearer::Caller {
+                member_id: human_2()
+            })
+        );
+
+        // Revoked personal assigned key -> 0 fallback to team/env key.
+        let mut revoked_pers = pers_owner_in.clone();
+        revoked_pers.evaluation.candidates[0].revoked = true;
+        let rp_send = evaluate_model_entitlement_pre_send(&revoked_pers);
+        assert!(!rp_send.allowed);
+        assert_eq!(rp_send.selected_key_id, None);
+        assert!(!rp_send.env_fallback_allowed);
+
+        // 4. AC2: PerMember requires caller's quota AND confirmed reservation on PreSend.
+        let mut pm_in = entitlement_input(
+            base_team_input(vec![primary.clone()]),
+            EntitlementAgentClass::Team,
+        );
+        pm_in.evaluation.entitlement = SelectedEntitlement::TeamCredit {
+            limit_mode: TeamLimitMode::PerMember,
+            attribution: TeamCostAttribution::HumanMember {
+                member_id: human_1(),
+            },
+        };
+        // Missing member_quota -> both preview & pre-send refuse.
+        assert_eq!(
+            preview_model_entitlement(&pm_in).stop_reason,
+            Some(ModelKeyStopReason::MemberLimitReached)
+        );
+        assert_eq!(
+            evaluate_model_entitlement_pre_send(&pm_in).stop_reason,
+            Some(ModelKeyStopReason::MemberLimitReached)
+        );
+        // Active quota -> preview allows (0 reservations), pre-send blocks until reserved.
+        pm_in.evaluation.member_quota = Some(MemberQuotaState {
+            member_id: human_1(),
+            issued_key_active: true,
+            budget: BudgetWindowState {
+                limit_micro_usd: 10_000_000,
+                confirmed_spent_micro_usd: 0,
+                active_reserved_micro_usd: 0,
+                unknown_reserved_micro_usd: 0,
+            },
+        });
+        let pm_prev = preview_model_entitlement(&pm_in);
+        assert!(pm_prev.allowed && pm_prev.requires_member_reservation);
+        assert_eq!(pm_prev.reservations_made, 0);
+        assert_eq!(
+            evaluate_model_entitlement_pre_send(&pm_in).stop_reason,
+            Some(ModelKeyStopReason::MemberLimitReached)
+        );
+        pm_in.member_reservation_confirmed = true;
+        assert!(evaluate_model_entitlement_pre_send(&pm_in).allowed);
+
+        // 5. AC3 & AC5: Wrong requester, wrong run, disallowed model, expired auth,
+        //    archived channel, private/unreadable channel all refused.
+        let mut wrong_req = pers_owner_in.clone();
+        wrong_req.work_binding.bound_requester_id = Some(human_2());
+        assert!(!evaluate_model_entitlement_pre_send(&wrong_req).allowed);
+
+        let mut wrong_run = pers_owner_in.clone();
+        wrong_run.work_binding.bound_run_id = Uuid::from_u128(0x7790_9999);
+        assert!(!evaluate_model_entitlement_pre_send(&wrong_run).allowed);
+
+        let mut bad_model = pers_owner_in.clone();
+        bad_model.evaluation.model = "disallowed-model".to_string();
+        assert!(!evaluate_model_entitlement_pre_send(&bad_model).allowed);
+
+        let mut expired = pers_owner_in.clone();
+        expired.work_binding.expires_at_ms = Some(NOW_MS);
+        assert!(!evaluate_model_entitlement_pre_send(&expired).allowed);
+
+        let mut archived = pers_owner_in.clone();
+        archived.channel_archived = true;
+        assert!(!evaluate_model_entitlement_pre_send(&archived).allowed);
+
+        let mut private_lost = pers_owner_in.clone();
+        private_lost.caller_can_read_channel = false;
+        assert!(!evaluate_model_entitlement_pre_send(&private_lost).allowed);
+
+        // 6. AC4: OwnerDevice team memory = 0 before separate admin approval, only readable chars
+        //    after approval, and 0 team keys delivered to device.
+        let mut dev_in = tc_colleague;
+        dev_in.execution_site = EntitlementExecutionSite::OwnerDevice;
+        dev_in.device_memory = Some(DeviceTeamMemoryPolicy {
+            admin_grant_active: true,
+            admin_device_delivery_allowed: false,
+            caller_readable_chars: 240,
+            caller_unreadable_chars: 500,
+        });
+        let dev_before = evaluate_model_entitlement_pre_send(&dev_in);
+        assert!(dev_before.allowed);
+        assert_eq!(dev_before.allowed_device_memory_chars, 0);
+        assert!(!dev_before.deliver_team_key_to_device);
+
+        dev_in.device_memory = Some(DeviceTeamMemoryPolicy {
+            admin_grant_active: true,
+            admin_device_delivery_allowed: true,
+            caller_readable_chars: 240,
+            caller_unreadable_chars: 500,
+        });
+        let dev_after = evaluate_model_entitlement_pre_send(&dev_in);
+        assert!(dev_after.allowed);
+        assert_eq!(dev_after.allowed_device_memory_chars, 240);
+        assert!(!dev_after.deliver_team_key_to_device);
     }
 }

@@ -100,8 +100,10 @@ pub mod github_gate;
 mod hosted_door;
 /// #6773 — the sleeping default identity's 「정해진 말」 (welcome and call paths).
 mod kometto;
-/// #7443 (아17) — live-reply team-key failover, candidate policy, and ledger reservation/settlement.
+/// #7443 (아17) · #7790 (로5) — live-reply key failover, preview/pre-send entitlement parity,
+/// candidate policy, and ledger reservation/settlement.
 mod live_key_failover;
+pub use live_key_failover::{LiveEntitlementPreviewRequest, PreSendGuardVerdict};
 pub mod oauth;
 pub mod partial;
 pub mod payload;
@@ -1266,6 +1268,7 @@ impl AgentWorker {
         // #6773: the team transport is closed because `provider_link` could not be read (not because
         // a stored key is sealed shut) — see `resolve_transport_checked`.
         let mut link_read_failed = false;
+        let mut owner_key_holder: Option<Uuid> = None;
         let mut transport = if let PinOutcome::Applied(pinned_transport, route, kind) = pin {
             cohosted_pin = matches!(kind, PinKind::OperatorEnv);
             if let Some(route) = route {
@@ -1302,6 +1305,7 @@ impl AgentWorker {
                             )
                             .await;
                     }
+                    owner_key_holder = Some(holder);
                     *transport
                 }
                 personal::OwnerKeyTransport::Unavailable(reason) => {
@@ -2019,7 +2023,16 @@ impl AgentWorker {
         let mut cap_notice_sent = false;
         let mut iteration: usize = 0;
         let mut live_key_job_state = live_key_failover::LiveKeyJobState::default();
-        let live_key_pin_ctx = if !pinned {
+        let live_key_pin_ctx = if owner_key_turn {
+            owner_key_holder
+                .zip(transport.key_ref_id)
+                .map(|(owner_member_id, key_ref_id)| {
+                    live_key_failover::LiveKeyPinContext::LegacyPersonalAssigned {
+                        owner_member_id,
+                        key_ref_id,
+                    }
+                })
+        } else if !pinned {
             Some(live_key_failover::LiveKeyPinContext::NotPinned)
         } else if !cohosted_pin {
             transport.key_ref_id.map(|key_ref_id| {
@@ -2125,6 +2138,50 @@ impl AgentWorker {
                 }
             }
 
+            // ADR-0228 D3 · 로5 (#7790) — re-verify channel archive/readability, run deadline,
+            // teammate-call revocation, and live personal/pinned key binding right before send
+            // (0 outbound sends and 0 channel writes if revoked).
+            let expected_owner_key_id = if owner_key_turn {
+                transport.key_ref_id
+            } else {
+                None
+            };
+            let expected_pinned_team_key_id = if pinned && !cohosted_pin {
+                transport.key_ref_id
+            } else {
+                None
+            };
+            match self
+                .reverify_pre_send_guard(
+                    job.workspace_id,
+                    started_address.channel_id,
+                    started_address.agent_member_id,
+                    run_id,
+                    payload.approved_by.or(payload.author_member_id),
+                    payload.is_welcome(),
+                    expected_owner_key_id,
+                    expected_pinned_team_key_id,
+                )
+                .await
+            {
+                Ok(live_key_failover::PreSendGuardVerdict::Allowed) => {}
+                Ok(live_key_failover::PreSendGuardVerdict::SilentStop(reason)) => {
+                    self.mark_run_failed(job.workspace_id, run_id, reason, false)
+                        .await;
+                    self.settle_done(job.id, Some(reason)).await;
+                    return Settlement::Skipped;
+                }
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("pre-send entitlement check: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
+            }
+
             let no_stream = door_turn.is_some() || used_private_tool || private_tools_offered;
             let prompt_chars: usize = request
                 .messages
@@ -2132,13 +2189,11 @@ impl AgentWorker {
                 .map(|message| message.content.chars().count())
                 .sum();
 
-            // #7443 (아17): when `OORT_LIVE_KEY_FAILOVER_ENABLED=true`, route DB-backed team
-            // and pinned-team-link calls through candidate evaluation, ledger reservation,
-            // settlement/release, and confirmed pre-execution failover (max 1 alternate send).
-            // While the switch is off (default), take the legacy path below unchanged with
-            // 0 ledger reservations.
+            // #7443 (아17) · #7790 (로5): when `OORT_LIVE_KEY_FAILOVER_ENABLED=true`, route
+            // DB-backed team, pinned-team-link, and personal-assigned-key calls through shared
+            // entitlement evaluation, ledger reservation, settlement/release, and confirmed
+            // pre-execution failover (max 1 alternate send; 0 fallback for pinned/personal).
             let use_live_key_failover = self.config.live_key_failover_enabled
-                && !owner_key_turn
                 && !transport.is_oauth()
                 && transport.key_ref_id.is_some()
                 && live_key_pin_ctx.is_some();
@@ -2208,6 +2263,12 @@ impl AgentWorker {
                         return self
                             .settle_terminal_failure(&job, &payload, run_id, &reason, &endpoint)
                             .await;
+                    }
+                    live_key_failover::LiveCallExecution::EntitlementRevoked { reason } => {
+                        self.mark_run_failed(job.workspace_id, run_id, reason, false)
+                            .await;
+                        self.settle_done(job.id, Some(reason)).await;
+                        return Settlement::Skipped;
                     }
                     live_key_failover::LiveCallExecution::ProviderFailed {
                         error,
