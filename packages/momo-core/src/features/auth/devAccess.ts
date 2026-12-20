@@ -6,6 +6,9 @@
 // GET    /v1/workspaces/{ws}/dev-access
 //          { policy: "admins" | "members" | "off", allowedScopes?, guestsAllowed?,
 //            canCreate, canManageAll }
+// PATCH  /v1/workspaces/{ws}/dev-access
+//          { policy?, allowedScopes?, guestsAllowed? }
+//          -> { policy, allowedScopes, guestsAllowed, revokedTokens }
 // POST   /v1/workspaces/{ws}/dev-access/credentials
 //          201 { id, kind: "card", name, tool, scopes, channelIds?, createdAtMs,
 //                expiresAtMs, token }
@@ -149,6 +152,45 @@ export interface DevAccessPolicy {
   canManageAll: boolean;
 }
 
+/** Partial update for `PATCH /v1/workspaces/{ws}/dev-access`. Only provided fields are sent. */
+export interface UpdateDevAccessPolicyInput {
+  policy?: DevAccessPolicyValue;
+  allowedScopes?: readonly string[];
+  guestsAllowed?: boolean;
+}
+
+/** Closed JSON body of `PATCH /v1/workspaces/{ws}/dev-access`. */
+export interface UpdateDevAccessPolicyBody {
+  policy?: DevAccessPolicyValue;
+  allowedScopes?: string[];
+  guestsAllowed?: boolean;
+}
+
+/** 200 answer of `PATCH /v1/workspaces/{ws}/dev-access`. Never carries or guesses `canCreate`/`canManageAll`. */
+export interface UpdatedDevAccessPolicy {
+  policy: DevAccessPolicyValue;
+  allowedScopes: string[];
+  guestsAllowed: boolean;
+  revokedTokens: number;
+}
+
+export type DevAccessPolicyUpdateErrorReason =
+  | "empty_update"
+  | "explicit_null"
+  | "invalid_policy"
+  | "invalid_allowed_scopes"
+  | "identity_required"
+  | "invalid_guests_allowed";
+
+export class DevAccessPolicyUpdateError extends Error {
+  readonly reason: DevAccessPolicyUpdateErrorReason;
+  constructor(reason: DevAccessPolicyUpdateErrorReason, message: string) {
+    super(message);
+    this.name = "DevAccessPolicyUpdateError";
+    this.reason = reason;
+  }
+}
+
 export type DevCredentialKind = "card" | "session";
 
 /** One live developer token. Never carries the secret, its hash or the channel ids. */
@@ -273,13 +315,15 @@ function readKind(source: unknown): DevCredentialKind {
   return kind;
 }
 
+function isDevAccessPolicyValue(value: unknown): value is DevAccessPolicyValue {
+  return value === "admins" || value === "members" || value === "off";
+}
+
 export function parseDevAccessPolicy(value: unknown): DevAccessPolicy {
   const source = record(value);
   if (source === null) throw new WireShapeError();
   const policy = str(source, "policy");
-  if (policy !== "admins" && policy !== "members" && policy !== "off") {
-    throw new WireShapeError();
-  }
+  if (!isDevAccessPolicyValue(policy)) throw new WireShapeError();
   const result: DevAccessPolicy = {
     policy,
     canCreate: requiredBool(source, "canCreate"),
@@ -292,6 +336,19 @@ export function parseDevAccessPolicy(value: unknown): DevAccessPolicy {
   }
   if ("guestsAllowed" in source) result.guestsAllowed = requiredBool(source, "guestsAllowed");
   return result;
+}
+
+export function parseUpdateDevAccessPolicy(value: unknown): UpdatedDevAccessPolicy {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const policy = str(source, "policy");
+  if (!isDevAccessPolicyValue(policy)) throw new WireShapeError();
+  const allowedScopes = stringArrayField(source, "allowedScopes");
+  if (allowedScopes === null) throw new WireShapeError();
+  const guestsAllowed = requiredBool(source, "guestsAllowed");
+  const revokedTokens = requiredNumber(source, "revokedTokens");
+  if (!Number.isInteger(revokedTokens) || revokedTokens < 0) throw new WireShapeError();
+  return { policy, allowedScopes: [...allowedScopes], guestsAllowed, revokedTokens };
 }
 
 function optionalStringArray(source: unknown, key: string): string[] | undefined {
@@ -430,6 +487,56 @@ function uniqueIds(ids: readonly string[]): string[] {
   return out;
 }
 
+function rejectPolicyUpdate(reason: DevAccessPolicyUpdateErrorReason, message: string): never {
+  throw new DevAccessPolicyUpdateError(reason, message);
+}
+
+function uniqueScopes(raw: readonly unknown[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string" || item === "" || item.trim() !== item) {
+      rejectPolicyUpdate("invalid_allowed_scopes", "each scope must be a non-empty string");
+    }
+    if (!seen.has(item)) {
+      seen.add(item);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+/** Closed partial body for `PATCH /v1/workspaces/{ws}/dev-access` (ADR-0216 D16 · D29). */
+export function buildUpdateDevAccessPolicyBody(
+  input: UpdateDevAccessPolicyInput
+): UpdateDevAccessPolicyBody {
+  const source = record(input);
+  if (source === null) rejectPolicyUpdate("empty_update", "policy update must be an object");
+  const body: UpdateDevAccessPolicyBody = {};
+
+  if ("policy" in source && source.policy !== undefined) {
+    if (source.policy === null) rejectPolicyUpdate("explicit_null", "policy cannot be null");
+    if (!isDevAccessPolicyValue(source.policy)) rejectPolicyUpdate("invalid_policy", "invalid policy");
+    body.policy = source.policy;
+  }
+  if ("allowedScopes" in source && source.allowedScopes !== undefined) {
+    if (source.allowedScopes === null) rejectPolicyUpdate("explicit_null", "allowedScopes cannot be null");
+    if (!Array.isArray(source.allowedScopes)) rejectPolicyUpdate("invalid_allowed_scopes", "allowedScopes must be an array");
+    const scopes = uniqueScopes(source.allowedScopes);
+    if (!scopes.includes("dev:identity")) rejectPolicyUpdate("identity_required", "allowedScopes must include dev:identity");
+    body.allowedScopes = scopes;
+  }
+  if ("guestsAllowed" in source && source.guestsAllowed !== undefined) {
+    if (source.guestsAllowed === null) rejectPolicyUpdate("explicit_null", "guestsAllowed cannot be null");
+    if (typeof source.guestsAllowed !== "boolean") rejectPolicyUpdate("invalid_guests_allowed", "guestsAllowed must be a boolean");
+    body.guestsAllowed = source.guestsAllowed;
+  }
+  if (body.policy === undefined && body.allowedScopes === undefined && body.guestsAllowed === undefined) {
+    rejectPolicyUpdate("empty_update", "at least one policy field is required");
+  }
+  return body;
+}
+
 // ---- client ------------------------------------------------------------------------
 //
 // A body that is empty or not JSON reads as `null` here, and every parser refuses `null`
@@ -442,6 +549,23 @@ function root(workspaceId: string): string {
 export async function getDevAccessPolicy(workspaceId: string): Promise<DevAccessPolicy> {
   const res = await authedRequest(root(workspaceId), { cache: "no-store" });
   return parseDevAccessPolicy(res.jsonOrNull<unknown>());
+}
+
+/**
+ * Updates supplied workspace developer-access fields once (`PATCH /v1/workspaces/{ws}/dev-access`).
+ * Never auto-retries on failure, never guesses `canCreate`/`canManageAll`, and never accumulates `revokedTokens`.
+ */
+export async function updateDevAccessPolicy(
+  workspaceId: string,
+  input: UpdateDevAccessPolicyInput
+): Promise<UpdatedDevAccessPolicy> {
+  const body = buildUpdateDevAccessPolicyBody(input);
+  const res = await authedRequest(root(workspaceId), {
+    method: "PATCH",
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  return parseUpdateDevAccessPolicy(res.jsonOrNull<unknown>());
 }
 
 /** The caller's own tokens, or with `all` every member's (owner and admin only). */

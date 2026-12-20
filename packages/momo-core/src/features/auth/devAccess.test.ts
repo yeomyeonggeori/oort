@@ -5,8 +5,11 @@ import { WireShapeError } from "../../lib/wire";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
 import {
   buildCreateDevCredentialBody,
+  buildUpdateDevAccessPolicyBody,
   createDevCredential,
+  DEV_ALL_KNOWN_SCOPES,
   devAccessError,
+  DevAccessPolicyUpdateError,
   getDevAccessPolicy,
   listDevCredentials,
   parseCreatedDevCredential,
@@ -14,8 +17,12 @@ import {
   parseDevCredential,
   parseDevCredentialList,
   parseRevokeDevCredential,
+  parseUpdateDevAccessPolicy,
   revokeDevCredential,
+  updateDevAccessPolicy,
   type CreateDevCredentialInput,
+  type DevAccessPolicyValue,
+  type UpdateDevAccessPolicyInput,
 } from "./devAccess";
 
 // #4663: developer access wire (ADR-0216 D2, D3, D6, D7). The JSON below is the shape
@@ -626,5 +633,149 @@ describe("mcp-E3 / mcp-E4 / mcp-E8 wire contract (#7456)", () => {
     ["cappedScopes with non-string", { cappedScopes: ["dev:search", 9] }],
   ])("refuses a credential row with %s", (_name, patch) => {
     expect(() => parseDevCredential({ ...CARD, ...patch })).toThrow(WireShapeError);
+  });
+});
+
+describe("updateDevAccessPolicy (PATCH /dev-access, #7876)", () => {
+  const UPDATED = {
+    policy: "members" as const,
+    allowedScopes: [...DEV_ALL_KNOWN_SCOPES],
+    guestsAllowed: true,
+    revokedTokens: 0,
+  };
+
+  it("sends only changed fields, preserves false, and distinguishes identity-only from explicit full list", () => {
+    expect(buildUpdateDevAccessPolicyBody({ guestsAllowed: false })).toStrictEqual({ guestsAllowed: false });
+    expect(buildUpdateDevAccessPolicyBody({ policy: "admins", guestsAllowed: undefined })).toStrictEqual({ policy: "admins" });
+
+    const identityOnly = buildUpdateDevAccessPolicyBody({ allowedScopes: ["dev:identity"] });
+    const explicitAll = buildUpdateDevAccessPolicyBody({ allowedScopes: [...DEV_ALL_KNOWN_SCOPES, "dev:identity"] });
+    expect(identityOnly).toStrictEqual({ allowedScopes: ["dev:identity"] });
+    expect(explicitAll).toStrictEqual({ allowedScopes: [...DEV_ALL_KNOWN_SCOPES] });
+    expect(explicitAll.allowedScopes).not.toEqual(identityOnly.allowedScopes);
+    expect(buildUpdateDevAccessPolicyBody({ policy: "off", allowedScopes: ["dev:identity"], guestsAllowed: false }))
+      .toStrictEqual({ policy: "off", allowedScopes: ["dev:identity"], guestsAllowed: false });
+  });
+
+  it.each<[string, UpdateDevAccessPolicyInput]>([
+    ["empty object", {}],
+    ["all undefined", { policy: undefined, allowedScopes: undefined, guestsAllowed: undefined }],
+    ["explicit null policy", { policy: null as unknown as DevAccessPolicyValue }],
+    ["explicit null allowedScopes", { allowedScopes: null as unknown as string[] }],
+    ["explicit null guestsAllowed", { guestsAllowed: null as unknown as boolean }],
+    ["policy with null guestsAllowed", { policy: "admins", guestsAllowed: null as unknown as boolean }],
+    ["empty allowedScopes", { allowedScopes: [] }],
+    ["missing dev:identity", { allowedScopes: ["dev:channels:read", "dev:messages:read"] }],
+    ["unknown policy", { policy: "everyone" as unknown as DevAccessPolicyValue }],
+    ["non-boolean guestsAllowed", { guestsAllowed: "false" as unknown as boolean }],
+    ["empty scope entry", { allowedScopes: ["dev:identity", ""] }],
+  ])("refuses invalid patch input (%s) before sending any request", async (_label, input) => {
+    installHost();
+    const seen = stubFetch(() => jsonResponse(UPDATED));
+    expect(() => buildUpdateDevAccessPolicyBody(input)).toThrow(DevAccessPolicyUpdateError);
+    expect(await caught(updateDevAccessPolicy(WS, input))).toBeInstanceOf(DevAccessPolicyUpdateError);
+    expect(seen).toHaveLength(0);
+  });
+
+  it("parses UpdateDevAccessPolicyResponse without guessing canCreate or canManageAll", () => {
+    const narrow = parseUpdateDevAccessPolicy({
+      policy: "admins", allowedScopes: ["dev:identity"], guestsAllowed: false, revokedTokens: 3,
+    });
+    expect(narrow).toStrictEqual({
+      policy: "admins", allowedScopes: ["dev:identity"], guestsAllowed: false, revokedTokens: 3,
+    });
+    expect("canCreate" in narrow).toBe(false);
+    expect("canManageAll" in narrow).toBe(false);
+
+    const full = parseUpdateDevAccessPolicy({ ...UPDATED, canCreate: true, canManageAll: true });
+    expect(full).toStrictEqual(UPDATED);
+    expect("canCreate" in full).toBe(false);
+    expect("canManageAll" in full).toBe(false);
+    expect(full.allowedScopes).toHaveLength(DEV_ALL_KNOWN_SCOPES.length);
+  });
+
+  it.each([
+    ["missing policy", omit(UPDATED, "policy")],
+    ["missing allowedScopes", omit(UPDATED, "allowedScopes")],
+    ["missing guestsAllowed", omit(UPDATED, "guestsAllowed")],
+    ["missing revokedTokens", omit(UPDATED, "revokedTokens")],
+    ["negative revokedTokens", { ...UPDATED, revokedTokens: -1 }],
+    ["fractional revokedTokens", { ...UPDATED, revokedTokens: 1.5 }],
+    ["string revokedTokens", { ...UPDATED, revokedTokens: "0" }],
+    ["null allowedScopes", { ...UPDATED, allowedScopes: null }],
+    ["null guestsAllowed", { ...UPDATED, guestsAllowed: null }],
+  ])("refuses malformed PATCH response (%s)", (_label, body) => {
+    expect(() => parseUpdateDevAccessPolicy(body)).toThrow(WireShapeError);
+  });
+
+  it("never auto-retries once sent and never accumulates revokedTokens across identical calls", async () => {
+    installHost();
+    const replies = [
+      () => jsonResponse({ ...UPDATED, policy: "admins", revokedTokens: 3 }),
+      () => jsonResponse({ ...UPDATED, policy: "admins", revokedTokens: 0 }),
+      () => jsonResponse({ ...UPDATED, policy: "off", revokedTokens: 2 }),
+    ];
+    let i = 0;
+    const seen = stubFetch(() => replies[i++]!());
+
+    expect((await updateDevAccessPolicy(WS, { policy: "admins" })).revokedTokens).toBe(3);
+    expect((await updateDevAccessPolicy(WS, { policy: "admins" })).revokedTokens).toBe(0);
+    expect((await updateDevAccessPolicy(WS, { policy: "off" })).revokedTokens).toBe(2);
+    expect(seen.slice(0, 2)).toEqual([
+      { url: `https://oort.test/v1/workspaces/${WS}/dev-access`, method: "PATCH", body: { policy: "admins" }, cache: "no-store" },
+      { url: `https://oort.test/v1/workspaces/${WS}/dev-access`, method: "PATCH", body: { policy: "admins" }, cache: "no-store" },
+    ]);
+
+    const busySeen = stubFetch(() => jsonResponse({ error: { message: "lock busy" } }, 503, { "Retry-After": "4" }));
+    expect(devAccessError(await caught(updateDevAccessPolicy(WS, { guestsAllowed: false })))).toEqual({ kind: "busy", retryAfterSeconds: 4 });
+    expect(busySeen).toHaveLength(1);
+    expect(busySeen[0]?.body).toStrictEqual({ guestsAllowed: false });
+
+    const netCalls = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
+    vi.stubGlobal("fetch", netCalls);
+    expect(devAccessError(await caught(updateDevAccessPolicy(WS, { guestsAllowed: false })))).toEqual({ kind: "network" });
+    expect(netCalls).toHaveBeenCalledTimes(1);
+
+    const htmlSeen = stubFetch(() => new Response("<html>gateway</html>", { status: 200 }));
+    expect(await caught(updateDevAccessPolicy("ws/odd id", { guestsAllowed: false }))).toBeInstanceOf(WireShapeError);
+    expect(htmlSeen[0]?.url).toBe("https://oort.test/v1/workspaces/ws%2Fodd%20id/dev-access");
+  });
+
+  it("contrasts prior admin-revocation or guest rejection with repeat calls and keeps server-allowed scopes", async () => {
+    installHost();
+    for (const [status, code, kind] of [
+      [403, undefined, "forbidden"],
+      [403, "dev_route_not_allowed", "forbidden"],
+      [401, undefined, "unauthorized"],
+    ] as const) {
+      const seen = stubFetch(() => jsonResponse({ error: { message: "denied", ...(code ? { code } : {}) } }, status));
+      const err = await caught(updateDevAccessPolicy(WS, { guestsAllowed: true }));
+      expect(err).toBeInstanceOf(ApiError);
+      expect(devAccessError(err)).toEqual({ kind });
+      expect(seen).toHaveLength(1);
+    }
+
+    const guestOffSeen = stubFetch(() =>
+      jsonResponse({ policy: "members", allowedScopes: READ_SCOPES, guestsAllowed: false, revokedTokens: 0 })
+    );
+    const guestOff = await updateDevAccessPolicy(WS, { guestsAllowed: false });
+    expect(guestOffSeen[0]?.body).toStrictEqual({ guestsAllowed: false });
+    expect(guestOff).toStrictEqual({ policy: "members", allowedScopes: READ_SCOPES, guestsAllowed: false, revokedTokens: 0 });
+    expect("canCreate" in guestOff).toBe(false);
+
+    stubFetch(() => jsonResponse({ policy: "members", allowedScopes: READ_SCOPES, guestsAllowed: false, canCreate: false, canManageAll: false }));
+    expect(await getDevAccessPolicy(WS)).toStrictEqual({
+      policy: "members", allowedScopes: READ_SCOPES, guestsAllowed: false, canCreate: false, canManageAll: false,
+    });
+
+    const scopedSeen = stubFetch(() => jsonResponse({ ...CREATED, scopes: READ_SCOPES, channelIds: [CHANNEL_A] }, 201));
+    const created = await createDevCredential(WS, { ...BASE_INPUT, channelIds: [CHANNEL_A, CHANNEL_A] });
+    expect(scopedSeen[0]?.body).toMatchObject({ channelIds: [CHANNEL_A] });
+    expect(created.scopes).toEqual(READ_SCOPES);
+    expect(created.channelIds).toEqual([CHANNEL_A]);
+
+    const deniedChanSeen = stubFetch(() => jsonResponse({ error: { message: "channel not accessible" } }, 400));
+    expect(devAccessError(await caught(createDevCredential(WS, { ...BASE_INPUT, channelIds: [CHANNEL_B] })))).toEqual({ kind: "invalid" });
+    expect(deniedChanSeen).toHaveLength(1);
   });
 });
