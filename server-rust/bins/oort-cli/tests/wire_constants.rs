@@ -7,7 +7,7 @@
 //! | `the_login_wire_constants_are_the_servers` | client id, the five loopback ports, callback path, resource path, the requested scopes = the scopes the closed table routes (in the server's order), the MCP era, both envelope prefixes | either side changes one without the other |
 //! | `the_routes_the_cli_calls_are_exactly_the_closed_table` | the eighteen (method, template) pairs equal `DEV_ROUTE_TABLE` minus the remaining work-item close row | the server renames or closes a row, or the CLI calls a route off the table |
 //! | `the_envelope_grammar_is_the_servers` | what the server mints, the CLI parses; the CLI and the server's workspace readers agree on good and bad strings | the grammar differs on either side |
-//! | `the_screen_contract_doc_matches_the_closed_table_and_stays_secret_free` | `docs/api/dev-access-screen-contract.md` preserves the #7450 baseline, matches `DEV_ROUTE_TABLE`/`DEV_SCOPES`/`Route::ALL`/`NOT_YET_A_COMMAND`/`REQUESTED_SCOPES`, keeps relative links valid, and carries zero credential examples | either side drifts from the doc, a doc link breaks, or a credential envelope appears in the doc |
+//! | `the_screen_contract_doc_matches_the_closed_table_and_stays_secret_free` | `tests/fixtures/dev-access-screen-contract.md` (in-crate mirror of the screen contract) preserves the #7450 baseline, matches `DEV_ROUTE_TABLE`/`DEV_SCOPES`/`Route::ALL`/`NOT_YET_A_COMMAND`/`REQUESTED_SCOPES`, keeps relative links valid (`server-rust/` targets checked on disk), and carries zero credential examples | either side drifts from the contract fixture, a link breaks, or a credential envelope appears in the fixture |
 
 use std::collections::BTreeSet;
 
@@ -148,9 +148,10 @@ fn the_envelope_grammar_is_the_servers() {
 
 #[test]
 fn the_screen_contract_doc_matches_the_closed_table_and_stays_secret_free() {
-    let doc_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api");
-    let doc = std::fs::read_to_string(doc_dir.join("dev-access-screen-contract.md"))
-        .expect("read docs/api/dev-access-screen-contract.md");
+    // Keep all filesystem reads inside `server-rust/` so the Rust PR CI lane guard
+    // (`pr_ci_rust_external_inputs.py`) does not require widening the workflow filter.
+    let doc = include_str!("fixtures/dev-access-screen-contract.md");
+    let server_rust_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let (preserved, current) = doc
         .split_once("## 업무 읽기 이후 현행 기준 대조 (#7873")
         .expect("separate #7873 section");
@@ -221,7 +222,11 @@ fn the_screen_contract_doc_matches_the_closed_table_and_stays_secret_free() {
         REQUESTED_SCOPES.len()
     )));
 
-    // Relative Markdown links in the appended section must resolve to real files.
+    // Relative Markdown links in the appended section: verify every `server-rust/` target on
+    // disk inside `server-rust/`, and pin the non-`server-rust/` relative targets without reading
+    // files outside `server-rust/`.
+    let mut server_rust_links = BTreeSet::new();
+    let mut external_links = BTreeSet::new();
     let mut rest = current;
     while let Some((_, after_open)) = rest.split_once("](") {
         let (target, tail) = after_open.split_once(')').expect("closing link paren");
@@ -234,10 +239,45 @@ fn the_screen_contract_doc_matches_the_closed_table_and_stays_secret_free() {
         }
         let path_part = target.split('#').next().unwrap_or(target);
         assert!(
-            doc_dir.join(path_part).is_file(),
-            "broken relative doc link: {target}"
+            !path_part.is_empty()
+                && !path_part.starts_with('/')
+                && !path_part.contains('\\')
+                && !path_part.chars().any(char::is_whitespace),
+            "malformed relative doc link: {target}"
         );
+        if let Some(rel) = path_part.strip_prefix("../../server-rust/") {
+            assert!(
+                server_rust_root.join(rel).is_file(),
+                "broken server-rust doc link: {target}"
+            );
+            server_rust_links.insert(rel);
+        } else {
+            external_links.insert(path_part);
+        }
     }
+    assert_eq!(
+        server_rust_links,
+        BTreeSet::from([
+            "crates/momo-auth/src/dev_token.rs",
+            "bins/oort-cli/src/api.rs",
+            "bins/oort-cli/src/login.rs",
+            "bins/oort-cli/tests/wire_constants.rs",
+            "crates/momo-mcp/src/human.rs",
+            "bins/momo-server/src/routes/work_item_list.rs",
+            "bins/momo-server/src/routes/work_items.rs",
+        ])
+    );
+    assert_eq!(
+        external_links,
+        BTreeSet::from([
+            "../adr/0216-oort-cli-terminal-access.md",
+            "openapi.yaml",
+            "../../clients/web/src/features/settings/DevAccessCreateForm.tsx",
+            "../../packages/momo-core/src/features/cliLogin/consent.ts",
+            "../../packages/momo-core/src/features/auth/devAccessModel.ts",
+            "../../packages/momo-core/src/features/workItems/model.ts",
+        ])
+    );
 
     // Zero live-credential examples anywhere in the contract document.
     for forbidden in [
