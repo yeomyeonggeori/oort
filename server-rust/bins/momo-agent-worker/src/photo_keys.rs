@@ -12,10 +12,12 @@ use momo_image_model::{ImageModelConfig, ImageModelTarget};
 use momo_settings::chain::DecryptedChainEntry;
 use momo_settings::{
     check_absent_master_key, decrypt_chain_entry_for_vault, decrypt_link_for_vault,
-    is_unsafe_secret, read_chain, read_link, resolve_link, DecryptedProviderLink, LinkCredential,
+    is_unsafe_secret, open_workspace_team_key_for_vault, read_chain, read_link,
+    read_workspace_team_keys_for_worker_in_tx, resolve_link, DecryptedProviderLink, LinkCredential,
     ModelOpenError, ModelVaultConfig, ProviderConfig, ProviderMode, ProviderSource,
     StoredChainEntry, StoredProviderLink,
 };
+use uuid::Uuid;
 
 /// A model envelope the door must not open past: the request is closed (`model_vault_closed`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,6 +159,7 @@ pub(crate) fn open_photo_team_keys(
 
 /// Read and open the team keys, and choose the one the image model is asked with. `Ok(None)` is
 /// 「no image model is connected」.
+#[allow(dead_code)]
 pub(crate) async fn read_photo_target(
     pool: &PgPool,
     master: Option<&str>,
@@ -174,6 +177,67 @@ pub(crate) async fn read_photo_target(
         images,
         key_candidates(env, link.as_ref(), &chain),
     ))
+}
+
+/// Workspace-aware photo target selection (ADR-0228 D3/D4 발1 #7794):
+/// * If `workspace_id` has NO registered workspace team keys, falls through to the existing
+///   installation-key path (`read_photo_target`) unchanged whether `issuance_enabled` is on or off.
+/// * If `workspace_id` HAS registered workspace team keys:
+///   - When `issuance_enabled == false`, returns `Ok(None)` (0 workspace key sends, 0 install fallback).
+///   - When `issuance_enabled == true`, considers ONLY active enabled workspace team keys with
+///     `use_team_agent_reply == true` (never falls back to installation keys).
+pub(crate) async fn read_photo_target_for_workspace(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    issuance_enabled: bool,
+    master: Option<&str>,
+    vault_cfg: &ModelVaultConfig,
+    env: &ProviderConfig,
+    images: &ImageModelConfig,
+) -> Result<Option<ImageModelTarget>, PhotoKeyError> {
+    let mut tx = pool.begin().await.map_err(|_| PhotoKeyError::Read)?;
+    let ws_keys = read_workspace_team_keys_for_worker_in_tx(&mut tx, workspace_id)
+        .await
+        .map_err(|_| PhotoKeyError::Read)?;
+    let _ = tx.rollback().await;
+
+    if ws_keys.is_empty() {
+        return read_photo_target(pool, master, vault_cfg, env, images).await;
+    }
+    if !issuance_enabled {
+        return Ok(None);
+    }
+    let Some(master) = master else {
+        return Err(PhotoKeyError::Closed);
+    };
+    let reader = vault_cfg
+        .reader(master)
+        .map_err(|_| PhotoKeyError::Closed)?;
+
+    let mut keys = Vec::new();
+    for row in &ws_keys {
+        if row.meta.is_revoked() || !row.meta.enabled || !row.meta.usage_flags.team_agent_reply {
+            continue;
+        }
+        let opened = open_workspace_team_key_for_vault(row, &reader).map_err(|error| {
+            tracing::error!(
+                key_id = %row.meta.id,
+                %error,
+                "photo door: workspace team key vault envelope closed"
+            );
+            PhotoKeyError::Closed
+        })?;
+        if let LinkCredential::Bearer(key) = &opened.credential {
+            if !key.trim().is_empty() && !is_unsafe_secret(key) {
+                keys.push(KeyCandidate {
+                    base_url: row.meta.base_url.clone(),
+                    key: key.clone(),
+                    mode: ProviderMode::ExternalHermes,
+                });
+            }
+        }
+    }
+    Ok(pick_target(images, keys))
 }
 
 #[cfg(test)]

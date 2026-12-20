@@ -40,17 +40,17 @@ use momo_outbox::ClaimedAgentJob;
 use momo_settings::{
     decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link, decrypt_link_for_vault,
     evaluate_after_attempt_failure, evaluate_candidates, is_unsafe_secret,
-    mark_unknown_model_key_attempt_in_worker_tx, read_chain, read_link,
-    read_model_key_period_state_in_worker_tx, read_model_key_unknown_state_in_worker_tx,
+    mark_unknown_model_key_attempt_in_worker_tx, open_workspace_team_key_for_vault, read_chain,
+    read_link, read_model_key_period_state_in_worker_tx, read_model_key_unknown_state_in_worker_tx,
     read_model_rate_card_in_tx, read_workspace_and_task_caps_in_tx,
-    release_model_key_attempt_in_worker_tx, reserve_model_key_attempt_in_worker_tx,
-    settle_model_key_attempt_in_worker_tx, url_host, ActualUsageInput, AttemptCostState,
-    BillingOrg, BudgetWindowState, CandidateEvaluationInput, FailoverPriorConsent,
-    JobFailoverContext, KeyCandidate, KeyCandidateSource, KeyLimitScope, KeyUsagePurpose,
-    LinkCredential, LiveCallFailure, MaxCostEstimateInput, ModelCallKind, ModelKeyDbCaps,
-    ProviderFormat, ProviderSource, ReserveAttemptRequest, ReserveTransmitRight,
+    read_workspace_team_keys_for_worker_in_tx, release_model_key_attempt_in_worker_tx,
+    reserve_model_key_attempt_in_worker_tx, settle_model_key_attempt_in_worker_tx, url_host,
+    ActualUsageInput, AttemptCostState, BillingOrg, BudgetWindowState, CandidateEvaluationInput,
+    FailoverPriorConsent, JobFailoverContext, KeyCandidate, KeyCandidateSource, KeyLimitScope,
+    KeyUsagePurpose, LinkCredential, LiveCallFailure, MaxCostEstimateInput, ModelCallKind,
+    ModelKeyDbCaps, ProviderFormat, ProviderSource, ReserveAttemptRequest, ReserveTransmitRight,
     SelectedEntitlement, SettleAttemptRequest, StoredChainEntry, StoredProviderLink,
-    TeamCostAttribution, TeamLimitMode,
+    StoredWorkspaceTeamKey, TeamCostAttribution, TeamLimitMode, WORKSPACE_TEAM_KEY_SOURCE,
 };
 use uuid::Uuid;
 
@@ -323,6 +323,39 @@ impl AgentWorker {
         })
     }
 
+    pub(crate) fn open_workspace_team_key_for_execution(
+        &self,
+        stored: &StoredWorkspaceTeamKey,
+    ) -> Option<ResolvedTransport> {
+        if stored.meta.is_revoked() || !stored.meta.enabled {
+            return None;
+        }
+        let master_key = self.config.provider_link_master_key.as_deref()?;
+        let reader = self.config.model_vault.reader(master_key).ok()?;
+        let opened = open_workspace_team_key_for_vault(stored, &reader).ok()?;
+        let wire = if matches!(
+            ProviderFormat::from_label(Some(stored.meta.provider_format.as_str())),
+            Some(ProviderFormat::Anthropic)
+        ) {
+            ProviderWire::AnthropicMessages
+        } else {
+            ProviderWire::for_credential(&opened.credential)
+        };
+        Some(ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: stored.meta.base_url.clone(),
+                bearer: opened.bearer,
+                source: WORKSPACE_TEAM_KEY_SOURCE,
+                wire,
+                account_id: None,
+            },
+            credential: opened.credential,
+            link_updated_at_ms: Some(stored.meta.updated_at.timestamp_millis()),
+            link_vault_meta: None,
+            key_ref_id: Some(stored.meta.id),
+        })
+    }
+
     async fn refresh_candidate_ledger_states(
         &self,
         workspace_id: Uuid,
@@ -435,8 +468,9 @@ impl AgentWorker {
     ) -> LiveCallExecution {
         let workspace_id = job.workspace_id;
 
-        // 1. Load primary (`provider_link`) and fallback hops (`provider_link_chain`) from PG.
-        let (stored_primary, stored_chain) = {
+        // 1. Load workspace team keys (`workspace_provider_link`) plus installation primary
+        //    (`provider_link`) and fallback hops (`provider_link_chain`) from PG.
+        let (stored_ws_keys, stored_primary, stored_chain) = {
             let mut conn = match self.pool.acquire().await {
                 Ok(conn) => conn,
                 Err(_) => {
@@ -446,6 +480,16 @@ impl AgentWorker {
                     };
                 }
             };
+            let ws_keys =
+                match read_workspace_team_keys_for_worker_in_tx(&mut conn, workspace_id).await {
+                    Ok(rows) => rows,
+                    Err(_) => {
+                        return LiveCallExecution::StoppedBeforeSend {
+                            reason: "workspace model key store unavailable".to_string(),
+                            endpoint: initial_transport.endpoint.clone(),
+                        };
+                    }
+                };
             let primary = match read_link(&mut conn).await {
                 Ok(p) => p,
                 Err(_) => {
@@ -464,13 +508,36 @@ impl AgentWorker {
                     };
                 }
             };
-            (primary, chain)
+            (ws_keys, primary, chain)
         };
 
         // 2. Build non-secret `KeyCandidate` entries paired with in-memory decrypted transports.
         let mut transports: HashMap<Uuid, ResolvedTransport> = HashMap::new();
         let mut candidates: Vec<KeyCandidate> = Vec::new();
         let mut primary_provider: Option<String> = None;
+        let mut direct_url_keys: HashSet<Uuid> = HashSet::new();
+
+        for row in &stored_ws_keys {
+            let mut cand = row.meta.to_key_candidate();
+            if let Some(meta) = self.config.live_key_failover_meta.get(&row.meta.id) {
+                cand.usage_flags = row.meta.usage_flags;
+                if let Some(override_provider) = &meta.provider_override {
+                    cand.provider = override_provider.clone();
+                }
+            }
+            if row.meta.is_direct_url {
+                direct_url_keys.insert(row.meta.id);
+            }
+            if primary_provider.is_none() && !row.meta.is_revoked() && row.meta.enabled {
+                primary_provider = Some(cand.provider.clone());
+            }
+            if let Some(t) = self.open_workspace_team_key_for_execution(row) {
+                transports.insert(row.meta.id, t);
+            } else {
+                cand.enabled = false;
+            }
+            candidates.push(cand);
+        }
 
         if let Some(stored) = &stored_primary {
             if let Some(t) = self.open_primary_for_failover(stored) {
@@ -490,7 +557,9 @@ impl AgentWorker {
                         is_anthropic,
                     )
                 });
-                primary_provider = Some(provider.clone());
+                if primary_provider.is_none() {
+                    primary_provider = Some(provider.clone());
+                }
                 candidates.push(KeyCandidate {
                     key_id,
                     workspace_id: None,
@@ -712,7 +781,13 @@ impl AgentWorker {
             }
         };
 
-        // 5. Initial candidate selection via `evaluate_candidates`.
+        // 5. Issuance gate + initial candidate selection via `evaluate_candidates` (#7794).
+        if !self.config.model_key_issuance_enabled && !stored_ws_keys.is_empty() {
+            return LiveCallExecution::StoppedBeforeSend {
+                reason: "workspace team key issuance disabled".to_string(),
+                endpoint: initial_transport.endpoint.clone(),
+            };
+        }
         let initial_eval = evaluate_candidates(&eval_input);
         let Some(mut current_key_id) = initial_eval.selected_key_id else {
             tracing::warn!(
@@ -726,6 +801,14 @@ impl AgentWorker {
                 endpoint: initial_transport.endpoint.clone(),
             };
         };
+        // ADR-0228 D4 (#7794 AC2): a direct-URL workspace team key without a known unit price
+        // cannot price usage and must produce 0 transmissions.
+        if direct_url_keys.contains(&current_key_id) && estimated_max_cost_micro_usd.is_none() {
+            return LiveCallExecution::StoppedBeforeSend {
+                reason: "model pricing required for direct destination".to_string(),
+                endpoint: initial_transport.endpoint.clone(),
+            };
+        }
 
         // 6. Attempt loop: reserve → transmit → settle/release → post-failure failover gate.
         let mut attempt_no: i32 = 1;

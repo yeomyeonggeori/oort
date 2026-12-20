@@ -5941,3 +5941,131 @@
         designated: {type: boolean}
         changed: {type: boolean}
         designatedAtMs: {type: integer, format: int64}
+
+    WorkspaceTeamKeyUsageFlagsDto:
+      type: object
+      additionalProperties: false
+      required: [teamAgentReply, automatedWork, voiceTranscription]
+      properties:
+        teamAgentReply: {type: boolean}
+        automatedWork: {type: boolean}
+        voiceTranscription: {type: boolean}
+
+    PatchWorkspaceTeamKeyUsageFlagsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        teamAgentReply: {type: boolean}
+        automatedWork: {type: boolean}
+        voiceTranscription: {type: boolean}
+
+    CreateWorkspaceTeamKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [slotKind, provider, baseUrl, billingOrg, apiKey]
+      properties:
+        slotKind: {type: string, enum: [primary, fallback]}
+        position: {type: integer, minimum: 0, maximum: 8}
+        provider: {type: string, enum: [openai, anthropic, xai, google, openrouter, custom]}
+        providerFormat: {type: string, enum: [openai, anthropic]}
+        baseUrl: {type: string, format: uri}
+        billingOrg: {type: string, minLength: 1, maxLength: 120}
+        apiKey: {type: string, format: password, writeOnly: true, minLength: 8, maxLength: 512}
+        allowedModels:
+          type: array
+          maxItems: 128
+          items: {type: string, minLength: 1, maxLength: 128}
+        pricingVersion: {type: string, nullable: true, minLength: 1, maxLength: 64}
+        usageFlags: {$ref: '#/components/schemas/PatchWorkspaceTeamKeyUsageFlagsRequest'}
+        idempotencyKey: {type: string, minLength: 1, maxLength: 128}
+
+    PatchWorkspaceTeamKeyRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        position: {type: integer, minimum: 0, maximum: 8}
+        billingOrg: {type: string, minLength: 1, maxLength: 120}
+        allowedModels:
+          type: array
+          maxItems: 128
+          items: {type: string, minLength: 1, maxLength: 128}
+        pricingVersion: {type: string, nullable: true, minLength: 1, maxLength: 64}
+        usageFlags: {$ref: '#/components/schemas/PatchWorkspaceTeamKeyUsageFlagsRequest'}
+        enabled: {type: boolean}
+        expectedRevision: {type: integer, minimum: 1}
+
+    WorkspaceTeamKeyVaultRefDto:
+      type: object
+      additionalProperties: false
+      required: [credentialRowId, envelopeFormat]
+      properties:
+        credentialRowId: {type: string, format: uuid}
+        envelopeFormat: {type: integer}
+        bodyGeneration: {type: integer}
+        wrapGeneration: {type: integer}
+        keyRefLabel: {type: string}
+
+    WorkspaceTeamKeyDto:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - id
+        - workspaceId
+        - slotKind
+        - position
+        - provider
+        - providerFormat
+        - endpointLabel
+        - host
+        - isDirectUrl
+        - billingOrg
+        - allowedModels
+        - pricingVersion
+        - keySource
+        - usageFlags
+        - enabled
+        - bearerConfigured
+        - vaultRef
+        - revision
+        - status
+        - createdAtMs
+        - updatedAtMs
+      properties:
+        schema: {type: string, enum: [momo.workspace_team_key.v0]}
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        slotKind: {type: string, enum: [primary, fallback]}
+        position: {type: integer, minimum: 0, maximum: 8}
+        provider: {type: string, enum: [openai, anthropic, xai, google, openrouter, custom]}
+        providerFormat: {type: string, enum: [openai, anthropic]}
+        endpointLabel: {type: string}
+        host: {type: string}
+        isDirectUrl: {type: boolean}
+        billingOrg: {type: string}
+        allowedModels:
+          type: array
+          items: {type: string}
+        pricingVersion: {type: string, nullable: true}
+        keySource: {type: string, enum: [workspace_team]}
+        usageFlags: {$ref: '#/components/schemas/WorkspaceTeamKeyUsageFlagsDto'}
+        enabled: {type: boolean}
+        bearerConfigured: {type: boolean}
+        bearerLast4: {type: string, minLength: 1, maxLength: 4}
+        vaultRef: {$ref: '#/components/schemas/WorkspaceTeamKeyVaultRefDto'}
+        revision: {type: integer, minimum: 1}
+        status: {type: string, enum: [active, revoked]}
+        createdAtMs: {type: integer, format: int64}
+        updatedAtMs: {type: integer, format: int64}
+        revokedAtMs: {type: integer, format: int64}
+
+    WorkspaceTeamKeyListResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, workspaceId, keys]
+      properties:
+        schema: {type: string, enum: [momo.workspace_team_keys.v0]}
+        workspaceId: {type: string, format: uuid}
+        keys:
+          type: array
+          items: {$ref: '#/components/schemas/WorkspaceTeamKeyDto'}

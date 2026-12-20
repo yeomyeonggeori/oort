@@ -557,6 +557,19 @@ struct ResolvedLink {
 /// The env fallback produces one of these too (a [`LinkCredential::Bearer`] with
 /// no `link_updated_at_ms`), so the turn loop has exactly one shape to handle and
 /// the OAuth path is not a second code path bolted alongside it.
+/// Outcome of resolving a workspace-scoped team key for one usage purpose (#7794 발1).
+pub enum WorkspaceTeamTransport {
+    /// Workspace has zero rows in `workspace_provider_link`; fall back to installation key.
+    NoWorkspaceKeys,
+    /// Active, enabled, purpose-allowed workspace team key opened strictly as v2.
+    Selected(ResolvedTransport),
+    /// Workspace has workspace team keys, so installation fallback is forbidden (issuance off,
+    /// purpose disabled, revoked, model disallowed, or missing direct-URL pricing).
+    Blocked(&'static str),
+    /// Transient database read failure.
+    ReadFailed(&'static str),
+}
+
 pub struct ResolvedTransport {
     pub endpoint: ProviderEndpoint,
     credential: LinkCredential,
@@ -881,6 +894,7 @@ impl AgentWorker {
             self.config.model_vault.clone(),
             self.config.model_vault_seal.internal_auth_key.clone(),
         )
+        .with_model_key_issuance(self.config.model_key_issuance_enabled)
         .with_on_primary_updated(self.link_cache.invalidator())
         .with_photo(vault_seal_door::PhotoDoorDeps {
             client: Arc::new(momo_image_model::GuardedImageModel::new(
@@ -1032,6 +1046,31 @@ impl AgentWorker {
                 let endpoint = self.resolve_transport().await.endpoint;
                 return self
                     .settle_retryable(&job, &format!("channel-archived check: {error}"), &endpoint)
+                    .await;
+            }
+        }
+
+        // #7794 AC4 (ADR-0229) — a job queued in a channel that is now private and no longer
+        // has active agent membership is closed here before any model call or write:
+        // run `cancelled`, outbox `done`. Fail closed on read error.
+        match self
+            .private_channel_membership_missing(&job, &payload)
+            .await
+        {
+            Ok(false) => {}
+            Ok(true) => {
+                return self
+                    .settle_private_channel_access_revoked(&job, &payload)
+                    .await;
+            }
+            Err(error) => {
+                let endpoint = self.resolve_transport().await.endpoint;
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("private-channel membership check: {error}"),
+                        &endpoint,
+                    )
                     .await;
             }
         }
@@ -1320,9 +1359,44 @@ impl AgentWorker {
                 }
             }
         } else {
-            let checked = self.resolve_transport_checked().await;
-            link_read_failed = checked.read_failed;
-            checked.transport
+            let turn_purpose = if payload.is_welcome() {
+                momo_settings::KeyUsagePurpose::AutomatedWork
+            } else {
+                momo_settings::KeyUsagePurpose::TeamAgentReply
+            };
+            match self
+                .resolve_workspace_team_transport_for_purpose(job.workspace_id, turn_purpose, None)
+                .await
+            {
+                WorkspaceTeamTransport::Selected(ws_transport) => ws_transport,
+                WorkspaceTeamTransport::Blocked(reason) => {
+                    tracing::warn!(
+                        outbox_id = job.id,
+                        workspace_id = %job.workspace_id,
+                        reason,
+                        "workspace team key blocked turn; 0 transmissions and 0 installation fallback"
+                    );
+                    let line =
+                        kometto::sleeping_line_for_source(momo_settings::WORKSPACE_TEAM_KEY_SOURCE);
+                    return self
+                        .settle_provider_required(&job, &payload, run_id, line)
+                        .await;
+                }
+                WorkspaceTeamTransport::ReadFailed(reason) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("workspace team key read failed: {reason}"),
+                            &personal::neutral_endpoint(),
+                        )
+                        .await;
+                }
+                WorkspaceTeamTransport::NoWorkspaceKeys => {
+                    let checked = self.resolve_transport_checked().await;
+                    link_read_failed = checked.read_failed;
+                    checked.transport
+                }
+            }
         };
 
         // #2897 (ADR-0135 D1: no silent fallback) — no team key, no model call,
@@ -1371,12 +1445,14 @@ impl AgentWorker {
         // model of its own. Resolved once, here, before anything runs: a row
         // that no longer points at the link it was chosen on refuses the turn
         // (the #2871 line) instead of answering on some other provider.
-        let default_ai = if owner_key_turn || pinned {
-            // The team's row (and the chain hop it may point at) is the team's
-            // key: it must not reroute a personal agent (billing confusion), and
-            // it must not reroute a pinned one either (#3873): the row names a
-            // team link and a model id for THAT link, and a pinned agent's link
-            // and model are its own. Its model stays `agent.model`.
+        let default_ai = if owner_key_turn
+            || pinned
+            || transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE
+        {
+            // The team's row (and the chain hop it may point at) is the installation team
+            // key: it must not reroute a personal agent (billing confusion), a pinned agent
+            // (#3873), or a workspace-scoped team key (#7794 — never fall back to installation
+            // `provider_link_chain` or fail against the installation endpoint label).
             DefaultAiOutcome::NotApplicable
         } else {
             self.resolve_default_ai(&payload, run_id, &transport).await
@@ -2119,6 +2195,29 @@ impl AgentWorker {
                         .settle_retryable(
                             &job,
                             &format!("agent-archived pre-model check: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
+            }
+
+            // #7794 AC4 — re-verify active membership if the channel became private before
+            // calling the model provider (0 transmissions after membership revocation).
+            match self
+                .private_channel_membership_missing(&job, &payload)
+                .await
+            {
+                Ok(false) => {}
+                Ok(true) => {
+                    return self
+                        .settle_private_channel_access_revoked(&job, &payload)
+                        .await;
+                }
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("private-channel pre-model check: {error}"),
                             &transport.endpoint,
                         )
                         .await;
@@ -4020,6 +4119,22 @@ impl AgentWorker {
                     close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
                     return Ok(TurnCommit::Suppressed(SUPPRESSED_CHANNEL_ARCHIVED));
                 }
+                // #7794 AC4 — re-check live membership right before posting when the channel
+                // became private mid-turn: cancel run and write 0 messages.
+                if private_channel_membership_missing_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    close_run_for_private_channel_access_revoked_in_tx(conn, workspace_id, run_id)
+                        .await?;
+                    return Ok(TurnCommit::Suppressed(
+                        SUPPRESSED_PRIVATE_CHANNEL_ACCESS_REVOKED,
+                    ));
+                }
                 // ADR-0229 D1-8 · R18 (#7658) — re-read right before posting the answer:
                 // the team agent may have been archived while the model was answering.
                 if momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await? {
@@ -5370,6 +5485,67 @@ impl AgentWorker {
         Settlement::Skipped
     }
 
+    /// #7794 AC4: is the job's channel a private channel where the agent no longer holds
+    /// active channel membership? Read live in the job's own workspace.
+    async fn private_channel_membership_missing(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Result<bool, momo_db::DbError> {
+        let (workspace_id, channel_id, agent_member_id) = (
+            job.workspace_id,
+            payload.channel_id,
+            payload.agent_member_id,
+        );
+        with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                private_channel_membership_missing_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                )
+                .await
+            })
+        })
+        .await
+    }
+
+    /// #7794 AC4: close a job whose channel became private without active agent membership:
+    /// the run `cancelled` (`private_channel_access_revoked`), status eye off, outbox `done`.
+    /// Zero model calls, nothing posted, nothing retried.
+    async fn settle_private_channel_access_revoked(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let run_id = payload.run_id;
+        let closed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Some(run_id) = run_id {
+                    close_run_for_private_channel_access_revoked_in_tx(conn, workspace_id, run_id)
+                        .await?;
+                }
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = closed {
+            let endpoint = self.resolve_transport().await.endpoint;
+            return self
+                .settle_retryable(
+                    job,
+                    &format!("private-channel access close: {error}"),
+                    &endpoint,
+                )
+                .await;
+        }
+        self.settle_done(job.id, Some(PRIVATE_CHANNEL_ACCESS_REVOKED_CLOSED))
+            .await;
+        Settlement::Skipped
+    }
+
     /// ADR-0229 D1-8 · R18 (#7658): is the job's agent an archived team agent?
     async fn agent_archived(
         &self,
@@ -6303,6 +6479,105 @@ impl AgentWorker {
         self.resolve_transport_checked().await.transport
     }
 
+    /// Resolve a workspace-scoped team key for `purpose` (ADR-0228 D3/D4 발1 · #7794).
+    ///
+    /// * Zero workspace team keys registered → [`WorkspaceTeamTransport::NoWorkspaceKeys`]
+    ///   (caller keeps the existing installation-key path unchanged).
+    /// * Any workspace team key registered + `model_key_issuance_enabled == false` →
+    ///   [`WorkspaceTeamTransport::Blocked`] (0 transmissions, 0 installation fallback).
+    /// * Any workspace team key registered + `model_key_issuance_enabled == true` →
+    ///   selects the first active, enabled workspace key whose `usage_flags.allows(purpose)`
+    ///   and `allowed_models` permit `model` (primary 0 → fallbacks 1..=8), opened as v2 with
+    ///   `endpoint.source = WORKSPACE_TEAM_KEY_SOURCE`.
+    pub async fn resolve_workspace_team_transport_for_purpose(
+        &self,
+        workspace_id: Uuid,
+        purpose: momo_settings::KeyUsagePurpose,
+        model: Option<&str>,
+    ) -> WorkspaceTeamTransport {
+        let rows = {
+            let mut conn = match self.pool.acquire().await {
+                Ok(conn) => conn,
+                Err(_) => return WorkspaceTeamTransport::ReadFailed("pool unavailable"),
+            };
+            match momo_settings::read_workspace_team_keys_for_worker_in_tx(&mut conn, workspace_id)
+                .await
+            {
+                Ok(rows) => rows,
+                Err(_) => return WorkspaceTeamTransport::ReadFailed("query failed"),
+            }
+        };
+        if rows.is_empty() {
+            return WorkspaceTeamTransport::NoWorkspaceKeys;
+        }
+        if !self.config.model_key_issuance_enabled {
+            return WorkspaceTeamTransport::Blocked("model_key_issuance_disabled");
+        }
+        let mut sorted: Vec<&momo_settings::StoredWorkspaceTeamKey> = rows.iter().collect();
+        sorted.sort_by_key(|row| {
+            let is_fallback =
+                u8::from(row.meta.slot_kind != momo_settings::WorkspaceTeamSlotKind::Primary);
+            (is_fallback, row.meta.position)
+        });
+        for row in sorted {
+            if row.meta.is_revoked() || !row.meta.enabled {
+                continue;
+            }
+            if !row.meta.usage_flags.allows(purpose) {
+                continue;
+            }
+            if let Some(m) = model {
+                let allowance = if row.meta.allowed_models.is_empty() {
+                    momo_settings::ModelAllowance::AnyModel
+                } else {
+                    momo_settings::ModelAllowance::AllowList(row.meta.allowed_models.clone())
+                };
+                if !allowance.allows(m) {
+                    continue;
+                }
+            }
+            if row.meta.is_direct_url {
+                // Direct-URL workspace team keys require a known rate card before transmission
+                // (ADR-0228 D4 / #7794 AC2).
+                let check_model = model
+                    .map(str::to_string)
+                    .unwrap_or_else(|| self.config.default_model.clone());
+                let priced = momo_db::with_tenant_tx(&self.pool, workspace_id, move |conn| {
+                    Box::pin(async move {
+                        momo_settings::read_model_rate_card_in_tx(conn, workspace_id, &check_model)
+                            .await
+                    })
+                })
+                .await
+                .ok()
+                .flatten()
+                .is_some();
+                if !priced {
+                    return WorkspaceTeamTransport::Blocked("direct_url_pricing_missing");
+                }
+            }
+            if let Some(transport) = self.open_workspace_team_key_for_execution(row) {
+                return WorkspaceTeamTransport::Selected(transport);
+            }
+        }
+        WorkspaceTeamTransport::Blocked("no_eligible_workspace_team_key")
+    }
+
+    /// Resolve a workspace team key specifically for voice transcription
+    /// (`KeyUsagePurpose::VoiceTranscription`, ADR-0228 D4 · #7794 AC3).
+    pub async fn resolve_voice_transcription_transport(
+        &self,
+        workspace_id: Uuid,
+        model: Option<&str>,
+    ) -> WorkspaceTeamTransport {
+        self.resolve_workspace_team_transport_for_purpose(
+            workspace_id,
+            momo_settings::KeyUsagePurpose::VoiceTranscription,
+            model,
+        )
+        .await
+    }
+
     /// [`resolve_transport`](AgentWorker::resolve_transport), and whether its answer is a guess:
     /// `read_failed` is true when `provider_link` could not be read and no live decision was
     /// cached, so the closed transport stands for "unknown", not for a stored key that is sealed
@@ -7219,6 +7494,55 @@ const SUPPRESSED_CHANNEL_ARCHIVED: &str = "channel archived";
 /// job whose channel is archived.
 const CHANNEL_ARCHIVED_CLOSED: &str = "channel_archived";
 
+/// #7794 AC4 — suppression reason when a channel turned private and revoked agent membership.
+const SUPPRESSED_PRIVATE_CHANNEL_ACCESS_REVOKED: &str = "private channel access revoked";
+
+/// #7794 AC4 — `agent_run.error.code` and outbox settle reason when closed for private-channel
+/// membership revocation.
+const PRIVATE_CHANNEL_ACCESS_REVOKED_CLOSED: &str = "private_channel_access_revoked";
+
+async fn private_channel_membership_missing_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<bool, DbError> {
+    let is_private: bool = momo_db::sqlx::query_scalar(
+        "SELECT EXISTS( \
+            SELECT 1 FROM channel \
+             WHERE workspace_id = $1 AND id = $2 AND kind = 'private'::channel_kind \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !is_private {
+        return Ok(false);
+    }
+    let is_member = momo_messaging::is_channel_member(conn, channel_id, agent_member_id).await?;
+    Ok(!is_member)
+}
+
+async fn close_run_for_private_channel_access_revoked_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_agent::cancel_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        &json!({
+            "code": PRIVATE_CHANNEL_ACCESS_REVOKED_CLOSED,
+            "reason": "the agent is no longer a member of the private channel",
+        }),
+    )
+    .await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    Ok(())
+}
+
 /// ADR-0229 R22 (#6666): close a run whose channel is archived — `cancelled` with
 /// code [`CHANNEL_ARCHIVED_CLOSED`], and its status eye off, in the caller's
 /// transaction. A run already terminal is left as it is.
@@ -7500,6 +7824,15 @@ fn transport_is_configured(
     if transport.endpoint.source == ProviderSource::Database.as_str() {
         if transport.is_oauth() {
             return transport.credential.is_present();
+        }
+        let bearer = transport.endpoint.bearer.trim();
+        return !bearer.is_empty() && !is_unsafe_secret(bearer);
+    }
+    if transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE {
+        // ADR-0228 D4 (#7794): workspace team keys are plain API keys (never subscription OAuth)
+        // and must not depend on installation `env_provider.key_configured()`.
+        if transport.is_oauth() {
+            return false;
         }
         let bearer = transport.endpoint.bearer.trim();
         return !bearer.is_empty() && !is_unsafe_secret(bearer);
@@ -8753,6 +9086,75 @@ mod tests {
         assert!(
             payload.grants_for_turn().is_none(),
             "personal app grants must be 0 on signal run"
+        );
+    }
+
+    /// #7794 regression: `transport_is_configured` must recognize `WORKSPACE_TEAM_KEY_SOURCE`
+    /// even when no installation env provider key is configured, while still rejecting unsafe,
+    /// empty, or OAuth credentials.
+    #[test]
+    fn transport_is_configured_accepts_workspace_team_key_without_env_key_and_rejects_oauth_or_unsafe(
+    ) {
+        let unconfigured_env = momo_settings::ProviderConfig::default();
+        assert!(!unconfigured_env.key_configured());
+
+        let ws_ok = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: "https://api.openai.com/v1".to_string(),
+                bearer: "oort-ws-team-real-val-7794".to_string(),
+                source: momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+                wire: ProviderWire::ChatCompletions,
+                account_id: None,
+            },
+            credential: LinkCredential::Bearer("oort-ws-team-real-val-7794".to_string()),
+            link_updated_at_ms: Some(1),
+            link_vault_meta: None,
+            key_ref_id: Some(Uuid::from_u128(7794)),
+        };
+        assert!(
+            transport_is_configured(&ws_ok, &unconfigured_env),
+            "valid workspace team key must be treated as configured without an env key"
+        );
+
+        let ws_unsafe = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                bearer: "dev-insecure-hermes-bearer".to_string(),
+                ..ws_ok.endpoint.clone()
+            },
+            credential: LinkCredential::Bearer("dev-insecure-hermes-bearer".to_string()),
+            ..ws_ok
+        };
+        assert!(
+            !transport_is_configured(&ws_unsafe, &unconfigured_env),
+            "placeholder workspace team key must be rejected"
+        );
+
+        let ws_oauth = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: "https://api.openai.com/v1".to_string(),
+                bearer: "oauth-access-token".to_string(),
+                source: momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+                wire: ProviderWire::Responses,
+                account_id: None,
+            },
+            credential: LinkCredential::OpenAiOAuth(Box::new(OpenAiOAuthCredential {
+                access_token: Some("oauth-access-token".to_string()),
+                refresh_token: "oauth-refresh-token".to_string(),
+                expires_at_ms: Some(i64::MAX),
+                account_id: None,
+                account_label: None,
+                client_id: None,
+                token_endpoint: None,
+                attribution: "personal".to_string(),
+                usage_scope: "internal_only".to_string(),
+            })),
+            link_updated_at_ms: Some(1),
+            link_vault_meta: None,
+            key_ref_id: Some(Uuid::from_u128(7795)),
+        };
+        assert!(
+            !transport_is_configured(&ws_oauth, &unconfigured_env),
+            "workspace team key path must never accept subscription OAuth credentials"
         );
     }
 }

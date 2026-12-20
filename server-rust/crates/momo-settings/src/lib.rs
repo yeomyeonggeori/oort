@@ -87,6 +87,7 @@ pub mod tier;
 pub mod vault_read;
 pub mod workspace;
 pub mod workspace_settings;
+pub mod workspace_team_key;
 
 pub use agent_pin::{
     delete_agent_pin, read_agent_pin, set_agent_pin_model, upsert_agent_pin, PinKind,
@@ -182,16 +183,17 @@ pub use model_key_ledger::{
 };
 pub use model_key_policy::{
     classify_diagnostic_probe_effect, classify_live_call_failure, evaluate_after_attempt_failure,
-    evaluate_candidates, judge_single_key_pre_call, live_key_failover_switch_on,
-    order_eligible_candidates, summarize_org_balances, BillingOrg, BudgetWindowState,
-    CallKindCounters, CandidateDecision, CandidateDecisionDetail, CandidateEvaluationInput,
-    CandidateEvaluationResult, DiagnosticProbeEffect, FailoverPriorConsent, JobFailoverContext,
-    KeyCandidate, KeyCandidateSource, KeyLimitVerdict, KeyUsageFlags, KeyUsagePurpose,
-    LiveCallFailure, MemberQuotaState, ModelAllowance, ModelCallKind, ModelKeyStopReason,
-    OrgBalanceEntry, OrgBalanceSummary, PostFailureDecision, SelectedEntitlement,
-    TeamCostAttribution, TeamLimitMode, LIVE_KEY_FAILOVER_ENV,
-    MAX_ALTERNATE_KEY_TRANSMISSIONS_PER_JOB, MAX_TEAM_FALLBACK_KEYS,
-    UNKNOWN_CONFIRMATION_HOLD_THRESHOLD, UNKNOWN_COOLDOWN_MS,
+    evaluate_candidates, evaluate_candidates_with_issuance, judge_single_key_pre_call,
+    live_key_failover_switch_on, model_key_issuance_switch_on, order_eligible_candidates,
+    summarize_org_balances, BillingOrg, BudgetWindowState, CallKindCounters, CandidateDecision,
+    CandidateDecisionDetail, CandidateEvaluationInput, CandidateEvaluationResult,
+    DiagnosticProbeEffect, FailoverPriorConsent, JobFailoverContext, KeyCandidate,
+    KeyCandidateSource, KeyLimitVerdict, KeyUsageFlags, KeyUsagePurpose, LiveCallFailure,
+    MemberQuotaState, ModelAllowance, ModelCallKind, ModelKeyStopReason, OrgBalanceEntry,
+    OrgBalanceSummary, PostFailureDecision, SelectedEntitlement, TeamCostAttribution,
+    TeamLimitMode, LIVE_KEY_FAILOVER_ENV, MAX_ALTERNATE_KEY_TRANSMISSIONS_PER_JOB,
+    MAX_TEAM_FALLBACK_KEYS, MODEL_KEY_ISSUANCE_ENV, UNKNOWN_CONFIRMATION_HOLD_THRESHOLD,
+    UNKNOWN_COOLDOWN_MS,
 };
 pub use model_vault::{
     build_body_aad, build_wrap_aad, check_absent_master_key, collect_model_vault_legacy_inventory,
@@ -226,16 +228,17 @@ pub use model_vault_seal::{
     SealPayload, SealPlaintext, SealRequestAuthHeaders, SealResponseAuthHeaders,
     SealValidationError, SealedCredentialRef, SealedPersonalAssignedResult,
     SealedTeamChainEntryProjection, SealedTeamChainResult, SealedTeamHeadProjection,
-    SealedTeamPrimaryResult, TeamFallbackSealEntry, DEFAULT_MODEL_VAULT_SEAL_HOST,
-    DEFAULT_MODEL_VAULT_SEAL_PORT, MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
-    MODEL_VAULT_INTERNAL_AUTH_KEY_MAX_LEN, MODEL_VAULT_INTERNAL_AUTH_KEY_MIN_LEN,
-    MODEL_VAULT_SEAL_DEFAULT_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_HOST_ENV,
-    MODEL_VAULT_SEAL_MAX_BODY_BYTES, MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS,
-    MODEL_VAULT_SEAL_MAX_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES,
-    MODEL_VAULT_SEAL_ORIGIN_ENV, MODEL_VAULT_SEAL_PATH, MODEL_VAULT_SEAL_PORT_ENV,
-    VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER,
-    VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER, VAULT_SEAL_RES_SIG_HEADER,
-    VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
+    SealedTeamPrimaryResult, SealedWorkspaceTeamResult, TeamFallbackSealEntry,
+    DEFAULT_MODEL_VAULT_SEAL_HOST, DEFAULT_MODEL_VAULT_SEAL_PORT,
+    MODEL_VAULT_INTERNAL_AUTH_KEY_ENV, MODEL_VAULT_INTERNAL_AUTH_KEY_MAX_LEN,
+    MODEL_VAULT_INTERNAL_AUTH_KEY_MIN_LEN, MODEL_VAULT_SEAL_DEFAULT_REQUEST_TTL_SECS,
+    MODEL_VAULT_SEAL_HOST_ENV, MODEL_VAULT_SEAL_MAX_BODY_BYTES,
+    MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_MAX_REQUEST_TTL_SECS,
+    MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES, MODEL_VAULT_SEAL_ORIGIN_ENV, MODEL_VAULT_SEAL_PATH,
+    MODEL_VAULT_SEAL_PORT_ENV, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
+    VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER,
+    VAULT_SEAL_RES_SIG_HEADER, VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER,
+    VAULT_SEAL_TS_HEADER,
 };
 pub use oauth::{
     LinkCredential, OpenAiOAuthCredential, ANTHROPIC_KEY_KIND, ATTRIBUTION_NOTICE_KO,
@@ -294,4 +297,20 @@ pub use workspace_settings::{
     MIN_TEAM_AI_DAILY_DELEGATIONS, MIN_TEAM_AI_LIMIT_USD, ROLE_LABEL_KEYS, TEAM_AI_LIMITS_SETTING,
     TEAM_AI_LIMIT_DAILY_DELEGATIONS, TEAM_AI_LIMIT_DAILY_SEARCHES, TEAM_AI_LIMIT_DAILY_TOKENS,
     TEAM_AI_LIMIT_FIELDS, TEAM_AI_LIMIT_MONTHLY_USD, TEAM_AI_ROLES_KEYS, TEAM_AI_ROLES_SETTING,
+};
+pub use workspace_team_key::{
+    authorize_workspace_team_key_admin, insert_workspace_team_key_in_worker_tx,
+    list_workspace_team_keys_in_tx, normalize_allowed_models, normalize_billing_org,
+    normalize_idempotency_key, normalize_pricing_version, open_workspace_team_key_for_vault,
+    read_workspace_team_keys_for_worker_in_tx, revoke_workspace_team_key_with_audit_in_tx,
+    update_workspace_team_key_with_audit_in_tx, validate_workspace_team_api_key,
+    validate_workspace_team_destination, validate_workspace_team_slot,
+    workspace_has_team_keys_in_worker_tx, workspace_team_key_audit_detail,
+    DecryptedWorkspaceTeamKey, NewWorkspaceTeamKeyRow, StoredWorkspaceTeamKey,
+    UpdateWorkspaceTeamKeyInput, ValidatedWorkspaceDestination, WorkspaceTeamKeyCreateOutcome,
+    WorkspaceTeamKeyInvalid, WorkspaceTeamKeyMeta, WorkspaceTeamKeyMutationDenied,
+    WorkspaceTeamKeyRevokeOutcome, WorkspaceTeamProviderId, WorkspaceTeamSlotKind,
+    WORKSPACE_TEAM_KEY_AUDIT_SCHEMA, WORKSPACE_TEAM_KEY_CREATED_ACTION, WORKSPACE_TEAM_KEY_ORIGIN,
+    WORKSPACE_TEAM_KEY_REVOKED_ACTION, WORKSPACE_TEAM_KEY_SOURCE,
+    WORKSPACE_TEAM_KEY_UPDATED_ACTION, WORKSPACE_TEAM_OFFICIAL_CATALOG,
 };

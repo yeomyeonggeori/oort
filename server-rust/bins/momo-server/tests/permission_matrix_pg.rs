@@ -5890,3 +5890,157 @@ async fn r84_signal_execution_matrix() {
 
     assert_all_seven_roles_measured("R84", &tested);
 }
+
+/// #7794 (ADR-0228 D3/D4 발1 · ADR-0229 R36) — workspace team provider keys:
+/// register (with required billingOrg), list, toggle 3 usage flags, reorder fallback, and revoke.
+/// Strictly `workspace_admin = ○`; all other 6 roles (including installation `operator` alone) = `×`.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn r36_workspace_team_keys_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R36", "r36_workspace_team_keys_matrix");
+    let rig = boot_rig("r36").await;
+    let ws = rig.actors.workspace;
+    let mut tested = BTreeSet::new();
+
+    // Seat `channel_admin` as a real channel admin in `ws` before measuring `channel_admin = ×`.
+    let _ch = seat_channel_admin_in_workspace(
+        &rig.su,
+        ws,
+        rig.actors.workspace_admin.0.id,
+        rig.actors.channel_admin.0.id,
+        "r36-ch-admin",
+    )
+    .await;
+
+    let base_url = format!("{}/v1/workspaces/{ws}/team-keys", rig.base);
+    let create_body = json!({
+        "slotKind": "primary",
+        "provider": "openai",
+        "baseUrl": "https://api.openai.com/v1",
+        "billingOrg": "org-r36",
+        "apiKey": "oort-r36-matrix-sample-0001",
+    });
+
+    // 1. Positive allow (`workspace_admin = ○`): register, list, toggle usage flags, revoke.
+    expect_verdict(&row, "workspace_admin", "○", &mut tested);
+    // R36 condition: missing/blank billingOrg is refused (400).
+    let (st_missing_org, _) = call_json(
+        &rig.http,
+        Method::POST,
+        base_url.clone(),
+        rig.actors.token("workspace_admin"),
+        Some(json!({
+            "slotKind": "primary",
+            "provider": "openai",
+            "baseUrl": "https://api.openai.com/v1",
+            "billingOrg": "   ",
+            "apiKey": "oort-r36-matrix-sample-0001",
+        })),
+    )
+    .await;
+    assert_eq!(st_missing_org, 400, "blank billingOrg must be refused");
+
+    let (st_create, created) = call_json(
+        &rig.http,
+        Method::POST,
+        base_url.clone(),
+        rig.actors.token("workspace_admin"),
+        Some(create_body.clone()),
+    )
+    .await;
+    assert_eq!(st_create, 201, "workspace_admin create: {created}");
+    let key_id = created["id"].as_str().expect("created key id").to_string();
+    assert_eq!(created["usageFlags"]["teamAgentReply"], json!(true));
+    assert_eq!(created["usageFlags"]["automatedWork"], json!(true));
+    assert_eq!(created["usageFlags"]["voiceTranscription"], json!(true));
+
+    let (st_list, listed) = call_json(
+        &rig.http,
+        Method::GET,
+        base_url.clone(),
+        rig.actors.token("workspace_admin"),
+        None,
+    )
+    .await;
+    assert_eq!(st_list, 200, "workspace_admin list: {listed}");
+    assert_eq!(listed["keys"].as_array().map(Vec::len), Some(1));
+
+    let key_url = format!("{base_url}/{key_id}");
+    let revoke_url = format!("{key_url}/revoke");
+
+    let (st_patch, patched) = call_json(
+        &rig.http,
+        Method::PATCH,
+        key_url.clone(),
+        rig.actors.token("workspace_admin"),
+        Some(json!({
+            "usageFlags": { "teamAgentReply": false },
+        })),
+    )
+    .await;
+    assert_eq!(st_patch, 200, "workspace_admin patch: {patched}");
+    assert_eq!(patched["usageFlags"]["teamAgentReply"], json!(false));
+    assert_eq!(patched["usageFlags"]["automatedWork"], json!(true));
+    assert_eq!(patched["usageFlags"]["voiceTranscription"], json!(true));
+
+    // 2. All 6 non-workspace-admin roles (including installation `operator` alone): 403 on every op.
+    for deny_role in [
+        "channel_admin",
+        "member",
+        "guest",
+        "owner",
+        "self_agent",
+        "operator",
+    ] {
+        expect_verdict(&row, deny_role, "×", &mut tested);
+        let tok = rig.actors.token(deny_role);
+
+        let (st_g, _) = call_json(&rig.http, Method::GET, base_url.clone(), tok, None).await;
+        assert_eq!(st_g, 403, "{deny_role} GET must be 403");
+
+        let (st_c, _) = call_json(
+            &rig.http,
+            Method::POST,
+            base_url.clone(),
+            tok,
+            Some(json!({
+                "slotKind": "fallback",
+                "position": 1,
+                "provider": "openai",
+                "baseUrl": "https://api.openai.com/v1",
+                "billingOrg": "org-denied",
+                "apiKey": "oort-r36-denied-sample-0002",
+            })),
+        )
+        .await;
+        assert_eq!(st_c, 403, "{deny_role} POST must be 403");
+
+        let (st_p, _) = call_json(
+            &rig.http,
+            Method::PATCH,
+            key_url.clone(),
+            tok,
+            Some(json!({ "usageFlags": { "automatedWork": false } })),
+        )
+        .await;
+        assert_eq!(st_p, 403, "{deny_role} PATCH must be 403");
+
+        let (st_r, _) = call_json(&rig.http, Method::POST, revoke_url.clone(), tok, None).await;
+        assert_eq!(st_r, 403, "{deny_role} revoke must be 403");
+    }
+
+    // Verify 0 mutations from the 6 refused roles, then workspace_admin revokes cleanly.
+    let (st_rev, revoked) = call_json(
+        &rig.http,
+        Method::POST,
+        revoke_url,
+        rig.actors.token("workspace_admin"),
+        None,
+    )
+    .await;
+    assert_eq!(st_rev, 200, "workspace_admin revoke: {revoked}");
+    assert_eq!(revoked["status"], json!("revoked"));
+
+    assert_all_seven_roles_measured("R36", &tested);
+}

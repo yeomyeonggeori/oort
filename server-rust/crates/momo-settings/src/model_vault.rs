@@ -220,6 +220,10 @@ pub enum ModelCredentialPurpose {
     InstanceTeamFallback,
     /// Workspace/member-scoped `personal_provider_link` (legacy admin-assigned personal key).
     LegacyPersonalAssigned,
+    /// Workspace-scoped `workspace_provider_link` primary key (slot 0, ADR-0228 발1 #7794).
+    WorkspaceTeamPrimary,
+    /// Workspace-scoped `workspace_provider_link` fallback key (slot 1..=8, ADR-0228 발1 #7794).
+    WorkspaceTeamFallback,
 }
 
 impl ModelCredentialPurpose {
@@ -228,6 +232,8 @@ impl ModelCredentialPurpose {
             ModelCredentialPurpose::InstanceTeamPrimary => "instance_team_primary",
             ModelCredentialPurpose::InstanceTeamFallback => "instance_team_fallback",
             ModelCredentialPurpose::LegacyPersonalAssigned => "legacy_personal_assigned",
+            ModelCredentialPurpose::WorkspaceTeamPrimary => "workspace_team_primary",
+            ModelCredentialPurpose::WorkspaceTeamFallback => "workspace_team_fallback",
         }
     }
 }
@@ -242,6 +248,9 @@ pub enum ModelCredentialScope {
         workspace_id: Uuid,
         owner_member_id: Uuid,
     },
+    /// Workspace-scoped team key: binds workspace only (slot kind is in `purpose`;
+    /// fallback `position` is excluded so reordering preserves credential identity).
+    Workspace { workspace_id: Uuid },
 }
 
 /// Authoritative ledger binding authenticated by a v2 envelope.
@@ -292,6 +301,16 @@ impl ModelVaultBinding {
                 }
                 if owner_member_id.is_nil() {
                     return Err(VaultError::InvalidBinding("owner_member_id"));
+                }
+                Ok(())
+            }
+            (
+                ModelCredentialPurpose::WorkspaceTeamPrimary
+                | ModelCredentialPurpose::WorkspaceTeamFallback,
+                ModelCredentialScope::Workspace { workspace_id },
+            ) => {
+                if workspace_id.is_nil() {
+                    return Err(VaultError::InvalidBinding("workspace_id"));
                 }
                 Ok(())
             }
@@ -922,6 +941,10 @@ pub fn build_body_aad(binding: &ModelVaultBinding) -> Result<Vec<u8>, VaultError
             push_u8(&mut out, 0x08, 0x02);
             push_lp(&mut out, 0x09, workspace_id.as_bytes());
             push_lp(&mut out, 0x0a, owner_member_id.as_bytes());
+        }
+        ModelCredentialScope::Workspace { workspace_id } => {
+            push_u8(&mut out, 0x08, 0x03);
+            push_lp(&mut out, 0x09, workspace_id.as_bytes());
         }
     }
     Ok(out)
