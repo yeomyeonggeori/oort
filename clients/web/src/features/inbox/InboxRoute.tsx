@@ -43,6 +43,22 @@ import {
   type MailboxFilter,
 } from "@momo/core/features/inbox/mailbox";
 import { relativeLabel } from "@momo/core/features/inbox/model";
+import {
+  projectSignalInboxItems,
+  type ProjectedSignalInboxItem,
+} from "@momo/core/features/inbox/signalInbox";
+import {
+  claimSignalHandoff,
+  resumeSignalAutomation,
+} from "@momo/core/features/inbox/signalInboxApi";
+import { SignalInboxSection } from "./SignalInboxSection";
+import { TeamMemoryNoticesSection } from "./TeamMemoryNoticesSection";
+import {
+  canShowWebTeamMemoryNotices,
+  filterWebTeamMemoryNotices,
+} from "./teamMemoryNoticesModel";
+import type { TeamMemoryAdminNotice } from "@momo/core/features/inbox/serverInbox";
+import { revokeAgentTeamMemory } from "@momo/core/features/memory/agentGrantsApi";
 import { useFeedContext, useInvalidateApprovals, useMentionCount, useUnreadMentionChannels, useMarkRead } from "./useInbox";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
 import { useNeedsMe } from "./useNeedsMe";
@@ -215,8 +231,13 @@ export function InboxRoute() {
   const markMentionsRead = useMarkRead();
   const unreadChannels = useUnreadMentionChannels();
   const invalidateApprovals = useInvalidateApprovals();
-  const { markRead, markUnread, markAllRead: markAllServerRead } =
-    useMailboxReadActions();
+  const {
+    markRead,
+    markUnread,
+    markAllRead: markAllServerRead,
+    markTeamMemoryNoticeRead,
+    revokeTeamMemoryGrant,
+  } = useMailboxReadActions();
   const offline = useOffline();
   const [confirmingAll, setConfirmingAll] = useState(false);
   const [note, setNote] = useState<DecisionNote | null>(null);
@@ -444,6 +465,107 @@ export function InboxRoute() {
     row?.focus({ preventScroll: true });
   }, [listHidden, showDetail]);
 
+  const viewerMember = memberFor(context.directory, session.member.id);
+  const viewerRole = viewerMember?.role;
+  const viewerMemberKind =
+    session.member.kind === "human" ? viewerMember?.kind : session.member.kind;
+  const projectedSignals = useMemo(
+    () =>
+      projectSignalInboxItems(mailbox.signalItems ?? [], {
+        viewerMemberId: session.member.id,
+        viewerRole,
+        viewerMemberKind,
+        rosterReady: context.rosterReady ?? false,
+        rosterError: context.rosterError,
+        accessibleChannels: context.channels,
+        channelsReady: context.channelsReady ?? false,
+        nowMs: Date.now(),
+      }),
+    [
+      mailbox.signalItems,
+      session.member.id,
+      viewerRole,
+      viewerMemberKind,
+      context.rosterReady,
+      context.rosterError,
+      context.channels,
+      context.channelsReady,
+    ]
+  );
+  const visibleSignals =
+    filter === "task" || filter === "all" ? projectedSignals : [];
+  const hasVisibleSignals = visibleSignals.length > 0;
+
+  const canShowTeamMemoryNotices = canShowWebTeamMemoryNotices({
+    teamMemoryProvided: isSurfaceProvided("teamMemory"),
+    directoryReady: context.rosterReady ?? false,
+    role: viewerRole,
+  });
+  const visibleTeamMemoryNotices = useMemo(
+    () =>
+      filterWebTeamMemoryNotices(
+        mailbox.teamMemoryNotices ?? [],
+        filter,
+        canShowTeamMemoryNotices
+      ),
+    [mailbox.teamMemoryNotices, filter, canShowTeamMemoryNotices]
+  );
+  const hasVisibleTeamMemoryNotices = visibleTeamMemoryNotices.length > 0;
+
+  const handleOpenTeamMemoryAllowlist = useCallback(
+    (notice: TeamMemoryAdminNotice) => {
+      void markTeamMemoryNoticeRead?.(notice);
+    },
+    [markTeamMemoryNoticeRead]
+  );
+
+  const handleRevokeTeamMemoryFromNotice = useCallback(
+    async (notice: TeamMemoryAdminNotice) => {
+      if (!notice.agentMemberId) return;
+      if (revokeTeamMemoryGrant) {
+        await revokeTeamMemoryGrant(notice.agentMemberId);
+      } else {
+        await revokeAgentTeamMemory(session.member.workspaceId, notice.agentMemberId);
+      }
+      void markTeamMemoryNoticeRead?.(notice);
+    },
+    [revokeTeamMemoryGrant, session.member.workspaceId, markTeamMemoryNoticeRead]
+  );
+
+  const openSignalConversation = useCallback(
+    (item: ProjectedSignalInboxItem) => {
+      const seqQuery = item.messageSeq > 0 ? `?seq=${item.messageSeq}` : "";
+      navigate(`/w/${session.member.workspaceId}/c/${item.channelId}${seqQuery}`);
+    },
+    [navigate, session.member.workspaceId]
+  );
+
+  const handleClaimSignal = useCallback(
+    async (item: ProjectedSignalInboxItem) => {
+      await claimSignalHandoff(session.member.workspaceId, item.signalId);
+      mailbox.refetch();
+      openSignalConversation(item);
+    },
+    [session.member.workspaceId, mailbox, openSignalConversation]
+  );
+
+  const handleOpenSignalAddress = useCallback(
+    (item: ProjectedSignalInboxItem) => {
+      if (!item.addressPolicy.canOpenAddress) return;
+      navigate(`/w/${session.member.workspaceId}/settings`);
+    },
+    [navigate, session.member.workspaceId]
+  );
+
+  const handleResumeSignalAutomation = useCallback(
+    async (item: ProjectedSignalInboxItem) => {
+      if (!item.addressPolicy.canResumeAutomation) return;
+      await resumeSignalAutomation(session.member.workspaceId, item.installationId);
+      mailbox.refetch();
+    },
+    [session.member.workspaceId, mailbox]
+  );
+
   // 옛 「에이전트」 탭 딥링크는 활동으로 보낸다(#3337). 이 이른 return 은 모든 훅 **아래**에 둔다 —
   // 위에 두면 인박스가 열린 채 그 링크로 올 때 훅 수가 달라져 화면이 죽는다(#5754 검수 2회차).
   if (params.get("filter") === "agents") {
@@ -455,13 +577,17 @@ export function InboxRoute() {
   // 그 탭의 내용은 승인 원장 하나다(#5092).
   // 오프라인에서는 재알림 묶음·미리보기를 화면 계층에서도 닫는다(High 1).
   const visibleMentionRenotify = offline ? null : (mailbox.mentionRenotify ?? null);
-  const hasVisibleRows = shown.length > 0 || visibleMentionRenotify != null;
+  const hasVisibleItems =
+    shown.length > 0 ||
+    visibleMentionRenotify != null ||
+    hasVisibleSignals ||
+    hasVisibleTeamMemoryNotices;
   const state =
-    mailbox.isLoading && !hasVisibleRows
+    mailbox.isLoading && !hasVisibleItems
       ? "loading"
-      : mailbox.error && !hasVisibleRows
+      : mailbox.error && !hasVisibleItems
         ? "error"
-        : !hasVisibleRows
+        : !hasVisibleItems
           ? "empty"
           : "list";
 
@@ -469,7 +595,7 @@ export function InboxRoute() {
   // 위에서는 그때의 상태가 아래에 없으므로 「아직 이 목록을 한 번도 받지 못했어요」로 말한다. 시각은 값이 없으면(0) 같은 갈래다.
   // 「나중에」 탭은 자기 목록(`RemindersPanel`)이 자기 로딩을 말하므로 그 목록의 시각을 그대로 쓴다.
   const bandSyncedAtMs = filter === "reminders" ? reminders.dataUpdatedAt : mailbox.updatedAtMs;
-  const bandListBelow = filter === "reminders" || hasVisibleRows || !(mailbox.isLoading || mailbox.error);
+  const bandListBelow = filter === "reminders" || hasVisibleItems || !(mailbox.isLoading || mailbox.error);
   const bandRelativeTime = bandListBelow && bandSyncedAtMs > 0 ? relativeLabel(formatMessage, bandSyncedAtMs, Date.now()) : null;
 
   const emptyCopy =
@@ -549,6 +675,7 @@ export function InboxRoute() {
         <InlineBanner
           tone="neutral"
           message={<BlockedListLine relativeTime={bandRelativeTime} />}
+          messageId="inbox-offline-reason"
           testId="inbox-offline"
         />
       )}
@@ -585,7 +712,7 @@ export function InboxRoute() {
                   onRetry={mailbox.refetch}
                   testId="inbox-error"
                 />
-              ) : filter === "task" && mailbox.tasksAbsent ? (
+              ) : filter === "task" && mailbox.tasksAbsent && !hasVisibleSignals ? (
                 <SurfaceUnavailableSection
                   surface="approvals"
                   testId="inbox-unavailable"
@@ -623,8 +750,12 @@ export function InboxRoute() {
                               {formatMessage("inbox.renotify.sectionTitle")}
                             </div>
                             <div className="mx-3 overflow-hidden rounded-xl border border-line bg-surface-raised">
-                              <button
-                                type="button"
+                              <Link
+                                to={renotifyAnchorPath(
+                                  renotify.channelId,
+                                  renotify.messageId,
+                                  entry.seq
+                                )}
                                 data-mailbox-row=""
                                 data-testid="inbox-renotify-row"
                                 data-message-id={renotify.messageId.toLowerCase()}
@@ -641,13 +772,6 @@ export function InboxRoute() {
                                     void markRead(entry).catch(() => undefined);
                                   }
                                   watchForMessageId(renotify.messageId);
-                                  navigate(
-                                    renotifyAnchorPath(
-                                      renotify.channelId,
-                                      renotify.messageId,
-                                      entry.seq
-                                    )
-                                  );
                                 }}
                                 className="flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring"
                               >
@@ -690,17 +814,38 @@ export function InboxRoute() {
                                     <span className="truncate">{metaText}</span>
                                   </span>
                                 </span>
-                              </button>
+                              </Link>
                             </div>
                           </section>
                         );
                       })()}
-                      <MailboxList
-                        entries={shown}
-                        selectedKey={active?.key ?? null}
-                        onSelect={select}
-                        directory={context.directory}
-                      />
+                      {hasVisibleTeamMemoryNotices && (
+                        <TeamMemoryNoticesSection
+                          notices={visibleTeamMemoryNotices}
+                          directory={context.directory}
+                          offline={offline}
+                          offlineReasonId="inbox-offline-reason"
+                          onOpenAllowlist={handleOpenTeamMemoryAllowlist}
+                          onRevoke={handleRevokeTeamMemoryFromNotice}
+                        />
+                      )}
+                      {hasVisibleSignals && (
+                        <SignalInboxSection
+                          items={visibleSignals}
+                          onClaim={handleClaimSignal}
+                          onOpenSignal={openSignalConversation}
+                          onOpenAddress={handleOpenSignalAddress}
+                          onResumeAutomation={handleResumeSignalAutomation}
+                        />
+                      )}
+                      {shown.length > 0 && (
+                        <MailboxList
+                          entries={shown}
+                          selectedKey={active?.key ?? null}
+                          onSelect={select}
+                          directory={context.directory}
+                        />
+                      )}
                       {mailbox.capped && (
                         <p
                           className="px-4 py-3 text-meta text-ink-muted"

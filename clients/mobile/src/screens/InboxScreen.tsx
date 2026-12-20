@@ -10,10 +10,8 @@ import {
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {
   filterMailbox,
-  mailboxCounts,
   mailboxFilterLabelKey,
   type MailboxEntry,
-  type MailboxFilter,
 } from '@momo/core/features/inbox/mailbox';
 import {
   agentsFeedPartial,
@@ -32,26 +30,48 @@ import {
   AccessibilityInfo,
   FlatList,
   Image,
+  Linking,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
+  type RefreshControlProps,
 } from 'react-native';
 import {
-  EmptyState,
+  BAR_CONTROL_MAX_SCALE,
   ErrorState,
   LoadingState,
   NoticeBlock,
+  OutlineButton,
+  PrimaryButton,
   Screen,
-  ScreenHeader,
+  Sentence,
 } from '../design/atoms';
-import {FeedChip, FeedChipRow, FeedListRow, FeedWell} from '../design/feedRowParts';
+import {
+  FeedChip,
+  FeedChipRow,
+  FeedListRow,
+  FeedSectionHeader,
+  FeedWell,
+} from '../design/feedRowParts';
 import {GroupLabel} from '../design/sheetParts';
-import {CONV_ICONS} from '../design/icons';
+import {CONV_ICONS, SHELL_ICONS} from '../design/icons';
 import {formatRenotifyClockLabel} from '@momo/core/features/timeline/mentionRenotify';
 import {useLocaleService} from '../i18n/useLocaleService';
-import {PULL_FILL, usePullRefresh} from '../design/refresh';
-import {font, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../design/tokens';
+import {PULL_FILL, usePullRefresh, withPullScroll, type PullScrollProps} from '../design/refresh';
+import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
+import {
+  FEED_ROW,
+  font,
+  line,
+  radius,
+  SAFE_GUTTER,
+  SHEET,
+  space,
+  TOUCH_TARGET,
+  type Palette,
+} from '../design/tokens';
 import {useStyles} from '../design/theme';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {SET_ID, SET_WORD} from '../features/expressions/setWords';
@@ -64,6 +84,31 @@ import {
   mailboxRowView,
   teamMemoryNoticeRowView,
 } from '../features/inbox/inboxRowModel';
+import {
+  inboxChipCount,
+  inboxTabsFor,
+  isMailboxViewTab,
+  partitionMessagesByDay,
+  partitionTodoItems,
+  sliceDoneTodoItems,
+  TODO_ALL_PREVIEW_CAP,
+  TODO_DONE_PAGE_SIZE,
+  type InboxTab,
+  type InboxTodoEntry,
+  type MailboxView,
+} from '../features/inbox/inboxSections';
+import {hasAccessibleSignalChannel} from '@momo/core/features/inbox/signalInbox';
+import {
+  claimSignalHandoff,
+  resumeSignalAutomation,
+} from '@momo/core/features/inbox/signalInboxApi';
+import {
+  canActOnSignalAddress,
+  signalRowView,
+  useInboxSignals,
+  type InboxSignalItem,
+  type MobileInboxSignalHandlers,
+} from '../features/inbox/inboxSignalModel';
 import {ShellConnectionStrip} from '../features/connection/ShellConnectionStrip';
 import {useConnectionGates} from '../features/connection/useConnectionGates';
 import {APPROVAL_OFFLINE_KEY, useOnline} from '../features/inbox/useOnline';
@@ -88,6 +133,7 @@ import {
   useMarkRead,
   useMentions,
   useNeedsAction,
+  useSettledApprovals,
   type Feed,
 } from '../features/inbox/useInbox';
 import {PauseBanner} from '../features/profile/PauseBanner';
@@ -96,64 +142,14 @@ import {useTabBarClearance} from '../shell/ShellChrome';
 import {useSession} from '../session/useSession';
 
 // =============================================================================
-// 인박스 — "무엇이 나를 기다리는가".
+// 인박스 — "무엇이 나를 기다리는가" (P1-A · IFS-2 · #7512).
 //
-// ## The honest shape of this screen on THIS server
-//
-// ADR-0137 D5 names 승인 as one of v0's two axes, and this screen is where it
-// lands. Whether it lands TODAY is not this file's opinion:
-// `@momo/core/features/capabilities/serverSurfaces` is the one place that judges
-// which surfaces this server carries, and everything below is gated on
-// `isSurfaceProvided('approvals')`.
-//
-// While that judgement is false, `availableInboxFilters` removes two of the
-// three tabs and what remains is 멘션. Two consequences are stated on the screen
-// rather than hidden:
-//
-//   * with one filter left there is no tab bar. One tab is not a choice, and
-//     drawing it would suggest the other two are somewhere nearby.
-//   * a short notice says, in the words `serverSurface('approvals')` already
-//     carries, that this server does not record approval decisions yet, and what
-//     to do instead. An empty "결정 대기" list would have read as "결정할 것이
-//     없다" — a claim we cannot make.
-//
-// The code for all three feeds is present and gated. When those routes land, the
-// change is one `provided: false` in the core's table and this screen grows its
-// tabs back with no edit here. That is what that table is for.
-//
-// ## 결정은 여기서 한다 (goal M-AP1)
-//
-// 이 화면은 승인을 **목록으로 보여주기만 하고 결정은 못 하는** 상태로 출하됐다.
-// 이유는 취향이 아니라 검증 불가였다: 결정 엔드포인트가 이 서버에 없어서 되돌릴
-// 수 없는 컨트롤을 한 번도 눌러보지 못한 채 내보내야 했다. 서버가 그 경로를
-// 실었으므로(#979) 그 보류를 푼다.
-//
-// 결정에 필요한 사실 — 누가, 무엇을, 언제까지, 되돌릴 수 있는지 — 은 이미 이 행에
-// 전부 있다. 그래서 결정도 여기서 한다. 컨트롤은 `ApprovalDecision`이고, 그것은
-// 잠금화면 알림이 이미 쓰는 core의 `decideApproval`을 그대로 부른다 — 두 번째
-// 구현이 아니라 두 번째 호출자다(`src/push/notifications.ts:133`).
-//
-// 세 갈래로만 붙는다:
-//
-//   * `결정 대기` 탭의 **대기 중** 승인 행 → 컨트롤. `approvalId`는 core가 대기
-//     행에만 싣는다(`features/inbox/model.ts:152`), 그래서 이미 끝난 결정에는
-//     컨트롤이 붙을 자리 자체가 없다.
-//   * 같은 행이 `에이전트` 탭에 있을 때 → 컨트롤 없이 어디서 결정하는지 한 줄.
-//     그 탭은 "내 에이전트가 무엇을 했는가"의 기록이지 결정하는 자리가 아니다.
-//   * 서버가 승인을 아직 안 실었을 때 → 예전 그대로, 데스크톱에서 하라고 말한다.
-//
-// 오프라인이면 버튼을 그대로 두지 않는다. 15초 뒤 실패로 반박당할 컨트롤이고,
-// 말없이 치우면 무엇이 사라졌는지 알 수 없다 — 자리는 지키고 이유를 말한다.
+// 한 목록에서 처리할 일(승인 · 팀 기억 알림 · #7471 신호)을 맨 위 바탕 묶음에 모으고,
+// 메시지는 「오늘」과 「어제 · 이전」 날짜 묶음으로 읽는다.
+// 칩 8개는 전체 → 안 읽음 → 처리할 일 → 멘션 → DM → 스레드 → 답글 → 에이전트 순이고,
+// 「결정 대기」 칩은 따로 남지 않는다.
 // =============================================================================
 
-/**
- * 각 탭이 서 있는 표면. 미제공을 말하려면 **무엇이** 미제공인지 이름을 댈 수 있어야
- * 한다 (3R N-A, 웹 `InboxRoute`의 같은 표와 같은 값).
- *
- * 멘션이 `null`인 것은 빠뜨린 것이 아니다: 그 탭은 read-state 투영과 메시지 읽기
- * 위에 서 있고 둘 다 어느 서버에나 있다. 이름 댈 표면이 없는 탭은 미제공이 될 수
- * 없으므로 접을 곳도 없다.
- */
 const PANEL_SURFACE: Record<InboxFilter, SurfaceId | null> = {
   'needs-action': 'approvals',
   mentions: null,
@@ -175,37 +171,9 @@ const EMPTY_KEYS: Record<InboxFilter, {headlineKey: PlainMessageKey; detailKey: 
   },
 };
 
-/**
- * 폰의 칩 = 메일함 보기 셋(전체·안 읽음·DM·스레드, 웹과 같은 core 모델) + 지금까지의
- * 원장 보기(결정 대기·멘션·에이전트). 폰 1차는 「목록 + 이동」이라, 메일함 보기의
- * 줄은 눌러서 그 대화로 간다(대화를 여는 것이 읽음 광고다). 결정 컨트롤과 멘션
- * 읽음 처리는 원장 보기에 그대로 있다 — 두 번째 구현을 만들지 않는다.
- */
-type MailboxView = Extract<
-  MailboxFilter,
-  'all' | 'unread' | 'reply' | 'dm' | 'thread'
->;
-const MAILBOX_VIEWS: readonly MailboxView[] = [
-  'all',
-  'unread',
-  'reply',
-  'dm',
-  'thread',
-];
-/** 「답글」은 서버 투영에만 있는 종류다. 구 서버에서는 언제나 빈 칩이라 세우지 않는다. */
-function mailboxViewsFor(source: string): readonly MailboxView[] {
-  return source === 'server'
-    ? MAILBOX_VIEWS
-    : MAILBOX_VIEWS.filter(view => view !== 'reply');
-}
-type Tab = MailboxView | InboxFilter;
-
-function isMailboxView(tab: Tab): tab is MailboxView {
-  return (MAILBOX_VIEWS as readonly string[]).includes(tab);
-}
-
-function tabLabelKey(tab: Tab) {
-  return isMailboxView(tab) ? mailboxFilterLabelKey(tab) : filterLabelKey(tab);
+function tabLabelKey(tab: InboxTab): PlainMessageKey {
+  if (tab === 'needs-action') return 'inbox.mailbox.filterTask';
+  return isMailboxViewTab(tab) ? mailboxFilterLabelKey(tab) : filterLabelKey(tab);
 }
 
 function mailboxEmptyKeys(
@@ -216,8 +184,7 @@ function mailboxEmptyKeys(
     case 'all':
       return {
         headlineKey: 'inbox.empty.allHeadline',
-        detailKey:
-          'inbox.empty.allDetail',
+        detailKey: 'inbox.empty.allDetail',
       };
     case 'unread':
       return {
@@ -230,8 +197,7 @@ function mailboxEmptyKeys(
     case 'reply':
       return {
         headlineKey: 'inbox.empty.replyHeadline',
-        detailKey:
-          'inbox.empty.replyDetail',
+        detailKey: 'inbox.empty.replyDetail',
       };
     case 'dm':
       return {
@@ -246,27 +212,40 @@ function mailboxEmptyKeys(
   }
 }
 
+type MailboxListBlock =
+  | {
+      kind: 'todo-well';
+      key: string;
+      totalCount: number;
+      items: readonly InboxTodoEntry[];
+      showSeeAll: boolean;
+    }
+  | {kind: 'quiet-messages'; key: string}
+  | {kind: 'day-header'; key: string; section: 'today' | 'earlier'; label: string}
+  | {kind: 'message'; key: string; entry: MailboxEntry};
+
+type TodoTabBlock =
+  | {
+      kind: 'active';
+      key: string;
+      items: readonly InboxTodoEntry[];
+    }
+  | {
+      kind: 'done';
+      key: string;
+      items: readonly InboxTodoEntry[];
+      totalCount: number;
+      hasMore: boolean;
+    };
+
 export default function InboxScreen({
   active = true,
   onOpenConversation,
   onOpenTeamMemoryGrants,
+  signals,
+  initialTab = 'all',
+  initialConfirmApprovalId,
 }: {
-  /**
-   * 지금 이 탭이 보이는가 (goal RN-B4d / #1020).
-   *
-   * 이 화면은 언마운트되지 않는다 — `AppShell` 이 탭을 `display:'none'` 으로 숨기고
-   * 마운트는 유지한다(그래야 탭 전환이 즉시다). 그 대가로 **탭을 여는 것이 마운트가
-   * 아니고**, react-query 가 재조회를 걸 계기가 사라진다. 그래서 「보이게 되었다」를
-   * prop 으로 받아 그 순간에 원장을 다시 읽는다.
-   *
-   * 리얼타임 무효화(`AgentWorkingRail`)가 이미 대부분을 덮지만 이것이 남아야 하는
-   * 이유가 있다: 백그라운드 정책이 소켓을 세워 둔 동안 도착한 것, 그리고 이 화면이
-   * 처음 마운트되기 전에 일어난 것. 그 둘은 레일이 볼 수 없고, 사람이 탭을 여는 그
-   * 순간이 「지금 결정할 일이 없습니다」가 참인지 물어보기 가장 좋은 때다.
-   *
-   * 기본값 `true`: 이 화면을 단독으로 마운트하는 테스트·표면에서 「보이지 않는다」가
-   * 조용한 기본값이 되면, 재조회가 사라진 것을 아무도 알아채지 못한다.
-   */
   active?: boolean;
   onOpenConversation: (
     channelId: string,
@@ -275,8 +254,13 @@ export default function InboxScreen({
   ) => void;
   /** 팀 기억 관리자 알림 줄을 눌렀을 때 허용 목록 페이지를 연다(#7411). */
   onOpenTeamMemoryGrants?: () => void;
+  /** #7471 신호 줄 단일 연결점(미지정 시 `useInboxSignals()`를 읽는다). */
+  signals?: readonly InboxSignalItem[];
+  /** 캡처 하네스 · 시험용 초기 칩 선택. 앱 기본값은 `'all'`. */
+  initialTab?: InboxTab;
+  /** 캡처 하네스 전용: 승인 확인 단계가 열린 장면을 촬영할 때만 사용한다. */
+  initialConfirmApprovalId?: string;
 }): React.JSX.Element {
-  // 셸 안의 탭이면 바닥 위에 투명하게 서고, 목록 끝을 탭바만큼 비운다(ADR-0189 D1).
   const clearance = useTabBarClearance();
   const styles = useStyles(buildStyles);
   const {member, workspaceId} = useSession();
@@ -286,74 +270,156 @@ export default function InboxScreen({
     () => [...channelsQuery.groups.channels, ...channelsQuery.groups.dms],
     [channelsQuery.groups],
   );
-  const viewerRole = memberFor(directoryQuery.directory, member.id)?.role;
+  const viewerMember = memberFor(directoryQuery.directory, member.id);
+  const viewerRole = viewerMember?.role;
+  const viewerMemberKind =
+    member.kind === 'human' ? viewerMember?.kind : member.kind;
+  const rosterReady = !directoryQuery.isPending && !directoryQuery.isError;
+  const rosterError = directoryQuery.error;
+  const channelsReady = !channelsQuery.isPending && !channelsQuery.isError;
+  const accessibleChannels = useMemo(
+    () => channelsQuery.data ?? [],
+    [channelsQuery.data],
+  );
+  const canManageSignalAddress = canActOnSignalAddress(viewerRole, {
+    memberKind: viewerMemberKind,
+    hasChannelAccess: channelsReady,
+    rosterReady,
+    rosterError,
+  });
   const nowMs = useNow();
 
   const availableFilters = useMemo(
     () => availableInboxFilters(surface => isSurfaceProvided(surface)),
     [],
   );
-  const [tab, setTab] = useState<Tab>('all');
-  const mailboxActive = isMailboxView(tab);
-  // 원장 보기에서만 쓰는 값. 메일함 보기일 때는 첫 원장 탭으로 둔다(훅 호출은 항상 같다).
-  const filter: InboxFilter = isMailboxView(tab)
+  const [tab, setTab] = useState<InboxTab>(initialTab);
+  const [doneVisibleLimit, setDoneVisibleLimit] = useState(TODO_DONE_PAGE_SIZE);
+  const mailboxListRef = useRef<FlatList<MailboxListBlock>>(null);
+  const todoListRef = useRef<FlatList<TodoTabBlock>>(null);
+  const scrollOffsetRef = useRef(0);
+  const confirmScrollOffsetsRef = useRef<Map<string, number>>(new Map());
+  useEffect(() => {
+    scrollOffsetRef.current = 0;
+    confirmScrollOffsetsRef.current.clear();
+    if (tab !== 'needs-action') {
+      setDoneVisibleLimit(TODO_DONE_PAGE_SIZE);
+    }
+  }, [tab]);
+  const mailboxActive = isMailboxViewTab(tab);
+  const filter: InboxFilter = isMailboxViewTab(tab)
     ? parseFilter(null, availableFilters)
     : tab;
   const approvals = serverSurface('approvals');
   const approvalsProvided = isSurfaceProvided('approvals');
-  // 반쪽 원장 고지 (3R N-B). 판정은 core의 한 벌이고 웹이 같은 것을 쓴다.
   const runHistoryMissing = agentsFeedPartial(surface =>
     isSurfaceProvided(surface),
   );
   const runHistory = serverSurface('agentRunHistory');
 
-  // 배선은 `useOnline` 이 든다 — 승인 컨트롤이 서는 화면이 둘이 됐고, 같은
-  // 컨트롤이 화면마다 다른 오프라인 결을 가지면 그것은 어휘 분열이다.
   const online = useOnline();
   const connectionGates = useConnectionGates();
   const canReachServer = online && connectionGates.canSend;
   const locale = useLocaleService();
   const formatMessage = useFormatMessage();
-
-  // 필터 칩의 수는 탭 알약과 **같은 합**의 두 몫이다(#3342): 결정 대기 + 멘션 = 알약.
-  // 칩이 자기 수를 따로 세면 알약은 3, 칩 둘은 2와 2를 말하게 된다.
   const needsMe = usePhoneNeedsMe();
-  // 서버 경로는 읽어 온 쪽만 알 수 있어 종류별 수를 지어내지 않는다.
-  const chipCount = (value: Tab): number =>
-    isMailboxView(value)
-      ? mailbox.source === 'server'
-        ? 0
-        : mailboxCount[value]
-      : value === 'needs-action'
-        ? needsMe.approvals
-        : value === 'mentions'
-          ? needsMe.mentions
-          : 0;
 
-  // All three are mounted; `enabled` decides which ones actually fetch. Same
-  // shape as the web route, so a tab switch is instant on a warm cache instead
-  // of remounting a hook tree.
-  // 결정 대기 원장은 항상 읽는다: 「전체」 목록의 처리할 일과 이 탭이 같은 쿼리를 쓰고,
-  // 탭을 옮길 때마다 관찰자가 켜졌다 꺼지면 없는 경로(404)를 다시 묻게 된다.
   const needsAction = useNeedsAction(approvalsProvided);
+  const settledApprovals = useSettledApprovals(
+    !mailboxActive &&
+      filter === 'needs-action' &&
+      approvalsProvided &&
+      !needsAction.isLoading &&
+      !needsAction.absent &&
+      !needsAction.error,
+  );
   const mentions = useMentions(!mailboxActive && filter === 'mentions');
   const agentFeed = useAgentFeed(!mailboxActive && filter === 'agents', member.id);
   const mailbox = useMailbox(
-    mailboxActive || filter === 'mentions',
-    isMailboxView(tab) ? tab : 'mention',
+    mailboxActive || filter === 'needs-action' || filter === 'mentions',
+    isMailboxViewTab(tab) ? tab : filter === 'mentions' ? 'mention' : 'all',
     tab,
     active,
   );
-  const tabs = useMemo<Tab[]>(
-    () => [...mailboxViewsFor(mailbox.source), ...availableFilters],
+  const signalHandlers = useMemo<MobileInboxSignalHandlers>(
+    () => ({
+      onClaim: item => {
+        void claimSignalHandoff(workspaceId, item.signalId)
+          .then(() => {
+            void mailbox.refetch();
+            onOpenConversation(item.channelId, item.messageId);
+          })
+          .catch(() => {});
+      },
+      onOpen: item => {
+        onOpenConversation(item.channelId, item.messageId);
+      },
+      onOpenPr: item => {
+        if (item.prUrl) {
+          void Linking.openURL(item.prUrl).catch(() => {});
+        }
+      },
+      onResumeAutomation: item => {
+        if (
+          !item.addressPolicy.canResumeAutomation ||
+          !canActOnSignalAddress(viewerRole, {
+            memberKind: viewerMemberKind,
+            hasChannelAccess: hasAccessibleSignalChannel(
+              accessibleChannels,
+              channelsReady,
+              item.channelId,
+            ),
+            rosterReady,
+            rosterError,
+          })
+        ) {
+          return;
+        }
+        void resumeSignalAutomation(workspaceId, item.installationId)
+          .then(() => mailbox.refetch())
+          .catch(() => {});
+      },
+    }),
+    [
+      workspaceId,
+      mailbox,
+      onOpenConversation,
+      viewerRole,
+      viewerMemberKind,
+      accessibleChannels,
+      channelsReady,
+      rosterReady,
+      rosterError,
+    ],
+  );
+  const hookSignals = useInboxSignals({
+    serverSignals: mailbox.signalItems,
+    viewerMemberId: member.id,
+    viewerRole,
+    viewerMemberKind,
+    rosterReady,
+    rosterError,
+    accessibleChannels,
+    channelsReady,
+    nowMs,
+    handlers: signalHandlers,
+  });
+  const signalItems = useMemo(() => {
+    if (signals === undefined) return hookSignals;
+    return signals.filter(
+      signal =>
+        signal.channelId === undefined ||
+        hasAccessibleSignalChannel(accessibleChannels, channelsReady, signal.channelId),
+    );
+  }, [signals, hookSignals, accessibleChannels, channelsReady]);
+
+  const tabs = useMemo<InboxTab[]>(
+    () => inboxTabsFor({source: mailbox.source, availableFilters}),
     [mailbox.source, availableFilters],
   );
+  const hasTodoChip = availableFilters.includes('needs-action');
   const markItemRead = useMarkInboxItemRead();
   const markTeamMemoryNoticeRead = useMarkTeamMemoryNoticeRead();
-  const mailboxCount = useMemo(
-    () => mailboxCounts(mailbox.entries),
-    [mailbox.entries],
-  );
   const mailboxShown = useMemo(
     () => (mailboxActive ? filterMailbox(mailbox.entries, tab) : []),
     [mailbox.entries, mailboxActive, tab],
@@ -378,15 +444,158 @@ export default function InboxScreen({
   });
   const visibleTeamMemoryNotices = useMemo(
     () =>
-      mailboxActive
-        ? filterVisibleTeamMemoryNotices(
-            mailbox.teamMemoryNotices,
-            tab,
-            canShowTeamMemoryEntry,
-          )
-        : [],
-    [mailboxActive, mailbox.teamMemoryNotices, tab, canShowTeamMemoryEntry],
+      filterVisibleTeamMemoryNotices(
+        mailbox.teamMemoryNotices,
+        tab,
+        canShowTeamMemoryEntry,
+      ),
+    [mailbox.teamMemoryNotices, tab, canShowTeamMemoryEntry],
   );
+
+  // 「전체」·「안 읽음」에서 처리할 일 묶음(승인 · 팀 기억 · 신호)과 메시지 줄을 분리한다.
+  const mailboxTaskByKey = useMemo(() => {
+    const map = new Map<string, MailboxEntry>();
+    for (const entry of mailboxShown) {
+      if (entry.kind === 'task') map.set(entry.key, entry);
+    }
+    return map;
+  }, [mailboxShown]);
+
+  const mailboxTodoPartition = useMemo(() => {
+    if (tab !== 'all' && tab !== 'unread') {
+      return {active: [] as InboxTodoEntry[], settled: [] as InboxTodoEntry[]};
+    }
+    const approvalItems = mailboxShown
+      .filter(entry => entry.kind === 'task' && entry.task !== undefined)
+      .map(entry => entry.task as FeedItem);
+    const filteredSignals =
+      tab === 'unread'
+        ? signalItems.filter(signal => !signal.settled && signal.unread)
+        : signalItems.filter(signal => !signal.settled);
+    return partitionTodoItems({
+      approvals: approvalItems,
+      mailboxTaskByKey,
+      teamMemoryNotices: visibleTeamMemoryNotices,
+      signals: filteredSignals,
+      splitReadTeamMemoryAsDone: false,
+    });
+  }, [tab, mailboxShown, mailboxTaskByKey, visibleTeamMemoryNotices, signalItems]);
+
+  const mailboxMessages = useMemo(
+    () => mailboxShown.filter(entry => entry.kind !== 'task'),
+    [mailboxShown],
+  );
+
+  const dayGroups = useMemo(
+    () => (tab === 'all' ? partitionMessagesByDay(mailboxMessages, nowMs) : null),
+    [tab, mailboxMessages, nowMs],
+  );
+
+  const mailboxBlocks = useMemo<MailboxListBlock[]>(() => {
+    if (!mailboxActive) return [];
+    const blocks: MailboxListBlock[] = [];
+    const todoActive = mailboxTodoPartition.active;
+
+    if (tab === 'all') {
+      if (todoActive.length > 0) {
+        blocks.push({
+          kind: 'todo-well',
+          key: 'section:todo',
+          totalCount: todoActive.length,
+          items: todoActive.slice(0, TODO_ALL_PREVIEW_CAP),
+          showSeeAll: hasTodoChip,
+        });
+      }
+      const today = dayGroups?.today ?? [];
+      const earlier = dayGroups?.earlier ?? [];
+      if (todoActive.length > 0 && today.length === 0 && earlier.length === 0) {
+        blocks.push({kind: 'quiet-messages', key: 'section:quiet'});
+      }
+      if (today.length > 0) {
+        blocks.push({
+          kind: 'day-header',
+          key: 'section:today',
+          section: 'today',
+          label: formatMessage('inbox.section.today'),
+        });
+        for (const entry of today) {
+          blocks.push({kind: 'message', key: entry.key, entry});
+        }
+      }
+      if (earlier.length > 0) {
+        blocks.push({
+          kind: 'day-header',
+          key: 'section:earlier',
+          section: 'earlier',
+          label: formatMessage('inbox.section.earlier'),
+        });
+        for (const entry of earlier) {
+          blocks.push({kind: 'message', key: entry.key, entry});
+        }
+      }
+      return blocks;
+    }
+
+    if (tab === 'unread' && todoActive.length > 0) {
+      blocks.push({
+        kind: 'todo-well',
+        key: 'section:todo',
+        totalCount: todoActive.length,
+        items: todoActive,
+        showSeeAll: hasTodoChip,
+      });
+    }
+    for (const entry of mailboxMessages) {
+      blocks.push({kind: 'message', key: entry.key, entry});
+    }
+    return blocks;
+  }, [
+    mailboxActive,
+    mailboxTodoPartition.active,
+    tab,
+    hasTodoChip,
+    dayGroups,
+    formatMessage,
+    mailboxMessages,
+  ]);
+
+  // 「처리할 일」 칩: 지금 할 일(승인 대기 · 안 읽은 팀 기억 · 활성 신호) / 끝난 일 분리.
+  const todoTabPartition = useMemo(() => {
+    if (mailboxActive || filter !== 'needs-action') {
+      return {active: [] as InboxTodoEntry[], settled: [] as InboxTodoEntry[]};
+    }
+    return partitionTodoItems({
+      approvals: [...needsAction.items, ...settledApprovals.items],
+      teamMemoryNotices: visibleTeamMemoryNotices,
+      signals: signalItems,
+      splitReadTeamMemoryAsDone: true,
+    });
+  }, [
+    mailboxActive,
+    filter,
+    needsAction.items,
+    settledApprovals.items,
+    visibleTeamMemoryNotices,
+    signalItems,
+  ]);
+
+  const todoTabBlocks = useMemo<TodoTabBlock[]>(() => {
+    const blocks: TodoTabBlock[] = [];
+    if (todoTabPartition.active.length > 0) {
+      blocks.push({kind: 'active', key: 'todo:active', items: todoTabPartition.active});
+    }
+    if (todoTabPartition.settled.length > 0) {
+      const doneSlice = sliceDoneTodoItems(todoTabPartition.settled, doneVisibleLimit);
+      blocks.push({
+        kind: 'done',
+        key: 'todo:done',
+        items: doneSlice.visible,
+        totalCount: todoTabPartition.settled.length,
+        hasMore: doneSlice.hasMore,
+      });
+    }
+    return blocks;
+  }, [todoTabPartition, doneVisibleLimit]);
 
   const feed: Feed =
     filter === 'needs-action' ? needsAction : filter === 'agents' ? agentFeed : mentions;
@@ -394,11 +603,11 @@ export default function InboxScreen({
     if (filter !== 'mentions') return feed.items;
     const exclusion = visibleMentionRenotify ?? mailbox.mentionRenotifyExclusion ?? null;
     const suppressedChannels = mailbox.suppressedChannelIds;
-    const accessibleChannels = mailbox.accessibleChannelIds;
+    const mailboxAccessibleChannels = mailbox.accessibleChannelIds;
     if (
       exclusion === null &&
       (suppressedChannels === undefined || suppressedChannels.size === 0) &&
-      accessibleChannels == null
+      mailboxAccessibleChannels == null
     ) {
       return feed.items;
     }
@@ -412,7 +621,7 @@ export default function InboxScreen({
       if (suppressedChannels !== undefined && suppressedChannels.has(chKey)) {
         return false;
       }
-      if (accessibleChannels != null && !accessibleChannels.has(chKey)) {
+      if (mailboxAccessibleChannels != null && !mailboxAccessibleChannels.has(chKey)) {
         return false;
       }
       if (target !== null) {
@@ -438,47 +647,40 @@ export default function InboxScreen({
   ]);
   const panelSurface = PANEL_SURFACE[filter];
 
-  // 당겨서 새로고침 (goal RN-B4b / #1026). 각 탭은 이미 자기를 다시 읽는 법을
-  // 알고 있으므로(`feed.refetch` = 무효화), 당김은 그것을 부르는 새 입구일 뿐이다 —
-  // 탭을 바꾸면 대상도 함께 바뀐다.
-  // 멘션 탭은 상단 「다시 알림」 묶음이 별도 서버 `/inbox` 첫 쪽에 서 있으므로 함께 갱신한다.
-  //
-  // 실패하면 그 한 줄(`notice`)이 목록 위에 남는다(#3992): 캐시된 항목이 있으면 실패해도 화면 어디에도 흔적이
-  // 없어서, 눈을 돌린 사람이 놓치기 쉽다. 탭을 옮기면(`resetKey`) 다른 목록의 일이라 거두고, 탭이 숨으면(`active`) 거둔다.
-  const pullRefetch = useCallback(() => {
+  // 당겨서 새로고침 (goal RN-B4b / #1026). 각 탭은 이미 자기를 다시 읽는 법을 알고 있다.
+  // 처리할 일 탭은 승인 원장 + 서버 `/inbox` 첫 쪽(팀 기억 · 신호), 멘션 탭은 상단 「다시 알림」을 함께 갱신한다.
+  const refetchCurrent = useCallback(() => {
     if (mailboxActive) return mailbox.refetch();
+    if (filter === 'needs-action') {
+      return Promise.all([
+        needsAction.refetch(),
+        settledApprovals.refetch(),
+        mailbox.refetch(),
+      ]);
+    }
     if (filter === 'mentions' && mailbox.source !== 'composed') {
       return Promise.all([feed.refetch(), mailbox.refetch()]);
     }
     return feed.refetch();
-  }, [mailboxActive, filter, mailbox, feed]);
-  const {refreshControl, scrollProps, notice} = usePullRefresh(
-    pullRefetch,
+  }, [mailboxActive, filter, mailbox, needsAction, settledApprovals, feed]);
+
+  const {refreshControl, scrollProps: pullScrollProps, notice} = usePullRefresh(
+    refetchCurrent,
     'inbox-refresh',
     {active, resetKey: tab},
   );
+  // 목록은 당김의 `onScroll`과 스크롤 위치 기록을 `withPullScroll`로 합친 `scrollProps`를 그대로 펼친다.
+  const scrollProps = useMemo(
+    () =>
+      withPullScroll(event => {
+        scrollOffsetRef.current = Math.max(0, event.nativeEvent.contentOffset.y);
+      }, pullScrollProps),
+    [pullScrollProps],
+  );
 
-  // 탭이 열리는 순간 원장을 다시 읽는다 (#1020). `active` 가 거짓→참으로 바뀔 때만
-  // 돈다: 참인 채로 다시 그려지는 것(필터 전환, 결정 한 번)은 여는 것이 아니다.
-  //
-  // 두 경우에는 묻지 않는다. 둘 다 「다시 묻는 것이 답을 바꾸지 못한다」이다:
-  //
-  //   * **이미 묻고 있는 중**(`isLoading`) — 첫 조회가 날아가고 있다면 낡은 것은
-  //     아무것도 없다. 여기서 무효화하면 같은 답을 두 번 받으러 가는 왕복이 하나
-  //     늘 뿐이고, 폰에서 그 왕복은 라디오를 켠다.
-  //   * **서버가 그 경로를 모른다고 답했다**(`absent`) — 404/405/501 은 두 번 물어도
-  //     같은 답이 온다. `retryUnlessAbsent` 가 그래서 재시도를 끄는 것이고, 탭을
-  //     열 때마다 그 판정을 뒤집으면 그 결정이 무의미해진다.
   const invalidateLedgers = useInvalidateInboxLedgers();
   const feedStateRef = useRef({isLoading: feed.isLoading, absent: feed.absent});
   feedStateRef.current = {isLoading: feed.isLoading, absent: feed.absent};
-
-  // 서버 목록(「전체」·DM·답글·스레드 칩)은 서버가 아는 읽음을 **받아 둔** 값이다 (#5331). 채널 읽음 위치로 읽은 것은
-  // 점이 그 위치와 합쳐져(`serverEntry`의 `lastReadSeq`) 목록이 낡아도 맞는다. 그러나 다른 기기가 항목 하나만 읽음으로
-  // 누른 것(채널 위치는 안 움직인다)과 새로 생긴 항목은 목록을 다시 읽어야만 온다 — 이 숨은 탭의 쿼리는 그럴 계기가
-  // 없었다(탭을 여는 것은 마운트가 아니고, 폰은 `refetchOnWindowFocus`를 꺼 두었다). 그래서 탭이 보이게 되는 순간과 앱이
-  // 앞으로 돌아오는 순간에 서버 답으로 맞춘다. 첫 조회가 나는 중이면 그 조회에 합쳐지고(첫 조회는 끊기지 않는다),
-  // 서버 투영이 아닌 경로(구 서버 조합)는 쿼리가 꺼져 있어서 무효화가 아무것도 다시 읽지 않는다.
   const refreshMailbox = useInvalidateMailbox();
 
   const wasActiveRef = useRef(false);
@@ -494,7 +696,6 @@ export default function InboxScreen({
     invalidateLedgers();
   }, [active, invalidateLedgers, refreshMailbox]);
 
-  // `focusManager`는 `installReactQueryBridges`가 앱 상태에 이어 둔다(앞으로 = 포커스).
   useEffect(() => {
     if (!active) return undefined;
     return focusManager.subscribe(focused => {
@@ -504,9 +705,6 @@ export default function InboxScreen({
 
   const markRead = useMarkRead();
   const marking = useMutation({
-    // 멘션 하나를 치운 것은 채널을 연 것이 아니다 (ADR-0178 D6). 이 광고가
-    // `explicit_open` 을 들면 데스크탑에서 건 「여기부터 안 읽음」이 그 방을 한
-    // 번도 안 연 사람의 손에서 지워진다.
     mutationFn: ({channelId, seq}: {channelId: string; seq: number}) =>
       markRead(channelId, seq, 'inbox_mention'),
   });
@@ -518,68 +716,87 @@ export default function InboxScreen({
     [onOpenConversation],
   );
 
-  // 결정이 기록되면 그 행은 대기 목록에서 사라진다. 사라지는 것만으로는 무엇이
-  // 됐는지 알 수 없으므로, 원장이 답한 그대로 한 줄을 남기고 목록을 다시 읽는다.
-  //
-  // ## 영수증은 결정한 그 행 자리에 (2R H3/M6)
-  //
-  // 1R은 화면 맨 위 한 칸에 적었다. 두 가지가 틀렸다: 목록을 내려 결정한 사람의
-  // 눈은 그 행에 있는데 답은 화면 위쪽에 뜨고, 두 번째 결정이 첫 번째 영수증을
-  // 덮어써서 무엇이 어떻게 됐는지 하나가 사라졌다. 그래서 영수증은 **승인 id로
-  // 키를 잡아** 그 행 자리에 그린다. 그 행이 원장 재조회로 목록에서 빠지면
-  // 영수증만 남으므로, 갈 곳 없는 영수증은 위쪽 알림으로 올려 보낸다 — 사라지는
-  // 것과 답을 못 본 것은 다르다.
   const invalidateApprovals = useInvalidateApprovals();
   const [receipts, setReceipts] = useState<{id: string; note: string}[]>([]);
   const onDecided = useCallback(
     (approvalId: string, outcome: DecisionOutcome) => {
+      confirmScrollOffsetsRef.current.delete(approvalId);
       const note = decisionReceiptCopy(outcome, formatMessage);
       setReceipts(previous => [
         ...previous.filter(entry => entry.id !== approvalId),
         {id: approvalId, note},
       ]);
-      // 결과도 말해 준다 (2R H3). 무장은 알리고 결과는 알리지 않으면, 화면을 보지
-      // 않는 사람에게는 되돌릴 수 없는 행동이 소리 없이 끝난 것이 된다.
       AccessibilityInfo.announceForAccessibility(note);
       invalidateApprovals();
     },
     [formatMessage, invalidateApprovals],
   );
+  const onConfirmOpen = useCallback((approvalId: string) => {
+    confirmScrollOffsetsRef.current.set(approvalId, scrollOffsetRef.current);
+  }, []);
+  const onConfirmCancel = useCallback(
+    (approvalId: string, collapsedHeight: number) => {
+      const savedOffset = confirmScrollOffsetsRef.current.get(approvalId);
+      confirmScrollOffsetsRef.current.delete(approvalId);
+      const currentOffset = scrollOffsetRef.current;
+      const targetOffset =
+        savedOffset !== undefined
+          ? savedOffset
+          : collapsedHeight > 0
+            ? Math.max(0, currentOffset - collapsedHeight)
+            : undefined;
+      if (targetOffset !== undefined && targetOffset < currentOffset) {
+        scrollOffsetRef.current = targetOffset;
+        const activeList = mailboxActive ? mailboxListRef.current : todoListRef.current;
+        activeList?.scrollToOffset({offset: targetOffset, animated: false});
+      }
+    },
+    [mailboxActive],
+  );
   const dismissReceipt = useCallback((approvalId: string) => {
     setReceipts(previous => previous.filter(entry => entry.id !== approvalId));
   }, []);
 
-  // 목록에 아직 남아 있는 행의 영수증은 그 행이 그린다. 여기 남는 것은 행이
-  // 사라진 뒤의 영수증뿐이다.
-  const visibleApprovalIds = useMemo(
-    () => new Set(feed.items.map(item => item.approvalId).filter(Boolean)),
-    [feed.items],
-  );
+  // 현재 보이는 탭의 승인 줄에 묶인 영수증은 줄 자리에, 줄이 사라졌으면 위쪽 알림으로 올린다.
+  const visibleApprovalIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (tab === 'all' || tab === 'unread') {
+      const visibleTodos =
+        tab === 'all'
+          ? mailboxTodoPartition.active.slice(0, TODO_ALL_PREVIEW_CAP)
+          : mailboxTodoPartition.active;
+      for (const todo of visibleTodos) {
+        if (todo.kind === 'approval' && todo.item.approvalId !== undefined) {
+          ids.add(todo.item.approvalId);
+        }
+      }
+      return ids;
+    }
+    if (!mailboxActive) {
+      for (const item of feed.items) {
+        if (item.approvalId !== undefined) ids.add(item.approvalId);
+      }
+    }
+    return ids;
+  }, [tab, mailboxActive, mailboxTodoPartition.active, feed.items]);
+
   const orphanReceipts = receipts.filter(
     entry => !visibleApprovalIds.has(entry.id),
   );
 
-  // 한 행에 결정 컨트롤을 붙일지, 대신 무슨 말을 할지. 판정이 행 안이 아니라
-  // 여기 있는 이유: 어느 탭인지·서버가 승인을 싣는지·지금 연결돼 있는지는 전부
-  // 화면이 아는 사실이고, 행은 자기 항목만 안다.
+  // 한 승인 행의 결정 컨트롤. 전체(all) · 안 읽음(unread) · 처리할 일(needs-action) 양쪽에서
+  // 확인 1회 뒤 요청 1회(취소 시 0회)로 동작하고, 에이전트 탭에서는 안내 문장만 세운다.
   const renderDecision = useCallback(
-    (item: FeedItem): React.ReactNode => {
+    (item: FeedItem, allowInlineDecision: boolean): React.ReactNode => {
       if (item.kind !== 'approval' || !item.pending) return null;
-      // 서버가 승인 결정을 아직 기록하지 않는다면 예전 문장 그대로. 없는 경로에
-      // 컨트롤을 세우는 것이 이 화면이 원래 거절했던 바로 그 일이다.
       if (!approvalsProvided) {
         return (
-          <Text style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
+          <Sentence style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
             {formatMessage('inbox.approval.phoneDecideOnDesktop')}
-          </Text>
+          </Sentence>
         );
       }
-      // `approvalId`는 core가 대기 행에만 싣는다. 없으면 결정할 대상이 없다는
-      // 뜻이므로 컨트롤도 없다.
       if (item.approvalId === undefined) return null;
-      // 이모티콘 세트의 두 카드(계획 카드·세트 카드)는 받은함에서 승인·거부로 결정하지 않는다(ADR-0218 §12 L2.5·보안 검수 R2-H1, planner 11-07 #5463):
-      // 계획 카드의 「이대로 만들기」는 썸네일·고지를 본 채로, 세트 카드는 칸을 고른 채로만 결정된다. 줄에는 「열기」 하나만 서고, 누르면 그 대화의 그 카드로
-      // 간다. 열기는 결정이 아니라 이동이라 어느 탭에서도 연결이 끊겨도 선다(웹 받은함과 같은 순서: 결정 없음 → 열기 → 오프라인 → 결정).
       if (approvalOpensOnCard(item)) {
         return (
           <Pressable
@@ -600,46 +817,166 @@ export default function InboxScreen({
           </Pressable>
         );
       }
-      if (filter !== 'needs-action') {
+      if (!allowInlineDecision) {
         return (
-          <Text style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
+          <Sentence style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
             {formatMessage('inbox.approval.phoneDecideInTab')}
-          </Text>
+          </Sentence>
         );
       }
-      // 이 행에서 방금 결정했다면 컨트롤 자리에 그 답을 둔다. 같은 행에 컨트롤과
-      // 영수증이 함께 있으면 이미 끝난 결정을 다시 누를 수 있다는 뜻이 된다.
       const receipt = receipts.find(entry => entry.id === item.approvalId);
       if (receipt) {
         return (
-          <Text style={styles.receipt} testID={`decision-receipt-${item.key}`}>
+          <Sentence style={styles.receipt} testID={`decision-receipt-${item.key}`}>
             {receipt.note}
-          </Text>
+          </Sentence>
         );
       }
       if (!online) {
         return (
-          <Text style={styles.managed} testID={`decision-offline-${item.key}`}>
+          <Sentence style={styles.managed} testID={`decision-offline-${item.key}`}>
             {formatMessage(APPROVAL_OFFLINE_KEY)}
-          </Text>
+          </Sentence>
         );
       }
+      const approvalId = item.approvalId;
       return (
         <ApprovalDecision
-          approvalId={item.approvalId}
+          approvalId={approvalId}
           execution={item.execution ?? null}
           deadlinePassed={item.deadlinePassed}
-          onSettled={outcome => onDecided(item.approvalId as string, outcome)}
-          testIDPrefix={`inbox-approval-${item.approvalId}`}
+          lead={null}
+          shape="pill"
+          confirmBeforeCommit
+          initialConfirm={
+            initialConfirmApprovalId === approvalId ? 'approve' : null
+          }
+          onConfirmOpen={() => onConfirmOpen(approvalId)}
+          onConfirmCancel={collapsedHeight => onConfirmCancel(approvalId, collapsedHeight)}
+          onSettled={outcome => onDecided(approvalId, outcome)}
+          testIDPrefix={`inbox-approval-${approvalId}`}
         />
       );
     },
-    [approvalsProvided, filter, formatMessage, onDecided, onOpenConversation, online, receipts, styles],
+    [
+      approvalsProvided,
+      formatMessage,
+      initialConfirmApprovalId,
+      onConfirmCancel,
+      onConfirmOpen,
+      onDecided,
+      onOpenConversation,
+      online,
+      receipts,
+      styles,
+    ],
   );
+
+  const renderTodoEntry = useCallback(
+    (todo: InboxTodoEntry, mode: 'mailbox' | 'ledger') => {
+      if (todo.kind === 'team-memory') {
+        const noticeItem = todo.notice;
+        const agentMember =
+          noticeItem.agentMemberId !== undefined
+            ? memberFor(directoryQuery.directory, noticeItem.agentMemberId)
+            : null;
+        return (
+          <TeamMemoryNoticeRow
+            key={todo.key}
+            notice={noticeItem}
+            agentName={agentMember?.displayName}
+            agentIsAgent={agentMember?.kind === 'agent'}
+            nowMs={nowMs}
+            onPress={() => {
+              markTeamMemoryNoticeRead(noticeItem);
+              onOpenTeamMemoryGrants?.();
+            }}
+          />
+        );
+      }
+      if (todo.kind === 'signal') {
+        const canManageThisSignal =
+          canManageSignalAddress &&
+          (todo.signal.canManageAddress ?? true) &&
+          (todo.signal.channelId === undefined ||
+            hasAccessibleSignalChannel(
+              accessibleChannels,
+              channelsReady,
+              todo.signal.channelId,
+            ));
+        return (
+          <SignalRow
+            key={todo.key}
+            signal={todo.signal}
+            canManageAddress={canManageThisSignal}
+            nowMs={nowMs}
+          />
+        );
+      }
+      // 승인 줄
+      if (mode === 'mailbox' && todo.mailboxEntry !== undefined) {
+        const entry = todo.mailboxEntry;
+        return (
+          <MailboxRow
+            key={todo.key}
+            entry={entry}
+            directory={directoryQuery.directory}
+            channel={allChannels.find(candidate => uuidEq(candidate.id, entry.channelId))}
+            selfMemberId={member.id}
+            decision={renderDecision(todo.item, true)}
+            onPress={() => {
+              markItemRead(entry);
+              onOpenConversation(entry.channelId, entry.channelLabel);
+            }}
+          />
+        );
+      }
+      return (
+        <FeedRow
+          key={todo.key}
+          item={todo.item}
+          directory={directoryQuery.directory}
+          busy={false}
+          onPress={() => onRowPress(todo.item)}
+          decision={todo.settled ? null : renderDecision(todo.item, true)}
+        />
+      );
+    },
+    [
+      accessibleChannels,
+      allChannels,
+      canManageSignalAddress,
+      channelsReady,
+      directoryQuery.directory,
+      markItemRead,
+      markTeamMemoryNoticeRead,
+      member.id,
+      nowMs,
+      onOpenConversation,
+      onOpenTeamMemoryGrants,
+      onRowPress,
+      renderDecision,
+    ],
+  );
+
+  const onHeaderLayout = useReportHeaderHeight(SHEET.headerRow);
+  const mailboxHasRows = mailboxBlocks.length > 0 || visibleMentionRenotify !== null;
+  const todoTabHasRows = todoTabBlocks.length > 0;
 
   return (
     <Screen onCanvas={clearance > 0}>
-      <ScreenHeader title={formatMessage('inbox.route.title')} />
+      <View style={styles.header} onLayout={onHeaderLayout}>
+        <Text
+          accessibilityRole="header"
+          ellipsizeMode="tail"
+          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+          numberOfLines={1}
+          style={styles.largeTitle}
+          testID="header-title">
+          {formatMessage('inbox.route.title')}
+        </Text>
+      </View>
+      <TopBandSpacer />
 
       {/* 알림이 멈춰 있으면 그 사실이 이 화면 맨 위에 한 줄로 선다(ADR-0204 D3, #3923). */}
       <PauseBanner
@@ -650,9 +987,10 @@ export default function InboxScreen({
 
       <FeedChipRow
         scrollable
-        accessibilityLabel={formatMessage('inbox.filter.tabsLabel')}>
+        accessibilityLabel={formatMessage('inbox.filter.tabsLabel')}
+        testID="inbox-chip-row">
         {tabs.map(value => {
-          const count = chipCount(value);
+          const count = inboxChipCount(value, needsMe);
           const label = formatMessage(tabLabelKey(value));
           return (
             <FeedChip
@@ -667,7 +1005,6 @@ export default function InboxScreen({
                   : label
               }
               onPress={() => {
-                // 이미 고른 칩을 다시 누르는 것은 값이 넘어가는 것이 아니다.
                 if (value !== tab) haptics.selection();
                 setTab(value);
               }}
@@ -695,11 +1032,8 @@ export default function InboxScreen({
         />
       ))}
 
-      {/* 셸 띠(#5222): 기기 오프라인·서버에 닿지 못함이면 홈·에이전트와 같은 문장·같은 단추로 여기서도 말한다. */}
       <ShellConnectionStrip />
 
-      {/* 기기가 오프라인이면 띠가 「오프라인이에요」를 말하고, 이 줄은 **무엇이 얼마나 낡았는지**만 말한다(감사 문서 §6.2 P3).
-          같은 원인을 두 줄이 되풀이하지 않는다. */}
       {!online ? (
         <NoticeBlock
           headline={
@@ -717,8 +1051,6 @@ export default function InboxScreen({
         />
       ) : null}
 
-      {/* 반쪽인 채로 조용한 것과 조용한 것은 다르다 (3R N-B). 목록은 그대로 둔다 —
-          있는 절반을 감추는 것은 반대 방향의 같은 거짓말이다. */}
       {!mailboxActive && filter === 'agents' && runHistoryMissing ? (
         <NoticeBlock
           headline={runHistory.absentReason}
@@ -732,16 +1064,16 @@ export default function InboxScreen({
       {mailboxActive ? (
         // 로딩·오류는 **이 칩에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 서버 경로가
         // 합쳐 둔 승인이 다른 칩(DM·스레드)의 로딩·오류를 가린다 — 그 칩은 승인을 담지 않는다(#5116).
-        mailbox.isLoading && mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 && visibleMentionRenotify === null ? (
+        mailbox.isLoading && !mailboxHasRows ? (
           <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
-        ) : mailbox.error && mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 && visibleMentionRenotify === null ? (
+        ) : mailbox.error && !mailboxHasRows ? (
           <ErrorState
             headline={formatMessage('inbox.route.phoneLoadFailed')}
             onRetry={mailbox.refetch}
             testID="inbox-error"
           />
-        ) : mailboxShown.length === 0 && visibleTeamMemoryNotices.length === 0 && visibleMentionRenotify === null ? (
-          <EmptyState
+        ) : !mailboxHasRows ? (
+          <InboxEmptyState
             headline={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).headlineKey)}
             detail={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).detailKey)}
             refreshControl={refreshControl}
@@ -750,59 +1082,93 @@ export default function InboxScreen({
           />
         ) : (
           <FlatList
-            data={mailboxShown}
-            keyExtractor={entry => entry.key}
+            ref={mailboxListRef}
+            data={mailboxBlocks}
+            keyExtractor={block => block.key}
             ListHeaderComponent={
-              visibleMentionRenotify !== null || visibleTeamMemoryNotices.length > 0 ? (
-                <>
-                  {visibleMentionRenotify !== null ? (
-                    <MentionRenotifySection
-                      view={visibleMentionRenotify}
-                      directory={directoryQuery.directory}
-                      nowMs={nowMs}
-                      locale={locale}
-                      onPress={() => openMentionRenotify(visibleMentionRenotify)}
-                    />
-                  ) : null}
-                  {visibleTeamMemoryNotices.map(item => (
-                    <TeamMemoryNoticeRow
-                      key={item.id}
-                      notice={item}
-                      agentName={
-                        item.agentMemberId !== undefined
-                          ? memberFor(directoryQuery.directory, item.agentMemberId)?.displayName
-                          : undefined
-                      }
-                      nowMs={nowMs}
-                      onPress={() => {
-                        markTeamMemoryNoticeRead(item);
-                        onOpenTeamMemoryGrants?.();
-                      }}
-                    />
-                  ))}
-                </>
+              visibleMentionRenotify !== null ? (
+                <MentionRenotifySection
+                  view={visibleMentionRenotify}
+                  directory={directoryQuery.directory}
+                  nowMs={nowMs}
+                  locale={locale}
+                  onPress={() => openMentionRenotify(visibleMentionRenotify)}
+                />
               ) : null
             }
-            renderItem={({item}) => (
-              <MailboxRow
-                entry={item}
-                directory={directoryQuery.directory}
-                channel={allChannels.find(candidate => uuidEq(candidate.id, item.channelId))}
-                selfMemberId={member.id}
-                onPress={() => {
-                  markItemRead(item);
-                  onOpenConversation(item.channelId, item.channelLabel);
-                }}
-              />
-            )}
+            renderItem={({item: block}) => {
+              if (block.kind === 'todo-well') {
+                return (
+                  <View testID="inbox-section-todo">
+                    <FeedSectionHeader
+                      title={formatMessage('inbox.mailbox.filterTask')}
+                      count={block.totalCount}
+                      headerAccessibilityLabel={formatMessage('inbox.section.headerWithCount', {
+                        title: formatMessage('inbox.mailbox.filterTask'),
+                        count: block.totalCount,
+                      })}
+                      actionLabel={block.showSeeAll ? formatMessage('inbox.section.seeAll') : undefined}
+                      onActionPress={
+                        block.showSeeAll
+                          ? () => {
+                              haptics.selection();
+                              setTab('needs-action');
+                            }
+                          : undefined
+                      }
+                      testID="inbox-section-todo-header"
+                      countTestID="inbox-section-todo-count"
+                      actionTestID="inbox-todo-see-all"
+                    />
+                    <FeedWell variant="elevated" testID="inbox-todo-well">
+                      {block.items.map(todo => renderTodoEntry(todo, 'mailbox'))}
+                    </FeedWell>
+                  </View>
+                );
+              }
+              if (block.kind === 'quiet-messages') {
+                return (
+                  <View style={styles.quiet} testID="inbox-quiet-messages">
+                    <Image
+                      source={SHELL_ICONS.inbox}
+                      style={styles.quietIcon}
+                      accessibilityElementsHidden
+                    />
+                    <Sentence style={styles.quietText}>
+                      {formatMessage('inbox.section.quietMessages')}
+                    </Sentence>
+                  </View>
+                );
+              }
+              if (block.kind === 'day-header') {
+                return (
+                  <FeedSectionHeader
+                    title={block.label}
+                    testID={`inbox-section-${block.section}`}
+                  />
+                );
+              }
+              return (
+                <MailboxRow
+                  entry={block.entry}
+                  directory={directoryQuery.directory}
+                  channel={allChannels.find(candidate => uuidEq(candidate.id, block.entry.channelId))}
+                  selfMemberId={member.id}
+                  onPress={() => {
+                    markItemRead(block.entry);
+                    onOpenConversation(block.entry.channelId, block.entry.channelLabel);
+                  }}
+                />
+              );
+            }}
             onEndReached={mailbox.hasMore ? mailbox.fetchMore : undefined}
             onEndReachedThreshold={0.5}
             ListFooterComponent={
               <>
                 {mailbox.capped ? (
-                  <Text style={styles.capped} testID="inbox-capped">
+                  <Sentence style={styles.capped} testID="inbox-capped">
                     {formatMessage('inbox.route.phonePartialLoad')}
-                  </Text>
+                  </Sentence>
                 ) : null}
                 {mailbox.hasMore ? (
                   <Pressable
@@ -824,12 +1190,83 @@ export default function InboxScreen({
             testID="inbox-list"
           />
         )
+      ) : filter === 'needs-action' ? (
+        needsAction.isLoading && !todoTabHasRows ? (
+          <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
+        ) : panelSurface !== null && needsAction.absent && !todoTabHasRows ? (
+          <NoticeBlock
+            headline={serverSurface(panelSurface).absentReason}
+            detail={serverSurface(panelSurface).fallback}
+            testID="inbox-unavailable"
+          />
+        ) : needsAction.error && !todoTabHasRows ? (
+          <ErrorState
+            headline={formatMessage('inbox.route.phoneLoadFailed')}
+            onRetry={refetchCurrent}
+            testID="inbox-error"
+          />
+        ) : !todoTabHasRows ? (
+          <InboxEmptyState
+            headline={formatMessage(EMPTY_KEYS['needs-action'].headlineKey)}
+            detail={formatMessage(EMPTY_KEYS['needs-action'].detailKey)}
+            refreshControl={refreshControl}
+            scrollProps={scrollProps}
+            testID="inbox-empty"
+          />
+        ) : (
+          <FlatList
+            ref={todoListRef}
+            data={todoTabBlocks}
+            keyExtractor={block => block.key}
+            renderItem={({item: block}) =>
+              block.kind === 'active' ? (
+                <View testID="inbox-section-active-todo">
+                  <FeedSectionHeader
+                    title={formatMessage('inbox.section.activeTodo')}
+                    count={block.items.length}
+                    headerAccessibilityLabel={formatMessage('inbox.section.headerWithCount', {
+                      title: formatMessage('inbox.section.activeTodo'),
+                      count: block.items.length,
+                    })}
+                    testID="inbox-section-active-todo-header"
+                    countTestID="inbox-section-active-todo-count"
+                  />
+                  <FeedWell variant="elevated" testID="inbox-active-todo-well">
+                    {block.items.map(todo => renderTodoEntry(todo, 'ledger'))}
+                  </FeedWell>
+                </View>
+              ) : (
+                <View testID="inbox-section-done-todo">
+                  <FeedSectionHeader title={formatMessage('inbox.section.doneTodo')} />
+                  <FeedWell variant="flat" testID="inbox-done-todo-well">
+                    {block.items.map(todo => renderTodoEntry(todo, 'ledger'))}
+                    {block.hasMore ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={formatMessage('inbox.route.phoneLoadMore')}
+                        onPress={() =>
+                          setDoneVisibleLimit(limit => limit + TODO_DONE_PAGE_SIZE)
+                        }
+                        style={({pressed}) => [styles.doneLoadMore, pressed && styles.pressed]}
+                        testID="inbox-done-todo-load-more">
+                        <Text style={styles.doneLoadMoreLabel}>
+                          {formatMessage('inbox.route.phoneLoadMore')}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </FeedWell>
+                </View>
+              )
+            }
+            contentContainerStyle={[styles.listContent, {paddingBottom: space.lg + clearance}]}
+            refreshControl={refreshControl}
+            {...scrollProps}
+            testID="inbox-list"
+          />
+        )
       ) : feed.isLoading && feed.items.length === 0 && (filter !== 'mentions' || visibleMentionRenotify === null) ? (
         <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
       ) : panelSurface !== null && feed.absent && feed.items.length === 0 ? (
-        // 서버가 "그런 경로 없다"고 **직접 답한** 경우다 (3R N-A). 오류가 아니므로
-        // 붉게 그리지 않고, 다시 시도할 것이 없으므로 재시도를 주지 않는다 —
-        // 그 버튼은 영영 같은 답을 받는다.
         <NoticeBlock
           headline={serverSurface(panelSurface).absentReason}
           detail={serverSurface(panelSurface).fallback}
@@ -842,7 +1279,7 @@ export default function InboxScreen({
           testID="inbox-error"
         />
       ) : filteredMentionItems.length === 0 && (filter !== 'mentions' || visibleMentionRenotify === null) ? (
-        <EmptyState
+        <InboxEmptyState
           headline={formatMessage(EMPTY_KEYS[filter].headlineKey)}
           detail={formatMessage(EMPTY_KEYS[filter].detailKey)}
           refreshControl={refreshControl}
@@ -880,7 +1317,7 @@ export default function InboxScreen({
                       marking.mutate({channelId: item.channelId, seq: item.seq as number})
                   : undefined
               }
-              decision={renderDecision(item)}
+              decision={renderDecision(item, false)}
             />
           )}
           contentContainerStyle={[styles.listContent, {paddingBottom: space.lg + clearance}]}
@@ -893,24 +1330,62 @@ export default function InboxScreen({
   );
 }
 
+/** P1-A3 빈 상태(시안 `.empty`): 56pt 타일 · 17/22 제목 · 13/18 설명, 당겨서 새로고침 유지. */
+function InboxEmptyState({
+  headline,
+  detail,
+  refreshControl,
+  scrollProps,
+  testID,
+}: {
+  headline: string;
+  detail: string;
+  refreshControl: React.ReactElement<RefreshControlProps>;
+  scrollProps: PullScrollProps;
+  testID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  return (
+    <ScrollView
+      alwaysBounceVertical
+      contentContainerStyle={[styles.emptyScroll, PULL_FILL]}
+      refreshControl={refreshControl}
+      {...scrollProps}
+      testID={testID}>
+      <View style={styles.emptyTile} accessibilityElementsHidden>
+        <Image
+          source={SHELL_ICONS.inbox}
+          style={styles.emptyTileIcon}
+          accessibilityElementsHidden
+        />
+      </View>
+      <Sentence style={styles.emptyHeadline}>{headline}</Sentence>
+      <Sentence style={styles.emptyDetail}>{detail}</Sentence>
+    </ScrollView>
+  );
+}
+
 /**
- * 메일함의 한 줄 (#3663 · #7511): 공용 `FeedListRow` 로 얼굴 44 · 이름 · 출처 · 시각 / 미리보기 · 안 읽음 점을 그린다.
- * 문장과 DM 판정은 `inboxRowModel` 이 짓고, 이 컴포넌트는 그리기만 한다.
+ * 메일함의 한 줄 (#3663 · #7511 · #7512): 공용 `FeedListRow` 로 얼굴 44 · 이름 · 출처 · 시각 /
+ * 미리보기 · 안 읽음 점을 그린다. 「전체」의 승인 줄에는 인라인 결정 컨트롤(`decision`)을 붙인다.
  */
 function MailboxRow({
   entry,
   directory,
   channel,
   selfMemberId,
+  decision,
   onPress,
 }: {
   entry: MailboxEntry;
   directory: Directory;
   channel?: Channel;
   selfMemberId: string;
+  decision?: React.ReactNode;
   onPress: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
+  const styles = useStyles(buildStyles);
   const view = mailboxRowView({
     entry,
     formatMessage,
@@ -918,6 +1393,19 @@ function MailboxRow({
     channel,
     selfMemberId,
   });
+
+  const footnote =
+    entry.task && (entry.task.note || entry.task.managedBy) ? (
+      <View style={styles.footnoteGroup}>
+        {entry.task.note ? <Sentence style={styles.note}>{entry.task.note}</Sentence> : null}
+        {entry.task.managedBy ? (
+          <Sentence style={styles.managed}>
+            {formatMessage('inbox.approval.phoneManagedBy', {name: entry.task.managedBy})}
+          </Sentence>
+        ) : null}
+      </View>
+    ) : undefined;
+
   return (
     <View testID={`mailbox-row-${entry.key}`}>
       <FeedListRow
@@ -930,6 +1418,8 @@ function MailboxRow({
         previewLines={view.previewLines}
         unread={view.unread}
         chevron={view.chevron}
+        footnote={footnote}
+        actions={decision}
         onPress={onPress}
         accessibilityLabel={view.accessibilityLabel}
         titleTestID={`mailbox-title-${entry.key}`}
@@ -1023,17 +1513,19 @@ function MentionRenotifySection({
 }
 
 /**
- * 팀 기억 관리자 알림 줄 (장면 G6 ①, #7411 · #7511).
+ * 팀 기억 관리자 알림 줄 (장면 G6 ①, #7411 · #7511 · #7512).
  * 워크스페이스 관리자에게만 보이며, 누르면 읽음 처리 후 허용 목록 페이지를 연다.
  */
 function TeamMemoryNoticeRow({
   notice,
   agentName,
+  agentIsAgent,
   nowMs,
   onPress,
 }: {
   notice: TeamMemoryAdminNotice;
   agentName?: string;
+  agentIsAgent?: boolean;
   nowMs: number;
   onPress: () => void;
 }): React.JSX.Element {
@@ -1041,6 +1533,7 @@ function TeamMemoryNoticeRow({
   const view = teamMemoryNoticeRowView({
     notice,
     agentName,
+    agentIsAgent,
     nowMs,
     formatMessage,
   });
@@ -1067,8 +1560,124 @@ function TeamMemoryNoticeRow({
 }
 
 /**
- * 원장 보기(결정 대기 · 멘션 · 에이전트)의 한 줄 (#7511).
- * `FeedListRow` 의 단추 슬롯과 보조 문구 슬롯에 결정 컨트롤과 안전 안내를 얹는다.
+ * #7471 S11 신호 줄 3종(R12 안 집힌 신호 · R13 확인 기다림 · R14 주소가 멈춤).
+ * 비관리자에게 주소 조작은 0개이며 관리자 안내만 표시한다(AC6).
+ */
+function SignalRow({
+  signal,
+  canManageAddress,
+  nowMs,
+}: {
+  signal: InboxSignalItem;
+  canManageAddress: boolean;
+  nowMs: number;
+}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
+  const styles = useStyles(buildStyles);
+  const view = signalRowView({signal, nowMs, formatMessage});
+
+  let actions: React.ReactNode = null;
+  let footnote: React.ReactNode = null;
+
+  if (!signal.settled) {
+    if (signal.kind === 'unclaimed') {
+      actions = (
+        <View style={styles.signalActions} testID={`inbox-signal-actions-${signal.id}`}>
+          <PrimaryButton
+            size="small"
+            label={formatMessage('inbox.signal.claim')}
+            onPress={() => signal.onClaim?.()}
+            testID={`inbox-signal-claim-${signal.id}`}
+          />
+          <OutlineButton
+            size="small"
+            onCard
+            label={formatMessage('inbox.signal.open')}
+            onPress={() => signal.onOpen?.()}
+            testID={`inbox-signal-open-${signal.id}`}
+          />
+          {signal.onOpenPr !== undefined && (
+            <OutlineButton
+              size="small"
+              onCard
+              label={formatMessage('inbox.signal.openPr')}
+              onPress={() => signal.onOpenPr?.()}
+              testID={`inbox-signal-open-pr-${signal.id}`}
+            />
+          )}
+        </View>
+      );
+    } else if (signal.kind === 'review_waiting') {
+      actions = (
+        <View style={styles.signalActions} testID={`inbox-signal-actions-${signal.id}`}>
+          <PrimaryButton
+            size="small"
+            label={formatMessage('inbox.signal.openPr')}
+            onPress={() => signal.onOpenPr?.()}
+            testID={`inbox-signal-open-pr-${signal.id}`}
+          />
+        </View>
+      );
+    } else if (signal.kind === 'address_paused') {
+      if (canManageAddress) {
+        actions = (
+          <View style={styles.signalActions} testID={`inbox-signal-actions-${signal.id}`}>
+            <OutlineButton
+              size="small"
+              onCard
+              label={formatMessage('inbox.signal.viewAddress')}
+              onPress={() => signal.onViewAddress?.()}
+              testID={`inbox-signal-view-address-${signal.id}`}
+            />
+            {signal.onResumeAutomation !== undefined && (
+              <OutlineButton
+                size="small"
+                onCard
+                label={formatMessage('inbox.signal.resumeAutomation')}
+                onPress={() => signal.onResumeAutomation?.()}
+                testID={`inbox-signal-resume-${signal.id}`}
+              />
+            )}
+          </View>
+        );
+      } else {
+        footnote = (
+          <Sentence
+            style={styles.managed}
+            testID={`inbox-signal-admin-only-${signal.id}`}>
+            {formatMessage('inbox.signal.adminOnlyNotice')}
+          </Sentence>
+        );
+      }
+    }
+  }
+
+  return (
+    <View testID={`inbox-signal-row-${signal.id}`}>
+      <FeedListRow
+        lead={view.lead}
+        title={view.title}
+        source={view.source}
+        time={view.time}
+        preview={view.preview}
+        previewLines={view.previewLines}
+        unread={view.unread}
+        chevron={view.chevron}
+        footnote={footnote}
+        actions={actions}
+        onPress={signal.onPress}
+        accessibilityLabel={view.accessibilityLabel}
+        titleTestID={`inbox-signal-title-${signal.id}`}
+        sourceTestID={`inbox-signal-source-${signal.id}`}
+        previewTestID={`inbox-signal-preview-${signal.id}`}
+        unreadTestID={`inbox-signal-unread-${signal.id}`}
+      />
+    </View>
+  );
+}
+
+/**
+ * 원장 보기(처리할 일 · 멘션 · 에이전트)의 한 줄 (#7511 · #7512).
  */
 function FeedRow({
   item,
@@ -1092,11 +1701,11 @@ function FeedRow({
   const footnote =
     item.note || item.managedBy ? (
       <View style={styles.footnoteGroup}>
-        {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
+        {item.note ? <Sentence style={styles.note}>{item.note}</Sentence> : null}
         {item.managedBy ? (
-          <Text style={styles.managed}>
+          <Sentence style={styles.managed}>
             {formatMessage('inbox.approval.phoneManagedBy', {name: item.managedBy})}
-          </Text>
+          </Sentence>
         ) : null}
       </View>
     ) : undefined;
@@ -1124,6 +1733,7 @@ function FeedRow({
         source={view.source}
         time={view.time}
         preview={view.preview}
+        previewOutcome={view.previewOutcome}
         previewLines={view.previewLines}
         unread={view.unread}
         chevron={view.chevron}
@@ -1132,67 +1742,160 @@ function FeedRow({
         trailingAction={trailingAction}
         onPress={onPress}
         accessibilityLabel={view.accessibilityLabel}
+        sourceTestID={`feed-source-${item.key}`}
+        previewTestID={`feed-preview-${item.key}`}
+        previewOutcomeTestID={view.previewOutcome ? `feed-outcome-${item.key}` : undefined}
       />
     </View>
   );
 }
 
-const buildStyles = (color: Palette) => StyleSheet.create({
-  loadMore: {
-    minHeight: TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loadMoreLabel: {fontSize: font.label, color: color.textMuted},
-  capped: {
-    fontSize: font.meta,
-    color: color.textFaint,
-    paddingHorizontal: SAFE_GUTTER,
-    paddingVertical: space.md,
-  },
-  listContent: {paddingBottom: space.lg, ...PULL_FILL},
-  footnoteGroup: {gap: space.xs},
-  note: {fontSize: font.meta, color: color.warn},
-  managed: {fontSize: font.meta, color: color.textFaint},
-  receipt: {fontSize: font.meta, color: color.text, paddingBottom: space.md},
-  // 받은함 줄의 「열기」(이모티콘 세트의 두 카드): 알약, 누름 면은 엄지 바닥 이상이다.
-  openButton: {
-    minHeight: TOUCH_TARGET,
-    alignSelf: 'flex-start',
-    alignItems: SET_WORD.center,
-    justifyContent: SET_WORD.center,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.pill,
-    backgroundColor: color.surfaceMuted,
-  },
-  openPressed: {backgroundColor: color.surfacePressed},
-  openLabel: {fontSize: font.label, fontWeight: '600', color: color.text},
-  markRead: {
-    minWidth: TOUCH_TARGET,
-    minHeight: TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.pill,
-    backgroundColor: color.surfaceMuted,
-    paddingHorizontal: space.md,
-  },
-  markReadLabel: {fontSize: font.meta, color: color.accentText, fontWeight: '600'},
-  pressed: {backgroundColor: color.surfacePressed},
-  renotifySection: {paddingBottom: space.md},
-  renotifyHeader: {paddingHorizontal: SAFE_GUTTER, paddingTop: space.xs, paddingBottom: space.xs},
-  renotifyMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-  },
-  renotifyMetaIcon: {
-    width: 12,
-    height: 12,
-    tintColor: color.textMuted,
-  },
-  renotifyMetaText: {
-    flex: 1,
-    fontSize: font.meta,
-    color: color.textMuted,
-  },
-});
+const buildStyles = (color: Palette) =>
+  StyleSheet.create({
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingTop: space.sm,
+      paddingHorizontal: FEED_ROW.padX,
+      minHeight: SHEET.headerRow,
+    },
+    largeTitle: {
+      flex: 1,
+      minWidth: 0,
+      fontSize: font.display,
+      lineHeight: line.display,
+      fontWeight: '700',
+      letterSpacing: FEED_ROW.largeTitleTracking,
+      color: color.text,
+    },
+    quiet: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      paddingVertical: FEED_ROW.padY,
+      paddingHorizontal: FEED_ROW.padX,
+    },
+    quietIcon: {
+      width: FEED_ROW.quietIcon,
+      height: FEED_ROW.quietIcon,
+      tintColor: color.icon,
+    },
+    quietText: {
+      flex: 1,
+      fontSize: font.label,
+      lineHeight: line.label,
+      color: color.textMuted,
+    },
+    emptyScroll: {
+      alignItems: 'center',
+      paddingTop: FEED_ROW.emptyPadTop,
+      paddingHorizontal: FEED_ROW.emptyPadX,
+      gap: space.sm,
+    },
+    emptyTile: {
+      width: FEED_ROW.emptyTileSize,
+      height: FEED_ROW.emptyTileSize,
+      borderRadius: FEED_ROW.emptyTileRadius,
+      backgroundColor: color.surface,
+      boxShadow: color.elevationRest,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyTileIcon: {
+      width: FEED_ROW.emptyTileIcon,
+      height: FEED_ROW.emptyTileIcon,
+      tintColor: color.icon,
+    },
+    emptyHeadline: {
+      marginTop: space.sm,
+      fontSize: font.heading,
+      lineHeight: line.heading,
+      fontWeight: '600',
+      color: color.text,
+      textAlign: 'center',
+    },
+    emptyDetail: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      color: color.textMuted,
+      textAlign: 'center',
+      maxWidth: FEED_ROW.emptyMaxWidth,
+    },
+    loadMore: {
+      minHeight: TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    loadMoreLabel: {fontSize: font.label, color: color.textMuted},
+    doneLoadMore: {
+      minHeight: TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: FEED_ROW.cardPad,
+      paddingVertical: space.xs,
+    },
+    doneLoadMoreLabel: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '600',
+      color: color.textMuted,
+    },
+    capped: {
+      fontSize: font.meta,
+      color: color.textFaint,
+      paddingHorizontal: SAFE_GUTTER,
+      paddingVertical: space.md,
+    },
+    listContent: {paddingBottom: space.lg, ...PULL_FILL},
+    footnoteGroup: {gap: space.xs},
+    note: {fontSize: font.meta, color: color.warn},
+    managed: {fontSize: font.meta, color: color.textFaint},
+    receipt: {fontSize: font.meta, color: color.text, paddingBottom: space.md},
+    openButton: {
+      minHeight: TOUCH_TARGET,
+      alignSelf: 'flex-start',
+      alignItems: SET_WORD.center,
+      justifyContent: SET_WORD.center,
+      paddingHorizontal: space.lg,
+      borderRadius: radius.pill,
+      backgroundColor: color.surfaceMuted,
+    },
+    openPressed: {backgroundColor: color.surfacePressed},
+    openLabel: {fontSize: font.label, fontWeight: '600', color: color.text},
+    signalActions: {
+      width: '100%',
+      flexShrink: 1,
+      minWidth: 0,
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: FEED_ROW.actionsGap,
+    },
+    markRead: {
+      minWidth: TOUCH_TARGET,
+      minHeight: TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.pill,
+      backgroundColor: color.surfaceMuted,
+      paddingHorizontal: space.md,
+    },
+    markReadLabel: {fontSize: font.meta, color: color.accentText, fontWeight: '600'},
+    pressed: {backgroundColor: color.surfacePressed},
+    renotifySection: {paddingBottom: space.md},
+    renotifyHeader: {paddingHorizontal: SAFE_GUTTER, paddingTop: space.xs, paddingBottom: space.xs},
+    renotifyMeta: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.xs,
+    },
+    renotifyMetaIcon: {
+      width: 12,
+      height: 12,
+      tintColor: color.textMuted,
+    },
+    renotifyMetaText: {
+      flex: 1,
+      fontSize: font.meta,
+      color: color.textMuted,
+    },
+  });

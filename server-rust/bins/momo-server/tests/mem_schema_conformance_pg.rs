@@ -498,6 +498,8 @@ async fn build_world(su: &PgPool) -> World {
         ),
     )
     .await;
+    // #7353: team memory rides only for an agent a workspace admin allowed (ADR-0196 증보 불변식 4).
+    momo_test_support::grant_agent_team_memory(su, ws, agent).await;
     let mut runs = Vec::new();
     // #3169: a receipt's requester must be the run's own (derived from its trigger message), so the
     // two same-workspace runs are triggered by alice's messages, as a mention would be.
@@ -1760,12 +1762,15 @@ async fn identity_gucs_do_not_outlive_the_transaction() {
 /// Definer functions reserved for `momo_app` (not PUBLIC, no other runtime role): the API entry points
 /// (#3212 reset/notice, #3208 edit/forget, #3169 accept/reject, #3172 revert, #3168 search) and the four
 /// RLS policy helpers the reading role evaluates (#4381, migration 147).
-const API_ONLY: [&str; 12] = [
+const API_ONLY: [&str; 15] = [
+    "mem_agent_port_gate",
     "mem_reset_workspace",
     "mem_summary_provider",
     "mem_edit_item",
     "mem_forget_item",
     "mem_search_items",
+    "mem_read_topics",
+    "mem_read_topic_evidence",
     "mem_accept_proposal",
     "mem_reject_proposal",
     "mem_revert_consolidation",
@@ -1794,8 +1799,14 @@ const DEFINER_ONLY_TABLES: [&str; 4] = [
     "mem_cons_state",
     "mem_cons_pair",
 ];
-/// #3172 B-4: tables no runtime role may read until a read route exists (asserted: momo_app has no SELECT either).
-const NO_READ_TABLES: [&str; 2] = ["mem_topic", "mem_topic_summary"];
+/// #3172 B-4 / #7380 / #7415: tables no runtime role may read (asserted: momo_app has no SELECT either).
+const NO_READ_TABLES: [&str; 5] = [
+    "mem_run_read_scope",
+    "mem_run_stats",
+    "mem_tool_call",
+    "mem_topic",
+    "mem_topic_summary",
+];
 const RUNTIME_ROLES: [&str; 5] = [
     "momo_app",
     "momo_relay",
@@ -2161,6 +2172,11 @@ async fn assert_privilege_matrix(su: &PgPool, when: &str) {
                         | "mem_search_items_fused"
                         | "mem_serve_gate"
                         | "mem_item_embedding_cleanup"
+                        // #6504 (기1): the shared topic-read visibility and query cores take a
+                        // viewer / answer-channel argument and are callable by their owner alone.
+                        | "mem_topic_item_visible"
+                        | "mem_read_topics_core"
+                        | "mem_read_topic_evidence_core"
                 );
             assert_eq!(has, expected, "{when}: {role} EXECUTE {signature}");
         }
@@ -2443,8 +2459,26 @@ fn migration_path() -> PathBuf {
 
 /// The allow-list self-check is restated by every migration that adds a definer function (101 and 102
 /// are merged and stay untouched, #3191 M-6); the newest one is the one that matches the real state.
+/// Located by suffix so the test tracks the latest allow-list migration regardless of landing number.
 fn worker_migration_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../server/Migrations/110_mem_reset.sql")
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../server/Migrations");
+    let mut matches: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .expect("read server/Migrations")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.ends_with("_mem_run_tools.sql"))
+        })
+        .collect();
+    matches.sort();
+    matches.pop().unwrap_or_else(|| {
+        panic!(
+            "expected a *_mem_run_tools.sql migration in {}",
+            dir.display()
+        )
+    })
 }
 
 /// M-1 / L-9: the lock block is one text in the two bootstrap files, compared byte for byte (stronger
@@ -2624,11 +2658,12 @@ async fn lock_block_also_locks_views_and_materialized_views() {
 
 /// L-1 / L-9: the SECURITY DEFINER functions owned by mem_definer are exactly this list, by **full signature**
 /// (`regprocedure` text): an overload that sneaks in under an allowed name is a stranger too (#3200 L-9).
-const DEFINER_ALLOW_LIST: [&str; 80] = [
+const DEFINER_ALLOW_LIST: [&str; 98] = [
     "mem_accept_proposal(uuid)",
     "mem_add_item(uuid,text,text,text,uuid[],real,boolean,text,text)",
     "mem_adjust_tokens(bigint)",
     "mem_advance_cursor(uuid,bigint,uuid,timestamp with time zone)",
+    "mem_agent_port_gate(bigint,uuid,uuid,boolean,boolean)",
     "mem_apply_digest(uuid,uuid,text,bigint,bigint,text,uuid[],text,text,text,uuid[],timestamp with time zone[],timestamp with time zone)",
     "mem_channel_eligible(uuid)",
     "mem_channel_switch(uuid)",
@@ -2669,15 +2704,28 @@ const DEFINER_ALLOW_LIST: [&str; 80] = [
     "mem_item_live(uuid)",
     "mem_item_readable_by(uuid,uuid)",
     "mem_items_to_embed(text,integer)",
+    "mem_log_tool_call(uuid,text,text,integer,integer)",
     "mem_message_changed()",
     "mem_proposal_decider(uuid)",
     "mem_proposal_evidence_ok(uuid)",
     "mem_propose_item(uuid,text,text,text,uuid[])",
+    "mem_purge_expired_run_read_scope(integer,integer)",
+    "mem_purge_expired_run_stats(integer,integer)",
+    "mem_read_topic_evidence(uuid,uuid,uuid)",
+    "mem_read_topic_evidence_core(uuid,uuid,uuid,uuid,uuid,boolean)",
+    "mem_read_topics(uuid,uuid,timestamp with time zone,uuid,integer)",
+    "mem_read_topics_core(uuid,uuid,uuid,uuid,boolean,timestamp with time zone,uuid,integer)",
+    "mem_record_run_stats(uuid,integer,integer,integer,integer,integer,integer,integer,integer)",
+    "mem_record_run_tool_reads(uuid,text,uuid[])",
+    "mem_record_run_window_reads(uuid,uuid[])",
     "mem_record_serving(uuid,uuid,uuid[],uuid[],integer,integer,integer)",
     "mem_reject_proposal(uuid)",
     "mem_reset_workspace(bigint)",
     "mem_reserve_tokens(bigint,bigint)",
     "mem_revert_consolidation(uuid)",
+    "mem_run_read_outside_answer(uuid)",
+    "mem_run_read_scope_valid(uuid,uuid)",
+    "mem_run_read_tools_gate(uuid,boolean,boolean,uuid)",
     "mem_search_items(text,integer,uuid,text)",
     "mem_search_items_core(uuid,text,integer,uuid,boolean,uuid,text)",
     "mem_search_items_for(uuid,text,integer,uuid)",
@@ -2688,6 +2736,8 @@ const DEFINER_ALLOW_LIST: [&str; 80] = [
     "mem_serve_items_fused(uuid,integer,integer,text,text,real,real)",
     "mem_serve_query(uuid)",
     "mem_serve_requester(uuid)",
+    "mem_serve_topic_evidence(uuid,uuid,uuid,uuid,boolean)",
+    "mem_serve_topics(uuid,integer,boolean)",
     "mem_serving_of(uuid)",
     "mem_serving_record_of(uuid)",
     "mem_set_item_embedding(uuid,text,text)",
@@ -2695,8 +2745,10 @@ const DEFINER_ALLOW_LIST: [&str; 80] = [
     "mem_summary_provider()",
     "mem_suppressed_messages(uuid,uuid[])",
     "mem_token_budget(bigint)",
+    "mem_tool_candidates(uuid,uuid,uuid,boolean,text,text,uuid,uuid,integer)",
     "mem_topic_assign(uuid,uuid,text,integer)",
     "mem_topic_gc(uuid)",
+    "mem_topic_item_visible(uuid,uuid,uuid,boolean,boolean)",
     "mem_topic_leaves(uuid)",
     "mem_topic_revert(uuid)",
     "mem_topic_set_summary(uuid,text,uuid[],text,text)",

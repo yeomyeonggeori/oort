@@ -63,18 +63,28 @@ pub mod crypto;
 pub mod default_ai;
 pub mod egress;
 pub mod github_app;
+pub mod github_gate_job;
 pub mod github_ingress;
 pub mod invite;
 pub mod join;
 pub mod key_budget;
+pub mod key_mask;
 pub mod link;
 pub mod membership_lifecycle;
+pub mod model_key_ledger;
+pub mod model_key_policy;
+pub mod model_vault;
+pub mod model_vault_photo;
+pub mod model_vault_probe;
+pub mod model_vault_seal;
 pub mod oauth;
 pub mod personal_link;
 pub mod presets;
 pub mod provider;
 pub mod quota;
+pub mod team_key;
 pub mod tier;
+pub mod vault_read;
 pub mod workspace;
 pub mod workspace_settings;
 
@@ -84,11 +94,16 @@ pub use agent_pin::{
 };
 pub use chain::{
     attemptable_hops, cascade_plan, classify_probe_reason, decrypt_chain_entry,
-    delete_all_chain_entries, read_chain, replace_chain, CascadeDecision, CascadeHop,
-    CascadeSource, ChainEntryInput, DecryptedChainEntry, StoredChainEntry, MAX_CHAIN_ENTRIES,
+    decrypt_chain_entry_for_vault, delete_all_chain_entries, read_chain, read_chain_metadata,
+    replace_chain, replace_chain_entries, CascadeDecision, CascadeHop, CascadeSource,
+    ChainEntryInput, ChainWriteEntry, DecryptedChainEntry, StoredChainEntry, MAX_CHAIN_ENTRIES,
     RATE_LIMITED_REASON, UNREACHABLE_REASON,
 };
-pub use crypto::{masked_tail, open_bearer, seal_bearer, CryptoError, SEALED_BOX_VERSION};
+pub use crypto::{
+    classify_sealed_box_header, masked_tail, open_bearer, open_bearer_call_count, open_domain,
+    seal_bearer, seal_domain, thread_open_bearer_call_count, CryptoError, EnvelopeFormatKind,
+    MIN_V1_SEALED_BOX_LEN, SEALED_BOX_VERSION,
+};
 pub use default_ai::{
     delete_default_ai, read_default_ai, sanitized_model_id, upsert_default_ai, DefaultAiRole,
     StoredDefaultAi, GUARDRAIL_OFF, MAX_MODEL_ID_BYTES, MAX_PROBE_MODEL_IDS, TEAM_LINK_SOURCE,
@@ -123,9 +138,15 @@ pub use key_budget::{
     delete_key_budget, is_budget_company, list_key_budgets, upsert_key_budget, KeyBudget,
     BUDGET_COMPANIES, MAX_BUDGET_MICRO_USD,
 };
+pub use key_mask::{
+    known_envelope_format, read_chain_masks, read_link_mask, record_chain_mask_in_tx,
+    record_link_mask_in_tx, team_key_opens_from_mask, StoredKeyMask,
+};
 pub use link::{
-    decrypt_link, delete_link, read_link, reseal_link_credential, resolve_link, upsert_link,
-    DecryptedProviderLink, ProviderSource, ResolvedProvider, StoredProviderLink,
+    decrypt_link, decrypt_link_for_vault, delete_link, read_link, read_link_metadata,
+    reseal_link_credential, reseal_link_envelope, resolve_link, upsert_link, upsert_link_envelope,
+    upsert_link_with_id, DecryptedProviderLink, NewProviderLinkEnvelope, ProviderSource,
+    ResealProviderLinkEnvelope, ResolvedProvider, StoredProviderLink,
 };
 pub use membership_lifecycle::{
     change_channel_role_in_tx, change_workspace_role_in_tx, create_workspace_ban_in_tx,
@@ -135,18 +156,100 @@ pub use membership_lifecycle::{
     MembershipLifecycleError, MembershipTarget, RemoveApplied, RoleChangeApplied,
     StatusChangeApplied, StatusTransition,
 };
+pub use model_key_ledger::{
+    authorize_limit_write, authorize_workspace_monthly_cap_access, build_limit_change_audit,
+    build_workspace_monthly_cap_audit, compute_period_bounds_in_tx, evaluate_pre_call_reserve,
+    fixed_offset_month_bounds, is_valid_pg_timezone_in_tx, list_model_key_limits_with_spend_in_tx,
+    mark_unknown_model_key_attempt_in_worker_tx, read_model_key_limit_in_tx,
+    read_model_key_period_state_in_worker_tx, read_model_key_unknown_state_in_worker_tx,
+    read_model_rate_card_in_tx, read_open_key_period_balance_in_tx,
+    read_workspace_and_task_caps_in_tx, read_workspace_monthly_cap_in_tx,
+    release_model_key_attempt_in_worker_tx, reserve_model_key_attempt_in_worker_tx,
+    resolve_model_key_ref_in_tx, resolve_open_period, set_model_key_limit_with_audit_in_tx,
+    set_workspace_monthly_cap_with_audit_in_tx, settle_model_key_attempt_in_worker_tx,
+    ActualUsageInput, AttemptCostState, AttemptStatus, KeyLimitAuditSnapshot, KeyLimitInvalid,
+    KeyLimitScope, KeyLimitWriteError, LedgerCalcError, LimitWriteActor, LimitWriteDenied,
+    MarkUnknownAttemptResult, MarkUnknownOutcome, MaxCostEstimateInput, ModelKeyDbCaps,
+    ModelKeyLimitRecord, ModelKeyLimitWithSpend, ModelRateCard, MonthlyPeriodWindow,
+    OptionalKeyLimit, PreCallReserveCheckInput, ReleaseAttemptResult, ReleaseOutcome,
+    ReserveAttemptRequest, ReserveAttemptResult, ReserveOutcome, ReserveTransmitRight,
+    ResolvedKeyRef, SetModelKeyLimitInput, SetModelKeyLimitOutcome, SetWorkspaceMonthlyCapOutcome,
+    SettleAttemptRequest, SettleAttemptResult, SettleOutcome, WorkerKeyPeriodState,
+    WorkerKeyUnknownState, WorkspaceKeyPeriodBalance, WorkspaceMonthlyCapRecord,
+    MAX_KEY_LIMIT_MICRO_USD, MAX_KEY_LIMIT_USD, MICRO_USD_PER_USD, MODEL_KEY_LIMIT_AUDIT_ACTION,
+    MODEL_KEY_LIMIT_AUDIT_SCHEMA, PICO_USD_PER_MICRO_USD, WORKSPACE_ESTIMATE_SCOPE_NOTE,
+    WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_ACTION, WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_SCHEMA,
+};
+pub use model_key_policy::{
+    classify_diagnostic_probe_effect, classify_live_call_failure, evaluate_after_attempt_failure,
+    evaluate_candidates, judge_single_key_pre_call, live_key_failover_switch_on,
+    order_eligible_candidates, summarize_org_balances, BillingOrg, BudgetWindowState,
+    CallKindCounters, CandidateDecision, CandidateDecisionDetail, CandidateEvaluationInput,
+    CandidateEvaluationResult, DiagnosticProbeEffect, FailoverPriorConsent, JobFailoverContext,
+    KeyCandidate, KeyCandidateSource, KeyLimitVerdict, KeyUsageFlags, KeyUsagePurpose,
+    LiveCallFailure, MemberQuotaState, ModelAllowance, ModelCallKind, ModelKeyStopReason,
+    OrgBalanceEntry, OrgBalanceSummary, PostFailureDecision, SelectedEntitlement,
+    TeamCostAttribution, TeamLimitMode, LIVE_KEY_FAILOVER_ENV,
+    MAX_ALTERNATE_KEY_TRANSMISSIONS_PER_JOB, MAX_TEAM_FALLBACK_KEYS,
+    UNKNOWN_CONFIRMATION_HOLD_THRESHOLD, UNKNOWN_COOLDOWN_MS,
+};
+pub use model_vault::{
+    build_body_aad, build_wrap_aad, check_absent_master_key, collect_model_vault_legacy_inventory,
+    inventory_model_vault_rows, open_stored_model_secret, open_v2, parse_installation_id,
+    parse_v2_header, rewrap_v2_with_rng, seal_v2, seal_v2_with_rng, validate_inventory_role,
+    EntropySource, LegacyInventoryCounts, LegacyInventoryRow, LegacyOwnerScope, LegacyRowCategory,
+    LegacyRowTable, ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns,
+    ModelEnvelopeV2Header, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
+    ModelVaultConfigError, ModelVaultKeyRing, ModelVaultLegacyInventory, ModelVaultMasterKey,
+    ModelVaultReader, OpenedModelSecret, OsEntropy, QuarantineReason, QuarantinedLegacyRow,
+    SealedModelEnvelope, StoredRowBindingInput, VaultError, DEFAULT_MODEL_VAULT_MASTER_KEY_REF,
+    DEFAULT_MODEL_VAULT_WRAP_GENERATION, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2,
+    MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_INVENTORY_ROLE, MODEL_VAULT_MASTER_KEY_REF_ENV,
+    MODEL_VAULT_NEW_ENVELOPE_WRITE_ENV, MODEL_VAULT_WRAP_GENERATION_ENV, MOMO_INSTANCE_ID_ENV,
+};
+pub use model_vault_photo::{
+    ModelVaultPhotoRequest, ModelVaultPhotoResponse, PhotoDoorOp, MODEL_VAULT_PHOTO_MAX_BODY_BYTES,
+    MODEL_VAULT_PHOTO_MAX_RESPONSE_BYTES, MODEL_VAULT_PHOTO_PATH,
+};
+pub use model_vault_probe::{
+    ModelVaultProbeRequest, ModelVaultProbeResponse, ProbeDoorAccountCredit, ProbeDoorDetail,
+    ProbeDoorEntry, ProbeDoorHeadMeta, ProbeDoorKeyCredit, ProbeDoorMethod, ProbeDoorOutcome,
+    ProbeDoorRateLimit, ProbeDoorRateLimitSource, ProbeValidationError,
+    MODEL_VAULT_PROBE_MAX_BODY_BYTES, MODEL_VAULT_PROBE_MAX_RESPONSE_BYTES, MODEL_VAULT_PROBE_PATH,
+};
+pub use model_vault_seal::{
+    check_internal_auth_key_separation, generate_seal_nonce, parse_internal_auth_key,
+    parse_internal_auth_key_os, parse_seal_host, parse_seal_host_os, parse_seal_origin,
+    parse_seal_origin_os, parse_seal_port, parse_seal_port_os, sign_seal_request,
+    sign_seal_response, verify_seal_request, verify_seal_response, ModelVaultSealRequest,
+    ModelVaultSealResponse, SealAuditContext, SealAuthConfigError, SealAuthError, SealErrorBody,
+    SealPayload, SealPlaintext, SealRequestAuthHeaders, SealResponseAuthHeaders,
+    SealValidationError, SealedCredentialRef, SealedPersonalAssignedResult,
+    SealedTeamChainEntryProjection, SealedTeamChainResult, SealedTeamHeadProjection,
+    SealedTeamPrimaryResult, TeamFallbackSealEntry, DEFAULT_MODEL_VAULT_SEAL_HOST,
+    DEFAULT_MODEL_VAULT_SEAL_PORT, MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+    MODEL_VAULT_INTERNAL_AUTH_KEY_MAX_LEN, MODEL_VAULT_INTERNAL_AUTH_KEY_MIN_LEN,
+    MODEL_VAULT_SEAL_DEFAULT_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_HOST_ENV,
+    MODEL_VAULT_SEAL_MAX_BODY_BYTES, MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS,
+    MODEL_VAULT_SEAL_MAX_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES,
+    MODEL_VAULT_SEAL_ORIGIN_ENV, MODEL_VAULT_SEAL_PATH, MODEL_VAULT_SEAL_PORT_ENV,
+    VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER,
+    VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER, VAULT_SEAL_RES_SIG_HEADER,
+    VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
+};
 pub use oauth::{
     LinkCredential, OpenAiOAuthCredential, ANTHROPIC_KEY_KIND, ATTRIBUTION_NOTICE_KO,
     ATTRIBUTION_PERSONAL, DEFAULT_OPENAI_TOKEN_ENDPOINT, OAUTH_OPENAI_KIND,
     USAGE_SCOPE_INTERNAL_ONLY,
 };
 pub use personal_link::{
-    decrypt_personal_link, find_personal_link_in_tx, holder_has_personal_agent_in_tx,
-    issue_personal_link_in_tx, key_fingerprint, last_revoked_base_url_in_tx,
+    decrypt_personal_link, decrypt_personal_link_for_vault, find_personal_link_in_tx,
+    holder_has_personal_agent_in_tx, issue_personal_link_envelope_in_tx, issue_personal_link_in_tx,
+    issue_personal_link_with_id_in_tx, key_fingerprint, last_revoked_base_url_in_tx,
     list_personal_links_in_tx, read_owner_key_for_agent, revoke_personal_link_in_tx,
-    DecryptedOwnerKey, IssueOutcome, NewPersonalLink, PersonalKeyUnusable, PersonalLinkInfo,
-    RevokeOutcome, StoredOwnerKey, PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION,
-    PERSONAL_LINK_REVOKED_ACTION,
+    DecryptedOwnerKey, IssueOutcome, NewPersonalLink, NewPersonalLinkEnvelope, PersonalKeyUnusable,
+    PersonalKeyVaultUnusable, PersonalLinkInfo, RevokeOutcome, StoredOwnerKey,
+    PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION, PERSONAL_LINK_REVOKED_ACTION,
 };
 pub use presets::{ProviderFormat, ProviderPreset, PROVIDER_PRESETS};
 pub use provider::{
@@ -154,10 +257,19 @@ pub use provider::{
     url_host, url_origin, validated_base_url, BaseUrlInvalid, ProviderConfig, ProviderMode,
 };
 pub use quota::{list_quota_snapshots, QuotaSnapshot};
+pub use team_key::team_key_opens;
 pub use tier::{
     cloud_acquisition_rejection, load_tier_policy, tier_target_allowed, upsert_tier_policy,
     validated_auto_target, validated_tier_mode, CloudAcquisitionRejected, TierPolicy, TierScope,
     TierSpecInvalid, TierTargetRejected,
+};
+pub use vault_read::{
+    read_installation_vault_team_keys_in_tx, read_self_legacy_assigned_keys_in_tx,
+    read_workspace_legacy_assigned_keys_in_tx, read_workspace_visible_server_team_keys_in_tx,
+    InstallationBackupKeyMeta, InstallationPrimaryKeyMeta, InstallationVaultTeamKeys,
+    SelfLegacyAssignedKeyMeta, SelfLegacyAssignedKeys, WorkspaceLegacyAssignedKeyMeta,
+    WorkspaceLegacyAssignedKeys, WorkspaceServerBackupMeta, WorkspaceServerPrimaryMeta,
+    WorkspaceServerTeamKeys,
 };
 pub use workspace::{
     create_workspace_in_tx, lock_membership_mutation, normalized_workspace_name,
@@ -168,12 +280,17 @@ pub use workspace::{
     WorkspaceSpecInvalid,
 };
 pub use workspace_settings::{
-    merge_workspace_settings, project_role_labels, read_workspace_settings,
-    read_workspace_settings_for_update, valid_daily_delegations, valid_limit_usd,
-    write_workspace_settings, WorkspaceSettingsInvalid, ALLOWED_SETTINGS_KEYS,
-    DEFAULT_TEAM_AI_DAILY_DELEGATIONS, MAX_ALLOWED_AGENT_MODELS, MAX_ALLOWED_AGENT_MODEL_BYTES,
-    MAX_ROLE_LABEL_BYTES, MAX_TEAM_AI_DAILY_DELEGATIONS, MAX_TEAM_AI_LIMIT_COUNT,
-    MAX_TEAM_AI_LIMIT_USD, MAX_WELCOME_PROMPT_CHARS, MAX_WORKSPACE_SETTINGS_JSON_BYTES,
+    file_collections_enabled, is_valid_default_appearance_field,
+    member_personal_hosted_connections_enabled, merge_workspace_settings,
+    project_default_appearance, project_default_appearance_value, project_role_labels,
+    read_workspace_settings, read_workspace_settings_for_update, valid_daily_delegations,
+    valid_limit_usd, write_workspace_settings, AgentReactionsMode, WorkspaceSettingsInvalid,
+    AGENT_REACTIONS_SETTING, AGENT_SELF_EXPRESSIONS_SETTING, ALLOWED_SETTINGS_KEYS,
+    DEFAULT_APPEARANCE_KEYS, DEFAULT_APPEARANCE_SETTING, DEFAULT_TEAM_AI_DAILY_DELEGATIONS,
+    FILE_COLLECTIONS_SETTING, MAX_ALLOWED_AGENT_MODELS, MAX_ALLOWED_AGENT_MODEL_BYTES,
+    MAX_DEFAULT_APPEARANCE_ID_BYTES, MAX_ROLE_LABEL_BYTES, MAX_TEAM_AI_DAILY_DELEGATIONS,
+    MAX_TEAM_AI_LIMIT_COUNT, MAX_TEAM_AI_LIMIT_USD, MAX_WELCOME_PROMPT_CHARS,
+    MAX_WORKSPACE_SETTINGS_JSON_BYTES, MEMBER_PERSONAL_HOSTED_CONNECTIONS_SETTING,
     MIN_TEAM_AI_DAILY_DELEGATIONS, MIN_TEAM_AI_LIMIT_USD, ROLE_LABEL_KEYS, TEAM_AI_LIMITS_SETTING,
     TEAM_AI_LIMIT_DAILY_DELEGATIONS, TEAM_AI_LIMIT_DAILY_SEARCHES, TEAM_AI_LIMIT_DAILY_TOKENS,
     TEAM_AI_LIMIT_FIELDS, TEAM_AI_LIMIT_MONTHLY_USD, TEAM_AI_ROLES_KEYS, TEAM_AI_ROLES_SETTING,

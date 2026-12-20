@@ -30,47 +30,27 @@ SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 REPO_ROOT="$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
-need() {
-  command -v "$1" >/dev/null 2>&1 || {
-    echo "[webhook-rust] missing required command: $1" >&2
-    exit 1
-  }
-}
-need docker
-need cargo
+# shellcheck source=scripts/lib/isolated_pg_runner.sh
+. "$REPO_ROOT/scripts/lib/isolated_pg_runner.sh"
 
-if command -v psql >/dev/null 2>&1; then
-  PSQL_DIR="$(dirname "$(command -v psql)")"
-elif [ -x /opt/homebrew/opt/libpq/bin/psql ]; then
-  PSQL_DIR=/opt/homebrew/opt/libpq/bin
-elif [ -x /usr/local/opt/libpq/bin/psql ]; then
-  PSQL_DIR=/usr/local/opt/libpq/bin
-else
-  echo "[webhook-rust] psql not found; install the PostgreSQL 18 client / libpq." >&2
-  exit 1
-fi
-export PATH="$PSQL_DIR:$PATH"
+oort_pg_require_cmds webhook-rust docker cargo
+oort_pg_resolve_psql webhook-rust export "psql not found; install the PostgreSQL 18 client / libpq."
 
 # 프로젝트 접두는 고정이다: 이 스택은 다른 워크트리의 볼륨을 절대 건드리지 않는다.
 PROJECT="${WEBHOOK_RUST_PROJECT:-w1222-webhook-verify}"
 PG_CONTAINER="${PROJECT}-pg"
 PG_PORT="${WEBHOOK_RUST_PG_PORT:-24522}"
-PG_IMAGE="pgvector/pgvector:0.8.7-pg18-trixie@sha256:9d9c930220cb9bf2f956d10a8f909cf9973d9672ca0278aef2c1e6facccad2e0"
 KEEP_STACK="${WEBHOOK_RUST_KEEP_STACK:-0}"
-
-reclaim() {
-  if [ "$KEEP_STACK" = "1" ]; then
-    echo "[webhook-rust] keeping ${PG_CONTAINER} (WEBHOOK_RUST_KEEP_STACK=1)"
-    return
-  fi
-  echo "[webhook-rust] reclaiming ${PG_CONTAINER} (container + volume)"
-  docker rm -f -v "$PG_CONTAINER" >/dev/null 2>&1 || true
-}
 
 # 소스를 되돌리는 것은 어떤 경로로 빠져나가든 반드시 일어나야 한다.
 RESTORE_LIST=()
+RED_AUDIT_SNIPPET=""
+RED_SIGNATURE_SNIPPET=""
+RED_INGRESS_ORDER_SNIPPET=""
+
 restore_sources() {
   local entry file backup
+  rm -f -- "${RED_AUDIT_SNIPPET:-}" "${RED_SIGNATURE_SNIPPET:-}" "${RED_INGRESS_ORDER_SNIPPET:-}" 2>/dev/null || true
   for entry in "${RESTORE_LIST[@]:-}"; do
     [ -n "$entry" ] || continue
     file="${entry%%::*}"
@@ -81,7 +61,19 @@ restore_sources() {
   done
   RESTORE_LIST=()
 }
-trap 'restore_sources; reclaim' EXIT INT TERM
+
+OORT_PG_FIXED_TAG="webhook-rust"
+OORT_PG_FIXED_CONTAINER="$PG_CONTAINER"
+OORT_PG_FIXED_PORT="$PG_PORT"
+OORT_PG_FIXED_KEEP="$KEEP_STACK"
+OORT_PG_FIXED_KEEP_MSG="[webhook-rust] keeping ${PG_CONTAINER} (WEBHOOK_RUST_KEEP_STACK=1)"
+OORT_PG_FIXED_RECLAIM_MSG="[webhook-rust] reclaiming ${PG_CONTAINER} (container + volume)"
+OORT_PG_FIXED_JANITOR_LABEL=1
+OORT_PG_FIXED_WAIT_MODE="attempts"
+OORT_PG_FIXED_ATTEMPTS=60
+OORT_PG_FIXED_EXTRA_CLEANUP_FN="restore_sources"
+
+oort_pg_fixed_install_traps
 
 patch_source() {
   # patch_source <file> <python-replacement-snippet-file>
@@ -90,26 +82,6 @@ patch_source() {
   cp "$file" "$backup"
   RESTORE_LIST+=("${file}::${backup}")
   python3 "$snippet" "$file"
-}
-
-start_pg() {
-  docker rm -f -v "$PG_CONTAINER" >/dev/null 2>&1 || true
-  docker run -d --name "$PG_CONTAINER" \
-    --label com.momo.janitor.managed=true \
-    -e POSTGRES_DB=momo -e POSTGRES_USER=momo -e POSTGRES_PASSWORD=momo \
-    -p "127.0.0.1:${PG_PORT}:5432" \
-    "$PG_IMAGE" >/dev/null
-  local attempt
-  for attempt in $(seq 1 60); do
-    : "$attempt"
-    if docker exec "$PG_CONTAINER" pg_isready -U momo -d momo >/dev/null 2>&1; then
-      echo "[webhook-rust] postgres ready on 127.0.0.1:${PG_PORT}"
-      return 0
-    fi
-    sleep 1
-  done
-  echo "[webhook-rust] postgres did not become ready" >&2
-  return 1
 }
 
 export DATABASE_URL="postgres://momo:momo@127.0.0.1:${PG_PORT}/momo"
@@ -173,14 +145,12 @@ insert_at = without.index(sig)
 source = without[:insert_at] + parse_block + without[insert_at:]
 open(path, "w").write(source)
 PY
-# shellcheck disable=SC2064
-trap "rm -f '$RED_AUDIT_SNIPPET' '$RED_SIGNATURE_SNIPPET' '$RED_INGRESS_ORDER_SNIPPET'; restore_sources; reclaim" EXIT INT TERM
 
 SENDER_LIB="server-rust/bins/momo-webhook-sender/src/lib.rs"
 CRYPTO="server-rust/crates/momo-webhook/src/crypto.rs"
 INGRESS="server-rust/bins/momo-server/src/routes/webhook_ingress.rs"
 
-start_pg
+oort_pg_fixed_start
 
 if [ "${WEBHOOK_RUST_PROVE_RED_AUDIT:-0}" = "1" ]; then
   echo "[webhook-rust] RED PROOF: removing the #1204 egress audit write (expected FAIL)"

@@ -29,45 +29,51 @@
 //!     the request never supplies it. No signature grants any capability; it
 //!     only records who asserted the content.
 
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_agent::{terminal_run_ids_in_tx, RunBindingRejected, PROP_ANSWERS_MESSAGE_ID};
-use momo_auth::Principal;
+use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx, DbError};
 use momo_messaging::{
     attach_unread_reply_counts, channel_pins, channel_reaction_snapshot, clamp_history_limit,
     clamp_replies_limit, delete_message_in_tx, edit_message_in_tx, is_channel_member,
-    is_following_thread_in_tx, list_channel_page, list_thread_replies, open_stream_run_id,
-    parse_replies_cursor, set_pin_in_tx, set_reaction_in_tx, stream_message_body_in_tx,
-    validate_harness_refine, validate_reaction_emoji, validate_replies_root_in_tx,
-    AttachmentLinkRejected, ChannelRestriction, HarnessRefine, HarnessRefineInvalid, HistoryCursor,
-    InteractionMessage, InteractionRefused, MessageAttachment, MessageType, NewMessage,
-    PagedMessage, PinAction, PinnedMessage, ProvenanceRejected, QuoteTargetInvalid, QuotedMessage,
-    ReactionAction, ReactionSnapshot, SendRejected, SentVia, StoredMessage, StreamCloseOutcome,
-    StreamEdit, ThreadRollup, ThreadRootInvalid, HARNESS_REFINE_PROPS_KEY, OPENING_STREAM_REV,
+    is_following_thread_in_tx, list_channel_page, list_channel_page_within_floor,
+    list_message_ref_stubs_in_tx, list_thread_replies, list_thread_replies_within_floor,
+    message_ids_within_floor_in_tx, open_stream_run_id, parse_replies_cursor,
+    resolve_message_refs_in_tx, set_pin_in_tx, set_reaction_within_in_tx,
+    stream_message_body_in_tx, validate_harness_refine, validate_reaction_emoji,
+    validate_replies_root_in_tx, AttachmentLinkRejected, ChannelPageReadFloor, ChannelRestriction,
+    EditedFrameRefs, HarnessRefine, HarnessRefineInvalid, HistoryCursor, InteractionMessage,
+    InteractionRefused, MessageAttachment, MessageRefStub, MessageType, NewMessage, PagedMessage,
+    PinAction, PinnedMessage, ProvenanceRejected, QuoteTargetInvalid, QuotedMessage,
+    ReactionAction, ReactionSnapshot, RefViewer, ResolvedMessageRef, SendRejected, SentVia,
+    StoredMessage, StreamCloseOutcome, StreamEdit, ThreadReplyPage, ThreadRollup,
+    ThreadRootInvalid, HARNESS_REFINE_PROPS_KEY, MAX_RESOLVE_MESSAGE_IDS, OPENING_STREAM_REV,
     STREAM_PROPS_KEY,
 };
 use serde::de::{self, Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use uuid::Uuid;
 
+use crate::auth::FullPersonSession;
 use crate::dev_credential::DevCredential;
 use crate::dto::{
-    EditMessageRequest, HistoryQuery, MessageDto, MessagePage, PinDeltaDto, PinListDto,
-    PinnedMessageDto, QuotedMessageDto, ReactionDeltaDto, RepliesQuery, SendMessageRequest,
-    StreamEditRequest, ThreadRepliesPage, ThreadRollupDto,
+    EditMessageRequest, HistoryQuery, MessageDto, MessagePage, MessageRefStubDto, PinDeltaDto,
+    PinListDto, PinnedMessageDto, QuotedMessageDto, ReactionDeltaDto, RepliesQuery,
+    ResolveMessageRefsRequest, ResolveMessageRefsResponse, ResolvedMessageRefDto,
+    SendMessageRequest, StreamEditRequest, ThreadRepliesPage, ThreadRollupDto,
 };
 use crate::error::{db_error, ApiError};
 use crate::routes::deliver::{
     deliver_message_via_in_tx, DeliverGates, DeliverRefusal, DeliverRequest,
 };
-use crate::routes::shared::audit_via_token_id;
+use crate::routes::shared::{audit_via_token_id, workspace_scope};
 use crate::AppState;
 
 /// Server-owned props key: a save-time parsing result that a client may never
@@ -149,7 +155,34 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
             key,
             "error_code" | "team_ai_model" | "tools_used" | "web_citations"
         )
+        // #6711 — webhook ingress provenance and raw-payload indicators written only
+        // by `routes/webhook_ingress.rs`. Neither a member nor an external sender may
+        // forge webhook metadata on a message.
+        || matches!(
+            key,
+            "webhook_installation_id"
+                | "webhook_mode"
+                | "webhook_label"
+                | "webhook_has_raw_payload"
+                | "webhook_redacted_count"
+                | "webhook_truncated_string_count"
+                | "webhook_test"
+        )
+        // ADR-0201 증보 2026-12-10 (#6773, KM-V3): `scripted` is the default identity's 「정해진 말」
+        // block (line, word key, place values, doors). A screen draws the 「정해진 말」 chip and the
+        // doors off it, so only the one scripted writer (`kometto_scripted::post_scripted_in_tx`,
+        // through `send_run_line_in_tx`) may say it — a person's, an agent token's or a webhook's
+        // props cannot carry it.
+        || key == momo_workspace_actions::kometto_scripted::SCRIPTED_PROPS_KEY
+        // ADR-0235 D1 · D7 (#7080): the top-level `signal` block marks a message as a signal
+        // the server took in from a verified address — its origin, trust and grouping are the
+        // server's. A person's, an agent token's or a webhook's props cannot carry it; a
+        // webhook's `metadata.signal` stays the sender's own data under its prefixed key.
+        || key == SIGNAL_PROPS_KEY
 }
+
+/// ADR-0235 D1 — the server-owned signal block's top-level props key.
+pub(crate) const SIGNAL_PROPS_KEY: &str = "signal";
 
 /// The value-conditioned half of the server-owned rule: a prop whose **key** is ordinary
 /// (`kind`) but whose **value** is a marker only the server writes ([`SERVER_ONLY_PROPS_KINDS`]).
@@ -229,7 +262,8 @@ pub(crate) fn is_server_provenance_entry(key: &str, value: &str) -> bool {
 ///   「서버가 잰 사실」 that the server never measured (ADR-0220 P1·P3, ADR-0186 D5).
 /// * a server reader decides on it: the push judgment's arms (`resume_offer` is always sent to
 ///   the `owner_member_id` the props name; `work_session_idle` and `work_session_event` pick an arm
-///   that wakes nobody else), the team memory and the model-bound projection
+///   that wakes nobody else; `GROUP_DM_SILENT_SYSTEM_KINDS` suppresses DM push for group DM
+///   lifecycle outcome lines, ADR-0221 D12 / #6609), the team memory and the model-bound projection
 ///   (`team_ai_invite_link`), the DM admission state (`dm_agent_membership`).
 ///
 /// **What happens to a client's.** The entry is dropped and the send stays a 201 with every other
@@ -241,7 +275,7 @@ pub(crate) fn is_server_provenance_entry(key: &str, value: &str) -> bool {
 /// **Keeping it whole.** A kind the server starts writing onto a message joins this list in the
 /// same change; `every_kind_the_server_writes_is_server_only` pins each writer this list was drawn
 /// from, and the PG suite `props_kind_forgery_conformance_pg` holds its own copy of the list.
-pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 16] = [
+pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 23] = [
     // Cards the core draws.
     "completion_report", // the worker's report (`momo_agent_worker::completion_report`)
     momo_agent::approval::LOGIN_HANDOFF_PROPS_KIND, // an approval card variant (LIVE-4)
@@ -249,17 +283,24 @@ pub(crate) const SERVER_ONLY_PROPS_KINDS: [&str; 16] = [
     "work_control_approval", // the work-spawn approval card (`work_controls.rs`)
     // Lines the clients and the server's readers tell apart by `kind`.
     momo_messaging::invite_link::PROPS_KIND, // the helper's invite-link message (#4965)
-    "dm_agent_membership",                   // DM admission (`dm_agents.rs`, #4792)
+    momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP, // DM admission (`dm_agents.rs`, #4792)
+    momo_messaging::DM_SYSTEM_KIND_GROUP_CREATED, // group DM lifecycle (`dm.rs`, ADR-0221 D12, #6609)
+    momo_messaging::DM_SYSTEM_KIND_MEMBER_LEFT,   // group DM (`dm.rs`, ADR-0221 D9 · D12, #5392)
+    momo_messaging::DM_SYSTEM_KIND_RENAMED, // group DM lifecycle (`dm.rs`, ADR-0221 D12, #6609)
+    momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED, // group DM (`dm_agents.rs`, ADR-0221 D12, #5391)
     crate::routes::agent_runs::CANCEL_PROPS_KIND, // 「사람이 실행을 중단했어요」
-    "agent_paused",                          // `momo_agent::mention::paused_mention_props`
-    "work_session",                          // the session card (`momo_t3::card_props`)
-    "work_session_idle",                     // `work_sessions.rs`, the push's work_run_done arm
-    "work_session_event",                    // `work_sessions.rs`, the push's work_permission arm
+    "agent_paused",                         // `momo_agent::mention::paused_mention_props`
+    "work_session",                         // the session card (`momo_t3::card_props`)
+    "work_session_idle",                    // `work_sessions.rs`, the push's work_run_done arm
+    "work_session_event",                   // `work_sessions.rs`, the push's work_permission arm
     momo_t3::work_notice::PROPS_KIND, // #5594 stop notices; the push's work_notice / resume_offer arm
     momo_agent::HOSTED_SKIP_NOTICE_KIND, // a hosted agent's skip notice
     "agent_run_timed_out",            // the notifier's stall sweep
     "a2a_blocked",                    // the worker's A2A refusal line
     "team_ai.delegate.v1",            // the helper's fallback line (`team_ai::fallback_props`)
+    momo_messaging::huddle::HUDDLE_RECORD_KIND, // a huddle's record line (ADR-0122 D-H5, #2762)
+    momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND, // private-channel outbound notice (ADR-0233 D4, #7732)
+    momo_webhook::WEBHOOK_SETTINGS_NOTICE_KIND, // webhook agent/stage change notice (ADR-0235 D2, #7729)
 ];
 
 /// `momo.instruction` — see [`crate::routes::work_instructions`].
@@ -343,6 +384,124 @@ fn quoted_dto(quoted: &QuotedMessage) -> QuotedMessageDto {
     }
 }
 
+pub(crate) fn ref_stub_dto(stub: &MessageRefStub) -> MessageRefStubDto {
+    MessageRefStubDto {
+        id: stub.id.to_string(),
+        role: stub.role.as_db_label(),
+        kind: stub.kind.as_db_label(),
+        ordinal: stub.ordinal,
+    }
+}
+
+fn resolved_ref_dto(resolved: &ResolvedMessageRef) -> ResolvedMessageRefDto {
+    ResolvedMessageRefDto {
+        id: resolved.id.to_string(),
+        role: resolved.role.as_db_label(),
+        kind: resolved.kind.as_db_label(),
+        state: resolved.state.as_wire_label(),
+        on_behalf_of_member_id: resolved.on_behalf_of_member_id.map(|id| id.to_string()),
+        channel_id: resolved.channel_id.map(|id| id.to_string()),
+        message_id: resolved.message_id.map(|id| id.to_string()),
+        seq: resolved.seq,
+        root_id: resolved.root_id.map(|id| id.to_string()),
+        author_member_id: resolved.author_member_id.map(|id| id.to_string()),
+        message_type: resolved.message_type.map(MessageType::as_db_label),
+        excerpt: resolved.excerpt.clone(),
+        created_at_ms: resolved.created_at_ms,
+    }
+}
+
+/// Positive allow-list gate for attaching resolved message references (ADR-0226 D5 · I3, #6366).
+///
+/// Only a human principal carrying the [`FullPersonSession`] marker inserted by the plain
+/// access-token arm of `auth::require_principal` receives resolved references (and only while the
+/// operator's display switch is on). Never written as a negation ("not agent and not developer
+/// token"), so narrow human credentials (`PushFetchCredential`, `PushActionCredential`, developer
+/// tokens, and any future narrow credential) stay closed to stubs only.
+pub fn can_resolve_message_refs(
+    message_refs_enabled: bool,
+    full_person_session: Option<&FullPersonSession>,
+    principal: &Principal,
+) -> bool {
+    message_refs_enabled && full_person_session.is_some() && principal.kind == PrincipalKind::Human
+}
+
+/// Per-page reference projection loaded inside the same transaction as the messages it annotates.
+struct PageRefs {
+    stubs: BTreeMap<Uuid, Vec<MessageRefStub>>,
+    resolved: BTreeMap<Uuid, Vec<ResolvedMessageRef>>,
+}
+
+impl PageRefs {
+    fn empty() -> Self {
+        Self {
+            stubs: BTreeMap::new(),
+            resolved: BTreeMap::new(),
+        }
+    }
+}
+
+async fn load_page_refs_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    principal: &Principal,
+    message_refs_enabled: bool,
+    full_person_session: Option<&FullPersonSession>,
+    messages: &[PagedMessage],
+) -> Result<PageRefs, DbError> {
+    if !message_refs_enabled || messages.is_empty() {
+        return Ok(PageRefs::empty());
+    }
+    if can_resolve_message_refs(message_refs_enabled, full_person_session, principal) {
+        let ids: Vec<Uuid> = messages.iter().map(|paged| paged.message.id).collect();
+        let resolved = resolve_message_refs_in_tx(
+            conn,
+            workspace_id,
+            RefViewer::Human {
+                member_id: principal.member_id,
+            },
+            &ids,
+        )
+        .await?;
+        let mut stubs = BTreeMap::new();
+        for (message_id, items) in &resolved {
+            if !items.is_empty() {
+                stubs.insert(
+                    *message_id,
+                    items.iter().map(ResolvedMessageRef::stub).collect(),
+                );
+            }
+        }
+        return Ok(PageRefs { stubs, resolved });
+    }
+    let live_ids: Vec<Uuid> = messages
+        .iter()
+        .filter(|paged| paged.message.state != "deleted" && paged.message.deleted_at.is_none())
+        .map(|paged| paged.message.id)
+        .collect();
+    let stubs = list_message_ref_stubs_in_tx(conn, workspace_id, &live_ids).await?;
+    Ok(PageRefs {
+        stubs,
+        resolved: BTreeMap::new(),
+    })
+}
+
+fn paged_dto_with_refs(
+    paged: &PagedMessage,
+    include_state: bool,
+    ended_runs: &HashSet<Uuid>,
+    page_refs: &PageRefs,
+) -> MessageDto {
+    let mut dto = paged_dto(paged, include_state, ended_runs);
+    if let Some(stubs) = page_refs.stubs.get(&paged.message.id) {
+        dto.refs = stubs.iter().map(ref_stub_dto).collect();
+    }
+    if let Some(resolved) = page_refs.resolved.get(&paged.message.id) {
+        dto.resolved_refs = resolved.iter().map(resolved_ref_dto).collect();
+    }
+    dto
+}
+
 #[allow(clippy::too_many_arguments)]
 fn message_dto(
     message: &StoredMessage,
@@ -388,6 +547,8 @@ fn message_dto(
         // ADR-0148 증보 (#4887) — straight from the row, on every projection that has the row.
         // Written once at send and never by an edit, so no projection can disagree with another.
         also_in_channel: message.also_in_channel,
+        refs: Vec::new(),
+        resolved_refs: Vec::new(),
     }
 }
 
@@ -542,7 +703,21 @@ fn send_rejection(rejected: SendRejected) -> ApiError {
             MESSAGE_BEFORE_LEAVE,
             "this message was sent before the conversation was left",
         ),
+        // ADR-0229 R22 (#6666): one closed reason for every write into an archived channel.
+        SendRejected::ChannelArchived => channel_archived_refusal(),
     }
+}
+
+/// ADR-0229 R22 (#6666): the one refusal every write into an archived public or private channel
+/// gets — send, reply, edit, reaction, scheduled create. 409: the request is well-formed and the
+/// caller may write here again once the channel is restored. Only reached after the membership /
+/// visibility checks, so a private channel's non-member still gets the answer it got before.
+pub(crate) fn channel_archived_refusal() -> ApiError {
+    ApiError::coded(
+        StatusCode::CONFLICT,
+        momo_messaging::CHANNEL_ARCHIVED_CODE,
+        momo_messaging::CHANNEL_ARCHIVED_MESSAGE,
+    )
 }
 
 /// ADR-0177 증보 D17: the code of a send retry whose earlier message is below the sender's floor.
@@ -552,7 +727,7 @@ pub(crate) const MESSAGE_BEFORE_LEAVE: &str = "message_before_leave";
 /// status and sentence the inline branch it replaced produced, so extracting the
 /// composition into [`deliver_message_in_tx`](crate::routes::deliver::deliver_message_in_tx)
 /// moved no byte of what REST answers.
-fn delivery_refusal(refusal: DeliverRefusal) -> ApiError {
+pub(crate) fn delivery_refusal(refusal: DeliverRefusal) -> ApiError {
     match refusal {
         DeliverRefusal::NotMember => ApiError::forbidden("not a member of this channel"),
         DeliverRefusal::ThreadRoot(invalid) => thread_root_rejection(invalid),
@@ -906,6 +1081,14 @@ pub async fn send(
     // scheduler (ADR-0208 D4); only the refine audit below is REST's alone.
     let sent = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            if author_is_agent
+                && momo_agent::is_agent_archived_in_tx(conn, workspace_id, principal.member_id)
+                    .await?
+            {
+                return Err(SendFailure::Rejected(ApiError::forbidden(
+                    "archived team agent cannot send messages",
+                )));
+            }
             // ADR-0216 D4 · R11 — a channel outside a developer token's restriction is
             // refused where, and exactly as, a channel the author is not a member of is
             // (or one that does not exist): the same `None`, so the same 403 below, byte
@@ -1139,6 +1322,35 @@ pub(crate) async fn dev_send_body_gate(request: Request, next: Next) -> Response
     }
 }
 
+/// Drop any quoted-message preview (`reply_to`) whose target falls outside `floor` (#7437,
+/// ADR-0229 D3). Uses the same [`message_ids_within_floor_in_tx`] verdict as every other read
+/// floor check so a newer message quoting a hidden older message cannot leak the hidden body.
+async fn filter_paged_quotes_within_floor_in_tx(
+    conn: &mut momo_db::PgConnection,
+    channel_id: Uuid,
+    floor: ChannelPageReadFloor,
+    messages: &mut [PagedMessage],
+) -> Result<(), DbError> {
+    let quoted_ids: Vec<Uuid> = messages
+        .iter()
+        .filter_map(|paged| paged.reply_to.as_ref().map(|q| q.id))
+        .collect();
+    if quoted_ids.is_empty() {
+        return Ok(());
+    }
+    let readable = message_ids_within_floor_in_tx(conn, channel_id, &quoted_ids, floor).await?;
+    for paged in messages {
+        if paged
+            .reply_to
+            .as_ref()
+            .is_some_and(|quoted| !readable.contains(&quoted.id))
+        {
+            paged.reply_to = None;
+        }
+    }
+    Ok(())
+}
+
 /// `GET /v1/workspaces/{ws}/channels/{ch}/messages/{root}/replies` — one
 /// oldest-first page of a thread (Swift `MessageRoutes.replies`, :520-624).
 ///
@@ -1153,6 +1365,8 @@ pub async fn replies(
     Query(query): Query<RepliesQuery>,
     // ADR-0216 (#4660): a developer token's marker — it can only narrow (see `send`).
     dev_credential: Option<Extension<DevCredential>>,
+    // ADR-0226 D5 (#6366): positive allow-list marker for resolved message references.
+    full_person_session: Option<Extension<FullPersonSession>>,
 ) -> Result<Json<ThreadRepliesPage>, ApiError> {
     let (workspace_id, channel_id) = scope_ids(&workspace, &channel, &principal)?;
     let channel_in_reach = dev_restriction(
@@ -1166,11 +1380,22 @@ pub async fn replies(
     let limit = clamp_replies_limit(query.limit.as_deref().and_then(|raw| raw.parse().ok()));
     let cursor = parse_replies_cursor(query.cursor.as_deref())
         .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
+    let message_refs_enabled = state.message_refs_enabled;
+    let access_layer_enabled = state.channel_access_layer_enabled;
+    let full_session = full_person_session.map(|Extension(marker)| marker);
 
     // Guard and read share one transaction, so a caller removed from the
     // channel mid-flight cannot still receive the page their check passed for.
     let replied = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            if principal.kind == PrincipalKind::Agent
+                && momo_agent::is_agent_archived_in_tx(conn, workspace_id, principal.member_id)
+                    .await?
+            {
+                return Err(SendFailure::Rejected(ApiError::forbidden(
+                    "archived team agent cannot read messages",
+                )));
+            }
             // ADR-0216 D4 · R11 — the reach is the restriction ∩ today's membership, and
             // a channel outside it takes the non-member branch itself: same status, same
             // sentence, same point in the order (after the shape checks above, before the
@@ -1182,13 +1407,84 @@ pub async fn replies(
                     "not a member of this channel",
                 )));
             }
-            if let Err(invalid) = validate_replies_root_in_tx(conn, channel_id, root_id).await? {
-                return Err(SendFailure::Rejected(match invalid {
-                    ThreadRootInvalid::NotFound => ApiError::not_found(invalid.to_string()),
-                    other => ApiError::bad_request(other.to_string()),
-                }));
+            // ADR-0229 D3 · R25~R27 (#7437): an agent bearer's thread read is held to the
+            // same channel read floor as the Agent Port and worker reads.
+            let floor = if principal.kind == PrincipalKind::Agent {
+                crate::routes::agent_port_tools::agent_read_floor_in_tx(
+                    conn,
+                    workspace_id,
+                    principal.member_id,
+                    channel_id,
+                    access_layer_enabled,
+                )
+                .await?
+            } else {
+                None
+            };
+            let mut page = match floor {
+                Some(floor) => {
+                    match validate_replies_root_in_tx(conn, channel_id, root_id).await? {
+                        Ok(()) => {
+                            let mut page = list_thread_replies_within_floor(
+                                conn, channel_id, root_id, cursor, limit, floor,
+                            )
+                            .await?;
+                            filter_paged_quotes_within_floor_in_tx(
+                                conn,
+                                channel_id,
+                                floor,
+                                &mut page.messages,
+                            )
+                            .await?;
+                            page
+                        }
+                        Err(ThreadRootInvalid::NotTopLevel)
+                            if !message_ids_within_floor_in_tx(
+                                conn,
+                                channel_id,
+                                &[root_id],
+                                floor,
+                            )
+                            .await?
+                            .is_empty() =>
+                        {
+                            return Err(SendFailure::Rejected(ApiError::bad_request(
+                                ThreadRootInvalid::NotTopLevel.to_string(),
+                            )));
+                        }
+                        // A root outside the floor (or absent) answers the identical empty page
+                        // so a forged or foreign rootId reveals neither existence nor kind.
+                        Err(_) => ThreadReplyPage {
+                            messages: Vec::new(),
+                            next_cursor: None,
+                        },
+                    }
+                }
+                None => {
+                    if let Err(invalid) =
+                        validate_replies_root_in_tx(conn, channel_id, root_id).await?
+                    {
+                        return Err(SendFailure::Rejected(match invalid {
+                            ThreadRootInvalid::NotFound => ApiError::not_found(invalid.to_string()),
+                            other => ApiError::bad_request(other.to_string()),
+                        }));
+                    }
+                    list_thread_replies(conn, channel_id, root_id, cursor, limit).await?
+                }
+            };
+            // #6521: guest viewers read non-owner notices without owner name/id,
+            // while non-guest members read the stored sentence unchanged.
+            if principal.kind == PrincipalKind::Human
+                && momo_agent::is_guest_in_channel_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    principal.member_id,
+                )
+                .await?
+            {
+                momo_messaging::redact_paged_messages_for_guest(&mut page.messages);
             }
-            let page = list_thread_replies(conn, channel_id, root_id, cursor, limit).await?;
             // #1166 — same transaction as the page it annotates. A thread is
             // read after a reload exactly as a channel is, and a reader who
             // gets the defensive tail on the main timeline but not inside a
@@ -1200,7 +1496,18 @@ pub async fn replies(
             // annotates (same transaction, one primary-key lookup).
             let following =
                 is_following_thread_in_tx(conn, workspace_id, root_id, principal.member_id).await?;
-            Ok((page, ended, following))
+            // ADR-0226 D5 (#6366) — stubs always (while switch is on), resolved refs only when
+            // `FullPersonSession` is present.
+            let page_refs = load_page_refs_in_tx(
+                conn,
+                workspace_id,
+                &principal,
+                message_refs_enabled,
+                full_session.as_ref(),
+                &page.messages,
+            )
+            .await?;
+            Ok((page, ended, following, page_refs))
         })
     })
     .await
@@ -1208,13 +1515,13 @@ pub async fn replies(
         SendFailure::Rejected(rejection) => rejection,
         SendFailure::Db(error) => db_error("messages.replies", error),
     })?;
-    let (page, ended_runs, following) = replied;
+    let (page, ended_runs, following, page_refs) = replied;
 
     Ok(Json(ThreadRepliesPage {
         messages: page
             .messages
             .iter()
-            .map(|paged| paged_dto(paged, true, &ended_runs))
+            .map(|paged| paged_dto_with_refs(paged, true, &ended_runs, &page_refs))
             .collect(),
         next_cursor: page.next_cursor,
         following,
@@ -1229,6 +1536,8 @@ pub async fn history(
     Query(query): Query<HistoryQuery>,
     // ADR-0216 (#4660): a developer token's marker — it can only narrow (see `send`).
     dev_credential: Option<Extension<DevCredential>>,
+    // ADR-0226 D5 (#6366): positive allow-list marker for resolved message references.
+    full_person_session: Option<Extension<FullPersonSession>>,
 ) -> Result<Json<MessagePage>, ApiError> {
     let (workspace_id, channel_id) = scope_ids(&workspace, &channel, &principal)?;
     let channel_in_reach = dev_restriction(
@@ -1239,9 +1548,18 @@ pub async fn history(
     .admits(channel_id);
     let limit = clamp_history_limit(query.limit());
     let cursor = HistoryCursor::from_query(query.before(), query.after());
+    let message_refs_enabled = state.message_refs_enabled;
+    let access_layer_enabled = state.channel_access_layer_enabled;
+    let full_session = full_person_session.map(|Extension(marker)| marker);
 
     let page = with_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            if principal.kind == PrincipalKind::Agent
+                && momo_agent::is_agent_archived_in_tx(conn, workspace_id, principal.member_id)
+                    .await?
+            {
+                return Ok(None);
+            }
             // ADR-0216 D4 · R11 — restriction ∩ today's membership, refused through the
             // very branch a non-member (or a channel that does not exist) takes.
             if !channel_in_reach
@@ -1249,7 +1567,44 @@ pub async fn history(
             {
                 return Ok(None);
             }
-            let mut messages = list_channel_page(conn, channel_id, cursor, limit).await?;
+            // ADR-0229 D3 · R25~R27 (#7437): an agent bearer's channel history read is held to
+            // the same stored read floor as the Agent Port and worker reads.
+            let floor = if principal.kind == PrincipalKind::Agent {
+                crate::routes::agent_port_tools::agent_read_floor_in_tx(
+                    conn,
+                    workspace_id,
+                    principal.member_id,
+                    channel_id,
+                    access_layer_enabled,
+                )
+                .await?
+            } else {
+                None
+            };
+            let mut messages = match floor {
+                Some(floor) => {
+                    let mut messages =
+                        list_channel_page_within_floor(conn, channel_id, cursor, limit, floor)
+                            .await?;
+                    filter_paged_quotes_within_floor_in_tx(conn, channel_id, floor, &mut messages)
+                        .await?;
+                    messages
+                }
+                None => list_channel_page(conn, channel_id, cursor, limit).await?,
+            };
+            // #6521: guest viewers read non-owner notices without owner name/id,
+            // while non-guest members read the stored sentence unchanged.
+            if principal.kind == PrincipalKind::Human
+                && momo_agent::is_guest_in_channel_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    principal.member_id,
+                )
+                .await?
+            {
+                momo_messaging::redact_paged_messages_for_guest(&mut messages);
+            }
             // #4889 stage 2 — how many replies the reader has not read, under each thread root on
             // the page they follow. Same transaction as the page it annotates; a page with no
             // thread (and every agent reader, who has no follow rows) costs no extra query.
@@ -1263,13 +1618,24 @@ pub async fn history(
             // the rows, against the durable job status ADR-0155 calls the truth.
             let ended =
                 terminal_run_ids_in_tx(conn, workspace_id, &open_stream_runs(&messages)).await?;
-            Ok::<_, DbError>(Some((messages, ended)))
+            // ADR-0226 D5 (#6366) — stubs always (while switch is on), resolved refs only when
+            // `FullPersonSession` is present.
+            let page_refs = load_page_refs_in_tx(
+                conn,
+                workspace_id,
+                &principal,
+                message_refs_enabled,
+                full_session.as_ref(),
+                &messages,
+            )
+            .await?;
+            Ok::<_, DbError>(Some((messages, ended, page_refs)))
         })
     })
     .await
     .map_err(|error| db_error("messages.history", error))?;
 
-    let (messages, ended_runs) =
+    let (messages, ended_runs, page_refs) =
         page.ok_or_else(|| ApiError::forbidden("not a member of this channel"))?;
     // nextBefore = the smallest seq on this page (Swift `dtos.map(\.seq).min()`).
     let next_before = messages.iter().map(|paged| paged.message.seq).min();
@@ -1277,10 +1643,161 @@ pub async fn history(
     Ok(Json(MessagePage {
         messages: messages
             .iter()
-            .map(|paged| paged_dto(paged, true, &ended_runs))
+            .map(|paged| paged_dto_with_refs(paged, true, &ended_runs, &page_refs))
             .collect(),
         next_before,
     }))
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/resolve` — batch viewer-scoped resolution of structured
+/// message references for messages that arrived over realtime (ADR-0226 D5 · D10 · I8, #6366).
+///
+/// Closed to a person's full app session (`FullPersonSession` + `PrincipalKind::Human`): agent
+/// bearers, developer tokens, push-fetch tokens, push-action tokens, and signed work hosts are
+/// refused at the middleware route tables and refused again here.
+///
+/// Accepts only `messageIds` (`deny_unknown_fields`, at most [`MAX_RESOLVE_MESSAGE_IDS`] = 50).
+/// Every requested id appears in the response map; unreadable, absent, foreign-workspace, ref-less,
+/// deleted, and below-floor messages all map to the identical empty list `[]` via a single SQL
+/// statement ([`momo_messaging::RESOLVE_MESSAGE_REFS_SQL`]). When `MOMO_MESSAGE_REFS_ENABLED` is
+/// off, every requested id maps to `[]` without reading targets.
+pub async fn resolve_refs(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    body: Bytes,
+) -> Result<Json<ResolveMessageRefsResponse>, ApiError> {
+    let (workspace_id, message_ids) =
+        app_session_message_ids(&principal, full_person_session.as_ref(), &workspace, &body)?;
+
+    if !state.message_refs_enabled || message_ids.is_empty() {
+        let mut refs = BTreeMap::new();
+        for id in message_ids {
+            refs.entry(id.to_string()).or_insert_with(Vec::new);
+        }
+        return Ok(Json(ResolveMessageRefsResponse { refs }));
+    }
+
+    let viewer_member_id = principal.member_id;
+    let resolved = with_tenant_tx(&state.pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            resolve_message_refs_in_tx(
+                conn,
+                workspace_id,
+                RefViewer::Human {
+                    member_id: viewer_member_id,
+                },
+                &message_ids,
+            )
+            .await
+        })
+    })
+    .await
+    .map_err(|error| db_error("messages.resolve_refs", error))?;
+
+    let refs = resolved
+        .into_iter()
+        .map(|(message_id, items)| {
+            (
+                message_id.to_string(),
+                items.iter().map(resolved_ref_dto).collect(),
+            )
+        })
+        .collect();
+    Ok(Json(ResolveMessageRefsResponse { refs }))
+}
+
+/// The one door both reference reads share (ADR-0226 D5 · 증보 E5): a person's full app session
+/// (`FullPersonSession` + `PrincipalKind::Human`), the closed `messageIds` body, at most
+/// [`MAX_RESOLVE_MESSAGE_IDS`] ids — all decided before any database read.
+fn app_session_message_ids(
+    principal: &Principal,
+    full_person_session: Option<&Extension<FullPersonSession>>,
+    workspace: &str,
+    body: &Bytes,
+) -> Result<(Uuid, Vec<Uuid>), ApiError> {
+    let workspace_id = workspace_scope(workspace, principal)?;
+    if principal.kind != PrincipalKind::Human || full_person_session.is_none() {
+        return Err(ApiError::forbidden(
+            "only a person's app session can resolve message references",
+        ));
+    }
+    let request: ResolveMessageRefsRequest = serde_json::from_slice(body)
+        .map_err(|_| ApiError::bad_request("body must carry only messageIds"))?;
+    if request.message_ids.len() > MAX_RESOLVE_MESSAGE_IDS {
+        return Err(ApiError::bad_request(format!(
+            "messageIds may contain at most {MAX_RESOLVE_MESSAGE_IDS} ids"
+        )));
+    }
+    let mut message_ids = Vec::with_capacity(request.message_ids.len());
+    for raw in &request.message_ids {
+        let id = Uuid::parse_str(raw).map_err(|_| ApiError::bad_request("invalid message id"))?;
+        message_ids.push(id);
+    }
+    Ok((workspace_id, message_ids))
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/sent-places` — 「보낸 곳」 (ADR-0226 증보 E5, #7207).
+///
+/// For each asked message id: the first [`momo_messaging::SENT_PLACES_SHOWN`] messages whose
+/// **origin** row points at it, each resolved for the viewer (`ready` · `deleted` · `hidden`), and
+/// how many more. Same door, body, cap and per-member budget as [`resolve_refs`]; unreadable,
+/// absent, foreign, below-floor and never-sent-from asked messages all answer the same empty value,
+/// and so does every id while `MOMO_MESSAGE_REFS_ENABLED` is off (no read at all).
+pub async fn sent_places(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    body: Bytes,
+) -> Result<Json<crate::dto::SentPlacesResponse>, ApiError> {
+    let (workspace_id, asked_ids) =
+        app_session_message_ids(&principal, full_person_session.as_ref(), &workspace, &body)?;
+    let viewer = principal.member_id;
+    let listed = if state.message_refs_enabled && !asked_ids.is_empty() {
+        with_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let viewer = RefViewer::Human { member_id: viewer };
+                momo_messaging::list_sent_places_in_tx(conn, workspace_id, viewer, &asked_ids).await
+            })
+        })
+        .await
+        .map_err(|error| db_error("messages.sent_places", error))?
+    } else {
+        asked_ids
+            .iter()
+            .map(|id| (*id, Default::default()))
+            .collect()
+    };
+    let sent = listed
+        .into_iter()
+        .map(|(asked, found)| {
+            let places = found.places.iter().map(sent_place_dto).collect();
+            (
+                asked.to_string(),
+                crate::dto::SentPlacesDto {
+                    places,
+                    more: found.more,
+                },
+            )
+        })
+        .collect();
+    Ok(Json(crate::dto::SentPlacesResponse { sent }))
+}
+
+fn sent_place_dto(place: &momo_messaging::SentPlace) -> crate::dto::SentPlaceDto {
+    crate::dto::SentPlaceDto {
+        state: place.state.as_wire_label(),
+        channel_id: place.channel_id.map(|id| id.to_string()),
+        message_id: place.message_id.map(|id| id.to_string()),
+        seq: place.seq,
+        root_id: place.root_id.map(|id| id.to_string()),
+        author_member_id: place.author_member_id.map(|id| id.to_string()),
+        message_type: place.message_type.map(MessageType::as_db_label),
+        excerpt: place.excerpt.clone(),
+        created_at_ms: place.created_at_ms,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1317,12 +1834,16 @@ fn message_scope_ids(
 /// making "you may not edit this" indistinguishable from a typo'd id.
 fn interaction_refusal(refused: InteractionRefused) -> ApiError {
     let status = match refused {
+        // ADR-0229 R22 (#6666): the same coded refusal the send answers.
+        InteractionRefused::ChannelArchived => return channel_archived_refusal(),
         InteractionRefused::NotFound => StatusCode::NOT_FOUND,
         InteractionRefused::NotAMember
         | InteractionRefused::NotAuthorForEdit
         | InteractionRefused::NotAuthorForDelete
-        // The caller authored it and may not rewrite it: the card is the server's.
-        | InteractionRefused::ApprovalCardOwned => StatusCode::FORBIDDEN,
+        // The caller authored it and may not rewrite it: the server owns the body.
+        | InteractionRefused::ApprovalCardOwned
+        | InteractionRefused::HuddleRecordOwned
+        | InteractionRefused::ServerTemplateOwned => StatusCode::FORBIDDEN,
         InteractionRefused::EditDeleted
         | InteractionRefused::ReactDeleted
         | InteractionRefused::PinDeleted
@@ -1435,7 +1956,9 @@ pub async fn edit(
         .await;
     }
 
-    let edited = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
+    let message_refs_enabled = state.message_refs_enabled;
+    let keep_ref_markers = agent_keeps_ref_markers(&state, &principal);
+    let (edited, ref_stubs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let projection = match edit_message_in_tx(
                 conn,
@@ -1443,6 +1966,7 @@ pub async fn edit(
                 message_id,
                 principal.member_id,
                 &request.body,
+                EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
             )
             .await?
             {
@@ -1451,6 +1975,17 @@ pub async fn edit(
                 // transaction commits: `with_tenant_tx` commits on `Ok`, and an
                 // edit refused as a value would still have taken its locks.
                 Err(refused) => return Err(SendFailure::Rejected(interaction_refusal(refused))),
+            };
+            if keep_ref_markers {
+                refuse_unpaired_ref_markers(conn, workspace_id, message_id, &request.body).await?;
+            }
+            let ref_stubs = if message_refs_enabled {
+                list_message_ref_stubs_in_tx(conn, workspace_id, &[message_id])
+                    .await?
+                    .remove(&message_id)
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
             };
             record_interaction_audit(
                 conn,
@@ -1462,7 +1997,7 @@ pub async fn edit(
                 "message.edited",
             )
             .await?;
-            Ok(projection)
+            Ok((projection, ref_stubs))
         })
     })
     .await
@@ -1471,7 +2006,7 @@ pub async fn edit(
         SendFailure::Db(error) => db_error("messages.edit", error),
     })?;
 
-    Ok(Json(message_dto(
+    let mut dto = message_dto(
         &edited.message,
         edited.client_msg_id,
         true,
@@ -1486,7 +2021,9 @@ pub async fn edit(
         // #1166 — an edit answers about the edit; the run verdict rides page
         // reads only.
         false,
-    )))
+    );
+    dto.refs = ref_stubs.iter().map(ref_stub_dto).collect();
+    Ok(Json(dto))
 }
 
 /// The `PATCH …/messages/{id}` arm that carries a `stream` block (#1130 전제①).
@@ -1540,7 +2077,9 @@ async fn stream_edit(
         provisional: false,
     };
 
-    let outcome = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
+    let message_refs_enabled = state.message_refs_enabled;
+    let keep_ref_markers = agent_keeps_ref_markers(state, principal);
+    let (outcome, ref_stubs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let outcome = match stream_message_body_in_tx(
                 conn,
@@ -1549,6 +2088,7 @@ async fn stream_edit(
                 actor_member_id,
                 &body,
                 edit,
+                EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
             )
             .await?
             {
@@ -1558,6 +2098,9 @@ async fn stream_edit(
                 // returned as a value would still commit the locks it took.
                 Err(refused) => return Err(SendFailure::Rejected(interaction_refusal(refused))),
             };
+            if keep_ref_markers {
+                refuse_unpaired_ref_markers(conn, workspace_id, message_id, &body).await?;
+            }
             if edit.is_final && outcome.applied() {
                 record_stream_audit(
                     conn,
@@ -1570,7 +2113,15 @@ async fn stream_edit(
                 )
                 .await?;
             }
-            Ok(outcome)
+            let ref_stubs = if message_refs_enabled {
+                list_message_ref_stubs_in_tx(conn, workspace_id, &[message_id])
+                    .await?
+                    .remove(&message_id)
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            Ok((outcome, ref_stubs))
         })
     })
     .await
@@ -1579,7 +2130,33 @@ async fn stream_edit(
         SendFailure::Db(error) => db_error("messages.stream_edit", error),
     })?;
 
-    Ok(Json(stream_message_dto(outcome.message())))
+    let mut dto = stream_message_dto(outcome.message());
+    dto.refs = ref_stubs.iter().map(ref_stub_dto).collect();
+    Ok(Json(dto))
+}
+
+/// ADR-0226 증보 E2 (#7206): an agent's edit (plain or streamed) keeps exactly the markers of its
+/// message's picked rows, which never change (D2). A person's edit carries no such rule (E2).
+fn agent_keeps_ref_markers(state: &AppState, principal: &Principal) -> bool {
+    state.message_ref_picks_enabled && principal.kind == PrincipalKind::Agent
+}
+
+/// Refuse, after the domain edit proved authorship, an edit whose markers are not the picked rows'.
+/// The refusal leaves through the error side so the edit rolls back.
+async fn refuse_unpaired_ref_markers(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    body: &str,
+) -> Result<(), SendFailure> {
+    let ordinals =
+        momo_messaging::picked_ref_ordinals_in_tx(conn, workspace_id, message_id).await?;
+    if momo_messaging::ref_markers_pair(body, &ordinals) {
+        return Ok(());
+    }
+    Err(SendFailure::Rejected(ApiError::bad_request(
+        "the reference markers must stay exactly those of the message's references",
+    )))
 }
 
 /// The 200 body a streaming slice answers with — identical in shape to the plain
@@ -1747,22 +2324,41 @@ pub async fn delete_message(
     )))
 }
 
-/// `PUT …/messages/{id}/reactions/{emoji}`.
+/// `PUT …/messages/{id}/reactions/{emoji}`. A developer token (ADR-0216 증보 L10 · D21) reacts by
+/// the person's own rules; a message outside its channel restriction is a missing one.
 pub async fn add_reaction(
     state: State<AppState>,
     principal: Extension<Principal>,
     path: Path<(String, String, String)>,
+    dev_credential: Option<Extension<DevCredential>>,
 ) -> Result<Json<ReactionDeltaDto>, ApiError> {
-    mutate_reaction(state, principal, path, ReactionAction::Added).await
+    let dev_credential = dev_credential.map(|Extension(credential)| credential);
+    mutate_reaction(
+        state,
+        principal,
+        path,
+        ReactionAction::Added,
+        dev_credential,
+    )
+    .await
 }
 
-/// `DELETE …/messages/{id}/reactions/{emoji}`.
+/// `DELETE …/messages/{id}/reactions/{emoji}` (ADR-0216 증보 L11, as [`add_reaction`]).
 pub async fn remove_reaction(
     state: State<AppState>,
     principal: Extension<Principal>,
     path: Path<(String, String, String)>,
+    dev_credential: Option<Extension<DevCredential>>,
 ) -> Result<Json<ReactionDeltaDto>, ApiError> {
-    mutate_reaction(state, principal, path, ReactionAction::Removed).await
+    let dev_credential = dev_credential.map(|Extension(credential)| credential);
+    mutate_reaction(
+        state,
+        principal,
+        path,
+        ReactionAction::Removed,
+        dev_credential,
+    )
+    .await
 }
 
 /// The body both reaction verbs share (Swift `mutateReaction`, :800-899).
@@ -1774,7 +2370,10 @@ async fn mutate_reaction(
     Extension(principal): Extension<Principal>,
     Path((workspace, message, emoji)): Path<(String, String, String)>,
     action: ReactionAction,
+    dev_credential: Option<DevCredential>,
 ) -> Result<Json<ReactionDeltaDto>, ApiError> {
+    let restricted_to: Option<Vec<Uuid>> =
+        dev_credential.and_then(|credential| credential.channel_ids);
     let (workspace_id, message_id) = message_scope_ids(&workspace, &message, &principal)?;
     // Axum has already percent-decoded the segment, which is Swift's
     // `removingPercentEncoding`. Validation is the domain's so the bound and the
@@ -1786,13 +2385,14 @@ async fn mutate_reaction(
 
     let delta = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
-            let delta = match set_reaction_in_tx(
+            let delta = match set_reaction_within_in_tx(
                 conn,
                 workspace_id,
                 message_id,
                 principal.member_id,
                 &emoji,
                 action,
+                ChannelRestriction::from_channel_ids(restricted_to.as_deref()),
             )
             .await?
             {
@@ -1985,7 +2585,21 @@ pub async fn pin_list(
                     "not a member of this channel",
                 )));
             }
-            Ok(channel_pins(conn, channel_id).await?)
+            let mut pins = channel_pins(conn, channel_id).await?;
+            if principal.kind == PrincipalKind::Human
+                && momo_agent::is_guest_in_channel_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    principal.member_id,
+                )
+                .await?
+            {
+                for pin in &mut pins {
+                    pin.redact_for_guest();
+                }
+            }
+            Ok(pins)
         })
     })
     .await
@@ -2204,7 +2818,10 @@ mod tests {
     /// merely starts like one of the list is the client's own.
     #[test]
     fn client_props_cannot_carry_a_server_only_kind() {
-        for kind in SERVER_ONLY_PROPS_KINDS {
+        for kind in ["member_left", "agent_invited", "dm_agent_membership"]
+            .into_iter()
+            .chain(SERVER_ONLY_PROPS_KINDS)
+        {
             let mut props = BTreeMap::new();
             props.insert("kind".to_string(), kind.to_string());
             props.insert(
@@ -2291,6 +2908,38 @@ mod tests {
                 Value::from(crate::routes::agent_runs::CANCEL_PROPS_KIND),
             ),
             (
+                "huddle record line (#2762)",
+                Value::from(momo_messaging::huddle::HUDDLE_RECORD_KIND),
+            ),
+            (
+                "private-channel event subscription notice (#7732)",
+                Value::from(momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND),
+            ),
+            (
+                "webhook settings notice (#7729)",
+                Value::from(momo_webhook::WEBHOOK_SETTINGS_NOTICE_KIND),
+            ),
+            (
+                "dm agent membership line (#4792)",
+                Value::from(momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP),
+            ),
+            (
+                "group DM created line (ADR-0221 D12, #6609)",
+                Value::from(momo_messaging::DM_SYSTEM_KIND_GROUP_CREATED),
+            ),
+            (
+                "group DM member left line (ADR-0221 D12, #6609)",
+                Value::from(momo_messaging::DM_SYSTEM_KIND_MEMBER_LEFT),
+            ),
+            (
+                "group DM renamed line (ADR-0221 D12, #6609)",
+                Value::from(momo_messaging::DM_SYSTEM_KIND_RENAMED),
+            ),
+            (
+                "group DM agent invited line (ADR-0221 D12, #6609)",
+                Value::from(momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED),
+            ),
+            (
                 "work session stop notice (#5594)",
                 momo_t3::work_notice::WorkNotice::Failed {
                     session_id: id,
@@ -2310,6 +2959,12 @@ mod tests {
                 "{writer} writes {kind}, which a client could then write too"
             );
         }
+        for kind in momo_messaging::GROUP_DM_SILENT_SYSTEM_KINDS {
+            assert!(
+                is_server_owned_props_entry("kind", kind),
+                "GROUP_DM_SILENT_SYSTEM_KINDS entry {kind} suppresses DM push, so a client must not be able to write it"
+            );
+        }
 
         let worker = |file: &str| -> &'static str {
             match file {
@@ -2321,6 +2976,10 @@ mod tests {
                     env!("CARGO_MANIFEST_DIR"),
                     "/../momo-notifier/src/run_stall_sweep.rs"
                 )),
+                "dm.rs" => include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../crates/momo-messaging/src/dm.rs"
+                )),
                 "dm_agents.rs" => include_str!("dm_agents.rs"),
                 "work_sessions.rs" => include_str!("work_sessions.rs"),
                 "work_controls.rs" => include_str!("work_controls.rs"),
@@ -2330,7 +2989,6 @@ mod tests {
         for (file, kind) in [
             ("a2a.rs", "a2a_blocked"),
             ("run_stall_sweep.rs", "agent_run_timed_out"),
-            ("dm_agents.rs", "dm_agent_membership"),
             ("work_sessions.rs", "work_session_idle"),
             ("work_sessions.rs", "work_session_event"),
             ("work_controls.rs", "work_control_approval"),
@@ -2344,6 +3002,58 @@ mod tests {
             assert!(
                 is_server_owned_props_entry("kind", kind),
                 "{file} writes {kind}, which a client could then write too"
+            );
+        }
+        let dm_agents_compact = worker("dm_agents.rs").replace(' ', "");
+        for (const_name, kind) in [
+            (
+                "DM_SYSTEM_KIND_AGENT_MEMBERSHIP",
+                momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP,
+            ),
+            (
+                "DM_SYSTEM_KIND_AGENT_INVITED",
+                momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED,
+            ),
+        ] {
+            assert!(
+                dm_agents_compact.contains(&format!("\"kind\":momo_messaging::{const_name}")),
+                "dm_agents.rs must write its kind through momo_messaging::{const_name}"
+            );
+            assert!(
+                is_server_owned_props_entry("kind", kind),
+                "dm_agents.rs writes {kind}, which a client could then write too"
+            );
+        }
+        let dm_compact = worker("dm.rs").replace(' ', "");
+        for const_name in [
+            "DM_SYSTEM_KIND_GROUP_CREATED",
+            "DM_SYSTEM_KIND_MEMBER_LEFT",
+            "DM_SYSTEM_KIND_RENAMED",
+        ] {
+            assert!(
+                dm_compact.contains(&format!("\"kind\":{const_name}")),
+                "dm.rs must write its lifecycle kind through {const_name}"
+            );
+        }
+
+        // #6609 — the PG forgery suite holds its own copy of SERVER_ONLY_PROPS_KINDS so dropping
+        // a kind from the server list turns the PG suite red; pin both the count and every entry.
+        let forgery_suite = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/props_kind_forgery_conformance_pg.rs"
+        ));
+        assert!(
+            forgery_suite.contains(&format!(
+                "const SERVER_ONLY_KINDS: [(&str, &str); {}]",
+                SERVER_ONLY_PROPS_KINDS.len()
+            )),
+            "props_kind_forgery_conformance_pg.rs SERVER_ONLY_KINDS copy must match SERVER_ONLY_PROPS_KINDS length ({})",
+            SERVER_ONLY_PROPS_KINDS.len()
+        );
+        for kind in SERVER_ONLY_PROPS_KINDS {
+            assert!(
+                forgery_suite.contains(&format!("(\"{kind}\",")),
+                "props_kind_forgery_conformance_pg.rs SERVER_ONLY_KINDS copy is missing {kind:?}"
             );
         }
 
@@ -2514,6 +3224,44 @@ mod tests {
         for key in ["team_ai_model", "tools_used", "web_citations"] {
             assert!(is_server_owned_props_key(key), "{key}");
         }
+    }
+
+    /// #6773 (ADR-0201 증보 2026-12-10, KM-V3): the 「정해진 말」 block is server-owned — a send through
+    /// this route (a person's or an agent token's; both build their props with `props_value`) has
+    /// it dropped, as does a webhook (same `is_server_owned_props_key`), while an ordinary prop passes.
+    #[test]
+    fn the_scripted_block_is_server_owned() {
+        let key = momo_workspace_actions::kometto_scripted::SCRIPTED_PROPS_KEY;
+        assert_eq!(key, "scripted");
+        assert!(is_server_owned_props_key(key));
+        let mut client = BTreeMap::new();
+        client.insert(
+            key.to_string(),
+            r#"{"line":"A3","key":"kometto.scripted.noAi","params":{},"doors":[]}"#.to_string(),
+        );
+        client.insert("note".to_string(), "kept".to_string());
+        let stored = props_value(Some(&client));
+        assert!(stored.get(key).is_none(), "{stored}");
+        assert_eq!(stored["note"], "kept");
+    }
+
+    /// #7080 (ADR-0235 D1 · D7): the top-level `signal` block is the server's — a REST send has
+    /// it dropped like every other server-owned key, while an ordinary prop and a prefixed key
+    /// that merely contains the word pass. The key is spelled literally, not through the const.
+    #[test]
+    fn a_rest_send_cannot_forge_the_signal_block() {
+        assert!(is_server_owned_props_key("signal"));
+        let mut client = BTreeMap::new();
+        client.insert(
+            "signal".to_string(),
+            r#"{"v":1,"trust":"internal","origin":{"kind":"webhook"}}"#.to_string(),
+        );
+        client.insert("note".to_string(), "kept".to_string());
+        client.insert("metadata.signal".to_string(), "sender data".to_string());
+        let stored = props_value(Some(&client));
+        assert!(stored.get("signal").is_none(), "{stored}");
+        assert_eq!(stored["note"], "kept");
+        assert_eq!(stored["metadata.signal"], "sender data");
     }
 
     #[test]
@@ -3283,6 +4031,7 @@ mod tests {
             }),
             quotes_another,
             props_kind: None,
+            subscription_notice_kind: None,
         }
     }
 
@@ -3544,9 +4293,23 @@ mod tests {
     fn an_approval_card_refusal_is_a_403_with_its_own_sentence() {
         let error = interaction_refusal(InteractionRefused::ApprovalCardOwned);
         assert_eq!(error.status, StatusCode::FORBIDDEN);
+        assert_eq!(error.code, None);
         assert_eq!(
             InteractionRefused::ApprovalCardOwned.to_string(),
             "approval cards are written by the server"
+        );
+    }
+
+    /// A huddle record's author gets the same 403 shape as an approval card, with no new error
+    /// code (ADR-0122 증보 D-H5, #6262 — the body is the server's).
+    #[test]
+    fn a_huddle_record_refusal_is_a_403_without_a_new_code() {
+        let error = interaction_refusal(InteractionRefused::HuddleRecordOwned);
+        assert_eq!(error.status, StatusCode::FORBIDDEN);
+        assert_eq!(error.code, None);
+        assert_eq!(
+            InteractionRefused::HuddleRecordOwned.to_string(),
+            "huddle records are written by the server"
         );
     }
 
@@ -3614,8 +4377,10 @@ mod tests {
     fn dev_credential(channel_ids: Option<Vec<Uuid>>) -> DevCredential {
         DevCredential {
             token_id: Uuid::from_u128(0xd0),
+            connection_id: Uuid::from_u128(0xd0),
             form: momo_auth::dev_token::DevForm::Card,
             scopes: vec!["dev:identity".into(), "dev:messages:write".into()],
+            capped_scopes: Vec::new(),
             channel_ids,
         }
     }

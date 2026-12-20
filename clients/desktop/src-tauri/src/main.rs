@@ -23,6 +23,13 @@ fn main() {
         {
             std::process::exit(code);
         }
+        // D3-j (#7459): personal MCP header helper (`<app> me <connection_id>`),
+        // separate store folder (`dev-mcp-me/`) with zero cross-read from `agent-port/`.
+        if let Some(code) =
+            momo_desktop_lib::dev_mcp_install::run_me_header_helper(&args, home.as_deref())
+        {
+            std::process::exit(code);
+        }
     }
     momo_desktop_lib::run()
 }

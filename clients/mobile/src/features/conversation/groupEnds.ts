@@ -1,5 +1,6 @@
 import type {bubbleLayout, BubbleLayoutRow} from '@momo/core/features/timeline/bubbleLayout';
 import {uuidEq, type Message} from '@momo/core/lib/api';
+import {signalGroupingKey} from '@momo/core/features/timeline/signal';
 import {hasRenderableBody} from '@momo/core/features/timeline/bodySlot';
 import {isPlainText, parseMarkdown} from '@momo/core/features/timeline/markdown';
 import {rowPresentation} from '@momo/core/features/timeline/rowModel';
@@ -159,7 +160,13 @@ export function withGroupEnds<T extends EndCandidate>(
     const core = layout?.shapes[visible];
     const row = layout?.rows[visible];
     const shape = layout && core && row && 'authorMemberId' in row
-      ? {...core, conversation: layout.conversation, mine: uuidEq(row.authorMemberId, layout.myMemberId)}
+      ? {
+          ...core,
+          conversation: layout.conversation,
+          mine:
+            signalGroupingKey(row) === null &&
+            uuidEq(row.authorMemberId, layout.myMemberId),
+        }
       : undefined;
     const ends = next === undefined || !opensNothing(next);
     let at: SideTimeSpot | null = null;

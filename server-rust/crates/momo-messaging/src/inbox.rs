@@ -39,6 +39,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use crate::channel_restriction::ChannelRestriction;
+use crate::message_ref::{list_message_ref_stubs_in_tx, MessageRefStub};
 use crate::read_state::read_state_channel;
 
 /// Page size when the caller names none.
@@ -183,6 +184,10 @@ pub struct InboxItemView {
     pub actor_member_id: Uuid,
     pub created_at: DateTime<Utc>,
     pub read_at: Option<DateTime<Utc>>,
+    /// ADR-0226 증보 E6 (#7237) — the message's reference stubs (id · role · kind · ordinal), the
+    /// same stub the message projection carries. Never a target id or `on_behalf_of_member_id`.
+    /// Empty for a deleted message, a guest reader, or while the display switch is off.
+    pub refs: Vec<MessageRefStub>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,10 +198,10 @@ pub struct InboxPage {
     pub unread_count: i64,
 }
 
-/// Collapse whitespace and cut to [`INBOX_PREVIEW_CHARS`] characters.
+/// Reference markers as a word (ADR-0226 증보 E4), then collapse whitespace and cut to
+/// [`INBOX_PREVIEW_CHARS`] characters.
 pub fn make_preview(body: Option<&str>) -> String {
-    let collapsed: String = body
-        .unwrap_or_default()
+    let collapsed: String = crate::message_ref::ref_markers_as_word(body.unwrap_or_default())
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
@@ -210,15 +215,54 @@ pub fn make_preview(body: Option<&str>) -> String {
 
 /// The joins + predicate every read of "what this member can see" shares.
 /// `$1` workspace, `$2` member, `$3` show-muted.
+///
+/// Why the channel/sequence hide guard sits inside a `LATERAL (... LIMIT 1)`
+/// probe (the same join-order fence pattern as `search.rs`, #6693):
+///   * Without a fence, PostgreSQL can plan `channel c LEFT JOIN channel_seq cs`
+///     ahead of `inbox_item i` (e.g. a hash/merge join from a small `channel`
+///     table into a larger `inbox_item` table as table statistics shift), causing
+///     `dm_is_group(c)` to run on empty DMs that have no matching `inbox_item`.
+///   * Referencing `i.channel_id` and `ms.channel_id` inside `JOIN LATERAL`
+///     with `LIMIT 1` prevents subquery pull-up and forces the probe to run only
+///     for channels already matched by `inbox_item i` and active `membership ms`,
+///     while explicitly pinning `c.workspace_id = $1` and `cs.workspace_id = $1`.
+///   * Inside the probe, a `CASE WHEN` gates `dm_is_group(c)` behind the cheap
+///     column checks (`COALESCE(cs.last_readable_seq, 0) = 0`, `c.kind = 'dm'`,
+///     `c.created_by IS DISTINCT FROM $2`): PostgreSQL guarantees `CASE` does
+///     not evaluate `THEN` when `WHEN` is false, so active rooms and non-DM
+///     channels never invoke `dm_is_group(c)` (#6585).
 const VISIBLE_FROM_WHERE: &str = "\
   FROM inbox_item i \
   JOIN membership ms \
-    ON ms.channel_id = i.channel_id \
+    ON ms.workspace_id = i.workspace_id \
+   AND ms.channel_id = i.channel_id \
    AND ms.member_id = i.member_id \
    AND ms.left_at IS NULL \
-  JOIN channel c ON c.id = i.channel_id \
-  JOIN message m ON m.id = i.message_id \
-  LEFT JOIN message q ON q.id = m.reply_to_id AND q.channel_id = m.channel_id \
+  JOIN LATERAL ( \
+    SELECT c.id, c.kind, c.name \
+      FROM channel c \
+      LEFT JOIN channel_seq cs \
+        ON cs.workspace_id = $1 \
+       AND cs.channel_id = c.id \
+     WHERE c.id = i.channel_id \
+       AND c.id = ms.channel_id \
+       AND c.workspace_id = $1 \
+       AND CASE \
+             WHEN COALESCE(cs.last_readable_seq, 0) = 0 \
+              AND c.kind = 'dm' \
+              AND c.created_by IS DISTINCT FROM $2 \
+             THEN NOT dm_is_group(c) \
+             ELSE TRUE \
+           END \
+     LIMIT 1 \
+  ) c ON TRUE \
+  JOIN message m \
+    ON m.workspace_id = i.workspace_id \
+   AND m.id = i.message_id \
+  LEFT JOIN message q \
+    ON q.workspace_id = m.workspace_id \
+   AND q.id = m.reply_to_id \
+   AND q.channel_id = m.channel_id \
   LEFT JOIN notification_pref np \
     ON np.workspace_id = i.workspace_id \
    AND np.member_id = i.member_id \
@@ -257,6 +301,8 @@ pub async fn list_inbox_in_tx(
         limit,
         show_muted,
         ChannelRestriction::Unrestricted,
+        // No reference stubs: the statements this read always ran (the route passes the switch).
+        false,
     )
     .await
 }
@@ -287,6 +333,9 @@ fn restriction_predicate(restriction: ChannelRestriction<'_>, n: u8) -> String {
 /// the restriction with it.
 ///
 /// Read-only: a page marks nothing read.
+///
+/// `with_refs` (the operator display switch, ADR-0226 D10) fills [`InboxItemView::refs`] with one
+/// [`list_message_ref_stubs_in_tx`] read over the page's live messages (ADR-0226 증보 E6, #7237).
 #[allow(clippy::too_many_arguments)]
 pub async fn list_inbox_within_in_tx(
     conn: &mut PgConnection,
@@ -297,16 +346,22 @@ pub async fn list_inbox_within_in_tx(
     limit: i64,
     show_muted: bool,
     restriction: ChannelRestriction<'_>,
+    with_refs: bool,
 ) -> Result<InboxPage, DbError> {
     let sql = format!(
         "SELECT i.id, i.kind, i.reasons, i.channel_id, i.message_id, i.seq, \
                 i.actor_member_id, i.created_at, i.read_at, \
                 c.kind::text AS channel_kind, c.name AS channel_name, \
-                m.author_member_id AS msg_author, m.body AS msg_body, \
+                m.author_member_id AS msg_author, m.body AS msg_body, m.props AS msg_props, \
                 (m.deleted_at IS NOT NULL OR m.state::text = 'deleted') AS msg_deleted, \
                 m.root_id AS msg_root_id, \
-                q.id AS q_id, q.author_member_id AS q_author, q.body AS q_body, \
-                (q.deleted_at IS NOT NULL OR q.state::text = 'deleted') AS q_deleted \
+                q.id AS q_id, q.author_member_id AS q_author, q.body AS q_body, q.props AS q_props, \
+                (q.deleted_at IS NOT NULL OR q.state::text = 'deleted') AS q_deleted, \
+                (ms.role = 'guest' OR EXISTS ( \
+                  SELECT 1 FROM workspace_membership wm \
+                   WHERE wm.workspace_id = i.workspace_id \
+                     AND wm.member_id = $2 AND wm.role = 'guest' \
+                )) AS viewer_is_guest \
          {VISIBLE_FROM_WHERE} \
            AND {filter_sql} \
            AND ($4::timestamptz IS NULL OR (i.created_at, i.id) < ($4, $5)){restriction_sql} \
@@ -329,20 +384,45 @@ pub async fn list_inbox_within_in_tx(
 
     let has_more = rows.len() as i64 > limit;
     let mut items = Vec::with_capacity(rows.len().min(limit as usize));
+    // Messages whose stubs may ride on the item: not deleted, and not read by a guest.
+    let mut ref_message_ids = Vec::new();
     for row in rows.iter().take(limit as usize) {
+        let viewer_is_guest: bool = row.try_get("viewer_is_guest")?;
         let msg_deleted: bool = row.try_get("msg_deleted")?;
+        let message_id: Uuid = row.try_get("message_id")?;
+        if with_refs && !msg_deleted && !viewer_is_guest {
+            ref_message_ids.push(message_id);
+        }
+        let msg_props: Value = row.try_get("msg_props")?;
         let body: Option<String> = row.try_get("msg_body")?;
+        let effective_body = if viewer_is_guest {
+            crate::message::guest_redacted_subscription_notice_body(&msg_props)
+                .map(str::to_string)
+                .or(body)
+        } else {
+            body
+        };
         let quoted = match row.try_get::<Option<Uuid>, _>("q_id")? {
             Some(id) => {
                 let deleted: bool = row.try_get("q_deleted")?;
+                let q_props: Option<Value> = row.try_get("q_props")?;
                 let body: Option<String> = row.try_get("q_body")?;
+                let effective_q_body = if viewer_is_guest {
+                    q_props
+                        .as_ref()
+                        .and_then(crate::message::guest_redacted_subscription_notice_body)
+                        .map(str::to_string)
+                        .or(body)
+                } else {
+                    body
+                };
                 Some(InboxQuoted {
                     id,
                     author_member_id: row.try_get("q_author")?,
                     preview: if deleted {
                         String::new()
                     } else {
-                        make_preview(body.as_deref())
+                        make_preview(effective_q_body.as_deref())
                     },
                     deleted,
                 })
@@ -359,13 +439,13 @@ pub async fn list_inbox_within_in_tx(
                 kind: row.try_get("channel_kind")?,
             },
             message: InboxMessage {
-                id: row.try_get("message_id")?,
+                id: message_id,
                 seq: row.try_get("seq")?,
                 author_member_id: row.try_get("msg_author")?,
                 preview: if msg_deleted {
                     String::new()
                 } else {
-                    make_preview(body.as_deref())
+                    make_preview(effective_body.as_deref())
                 },
                 deleted: msg_deleted,
             },
@@ -374,7 +454,14 @@ pub async fn list_inbox_within_in_tx(
             actor_member_id: row.try_get("actor_member_id")?,
             created_at: row.try_get("created_at")?,
             read_at: row.try_get("read_at")?,
+            refs: Vec::new(),
         });
+    }
+    let stubs = list_message_ref_stubs_in_tx(conn, workspace_id, &ref_message_ids).await?;
+    for item in &mut items {
+        if let Some(refs) = stubs.get(&item.message.id) {
+            item.refs = refs.clone();
+        }
     }
     let next_cursor = if has_more {
         items.last().map(|last| InboxCursor {
@@ -437,6 +524,39 @@ pub async fn inbox_unread_count_within_in_tx(
     }
     let count: i64 = query.fetch_one(&mut *conn).await?;
     Ok(count.min(INBOX_UNREAD_COUNT_CAP))
+}
+
+/// Whether one of the member's own items may be marked read by a **developer connection**
+/// (ADR-0216 증보 D23 · L14): the item's channel is one the member belongs to today
+/// (`left_at IS NULL`) and inside the connection's restriction. Locks the item row, so the
+/// [`mark_inbox_item_read_in_tx`] that follows in the same transaction marks what was judged.
+/// `false` answers like an item that does not exist.
+pub async fn inbox_item_reachable_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    item_id: Uuid,
+    restriction: ChannelRestriction<'_>,
+) -> Result<bool, DbError> {
+    let sql = format!(
+        "SELECT i.id FROM inbox_item i \
+           JOIN membership ms \
+             ON ms.workspace_id = i.workspace_id \
+            AND ms.channel_id = i.channel_id \
+            AND ms.member_id = i.member_id \
+            AND ms.left_at IS NULL \
+          WHERE i.id = $1 AND i.workspace_id = $2 AND i.member_id = $3{restriction_sql} \
+            FOR UPDATE OF i",
+        restriction_sql = restriction_predicate(restriction, 4),
+    );
+    let mut query = sqlx::query_scalar::<_, Uuid>(&sql)
+        .bind(item_id)
+        .bind(workspace_id)
+        .bind(member_id);
+    if let Some(channel_ids) = restriction.listed() {
+        query = query.bind(channel_ids);
+    }
+    Ok(query.fetch_optional(&mut *conn).await?.is_some())
 }
 
 /// What a single-item read did.
@@ -696,6 +816,16 @@ mod tests {
         assert!(cut.ends_with('…'));
     }
 
+    /// ADR-0226 증보 E4 · I12 (#7232): a marker reads as 「[참조]」, never half a marker at the cut.
+    #[test]
+    fn previews_show_a_reference_marker_as_a_word_before_the_cut() {
+        let preview = make_preview(Some("{{ref:1}} 봐요\n{{ref:6}} {{ref:"));
+        assert_eq!(preview, "[참조] 봐요 {{ref:6}} {{ref:");
+        let long = format!("{}{{{{ref:1}}}}", "가".repeat(INBOX_PREVIEW_CHARS - 2));
+        let cut = make_preview(Some(&long));
+        assert!(cut.ends_with("가[참…") && !cut.contains("{{"), "{cut}");
+    }
+
     #[test]
     fn the_event_rides_the_members_personal_channel_with_ids_only() {
         let ws = Uuid::from_u128(1);
@@ -719,5 +849,83 @@ mod tests {
             .unwrap()
             .ends_with(":inbox:X:read"));
         assert!(payload["data"]["payload"].get("body").is_none());
+    }
+
+    /// #6585 Acceptance #2 + #6693 join-order fence: `VISIBLE_FROM_WHERE` must
+    /// isolate `channel`/`channel_seq` and `dm_is_group(c)` inside a
+    /// `JOIN LATERAL (... LIMIT 1)` probe keyed on matched `i.channel_id` and
+    /// `ms.channel_id` with explicit workspace pins on every join, and gate
+    /// `dm_is_group(c)` behind `CASE WHEN COALESCE(cs.last_readable_seq, 0) = 0`
+    /// so readable items never pay for `dm_is_group(c)` regardless of join order.
+    #[test]
+    fn inbox_guard_checks_readable_seq_before_dm_is_group() {
+        assert!(
+            VISIBLE_FROM_WHERE.contains("ON ms.workspace_id = i.workspace_id"),
+            "membership join must pin ms.workspace_id = i.workspace_id"
+        );
+        assert!(
+            VISIBLE_FROM_WHERE.contains("ON m.workspace_id = i.workspace_id"),
+            "message join must pin m.workspace_id = i.workspace_id"
+        );
+        assert!(
+            VISIBLE_FROM_WHERE.contains("ON q.workspace_id = m.workspace_id"),
+            "quoted message join must pin q.workspace_id = m.workspace_id"
+        );
+        let lateral_pos = VISIBLE_FROM_WHERE
+            .find("JOIN LATERAL")
+            .expect("VISIBLE_FROM_WHERE must probe channel/channel_seq via JOIN LATERAL");
+        let probe = &VISIBLE_FROM_WHERE[lateral_pos..];
+        let cs_ws_pos = probe
+            .find("ON cs.workspace_id = $1")
+            .expect("LATERAL probe must pin cs.workspace_id = $1");
+        let item_ch_pos = probe
+            .find("WHERE c.id = i.channel_id")
+            .expect("LATERAL probe must correlate with i.channel_id");
+        let member_ch_pos = probe
+            .find("AND c.id = ms.channel_id")
+            .expect("LATERAL probe must correlate with ms.channel_id");
+        let ch_ws_pos = probe
+            .find("AND c.workspace_id = $1")
+            .expect("LATERAL probe must pin c.workspace_id = $1");
+        let case_pos = probe
+            .find("AND CASE")
+            .expect("LATERAL probe must guard dm_is_group(c) with CASE WHEN");
+        let guard = &probe[case_pos..];
+        let readable_pos = guard
+            .find("WHEN COALESCE(cs.last_readable_seq, 0) = 0")
+            .expect("CASE WHEN must check last_readable_seq = 0 first");
+        let kind_pos = guard
+            .find("AND c.kind = 'dm'")
+            .expect("CASE WHEN must narrow to c.kind = 'dm'");
+        let creator_pos = guard
+            .find("AND c.created_by IS DISTINCT FROM $2")
+            .expect("CASE WHEN must exclude creator before calling dm_is_group(c)");
+        let then_pos = guard
+            .find("THEN NOT dm_is_group(c)")
+            .expect("dm_is_group(c) must sit in the THEN branch");
+        let else_pos = guard
+            .find("ELSE TRUE")
+            .expect("CASE must fall through to ELSE TRUE");
+        let limit_pos = guard
+            .find("LIMIT 1")
+            .expect("LATERAL probe must keep LIMIT 1 to prevent subquery pull-up");
+        let close_pos = guard
+            .find(") c ON TRUE")
+            .expect("LATERAL probe must close as alias c ON TRUE");
+        assert!(cs_ws_pos < item_ch_pos);
+        assert!(item_ch_pos < member_ch_pos);
+        assert!(member_ch_pos < ch_ws_pos);
+        assert!(ch_ws_pos < case_pos);
+        assert!(readable_pos < kind_pos);
+        assert!(kind_pos < creator_pos);
+        assert!(creator_pos < then_pos);
+        assert!(then_pos < else_pos);
+        assert!(else_pos < limit_pos);
+        assert!(limit_pos < close_pos);
+        assert_eq!(
+            VISIBLE_FROM_WHERE.matches("dm_is_group").count(),
+            1,
+            "dm_is_group must not appear outside the guarded THEN branch"
+        );
     }
 }

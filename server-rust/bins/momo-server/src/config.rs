@@ -19,8 +19,13 @@
 //! is the operator's job (compose/systemd), so no secret is ever read from a file
 //! by this process, and no secret value is ever logged.
 
+use std::time::Duration;
+
 use momo_auth::RefreshProofMode;
 use momo_db::pool::PoolConfig;
+
+mod livekit;
+pub use livekit::LiveKitConfig;
 
 /// Fatal misconfiguration found at boot. Messages name environment *keys* only —
 /// never values.
@@ -49,6 +54,15 @@ Run `scripts/oort upgrade` (or `scripts/self_host_env.sh --ensure-managed-keys`)
 the key already in use; it re-issues nothing."
     )]
     MissingWebhookMasterKey(&'static str),
+    /// #6942: two root secrets in [`distinct_server_secrets`] hold the same value. Carries the
+    /// two environment **names** only — there is no room for a value, so neither the refusal nor
+    /// the boot log can echo one.
+    #[error("invalid security config: {0} must not reuse {1}")]
+    SecretReuse(&'static str, &'static str),
+    /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): invalid value on a team-memory
+    /// operator switch (`MEMORY_READ_TOOLS_ENABLED` or `MEMORY_OFF_SERVER_DELIVERY_ENABLED`).
+    #[error("invalid memory switch config: {0}")]
+    InvalidMemorySwitch(#[from] momo_agent::MemoryOperatorSwitchError),
 }
 
 /// Everything the server needs to boot.
@@ -74,12 +88,15 @@ pub struct Config {
     /// Centrifugo connection-token / subscribe-proxy settings — **fail-closed
     /// unless the operator supplies the two secrets** (B4).
     pub realtime: RealtimeSettings,
-    /// 설정 표면 settings (B4.2) — provider master key, the env provider tier,
+    /// 설정 표면 settings (B4.2) — the env provider tier,
     /// and the instance-operator allow-list. Fail-closed by default.
     pub settings: SettingsConfig,
     /// ADR-0205 D1 — the GitHub App's dedicated master key (optional: absent closes only the
     /// GitHub surface with a 503).
     pub github: GithubAppSettings,
+    /// ADR-0234 D1 · H2 (#6713) — installation status endpoint (`GET /v1/status`). Default off;
+    /// `OORT_STATUS_ENABLED=true` opens it and `OORT_STATUS_TOKEN` enables detailed output.
+    pub status: StatusSettings,
     /// ADR-0203 — the operator's declaration about a co-hosted agent.
     pub cohosted: CohostedAgentConfig,
     /// #4079: the Hermes login relay (`HERMES_LOGIN_RELAY_URL` + `HERMES_LOGIN_RELAY_KEY`).
@@ -110,6 +127,13 @@ pub struct Config {
     /// switches close until the R1 re-review PASS); turning it on without an
     /// instance id is a boot error.
     pub device_keys: DeviceKeySettings,
+    /// ADR-0228 D4 금1 (#6456) — model vault new-envelope write switch (default
+    /// OFF), installation id (`MOMO_INSTANCE_ID`), active master key reference,
+    /// and wrap generation.
+    pub model_vault: momo_settings::ModelVaultConfig,
+    /// ADR-0228 D4 금1 ②-1 (#6665) — internal-only origin and mutual auth key
+    /// for delegating model key sealing to `momo-agent-worker`.
+    pub model_vault_seal: ModelVaultSealClientConfig,
     /// ADR-0197 M1 (#3500) — the personal cloud box API switch. **Off unless the
     /// operator sets `MOMO_CLOUD_BOX_ENABLED=true`** (M5's per-workspace consent
     /// is a separate, later gate; this one keeps the whole surface unexposed).
@@ -157,71 +181,29 @@ pub struct Config {
     /// and `main` owns the boot log, so a warning written here would be a second
     /// place deciding what an operator hears at startup.
     pub turn_ttl_clamped_from: Option<i64>,
-}
-
-/// LiveKit token issuer settings. The API secret is intentionally private and
-/// the hand-written Debug implementation never prints credentials.
-#[derive(Clone, PartialEq, Eq)]
-pub struct LiveKitConfig {
-    api_key: String,
-    api_secret: String,
-    pub url: String,
-}
-
-impl LiveKitConfig {
-    pub fn parse(
-        api_key: Option<&str>,
-        api_secret: Option<&str>,
-        url: Option<&str>,
-    ) -> Option<Self> {
-        let api_key = nonempty(api_key)?;
-        let api_secret = nonempty(api_secret)?;
-        let url = nonempty(url)?;
-        let uri: axum::http::Uri = url.parse().ok()?;
-        let valid_scheme = uri.scheme_str().is_some_and(|scheme| {
-            ["http", "https", "ws", "wss"]
-                .iter()
-                .any(|candidate| scheme.eq_ignore_ascii_case(candidate))
-        });
-        if !valid_scheme || uri.host().is_none() {
-            return None;
-        }
-        Some(LiveKitConfig {
-            api_key: api_key.to_string(),
-            api_secret: api_secret.to_string(),
-            url: url.to_string(),
-        })
-    }
-
-    pub fn from_env() -> Option<Self> {
-        let api_key = env("MOMO_LIVEKIT_API_KEY");
-        let api_secret = env("MOMO_LIVEKIT_API_SECRET");
-        let url = env("MOMO_LIVEKIT_URL");
-        Self::parse(api_key.as_deref(), api_secret.as_deref(), url.as_deref())
-    }
-
-    pub fn api_key(&self) -> &str {
-        &self.api_key
-    }
-
-    pub fn api_secret(&self) -> &str {
-        &self.api_secret
-    }
-}
-
-impl std::fmt::Debug for LiveKitConfig {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("LiveKitConfig")
-            .field("api_key_configured", &true)
-            .field("api_secret", &"<redacted>")
-            .field("url", &self.url)
-            .finish()
-    }
-}
-
-fn nonempty(value: Option<&str>) -> Option<&str> {
-    value.map(str::trim).filter(|value| !value.is_empty())
+    /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
+    /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
+    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off (`false`)** and are read through
+    /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
+    pub memory_operator_switches: momo_agent::MemoryOperatorSwitches,
+    /// ADR-0162 증보 17 OD-Q4 (#7505) — operator switch for admin channel quick-add
+    /// (`MOMO_HOSTED_QUICK_ADD_ENABLED`, default **off**; exact `"true"` AND
+    /// `MOMO_HOSTED_DELIVERY_ENABLED=true` required).
+    pub hosted_quick_add_enabled: bool,
+    /// ADR-0162 증보 17 QA2 §4 (#7505) — domain-separated 32-byte HMAC-SHA256 signing key
+    /// for quick-add `previewToken` (derived via RFC 5869 HKDF-SHA256 from
+    /// `MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET`, or from `JWT_HMAC` when unset).
+    pub hosted_quick_add_preview_key: [u8; 32],
+    /// ADR-0204 증보 8 LA-P1 (#7520) — operator switch for Live Activity token registration
+    /// (`MOMO_LIVE_ACTIVITY_ENABLED`, default **off**; exact `"true"` opens the surface).
+    pub live_activity_enabled: bool,
+    /// ADR-0204 증보 8 LA1-2 (#7520) — configured iOS bundle ID used to require exact
+    /// `<bundle_id>.push-type.liveactivity` APNs topic matching (`MOMO_APNS_IOS_BUNDLE_ID`,
+    /// default `"app.momo.ios"`).
+    pub apns_ios_bundle_id: String,
+    /// ADR-0204 증보 8 LA1-3 (#7520) — optional APNs environment (`MOMO_APNS_ENV`,
+    /// `"sandbox"` or `"production"`). When set, `PUT .../live-activity` rejects mismatched envs.
+    pub apns_env: Option<String>,
 }
 
 /// The workspace Drive archive's environment block (Swift
@@ -346,6 +328,11 @@ impl DriveSettings {
     }
 }
 
+/// The most `RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT` can set (#6175, ADR-0227 D9): a larger value
+/// is read as this one. Thirty a minute — the address axis's own courtesy limit — so the account
+/// axis is never looser than it; past that the budget stops bounding a guesser at all.
+pub const PASSWORD_GUESS_PER_ACCOUNT_CEILING: u32 = 30;
+
 /// MOMO-300 request rate limiting (Swift `RateLimitConfig`, `Config.swift:283-302`).
 ///
 /// Same environment keys and same defaults as the Swift server, so one env block
@@ -385,13 +372,16 @@ pub struct RateLimitConfig {
     /// the account (workspace + stored address), never the invite code or the
     /// caller's address, so another code or another source address does not buy a
     /// fresh budget. Every comparison is counted, a right one included, and the
-    /// budget is spent *before* the comparison runs. Login has no limiter yet
-    /// (ADR-0215 F9, #4597); when it gets one it should spend this same key.
+    /// budget is spent *before* the comparison runs. `POST /v1/auth/login` spends this
+    /// same key on every attempt, before the workspace's membership lock (#6175,
+    /// ADR-0227 D9).
     ///
     /// The window is `RATE_LIMIT_WINDOW_SECONDS`, which every limiter in this file
-    /// shares: this knob is how many guesses fit in it, and only a value of 0 is
-    /// refused. An operator who shortens the window to a second turns "5 a minute"
-    /// into "5 a second", for this budget and for the rest.
+    /// shares, **but never under 60 seconds for this budget** (#6175, ADR-0227 D9 —
+    /// `rate_limit::password_guess_window`): an operator who shortens the shared window
+    /// to a second still gets at most this many guesses a minute. This knob is how many
+    /// guesses fit in the window; 0 is refused, and the environment cannot set it past
+    /// [`PASSWORD_GUESS_PER_ACCOUNT_CEILING`] (a server built in a test sets the field directly).
     pub password_guess_per_account_limit: u32,
     /// `RATE_LIMIT_PASSWORD_RESET_ISSUE_PER_ADMIN` (default 5 per window). **No off
     /// switch**: 0 and a value that is not a number both keep the default, because the
@@ -552,6 +542,75 @@ pub struct RateLimitConfig {
     /// an admin sets up a handful of channels a minute at most, and a request the handler turns
     /// away spends a unit too (the gate runs before the handler).
     pub channel_edit_per_member_limit: u32,
+    /// `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER` (default 120 per window). 0 disables.
+    /// `GET …/channels/{ch}/attachments` (ADR-0151 증보 11 VD10, #6185): a read, but the first one
+    /// that walks a conversation's whole record on one index and counts it. One screen is one page,
+    /// and four hundred pictures to the end are seven, so 120 is room for ordinary use; a refused
+    /// request is turned away before the list runs.
+    pub attachment_list_per_member_limit: u32,
+    /// `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER` (default 60 per window). 0 disables.
+    /// `POST …/work-items` (ADR-0222 원장-1, #6101): a person creates a numbered work item. 60, the
+    /// number of the channel join and channel edit budgets: a write of the same weight (one row, one
+    /// shared counter bump, one audit row) that a person makes a handful of a minute at most, and a
+    /// request the handler turns away spends a unit too (the gate runs before the handler).
+    pub work_item_create_per_member_limit: u32,
+    /// `RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER` (default 60 per window). 0 disables.
+    /// `POST …/message-refs/resolve` (ADR-0226 D10, #6366): resolve structured message references
+    /// in batch for a person's app session. In-process sliding window: resets on restart and scales
+    /// with replica count (not a security claim).
+    pub message_ref_resolve_per_member_limit: u32,
+    /// `RATE_LIMIT_HUDDLE_START_PER_MEMBER` (default 10 per window). 0 disables.
+    /// `POST …/channels/{ch}/huddles` (ADR-0208 D10 증보, #6405): starting a channel huddle writes
+    /// a huddle row, a system record message and an immediate push candidate (`huddle_start`, which
+    /// deliberately skips desktop delay and bulk collapsing, #2767). Stricter than `MessageSend`
+    /// (120) and matching the conservative short-window start guard precedent (`PhotoDraft` = 10,
+    /// ADR-0218 §8 H11): ordinary use (start, end, restart) passes with headroom while rapid
+    /// start/leave push floods are bounded. Per ADR-0208 D10-b, human, agent and work-host
+    /// credentials share this single limit.
+    pub huddle_start_per_member_limit: u32,
+    /// `RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER` (default 30 per window). 0 disables.
+    /// `POST …/dms/groups` (ADR-0221 D2 ⑤, #5390): short-window per-member write budget mounted
+    /// as a route layer ahead of JSON parsing and Postgres so invalid/replay floods cannot hammer
+    /// the database, while leaving headroom above the 20/hour creation cap so ordinary creation
+    /// plus retries meet the hourly cap cleanly.
+    pub group_dm_create_per_member_limit: u32,
+    /// `RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER` (default 30 per window). 0 disables.
+    /// `PATCH …/dms/{ch}` (ADR-0221 D2 ⑤ · D3, #5390): short-window per-member write budget on
+    /// group DM renames (each rename writes a `channel` update, a `renamed` system line, and an
+    /// audit row).
+    pub group_dm_rename_per_member_limit: u32,
+    /// `RATE_LIMIT_GROUP_DM_CREATE_PER_HOUR` (default 20 per fixed 1-hour window). **No off
+    /// switch**: 0 or an unparseable value keeps the default (ADR-0221 D2 ①·④, #5390).
+    /// Enforced both by the dedicated in-process hourly limiter and by the DB hard cap under
+    /// the creator's transaction advisory lock (survives restarts and multi-replica deploys).
+    pub group_dm_create_per_hour_limit: u32,
+    /// `RATE_LIMIT_GROUP_DM_CREATE_PER_DAY` (default 60 per fixed 24-hour window). **No off
+    /// switch**: 0 or an unparseable value keeps the default (ADR-0221 D2 ①, #5390).
+    /// Enforced both by the dedicated in-process daily limiter and by the DB 24-hour backstop.
+    pub group_dm_create_per_day_limit: u32,
+    /// `RATE_LIMIT_GROUP_DM_CREATE_PAIR_PER_DAY` (default 5 per fixed 24-hour window). **No off
+    /// switch**: 0 or an unparseable value keeps the default (ADR-0221 D2 ②, #5390).
+    /// DB-backed cap per `(creator, recipient)` pair so one creator cannot spam one recipient
+    /// with repeated new group DMs (leaving or archiving earlier rooms does not reset the count).
+    pub group_dm_create_pair_per_day_limit: u32,
+    /// `RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS` (default 3 live rooms). **No off
+    /// switch**: 0 or an unparseable value keeps the default (ADR-0221 D2 ③, #5390).
+    /// DB-backed cap on distinct non-archived DM rooms in which this creator currently has a
+    /// pending `dm_agent_admission` request.
+    pub group_dm_max_pending_admission_rooms: u32,
+    /// `RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER` (default 30 per window). 0 disables.
+    /// `GET …/search/messages` (#6677, ADR-0208 D10 증보 후속 ②): trigram message search across
+    /// the caller's channels. Mounted as a `route_layer` inside `auth::require_principal` so a
+    /// refused request never parses query/cursor or touches Postgres. Matches the 30/60s contract
+    /// already stated in `docs/api/openapi.yaml` and Swift `SearchRoutes.swift`; all devices and
+    /// credential kinds of a member share one `member_id` bucket (in-process sliding window:
+    /// resets on restart and scales with replica count).
+    pub message_search_per_member_limit: u32,
+    /// `RATE_LIMIT_PHOTO_MODEL_PER_MEMBER` (default 30 per window). 0 disables.
+    /// `GET …/expressions/photo-model` (ADR-0228 D4 금1 ②-2b, #7223): each read asks the
+    /// agent-worker's internal model vault door, so a member cannot spend the door's replay table
+    /// or the worker's database pool without bound. Its own key space, apart from photo starts.
+    pub photo_model_per_member_limit: u32,
 }
 
 impl Default for RateLimitConfig {
@@ -577,11 +636,35 @@ impl Default for RateLimitConfig {
             thread_read_all_per_member_limit: 60,
             channel_join_per_member_limit: 60,
             channel_edit_per_member_limit: 60,
+            attachment_list_per_member_limit: 120,
+            work_item_create_per_member_limit: 60,
+            message_ref_resolve_per_member_limit: 60,
+            huddle_start_per_member_limit: 10,
+            group_dm_create_per_member_limit: 30,
+            group_dm_rename_per_member_limit: 30,
+            group_dm_create_per_hour_limit: momo_messaging::GROUP_DM_DEFAULT_MAX_PER_HOUR,
+            group_dm_create_per_day_limit: momo_messaging::GROUP_DM_DEFAULT_MAX_PER_DAY,
+            group_dm_create_pair_per_day_limit: momo_messaging::GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY,
+            group_dm_max_pending_admission_rooms:
+                momo_messaging::GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS,
+            message_search_per_member_limit: 30,
+            photo_model_per_member_limit: 30,
         }
     }
 }
 
 impl RateLimitConfig {
+    /// Fail-closed view of the group DM abuse caps for both in-process and DB checks.
+    pub fn group_dm_creation_caps(&self) -> momo_messaging::GroupDmCreationCaps {
+        momo_messaging::GroupDmCreationCaps {
+            max_per_hour: self.group_dm_create_per_hour_limit,
+            max_per_day: self.group_dm_create_per_day_limit,
+            max_pair_per_day: self.group_dm_create_pair_per_day_limit,
+            max_pending_admission_rooms: self.group_dm_max_pending_admission_rooms,
+        }
+        .effective()
+    }
+
     pub fn from_env() -> RateLimitConfig {
         Self::from_lookup(env)
     }
@@ -608,10 +691,12 @@ impl RateLimitConfig {
             password_change_per_ip_limit: lookup("RATE_LIMIT_PASSWORD_CHANGE_PER_IP")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.password_change_per_ip_limit),
-            // No off switch (see the field): 0 is filtered out and falls to the default.
+            // No off switch (see the field): 0 is filtered out and falls to the default; and no
+            // value past the ceiling, which would be an off switch by another name.
             password_guess_per_account_limit: lookup("RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .filter(|limit| *limit > 0)
+                .map(|limit| limit.min(PASSWORD_GUESS_PER_ACCOUNT_CEILING))
                 .unwrap_or(defaults.password_guess_per_account_limit),
             // No off switch (see the field): 0 is filtered out and falls to the default.
             password_reset_issue_per_admin_limit: lookup(
@@ -659,6 +744,51 @@ impl RateLimitConfig {
             channel_edit_per_member_limit: lookup("RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.channel_edit_per_member_limit),
+            attachment_list_per_member_limit: lookup("RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.attachment_list_per_member_limit),
+            work_item_create_per_member_limit: lookup("RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.work_item_create_per_member_limit),
+            message_ref_resolve_per_member_limit: lookup(
+                "RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER",
+            )
+            .and_then(|value| value.trim().parse::<u32>().ok())
+            .unwrap_or(defaults.message_ref_resolve_per_member_limit),
+            huddle_start_per_member_limit: lookup("RATE_LIMIT_HUDDLE_START_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.huddle_start_per_member_limit),
+            group_dm_create_per_member_limit: lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.group_dm_create_per_member_limit),
+            group_dm_rename_per_member_limit: lookup("RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.group_dm_rename_per_member_limit),
+            // No off switch in env (ADR-0221 D2): 0 or unparseable falls back to default.
+            group_dm_create_per_hour_limit: lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_HOUR")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .filter(|limit| *limit > 0)
+                .unwrap_or(defaults.group_dm_create_per_hour_limit),
+            group_dm_create_per_day_limit: lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_DAY")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .filter(|limit| *limit > 0)
+                .unwrap_or(defaults.group_dm_create_per_day_limit),
+            group_dm_create_pair_per_day_limit: lookup("RATE_LIMIT_GROUP_DM_CREATE_PAIR_PER_DAY")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .filter(|limit| *limit > 0)
+                .unwrap_or(defaults.group_dm_create_pair_per_day_limit),
+            group_dm_max_pending_admission_rooms: lookup(
+                "RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS",
+            )
+            .and_then(|value| value.trim().parse::<u32>().ok())
+            .filter(|limit| *limit > 0)
+            .unwrap_or(defaults.group_dm_max_pending_admission_rooms),
+            message_search_per_member_limit: lookup("RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.message_search_per_member_limit),
+            photo_model_per_member_limit: lookup("RATE_LIMIT_PHOTO_MODEL_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.photo_model_per_member_limit),
         }
     }
 }
@@ -845,6 +975,21 @@ impl AgentPortOauthConfig {
 
     pub fn endpoint(&self, path: &str) -> Option<String> {
         self.issuer().map(|issuer| format!("{issuer}{path}"))
+    }
+
+    /// ADR-0162 증보 11 OA2 — the absolute address of the Agent Port's protected-resource
+    /// metadata (RFC 9728 §3.1: the well-known prefix followed by the resource's path), which a
+    /// hosted-arm 401 points at with `resource_metadata`. Built from the operator's issuer alone,
+    /// like [`Self::resource`], so no request header can move it; `None` while the hosted arm is
+    /// closed (a dev-login-only server points at nothing).
+    pub fn protected_resource_metadata_url(&self) -> Option<String> {
+        self.issuer().map(|issuer| {
+            format!(
+                "{issuer}{}{}",
+                momo_mcp::oauth::PROTECTED_RESOURCE_WELL_KNOWN_PREFIX,
+                momo_auth::HOSTED_AGENT_PORT_AUDIENCE
+            )
+        })
     }
 
     /// The registered client, or `None`. Unknown ids are indistinguishable from
@@ -1099,9 +1244,353 @@ fn hosted_delivery_gate_open(value: Option<&str>) -> bool {
     value.is_some_and(|value| value.trim() == "true")
 }
 
+/// ADR-0204 증보 7 A7-4 (#6072) — read the lock-screen reply switch
+/// (`MOMO_PUSH_REPLY_ENABLED`). The same spelling as the subscription-agent kill
+/// switch: unset or blank = on (the shipped default), an exact `true` = on,
+/// anything else = off. Read once at start-up; to change it, change the value and
+/// restart the process.
+pub fn push_reply_enabled_from_env() -> bool {
+    subscription_agents_switch_on(env("MOMO_PUSH_REPLY_ENABLED").as_deref())
+}
+
+/// ADR-0227 D9 (#6175) — read the sign-in-by-workspace-name switch
+/// (`MOMO_LOGIN_BY_WORKSPACE_NAME`). The same spelling as the lock-screen reply switch: unset
+/// or blank = on (the shipped default), an exact `true` = on, anything else = off. Read once at
+/// start-up; to change it, change the value and restart the process.
+pub fn login_by_workspace_name_from_env() -> bool {
+    subscription_agents_switch_on(env("MOMO_LOGIN_BY_WORKSPACE_NAME").as_deref())
+}
+
+/// ADR-0151 증보 11 VD11 (#6185) — read the channel media list switch (`MOMO_ATTACHMENT_LIST`). The
+/// same spelling as the sign-in-by-workspace-name switch: unset or blank = on (the shipped default),
+/// an exact `true` = on, anything else = off. Off means the route is not mounted — the same 404 as a
+/// path that does not exist. Read once at start-up; to change it, change the value and restart.
+pub fn attachment_list_enabled_from_env() -> bool {
+    subscription_agents_switch_on(env("MOMO_ATTACHMENT_LIST").as_deref())
+}
+
+/// ADR-0226 D10 (#6366) — read the structured message reference display switch
+/// (`MOMO_MESSAGE_REFS_ENABLED`). Unset or blank = on (the shipped default), an exact `true` = on,
+/// anything else = off. Off hides stubs and resolved refs across projections, history reads, and
+/// batch resolve (every requested id gets an empty list), while origin recording and audit lines
+/// keep writing. Read once at start-up.
+pub fn message_refs_enabled_from_env() -> bool {
+    subscription_agents_switch_on(env("MOMO_MESSAGE_REFS_ENABLED").as_deref())
+}
+
+/// ADR-0226 증보 E2 (#7206) — read the agent-picked reference write switch
+/// (`MOMO_MESSAGE_REF_PICKS_ENABLED`), spelled like the display switch: unset or blank = on (the owner's
+/// default), an exact `true` = on, anything else = off. Read once at start-up.
+pub fn message_ref_picks_enabled_from_env() -> bool {
+    subscription_agents_switch_on(env("MOMO_MESSAGE_REF_PICKS_ENABLED").as_deref())
+}
+
+/// Environment variable controlling work-item handoff notifications on workspace departure
+/// (#6499, ADR-0229 D3 「처음 값은 꺼짐」).
+pub const WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV: &str =
+    "MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED";
+
+/// Parse `MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED` (#6499, ADR-0229 D3).
+///
+/// **Ships off (`false`).** Only an exact `"true"` (after trimming ASCII whitespace) turns on
+/// new departure handoff dispatch; unset, blank, `"1"`, `"TRUE"`, `"yes"`, and every other value
+/// keep it off while preserving any handoff rows created before it was turned off.
+pub fn parse_work_item_handoff_notifications_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// ADR-0229 D3 (#6499) — read the work-item handoff notification switch at start-up.
+pub fn work_item_handoff_notifications_enabled_from_env() -> bool {
+    parse_work_item_handoff_notifications_enabled(
+        env(WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV).as_deref(),
+    )
+}
+
+/// Environment variable letting an instance decline to seat the default identity (코메토) in the
+/// workspaces it creates (#6772).
+pub const DEFAULT_IDENTITY_SEAT_ENV: &str = "MOMO_DEFAULT_IDENTITY_SEAT";
+
+/// Parse `MOMO_DEFAULT_IDENTITY_SEAT` (#6772). Unset or blank = on (the shipped default), an exact
+/// `true` = on, anything else = off. Off means a new workspace is born exactly as before: no team
+/// AI member and no first-welcome job on the operator's create path.
+pub fn parse_default_identity_seat_enabled(raw: Option<&str>) -> bool {
+    subscription_agents_switch_on(raw)
+}
+
+/// #6772 — read the default-identity seat switch at start-up.
+pub fn default_identity_seat_enabled_from_env() -> bool {
+    parse_default_identity_seat_enabled(env(DEFAULT_IDENTITY_SEAT_ENV).as_deref())
+}
+
+/// ADR-0229 D3 · R19 (#6457) — read the channel archive/unarchive switch
+/// (`MOMO_CHANNEL_ARCHIVE_ENABLED`). **Off by default** until 보3 lands: exact `true`
+/// (trimmed) opens both routes; unset, blank, `True`, `1`, `yes`, `false` and typos all
+/// leave the routes closed (404) while preserving any already-archived state and the
+/// existing last-member-leave auto-archive. Read once at start-up.
+pub fn channel_archive_enabled_from_env() -> bool {
+    channel_archive_gate_open(env("MOMO_CHANNEL_ARCHIVE_ENABLED").as_deref())
+}
+
+/// The parse, separated from the environment so the table is a test.
+fn channel_archive_gate_open(value: Option<&str>) -> bool {
+    value.is_some_and(|value| value.trim() == "true")
+}
+
+/// Environment variable controlling team-agent archive/restore transitions
+/// (#7658 · ADR-0229 D3 「처음 값은 꺼짐」 · R18).
+pub const TEAM_AGENT_ARCHIVE_ENABLED_ENV: &str = "MOMO_TEAM_AGENT_ARCHIVE_ENABLED";
+
+/// Parse `MOMO_TEAM_AGENT_ARCHIVE_ENABLED` (#7658, ADR-0229 D3).
+///
+/// **Ships off (`false`).** Only an exact `"true"` (after trimming ASCII whitespace)
+/// enables new team-agent archive/restore transitions. While off, new archive transitions
+/// are refused (404, 0 writes) while already-archived team agents stay archived and closed.
+pub fn parse_team_agent_archive_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// ADR-0229 D3 · R18 (#7658) — read the team-agent archive switch at start-up.
+pub fn team_agent_archive_enabled_from_env() -> bool {
+    parse_team_agent_archive_enabled(env(TEAM_AGENT_ARCHIVE_ENABLED_ENV).as_deref())
+}
+
+/// Environment variable controlling shared-runner personal profile creation
+/// (#7702 · ADR-0228 「상한과 끄는 값」). Default OFF; exact `"true"` opens creation.
+pub const SHARED_RUNNER_PROFILES_ENABLED_ENV: &str = "MOMO_SHARED_RUNNER_PROFILES_ENABLED";
+
+/// Parse `MOMO_SHARED_RUNNER_PROFILES_ENABLED` (#7702, ADR-0228). Ships off (`false`).
+pub fn parse_shared_runner_profiles_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// Read `MOMO_SHARED_RUNNER_PROFILES_ENABLED` at start-up.
+pub fn shared_runner_profiles_enabled_from_env() -> bool {
+    parse_shared_runner_profiles_enabled(env(SHARED_RUNNER_PROFILES_ENABLED_ENV).as_deref())
+}
+
+/// Environment variable controlling the three-tier channel access layer
+/// (#6646, ADR-0229 D3 「처음 값은 꺼짐」).
+pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";
+
+/// Parse `MOMO_CHANNEL_ACCESS_LAYER_ENABLED` (#6646, ADR-0229 D3).
+///
+/// **Ships off (`false`).** Only an exact `"true"` (after trimming ASCII
+/// whitespace) enables new direct-add read-tier grants and tier widening.
+/// While off, new grants and upgrades are refused (0 rows), already-stored
+/// tiers and revocations are preserved, and existing read paths stay unchanged.
+pub fn parse_channel_access_layer_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// Environment variable controlling the hosted team channel quick-add surface
+/// (ADR-0162 증보 17 OD-Q4, #7505). Default OFF; exact `"true"` opens it in
+/// conjunction with `MOMO_HOSTED_DELIVERY_ENABLED=true`.
+pub const HOSTED_QUICK_ADD_ENABLED_ENV: &str = "MOMO_HOSTED_QUICK_ADD_ENABLED";
+
+/// Parse `MOMO_HOSTED_QUICK_ADD_ENABLED` (ADR-0162 증보 17 OD-Q4, #7505).
+///
+/// **Ships off (`false`).** Only an exact `"true"` (after trimming ASCII
+/// whitespace) enables the channel quick-add surface.
+pub fn parse_hosted_quick_add_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// ADR-0162 증보 17 OD-Q4 (#7505) — read the hosted channel quick-add switch at start-up.
+pub fn hosted_quick_add_enabled_from_env() -> bool {
+    parse_hosted_quick_add_enabled(env(HOSTED_QUICK_ADD_ENABLED_ENV).as_deref())
+}
+
+/// Environment variable controlling the Live Activity registration surface
+/// (ADR-0204 증보 8 LA-P1, #7520). Ships off (`false`); exact `"true"` opens it.
+pub const LIVE_ACTIVITY_ENABLED_ENV: &str = "MOMO_LIVE_ACTIVITY_ENABLED";
+
+/// Environment variable fixing the allowed iOS bundle ID for Live Activity APNs topic matching
+/// (ADR-0204 증보 8 LA1-2, #7520). Defaults to `app.momo.ios`.
+pub const APNS_IOS_BUNDLE_ID_ENV: &str = "MOMO_APNS_IOS_BUNDLE_ID";
+
+/// Optional environment variable fixing the server's expected APNs environment
+/// (`sandbox` or `production`, ADR-0204 증보 8 LA1-3, #7520).
+pub const APNS_ENV_ENV: &str = "MOMO_APNS_ENV";
+
+/// Parse `MOMO_LIVE_ACTIVITY_ENABLED` (#7520). Ships off (`false`); only exact `"true"` opens it.
+pub fn parse_live_activity_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+pub fn live_activity_enabled_from_env() -> bool {
+    parse_live_activity_enabled(env(LIVE_ACTIVITY_ENABLED_ENV).as_deref())
+}
+
+/// Parse `MOMO_APNS_IOS_BUNDLE_ID` (#7520). Defaults to `app.momo.ios`.
+pub fn parse_apns_ios_bundle_id(raw: Option<&str>) -> Result<String, &'static str> {
+    let Some(raw) = raw else {
+        return Ok(momo_push::DEFAULT_IOS_BUNDLE_ID.to_string());
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(momo_push::DEFAULT_IOS_BUNDLE_ID.to_string());
+    }
+    let clean = trimmed
+        .chars()
+        .all(|c| !c.is_whitespace() && (c as u32) >= 0x20 && (c as u32) != 0x7F);
+    if !clean || trimmed.chars().count() > 200 {
+        return Err("MOMO_APNS_IOS_BUNDLE_ID must be 1-200 non-whitespace printable characters");
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Parse optional `MOMO_APNS_ENV` (#7520). Absent/blank -> `None`; otherwise `"sandbox"` or `"production"`.
+pub fn parse_optional_apns_env(raw: Option<&str>) -> Result<Option<String>, &'static str> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    match trimmed {
+        "sandbox" | "production" => Ok(Some(trimmed.to_string())),
+        _ => Err("MOMO_APNS_ENV must be sandbox or production"),
+    }
+}
+
+/// Dedicated secret for hosted team quick-add `previewToken` signing
+/// (ADR-0162 증보 17 QA2 §4, #7505).
+///
+/// * Absent: derives a domain-separated 32-byte key from `JWT_HMAC` via
+///   `HKDF-SHA256(..., "oort.hosted_quick_add.preview_token.v1")`.
+/// * Present: must be at least 32 bytes and distinct from `JWT_HMAC`, webhook
+///   master keys, and other server root secrets (otherwise boot is refused).
+///
+/// Held in memory only; never logged or echoed.
+pub const HOSTED_QUICK_ADD_PREVIEW_SECRET_ENV: &str = "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET";
+
+#[derive(Clone, Default)]
+pub struct HostedQuickAddPreviewSecretSettings {
+    pub secret: Option<String>,
+}
+
+impl std::fmt::Debug for HostedQuickAddPreviewSecretSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostedQuickAddPreviewSecretSettings")
+            .field("configured", &self.secret.is_some())
+            .finish()
+    }
+}
+
+impl HostedQuickAddPreviewSecretSettings {
+    pub fn from_env() -> Self {
+        Self {
+            secret: env(HOSTED_QUICK_ADD_PREVIEW_SECRET_ENV),
+        }
+    }
+
+    pub fn boot_error(&self, jwt_secret: &str, webhook: &WebhookSettings) -> Option<&'static str> {
+        let secret = self.secret.as_deref()?;
+        if secret.len() < momo_auth::HOSTED_QUICK_ADD_PREVIEW_SECRET_MIN_BYTES {
+            return Some("MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET must be at least 32 bytes");
+        }
+        if secret == jwt_secret {
+            return Some("MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET must not reuse JWT_HMAC");
+        }
+        if secret == webhook.outbound_master_key {
+            return Some(
+                "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET must not reuse OUTBOUND_WEBHOOK_MASTER_KEY",
+            );
+        }
+        if secret == webhook.ingress_master_key {
+            return Some(
+                "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET must not reuse WEBHOOK_INGRESS_MASTER_KEY",
+            );
+        }
+        None
+    }
+
+    pub fn resolve_key(&self, jwt_secret: &str) -> [u8; 32] {
+        let ikm = self.secret.as_deref().unwrap_or(jwt_secret);
+        momo_auth::derive_preview_key_hkdf_sha256(ikm.as_bytes())
+    }
+}
+
+/// ADR-0229 D3 (#6646) — read the channel access layer switch at start-up.
+pub fn channel_access_layer_enabled_from_env() -> bool {
+    parse_channel_access_layer_enabled(env(CHANNEL_ACCESS_LAYER_ENV).as_deref())
+}
+
+/// ADR-0221 (#6454) — read the group DM creation and rename switch
+/// (`MOMO_GROUP_DM_ENABLED`). **Off by default**: only an exact `true` opens it
+/// (unset, blank, `True`, `1`, `yes`, or anything else keeps it closed until
+/// server-1b rate limits land). Off means the two routes are not mounted — the
+/// same 404 as an unknown path. Read once at start-up.
+pub fn group_dm_enabled_from_env() -> bool {
+    group_dm_gate_open(env("MOMO_GROUP_DM_ENABLED").as_deref())
+}
+
+fn group_dm_gate_open(value: Option<&str>) -> bool {
+    value.is_some_and(|value| value.trim() == "true")
+}
+
+/// ADR-0196 증보 2026-12-02 「끄기와 복구」 (#6504 기1) — read the human topic-read switch
+/// (`MEMORY_TOPIC_READ_ENABLED`). **Off by default**: only an exact `true` opens it (unset, blank,
+/// `True`, `1`, `yes`, or anything else keeps it closed). Off means the four topic-read routes are
+/// not mounted and answer the same 404 as an unknown path. Read once at start-up.
+pub fn memory_topic_read_enabled_from_env() -> bool {
+    memory_topic_read_gate_open(env("MEMORY_TOPIC_READ_ENABLED").as_deref())
+}
+
+fn memory_topic_read_gate_open(value: Option<&str>) -> bool {
+    value.is_some_and(|value| value.trim() == "true")
+}
+
 /// ADR-0193 D6 (#2815) — read the subscription-agent kill switch.
 fn subscription_agents_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_SUBSCRIPTION_AGENTS_ENABLED").as_deref())
+}
+
+/// ADR-0151 증보 10 P8 · P3 5, ADR-0162 증보 7 I3 (#6013) — the Agent Port picture road, as this process
+/// reads it **at boot** (a switch is turned by changing the value and restarting the api; there is no code
+/// deploy and no live toggle).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgentUploadsConfig {
+    /// `MOMO_AGENT_PORT_PICTURES` — **on by default** (P8, 정할 값 ④ 추천대로). Off means: the tool
+    /// `oort_picture_upload_begin` is neither listed nor callable, `oort_message_post` has no
+    /// `attachmentIds`, and `PUT /v1/agent-uploads/…` answers its one 404 even for a live token. The parse
+    /// leans toward *off* like the subscription-agent kill switch: unset, blank and `true` keep it on, every
+    /// other value — `false`, `0`, `off`, a typo — turns it off, so a misspelled kill never leaves it open.
+    /// The road also stays shut while `MOMO_PUBLIC_BASE_URL` is not an absolute https address: the upload
+    /// address is built from that value and nothing a request says (P2, PT3).
+    pub pictures_enabled: bool,
+    /// `MOMO_AGENT_UPLOADS_TRUSTED_EDGE` — **off by default**, on only for an exact `true` (P3 5). On, the
+    /// refusal budget of the upload route keys on the first `X-Forwarded-For` hop: set it only where the
+    /// operator's own edge (the Caddyfiles of this repository) writes that header and the api is reachable
+    /// through that edge alone. Off, the header is not read at all: the per-address budget keys on the socket
+    /// peer, and the address-wide ceiling becomes one ceiling for the whole prefix, whoever asks.
+    pub trusted_edge: bool,
+}
+
+impl Default for AgentUploadsConfig {
+    fn default() -> Self {
+        AgentUploadsConfig {
+            pictures_enabled: true,
+            trusted_edge: false,
+        }
+    }
+}
+
+/// [`AgentUploadsConfig`] from the process environment.
+pub fn agent_uploads_from_env() -> AgentUploadsConfig {
+    agent_uploads_from_lookup(env)
+}
+
+/// [`agent_uploads_from_env`] over a given lookup (tests do not touch the process environment).
+pub fn agent_uploads_from_lookup(lookup: impl Fn(&str) -> Option<String>) -> AgentUploadsConfig {
+    AgentUploadsConfig {
+        pictures_enabled: subscription_agents_switch_on(
+            lookup("MOMO_AGENT_PORT_PICTURES").as_deref(),
+        ),
+        trusted_edge: lookup("MOMO_AGENT_UPLOADS_TRUSTED_EDGE")
+            .is_some_and(|value| value.trim() == "true"),
+    }
 }
 
 /// #3397 — read the Claude subscription-agent opt-in. Off unless an exact `true`.
@@ -1110,6 +1599,30 @@ fn subscription_agents_from_env() -> bool {
 /// off, a positive number = the ceiling. The api only **explains** the ceiling, so a value it cannot
 /// read is a warning and "not shown", never a refusal to boot (the worker, which enforces, fails
 /// loudly on the same value).
+/// ADR-0218 §20 Z2-7 (#6071): the size table expressions are stored at, from
+/// `EXPRESSION_RENDITION_TABLE` (`768` = the §20 table; unset, empty or `512` = the old one).
+pub fn expression_rendition_table_from_env() -> momo_expressions::media::RenditionTable {
+    expression_rendition_table_from_lookup(|key| std::env::var_os(key))
+}
+
+/// [`expression_rendition_table_from_env`] over a given lookup, so a test measures the wiring without
+/// `set_var`. Never fatal: a value it cannot read keeps the **old** table and the boot says so — a
+/// mistyped way back (Z7) must not leave the §20 table on, and the old table is what every client reads.
+pub fn expression_rendition_table_from_lookup(
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> momo_expressions::media::RenditionTable {
+    use momo_expressions::media::RenditionTable;
+    let raw = lookup(RenditionTable::SETTING)
+        .map(|value| operator_value_lossy(RenditionTable::SETTING, value));
+    RenditionTable::from_setting(raw.as_deref()).unwrap_or_else(|| {
+        tracing::warn!(
+            variable = RenditionTable::SETTING,
+            "unreadable expression size table; pictures are stored at the old table (512)"
+        );
+        RenditionTable::Legacy
+    })
+}
+
 pub fn team_ai_caps_from_env() -> momo_workspace_actions::team_ai_limits::OperatorCaps {
     team_ai_caps_from_lookup(|key| std::env::var_os(key))
 }
@@ -1408,9 +1921,13 @@ pub struct DevAccessConfig {
     /// `MOMO_DEV_ACCESS_RATE_LIMIT_PER_MEMBER` (default 480 per window — the Agent
     /// Port's per-agent number), shared by every developer token of one member.
     pub per_member_limit: u32,
-    /// `MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN` (default 30 per window): the send
-    /// row only. Counted on top of the per-token budget, never instead of it.
+    /// `MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN` (default 30 per window): the send, reaction
+    /// and read-mark rows together (ADR-0216 증보 D25). Counted on top of the per-token budget,
+    /// never instead of it.
     pub write_per_token_limit: u32,
+    /// `MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN` (default 20 per window, ADR-0216 증보 D25):
+    /// L9 and the human MCP's search tool, one counter. On top of the per-token budget.
+    pub search_per_token_limit: u32,
 }
 
 impl Default for DevAccessConfig {
@@ -1420,6 +1937,7 @@ impl Default for DevAccessConfig {
             per_token_limit: 240,
             per_member_limit: 480,
             write_per_token_limit: 30,
+            search_per_token_limit: 20,
         }
     }
 }
@@ -1450,6 +1968,10 @@ impl DevAccessConfig {
                 lookup("MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN"),
                 defaults.write_per_token_limit,
             ),
+            search_per_token_limit: Self::positive_or(
+                lookup("MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN"),
+                defaults.search_per_token_limit,
+            ),
         }
     }
 
@@ -1467,6 +1989,10 @@ impl DevAccessConfig {
             per_token_limit: keep(self.per_token_limit, defaults.per_token_limit),
             per_member_limit: keep(self.per_member_limit, defaults.per_member_limit),
             write_per_token_limit: keep(self.write_per_token_limit, defaults.write_per_token_limit),
+            search_per_token_limit: keep(
+                self.search_per_token_limit,
+                defaults.search_per_token_limit,
+            ),
         }
     }
 
@@ -1533,6 +2059,7 @@ mod dev_access_config_tests {
                     "MOMO_DEV_ACCESS_RATE_LIMIT_PER_TOKEN" => " 3\n",
                     "MOMO_DEV_ACCESS_RATE_LIMIT_PER_MEMBER" => "7",
                     "MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN" => "2",
+                    "MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN" => "4",
                     _ => return None,
                 }
                 .to_string(),
@@ -1545,6 +2072,7 @@ mod dev_access_config_tests {
                 per_token_limit: 3,
                 per_member_limit: 7,
                 write_per_token_limit: 2,
+                search_per_token_limit: 4,
             }
         );
     }
@@ -1558,6 +2086,7 @@ mod dev_access_config_tests {
             per_token_limit: 0,
             per_member_limit: 9,
             write_per_token_limit: 0,
+            search_per_token_limit: 0,
         };
         assert_eq!(
             hand_built.normalized(),
@@ -1566,6 +2095,7 @@ mod dev_access_config_tests {
                 per_token_limit: 240,
                 per_member_limit: 9,
                 write_per_token_limit: 30,
+                search_per_token_limit: 20,
             }
         );
     }
@@ -2191,7 +2721,8 @@ impl DeviceKeySettings {
             Some(raw) => RefreshProofMode::parse(&raw),
         };
         DeviceKeySettings {
-            instance_id: lookup("MOMO_INSTANCE_ID").map(|value| value.trim().to_string()),
+            instance_id: lookup(momo_settings::MOMO_INSTANCE_ID_ENV)
+                .map(|value| value.trim().to_string()),
             host_register_signature_required: lookup("MOMO_HOST_REGISTER_SIGNATURE_REQUIRED")
                 .is_some_and(|value| value.trim() == "true"),
             refresh_reuse_sweep_all_sessions: refresh_reuse_sweep_all_sessions_on(
@@ -2483,13 +3014,6 @@ impl RealtimeSettings {
 /// Settings-surface configuration (B4.2) — everything the 설정 표면 needs that
 /// is not already in [`Config`].
 ///
-/// Two of the three fields are *fail-closed switches*, not tuning:
-///
-/// * `provider_link_master_key` absent ⇒ the whole `/v1/provider/link[…]` family
-///   answers **503**. It is the AES-GCM key migrations 039/042 sealed every
-///   stored bearer under; without it this server can neither open a stored row
-///   nor seal a new one, and answering anything other than "not configured"
-///   would mean guessing at an operator credential.
 /// * `platform_admin_emails` empty ⇒ the listed-instance-operator path is closed
 ///   and only a `platform:read` token reaches the instance-global surfaces. That
 ///   is the MOMO-583 posture: an arbitrary workspace owner is **not** an
@@ -2500,9 +3024,6 @@ impl RealtimeSettings {
 /// never `Debug`-printed; see the manual impl below.
 #[derive(Clone)]
 pub struct SettingsConfig {
-    /// `PROVIDER_LINK_MASTER_KEY`. Held in memory only; never logged, never
-    /// echoed, never used for anything but AES-GCM key derivation.
-    pub provider_link_master_key: Option<String>,
     /// The `HERMES_*` env trio, resolved once at boot.
     pub env_provider: momo_settings::ProviderConfig,
     /// `PLATFORM_ADMIN_EMAILS`, lowercased — the same key [`T3Settings`] reads.
@@ -2517,12 +3038,8 @@ pub struct SettingsConfig {
 }
 
 impl Default for SettingsConfig {
-    /// Fail-closed: no master key (the AI-연결 family answers 503), no listed
-    /// operator, and `local` — which is the *permissive* environment label, so a
-    /// test or an embedded boot never has a strict gate silently applied to it.
     fn default() -> Self {
         SettingsConfig {
-            provider_link_master_key: None,
             env_provider: momo_settings::ProviderConfig::default(),
             platform_admin_emails: Vec::new(),
             environment: "local".to_string(),
@@ -2537,10 +3054,6 @@ impl std::fmt::Debug for SettingsConfig {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("SettingsConfig")
-            .field(
-                "provider_link_master_key_configured",
-                &self.provider_link_master_key.is_some(),
-            )
             .field("provider_mode", &self.env_provider.mode.as_str())
             .field("platform_admin_emails", &self.platform_admin_emails.len())
             .finish_non_exhaustive()
@@ -2761,40 +3274,10 @@ pub fn provider_probe_policy_from_env(settings: &SettingsConfig) -> momo_setting
 impl SettingsConfig {
     pub fn from_env() -> SettingsConfig {
         SettingsConfig {
-            provider_link_master_key: env("PROVIDER_LINK_MASTER_KEY"),
             env_provider: momo_settings::ProviderConfig::from_env(env),
             platform_admin_emails: platform_admin_emails_from_env(),
             environment: env_or("MOMO_ENV", "local"),
         }
-    }
-
-    /// Swift's `Config` refuses to boot when the provider master key REUSES
-    /// another master key (migration 039 header: never `JWT_HMAC`, never
-    /// `OUTBOUND_WEBHOOK_MASTER_KEY`).
-    ///
-    /// Reuse would make a provider-bearer leak a token-signing leak: one
-    /// compromised value would both open every stored provider credential and
-    /// mint App JWTs. **Absence** is not an error — it closes the surface with a
-    /// 503 instead, because an instance that never configured a DB provider link
-    /// is a perfectly good instance.
-    ///
-    /// #2066: the webhook keys arrive as an argument instead of being re-read
-    /// from the process environment. One reader is what makes this decidable in
-    /// a unit test, and it removes the hole the old `env(...)` call had — it
-    /// compared against the *raw* variable while [`WebhookSettings`] compared
-    /// against the resolved one.
-    pub fn boot_error(&self, jwt_secret: &str, webhook: &WebhookSettings) -> Option<&'static str> {
-        let key = self.provider_link_master_key.as_deref()?;
-        if key == jwt_secret {
-            return Some("PROVIDER_LINK_MASTER_KEY must not reuse JWT_HMAC");
-        }
-        if webhook.outbound_master_key == key {
-            return Some("PROVIDER_LINK_MASTER_KEY must not reuse OUTBOUND_WEBHOOK_MASTER_KEY");
-        }
-        if webhook.ingress_master_key == key {
-            return Some("PROVIDER_LINK_MASTER_KEY must not reuse WEBHOOK_INGRESS_MASTER_KEY");
-        }
-        None
     }
 }
 
@@ -2803,9 +3286,8 @@ impl SettingsConfig {
 /// `master_key` is `GITHUB_APP_MASTER_KEY`, an **independent** root: the App's private key and
 /// webhook secrets are sealed under `SHA256("momo.github_app.key.v1\n" || key)`.
 ///
-/// * absent ⇒ every `/v1/integrations/github/*` route answers **503** and nothing else changes
-///   (the same shape `PROVIDER_LINK_MASTER_KEY` has for the AI-연결 family);
-/// * equal to the JWT secret or to the provider-link / webhook ingress / outbound master key ⇒
+/// * absent ⇒ every `/v1/integrations/github/*` route answers **503** and nothing else changes.
+/// * equal to the JWT secret or to the webhook ingress / outbound master key ⇒
 ///   the boot is **refused**: reuse would make a leak of any of them open the App's credentials
 ///   (which, with `contents: read`, reach installed repositories' code — ADR-0205 D6), or the
 ///   reverse.
@@ -2824,15 +3306,7 @@ impl GithubAppSettings {
     }
 
     /// The reuse guard (ADR-0205 D1). **Absence is not an error** — it closes the surface.
-    /// `provider_link_master_key` is passed in (not re-read from the environment) so the
-    /// comparison is decidable in a unit test and uses the same resolved value the provider
-    /// surface does (the #2066 lesson).
-    pub fn boot_error(
-        &self,
-        jwt_secret: &str,
-        webhook: &WebhookSettings,
-        provider_link_master_key: Option<&str>,
-    ) -> Option<&'static str> {
+    pub fn boot_error(&self, jwt_secret: &str, webhook: &WebhookSettings) -> Option<&'static str> {
         let key = self.master_key.as_deref()?;
         if key == jwt_secret {
             return Some("GITHUB_APP_MASTER_KEY must not reuse JWT_HMAC");
@@ -2842,9 +3316,6 @@ impl GithubAppSettings {
         }
         if webhook.ingress_master_key == key {
             return Some("GITHUB_APP_MASTER_KEY must not reuse WEBHOOK_INGRESS_MASTER_KEY");
-        }
-        if provider_link_master_key == Some(key) {
-            return Some("GITHUB_APP_MASTER_KEY must not reuse PROVIDER_LINK_MASTER_KEY");
         }
         None
     }
@@ -2857,6 +3328,450 @@ impl std::fmt::Debug for GithubAppSettings {
             .field("master_key_configured", &self.master_key.is_some())
             .finish()
     }
+}
+
+/// Client settings for `momo-server`'s mutually-authenticated internal model
+/// vault seal calls to `momo-agent-worker` (ADR-0228 D4 금1 ②-1, #6665).
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct ModelVaultSealClientConfig {
+    /// `MODEL_VAULT_SEAL_ORIGIN` — bare `http(s)://<lowercase-host>[:port]`
+    /// pointing at `momo-agent-worker`'s private seal door.
+    pub origin: Option<String>,
+    /// `MODEL_VAULT_INTERNAL_AUTH_KEY` — mutual HMAC secret shared strictly
+    /// between `momo-server` and `momo-agent-worker`, distinct from
+    /// the worker-only model master and all other server root secrets. Never logged.
+    pub internal_auth_key: Option<String>,
+}
+
+impl std::fmt::Debug for ModelVaultSealClientConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ModelVaultSealClientConfig")
+            .field("origin", &self.origin)
+            .field(
+                "internal_auth_key_configured",
+                &self.internal_auth_key.is_some(),
+            )
+            .finish()
+    }
+}
+
+impl ModelVaultSealClientConfig {
+    pub fn from_lookup_os(
+        lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Result<Self, ConfigError> {
+        let origin =
+            momo_settings::parse_seal_origin_os(lookup(momo_settings::MODEL_VAULT_SEAL_ORIGIN_ENV))
+                .map_err(|err| ConfigError::InvalidSecurity(err.static_message()))?;
+        let internal_auth_key = momo_settings::parse_internal_auth_key_os(lookup(
+            momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+        ))
+        .map_err(|err| ConfigError::InvalidSecurity(err.static_message()))?;
+        Ok(ModelVaultSealClientConfig {
+            origin,
+            internal_auth_key,
+        })
+    }
+
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Self::from_lookup_os(|name| std::env::var_os(name))
+    }
+
+    /// Enforce key separation from every other
+    /// root secret held by `momo-server` (ADR-0228 D4).
+    pub fn boot_error(
+        &self,
+        jwt_secret: &str,
+        webhook: &WebhookSettings,
+        github_app_master_key: Option<&str>,
+    ) -> Option<&'static str> {
+        let key = self.internal_auth_key.as_deref()?;
+        if let Err(other) = momo_settings::check_internal_auth_key_separation(
+            key,
+            None,
+            &[
+                ("JWT_HMAC", Some(jwt_secret)),
+                (
+                    "OUTBOUND_WEBHOOK_MASTER_KEY",
+                    Some(webhook.outbound_master_key.as_str()),
+                ),
+                (
+                    "WEBHOOK_INGRESS_MASTER_KEY",
+                    Some(webhook.ingress_master_key.as_str()),
+                ),
+                ("GITHUB_APP_MASTER_KEY", github_app_master_key),
+            ],
+        ) {
+            return Some(match other {
+                "JWT_HMAC" => "MODEL_VAULT_INTERNAL_AUTH_KEY must not reuse JWT_HMAC",
+                "OUTBOUND_WEBHOOK_MASTER_KEY" => {
+                    "MODEL_VAULT_INTERNAL_AUTH_KEY must not reuse OUTBOUND_WEBHOOK_MASTER_KEY"
+                }
+                "WEBHOOK_INGRESS_MASTER_KEY" => {
+                    "MODEL_VAULT_INTERNAL_AUTH_KEY must not reuse WEBHOOK_INGRESS_MASTER_KEY"
+                }
+                "GITHUB_APP_MASTER_KEY" => {
+                    "MODEL_VAULT_INTERNAL_AUTH_KEY must not reuse GITHUB_APP_MASTER_KEY"
+                }
+                msg => msg,
+            });
+        }
+        None
+    }
+}
+
+/// ADR-0234 D1 · H2 · ADR-0205 D1 · ADR-0228 D4 (#6942) — the root secrets `momo-server` holds
+/// that must **all** hold different values, as one list.
+///
+/// Each surface's own `boot_error` was written against the secrets that existed when it landed,
+/// so two surfaces that landed apart never compared each other (the status token and the model
+/// vault's internal auth key). This list is compared pair by pair in
+/// [`first_reused_secret_pair`]: a secret added here is checked against every other one without
+/// anyone writing a new pair by hand.
+///
+/// Order is the order a refusal names them in: the later name "must not reuse" the earlier one.
+/// `jwt_secret` is the resolved `JWT_HMAC` (or its `MOMO_JWT_SECRET` fallback); the webhook keys
+/// are the resolved [`WebhookSettings`] values, never a re-read of the environment (#2066).
+pub fn distinct_server_secrets<'a>(
+    jwt_secret: &'a str,
+    webhook: &'a WebhookSettings,
+    github_app_master_key: Option<&'a str>,
+    model_vault_internal_auth_key: Option<&'a str>,
+    status_token: Option<&'a str>,
+    hosted_quick_add_preview_secret: Option<&'a str>,
+) -> Vec<(&'static str, Option<&'a str>)> {
+    vec![
+        ("JWT_HMAC", Some(jwt_secret)),
+        (
+            "OUTBOUND_WEBHOOK_MASTER_KEY",
+            Some(webhook.outbound_master_key.as_str()),
+        ),
+        (
+            "WEBHOOK_INGRESS_MASTER_KEY",
+            Some(webhook.ingress_master_key.as_str()),
+        ),
+        ("GITHUB_APP_MASTER_KEY", github_app_master_key),
+        (
+            "MODEL_VAULT_INTERNAL_AUTH_KEY",
+            model_vault_internal_auth_key,
+        ),
+        ("OORT_STATUS_TOKEN", status_token),
+        (
+            "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET",
+            hosted_quick_add_preview_secret,
+        ),
+    ]
+}
+
+/// ADR-0004 증보 4 D2(a): while an installation migrates, either webhook master key may still be
+/// a copy of `JWT_HMAC` (boot warns, see [`WebhookSettings::reuses_jwt_secret`]). Inside this
+/// set, a pair is allowed only when the shared value **is** the JWT secret — so ingress ==
+/// outbound stays refused unless both are that copy, exactly as [`WebhookSettings::boot_error`].
+const JWT_WEBHOOK_MIGRATION_WINDOW: [&str; 3] = [
+    "JWT_HMAC",
+    "OUTBOUND_WEBHOOK_MASTER_KEY",
+    "WEBHOOK_INGRESS_MASTER_KEY",
+];
+
+/// The first two entries of `secrets` that hold the same value, as `(later, earlier)` **names**.
+///
+/// * An unset (`None`) or empty value equals nothing — two secrets an operator never set are
+///   not a reuse.
+/// * Values are compared with [`constant_time_eq`]; the result carries names only, so neither a
+///   refusal nor a log line built from it can echo a value.
+pub fn first_reused_secret_pair(
+    secrets: &[(&'static str, Option<&str>)],
+) -> Option<(&'static str, &'static str)> {
+    let jwt = secrets
+        .iter()
+        .find(|(name, _)| *name == "JWT_HMAC")
+        .and_then(|(_, value)| *value);
+    for (i, (earlier, earlier_value)) in secrets.iter().enumerate() {
+        let Some(earlier_value) = earlier_value.filter(|value| !value.is_empty()) else {
+            continue;
+        };
+        for (later, later_value) in &secrets[i + 1..] {
+            let Some(later_value) = later_value.filter(|value| !value.is_empty()) else {
+                continue;
+            };
+            if !constant_time_eq(earlier_value, later_value) {
+                continue;
+            }
+            let migration_copy = JWT_WEBHOOK_MIGRATION_WINDOW.contains(earlier)
+                && JWT_WEBHOOK_MIGRATION_WINDOW.contains(later)
+                && jwt.is_some_and(|jwt| constant_time_eq(jwt, earlier_value));
+            if !migration_copy {
+                return Some((*later, *earlier));
+            }
+        }
+    }
+    None
+}
+
+/// Default public `GET /v1/status` response cache TTL (seconds, ADR-0234 P1).
+pub const DEFAULT_STATUS_CACHE_SECONDS: u64 = 5;
+
+/// Default failed `X-Oort-Status-Token` attempts allowed per IP per rate-limit window
+/// before answering `429 Too Many Requests` (ADR-0234 D1 · H2).
+pub const DEFAULT_STATUS_FAILED_TOKEN_PER_IP_LIMIT: u32 = 10;
+
+/// Minimum length in bytes for `OORT_STATUS_TOKEN` (256-bit / 32-byte floor, ADR-0234 D1 · H2).
+pub const MIN_STATUS_TOKEN_BYTES: usize = 32;
+
+/// Maximum length in bytes for `OORT_STATUS_TOKEN` (bounds constant-time header comparison).
+pub const MAX_STATUS_TOKEN_BYTES: usize = 256;
+
+/// Minimum distinct ASCII characters required in `OORT_STATUS_TOKEN` to reject low-entropy
+/// repetitions like `"a".repeat(64)`.
+pub const MIN_STATUS_TOKEN_DISTINCT_BYTES: usize = 8;
+
+/// Environment variable naming the workers this installation deliberately does not run
+/// (comma-separated closed names: `webhook-sender`, `notifier`, `agent-worker`). A listed worker
+/// is left out of the health judgment: its missing or stale heartbeat row shows as `inactive`
+/// (off) and never counts as an outage. `relay` carries the core message path and can never be
+/// listed (review M2 · #6713).
+pub const STATUS_DISABLED_WORKERS_ENV: &str = "OORT_STATUS_DISABLED_WORKERS";
+
+/// Parse [`STATUS_DISABLED_WORKERS_ENV`]. Blank entries are ignored; an unknown name or `relay`
+/// is a boot error so a typo never silently hides an outage.
+pub fn parse_status_disabled_workers(
+    raw: Option<&str>,
+) -> Result<std::collections::BTreeSet<momo_db::WorkerService>, &'static str> {
+    let mut out = std::collections::BTreeSet::new();
+    for entry in raw.unwrap_or_default().split(',') {
+        let name = entry.trim();
+        if name.is_empty() {
+            continue;
+        }
+        match momo_db::WorkerService::parse(name) {
+            Some(momo_db::WorkerService::Relay) => {
+                return Err(
+                    "OORT_STATUS_DISABLED_WORKERS must not list relay (the core message path)",
+                );
+            }
+            Some(service) => {
+                out.insert(service);
+            }
+            None => {
+                return Err(
+                    "OORT_STATUS_DISABLED_WORKERS accepts only webhook-sender, notifier, agent-worker",
+                );
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// ADR-0234 D1 · H2 (#6713) — installation status endpoint (`GET /v1/status`).
+///
+/// * **Default off (`OORT_STATUS_ENABLED=true` opens it)**: when off, `/v1/status` is not mounted
+///   and answers the exact same 404 as an unknown path.
+/// * **Operator status token (`OORT_STATUS_TOKEN`)**: read-only token passed via
+///   `X-Oort-Status-Token` for detailed component counters. Validated at boot whenever present.
+/// * Held in memory only; [`Debug`] redacts the token.
+#[derive(Clone)]
+pub struct StatusSettings {
+    pub enabled: bool,
+    /// ADR-0234 D3 (#6857) — `OORT_METRICS_ENABLED=true` asks for `GET /metrics`. It mounts only
+    /// together with [`Self::token`] ([`Self::metrics_mounted`]); asked for without a token, the
+    /// boot is refused ([`Self::boot_error`]).
+    pub metrics_enabled: bool,
+    pub token: Option<String>,
+    pub cache_ttl: Duration,
+    pub stale_after_seconds: i64,
+    pub failed_token_per_ip_limit: u32,
+    pub version: String,
+    /// Workers this installation does not run ([`STATUS_DISABLED_WORKERS_ENV`]).
+    pub disabled_workers: std::collections::BTreeSet<momo_db::WorkerService>,
+    /// Parse failure of [`STATUS_DISABLED_WORKERS_ENV`], surfaced by [`Self::boot_error`].
+    pub disabled_workers_error: Option<&'static str>,
+}
+
+impl Default for StatusSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            metrics_enabled: false,
+            token: None,
+            cache_ttl: Duration::from_secs(DEFAULT_STATUS_CACHE_SECONDS),
+            stale_after_seconds: momo_db::DEFAULT_HEARTBEAT_STALE_SECS,
+            failed_token_per_ip_limit: DEFAULT_STATUS_FAILED_TOKEN_PER_IP_LIMIT,
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            disabled_workers: std::collections::BTreeSet::new(),
+            disabled_workers_error: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for StatusSettings {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("StatusSettings")
+            .field("enabled", &self.enabled)
+            .field("metrics_enabled", &self.metrics_enabled)
+            .field("token_configured", &self.token.is_some())
+            .field("cache_ttl", &self.cache_ttl)
+            .field("stale_after_seconds", &self.stale_after_seconds)
+            .field("failed_token_per_ip_limit", &self.failed_token_per_ip_limit)
+            .field("version", &self.version)
+            .field("disabled_workers", &self.disabled_workers)
+            .field("disabled_workers_error", &self.disabled_workers_error)
+            .finish()
+    }
+}
+
+impl StatusSettings {
+    /// `GET /metrics` is mounted only when it was asked for **and** the operator status token
+    /// exists (ADR-0234 D3 · #6857). No token, no metrics address.
+    pub fn metrics_mounted(&self) -> bool {
+        self.metrics_enabled && self.token.is_some()
+    }
+
+    pub fn from_env() -> Self {
+        Self::from_lookup(|name| std::env::var(name).ok())
+    }
+
+    /// Environment parse separated from process env for deterministic unit testing.
+    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Self {
+        let enabled = lookup("OORT_STATUS_ENABLED").is_some_and(|v| v.trim() == "true");
+        let metrics_enabled = lookup("OORT_METRICS_ENABLED").is_some_and(|v| v.trim() == "true");
+        // Keep raw non-empty value so whitespace / control-byte issues are caught by `boot_error`
+        // rather than silently trimmed. Empty string (compose `${OORT_STATUS_TOKEN:-}`) means unset.
+        let token = lookup("OORT_STATUS_TOKEN").filter(|v| !v.is_empty());
+        let version = resolve_status_version(
+            lookup("MOMO_VERSION").as_deref(),
+            lookup("MOMO_BUILD_SHA").as_deref(),
+        );
+        let (disabled_workers, disabled_workers_error) =
+            match parse_status_disabled_workers(lookup(STATUS_DISABLED_WORKERS_ENV).as_deref()) {
+                Ok(set) => (set, None),
+                Err(message) => (std::collections::BTreeSet::new(), Some(message)),
+            };
+        Self {
+            enabled,
+            metrics_enabled,
+            token,
+            version,
+            disabled_workers,
+            disabled_workers_error,
+            ..Self::default()
+        }
+    }
+
+    /// Boot-time quality and key-reuse guard (ADR-0234 D1 · H2).
+    ///
+    /// * Absent token is allowed (closes the detailed view with `401` while allowing the
+    ///   unauthenticated two-field summary when `OORT_STATUS_ENABLED=true`).
+    /// * Any configured token must be 32..=256 bytes of printable non-whitespace ASCII, must pass
+    ///   `!is_unsafe_secret`, must have at least 8 distinct characters, and must not reuse any
+    ///   other root secret or master key.
+    #[allow(clippy::too_many_arguments)]
+    pub fn boot_error(
+        &self,
+        jwt_secret: &str,
+        webhook: &WebhookSettings,
+        github_master_key: Option<&str>,
+        realtime: &RealtimeSettings,
+        ephemeral: &EphemeralSettings,
+        agent_gateway: &AgentGatewaySettings,
+    ) -> Option<&'static str> {
+        if let Some(message) = self.disabled_workers_error {
+            return Some(message);
+        }
+        // ADR-0234 D3 (#6857): metrics asked for without the token they open with would leave a
+        // switch that silently does nothing — refuse the boot instead.
+        if self.metrics_enabled && self.token.is_none() {
+            return Some("OORT_METRICS_ENABLED=true needs OORT_STATUS_TOKEN");
+        }
+        let token = self.token.as_deref()?;
+        if token.len() < MIN_STATUS_TOKEN_BYTES {
+            return Some("OORT_STATUS_TOKEN must be at least 32 bytes");
+        }
+        if token.len() > MAX_STATUS_TOKEN_BYTES {
+            return Some("OORT_STATUS_TOKEN must be at most 256 bytes");
+        }
+        if !token.bytes().all(|b| b.is_ascii_graphic()) {
+            return Some(
+                "OORT_STATUS_TOKEN must contain only printable ASCII characters without whitespace",
+            );
+        }
+        if is_unsafe_secret(token) {
+            return Some("OORT_STATUS_TOKEN must not use a weak or placeholder value");
+        }
+        let mut seen = [false; 128];
+        let mut distinct = 0usize;
+        for byte in token.bytes() {
+            let idx = byte as usize;
+            if idx < seen.len() && !seen[idx] {
+                seen[idx] = true;
+                distinct += 1;
+            }
+        }
+        if distinct < MIN_STATUS_TOKEN_DISTINCT_BYTES {
+            return Some(
+                "OORT_STATUS_TOKEN has insufficient entropy (too few distinct characters)",
+            );
+        }
+        if !jwt_secret.is_empty() && constant_time_eq(token, jwt_secret) {
+            return Some("OORT_STATUS_TOKEN must not reuse JWT_HMAC");
+        }
+        if !webhook.outbound_master_key.is_empty()
+            && constant_time_eq(token, &webhook.outbound_master_key)
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse OUTBOUND_WEBHOOK_MASTER_KEY");
+        }
+        if !webhook.ingress_master_key.is_empty()
+            && constant_time_eq(token, &webhook.ingress_master_key)
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse WEBHOOK_INGRESS_MASTER_KEY");
+        }
+        if github_master_key.is_some_and(|key| !key.is_empty() && constant_time_eq(token, key)) {
+            return Some("OORT_STATUS_TOKEN must not reuse GITHUB_APP_MASTER_KEY");
+        }
+        if realtime
+            .cent_token_hmac
+            .as_deref()
+            .is_some_and(|key| !key.is_empty() && constant_time_eq(token, key))
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse CENT_TOKEN_HMAC");
+        }
+        if realtime
+            .cent_proxy_secret
+            .as_deref()
+            .is_some_and(|key| !key.is_empty() && constant_time_eq(token, key))
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse CENT_PROXY_SECRET");
+        }
+        if ephemeral
+            .cent_api_key
+            .as_deref()
+            .is_some_and(|key| !key.is_empty() && constant_time_eq(token, key))
+        {
+            return Some("OORT_STATUS_TOKEN must not reuse CENT_API_KEY");
+        }
+        if !agent_gateway.secret.is_empty() && constant_time_eq(token, &agent_gateway.secret) {
+            return Some("OORT_STATUS_TOKEN must not reuse MOMO_AGENT_GATEWAY_SECRET");
+        }
+        None
+    }
+}
+
+fn sanitize_status_version(raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 64
+        || trimmed.eq_ignore_ascii_case("unknown")
+        || !trimmed.bytes().all(|b| b.is_ascii_graphic())
+    {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn resolve_status_version(momo_version: Option<&str>, build_sha: Option<&str>) -> String {
+    sanitize_status_version(momo_version)
+        .or_else(|| sanitize_status_version(build_sha))
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
 }
 
 /// `PLATFORM_ADMIN_EMAILS` → lowercased, comma-split, blanks dropped.
@@ -3223,23 +4138,27 @@ impl Config {
             );
         }
 
-        // B4.2: the only settings misconfiguration worth refusing a boot over.
-        // A *missing* provider master key closes the surface (503); a *reused*
-        // one silently merges two blast radii, so it is fatal here rather than
-        // discovered after a leak.
         let settings = SettingsConfig::from_env();
         let cohosted = CohostedAgentConfig::from_env();
         let login_relay = LoginRelayConfig::from_env();
-        if let Some(message) = settings.boot_error(&jwt_secret, &webhook) {
+        // ADR-0205 D1 (#3947): the GitHub App key is an independent root. Absent is fine (503);
+        // a key shared with JWT / either webhook root refuses the boot.
+        let github = GithubAppSettings::from_env();
+        if let Some(message) = github.boot_error(&jwt_secret, &webhook) {
             return Err(ConfigError::InvalidSecurity(message));
         }
-        // ADR-0205 D1 (#3947): the GitHub App key is an independent root. Absent is fine (503);
-        // a key shared with JWT / provider link / either webhook root refuses the boot.
-        let github = GithubAppSettings::from_env();
-        if let Some(message) = github.boot_error(
+
+        let ephemeral = EphemeralSettings::from_env();
+
+        // ADR-0234 D1 · H2 (#6713): installation status token quality and reuse guard.
+        let status = StatusSettings::from_env();
+        if let Some(message) = status.boot_error(
             &jwt_secret,
             &webhook,
-            settings.provider_link_master_key.as_deref(),
+            github.master_key.as_deref(),
+            &realtime,
+            &ephemeral,
+            &agent_gateway,
         ) {
             return Err(ConfigError::InvalidSecurity(message));
         }
@@ -3253,11 +4172,56 @@ impl Config {
 
         let (turn, turn_ttl_clamped_from) = turn_policy_from_env();
 
+        // ADR-0228 D4 금1 (#6456, #6476): parse model vault settings (including
+        // the shared `MOMO_INSTANCE_ID` source) strictly so malformed key ref,
+        // wrap generation, or installation id refuses boot instead of silently
+        // falling back to defaults.
+        let model_vault = model_vault_from_env()?;
+
+        // ADR-0228 D4 금1 ②-1 (#6665): parse internal seal door origin and
+        // mutual auth key strictly and refuse reuse of other API secrets at boot.
+        let model_vault_seal = ModelVaultSealClientConfig::from_env()?;
+        if let Some(message) =
+            model_vault_seal.boot_error(&jwt_secret, &webhook, github.master_key.as_deref())
+        {
+            return Err(ConfigError::InvalidSecurity(message));
+        }
+
+        // ADR-0162 증보 17 QA2 §4 (#7505): dedicated previewToken signing secret validation.
+        let hosted_quick_add_preview = HostedQuickAddPreviewSecretSettings::from_env();
+        if let Some(message) = hosted_quick_add_preview.boot_error(&jwt_secret, &webhook) {
+            return Err(ConfigError::InvalidSecurity(message));
+        }
+        let hosted_quick_add_preview_key = hosted_quick_add_preview.resolve_key(&jwt_secret);
+
+        // #6942: every root secret against every other, from one list. The per-surface checks
+        // above keep their sentences and run first; this catches the pairs none of them was
+        // written to see (the status token was checked before the vault key was even parsed).
+        if let Some((secret, reused)) = first_reused_secret_pair(&distinct_server_secrets(
+            &jwt_secret,
+            &webhook,
+            github.master_key.as_deref(),
+            model_vault_seal.internal_auth_key.as_deref(),
+            status.token.as_deref(),
+            hosted_quick_add_preview.secret.as_deref(),
+        )) {
+            return Err(ConfigError::SecretReuse(secret, reused));
+        }
+
         // ADR-0146 개정 (#3022): a signature requirement nobody can meet.
-        let device_keys = DeviceKeySettings::from_env();
+        // Feed `device_keys.instance_id` from the exact same `MOMO_INSTANCE_ID`
+        // parse as `model_vault` so server and worker share one installation id
+        // source (#6476).
+        let mut device_keys = DeviceKeySettings::from_env();
+        device_keys.instance_id = model_vault.installation_id.clone();
         if let Some(message) = device_keys.boot_error() {
             return Err(ConfigError::InvalidSecurity(message));
         }
+
+        // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): read both memory operator switches
+        // through the single shared reader (`momo-server` + `momo-agent-worker`). Invalid values
+        // refuse server boot.
+        let memory_operator_switches = momo_agent::MemoryOperatorSwitches::from_env()?;
 
         Ok(Config {
             host: env_or("HOST", "0.0.0.0"),
@@ -3271,6 +4235,7 @@ impl Config {
             realtime,
             settings,
             github,
+            status,
             cohosted,
             login_relay,
             rate_limit: RateLimitConfig::from_env(),
@@ -3281,13 +4246,15 @@ impl Config {
             scheduler: SchedulerSettings::from_env(),
             attachment_reclaim: AttachmentReclaimSettings::from_env(),
             device_keys,
+            model_vault,
+            model_vault_seal,
             cloud_box: CloudBoxConfig::from_env(),
             // ADR-0149: never fatal. An instance that was not given the
             // Centrifugo publish credential keeps 휘발 신호 off and answers 503
             // on the two routes — the same posture as every other subsystem
             // here, and byte-for-byte today's behaviour for a deployment that
             // does not update its env block.
-            ephemeral: EphemeralSettings::from_env(),
+            ephemeral,
             // #1222 / ADR-0004 증보 4: validated above, because unlike every
             // other subsystem here an absent value cannot mean "closed" — a
             // webhook secret is *derived*, so a defaulted key silently changes
@@ -3299,8 +4266,9 @@ impl Config {
             cors: CorsConfig::from_env(),
             drive,
             // ADR-0122: optional as a complete unit. Partial or invalid input
-            // closes only the huddle surface; the rest of the server boots.
-            livekit: LiveKitConfig::from_env(),
+            // closes only the huddle surface; the rest of the server boots. A
+            // complete unit with an outside plaintext URL is fatal (D-H11 2).
+            livekit: LiveKitConfig::from_env()?,
             // LIVE-5a: never fatal, and never closing. An instance that names no
             // relay hands back an empty `ice_servers`, and the producer keeps
             // the static credential the template already carries — which is the
@@ -3308,8 +4276,30 @@ impl Config {
             // then remove the old one), expressed as a default.
             turn,
             turn_ttl_clamped_from,
+            memory_operator_switches,
+            hosted_quick_add_enabled: hosted_quick_add_enabled_from_env(),
+            hosted_quick_add_preview_key,
+            live_activity_enabled: live_activity_enabled_from_env(),
+            apns_ios_bundle_id: parse_apns_ios_bundle_id(env(APNS_IOS_BUNDLE_ID_ENV).as_deref())
+                .map_err(ConfigError::InvalidSecurity)?,
+            apns_env: parse_optional_apns_env(env(APNS_ENV_ENV).as_deref())
+                .map_err(ConfigError::InvalidSecurity)?,
         })
     }
+}
+
+/// Parse model vault settings from the process environment, surfacing invalid
+/// `MOMO_INSTANCE_ID`, `MODEL_VAULT_MASTER_KEY_REF`, or `MODEL_VAULT_WRAP_GENERATION`
+/// values as boot errors instead of silently defaulting (#6476).
+fn model_vault_from_env() -> Result<momo_settings::ModelVaultConfig, ConfigError> {
+    model_vault_from_lookup_os(|name| std::env::var_os(name))
+}
+
+fn model_vault_from_lookup_os(
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<momo_settings::ModelVaultConfig, ConfigError> {
+    momo_settings::ModelVaultConfig::from_lookup_os(lookup)
+        .map_err(|err| ConfigError::InvalidSecurity(err.static_message()))
 }
 
 /// Build the api-role pool config. `DATABASE_URL` wins (the same variable the
@@ -3808,6 +4798,19 @@ mod tests {
         }
         assert!(cloud_box_gate_open(Some("true")));
         assert!(cloud_box_gate_open(Some(" true\n")));
+    }
+
+    #[test]
+    fn channel_archive_gate_is_closed_unless_exactly_true() {
+        assert!(!channel_archive_gate_open(None));
+        for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on", "tru"] {
+            assert!(
+                !channel_archive_gate_open(Some(closed)),
+                "{closed:?} must stay closed"
+            );
+        }
+        assert!(channel_archive_gate_open(Some("true")));
+        assert!(channel_archive_gate_open(Some(" true\n")));
     }
 
     #[test]
@@ -4392,6 +5395,23 @@ mod tests {
                 "{refused:?} must keep the default: a guessable surface has no off value"
             );
         }
+        // …nor an off value by size: the environment stops at the ceiling (#6175).
+        for (raised, kept) in [
+            ("30", 30),
+            ("31", PASSWORD_GUESS_PER_ACCOUNT_CEILING),
+            ("1000", PASSWORD_GUESS_PER_ACCOUNT_CEILING),
+            ("4294967295", PASSWORD_GUESS_PER_ACCOUNT_CEILING),
+        ] {
+            assert_eq!(
+                RateLimitConfig::from_lookup(lookup(
+                    "RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT",
+                    raised
+                ))
+                .password_guess_per_account_limit,
+                kept,
+                "{raised:?}"
+            );
+        }
         // the other password knob does not leak into this one
         assert_eq!(
             RateLimitConfig::from_lookup(lookup("RATE_LIMIT_PASSWORD_CHANGE_PER_MEMBER", "2"))
@@ -4466,9 +5486,43 @@ mod tests {
                 defaults.thread_read_all_per_member_limit,
                 defaults.channel_join_per_member_limit,
                 defaults.channel_edit_per_member_limit,
+                defaults.attachment_list_per_member_limit,
             ),
-            (120, 600, 60, 60, 240, 10, 60, 60, 60, 60, 60),
+            (120, 600, 60, 60, 240, 10, 60, 60, 60, 60, 60, 120),
             "a default changed: update ADR-0208 증보 1 (ADR-0170 증보 D13 and 2026-11-01 D20 for the unfurl ones, ADR-0218 §8 H11 for the photo one, ADR-0151 증보 5 D5 for the media write, ADR-0124 증보 5 for the thread read-all), docs/api/openapi.yaml and infra/.env.example with it"
+        );
+        // A tuple stops at twelve; the thirteenth and fourteenth are pinned on their own.
+        assert_eq!(
+            defaults.work_item_create_per_member_limit, 60,
+            "a default changed: update ADR-0208 증보 1 (ADR-0222 for the work item create), docs/api/openapi.yaml and infra/.env.example with it"
+        );
+        assert_eq!(
+            defaults.message_ref_resolve_per_member_limit, 60,
+            "a default changed: update ADR-0226 D10, docs/api/openapi.yaml and infra/.env.example with it"
+        );
+        assert_eq!(
+            defaults.huddle_start_per_member_limit, 10,
+            "a default changed: update ADR-0208 증보 1 (#6405 for huddle start), docs/api/openapi.yaml and infra/.env.example with it"
+        );
+        assert_eq!(
+            (
+                defaults.group_dm_create_per_member_limit,
+                defaults.group_dm_rename_per_member_limit,
+                defaults.group_dm_create_per_hour_limit,
+                defaults.group_dm_create_per_day_limit,
+                defaults.group_dm_create_pair_per_day_limit,
+                defaults.group_dm_max_pending_admission_rooms,
+            ),
+            (30, 30, 20, 60, 5, 3),
+            "a group DM rate-limit default changed: update ADR-0221 D2 (#5390), docs/api/openapi.yaml and infra/.env.example with it"
+        );
+        assert_eq!(
+            defaults.message_search_per_member_limit, 30,
+            "a default changed: update docs/api/openapi.yaml (#6677) and infra/.env.example with it"
+        );
+        assert_eq!(
+            defaults.photo_model_per_member_limit, 30,
+            "a default changed: update docs/api/openapi.yaml and infra/rust/README.md (#7223) with it"
         );
         for (name, limit) in [
             (
@@ -4485,12 +5539,38 @@ mod tests {
             ("thread read-all", defaults.thread_read_all_per_member_limit),
             ("channel join", defaults.channel_join_per_member_limit),
             ("channel edit", defaults.channel_edit_per_member_limit),
+            ("attachment list", defaults.attachment_list_per_member_limit),
+            (
+                "work item create",
+                defaults.work_item_create_per_member_limit,
+            ),
+            (
+                "message ref resolve",
+                defaults.message_ref_resolve_per_member_limit,
+            ),
+            ("huddle start", defaults.huddle_start_per_member_limit),
+            ("group dm create", defaults.group_dm_create_per_member_limit),
+            ("group dm rename", defaults.group_dm_rename_per_member_limit),
+            ("message search", defaults.message_search_per_member_limit),
+            ("photo model", defaults.photo_model_per_member_limit),
         ] {
             assert!(
                 limit > 0,
                 "a default of 0 would ship the {name} surface unguarded"
             );
         }
+        assert!(
+            defaults.group_dm_create_per_member_limit >= defaults.group_dm_create_per_hour_limit,
+            "the 60s write budget must not mask the 1-hour group DM creation cap"
+        );
+        assert!(
+            defaults.group_dm_create_per_day_limit >= defaults.group_dm_create_per_hour_limit,
+            "the 24-hour group DM cap must be at least the 1-hour cap"
+        );
+        assert!(
+            defaults.group_dm_create_pair_per_day_limit <= defaults.group_dm_create_per_hour_limit,
+            "the per-pair 24-hour cap must be at most the hourly creator cap"
+        );
         assert!(
             i64::from(defaults.scheduled_write_per_member_limit)
                 >= momo_messaging::SCHEDULE_PENDING_LIMIT,
@@ -4517,6 +5597,14 @@ mod tests {
         assert!(
             defaults.message_send_per_agent_limit > defaults.message_send_per_member_limit,
             "an agent's tool-result bursts are the reason the agent budget is the larger one"
+        );
+        assert!(
+            defaults.huddle_start_per_member_limit < defaults.message_send_per_member_limit,
+            "huddle start pushes skip delay and bulk collapsing, so its budget must stay stricter than message send"
+        );
+        assert!(
+            defaults.huddle_start_per_member_limit >= 2,
+            "ordinary huddle use (start, end, restart) must fit inside one window"
         );
     }
 
@@ -4612,7 +5700,140 @@ mod tests {
             },
             "the channel edit name moves its own field and nothing else"
         );
-        // 0 is the operator's off switch; a value that is not a number is not one.
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER", "18")),
+            RateLimitConfig {
+                attachment_list_per_member_limit: 18,
+                ..defaults
+            },
+            "the attachment list name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER", "19")),
+            RateLimitConfig {
+                work_item_create_per_member_limit: 19,
+                ..defaults
+            },
+            "the work item create name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER", "20")),
+            RateLimitConfig {
+                message_ref_resolve_per_member_limit: 20,
+                ..defaults
+            },
+            "the message ref resolve name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_HUDDLE_START_PER_MEMBER", "20")),
+            RateLimitConfig {
+                huddle_start_per_member_limit: 20,
+                ..defaults
+            },
+            "the huddle start name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER", "42")),
+            RateLimitConfig {
+                group_dm_create_per_member_limit: 42,
+                ..defaults
+            },
+            "the group DM create member-write name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER", "43")),
+            RateLimitConfig {
+                group_dm_rename_per_member_limit: 43,
+                ..defaults
+            },
+            "the group DM rename member-write name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_HOUR", "15")),
+            RateLimitConfig {
+                group_dm_create_per_hour_limit: 15,
+                ..defaults
+            },
+            "the group DM hourly cap name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_DAY", "45")),
+            RateLimitConfig {
+                group_dm_create_per_day_limit: 45,
+                ..defaults
+            },
+            "the group DM daily cap name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_CREATE_PAIR_PER_DAY", "4")),
+            RateLimitConfig {
+                group_dm_create_pair_per_day_limit: 4,
+                ..defaults
+            },
+            "the group DM pair cap name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup(
+                "RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS",
+                "2"
+            )),
+            RateLimitConfig {
+                group_dm_max_pending_admission_rooms: 2,
+                ..defaults
+            },
+            "the group DM pending admission rooms cap name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER", " 25 ")),
+            RateLimitConfig {
+                message_search_per_member_limit: 25,
+                ..defaults
+            },
+            "the message search name moves its own field and nothing else"
+        );
+        // 0 is the operator's off switch for member-write budgets; group DM abuse caps have no off switch.
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER", "0"))
+                .message_search_per_member_limit,
+            0
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER", "many")),
+            defaults,
+            "an unparseable message search value keeps the default"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_HUDDLE_START_PER_MEMBER", "0"))
+                .huddle_start_per_member_limit,
+            0
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER", "0"))
+                .group_dm_create_per_member_limit,
+            0
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_GROUP_DM_RENAME_PER_MEMBER", "0"))
+                .group_dm_rename_per_member_limit,
+            0
+        );
+        for no_off_switch in [
+            "RATE_LIMIT_GROUP_DM_CREATE_PER_HOUR",
+            "RATE_LIMIT_GROUP_DM_CREATE_PER_DAY",
+            "RATE_LIMIT_GROUP_DM_CREATE_PAIR_PER_DAY",
+            "RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS",
+        ] {
+            assert_eq!(
+                RateLimitConfig::from_lookup(lookup(no_off_switch, "0")),
+                defaults,
+                "{no_off_switch}=0 must keep default (no off switch)"
+            );
+            assert_eq!(
+                RateLimitConfig::from_lookup(lookup(no_off_switch, "many")),
+                defaults,
+                "{no_off_switch}=many must keep default"
+            );
+        }
         assert_eq!(
             RateLimitConfig::from_lookup(lookup("RATE_LIMIT_MESSAGE_SEND_PER_AGENT", "0"))
                 .message_send_per_agent_limit,
@@ -4720,48 +5941,6 @@ mod tests {
             rendered.contains("cent_api_key_configured: true"),
             "{rendered}"
         );
-    }
-
-    #[test]
-    fn livekit_is_configured_only_as_a_complete_valid_unit() {
-        assert!(LiveKitConfig::parse(None, None, None).is_none());
-        assert!(LiveKitConfig::parse(Some("key"), Some("secret"), None).is_none());
-        assert!(
-            LiveKitConfig::parse(Some("key"), Some("secret"), Some("localhost:7880")).is_none()
-        );
-        assert!(
-            LiveKitConfig::parse(Some("key"), Some("secret"), Some("ftp://livekit:7880")).is_none()
-        );
-        let config = LiveKitConfig::parse(
-            Some(" key "),
-            Some(" secret "),
-            Some("ws://livekit.example:7880"),
-        )
-        .expect("complete LiveKit config");
-        assert_eq!(config.api_key(), "key");
-        assert_eq!(config.api_secret(), "secret");
-        assert_eq!(config.url, "ws://livekit.example:7880");
-        assert!(
-            LiveKitConfig::parse(Some("key"), Some("secret"), Some("WSS://livekit.example"))
-                .is_some()
-        );
-    }
-
-    #[test]
-    fn livekit_debug_never_prints_credentials() {
-        let config = LiveKitConfig::parse(
-            Some("public-but-redacted-key"),
-            Some("super-secret-livekit-value"),
-            Some("wss://livekit.example"),
-        )
-        .unwrap();
-        let rendered = format!("{config:?}");
-        assert!(!rendered.contains("public-but-redacted-key"), "{rendered}");
-        assert!(
-            !rendered.contains("super-secret-livekit-value"),
-            "{rendered}"
-        );
-        assert!(rendered.contains("api_key_configured: true"), "{rendered}");
     }
 
     #[test]
@@ -5177,66 +6356,28 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_provider_master_key_may_reuse_neither_webhook_key() {
-        let settings = |key: &str| SettingsConfig {
-            provider_link_master_key: Some(key.to_string()),
-            ..SettingsConfig::default()
-        };
-        let keys = webhook("ingress-key", "outbound-key");
-
-        assert_eq!(
-            settings("ingress-key").boot_error("jwt-secret", &keys),
-            Some("PROVIDER_LINK_MASTER_KEY must not reuse WEBHOOK_INGRESS_MASTER_KEY")
-        );
-        assert_eq!(
-            settings("outbound-key").boot_error("jwt-secret", &keys),
-            Some("PROVIDER_LINK_MASTER_KEY must not reuse OUTBOUND_WEBHOOK_MASTER_KEY")
-        );
-        assert_eq!(
-            settings("jwt-secret").boot_error("jwt-secret", &keys),
-            Some("PROVIDER_LINK_MASTER_KEY must not reuse JWT_HMAC")
-        );
-        assert_eq!(
-            settings("its-own-key").boot_error("jwt-secret", &keys),
-            None
-        );
-    }
-
-    /// ADR-0205 D1 / acceptance 8: the GitHub key may reuse none of the other four roots.
+    // Model master separation is covered by the worker startup tests (#7662).
+    /// ADR-0205 D1 / acceptance 8: the GitHub key may reuse none of the other API roots.
     #[test]
     fn the_github_app_master_key_may_reuse_no_other_root() {
         let github = |key: &str| GithubAppSettings {
             master_key: Some(key.to_string()),
         };
         let keys = webhook("ingress-key", "outbound-key");
-        let provider = Some("provider-key");
 
         assert_eq!(
-            github("jwt-secret").boot_error("jwt-secret", &keys, provider),
+            github("jwt-secret").boot_error("jwt-secret", &keys),
             Some("GITHUB_APP_MASTER_KEY must not reuse JWT_HMAC")
         );
         assert_eq!(
-            github("outbound-key").boot_error("jwt-secret", &keys, provider),
+            github("outbound-key").boot_error("jwt-secret", &keys),
             Some("GITHUB_APP_MASTER_KEY must not reuse OUTBOUND_WEBHOOK_MASTER_KEY")
         );
         assert_eq!(
-            github("ingress-key").boot_error("jwt-secret", &keys, provider),
+            github("ingress-key").boot_error("jwt-secret", &keys),
             Some("GITHUB_APP_MASTER_KEY must not reuse WEBHOOK_INGRESS_MASTER_KEY")
         );
-        assert_eq!(
-            github("provider-key").boot_error("jwt-secret", &keys, provider),
-            Some("GITHUB_APP_MASTER_KEY must not reuse PROVIDER_LINK_MASTER_KEY")
-        );
-        assert_eq!(
-            github("its-own-key").boot_error("jwt-secret", &keys, provider),
-            None
-        );
-        // No provider key configured: nothing to collide with, and the others still apply.
-        assert_eq!(
-            github("its-own-key").boot_error("jwt-secret", &keys, None),
-            None
-        );
+        assert_eq!(github("its-own-key").boot_error("jwt-secret", &keys), None);
     }
 
     /// Absence closes the GitHub surface; it never refuses a boot.
@@ -5244,7 +6385,7 @@ mod tests {
     fn an_absent_github_app_master_key_is_not_a_boot_error() {
         let keys = webhook("ingress-key", "outbound-key");
         assert_eq!(
-            GithubAppSettings::default().boot_error("jwt-secret", &keys, Some("provider-key")),
+            GithubAppSettings::default().boot_error("jwt-secret", &keys),
             None
         );
         let rendered = format!(
@@ -5478,5 +6619,576 @@ mod tests {
         assert!(hosted.is_enabled() && !hosted.dev_login_enabled());
         let both = hosted.with_dev_login_for_tests("https://oort.example/oauth/cli");
         assert!(both.is_enabled() && both.dev_login_enabled());
+    }
+
+    /// ADR-0151 증보 10 P8 · P3 5 (#6013): the picture switch is on unless set to anything but `true`
+    /// (a misspelled kill closes it), and the edge is trusted only for an exact `true`.
+    #[test]
+    fn the_agent_uploads_switches_lean_closed_on_a_typo() {
+        let with = |pictures: Option<&str>, edge: Option<&str>| {
+            agent_uploads_from_lookup(|key| match key {
+                "MOMO_AGENT_PORT_PICTURES" => pictures.map(str::to_string),
+                "MOMO_AGENT_UPLOADS_TRUSTED_EDGE" => edge.map(str::to_string),
+                _ => None,
+            })
+        };
+        assert_eq!(with(None, None), AgentUploadsConfig::default());
+        assert!(with(None, None).pictures_enabled && !with(None, None).trusted_edge);
+        assert!(with(Some("true"), None).pictures_enabled);
+        for off in ["false", "0", "off", "True", "flase"] {
+            assert!(!with(Some(off), None).pictures_enabled, "{off}");
+        }
+        assert!(with(None, Some("true")).trusted_edge);
+        for not_trusted in ["1", "yes", "True", "on"] {
+            assert!(!with(None, Some(not_trusted)).trusted_edge, "{not_trusted}");
+        }
+    }
+
+    /// ADR-0229 D3 (#6499): work-item handoff notifications ship off and only exact `"true"`
+    /// opens them.
+    #[test]
+    fn work_item_handoff_notifications_switch_defaults_off_and_accepts_only_exact_true() {
+        assert!(!parse_work_item_handoff_notifications_enabled(None));
+        assert!(parse_work_item_handoff_notifications_enabled(Some("true")));
+        assert!(parse_work_item_handoff_notifications_enabled(Some(
+            " true "
+        )));
+        for off in ["", " ", "false", "0", "1", "TRUE", "True", "yes", "on"] {
+            assert!(
+                !parse_work_item_handoff_notifications_enabled(Some(off)),
+                "{off:?}"
+            );
+        }
+    }
+
+    /// #6772: the default-identity seat ships on; only an operator's explicit non-`true` value turns
+    /// it off.
+    #[test]
+    fn default_identity_seat_switch_defaults_on_and_any_other_value_turns_it_off() {
+        assert!(parse_default_identity_seat_enabled(None));
+        assert!(parse_default_identity_seat_enabled(Some("")));
+        assert!(parse_default_identity_seat_enabled(Some(" true ")));
+        for off in ["false", "0", "off", "no", "TRUE", "True"] {
+            assert!(!parse_default_identity_seat_enabled(Some(off)), "{off:?}");
+        }
+    }
+
+    /// ADR-0229 D3 (#6646): the channel access layer ships off and only exact
+    /// `"true"` opens it.
+    #[test]
+    fn channel_access_layer_switch_defaults_off_and_accepts_only_exact_true() {
+        assert!(!parse_channel_access_layer_enabled(None));
+        assert!(parse_channel_access_layer_enabled(Some("true")));
+        assert!(parse_channel_access_layer_enabled(Some(" true ")));
+        for off in ["", " ", "false", "0", "1", "TRUE", "True", "yes", "on"] {
+            assert!(!parse_channel_access_layer_enabled(Some(off)), "{off:?}");
+        }
+    }
+
+    #[test]
+    fn the_group_dm_switch_defaults_closed_and_opens_only_on_exact_true() {
+        assert!(!group_dm_gate_open(None));
+        assert!(group_dm_gate_open(Some("true")));
+        assert!(group_dm_gate_open(Some(" true ")));
+        for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on"] {
+            assert!(!group_dm_gate_open(Some(closed)), "{closed}");
+        }
+    }
+
+    #[test]
+    fn the_memory_topic_read_switch_defaults_closed_and_opens_only_on_exact_true() {
+        assert!(!memory_topic_read_gate_open(None));
+        assert!(memory_topic_read_gate_open(Some("true")));
+        assert!(memory_topic_read_gate_open(Some(" true ")));
+        for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on"] {
+            assert!(!memory_topic_read_gate_open(Some(closed)), "{closed}");
+        }
+    }
+
+    #[test]
+    fn config_from_env_wires_shared_memory_operator_switches_and_rejects_invalid_values() {
+        let source = include_str!("config.rs");
+        let start = source
+            .find("pub fn from_env() -> Result<Config, ConfigError> {")
+            .expect("Config::from_env");
+        let body = &source[start..];
+        let end = body.find("Ok(Config {").expect("Config::from_env body");
+        assert!(
+            body[..end].contains("momo_agent::MemoryOperatorSwitches::from_env()?"),
+            "Config::from_env must read memory switches through the single shared function"
+        );
+
+        let err: ConfigError = momo_agent::MemoryOperatorSwitches::from_lookup_os(|name| {
+            (name == momo_agent::MEMORY_READ_TOOLS_ENV).then(|| "yes".into())
+        })
+        .unwrap_err()
+        .into();
+        assert!(matches!(err, ConfigError::InvalidMemorySwitch(_)));
+        assert!(err.to_string().contains(momo_agent::MEMORY_READ_TOOLS_ENV));
+        assert!(!err.to_string().contains("yes"));
+
+        let err: ConfigError = momo_agent::MemoryOperatorSwitches::from_lookup_os(|name| {
+            (name == momo_agent::MEMORY_OFF_SERVER_DELIVERY_ENV).then(|| "1".into())
+        })
+        .unwrap_err()
+        .into();
+        assert!(matches!(err, ConfigError::InvalidMemorySwitch(_)));
+        assert!(err
+            .to_string()
+            .contains(momo_agent::MEMORY_OFF_SERVER_DELIVERY_ENV));
+    }
+
+    /// Invalid model vault key ref, wrap generation, or installation id must
+    /// refuse server boot with `ConfigError::InvalidSecurity` instead of
+    /// silently falling back to defaults.
+    #[test]
+    fn model_vault_config_fails_boot_on_invalid_values() {
+        let ok = model_vault_from_lookup_os(|k| match k {
+            momo_settings::MOMO_INSTANCE_ID_ENV => Some("inst-srv-6476".into()),
+            momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV => Some("vault-key-v2".into()),
+            momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV => Some("2".into()),
+            _ => None,
+        })
+        .expect("valid model vault settings boot");
+        assert_eq!(ok.installation_id.as_deref(), Some("inst-srv-6476"));
+        assert_eq!(ok.master_key_ref, "vault-key-v2");
+        assert_eq!(ok.wrap_generation, 2);
+
+        for (env_key, bad_val) in [
+            (momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV, "bad\nref"),
+            (momo_settings::MODEL_VAULT_MASTER_KEY_REF_ENV, "   "),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "0"),
+            (momo_settings::MODEL_VAULT_WRAP_GENERATION_ENV, "not-a-num"),
+            (momo_settings::MOMO_INSTANCE_ID_ENV, "inst\nbad"),
+        ] {
+            let err = model_vault_from_lookup_os(|k| (k == env_key).then(|| bad_val.into()))
+                .expect_err("invalid model vault setting must refuse server boot");
+            let msg = err.to_string();
+            assert!(
+                matches!(err, ConfigError::InvalidSecurity(_)) && msg.contains(env_key),
+                "expected InvalidSecurity naming {env_key}, got {msg}"
+            );
+        }
+    }
+
+    #[test]
+    fn model_vault_seal_client_config_validates_and_enforces_key_separation() {
+        let auth_key_owned = ["mv-auth-", &"a1b2".repeat(10)].concat();
+        let auth_key = auth_key_owned.as_str();
+        let master_key_owned = ["pl-master-", &"c3d4".repeat(10)].concat();
+        let master_key = master_key_owned.as_str();
+        let ok = ModelVaultSealClientConfig::from_lookup_os(|k| match k {
+            momo_settings::MODEL_VAULT_SEAL_ORIGIN_ENV => Some("http://agent-worker:8091".into()),
+            momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV => Some(auth_key.into()),
+            _ => None,
+        })
+        .expect("valid seal client config must pass");
+        assert_eq!(ok.origin.as_deref(), Some("http://agent-worker:8091"));
+        assert!(!format!("{ok:?}").contains(auth_key));
+
+        let webhook = WebhookSettings {
+            ingress_master_key: "ingress-webhook-master-key-6665-server-unique".to_string(),
+            outbound_master_key: "outbound-webhook-master-key-6665-server-unique".to_string(),
+            ..WebhookSettings::default()
+        };
+        assert!(ok
+            .boot_error(
+                "jwt-secret-distinct-6665",
+                &webhook,
+                Some("github-master-distinct-6665"),
+            )
+            .is_none());
+
+        // Reusing GITHUB_APP_MASTER_KEY refuses boot without echoing the value.
+        let reused = ModelVaultSealClientConfig {
+            origin: Some("http://agent-worker:8091".to_string()),
+            internal_auth_key: Some(master_key.to_string()),
+        };
+        let err = reused
+            .boot_error("jwt-secret-distinct-6665", &webhook, Some(master_key))
+            .expect("reusing GITHUB_APP_MASTER_KEY must fail boot");
+        assert!(err.contains("GITHUB_APP_MASTER_KEY"));
+        assert!(!err.contains(master_key));
+
+        // Bad origin / bad auth key refuses boot.
+        for (env_key, bad_val) in [
+            (
+                momo_settings::MODEL_VAULT_SEAL_ORIGIN_ENV,
+                "http://agent-worker:8091/path",
+            ),
+            (
+                momo_settings::MODEL_VAULT_SEAL_ORIGIN_ENV,
+                "http://user:pass@agent-worker:8091",
+            ),
+            (momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV, "short"),
+            (
+                momo_settings::MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
+                "${{shared.MODEL_VAULT_INTERNAL_AUTH_KEY}}",
+            ),
+        ] {
+            let err = ModelVaultSealClientConfig::from_lookup_os(|k| {
+                (k == env_key).then(|| bad_val.into())
+            })
+            .expect_err("invalid seal client setting must refuse boot");
+            assert!(
+                matches!(err, ConfigError::InvalidSecurity(_)) && err.to_string().contains(env_key),
+                "expected InvalidSecurity naming {env_key}, got {err}"
+            );
+        }
+    }
+    /// #6942 — the list is written out here by hand, **not** read from
+    /// [`distinct_server_secrets`], so dropping a secret from the production list turns this red.
+    const EXPECTED_DISTINCT_SECRETS: [&str; 7] = [
+        "JWT_HMAC",
+        "OUTBOUND_WEBHOOK_MASTER_KEY",
+        "WEBHOOK_INGRESS_MASTER_KEY",
+        "GITHUB_APP_MASTER_KEY",
+        "MODEL_VAULT_INTERNAL_AUTH_KEY",
+        "OORT_STATUS_TOKEN",
+        "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET",
+    ];
+
+    /// Seven distinct values, in [`EXPECTED_DISTINCT_SECRETS`] order.
+    const DISTINCT_6942: [&str; 7] = [
+        "jwt-6942-Qm4rX9sTk2vL7nB3cF6hJ1kD5zY0aE",
+        "outbound-6942-Wq8eR5tY2uI9oP3aS6dF1gH4jK7",
+        "ingress-6942-Zx3cV8bN1mQ6wE9rT2yU5iO7pA4s",
+        "github-6942-Mn7bV4cX1zL8kJ5hG2fD9sA6pO3iU",
+        "vault-6942-Tr2eW9qA6sD3fG8hJ5kL1zX4cV7bN",
+        "status-6942-Yu6iO3pA9sD2fG5hJ8kL4zX1cV7bNm",
+        "quickadd-7505-Kp3mN8qR2vW5yB9cD4fG7hJ1kL6",
+    ];
+
+    fn secrets_6942(values: [Option<&str>; 7]) -> Vec<(&'static str, Option<String>)> {
+        let webhook = WebhookSettings {
+            outbound_master_key: values[1].unwrap_or_default().to_string(),
+            ingress_master_key: values[2].unwrap_or_default().to_string(),
+            ..WebhookSettings::default()
+        };
+        distinct_server_secrets(
+            values[0].unwrap_or_default(),
+            &webhook,
+            values[3],
+            values[4],
+            values[5],
+            values[6],
+        )
+        .into_iter()
+        .map(|(name, value)| (name, value.map(str::to_string)))
+        .collect()
+    }
+
+    fn reused_6942(values: [Option<&str>; 7]) -> Option<(&'static str, &'static str)> {
+        let owned = secrets_6942(values);
+        let borrowed: Vec<(&'static str, Option<&str>)> = owned
+            .iter()
+            .map(|(name, value)| (*name, value.as_deref()))
+            .collect();
+        first_reused_secret_pair(&borrowed)
+    }
+
+    #[test]
+    fn the_distinct_secret_list_names_every_root_secret() {
+        let names: Vec<&str> = secrets_6942(DISTINCT_6942.map(Some))
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(names, EXPECTED_DISTINCT_SECRETS);
+        // Every name carries its own value through (a slot wired to the wrong input is red).
+        for ((name, value), expected) in secrets_6942(DISTINCT_6942.map(Some))
+            .into_iter()
+            .zip(DISTINCT_6942)
+        {
+            assert_eq!(
+                value.as_deref(),
+                Some(expected),
+                "{name} carries its own value"
+            );
+        }
+    }
+
+    /// Positive control: all different boots; unset and empty values are never "the same".
+    #[test]
+    fn distinct_or_unset_secrets_pass() {
+        assert_eq!(reused_6942(DISTINCT_6942.map(Some)), None);
+        // Every optional secret unset (the webhook pair stays required and distinct).
+        let mut unset = DISTINCT_6942.map(Some);
+        for slot in [3, 4, 5, 6] {
+            unset[slot] = None;
+        }
+        assert_eq!(reused_6942(unset), None);
+        // Two empty values are not a reuse.
+        let mut empty = DISTINCT_6942.map(Some);
+        empty[4] = Some("");
+        empty[5] = Some("");
+        assert_eq!(reused_6942(empty), None);
+    }
+
+    /// Every pair, both members set to the same value, refuses — naming both, never the value.
+    #[test]
+    fn every_pair_of_root_secrets_must_differ() {
+        for earlier in 0..DISTINCT_6942.len() {
+            for later in earlier + 1..DISTINCT_6942.len() {
+                let mut values = DISTINCT_6942.map(Some);
+                values[later] = values[earlier];
+                let (a, b) = (
+                    EXPECTED_DISTINCT_SECRETS[later],
+                    EXPECTED_DISTINCT_SECRETS[earlier],
+                );
+                // ADR-0004 증보 4 D2(a): a webhook key copied from JWT_HMAC is the migration
+                // window, asserted on its own below.
+                if earlier == 0 && (later == 1 || later == 2) {
+                    assert_eq!(reused_6942(values), None, "{a} = {b} is the D2(a) window");
+                    continue;
+                }
+                assert_eq!(reused_6942(values), Some((a, b)), "{a} = {b} must refuse");
+                let message = ConfigError::SecretReuse(a, b).to_string();
+                assert_eq!(
+                    message,
+                    format!("invalid security config: {a} must not reuse {b}")
+                );
+                assert!(!message.contains(DISTINCT_6942[earlier]));
+            }
+        }
+    }
+
+    /// The pair this issue is about, by name.
+    #[test]
+    fn the_status_token_and_the_vault_internal_auth_key_must_differ() {
+        let mut values = DISTINCT_6942.map(Some);
+        values[5] = values[4];
+        assert_eq!(
+            reused_6942(values),
+            Some(("OORT_STATUS_TOKEN", "MODEL_VAULT_INTERNAL_AUTH_KEY"))
+        );
+        // The per-surface checks pass this same configuration: the list is what sees it.
+        let webhook = WebhookSettings {
+            outbound_master_key: DISTINCT_6942[1].to_string(),
+            ingress_master_key: DISTINCT_6942[2].to_string(),
+            ..WebhookSettings::default()
+        };
+        let status = StatusSettings {
+            enabled: true,
+            token: Some(DISTINCT_6942[4].to_string()),
+            ..StatusSettings::default()
+        };
+        assert_eq!(
+            status.boot_error(
+                DISTINCT_6942[0],
+                &webhook,
+                Some(DISTINCT_6942[3]),
+                &RealtimeSettings::default(),
+                &EphemeralSettings::default(),
+                &AgentGatewaySettings::default(),
+            ),
+            None
+        );
+    }
+
+    /// ADR-0004 증보 4 D2(a) still boots; ingress = outbound refuses unless both are the JWT copy.
+    #[test]
+    fn the_webhook_jwt_migration_window_is_the_only_allowed_equality() {
+        let jwt = DISTINCT_6942[0];
+        let mut both_copies = DISTINCT_6942.map(Some);
+        both_copies[1] = Some(jwt);
+        both_copies[2] = Some(jwt);
+        assert_eq!(reused_6942(both_copies), None);
+
+        let mut shared = DISTINCT_6942.map(Some);
+        shared[2] = shared[1];
+        assert_eq!(
+            reused_6942(shared),
+            Some(("WEBHOOK_INGRESS_MASTER_KEY", "OUTBOUND_WEBHOOK_MASTER_KEY"))
+        );
+
+        // Inside the window, the other secrets may still not reuse the JWT copy.
+        let mut window_and_status = both_copies;
+        window_and_status[5] = Some(jwt);
+        assert_eq!(
+            reused_6942(window_and_status),
+            Some(("OORT_STATUS_TOKEN", "JWT_HMAC"))
+        );
+    }
+
+    /// The boot path runs the list check (a refactor that drops the call is red here).
+    #[test]
+    fn config_from_env_runs_the_distinct_secret_check() {
+        let source = include_str!("config.rs");
+        let start = source
+            .find("pub fn from_env() -> Result<Config, ConfigError> {")
+            .expect("Config::from_env");
+        let body = &source[start..];
+        let end = body.find("Ok(Config {").expect("Config::from_env body");
+        let body = &body[..end];
+        assert!(body.contains("first_reused_secret_pair(&distinct_server_secrets("));
+        assert!(body.contains("model_vault_seal.internal_auth_key.as_deref(),"));
+        assert!(body.contains("status.token.as_deref(),"));
+        assert!(body.contains("Err(ConfigError::SecretReuse(secret, reused))"));
+    }
+
+    /// #6942 — a tripwire for a secret this file reads but the list does not hold. Every
+    /// whole-literal ALL_CAPS name in this file that says SECRET, KEY, HMAC or TOKEN must sit in
+    /// exactly one place: the list ([`distinct_server_secrets`]), [`UNLISTED_SECRETS_6942`] (a
+    /// secret deliberately left out, with its reason), or [`NOT_SECRETS_6942`]. A new secret
+    /// read is red here until someone decides which.
+    ///
+    /// `MODEL_VAULT_INTERNAL_AUTH_KEY` is read through a `momo_settings` constant, so the scan
+    /// cannot see its read; the list holds it anyway.
+    const UNLISTED_SECRETS_6942: [(&str, &str); 7] = [
+        ("CENT_TOKEN_HMAC", "seen by the status check only"),
+        ("CENT_PROXY_SECRET", "seen by the status check only"),
+        ("CENT_API_KEY", "seen by the status check only"),
+        ("AGENT_GATEWAY_SECRET", "seen by the status check only"),
+        ("MOMO_TURN_STATIC_AUTH_SECRET", "shared with the TURN relay"),
+        ("MOMO_LIVEKIT_API_SECRET", "shared with LiveKit"),
+        ("HERMES_LOGIN_RELAY_KEY", "shared with the agent"),
+    ];
+
+    /// Names that only look like secrets: an alias, a path, a switch, a number.
+    const NOT_SECRETS_6942: [&str; 10] = [
+        "MOMO_JWT_SECRET",
+        "MOMO_DRIVE_SA_KEY_PATH",
+        "MOMO_LIVEKIT_API_KEY",
+        "MOMO_ALLOW_LEGACY_GATEWAY_SECRET",
+        "CENT_CONNECTION_TOKEN_TTL_SECONDS",
+        "MOMO_AGENT_PORT_RATE_LIMIT_PER_TOKEN",
+        "MOMO_DEV_ACCESS_RATE_LIMIT_PER_TOKEN",
+        "MOMO_DEV_ACCESS_RATE_LIMIT_WRITE_PER_TOKEN",
+        "MOMO_DEV_ACCESS_RATE_LIMIT_SEARCH_PER_TOKEN",
+        "TEAM_AI_DAILY_TOKEN_CAP",
+    ];
+
+    #[test]
+    fn every_secret_name_this_file_reads_is_listed_or_set_aside_on_purpose() {
+        let listed: Vec<&str> = secrets_6942(DISTINCT_6942.map(Some))
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        let source = concat!(
+            include_str!("config.rs"),
+            "\n",
+            include_str!("config/livekit.rs")
+        )
+        .as_bytes();
+        let mut checked = 0usize;
+        for (start, _) in source.iter().enumerate().filter(|(_, byte)| **byte == b'"') {
+            let rest = &source[start + 1..];
+            let len = rest
+                .iter()
+                .take_while(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || **b == b'_')
+                .count();
+            if len == 0 || !rest[0].is_ascii_uppercase() || rest.get(len) != Some(&b'"') {
+                continue;
+            }
+            let name = std::str::from_utf8(&rest[..len]).expect("ascii");
+            // Environment names carry an underscore; the bare words below do not.
+            if !name.contains('_')
+                || !["SECRET", "KEY", "HMAC", "TOKEN"]
+                    .iter()
+                    .any(|word| name.contains(word))
+            {
+                continue;
+            }
+            let places = usize::from(listed.contains(&name))
+                + usize::from(UNLISTED_SECRETS_6942.iter().any(|(n, _)| *n == name))
+                + usize::from(NOT_SECRETS_6942.contains(&name));
+            assert_eq!(places, 1, "{name}: list it, set it aside, or not secret");
+            checked += 1;
+        }
+        // The scan itself must see the names it is meant to guard.
+        assert!(checked >= 20, "scan found only {checked} names");
+    }
+
+    #[test]
+    fn hosted_quick_add_switch_ships_off_and_accepts_only_exact_true() {
+        assert!(!parse_hosted_quick_add_enabled(None));
+        assert!(parse_hosted_quick_add_enabled(Some("true")));
+        assert!(parse_hosted_quick_add_enabled(Some(" true ")));
+        for off in ["", "false", "True", "TRUE", "1", "yes", "on"] {
+            assert!(!parse_hosted_quick_add_enabled(Some(off)), "{off:?}");
+        }
+    }
+
+    #[test]
+    fn hosted_quick_add_preview_secret_refuses_short_or_reused_keys_and_redacts_debug() {
+        let jwt = format!("jwt-{}", "j".repeat(40));
+        let webhook = WebhookSettings {
+            outbound_master_key: format!("outbound-{}", "o".repeat(40)),
+            ingress_master_key: format!("ingress-{}", "i".repeat(40)),
+            ..WebhookSettings::default()
+        };
+
+        // Unset is valid and derives domain-separated key via HKDF-SHA256 from JWT_HMAC.
+        let unset = HostedQuickAddPreviewSecretSettings { secret: None };
+        assert_eq!(unset.boot_error(&jwt, &webhook), None);
+        let derived = unset.resolve_key(&jwt);
+        assert_ne!(&derived[..], &jwt.as_bytes()[..32]);
+
+        // Too short (< 32 bytes) refuses boot.
+        let short = HostedQuickAddPreviewSecretSettings {
+            secret: Some("s".repeat(31)),
+        };
+        assert!(short.boot_error(&jwt, &webhook).is_some());
+
+        // Equal to JWT_HMAC / webhook master key refuses boot.
+        for reused in [
+            jwt.as_str(),
+            webhook.outbound_master_key.as_str(),
+            webhook.ingress_master_key.as_str(),
+        ] {
+            let cfg = HostedQuickAddPreviewSecretSettings {
+                secret: Some(reused.to_string()),
+            };
+            assert!(
+                cfg.boot_error(&jwt, &webhook).is_some(),
+                "reused key must refuse boot"
+            );
+        }
+
+        // Distinct 32+ byte secret passes boot, changes derived key, and is redacted in Debug.
+        let distinct_val = format!("preview-{}", "d".repeat(40));
+        let distinct = HostedQuickAddPreviewSecretSettings {
+            secret: Some(distinct_val.clone()),
+        };
+        assert_eq!(distinct.boot_error(&jwt, &webhook), None);
+        assert_ne!(distinct.resolve_key(&jwt), derived);
+        assert!(!format!("{distinct:?}").contains(&distinct_val));
+    }
+
+    #[test]
+    fn live_activity_config_defaults_off_and_validates_bundle_and_env() {
+        assert!(!parse_live_activity_enabled(None));
+        assert!(parse_live_activity_enabled(Some("true")));
+        assert!(parse_live_activity_enabled(Some(" true ")));
+        for off in ["", "false", "True", "TRUE", "1", "yes", "on"] {
+            assert!(!parse_live_activity_enabled(Some(off)), "{off:?}");
+        }
+
+        assert_eq!(
+            parse_apns_ios_bundle_id(None).unwrap(),
+            momo_push::DEFAULT_IOS_BUNDLE_ID
+        );
+        assert_eq!(
+            parse_apns_ios_bundle_id(Some("  ")).unwrap(),
+            momo_push::DEFAULT_IOS_BUNDLE_ID
+        );
+        assert_eq!(
+            parse_apns_ios_bundle_id(Some("app.momo.ios.dev")).unwrap(),
+            "app.momo.ios.dev"
+        );
+        assert!(parse_apns_ios_bundle_id(Some("app momo ios")).is_err());
+        assert!(parse_apns_ios_bundle_id(Some(&"a".repeat(201))).is_err());
+
+        assert_eq!(parse_optional_apns_env(None).unwrap(), None);
+        assert_eq!(parse_optional_apns_env(Some("  ")).unwrap(), None);
+        assert_eq!(
+            parse_optional_apns_env(Some("sandbox")).unwrap(),
+            Some("sandbox".to_string())
+        );
+        assert_eq!(
+            parse_optional_apns_env(Some("production")).unwrap(),
+            Some("production".to_string())
+        );
+        assert!(parse_optional_apns_env(Some("staging")).is_err());
     }
 }

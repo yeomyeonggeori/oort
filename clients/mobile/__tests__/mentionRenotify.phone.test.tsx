@@ -582,31 +582,30 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
     expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
     expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
 
-    // 4. 새 응답이 403 권한 거절: 여전히 비노출 + 일반 목록 보존.
+    // 4. 새 응답이 403 권한 거절: 공용 가드(#7636)가 받은편지함 캐시를 비워(fail-closed) 오류 상태를 표시한다.
     holdActive = false;
     act(() => {
       releaseReconnect();
     });
     await waitFor(() => {
-      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+      expect(screen.getByTestId('inbox-error')).toBeTruthy();
     });
+    expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
     expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
-    expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+    expect(screen.queryByText('@recipient 일반 멘션 테스트 문구')).toBeNull();
 
-    // 5. 채널 접근 상실(비공개 채널 제거) 후 당겨서 새로고침: 비공개 채널의 다른 캐시 미리보기도 일반 줄로 돌아오지 않음.
+    // 5. 채널 접근 상실(비공개 채널 제거) 후 다시 시도: 비공개 채널의 다른 캐시 미리보기도 일반 줄로 돌아오지 않음.
     world.inboxStatus = 200;
     world.includePrivateChannel = false;
-    await act(async () => {
-      await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
-    });
+    fireEvent.press(screen.getByTestId('inbox-error-retry'));
     await waitFor(() => {
-      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
-      expect(screen.queryByText('@recipient 비공개 채널 추가 테스트 문구')).toBeNull();
+      expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
     });
+    expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+    expect(screen.queryByText('@recipient 비공개 채널 추가 테스트 문구')).toBeNull();
     expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
-    expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
 
-    // 5b. High 2: 접근 상실 뒤 오프라인·403 권한 거절이 이어져도 비공개 채널 두 줄 모두 계속 숨고 공개 줄은 유지.
+    // 5b. High 2: 접근 상실 뒤 오프라인·403 권한 거절이 이어져도 비공개 채널 두 줄 모두 계속 숨긴다.
     act(() => {
       netInfo.__emit({isConnected: false, isInternetReachable: false});
     });
@@ -622,23 +621,17 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
       netInfo.__emit({isConnected: true, isInternetReachable: true});
     });
     await waitFor(() => {
-      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+      expect(screen.getByTestId('inbox-error')).toBeTruthy();
     });
+    expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
     expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
     expect(screen.queryByText('@recipient 비공개 채널 추가 테스트 문구')).toBeNull();
-    expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+    expect(screen.queryByText('@recipient 일반 멘션 테스트 문구')).toBeNull();
 
-    // Wait for pull-to-refresh minimum visible window (450ms) to finish before the next pull.
-    await waitFor(() => {
-      expect(screen.getByTestId('inbox-list').props.refreshControl.props.refreshing).toBe(false);
-    });
-
-    // 6. 정상 복귀: 채널 접근 복원 + 200 새 응답 후 당겨서 새로고침 → 재알림 복원.
+    // 6. 정상 복귀: 채널 접근 복원 + 200 새 응답 후 다시 시도 → 재알림 복원.
     world.inboxStatus = 200;
     world.includePrivateChannel = true;
-    await act(async () => {
-      await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
-    });
+    fireEvent.press(screen.getByTestId('inbox-error-retry'));
     await waitFor(() => {
       expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
     });
@@ -836,16 +829,17 @@ describe('phone mentionRenotify R3 InboxScreen section, deduplication, and jump'
         expect(screen.getByTestId('inbox-renotify-section')).toBeTruthy();
       });
 
-      // 2. all 당겨서 새로고침: 채널 확인은 성공하고 받은편지함은 403 거절.
+      // 2. all 당겨서 새로고침: 채널 확인은 성공하고 받은편지함은 403 거절(공용 가드 #7636이 캐시를 fail-closed로 비운다).
       world.inboxStatus = 403;
       await act(async () => {
         await screen.getByTestId('inbox-list').props.refreshControl.props.onRefresh();
       });
       await waitFor(() => {
-        expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
+        expect(screen.getByTestId('inbox-error')).toBeTruthy();
       });
+      expect(screen.queryByTestId('inbox-renotify-section')).toBeNull();
       expect(screen.queryByText('@recipient 테스트 멘션 본문 확인 요청')).toBeNull();
-      expect(screen.getByText('@recipient 일반 멘션 테스트 문구')).toBeTruthy();
+      expect(screen.queryByText('@recipient 일반 멘션 테스트 문구')).toBeNull();
 
       // 같은 화면에서 mentions로 전환(화면 닫기·오프라인 없음): 이전 비공개 재알림·미리보기를 숨기고 새로 확인한다.
       const mentionCallsBefore403Switch = inboxListQueries.filter(f => f === 'mention').length;

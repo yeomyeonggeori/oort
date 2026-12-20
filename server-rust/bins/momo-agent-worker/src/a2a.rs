@@ -46,6 +46,7 @@
 //!   or the step it consumes), and a provider-failure notice must not delegate
 //!   the failure to somebody else.
 
+use momo_agent::teammate_call::SKIP_PERSONAL_EXTERNAL_NON_OWNER;
 use momo_agent::{
     consume_run_step_in_tx, create_agent_run_in_tx, evaluate_a2a_spawn, inherited_depth,
     load_a2a_gate_snapshot_in_tx, load_mention_candidates_in_tx, mention_diagnostic_detail,
@@ -190,22 +191,47 @@ pub async fn route_a2a_mentions_in_tx(
             .await?;
             continue;
         }
-        // ADR-0193 D4 (#2897) — a subscription (`owner_only`) agent is its
-        // owner's alone, and an agent is never that owner. Refused here on the
-        // scope itself, not left to the hosted skip below: an `owner_only`
-        // agent whose connection row is gone has nothing for that skip to see,
-        // and the team worker would otherwise run it on the team's key. The
-        // reason word is the human path's (`routes::agent_mentions`), so one
-        // query answers for both. Audit only — the D4 sentence speaks to a
-        // person who called, and nobody did. `evaluate_a2a_spawn` refuses the
-        // same target again from its own read of the column.
-        if agent.owner_only.is_some() {
+        // R08: only the parent's human requester can authorize a server
+        // personal target. An agent acting on its own has no such grant.
+        use momo_agent::teammate_call::server::{call_in_tx, Call, Entry};
+        let call = if agent.classification == Some(momo_agent::AgentClassification::Personal)
+            && !agent.hosted_delivery_disabled
+            && agent.connector_owner.is_none()
+        {
+            call_in_tx(
+                conn,
+                send.workspace_id,
+                send.channel_id,
+                agent.member_id,
+                Entry::Delegation,
+                send.source_run_id,
+            )
+            .await?
+        } else {
+            Call::Other
+        };
+        if a2a_first_gate_owner_only_blocked(call, agent.owner_only.as_ref()) {
             skip_reason(
                 &mut *conn,
                 &send,
                 &trigger,
                 agent,
                 SKIP_OWNER_ONLY_NON_OWNER,
+                None,
+            )
+            .await?;
+            continue;
+        }
+        // #6760 (ADR-0162 증보 13 PX1 · ADR-0193 D19 증보 T4) — a member's own external
+        // connection is called by its owner and, per channel, by the teammates the owner let in;
+        // an agent is neither. Audit only, like the two refusals around it.
+        if agent.personal_external.is_some() {
+            skip_reason(
+                &mut *conn,
+                &send,
+                &trigger,
+                agent,
+                SKIP_PERSONAL_EXTERNAL_NON_OWNER,
                 None,
             )
             .await?;
@@ -330,6 +356,72 @@ pub async fn route_a2a_mentions_in_tx(
             }
         };
 
+        // #7757 (ADR-0228 D3): delegated calls to a team subscription agent count against
+        // the original human requester (`on_behalf_of_member_id` of the source run).
+        let team_sub_turn =
+            if momo_agent::team_subscription::resolve_team_subscription_target_in_tx(
+                &mut *conn,
+                send.workspace_id,
+                agent.member_id,
+            )
+            .await?
+            .is_some()
+            {
+                let original_requester: Option<Uuid> = momo_db::sqlx::query_scalar(
+                    "SELECT on_behalf_of_member_id FROM agent_run \
+                  WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(send.workspace_id)
+                .bind(send.source_run_id)
+                .fetch_optional(&mut *conn)
+                .await?
+                .flatten();
+                let Some(requester_id) = original_requester else {
+                    skip_reason(
+                        &mut *conn,
+                        &send,
+                        &trigger,
+                        agent,
+                        "a2a_source_run_unavailable",
+                        None,
+                    )
+                    .await?;
+                    continue;
+                };
+                match momo_agent::team_subscription::admit_team_subscription_turn_in_tx(
+                &mut *conn,
+                send.workspace_id,
+                agent.member_id,
+                requester_id,
+            )
+            .await?
+            {
+                momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::NotApplicable => {
+                    None
+                }
+                momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::Admitted {
+                    login_key,
+                    login_generation,
+                } => Some((requester_id, login_key, login_generation)),
+                momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::Refused(
+                    refusal,
+                ) => {
+                    skip_reason(
+                        &mut *conn,
+                        &send,
+                        &trigger,
+                        agent,
+                        refusal.skip_reason(),
+                        None,
+                    )
+                    .await?;
+                    continue;
+                }
+            }
+            } else {
+                None
+            };
+
         let run_trigger = RunTrigger::Mention {
             message_id: send.message_id,
             agent_member_id: agent.member_id,
@@ -362,6 +454,19 @@ pub async fn route_a2a_mentions_in_tx(
             // This reply already produced a run for this agent. No second job
             // and no second audit row, same as B5.2.
             continue;
+        }
+        if let Some((requester_id, login_key, login_generation)) = team_sub_turn {
+            momo_agent::team_subscription::record_team_subscription_turn_in_tx(
+                &mut *conn,
+                send.workspace_id,
+                created.id,
+                agent.member_id,
+                send.channel_id,
+                requester_id,
+                &login_key,
+                login_generation,
+            )
+            .await?;
         }
 
         let window = agent_context_window_for_member_in_tx(
@@ -663,6 +768,14 @@ async fn paused(
     Ok(())
 }
 
+fn a2a_first_gate_owner_only_blocked(
+    call: momo_agent::teammate_call::server::Call,
+    owner_only: Option<&momo_agent::OwnerOnlyScope>,
+) -> bool {
+    call == momo_agent::teammate_call::server::Call::Closed
+        || owner_only.is_some_and(|scope| !(call.allowed() && scope.uses_owner_key))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -728,8 +841,11 @@ mod tests {
             owner_member_id: None,
             owner_display_name: None,
             hosted_confirmed_by_owner: false,
+            personal_external: None,
             thread_reply_wake: true,
             aliases: Vec::new(),
+            classification: Some(momo_agent::AgentClassification::Team),
+            classification_status: momo_agent::AgentClassificationStatus::Classified,
         };
         let block = A2aBlock::Depth {
             source_depth: 3,
@@ -751,6 +867,48 @@ mod tests {
             provenance["parent_run_id"],
             serde_json::json!(send.source_run_id.to_string().to_uppercase()),
             "ids on the wire are Foundation-uppercase, like every other id momo writes"
+        );
+    }
+
+    #[test]
+    fn a2a_first_gate_requires_uses_owner_key_for_owner_only_targets() {
+        use momo_agent::teammate_call::server::Call;
+        let owner = Uuid::from_u128(10);
+        let teammate = Uuid::from_u128(11);
+        let allowed = Call::Allowed {
+            owner,
+            caller: teammate,
+        };
+        let scope = |uses_owner_key| momo_agent::OwnerOnlyScope {
+            owner_member_id: owner,
+            owner_display_name: "주인".into(),
+            harness: momo_agent::SubscriptionHarness::Codex,
+            recently_seen: false,
+            reconnectable: false,
+            uses_owner_key,
+            personal_agent: false,
+        };
+        let personal_key = scope(true);
+        let subscription = scope(false);
+
+        assert!(!a2a_first_gate_owner_only_blocked(Call::Other, None));
+        assert!(!a2a_first_gate_owner_only_blocked(allowed, None));
+        assert!(a2a_first_gate_owner_only_blocked(Call::Closed, None));
+        assert!(a2a_first_gate_owner_only_blocked(
+            Call::Other,
+            Some(&personal_key)
+        ));
+        assert!(a2a_first_gate_owner_only_blocked(
+            Call::Closed,
+            Some(&personal_key)
+        ));
+        assert!(
+            !a2a_first_gate_owner_only_blocked(allowed, Some(&personal_key)),
+            "personal-key server personal agent opens when Call::Allowed holds"
+        );
+        assert!(
+            a2a_first_gate_owner_only_blocked(allowed, Some(&subscription)),
+            "subscription owner_only target stays blocked at the first A2A gate"
         );
     }
 }

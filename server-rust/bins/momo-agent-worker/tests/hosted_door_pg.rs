@@ -40,10 +40,12 @@
 //! | `an_ordinary_answer_without_a_picture_address_is_committed_byte_for_byte` | #4908: tidy, trim or re-line an answer that has no address / cut a `MEDIA:` line, a request block or a `data:` address that is not an image |
 //! | `a_picture_address_inside_a_completion_report_does_not_ride_the_card` | #4908: cut after the report is read (the address rides `props`) |
 
+#[path = "../../momo-server/tests/common/expression_children.rs"]
+mod expression_children;
+
 use std::collections::VecDeque;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -55,14 +57,16 @@ use momo_agent_worker::provider::{
     ProviderError,
 };
 use momo_agent_worker::{AgentWorker, DrainStats, WorkerConfig};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_provider_link_admin_tx, with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_settings::{upsert_agent_pin, PinKind, ProviderConfig, ProviderMode};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, role_password, role_pool, superuser_pool,
+};
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::Row;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
@@ -105,73 +109,8 @@ const PICTURE_REMOVED: &str = "그림은 이 메시지에 실을 수 없어서 �
 
 // --- harness -----------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated pgvector/pg18 DB")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
 async fn pool_as(role: &str, password_env: &str, fallback: &str) -> PgPool {
-    let opts: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(
-            opts.username(role)
-                .password(&std::env::var(password_env).unwrap_or_else(|_| fallback.to_string())),
-        )
-        .await
-        .unwrap_or_else(|error| panic!("connect as {role}: {error}"))
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
+    role_pool(role, &role_password(password_env, fallback)).await
 }
 
 fn env_link() -> ProviderConfig {
@@ -526,6 +465,8 @@ struct Opts {
     origin: Option<&'static str>,
     /// The operator's strict-media attestation.
     strict: bool,
+    /// The api's private origin, whose live table is authoritative (#6117).
+    api_origin: Option<String>,
     /// An assembler program standing in for the real one.
     assembler: Option<PathBuf>,
 }
@@ -541,19 +482,17 @@ struct Opts {
 /// asked for) when the test stands a program of its own in for it. An explicit override is
 /// trusted.
 fn require_children_4947(real_assembler: bool) {
-    let exe = std::env::current_exe().expect("test executable");
-    let mut dir = exe.parent().expect("target dir").to_path_buf();
-    if dir.file_name() == Some(std::ffi::OsStr::new("deps")) {
-        dir.pop();
-    }
     let mut wanted = Vec::new();
     if std::env::var_os("OORT_EXPRESSION_DECODER").is_none() {
-        wanted.push(dir.join("momo-expression-decoder"));
+        wanted.push("momo-expression-decoder");
     }
     if real_assembler && std::env::var_os("OORT_EXPRESSION_ASSEMBLER").is_none() {
-        wanted.push(dir.join("momo-expression-assembler"));
+        wanted.push("momo-expression-assembler");
     }
-    let missing: Vec<_> = wanted.iter().filter(|path| !path.is_file()).collect();
+    let missing: Vec<_> = wanted
+        .into_iter()
+        .filter_map(|name| expression_children::ready(name).err())
+        .collect();
     assert!(
         missing.is_empty(),
         "build the child programs first: cargo build -p momo-expressions --bins (missing {missing:?}); \
@@ -571,6 +510,9 @@ async fn worker(provider: &Arc<Scripted>, opts: &Opts) -> AgentWorker {
     if let Some(origin) = opts.origin {
         config = config.with_self_media_origin(origin);
     }
+    if let Some(origin) = opts.api_origin.as_deref() {
+        config = config.with_api_internal_origin(origin);
+    }
     if let Some(program) = &opts.assembler {
         config = config.with_assembler_program(program.clone());
     }
@@ -579,6 +521,44 @@ async fn worker(provider: &Arc<Scripted>, opts: &Opts) -> AgentWorker {
         provider.clone() as Arc<dyn ChatProvider>,
         config,
     )
+}
+
+/// A private-api stand-in that speaks the exact shared status contract and counts reads. The server
+/// crate separately pins its real route to the same type; this suite owns the worker-to-storage half.
+async fn rendition_table_api(
+    table: momo_expressions::media::RenditionTable,
+) -> (String, Arc<AtomicUsize>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let hits = Arc::new(AtomicUsize::new(0));
+    let counter = hits.clone();
+    let body = serde_json::to_vec(&momo_expressions::media::RenditionTableStatus {
+        expression_rendition_table: table,
+    })
+    .unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut request = [0u8; 2048];
+            let read = socket.read(&mut request).await.unwrap_or(0);
+            if request[..read].starts_with(
+                format!(
+                    "GET {} HTTP/1.1\r\n",
+                    momo_expressions::media::RENDITION_TABLE_STATUS_PATH
+                )
+                .as_bytes(),
+            ) {
+                counter.fetch_add(1, Ordering::SeqCst);
+            }
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\ncache-control: no-store\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            socket.write_all(head.as_bytes()).await.unwrap();
+            socket.write_all(&body).await.unwrap();
+            socket.shutdown().await.unwrap();
+        }
+    });
+    (origin, hits)
 }
 
 async fn drain(worker: &AgentWorker) -> DrainStats {
@@ -1151,6 +1131,113 @@ async fn a_still_photo_turn_becomes_one_generated_candidate_card_and_commits_no_
     assert!(approvals_of(&app, &b, run).await.is_empty());
 }
 
+/// ADR-0218 §20 Z2-7 / ZA9 (#6117): the api's live table is the hosted door's one source of truth.
+/// The api left old yields no row past 512/128; the api set wide yields 768/256. The worker has no
+/// independent rendition-table setting that can create a mismatched row.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn the_apis_table_is_the_hosted_doors_table() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
+    let provider = Scripted::new();
+
+    let (legacy_origin, legacy_reads) =
+        rendition_table_api(momo_expressions::media::RenditionTable::Legacy).await;
+    let legacy_worker = worker(
+        &provider,
+        &Opts {
+            origin: Some(ORIGIN),
+            strict: true,
+            api_origin: Some(legacy_origin),
+            ..Opts::default()
+        },
+    )
+    .await;
+    let legacy = seed(&su).await;
+    pin_env(&su, &legacy).await;
+    provider.say(answer(
+        "옛 표로 만들었어요",
+        Some(&picture(1024, 1024)),
+        Some(&still_request()),
+    ));
+    enqueue_mention(
+        &su,
+        &worker_pool,
+        &legacy,
+        "@hermes 이 사진으로 옛 표 (table-off-6117)",
+        Some(PHOTO),
+    )
+    .await;
+    let stats = drain(&legacy_worker).await;
+    assert_eq!(stats.claimed, 1, "{stats:?}");
+    let legacy_rows: Vec<(String, i32, i32)> = sqlx::query_as(
+        "SELECT variant, width, height FROM expression_draft_image WHERE workspace_id = $1 ORDER BY variant",
+    )
+    .bind(legacy.workspace_id)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        legacy_rows,
+        vec![
+            ("large".to_string(), 512, 512),
+            ("small".to_string(), 128, 128),
+            ("thumb".to_string(), 128, 128),
+        ],
+        "api off: no new-size row"
+    );
+    assert_eq!(legacy_reads.load(Ordering::SeqCst), 1);
+
+    let (wide_origin, wide_reads) =
+        rendition_table_api(momo_expressions::media::RenditionTable::Wide).await;
+    let wide_worker = worker(
+        &provider,
+        &Opts {
+            origin: Some(ORIGIN),
+            strict: true,
+            api_origin: Some(wide_origin),
+            ..Opts::default()
+        },
+    )
+    .await;
+    let wide = seed(&su).await;
+    pin_env(&su, &wide).await;
+    provider.say(answer(
+        "새 표로 만들었어요",
+        Some(&picture(1024, 1024)),
+        Some(&still_request()),
+    ));
+    enqueue_mention(
+        &su,
+        &worker_pool,
+        &wide,
+        "@hermes 이 사진으로 새 표 (table-on-6117)",
+        Some(PHOTO),
+    )
+    .await;
+    let stats = drain(&wide_worker).await;
+    assert_eq!(stats.claimed, 1, "{stats:?}");
+    let wide_rows: Vec<(String, i32, i32)> = sqlx::query_as(
+        "SELECT variant, width, height FROM expression_draft_image WHERE workspace_id = $1 ORDER BY variant",
+    )
+    .bind(wide.workspace_id)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        wide_rows,
+        vec![
+            ("large".to_string(), 768, 768),
+            ("small".to_string(), 128, 128),
+            ("thumb".to_string(), 256, 256),
+        ],
+        "api on: the generated candidate uses the wide table"
+    );
+    assert_eq!(wide_reads.load(Ordering::SeqCst), 1);
+}
+
 /// A job re-claimed after a transient failure finds its run `failed` (the between-attempts mark): the
 /// door still opens, and the card parks the run again — the retry is not silently skipped.
 #[tokio::test]
@@ -1548,6 +1635,7 @@ async fn an_assembler_that_cannot_run_is_a_retry_and_never_a_card() {
         &Opts {
             origin: Some(ORIGIN),
             strict: true,
+            api_origin: None,
             assembler: Some(script("broken", "exit 3")),
         },
     )
@@ -2430,6 +2518,7 @@ async fn an_assembler_that_cannot_run_gets_two_attempts_and_ends_as_one_closed_c
         &Opts {
             origin: Some(ORIGIN),
             strict: true,
+            api_origin: None,
             assembler: Some(script("broken-twice", "exit 3")),
         },
     )

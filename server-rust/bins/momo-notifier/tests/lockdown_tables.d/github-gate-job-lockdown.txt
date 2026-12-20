@@ -1,0 +1,5 @@
+# github-gate-job-lockdown (#7676; ADR-0205 증보 2026-12-10 §2 · ADR-0211 D6):
+# momo_app enqueues and reads results (SELECT/INSERT); momo_worker leases, completes, expires, and purges (SELECT/UPDATE/DELETE); every other role holds nothing.
+github_gate_job
+allow github_gate_job momo_app SELECT,INSERT
+allow github_gate_job momo_worker SELECT,UPDATE,DELETE

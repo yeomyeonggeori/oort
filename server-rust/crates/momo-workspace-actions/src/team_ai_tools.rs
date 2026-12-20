@@ -1035,28 +1035,45 @@ async fn list_members(
         None => None,
     };
     let members: Vec<(String, String, bool)> = match channel {
-        Some(channel_id) => sqlx::query(
-            "SELECT m.handle, m.display_name, (m.kind = 'agent') AS is_agent \
-               FROM membership ms \
-               JOIN member m ON m.id = ms.member_id AND m.workspace_id = ms.workspace_id \
-              WHERE ms.workspace_id = $1 AND ms.channel_id = $2 AND ms.left_at IS NULL \
-                AND m.status = 'active' AND m.deleted_at IS NULL \
-              ORDER BY m.kind, lower(m.display_name) LIMIT $3",
-        )
-        .bind(scope.workspace_id)
-        .bind(channel_id)
-        .bind(MEMBERS_MAX)
-        .fetch_all(&mut *conn)
-        .await?
-        .iter()
-        .filter_map(|row| {
-            Some((
-                row.try_get::<String, _>("handle").ok()?,
-                row.try_get::<String, _>("display_name").ok()?,
-                row.try_get::<bool, _>("is_agent").ok()?,
-            ))
-        })
-        .collect(),
+        Some(channel_id) => {
+            let candidates: Vec<(Uuid, String, String, bool)> = sqlx::query(
+                "SELECT m.id, m.handle, m.display_name, (m.kind = 'agent') AS is_agent \
+                   FROM membership ms \
+                   JOIN member m ON m.id = ms.member_id AND m.workspace_id = ms.workspace_id \
+                  WHERE ms.workspace_id = $1 AND ms.channel_id = $2 AND ms.left_at IS NULL \
+                    AND m.status = 'active' AND m.deleted_at IS NULL \
+                  ORDER BY m.kind, lower(m.display_name)",
+            )
+            .bind(scope.workspace_id)
+            .bind(channel_id)
+            .fetch_all(&mut *conn)
+            .await?
+            .iter()
+            .filter_map(|row| {
+                Some((
+                    row.try_get::<Uuid, _>("id").ok()?,
+                    row.try_get::<String, _>("handle").ok()?,
+                    row.try_get::<String, _>("display_name").ok()?,
+                    row.try_get::<bool, _>("is_agent").ok()?,
+                ))
+            })
+            .collect();
+            // ADR-0229 D1-6 · R12 (#7424): apply the shared reader verdict BEFORE truncating.
+            let ids: Vec<Uuid> = candidates.iter().map(|(id, _, _, _)| *id).collect();
+            let visible = momo_messaging::members_visible_to_viewer_in_tx(
+                conn,
+                scope.workspace_id,
+                scope.requester,
+                &ids,
+            )
+            .await?;
+            candidates
+                .into_iter()
+                .filter(|(id, _, _, _)| visible.contains(id))
+                .take(MEMBERS_MAX as usize)
+                .map(|(_, handle, display, is_agent)| (handle, display, is_agent))
+                .collect()
+        }
         None => {
             let role = momo_auth::active_workspace_role(conn, scope.workspace_id, scope.requester)
                 .await
@@ -1138,6 +1155,19 @@ async fn list_agent_runs(
                 let Some(agent) = agent else {
                     return Ok(ToolOutcome::NotFound);
                 };
+                // ADR-0229 D1-6 · R12 (#7424): apply the shared reader verdict before listing runs
+                // so a hidden handle returns the same NotFound as an absent handle.
+                if !momo_messaging::members_visible_to_viewer_in_tx(
+                    conn,
+                    scope.workspace_id,
+                    scope.requester,
+                    &[agent],
+                )
+                .await?
+                .contains(&agent)
+                {
+                    return Ok(ToolOutcome::NotFound);
+                }
                 // Joined to the REQUESTER's channel memberships by the function.
                 momo_agent::list_agent_run_summaries_in_tx(
                     conn,

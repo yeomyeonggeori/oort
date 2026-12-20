@@ -33,7 +33,7 @@
 use std::collections::HashSet;
 
 use chrono::{Duration as ChronoDuration, NaiveDate};
-use momo_agent::memory::{looks_like_secret, SourceMessage};
+use momo_agent::memory::{detect_sensitive_shape, SensitiveKind, SourceMessage};
 use momo_agent::memory_items::NewItem;
 use serde_json::Value;
 
@@ -223,6 +223,8 @@ pub enum DropReason {
 pub struct Validated {
     pub items: Vec<NewItem>,
     pub dropped: Vec<DropReason>,
+    /// Value-free kind labels for candidates dropped by the sensitive input filter.
+    pub dropped_sensitive_kinds: Vec<SensitiveKind>,
 }
 
 fn normalise(text: &str) -> String {
@@ -270,8 +272,11 @@ pub fn validate(raw: Vec<RawItem>, window: &[SourceMessage]) -> Validated {
             .map(normalise)
             .filter(|s| !s.is_empty())
             .map(|s| s.chars().take(80).collect::<String>());
-        if looks_like_secret(&text) || subject.as_deref().is_some_and(looks_like_secret) {
+        if let Some(sensitive_kind) = detect_sensitive_shape(&text)
+            .or_else(|| subject.as_deref().and_then(detect_sensitive_shape))
+        {
             out.dropped.push(DropReason::Secret);
+            out.dropped_sensitive_kinds.push(sensitive_kind);
             continue;
         }
         let mut seqs: Vec<i64> = Vec::new();
@@ -296,7 +301,10 @@ pub fn validate(raw: Vec<RawItem>, window: &[SourceMessage]) -> Validated {
                     refusal = Some(DropReason::EvidenceNotHuman);
                     break;
                 }
-                Some(message) if looks_like_secret(&message.body) => {
+                Some(message) if detect_sensitive_shape(&message.body).is_some() => {
+                    if let Some(sensitive_kind) = detect_sensitive_shape(&message.body) {
+                        out.dropped_sensitive_kinds.push(sensitive_kind);
+                    }
                     refusal = Some(DropReason::EvidenceSecret);
                     break;
                 }
@@ -482,5 +490,72 @@ mod tests {
         assert!(messages[1]
             .content
             .contains("<대화>\n[1] 철수(사람): 안녕\n</대화>"));
+    }
+
+    #[test]
+    fn pii_candidates_and_pii_evidence_are_dropped_with_kind_only() {
+        let pii_bodies = [
+            (
+                SensitiveKind::Rrn,
+                ["번호 ", "900101", "-", "1234568"].concat(),
+            ),
+            (
+                SensitiveKind::Frn,
+                ["외국인 ", "920315", "-", "5123456"].concat(),
+            ),
+            (
+                SensitiveKind::CardNumber,
+                ["카드 ", "4532", "-", "0151", "-", "1283", "-", "0366"].concat(),
+            ),
+            (
+                SensitiveKind::MobilePhone,
+                ["연락처 ", "010", "-", "2345", "-", "6789"].concat(),
+            ),
+            (
+                SensitiveKind::AccountNumber,
+                ["신한 ", "110", "-", "123", "-", "456789", " 입금"].concat(),
+            ),
+        ];
+        let mut window = vec![message(1, false, "배포는 2026-12-14 v0.1.48 #7367")];
+        window.push(message(2, false, &pii_bodies[0].1));
+
+        let mut candidates: Vec<RawItem> = pii_bodies
+            .iter()
+            .map(|(_, body)| raw("fact", body, &[1]))
+            .collect();
+        // Also cite a PII-carrying message as evidence for an otherwise clean item.
+        candidates.push(raw("fact", "이 번호로 처리하기로 했다", &[2]));
+        // And a benign candidate with lookalike numbers must survive.
+        candidates.push(raw(
+            "decision",
+            "배포 날짜는 2026-12-14 v0.1.48 #7367",
+            &[1],
+        ));
+
+        let v = validate(candidates, &window);
+        assert_eq!(v.items.len(), 1);
+        assert_eq!(v.items[0].body, "배포 날짜는 2026-12-14 v0.1.48 #7367");
+        assert_eq!(
+            v.dropped,
+            vec![
+                DropReason::Secret,
+                DropReason::Secret,
+                DropReason::Secret,
+                DropReason::Secret,
+                DropReason::Secret,
+                DropReason::EvidenceSecret,
+            ]
+        );
+        assert_eq!(
+            v.dropped_sensitive_kinds,
+            vec![
+                SensitiveKind::Rrn,
+                SensitiveKind::Frn,
+                SensitiveKind::CardNumber,
+                SensitiveKind::MobilePhone,
+                SensitiveKind::AccountNumber,
+                SensitiveKind::Rrn,
+            ]
+        );
     }
 }

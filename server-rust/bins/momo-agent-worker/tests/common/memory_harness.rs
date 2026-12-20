@@ -2,9 +2,7 @@
 // Same shape as the harness in `memory_summary_conformance_pg.rs`, plus a per-call reply hook.
 
 use std::future::Future;
-use std::path::PathBuf;
 use std::pin::Pin;
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -15,13 +13,15 @@ use momo_agent_worker::provider::{
     ChatCompletion, ChatProvider, ChatRequest, ChatUsage, ProviderEndpoint, ProviderError,
 };
 use momo_agent_worker::{AgentWorker, WorkerConfig};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{delete_message_in_tx, edit_message_in_tx, send_message_in_tx, NewMessage};
 use momo_settings::{
     redacted_endpoint_label, seal_bearer, upsert_default_ai, upsert_link, DefaultAiRole,
 };
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+#[allow(unused_imports)]
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
+};
 use sqlx::Row;
 use uuid::Uuid;
 
@@ -31,87 +31,6 @@ const HEAD_BEARER: &str = "sk-head-3168-a1b2c3";
 const SUMMARY_MODEL: &str = "sum-model";
 
 // --- harness -------------------------------------------------------------------
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated pgvector/pg18 DB")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-async fn role_pool(user: &str, password_env: &str, default_pw: &str) -> PgPool {
-    let opts: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(
-            opts.username(user)
-                .password(&std::env::var(password_env).unwrap_or_else(|_| default_pw.to_string())),
-        )
-        .await
-        .unwrap_or_else(|e| panic!("connect as {user} (bootstrap_roles.sql): {e}"))
-}
-
-async fn momo_worker_pool() -> PgPool {
-    role_pool("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await
-}
-
-async fn momo_app_pool() -> PgPool {
-    role_pool("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .env("MOMO_APP_POSTGRES_PASSWORD", "momo_app_dev_pw")
-        .env("RELAY_POSTGRES_PASSWORD", "momo_relay_dev_pw")
-        .env("WORKER_POSTGRES_PASSWORD", "momo_worker_dev_pw")
-        .env("NOTIFIER_POSTGRES_PASSWORD", "momo_notifier_dev_pw")
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
-}
 
 /// The provider link / 기본 AI rows are instance-global: start from empty, leave empty. The
 /// sweep looks at every active channel of the database, so channels left behind by sibling

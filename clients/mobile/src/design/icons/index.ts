@@ -113,9 +113,14 @@ export const CONV_ICONS = {
   chevronUp: require('./chevron-up20.png') as ImageSourcePropType,
   // 최근 검색 줄 앞 시계 18pt. 위 `clock`(12pt, 시각 글자 옆)을 키우면 흐려져서(`bot22` 사례) 따로 굽는다.
   recent: require('./clock18.png') as ImageSourcePropType,
+  // 대화 안 검색 날짜로 찾기(#6028). Lucide `calendar`(ISC, 웹 `lucide-react` 0.454.0 경로 그대로)를 같은 레시피(선 1.8, viewBox 24, 18pt 1·2·3배)로 옮겨 담았다.
+  calendar: require('./calendar18.png') as ImageSourcePropType,
   // 허들 헤드폰(#6423, 시안 19 U9). 머리 묶음의 첫 칸과 허들 칩의 얼굴 — Lucide `headphones`(위 굽는 법). 칩 안 마이크 꺼짐 표지는 `mic-off`(14pt).
   headphones: require('./headphones.png') as ImageSourcePropType,
   micOff: require('./mic-off14.png') as ImageSourcePropType,
+  // 글 꼬리 「명령줄에서」 표지(#7454, ADR-0216 D8 · S7). Lucide `terminal`(ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로 —
+  // polyline `4 17 10 11 4 5` + line `12,19→20,19`)을 같은 레시피(선 1.8, viewBox 24, 12pt 의 1·2·3배: `rsvg-convert -w <12|24|36>`)로 옮겨 담았다.
+  terminal: require('./terminal12.png') as ImageSourcePropType,
 } as const;
 
 export type ConvIconName = keyof typeof CONV_ICONS;
@@ -141,8 +146,10 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   list: 20,
   chevronUp: 20,
   recent: 18,
+  calendar: 18,
   headphones: 20,
   micOff: 14,
+  terminal: 12,
 };
 
 // ---- + 메뉴 아이콘 넷 (DS2-2b #2750) -----------------------------------------

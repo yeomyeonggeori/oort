@@ -1,3 +1,4 @@
+import type {OutcomeTone} from '@momo/core/features/inbox/model';
 import {
   mailboxSourceLine,
   type InboxRequester,
@@ -12,10 +13,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
   type ImageSourcePropType,
   type StyleProp,
+  type TextInputProps,
   type ViewStyle,
 } from 'react-native';
 
@@ -25,15 +28,27 @@ import {
   BAR_CONTROL_MAX_SCALE,
   STACK_PILL_SCALE,
 } from './atoms';
-import {HOME_ICONS, SHEET_ICONS} from './icons';
+import {CONV_ICONS, HOME_ICONS, SHEET_ICONS} from './icons';
 import {
   FEED_BADGE_ICONS,
   FEED_TILE_ICONS,
   type FeedBadgeKind,
   type FeedTileIconName,
 } from './icons/feedRowIcons';
-import {useStyles} from './theme';
-import {FEED_ROW, font, line, radius, slopTo, type Palette} from './tokens';
+import {useKeyboardAppearance, usePalette, useStyles} from './theme';
+import {
+  FEED_ROW,
+  font,
+  line,
+  PRESSED_OPACITY,
+  radius,
+  SAFE_GUTTER,
+  SEARCH_CHROME,
+  slopTo,
+  space,
+  TOUCH_TARGET,
+  type Palette,
+} from './tokens';
 
 // =============================================================================
 // 인박스 · 검색 공용 줄 · 칩 · 바탕 카드 부품 (#7511 IFS-1, 12-15 확정 시안 P1 규격).
@@ -79,6 +94,21 @@ export function feedChannelSource(input: {
 
 export type FeedTileTone = 'signal' | 'warn' | 'agent' | 'ok' | 'neutral';
 
+export interface FeedPreviewOutcome {
+  label: string;
+  tone: OutcomeTone;
+}
+
+/**
+ * 큰 글자(AX5) 줄바꿈에서 앞쪽 출처와 `#채널`을 별도 줄바꿈 덩어리로 나눠
+ * `#`만 윗줄에 남고 한글 채널 이름이 다음 줄로 떨어지지 않게 한다(#7512).
+ */
+function splitStackedHashSource(text: string): readonly string[] | null {
+  const index = text.search(/#\S/);
+  if (index <= 0) return null;
+  return [text.slice(0, index), text.slice(index)];
+}
+
 export type FeedLeadSpec =
   | {kind: 'member'; directory: Directory; memberId: string}
   | {
@@ -90,6 +120,71 @@ export type FeedLeadSpec =
   | {kind: 'channel'; isPrivate: boolean}
   | {kind: 'tile'; icon: FeedTileIconName; tone: FeedTileTone}
   | {kind: 'fallback'; isAgent?: boolean; initial?: string};
+
+/**
+ * 인박스 · 검색 공용 묶음 머리(시안 `.sh`, #7512).
+ * 13/18 600 ink-muted 제목, 선택적 개수(700 ink), 오른쪽 행동(「모두 보기」 · 「더 보기」).
+ */
+export function FeedSectionHeader({
+  title,
+  count,
+  headerAccessibilityLabel,
+  actionLabel,
+  onActionPress,
+  testID,
+  countTestID,
+  actionTestID,
+}: {
+  title: string;
+  count?: number;
+  headerAccessibilityLabel?: string;
+  actionLabel?: string;
+  onActionPress?: () => void;
+  testID?: string;
+  countTestID?: string;
+  actionTestID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  return (
+    <View style={styles.sectionHeader} testID={testID}>
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={headerAccessibilityLabel ?? title}
+        style={styles.sectionTitleGroup}
+        testID={testID ? `${testID}-group` : undefined}>
+        <Text
+          lineBreakStrategyIOS="hangul-word"
+          style={styles.sectionTitle}
+          testID={testID ? `${testID}-title` : undefined}>
+          {title}
+          {count !== undefined ? (
+            <>
+              {'\u00A0'}
+              <Text style={styles.sectionCount} testID={countTestID}>
+                {count}
+              </Text>
+            </>
+          ) : null}
+        </Text>
+      </View>
+      {actionLabel !== undefined && onActionPress !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
+          hitSlop={slopTo(line.label)}
+          onPress={onActionPress}
+          style={({pressed}) => [
+            styles.sectionActionButton,
+            pressed && styles.sectionActionPressed,
+          ]}
+          testID={actionTestID}>
+          <Text style={styles.sectionActionLabel}>{actionLabel}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
 
 /**
  * 바탕 카드(시안 `.well`). 일반 줄 · 발췌 줄 · 단추 줄 3종을 구분선 없이 담는다.
@@ -122,10 +217,11 @@ export function FeedWell({
   );
 }
 
-/** 가로 칩 줄(시안 `.chips`). */
+/** 가로 칩 줄(시안 `.chips`). `trailing` 을 넘기면 가로 스크롤 줄 오른쪽 끝에 고정한다(C1 ① · #7544). */
 export function FeedChipRow({
   children,
   scrollable = false,
+  trailing,
   accessibilityLabel,
   accessibilityRole = 'tablist',
   style,
@@ -133,17 +229,37 @@ export function FeedChipRow({
 }: {
   children: React.ReactNode;
   scrollable?: boolean;
+  trailing?: React.ReactNode;
   accessibilityLabel?: string;
   accessibilityRole?: 'tablist' | 'none';
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  if (scrollable && trailing !== undefined && trailing !== null) {
+    return (
+      <View style={[styles.chipsStrip, style]}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          accessibilityRole={accessibilityRole === 'none' ? undefined : accessibilityRole}
+          accessibilityLabel={accessibilityLabel}
+          style={styles.chipsRail}
+          contentContainerStyle={styles.chipsRailContent}
+          testID={testID}>
+          {children}
+        </ScrollView>
+        <View style={styles.chipsTrailing}>{trailing}</View>
+      </View>
+    );
+  }
   if (scrollable) {
     return (
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         accessibilityRole={accessibilityRole === 'none' ? undefined : accessibilityRole}
         accessibilityLabel={accessibilityLabel}
         style={[styles.chipsScroll, style]}
@@ -166,10 +282,12 @@ export function FeedChipRow({
 
 /**
  * 공용 알약 칩(시안 `.cp`). 보이는 높이 36pt, 누름 영역은 `slopTo` 로 44pt 를 지킨다.
- * 선택(`primary` 채움) · 범위 강조(`accentSurface` 채움) · 개수 표시를 지원한다.
+ * 선택(`primary` 채움) · 범위 강조(`accentSurface` 채움) · 개수 표시 · 고정 앞/뒤 문구(`prefix`/`suffix`)를 지원한다.
  */
 export function FeedChip({
   label,
+  prefix,
+  suffix,
   count,
   selected = false,
   tone = 'default',
@@ -183,6 +301,10 @@ export function FeedChip({
   countTestID,
 }: {
   label: string;
+  /** `leadingIcon` 앞에 서는 고정 문구(예: en-US `"in"`). 긴 이름에서도 줄지 않는다. */
+  prefix?: string;
+  /** `label` 바로 뒤에 간격 없이 붙는 고정 문구(예: ko-KR `"에서"`). 긴 이름에서도 줄지 않는다. */
+  suffix?: string;
   count?: number;
   selected?: boolean;
   tone?: 'default' | 'signal';
@@ -197,12 +319,33 @@ export function FeedChip({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const showCount = count !== undefined && count > 0;
+  const hasPrefix = prefix !== undefined && prefix !== '';
+  const hasSuffix = suffix !== undefined && suffix !== '';
   const isSignal = tone === 'signal';
-  const iconStyle = selected
-    ? styles.chipIconSelected
-    : isSignal
-      ? styles.chipIconSignal
+  const iconStyle = isSignal
+    ? styles.chipIconSignal
+    : selected
+      ? styles.chipIconSelected
       : styles.chipIconDefault;
+  const toneLabelStyle = isSignal
+    ? styles.chipLabelSignal
+    : selected
+      ? styles.chipLabelSelected
+      : undefined;
+
+  const labelNode = (
+    <Text
+      maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+      numberOfLines={1}
+      ellipsizeMode="tail"
+      style={[
+        styles.chipLabel,
+        shrink && styles.chipLabelShrink,
+        toneLabelStyle,
+      ]}>
+      {label}
+    </Text>
+  );
 
   return (
     <Pressable
@@ -219,20 +362,30 @@ export function FeedChip({
         pressed && !selected && styles.rowPressed,
       ]}
       testID={testID}>
+      {hasPrefix ? (
+        <Text
+          maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+          numberOfLines={1}
+          style={[styles.chipLabel, styles.chipAffix, toneLabelStyle]}>
+          {prefix}
+        </Text>
+      ) : null}
       {leadingIcon !== undefined ? (
         <Image source={leadingIcon} style={[styles.chipIcon, iconStyle]} accessibilityElementsHidden />
       ) : null}
-      <Text
-        maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-        numberOfLines={1}
-        style={[
-          styles.chipLabel,
-          shrink && styles.chipLabelShrink,
-          isSignal && styles.chipLabelSignal,
-          selected && !isSignal && styles.chipLabelSelected,
-        ]}>
-        {label}
-      </Text>
+      {hasSuffix ? (
+        <View style={[styles.chipLabelGroup, shrink && styles.chipShrink]}>
+          {labelNode}
+          <Text
+            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+            numberOfLines={1}
+            style={[styles.chipLabel, styles.chipAffix, toneLabelStyle]}>
+            {suffix}
+          </Text>
+        </View>
+      ) : (
+        labelNode
+      )}
       {showCount ? (
         <View testID={countTestID}>
           <Text
@@ -384,6 +537,35 @@ export function FeedLead({
     }
   };
 
+  const badgeBoxStyle =
+    badge === 'mention' || badge === 'renotify'
+      ? styles.badgeMention
+      : badge === 'done'
+        ? styles.badgeOk
+        : badge === 'failed'
+          ? styles.badgeDanger
+          : badge === 'cancelled'
+            ? styles.badgeCancelled
+            : badge === 'warn'
+              ? styles.badgeWarn
+              : badge === 'running'
+                ? styles.badgeRunning
+                : styles.badgeNeutral;
+  const badgeIconStyle =
+    badge === 'mention' || badge === 'renotify'
+      ? styles.badgeIconMention
+      : badge === 'done'
+        ? styles.badgeIconOk
+        : badge === 'failed'
+          ? styles.badgeIconDanger
+          : badge === 'cancelled'
+            ? styles.badgeIconCancelled
+            : badge === 'warn'
+              ? styles.badgeIconWarn
+              : badge === 'running'
+                ? styles.badgeIconRunning
+                : styles.badgeIconNeutral;
+
   return (
     <View
       accessibilityElementsHidden
@@ -393,21 +575,11 @@ export function FeedLead({
       {renderFace()}
       {badge !== undefined ? (
         <View
-          style={[
-            styles.badge,
-            badge === 'mention' || badge === 'renotify'
-              ? styles.badgeMention
-              : styles.badgeNeutral,
-          ]}
+          style={[styles.badge, badgeBoxStyle]}
           testID={`feed-badge-${badge}`}>
           <Image
             source={FEED_BADGE_ICONS[badge]}
-            style={[
-              styles.badgeIcon,
-              badge === 'mention' || badge === 'renotify'
-                ? styles.badgeIconMention
-                : styles.badgeIconNeutral,
-            ]}
+            style={[styles.badgeIcon, badgeIconStyle]}
             accessibilityElementsHidden
           />
         </View>
@@ -430,6 +602,7 @@ export function FeedListRow({
   source,
   time,
   preview,
+  previewOutcome,
   previewLines = 1,
   unread = false,
   chevron = false,
@@ -447,6 +620,7 @@ export function FeedListRow({
   sourceTestID,
   timeTestID,
   previewTestID,
+  previewOutcomeTestID,
   actionsTestID,
   unreadTestID,
 }: {
@@ -456,6 +630,7 @@ export function FeedListRow({
   source?: string | React.ReactNode;
   time?: string;
   preview?: string | React.ReactNode;
+  previewOutcome?: FeedPreviewOutcome;
   previewLines?: 1 | 2;
   unread?: boolean;
   chevron?: boolean;
@@ -474,6 +649,7 @@ export function FeedListRow({
   sourceTestID?: string;
   timeTestID?: string;
   previewTestID?: string;
+  previewOutcomeTestID?: string;
   actionsTestID?: string;
   unreadTestID?: string;
 }): React.JSX.Element {
@@ -516,6 +692,21 @@ export function FeedListRow({
     if (source === undefined || source === null || source === '') return null;
     const resolvedSourceTestID = sourceTestID ?? 'feed-row-source';
     if (typeof source === 'string') {
+      const stackedParts = largeType ? splitStackedHashSource(source) : null;
+      if (stackedParts !== null) {
+        return (
+          <View style={styles.sourceStackedGroup} testID={resolvedSourceTestID}>
+            {stackedParts.map((part, index) => (
+              <Text
+                key={index}
+                lineBreakStrategyIOS="hangul-word"
+                style={styles.sourceStackedPart}>
+                {part}
+              </Text>
+            ))}
+          </View>
+        );
+      }
       return (
         <Text
           lineBreakStrategyIOS="hangul-word"
@@ -537,6 +728,19 @@ export function FeedListRow({
 
   const renderPreview = () => {
     if (!hasPreview) return null;
+    const outcomeToneStyle =
+      previewOutcome?.tone === 'ok'
+        ? styles.previewOutcomeOk
+        : previewOutcome?.tone === 'danger'
+          ? styles.previewOutcomeDanger
+          : previewOutcome?.tone === 'warn'
+            ? styles.previewOutcomeWarn
+            : styles.previewOutcomeMuted;
+    const hasLeadingOutcome =
+      typeof preview === 'string' &&
+      previewOutcome !== undefined &&
+      previewOutcome.label !== '' &&
+      preview.startsWith(previewOutcome.label);
     return (
       <View style={styles.row2}>
         {typeof preview === 'string' ? (
@@ -545,7 +749,18 @@ export function FeedListRow({
             numberOfLines={largeType ? previewLines + 1 : previewLines}
             style={[styles.preview, unread && styles.previewUnread]}
             testID={previewTestID}>
-            {preview}
+            {hasLeadingOutcome ? (
+              <>
+                <Text
+                  style={[styles.previewOutcome, outcomeToneStyle]}
+                  testID={previewOutcomeTestID}>
+                  {previewOutcome.label}
+                </Text>
+                {preview.slice(previewOutcome.label.length)}
+              </>
+            ) : (
+              preview
+            )}
           </Text>
         ) : (
           <View style={styles.previewNode} testID={previewTestID}>
@@ -689,7 +904,9 @@ export function FeedListRow({
         ) : null}
       </View>
       {hasActions ? (
-        <View style={styles.actions} testID={actionsTestID ?? 'feed-row-actions'}>
+        <View
+          style={[styles.actions, largeType && styles.actionsStacked]}
+          testID={actionsTestID ?? 'feed-row-actions'}>
           {actions}
         </View>
       ) : null}
@@ -697,8 +914,208 @@ export function FeedListRow({
   );
 }
 
+/**
+ * 검색 입력 알약(시안 P2 `.sf`). 바탕 `surface` + 그림자, 입력 중에는 잉크 2px 테두리와
+ * 칸 안 지우기 1개(`clearButtonMode="never"` 로 네이티브 중복 지우기 차단)를 둔다(#7513).
+ */
+export function FeedSearchField({
+  value,
+  onChangeText,
+  placeholder,
+  accessibilityLabel,
+  clearLabel,
+  onClear,
+  onSubmitEditing,
+  testID = 'search-input',
+  pillTestID = 'search-input-pill',
+  clearTestID = 'search-clear',
+}: {
+  value: string;
+  onChangeText: (next: string) => void;
+  placeholder: string;
+  accessibilityLabel: string;
+  clearLabel: string;
+  onClear: () => void;
+  onSubmitEditing?: TextInputProps['onSubmitEditing'];
+  testID?: string;
+  pillTestID?: string;
+  clearTestID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const palette = usePalette();
+  const keyboardAppearance = useKeyboardAppearance();
+  const [focused, setFocused] = useState(false);
+
+  return (
+    <View
+      style={[styles.searchField, focused && styles.searchFieldFocused]}
+      testID={pillTestID}>
+      <Image
+        source={CONV_ICONS.search}
+        style={styles.searchIcon}
+        accessibilityElementsHidden
+      />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={palette.textMuted}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={placeholder}
+        autoCapitalize="none"
+        autoCorrect={false}
+        clearButtonMode="never"
+        keyboardAppearance={keyboardAppearance}
+        returnKeyType="search"
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onSubmitEditing={onSubmitEditing}
+        style={styles.searchInput}
+        testID={testID}
+      />
+      {value !== '' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={clearLabel}
+          hitSlop={slopTo(SEARCH_CHROME.clearBadge)}
+          onPress={onClear}
+          style={({pressed}) => [
+            styles.clearButton,
+            pressed && styles.clearButtonPressed,
+          ]}
+          testID={clearTestID}>
+          <Image
+            source={CONV_ICONS.cross}
+            style={styles.clearGlyph}
+            accessibilityElementsHidden
+          />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * 가로 얼굴 타일(시안 P2-1 최근 연 대화 · P2-2 제안 사람 공용).
+ *
+ * 기본 글자에서는 68pt 칸에 얼굴(52)과 한 줄 이름을 세우고, 큰 글자(`STACK_PILL_SCALE` 이상)에서는
+ * 공용 줄(`FeedListRow`)과 같은 가로 줄 구조(얼굴 + 남은 폭 전체 이름 감싸기)로 바꿔 이름이
+ * 한두 글자로 끊기지 않게 한다(#7513).
+ */
+export function FeedFaceTile({
+  face,
+  label,
+  accessibilityLabel,
+  accessibilityHint,
+  onPress,
+  testID,
+}: {
+  face: React.ReactNode;
+  label: string;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+  onPress: () => void;
+  testID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const inCard = useContext(FeedWellContext);
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      onPress={onPress}
+      style={({pressed}) => [
+        largeType
+          ? [styles.faceTileRow, inCard ? styles.padInCard : styles.padStandalone]
+          : styles.faceTile,
+        pressed && styles.rowPressed,
+      ]}
+      testID={testID}>
+      <View style={styles.faceTileSlot}>{face}</View>
+      <Text
+        lineBreakStrategyIOS="hangul-word"
+        style={largeType ? styles.faceTileLabelRow : styles.faceTileLabel}
+        numberOfLines={largeType ? undefined : 1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** 44×44 터치 영역을 지키는 줄 끝 아이콘 단추(최근 검색 한 줄 지우기 등). */
+export function FeedIconAction({
+  icon,
+  iconSize,
+  accessibilityLabel,
+  onPress,
+  testID,
+}: {
+  icon: ImageSourcePropType;
+  iconSize: number;
+  accessibilityLabel: string;
+  onPress: () => void;
+  testID?: string;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({pressed}) => [styles.iconAction, pressed && styles.rowPressed]}
+      testID={testID}>
+      <Image
+        source={icon}
+        style={[styles.iconActionGlyph, {width: iconSize, height: iconSize}]}
+        accessibilityElementsHidden
+      />
+    </Pressable>
+  );
+}
+
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
+    sectionHeader: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'baseline',
+      justifyContent: 'space-between',
+      gap: space.sm,
+      paddingTop: FEED_ROW.sectionPadTop,
+      paddingBottom: FEED_ROW.sectionPadBottom,
+      paddingHorizontal: FEED_ROW.padX,
+    },
+    sectionTitleGroup: {
+      flexShrink: 1,
+      minWidth: 0,
+    },
+    sectionTitle: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '600',
+      color: color.textMuted,
+    },
+    sectionCount: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '700',
+      color: color.text,
+      fontVariant: ['tabular-nums'],
+    },
+    sectionActionButton: {
+      minHeight: line.label,
+      justifyContent: 'center',
+    },
+    sectionActionPressed: {opacity: PRESSED_OPACITY},
+    sectionActionLabel: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '600',
+      color: color.accentText,
+    },
     well: {
       marginHorizontal: FEED_ROW.cardMarginX,
       borderRadius: FEED_ROW.cardRadius,
@@ -713,6 +1130,30 @@ const buildStyles = (color: Palette) =>
       borderColor: color.border,
     },
     chipsScroll: {flexGrow: 0},
+    chipsStrip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexGrow: 0,
+    },
+    chipsRail: {
+      flex: 1,
+      minWidth: 0,
+    },
+    chipsRailContent: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: FEED_ROW.chipsGap,
+      paddingLeft: FEED_ROW.chipsPadX,
+      paddingTop: FEED_ROW.chipsPadTop,
+      paddingBottom: FEED_ROW.chipsPadBottom,
+    },
+    chipsTrailing: {
+      flexShrink: 0,
+      paddingLeft: FEED_ROW.chipsGap,
+      paddingRight: FEED_ROW.chipsPadX,
+      paddingTop: FEED_ROW.chipsPadTop,
+      paddingBottom: FEED_ROW.chipsPadBottom,
+    },
     chipsContent: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -732,8 +1173,12 @@ const buildStyles = (color: Palette) =>
       backgroundColor: color.surface,
       borderWidth: 1,
       borderColor: color.border,
+      flexShrink: 0,
     },
-    chipShrink: {flexShrink: 1},
+    chipShrink: {
+      flexShrink: 1,
+      minWidth: 0,
+    },
     chipSelected: {
       backgroundColor: color.primary,
       borderColor: color.primary,
@@ -742,13 +1187,23 @@ const buildStyles = (color: Palette) =>
       backgroundColor: color.accentSurface,
       borderColor: color.accentSurface,
     },
+    chipLabelGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    chipAffix: {
+      flexShrink: 0,
+    },
     chipLabel: {
       fontSize: font.label,
       lineHeight: line.label,
       fontWeight: '600',
       color: color.text,
     },
-    chipLabelShrink: {flexShrink: 1},
+    chipLabelShrink: {
+      flexShrink: 1,
+      minWidth: 0,
+    },
     chipLabelSelected: {color: color.onPrimary},
     chipLabelSignal: {color: color.accentText},
     chipCount: {
@@ -765,6 +1220,7 @@ const buildStyles = (color: Palette) =>
     chipIcon: {
       width: FEED_ROW.chipIcon,
       height: FEED_ROW.chipIcon,
+      flexShrink: 0,
     },
     chipIconDefault: {tintColor: color.icon},
     chipIconSelected: {tintColor: color.onPrimary},
@@ -878,12 +1334,42 @@ const buildStyles = (color: Palette) =>
       borderWidth: 1,
       borderColor: color.border,
     },
+    badgeOk: {
+      backgroundColor: color.okSurface,
+      borderWidth: 1,
+      borderColor: color.okBorder,
+    },
+    badgeDanger: {
+      backgroundColor: color.dangerSurface,
+      borderWidth: 1,
+      borderColor: color.dangerBorder,
+    },
+    badgeCancelled: {
+      backgroundColor: color.surfaceMuted,
+      borderWidth: 1,
+      borderColor: color.border,
+    },
+    badgeWarn: {
+      backgroundColor: color.warnSurface,
+      borderWidth: 1,
+      borderColor: color.warnBorder,
+    },
+    badgeRunning: {
+      backgroundColor: color.agentSurface,
+      borderWidth: 1,
+      borderColor: color.border,
+    },
     badgeIcon: {
       width: FEED_ROW.badgeIcon,
       height: FEED_ROW.badgeIcon,
     },
     badgeIconMention: {tintColor: color.onAccent},
     badgeIconNeutral: {tintColor: color.text},
+    badgeIconOk: {tintColor: color.ok},
+    badgeIconDanger: {tintColor: color.danger},
+    badgeIconCancelled: {tintColor: color.textMuted},
+    badgeIconWarn: {tintColor: color.warn},
+    badgeIconRunning: {tintColor: color.agent},
     row: {
       flexDirection: 'row',
       alignItems: 'flex-start',
@@ -974,6 +1460,17 @@ const buildStyles = (color: Palette) =>
       lineHeight: line.meta,
       color: color.textMuted,
     },
+    sourceStackedGroup: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      minWidth: 0,
+    },
+    sourceStackedPart: {
+      flexShrink: 1,
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+    },
     sourceNode: {
       flex: 1,
       minWidth: FEED_ROW.sourceMinWidth,
@@ -1016,6 +1513,21 @@ const buildStyles = (color: Palette) =>
     previewUnread: {
       color: color.text,
     },
+    previewOutcome: {
+      fontWeight: '600',
+    },
+    previewOutcomeOk: {
+      color: color.ok,
+    },
+    previewOutcomeDanger: {
+      color: color.danger,
+    },
+    previewOutcomeWarn: {
+      color: color.warn,
+    },
+    previewOutcomeMuted: {
+      color: color.textMuted,
+    },
     previewNode: {
       flex: 1,
       minWidth: 0,
@@ -1040,6 +1552,9 @@ const buildStyles = (color: Palette) =>
       marginTop: FEED_ROW.actionsTop,
       paddingLeft: FEED_ROW.face + FEED_ROW.leadGap,
     },
+    actionsStacked: {
+      paddingLeft: 0,
+    },
     footnote: {
       marginTop: FEED_ROW.bodyGap,
     },
@@ -1050,5 +1565,93 @@ const buildStyles = (color: Palette) =>
     trailingActionStacked: {
       paddingLeft: FEED_ROW.face + FEED_ROW.leadGap,
       alignItems: 'flex-start',
+    },
+    searchField: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      minHeight: TOUCH_TARGET,
+      marginTop: space.md,
+      marginHorizontal: SAFE_GUTTER,
+      paddingHorizontal: SEARCH_CHROME.fieldPadX,
+      borderRadius: radius.pill,
+      backgroundColor: color.surface,
+      boxShadow: color.elevationRest,
+      borderWidth: 2,
+      borderColor: 'transparent',
+    },
+    searchFieldFocused: {
+      borderColor: color.text,
+    },
+    searchIcon: {
+      width: SEARCH_CHROME.fieldIcon,
+      height: SEARCH_CHROME.fieldIcon,
+      tintColor: color.icon,
+      flexShrink: 0,
+    },
+    searchInput: {
+      flex: 1,
+      minWidth: 0,
+      paddingVertical: space.sm,
+      fontSize: font.body,
+      lineHeight: line.heading,
+      color: color.text,
+    },
+    clearButton: {
+      width: SEARCH_CHROME.clearBadge,
+      height: SEARCH_CHROME.clearBadge,
+      borderRadius: radius.pill,
+      backgroundColor: color.textMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
+    },
+    clearButtonPressed: {
+      opacity: PRESSED_OPACITY,
+    },
+    clearGlyph: {
+      width: SEARCH_CHROME.clearGlyph,
+      height: SEARCH_CHROME.clearGlyph,
+      tintColor: color.surface,
+    },
+    faceTile: {
+      width: SEARCH_CHROME.recentItemWidth,
+      alignItems: 'center',
+      gap: SEARCH_CHROME.faceGap,
+    },
+    faceTileRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: FEED_ROW.leadGap,
+      minHeight: FEED_ROW.minHeight,
+    },
+    faceTileSlot: {
+      flexShrink: 0,
+    },
+    faceTileLabel: {
+      width: SEARCH_CHROME.recentItemWidth,
+      textAlign: 'center',
+      fontSize: font.meta,
+      lineHeight: line.meta,
+      color: color.textMuted,
+    },
+    faceTileLabelRow: {
+      flex: 1,
+      minWidth: 0,
+      textAlign: 'left',
+      fontSize: font.body,
+      lineHeight: line.heading,
+      fontWeight: '600',
+      color: color.text,
+    },
+    iconAction: {
+      width: TOUCH_TARGET,
+      height: TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
+    },
+    iconActionGlyph: {
+      tintColor: color.icon,
     },
   });

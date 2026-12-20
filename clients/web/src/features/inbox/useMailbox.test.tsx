@@ -46,20 +46,21 @@ vi.mock("@/features/common/useOffline", () => ({
 }));
 
 const channelsValue: {
+  data?: { id: string; kind?: string; name: string | null; archivedAtMs?: number }[];
   groups: {
-    channels: Array<{ id: string; name: string }>;
-    dms: Array<{ id: string; name: string | null }>;
+    channels: { id: string; kind?: string; name: string }[];
+    dms: { id: string; kind?: string; name: string | null }[];
   };
-  data?: Array<{ id: string; name: string | null }>;
   isPending?: boolean;
   isLoading: boolean;
   isError: boolean;
   refetch?: () => Promise<{ isError: boolean }>;
 } = {
   groups: {
-    channels: [{ id: CH, name: "agent-lab" }],
-    dms: [{ id: DM, name: null }],
+    channels: [{ id: CH, kind: "public", name: "agent-lab" }],
+    dms: [{ id: DM, kind: "dm", name: null }],
   },
+  isPending: false,
   isLoading: false,
   isError: false,
 };
@@ -205,8 +206,8 @@ afterEach(() => {
   realtimeHandle = null;
   offlineState.value = false;
   channelsValue.groups = {
-    channels: [{ id: CH, name: "agent-lab" }],
-    dms: [{ id: DM, name: null }],
+    channels: [{ id: CH, kind: "public", name: "agent-lab" }],
+    dms: [{ id: DM, kind: "dm", name: null }],
   };
   delete channelsValue.data;
   delete channelsValue.isPending;
@@ -744,6 +745,106 @@ describe("useMailbox: 점은 항목 읽음과 채널 읽음 위치를 합쳐 정
     expect(unreadOf()).toEqual({ only: false });
     expect(latest?.serverUnreadCount).toBe(0);
   });
+
+  it("보안 대조(High 2): 비공개 채널을 떠난 뒤 받은함 재조회가 늦거나 실패(500)해 이전 자료가 남아도 신호를 즉시 숨기고 캐시에서도 뺀다", async () => {
+    const PRIV = "00000000-0000-7000-8000-000000000299";
+    const prevData = channelsValue.data;
+    const prevChannels = channelsValue.groups.channels;
+    const prevError = channelsValue.isError;
+    const prevPending = channelsValue.isPending;
+
+    const privChannel = { id: PRIV, kind: "private", name: "secret-ops" };
+    const pubChannel = { id: CH, kind: "public", name: "agent-lab" };
+    const stalePage = parseInboxPage({
+      items: [],
+      nextCursor: null,
+      unreadCount: 2,
+      signalItems: [
+        {
+          id: "row-priv",
+          signalId: "sig-priv",
+          installationId: "wh-priv",
+          channelId: PRIV,
+          channelName: "secret-ops",
+          messageId: "msg-priv",
+          messageSeq: 12,
+          addressLabel: "비공개 경고",
+          assignedHumanId: ME,
+          status: "paused",
+          severity: "urgent",
+          automationStage: "pull_request",
+          summary: "비공개 방 장애",
+          createdAt: "2026-10-11T03:00:00Z",
+          prUrl: "https://github.com/acme/oort/pull/901",
+          automationPaused: true,
+        },
+        {
+          id: "row-pub",
+          signalId: "sig-pub",
+          installationId: "wh-pub",
+          channelId: CH,
+          channelName: "agent-lab",
+          messageId: "msg-pub",
+          messageSeq: 15,
+          addressLabel: "공개 경고",
+          assignedHumanId: ME,
+          status: "failed",
+          severity: "normal",
+          automationStage: "triage_and_work",
+          summary: "공개 방 실패",
+          createdAt: "2026-10-11T03:05:00Z",
+        },
+      ],
+    });
+
+    try {
+      // 1) 양성 대조: 비공개 채널 멤버일 때는 두 신호가 모두 보인다.
+      channelsValue.data = [privChannel, pubChannel];
+      channelsValue.groups.channels = [privChannel, pubChannel];
+      channelsValue.isPending = false;
+      channelsValue.isError = false;
+
+      let failList = false;
+      api.fetchInbox.mockImplementation((_ws: string, q: { limit?: number }) => {
+        if (q.limit === 1) {
+          return Promise.resolve(parseInboxPage({ items: [], nextCursor: null, unreadCount: 0 }));
+        }
+        if (failList) {
+          return Promise.reject(new ApiError(500, "inbox refresh failed"));
+        }
+        return Promise.resolve(stalePage);
+      });
+
+      await render("all");
+      await settle();
+      expect(latest?.signalItems?.map((s) => s.signalId)).toEqual(["sig-priv", "sig-pub"]);
+
+      // 2) 비공개 채널을 떠남(채널 목록에서 빠짐) + 받은함 재조회 실패(500)로 이전 query.data가 남는 상황.
+      failList = true;
+      channelsValue.data = [pubChannel];
+      channelsValue.groups.channels = [pubChannel];
+      await act(async () => {
+        latest?.refetch();
+      });
+      await render("all");
+      await settle();
+
+      // 비공개 채널 신호는 즉시 빠지고, 남아 있는 공개 채널 신호만 유지된다.
+      expect(latest?.signalItems?.map((s) => s.signalId)).toEqual(["sig-pub"]);
+      // 캐시된 이전 받은함 자료에서도 비공개 채널 신호가 제거됐다.
+      const cached = client.getQueryData<{ pages: Array<{ signalItems?: Array<{ signalId: string }> }> }>([
+        "inbox",
+        WS,
+        "all",
+      ]);
+      expect(cached?.pages[0]?.signalItems?.map((s) => s.signalId)).toEqual(["sig-pub"]);
+    } finally {
+      channelsValue.data = prevData;
+      channelsValue.groups.channels = prevChannels;
+      channelsValue.isError = prevError;
+      channelsValue.isPending = prevPending;
+    }
+  });
 });
 
 describe("useMailbox: 다시 알림 보안 격리 · 오프라인/권한 거절/접근 상실/복구 · 만료 · 읽음 재확인 (#7509)", () => {
@@ -889,16 +990,16 @@ describe("useMailbox: 다시 알림 보안 격리 · 오프라인/권한 거절/
     await render("all");
     expect(latest?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
 
-    // 4. 권한 거절(403)로 재조회 실패: 캐시가 남아도 재알림 비노출 + 일반 줄로 돌아오지 않음 + 일반 목록·읽음 수 보존.
+    // 4. 권한 거절(403)로 재조회 실패: 공용 가드(#7636)가 받은편지함 캐시를 즉시 비워(fail-closed) 재알림·목록·읽음 수 모두 노출하지 않는다.
     inboxMode = "forbid";
     await act(async () => {
       latest?.refetch();
     });
     await render("all");
+    expect(latest?.error).toBe(true);
     expect(latest?.mentionRenotify).toBeNull();
-    expect(latest?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
-    expect(latest?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
-    expect(latest?.serverUnreadCount).toBe(3);
+    expect(latest?.entries).toEqual([]);
+    expect(latest?.serverUnreadCount).toBeNull();
 
     // 5. 채널 접근 상실(channels 목록에서 비공개 채널 제거): 비공개 채널의 모든 캐시 미리보기가 일반 줄로 돌아오지 않음.
     inboxMode = "ok";
@@ -919,15 +1020,16 @@ describe("useMailbox: 다시 알림 보안 격리 · 오프라인/권한 거절/
     expect(latest?.entries.map((e) => e.itemId)).toEqual([ITEM_PUB]);
     expect(latest?.serverUnreadCount).toBe(3);
 
-    // 5c. High 2: 이어서 재연결 403 권한 거절·채널 조회 오류가 겹쳐도 재허용 전까지 비공개 채널 두 줄은 계속 숨음.
+    // 5c. High 2: 이어서 재연결 403 권한 거절·채널 조회 오류가 겹쳐도 공용 가드(#7636)가 fail-closed로 비워 비공개 채널 두 줄을 계속 숨긴다.
     inboxMode = "forbid";
     channelsValue.isError = true;
     channelsValue.refetch = vi.fn(async () => ({ isError: true }));
     offlineState.value = false;
     await render("all");
+    expect(latest?.error).toBe(true);
     expect(latest?.mentionRenotify).toBeNull();
-    expect(latest?.entries.map((e) => e.itemId)).toEqual([ITEM_PUB]);
-    expect(latest?.serverUnreadCount).toBe(3);
+    expect(latest?.entries).toEqual([]);
+    expect(latest?.serverUnreadCount).toBeNull();
 
     // 6. 정상 복귀: 채널 접근 복원 + 새 200 응답 → 재알림 복원.
     inboxMode = "ok";
@@ -1051,12 +1153,12 @@ describe("useMailbox: 다시 알림 보안 격리 · 오프라인/권한 거절/
     await render("mention");
     expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
 
-    // 4. 다시 열었을 때 첫 쪽이 403 거절되면 캐시가 남아도 비노출을 유지한다.
+    // 4. 다시 열었을 때 첫 쪽이 403 거절되면 공용 가드(#7636)가 이전 캐시를 비워 재알림·미리보기를 노출하지 않는다.
     inboxMode = "forbid";
     await remount("all");
+    expect(current()?.error).toBe(true);
     expect(current()?.mentionRenotify).toBeNull();
-    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
-    expect(current()?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
+    expect(current()?.entries).toEqual([]);
 
     // 5. 다시 열었을 때 첫 쪽은 200이지만 채널 확인이 아직 대기 중이면 채널 확인 완료 전엔 재알림을 열지 않는다.
     inboxMode = "ok";
@@ -1542,7 +1644,7 @@ describe("useMailbox: 다시 알림 보안 격리 · 오프라인/권한 거절/
     await render("all");
     expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
 
-    // 2. all 새로고침: 채널 확인은 성공하고 받은편지함은 403 거절.
+    // 2. all 새로고침: 채널 확인은 성공하고 받은편지함은 403 거절(공용 가드 #7636이 범위 캐시를 fail-closed로 비운다).
     inboxMode = "forbid";
     await act(async () => {
       current()?.refetch();
@@ -1550,19 +1652,17 @@ describe("useMailbox: 다시 알림 보안 격리 · 오프라인/권한 거절/
     await render("all");
     expect(current()?.error).toBe(true);
     expect(current()?.mentionRenotify).toBeNull();
-    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
-    expect(current()?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
-    expect(current()?.serverUnreadCount).toBe(3);
+    expect(current()?.entries).toEqual([]);
+    expect(current()?.serverUnreadCount).toBeNull();
 
-    // 같은 화면에서 mention으로 전환(화면 닫기·연결 끊김 없음): 옛 코드는 첫 쪽 요청 없이 이전 재알림과 미리보기를 되살렸다.
+    // 같은 화면에서 mention으로 전환(화면 닫기·연결 끊김 없음): 이전 재알림과 미리보기를 되살리지 않고 새로 확인한다.
     const callsAfterAll403 = firstPageCalls;
     await render("mention");
     expect(firstPageCalls).toBeGreaterThan(callsAfterAll403);
     expect(current()?.error).toBe(true);
     expect(current()?.mentionRenotify).toBeNull();
-    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
-    expect(current()?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
-    expect(current()?.serverUnreadCount).toBe(3);
+    expect(current()?.entries).toEqual([]);
+    expect(current()?.serverUnreadCount).toBeNull();
 
     // mention 새로 허용 응답 → 복원.
     inboxMode = "ok";
@@ -1573,7 +1673,7 @@ describe("useMailbox: 다시 알림 보안 격리 · 오프라인/권한 거절/
     expect(current()?.error).toBe(false);
     expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
 
-    // all도 다시 허용 상태로 맞춘 뒤, all 403 후 mention 새 확인 응답이 대기 중일 때도 숨김·일반 줄·읽음 수 유지 확인.
+    // all도 다시 허용 상태로 맞춘 뒤, all 403 후 mention 새 확인 응답이 대기 중일 때도 fail-closed로 숨김 유지 확인.
     await render("all");
     expect(current()?.mentionRenotify?.renotify.messageId).toBe(MSG_PRIV);
     inboxMode = "forbid";
@@ -1589,9 +1689,8 @@ describe("useMailbox: 다시 알림 보안 격리 · 오프라인/권한 거절/
     expect(firstPageCalls).toBeGreaterThan(callsBeforeHold);
     expect(releaseHeld).not.toBeNull();
     expect(current()?.mentionRenotify).toBeNull();
-    expect(current()?.entries.some((e) => e.messageId === MSG_PRIV)).toBe(false);
-    expect(current()?.entries.some((e) => e.itemId === ITEM_PUB)).toBe(true);
-    expect(current()?.serverUnreadCount).toBe(3);
+    expect(current()?.entries).toEqual([]);
+    expect(current()?.serverUnreadCount).toBeNull();
 
     await act(async () => {
       releaseHeld?.();

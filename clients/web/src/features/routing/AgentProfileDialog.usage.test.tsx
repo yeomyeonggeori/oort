@@ -1,21 +1,18 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
+import type { EffortTable } from "@momo/core/features/routing/routingModel";
 import { fetchAgentUsage, type AgentUsageResponse } from "@momo/core/features/settings/agentUsage";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { AgentProfileDialog } from "./AgentProfileDialog";
 
 // =============================================================================
-// #4912 2차(디자인 검수 R12): 프로필 대화의 「이번 달 비용·토큰·작업 수」 줄이 다른 전폭 띠와 같은 가장자리에서 시작한다.
-//
-// 대화 상자의 틀(`Frame`)은 자식이 제 가장자리를 스스로 지게 한다(머리 `p-4`, 배너 `px-4 py-2`, 폼·스켈레톤 `p-4`).
-// 비용 줄만 여백이 없어서 상자 왼쪽 끝(464px)에 붙었다. 줄은 허브 표·허브 상세에서도 쓰는 부품이라 여백은 부품이 아니라
-// 틀이 `className` 으로 준다(부품 단독 가드는 `settings/AgentUsage.test.tsx`).
-//
-// jsdom 에는 레이아웃이 없다. 그래서 첫 수리의 확인 창 여백(`expressions.test.tsx`)처럼 **클래스 토큰**으로 잰다:
-// 줄에서 대화 상자까지 올라가며 가장자리를 미는 토큰(`p-*`·`px-*`·`pl-*`·`ps-*`·`m*-*`)을 모두 모은다. 정확히
-// 한 겹이어야 하고(비면 가장자리에 붙고, 둘이면 이중 인셋이다) 그 값은 같은 상자의 다른 띠와 같아야 한다.
+// #4912 2차 · #7491 (D6): 프로필 대화의 「이번 달 사용량」 사실 타일(DialogFacts)과
+// 라우팅 선택(모델 · 추론 강도 · 상속 · 취소 0회 · 저장 1회)을 잰다.
 // =============================================================================
 
 vi.mock("@momo/core/features/settings/agentUsage", async importOriginal => ({
@@ -23,10 +20,21 @@ vi.mock("@momo/core/features/settings/agentUsage", async importOriginal => ({
   fetchAgentUsage: vi.fn(), saveSubscriptionFee: vi.fn(),
 }));
 vi.mock("@/app/session", () => ({ useSession: () => ({ workspaceId: "w", connStatus: "connected" }) }));
+const rosterState = vi.hoisted(() => ({
+  displayName: "기록 도우미",
+  agentModel: "hermes-agent",
+}));
 vi.mock("@/features/workspace/useWorkspace", async importOriginal => ({
   ...await importOriginal<typeof import("@/features/workspace/useWorkspace")>(),
   useDirectory: () => ({ directory: makeDirectory([
-    { id: "a", displayName: "기록 도우미", handle: "scribe", kind: "agent", callableBy: "everyone" } as never,
+    {
+      id: "a",
+      displayName: rosterState.displayName,
+      handle: "scribe",
+      kind: "agent",
+      callableBy: "everyone",
+      agentModel: rosterState.agentModel,
+    } as never,
   ]) }),
 }));
 const handle = vi.hoisted(() => ({ current: null as unknown }));
@@ -34,9 +42,17 @@ vi.mock("./useAgentProfile", async importOriginal => ({
   ...await importOriginal<typeof import("./useAgentProfile")>(),
   useAgentProfile: () => handle.current,
 }));
+const routingCap = vi.hoisted(() => ({
+  current: {
+    support: "absent" as "ready" | "absent" | "checking" | "unknown",
+    table: null as EffortTable | null,
+    reason: "서버가 표를 보내지 않았습니다." as string | null,
+    recheck: () => {},
+  },
+}));
 vi.mock("./capability", async importOriginal => ({
   ...await importOriginal<typeof import("./capability")>(),
-  useRoutingCapability: () => ({ support: "absent", table: null, reason: "서버가 표를 보내지 않았습니다.", recheck: () => {} }),
+  useRoutingCapability: () => routingCap.current,
   useAllowedAgentModels: () => null,
   useAgentEditingCapability: () => ({ support: "ready", reason: null, recheck: () => {} }),
 }));
@@ -55,87 +71,176 @@ const base = {
   saving: false, failure: null, clearFailure: () => {}, replace: vi.fn(), save: vi.fn(),
 };
 
+let ko: AppLocale;
 let client: QueryClient;
-function open() {
+
+beforeAll(async () => {
+  ko = await koreanLocale();
+  HTMLElement.prototype.scrollIntoView ??= vi.fn();
+});
+
+function open(onOpenChange: (next: boolean) => void = () => {}) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   return render(
-    <QueryClientProvider client={client}>
-      <AgentProfileDialog agentMemberId="a" onOpenChange={() => {}} />
-    </QueryClientProvider>
+    <LocaleProvider locale={ko}>
+      <QueryClientProvider client={client}>
+        <AgentProfileDialog agentMemberId="a" onOpenChange={onOpenChange} />
+      </QueryClientProvider>
+    </LocaleProvider>
   );
 }
-afterEach(() => { cleanup(); client?.clear(); vi.resetAllMocks(); });
+afterEach(() => {
+  cleanup();
+  client?.clear();
+  vi.resetAllMocks();
+  rosterState.displayName = "기록 도우미";
+  rosterState.agentModel = "hermes-agent";
+  routingCap.current = {
+    support: "absent",
+    table: null,
+    reason: "서버가 표를 보내지 않았습니다.",
+    recheck: () => {},
+  };
+});
 
-const EDGE = /^-?(?:p|px|pl|ps|m|mx|ml|ms)-(?:\d+(?:\.\d+)?|px)$/;
-/** 한 요소가 가장자리를 미는 토큰. 세로(`py`·`mt`…)는 가장자리가 아니다. */
-const edgeTokens = (el: Element) => [...el.classList].filter(token => EDGE.test(token));
-/** 토큰의 칸 수(`px-4` → "4"). `p-4` 와 `px-4` 는 같은 16px 이다. */
-const step = (token: string | undefined) => token?.replace(/^-?[a-z]+-/, "");
-/** 줄에서 대화 상자(포함)까지의 요소들. */
-function upToDialog(line: HTMLElement): HTMLElement[] {
-  const dialog = screen.getByTestId("agent-profile-dialog");
-  const chain: HTMLElement[] = [];
-  for (let el: HTMLElement | null = line; el; el = el.parentElement) {
-    chain.push(el);
-    if (el === dialog) break;
-  }
-  expect(chain.at(-1)).toBe(dialog);
-  return chain;
-}
-/** 줄이 이웃 띠와 같은 칸 수의 한 겹으로 서 있다. 이웃은 `test id` 로 고른다. */
-async function expectSameEdgeAs(neighbourTestId: string) {
+/** 사용량 사실 타일과 이웃 본문 요소가 공용 DialogBody(px-6) 안에서 같은 가장자리 축에 선다. */
+async function expectFactInsideBodyWith(neighbourTestId: string) {
+  const facts = await screen.findByTestId("agent-month-usage-facts");
   const line = await screen.findByTestId("agent-month-usage");
-  const layers = upToDialog(line).flatMap(edgeTokens);
-  expect(layers).toEqual(["px-4"]);
-  const neighbour = edgeTokens(screen.getByTestId(neighbourTestId));
-  expect(neighbour.length).toBeGreaterThan(0);
-  expect(step(layers[0])).toBe(step(neighbour[0]));
-  // 제목 블록(머리)과도 같은 칸이다: 제목·설명과 비용 줄의 첫 글자가 한 줄에 선다.
-  const header = screen.getByText("기록 도우미 라우팅").parentElement!;
-  expect(step(layers[0])).toBe(step(edgeTokens(header)[0]));
+  expect(facts.tagName).toBe("DL");
+  expect(facts.hasAttribute("data-dialog-facts")).toBe(true);
+  expect(facts.contains(line)).toBe(true);
+  expect(line.hasAttribute("data-numeric")).toBe(true);
+  const dialog = screen.getByTestId("agent-profile-dialog");
+  const header = dialog.querySelector("[data-dialog-header]")!;
+  const body = dialog.querySelector("[data-dialog-body]")!;
+  const scrollport = dialog.querySelector("[data-dialog-scrollport]")!;
+  const bodyContent = dialog.querySelector("[data-dialog-body-content]")!;
+  const footer = dialog.querySelector("[data-dialog-footer]")!;
+  expect(header.className).toContain("px-6");
+  expect(scrollport.className).toContain("px-6");
+  expect(bodyContent.contains(facts)).toBe(true);
+  expect(bodyContent.contains(screen.getByTestId(neighbourTestId))).toBe(true);
+  // 머리 아래 · 발 위 고정 선 0곳, 스크롤 감지점 2개
+  expect(header.className).not.toMatch(/\bborder-b\b/);
+  expect(footer.className).not.toMatch(/\bborder-t\b/);
+  expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
 }
 
-describe("프로필 대화의 비용 줄", () => {
-  it("불러오는 중: 스켈레톤과 같은 가장자리, 한 겹", async () => {
+describe("프로필 대화의 비용 사실 타일 (#4912 · #7491)", () => {
+  it("불러오는 중: 스켈레톤과 함께 DialogBody 안 사실 타일로 선다", async () => {
     vi.mocked(fetchAgentUsage).mockResolvedValue(usage());
     handle.current = { ...base, isPending: true };
     open();
-    await expectSameEdgeAs("agent-profile-skeleton");
+    await expectFactInsideBodyWith("agent-profile-skeleton");
   });
-  it("프로필을 못 읽었을 때: 오류 배너와 같은 가장자리, 한 겹", async () => {
+  it("프로필을 못 읽었을 때: 오류 상자와 함께 DialogBody 안 사실 타일로 선다", async () => {
     vi.mocked(fetchAgentUsage).mockResolvedValue(usage());
     handle.current = { ...base, error: new Error("unavailable") };
     open();
-    await expectSameEdgeAs("agent-profile-error");
+    await expectFactInsideBodyWith("agent-profile-error");
   });
-  it("본문(프로필 없음 고지가 서는 폼): 고지 띠와 같은 가장자리, 한 겹", async () => {
+  it("본문(프로필 없음 고지가 서는 폼): 고지 띠와 함께 DialogBody 안 사실 타일로 선다", async () => {
     vi.mocked(fetchAgentUsage).mockResolvedValue(usage());
     handle.current = { ...base, missing: true };
     open();
-    await expectSameEdgeAs("agent-profile-empty");
+    await expectFactInsideBodyWith("agent-profile-empty");
+    expect(screen.getByTestId("agent-profile-empty").className).not.toMatch(/\bborder-b\b/);
   });
-  it("줄은 제자리에 있다: 머리와 본문 사이, 틀의 첫 자식 다음", async () => {
+  it("사실 타일은 몸 맨 위에 서고 에이전트 타일(agent-soft · agent)과 닫기 X 0개를 지킨다", async () => {
     vi.mocked(fetchAgentUsage).mockResolvedValue(usage());
     handle.current = { ...base, missing: true };
     open();
-    const line = await screen.findByTestId("agent-month-usage");
+    const facts = await screen.findByTestId("agent-month-usage-facts");
     const dialog = screen.getByTestId("agent-profile-dialog");
-    const kids = [...dialog.children];
-    expect(kids.indexOf(line)).toBe(1);
-    expect(kids[0]?.textContent).toContain("기록 도우미 라우팅");
-    expect(kids[2]?.getAttribute("data-testid")).toBe("agent-profile-empty");
+    const tile = dialog.querySelector('[data-dialog-header-tile="agent"]');
+    expect(tile).not.toBeNull();
+    expect(tile?.className).toContain("bg-agent-soft");
+    expect(tile?.className).toContain("text-agent");
+    expect(dialog.querySelector("[data-dialog-close]")).toBeNull();
+    const bodyContent = dialog.querySelector("[data-dialog-body-content]")!;
+    expect(bodyContent.children[0]).toBe(facts);
+    expect(screen.getByTestId("agent-month-usage").textContent).toContain("이번 달");
   });
-  it("사용량 행이 없는 에이전트: 줄이 없으면 빈 띠도 남지 않는다(틀이 여백을 래퍼로 주면 16px 빈 자리가 생긴다)", async () => {
+  it("사용량 행이 없는 에이전트: 사실 타일이 사라지고 빈 띠가 남지 않는다", async () => {
     vi.mocked(fetchAgentUsage).mockResolvedValue(usage(false));
     handle.current = { ...base, missing: true };
     open();
     await screen.findByTestId("agent-profile-empty");
-    // 불러오는 동안은 줄이 서고, 행이 없다고 확정되면 사라진다.
-    await vi.waitFor(() => expect(screen.queryByTestId("agent-month-usage")).toBeNull());
-    const dialog = screen.getByTestId("agent-profile-dialog");
-    const emptyBands = [...dialog.children].filter(
-      el => el.classList.contains("px-4") && el.classList.contains("py-2") && el.textContent === ""
+    await waitFor(() => expect(screen.queryByTestId("agent-month-usage-facts")).toBeNull());
+    expect(screen.queryByTestId("agent-month-usage")).toBeNull();
+  });
+});
+
+describe("라우팅 선택 · 상속 · 취소 0회 · 저장 1회 (#7491 D6)", () => {
+  const readyTable: EffortTable = {
+    schema: "momo.effort_table.v1",
+    levels: ["low", "medium", "high"],
+    fallback: { efforts: ["low", "medium", "high"], defaultEffort: "medium" },
+    entries: [
+      { provider: "momo", model: "hermes-agent", efforts: ["low", "medium", "high"], defaultEffort: "medium" },
+      { provider: "anthropic", model: "claude-sonnet-5", efforts: ["low", "high"], defaultEffort: "low" },
+    ],
+  };
+
+  function pickListboxOption(triggerId: string, optionValue: string) {
+    const trigger = document.getElementById(triggerId)!;
+    fireEvent.click(trigger);
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (node) => node.dataset.value === optionValue
     );
-    expect(emptyBands).toEqual([]);
+    expect(option, `option ${optionValue} in ${triggerId}`).toBeTruthy();
+    fireEvent.click(option!);
+  }
+
+  it("모델 · 추론 강도 두 선택과 상속 값을 유지하고, 취소하면 저장 0회다", async () => {
+    vi.mocked(fetchAgentUsage).mockResolvedValue(usage());
+    routingCap.current = { support: "ready", table: readyTable, reason: null, recheck: () => {} };
+    const save = vi.fn().mockResolvedValue({ ok: true, effortUnsupported: false, forbidden: false });
+    const onOpenChange = vi.fn();
+    handle.current = { ...base, missing: true, save };
+    open(onOpenChange);
+
+    const modelTrigger = await screen.findByTestId("agent-profile-model");
+    const effortTrigger = screen.getByTestId("agent-profile-effort");
+    expect(modelTrigger.textContent).toContain("상속");
+    expect(modelTrigger.textContent).toContain("hermes-agent");
+    expect(effortTrigger.textContent).toContain("상속");
+
+    pickListboxOption("agent-profile-model", "claude-sonnet-5");
+    pickListboxOption("agent-profile-effort", "high");
+    expect(modelTrigger.textContent).toContain("claude-sonnet-5");
+
+    fireEvent.click(screen.getByTestId("agent-profile-cancel"));
+    expect(save).toHaveBeenCalledTimes(0);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("모델과 추론 강도를 골라 한 번 저장하면 요청 1회만 보낸다", async () => {
+    vi.mocked(fetchAgentUsage).mockResolvedValue(usage());
+    routingCap.current = { support: "ready", table: readyTable, reason: null, recheck: () => {} };
+    const save = vi.fn().mockResolvedValue({ ok: true, effortUnsupported: false, forbidden: false });
+    const onOpenChange = vi.fn();
+    handle.current = { ...base, missing: true, save };
+    open(onOpenChange);
+
+    await screen.findByTestId("agent-profile-model");
+    pickListboxOption("agent-profile-model", "claude-sonnet-5");
+    pickListboxOption("agent-profile-effort", "high");
+
+    fireEvent.click(screen.getByTestId("agent-profile-save"));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save).toHaveBeenCalledWith({ model: "claude-sonnet-5", effort: "high" });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("긴 에이전트 이름도 제목이 안전하게 줄바꿈되고 겹치지 않는다", async () => {
+    vi.mocked(fetchAgentUsage).mockResolvedValue(usage());
+    rosterState.displayName = "아주긴이름의에이전트설정테스트용긴이름알파베타감마델타";
+    handle.current = { ...base, missing: true };
+    open();
+    const heading = await screen.findByText(`${rosterState.displayName} 라우팅`);
+    expect(heading.className).toContain("min-w-0");
+    expect(heading.className).toContain("[overflow-wrap:anywhere]");
   });
 });

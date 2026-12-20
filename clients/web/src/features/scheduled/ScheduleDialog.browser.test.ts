@@ -197,8 +197,22 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
 
               const metrics = await p.evaluate(() => {
                 const dialog = document.querySelector<HTMLElement>('[data-testid="schedule-dialog"]')!;
+                const header = dialog.querySelector<HTMLElement>("[data-dialog-header]")!;
+                const headerContent = header.firstElementChild as HTMLElement;
+                const scrollport = dialog.querySelector<HTMLElement>("[data-dialog-scrollport]")!;
+                const bodyContent = dialog.querySelector<HTMLElement>("[data-dialog-body-content]")!;
+                const dialogFooter = dialog.querySelector<HTMLElement>("[data-dialog-footer]")!;
+                const footerContent = dialogFooter.lastElementChild as HTMLElement;
                 const cs = getComputedStyle(dialog);
                 const rect = dialog.getBoundingClientRect();
+                const innerTop = rect.top + parseFloat(cs.borderTopWidth);
+                const innerRight = rect.right - parseFloat(cs.borderRightWidth);
+                const innerBottom = rect.bottom - parseFloat(cs.borderBottomWidth);
+                const innerLeft = rect.left + parseFloat(cs.borderLeftWidth);
+                const hRect = headerContent.getBoundingClientRect();
+                const bcRect = bodyContent.getBoundingClientRect();
+                const fRect = footerContent.getBoundingClientRect();
+                const bodyScrollbar = scrollport.offsetWidth - scrollport.clientWidth;
                 const calPanel = dialog.querySelector<HTMLElement>('[data-testid="schedule-dialog-calendar-panel"]')!;
                 const calRect = calPanel.getBoundingClientRect();
                 const calCs = getComputedStyle(calPanel);
@@ -252,10 +266,14 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
 
                 return {
                   width: Math.round(rect.width),
-                  paddingTop: parseFloat(cs.paddingTop),
-                  paddingRight: parseFloat(cs.paddingRight),
-                  paddingBottom: parseFloat(cs.paddingBottom),
-                  paddingLeft: parseFloat(cs.paddingLeft),
+                  headerInsetTop: Math.round(hRect.top - innerTop),
+                  headerInsetLeft: Math.round(hRect.left - innerLeft),
+                  headerInsetRight: Math.round(innerRight - hRect.right),
+                  bodyInsetLeft: Math.round(bcRect.left - innerLeft),
+                  bodyInsetRight: Math.round(innerRight - bodyScrollbar - bcRect.right),
+                  footerInsetBottom: Math.round(innerBottom - fRect.bottom),
+                  footerInsetLeft: Math.round(fRect.left - innerLeft),
+                  footerInsetRight: Math.round(innerRight - fRect.right),
                   calWidth: Math.round(calRect.width),
                   calBorderTopWidth: parseFloat(calCs.borderTopWidth),
                   daySizes,
@@ -285,10 +303,14 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
               });
 
               expect(metrics.width, `${label} dialog width`).toBe(560);
-              expect(metrics.paddingTop, `${label} padT`).toBe(24);
-              expect(metrics.paddingRight, `${label} padR`).toBe(24);
-              expect(metrics.paddingBottom, `${label} padB`).toBe(24);
-              expect(metrics.paddingLeft, `${label} padL`).toBe(24);
+              expect(metrics.headerInsetTop, `${label} header top inset 24`).toBe(24);
+              expect(metrics.headerInsetLeft, `${label} header left inset 24`).toBe(24);
+              expect(metrics.headerInsetRight, `${label} header right inset 24`).toBe(24);
+              expect(metrics.bodyInsetLeft, `${label} body left inset 24`).toBe(24);
+              expect(metrics.bodyInsetRight, `${label} body right inset 24`).toBe(24);
+              expect(metrics.footerInsetBottom, `${label} footer bottom inset 24`).toBe(24);
+              expect(metrics.footerInsetLeft, `${label} footer left inset 24`).toBe(24);
+              expect(metrics.footerInsetRight, `${label} footer right inset 24`).toBe(24);
               // M3: 달력 테두리 없는 7×36(252) 격자.
               expect(metrics.calWidth, `${label} calendar 252`).toBe(252);
               expect(metrics.calBorderTopWidth, `${label} calendar no border`).toBe(0);
@@ -625,7 +647,9 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
 
                 const fit = await p.evaluate(() => {
                   const dialog = document.querySelector<HTMLElement>('[data-testid="schedule-dialog"]')!;
-                  const body = dialog.querySelector<HTMLElement>('[data-testid="schedule-dialog-body"]')!;
+                  const body = dialog.querySelector<HTMLElement>(
+                    '[data-testid="schedule-dialog-body"] [data-dialog-scrollport]'
+                  )!;
                   const recipient = dialog.querySelector<HTMLElement>('[data-testid="schedule-dialog-recipient"]')!;
                   const presets = dialog.querySelector<HTMLElement>('[data-testid="schedule-dialog-presets"]')!;
                   const list = dialog.querySelector<HTMLElement>('[data-testid="schedule-dialog-time-list"]')!;
@@ -683,7 +707,10 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
                   () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
                 );
                 const afterChipScrollTop = await p.evaluate(
-                  () => document.querySelector<HTMLElement>('[data-testid="schedule-dialog-body"]')!.scrollTop
+                  () =>
+                    document.querySelector<HTMLElement>(
+                      '[data-testid="schedule-dialog-body"] [data-dialog-scrollport]'
+                    )!.scrollTop
                 );
                 expect(afterChipScrollTop, `${vpLabel} body scrollTop === 0 after chip click`).toBe(0);
 
@@ -697,7 +724,10 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
                   () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
                 );
                 const afterTimeScrollTop = await p.evaluate(
-                  () => document.querySelector<HTMLElement>('[data-testid="schedule-dialog-body"]')!.scrollTop
+                  () =>
+                    document.querySelector<HTMLElement>(
+                      '[data-testid="schedule-dialog-body"] [data-dialog-scrollport]'
+                    )!.scrollTop
                 );
                 expect(afterTimeScrollTop, `${vpLabel} body scrollTop === 0 after time change`).toBe(0);
               } finally {

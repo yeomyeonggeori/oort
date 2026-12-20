@@ -324,15 +324,16 @@ pub enum SettleOutcome {
 /// The `UPDATE` names the tenant as well as the row (`workspace_id`), is a no-op on
 /// an already invalid token (`invalidated_at IS NULL`), and sets only the two
 /// columns the production `momo_notifier` role may write.
-pub async fn settle_dispatch_and_invalidate(
+/// Invalidate a dead push token when an APNs receipt says it is permanently gone (ADR-0204 D9),
+/// without touching `push_dispatch_log`. Runs inside a `SAVEPOINT` so a missing `UPDATE` grant
+/// rolls back only itself.
+pub async fn invalidate_dead_token_if_needed(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    log_id: Uuid,
     token_id: Uuid,
     apns_status: i32,
     apns_reason: Option<&str>,
 ) -> Result<SettleOutcome, DbError> {
-    settle_dispatch(conn, log_id, apns_status, apns_reason).await?;
     let Some(reason) = dead_token_reason(apns_status, apns_reason) else {
         return Ok(SettleOutcome::Settled);
     };
@@ -364,6 +365,18 @@ pub async fn settle_dispatch_and_invalidate(
             })
         }
     }
+}
+
+pub async fn settle_dispatch_and_invalidate(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    log_id: Uuid,
+    token_id: Uuid,
+    apns_status: i32,
+    apns_reason: Option<&str>,
+) -> Result<SettleOutcome, DbError> {
+    settle_dispatch(conn, log_id, apns_status, apns_reason).await?;
+    invalidate_dead_token_if_needed(conn, workspace_id, token_id, apns_status, apns_reason).await
 }
 
 // ---------------------------------------------------------------------------

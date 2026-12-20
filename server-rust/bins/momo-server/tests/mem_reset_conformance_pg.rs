@@ -24,58 +24,29 @@
 //!   -- --ignored --test-threads=1 --nocapture
 //! ```
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Mutex, OnceLock};
+mod common;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use std::sync::Mutex;
+
+use common::{login, start_server, TEST_PASSWORD};
 use momo_db::sqlx;
 use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
-use momo_server::{build_app, AppState};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_pool_with_max as momo_app_pool,
+    momo_worker_password, superuser_pool_with_max, test_lock,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
-
-const TEST_JWT_SECRET: &str = "mem-reset-conformance-signing-secret";
-const TEST_PASSWORD: &str = "mem-reset-test-password";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-/// `momo_app` with `max` connections. `max = 1` makes "the same connection" provable.
-async fn momo_app_pool(max: u32) -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    let password =
-        std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string());
-    PgPoolOptions::new()
-        .max_connections(max)
-        .connect_with(options.username("momo_app").password(&password))
-        .await
-        .expect("connect as momo_app (bootstrap_roles.sql)")
+    superuser_pool_with_max(4).await
 }
 
 /// The summary worker's connection: `momo_worker` after `SET ROLE momo_memory`.
 async fn worker_pool() -> PgPool {
     let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    let password =
-        std::env::var("MOMO_WORKER_PASSWORD").unwrap_or_else(|_| "momo_worker_dev_pw".to_string());
+    let password = momo_worker_password();
     PgPoolOptions::new()
         .max_connections(2)
         .after_connect(|conn, _meta| {
@@ -87,73 +58,6 @@ async fn worker_pool() -> PgPool {
         .connect_with(options.username("momo_worker").password(&password))
         .await
         .expect("connect as momo_worker (bootstrap_roles.sql)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .env("MOMO_APP_POSTGRES_PASSWORD", "momo_app_dev_pw")
-        .env("RELAY_POSTGRES_PASSWORD", "momo_relay_dev_pw")
-        .env("WORKER_POSTGRES_PASSWORD", "momo_worker_dev_pw")
-        .env("NOTIFIER_POSTGRES_PASSWORD", "momo_notifier_dev_pw")
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-async fn start_server(pool: PgPool) -> String {
-    let app = build_app(AppState::new(
-        pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
-    ));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
 }
 
 // ---------------------------------------------------------------------------
@@ -422,20 +326,6 @@ async fn seed_item(
 // http helpers
 // ---------------------------------------------------------------------------
 
-async fn login(http: &reqwest::Client, base: &str, workspace: Uuid, email: &str) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(
-            &json!({"email": email, "password": TEST_PASSWORD, "workspace": workspace.to_string()}),
-        )
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status(), 200, "seeded human logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"].as_str().expect("token").to_string()
-}
-
 async fn agent_bearer(su: &PgPool, ws: Uuid, agent: Uuid) -> String {
     let secret = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
     let token = format!("momo_agent_v1.{ws}.{secret}");
@@ -614,12 +504,15 @@ const DELETED_TABLES: [&str; 10] = [
     "mem_topic",
     "mem_topic_summary",
 ];
-const KEPT_TABLES: [&str; 6] = [
+const KEPT_TABLES: [&str; 9] = [
     "mem_cursor",
     "mem_event",
+    "mem_run_read_scope",
+    "mem_run_stats",
     "mem_settings",
     "mem_suppress",
     "mem_suppress_msg",
+    "mem_tool_call",
     "mem_usage",
 ];
 
@@ -719,6 +612,10 @@ async fn seed_full(su: &PgPool, worker: &PgPool, paused: bool) -> Full {
                VALUES ('{run}', '{ws}', '{agent}', '{p1}', 'running'); \
              INSERT INTO mem_serving (workspace_id, run_id, channel_id, digest_ids, item_ids) \
                VALUES ('{ws}', '{run}', '{p1}', ARRAY['{digest}']::uuid[], ARRAY['{i1}']::uuid[]); \
+             INSERT INTO mem_tool_call (workspace_id, run_id, tool, code, result_count, result_chars) \
+               VALUES ('{ws}', '{run}', 'oort_memory_search', 'ok', 1, 120); \
+             INSERT INTO mem_run_stats (workspace_id, run_id, agent_member_id, window_message_count, dropped_turn_count, context_chars, served_digest_count, served_digest_chars, served_item_count, served_item_chars, memory_tool_call_count) \
+               VALUES ('{ws}', '{run}', '{agent}', 9, 3, 1200, 1, 440, 2, 500, 0); \
              INSERT INTO mem_cons_state (channel_id, workspace_id, last_run_at) VALUES ('{p1}', '{ws}', now()); \
              INSERT INTO mem_cons_pair (workspace_id, low_id, high_id, verdict) \
                VALUES ('{ws}', LEAST('{i1}'::uuid, '{i2}'::uuid), GREATEST('{i1}'::uuid, '{i2}'::uuid), 'distinct'); \
@@ -862,6 +759,8 @@ async fn reset_erases_every_memory_table_of_this_workspace_only() {
         assert_eq!(after[table], 0, "{table} is empty after the reset");
     }
     for table in [
+        "mem_run_stats",
+        "mem_tool_call",
         "mem_suppress",
         "mem_suppress_msg",
         "mem_usage",

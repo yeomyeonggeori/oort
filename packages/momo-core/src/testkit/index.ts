@@ -7,3 +7,6 @@ export {createCopy} from './copy';
 export type {CopyKey} from './copy';
 export {createMessageCopy} from './i18n';
 export {blankCopy, copyStringCount, missingKeys} from './catalog';
+export {createDeferred, createOutOfOrderQueue} from './async';
+export {runPermissionLossScenario} from './permission';
+export {assertSecretAbsent, makeFakeSecret} from './secret';

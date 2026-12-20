@@ -1,5 +1,6 @@
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {Member} from '@momo/core/lib/api';
+import {createDeferred} from '@momo/core/testkit';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
   act,
@@ -123,19 +124,6 @@ interface Call {
   body: Record<string, unknown> | null;
 }
 
-interface Deferred {
-  promise: Promise<void>;
-  resolve: () => void;
-}
-
-function deferred(): Deferred {
-  let resolve!: () => void;
-  const promise = new Promise<void>(done => {
-    resolve = done;
-  });
-  return {promise, resolve};
-}
-
 interface FakeServer {
   /** `POST /devices` 의 답 상태. 409 는 서버가 「다시 시도」라고 말하는 충돌이다. */
   registerStatus: number;
@@ -144,7 +132,7 @@ interface FakeServer {
   /** 참이면 `access-token-1` 은 기기 경로에서 401 이다 — 15분이 지난 토큰. */
   staleAccess: boolean;
   /** 이 답이 풀리기 전에는 `POST /devices` 가 서버에 닿지 않은 것으로 친다. */
-  holdRegister: Deferred | null;
+  holdRegister: ReturnType<typeof createDeferred<void>> | null;
   /** 이 기기의 토큰이 서버에서 살아 있는가. 등록이 켜고 DELETE 가 끈다. */
   tokenLive: boolean;
 }
@@ -463,7 +451,7 @@ describe('끄기 — 이 기기만, 다시 켜기 전까지', () => {
     launch();
     await waitFor(() => expect(devicePosts()).toHaveLength(1));
     // DELETE 가 서버에 닿았지만 답이 오기 전의 순간을 만든다.
-    const answer = deferred();
+    const answer = createDeferred<void>();
     const answered = globalThis.fetch as jest.Mock;
     const original = answered.getMockImplementation();
     answered.mockImplementation(
@@ -711,7 +699,7 @@ describe('껐다는 기억은 누구의 것이고 언제 지워지는가', () =>
 
 describe('껐을 때 아직 진행 중이던 등록', () => {
   it('등록이 DELETE 뒤에 서버에 닿으면 그 등록을 다시 지운다', async () => {
-    server.holdRegister = deferred();
+    server.holdRegister = createDeferred<void>();
     launch();
     // 요청은 나갔고 서버의 답은 아직이다 — 사람이 그 사이에 끈다.
     await waitFor(() => expect(devicePosts()).toHaveLength(1));

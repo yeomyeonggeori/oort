@@ -28,6 +28,7 @@ unicode-normalization.workspace = true
 # ADR-0146 reds the orchestrator runs against a fresh pgvector/pg18 DB. Not part
 # of the DB-free `cargo test --workspace` unit pass.
 momo-db = { path = "../momo-db" }
+momo-test-support = { path = "../momo-test-support" }
 tokio = { workspace = true }
 
 [lints]

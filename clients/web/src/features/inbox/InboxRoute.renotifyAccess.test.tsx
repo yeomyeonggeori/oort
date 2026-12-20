@@ -553,23 +553,25 @@ describe("InboxRoute + useMailbox + useChannels: High 2 (r3) 응답 순서 무�
     await clickTab(el, "inbox-tab-all");
     expect(el.querySelector('[data-testid="inbox-renotify-section"]')).not.toBeNull();
 
-    // 2. 전체 조회만 403 거절(채널 목록은 계속 성공).
+    // 2. 전체 조회만 403 거절(채널 목록은 계속 성공). 공용 가드(#7636)가 범위 캐시를 비워(fail-closed) 오류 상태를 표시한다.
     mode = "forbid";
     await act(async () => {
       await client.refetchQueries({ queryKey: ["inbox", WS, "all"], exact: true });
     });
     await settle();
     expect(el.querySelector('[data-testid="inbox-renotify-section"]')).toBeNull();
+    expect(el.querySelector('[data-testid="inbox-error"]')).not.toBeNull();
     expect(el.textContent).not.toContain("비공개 채널 재알림 미리보기");
-    expect(el.textContent).toContain("공개 채널 유지 미리보기");
+    expect(el.textContent).not.toContain("공개 채널 유지 미리보기");
 
-    // 같은 화면에서 멘션 탭으로 옮겨도 비공개 재알림·미리보기가 돌아오지 않고 새로 확인한다.
+    // 같은 화면에서 멘션 탭으로 옮겨도 이전 비공개 재알림·미리보기가 돌아오지 않고 새로 확인한다.
     const callsBeforeMention403 = firstPageCalls;
     await clickTab(el, "inbox-tab-mention");
     expect(firstPageCalls).toBeGreaterThan(callsBeforeMention403);
     expect(el.querySelector('[data-testid="inbox-renotify-section"]')).toBeNull();
+    expect(el.querySelector('[data-testid="inbox-error"]')).not.toBeNull();
     expect(el.textContent).not.toContain("비공개 채널 재알림 미리보기");
-    expect(el.textContent).toContain("공개 채널 유지 미리보기");
+    expect(el.textContent).not.toContain("공개 채널 유지 미리보기");
 
     // 재허용 후 다시 읽으면 복원된다.
     mode = "ok";

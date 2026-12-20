@@ -522,6 +522,13 @@ pub async fn create(
             if !is_channel_member(conn, channel_id, member_id).await? {
                 return Err(Refuse::Api(ApiError::forbidden(NOT_CHANNEL_MEMBER)));
             }
+            // ADR-0229 R22 (#6666): no new schedule into an archived channel — after membership,
+            // so a private channel's non-member keeps the 403 above.
+            if momo_messaging::channel_archived_in_tx(conn, channel_id).await? {
+                return Err(Refuse::Api(
+                    crate::routes::messages::channel_archived_refusal(),
+                ));
+            }
             if let Some(root_id) = request.root_id {
                 if let Err(invalid) = validate_thread_root_in_tx(conn, channel_id, root_id).await? {
                     return Err(Refuse::Api(thread_root_rejection(invalid)));
@@ -750,6 +757,13 @@ pub async fn update(
                     Some(ms) => {
                         let send_at = validate_send_at(ms, now)
                             .map_err(|invalid| Refuse::Api(send_at_error(invalid)))?;
+                        // ADR-0229 R22 (#6666): re-arming is scheduling again — not into an
+                        // archived channel. Editing the text of a failed row stays open.
+                        if momo_messaging::channel_archived_in_tx(conn, row.channel_id).await? {
+                            return Err(Refuse::Api(
+                                crate::routes::messages::channel_archived_refusal(),
+                            ));
+                        }
                         // Re-arming gives the row a slot again.
                         lock_member_schedules_in_tx(conn, workspace_id, member_id).await?;
                         if count_pending_in_tx(conn, workspace_id, member_id).await?

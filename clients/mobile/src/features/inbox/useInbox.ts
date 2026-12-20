@@ -306,6 +306,76 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
   };
 }
 
+/**
+ * 이미 결정된 승인 원장(approved · rejected · expired) — 「처리할 일」 칩의
+ * 「끝난 일」 묶음(P1-A4 · #7512)에 쓴다. `useAgentFeed`와 같은 쿼리 키를 공유한다.
+ */
+export function useSettledApprovals(enabled: boolean): Feed {
+  const formatMessage = useFormatMessage();
+  const {workspaceId} = useSession();
+  const context = useFeedContext();
+  const client = useQueryClient();
+  const progress = useSyncExternalStore(
+    subscribeRunProgress,
+    runProgressSnapshot,
+    runProgressSnapshot,
+  );
+
+  const queries = useQueries({
+    queries: SETTLED_STATUSES.map(status => ({
+      queryKey: ['approvals', workspaceId, status],
+      queryFn: () => fetchApprovals(workspaceId, status),
+      enabled,
+      staleTime: FEED_STALE_MS,
+      retry: retryUnlessAbsent,
+    })),
+    combine: results => ({
+      approvals: results.flatMap(result => result.data ?? []),
+      isLoading: results.some(result => result.isLoading),
+      allFailed: results.length > 0 && results.every(result => result.isError),
+      absent: results.length > 0 && results.every(result => serverSaysAbsent(result.error)),
+      updatedAtMs: results.reduce((max, result) => Math.max(max, result.dataUpdatedAt), 0),
+    }),
+  });
+
+  const nowMs = useNow();
+  const items = useMemo(() => {
+    return orderFeed(
+      queries.approvals.map(approval =>
+        approvalItem(
+          formatMessage,
+          approval,
+          context.actorFor(approval.requestedBy),
+          context.labelFor(approval.channelId),
+          nowMs,
+          {
+            run: progress
+              .get(approval.channelId.toLowerCase())
+              ?.find(run => uuidEq(run.id, approval.runId)),
+          },
+        ),
+      ),
+    );
+  }, [queries.approvals, context, nowMs, progress, formatMessage]);
+
+  const refetch = useCallback(
+    () =>
+      invalidateAndReport(client, [['approvals', workspaceId]], {
+        ignoreError: serverSaysAbsent,
+      }),
+    [client, workspaceId],
+  );
+
+  return {
+    items,
+    isLoading: queries.isLoading || context.isLoading,
+    error: queries.allFailed,
+    absent: queries.absent,
+    updatedAtMs: queries.updatedAtMs,
+    refetch,
+  };
+}
+
 // ---- 멘션 ------------------------------------------------------------------
 
 /**

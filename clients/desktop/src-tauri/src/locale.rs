@@ -9,14 +9,114 @@ use tauri::{
 
 const PREFERENCE_FILE: &str = "locale-preference.json";
 
+pub(crate) const SUPPORTED_LOCALES: [&str; 7] = [
+    "ko-KR", "en-US", "ja-JP", "zh-Hans", "zh-Hant", "es-419", "fr-FR",
+];
+
 fn valid_preference(value: &str) -> bool {
-    matches!(
-        value,
-        "system" | "ko-KR" | "en-US" | "ja-JP" | "zh-Hans" | "zh-Hant" | "es-419" | "fr-FR"
-    )
+    value == "system" || SUPPORTED_LOCALES.contains(&value)
 }
 
-fn read_preference(root: &Path) -> Result<String, String> {
+/// Match a single BCP-47 language tag (or POSIX locale like `en_US.UTF-8`) onto
+/// one of the seven supported catalogs, using the same rules as core `i18n/locale.ts`.
+pub(crate) fn match_locale_tag(tag: &str) -> Option<&'static str> {
+    let cleaned = tag.split(['.', '@']).next()?.trim();
+    if cleaned.is_empty() {
+        return None;
+    }
+    let parts: Vec<&str> = cleaned
+        .split(['-', '_'])
+        .filter(|p| !p.is_empty())
+        .collect();
+    let lang = parts.first()?.to_ascii_lowercase();
+    match lang.as_str() {
+        "ko" => Some("ko-KR"),
+        "en" => Some("en-US"),
+        "ja" => Some("ja-JP"),
+        "es" => Some("es-419"),
+        "fr" => Some("fr-FR"),
+        "zh" => {
+            let is_hant = parts.iter().skip(1).any(|part| {
+                part.eq_ignore_ascii_case("hant")
+                    || part.eq_ignore_ascii_case("tw")
+                    || part.eq_ignore_ascii_case("hk")
+                    || part.eq_ignore_ascii_case("mo")
+            });
+            Some(if is_hant { "zh-Hant" } else { "zh-Hans" })
+        }
+        _ => None,
+    }
+}
+
+/// Resolve the stored preference (`"system"` or one of the 7 locales) and OS
+/// preferred languages to an exact supported catalog locale, defaulting to `"en-US"`.
+pub(crate) fn resolve_effective_locale(
+    preference: &str,
+    system_languages: &[String],
+) -> &'static str {
+    if let Some(&explicit) = SUPPORTED_LOCALES.iter().find(|&&loc| loc == preference) {
+        return explicit;
+    }
+    for tag in system_languages {
+        if let Some(matched) = match_locale_tag(tag) {
+            return matched;
+        }
+    }
+    "en-US"
+}
+
+#[cfg(target_os = "macos")]
+fn system_preferred_languages() -> Vec<String> {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyClass;
+    use objc2_foundation::{NSArray, NSString};
+
+    let mut out = Vec::new();
+    if let Some(cls) = AnyClass::get(c"NSLocale") {
+        // SAFETY: `+[NSLocale preferredLanguages]` is a standard Foundation class
+        // method returning an `NSArray<NSString *> *` (never mutates global state).
+        let langs: Option<Retained<NSArray<NSString>>> =
+            unsafe { objc2::msg_send![cls, preferredLanguages] };
+        if let Some(array) = langs {
+            for item in array.iter() {
+                out.push(item.to_string());
+            }
+        }
+    }
+    if out.is_empty() {
+        for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+            if let Ok(val) = std::env::var(key) {
+                if !val.trim().is_empty() {
+                    out.push(val);
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system_preferred_languages() -> Vec<String> {
+    let mut out = Vec::new();
+    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(val) = std::env::var(key) {
+            if !val.trim().is_empty() {
+                out.push(val);
+            }
+        }
+    }
+    out
+}
+
+/// Read `locale-preference.json` from `root` and resolve it to one of the 7
+/// supported locales without trusting any text from the webview.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn effective_locale_in(root: &Path) -> &'static str {
+    let pref = read_preference(root).unwrap_or_else(|_| "system".into());
+    resolve_effective_locale(&pref, &system_preferred_languages())
+}
+
+pub(crate) fn read_preference(root: &Path) -> Result<String, String> {
     let bytes = match std::fs::read(root.join(PREFERENCE_FILE)) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok("system".into()),
@@ -208,6 +308,59 @@ mod tests {
         assert_eq!(read_preference(&root).unwrap(), "en-US");
         assert!(write_preference(&root, "../other").is_err());
         assert_eq!(read_preference(&root).unwrap(), "en-US");
+        std::fs::remove_file(root.join(PREFERENCE_FILE)).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn resolve_effective_locale_maps_all_seven_languages_and_system_fallback() {
+        for loc in SUPPORTED_LOCALES {
+            assert_eq!(resolve_effective_locale(loc, &["ko-KR".into()]), loc);
+        }
+        assert_eq!(
+            resolve_effective_locale("system", &["en-US".into()]),
+            "en-US"
+        );
+        assert_eq!(
+            resolve_effective_locale("system", &["ko-KR".into()]),
+            "ko-KR"
+        );
+        assert_eq!(
+            resolve_effective_locale("system", &["ja-JP".into()]),
+            "ja-JP"
+        );
+        assert_eq!(
+            resolve_effective_locale("system", &["zh-CN".into()]),
+            "zh-Hans"
+        );
+        assert_eq!(
+            resolve_effective_locale("system", &["zh-TW".into()]),
+            "zh-Hant"
+        );
+        assert_eq!(
+            resolve_effective_locale("system", &["zh-Hant-HK".into()]),
+            "zh-Hant"
+        );
+        assert_eq!(
+            resolve_effective_locale("system", &["es-MX".into()]),
+            "es-419"
+        );
+        assert_eq!(
+            resolve_effective_locale("system", &["fr-CA".into()]),
+            "fr-FR"
+        );
+        assert_eq!(
+            resolve_effective_locale("system", &["de-DE".into()]),
+            "en-US"
+        );
+        assert_eq!(resolve_effective_locale("system", &[]), "en-US");
+
+        // Stored preference file wins over OS language.
+        let root =
+            std::env::temp_dir().join(format!("oort-locale-effective-test-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        write_preference(&root, "en-US").unwrap();
+        assert_eq!(effective_locale_in(&root), "en-US");
         std::fs::remove_file(root.join(PREFERENCE_FILE)).unwrap();
         std::fs::remove_dir(root).unwrap();
     }

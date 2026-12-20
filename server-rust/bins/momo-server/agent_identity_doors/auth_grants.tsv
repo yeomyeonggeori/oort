@@ -1,0 +1,9 @@
+# ADR-0229 D1-6 · R12 (#7168 · #7424 · #7625): identity doors for credential allow-tables and dev routes.
+# Read with all sibling *.tsv files by tests/unit_suite/agent_identity_doors.rs.
+# Columns (tab): kind (route | call | grant | tool) · door · where · verdict.
+grant	-	crates/momo-auth/src/push_fetch_token.rs::roster	reader:push-fetch token reaches routes::roster::roster, judged there
+grant	-	crates/momo-auth/src/agent_scope.rs::agents	owner:an agent's own gateway jobs (require_actor_is_target_agent)
+grant	-	crates/momo-auth/src/dev_token.rs::members	internal:an access-policy name, not a path
+grant	-	crates/momo-mcp/src/tools.rs::members	internal:a settings section name, not a path
+grant	dev-route	GET /v1/workspaces/{ws}/roster	reader:dev_roster via list_workspace_roster_with_status (dev:members:read)
+grant	dev-route	GET /v1/workspaces/{ws}/search/messages	reader:search::messages via search_messages_within (dev:search)

@@ -12,6 +12,7 @@ import { NetworkError, type RestOutcome } from "@momo/core/lib/http";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
 import type { SendFailureKind } from "@momo/core/features/connection/sendFailure";
 import type { SendEntry } from "@momo/core/features/connection/sendQueue";
+import { createDeferred } from "@momo/core/testkit";
 import { clearAllDrafts, readFailedSends, readStoredSends } from "@/features/chat/draftStore";
 import { getCurrentSlot } from "@/lib/session";
 import { useTimeline } from "./useTimeline";
@@ -223,16 +224,6 @@ async function sendRejected(body: string, error: unknown = new ApiError(400, "ba
   return sendNow(body);
 }
 
-function deferred<T>() {
-  let resolve: (value: T) => void = () => undefined;
-  let reject: (reason: unknown) => void = () => undefined;
-  const promise = new Promise<T>((ok, no) => {
-    resolve = ok;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
 const keysCalled = () => api.sendMessage.mock.calls.map((call) => call[2] as string);
 
 describe("스스로 다시 보내기 (#6804)", () => {
@@ -352,7 +343,7 @@ describe("스스로 다시 보내기 (#6804)", () => {
 
   // 지키는 것: 보내는 중인 행은 신호가 와도 같은 열쇠의 요청을 하나 더 내지 않는다.
   it("보내는 중인 행은 신호가 와도 두 번 나가지 않는다", async () => {
-    const inflight = deferred<Message>();
+    const inflight = createDeferred<Message>();
     api.sendMessage.mockReturnValueOnce(inflight.promise);
     await act(async () => {
       void out.send!("가는 중");
@@ -495,7 +486,7 @@ describe("모두 지우기와 기다리는 글의 기록 (#6852)", () => {
   it("모두 지우기는 실패한 줄(거절 포함)만 지우고 보내는 중인 글은 남긴다", async () => {
     const a = await sendRejected("첫째", new Error("boom"));
     const b = await sendRejected("둘째", new ApiError(403, "no"));
-    api.sendMessage.mockReturnValueOnce(deferred<Message>().promise);
+    api.sendMessage.mockReturnValueOnce(createDeferred<Message>().promise);
     await act(async () => {
       void out.send!("가는 중");
     });
@@ -544,7 +535,7 @@ describe("글은 보낸 때부터 이 기기에 남는다 (채널 이동 · 새�
   // 지키는 것: 같은 채널에서 효과만 다시 도는 경우(레일이 늦게 와 구독을 붙인다)에도 실패한 행과 보내는 중인 행을 잃지 않는다.
   it("같은 채널에서 레일이 바뀌어도 실패 행과 보내는 중인 행이 남는다", async () => {
     const failedId = await sendRejected("레일이 바뀌어도 남는 글");
-    api.sendMessage.mockReturnValueOnce(deferred<Message>().promise);
+    api.sendMessage.mockReturnValueOnce(createDeferred<Message>().promise);
     await act(async () => {
       void out.send!("가는 중인 글");
     });
@@ -624,7 +615,7 @@ describe("글은 보낸 때부터 이 기기에 남는다 (채널 이동 · 새�
 
   // 지키는 것: 보낸 때부터 남는다. 보내는 중에 새로고침해도 5분 안이면 같은 키로 이어 보낸다(실패 줄이 아니다).
   it("보내는 중에 새로고침하면(pagehide 전에 이미 남아 있음) 5분 안이므로 같은 키로 이어 보낸다", async () => {
-    api.sendMessage.mockReturnValueOnce(deferred<Message>().promise);
+    api.sendMessage.mockReturnValueOnce(createDeferred<Message>().promise);
     await act(async () => {
       void out.send!("보내다 새로고침");
     });
@@ -643,7 +634,7 @@ describe("글은 보낸 때부터 이 기기에 남는다 (채널 이동 · 새�
 
   // 지키는 것: 5분이 지난 뒤 새로 고치면 실패 줄이고 요청 0건이다.
   it("보내는 중이던 글을 5분이 지나 다시 열면 실패 줄이고 요청 0건", async () => {
-    api.sendMessage.mockReturnValueOnce(deferred<Message>().promise);
+    api.sendMessage.mockReturnValueOnce(createDeferred<Message>().promise);
     await act(async () => {
       void out.send!("너무 오래된 글");
     });
@@ -672,7 +663,7 @@ describe("글은 보낸 때부터 이 기기에 남는다 (채널 이동 · 새�
 
   // 지키는 것: 보내는 중인 글은 지우지 않는다(서버가 받았을 수 있다).
   it("보내는 중인 글은 지우기가 아무것도 지우지 않는다", async () => {
-    api.sendMessage.mockReturnValueOnce(deferred<Message>().promise);
+    api.sendMessage.mockReturnValueOnce(createDeferred<Message>().promise);
     await act(async () => {
       void out.send!("가는 중");
     });
@@ -842,7 +833,7 @@ describe("다른 창이 보내는 중인 글 (#6920)", () => {
     const before = out.sendEntries;
     const entry = before.get(a);
     expect(entry?.inFlightElsewhere).toBe(false);
-    api.sendMessage.mockReturnValue(deferred<Message>().promise);
+    api.sendMessage.mockReturnValue(createDeferred<Message>().promise);
     const other = createSendLine({ workspaceId: WS, memberId: ME, slot: getCurrentSlot() }, { ownerId: "other-window" });
     try {
       void other.resend(a);

@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  BUTTON_SHAPE_RADIUS,
+  BUTTON_SHAPES as CORE_BUTTON_SHAPES,
+  DEFAULT_BUTTON_SHAPE as CORE_DEFAULT_BUTTON_SHAPE,
+  normalizeButtonShape as coreNormalizeButtonShape,
+} from "@momo/core/design/buttonShape";
 import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
 import { cn } from "@/design/lib/cn";
 import { buttonVariants } from "@/design/ui/button";
@@ -20,6 +26,12 @@ afterEach(() => {
 });
 
 describe("단추 모양 저장 (이 기기)", () => {
+  it("목록 · 기본값 · 정규화는 코어 정본을 그대로 읽는다", () => {
+    expect(shape.BUTTON_SHAPES).toBe(CORE_BUTTON_SHAPES);
+    expect(shape.DEFAULT_BUTTON_SHAPE).toBe(CORE_DEFAULT_BUTTON_SHAPE);
+    expect(shape.normalizeButtonShape).toBe(coreNormalizeButtonShape);
+  });
+
   it("셋 밖의 값은 알약으로 읽고, 알약은 루트 속성을 남기지 않는다", () => {
     for (const s of ["pill", "rounded", "square"]) expect(shape.normalizeButtonShape(s)).toBe(s);
     for (const raw of ["circle", "PILL", "", null, undefined, 10, "rounded "]) expect(shape.normalizeButtonShape(raw)).toBe("pill");
@@ -68,7 +80,15 @@ describe("단추 모서리 CSS (tokens.css)", () => {
     const guard = ":not(:has(.onboarding-frame, .onboarding-landing))";
     const rounded = block(css, `:root[data-button-shape="rounded"]${guard}`);
     const square = block(css, `:root[data-button-shape="square"]${guard}`);
-    expect([rounded, square].join()).toMatch(/--button-radius: 10px; --button-radius-sm: 8px;.*--button-radius: 4px; --button-radius-sm: 4px;/);
+    // 웹 tokens.css의 두 반경 변수는 코어 정본 표(`BUTTON_SHAPE_RADIUS`)와 1:1로 일치해야 한다(어느 한쪽을 바꾸면 빨개진다).
+    const readVar = (decl: string, name: "--button-radius" | "--button-radius-sm") => {
+      const m = new RegExp(`${name}:\\s*(\\d+)px;`).exec(decl);
+      return m ? Number(m[1]) : null;
+    };
+    expect(readVar(rounded, "--button-radius")).toBe(BUTTON_SHAPE_RADIUS.rounded.regular);
+    expect(readVar(rounded, "--button-radius-sm")).toBe(BUTTON_SHAPE_RADIUS.rounded.small);
+    expect(readVar(square, "--button-radius")).toBe(BUTTON_SHAPE_RADIUS.square.regular);
+    expect(readVar(square, "--button-radius-sm")).toBe(BUTTON_SHAPE_RADIUS.square.small);
     // 값은 루트의 그 두 규칙에서만 선다(다른 자리에서 세우면 온보딩 가드를 비켜 간다).
     expect([...css.matchAll(/--button-radius(-sm)?:/g)]).toHaveLength(4);
   });

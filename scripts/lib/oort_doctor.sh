@@ -165,8 +165,9 @@ oort_doctor_skip_env_rest() {
   local id
   for id in \
     env.mode env.duplicate_keys env.scalars env.required_keys \
-    env.bool.doorbell env.bool.hosted_delivery env.bool.unfurl \
-    env.platform_admin_emails env.provider_link_master_key env.github_app_master_key \
+    env.bool.doorbell env.bool.hosted_delivery env.bool.work_item_handoff env.bool.unfurl \
+    env.platform_admin_emails env.provider_link_master_key env.model_vault_internal_auth_key \
+    env.github_app_master_key \
     env.drive_archive_backend env.centrifugo_ws_url env.role_passwords \
     env.digest env.attestation \
     port.web port.api port.centrifugo
@@ -330,6 +331,18 @@ oort_doctor_check_env() {
     if [ "$key" = "GITHUB_APP_MASTER_KEY" ]; then
       continue
     fi
+    # ADR-0146 / ADR-0228 D4 / #6552: generated on new installs and backfilled
+    # by `--ensure-managed-keys`; existing env files without it still boot while
+    # new-envelope write and signed controls stay off.
+    if [ "$key" = "MOMO_INSTANCE_ID" ]; then
+      continue
+    fi
+    # ADR-0228 D4 금1 ②-1 / #6665: generated on new installs and backfilled by
+    # `--ensure-managed-keys`; existing env files without it boot fail-closed on
+    # model key registration until backfilled.
+    if [ "$key" = "MODEL_VAULT_INTERNAL_AUTH_KEY" ]; then
+      continue
+    fi
     if ! oort_doctor_has "$key"; then
       missing="${missing} ${key}"
     fi
@@ -366,6 +379,7 @@ EOF
 
   oort_doctor_check_true_gate env.bool.doorbell MOMO_DOORBELL_ENABLED
   oort_doctor_check_true_gate env.bool.hosted_delivery MOMO_HOSTED_DELIVERY_ENABLED
+  oort_doctor_check_true_gate env.bool.work_item_handoff MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED
   oort_doctor_check_unfurl
 
   if ! oort_doctor_has PLATFORM_ADMIN_EMAILS; then
@@ -386,9 +400,16 @@ EOF
   fi
 
   if ! oort_doctor_has PROVIDER_LINK_MASTER_KEY; then
-    oort_doctor_record env.provider_link_master_key blocker fail \
-      "PROVIDER_LINK_MASTER_KEY 없음 — AI 연결 503" \
-      "생성기가 넣는 키다. 손으로 만든 env면 그 줄을 채우고 api·agent-worker 재시작."
+    local worker_path
+    worker_path="$(SELF_HOST_ENV_FILE="$OORT_DOCTOR_ENV" "$OORT_ROOT/scripts/self_host_env.sh" --worker-env-path 2>/dev/null)" || worker_path=""
+    if [ -n "$worker_path" ]; then
+      oort_doctor_record env.provider_link_master_key minor pass \
+        "agent-worker 전용 파일 확인 — 키 품질은 시작할 때 검사" ""
+    else
+      oort_doctor_record env.provider_link_master_key minor info \
+        "agent-worker 전용 파일을 쓸 수 없으면 모델 기능만 닫힌다" \
+        "전용 파일의 권한과 원본 보관본을 확인하라. 공용 env에 키를 넣지 않는다."
+    fi
   else
     value="$(oort_doctor_get PROVIDER_LINK_MASTER_KEY)"
     class="$(oort_doctor_length_class "$value")"
@@ -396,11 +417,28 @@ EOF
     if [ -z "$value" ]; then
       oort_doctor_record env.provider_link_master_key blocker fail \
         "PROVIDER_LINK_MASTER_KEY empty — AI 연결 503" \
-        "openssl rand -hex 24 로 채우고 agent-worker를 재시작하라."
+        "전용 파일 원본을 복구하고 agent-worker를 재시작하라."
     else
       oort_doctor_record env.provider_link_master_key blocker pass \
         "PROVIDER_LINK_MASTER_KEY present (${class}, ${verdict})" ""
     fi
+  fi
+
+  # ADR-0228 D4 금1 ②-1 · ②-2b / #6665 · #7223 — api 와 agent-worker 가 안쪽 모델 금고 문에서
+  # 서로를 확인하는 키. 없거나 비어도 나머지는 뜨지만 모델 키 등록 · 사진 이모티콘은 503 이다.
+  if ! oort_doctor_has MODEL_VAULT_INTERNAL_AUTH_KEY ||
+    [ -z "$(oort_doctor_get MODEL_VAULT_INTERNAL_AUTH_KEY)" ]; then
+    oort_doctor_record env.model_vault_internal_auth_key minor info \
+      "MODEL_VAULT_INTERNAL_AUTH_KEY 없음 또는 빈 값 — 모델 키 등록 · 사진 이모티콘 503 (나머지는 정상)" \
+      "scripts/oort upgrade (또는 scripts/self_host_env.sh --ensure-managed-keys) 로 키를 넣고 api · agent-worker 를 재시작하라."
+  elif oort_doctor_has PROVIDER_LINK_MASTER_KEY &&
+    [ "$(oort_doctor_get MODEL_VAULT_INTERNAL_AUTH_KEY)" = "$(oort_doctor_get PROVIDER_LINK_MASTER_KEY)" ]; then
+    oort_doctor_record env.model_vault_internal_auth_key blocker fail \
+      "MODEL_VAULT_INTERNAL_AUTH_KEY 가 PROVIDER_LINK_MASTER_KEY 를 재사용한다 — 모델 기능 닫힘" \
+      "MODEL_VAULT_INTERNAL_AUTH_KEY 줄을 지우고 scripts/self_host_env.sh --ensure-managed-keys 로 새로 만든 뒤 api · agent-worker 를 재시작하라."
+  else
+    oort_doctor_record env.model_vault_internal_auth_key minor pass \
+      "MODEL_VAULT_INTERNAL_AUTH_KEY present ($(oort_doctor_length_class "$(oort_doctor_get MODEL_VAULT_INTERNAL_AUTH_KEY)"))" ""
   fi
 
   # ADR-0004 증보 4 / #2066 — 웹훅 마스터키 2종.
@@ -412,8 +450,7 @@ EOF
   # blocker: 두 키가 서로 같고 JWT 와도 다르면 회전이 두 방향을 한 값으로
   #   합친 것이다. 서버도 이 조합은 기동을 거부한다.
   # blocker: PROVIDER_LINK_MASTER_KEY 가 JWT_HMAC 이나 웹훅 키 둘 중 하나를
-  #   재사용하면 api 는 기동하지 않는다(SettingsConfig::boot_error 3분기).
-  #   doctor 가 이 조합을 보지 않으면 verdict PASS 인데 부팅이 실패한다.
+  #   재사용한 종전 설치는 모델 기능이 닫힌다.
   oort_doctor_check_webhook_master_keys
 
   # ADR-0205 D1 / #3947 — GitHub 앱 봉인 키 + 공개 HTTPS 주소.
@@ -541,15 +578,7 @@ oort_doctor_check_webhook_master_keys() {
     return 0
   fi
 
-  # The provider master key may not reuse another master key — `SettingsConfig`
-  # `::boot_error` (server-rust/bins/momo-server/src/config.rs) refuses the boot
-  # on all three arms, and #2066 added two of them. Checked here because this is
-  # where both webhook values are already in hand; `env.provider_link_master_key`
-  # keeps its single presence record so the check-id count does not move.
-  #
-  # Fatal outranks the D2(a) transition window below: when the provider key
-  # equals a webhook key that is still the JWT copy, the api refuses the boot
-  # (`must not reuse JWT_HMAC`) — "rotate when you get a chance" would be a lie.
+  # Before upgrade, also diagnose reuse in the legacy shared file.
   plink=""
   if oort_doctor_has PROVIDER_LINK_MASTER_KEY; then
     plink="$(oort_doctor_get PROVIDER_LINK_MASTER_KEY)"
@@ -557,14 +586,14 @@ oort_doctor_check_webhook_master_keys() {
   if [ -n "$plink" ]; then
     if [ -n "$jwt" ] && [ "$plink" = "$jwt" ]; then
       oort_doctor_record env.webhook_master_keys blocker fail \
-        "PROVIDER_LINK_MASTER_KEY 가 JWT_HMAC 을 재사용한다 — api 기동 거부" \
-        "provider 마스터키는 다른 마스터키와 같을 수 없다(provider bearer 유출이 곧 토큰 서명 유출이 된다). PROVIDER_LINK_MASTER_KEY 만 openssl rand -hex 24 로 새로 만들고 api·agent-worker 를 재시작하라. 저장된 provider 자격증명은 재입력이 필요하다."
+        "PROVIDER_LINK_MASTER_KEY 가 JWT_HMAC 을 재사용한다 — 모델 기능 닫힘" \
+        "공용 env에 새 마스터를 넣지 않는다. 원본을 보존하고 전용 파일 및 키 분리를 확인하라."
       return 0
     fi
     if [ "$plink" = "$ingress" ] || [ "$plink" = "$outbound" ]; then
       oort_doctor_record env.webhook_master_keys blocker fail \
-        "PROVIDER_LINK_MASTER_KEY 가 웹훅 마스터키를 재사용한다 — api 기동 거부" \
-        "provider 마스터키는 다른 마스터키와 같을 수 없다. PROVIDER_LINK_MASTER_KEY 만 openssl rand -hex 24 로 새로 만들고 api·agent-worker 를 재시작하라(웹훅 키를 바꾸면 발급된 webhook secret 이 무효가 된다). 저장된 provider 자격증명은 재입력이 필요하다."
+        "PROVIDER_LINK_MASTER_KEY 가 웹훅 마스터키를 재사용한다 — 모델 기능 닫힘" \
+        "공용 env에 새 마스터를 넣지 않는다. 원본을 보존하고 전용 파일 및 키 분리를 확인하라."
       return 0
     fi
   fi
@@ -629,7 +658,7 @@ oort_doctor_check_github_app_master_key() {
     other="$(oort_doctor_get "$other_key")"
     if [ -n "$other" ] && [ "$value" = "$other" ]; then
       oort_doctor_record env.github_app_master_key blocker fail \
-        "GITHUB_APP_MASTER_KEY 가 ${other_key} 를 재사용한다 — api 기동 거부" \
+        "GITHUB_APP_MASTER_KEY 가 ${other_key} 를 재사용한다" \
         "GitHub 마스터키는 다른 마스터키와 같을 수 없다(한 키 유출이 GitHub 자격증명 유출이 된다). GITHUB_APP_MASTER_KEY 만 openssl rand -hex 24 로 새로 만들고 api 를 재시작하라. 이미 봉인해 둔 GitHub 앱 자격증명은 다시 등록해야 한다."
       return 0
     fi
@@ -964,7 +993,7 @@ oort_doctor_int_or_zero() {
 oort_doctor_classify_outbox() {
   local relay="${1:-0}"
   local line kind status count age row
-  local fail_n=0 info_n=0 push_pending=0
+  local fail_n=0 info_n=0 push_pending=0 webhook_fail=0 webhook_failed=0
   local fail_bits="" info_bits=""
   local stale_secs="${OORT_DOCTOR_AGENT_JOB_STALE_SECS:-300}"
 
@@ -985,7 +1014,7 @@ oort_doctor_classify_outbox() {
     [ "$status" = "done" ] && continue
 
     row="${kind}|${status}|${count}"
-    if [ "$kind" = "agent_job" ] || [ "$kind" = "push_system" ]; then
+    if [ "$kind" = "agent_job" ] || [ "$kind" = "push_system" ] || { [ "$kind" = "webhook_delivery" ] && [ "$status" != "failed" ]; }; then
       row="${row} max_age=${age}s"
     fi
 
@@ -1054,6 +1083,41 @@ oort_doctor_classify_outbox() {
     fi
     # END oort-doctor-push-system
 
+    # BEGIN oort-doctor-webhook-delivery
+    if [ "$kind" = "webhook_delivery" ]; then
+      # #6691: outbound webhook deliveries are drained by webhook-sender, not relay.
+      # Permanently failed rows remain in outbox for postmortem and indicate a broken
+      # subscriber rather than a whole-outbox outage, so they are info pointing to
+      # webhook-sender logs. Pending/processing rows younger than stale_secs are in
+      # flight or retrying (info); older ones mean webhook-sender is not draining (fail).
+      if [ "$status" = "failed" ]; then
+        webhook_failed=$((webhook_failed + count))
+        info_n=$((info_n + 1))
+        if [ -n "$info_bits" ]; then
+          info_bits="${info_bits}; ${row}"
+        else
+          info_bits="$row"
+        fi
+      elif { [ "$status" = "pending" ] || [ "$status" = "processing" ]; } && [ "$age" -lt "$stale_secs" ]; then
+        info_n=$((info_n + 1))
+        if [ -n "$info_bits" ]; then
+          info_bits="${info_bits}; ${row}"
+        else
+          info_bits="$row"
+        fi
+      else
+        fail_n=$((fail_n + 1))
+        webhook_fail=$((webhook_fail + 1))
+        if [ -n "$fail_bits" ]; then
+          fail_bits="${fail_bits}; ${row}"
+        else
+          fail_bits="$row"
+        fi
+      fi
+      continue
+    fi
+    # END oort-doctor-webhook-delivery
+
     if [ "$kind" = "agent_job" ]; then
       if [ "$age" -lt "$stale_secs" ]; then
         info_n=$((info_n + 1))
@@ -1089,7 +1153,13 @@ oort_doctor_classify_outbox() {
     else
       OORT_DOCTOR_OUTBOX_DETAIL="outbox 에 done 아닌 행이 있다 (${fail_bits}${info_bits:+; info: ${info_bits}})"
     fi
-    OORT_DOCTOR_OUTBOX_FIX="pending/failed 면 relay 로그: scripts/self_host_env.sh --compose logs relay"
+    if [ "$webhook_fail" -gt 0 ] && [ "$webhook_fail" -eq "$fail_n" ]; then
+      OORT_DOCTOR_OUTBOX_FIX="webhook_delivery 정체 — webhook-sender 로그: scripts/self_host_env.sh --compose logs webhook-sender"
+    elif [ "$webhook_fail" -gt 0 ]; then
+      OORT_DOCTOR_OUTBOX_FIX="pending/failed 면 relay·webhook-sender 로그: scripts/self_host_env.sh --compose logs relay webhook-sender"
+    else
+      OORT_DOCTOR_OUTBOX_FIX="pending/failed 면 relay 로그: scripts/self_host_env.sh --compose logs relay"
+    fi
     return
   fi
 
@@ -1101,6 +1171,13 @@ oort_doctor_classify_outbox() {
       if [ -n "$info_bits" ]; then
         OORT_DOCTOR_OUTBOX_DETAIL="${OORT_DOCTOR_OUTBOX_DETAIL}; ${info_bits}"
       fi
+      if [ "$webhook_failed" -gt 0 ]; then
+        OORT_DOCTOR_OUTBOX_DETAIL="${OORT_DOCTOR_OUTBOX_DETAIL} (webhook_delivery failed=${webhook_failed}: 해당 구독 문제 — outbox 전체 장애 아님)"
+        OORT_DOCTOR_OUTBOX_FIX="끝내 실패한 전달 줄은 해당 구독의 문제다. 구독 상태와 webhook-sender 로그를 확인하라: scripts/self_host_env.sh --compose logs webhook-sender"
+      fi
+    elif [ "$webhook_failed" -gt 0 ]; then
+      OORT_DOCTOR_OUTBOX_DETAIL="외부 알림 구독 전달 실패 webhook_delivery failed=${webhook_failed} (해당 구독 문제 — outbox 전체 장애 아님; ${info_bits})"
+      OORT_DOCTOR_OUTBOX_FIX="끝내 실패한 전달 줄은 해당 구독의 문제다. 구독 상태와 webhook-sender 로그를 확인하라: scripts/self_host_env.sh --compose logs webhook-sender"
     else
       OORT_DOCTOR_OUTBOX_DETAIL="outbox 정보 (${info_bits})"
     fi

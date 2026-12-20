@@ -147,5 +147,7 @@
   "myTools.onlyMe.band": "ここにあるものは自分だけが使います。チームのエージェントは自分のサブスクリプションを使いません。",
   "myTools.web.loginBand": "ログインはデスクトップアプリで行います。ログイン情報がブラウザに渡らないよう、Macにインストールした公式ツールだけでログインします。",
   "myTools.defaults.title": "自分の既定値3つ",
-  "myTools.defaults.detail": "話してアプリ設定を変える・Macのターミナル・スマホで始めた作業は「モデルとキー」の「自分だけ」グループにあります。"
+  "myTools.defaults.detail": "話してアプリ設定を変える・Macのターミナル・スマホで始めた作業は「モデルとキー」の「自分だけ」グループにあります。",
+  "myTools.personal.aliasPlaceholderClaude": "my-claude",
+  "myTools.personal.aliasPlaceholderCodex": "my-codex"
 }

@@ -206,6 +206,13 @@ pub enum RunTrigger {
         agent_member_id: Uuid,
         client_request_id: Uuid,
     },
+    /// ADR-0235 D4 (#7175): a signal an inbound address posted, taken by the address's assigned
+    /// agent. The signal message is `agent_run.trigger_message_id` — the row the signal ceilings
+    /// count (`momo_webhook::count_signal_runs`) — and the key makes one run per signal and agent.
+    Signal {
+        message_id: Uuid,
+        agent_member_id: Uuid,
+    },
 }
 
 impl RunTrigger {
@@ -260,6 +267,14 @@ impl RunTrigger {
                 agent_member_id.to_string().to_uppercase(),
                 client_request_id.to_string().to_uppercase()
             ),
+            RunTrigger::Signal {
+                message_id,
+                agent_member_id,
+            } => format!(
+                "signal:{}:{}",
+                message_id.to_string().to_uppercase(),
+                agent_member_id.to_string().to_uppercase()
+            ),
         }
     }
 
@@ -268,9 +283,9 @@ impl RunTrigger {
     /// the column NULL, `MessageRoutes.swift:2021` writes it).
     pub fn trigger_message_id(&self) -> Option<Uuid> {
         match self {
-            RunTrigger::Mention { message_id, .. } | RunTrigger::ThreadReply { message_id, .. } => {
-                Some(*message_id)
-            }
+            RunTrigger::Mention { message_id, .. }
+            | RunTrigger::ThreadReply { message_id, .. }
+            | RunTrigger::Signal { message_id, .. } => Some(*message_id),
             RunTrigger::Work { .. }
             | RunTrigger::Welcome { .. }
             | RunTrigger::AgentInitiated { .. } => None,
@@ -292,6 +307,9 @@ impl RunTrigger {
                 agent_member_id, ..
             }
             | RunTrigger::AgentInitiated {
+                agent_member_id, ..
+            }
+            | RunTrigger::Signal {
                 agent_member_id, ..
             } => *agent_member_id,
         }
@@ -372,6 +390,127 @@ fn decode_run(row: &sqlx::postgres::PgRow) -> Result<AgentRunRow, sqlx::Error> {
     })
 }
 
+/// The person a new run acts for — `agent_run.on_behalf_of_member_id` (ADR-0222 D2's column,
+/// written from here on by ADR-0226 D3).
+///
+/// Read only from rows the server itself committed, never from the job payload, an agent's
+/// argument or `message.run_id`:
+///
+/// * a run with a parent (a delegated turn — the only writer of `parent_run_id` is the worker's
+///   own commit) carries its **parent's** value, which by the same rule is the root run's;
+/// * otherwise the author of the message that woke it, when that member is a **human** (the same
+///   judgement the column's guard trigger makes, `work_item_member_is_human`) — so a run woken by
+///   an agent's message, a webhook's (an agent-kind author) or nothing at all (a work request, a
+///   welcome, a proposal nobody asked for) acts for nobody;
+/// * a run woken by a plain reply in a thread the agent opened ([`RunTrigger::ThreadReply`]) acts
+///   for nobody either: only someone who called the agent directly — a mention, or a 1:1 — is the
+///   one who asked (owner decision 2026-12-03, #6184);
+/// * a signal run ([`RunTrigger::Signal`]) acts for nobody: no one asked (ADR-0235 D6).
+///
+/// * a run woken by a fixed text the server wrote in a person's name (`message.sent_via =
+///   'server_template'`, ADR-0222 증보 2026-12-14 H2 · 검수 r1 M3) acts for nobody: the person
+///   did not type it, so every place that derives a requester from this column reads none.
+///
+/// A trigger message this transaction cannot see answers `None`: closed, never guessed.
+async fn on_behalf_of_for_new_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: &NewAgentRun,
+) -> Result<Option<Uuid>, DbError> {
+    if let Some(parent_run_id) = input.parent_run_id {
+        let inherited: Option<Option<Uuid>> = sqlx::query_scalar(
+            "SELECT on_behalf_of_member_id FROM agent_run WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(parent_run_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+        return Ok(inherited.flatten());
+    }
+    if matches!(
+        input.trigger,
+        RunTrigger::ThreadReply { .. } | RunTrigger::Signal { .. }
+    ) {
+        return Ok(None);
+    }
+    let Some(message_id) = input.trigger.trigger_message_id() else {
+        return Ok(None);
+    };
+    let author: Option<Uuid> = sqlx::query_scalar(
+        "SELECT m.author_member_id FROM message m \
+          WHERE m.workspace_id = $1 AND m.id = $2 \
+            AND m.sent_via IS DISTINCT FROM 'server_template' \
+            AND public.work_item_member_is_human($1, m.author_member_id)",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(author)
+}
+
+/// The work item a new **root** run belongs to — `agent_run.work_item_id` (ADR-0222 증보
+/// 2026-12-14 H1 · H2, #7263).
+///
+/// Only one trigger names a work item: the fixed call the server writes in a person's name when
+/// that person adds an agent to a work item (`message.sent_via = 'server_template'`, a value no
+/// request body can choose). The item is read from that stored message and must still agree with
+/// three server-written facts: the item's home channel is the message's channel, the woken agent
+/// is a participant of the item (`work_item_participant`), and the message is the server
+/// template. Anything else — a person's own mention, an agent's message, a run with a parent
+/// (the 187 trigger copies the parent's item) — answers `None`, exactly as before.
+///
+/// **Two steps, on purpose.** This function runs for every root run with a trigger message,
+/// whichever role creates it, and the worker's role holds nothing on `work_item` or
+/// `work_item_participant` (their lockdown blocks). PostgreSQL checks table privileges for every
+/// table a statement names, even when no row would match, so one joined statement would fail with
+/// 42501 on the worker's connection. The first step reads `message` only (which every run creator
+/// already reads); the work-item tables are named only for a server template, which only the api
+/// writes and wakes.
+async fn work_item_for_new_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: &NewAgentRun,
+) -> Result<Option<Uuid>, DbError> {
+    if input.parent_run_id.is_some() {
+        return Ok(None);
+    }
+    let Some(message_id) = input.trigger.trigger_message_id() else {
+        return Ok(None);
+    };
+    let template: Option<(Uuid, Option<String>)> = sqlx::query_as(
+        "SELECT m.channel_id, m.props ->> 'workItemId' FROM message m \
+          WHERE m.workspace_id = $1 AND m.id = $2 \
+            AND m.sent_via = 'server_template'",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((channel_id, Some(raw_item))) = template else {
+        return Ok(None);
+    };
+    let Ok(item_id) = Uuid::parse_str(&raw_item) else {
+        return Ok(None);
+    };
+    let item: Option<Uuid> = sqlx::query_scalar(
+        "SELECT p.work_item_id \
+           FROM work_item w \
+           JOIN work_item_participant p \
+             ON p.workspace_id = w.workspace_id \
+            AND p.work_item_id = w.id \
+            AND p.member_id = $4 \
+          WHERE w.workspace_id = $1 AND w.id = $2 AND w.home_channel_id = $3",
+    )
+    .bind(workspace_id)
+    .bind(item_id)
+    .bind(channel_id)
+    .bind(input.trigger.agent_member_id())
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(item)
+}
+
 /// Create the run for a trigger, or return the run that trigger already made.
 ///
 /// `ON CONFLICT (workspace_id, idempotency_key) DO NOTHING` + re-select is the
@@ -386,11 +525,14 @@ pub async fn create_agent_run_in_tx(
     input: NewAgentRun,
 ) -> Result<CreatedRun, DbError> {
     let idempotency_key = input.trigger.idempotency_key();
+    let on_behalf_of = on_behalf_of_for_new_run_in_tx(conn, workspace_id, &input).await?;
+    let work_item = work_item_for_new_run_in_tx(conn, workspace_id, &input).await?;
     let inserted: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO agent_run \
            (workspace_id, agent_member_id, channel_id, trigger_message_id, parent_run_id, \
-            status, step_count, max_steps, depth, input, idempotency_key) \
-         VALUES ($1, $2, $3, $4, $5, 'queued', 0, $6, $7, $8, $9) \
+            status, step_count, max_steps, depth, input, idempotency_key, on_behalf_of_member_id, \
+            work_item_id) \
+         VALUES ($1, $2, $3, $4, $5, 'queued', 0, $6, $7, $8, $9, $10, $11) \
          ON CONFLICT (workspace_id, idempotency_key) DO NOTHING \
          RETURNING id",
     )
@@ -403,6 +545,8 @@ pub async fn create_agent_run_in_tx(
     .bind(input.depth)
     .bind(&input.input)
     .bind(&idempotency_key)
+    .bind(on_behalf_of)
+    .bind(work_item)
     .fetch_optional(&mut *conn)
     .await?;
 
@@ -449,11 +593,14 @@ pub async fn create_held_agent_run_in_tx(
     deadline_at: DateTime<Utc>,
 ) -> Result<CreatedRun, DbError> {
     let idempotency_key = input.trigger.idempotency_key();
+    let on_behalf_of = on_behalf_of_for_new_run_in_tx(conn, workspace_id, &input).await?;
+    let work_item = work_item_for_new_run_in_tx(conn, workspace_id, &input).await?;
     let inserted: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO agent_run \
            (workspace_id, agent_member_id, channel_id, trigger_message_id, parent_run_id, \
-            status, step_count, max_steps, depth, input, idempotency_key, deadline_at) \
-         VALUES ($1, $2, $3, $4, $5, 'awaiting_approval', 0, $6, $7, $8, $9, $10) \
+            status, step_count, max_steps, depth, input, idempotency_key, deadline_at, \
+            on_behalf_of_member_id, work_item_id) \
+         VALUES ($1, $2, $3, $4, $5, 'awaiting_approval', 0, $6, $7, $8, $9, $10, $11, $12) \
          ON CONFLICT (workspace_id, idempotency_key) DO NOTHING \
          RETURNING id",
     )
@@ -467,6 +614,8 @@ pub async fn create_held_agent_run_in_tx(
     .bind(&input.input)
     .bind(&idempotency_key)
     .bind(deadline_at)
+    .bind(on_behalf_of)
+    .bind(work_item)
     .fetch_optional(&mut *conn)
     .await?;
 
@@ -1236,6 +1385,12 @@ pub async fn is_active_agent_in_tx(
             AND m.kind = 'agent' \
             AND m.status = 'active' \
             AND m.deleted_at IS NULL \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id = m.workspace_id \
+                 AND tal.agent_member_id = m.id \
+                 AND tal.archived_at IS NOT NULL \
+            ) \
           LIMIT 1",
     )
     .bind(workspace_id)
@@ -1675,22 +1830,35 @@ pub async fn finish_run_in_tx(
     output: &Value,
     error: Option<&Value>,
 ) -> Result<bool, DbError> {
-    let updated = sqlx::query(
+    let workspace_id: Option<Uuid> = sqlx::query_scalar(
         "UPDATE agent_run \
             SET status = CASE WHEN $2 THEN 'succeeded'::run_status ELSE 'failed'::run_status END, \
                 output = $3, \
                 error = $4, \
                 updated_at = now(), \
                 finished_at = now() \
-          WHERE id = $1",
+          WHERE id = $1 \
+         RETURNING workspace_id",
     )
     .bind(run_id)
     .bind(succeeded)
     .bind(output)
     .bind(error)
-    .execute(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await?;
-    Ok(updated.rows_affected() > 0)
+    if let Some(workspace_id) = workspace_id {
+        crate::team_subscription::settle_turn_on_run_end_in_tx(
+            conn,
+            workspace_id,
+            run_id,
+            true,
+            None,
+        )
+        .await?;
+        Ok(true)
+    } else {
+        Ok(false)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2034,6 +2202,14 @@ pub async fn cancel_run_in_tx(
             workspace_id,
             run_id,
             crate::team_ai_task::END_CANCELLED,
+        )
+        .await?;
+        crate::team_subscription::settle_turn_on_run_end_in_tx(
+            conn,
+            workspace_id,
+            run_id,
+            false,
+            error.get("code").and_then(Value::as_str),
         )
         .await?;
     }
@@ -2735,6 +2911,26 @@ mod tests {
             agent_member_id: agent,
         };
         assert_ne!(wake.idempotency_key(), mention.idempotency_key());
+    }
+
+    /// ADR-0235 D4 (#7175): a signal run binds the signal message as its trigger — the row the
+    /// signal ceilings count — under its own key, one run per (signal, agent).
+    #[test]
+    fn a_signal_trigger_binds_the_signal_message_under_its_own_key() {
+        let message = Uuid::from_u128(31);
+        let agent = Uuid::from_u128(32);
+        let signal = RunTrigger::Signal {
+            message_id: message,
+            agent_member_id: agent,
+        };
+        assert_eq!(signal.trigger_message_id(), Some(message));
+        assert_eq!(signal.agent_member_id(), agent);
+        assert!(signal.idempotency_key().starts_with("signal:"));
+        let mention = RunTrigger::Mention {
+            message_id: message,
+            agent_member_id: agent,
+        };
+        assert_ne!(signal.idempotency_key(), mention.idempotency_key());
     }
 
     #[test]

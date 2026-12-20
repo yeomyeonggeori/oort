@@ -78,17 +78,19 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{
-    active_workspace_role, approve_dev_login_request_in_tx, count_live_dev_lineages_in_tx,
-    deny_dev_login_request_in_tx, dev_login_code_workspace_id, dev_login_request_key,
-    dev_refresh_workspace_id, dev_token_workspace_id, has_active_realtime_credential,
-    lock_dev_login_code_in_tx, normalized_current_password, normalized_dev_device_name,
-    normalized_dev_scopes, redeem_dev_login_code_in_tx, resolve_dev_login_revocation_target_in_tx,
-    revoke_dev_credential_in_tx, revoke_dev_login_lineage_in_tx, sign_dev_login_request,
-    verify_current_password_in_tx, verify_dev_login_request, DevLoginApproval, DevLoginRedeem,
-    DevLoginRefusal, DevLoginRequestClaims, DevLoginRequestSeed, DevRotation, IssuedDevLogin,
-    PasswordCheck, Principal, WorkspaceRole, DEV_ACCESS_TTL_SECONDS, DEV_FIXED_POLICY,
-    DEV_LOGIN_LABEL, DEV_MAX_LIFETIME_DAYS, DEV_MAX_LIVE_LINEAGES, DEV_READ_ONLY_SCOPES,
-    DEV_REFRESH_IDLE_DAYS, DEV_SCOPES, SCOPE_DEV_MESSAGES_WRITE,
+    active_workspace_role, approve_dev_login_request_with_policy_in_tx,
+    count_live_dev_lineages_in_tx, deny_dev_login_request_in_tx, dev_login_code_workspace_id,
+    dev_login_request_key, dev_refresh_workspace_id, dev_role_allows_scopes,
+    dev_scope_combination_error, dev_token_workspace_id, has_active_realtime_credential,
+    load_workspace_dev_access_policy_in_tx, lock_dev_login_code_in_tx, normalized_current_password,
+    normalized_dev_device_name, normalized_dev_scopes, redeem_dev_login_code_with_policy_in_tx,
+    resolve_dev_login_revocation_target_in_tx, revoke_dev_credential_in_tx,
+    revoke_dev_login_lineage_in_tx, sign_dev_login_request, verify_current_password_in_tx,
+    verify_dev_login_request, DevLoginApproval, DevLoginRedeem, DevLoginRefusal,
+    DevLoginRequestClaims, DevLoginRequestSeed, DevRotation, IssuedDevLogin, PasswordCheck,
+    Principal, WorkspaceDevAccessPolicy, WorkspaceRole, DEV_ACCESS_TTL_SECONDS, DEV_LOGIN_LABEL,
+    DEV_MAX_LIFETIME_DAYS, DEV_MAX_LIVE_LINEAGES, DEV_READ_ONLY_SCOPES, DEV_REFRESH_IDLE_DAYS,
+    DEV_SCOPES,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx, DbError, PgConnection};
@@ -119,9 +121,10 @@ use crate::routes::auth_routes::MEMBERSHIP_BUSY_RETRY_SECONDS;
 use crate::routes::dev_access::{
     log_password_budget_full, password_recheck_exhausted, password_recheck_key,
     password_recheck_window, refund_password_recheck, refuse_developer_token,
-    reserve_password_recheck, too_many_password_failures, AUDIT_REVOKED, AUDIT_TARGET,
+    reserve_password_recheck, role_scope_denied_bad_request, scope_capped_bad_request,
+    scope_combination_bad_request, too_many_password_failures, AUDIT_REVOKED, AUDIT_TARGET,
     CODE_ACCESS_DENIED, CODE_CREDENTIAL_LIMIT, CODE_PASSWORD_INCORRECT, CODE_PASSWORD_UNAVAILABLE,
-    POLICY, SCHEMA_REVOKED,
+    SCHEMA_REVOKED,
 };
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, require_human, settle_db, workspace_scope, DbRejectable,
@@ -129,7 +132,7 @@ use crate::routes::shared::{
 use crate::AppState;
 
 /// `scopes_supported` of this arm in the authorization-server metadata.
-pub(super) const SCOPES_SUPPORTED: [&str; 5] = DEV_SCOPES;
+pub(super) const SCOPES_SUPPORTED: [&str; DEV_SCOPES.len()] = DEV_SCOPES;
 
 /// Refusal codes a client branches on (`error.code`). The three the card route already
 /// speaks are re-used from there so each sentence has one source.
@@ -533,8 +536,41 @@ pub struct PreviewQuery {
 /// What the screen shows about the person and the workspace.
 struct PreviewFacts {
     role: WorkspaceRole,
+    ws_policy: WorkspaceDevAccessPolicy,
     workspace_name: String,
     member_display_name: String,
+}
+
+fn build_preview_response(
+    issuer: String,
+    workspace_id: Uuid,
+    facts: PreviewFacts,
+    claims: &DevLoginRequestClaims,
+) -> DevLoginPreviewResponse {
+    let preview_scopes = facts
+        .ws_policy
+        .preview_scopes_for_role(&claims.scp, facts.role.as_db_label());
+    let can_send = preview_scopes.can_send();
+    DevLoginPreviewResponse {
+        client_name: DEV_LOGIN_LABEL,
+        client_id: OORT_CLI_CLIENT_ID,
+        server_host: server_host(&issuer),
+        issuer,
+        workspace_id: workspace_id.to_string(),
+        workspace_name: facts.workspace_name,
+        member_display_name: facts.member_display_name,
+        role: facts.role.as_db_label(),
+        device_name: claims.dn.clone(),
+        requested_scopes: preview_scopes.requested_scopes,
+        approvable_scopes: preview_scopes.approvable_scopes,
+        capped_scopes: preview_scopes.capped_scopes,
+        role_denied_scopes: preview_scopes.role_denied_scopes,
+        can_send,
+        expires_at_ms: (claims.exp as i64) * 1000,
+        access_minutes: DEV_ACCESS_TTL_SECONDS / 60,
+        idle_days: DEV_REFRESH_IDLE_DAYS,
+        max_days: DEV_MAX_LIFETIME_DAYS,
+    }
 }
 
 /// `GET /v1/workspaces/{ws}/dev-access/authorization-requests/preview?request=<envelope>`
@@ -566,10 +602,11 @@ async fn preview_inner(
     let outcome: DbRejectable<PreviewFacts> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                // The switch (D3): a role it refuses is told so here, before it reads a
+                // The stored switch (D3): a role it refuses is told so here, before it reads a
                 // screen it could never act on.
+                let ws_policy = load_workspace_dev_access_policy_in_tx(conn, workspace_id).await?;
                 let role = active_workspace_role(conn, workspace_id, member_id).await?;
-                let Some(role) = role.filter(|role| POLICY.allows(*role)) else {
+                let Some(role) = role.filter(|role| ws_policy.admits(*role)) else {
                     return Ok(Err(access_denied()));
                 };
                 let Some(member) = get_member(conn, member_id).await? else {
@@ -583,6 +620,7 @@ async fn preview_inner(
                 };
                 Ok(Ok(PreviewFacts {
                     role,
+                    ws_policy,
                     workspace_name: workspace.name,
                     member_display_name: member.display_name,
                 }))
@@ -591,27 +629,7 @@ async fn preview_inner(
         .await;
     let facts = settle_db("dev_login.preview", outcome)?;
 
-    Ok(Json(DevLoginPreviewResponse {
-        client_name: DEV_LOGIN_LABEL,
-        client_id: OORT_CLI_CLIENT_ID,
-        server_host: server_host(&issuer),
-        issuer,
-        workspace_id: workspace_id.to_string(),
-        workspace_name: facts.workspace_name,
-        member_display_name: facts.member_display_name,
-        role: facts.role.as_db_label(),
-        device_name: claims.dn.clone(),
-        can_send: claims
-            .scp
-            .iter()
-            .any(|scope| scope == SCOPE_DEV_MESSAGES_WRITE),
-        requested_scopes: claims.scp.clone(),
-        expires_at_ms: (claims.exp as i64) * 1000,
-        access_minutes: DEV_ACCESS_TTL_SECONDS / 60,
-        idle_days: DEV_REFRESH_IDLE_DAYS,
-        max_days: DEV_MAX_LIFETIME_DAYS,
-    })
-    .into_response())
+    Ok(Json(build_preview_response(issuer, workspace_id, facts, &claims)).into_response())
 }
 
 // ---------------------------------------------------------------------------
@@ -663,6 +681,10 @@ async fn approve_inner(
     // A body check, before any slot is spent: an approval outside the request never gets
     // a password comparison. The ledger refuses it again as the second wall.
     let approved = resolve_approved_scopes(&claims.scp, &request.approved_scopes)?;
+    // 증보 D15: the approval is a lineage's whole scope set (never channel-restricted).
+    if dev_scope_combination_error(&approved, false).is_some() {
+        return Err(scope_combination_bad_request());
+    }
     // The session this request came in on; a person's access token always has its row.
     let session_token_id = principal
         .token_id
@@ -686,10 +708,13 @@ async fn approve_inner(
                 {
                     return Ok(Err(ApiError::unauthorized("invalid or expired token")));
                 }
-                // (3) The switch (D3), before the password: a role it refuses never gets a
-                //     comparison, so it never costs or learns anything.
+                // (3) The stored switch (D3) and scope ceiling (증보 D16), before the
+                //     password: a role it refuses never gets a comparison, and approving a
+                //     scope disabled by the ceiling is refused (400 `dev_scope_capped`) before
+                //     any password attempt is spent.
+                let ws_policy = load_workspace_dev_access_policy_in_tx(conn, workspace_id).await?;
                 let role = active_workspace_role(conn, workspace_id, member_id).await?;
-                if !role.is_some_and(|role| POLICY.allows(role)) {
+                let Some(role) = role.filter(|role| ws_policy.admits(*role)) else {
                     return refuse(
                         conn,
                         workspace_id,
@@ -698,6 +723,10 @@ async fn approve_inner(
                         ConsentRefusal::Policy,
                     )
                     .await;
+                };
+                // 증보 D29: a guest approves 「읽기」 only, before any password attempt.
+                if !dev_role_allows_scopes(role.as_db_label(), &approved) {
+                    return Ok(Err(role_scope_denied_bad_request()));
                 }
                 if !is_active_human_member(conn, workspace_id, member_id).await? {
                     return refuse(
@@ -708,6 +737,9 @@ async fn approve_inner(
                         ConsentRefusal::NotHuman,
                     )
                     .await;
+                }
+                if !ws_policy.capped_scopes_for(&approved).is_empty() {
+                    return Ok(Err(scope_capped_bad_request()));
                 }
                 // (4) The lineage limit, as a courtesy look before a password attempt is
                 //     spent on a login the exchange could not open. Judged again, under
@@ -775,13 +807,15 @@ async fn approve_inner(
                         .await;
                     }
                 }
-                // (6) The ledger row and its code.
-                match approve_dev_login_request_in_tx(
+                // (6) The ledger row and its code (re-checks the scope cap as an independent
+                //     domain wall).
+                match approve_dev_login_request_with_policy_in_tx(
                     conn,
                     workspace_id,
                     member_id,
                     &claims_for_tx,
                     &approved,
+                    &ws_policy,
                 )
                 .await?
                 {
@@ -805,6 +839,7 @@ async fn approve_inner(
                     Err(DevLoginRefusal::InvalidApproval) => {
                         Ok(Err(invalid_field("approvedScopes")))
                     }
+                    Err(DevLoginRefusal::ScopeCapped) => Ok(Err(scope_capped_bad_request())),
                 }
             })
         })
@@ -866,8 +901,9 @@ async fn deny_inner(
             {
                 return Ok(Err(ApiError::unauthorized("invalid or expired token")));
             }
+            let ws_policy = load_workspace_dev_access_policy_in_tx(conn, workspace_id).await?;
             let role = active_workspace_role(conn, workspace_id, member_id).await?;
-            if !role.is_some_and(|role| POLICY.allows(role)) {
+            if !role.is_some_and(|role| ws_policy.admits(role)) {
                 return refuse(
                     conn,
                     workspace_id,
@@ -903,9 +939,11 @@ async fn deny_inner(
                     Ok(Ok(()))
                 }
                 Err(DevLoginRefusal::AlreadyDecided) => Ok(Err(already_decided())),
-                Err(DevLoginRefusal::NotFound | DevLoginRefusal::InvalidApproval) => {
-                    Ok(Err(request_not_found()))
-                }
+                Err(
+                    DevLoginRefusal::NotFound
+                    | DevLoginRefusal::InvalidApproval
+                    | DevLoginRefusal::ScopeCapped,
+                ) => Ok(Err(request_not_found())),
             }
         })
     })
@@ -1044,7 +1082,10 @@ async fn redeem_in_tx(
     {
         return Ok(Err(OauthError::InvalidGrant));
     }
-    match redeem_dev_login_code_in_tx(conn, workspace_id, &locked, DEV_FIXED_POLICY)
+    let ws_policy = load_workspace_dev_access_policy_in_tx(conn, workspace_id)
+        .await
+        .map_err(DbError::from)?;
+    match redeem_dev_login_code_with_policy_in_tx(conn, workspace_id, &locked, &ws_policy)
         .await
         .map_err(DbError::from)?
     {
@@ -1193,10 +1234,11 @@ mod tests {
     use axum::extract::{Form, FromRequest};
     use axum::http::{header, Request};
     use momo_auth::{
-        hosted_oauth_request_key, sign_authorization_request, AuthorizationRequestSeed, DevForm,
-        PrincipalKind, DEV_LOGIN_CODE_PREFIX, DEV_REFRESH_PREFIX, DEV_TOKEN_PREFIX,
-        HOSTED_AGENT_SCOPES, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_IDENTITY, SCOPE_DEV_INBOX_READ,
-        SCOPE_DEV_MESSAGES_READ,
+        hosted_oauth_request_key, sign_authorization_request, AuthorizationRequestSeed,
+        DevAccessPolicy, DevForm, PrincipalKind, DEV_LOGIN_CODE_PREFIX, DEV_REFRESH_PREFIX,
+        DEV_TOKEN_PREFIX, HOSTED_AGENT_SCOPES, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_IDENTITY,
+        SCOPE_DEV_INBOX_READ, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_MESSAGES_WRITE,
+        SCOPE_DEV_REACTIONS_WRITE, SCOPE_DEV_SEARCH,
     };
     use serde_json::Value;
 
@@ -1289,8 +1331,10 @@ mod tests {
     fn developer_marker() -> Option<Extension<DevCredential>> {
         Some(Extension(DevCredential {
             token_id: DEV_TOKEN,
+            connection_id: DEV_TOKEN,
             form: DevForm::Card,
             scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
+            capped_scopes: Vec::new(),
             channel_ids: None,
         }))
     }
@@ -1515,7 +1559,7 @@ mod tests {
         // Not in the vocabulary, reserved, empty, or `null`: 400.
         for refused in [
             chosen(&["dev:admin"]),
-            chosen(&["dev:search"]),
+            chosen(&["dev:work:reopen"]),
             chosen(&["messages:write"]),
             chosen(&[]),
             OptionalPatch::Set(None),
@@ -1887,8 +1931,8 @@ mod tests {
                 "invalid_scope",
             ),
             (
-                "the reserved search scope",
-                |q| q.scope = Some("dev:search".to_string()),
+                "reopening work stays closed",
+                |q| q.scope = Some("dev:work:reopen".to_string()),
                 "invalid_scope",
             ),
             (
@@ -1985,8 +2029,10 @@ mod tests {
         let marker_again = marker.as_ref().map(|Extension(credential)| {
             Extension(DevCredential {
                 token_id: credential.token_id,
+                connection_id: credential.connection_id,
                 form: credential.form,
                 scopes: credential.scopes.clone(),
+                capped_scopes: credential.capped_scopes.clone(),
                 channel_ids: credential.channel_ids.clone(),
             })
         });
@@ -1998,8 +2044,10 @@ mod tests {
                 marker.as_ref().map(|Extension(credential)| {
                     Extension(DevCredential {
                         token_id: credential.token_id,
+                        connection_id: credential.connection_id,
                         form: credential.form,
                         scopes: credential.scopes.clone(),
+                        capped_scopes: credential.capped_scopes.clone(),
                         channel_ids: credential.channel_ids.clone(),
                     })
                 }),
@@ -2656,5 +2704,192 @@ mod tests {
             .expect("object")
             .remove("scopes_supported");
         assert_eq!(union_rest, hosted_rest);
+    }
+
+    #[test]
+    fn approved_scopes_default_is_read_only_and_scope_cap_detects_both_explicit_and_default_caps() {
+        let requested = scopes(&[
+            SCOPE_DEV_IDENTITY,
+            SCOPE_DEV_CHANNELS_READ,
+            SCOPE_DEV_MESSAGES_WRITE,
+        ]);
+
+        // Omitting `approvedScopes` selects read-only ∩ requested (drops `dev:messages:write`).
+        let default_approved =
+            resolve_approved_scopes(&requested, &OptionalPatch::Absent).expect("default resolves");
+        assert_eq!(
+            default_approved,
+            scopes(&[SCOPE_DEV_IDENTITY, SCOPE_DEV_CHANNELS_READ])
+        );
+
+        // Under a read-only cap, the default read-only approval is within the cap, while
+        // explicitly approving `dev:messages:write` is caught as capped.
+        let read_only_cap = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Admins,
+            allowed_scopes: Some(scopes(&DEV_READ_ONLY_SCOPES)),
+            guests_allowed: true,
+        };
+        assert!(read_only_cap
+            .capped_scopes_for(&default_approved)
+            .is_empty());
+
+        let explicit_write =
+            resolve_approved_scopes(&requested, &OptionalPatch::Set(Some(requested.clone())))
+                .expect("explicit write resolves");
+        assert_eq!(
+            read_only_cap.capped_scopes_for(&explicit_write),
+            scopes(&[SCOPE_DEV_MESSAGES_WRITE])
+        );
+
+        // Under an identity-only cap, even the omitted read-only default is caught as capped.
+        let identity_only_cap = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Admins,
+            allowed_scopes: Some(scopes(&[SCOPE_DEV_IDENTITY])),
+            guests_allowed: true,
+        };
+        assert_eq!(
+            identity_only_cap.capped_scopes_for(&default_approved),
+            scopes(&[SCOPE_DEV_CHANNELS_READ])
+        );
+    }
+
+    #[tokio::test]
+    async fn preview_response_distinguishes_four_scope_states_and_never_widens_on_policy_failure() {
+        let seed = Signed {
+            scopes: scopes(&[
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ,
+                SCOPE_DEV_MESSAGES_WRITE,
+                SCOPE_DEV_INBOX_READ,
+                SCOPE_DEV_SEARCH,
+            ]),
+            ..Signed::default()
+        };
+        let envelope = seed.envelope();
+        let claims = claims_of(&envelope);
+        let capped_policy = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(scopes(&[
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ,
+                SCOPE_DEV_SEARCH,
+            ])),
+            guests_allowed: true,
+        };
+
+        // Member: unrequested (`dev:reactions:write`) appears in none of the lists;
+        // capped (`dev:messages:write`, `dev:inbox:read`) is separated from allowed;
+        // `canSend` is false when `dev:messages:write` is capped.
+        let member_json = serde_json::to_value(build_preview_response(
+            ISSUER.to_string(),
+            WORKSPACE,
+            PreviewFacts {
+                role: WorkspaceRole::Member,
+                ws_policy: capped_policy.clone(),
+                workspace_name: "달무리".to_string(),
+                member_display_name: "최민수".to_string(),
+            },
+            &claims,
+        ))
+        .expect("serialize member preview");
+        assert_eq!(
+            member_json["approvableScopes"],
+            json!([
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ,
+                SCOPE_DEV_SEARCH
+            ])
+        );
+        assert_eq!(
+            member_json["cappedScopes"],
+            json!([SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_INBOX_READ])
+        );
+        assert_eq!(member_json["roleDeniedScopes"], json!([]));
+        assert_eq!(member_json["canSend"], json!(false));
+        for field in [
+            "requestedScopes",
+            "approvableScopes",
+            "cappedScopes",
+            "roleDeniedScopes",
+        ] {
+            let list = member_json[field].as_array().expect("scope array");
+            assert!(
+                !list.iter().any(|item| item == SCOPE_DEV_REACTIONS_WRITE),
+                "unrequested scope must not appear in {field}"
+            );
+        }
+
+        // Guest under the same cap: only allowed read scopes remain (`identity`, `channels:read`,
+        // `messages:read`); `inbox:read` is capped, `search` is role-denied, `messages:write` is
+        // blocked by both, and `canSend` is false.
+        let guest_json = serde_json::to_value(build_preview_response(
+            ISSUER.to_string(),
+            WORKSPACE,
+            PreviewFacts {
+                role: WorkspaceRole::Guest,
+                ws_policy: capped_policy,
+                workspace_name: "달무리".to_string(),
+                member_display_name: "정유진".to_string(),
+            },
+            &claims,
+        ))
+        .expect("serialize guest preview");
+        assert_eq!(
+            guest_json["approvableScopes"],
+            json!([
+                SCOPE_DEV_IDENTITY,
+                SCOPE_DEV_CHANNELS_READ,
+                SCOPE_DEV_MESSAGES_READ
+            ])
+        );
+        assert_eq!(
+            guest_json["cappedScopes"],
+            json!([SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_INBOX_READ])
+        );
+        assert_eq!(
+            guest_json["roleDeniedScopes"],
+            json!([SCOPE_DEV_MESSAGES_WRITE, SCOPE_DEV_SEARCH])
+        );
+        assert_eq!(guest_json["canSend"], json!(false));
+
+        // Positive control: uncapped member sees `canSend: true` and empty block lists.
+        let uncapped_member = serde_json::to_value(build_preview_response(
+            ISSUER.to_string(),
+            WORKSPACE,
+            PreviewFacts {
+                role: WorkspaceRole::Member,
+                ws_policy: WorkspaceDevAccessPolicy::default_unconfigured(),
+                workspace_name: "달무리".to_string(),
+                member_display_name: "최민수".to_string(),
+            },
+            &claims,
+        ))
+        .expect("serialize uncapped member preview");
+        assert_eq!(
+            uncapped_member["approvableScopes"],
+            uncapped_member["requestedScopes"]
+        );
+        assert_eq!(uncapped_member["cappedScopes"], json!([]));
+        assert_eq!(uncapped_member["roleDeniedScopes"], json!([]));
+        assert_eq!(uncapped_member["canSend"], json!(true));
+
+        // Fail closed when policy cannot be read from the DB: `preview` returns 500 `no-store`
+        // instead of falling back to an uncapped preview.
+        let response = preview(
+            State(open_state()),
+            Extension(person()),
+            None,
+            Path(WORKSPACE.to_string()),
+            preview_query(&envelope),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            header_of(&response, header::CACHE_CONTROL).as_deref(),
+            Some("no-store")
+        );
     }
 }

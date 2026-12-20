@@ -35,6 +35,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use momo_db::{DbError, PgConnection, PgPool};
@@ -64,6 +65,84 @@ pub const POISON_SKIP: Duration = Duration::from_secs(300);
 const LOCK_TIMEOUT: &str = "3s";
 const STATEMENT_TIMEOUT: &str = "15s";
 
+/// In-process scheduler liveness snapshot observed by `GET /v1/status` (ADR-0234 D2 · #6713).
+/// Kept in memory inside `momo-server` so `momo_app` never needs write privileges on
+/// `worker_heartbeat` and `scheduled-message-lockdown` stays untouched.
+#[derive(Debug, Default)]
+pub struct SchedulerHealth {
+    inner: Mutex<SchedulerHealthInner>,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+struct SchedulerHealthInner {
+    started: bool,
+    last_tick_at: Option<std::time::Instant>,
+    last_tick_failed: bool,
+    pending: i64,
+    recent_failures: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SchedulerHealthSnapshot {
+    pub started: bool,
+    pub last_seen_seconds: Option<i64>,
+    pub last_tick_failed: bool,
+    pub pending: i64,
+    pub recent_failures: i64,
+}
+
+impl SchedulerHealth {
+    pub fn mark_started(&self) {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.started = true;
+        guard.last_tick_at = Some(std::time::Instant::now());
+        guard.last_tick_failed = false;
+    }
+
+    pub fn record_tick_ok(&self, pending_rows: i64, failed_rows: i64) {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.started = true;
+        guard.last_tick_at = Some(std::time::Instant::now());
+        guard.last_tick_failed = false;
+        guard.pending = pending_rows.max(0);
+        guard.recent_failures = failed_rows.max(0);
+    }
+
+    pub fn record_tick_err(&self) {
+        let mut guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.started = true;
+        guard.last_tick_at = Some(std::time::Instant::now());
+        guard.last_tick_failed = true;
+        guard.recent_failures = guard.recent_failures.saturating_add(1);
+    }
+
+    pub fn snapshot(&self) -> SchedulerHealthSnapshot {
+        let guard = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let last_seen_seconds = guard
+            .last_tick_at
+            .map(|at| at.elapsed().as_secs().min(i64::MAX as u64) as i64);
+        SchedulerHealthSnapshot {
+            started: guard.started,
+            last_seen_seconds,
+            last_tick_failed: guard.last_tick_failed,
+            pending: guard.pending,
+            recent_failures: guard.recent_failures,
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum SchedulerError {
     /// The write pool connects as a role that skips row-level security.
@@ -78,13 +157,17 @@ pub enum SchedulerError {
 /// than decorative (ADR-0208 D5, the `avatar_reclaim` precedent). This is the "no BYPASSRLS on a
 /// write path" contract of AGENTS.md, held in code.
 pub async fn ensure_write_pool_rls_bound(pool: &PgPool) -> Result<(), SchedulerError> {
-    let bypasses: bool = momo_db::sqlx::query_scalar(
-        "SELECT (rolsuper OR rolbypassrls) FROM pg_roles WHERE rolname = current_user",
+    let (superuser, bypass_rls) = momo_db::sqlx::query_as(
+        "SELECT rolsuper, rolbypassrls FROM pg_catalog.pg_roles WHERE rolname = current_user",
     )
     .fetch_one(pool)
     .await
     .map_err(DbError::from)?;
-    if bypasses {
+    check_write_role(superuser, bypass_rls)
+}
+
+fn check_write_role(superuser: bool, bypass_rls: bool) -> Result<(), SchedulerError> {
+    if superuser || bypass_rls {
         return Err(SchedulerError::PoolBypassesRls);
     }
     Ok(())
@@ -117,6 +200,10 @@ fn failure_of_refusal(refusal: &DeliverRefusal) -> ScheduleFailure {
         // The scheduler runs without a requester (ADR-0177 증보 D17), so no row is hidden from it
         // by a read floor; named so the match stays exhaustive.
         | DeliverRefusal::Send(SendRejected::BeforeHistoryFloor)
+        // ADR-0229 R22 (#6666): an archived channel. The row closes `failed` and keeps its body
+        // (nothing is deleted); restoring the channel does not re-arm it — the author can.
+        // `failure_reason` is a CHECK-closed set (migration 145), so no new value is written here.
+        | DeliverRefusal::Send(SendRejected::ChannelArchived)
         | DeliverRefusal::QuoteTarget(_)
         | DeliverRefusal::RunBinding(_)
         | DeliverRefusal::NoSigningKey
@@ -799,6 +886,7 @@ pub async fn start(
     match ensure_write_pool_rls_bound(&pool).await {
         Ok(()) => {
             state.scheduler_blocked.store(false, Ordering::SeqCst);
+            state.scheduler_health.mark_started();
             Some(tokio::spawn(run_loop(state, pool, settings, stop)))
         }
         Err(SchedulerError::PoolBypassesRls) => {
@@ -830,6 +918,7 @@ pub async fn start(
                 match verdict {
                     RoleVerdict::Bound => {
                         state.scheduler_blocked.store(false, Ordering::SeqCst);
+                        state.scheduler_health.mark_started();
                         run_loop(state, pool, settings, stop).await;
                     }
                     RoleVerdict::Bypasses => tracing::error!(
@@ -872,8 +961,20 @@ async fn run_loop(
             break;
         }
         match run_tick(&pool, &state, &settings, &mut memory, &stop).await {
-            Ok(report) => log_report(&report),
-            Err(error) => tracing::warn!(%error, "scheduled messages tick failed"),
+            Ok(report) => {
+                let tick_failures = (report.failed.len()
+                    + report.decision_failed.len()
+                    + report.panicked.len()) as i64;
+                let tick_pending = (report.left_alone + usize::from(report.cut_short)) as i64;
+                state
+                    .scheduler_health
+                    .record_tick_ok(tick_pending, tick_failures);
+                log_report(&report);
+            }
+            Err(error) => {
+                state.scheduler_health.record_tick_err();
+                tracing::warn!(%error, "scheduled messages tick failed");
+            }
         }
     }
     tracing::info!("scheduled messages tick stopped");
@@ -883,6 +984,17 @@ async fn run_loop(
 mod tests {
     use super::*;
     use momo_messaging::{AttachmentLinkRejected, ProvenanceRejected, ThreadRootInvalid};
+
+    #[test]
+    fn either_privilege_alone_excludes_a_write_role() {
+        check_write_role(false, false).unwrap();
+        for (superuser, bypass_rls) in [(true, false), (false, true), (true, true)] {
+            assert!(matches!(
+                check_write_role(superuser, bypass_rls),
+                Err(SchedulerError::PoolBypassesRls)
+            ));
+        }
+    }
 
     /// D8: each refusal the canonical send can make names the reason a person is shown.
     #[test]

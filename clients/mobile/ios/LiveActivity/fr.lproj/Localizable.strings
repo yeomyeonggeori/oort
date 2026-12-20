@@ -1,0 +1,26 @@
+"live_activity.status.queued" = "En attente";
+"live_activity.status.running" = "En cours";
+"live_activity.status.paused" = "En pause";
+"live_activity.status.awaiting_approval" = "Approbation requise";
+"live_activity.status.delayed" = "Vérifier la mise à jour";
+"live_activity.status.succeeded" = "Terminé";
+"live_activity.status.failed" = "Échec";
+"live_activity.status.timed_out" = "Délai dépassé";
+"live_activity.status.cancelled" = "Annulé";
+"live_activity.status.ended" = "Terminé";
+
+"live_activity.note.queued" = "En attente du démarrage de cette tâche.";
+"live_activity.note.running" = "La tâche sélectionnée est en cours.";
+"live_activity.note.paused" = "Cette tâche est actuellement en pause.";
+"live_activity.note.awaiting_approval" = "Vérifiez et décidez dans l’app.";
+"live_activity.note.delayed" = "Impossible de confirmer le dernier statut.";
+"live_activity.note.succeeded" = "Cette tâche est terminée.";
+"live_activity.note.failed" = "Ouvrez l’app pour voir le résultat.";
+"live_activity.note.timed_out" = "La tâche s’est arrêtée après le délai imparti.";
+"live_activity.note.cancelled" = "Cette tâche a été annulée.";
+
+"live_activity.action.open" = "Ouvrir";
+"live_activity.action.check_in_app" = "Vérifier dans l’app";
+
+"live_activity.a11y.approval_mark" = "Approbation requise";
+"live_activity.a11y.paused_mark" = "En pause";

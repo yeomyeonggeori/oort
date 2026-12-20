@@ -1,3 +1,4 @@
+import {useGuardedCachedQuery, useGuardedInfiniteQuery} from '../../query/useGuardedCachedQuery';
 import {
   fetchInbox,
   fetchMessages,
@@ -9,6 +10,11 @@ import {
   type Message,
 } from '@momo/core/lib/api';
 import {apiBase} from '@momo/core/runtime/host';
+import {
+  filterAccessibleSignalItems,
+  pruneInaccessibleSignalsFromPage,
+  type ServerInboxSignalItem,
+} from '@momo/core/features/inbox/signalInbox';
 import type {
   InboxServerFilter,
   ServerInboxPage,
@@ -24,7 +30,6 @@ import {
 import {mailboxSource} from '@momo/core/features/inbox/source';
 import {actorToken, relativeLabel} from '@momo/core/features/inbox/model';
 import {idKey} from '@momo/core/features/workspace/directory';
-import type {InfiniteData} from '@tanstack/react-query';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import {
   composeMailbox,
@@ -40,10 +45,9 @@ import {
   type MailboxFilter,
 } from '@momo/core/features/inbox/mailbox';
 import {
-  useInfiniteQuery,
   useQueries,
-  useQuery,
   useQueryClient,
+  type InfiniteData,
 } from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useNow} from '../../lib/useNow';
@@ -123,6 +127,8 @@ export interface Mailbox {
   channelsAccessVerified?: boolean;
   /** 서버 투영 첫 페이지의 팀 기억 관리자 알림(#7381 · #7411). 구 서버·비어 있으면 `[]`. */
   teamMemoryNotices: TeamMemoryAdminNotice[];
+  /** 서버 투영 첫 페이지의 담당 사람 처리할 신호 항목(#7471). 구 서버·비어 있으면 `[]`. */
+  signalItems?: ServerInboxSignalItem[];
   hasMore: boolean;
   isFetchingMore: boolean;
   fetchMore: () => void;
@@ -224,6 +230,21 @@ const knownAccessibleChannelsByClient = new WeakMap<
   ReturnType<typeof useQueryClient>,
   Map<string, Set<string>>
 >();
+const lastSeenRenotifyByClient = new WeakMap<
+  ReturnType<typeof useQueryClient>,
+  Map<string, ServerMentionRenotify>
+>();
+
+function lastRenotifyMapFor(
+  client: ReturnType<typeof useQueryClient>,
+): Map<string, ServerMentionRenotify> {
+  let map = lastSeenRenotifyByClient.get(client);
+  if (!map) {
+    map = new Map();
+    lastSeenRenotifyByClient.set(client, map);
+  }
+  return map;
+}
 
 function scopedChannelSetFor(
   store: WeakMap<ReturnType<typeof useQueryClient>, Map<string, Set<string>>>,
@@ -264,7 +285,14 @@ function toServerFilter(filter: MailboxFilter): InboxServerFilter {
 /** 이 서버에 인박스 투영이 있는가. 세션 동안 한 번만 묻는다. */
 function useInboxSurface(enabled: boolean) {
   const {workspaceId} = useSession();
-  return useQuery({
+  const client = useQueryClient();
+  return useGuardedCachedQuery({
+    // A fresh probe only confirms that the API exists. It cannot authorize old pages.
+    onDenied: () => {
+      for (const page of client.getQueryCache().findAll({queryKey: ['inbox', workspaceId]})) {
+        page.reset();
+      }
+    },
     queryKey: ['inbox-surface', apiBase(), workspaceId],
     queryFn: async (): Promise<'present' | 'absent'> => {
       try {
@@ -381,7 +409,7 @@ export function useMailbox(
   const needsAction = useNeedsAction(enabled && tasksProvided);
   const surface = useInboxSurface(enabled);
   const absent = surface.data === 'absent';
-  const serverOn = enabled && !absent && (surface.data === 'present' || surface.isError);
+  const serverOn = enabled && !absent && (surface.data === 'present' || (surface.isError && !surface.denied));
   const nowMs = useNow();
   const readStates = useReadStates(workspaceId);
 
@@ -402,7 +430,8 @@ export function useMailbox(
   const serverFilter = toServerFilter(filter);
   const currentFilterKey = `${currentAccountScope}|${serverFilter}`;
   currentFilterKeyRef.current = currentFilterKey;
-  const query = useInfiniteQuery({
+  const query = useGuardedInfiniteQuery<VerifiedServerInboxPage>({
+    scopeLength: 2,
     queryKey: ['inbox', workspaceId, serverFilter],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({pageParam}) => {
@@ -440,6 +469,16 @@ export function useMailbox(
           setRenotifyEpoch(nextRenotifyEpoch);
         }
         throw error;
+      }
+      if (
+        pageParam === undefined &&
+        startedScope === accountScopeRef.current
+      ) {
+        if (page.mentionRenotify !== undefined) {
+          lastRenotifyMapFor(queryClient).set(startedScope, page.mentionRenotify);
+        } else if (isRenotifyVisibleInFilter(serverFilter)) {
+          lastRenotifyMapFor(queryClient).delete(startedScope);
+        }
       }
       if (
         pageParam === undefined &&
@@ -514,11 +553,12 @@ export function useMailbox(
         ) {
           return res;
         }
-        if (!res.isError && onlineRef.current) {
+        const hasError = res !== undefined && res.isError;
+        if (!hasError && onlineRef.current) {
           const verified = {epoch: reqEpoch, gen: reqGen};
           channelsVerifiedStateRef.current = verified;
           setChannelsVerifiedState(verified);
-        } else if (res.isError) {
+        } else if (hasError) {
           const cleared = {epoch: 0, gen: 0};
           channelsVerifiedStateRef.current = cleared;
           setChannelsVerifiedState(cleared);
@@ -584,7 +624,7 @@ export function useMailbox(
   useEffect(() => {
     if (!enabled || !online || !active || accountSwitched) return;
     if (!inboxVerified) {
-      if (surface.isError) {
+      if (surface.isError && !surface.denied) {
         const surfaceKey = `${currentAccountScope}|__surface__`;
         const surfaceEpochToken = String(connectionEpoch);
         if (reverifyInboxRequestedRef.current.get(surfaceKey) !== surfaceEpochToken) {
@@ -594,7 +634,7 @@ export function useMailbox(
       } else if (
         serverOn &&
         surface.data === 'present' &&
-        query.status !== 'pending' &&
+        !query.isPending &&
         !query.isFetching &&
         queryClient.isFetching({
           queryKey: ['inbox', workspaceId, serverFilter],
@@ -932,9 +972,46 @@ export function useMailbox(
     }
   }, [enabled, serverOn, online, unmatchedRenotifyRead, query.isFetching, rereadInbox]);
 
+  const channelsReady =
+    !channelsQuery.isPending && !channelsQuery.isLoading && !channelsQuery.isError;
+  const accessibleChannels = useMemo(
+    () => channelsQuery.data ?? channelsQuery.groups.channels,
+    [channelsQuery.data, channelsQuery.groups.channels],
+  );
+
+  // 채널 목록에서 빠진 방의 신호는 이전 받은함 캐시에서도 즉시 빼서 갱신 지연·실패 시 재노출을 막는다(#7471 보안 수리).
+  useEffect(() => {
+    if (!channelsReady) return;
+    const rawSignals = query.data?.pages.flatMap(page => page.signalItems ?? []) ?? [];
+    if (rawSignals.length === 0) return;
+    const allowed = filterAccessibleSignalItems(rawSignals, accessibleChannels, channelsReady);
+    if (allowed.length === rawSignals.length) return;
+    queryClient.setQueriesData<InfiniteData<ServerInboxPage>>(
+      {queryKey: ['inbox', workspaceId]},
+      data =>
+        data === undefined || !Array.isArray(data.pages)
+          ? data
+          : {
+              ...data,
+              pages: data.pages.map(page =>
+                pruneInaccessibleSignalsFromPage(page, accessibleChannels, channelsReady),
+              ),
+            },
+    );
+  }, [accessibleChannels, channelsReady, queryClient, query.data, workspaceId]);
+
   const teamMemoryNotices = useMemo<TeamMemoryAdminNotice[]>(
     () => query.data?.pages?.[0]?.teamMemoryNotices ?? [],
     [query.data],
+  );
+  const signalItems = useMemo<ServerInboxSignalItem[]>(
+    () =>
+      filterAccessibleSignalItems(
+        query.data?.pages?.[0]?.signalItems ?? [],
+        accessibleChannels,
+        channelsReady,
+      ),
+    [query.data, accessibleChannels, channelsReady],
   );
 
   const refetch = useCallback((): Promise<unknown> => {
@@ -953,18 +1030,28 @@ export function useMailbox(
 
   const listed = serverOn && !(query.isError && !query.data);
 
+  const deniedRenotifyFallback: RenotifyListExclusion | null =
+    !accountSwitched && (query.denied || (!listed && query.isError))
+      ? (() => {
+          const prev = lastRenotifyMapFor(queryClient).get(currentAccountScope);
+          return prev !== undefined ? {renotify: prev, suppressChannel: false} : null;
+        })()
+      : null;
+
   return {
     source: serverOn ? 'server' : 'probing',
     // 투영이 답하지 못했는데 승인만 그리면 그것이 인박스 전부로 읽힌다: 오류를 말한다.
     entries: listed ? entries : [],
     mentionRenotify: listed && online && accessVerified ? mentionRenotify : null,
-    mentionRenotifyExclusion: listed ? mentionRenotifyExclusion : null,
+    mentionRenotifyExclusion:
+      (listed ? mentionRenotifyExclusion : null) ?? deniedRenotifyFallback,
     suppressedChannelIds: effectiveLostChannelIds,
     accessibleChannelIds:
       channelsLoaded && !accountSwitched ? activeChannelIds : null,
     channelsAccessVerified:
       online && !onlineChanged && !activeReentered && !accountSwitched && channelsVerified,
     teamMemoryNotices: listed ? teamMemoryNotices : [],
+    signalItems: listed ? signalItems : [],
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
     fetchMore: () => void query.fetchNextPage(),
@@ -1289,6 +1376,7 @@ function useComposedMailbox(
     mentionRenotify: null,
     mentionRenotifyExclusion: null,
     teamMemoryNotices: [],
+    signalItems: [],
     isLoading:
       enabled &&
       (context.isLoading ||

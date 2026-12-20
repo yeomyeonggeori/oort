@@ -44,6 +44,7 @@ import { ListboxSelect } from "@/design/ui/listbox-select";
 import { IconButton } from "@/design/ui/icon-button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -53,7 +54,9 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
+import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel";
 import { useOpenAgentProfile } from "@/features/routing/useAgentProfile";
+import { AgentTeamMemoryProfileRow } from "@/features/memory/AgentTeamMemoryProfileRow";
 import { ProfileAvatar } from "@/features/settings/shell/ProfileAvatar";
 import { CustomStatusMark } from "@/features/sidebar/CustomStatusMark";
 import { useCustomStatusView } from "@/features/sidebar/useCustomStatusView";
@@ -1057,7 +1060,11 @@ function ReadyProfile({
                     {mention.copied ? <Check aria-hidden="true" /> : <AtSign aria-hidden="true" />}
                     {mention.copied ? t("directory.profile.copied") : t("directory.profile.copyMention")}
                   </Button>
-                  {member.kind === "agent" && (
+                  {member.kind === "agent" &&
+                    canReadAgentPrivateSettings(
+                      { id: session.member.id, kind: session.member.kind, role: viewerRole },
+                      member
+                    ) && (
                     <Button
                       type="button"
                       variant="secondary"
@@ -1098,6 +1105,17 @@ function ReadyProfile({
               )}
 
               <InfoGroup member={member} email={email} owner={owner} t={t} />
+
+              {member.kind === "agent" && (
+                <AgentTeamMemoryProfileRow
+                  workspaceId={workspaceId}
+                  agent={member}
+                  viewerMemberId={session.member.id}
+                  viewerRole={viewerRole}
+                  offline={offline}
+                  offlineReasonId={OFFLINE_REASON_ID}
+                />
+              )}
 
               {canManage && (
                 <ManageSection labels={labels} t={t}>
@@ -1332,54 +1350,56 @@ function MemberProfilePanel({
         </div>
       )}
 
-      {member ? (
-        <ReadyProfile
-          member={member}
-          directory={query.directory}
-          close={close}
-          reset={reset}
-          roleChange={roleChange}
-          roleStage={roleStage}
-          lifecycle={lifecycle}
-          lifecycleStage={lifecycleStage}
-          held={held}
-          hold={setHeld}
-        />
-      ) : viewState === "loading" ? (
-        <ProfileSkeleton label={t("directory.profile.loading")} />
-      ) : viewState === "error" ? (
-        <LoadFailureBox
-          titleKey={CONNECTION_KEYS.loadMemberProfileTitle}
-          cause={loadCauseOf(query.error)}
-          onRetry={() => void query.refetch()}
-          testId="member-profile-error"
-        />
-      ) : (
-        <>
-          {offline && (
-            <InlineBanner
-              tone="neutral"
-              message={t("directory.profile.offlineMissing")}
-              testId="member-profile-offline"
-            />
-          )}
-          <EmptyInvite
-            headline={t("directory.profile.emptyHeadline")}
-            detail={t("directory.profile.emptyDetail")}
-            actions={
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => void query.refetch()}
-              >
-                {t("directory.profile.emptyAction")}
-              </Button>
-            }
-            testId="member-profile-empty"
+      <DialogBody className="pt-0" scrollClassName="px-0">
+        {member ? (
+          <ReadyProfile
+            member={member}
+            directory={query.directory}
+            close={close}
+            reset={reset}
+            roleChange={roleChange}
+            roleStage={roleStage}
+            lifecycle={lifecycle}
+            lifecycleStage={lifecycleStage}
+            held={held}
+            hold={setHeld}
           />
-        </>
-      )}
+        ) : viewState === "loading" ? (
+          <ProfileSkeleton label={t("directory.profile.loading")} />
+        ) : viewState === "error" ? (
+          <LoadFailureBox
+            titleKey={CONNECTION_KEYS.loadMemberProfileTitle}
+            cause={loadCauseOf(query.error)}
+            onRetry={() => void query.refetch()}
+            testId="member-profile-error"
+          />
+        ) : (
+          <>
+            {offline && (
+              <InlineBanner
+                tone="neutral"
+                message={t("directory.profile.offlineMissing")}
+                testId="member-profile-offline"
+              />
+            )}
+            <EmptyInvite
+              headline={t("directory.profile.emptyHeadline")}
+              detail={t("directory.profile.emptyDetail")}
+              actions={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void query.refetch()}
+                >
+                  {t("directory.profile.emptyAction")}
+                </Button>
+              }
+              testId="member-profile-empty"
+            />
+          </>
+        )}
+      </DialogBody>
 
       {/* X 는 DOM 끝에 둔다: 열릴 때 첫 초점이 X 가 아니라 주 행동(메시지 보내기)으로 가고, 자리는 오른쪽 위다. */}
       {showClose ? <CloseButton label={t("directory.profile.close")} onClose={close} /> : null}

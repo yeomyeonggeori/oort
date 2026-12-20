@@ -33,6 +33,8 @@
   "blocked.createInviteLink.serverUnreachable": "We can't reach the server, so you can't create an invite link right now. You can pick up where you left off once we're connected again.",
   "blocked.changeAiLink.offline": "You're offline, so you can't change or check this connection right now.",
   "blocked.changeAiLink.serverUnreachable": "We can't reach the server, so you can't change or check this connection right now.",
+  "blocked.changeDoorbell.offline": "You're offline, so you can't change or test the doorbell right now.",
+  "blocked.changeDoorbell.serverUnreachable": "We can't reach the server, so you can't change or test the doorbell right now.",
   "blocked.issueCredential.offline": "You're offline, so you can't issue or change connection values right now.",
   "blocked.issueCredential.serverUnreachable": "We can't reach the server, so you can't issue or change connection values right now.",
   "blocked.createDevAccess.offline": "You're offline, so you can't create a connection right now. Try again once you're connected again.",

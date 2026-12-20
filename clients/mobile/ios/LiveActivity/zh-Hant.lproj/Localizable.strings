@@ -1,0 +1,26 @@
+"live_activity.status.queued" = "等待中";
+"live_activity.status.running" = "處理中";
+"live_activity.status.paused" = "已暫停";
+"live_activity.status.awaiting_approval" = "需要核准";
+"live_activity.status.delayed" = "需要檢查更新";
+"live_activity.status.succeeded" = "已完成";
+"live_activity.status.failed" = "失敗";
+"live_activity.status.timed_out" = "已逾時";
+"live_activity.status.cancelled" = "已取消";
+"live_activity.status.ended" = "已結束";
+
+"live_activity.note.queued" = "正在等待開始此任務。";
+"live_activity.note.running" = "所選任務正在進行中。";
+"live_activity.note.paused" = "此任務目前已暫停。";
+"live_activity.note.awaiting_approval" = "請在應用程式中查看並決定。";
+"live_activity.note.delayed" = "未能確認最新狀態。";
+"live_activity.note.succeeded" = "此任務已完成。";
+"live_activity.note.failed" = "請在應用程式中查看結果。";
+"live_activity.note.timed_out" = "超過時間限制，任務已停止。";
+"live_activity.note.cancelled" = "此任務已取消。";
+
+"live_activity.action.open" = "開啟";
+"live_activity.action.check_in_app" = "在應用程式中查看";
+
+"live_activity.a11y.approval_mark" = "需要核准";
+"live_activity.a11y.paused_mark" = "已暫停";

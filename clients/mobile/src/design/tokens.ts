@@ -916,4 +916,71 @@ export const FEED_ROW = {
   chipsPadX: SAFE_GUTTER,
   chipsPadTop: space.md,
   chipsPadBottom: space.xs,
+  /** 인박스 · 검색 큰 제목 자간(pt): 시안 `.lt` 30/36 700 · −1.05(홈과 같음). */
+  largeTitleTracking: -1.05,
+  /** 묶음 머리 위아래 여백(pt): 시안 `.sh` padding 14 20 6. */
+  sectionPadTop: 14,
+  sectionPadBottom: 6,
+  /** 빈 상태 타일(pt): 시안 `.empty .tile` 56 · 반경 18 · 아이콘 26 · 설명 최대 폭 280. */
+  emptyTileSize: 56,
+  emptyTileRadius: 18,
+  emptyTileIcon: 26,
+  emptyPadTop: 64,
+  emptyPadX: 32,
+  emptyMaxWidth: 280,
+  /** 조용한 안내 아이콘 크기(pt): 시안 `.quiet .ico` 16. */
+  quietIcon: 16,
+} as const;
+
+/**
+ * + 메뉴 작은 팝오버 규격 (#7514 IFS-4, 12-15 확정 시안 P3-M1~M2 · Q15).
+ *
+ * `PlusMenu.tsx` 가 이 상수를 그대로 `PLUS_MENU` 로 재노출한다. 색은 `Palette` 역할만,
+ * 글자 크기는 `font.body`(16) · `line.heading`(22) 만 쓴다.
+ */
+export const PLUS_MENU_CHROME = {
+  /** 기본 팝오버 폭(pt). */
+  width: 236,
+  /** + 원 위쪽과의 틈(pt). */
+  gap: space.sm,
+  /** 그릇 안쪽 여백(pt): 시안 `.pop { padding: 6px }`. */
+  padding: 6,
+  /** 항목 줄 최소 높이(pt, 터치 44pt 이상): 시안 `.pop .mi { height: 48px }`. */
+  rowHeight: 48,
+  /** 항목 아이콘 크기(pt): 시안 `.pop .mi .ico` 20pt. */
+  iconSize: 20,
+  /** 열림 애니메이션 길이(ms). */
+  appearMs: 140,
+} as const;
+
+/**
+ * 검색 탭 머리 · 입력칸 · 최근/제안 · 빈 결과 규격 (#7513 IFS-3, 12-15 확정 시안 P2-1 ~ P2-5).
+ *
+ * 색은 전부 기존 `Palette` 역할만 쓰고(새 색 0), 글자 크기는 기존 `font` · `line` 표만 쓴다.
+ */
+export const SEARCH_CHROME = {
+  /** 검색 큰 제목 자간 · 머리 줄 최소 높이(시안 `.hdr` 52 · `.lt` -1.05). */
+  largeTitleTracking: -1.05,
+  headerMinHeight: TOUCH_TARGET + space.sm,
+  /** 입력칸 좌우 여백 · 앞 아이콘 · 칸 안 지우기 원과 X 글리프(시안 `.sf` 14 · 18 · 20 · 12). */
+  fieldPadX: 14,
+  fieldIcon: 18,
+  clearBadge: 20,
+  clearGlyph: 12,
+  /** 섹션 머리 위 · 아래 여백(시안 `.sh` 14 · 6). */
+  sectionPadTop: 14,
+  sectionPadBottom: 6,
+  /** 최근 연 대화 · 제안 사람 얼굴(52) · 칸 폭(68) · 둥근 네모 반경(16) · 이름 간격(6). */
+  recentFace: TOUCH_TARGET + space.sm,
+  recentItemWidth: TOUCH_TARGET + space.sm + space.lg,
+  recentTileRadius: space.lg,
+  faceGap: 6,
+  /** 최근 검색 줄 최소 높이(시안 `.rs` 48). */
+  recentRowMinHeight: TOUCH_TARGET + space.xs,
+  /** 빈 결과 아이콘 타일 · 반경 · 아이콘 · 설명 최대 폭(시안 `.empty` 56 · 18 · 26 · 280). */
+  emptyTop: TOUCH_TARGET + space.xs,
+  emptyTileSize: 56,
+  emptyTileRadius: 18,
+  emptyTileIcon: 26,
+  emptyDetailMaxWidth: 280,
 } as const;

@@ -26,6 +26,14 @@ path = "src/main.rs"
 # `server-rust/Dockerfile`'s stub-source dependency layer fail on a missing
 # path; auto-discovery simply does not see it there. Nothing ships it.
 
+# ADR-0188 §8.14 X7 3 (security review r2 M1): a test-only way to fill the
+# measured tool pin for the calling thread (`policy::set_test_grok_pin`).
+# Turned on only through the dev-dependency on this crate below, so the
+# integration tests get it; `cargo build --release -p momo-workd` (the
+# sidecar and box builds) never does, and the product reads `GROK_PIN` only.
+[features]
+test-measured-pin = []
+
 [dependencies]
 # The v2 request format is signed by the same bytes the server verifies with —
 # one crate, so signer and verifier cannot drift (ADR-0188 D2).
@@ -61,11 +69,14 @@ core-foundation = "0.10"
 core-foundation-sys = "0.8"
 
 [dev-dependencies]
+# Itself, with the test-only pin switch (see [features]).
+momo-workd = { path = ".", features = ["test-measured-pin"] }
 # PG conformance (tests/workd_conformance_pg.rs, #[ignore]): the real server
 # router in-process, the real `momo-workd` binary as a child process.
 momo-server = { path = "../momo-server" }
 momo-db = { path = "../../crates/momo-db" }
 momo-messaging = { path = "../../crates/momo-messaging" }
+momo-test-support = { path = "../../crates/momo-test-support" }
 axum.workspace = true
 # R2 invariants (#3024): the tests play the owner's Secure Enclave devices with
 # fixed P-256 keys. Already a workspace dependency via momo-wire.

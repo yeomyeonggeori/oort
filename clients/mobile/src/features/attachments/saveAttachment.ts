@@ -163,3 +163,120 @@ export async function runSave(
     return {kind: 'failed'};
   }
 }
+
+// ---- 일괄 저장 — 고른 목록을 한 장씩 순서대로, 실패한 것만 다시 (#7831, ADR-0151 증보 11) ----
+
+export type BatchSaveItem = Pick<MessageAttachment, 'id' | 'name' | 'mime'>;
+export type BatchSaveStatus = 'completed' | 'denied' | 'stopped' | 'cancelled';
+export interface BatchSaveProgress<T extends BatchSaveItem = MessageAttachment> {
+  readonly item: T; readonly outcome: SaveOutcome;
+  readonly succeededCount: number; readonly failedCount: number; readonly totalCount: number;
+}
+export interface BatchSaveResult<T extends BatchSaveItem = MessageAttachment> {
+  readonly status: BatchSaveStatus; readonly succeededCount: number; readonly failedCount: number;
+  readonly succeededItems: readonly T[]; readonly failedItems: readonly T[];
+  readonly remainingItems: readonly T[]; readonly attemptedIds: readonly string[];
+}
+export interface BatchSaveOptions<T extends BatchSaveItem = MessageAttachment> {
+  items: readonly T[]; ports: SavePorts; download: (item: T, signal: AbortSignal) => Promise<SaveFile>;
+  signal?: AbortSignal; onProgress?: (progress: BatchSaveProgress<T>) => void;
+}
+export interface BatchSaveJob<T extends BatchSaveItem = MessageAttachment> {
+  save(): Promise<BatchSaveResult<T>>; retryFailed(): Promise<BatchSaveResult<T>>; stop(): void;
+}
+
+const normBatchKey = (id: string): string => id.trim().toLowerCase();
+
+/** 고른 목록을 `runSave` 로 한 장씩 순서대로 저장한다(동시성 <= 1, 중복 멱등, 중단/권한 거절·회수 시 즉시 중지). */
+export function createBatchSave<T extends BatchSaveItem = MessageAttachment>({
+  items, ports, download, signal, onProgress,
+}: BatchSaveOptions<T>): BatchSaveJob<T> {
+  const seen = new Set<string>();
+  const uniqueItems = items.filter(it => { const k = normBatchKey(it.id); return k !== '' && !seen.has(k) && (seen.add(k), true); });
+  const succeededKeys = new Set<string>();
+  const failedKeys = new Set<string>();
+  const controller = new AbortController();
+  let stopped = signal?.aborted === true;
+  if (stopped) controller.abort();
+  const onAbort = (): void => { stopped = true; controller.abort(); };
+  if (signal !== undefined && !stopped) signal.addEventListener('abort', onAbort, {once: true});
+  const isStopped = (): boolean => stopped || controller.signal.aborted || signal?.aborted === true;
+  const stop = (): void => { if (!stopped) { stopped = true; signal?.removeEventListener('abort', onAbort); controller.abort(); } };
+
+  let requestedAddPermission = false; let grantedInStep = false; let deniedInStep = false;
+  const batchPorts: SavePorts = {
+    getAddPermission: () => ports.getAddPermission(),
+    requestAddPermission: async () => {
+      if (requestedAddPermission) return 'denied';
+      requestedAddPermission = true;
+      const result = await ports.requestAddPermission();
+      grantedInStep = result === 'granted';
+      return result;
+    },
+    saveToLibrary: async file => {
+      if (isStopped()) throw new Error('batch-stopped');
+      const perm = await ports.getAddPermission();
+      if (perm === 'denied' || (perm !== 'granted' && !grantedInStep)) { deniedInStep = true; throw new Error('batch-denied'); }
+      return ports.saveToLibrary(file);
+    },
+    saveToFiles: file => (isStopped() ? Promise.reject(new Error('batch-stopped')) : ports.saveToFiles(file)),
+    openSettings: () => ports.openSettings(),
+  };
+
+  const buildResult = (status: BatchSaveStatus, remaining: readonly T[], attemptedIds: readonly string[]): BatchSaveResult<T> => {
+    const succeededItems = uniqueItems.filter(it => succeededKeys.has(normBatchKey(it.id)));
+    const failedItems = uniqueItems.filter(it => failedKeys.has(normBatchKey(it.id)));
+    return {status, succeededCount: succeededItems.length, failedCount: failedItems.length, succeededItems, failedItems, remainingItems: remaining, attemptedIds};
+  };
+  const emit = (item: T, outcome: SaveOutcome): void =>
+    onProgress?.({item, outcome, succeededCount: succeededKeys.size, failedCount: failedKeys.size, totalCount: uniqueItems.length});
+
+  let inFlight: Promise<BatchSaveResult<T>> | null = null; let started = false;
+  let lastResult: BatchSaveResult<T> = buildResult('completed', uniqueItems, []);
+
+  const execute = async (queue: readonly T[]): Promise<BatchSaveResult<T>> => {
+    if (isStopped()) return (lastResult = buildResult('stopped', queue, []));
+    const attemptedIds: string[] = []; let status: BatchSaveStatus = 'completed'; let remaining: readonly T[] = [];
+    for (let i = 0; i < queue.length; i += 1) {
+      if (isStopped()) { status = 'stopped'; remaining = queue.slice(i); break; }
+      const item = queue[i]; const key = normBatchKey(item.id);
+      if (succeededKeys.has(key)) continue;
+      attemptedIds.push(item.id); deniedInStep = false; grantedInStep = false;
+      const outcome = await runSave(saveRouteFor(item), {
+        ports: batchPorts,
+        download: async () => {
+          if (isStopped()) throw new Error('batch-stopped');
+          const file = await download(item, controller.signal);
+          if (isStopped()) throw new Error('batch-stopped');
+          return file;
+        },
+      });
+      if (outcome.kind === 'denied' || deniedInStep) { status = 'denied'; remaining = queue.slice(i); emit(item, {kind: 'denied'}); break; }
+      if (outcome.kind === 'saved') {
+        succeededKeys.add(key); failedKeys.delete(key); emit(item, outcome);
+        if (isStopped()) { status = 'stopped'; remaining = queue.slice(i + 1); break; }
+        continue;
+      }
+      if (isStopped()) { status = 'stopped'; remaining = queue.slice(i); break; }
+      if (outcome.kind === 'cancelled') { status = 'cancelled'; remaining = queue.slice(i); emit(item, outcome); break; }
+      failedKeys.add(key); emit(item, outcome);
+    }
+    return (lastResult = buildResult(status, remaining, attemptedIds));
+  };
+
+  const runTracked = (queue: readonly T[]): Promise<BatchSaveResult<T>> => {
+    const promise = execute(queue).finally(() => { if (inFlight === promise) inFlight = null; });
+    return (inFlight = promise);
+  };
+
+  return {
+    save: () => (inFlight !== null ? inFlight : started ? Promise.resolve(lastResult) : ((started = true), runTracked(uniqueItems))),
+    retryFailed: () => {
+      if (inFlight !== null) return inFlight;
+      if (isStopped()) return Promise.resolve((lastResult = buildResult('stopped', lastResult.remainingItems, [])));
+      const failedQueue = uniqueItems.filter(it => failedKeys.has(normBatchKey(it.id)));
+      return failedQueue.length === 0 ? Promise.resolve(buildResult(lastResult.status, lastResult.remainingItems, [])) : runTracked(failedQueue);
+    },
+    stop,
+  };
+}

@@ -28,6 +28,7 @@ const bridge = vi.hoisted(() => ({
   start: vi.fn(),
   stop: vi.fn(),
   forget: vi.fn(),
+  syncTools: vi.fn(),
 }));
 const api = vi.hoisted(() => ({
   listWorkHosts: vi.fn(),

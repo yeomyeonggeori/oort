@@ -281,5 +281,8 @@
   "chat.row.reactionMore": "{count, plural, one {+#} other {+#}}",
   "chat.row.reactionMoreLabel": "{count, plural, one {Show # more reaction} other {Show # more reactions}}",
   "chat.row.reactionCollapse": "Collapse",
-  "chat.row.reactionCollapseLabel": "Collapse reactions"
+  "chat.row.reactionCollapseLabel": "Collapse reactions",
+  "chat.menu.media": "Photos & videos",
+  "chat.menu.openMediaHint": "Opens photos and videos from this conversation.",
+  "chat.info.mediaHint": "View all photos and videos from this conversation."
 }

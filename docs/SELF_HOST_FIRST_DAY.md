@@ -31,8 +31,7 @@
 
 An agent **writing an answer** without a real key (measured verdict
 `ANSWERED`) is not this document's job. Scope is through key injection and
-mention utterance (`scripts/bench_onboarding.sh` preamble M5: `ANSWERED` /
-`NOTICE` / `BLOCKED`).
+mention utterance (M5 verdicts: `ANSWERED` / `NOTICE` / `BLOCKED`).
 
 ---
 
@@ -110,30 +109,22 @@ File mode 600, not a commit target.
 
 ### The two keys
 
-Generated env (`infra/rust/local.secrets.env`) **already** contains the
-following. Do not fill them in by hand.
+The installer creates these settings in separate files.
 
 | Key | What it does | Coordinate |
 |---|---|---|
 | `PLATFORM_ADMIN_EMAILS` | Declares the first owner as instance operator. **설정 › AI 연결** · **새 워크스페이스 만들기** open | `scripts/self_host_env.sh:668-679` |
-| `PROVIDER_LINK_MASTER_KEY` | Encrypts the provider key into the DB. Missing it makes AI link 503 | `scripts/self_host_env.sh:630` |
+| `PROVIDER_LINK_MASTER_KEY` | Encrypts the provider key into the DB. Missing it makes AI link 503 | `infra/rust/local.secrets.env.model.secrets.env` |
 
-An existing env may lack those lines. Re-run `scripts/self_host_env.sh` in
-the same mode and it **appends only those lines** — it does not regenerate
-secrets (`ensure_operator_allowlist`, `scripts/self_host_env.sh:300-318`).
-After the append, restart api with `--compose up -d`. Re-running without
-`--claim` on a claim env keeps it claim (no password injected).
-
-Confirm:
+Running the installer again in the same mode moves the old master into the worker file.
+Restart with `--compose up -d`. Claim mode keeps the password absent.
+Check the worker file path without displaying the key.
 
 ```sh
-grep -E '^(PLATFORM_ADMIN_EMAILS|PROVIDER_LINK_MASTER_KEY|MOMO_CORS_ALLOWED_ORIGINS)=' \
+scripts/self_host_env.sh --worker-env-path && echo
+grep -E '^(PLATFORM_ADMIN_EMAILS|MOMO_CORS_ALLOWED_ORIGINS)=' \
   infra/rust/local.secrets.env
 ```
-
-`PLATFORM_ADMIN_EMAILS` may show the email. Do not paste the value of
-`PROVIDER_LINK_MASTER_KEY` onto the screen — look only at whether the
-**line exists**.
 
 ### Desktop CORS (T-A / #1607 — this is not a placeholder)
 
@@ -600,7 +591,7 @@ Chip **연결됨** (`:107-109`).
 | Screen | Cause |
 |---|---|
 | 「provider 연결은 이 서버의 운영자만 바꿀 수 있습니다。」 | 403. `PLATFORM_ADMIN_EMAILS` (`AiLinkSection.tsx:428-430`) |
-| 503 | api came up without `PROVIDER_LINK_MASTER_KEY` (doc-inherited: [`SELF_HOST.md`](SELF_HOST.md) "When stuck") |
+| 503 | check the worker-only model master file and internal authentication (doc-inherited: [`SELF_HOST.md`](SELF_HOST.md) "When stuck") |
 
 Saving the key is a DB row, so **do not restart**. Only
 `PLATFORM_ADMIN_EMAILS` needs an api restart
@@ -703,8 +694,7 @@ Pick the handle after `@`. Example: handle `kim-intern` →
 When a message the agent wrote in the channel is visible, the first-day GUI
 path is closed.
 
-Whether that message is an **answer** or a **failure notice** is separate
-(`scripts/bench_onboarding.sh:28-40`):
+Whether that message is an **answer** or a **failure notice** is separate:
 
 | Verdict | Meaning |
 |---|---|
@@ -723,7 +713,7 @@ If a failure notice appears in the channel, `scripts/self_host_env.sh
 | Symptom | Cause and action | Verification |
 |---|---|---|
 | 설정 › AI 연결 / workspace create turns into the operator notice | `PLATFORM_ADMIN_EMAILS` missing or not this email. Append the line to env, then restart api | code-derived · doc-inherited |
-| AI link 503 | api came up without `PROVIDER_LINK_MASTER_KEY` | doc-inherited |
+| AI link 503 | check the worker-only model master file and internal authentication | doc-inherited |
 | Invite-create button is dim and 「연결이 끊겨 지금은 초대 링크를 만들 수 없습니다. …」 | Offline (`InviteSection.tsx:67-68,306-313`) | code-derived |
 | You put the deeplink `oort://join` in the browser address bar | A custom scheme is not a browser path. Take 5A | code-derived |
 | After desktop sign-in, only realtime fails | REST CORS and Centrifugo origin are separate. Check that `CENTRIFUGO_ALLOWED_ORIGINS` has both tauri origins | code-derived (#1607) |
@@ -745,7 +735,6 @@ Stack stop · wipe · port collision: [`SELF_HOST.md`](SELF_HOST.md)
 | [`infra/rust/README.md`](../infra/rust/README.md) | compose overlays, migration logs |
 | retired ops CLI `invite-create` | Retired (historical Swift prod tree at `f399e417`). Not this document's path |
 | workd / ACP hosting | Retired with LS-1 (#2165). Source: `f399e417:infra/workd` · `f399e417:docs/AGENT_HOSTING_QUICKSTART.md`. Not the self-host first day |
-| `scripts/bench_onboarding.sh` | Wall-clock install→first reply. REST, not GUI |
 
 ---
 

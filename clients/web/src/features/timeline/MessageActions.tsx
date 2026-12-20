@@ -30,8 +30,11 @@ import {
 import { useHoverToolbarPlacement } from "./useHoverToolbarPlacement";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
 } from "@/design/ui/dialog";
 import {
@@ -48,7 +51,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
-import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
@@ -738,10 +740,9 @@ export function MessageActionSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        variant="sheet"
         data-testid="message-action-sheet"
-        // Bottom-anchored sheet: modal zoom would inherit origin-center and
-        // lift the panel off the screen edge on the opening frame (UX-R1a M-4).
-        className="safe-area-bottom bottom-0 left-0 top-auto max-w-none origin-bottom translate-x-0 gap-2 rounded-lg p-3"
+        className="gap-2 p-3"
       >
         <DialogTitle className="px-3 pt-1 text-body">{formatMessage("timeline.actions.group")}</DialogTitle>
         <DialogDescription className="line-clamp-2 px-3 text-meta">
@@ -829,32 +830,26 @@ export function DeleteMessageDialog({
   const formatMessage = useFormatMessage();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="delete-message-dialog" className="gap-3 p-4">
-        <DialogTitle>{formatMessage("timeline.delete.title")}</DialogTitle>
-        <DialogDescription>
-          {formatMessage("timeline.delete.description")}
-        </DialogDescription>
+      <DialogContent data-testid="delete-message-dialog">
+        <DialogHeader
+          title={formatMessage("timeline.delete.title")}
+          description={formatMessage("timeline.delete.description")}
+        />
+        <DialogBody />
         {/* 두 버튼의 `tap-target`은 이제 Button의 `default` 크기가 준다
             (goal P3 1-4). 같은 유틸리티를 여기서 한 번 더 적는 것은 중복이고,
             44px는 캡처 게이트가 `delete-message-commit`/`-cancel`을 직접 재서
             지킨다. */}
-        <div className="flex justify-end gap-2 pt-1">
-          <Button
-            variant="secondary"
-            data-testid="delete-message-cancel"
-            onClick={() => onOpenChange(false)}
-          >
-            {formatMessage("timeline.delete.cancel")}
-          </Button>
-          <Button
-            variant="destructive"
-            data-testid="delete-message-commit"
-            disabled={pending}
-            onClick={onConfirm}
-          >
-            {formatMessage(pending ? "timeline.delete.pending" : "timeline.delete.confirm")}
-          </Button>
-        </div>
+        <DialogFooter
+          cancelLabel={formatMessage("timeline.delete.cancel")}
+          cancelTestId="delete-message-cancel"
+          onCancel={() => onOpenChange(false)}
+          primaryLabel={formatMessage(pending ? "timeline.delete.pending" : "timeline.delete.confirm")}
+          primaryTone="destructive"
+          primaryDisabled={pending}
+          primaryTestId="delete-message-commit"
+          onPrimary={onConfirm}
+        />
       </DialogContent>
     </Dialog>
   );

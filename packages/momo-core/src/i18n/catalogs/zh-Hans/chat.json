@@ -8,5 +8,8 @@
   "chat.row.reactionMoreLabel": "{count, plural, other {再显示 # 个回应}}",
   "chat.row.reactionCollapse": "收起",
   "chat.row.reactionCollapseLabel": "收起回应",
-  "chat.timeline.agentFallback": "智能体"
+  "chat.timeline.agentFallback": "智能体",
+  "chat.menu.media": "照片和视频",
+  "chat.menu.openMediaHint": "打开此对话的照片和视频列表。",
+  "chat.info.mediaHint": "查看此对话的所有照片和视频。"
 }
