@@ -726,9 +726,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..config.db.clone()
     })
     .await?;
-    let status_eyes_task = momo_server::status_reaction_sweep::start(
+    let status_eyes_task = momo_server::status_reaction_sweep::start_with_options(
         std::sync::Arc::clone(&state.status_reaction_touched),
         status_eyes_pool,
+        state.channel_access_layer_enabled,
         status_eyes_stop,
     )
     .await;
