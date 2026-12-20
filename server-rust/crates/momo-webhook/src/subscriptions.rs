@@ -55,6 +55,13 @@ pub const SUBSCRIPTION_FORMATS: [&str; 3] = ["oort", "slack", "discord"];
 /// Closed `disabled_reason` written when Slack/Discord signals that the
 /// webhook endpoint no longer exists (`404`/`410`/`no_service` family).
 pub const DISABLED_REASON_DESTINATION_GONE: &str = "destination_gone";
+/// Closed `disabled_reason` written when a private-channel subscription has
+/// zero active human workspace owners/admins left in that channel (#7733, ADR-0233 D4).
+pub const DISABLED_REASON_NO_CHANNEL_ADMIN: &str = "no_channel_admin";
+/// Admin inbox notice kind when a subscription creator loses admin/channel standing (#7733).
+pub const NOTICE_KIND_ORPHANED: &str = "orphaned";
+/// Admin inbox notice kind when a private-channel subscription auto-pauses with 0 channel admins (#7733).
+pub const NOTICE_KIND_AUTO_PAUSED_NO_CHANNEL_ADMIN: &str = "auto_paused_no_channel_admin";
 pub const MAX_SUBSCRIPTIONS_PER_WORKSPACE: i64 = 20;
 pub const MAX_SUBSCRIPTION_CHANNELS: usize = 20;
 
@@ -1348,6 +1355,359 @@ pub async fn record_delivery_audit(
     Ok(id)
 }
 
+/// One persisted admin inbox notice for an orphaned or auto-paused subscription (#7733).
+/// Carries no channel name, channel id, destination URL, signing secret, or message body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventSubscriptionNoticeRow {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub kind: String,
+    /// Present only for `orphaned`; always `None` for `auto_paused_no_channel_admin` (ADR-0229 R19).
+    pub subscription_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub read_at: Option<DateTime<Utc>>,
+}
+
+/// Pure decision for an enabled subscription after a member leaves a channel or loses workspace admin standing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SubscriptionOwnershipAction {
+    None,
+    NotifyOrphaned { recipients: Vec<Uuid> },
+    AutoPauseNoChannelAdmin { recipients: Vec<Uuid> },
+}
+
+/// Classify the ownership transition for one enabled subscription (#7733, ADR-0233 D4 · ADR-0229 R19/R24/R33/R83).
+pub fn classify_subscription_ownership_change(
+    is_private_channel: bool,
+    creator_lost_standing: bool,
+    in_channel_admins: &[Uuid],
+    workspace_admins: &[Uuid],
+) -> SubscriptionOwnershipAction {
+    if is_private_channel {
+        if in_channel_admins.is_empty() {
+            SubscriptionOwnershipAction::AutoPauseNoChannelAdmin {
+                recipients: workspace_admins.to_vec(),
+            }
+        } else if creator_lost_standing {
+            SubscriptionOwnershipAction::NotifyOrphaned {
+                recipients: in_channel_admins.to_vec(),
+            }
+        } else {
+            SubscriptionOwnershipAction::None
+        }
+    } else if creator_lost_standing {
+        SubscriptionOwnershipAction::NotifyOrphaned {
+            recipients: workspace_admins.to_vec(),
+        }
+    } else {
+        SubscriptionOwnershipAction::None
+    }
+}
+
+/// Reconcile enabled subscriptions in the same tenant transaction as a channel leave/removal
+/// (`channel_filter = Some(channel_id)`) or workspace admin demotion/suspend/leave/removal
+/// (`channel_filter = None`). Caller must hold `lock_membership_mutation`.
+pub async fn reconcile_subscriptions_after_admin_loss_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    affected_member_id: Uuid,
+    channel_filter: Option<Uuid>,
+) -> Result<usize, DbError> {
+    type CandidateSubRow = (Uuid, Uuid, Option<Uuid>, String, Option<String>);
+    let candidates: Vec<CandidateSubRow> = sqlx::query_as(
+        "SELECT s.id, s.created_by, s.approved_private_channel_id, s.format, s.url_masked \
+           FROM event_subscription s \
+          WHERE s.workspace_id = $1 \
+            AND s.enabled \
+            AND ( \
+              ($3::uuid IS NOT NULL AND s.approved_private_channel_id = $3) \
+              OR ($3::uuid IS NULL AND (s.created_by = $2 OR s.approved_private_channel_id IS NOT NULL)) \
+            ) \
+          ORDER BY s.id ASC \
+          FOR UPDATE OF s",
+    )
+    .bind(workspace_id)
+    .bind(affected_member_id)
+    .bind(channel_filter)
+    .fetch_all(&mut *conn)
+    .await?;
+    if candidates.is_empty() {
+        return Ok(0);
+    }
+
+    let workspace_admins: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT m.id \
+           FROM member m \
+           JOIN workspace_membership wm \
+             ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+          WHERE m.workspace_id = $1 \
+            AND m.kind = 'human' \
+            AND m.status = 'active' \
+            AND m.deleted_at IS NULL \
+            AND wm.role IN ('owner', 'admin') \
+          ORDER BY m.id ASC",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut noticed_subs = 0usize;
+    for (sub_id, created_by, private_channel_id, format, url_masked) in candidates {
+        let in_channel_admins: Vec<Uuid> = match private_channel_id {
+            Some(ch_id) => {
+                sqlx::query_scalar(
+                    "SELECT m.id \
+                       FROM membership ms \
+                       JOIN member m \
+                         ON m.workspace_id = ms.workspace_id AND m.id = ms.member_id \
+                       JOIN workspace_membership wm \
+                         ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+                      WHERE ms.workspace_id = $1 \
+                        AND ms.channel_id = $2 \
+                        AND ms.left_at IS NULL \
+                        AND m.kind = 'human' \
+                        AND m.status = 'active' \
+                        AND m.deleted_at IS NULL \
+                        AND wm.role IN ('owner', 'admin') \
+                      ORDER BY m.id ASC",
+                )
+                .bind(workspace_id)
+                .bind(ch_id)
+                .fetch_all(&mut *conn)
+                .await?
+            }
+            None => Vec::new(),
+        };
+
+        match classify_subscription_ownership_change(
+            private_channel_id.is_some(),
+            created_by == affected_member_id,
+            &in_channel_admins,
+            &workspace_admins,
+        ) {
+            SubscriptionOwnershipAction::None => {}
+            SubscriptionOwnershipAction::NotifyOrphaned { recipients } => {
+                let already: bool = sqlx::query_scalar(
+                    "SELECT EXISTS ( \
+                       SELECT 1 FROM event_subscription_notice \
+                        WHERE workspace_id = $1 AND subscription_id = $2 AND kind = $3 \
+                     )",
+                )
+                .bind(workspace_id)
+                .bind(sub_id)
+                .bind(NOTICE_KIND_ORPHANED)
+                .fetch_one(&mut *conn)
+                .await?;
+                if already || recipients.is_empty() {
+                    continue;
+                }
+                sqlx::query(
+                    "INSERT INTO event_subscription_notice \
+                       (workspace_id, subscription_id, recipient_member_id, kind) \
+                     SELECT $1, $2, r, $3 FROM unnest($4::uuid[]) AS r \
+                     ON CONFLICT DO NOTHING",
+                )
+                .bind(workspace_id)
+                .bind(sub_id)
+                .bind(NOTICE_KIND_ORPHANED)
+                .bind(&recipients)
+                .execute(&mut *conn)
+                .await?;
+                let mut detail = serde_json::json!({
+                    "format": format,
+                    "notified_count": recipients.len(),
+                });
+                if let Some(masked) = url_masked {
+                    detail["url_masked"] = Value::String(masked);
+                }
+                let entry =
+                    momo_db::audit::AuditEntry::new(workspace_id, "event_subscription.orphaned")
+                        .target("event_subscription", sub_id)
+                        .with_schema("momo.event_subscription.orphaned.v1", detail);
+                momo_db::audit::write_audit(conn, &entry).await?;
+                noticed_subs += 1;
+            }
+            SubscriptionOwnershipAction::AutoPauseNoChannelAdmin { recipients } => {
+                let updated = sqlx::query(
+                    "UPDATE event_subscription \
+                        SET enabled = false, \
+                            disabled_at = clock_timestamp(), \
+                            disabled_reason = $3, \
+                            updated_at = clock_timestamp() \
+                      WHERE workspace_id = $1 AND id = $2 AND enabled",
+                )
+                .bind(workspace_id)
+                .bind(sub_id)
+                .bind(DISABLED_REASON_NO_CHANNEL_ADMIN)
+                .execute(&mut *conn)
+                .await?;
+                if updated.rows_affected() == 0 {
+                    continue;
+                }
+                if !recipients.is_empty() {
+                    sqlx::query(
+                        "INSERT INTO event_subscription_notice \
+                           (workspace_id, subscription_id, recipient_member_id, kind) \
+                         SELECT $1, $2, r, $3 FROM unnest($4::uuid[]) AS r",
+                    )
+                    .bind(workspace_id)
+                    .bind(sub_id)
+                    .bind(NOTICE_KIND_AUTO_PAUSED_NO_CHANNEL_ADMIN)
+                    .bind(&recipients)
+                    .execute(&mut *conn)
+                    .await?;
+                }
+                let mut detail = serde_json::json!({
+                    "reason": DISABLED_REASON_NO_CHANNEL_ADMIN,
+                    "format": format,
+                });
+                if let Some(masked) = url_masked {
+                    detail["url_masked"] = Value::String(masked);
+                }
+                let entry = momo_db::audit::AuditEntry::new(
+                    workspace_id,
+                    "event_subscription.auto_disabled",
+                )
+                .target("event_subscription", sub_id)
+                .with_schema("momo.event_subscription.auto_disabled.v1", detail);
+                momo_db::audit::write_audit(conn, &entry).await?;
+                noticed_subs += 1;
+            }
+        }
+    }
+    Ok(noticed_subs)
+}
+
+const NOTICE_VISIBILITY_PREDICATE: &str = "\
+    n.workspace_id = $1 \
+    AND n.recipient_member_id = $2 \
+    AND EXISTS ( \
+      SELECT 1 FROM member m \
+        JOIN workspace_membership wm \
+          ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+       WHERE m.workspace_id = $1 AND m.id = $2 \
+         AND m.kind = 'human' AND m.status = 'active' AND m.deleted_at IS NULL \
+         AND wm.role IN ('owner', 'admin') \
+    ) \
+    AND ( \
+      n.kind = 'auto_paused_no_channel_admin' \
+      OR NOT EXISTS ( \
+        SELECT 1 FROM unnest(s.channel_ids) AS cid \
+          JOIN channel c ON c.workspace_id = s.workspace_id AND c.id = cid \
+         WHERE c.kind <> 'public'::channel_kind \
+           AND NOT EXISTS ( \
+             SELECT 1 FROM membership ms \
+              WHERE ms.workspace_id = s.workspace_id AND ms.channel_id = c.id \
+                AND ms.member_id = $2 AND ms.left_at IS NULL \
+           ) \
+      ) \
+    )";
+
+/// List visible event-subscription admin notices for `member_id` (newest first).
+pub async fn list_event_subscription_notices_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    limit: i64,
+) -> Result<Vec<EventSubscriptionNoticeRow>, DbError> {
+    let rows = sqlx::query(&format!(
+        "SELECT n.id, n.workspace_id, n.kind, n.subscription_id, n.created_at, n.read_at \
+           FROM event_subscription_notice n \
+           JOIN event_subscription s \
+             ON s.workspace_id = n.workspace_id AND s.id = n.subscription_id \
+          WHERE {NOTICE_VISIBILITY_PREDICATE} \
+          ORDER BY n.created_at DESC, n.id DESC \
+          LIMIT $3"
+    ))
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.iter()
+        .map(|row| {
+            let kind: String = row.try_get("kind")?;
+            let subscription_id = if kind == NOTICE_KIND_ORPHANED {
+                Some(row.try_get("subscription_id")?)
+            } else {
+                None
+            };
+            Ok(EventSubscriptionNoticeRow {
+                id: row.try_get("id")?,
+                workspace_id: row.try_get("workspace_id")?,
+                kind,
+                subscription_id,
+                created_at: row.try_get("created_at")?,
+                read_at: row.try_get("read_at")?,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()
+        .map_err(DbError::from)
+}
+
+/// Count unread visible event-subscription admin notices for `member_id`.
+pub async fn unread_event_subscription_notices_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(&format!(
+        "SELECT COUNT(*)::bigint \
+           FROM event_subscription_notice n \
+           JOIN event_subscription s \
+             ON s.workspace_id = n.workspace_id AND s.id = n.subscription_id \
+          WHERE {NOTICE_VISIBILITY_PREDICATE} AND n.read_at IS NULL"
+    ))
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// Mark one visible event-subscription admin notice read (idempotent).
+pub async fn mark_event_subscription_notice_read_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    notice_id: Uuid,
+) -> Result<Option<DateTime<Utc>>, DbError> {
+    Ok(sqlx::query_scalar(&format!(
+        "UPDATE event_subscription_notice n \
+            SET read_at = COALESCE(n.read_at, clock_timestamp()) \
+           FROM event_subscription s \
+          WHERE s.workspace_id = n.workspace_id AND s.id = n.subscription_id \
+            AND n.id = $3 \
+            AND {NOTICE_VISIBILITY_PREDICATE} \
+          RETURNING n.read_at"
+    ))
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(notice_id)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// Mark every unread visible event-subscription admin notice for `member_id` read.
+pub async fn mark_all_event_subscription_notices_read_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<i64, DbError> {
+    let result = sqlx::query(&format!(
+        "UPDATE event_subscription_notice n \
+            SET read_at = clock_timestamp() \
+           FROM event_subscription s \
+          WHERE s.workspace_id = n.workspace_id AND s.id = n.subscription_id \
+            AND n.read_at IS NULL \
+            AND {NOTICE_VISIBILITY_PREDICATE}"
+    ))
+    .bind(workspace_id)
+    .bind(member_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(result.rows_affected() as i64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1934,6 +2294,51 @@ mod tests {
                 false,
                 false,
             )
+        );
+    }
+
+    #[test]
+    fn classify_subscription_ownership_change_enforces_private_zero_admin_and_in_channel_scope() {
+        let in_admin = Uuid::from_u128(1);
+        let out_admin = Uuid::from_u128(2);
+        let ws_admins = vec![in_admin, out_admin];
+
+        // Public/workspace subscription: creator loss notifies all workspace admins; non-creator is no-op.
+        assert_eq!(
+            classify_subscription_ownership_change(false, true, &[], &ws_admins),
+            SubscriptionOwnershipAction::NotifyOrphaned {
+                recipients: ws_admins.clone()
+            }
+        );
+        assert_eq!(
+            classify_subscription_ownership_change(false, false, &[], &ws_admins),
+            SubscriptionOwnershipAction::None
+        );
+
+        // Private channel with another active workspace admin inside: notify ONLY in-channel admins.
+        assert_eq!(
+            classify_subscription_ownership_change(true, true, &[in_admin], &ws_admins),
+            SubscriptionOwnershipAction::NotifyOrphaned {
+                recipients: vec![in_admin]
+            }
+        );
+        assert_eq!(
+            classify_subscription_ownership_change(true, false, &[in_admin], &ws_admins),
+            SubscriptionOwnershipAction::None
+        );
+
+        // Private channel with 0 active workspace admins: auto-pause regardless of creator flag.
+        assert_eq!(
+            classify_subscription_ownership_change(true, true, &[], &ws_admins),
+            SubscriptionOwnershipAction::AutoPauseNoChannelAdmin {
+                recipients: ws_admins.clone()
+            }
+        );
+        assert_eq!(
+            classify_subscription_ownership_change(true, false, &[], &ws_admins),
+            SubscriptionOwnershipAction::AutoPauseNoChannelAdmin {
+                recipients: ws_admins
+            }
         );
     }
 }

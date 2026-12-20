@@ -2186,6 +2186,13 @@ pub async fn remove_member(
                             member_id,
                         )
                         .await?;
+                        momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
+                            conn,
+                            workspace_id,
+                            member_id,
+                            Some(channel_id),
+                        )
+                        .await?;
                         super::work_item_handoffs::ensure_no_admin_notices_after_manager_loss_in_tx(
                             conn,
                             workspace_id,

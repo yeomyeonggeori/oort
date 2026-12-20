@@ -429,6 +429,13 @@ pub async fn leave(
                         ),
                 )
                 .await?;
+                momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    None,
+                )
+                .await?;
                 // ADR-0222 증보 F1 · ADR-0229 R62 (#6499): record one pending handoff per open
                 // work item still assigned to the departing member and notify each home channel's
                 // eligible managers (or post one title-free line if none). Ships off by default.
