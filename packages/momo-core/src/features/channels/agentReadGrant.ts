@@ -1,5 +1,18 @@
 import { getChannelAgentReadGrant, type ChannelReadGrant, type ChannelReadGrantResponse, type ChannelReadTier } from "../../lib/api";
-import { createGuardedQuery, sameSessionStamp, type GuardedQueryOptions, type GuardedQuerySettleResult, type GuardedQueryState } from "../../lib/guardedQuery";
+import {
+  beginGuardedQuery,
+  DEFAULT_GUARDED_DENIED_STATUSES,
+  initialGuardedQueryState,
+  purgeScope,
+  sameSessionStamp,
+  settleGuardedFailure,
+  settleGuardedSuccess,
+  syncGuardedSession,
+  type GuardedQueryOptions,
+  type GuardedQuerySettleResult,
+  type GuardedQueryState,
+} from "../../lib/guardedQuery";
+import { sessionStamp } from "../../lib/sessionStamp";
 
 export type ChannelReadGrantCallerRole = "owner" | "admin" | "member" | "guest";
 export type ChannelReadGrantChannelKind = "public" | "private" | "dm";
@@ -17,6 +30,15 @@ export interface ChannelAgentReadGrantReader {
 
 const isAdminRole = (role: ChannelReadGrantCallerRole | null): boolean => role === "owner" || role === "admin";
 
+function finishStaleLatestState<T>(state: GuardedQueryState<T>, settledSeq: number): GuardedQueryState<T> {
+  switch (state.status) {
+    case "granted": return { ...state, settledSeq, fetching: false };
+    case "denied": return { ...state, settledSeq, fetching: false };
+    case "error": return { ...state, settledSeq, fetching: false };
+    case "checking": return { ...state, settledSeq, fetching: false };
+  }
+}
+
 /** ADR-0229 R24 read-grant authority check: never applies the public-channel fallback to private channels. */
 export function judgeChannelReadGrantReadAccess(input: ChannelReadGrantAccessInput): ChannelReadGrantAccessVerdict {
   if (input.channelKind === "dm") return "not_found";
@@ -25,10 +47,10 @@ export function judgeChannelReadGrantReadAccess(input: ChannelReadGrantAccessInp
   if (input.channelKind === "private") return "not_found";
   return isAdminRole(input.workspaceRole) && !input.channelHasInChannelApprover ? "allowed" : "forbidden";
 }
-/** Keep `effectiveTier` and `storedGrant` separate; never raise tier from stored grant when the layer is off. */
+/** Keep server `effectiveTier` and `storedGrant` separate in both on/off states; never replace `effectiveTier` with `grant.tier`. */
 export function resolveChannelAgentReadGrantView(response: ChannelReadGrantResponse, options: { accessLayerEnabled?: boolean } = {}): ChannelAgentReadGrantView {
   const accessLayerEnabled = options.accessLayerEnabled !== false;
-  return { channelId: response.channelId, agentMemberId: response.agentMemberId, effectiveTier: accessLayerEnabled ? response.effectiveTier : "mention_thread", storedGrant: response.grant, lastRevokedAtMs: response.lastRevokedAtMs, accessLayerEnabled };
+  return { channelId: response.channelId, agentMemberId: response.agentMemberId, effectiveTier: response.effectiveTier, storedGrant: response.grant, lastRevokedAtMs: response.lastRevokedAtMs, accessLayerEnabled };
 }
 /** True when a response for the same target predates an already-observed revocation timestamp. */
 export function isStaleReadGrantAfterRevocation(next: ChannelReadGrantResponse, observedRevokedAtMs: number | null): boolean {
@@ -43,30 +65,57 @@ export function channelAgentReadGrantScopeKey(workspaceId: string, channelId: st
 /** Guarded reader separating effective tier & stored grant and preventing pre-revocation grant revival (#7887). */
 export function createChannelAgentReadGrantReader(options: ChannelAgentReadGrantReaderOptions = {}): ChannelAgentReadGrantReader {
   const { accessLayerEnabled, ...queryOptions } = options;
-  const query = createGuardedQuery<ChannelAgentReadGrantView>(queryOptions);
-  let trackedEpoch = query.getState().scopeEpoch, trackedSession = query.getState().session, observedRevokedAtMs: number | null = null;
-  const syncWatermark = (state: GuardedQueryState<ChannelAgentReadGrantView>): void => {
-    if (state.scopeEpoch !== trackedEpoch || !sameSessionStamp(state.session, trackedSession)) { trackedEpoch = state.scopeEpoch; trackedSession = state.session; observedRevokedAtMs = null; }
+  const readStamp = queryOptions.readSessionStamp ?? sessionStamp;
+  const deniedStatuses = queryOptions.deniedStatuses ?? DEFAULT_GUARDED_DENIED_STATUSES;
+  const listeners = new Set<(state: GuardedQueryState<ChannelAgentReadGrantView>) => void>();
+  let state: GuardedQueryState<ChannelAgentReadGrantView> = initialGuardedQueryState({ scopeKey: queryOptions.scopeKey, session: readStamp() });
+  let lastNotifiedState: GuardedQueryState<ChannelAgentReadGrantView> = state;
+  let trackedEpoch = state.scopeEpoch, trackedSession = state.session, observedRevokedAtMs: number | null = null;
+  const syncWatermark = (next: GuardedQueryState<ChannelAgentReadGrantView>): void => {
+    if (next.scopeEpoch !== trackedEpoch || !sameSessionStamp(next.session, trackedSession)) { trackedEpoch = next.scopeEpoch; trackedSession = next.session; observedRevokedAtMs = null; }
   };
-  const currentView = (): ChannelAgentReadGrantView | null => { const state = query.getState(); syncWatermark(state); return state.status === "granted" ? state.data : null; };
+  const commit = (next: GuardedQueryState<ChannelAgentReadGrantView>, notify: boolean): GuardedQueryState<ChannelAgentReadGrantView> => {
+    if (next !== state) state = next;
+    syncWatermark(state);
+    if (notify && state !== lastNotifiedState) {
+      lastNotifiedState = state;
+      for (const listener of [...listeners]) listener(state);
+    }
+    return state;
+  };
+  const getSyncedState = (notify: boolean): GuardedQueryState<ChannelAgentReadGrantView> => commit(syncGuardedSession(state, readStamp()), notify);
+  const currentView = (): ChannelAgentReadGrantView | null => { const current = getSyncedState(false); return current.status === "granted" ? current.data : null; };
   return {
-    getState: () => { const state = query.getState(); syncWatermark(state); return state; },
+    getState: () => getSyncedState(false),
     view: currentView, effectiveTier: () => currentView()?.effectiveTier ?? null, storedGrant: () => currentView()?.storedGrant ?? null,
-    subscribe: (listener) => query.subscribe(listener),
+    subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     async read(workspaceId, channelId, agentId) {
-      const ticket = query.begin({ scopeKey: channelAgentReadGrantScopeKey(workspaceId, channelId, agentId) });
-      syncWatermark(query.getState());
+      const begun = beginGuardedQuery(state, { scopeKey: channelAgentReadGrantScopeKey(workspaceId, channelId, agentId), session: readStamp() });
+      commit(begun.state, true);
+      const { ticket } = begun;
       try {
         const res = await getChannelAgentReadGrant(workspaceId, channelId, agentId);
-        const state = query.getState(); syncWatermark(state);
-        const locked = state.deniedAtSeq !== null && ticket.seq <= state.deniedAtSeq;
-        if (!locked && state.scopeEpoch === ticket.scopeEpoch && sameSessionStamp(state.session, ticket.session) && isStaleReadGrantAfterRevocation(res, observedRevokedAtMs)) return { state, applied: false, discardReason: "stale_seq" };
-        const settled = query.succeed(ticket, resolveChannelAgentReadGrantView(res, { accessLayerEnabled }));
+        const synced = getSyncedState(false);
+        if (!sameSessionStamp(ticket.session, synced.session)) { commit(synced, true); return { state: synced, applied: false, discardReason: "session_mismatch" }; }
+        if (ticket.scopeKey !== synced.scopeKey || ticket.scopeEpoch !== synced.scopeEpoch || ticket.seq <= synced.minValidSeq) { commit(synced, true); return { state: synced, applied: false, discardReason: "scope_mismatch" }; }
+        if (synced.deniedAtSeq !== null && ticket.seq <= synced.deniedAtSeq) { commit(synced, true); return { state: synced, applied: false, discardReason: "denied_lock" }; }
+        if (ticket.seq <= 0 || ticket.seq > synced.issuedSeq || ticket.seq < synced.issuedSeq || ticket.seq <= synced.settledSeq) { commit(synced, true); return { state: synced, applied: false, discardReason: "stale_seq" }; }
+        if (isStaleReadGrantAfterRevocation(res, observedRevokedAtMs)) {
+          const nextState = finishStaleLatestState(synced, ticket.seq);
+          commit(nextState, true);
+          return { state: nextState, applied: false, discardReason: "stale_seq" };
+        }
+        const settled = settleGuardedSuccess(synced, ticket, resolveChannelAgentReadGrantView(res, { accessLayerEnabled }), synced.session);
+        commit(settled.state, true);
         if (settled.applied && res.lastRevokedAtMs !== null) observedRevokedAtMs = Math.max(observedRevokedAtMs ?? res.lastRevokedAtMs, res.lastRevokedAtMs);
         return settled;
-      } catch (error) { return query.settleFailure(ticket, error); }
+      } catch (error) {
+        const settled = settleGuardedFailure(state, ticket, error, { deniedStatuses, currentSession: readStamp() });
+        commit(settled.state, true);
+        return settled;
+      }
     },
-    purgeScope: (nextScopeKey) => { syncWatermark(query.purgeScope(nextScopeKey)); },
-    syncSession: () => { const state = query.syncSession(); syncWatermark(state); return state; },
+    purgeScope: (nextScopeKey) => { commit(purgeScope(state, { scopeKey: nextScopeKey, session: readStamp() }), true); },
+    syncSession: () => getSyncedState(true),
   };
 }

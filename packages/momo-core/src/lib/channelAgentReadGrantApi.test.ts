@@ -52,11 +52,25 @@ describe("getChannelAgentReadGrant (#7887)", () => {
           const offView = resolveChannelAgentReadGrantView(parsed, { accessLayerEnabled: false });
           expect(onView).toMatchObject({ effectiveTier: tier, lastRevokedAtMs: revoked, accessLayerEnabled: true });
           expect(onView.storedGrant === null).toBe(!hasGrant);
-          expect(offView).toMatchObject({ effectiveTier: "mention_thread", storedGrant: parsed.grant, lastRevokedAtMs: revoked, accessLayerEnabled: false });
+          expect(offView).toMatchObject({ effectiveTier: tier, storedGrant: parsed.grant, lastRevokedAtMs: revoked, accessLayerEnabled: false });
         }
       }
     }
-    expect(resolveChannelAgentReadGrantView(direct, { accessLayerEnabled: true })).toMatchObject({ effectiveTier: "mention_thread", storedGrant: { tier: "history" } });
+    expect(resolveChannelAgentReadGrantView(direct, { accessLayerEnabled: true })).toMatchObject({ effectiveTier: "mention_thread", storedGrant: { tier: "history" }, accessLayerEnabled: true });
+    expect(resolveChannelAgentReadGrantView(direct, { accessLayerEnabled: false })).toMatchObject({ effectiveTier: "mention_thread", storedGrant: { tier: "history" }, accessLayerEnabled: false });
+    const offMatrixReplies = [
+      jsonRes(grantRes({ effectiveTier: "mention_thread", grant: grantRow({ tier: "history" }) })),
+      jsonRes(grantRes({ effectiveTier: "since_approved", grant: grantRow({ tier: "since_approved" }) })),
+      jsonRes(grantRes({ effectiveTier: "history", grant: grantRow({ tier: "history" }) })),
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => offMatrixReplies.shift()!));
+    const offReader = createChannelAgentReadGrantReader({ accessLayerEnabled: false });
+    for (const [expectedEffective, expectedStored] of [["mention_thread", "history"], ["since_approved", "since_approved"], ["history", "history"]] as const) {
+      const settled = await offReader.read(WS_A, CH_1, AGENT_1);
+      expect(settled).toMatchObject({ applied: true, state: { status: "granted", fetching: false, data: { effectiveTier: expectedEffective, storedGrant: { tier: expectedStored }, accessLayerEnabled: false } } });
+      expect(offReader.effectiveTier()).toBe(expectedEffective);
+      expect(offReader.storedGrant()?.tier).toBe(expectedStored);
+    }
     await expect(getChannelAgentReadGrant(" ", CH_1, AGENT_1)).rejects.toThrow(WireShapeError);
     for (const bad of [grantRes({ effectiveTier: "full" }), grantRes({ grant: grantRow({ grantSource: "manual" }) }), grantRes({ grant: grantRow({ revokedAtMs: 1734700002000 }) }), { channelId: CH_1, agentMemberId: AGENT_1, effectiveTier: "mention_thread", grant: null }]) expect(() => channelReadGrantResponseFromWire(bad)).toThrow(WireShapeError);
     expect(() => channelReadGrantResponseFromWire(grantRes({ channelId: CH_2 }), { channelId: CH_1 })).toThrow(WireShapeError);
@@ -96,21 +110,45 @@ describe("getChannelAgentReadGrant (#7887)", () => {
 
   it("never revives an earlier grant when a later response carrying lastRevokedAtMs arrives first on the same target", async () => {
     setupHost();
-    let releaseEarlier!: (r: Response) => void, call = 0;
+    let releaseEarlier!: (r: Response) => void, releaseConcurrentStale!: (r: Response) => void, releaseNewer!: (r: Response) => void, call = 0;
     const revokedReply = grantRes({ effectiveTier: "mention_thread", grant: null, lastRevokedAtMs: 1734700002000 });
     const earlierGrant = grantRes({ effectiveTier: "history", grant: grantRow({ tier: "history", approvedAtMs: 1734700001000 }), lastRevokedAtMs: null });
     const reApproved = grantRes({ effectiveTier: "since_approved", grant: grantRow({ tier: "since_approved", approvedAtMs: 1734700003000 }), lastRevokedAtMs: 1734700002000 });
-    vi.stubGlobal("fetch", vi.fn(() => (++call === 1 ? new Promise<Response>((r) => { releaseEarlier = r; }) : call === 2 ? Promise.resolve(jsonRes(revokedReply)) : call === 3 ? Promise.resolve(jsonRes(earlierGrant)) : call === 4 ? Promise.resolve(jsonRes(grantRes({ effectiveTier: "history", grant: grantRow({ tier: "history", approvedAtMs: 1734700001000 }), lastRevokedAtMs: 1734700002000 }))) : Promise.resolve(jsonRes(reApproved)))));
+    vi.stubGlobal("fetch", vi.fn(() => {
+      call += 1;
+      if (call === 1) return new Promise<Response>((r) => { releaseEarlier = r; });
+      if (call === 2) return Promise.resolve(jsonRes(revokedReply));
+      if (call === 3) return Promise.resolve(jsonRes(earlierGrant));
+      if (call === 4) return Promise.resolve(jsonRes(grantRes({ effectiveTier: "history", grant: grantRow({ tier: "history", approvedAtMs: 1734700001000 }), lastRevokedAtMs: 1734700002000 })));
+      if (call === 5) return new Promise<Response>((r) => { releaseConcurrentStale = r; });
+      return new Promise<Response>((r) => { releaseNewer = r; });
+    }));
     const reader = createChannelAgentReadGrantReader();
+    const fetchingTransitions: boolean[] = [];
+    const unsubscribe = reader.subscribe((s) => { fetchingTransitions.push(s.fetching); });
     const slowEarlier = reader.read(WS_A, CH_1, AGENT_1);
-    expect(await reader.read(WS_A, CH_1, AGENT_1)).toMatchObject({ applied: true, state: { status: "granted", data: { effectiveTier: "mention_thread", storedGrant: null, lastRevokedAtMs: 1734700002000 } } });
+    expect(await reader.read(WS_A, CH_1, AGENT_1)).toMatchObject({ applied: true, state: { status: "granted", fetching: false, data: { effectiveTier: "mention_thread", storedGrant: null, lastRevokedAtMs: 1734700002000 } } });
     releaseEarlier(jsonRes(earlierGrant));
-    expect(await slowEarlier).toMatchObject({ applied: false, discardReason: "stale_seq" });
-    expect(await reader.read(WS_A, CH_1, AGENT_1)).toMatchObject({ applied: false, discardReason: "stale_seq" });
-    expect(await reader.read(WS_A, CH_1, AGENT_1)).toMatchObject({ applied: false, discardReason: "stale_seq" });
+    expect(await slowEarlier).toMatchObject({ applied: false, discardReason: "stale_seq", state: { status: "granted", fetching: false } });
+    expect(await reader.read(WS_A, CH_1, AGENT_1)).toMatchObject({ applied: false, discardReason: "stale_seq", state: { status: "granted", fetching: false, data: { effectiveTier: "mention_thread", storedGrant: null, lastRevokedAtMs: 1734700002000 } } });
+    expect(reader.getState().fetching).toBe(false);
+    expect(fetchingTransitions.at(-1)).toBe(false);
+    expect(await reader.read(WS_A, CH_1, AGENT_1)).toMatchObject({ applied: false, discardReason: "stale_seq", state: { status: "granted", fetching: false, data: { effectiveTier: "mention_thread", storedGrant: null, lastRevokedAtMs: 1734700002000 } } });
+    expect(reader.getState().fetching).toBe(false);
     expect(reader.view()).toMatchObject({ effectiveTier: "mention_thread", storedGrant: null, lastRevokedAtMs: 1734700002000 });
-    expect(await reader.read(WS_A, CH_1, AGENT_1)).toMatchObject({ applied: true, state: { status: "granted", data: { effectiveTier: "since_approved", lastRevokedAtMs: 1734700002000 } } });
+
+    const concurrentStale = reader.read(WS_A, CH_1, AGENT_1);
+    const newerInFlight = reader.read(WS_A, CH_1, AGENT_1);
+    expect(reader.getState().fetching).toBe(true);
+    releaseConcurrentStale(jsonRes(earlierGrant));
+    expect(await concurrentStale).toMatchObject({ applied: false, discardReason: "stale_seq", state: { status: "granted", fetching: true, data: { effectiveTier: "mention_thread", storedGrant: null, lastRevokedAtMs: 1734700002000 } } });
+    expect(reader.getState().fetching).toBe(true);
+    expect(reader.view()).toMatchObject({ effectiveTier: "mention_thread", storedGrant: null, lastRevokedAtMs: 1734700002000 });
+    releaseNewer(jsonRes(reApproved));
+    expect(await newerInFlight).toMatchObject({ applied: true, discardReason: null, state: { status: "granted", fetching: false, data: { effectiveTier: "since_approved", lastRevokedAtMs: 1734700002000 } } });
+    expect(reader.getState().fetching).toBe(false);
     expect(reader.storedGrant()?.approvedAtMs).toBe(1734700003000);
+    unsubscribe();
   });
 
   it("blocks late 200 after revocation denial, handles repeat requests without retries, and isolates guest/archived/private scopes", async () => {
@@ -131,10 +169,18 @@ describe("getChannelAgentReadGrant (#7887)", () => {
     const repeatFetch = vi.fn(async () => archivedReplies.shift()!);
     vi.stubGlobal("fetch", repeatFetch);
     const repeatReader = createChannelAgentReadGrantReader();
-    await repeatReader.read(WS_A, CH_1, AGENT_1);
-    await repeatReader.read(WS_A, CH_1, AGENT_1);
+    const firstRepeat = await repeatReader.read(WS_A, CH_1, AGENT_1);
+    expect(firstRepeat).toMatchObject({ applied: true, state: { status: "granted", fetching: false } });
     expect(repeatReader.effectiveTier()).toBe("since_approved");
-    expect(JSON.stringify(repeatReader.view())).not.toContain("archivedChannelIds");
+    const firstViewJson = JSON.stringify(repeatReader.view());
+    expect(firstViewJson).not.toContain("archivedChannelIds");
+    expect(firstViewJson).not.toContain("guestHandles");
+    expect(firstViewJson).not.toContain("g1");
+    const secondRepeat = await repeatReader.read(WS_A, CH_1, AGENT_1);
+    expect(secondRepeat).toMatchObject({ applied: true, state: { status: "granted", fetching: false } });
+    expect(repeatReader.effectiveTier()).toBe("since_approved");
+    expect(repeatReader.storedGrant()?.grantSource).toBe("direct_channel_add");
+    expect(repeatFetch).toHaveBeenCalledTimes(2);
     await repeatReader.read(WS_A, CH_1, AGENT_1);
     expect(repeatReader.getState().status).toBe("denied");
     expect(repeatReader.view()).toBeNull();
