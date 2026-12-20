@@ -5941,3 +5941,66 @@
         designated: {type: boolean}
         changed: {type: boolean}
         designatedAtMs: {type: integer, format: int64}
+
+    CreateSharedRunnerProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [displayName, handle, model]
+      properties:
+        displayName: {type: string, minLength: 1, maxLength: 80}
+        handle: {type: string, minLength: 1, maxLength: 64}
+        instructions: {type: string, maxLength: 8192}
+        model: {type: string, minLength: 1, maxLength: 200}
+        idempotencyKey: {type: string, minLength: 1, maxLength: 128}
+
+    UpdateSharedRunnerProfileRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        instructions: {type: string, maxLength: 8192}
+        model: {type: string, minLength: 1, maxLength: 200}
+
+    SharedRunnerProfileDto:
+      type: object
+      additionalProperties: false
+      required:
+        - agentMemberId
+        - workspaceId
+        - ownerMemberId
+        - displayName
+        - handle
+        - instructions
+        - model
+        - allowedModels
+        - classification
+        - invocationScope
+        - executionPlace
+        - enabledTools
+        - createdAtMs
+      properties:
+        agentMemberId: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        ownerMemberId: {type: string, format: uuid}
+        displayName: {type: string}
+        handle: {type: string}
+        instructions: {type: string}
+        model: {type: string}
+        allowedModels:
+          type: array
+          items: {type: string}
+        classification: {type: string, enum: [personal]}
+        invocationScope: {type: string, enum: [owner_only, everyone]}
+        executionPlace: {type: string, enum: [shared_runner]}
+        enabledTools:
+          type: array
+          items: {type: string}
+        createdAtMs: {type: integer, format: int64}
+
+    SharedRunnerProfileResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, profile]
+      properties:
+        schema: {type: string, enum: [momo.shared_runner.profile.v1]}
+        created: {type: boolean}
+        profile: {$ref: '#/components/schemas/SharedRunnerProfileDto'}

@@ -22773,6 +22773,87 @@ paths:
         '401': {description: Authentication required.}
         '403': {description: Workspace admin full human app session required.}
 
+  /v1/workspaces/{workspace}/shared-runner/profiles:
+    post:
+      operationId: createSharedRunnerProfile
+      summary: Create (or idempotently return) the caller's own personal profile on the shared runner (ADR-0228 D2, 로8).
+      description: >
+        Active designated non-guest human full app session only, while
+        MOMO_SHARED_RUNNER_PROFILES_ENABLED is on. Self-creation only (no proxy owner).
+        Idempotent on repeat/concurrent identical requests: creates at most one personal
+        agent member and writes one audit row. Models outside the shared runner allow-list
+        are refused with 400.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateSharedRunnerProfileRequest'}
+      responses:
+        '201':
+          description: Personal shared-runner profile created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileResponse'}
+        '200':
+          description: Identical request replayed; existing personal profile returned with created=false.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileResponse'}
+        '400': {description: Invalid request or model not offered by the shared runner (shared_runner_model_not_allowed).}
+        '401': {description: Authentication required.}
+        '403': {description: Active designated non-guest human full app session required (shared_runner_profile_creator_required).}
+        '409': {description: Creation switch off (shared_runner_profiles_disabled), profile already exists (shared_runner_profile_exists), or handle/name conflict.}
+
+  /v1/workspaces/{workspace}/shared-runner/profiles/{agent}:
+    get:
+      operationId: getSharedRunnerProfile
+      summary: Read the caller's own personal shared-runner profile including instructions and allowed models (ADR-0228 D2, ADR-0229 R04).
+      description: >
+        Owner-only full human app session. Non-owner workspace admins, channel admins,
+        teammates, guests, agents, and pure operators are refused with 403/404 and zero
+        instructions or model disclosure.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: agent, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Owner's shared-runner personal profile.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileResponse'}
+        '401': {description: Authentication required.}
+        '403': {description: Active profile owner full human app session required.}
+        '404': {description: Profile not found or not visible.}
+    patch:
+      operationId: updateSharedRunnerProfile
+      summary: Update the caller's own personal shared-runner profile instructions or allowed model (ADR-0228 D2, ADR-0229 R04).
+      description: >
+        Owner-only full human app session. Models outside the shared runner allow-list are
+        refused with 400 and zero writes.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: agent, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateSharedRunnerProfileRequest'}
+      responses:
+        '200':
+          description: Updated shared-runner personal profile.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileResponse'}
+        '400': {description: Invalid input or model not offered by the shared runner (shared_runner_model_not_allowed).}
+        '401': {description: Authentication required.}
+        '403': {description: Active profile owner full human app session required.}
+        '404': {description: Profile not found.}
+
 components:
   securitySchemes:
     bearerAuth:
@@ -41658,3 +41739,66 @@ components:
         designated: {type: boolean}
         changed: {type: boolean}
         designatedAtMs: {type: integer, format: int64}
+
+    CreateSharedRunnerProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [displayName, handle, model]
+      properties:
+        displayName: {type: string, minLength: 1, maxLength: 80}
+        handle: {type: string, minLength: 1, maxLength: 64}
+        instructions: {type: string, maxLength: 8192}
+        model: {type: string, minLength: 1, maxLength: 200}
+        idempotencyKey: {type: string, minLength: 1, maxLength: 128}
+
+    UpdateSharedRunnerProfileRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        instructions: {type: string, maxLength: 8192}
+        model: {type: string, minLength: 1, maxLength: 200}
+
+    SharedRunnerProfileDto:
+      type: object
+      additionalProperties: false
+      required:
+        - agentMemberId
+        - workspaceId
+        - ownerMemberId
+        - displayName
+        - handle
+        - instructions
+        - model
+        - allowedModels
+        - classification
+        - invocationScope
+        - executionPlace
+        - enabledTools
+        - createdAtMs
+      properties:
+        agentMemberId: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        ownerMemberId: {type: string, format: uuid}
+        displayName: {type: string}
+        handle: {type: string}
+        instructions: {type: string}
+        model: {type: string}
+        allowedModels:
+          type: array
+          items: {type: string}
+        classification: {type: string, enum: [personal]}
+        invocationScope: {type: string, enum: [owner_only, everyone]}
+        executionPlace: {type: string, enum: [shared_runner]}
+        enabledTools:
+          type: array
+          items: {type: string}
+        createdAtMs: {type: integer, format: int64}
+
+    SharedRunnerProfileResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, profile]
+      properties:
+        schema: {type: string, enum: [momo.shared_runner.profile.v1]}
+        created: {type: boolean}
+        profile: {$ref: '#/components/schemas/SharedRunnerProfileDto'}

@@ -1204,6 +1204,25 @@ impl AgentWorker {
             }
         };
 
+        // #7791 (ADR-0228 D2 · 로8): shared-runner personal profiles permit zero
+        // arbitrary code, zero tool execution, and zero personal app volume access.
+        let is_shared_runner_profile = match with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(momo_agent::is_shared_runner_profile_in_tx(conn, ws, agent))
+        })
+        .await
+        {
+            Ok(flag) => flag,
+            Err(error) => {
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("shared-runner profile check: {error}"),
+                        &personal::neutral_endpoint(),
+                    )
+                    .await;
+            }
+        };
+
         // #7757 (ADR-0228 D3 · 로9 구독 차례): pre-execution recheck and concurrency slot
         // acquisition right before executing a team subscription turn.
         use momo_agent::team_subscription::{
@@ -1811,12 +1830,19 @@ impl AgentWorker {
         // decides whether the model is told the connection-request rule
         // (GC-8, #2949) — so the rule and the tool are offered together or not
         // at all. ADR-0235 D8 (#7755): signal runs drop all tools outside the closed list.
-        let mut momo_tools = payload.enabled_tools_for_turn();
+        let mut momo_tools = if is_shared_runner_profile {
+            Vec::new()
+        } else {
+            payload.enabled_tools_for_turn()
+        };
         // #7388 + #7394 — co-hosted Hermes keeps its existing answer path untouched;
         // built-in memory read tools are assembled through the single shared
         // `mem_run_read_tools_gate` verdict. ADR-0235 D7 5 (#7755): tainted signal runs
         // load zero team-memory tools.
-        let private_tool_defs = if input_taint.allows_team_memory() && !payload.is_signal() {
+        let private_tool_defs = if !is_shared_runner_profile
+            && input_taint.allows_team_memory()
+            && !payload.is_signal()
+        {
             self.resolve_private_tools_for_run(
                 job.workspace_id,
                 run_id,
@@ -1987,6 +2013,7 @@ impl AgentWorker {
             self.config.max_output_tokens,
             messages,
             momo_tools,
+            is_shared_runner_profile,
         );
 
         // ADR-0147 결정 2: a subscription OAuth link presents an access token
@@ -2458,6 +2485,35 @@ impl AgentWorker {
                 break completion;
             };
 
+            // ADR-0228 D2 · 로8 (#7791): layer-2 defence on shared-runner personal profiles —
+            // refuse every tool/code/personal-app call before execution or approval-card creation.
+            if let Some(refusal_body) =
+                shared_runner_turn_tool_refusal_body(is_shared_runner_profile, &call.name)
+            {
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    tool = %call.name,
+                    "shared-runner personal profile refused tool call"
+                );
+                self.record_run_stats_best_effort(
+                    job.workspace_id,
+                    run_id,
+                    &build_run_stats(memory_tool_calls),
+                )
+                .await;
+                return self
+                    .finish_tool_turn(
+                        &job,
+                        &payload,
+                        run_id,
+                        refusal_body,
+                        loop_usage.total_usage(),
+                        read_floor_snapshot,
+                    )
+                    .await;
+            }
+
             // ADR-0235 D8 · ADR-0162 증보 10 (#7755): layer-2 defence on signal runs — even if
             // the model emits a call to any tool outside the closed list, refuse before either the
             // private lane or the public tool lane runs (0 executions, 0 approval cards).
@@ -2876,6 +2932,7 @@ impl AgentWorker {
                     loop_usage.total_usage(),
                     &transport,
                     read_floor_snapshot,
+                    is_shared_runner_profile,
                 )
                 .await;
         };
@@ -3155,7 +3212,22 @@ impl AgentWorker {
         usage: Option<ChatUsage>,
         transport: &ResolvedTransport,
         read_floor_snapshot: read_floor::ReadFloorSnapshot,
+        is_shared_runner_profile: bool,
     ) -> Settlement {
+        if let Some(refusal_body) =
+            shared_runner_turn_tool_refusal_body(is_shared_runner_profile, &call.name)
+        {
+            return self
+                .finish_tool_turn(
+                    job,
+                    payload,
+                    run_id,
+                    refusal_body,
+                    usage,
+                    read_floor_snapshot,
+                )
+                .await;
+        }
         if let Some(refusal_body) = signal_turn_tool_refusal_body(payload, &call.name) {
             return self
                 .finish_tool_turn(
@@ -7782,11 +7854,19 @@ fn build_turn_chat_request(
     default_max_output_tokens: i32,
     messages: Vec<ChatMessage>,
     momo_tools: Vec<momo_agent::tools::ToolDefinition>,
+    is_shared_runner_profile: bool,
 ) -> ChatRequest {
-    let momo_tools = if payload.is_signal() {
+    let momo_tools = if is_shared_runner_profile {
+        Vec::new()
+    } else if payload.is_signal() {
         momo_agent::signal::filter_worker_tool_definitions(momo_tools)
     } else {
         momo_tools
+    };
+    let tools = if is_shared_runner_profile {
+        Vec::new()
+    } else {
+        payload.tool_schema_for_turn()
     };
     ChatRequest {
         provider,
@@ -7798,8 +7878,21 @@ fn build_turn_chat_request(
                 .unwrap_or(default_max_output_tokens)
                 .max(1),
         ),
-        tools: payload.tool_schema_for_turn(),
+        tools,
         momo_tools,
+    }
+}
+
+/// Layer-2 call-time check for shared-runner personal profiles (ADR-0228 D2 · 로8, #7791):
+/// refuses arbitrary code, tool execution, and personal app volume access (all 0).
+fn shared_runner_turn_tool_refusal_body(
+    is_shared_runner_profile: bool,
+    tool_name: &str,
+) -> Option<&'static str> {
+    if is_shared_runner_profile && !momo_agent::shared_runner_tool_allowed(tool_name) {
+        Some("공동 실행기 개인 프로필에서는 임의 코드나 도구를 실행할 수 없어요.")
+    } else {
+        None
     }
 }
 
@@ -8715,6 +8808,7 @@ mod tests {
             256,
             vec![ChatMessage::user(payload.prompt.clone())],
             injected_private,
+            false,
         );
 
         let provider = provider::MockChatProvider::echo().with_tool_calls([vec![
@@ -8754,5 +8848,60 @@ mod tests {
             payload.grants_for_turn().is_none(),
             "personal app grants must be 0 on signal run"
         );
+    }
+
+    #[tokio::test]
+    async fn shared_runner_profile_strips_all_tools_and_refuses_code_or_personal_app_calls() {
+        let raw = json!({
+            "channel_id": Uuid::new_v4(),
+            "agent_member_id": Uuid::new_v4(),
+            "prompt": "run code and read personal app",
+            "model": "gpt-5.6-luna",
+            "enabled_tools": [
+                momo_agent::tools::WORK_SESSION_SPAWN,
+                momo_agent::tools::CARD_SUGGEST
+            ],
+            "tools": [
+                {"type": "function", "function": {"name": "exec_code"}},
+                {"type": "function", "function": {"name": "personal_app_fetch"}}
+            ]
+        });
+        let payload: AgentJobPayload = serde_json::from_value(raw).expect("decode payload");
+        let injected_tools = momo_agent::tools::enabled_tool_definitions(&[
+            momo_agent::tools::WORK_SESSION_SPAWN.to_string(),
+            momo_agent::tools::CARD_SUGGEST.to_string(),
+        ]);
+        let request = build_turn_chat_request(
+            &payload,
+            None,
+            "gpt-5.6-luna",
+            256,
+            vec![ChatMessage::user(payload.prompt.clone())],
+            injected_tools,
+            true,
+        );
+        assert!(
+            request.tools.is_empty(),
+            "shared-runner profile must strip operator/code tools"
+        );
+        assert!(
+            request.momo_tools.is_empty(),
+            "shared-runner profile must strip built-in momo tools"
+        );
+        for forbidden in [
+            "exec_code",
+            "personal_app_fetch",
+            momo_agent::tools::WORK_SESSION_SPAWN,
+            momo_agent::tools::CARD_SUGGEST,
+        ] {
+            assert!(
+                shared_runner_turn_tool_refusal_body(true, forbidden).is_some(),
+                "layer 2 must refuse {forbidden} on shared-runner profile"
+            );
+            assert!(
+                shared_runner_turn_tool_refusal_body(false, forbidden).is_none(),
+                "non-shared-runner profile is not blocked by shared-runner layer 2"
+            );
+        }
     }
 }

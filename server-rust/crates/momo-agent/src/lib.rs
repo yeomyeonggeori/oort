@@ -182,6 +182,7 @@ pub mod run;
 pub mod run_activity;
 pub mod run_event;
 pub mod run_progress;
+pub mod shared_runner;
 pub mod signal;
 pub mod status;
 pub mod subscription;
@@ -535,6 +536,13 @@ pub use run_progress::{
     active_run_cursor_in_tx, list_active_run_progress_base_in_tx, validated_active_run_limit,
     visible_active_run_counts_in_tx, workspace_active_run_totals_in_tx, ActiveRunScope,
     VisibleAgentRunCounts, ACTIVE_RUN_PAGE_MAX,
+};
+pub use shared_runner::{
+    insert_shared_runner_profile_in_tx, is_shared_runner_profile_in_tx,
+    load_shared_runner_profile_by_agent_in_tx, load_shared_runner_profile_by_owner_in_tx,
+    shared_runner_allowed_models, shared_runner_allows_personal_app_volume,
+    shared_runner_model_is_allowed, shared_runner_provided_models, shared_runner_tool_allowed,
+    SharedRunnerProfileRecord, SHARED_RUNNER_EXECUTION_MODE, SHARED_RUNNER_PLACEHOLDER_BASE_URL,
 };
 pub use status::{
     agent_partial_payload, agent_partial_tool_call_payload, agent_status_channel,

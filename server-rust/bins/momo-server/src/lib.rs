@@ -316,6 +316,9 @@ pub struct AppState {
     /// ADR-0228 「상한과 끄는 값」 (#7702): shared-runner personal profile creation switch
     /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, default **off**). Creator list reads stay open.
     pub shared_runner_profiles_enabled: bool,
+    /// ADR-0228 D2 · 로8 (#7791): optional operator-declared model list offered by the shared
+    /// runner (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`). Empty uses the measured provider catalog.
+    pub shared_runner_allowed_models: Vec<String>,
     /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
     /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
@@ -586,6 +589,7 @@ impl AppState {
                 momo_agent::team_subscription::TeamSubscriptionTurnCaps::default(),
             agent_promotion_enabled: false,
             shared_runner_profiles_enabled: false,
+            shared_runner_allowed_models: Vec::new(),
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
             hosted_quick_add_preview_key: Arc::new(hosted_quick_add_preview_key),
@@ -1097,6 +1101,13 @@ impl AppState {
     /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, ADR-0228, #7702). Default: off.
     pub fn with_shared_runner_profiles_enabled(mut self, enabled: bool) -> Self {
         self.shared_runner_profiles_enabled = enabled;
+        self
+    }
+
+    /// Override the model list offered by the shared runner
+    /// (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`, ADR-0228 D2, #7791).
+    pub fn with_shared_runner_allowed_models(mut self, models: Vec<String>) -> Self {
+        self.shared_runner_allowed_models = models;
         self
     }
 
@@ -2901,6 +2912,17 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/shared-runner/profile-creators/{member}",
             put(routes::shared_runner_profiles::designate_creator)
                 .delete(routes::shared_runner_profiles::revoke_creator),
+        )
+        // #7791 (ADR-0228 D2 · 로8 · ADR-0229 R04 · R73) — designated active non-guest human
+        // creates, reads, and updates their own personal profile on the shared runner.
+        .route(
+            "/v1/workspaces/{ws}/shared-runner/profiles",
+            post(routes::shared_runner_profiles::create_profile),
+        )
+        .route(
+            "/v1/workspaces/{ws}/shared-runner/profiles/{agent}",
+            get(routes::shared_runner_profiles::get_profile)
+                .patch(routes::shared_runner_profiles::update_profile),
         )
         // #3873 (ADR-0147 증보 2026-10-16) — which AI link an agent is pinned to.
         // Instance operator only (both verbs); absent from the agent-route

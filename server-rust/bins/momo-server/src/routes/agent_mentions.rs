@@ -1050,6 +1050,7 @@ fn signal_agent_allowed(agent: &MentionCandidate) -> bool {
     agent.owner_only.is_none()
         && agent.connector_owner.is_none()
         && agent.personal_external.is_none()
+        && agent.classification != Some(momo_agent::AgentClassification::Personal)
 }
 
 /// Enqueue one signal run + `agent_job` + inbox reference + audit row in the receive transaction

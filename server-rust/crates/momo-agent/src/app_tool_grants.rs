@@ -138,6 +138,13 @@ pub async fn load_app_tool_grants_for_agent_in_tx(
     {
         return Ok(Vec::new());
     }
+    // #7791 (ADR-0228 D2 · 로8): shared-runner personal profiles permit zero
+    // personal app volume / connector access.
+    if crate::shared_runner::is_shared_runner_profile_in_tx(conn, workspace_id, agent_member_id)
+        .await?
+    {
+        return Ok(Vec::new());
+    }
     load_app_tool_grants_in_tx(conn, workspace_id, delegated_member_id).await
 }
 
