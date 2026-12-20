@@ -621,6 +621,9 @@ workflow_compliant() {
   if grep -Fq 'CONTRACT_SELECTED' "$workflow"; then
     return 1
   fi
+  if grep -Fq '    if:' <<<"$changes"; then
+    return 1
+  fi
   gitleaks_job_compliant "$gitleaks" || return 1
   advisories_job_compliant "$advisories" || return 1
   if grep -Fq 'pull_request_target' "$workflow"; then
@@ -1096,6 +1099,7 @@ mutate_sed() { # <name> <sed expression>
     fail "$1 was accepted"
   fi
 }
+insert_after_in_job changes-skip-push changes '    name: 변경 경로로 레인 선택' "    if: github.event_name != 'push'"
 insert_after_in_job alignment-has-needs alignment '    name: canonical track alignment' '    needs: changes'
 insert_after_in_job policy-soft policy '    name: 정책 회귀 fixtures' '    continue-on-error: true'
 insert_after_in_job policy-readds-github-guardrails policy '          scripts/tests/test_ghcr_notice_bundle.sh' '          scripts/tests/test_github_track_guardrails.sh'
@@ -3204,6 +3208,7 @@ tp_append() { cat; printf '%s\n' "$1"; }
 tp_mut tp-pull-request tp 'on 은 push 하나뿐' cc_after 'on:' '  pull_request:'
 tp_mut tp-dispatch tp 'on 은 push 하나뿐' cc_after 'on:' '  workflow_dispatch:'
 tp_mut tp-main-branch tp 'main 은 대상이 아니에요' cc_after '      - track/uxui' '      - main'
+tp_mut tp-missing-uxui-branch tp 'track/engine·track/uxui 둘이어야 해요' cc_drop '      - track/uxui' 1
 tp_mut tp-cancel tp 'cancel-in-progress 는 false' sed 's#cancel-in-progress: false#cancel-in-progress: true#'
 tp_mut tp-group-shared tp 'github.ref)마다' sed 's#group: track-push-ci-\$.*#group: track-push-ci#'
 tp_mut tp-top-write tp 'permissions 는 contents: read 뿐' sed 's#^  contents: read$#  contents: write#'
@@ -3236,7 +3241,7 @@ tp_mut pr-group-shared pr '이벤트 · ref 마다' sed 's#^  group: pr-ci-.*#  
 tp_mut pr-job-perm-uncovered pr 'read 를 넘기지 않아요' cc_after '    name: TS mobile — 타입체크 + 단위 시험' '    permissions:\n      actions: read'
 tp_mut pr-job-perm-write pr '읽기 권한이 아니에요' cc_repl_job changes 'pull-requests: read' 'pull-requests: write'
 tp_mut pr-top-write pr '최상위 permissions' sed 's#^  contents: read$#  contents: write#'
-echo "[pr-ci-guard-test] PASS track-push-ci reusable-call contract (#6809) + 29 mutants"
+echo "[pr-ci-guard-test] PASS track-push-ci reusable-call contract (#6809) + 30 mutants"
 
 for required in \
   '  push:' \
