@@ -363,14 +363,15 @@ Accepted). 의미가 같은 Lucide 글리프가 있으면 로컬 `<svg>`·CSS �
   배치 57곳, 그중 인접 레이블조차 없는 36곳**(QuickSwitcher 12곳 포함). 이 축을 재는
   기계는 없다(§5.3).
 
-**로컬 SVG 예외 목록은 아래 다섯 파일로 닫혀 있다.** 브랜드 글리프 셋, 오브제 그림
-부품 하나, 데이터가 행렬로 그려진 QR 하나. QR은 아이콘이 아니다: 글리프가 아니라 스캔용 페이로드를
+**로컬 SVG 예외 목록은 아래 여섯 파일로 닫혀 있다.** 브랜드 글리프 셋, 오브제 그림
+부품 하나, 코딩 도구 공식 표식 부품 하나, 데이터가 행렬로 그려진 QR 하나. QR은 아이콘이 아니다: 글리프가 아니라 스캔용 페이로드를
 모듈 격자로 렌더한 것이다. 기능 아이콘이 아니다.
 
 | 파일 | 존치 사유 |
 |---|---|
 | `clients/web/src/design/brand/OortMark.tsx` | Lucide에 없는 제품 브랜드 마크(C2-04 Bubble). 앱 안에서 `currentColor`를 상속한다. 기하 정본과 치수는 [`docs/brand/mark`](../brand/mark/README.md)다. |
 | `clients/web/src/design/objet/ObjetDrawing.tsx` | Lucide에 없는 oort 오브제(온보딩 · 권한 안내의 큰 그림) 스무 개를 그리는 부품 하나(#6727). 모양은 원본 [`docs/brand/objets`](../brand/objets/catalog.json)에서 만든 도형 목록이고, 색은 `--objet-*` 토큰 역할로만 칠한다. 기능 아이콘 자리에는 쓰지 않는다. |
+| `clients/web/src/features/aiHub/tools/toolCardParts.tsx` | Lucide에 없는 외부 코딩 도구 공식 표식을 그리는 부품 하나(ADR-0193 D28, #7818). 도구를 가리키는 자리에만 `currentColor` 단색으로 쓰고, 출처·사용 조건 미확인 또는 모르는 도구는 같은 36×36 칸에 글자 표식으로 돌아간다. 출처·판·라이선스는 [`legal/THIRD_PARTY_NOTICES.md`](../../legal/THIRD_PARTY_NOTICES.md)에 적는다. |
 | `clients/web/src/features/settings/DeviceLinkCard.tsx` | 기기 연결 딥링크를 담는 스캔용 QR 행렬. Lucide `QrCode`는 16px 아이콘이라 페이로드를 인코드하지 못한다 (#1989). |
 | `clients/web/public/oort-mark.svg` | CSS가 닿지 않는 문서·배포·링크 미리보기용 정적 브랜드 자산. |
 | `clients/web/public/favicon.svg` | 브라우저가 직접 읽는 고정 파비콘 브랜드 자산. |

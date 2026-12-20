@@ -255,6 +255,17 @@ Direct desktop (Tauri shell) dependencies an ADR introduced. The full
 | png | 0.18 (locked 0.18.1) | MIT OR Apache-2.0 | `clients/desktop/src-tauri` (macOS only: decodes the two embedded menu-bar template PNGs, `src/tray.rs`); already in the graph as muda's and tray-icon's dependency, now direct on macOS, no crate added (`Cargo.lock` gains one dependency edge). Used instead of tauri's `image-png` feature, which would add the `image` crate. The same change turns on tauri's `tray-icon` feature for macOS (the `tray-icon` crate 0.24.1, MIT OR Apache-2.0, was already locked as tauri's optional dependency): a feature flag, no `Cargo.lock` change | #5193 |
 | Buzz desktop `desktop/src-tauri/src/commands/window_vibrancy.rs` (https://github.com/block/buzz, commit af5bb0a, Apache-2.0, Copyright 2026 Block, Inc.) | af5bb0a | Apache-2.0 | `clients/desktop/src-tauri/src/window_vibrancy.rs`: the `window_vibrancy_set` command (clear any earlier blur view, install `NSVisualEffectView`, then make only the webview canvas transparent) is adapted source. Changes from the original, listed in the file header per Apache-2.0 section 4(b): command renamed, material list cut to three names, parsing split into pure functions with tests, comments and error strings rewritten; `app_theme_set` is new (Buzz never sets the native appearance). Buzz's Design-only row in the adapted-designs table above covers the settings-page composition; the web side of the glass background is re-implemented on oort's tokens | ADR-0189 증보 3 D9, #4190 |
 
+### Coding tool marks (ADR-0193 D28, #7818)
+
+External coding tool marks rendered in `clients/web/src/features/aiHub/tools/toolCardParts.tsx` (`ToolMarkTile`). Unverified files are not bundled; until each official file's source, version, and license are verified, `VERIFIED_TOOL_LOGOS` keeps that entry `null` and falls back to the text mark.
+
+| Tool (`LocalToolId`) | Source | Version | License | Trademark & usage notice |
+|---|---|---|---|---|
+| Claude Code (`claude`) | 미확인(오프라인 작업 환경 — 공식 원본·출처 확인 대기, 미탑재) | — | — | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
+| Codex CLI (`codex`) | 미확인(오프라인 작업 환경 — 공식 원본·출처 확인 대기, 미탑재) | — | — | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
+| Grok Build (`grok`) | 미확인(오프라인 작업 환경 — 공식 원본·출처 확인 대기, 미탑재) | — | — | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
+| Antigravity (`antigravity`) | 미확인(오프라인 작업 환경 — 공식 원본·출처 확인 대기, 미탑재) | — | — | 상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다 |
+
 ## Historical (frozen snapshots)
 
 The sections below are **not regenerated**. They record what earlier trees
