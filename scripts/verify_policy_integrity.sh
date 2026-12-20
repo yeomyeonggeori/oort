@@ -446,10 +446,13 @@ collect_changed_paths_from_trees() {
   local output_paths="$4"
   local compare_json="$TEMP_ROOT/compare.json"
   local merge_base_commit_json="$TEMP_ROOT/merge-base-commit.json"
+  local pr_base_commit_json="$TEMP_ROOT/pr-base-commit.json"
   local head_commit_json="$TEMP_ROOT/head-commit.json"
   local base_tree_json="$TEMP_ROOT/merge-base-tree.json"
+  local pr_base_tree_json="$TEMP_ROOT/pr-base-tree.json"
   local head_tree_json="$TEMP_ROOT/head-tree.json"
-  local merge_base_sha merge_base_tree_sha head_tree_sha path_count
+  local merge_base_sha merge_base_tree_sha pr_base_tree_sha head_tree_sha path_count
+  local extra_tree_args=()
 
   api_object "repos/$REPO/compare/${base_sha}...${head_sha}" "$compare_json" \
     || fail "compare metadata is unavailable for large PR"
@@ -491,23 +494,38 @@ collect_changed_paths_from_trees() {
     || fail "PR head git tree is unavailable"
   validate_git_tree "$head_tree_json" "$head_tree_sha" "PR head"
 
+  # On criss-cross merges, compare picks one of multiple common ancestors;
+  # unioning the PR-base tree diff closes policy reverts hidden behind the
+  # chosen merge-base. When merge_base_sha == base_sha, reuse the single diff.
+  if [ "$merge_base_sha" != "$base_sha" ]; then
+    pr_base_tree_sha="$(read_commit_tree_sha "$base_sha" "$pr_base_commit_json" "PR base")"
+    api_object "repos/$REPO/git/trees/${pr_base_tree_sha}?recursive=1" "$pr_base_tree_json" \
+      || fail "PR base git tree is unavailable"
+    validate_git_tree "$pr_base_tree_json" "$pr_base_tree_sha" "PR base"
+    extra_tree_args=(--slurpfile pr_base "$pr_base_tree_json")
+  else
+    extra_tree_args=(--argjson pr_base 'null')
+  fi
+
   if ! jq -n -r \
     --slurpfile base "$base_tree_json" \
-    --slurpfile head "$head_tree_json" '
-    ($base[0].tree
-      | map(select(.type == "blob" or .type == "commit")
+    --slurpfile head "$head_tree_json" \
+    "${extra_tree_args[@]}" '
+    def leaf_map:
+      map(select(.type == "blob" or .type == "commit")
         | {key: .path, value: (.type + ":" + .mode + ":" + .sha)})
-      | from_entries) as $b |
-    ($head[0].tree
-      | map(select(.type == "blob" or .type == "commit")
-        | {key: .path, value: (.type + ":" + .mode + ":" + .sha)})
-      | from_entries) as $h |
+      | from_entries;
+    def diff_maps($a; $b):
+      [ $a | to_entries[] | select($b[.key] != .value) | .key ] +
+      [ $b | to_entries[] | select(.key as $k | ($a | has($k)) | not) | .key ];
+    ($base[0].tree | leaf_map) as $b |
+    ($head[0].tree | leaf_map) as $h |
     (
-      [ $b | to_entries[] | select($h[.key] != .value) | .key ] +
-      [ $h | to_entries[] | select(.key as $k | ($b | has($k)) | not) | .key ]
-    ) | sort[]
+      diff_maps($b; $h) +
+      (if $pr_base != null then diff_maps($pr_base[0].tree | leaf_map; $h) else [] end)
+    ) | unique[]
   ' >"$output_paths"; then
-    fail "failed to diff merge-base and head git trees"
+    fail "failed to diff base/merge-base and head git trees"
   fi
 
   path_count="$(wc -l <"$output_paths" | tr -d '[:space:]')"
