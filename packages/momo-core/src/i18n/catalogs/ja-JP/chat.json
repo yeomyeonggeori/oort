@@ -8,5 +8,8 @@
   "chat.row.reactionMoreLabel": "{count, plural, other {リアクションをあと#件表示}}",
   "chat.row.reactionCollapse": "折りたたむ",
   "chat.row.reactionCollapseLabel": "リアクションを折りたたむ",
-  "chat.timeline.agentFallback": "エージェント"
+  "chat.timeline.agentFallback": "エージェント",
+  "chat.menu.media": "写真・動画",
+  "chat.menu.openMediaHint": "この会話の写真と動画一覧を開きます。",
+  "chat.info.mediaHint": "この会話の写真と動画をすべて表示します。"
 }

@@ -1,1 +1,27 @@
-{}
+{
+  "attachments.mediaList.totalCount": "{count, number}件",
+  "attachments.mediaList.totalCapped": "{count, number}件以上",
+  "attachments.mediaList.title": "写真・動画",
+  "attachments.mediaList.back": "戻る",
+  "attachments.mediaList.countShort": "{count, number}",
+  "attachments.mediaList.countCappedShort": "{count, number}+",
+  "attachments.mediaList.loading": "写真と動画を読み込んでいます",
+  "attachments.mediaList.emptyHeadline": "写真や動画はまだありません",
+  "attachments.mediaList.emptyDetail": "この会話に写真や動画を共有するとここに表示されます。",
+  "attachments.mediaList.errorHeadline": "写真と動画を読み込めませんでした",
+  "attachments.mediaList.errorDetail": "しばらくしてからもう一度お試しください。",
+  "attachments.mediaList.retry": "再試行",
+  "attachments.mediaList.loadMoreFailed": "さらに読み込めませんでした",
+  "attachments.mediaList.offlineHeadline": "オフラインです",
+  "attachments.mediaList.offlineEmptyDetail": "接続すると写真と動画を読み込めます。",
+  "attachments.mediaList.offlineKeptDetail": "読み込み済みの項目のみ表示しています。",
+  "attachments.mediaList.tilePhoto": "{name}、写真",
+  "attachments.mediaList.tileVideo": "{name}、動画、{duration}",
+  "attachments.mediaList.tileVideoNoDuration": "{name}、動画",
+  "attachments.mediaList.tileUnsupported": "{name}、{format}",
+  "attachments.mediaList.unsupportedDetail": "この端末では直接表示できない形式です。",
+  "attachments.viewer.fractionCaption": "{position, number} / {total, number}",
+  "attachments.viewer.fractionCaptionCapped": "{position, number} / {total, number}+",
+  "attachments.viewer.fractionCaptionLabel": "{total, number}件中{position, number}番目",
+  "attachments.viewer.fractionCaptionCappedLabel": "{total, number}件以上中{position, number}番目"
+}

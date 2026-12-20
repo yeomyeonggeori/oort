@@ -1446,6 +1446,12 @@ export const catalog: MessageCatalog = {
       "value": "Agents · Can see future messages"
     }
   ],
+  "chat.info.mediaHint": [
+    {
+      "type": 0,
+      "value": "View all photos and videos from this conversation."
+    }
+  ],
   "chat.info.owner": [
     {
       "type": 0,
@@ -1766,6 +1772,12 @@ export const catalog: MessageCatalog = {
       "value": "Conversation info"
     }
   ],
+  "chat.menu.media": [
+    {
+      "type": 0,
+      "value": "Photos & videos"
+    }
+  ],
   "chat.menu.openDelegateHint": [
     {
       "type": 0,
@@ -1780,6 +1792,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "label"
+    }
+  ],
+  "chat.menu.openMediaHint": [
+    {
+      "type": 0,
+      "value": "Opens photos and videos from this conversation."
     }
   ],
   "chat.menu.openPinsHint": [

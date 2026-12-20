@@ -130,6 +130,11 @@ import {
   useDraftFilled,
 } from '../features/conversation/drafts';
 import {adoptSentAttachments, attachmentSurfaceKey} from '../features/attachments/draftStore';
+import {ChannelMediaPage} from '../features/attachments/ChannelMediaPage';
+import {
+  canOfferChannelMedia,
+  useChannelMediaSurfaceEnabled,
+} from '../features/attachments/channelMediaSurface';
 import {conversationFloor} from '../features/conversation/bubble';
 import {CONV} from '../features/conversation/convDesign';
 import {conversationTailHeight} from '../features/conversation/TypingBar';
@@ -1147,6 +1152,24 @@ export default function ConversationScreen({
     closeInfoActions();
   }, [closeInfoActions]);
   useEffect(() => closeInfo(), [channelId, closeInfo]);
+
+  // 대화의 「사진 · 동영상」 페이지(#7678). 보관된 대화나 꺼진 서버에서는 문 두 곳을 모두 숨긴다.
+  const mediaSurfaceEnabled = useChannelMediaSurfaceEnabled(workspaceId);
+  const mediaAvailable = canOfferChannelMedia(channel, mediaSurfaceEnabled);
+  const [mediaOpen, setMediaOpen] = useState(false);
+  const openMedia = useCallback(() => {
+    Keyboard.dismiss();
+    setMediaOpen(true);
+  }, []);
+  const closeMedia = useCallback(() => {
+    setMediaOpen(false);
+  }, []);
+  useEffect(() => {
+    setMediaOpen(false);
+  }, [channelId]);
+  useEffect(() => {
+    if (!mediaAvailable) setMediaOpen(false);
+  }, [mediaAvailable]);
 
   const readPhase = readProjectionPhase(readStates);
   const closureMode = dmClosureMode(readStates.data);
@@ -2417,6 +2440,7 @@ export default function ConversationScreen({
     const plan = planNotificationLanding(timelineMessages, notification);
     setPinsOpen(false);
     closeInfo();
+    closeMedia();
     setAdeOpen(false);
     closeMemberProfile();
     closeAvatarViewer();
@@ -2445,6 +2469,7 @@ export default function ConversationScreen({
     timelineMessages,
     requestJump,
     closeInfo,
+    closeMedia,
     closeMemberProfile,
     closeAvatarViewer,
   ]);
@@ -3023,6 +3048,23 @@ export default function ConversationScreen({
               : undefined
           }
           onEnlargeAvatar={setAvatarViewer}
+          covered={mediaOpen && mediaAvailable}
+          media={
+            mediaAvailable
+              ? {workspaceId, channelId, onOpen: openMedia}
+              : undefined
+          }
+        />
+      ) : null}
+
+      {/* 「사진 · 동영상」 페이지(#7678). 정보 페이지 뒤 — 대화 정보에서 열면 그 위에 쌓이고 닫으면 정보 페이지로 돌아온다. */}
+      {mediaOpen && mediaAvailable ? (
+        <ChannelMediaPage
+          workspaceId={workspaceId}
+          channelId={channelId}
+          directory={directory}
+          nowMs={nowMs}
+          onClose={closeMedia}
         />
       ) : null}
 
@@ -3042,6 +3084,7 @@ export default function ConversationScreen({
           pinLabel={formatMenuMessage(pinHeader.key, pinHeader.values as never,)}
           onOpenPins={openPins}
           onOpenInfo={channel !== null ? openInfo : undefined}
+          onOpenMedia={mediaAvailable ? openMedia : undefined}
           onDelegateWork={delegateWork}
           items={menuItems}
           confirmingLeave={rowActions.confirmingLeave}
