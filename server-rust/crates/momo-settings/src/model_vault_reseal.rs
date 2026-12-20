@@ -19,12 +19,12 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use momo_db::{DbError, PgPool};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::PgConnection;
+use sqlx::{Connection as _, PgConnection};
 use uuid::Uuid;
 
 use crate::crypto::{open_bearer, SEALED_BOX_VERSION};
@@ -40,6 +40,11 @@ use crate::oauth::LinkCredential;
 use crate::personal_link::key_fingerprint;
 
 pub const EXTERNAL_EPOCH_LEDGER_SCHEMA: &str = "oort.model_vault.epoch.v1";
+
+/// PostgreSQL advisory-lock domain serializing all external vault epoch ledger
+/// read-modify-write transitions across concurrent tasks and worker replicas
+/// (ADR-0228 D4 / #7793).
+pub const MODEL_VAULT_EPOCH_LOCK_DOMAIN: &str = "model-vault-epoch-ledger";
 
 /// Configuration for running row-locked model vault reseal (`momo_worker` only).
 #[derive(Clone)]
@@ -1093,6 +1098,10 @@ pub enum EpochLedgerError {
     InstallationMismatch,
     #[error("unreconciled pending epoch mutation blocks further changes")]
     PendingMutationPresent,
+    #[error(
+        "model vault DB epoch and external ledger are out of sync; restore reconciliation required"
+    )]
+    RestoreSyncRequired,
     #[error("database error during epoch ledger operation: {0}")]
     Db(#[from] DbError),
     #[error("epoch ledger operation requires {MODEL_VAULT_INVENTORY_ROLE}")]
@@ -1128,6 +1137,229 @@ pub struct RestoreReconcileReport {
     pub inventory: ModelVaultLegacyInventory,
 }
 
+/// Session-level PostgreSQL advisory lock guard on a single pooled connection
+/// serializing external epoch ledger read → Phase 1 write → DB tx (`FOR UPDATE`)
+/// → commit → Phase 2 finalize without requiring a second pool connection.
+///
+/// Dropping the guard without calling [`unlock`] detaches and closes the
+/// underlying session so a locked connection is never returned to the pool.
+pub struct VaultEpochLockGuard {
+    conn: Option<sqlx::pool::PoolConnection<sqlx::Postgres>>,
+}
+
+impl VaultEpochLockGuard {
+    pub async fn begin(
+        &mut self,
+    ) -> Result<sqlx::Transaction<'_, sqlx::Postgres>, EpochLedgerError> {
+        let conn = self
+            .conn
+            .as_mut()
+            .ok_or_else(|| EpochLedgerError::Db(DbError::Sqlx(sqlx::Error::PoolClosed)))?;
+        conn.begin()
+            .await
+            .map_err(|e| EpochLedgerError::Db(e.into()))
+    }
+
+    pub async fn unlock(mut self) {
+        if let Some(mut conn) = self.conn.take() {
+            if sqlx::query("SELECT pg_advisory_unlock(hashtextextended($1, 0))")
+                .bind(MODEL_VAULT_EPOCH_LOCK_DOMAIN)
+                .execute(&mut *conn)
+                .await
+                .is_err()
+            {
+                drop(conn.detach());
+            }
+        }
+    }
+}
+
+impl Drop for VaultEpochLockGuard {
+    fn drop(&mut self) {
+        if let Some(conn) = self.conn.take() {
+            drop(conn.detach());
+        }
+    }
+}
+
+/// Acquire the installation-wide advisory lock serializing all external epoch
+/// ledger transitions (ADR-0228 line 176 & #7793).
+pub async fn acquire_vault_epoch_lock(
+    pool: &PgPool,
+) -> Result<VaultEpochLockGuard, EpochLedgerError> {
+    let mut conn = pool.acquire().await.map_err(DbError::from)?;
+    sqlx::query("SELECT pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(MODEL_VAULT_EPOCH_LOCK_DOMAIN)
+        .execute(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
+    Ok(VaultEpochLockGuard { conn: Some(conn) })
+}
+
+async fn count_unapplied_revocations_in_conn(
+    conn: &mut PgConnection,
+    ledger: &ExternalVaultEpochLedger,
+) -> Result<usize, DbError> {
+    let mut unapplied = 0usize;
+    if !ledger.revoked_personal_link_ids.is_empty() {
+        let ids: Vec<Uuid> = ledger.revoked_personal_link_ids.iter().copied().collect();
+        let active_revoked: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM personal_provider_link \
+              WHERE id = ANY($1) AND revoked_at IS NULL",
+        )
+        .bind(&ids)
+        .fetch_one(&mut *conn)
+        .await?;
+        unapplied += usize::try_from(active_revoked).unwrap_or(1);
+    }
+    if !ledger.revoked_primary_credential_ids.is_empty() {
+        let ids: Vec<Uuid> = ledger
+            .revoked_primary_credential_ids
+            .iter()
+            .copied()
+            .collect();
+        let active_primary: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM provider_link WHERE id = true AND credential_id = ANY($1)",
+        )
+        .bind(&ids)
+        .fetch_one(&mut *conn)
+        .await?;
+        unapplied += usize::try_from(active_primary).unwrap_or(1);
+    }
+    if !ledger.revoked_chain_entry_ids.is_empty() {
+        let ids: Vec<Uuid> = ledger.revoked_chain_entry_ids.iter().copied().collect();
+        let active_chain: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM provider_link_chain WHERE id = ANY($1)")
+                .bind(&ids)
+                .fetch_one(&mut *conn)
+                .await?;
+        unapplied += usize::try_from(active_chain).unwrap_or(1);
+    }
+    Ok(unapplied)
+}
+
+/// Verified, row-locked external epoch state ready to stage a monotonic bump
+/// right before committing the surrounding DB transaction.
+pub struct PreparedVaultEpoch {
+    ledger: ExternalVaultEpochLedger,
+    path: PathBuf,
+}
+
+/// External epoch mutation whose Phase 1 pending marker and DB row have been
+/// written; call [`finalize`] immediately after `tx.commit()` while still
+/// holding [`VaultEpochLockGuard`].
+pub struct StagedVaultEpoch {
+    ledger: ExternalVaultEpochLedger,
+    path: PathBuf,
+    next_epoch: u64,
+}
+
+/// Lock `model_vault_change_epoch FOR UPDATE` inside `tx` and verify the DB
+/// matches the external ledger with zero pending or unapplied revocations.
+/// Must be called while holding [`VaultEpochLockGuard`].
+pub async fn prepare_vault_epoch_in_tx(
+    conn: &mut PgConnection,
+    path: &Path,
+    installation_id: &str,
+) -> Result<PreparedVaultEpoch, EpochLedgerError> {
+    assert_worker_role(conn)
+        .await
+        .map_err(|_| EpochLedgerError::UnauthorizedRole)?;
+
+    let row: Option<(i64, String)> = sqlx::query_as(
+        "SELECT change_epoch, last_revocation_digest \
+           FROM model_vault_change_epoch WHERE id = true FOR UPDATE",
+    )
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+
+    let ledger = ExternalVaultEpochLedger::load(path)?;
+    if ledger.installation_id != installation_id {
+        return Err(EpochLedgerError::InstallationMismatch);
+    }
+    if ledger.pending_epoch.is_some() {
+        return Err(EpochLedgerError::PendingMutationPresent);
+    }
+    let Some((db_epoch_raw, db_digest)) = row else {
+        return Err(EpochLedgerError::RestoreSyncRequired);
+    };
+    let Ok(db_epoch) = u64::try_from(db_epoch_raw) else {
+        return Err(EpochLedgerError::RestoreSyncRequired);
+    };
+    if db_epoch != ledger.change_epoch || db_digest != ledger.revocation_digest() {
+        return Err(EpochLedgerError::RestoreSyncRequired);
+    }
+    if count_unapplied_revocations_in_conn(conn, &ledger).await? > 0 {
+        return Err(EpochLedgerError::RestoreSyncRequired);
+    }
+
+    Ok(PreparedVaultEpoch {
+        ledger,
+        path: path.to_path_buf(),
+    })
+}
+
+impl PreparedVaultEpoch {
+    /// Persist Phase 1 (`pending_epoch`) to the external ledger and update DB
+    /// `model_vault_change_epoch` in the active transaction.
+    pub async fn stage_in_tx(
+        mut self,
+        conn: &mut PgConnection,
+        events: &[VaultRevocationEvent],
+    ) -> Result<StagedVaultEpoch, EpochLedgerError> {
+        let next_epoch = self.ledger.change_epoch.saturating_add(1);
+        self.ledger.pending_epoch = Some(next_epoch);
+        for event in events {
+            match *event {
+                VaultRevocationEvent::PersonalKey(id) => {
+                    self.ledger.revoked_personal_link_ids.insert(id);
+                }
+                VaultRevocationEvent::TeamPrimary(id) => {
+                    self.ledger.revoked_primary_credential_ids.insert(id);
+                }
+                VaultRevocationEvent::TeamFallback(id) => {
+                    self.ledger.revoked_chain_entry_ids.insert(id);
+                }
+                VaultRevocationEvent::EpochBumpOnly => {}
+            }
+        }
+        let digest = self.ledger.revocation_digest();
+        // Phase 1: persist pending epoch externally BEFORE committing DB.
+        self.ledger.save_atomic(&self.path)?;
+
+        sqlx::query(
+            "INSERT INTO model_vault_change_epoch (id, change_epoch, last_revocation_digest, updated_at) \
+             VALUES (true, $1, $2, now()) \
+             ON CONFLICT (id) DO UPDATE \
+                SET change_epoch = EXCLUDED.change_epoch, \
+                    last_revocation_digest = EXCLUDED.last_revocation_digest, \
+                    updated_at = now()",
+        )
+        .bind(i64::try_from(next_epoch).unwrap_or(i64::MAX))
+        .bind(&digest)
+        .execute(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
+
+        Ok(StagedVaultEpoch {
+            ledger: self.ledger,
+            path: self.path,
+            next_epoch,
+        })
+    }
+}
+
+impl StagedVaultEpoch {
+    /// Phase 2: finalize the external ledger after DB `tx.commit()` succeeded.
+    pub fn finalize(mut self) -> Result<u64, EpochLedgerError> {
+        self.ledger.change_epoch = self.next_epoch;
+        self.ledger.pending_epoch = None;
+        self.ledger.save_atomic(&self.path)?;
+        Ok(self.next_epoch)
+    }
+}
+
 /// Initialize a brand-new empty DB and external epoch ledger together.
 /// Refuses if the DB already holds any keys or a non-zero epoch (ADR-0228 line 176).
 pub async fn initialize_epoch_ledger_in_pg(
@@ -1135,128 +1367,97 @@ pub async fn initialize_epoch_ledger_in_pg(
     installation_id: &str,
     path: &Path,
 ) -> Result<ExternalVaultEpochLedger, EpochLedgerError> {
-    let mut tx = pool.begin().await.map_err(DbError::from)?;
-    assert_worker_role(&mut tx)
+    let mut guard = acquire_vault_epoch_lock(pool).await?;
+    let result = async {
+        let mut tx = guard.begin().await?;
+        assert_worker_role(&mut tx)
+            .await
+            .map_err(|_| EpochLedgerError::UnauthorizedRole)?;
+
+        let existing_keys_or_epoch: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM provider_link) \
+                 OR EXISTS(SELECT 1 FROM provider_link_chain) \
+                 OR EXISTS(SELECT 1 FROM personal_provider_link) \
+                 OR EXISTS(SELECT 1 FROM model_vault_change_epoch WHERE change_epoch > 0)",
+        )
+        .fetch_one(&mut *tx)
         .await
-        .map_err(|_| EpochLedgerError::UnauthorizedRole)?;
+        .map_err(DbError::from)?;
+        if existing_keys_or_epoch {
+            tx.rollback().await.map_err(DbError::from)?;
+            return Err(EpochLedgerError::ExistingInstallationRefused);
+        }
 
-    let existing_keys_or_epoch: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM provider_link) \
-             OR EXISTS(SELECT 1 FROM provider_link_chain) \
-             OR EXISTS(SELECT 1 FROM personal_provider_link) \
-             OR EXISTS(SELECT 1 FROM model_vault_change_epoch WHERE change_epoch > 0)",
-    )
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
-    if existing_keys_or_epoch {
-        tx.rollback().await.map_err(DbError::from)?;
-        return Err(EpochLedgerError::ExistingInstallationRefused);
+        let ledger = ExternalVaultEpochLedger::empty(installation_id);
+        let digest = ledger.revocation_digest();
+        sqlx::query(
+            "INSERT INTO model_vault_change_epoch (id, change_epoch, last_revocation_digest) \
+             VALUES (true, 0, $1) \
+             ON CONFLICT (id) DO UPDATE \
+                SET change_epoch = 0, last_revocation_digest = EXCLUDED.last_revocation_digest, updated_at = now()",
+        )
+        .bind(&digest)
+        .execute(&mut *tx)
+        .await
+        .map_err(DbError::from)?;
+
+        ledger.save_atomic(path)?;
+        tx.commit().await.map_err(DbError::from)?;
+        Ok(ledger)
     }
-
-    let ledger = ExternalVaultEpochLedger::empty(installation_id);
-    let digest = ledger.revocation_digest();
-    sqlx::query(
-        "INSERT INTO model_vault_change_epoch (id, change_epoch, last_revocation_digest) \
-         VALUES (true, 0, $1) \
-         ON CONFLICT (id) DO UPDATE \
-            SET change_epoch = 0, last_revocation_digest = EXCLUDED.last_revocation_digest, updated_at = now()",
-    )
-    .bind(&digest)
-    .execute(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
-
-    ledger.save_atomic(path)?;
-    tx.commit().await.map_err(DbError::from)?;
-    Ok(ledger)
+    .await;
+    guard.unlock().await;
+    result
 }
 
 /// Record a monotonic credential mutation / revocation in BOTH the external
-/// ledger and DB using a crash-safe pending marker.
+/// ledger and DB using a crash-safe pending marker, serialized under both the
+/// PostgreSQL advisory lock and `model_vault_change_epoch FOR UPDATE`.
 pub async fn record_vault_revocation_epoch_in_pg(
     pool: &PgPool,
     path: &Path,
     installation_id: &str,
     event: VaultRevocationEvent,
 ) -> Result<u64, EpochLedgerError> {
-    let mut ledger = ExternalVaultEpochLedger::load(path)?;
-    if ledger.installation_id != installation_id {
-        return Err(EpochLedgerError::InstallationMismatch);
-    }
-    if ledger.pending_epoch.is_some() {
-        return Err(EpochLedgerError::PendingMutationPresent);
-    }
-    let next_epoch = ledger.change_epoch.saturating_add(1);
-    ledger.pending_epoch = Some(next_epoch);
-    match event {
-        VaultRevocationEvent::PersonalKey(id) => {
-            ledger.revoked_personal_link_ids.insert(id);
-        }
-        VaultRevocationEvent::TeamPrimary(id) => {
-            ledger.revoked_primary_credential_ids.insert(id);
-        }
-        VaultRevocationEvent::TeamFallback(id) => {
-            ledger.revoked_chain_entry_ids.insert(id);
-        }
-        VaultRevocationEvent::EpochBumpOnly => {}
-    }
-    let digest = ledger.revocation_digest();
-    // Phase 1: persist pending epoch externally BEFORE committing DB.
-    ledger.save_atomic(path)?;
+    let mut guard = acquire_vault_epoch_lock(pool).await?;
+    let result = async {
+        let mut tx = guard.begin().await?;
+        let prepared = prepare_vault_epoch_in_tx(&mut tx, path, installation_id).await?;
 
-    let mut tx = pool.begin().await.map_err(DbError::from)?;
-    assert_worker_role(&mut tx)
-        .await
-        .map_err(|_| EpochLedgerError::UnauthorizedRole)?;
-
-    match event {
-        VaultRevocationEvent::PersonalKey(id) => {
-            sqlx::query(
-                "UPDATE personal_provider_link SET revoked_at = COALESCE(revoked_at, now()) WHERE id = $1",
-            )
-            .bind(id)
-            .execute(&mut *tx)
-            .await
-            .map_err(DbError::from)?;
-        }
-        VaultRevocationEvent::TeamPrimary(id) => {
-            sqlx::query("DELETE FROM provider_link WHERE id = true AND credential_id = $1")
+        match event {
+            VaultRevocationEvent::PersonalKey(id) => {
+                sqlx::query(
+                    "UPDATE personal_provider_link SET revoked_at = COALESCE(revoked_at, now()) WHERE id = $1",
+                )
                 .bind(id)
                 .execute(&mut *tx)
                 .await
                 .map_err(DbError::from)?;
+            }
+            VaultRevocationEvent::TeamPrimary(id) => {
+                sqlx::query("DELETE FROM provider_link WHERE id = true AND credential_id = $1")
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(DbError::from)?;
+            }
+            VaultRevocationEvent::TeamFallback(id) => {
+                sqlx::query("DELETE FROM provider_link_chain WHERE id = $1")
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(DbError::from)?;
+            }
+            VaultRevocationEvent::EpochBumpOnly => {}
         }
-        VaultRevocationEvent::TeamFallback(id) => {
-            sqlx::query("DELETE FROM provider_link_chain WHERE id = $1")
-                .bind(id)
-                .execute(&mut *tx)
-                .await
-                .map_err(DbError::from)?;
-        }
-        VaultRevocationEvent::EpochBumpOnly => {}
+
+        let staged = prepared.stage_in_tx(&mut tx, &[event]).await?;
+        tx.commit().await.map_err(DbError::from)?;
+        staged.finalize()
     }
-
-    sqlx::query(
-        "INSERT INTO model_vault_change_epoch (id, change_epoch, last_revocation_digest, updated_at) \
-         VALUES (true, $1, $2, now()) \
-         ON CONFLICT (id) DO UPDATE \
-            SET change_epoch = EXCLUDED.change_epoch, \
-                last_revocation_digest = EXCLUDED.last_revocation_digest, \
-                updated_at = now()",
-    )
-    .bind(i64::try_from(next_epoch).unwrap_or(i64::MAX))
-    .bind(&digest)
-    .execute(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
-    tx.commit().await.map_err(DbError::from)?;
-
-    // Phase 2: finalize external epoch after DB commit.
-    ledger.change_epoch = next_epoch;
-    ledger.pending_epoch = None;
-    ledger.save_atomic(path)?;
-    Ok(next_epoch)
+    .await;
+    guard.unlock().await;
+    result
 }
 
 /// Fail-closed gate run before any outbound model call, probe, or photo request
@@ -1311,44 +1512,9 @@ pub async fn verify_vault_epoch_gate_in_pg(
         return Err(VaultEpochBlocked::RevocationDigestMismatch);
     }
 
-    let mut unapplied = 0usize;
-    if !ledger.revoked_personal_link_ids.is_empty() {
-        let ids: Vec<Uuid> = ledger.revoked_personal_link_ids.iter().copied().collect();
-        let active_revoked: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM personal_provider_link \
-              WHERE id = ANY($1) AND revoked_at IS NULL",
-        )
-        .bind(&ids)
-        .fetch_one(&mut *conn)
+    let unapplied = count_unapplied_revocations_in_conn(&mut conn, &ledger)
         .await
         .map_err(|_| VaultEpochBlocked::DbReadError)?;
-        unapplied += usize::try_from(active_revoked).unwrap_or(1);
-    }
-    if !ledger.revoked_primary_credential_ids.is_empty() {
-        let ids: Vec<Uuid> = ledger
-            .revoked_primary_credential_ids
-            .iter()
-            .copied()
-            .collect();
-        let active_primary: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM provider_link WHERE id = true AND credential_id = ANY($1)",
-        )
-        .bind(&ids)
-        .fetch_one(&mut *conn)
-        .await
-        .map_err(|_| VaultEpochBlocked::DbReadError)?;
-        unapplied += usize::try_from(active_primary).unwrap_or(1);
-    }
-    if !ledger.revoked_chain_entry_ids.is_empty() {
-        let ids: Vec<Uuid> = ledger.revoked_chain_entry_ids.iter().copied().collect();
-        let active_chain: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM provider_link_chain WHERE id = ANY($1)")
-                .bind(&ids)
-                .fetch_one(&mut *conn)
-                .await
-                .map_err(|_| VaultEpochBlocked::DbReadError)?;
-        unapplied += usize::try_from(active_chain).unwrap_or(1);
-    }
     if unapplied > 0 {
         return Err(VaultEpochBlocked::UnappliedRevocations { count: unapplied });
     }
@@ -1368,100 +1534,117 @@ pub async fn reconcile_restored_vault_in_pg(
     allow_local_loopback: bool,
     egress: &EgressPolicy,
 ) -> Result<RestoreReconcileReport, EpochLedgerError> {
-    let mut ledger = ExternalVaultEpochLedger::load(path)?;
-    if ledger.installation_id != expected_installation_id {
-        return Err(EpochLedgerError::InstallationMismatch);
-    }
-    let target_epoch = ledger.pending_epoch.unwrap_or(ledger.change_epoch);
-    let digest = ledger.revocation_digest();
+    let mut guard = acquire_vault_epoch_lock(pool).await?;
+    let result = async {
+        let mut ledger = ExternalVaultEpochLedger::load(path)?;
+        if ledger.installation_id != expected_installation_id {
+            return Err(EpochLedgerError::InstallationMismatch);
+        }
+        let target_epoch = ledger.pending_epoch.unwrap_or(ledger.change_epoch);
+        let digest = ledger.revocation_digest();
 
-    let mut tx = pool.begin().await.map_err(DbError::from)?;
-    assert_worker_role(&mut tx)
-        .await
-        .map_err(|_| EpochLedgerError::UnauthorizedRole)?;
+        let mut tx = guard.begin().await?;
+        assert_worker_role(&mut tx)
+            .await
+            .map_err(|_| EpochLedgerError::UnauthorizedRole)?;
 
-    let personal_ids: Vec<Uuid> = ledger.revoked_personal_link_ids.iter().copied().collect();
-    let personal_revocations_applied = if personal_ids.is_empty() {
-        0
-    } else {
-        sqlx::query(
-            "UPDATE personal_provider_link SET revoked_at = now() \
-              WHERE id = ANY($1) AND revoked_at IS NULL",
+        let _ = sqlx::query(
+            "SELECT change_epoch FROM model_vault_change_epoch WHERE id = true FOR UPDATE",
         )
-        .bind(&personal_ids)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(DbError::from)?;
+
+        let personal_ids: Vec<Uuid> = ledger.revoked_personal_link_ids.iter().copied().collect();
+        let personal_revocations_applied = if personal_ids.is_empty() {
+            0
+        } else {
+            sqlx::query(
+                "UPDATE personal_provider_link SET revoked_at = now() \
+                  WHERE id = ANY($1) AND revoked_at IS NULL",
+            )
+            .bind(&personal_ids)
+            .execute(&mut *tx)
+            .await
+            .map_err(DbError::from)?
+            .rows_affected()
+        };
+
+        let primary_ids: Vec<Uuid> = ledger
+            .revoked_primary_credential_ids
+            .iter()
+            .copied()
+            .collect();
+        let primary_revocations_applied = if primary_ids.is_empty() {
+            0
+        } else {
+            sqlx::query("DELETE FROM provider_link WHERE id = true AND credential_id = ANY($1)")
+                .bind(&primary_ids)
+                .execute(&mut *tx)
+                .await
+                .map_err(DbError::from)?
+                .rows_affected()
+        };
+
+        let chain_ids: Vec<Uuid> = ledger.revoked_chain_entry_ids.iter().copied().collect();
+        let chain_revocations_applied = if chain_ids.is_empty() {
+            0
+        } else {
+            sqlx::query("DELETE FROM provider_link_chain WHERE id = ANY($1)")
+                .bind(&chain_ids)
+                .execute(&mut *tx)
+                .await
+                .map_err(DbError::from)?
+                .rows_affected()
+        };
+
+        sqlx::query(
+            "INSERT INTO model_vault_change_epoch (id, change_epoch, last_revocation_digest, updated_at) \
+             VALUES (true, $1, $2, now()) \
+             ON CONFLICT (id) DO UPDATE \
+                SET change_epoch = EXCLUDED.change_epoch, \
+                    last_revocation_digest = EXCLUDED.last_revocation_digest, \
+                    updated_at = now()",
+        )
+        .bind(i64::try_from(target_epoch).unwrap_or(i64::MAX))
+        .bind(&digest)
         .execute(&mut *tx)
         .await
-        .map_err(DbError::from)?
-        .rows_affected()
-    };
+        .map_err(DbError::from)?;
 
-    let primary_ids: Vec<Uuid> = ledger
-        .revoked_primary_credential_ids
-        .iter()
-        .copied()
-        .collect();
-    let primary_revocations_applied = if primary_ids.is_empty() {
-        0
-    } else {
-        sqlx::query("DELETE FROM provider_link WHERE id = true AND credential_id = ANY($1)")
-            .bind(&primary_ids)
-            .execute(&mut *tx)
-            .await
-            .map_err(DbError::from)?
-            .rows_affected()
-    };
+        let inventory = collect_model_vault_legacy_inventory(
+            &mut tx,
+            environment,
+            allow_local_loopback,
+            egress,
+        )
+        .await?;
 
-    let chain_ids: Vec<Uuid> = ledger.revoked_chain_entry_ids.iter().copied().collect();
-    let chain_revocations_applied = if chain_ids.is_empty() {
-        0
-    } else {
-        sqlx::query("DELETE FROM provider_link_chain WHERE id = ANY($1)")
-            .bind(&chain_ids)
-            .execute(&mut *tx)
-            .await
-            .map_err(DbError::from)?
-            .rows_affected()
-    };
+        tx.commit().await.map_err(DbError::from)?;
 
-    sqlx::query(
-        "INSERT INTO model_vault_change_epoch (id, change_epoch, last_revocation_digest, updated_at) \
-         VALUES (true, $1, $2, now()) \
-         ON CONFLICT (id) DO UPDATE \
-            SET change_epoch = EXCLUDED.change_epoch, \
-                last_revocation_digest = EXCLUDED.last_revocation_digest, \
-                updated_at = now()",
-    )
-    .bind(i64::try_from(target_epoch).unwrap_or(i64::MAX))
-    .bind(&digest)
-    .execute(&mut *tx)
-    .await
-    .map_err(DbError::from)?;
+        if ledger.pending_epoch.is_some() {
+            ledger.change_epoch = target_epoch;
+            ledger.pending_epoch = None;
+            ledger.save_atomic(path)?;
+        }
 
-    let inventory =
-        collect_model_vault_legacy_inventory(&mut tx, environment, allow_local_loopback, egress)
-            .await?;
+        let quarantined_rows = inventory.quarantine.len();
+        let total_active = inventory.remaining_active_legacy_count() + inventory.counts.migrated_v2;
+        let verified_active_rows = total_active.saturating_sub(quarantined_rows);
 
-    tx.commit().await.map_err(DbError::from)?;
-
-    if ledger.pending_epoch.is_some() {
-        ledger.change_epoch = target_epoch;
-        ledger.pending_epoch = None;
-        ledger.save_atomic(path)?;
+        Ok(RestoreReconcileReport {
+            aligned_epoch: target_epoch,
+            personal_revocations_applied,
+            primary_revocations_applied,
+            chain_revocations_applied,
+            verified_active_rows,
+            quarantined_rows,
+            inventory,
+        })
     }
-
-    let quarantined_rows = inventory.quarantine.len();
-    let total_active = inventory.remaining_active_legacy_count() + inventory.counts.migrated_v2;
-    let verified_active_rows = total_active.saturating_sub(quarantined_rows);
-
-    Ok(RestoreReconcileReport {
-        aligned_epoch: target_epoch,
-        personal_revocations_applied,
-        primary_revocations_applied,
-        chain_revocations_applied,
-        verified_active_rows,
-        quarantined_rows,
-        inventory,
-    })
+    .await;
+    guard.unlock().await;
+    result
 }
 
 #[cfg(test)]

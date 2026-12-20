@@ -234,9 +234,12 @@ impl AgentWorker {
     fn open_primary_for_failover(&self, stored: &StoredProviderLink) -> Option<ResolvedTransport> {
         let master_key = self.config.provider_link_master_key.as_deref()?;
         let decrypted = if stored.is_confirmed_unmigrated() {
+            if !self.config.model_vault_legacy_read_enabled {
+                return None;
+            }
             decrypt_link(stored, master_key).ok()?
         } else {
-            let reader = self.config.model_vault.reader(master_key).ok()?;
+            let reader = self.model_vault_reader(master_key).ok()?;
             decrypt_link_for_vault(stored, &reader).ok()?
         };
         if !decrypted.is_usable() {
@@ -281,9 +284,12 @@ impl AgentWorker {
         }
         let master_key = self.config.provider_link_master_key.as_deref()?;
         let decrypted = if entry.is_confirmed_unmigrated() {
+            if !self.config.model_vault_legacy_read_enabled {
+                return None;
+            }
             decrypt_chain_entry(entry, master_key)?
         } else {
-            let reader = self.config.model_vault.reader(master_key).ok()?;
+            let reader = self.model_vault_reader(master_key).ok()?;
             decrypt_chain_entry_for_vault(entry, &reader).ok()?
         };
         if decrypted.base_url.trim().is_empty()
@@ -434,6 +440,14 @@ impl AgentWorker {
         read_floor_snapshot: crate::read_floor::ReadFloorSnapshot,
     ) -> LiveCallExecution {
         let workspace_id = job.workspace_id;
+
+        if self.check_vault_epoch_gate().await.is_err() {
+            return LiveCallExecution::StoppedBeforeSend {
+                reason: "model vault requires restore reconciliation before outbound calls"
+                    .to_string(),
+                endpoint: initial_transport.endpoint.clone(),
+            };
+        }
 
         // 1. Load primary (`provider_link`) and fallback hops (`provider_link_chain`) from PG.
         let (stored_primary, stored_chain) = {
@@ -1084,7 +1098,9 @@ impl AgentWorker {
                     );
 
                     if let Some(next_key_id) = decision.next_key_id {
-                        if transports.contains_key(&next_key_id) {
+                        if transports.contains_key(&next_key_id)
+                            && self.check_vault_epoch_gate().await.is_ok()
+                        {
                             tracing::info!(
                                 outbox_id = job.id,
                                 run_id = %run_id,
@@ -1177,5 +1193,261 @@ mod tests {
             AttemptCostState::UnknownUnpriced,
             true
         ));
+    }
+
+    #[tokio::test]
+    async fn failover_openers_enforce_legacy_read_cutoff_and_keep_v2_working() {
+        use momo_settings::{
+            seal_bearer, seal_v2, ModelCredentialPurpose, ModelCredentialScope,
+            ModelEnvelopeColumns, ModelVaultBinding, ModelVaultConfig, ModelVaultMasterKey,
+            MODEL_ENVELOPE_VERSION_V2,
+        };
+
+        const MASTER: &str = "failover-legacy-cutoff-master-7793";
+        const INST: &str = "inst-failover-cutoff-7793";
+
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://127.0.0.1:1/momo_unused")
+            .expect("lazy pool");
+        let vault_cfg = ModelVaultConfig {
+            new_envelope_write_enabled: true,
+            installation_id: Some(INST.to_string()),
+            master_key_ref: "m-ref-v2".to_string(),
+            wrap_generation: 2,
+        };
+
+        let mut cfg_closed = crate::WorkerConfig::for_target("postgres://127.0.0.1:1/momo_unused");
+        cfg_closed.provider_link_master_key = Some(MASTER.to_string());
+        cfg_closed.model_vault = vault_cfg.clone();
+        cfg_closed.model_vault_legacy_read_enabled = false;
+        cfg_closed.live_key_failover_enabled = true;
+        let worker_closed = AgentWorker::new(
+            pool.clone(),
+            Arc::new(crate::provider::MockChatProvider::echo()),
+            cfg_closed,
+        );
+
+        let mut cfg_open = crate::WorkerConfig::for_target("postgres://127.0.0.1:1/momo_unused");
+        cfg_open.provider_link_master_key = Some(MASTER.to_string());
+        cfg_open.model_vault = vault_cfg;
+        cfg_open.model_vault_legacy_read_enabled = true;
+        cfg_open.live_key_failover_enabled = true;
+        let worker_open = AgentWorker::new(
+            pool,
+            Arc::new(crate::provider::MockChatProvider::echo()),
+            cfg_open,
+        );
+
+        let legacy_primary = StoredProviderLink {
+            credential_id: Uuid::new_v4(),
+            base_url: "https://api.openai.com/v1".to_string(),
+            bearer_ciphertext: seal_bearer("sk-legacy-primary-7793", MASTER).expect("seal"),
+            mode: "external-hermes".to_string(),
+            provider_format: None,
+            envelope: ModelEnvelopeColumns::legacy_unmigrated(),
+            updated_by_member_id: None,
+            updated_at_ms: 100,
+        };
+        let legacy_chain = StoredChainEntry {
+            id: Uuid::new_v4(),
+            position: 1,
+            base_url: "https://api.openai.com/v1".to_string(),
+            bearer_ciphertext: seal_bearer("sk-legacy-backup-7793", MASTER).expect("seal"),
+            mode: "external-hermes".to_string(),
+            enabled: true,
+            provider_format: None,
+            envelope: ModelEnvelopeColumns::legacy_unmigrated(),
+            updated_by_member_id: None,
+            updated_at_ms: 100,
+        };
+
+        assert!(
+            worker_open
+                .open_primary_for_failover(&legacy_primary)
+                .is_some(),
+            "positive control: legacy primary opens when legacy_read_enabled=true"
+        );
+        assert!(
+            worker_open
+                .open_chain_entry_for_failover(&legacy_chain)
+                .is_some(),
+            "positive control: legacy backup opens when legacy_read_enabled=true"
+        );
+        assert!(
+            worker_closed
+                .open_primary_for_failover(&legacy_primary)
+                .is_none(),
+            "legacy format 1 primary must be closed when MODEL_VAULT_LEGACY_READ_ENABLED=false"
+        );
+        assert!(
+            worker_closed
+                .open_chain_entry_for_failover(&legacy_chain)
+                .is_none(),
+            "legacy format 1 backup must be closed when MODEL_VAULT_LEGACY_READ_ENABLED=false"
+        );
+
+        let mk = ModelVaultMasterKey::new("m-ref-v2", 2, MASTER).expect("mk");
+        let v2_primary_id = Uuid::new_v4();
+        let v2_primary_env = seal_v2(
+            "sk-v2-primary-7793",
+            &ModelVaultBinding {
+                installation_id: INST.to_string(),
+                purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+                credential_row_id: v2_primary_id,
+                provider: "openai".to_string(),
+                allowed_destination: "https://api.openai.com/v1".to_string(),
+                envelope_format: MODEL_ENVELOPE_VERSION_V2,
+                body_generation: 1,
+                scope: ModelCredentialScope::Installation,
+            },
+            &mk,
+        )
+        .expect("seal v2 primary");
+        let v2_primary = StoredProviderLink {
+            credential_id: v2_primary_id,
+            base_url: "https://api.openai.com/v1".to_string(),
+            bearer_ciphertext: Vec::new(),
+            mode: "external-hermes".to_string(),
+            provider_format: Some("openai".to_string()),
+            envelope: v2_primary_env.into_columns(),
+            updated_by_member_id: None,
+            updated_at_ms: 200,
+        };
+        let v2_chain_id = Uuid::new_v4();
+        let v2_chain_env = seal_v2(
+            "sk-v2-backup-7793",
+            &ModelVaultBinding {
+                installation_id: INST.to_string(),
+                purpose: ModelCredentialPurpose::InstanceTeamFallback,
+                credential_row_id: v2_chain_id,
+                provider: "openai".to_string(),
+                allowed_destination: "https://api.openai.com/v1".to_string(),
+                envelope_format: MODEL_ENVELOPE_VERSION_V2,
+                body_generation: 1,
+                scope: ModelCredentialScope::Installation,
+            },
+            &mk,
+        )
+        .expect("seal v2 chain");
+        let v2_chain = StoredChainEntry {
+            id: v2_chain_id,
+            position: 1,
+            base_url: "https://api.openai.com/v1".to_string(),
+            bearer_ciphertext: Vec::new(),
+            mode: "external-hermes".to_string(),
+            enabled: true,
+            provider_format: Some("openai".to_string()),
+            envelope: v2_chain_env.into_columns(),
+            updated_by_member_id: None,
+            updated_at_ms: 200,
+        };
+        assert!(
+            worker_closed
+                .open_primary_for_failover(&v2_primary)
+                .is_some(),
+            "v2 primary must still open when MODEL_VAULT_LEGACY_READ_ENABLED=false"
+        );
+        assert!(
+            worker_closed
+                .open_chain_entry_for_failover(&v2_chain)
+                .is_some(),
+            "v2 backup must still open when MODEL_VAULT_LEGACY_READ_ENABLED=false"
+        );
+    }
+
+    #[tokio::test]
+    async fn execute_live_call_with_failover_stops_before_send_when_epoch_gate_closed() {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://127.0.0.1:1/momo_unused")
+            .expect("lazy pool");
+        let provider = Arc::new(crate::provider::MockChatProvider::echo());
+        let missing_ledger = std::env::temp_dir().join(format!(
+            "momo-missing-epoch-failover-{}.json",
+            Uuid::new_v4().simple()
+        ));
+        let mut cfg = crate::WorkerConfig::for_target("postgres://127.0.0.1:1/momo_unused");
+        cfg.live_key_failover_enabled = true;
+        cfg.model_vault_epoch_ledger_path = Some(missing_ledger);
+        let worker = AgentWorker::new(pool, provider.clone(), cfg);
+
+        let ws = Uuid::new_v4();
+        let ch = Uuid::new_v4();
+        let agent = Uuid::new_v4();
+        let run_id = Uuid::new_v4();
+        let now = chrono::Utc::now();
+        let job = ClaimedAgentJob {
+            id: 1,
+            workspace_id: ws,
+            attempts: 1,
+            method: "agent.job".to_string(),
+            payload: "{}".to_string(),
+            partition_key: Some(agent),
+            lease_id: Uuid::new_v4(),
+            lease_expires_at: now,
+            created_at: now,
+        };
+        let payload: AgentJobPayload = serde_json::from_value(serde_json::json!({
+            "channel_id": ch,
+            "agent_member_id": agent,
+            "model": "gpt-4o-mini",
+            "author_member_id": Uuid::new_v4(),
+            "run_id": run_id,
+            "prompt": "hello"
+        }))
+        .expect("decode payload");
+        let initial_transport = ResolvedTransport {
+            endpoint: ProviderEndpoint {
+                base_url: "https://api.openai.com/v1".to_string(),
+                bearer: "sk-initial-7793".to_string(),
+                source: ProviderSource::Database.as_str(),
+                wire: ProviderWire::ChatCompletions,
+                account_id: None,
+            },
+            credential: LinkCredential::Bearer("sk-initial-7793".to_string()),
+            link_updated_at_ms: Some(1),
+            link_vault_meta: None,
+            key_ref_id: Some(Uuid::new_v4()),
+        };
+        let request = ChatRequest {
+            model: "gpt-4o-mini".to_string(),
+            provider: None,
+            messages: vec![],
+            max_tokens: Some(64),
+            tools: vec![],
+            momo_tools: vec![],
+        };
+        let mut job_state = LiveKeyJobState::default();
+        let execution = worker
+            .execute_live_call_with_failover(
+                &job,
+                &payload,
+                run_id,
+                1,
+                &initial_transport,
+                &request,
+                10,
+                true,
+                momo_agent::AgentRunAddress {
+                    workspace_id: ws,
+                    channel_id: ch,
+                    agent_member_id: agent,
+                    run_id,
+                },
+                None,
+                None,
+                Instant::now(),
+                Duration::from_secs(30),
+                0,
+                LiveKeyPinContext::NotPinned,
+                false,
+                &mut job_state,
+                crate::read_floor::ReadFloorSnapshot::Exempt,
+            )
+            .await;
+        assert!(
+            matches!(execution, LiveCallExecution::StoppedBeforeSend { .. }),
+            "epoch gate failure must stop failover execution before any DB read or outbound call"
+        );
+        assert_eq!(provider.calls().len(), 0);
     }
 }

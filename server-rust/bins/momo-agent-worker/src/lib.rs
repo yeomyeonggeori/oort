@@ -6097,6 +6097,9 @@ impl AgentWorker {
                 reason,
             })
         };
+        if self.check_vault_epoch_gate().await.is_err() {
+            return unresolved("vault_restore_sync_required", None);
+        }
         match pin.kind {
             PinKind::OperatorEnv => {
                 let env = self.env_transport();
@@ -8809,5 +8812,61 @@ mod tests {
             payload.grants_for_turn().is_none(),
             "personal app grants must be 0 on signal run"
         );
+    }
+
+    #[tokio::test]
+    async fn operator_env_pin_is_blocked_when_vault_epoch_gate_requires_restore_sync() {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://127.0.0.1:1/momo_unused")
+            .expect("lazy pool");
+        let pin = StoredAgentPin {
+            agent_member_id: Uuid::new_v4(),
+            kind: PinKind::OperatorEnv,
+            link_position: None,
+            link_endpoint_label: None,
+            pinned_by_member_id: None,
+            updated_at_ms: 1,
+            model_route: None,
+        };
+
+        let mut cfg_open = WorkerConfig::for_target("postgres://127.0.0.1:1/momo_unused");
+        cfg_open.provider.base_url = "https://operator-env.example.com/v1".to_string();
+        cfg_open.provider.bearer = "sk-operator-env-7793".to_string();
+        let worker_open = AgentWorker::new(
+            pool.clone(),
+            Arc::new(provider::MockChatProvider::echo()),
+            cfg_open,
+        );
+        assert!(
+            matches!(
+                worker_open.resolve_stored_pin(&pin).await,
+                PinOutcome::Applied(_, _, PinKind::OperatorEnv)
+            ),
+            "positive control: OperatorEnv pin resolves when epoch gate is not configured"
+        );
+
+        let missing_ledger = std::env::temp_dir().join(format!(
+            "momo-missing-epoch-oppin-{}.json",
+            Uuid::new_v4().simple()
+        ));
+        let mut cfg_gated = WorkerConfig::for_target("postgres://127.0.0.1:1/momo_unused");
+        cfg_gated.provider.base_url = "https://operator-env.example.com/v1".to_string();
+        cfg_gated.provider.bearer = "sk-operator-env-7793".to_string();
+        cfg_gated.model_vault_epoch_ledger_path = Some(missing_ledger);
+        let worker_gated = AgentWorker::new(
+            pool,
+            Arc::new(provider::MockChatProvider::echo()),
+            cfg_gated,
+        );
+        match worker_gated.resolve_stored_pin(&pin).await {
+            PinOutcome::Unresolved(detail) => {
+                assert_eq!(detail.kind, Some(PinKind::OperatorEnv));
+                assert_eq!(detail.reason, "vault_restore_sync_required");
+            }
+            other => panic!(
+                "OperatorEnv pin must be blocked by vault epoch gate before restore sync, got {:?}",
+                std::mem::discriminant(&other)
+            ),
+        }
     }
 }
