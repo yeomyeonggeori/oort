@@ -14,11 +14,13 @@
 
 use chrono::{TimeZone, Utc};
 use momo_server::routes::model_key_limits::{
-    dto_from_parts, ModelKeyLimitListResponse, MODEL_KEY_LIMITS_SCHEMA, MODEL_KEY_LIMIT_SCHEMA,
+    dto_from_parts, workspace_cap_dto_from_record, ModelKeyLimitListResponse,
+    MODEL_KEY_LIMITS_SCHEMA, MODEL_KEY_LIMIT_SCHEMA, WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA,
     WORKSPACE_SPEND_SCOPE_NOTE,
 };
 use momo_settings::{
     KeyLimitScope, ModelKeyLimitRecord, OptionalKeyLimit, WorkspaceKeyPeriodBalance,
+    WorkspaceMonthlyCapRecord,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -228,6 +230,43 @@ fn openapi_schemas_match_model_key_limit_wire_dtos_and_forbid_secrets_or_actual_
         put_slice.contains("\"404\":"),
         "PUT /model-key-limits/{{keyRefId}} must document 404 for missing or inaccessible references"
     );
+
+    // #7737 workspace-wide monthly cap DTO & OpenAPI schema parity + bounds + zero secrets.
+    let ws_cap_dto = workspace_cap_dto_from_record(&WorkspaceMonthlyCapRecord {
+        workspace_id: ws,
+        monthly_cap: OptionalKeyLimit::Unlimited,
+        updated_at: start,
+    });
+    let ws_cap_json =
+        serde_json::to_value(&ws_cap_dto).expect("serialize WorkspaceModelKeyMonthlyCapDto");
+    assert_eq!(
+        ws_cap_json["schema"],
+        WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA
+    );
+    assert!(ws_cap_json["monthlyCapMicroUsd"].is_null());
+    assert_eq!(
+        keys(&ws_cap_json),
+        property_names(&yaml, "WorkspaceModelKeyMonthlyCap"),
+        "WorkspaceModelKeyMonthlyCapDto fields must match OpenAPI WorkspaceModelKeyMonthlyCap"
+    );
+    assert_eq!(
+        property_names(&yaml, "PutWorkspaceModelKeyMonthlyCapRequest"),
+        vec!["monthlyCapMicroUsd".to_string()]
+    );
+    for schema_name in [
+        "PutWorkspaceModelKeyMonthlyCapRequest",
+        "WorkspaceModelKeyMonthlyCap",
+    ] {
+        let block = schema_block(&yaml, schema_name);
+        assert!(block.contains("additionalProperties: false"));
+        assert!(block.contains("nullable: true"));
+        assert!(block.contains("minimum: 0"));
+        assert!(block.contains("maximum: 1000000000000"));
+    }
+    assert!(
+        yaml.contains("\n  /v1/workspaces/{workspaceId}/model-key-monthly-cap:\n"),
+        "openapi.yaml must declare /v1/workspaces/{{workspaceId}}/model-key-monthly-cap"
+    );
 }
 
 #[test]
@@ -240,6 +279,8 @@ fn both_model_key_limit_operations_are_registered_in_sampled_manifest() {
     for line in [
         "GET /v1/workspaces/{workspaceId}/model-key-limits",
         "PUT /v1/workspaces/{workspaceId}/model-key-limits/{keyRefId}",
+        "GET /v1/workspaces/{workspaceId}/model-key-monthly-cap",
+        "PUT /v1/workspaces/{workspaceId}/model-key-monthly-cap",
     ] {
         assert!(
             sampled.lines().any(|l| l.trim() == line),

@@ -3603,4 +3603,72 @@ BEGIN
 END $vault$;
 -- END model-vault-column-lockdown
 
+-- BEGIN github-gate-job-lockdown (#7676; ADR-0205 증보 2026-12-10 §2 · ADR-0211 D6).
+-- Identical in 286_github_gate_job.sql, infra/rust/sql/bootstrap_roles.sql,
+-- infra/rust/sql/bootstrap_runtime_roles.sql, and infra/rust/sql/roles/{dev,runtime}/bootstrap.sql.in.
+-- momo_app enqueues and reads own-workspace rows (SELECT/INSERT only, RLS-bound); momo_worker leases,
+-- completes, expires stale leases, and purges old completed rows (SELECT/UPDATE/DELETE). Every other
+-- role and PUBLIC hold zero privileges. Zero new BYPASSRLS roles.
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.github_gate_job') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.github_gate_job FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE r
+      WHEN 'momo_app' THEN ARRAY['SELECT', 'INSERT']
+      WHEN 'momo_worker' THEN ARRAY['SELECT', 'UPDATE', 'DELETE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.github_gate_job FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.github_gate_job TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.github_gate_job', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on github_gate_job',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END github-gate-job-lockdown
+
+-- BEGIN webhook-ingress-log-lockdown (#7740, ADR-0115 증보 1 · ADR-0235 D10).
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.webhook_ingress_log') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.webhook_ingress_log FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.webhook_ingress_log FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.webhook_ingress_log TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.webhook_ingress_log', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on webhook_ingress_log',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END webhook-ingress-log-lockdown
+
 COMMIT;

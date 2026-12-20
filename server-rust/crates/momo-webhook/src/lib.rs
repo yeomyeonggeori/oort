@@ -90,20 +90,22 @@ pub use github::{
     GITHUB_DEFAULT_FEATURES, GITHUB_FEATURES, GITHUB_MAXIMUM_BODY_BYTES,
 };
 pub use ingress::{
-    attach_receipt_message, default_automation_stage, ingress_gate, insert_receipt,
-    load_native_ingress, load_native_ingress_at, load_native_receipt, load_slack_ingress,
-    load_slack_receipt, load_url_token_ingress, load_url_token_ingress_at, load_url_token_receipt,
-    native_hmac_secret, validated_group_key_path, AddressGateState, AutomationStage, IngressGate,
-    IngressReceipt, IngressStatus, IngressTarget, NewReceipt, SignalSeverity, SignalType,
+    attach_receipt_message, default_automation_stage, ingress_gate, insert_ingress_log,
+    insert_receipt, list_ingress_logs, load_native_ingress, load_native_ingress_at,
+    load_native_receipt, load_slack_ingress, load_slack_receipt, load_url_token_ingress,
+    load_url_token_ingress_at, load_url_token_receipt, native_hmac_secret,
+    validated_group_key_path, AddressGateState, AutomationStage, IngressGate, IngressLogRow,
+    IngressReceipt, IngressStatus, IngressTarget, NewIngressLog, NewReceipt, ReceiptOutcome,
+    SignalSeverity, SignalType, RECEIPT_LOG_LIMIT,
 };
 pub use installations::{
     agent_eligible_for_webhook_channel, channel_accepts_installation_by, create_installation,
-    list_installations, list_installations_visible_to, load_installation_for_update,
-    normalized_label, receive_url, revoke_installation, rotate_installation_secret,
-    update_installation_controls, update_installation_settings, validated_overlap_seconds,
-    CreatedInstallation, InstallationRow, InstallationSettingsUpdate, NewInstallation, WebhookMode,
-    DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS, MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID,
-    WEBHOOK_SETTINGS_NOTICE_KIND,
+    list_installations, list_installations_visible_to, load_installation_channel_id,
+    load_installation_for_update, normalized_label, receive_url, revoke_installation,
+    rotate_installation_secret, update_installation_controls, update_installation_settings,
+    validated_overlap_seconds, CreatedInstallation, InstallationRow, InstallationSettingsUpdate,
+    NewInstallation, WebhookMode, DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS,
+    MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID, WEBHOOK_SETTINGS_NOTICE_KIND,
 };
 pub use outbound::{
     is_denied_address, masked_subscription_url, parse_outbound_url, validated_resolved_addresses,
@@ -151,7 +153,7 @@ pub use subscriptions::{
     reset_delivery_failures, update_subscription, validated_channel_ids, validated_kinds,
     DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget, EventKind,
     RegisteredFailure, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
-    UpdateDestination, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS,
+    UpdateDestination, APPROVAL_RESOLVED_EVENT_KIND, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS,
     MAX_SUBSCRIPTIONS_PER_WORKSPACE, MAX_SUBSCRIPTION_CHANNELS, MESSAGE_CREATED_EVENT_KIND,
-    SUBSCRIPTION_FORMATS,
+    SUBSCRIPTION_DISABLED_EVENT_KIND, SUBSCRIPTION_FORMATS,
 };

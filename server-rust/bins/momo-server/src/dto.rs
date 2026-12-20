@@ -7517,6 +7517,26 @@ pub struct WebhookRawPayloadResponse {
     pub expires_at_ms: i64,
 }
 
+/// One inbound webhook receive-log entry (#7740, ADR-0115 증보 1 · ADR-0235 D10).
+/// Strictly five fields: timestamp, outcome, body bytes, redacted count, optional signal id.
+/// No request body, headers, URL token, or signing secret field exists on this type.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookReceiptDto {
+    pub received_at_ms: i64,
+    pub outcome: String,
+    pub body_bytes: i32,
+    pub redacted_count: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signal_id: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookReceiptListResponse {
+    pub receipts: Vec<WebhookReceiptDto>,
+}
+
 // ---------------------------------------------------------------------------
 // event subscriptions — outbound (#1222, openapi `event-subscriptions`)
 // ---------------------------------------------------------------------------

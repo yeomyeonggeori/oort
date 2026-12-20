@@ -179,6 +179,16 @@ async fn settle_expired_in_tx(
     if !mark_approval_expired_in_tx(&mut *conn, approval.id, now, EXPIRED_REASON).await? {
         return Ok(false);
     }
+    momo_outbox::enqueue_approval_resolved_in_tx(
+        &mut *conn,
+        workspace_id,
+        approval.id,
+        approval.channel_id,
+        "expired",
+        now,
+        momo_outbox::lifecycle_events_enabled_from_env(),
+    )
+    .await?;
     // ADR-0217: an admission card keeps its own words; only its status settles.
     // Every other card is settled in place below (ADR-0186 v6 R-b).
     let admission = approval.payload["origin"] == "dm_agent_admission";

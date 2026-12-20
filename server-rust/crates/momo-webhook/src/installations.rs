@@ -506,6 +506,22 @@ pub async fn load_installation_for_update(
     row.as_ref().map(decode).transpose().map_err(DbError::from)
 }
 
+/// Read-only channel lookup for one installation (used by receipt log reads without a write lock).
+pub async fn load_installation_channel_id(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    installation_id: Uuid,
+) -> Result<Option<Uuid>, DbError> {
+    sqlx::query_scalar(
+        "SELECT channel_id FROM webhook_installation WHERE id = $1 AND workspace_id = $2",
+    )
+    .bind(installation_id)
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
 /// Issue a replacement credential and put an expiry on every credential that was
 /// valid until now.
 ///

@@ -3,12 +3,13 @@
 //! **The only place in the Rust tree that opens the GitHub App's private key.** The api binary
 //! never does (`momo_settings::github_app`'s walk fails the PR that adds a second opener), and
 //! no other worker module does. What the gate does is a closed list ([`GateJob`]); this slice
-//! opens two of ADR-0205's four:
+//! opens three of ADR-0205's four:
 //!
 //! | job | GitHub calls | credential |
 //! |---|---|---|
 //! | [`GateJob::InstallationPermissions`] (작업 ④) | `GET /app/installations/{id}` | the App JWT only — no installation token is minted |
 //! | [`GateJob::RepoRead`] (작업 ①) | mint → `GET /repos/{owner}/{repo}/contents/{path}` → revoke | an installation token narrowed to **one repository · `contents: read`**, revoked right after the read on every path |
+//! | [`GateJob::BranchRules`] (작업 ③) | mint → `GET /repos/{owner}/{repo}/rules/branches/{branch}` → revoke | an installation token narrowed to **one repository · `metadata: read`**, revoked right after the read on every path |
 //!
 //! ## What holds
 //!
@@ -43,9 +44,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use momo_db::audit::{write_audit, AuditEntry};
-use momo_db::{with_tenant_tx, PgPool};
+use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_egress::{EgressGuard, HostLookup, SystemLookup};
 use momo_settings::github_app::{permissions_grant_both_writes, read_sealed_app_key};
+use momo_settings::github_gate_job::{
+    claim_github_gate_job, complete_github_gate_job_failure, complete_github_gate_job_success,
+    expire_stale_github_gate_jobs, purge_completed_github_gate_jobs, ref_is_plain,
+    repository_name_is_plain, GithubGateJobAnswer, GithubGateJobInput, GithubGateOutcomeCode,
+};
+pub use momo_settings::github_gate_job::{
+    BranchRulesSummary, InstallationGrantSummary as InstallationGrant,
+    DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS, GITHUB_GATE_JOB_RETENTION_DAYS,
+};
 use momo_settings::github_ingress::{
     find_installation, find_repository, list_workspace_installations, InstallationRecord,
     RepositoryRecord,
@@ -69,8 +79,6 @@ const MAX_API_JSON_BYTES: usize = 64 * 1024;
 /// An installation token longer than this is not one.
 const MAX_TOKEN_BYTES: usize = 8 * 1024;
 const MAX_PATH_BYTES: usize = 1024;
-const MAX_REF_BYTES: usize = 255;
-const MAX_REPO_PART_BYTES: usize = 100;
 /// The App JWT: issued a minute in the past (clock drift), valid nine minutes (GitHub's ceiling is ten).
 const APP_JWT_BACKDATE_SECS: i64 = 60;
 const APP_JWT_LIFETIME_SECS: i64 = 9 * 60;
@@ -144,6 +152,8 @@ pub enum GateJob {
     InstallationPermissions { installation_id: i64 },
     /// 작업 ①: one file of one repository the caller's workspace can see.
     RepoRead(RepoReadInput),
+    /// 작업 ③: active rules on one branch of one repository (`metadata: read` only).
+    BranchRules(BranchRulesInput),
 }
 
 impl GateJob {
@@ -151,16 +161,27 @@ impl GateJob {
         match self {
             GateJob::InstallationPermissions { .. } => "installation_permissions",
             GateJob::RepoRead(_) => "repo_read",
+            GateJob::BranchRules(_) => "branch_rules",
         }
     }
 
-    /// Does the job need the installation's write grant? Neither job of this slice does; the
+    /// Does the job need the installation's write grant? None of these three jobs does; the
     /// branch · PR door will, and [`admit`] already refuses a write job on a 「아직」 installation.
     fn needs_write(&self) -> bool {
         match self {
-            GateJob::InstallationPermissions { .. } | GateJob::RepoRead(_) => false,
+            GateJob::InstallationPermissions { .. }
+            | GateJob::RepoRead(_)
+            | GateJob::BranchRules(_) => false,
         }
     }
+}
+
+/// A branch rules check's whole input: the repository and one branch name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchRulesInput {
+    /// `owner/name`.
+    pub repository: String,
+    pub branch: String,
 }
 
 /// A read's whole input: the repository, the path and (optional) a branch, tag or commit.
@@ -188,16 +209,7 @@ impl fmt::Debug for RepoReadInput {
 pub enum GateAnswer {
     Permissions(InstallationGrant),
     File(RepoFile),
-}
-
-/// GitHub's answer about one installation, as levels. `writes_accepted` is the same truth the signed
-/// receiver uses (`permissions_grant_both_writes`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstallationGrant {
-    pub installation_id: i64,
-    pub contents: Option<String>,
-    pub pull_requests: Option<String>,
-    pub writes_accepted: bool,
+    BranchRules(BranchRulesSummary),
 }
 
 /// One file's bytes. `Debug` prints the repository and the length, never the content.
@@ -240,15 +252,19 @@ pub enum GateRefusal {
 
 impl GateRefusal {
     pub fn code(self) -> &'static str {
+        self.to_outcome_code().as_str()
+    }
+
+    pub fn to_outcome_code(self) -> GithubGateOutcomeCode {
         match self {
-            GateRefusal::Off => "github_gate_off",
-            GateRefusal::NotConfigured => "github_not_configured",
-            GateRefusal::NotPermitted => "github_not_permitted",
-            GateRefusal::InvalidInput => "github_invalid_input",
-            GateRefusal::NotFound => "github_not_found",
-            GateRefusal::TooLarge => "github_too_large",
-            GateRefusal::Upstream => "github_upstream",
-            GateRefusal::Unavailable => "github_unavailable",
+            GateRefusal::Off => GithubGateOutcomeCode::GateOff,
+            GateRefusal::NotConfigured => GithubGateOutcomeCode::NotConfigured,
+            GateRefusal::NotPermitted => GithubGateOutcomeCode::NotPermitted,
+            GateRefusal::InvalidInput => GithubGateOutcomeCode::InvalidInput,
+            GateRefusal::NotFound => GithubGateOutcomeCode::NotFound,
+            GateRefusal::TooLarge => GithubGateOutcomeCode::TooLarge,
+            GateRefusal::Upstream => GithubGateOutcomeCode::Upstream,
+            GateRefusal::Unavailable => GithubGateOutcomeCode::Unavailable,
         }
     }
 }
@@ -324,21 +340,25 @@ enum Endpoint {
     Installation,
     AccessTokens,
     Contents,
+    BranchRules,
     RevokeToken,
 }
 
 impl Endpoint {
     #[cfg(test)]
-    const ALL: [Endpoint; 4] = [
+    const ALL: [Endpoint; 5] = [
         Endpoint::Installation,
         Endpoint::AccessTokens,
         Endpoint::Contents,
+        Endpoint::BranchRules,
         Endpoint::RevokeToken,
     ];
 
     fn method(self) -> reqwest::Method {
         match self {
-            Endpoint::Installation | Endpoint::Contents => reqwest::Method::GET,
+            Endpoint::Installation | Endpoint::Contents | Endpoint::BranchRules => {
+                reqwest::Method::GET
+            }
             Endpoint::AccessTokens => reqwest::Method::POST,
             Endpoint::RevokeToken => reqwest::Method::DELETE,
         }
@@ -350,6 +370,7 @@ impl Endpoint {
             Endpoint::Installation => "/app/installations/{installation_id}",
             Endpoint::AccessTokens => "/app/installations/{installation_id}/access_tokens",
             Endpoint::Contents => "/repos/{owner}/{repo}/contents/{path}",
+            Endpoint::BranchRules => "/repos/{owner}/{repo}/rules/branches/{branch}",
             Endpoint::RevokeToken => "/installation/token",
         }
     }
@@ -361,6 +382,7 @@ struct Target<'a> {
     installation_id: i64,
     repository: Option<(&'a str, &'a str)>,
     path: &'a [String],
+    branch: Option<&'a str>,
     git_ref: Option<&'a str>,
 }
 
@@ -370,9 +392,16 @@ impl<'a> Target<'a> {
             installation_id,
             repository: None,
             path: &[],
+            branch: None,
             git_ref: None,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReadScope {
+    Contents,
+    Metadata,
 }
 
 enum Credential<'a> {
@@ -488,6 +517,10 @@ impl GithubGate {
                 .repo_read(caller, &input, needs_write, &mut trail)
                 .await
                 .map(GateAnswer::File),
+            GateJob::BranchRules(input) => self
+                .branch_rules(caller, &input, needs_write, &mut trail)
+                .await
+                .map(GateAnswer::BranchRules),
         };
         let code = match &outcome {
             Ok(_) => "ok",
@@ -539,6 +572,7 @@ impl GithubGate {
             permissions
                 .and_then(|permissions| permissions.get(name))
                 .and_then(Value::as_str)
+                .filter(|level| matches!(*level, "read" | "write" | "admin"))
                 .map(str::to_string)
         };
         Ok(InstallationGrant {
@@ -583,7 +617,12 @@ impl GithubGate {
         let jwt = key.sign_jwt(chrono::Utc::now().timestamp())?;
         drop(key);
         let token = self
-            .mint_read_token(installation.installation_id, repository.repo_id, &jwt)
+            .mint_read_token(
+                installation.installation_id,
+                repository.repo_id,
+                ReadScope::Contents,
+                &jwt,
+            )
             .await?;
         drop(jwt);
         let read = self
@@ -593,6 +632,7 @@ impl GithubGate {
                     installation_id: installation.installation_id,
                     repository: Some((owner, name)),
                     path: &path,
+                    branch: None,
                     git_ref,
                 },
             )
@@ -606,6 +646,142 @@ impl GithubGate {
             repository: repository.full_name,
             bytes,
         })
+    }
+
+    async fn branch_rules(
+        &self,
+        caller: &GateCaller,
+        input: &BranchRulesInput,
+        needs_write: bool,
+        trail: &mut Trail,
+    ) -> Result<BranchRulesSummary, GateRefusal> {
+        if !repository_name_is_plain(&input.repository) || !ref_is_plain(&input.branch) {
+            return Err(GateRefusal::InvalidInput);
+        }
+        let (installation, repository) = self
+            .locate_repository(caller.workspace_id, &input.repository)
+            .await?;
+        admit(Some(&installation), caller.workspace_id, needs_write)?;
+        trail.installation_id = Some(installation.installation_id);
+        trail.repo_id = Some(repository.repo_id);
+        trail.repository = Some(repository.full_name.clone());
+        let Some((owner, name)) = repository.full_name.split_once('/') else {
+            return Err(GateRefusal::InvalidInput);
+        };
+
+        let key = self.app_key().await?;
+        let jwt = key.sign_jwt(chrono::Utc::now().timestamp())?;
+        drop(key);
+        let token = self
+            .mint_read_token(
+                installation.installation_id,
+                repository.repo_id,
+                ReadScope::Metadata,
+                &jwt,
+            )
+            .await?;
+        drop(jwt);
+        let checked = self
+            .read_branch_rules(
+                &token,
+                &Target {
+                    installation_id: installation.installation_id,
+                    repository: Some((owner, name)),
+                    path: &[],
+                    branch: Some(&input.branch),
+                    git_ref: None,
+                },
+            )
+            .await;
+        // Every path after a mint revokes — a failed or malformed answer included.
+        self.revoke(&token).await;
+        drop(token);
+        checked
+    }
+
+    /// Close any `running` delegated jobs whose lease expired without a result.
+    pub async fn expire_stale_delegated_jobs(&self) -> Result<u64, DbError> {
+        let mut conn = self.pool.acquire().await?;
+        expire_stale_github_gate_jobs(&mut conn).await
+    }
+
+    /// Purge completed delegated rows older than `retention_days`.
+    pub async fn purge_completed_delegated_jobs(
+        &self,
+        retention_days: i32,
+        limit: i64,
+    ) -> Result<u64, DbError> {
+        let mut conn = self.pool.acquire().await?;
+        purge_completed_github_gate_jobs(&mut conn, retention_days, limit).await
+    }
+
+    /// Claim one queued delegated job, run it through the gate, and write the closed outcome only
+    /// if this worker still holds the matching live lease (ADR-0211 D6).
+    pub async fn process_one_delegated_job(&self, lease_seconds: i32) -> Result<bool, DbError> {
+        let claimed = {
+            let mut conn = self.pool.acquire().await?;
+            claim_github_gate_job(&mut conn, lease_seconds).await?
+        };
+        let Some(leased) = claimed else {
+            return Ok(false);
+        };
+        let caller = GateCaller {
+            workspace_id: leased.workspace_id,
+            run_id: None,
+        };
+        let job = match leased.input {
+            GithubGateJobInput::InstallationPermissions { installation_id } => {
+                GateJob::InstallationPermissions { installation_id }
+            }
+            GithubGateJobInput::BranchRules { repository, branch } => {
+                GateJob::BranchRules(BranchRulesInput { repository, branch })
+            }
+        };
+        let outcome = self.run(&caller, job).await;
+        let mut conn = self.pool.acquire().await?;
+        match outcome {
+            Ok(GateAnswer::Permissions(grant)) => {
+                let _ = complete_github_gate_job_success(
+                    &mut conn,
+                    leased.workspace_id,
+                    leased.id,
+                    leased.lease_token,
+                    &GithubGateJobAnswer::InstallationPermissions(grant),
+                )
+                .await?;
+            }
+            Ok(GateAnswer::BranchRules(summary)) => {
+                let _ = complete_github_gate_job_success(
+                    &mut conn,
+                    leased.workspace_id,
+                    leased.id,
+                    leased.lease_token,
+                    &GithubGateJobAnswer::BranchRules(summary),
+                )
+                .await?;
+            }
+            Ok(GateAnswer::File(_)) => {
+                let _ = complete_github_gate_job_failure(
+                    &mut conn,
+                    leased.workspace_id,
+                    leased.id,
+                    leased.lease_token,
+                    GithubGateOutcomeCode::Unavailable,
+                )
+                .await?;
+            }
+            Err(refusal) => {
+                let _ = complete_github_gate_job_failure(
+                    &mut conn,
+                    leased.workspace_id,
+                    leased.id,
+                    leased.lease_token,
+                    refusal.to_outcome_code(),
+                )
+                .await?;
+            }
+        }
+        Ok(true)
     }
 
     /// The caller's workspace's installation that sees `repository`. Every miss is one code.
@@ -661,15 +837,17 @@ impl GithubGate {
         })
     }
 
-    /// `POST /app/installations/{id}/access_tokens` with exactly one repository and
-    /// `contents: read`. A grant wider than asked is revoked and refused.
+    /// `POST /app/installations/{id}/access_tokens` with exactly one repository and the job's
+    /// single read permission (`contents: read` or `metadata: read`). A grant wider than asked is
+    /// revoked and refused.
     async fn mint_read_token(
         &self,
         installation_id: i64,
         repo_id: i64,
+        scope: ReadScope,
         jwt: &AppJwt,
     ) -> Result<InstallationToken, GateRefusal> {
-        let body = narrowed_read_grant(repo_id);
+        let body = narrowed_read_grant(repo_id, scope);
         let response = self
             .send(
                 Endpoint::AccessTokens,
@@ -694,21 +872,50 @@ impl GithubGate {
             })
             .map(|token| InstallationToken(token.to_string()))
             .ok_or(GateRefusal::Upstream)?;
-        // Belt and braces: GitHub grants at most what was asked; a write in the answer means the
-        // narrowing did not take, and the token goes back unused.
-        let only_reads = answer
+        // Belt and braces: GitHub grants at most what was asked; a wider grant means the narrowing
+        // did not take, and the token goes back unused.
+        let grant_narrowed = answer
             .get("permissions")
             .and_then(Value::as_object)
             .is_some_and(|permissions| {
-                permissions
-                    .values()
-                    .all(|level| level.as_str() == Some("read"))
+                !permissions.is_empty()
+                    && permissions.iter().all(|(name, level)| {
+                        level.as_str() == Some("read")
+                            && match scope {
+                                ReadScope::Contents => {
+                                    matches!(name.as_str(), "contents" | "metadata")
+                                }
+                                ReadScope::Metadata => name == "metadata",
+                            }
+                    })
             });
-        if !only_reads {
+        if !grant_narrowed {
             self.revoke(&token).await;
             return Err(GateRefusal::Upstream);
         }
         Ok(token)
+    }
+
+    async fn read_branch_rules(
+        &self,
+        token: &InstallationToken,
+        target: &Target<'_>,
+    ) -> Result<BranchRulesSummary, GateRefusal> {
+        let response = self
+            .send(
+                Endpoint::BranchRules,
+                target,
+                Credential::Installation(token),
+                None,
+                "application/vnd.github+json",
+            )
+            .await?;
+        let body = match response.status().as_u16() {
+            200 => read_json(response).await?,
+            404 => return Err(GateRefusal::NotFound),
+            _ => return Err(GateRefusal::Upstream),
+        };
+        parse_branch_rules(&body)
     }
 
     async fn read_file(
@@ -809,6 +1016,11 @@ impl GithubGate {
                     segments.extend(["repos", owner, name, "contents"]);
                     segments.extend(target.path.iter().map(String::as_str));
                 }
+                Endpoint::BranchRules => {
+                    let (owner, name) = target.repository.unwrap_or(("", ""));
+                    let branch = target.branch.unwrap_or("");
+                    segments.extend(["repos", owner, name, "rules", "branches", branch]);
+                }
                 Endpoint::RevokeToken => {
                     segments.extend(["installation", "token"]);
                 }
@@ -892,11 +1104,51 @@ impl GithubGate {
     }
 }
 
-/// The mint body: one repository, `contents: read`, nothing else.
-fn narrowed_read_grant(repo_id: i64) -> Value {
-    json!({
-        "repository_ids": [repo_id],
-        "permissions": { "contents": "read" },
+/// The mint body: one repository and one read permission, nothing wider.
+fn narrowed_read_grant(repo_id: i64, scope: ReadScope) -> Value {
+    match scope {
+        ReadScope::Contents => json!({
+            "repository_ids": [repo_id],
+            "permissions": { "contents": "read" },
+        }),
+        ReadScope::Metadata => json!({
+            "repository_ids": [repo_id],
+            "permissions": { "metadata": "read" },
+        }),
+    }
+}
+
+/// Extract only the closed summary from `GET /repos/{owner}/{repo}/rules/branches/{branch}`.
+/// All other fields (raw rule text, bypass lists, etc.) are dropped.
+fn parse_branch_rules(body: &Value) -> Result<BranchRulesSummary, GateRefusal> {
+    let rules = body.as_array().ok_or(GateRefusal::Upstream)?;
+    let mut pull_request_required = false;
+    let mut required_approving_review_count: u32 = 0;
+    for rule in rules {
+        let obj = rule.as_object().ok_or(GateRefusal::Upstream)?;
+        let Some(kind) = obj.get("type").and_then(Value::as_str) else {
+            return Err(GateRefusal::Upstream);
+        };
+        if kind == "pull_request" {
+            pull_request_required = true;
+            if let Some(raw_count) = obj
+                .get("parameters")
+                .and_then(Value::as_object)
+                .and_then(|params| params.get("required_approving_review_count"))
+                .filter(|value| !value.is_null())
+            {
+                let count = raw_count
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .ok_or(GateRefusal::Upstream)?;
+                required_approving_review_count = required_approving_review_count.max(count);
+            }
+        }
+    }
+    Ok(BranchRulesSummary {
+        pull_request_required,
+        required_approving_review_count,
+        no_rules: rules.is_empty(),
     })
 }
 
@@ -942,23 +1194,6 @@ fn admit(
     Ok(())
 }
 
-/// `owner/name` in GitHub's plain alphabet.
-fn repository_name_is_plain(name: &str) -> bool {
-    let part_ok = |part: &str| {
-        !part.is_empty()
-            && part.len() <= MAX_REPO_PART_BYTES
-            && part != "."
-            && part != ".."
-            && part
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
-    };
-    match name.split_once('/') {
-        Some((owner, repo)) => part_ok(owner) && part_ok(repo),
-        None => false,
-    }
-}
-
 /// Normalise a path inside the repository: `.` and empty segments drop, `..` climbs. A path that
 /// would climb out of the repository, an absolute path, a backslash, a control character or an empty
 /// result is refused.
@@ -987,21 +1222,6 @@ fn normalize_repo_path(raw: &str) -> Result<Vec<String>, GateRefusal> {
         return Err(GateRefusal::InvalidInput);
     }
     Ok(segments)
-}
-
-/// A branch, tag or commit in a conservative alphabet (git's own rules, narrowed).
-fn ref_is_plain(raw: &str) -> bool {
-    !raw.is_empty()
-        && raw.len() <= MAX_REF_BYTES
-        && raw
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'/'))
-        && !raw.starts_with(['-', '/', '.'])
-        && !raw.ends_with('/')
-        && !raw.ends_with(".lock")
-        && !raw.contains("..")
-        && !raw.contains("//")
-        && !raw.contains("/.")
 }
 
 #[cfg(test)]
@@ -1079,12 +1299,17 @@ mod tests {
             ),
             refused
         );
-        // Neither job of this slice needs the write grant.
+        // None of the three jobs needs the write grant.
         assert!(!GateJob::InstallationPermissions { installation_id: 1 }.needs_write());
         assert!(!GateJob::RepoRead(RepoReadInput {
             repository: "a/b".into(),
             path: "x".into(),
             git_ref: None,
+        })
+        .needs_write());
+        assert!(!GateJob::BranchRules(BranchRulesInput {
+            repository: "a/b".into(),
+            branch: "main".into(),
         })
         .needs_write());
     }
@@ -1149,13 +1374,63 @@ mod tests {
         }
     }
 
-    /// The mint body is exactly one repository and `contents: read` — nothing wider.
+    /// The mint body is exactly one repository and the job's single read permission — nothing wider.
     #[test]
     fn the_read_grant_is_one_repository_and_contents_read() {
         assert_eq!(
-            narrowed_read_grant(99),
+            narrowed_read_grant(99, ReadScope::Contents),
             json!({"repository_ids": [99], "permissions": {"contents": "read"}})
         );
+        assert_eq!(
+            narrowed_read_grant(99, ReadScope::Metadata),
+            json!({"repository_ids": [99], "permissions": {"metadata": "read"}})
+        );
+    }
+
+    #[test]
+    fn branch_rules_parser_returns_closed_summary_and_drops_extra_fields() {
+        assert_eq!(
+            parse_branch_rules(&json!([])),
+            Ok(BranchRulesSummary {
+                pull_request_required: false,
+                required_approving_review_count: 0,
+                no_rules: true,
+            })
+        );
+        assert_eq!(
+            parse_branch_rules(&json!([{"type": "deletion"}])),
+            Ok(BranchRulesSummary {
+                pull_request_required: false,
+                required_approving_review_count: 0,
+                no_rules: false,
+            })
+        );
+        assert_eq!(
+            parse_branch_rules(&json!([
+                {
+                    "type": "pull_request",
+                    "bypass_actors": [{"actor_id": 7, "note": "RAW-BYPASS-MARKER"}],
+                    "parameters": {"required_approving_review_count": 1, "raw": "RAW-TEXT-MARKER"}
+                },
+                {
+                    "type": "pull_request",
+                    "parameters": {"required_approving_review_count": 2}
+                }
+            ])),
+            Ok(BranchRulesSummary {
+                pull_request_required: true,
+                required_approving_review_count: 2,
+                no_rules: false,
+            })
+        );
+        for malformed in [
+            json!({}),
+            json!(["not-an-object"]),
+            json!([{"parameters": {}}]),
+            json!([{"type": "pull_request", "parameters": {"required_approving_review_count": -1}}]),
+        ] {
+            assert_eq!(parse_branch_rules(&malformed), Err(GateRefusal::Upstream));
+        }
     }
 
     #[test]
@@ -1195,7 +1470,7 @@ mod tests {
 
     // -- the closed endpoint list and the walks --------------------------------
 
-    /// ADR-0205 증보 A3 / A4: the gate calls exactly these four endpoints with these methods.
+    /// ADR-0205 증보 A3 / A4: the gate calls exactly these five endpoints with these methods.
     #[test]
     fn the_gate_calls_only_its_closed_endpoint_list() {
         let listed: Vec<(String, &str)> = Endpoint::ALL
@@ -1211,6 +1486,10 @@ mod tests {
                     "/app/installations/{installation_id}/access_tokens"
                 ),
                 ("GET".to_string(), "/repos/{owner}/{repo}/contents/{path}"),
+                (
+                    "GET".to_string(),
+                    "/repos/{owner}/{repo}/rules/branches/{branch}"
+                ),
                 ("DELETE".to_string(), "/installation/token"),
             ]
         );
@@ -1255,6 +1534,7 @@ mod tests {
                 installation_id: 7,
                 repository: Some(("acme", "widgets")),
                 path: &path,
+                branch: None,
                 git_ref: Some("release/1.0&x=y"),
             },
         );
@@ -1265,6 +1545,24 @@ mod tests {
         );
         assert_eq!(url.query(), Some("ref=release%2F1.0%26x%3Dy"));
         assert_eq!(url.fragment(), None);
+
+        let rules_url = gate.url_for(
+            Endpoint::BranchRules,
+            &Target {
+                installation_id: 7,
+                repository: Some(("acme", "widgets")),
+                path: &[],
+                branch: Some("release/1.2?x#y"),
+                git_ref: None,
+            },
+        );
+        assert_eq!(rules_url.host_str(), Some("api.github.com"));
+        assert_eq!(
+            rules_url.path(),
+            "/repos/acme/widgets/rules/branches/release%2F1.2%3Fx%23y"
+        );
+        assert_eq!(rules_url.query(), None);
+        assert_eq!(rules_url.fragment(), None);
     }
 
     fn rust_sources(dir: &Path, out: &mut Vec<PathBuf>) {

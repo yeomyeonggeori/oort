@@ -351,6 +351,10 @@ pub struct AppState {
     /// ADR-0233 (#7720) — operator switch for `message.created` outbound event subscriptions.
     /// **Off** by default (`MOMO_EVENT_SUBSCRIPTION_MESSAGE_CREATED_ENABLED=true` opens it).
     pub message_created_events_enabled: bool,
+    /// ADR-0233 (#7734) — operator switch for `approval.resolved` and `subscription.disabled`
+    /// outbound event subscriptions. **Off** by default
+    /// (`MOMO_EVENT_SUBSCRIPTION_LIFECYCLE_EVENTS_ENABLED=true` opens it).
+    pub lifecycle_events_enabled: bool,
     /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
     /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
     /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off** by default and are read through
@@ -586,6 +590,7 @@ impl AppState {
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
             message_created_events_enabled: false,
+            lifecycle_events_enabled: false,
             memory_operator_switches: momo_agent::MemoryOperatorSwitches::default(),
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             scheduler_health: Arc::new(scheduler::SchedulerHealth::default()),
@@ -1128,6 +1133,13 @@ impl AppState {
     /// Set the `message.created` outbound subscription switch (ADR-0233, #7720). Default: off.
     pub fn with_message_created_events_enabled(mut self, enabled: bool) -> Self {
         self.message_created_events_enabled = enabled;
+        self
+    }
+
+    /// Set the `approval.resolved` · `subscription.disabled` outbound subscription switch
+    /// (ADR-0233, #7734). Default: off.
+    pub fn with_lifecycle_events_enabled(mut self, enabled: bool) -> Self {
+        self.lifecycle_events_enabled = enabled;
         self
     }
 
@@ -2493,6 +2505,13 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/model-key-limits/{key_ref_id}",
             put(routes::model_key_limits::put),
         )
+        // #7737 (ADR-0147 증보 D1 · D2 「로18 · 공간 전체 월 상한」) — 공간 전체 팀 키 월 상한.
+        // 해당 공간의 활성 주인 · 관리자(사람 전체 앱 세션)만 읽고 바꾼다.
+        .route(
+            "/v1/workspaces/{ws}/model-key-monthly-cap",
+            get(routes::model_key_limits::get_workspace_cap)
+                .put(routes::model_key_limits::put_workspace_cap),
+        )
         // #3500 (ADR-0197 M1) — 개인 클라우드 박스 수명주기. 기본 닫힘(MOMO_CLOUD_BOX_ENABLED).
         // 만들기·켜기·계속 켜 둠은 박스 주인만, 정지·삭제·전체 목록은 주인 또는 워크스페이스 관리자.
         .route(
@@ -2996,6 +3015,10 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/webhooks/{installation}",
             patch(routes::webhooks::update).delete(routes::webhooks::revoke),
+        )
+        .route(
+            "/v1/workspaces/{ws}/webhooks/{installation}/receipts",
+            get(routes::webhooks::list_receipts),
         )
         .route(
             "/v1/workspaces/{ws}/event-subscriptions",

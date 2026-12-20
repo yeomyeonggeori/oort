@@ -422,6 +422,22 @@ impl<T: WebhookTransport> WebhookSender<T> {
                 )
                 .await;
         }
+        if matches!(
+            event_kind.as_str(),
+            momo_webhook::APPROVAL_RESOLVED_EVENT_KIND
+                | momo_webhook::SUBSCRIPTION_DISABLED_EVENT_KIND
+        ) && !self.config.lifecycle_events_enabled
+        {
+            return self
+                .settle_without_send(
+                    &row,
+                    &log,
+                    &event_kind,
+                    Terminal::Done(format!("{event_kind} disabled")),
+                    Settlement::Skipped,
+                )
+                .await;
+        }
 
         // #6690 send-time double-check, for every row that carries an event from a
         // conversation. A test delivery is exempt and only it: the check above
@@ -1175,16 +1191,31 @@ impl<T: WebhookTransport> WebhookSender<T> {
                     .await?,
                     Settlement::Skipped,
                 ),
-                RegisteredFailure::AutoDisabled { .. } => (
-                    mark_failed_in_tx(
+                RegisteredFailure::AutoDisabled {
+                    reason: disabled_reason,
+                    ..
+                } => {
+                    momo_outbox::enqueue_subscription_disabled_in_tx(
                         &mut tx,
-                        outbox_id,
-                        lease_owner,
-                        &format!("webhook auto-disabled after {reason}"),
+                        target.workspace_id,
+                        subscription_id,
+                        disabled_reason,
+                        chrono::Utc::now(),
+                        self.config.lifecycle_events_enabled,
                     )
-                    .await?,
-                    Settlement::Failed,
-                ),
+                    .await
+                    .map_err(momo_db::DbError::from)?;
+                    (
+                        mark_failed_in_tx(
+                            &mut tx,
+                            outbox_id,
+                            lease_owner,
+                            &format!("webhook auto-disabled after {reason}"),
+                        )
+                        .await?,
+                        Settlement::Failed,
+                    )
+                }
                 RegisteredFailure::Counted { .. } => {
                     if !retryable {
                         (
@@ -1509,13 +1540,35 @@ fn build_v1_envelope(
             obj.insert("body".to_string(), body.clone());
         }
         serde_json::Value::Object(obj)
+    } else if wire_kind == momo_webhook::APPROVAL_RESOLVED_EVENT_KIND {
+        let mut obj = serde_json::Map::new();
+        for key in ["approval_id", "channel_id", "result"] {
+            if let Some(value) = raw.get(key) {
+                obj.insert(key.to_string(), value.clone());
+            }
+        }
+        serde_json::Value::Object(obj)
+    } else if wire_kind == momo_webhook::SUBSCRIPTION_DISABLED_EVENT_KIND {
+        let mut obj = serde_json::Map::new();
+        for key in ["subscription_id", "reason"] {
+            if let Some(value) = raw.get(key) {
+                obj.insert(key.to_string(), value.clone());
+            }
+        }
+        serde_json::Value::Object(obj)
     } else {
         raw.clone()
+    };
+    let channel = if wire_kind == momo_webhook::SUBSCRIPTION_DISABLED_EVENT_KIND {
+        None
+    } else {
+        raw.get("channel_id")
+            .map(|id| serde_json::json!({"id":id,"kind":"public"}))
     };
     serde_json::json!({
         "schema": "oort.event.v1", "id": occurrence_id, "type": wire_kind,
         "workspace_id": workspace_id, "occurred_at": event["occurred_at"],
-        "channel": raw.get("channel_id").map(|id| serde_json::json!({"id":id,"kind":"public"})),
+        "channel": channel,
         "actor": context["actor"], "origin": context["origin"], "seq": raw["seq"], "data": data,
     })
 }
@@ -1710,5 +1763,57 @@ mod tests {
             }),
         );
         assert_eq!(on["data"]["body"], "OPTED_IN_BODY_7720");
+    }
+
+    #[test]
+    fn v1_approval_resolved_and_subscription_disabled_keep_strict_allowlists() {
+        let ws = Uuid::from_u128(1);
+        let occ = Uuid::from_u128(2);
+        let id = Uuid::from_u128(3);
+        let ch = Uuid::from_u128(4);
+        let ctx = serde_json::json!({"actor": null, "origin": null});
+        let approval_env = build_v1_envelope(
+            ws,
+            momo_webhook::APPROVAL_RESOLVED_EVENT_KIND,
+            Some(occ),
+            &serde_json::json!({
+                "occurred_at": "2026-12-20T00:00:00Z",
+                "data": {
+                    "approval_id": id, "channel_id": ch, "result": "approved",
+                    "body": "FORGED_APPROVAL_BODY_7734", "decision_reason": "FORGED_FREE_TEXT_7734"
+                }
+            }),
+            &ctx,
+        );
+        assert_eq!(
+            approval_env["data"],
+            serde_json::json!({"approval_id": id, "channel_id": ch, "result": "approved"})
+        );
+        assert!(!approval_env
+            .to_string()
+            .contains("FORGED_APPROVAL_BODY_7734"));
+        assert!(!approval_env.to_string().contains("FORGED_FREE_TEXT_7734"));
+
+        let disabled_env = build_v1_envelope(
+            ws,
+            momo_webhook::SUBSCRIPTION_DISABLED_EVENT_KIND,
+            Some(occ),
+            &serde_json::json!({
+                "occurred_at": "2026-12-20T00:00:00Z",
+                "data": {
+                    "subscription_id": id, "reason": "destination_gone",
+                    "channel_id": ch, "url": "https://forged.example/path",
+                    "signing_val": "FORGED_SIGNING_VAL_7734"
+                }
+            }),
+            &ctx,
+        );
+        assert_eq!(
+            disabled_env["data"],
+            serde_json::json!({"subscription_id": id, "reason": "destination_gone"})
+        );
+        assert!(disabled_env["channel"].is_null());
+        assert!(!disabled_env.to_string().contains("forged.example"));
+        assert!(!disabled_env.to_string().contains("FORGED_SIGNING_VAL_7734"));
     }
 }

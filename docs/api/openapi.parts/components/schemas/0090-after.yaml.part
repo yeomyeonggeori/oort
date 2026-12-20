@@ -3593,6 +3593,43 @@
           $ref: "#/components/schemas/WebhookInstallation"
         revoked: {type: boolean}
 
+    WebhookReceipt:
+      type: object
+      additionalProperties: false
+      description: >
+        Metadata-only receive-log entry for an incoming webhook (#7740).
+        Contains strictly five fields; never carries request body, headers,
+        URL token, or signing secret.
+      required: [receivedAtMs, outcome, bodyBytes, redactedCount]
+      properties:
+        receivedAtMs:
+          type: integer
+          format: int64
+        outcome:
+          type: string
+          enum: [accepted, paused, body_too_large, rate_limited, duplicate, invalid_payload]
+        bodyBytes:
+          type: integer
+          format: int32
+          minimum: 0
+        redactedCount:
+          type: integer
+          format: int32
+          minimum: 0
+        signalId:
+          type: string
+          format: uuid
+
+    WebhookReceiptListResponse:
+      type: object
+      required: [receipts]
+      properties:
+        receipts:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/WebhookReceipt"
+
     WebhookIngressResponse:
       type: object
       required: [receiptId, messageId, seq, duplicate]
@@ -5185,6 +5222,52 @@
           type: array
           items:
             $ref: "#/components/schemas/ModelKeyLimit"
+
+    PutWorkspaceModelKeyMonthlyCapRequest:
+      type: object
+      description: >
+        Request body for `PUT /v1/workspaces/{workspaceId}/model-key-monthly-cap`
+        (#7737). `monthlyCapMicroUsd` is required so omission cannot silently
+        clear a cap: `null` means no workspace monthly cap, `0` means an
+        explicit zero cap, up to `1000000000000` (1,000,000 USD in integer
+        micro-USD).
+      additionalProperties: false
+      required: [monthlyCapMicroUsd]
+      properties:
+        monthlyCapMicroUsd:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
+          maximum: 1000000000000
+
+    WorkspaceModelKeyMonthlyCap:
+      type: object
+      description: >
+        Workspace-wide monthly team-key spend cap (#7737). Carries zero key
+        material, zero fingerprints, and no provider-wide balance field.
+      additionalProperties: false
+      required:
+        - schema
+        - workspaceId
+        - monthlyCapMicroUsd
+        - updatedAtMs
+      properties:
+        schema:
+          type: string
+          enum: [momo.workspace_model_key_monthly_cap.v0]
+        workspaceId:
+          type: string
+          format: uuid
+        monthlyCapMicroUsd:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
+          maximum: 1000000000000
+        updatedAtMs:
+          type: integer
+          format: int64
 
     # ADR-0234 D1 · D2 (#6713): installation status responses.
     PublicStatusResponse:

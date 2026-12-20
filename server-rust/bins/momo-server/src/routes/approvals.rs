@@ -2090,6 +2090,19 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
     {
         return Err(protocol_error("approval is no longer pending"));
     }
+    momo_outbox::enqueue_approval_resolved_in_tx(
+        conn,
+        input.workspace_id,
+        approval.id,
+        approval.channel_id,
+        desired_status,
+        now,
+        input
+            .admission_state
+            .is_some_and(|s| s.lifecycle_events_enabled)
+            || momo_outbox::lifecycle_events_enabled_from_env(),
+    )
+    .await?;
 
     record_decision_in_tx(
         conn,
@@ -3540,6 +3553,19 @@ async fn execute_workspace_action(
     {
         return Err(protocol_error("approval is no longer pending"));
     }
+    momo_outbox::enqueue_approval_resolved_in_tx(
+        conn,
+        input.workspace_id,
+        approval.id,
+        approval.channel_id,
+        "approved",
+        now,
+        input
+            .admission_state
+            .is_some_and(|s| s.lifecycle_events_enabled)
+            || momo_outbox::lifecycle_events_enabled_from_env(),
+    )
+    .await?;
 
     record_decision_in_tx(
         conn,
@@ -6142,6 +6168,16 @@ async fn settle_expired(
     if !mark_approval_expired_in_tx(conn, approval.id, now, reason).await? {
         return Err(protocol_error("approval is no longer pending"));
     }
+    momo_outbox::enqueue_approval_resolved_in_tx(
+        conn,
+        approval.workspace_id,
+        approval.id,
+        approval.channel_id,
+        "expired",
+        now,
+        momo_outbox::lifecycle_events_enabled_from_env(),
+    )
+    .await?;
     expire_run(conn, approval).await?;
     if let Some(message_id) = approval.request_message_id {
         let outcome = approval_card_outcome(approval, "expired", None, now, None);

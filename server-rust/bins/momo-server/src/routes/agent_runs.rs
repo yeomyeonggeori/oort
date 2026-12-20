@@ -1730,6 +1730,16 @@ pub(super) async fn cancel_run_and_cleanup_in_tx(
     // The hosted inbox lock above precedes the card lock (ADR-0186 v6 R-b).
     // A stop retires each pending card once and never sends a result push.
     for approval in cancelled_approvals {
+        momo_outbox::enqueue_approval_resolved_in_tx(
+            conn,
+            workspace_id,
+            approval.id,
+            approval.channel_id,
+            "cancelled",
+            decided_at,
+            momo_outbox::lifecycle_events_enabled_from_env(),
+        )
+        .await?;
         if let Some(message_id) = approval.request_message_id {
             if super::dm_agents::is_admission(&approval.payload) {
                 // ADR-0217: an admission card keeps its own words; only its status settles.
