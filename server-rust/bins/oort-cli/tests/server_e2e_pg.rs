@@ -422,6 +422,120 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
         inbox["items"].is_array() && inbox["unreadCount"].is_number(),
         "{inbox}"
     );
+    let inbox_item_id = inbox["items"][0]["id"]
+        .as_str()
+        .expect("peer mention created an inbox item")
+        .to_string();
+
+    // search (L9)
+    let searched = ok_json(
+        "search",
+        &oort(
+            &home,
+            &["search", "서연의", "--channel", "#general", "--json"],
+            None,
+        )
+        .await,
+    );
+    assert_eq!(searched["schema"], "oort.cli.search.v1");
+    assert!(
+        searched["hits"]
+            .as_array()
+            .expect("hits")
+            .iter()
+            .any(|hit| hit["messageId"] == first_id),
+        "{searched}"
+    );
+
+    // react add (L10) and remove (L11)
+    let added = ok_json(
+        "react add",
+        &oort(&home, &["react", &first_id, "👍", "--json"], None).await,
+    );
+    assert_eq!(added["schema"], "oort.cli.react.v1");
+    assert_eq!(added["action"], "added");
+    assert_eq!(added["emoji"], "👍");
+    let removed = ok_json(
+        "react remove",
+        &oort(
+            &home,
+            &["react", &first_id, "👍", "--remove", "--json"],
+            None,
+        )
+        .await,
+    );
+    assert_eq!(removed["schema"], "oort.cli.react.v1");
+    assert_eq!(removed["action"], "removed");
+    assert_eq!(removed["emoji"], "👍");
+
+    // dm open (L12): first creates, second finds the same room
+    let peer_str = w.peer.to_string();
+    let dm_first = ok_json(
+        "dm open (create)",
+        &oort(&home, &["dm", "open", &peer_str, "--json"], None).await,
+    );
+    assert_eq!(dm_first["schema"], "oort.cli.dm.open.v1");
+    assert_eq!(dm_first["created"], true);
+    assert_eq!(dm_first["channel"]["kind"], "dm");
+    let dm_second = ok_json(
+        "dm open (existing)",
+        &oort(&home, &["dm", "open", &peer_str, "--json"], None).await,
+    );
+    assert_eq!(dm_second["created"], false);
+    assert_eq!(dm_second["channel"]["id"], dm_first["channel"]["id"]);
+
+    // members (L19): narrowed roster only
+    let roster = ok_json(
+        "members",
+        &oort(&home, &["members", "--kind", "human", "--json"], None).await,
+    );
+    assert_eq!(roster["schema"], "oort.cli.members.v1");
+    let listed_members = roster["members"].as_array().expect("members");
+    let member_ids: Vec<&str> = listed_members
+        .iter()
+        .filter_map(|m| m["id"].as_str())
+        .collect();
+    assert!(
+        member_ids.contains(&w.person.to_string().as_str())
+            && member_ids.contains(&peer_str.as_str()),
+        "{roster}"
+    );
+    for row in listed_members {
+        assert!(row.get("email").is_none() && row.get("channelIds").is_none());
+    }
+
+    // mark-read inbox item (L14) and channel (L13)
+    let inbox_read = ok_json(
+        "mark-read inbox",
+        &oort(
+            &home,
+            &["mark-read", "--inbox", &inbox_item_id, "--json"],
+            None,
+        )
+        .await,
+    );
+    assert_eq!(inbox_read["schema"], "oort.cli.mark-read.v1");
+    assert_eq!(inbox_read["target"], "inbox");
+    assert_eq!(inbox_read["itemId"], inbox_item_id);
+    assert!(inbox_read["readAt"].is_string(), "{inbox_read}");
+    assert_eq!(inbox_read["unreadCount"], 0);
+
+    let latest_seq = reply["message"]["seq"].as_i64().expect("reply seq");
+    let latest_seq_str = latest_seq.to_string();
+    let ch_read = ok_json(
+        "mark-read channel",
+        &oort(
+            &home,
+            &["mark-read", "#general", "--seq", &latest_seq_str, "--json"],
+            None,
+        )
+        .await,
+    );
+    assert_eq!(ch_read["schema"], "oort.cli.mark-read.v1");
+    assert_eq!(ch_read["target"], "channel");
+    assert_eq!(ch_read["channelId"], w.general.to_string());
+    assert_eq!(ch_read["lastReadSeq"], latest_seq);
+    assert_eq!(ch_read["unreadCount"], 0);
 
     // text forms
     for args in [
@@ -429,6 +543,9 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
         vec!["channels"],
         vec!["read", "#general"],
         vec!["inbox"],
+        vec!["search", "서연의"],
+        vec!["members"],
+        vec!["dm", "open", &peer_str],
     ] {
         let out = oort(&home, &args, None).await;
         assert_eq!(code(&out), 0, "{args:?}: {}", stderr(&out));
@@ -566,7 +683,12 @@ async fn the_stdio_bridge_works_against_the_real_door() {
         .iter()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
-    assert_eq!(tools.len(), 11, "{tools:?}");
+    let expected: Vec<&str> = momo_mcp::human::HUMAN_TOOL_CATALOG
+        .iter()
+        .map(|tool| tool.name)
+        .collect();
+    assert_eq!(tools.len(), 15, "{tools:?}");
+    assert_eq!(tools, expected, "{tools:?}");
     assert!(
         tools.iter().all(|name| name.starts_with("oort_me_")),
         "{tools:?}"
@@ -802,6 +924,12 @@ async fn a_browser_approval_logs_in_and_the_session_rotates_and_survives_nothing
     assert_eq!(code(&post), 4, "{}", stderr(&post));
     assert_eq!(json_of(&stderr(&post))["code"], "dev_scope_denied");
     assert!(w.messages_with("읽기만으로는 못 보내요").await.is_empty());
+    let members_denied = oort(&home, &["members", "--json"], None).await;
+    assert_eq!(code(&members_denied), 4, "{}", stderr(&members_denied));
+    assert_eq!(
+        json_of(&stderr(&members_denied))["code"],
+        "dev_scope_denied"
+    );
     ok_json(
         "read works",
         &oort(&home, &["read", "#general", "--json"], None).await,

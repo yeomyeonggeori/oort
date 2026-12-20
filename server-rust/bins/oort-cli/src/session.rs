@@ -303,6 +303,28 @@ impl Active {
         })
     }
 
+    pub fn put_empty(&mut self, ctx: &Ctx, path: &str) -> Result<Reply, CliError> {
+        let url = self.api.url(path);
+        self.send(ctx, &|api, token| {
+            api.client().put(&url).bearer_auth(token.expose())
+        })
+    }
+
+    pub fn put_json(
+        &mut self,
+        ctx: &Ctx,
+        path: &str,
+        body: &serde_json::Value,
+    ) -> Result<Reply, CliError> {
+        let url = self.api.url(path);
+        self.send(ctx, &|api, token| {
+            api.client()
+                .put(&url)
+                .bearer_auth(token.expose())
+                .json(body)
+        })
+    }
+
     fn adopt(&mut self, credential: Credential) {
         self.token = credential.access.clone();
         self.stored = Some(credential);
