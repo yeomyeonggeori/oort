@@ -1830,22 +1830,35 @@ pub async fn finish_run_in_tx(
     output: &Value,
     error: Option<&Value>,
 ) -> Result<bool, DbError> {
-    let updated = sqlx::query(
+    let workspace_id: Option<Uuid> = sqlx::query_scalar(
         "UPDATE agent_run \
             SET status = CASE WHEN $2 THEN 'succeeded'::run_status ELSE 'failed'::run_status END, \
                 output = $3, \
                 error = $4, \
                 updated_at = now(), \
                 finished_at = now() \
-          WHERE id = $1",
+          WHERE id = $1 \
+         RETURNING workspace_id",
     )
     .bind(run_id)
     .bind(succeeded)
     .bind(output)
     .bind(error)
-    .execute(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await?;
-    Ok(updated.rows_affected() > 0)
+    if let Some(workspace_id) = workspace_id {
+        crate::team_subscription::settle_turn_on_run_end_in_tx(
+            conn,
+            workspace_id,
+            run_id,
+            true,
+            None,
+        )
+        .await?;
+        Ok(true)
+    } else {
+        Ok(false)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2189,6 +2202,14 @@ pub async fn cancel_run_in_tx(
             workspace_id,
             run_id,
             crate::team_ai_task::END_CANCELLED,
+        )
+        .await?;
+        crate::team_subscription::settle_turn_on_run_end_in_tx(
+            conn,
+            workspace_id,
+            run_id,
+            false,
+            error.get("code").and_then(Value::as_str),
         )
         .await?;
     }

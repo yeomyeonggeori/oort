@@ -198,6 +198,8 @@ GET	/v1/workspaces/{ws}/scheduled-messages	routes::scheduled_messages::list	auth
 GET	/v1/workspaces/{ws}/search/messages	routes::search::messages	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSearch)
 GET	/v1/workspaces/{ws}/settings	routes::workspace_settings::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/shared-runner/profile-creators	routes::shared_runner_profiles::list_creators	auth::require_principal	-
+GET	/v1/workspaces/{ws}/team-subscription-turns/notifications	routes::team_subscription_turns::list_notifications	auth::require_principal	-
+GET	/v1/workspaces/{ws}/team-subscription-turns/policy	routes::team_subscription_turns::get_policy	auth::require_principal	-
 GET	/v1/workspaces/{ws}/unfurl-previews/{id}/icon	routes::unfurl::preview_icon	auth::require_principal	-
 GET	/v1/workspaces/{ws}/unfurl-previews/{id}/image	routes::unfurl::preview_image	auth::require_principal	-
 GET	/v1/workspaces/{ws}/unfurl-settings	routes::unfurl::get_settings	auth::require_principal	-
@@ -397,6 +399,7 @@ POST	/v1/workspaces/{ws}/plugins/{plugin}/install	routes::plugins::install	auth:
 POST	/v1/workspaces/{ws}/reminders	routes::reminders::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/scheduled-messages/{id}/send-now	routes::scheduled_messages::send_now	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
 POST	/v1/workspaces/{ws}/subscription-agents/register	routes::subscription_agents::register	auth::require_principal	-
+POST	/v1/workspaces/{ws}/team-subscription-turns/logins/reconnect	routes::team_subscription_turns::reconnect_login	auth::require_principal	-
 POST	/v1/workspaces/{ws}/teammate-forwards/{forward}/decision	routes::hosted_agent_connections::decide_teammate_forward	auth::require_principal	-
 POST	/v1/workspaces/{ws}/threads/read-all	routes::thread_follow::read_all	auth::require_principal	member_write(rate_limit::MemberWrite::ThreadReadAll)
 POST	/v1/workspaces/{ws}/webhooks	routes::webhooks::create	auth::require_principal	-
@@ -471,6 +474,7 @@ PUT	/v1/workspaces/{ws}/personal-agents/{agent}/teammate-calls	routes::personal_
 PUT	/v1/workspaces/{ws}/presence	routes::presence::set_presence	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/presence/activity	routes::presence_activity::touch	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/shared-runner/profile-creators/{member}	routes::shared_runner_profiles::designate_creator	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/team-subscription-turns/policy	routes::team_subscription_turns::put_policy	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/unfurl-settings	routes::unfurl::put_settings	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/work-auto-approvals/{tool}	routes::work_controls::enable_auto_approve	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/work-items/{number}/assignee	routes::work_items::set_assignee	auth::require_principal	-

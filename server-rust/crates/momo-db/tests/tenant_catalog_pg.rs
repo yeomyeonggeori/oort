@@ -367,6 +367,7 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("apns_token_purpose", &["SELECT", "INSERT"], "#7520"),
     ("hosted_quick_add_preview_consumption", &["SELECT", "INSERT", "DELETE"], "#7505"),
     ("live_activity_registration", &["SELECT", "INSERT", "UPDATE", "DELETE"], "#7520"),
+    ("team_subscription_admin_notification", &["SELECT", "INSERT", "UPDATE"], "#7757"),
 ];
 
 /// Functions only `momo_app` may execute (PUBLIC and every other runtime role may not):

@@ -402,6 +402,17 @@ pub async fn leave(
                     super::hosted_agent_connections::OwnerDeparture::Left,
                 )
                 .await?;
+                // ADR-0228 D3 (#7757): leaving team subscription login owner stops new & waiting
+                // turns on their login and notifies workspace admins in the same transaction.
+                super::team_subscription_turns::handle_member_unavailable_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    member_id,
+                    via_token_id,
+                    momo_agent::team_subscription::TeamSubscriptionDepartureReason::OwnerLeft,
+                )
+                .await?;
                 // ADR-0208 D14 point 3: a member who left has nobody to re-read a held
                 // schedule; what they armed is cancelled, its body erased.
                 momo_messaging::cancel_member_schedules_in_tx(

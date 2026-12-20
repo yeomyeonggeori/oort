@@ -488,6 +488,30 @@ o.workspace_id = $1 \
                    AND tal.archived_at IS NOT NULL \
               ) \
               AND NOT EXISTS ( \
+                SELECT 1 \
+                  FROM team_subscription_turn tst \
+                 WHERE tst.workspace_id = o.workspace_id \
+                   AND lower(tst.run_id::text) = lower(COALESCE(o.payload->>'run_id', '')) \
+                   AND tst.status = 'waiting' \
+                   AND ( \
+                     SELECT count(*) \
+                       FROM team_subscription_turn active_tst \
+                       JOIN agent_run active_r \
+                         ON active_r.workspace_id = active_tst.workspace_id \
+                        AND active_r.id = active_tst.run_id \
+                      WHERE active_tst.workspace_id = tst.workspace_id \
+                        AND active_tst.login_key = tst.login_key \
+                        AND active_tst.requester_member_id = tst.requester_member_id \
+                        AND active_tst.status = 'running' \
+                        AND active_r.status IN ('queued', 'running', 'awaiting_approval') \
+                   ) >= GREATEST(1, COALESCE( \
+                     (SELECT p.max_concurrent_per_requester \
+                        FROM team_subscription_turn_policy p \
+                       WHERE p.workspace_id = tst.workspace_id), \
+                     1 \
+                   )) \
+              ) \
+              AND NOT EXISTS ( \
                 SELECT 1 FROM agent ca \
                  WHERE ca.workspace_id = o.workspace_id \
                    AND ca.member_id = o.partition_key \
@@ -1052,7 +1076,17 @@ async fn claim_gateway_jobs(
            SELECT o.id \
              FROM outbox o \
             WHERE {CLAIMABLE_JOB_PREDICATE} \
-            ORDER BY o.id ASC \
+            ORDER BY ( \
+              SELECT max(prev.started_at) \
+                FROM team_subscription_turn cur \
+                JOIN team_subscription_turn prev \
+                  ON prev.workspace_id = cur.workspace_id \
+                 AND prev.login_key = cur.login_key \
+                 AND prev.requester_member_id = cur.requester_member_id \
+                 AND prev.started_at IS NOT NULL \
+               WHERE cur.workspace_id = o.workspace_id \
+                 AND lower(cur.run_id::text) = lower(COALESCE(o.payload->>'run_id', '')) \
+            ) ASC NULLS FIRST, o.id ASC \
             FOR UPDATE OF o SKIP LOCKED \
             LIMIT $4 \
          ), claimed AS ( \

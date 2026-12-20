@@ -222,6 +222,65 @@ pub async fn pending_jobs(
                         }
                         continue;
                     }
+                    // #7757 (ADR-0228 D3 · 로9 구독 차례): pre-execution recheck and concurrency
+                    // slot acquisition right before handing out a gateway turn.
+                    if let Some(run_id) = run {
+                        match momo_agent::team_subscription::recheck_and_acquire_team_subscription_turn_in_tx(
+                            conn,
+                            workspace_id,
+                            run_id,
+                        )
+                        .await?
+                        {
+                            momo_agent::team_subscription::TeamSubscriptionStartVerdict::NotApplicable
+                            | momo_agent::team_subscription::TeamSubscriptionStartVerdict::Acquired => {}
+                            momo_agent::team_subscription::TeamSubscriptionStartVerdict::Wait => {
+                                let _ = release_gateway_lease_in_tx(
+                                    conn,
+                                    workspace_id,
+                                    agent_id,
+                                    GatewayLeaseBinding {
+                                        job_id: job.id,
+                                        lease_id: job.lease_id,
+                                    },
+                                )
+                                .await?;
+                                continue;
+                            }
+                            momo_agent::team_subscription::TeamSubscriptionStartVerdict::Cancel(
+                                reason,
+                            ) => {
+                                settle_gateway_job_in_tx(
+                                    conn,
+                                    workspace_id,
+                                    run_id,
+                                    GatewayLeaseBinding {
+                                        job_id: job.id,
+                                        lease_id: job.lease_id,
+                                    },
+                                    Some(reason.as_str()),
+                                )
+                                .await?;
+                                if let Some(snapshot) =
+                                    lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
+                                {
+                                    if snapshot.agent_member_id == agent_id {
+                                        super::agent_runs::cancel_run_and_cleanup_in_tx(
+                                            conn,
+                                            workspace_id,
+                                            snapshot.channel_id,
+                                            agent_id,
+                                            run_id,
+                                            &json!({"code": reason.as_str()}),
+                                            refs,
+                                        )
+                                        .await?;
+                                    }
+                                }
+                                continue;
+                            }
+                        }
+                    }
                     hold_gateway_snapshot_to_read_floor_in_tx(
                         conn,
                         workspace_id,
@@ -3255,13 +3314,13 @@ mod tests {
     /// The instance's own secret is the one value this server can redact exactly.
     #[test]
     fn the_gateway_secret_never_survives_into_a_channel_message() {
-        let secret = "R7dGqk2mV9xPz1sLb4nJ8yTw3hCf6uEa";
+        let secret = "ab".repeat(MIN_REDACTABLE_SECRET_CHARS);
         let sanitized = sanitized_gateway_error(
             Some(&format!("upstream rejected secret={secret} retrying")),
-            secret,
+            &secret,
         )
         .expect("some text");
-        assert!(!sanitized.contains(secret));
+        assert!(!sanitized.contains(&secret));
         assert!(sanitized.contains("[redacted]"));
     }
 
@@ -3288,10 +3347,7 @@ mod tests {
                 "google ya29.abcdefghijkl expired",
                 "[redacted-provider-token]",
             ),
-            (
-                "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NSJ9.c2lnbmF0dXJl rejected",
-                "[redacted-jwt]",
-            ),
+            ("jwt eyJhd.eyJpl.sig01 rejected", "[redacted-jwt]"),
         ];
         for (input, expected) in cases {
             let sanitized = sanitized_gateway_error(Some(input), "").expect("some text");
