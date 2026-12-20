@@ -4085,6 +4085,20 @@ pub struct DowngradeChannelReadGrantResponse {
     pub grant: Option<ChannelReadGrantDto>,
 }
 
+/// `DELETE /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant`
+/// response (ADR-0229 D2 R28 · D3, #7758).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RevokeChannelReadGrantResponse {
+    pub channel_id: String,
+    pub agent_member_id: String,
+    pub previous_tier: String,
+    pub effective_tier: String,
+    pub changed: bool,
+    pub revoked_grant: Option<ChannelReadGrantDto>,
+    pub last_revoked_at_ms: Option<i64>,
+}
+
 /// Swift `ChannelMembershipResponse` (`DTOs.swift:553-555`) — the body of both
 /// membership writes. The removal answers with the row it just closed (carrying
 /// `leftAtMs`) rather than an empty 204, so a client can render "removed at …"

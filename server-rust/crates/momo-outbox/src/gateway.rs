@@ -488,6 +488,30 @@ o.workspace_id = $1 \
                    AND tal.archived_at IS NOT NULL \
               ) \
               AND NOT EXISTS ( \
+                SELECT 1 \
+                  FROM team_subscription_turn tst \
+                 WHERE tst.workspace_id = o.workspace_id \
+                   AND lower(tst.run_id::text) = lower(COALESCE(o.payload->>'run_id', '')) \
+                   AND tst.status = 'waiting' \
+                   AND ( \
+                     SELECT count(*) \
+                       FROM team_subscription_turn active_tst \
+                       JOIN agent_run active_r \
+                         ON active_r.workspace_id = active_tst.workspace_id \
+                        AND active_r.id = active_tst.run_id \
+                      WHERE active_tst.workspace_id = tst.workspace_id \
+                        AND active_tst.login_key = tst.login_key \
+                        AND active_tst.requester_member_id = tst.requester_member_id \
+                        AND active_tst.status = 'running' \
+                        AND active_r.status IN ('queued', 'running', 'awaiting_approval') \
+                   ) >= GREATEST(1, COALESCE( \
+                     (SELECT p.max_concurrent_per_requester \
+                        FROM team_subscription_turn_policy p \
+                       WHERE p.workspace_id = tst.workspace_id), \
+                     1 \
+                   )) \
+              ) \
+              AND NOT EXISTS ( \
                 SELECT 1 FROM agent ca \
                  WHERE ca.workspace_id = o.workspace_id \
                    AND ca.member_id = o.partition_key \
@@ -504,6 +528,44 @@ o.workspace_id = $1 \
                         OR ", personal_registration_hold_sql!(), ") \
               ) \
               AND NOT ", archived_channel_job_sql!(), " \
+              AND ( \
+                NOT ( \
+                  COALESCE(o.payload->>'wake_reason' = 'signal' OR jsonb_typeof(o.payload->'signal') = 'object', false) \
+                  OR EXISTS ( \
+                    SELECT 1 FROM agent_run srx \
+                     WHERE srx.workspace_id = o.workspace_id \
+                       AND srx.id::text = lower(o.payload->>'run_id') \
+                       AND (srx.input->>'wake_reason' = 'signal' OR jsonb_typeof(srx.input->'signal') = 'object') \
+                  ) \
+                ) \
+                OR EXISTS ( \
+                  SELECT 1 \
+                    FROM agent_run sr \
+                    JOIN webhook_installation swi \
+                      ON swi.workspace_id = sr.workspace_id \
+                     AND swi.id::text = lower(sr.input->'signal'->>'address_id') \
+                     AND swi.channel_id = sr.channel_id \
+                     AND swi.assigned_agent_id = $2 \
+                     AND swi.ingress_status = 'active' \
+                     AND swi.revoked_at IS NULL \
+                    JOIN message sm \
+                      ON sm.workspace_id = sr.workspace_id \
+                     AND sm.id = sr.trigger_message_id \
+                     AND sm.channel_id = sr.channel_id \
+                     AND sm.deleted_at IS NULL \
+                    JOIN membership sms \
+                      ON sms.workspace_id = sr.workspace_id \
+                     AND sms.channel_id = sr.channel_id \
+                     AND sms.member_id = $2 \
+                     AND sms.left_at IS NULL \
+                   WHERE sr.workspace_id = o.workspace_id \
+                     AND sr.id::text = lower(o.payload->>'run_id') \
+                     AND sr.agent_member_id = $2 \
+                     AND sr.input->>'wake_reason' = 'signal' \
+                     AND sr.input->'signal'->>'address_id' IS NOT NULL \
+                     AND sr.input->'signal'->>'id' IS NOT NULL \
+                ) \
+              ) \
               AND EXISTS ( \
                 SELECT 1 \
                   FROM member m \
@@ -1014,7 +1076,17 @@ async fn claim_gateway_jobs(
            SELECT o.id \
              FROM outbox o \
             WHERE {CLAIMABLE_JOB_PREDICATE} \
-            ORDER BY o.id ASC \
+            ORDER BY ( \
+              SELECT max(prev.started_at) \
+                FROM team_subscription_turn cur \
+                JOIN team_subscription_turn prev \
+                  ON prev.workspace_id = cur.workspace_id \
+                 AND prev.login_key = cur.login_key \
+                 AND prev.requester_member_id = cur.requester_member_id \
+                 AND prev.started_at IS NOT NULL \
+               WHERE cur.workspace_id = o.workspace_id \
+                 AND lower(cur.run_id::text) = lower(COALESCE(o.payload->>'run_id', '')) \
+            ) ASC NULLS FIRST, o.id ASC \
             FOR UPDATE OF o SKIP LOCKED \
             LIMIT $4 \
          ), claimed AS ( \
@@ -1320,6 +1392,8 @@ pub async fn renew_hosted_gateway_lease_in_tx(
             AND partition_key = $2 \
             AND lower(payload->>'agent_member_id') = lower($2::text) \
             AND lease_owner = $4 \
+            AND (NOT COALESCE(payload->>'wake_reason' = 'signal' OR jsonb_typeof(payload->'signal') = 'object', false) \
+                 OR lease_expires_at > now()) \
         RETURNING lease_expires_at",
     )
     .bind(workspace_id)
@@ -1357,7 +1431,9 @@ pub async fn read_hosted_leased_job_in_tx(
             AND partition_key = $2 \
             AND lower(payload->>'agent_member_id') = lower($2::text) \
             AND lease_owner = $4 \
-            AND lease_expires_at IS NOT NULL",
+            AND lease_expires_at IS NOT NULL \
+            AND (NOT COALESCE(payload->>'wake_reason' = 'signal' OR jsonb_typeof(payload->'signal') = 'object', false) \
+                 OR lease_expires_at > now())",
     )
     .bind(workspace_id)
     .bind(agent_member_id)

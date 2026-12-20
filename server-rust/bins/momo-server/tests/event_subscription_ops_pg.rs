@@ -2629,6 +2629,7 @@ async fn orphan_subscription_notices_and_private_zero_admin_auto_pause() {
     assert_eq!(in_notices.len(), 1, "{in_notices:?}");
     assert_eq!(in_notices[0]["kind"], "orphaned");
     assert_eq!(in_notices[0]["subscriptionId"], priv_sub_str);
+    let priv_orphan_notice_id = in_notices[0]["id"].as_str().unwrap().to_string();
     for jwt in [&owner_jwt, &out_adm_jwt, &ch_adm_jwt] {
         assert!(notices_of(&call(&http, Method::GET, &inbox_url, jwt, None).await.1).is_empty());
     }
@@ -2754,23 +2755,106 @@ async fn orphan_subscription_notices_and_private_zero_admin_auto_pause() {
     }
     assert!(outbox_for(&su, priv_sub).await.is_empty());
 
-    // Workspace admins get 1 auto_paused_no_channel_admin notice with 0 channel name/id/url/secret/body.
-    let owner_notices = notices_of(
-        &call(&http, Method::GET, &inbox_url, &owner_jwt, None)
-            .await
-            .1,
+    // Leaving priv_ch immediately hides the prior private-channel orphaned notice from in_adm
+    // on both GET /inbox and PUT /inbox/{id}/read (read-time membership re-check).
+    let (st_in_inbox, in_inbox_after_leave) =
+        call(&http, Method::GET, &inbox_url, &in_adm_jwt, None).await;
+    assert_eq!(st_in_inbox, StatusCode::OK, "{in_inbox_after_leave}");
+    let in_notices_after_leave = notices_of(&in_inbox_after_leave);
+    assert_eq!(
+        in_notices_after_leave.len(),
+        3,
+        "in_adm should see ws_sub + pub_sub orphaned + auto_paused notices only: {in_notices_after_leave:?}"
     );
+    assert!(
+        !in_notices_after_leave.iter().any(|n| {
+            n["id"] == priv_orphan_notice_id || n.get("subscriptionId") == Some(&json!(priv_sub_str))
+        }),
+        "leaving priv_ch must immediately hide the private-channel orphaned notice: {in_notices_after_leave:?}"
+    );
+    assert_eq!(in_inbox_after_leave["unreadCount"], 3);
+    let (st_hidden_read, _) = call(
+        &http,
+        Method::PUT,
+        &format!("{inbox_url}/{priv_orphan_notice_id}/read"),
+        &in_adm_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st_hidden_read,
+        StatusCode::NOT_FOUND,
+        "hidden private-channel notice must not be markable as read after leaving priv_ch"
+    );
+
+    // Workspace admins get 1 auto_paused_no_channel_admin notice with 0 channel name/id/url/secret/body.
+    let (st_owner_inbox, owner_inbox) =
+        call(&http, Method::GET, &inbox_url, &owner_jwt, None).await;
+    assert_eq!(st_owner_inbox, StatusCode::OK, "{owner_inbox}");
+    let owner_notices = notices_of(&owner_inbox);
+    assert_eq!(owner_notices.len(), 3, "{owner_notices:?}");
+    assert_eq!(owner_inbox["unreadCount"], 3);
     let paused_notice = owner_notices
         .iter()
         .find(|n| n["kind"] == "auto_paused_no_channel_admin")
         .expect("paused notice");
     assert!(paused_notice.get("subscriptionId").is_none());
+    let paused_notice_id = paused_notice["id"].as_str().unwrap().to_string();
+
+    // Mark one notice read via PUT /inbox/{id}/read and remaining notices via POST /inbox/read-all.
+    let (st_read_one, read_one_body) = call(
+        &http,
+        Method::PUT,
+        &format!("{inbox_url}/{paused_notice_id}/read"),
+        &owner_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st_read_one, StatusCode::OK, "{read_one_body}");
+    assert_eq!(read_one_body["id"], paused_notice_id);
+    assert!(read_one_body["readAt"].is_string(), "{read_one_body}");
+    assert_eq!(read_one_body["unreadCount"], 2);
+    let (st_owner_after_one, owner_inbox_after_one) =
+        call(&http, Method::GET, &inbox_url, &owner_jwt, None).await;
+    assert_eq!(
+        st_owner_after_one,
+        StatusCode::OK,
+        "{owner_inbox_after_one}"
+    );
+    assert_eq!(owner_inbox_after_one["unreadCount"], 2);
+    let paused_after_one = notices_of(&owner_inbox_after_one)
+        .into_iter()
+        .find(|n| n["id"] == paused_notice_id)
+        .expect("paused notice after read");
+    assert!(paused_after_one["readAt"].is_string(), "{paused_after_one}");
+    let (st_read_all, read_all_body) = call(
+        &http,
+        Method::POST,
+        &format!("{inbox_url}/read-all"),
+        &owner_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st_read_all, StatusCode::OK, "{read_all_body}");
+    assert_eq!(read_all_body["marked"], 2);
+    assert_eq!(read_all_body["unreadCount"], 0);
+
     let mut audit_blob = String::new();
-    for action in [
-        "event_subscription.orphaned",
-        "event_subscription.auto_disabled",
+    for (action, expected_rows) in [
+        ("event_subscription.orphaned", 3usize),
+        ("event_subscription.auto_disabled", 1usize),
     ] {
-        for detail in audits(&su, fx.workspace, action).await {
+        let rows = audits(&su, fx.workspace, action).await;
+        assert!(
+            !rows.is_empty(),
+            "expected at least one audit row for {action}"
+        );
+        assert_eq!(
+            rows.len(),
+            expected_rows,
+            "unexpected audit row count for {action}: {rows:?}"
+        );
+        for detail in rows {
             audit_blob.push_str(&detail.to_string());
         }
     }

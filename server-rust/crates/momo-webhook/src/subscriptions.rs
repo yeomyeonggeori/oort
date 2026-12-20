@@ -1593,8 +1593,8 @@ const NOTICE_VISIBILITY_PREDICATE: &str = "\
       n.kind = 'auto_paused_no_channel_admin' \
       OR NOT EXISTS ( \
         SELECT 1 FROM unnest(s.channel_ids) AS cid \
-          JOIN channel c ON c.workspace_id = s.workspace_id AND c.id = cid \
-         WHERE c.kind <> 'public'::channel_kind \
+          LEFT JOIN channel c ON c.workspace_id = s.workspace_id AND c.id = cid \
+         WHERE (c.id IS NULL OR c.kind <> 'public'::channel_kind) \
            AND NOT EXISTS ( \
              SELECT 1 FROM membership ms \
               WHERE ms.workspace_id = s.workspace_id AND ms.channel_id = c.id \
@@ -1673,7 +1673,7 @@ pub async fn mark_event_subscription_notice_read_in_tx(
 ) -> Result<Option<DateTime<Utc>>, DbError> {
     Ok(sqlx::query_scalar(&format!(
         "UPDATE event_subscription_notice n \
-            SET read_at = COALESCE(n.read_at, clock_timestamp()) \
+            SET read_at = COALESCE(n.read_at, GREATEST(clock_timestamp(), n.created_at)) \
            FROM event_subscription s \
           WHERE s.workspace_id = n.workspace_id AND s.id = n.subscription_id \
             AND n.id = $3 \
@@ -1695,7 +1695,7 @@ pub async fn mark_all_event_subscription_notices_read_in_tx(
 ) -> Result<i64, DbError> {
     let result = sqlx::query(&format!(
         "UPDATE event_subscription_notice n \
-            SET read_at = clock_timestamp() \
+            SET read_at = GREATEST(clock_timestamp(), n.created_at) \
            FROM event_subscription s \
           WHERE s.workspace_id = n.workspace_id AND s.id = n.subscription_id \
             AND n.read_at IS NULL \
@@ -2339,6 +2339,19 @@ mod tests {
             SubscriptionOwnershipAction::AutoPauseNoChannelAdmin {
                 recipients: ws_admins
             }
+        );
+    }
+
+    #[test]
+    fn notice_visibility_predicate_fails_closed_on_missing_or_non_public_channel() {
+        assert!(
+            NOTICE_VISIBILITY_PREDICATE.contains("LEFT JOIN channel c"),
+            "visibility predicate must LEFT JOIN channel so missing rows fail closed"
+        );
+        assert!(
+            NOTICE_VISIBILITY_PREDICATE
+                .contains("c.id IS NULL OR c.kind <> 'public'::channel_kind"),
+            "visibility predicate must treat missing channel rows as non-public (fail-closed)"
         );
     }
 }
