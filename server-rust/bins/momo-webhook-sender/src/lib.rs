@@ -54,6 +54,7 @@ pub mod alert_probe;
 pub mod alert_sender;
 pub mod alert_status;
 pub mod config;
+pub mod deadman;
 pub mod delivery;
 pub mod doorbell;
 pub mod format;
@@ -83,6 +84,7 @@ use uuid::Uuid;
 pub use alert_monitor::AlertMonitor;
 pub use alert_sender::{send_installation_alert, ALERT_MAX_RETRIES};
 pub use config::SenderConfig;
+pub use deadman::{DeadmanGate, EmptyPulse, PulseOutcome};
 pub use delivery::{
     classify_adapter_response, DeliveryResult, DoorbellTransport, OutboundRequest, RateLimitHint,
     SafeWebhookTransport, WebhookTransport,
