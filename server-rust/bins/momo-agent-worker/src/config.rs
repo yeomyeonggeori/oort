@@ -247,6 +247,11 @@ pub struct WorkerConfig {
     /// across model calls inside one built-in agent's private-tool loop.
     /// Zero or negative values refuse worker boot.
     pub private_tool_loop_max_tokens: usize,
+    /// `MOMO_SHARED_RUNNER_ALLOWED_MODELS` (#7791 · ADR-0228 D2 · 로8) — optional
+    /// comma-separated model allow-list offered by the shared runner. Empty/unset
+    /// defaults to the measured provider catalog, intersected with
+    /// `workspace.settings.allowed_agent_models` when configured.
+    pub shared_runner_allowed_models: Vec<String>,
 }
 
 /// Non-secret per-key policy metadata for live-reply failover (아17 #7443).
@@ -1247,6 +1252,9 @@ impl WorkerConfig {
                 AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS_ENV,
                 momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
             )?,
+            shared_runner_allowed_models: momo_agent::parse_shared_runner_allowed_models(
+                env(momo_agent::SHARED_RUNNER_ALLOWED_MODELS_ENV).as_deref(),
+            ),
         })
     }
 
@@ -1303,7 +1311,15 @@ impl WorkerConfig {
             tool_call_args_max_chars: momo_agent::DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
             tool_result_max_chars: momo_agent::DEFAULT_TOOL_RESULT_MAX_CHARS,
             private_tool_loop_max_tokens: momo_agent::PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS,
+            shared_runner_allowed_models: Vec::new(),
         }
+    }
+
+    /// Override the model allow-list offered by the shared runner
+    /// (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`, #7791) for tests.
+    pub fn with_shared_runner_allowed_models(mut self, models: Vec<String>) -> WorkerConfig {
+        self.shared_runner_allowed_models = models;
+        self
     }
 
     /// The same config with the operator's declarations about Hermes (ADR-0201 증보 v4 G4), for tests that

@@ -164,6 +164,7 @@ pub async fn create(
     let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
     let gateway_enabled = state.agent_gateway.enabled();
     let connector_trial = state.cohosted.config.attest();
+    let shared_runner_allowed_models = state.shared_runner_allowed_models.clone();
     // With the managed gateway off AND hosted delivery closed no agent can take
     // a work run, so the answer needs no transaction (the pre-#3515 fast path,
     // and the same precedence over the membership/agent lookups). When either
@@ -547,6 +548,32 @@ pub async fn create(
                             status,
                             refusal.skip_reason(),
                             "team subscription turn cannot start",
+                        )));
+                    }
+                }
+
+                // #7791 (ADR-0228 D2 · 로8): shared-runner personal profiles enforce
+                // the same runner × workspace allowed-model intersection on work runs
+                // as on profile save/list and mentions.
+                if let Some(ws_settings) = momo_agent::load_shared_runner_workspace_policy_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    if !momo_agent::shared_runner_model_is_allowed(
+                        &agent.model,
+                        &shared_runner_allowed_models,
+                        &ws_settings,
+                    ) {
+                        sqlx::query("ROLLBACK TO SAVEPOINT agent_run_create")
+                            .execute(&mut *conn)
+                            .await?;
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::BAD_REQUEST,
+                            crate::routes::shared_runner_profiles::CODE_MODEL_NOT_ALLOWED,
+                            "model is not offered by the shared runner",
                         )));
                     }
                 }

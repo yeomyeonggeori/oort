@@ -3888,4 +3888,27 @@ BEGIN
 END $$;
 -- END model-key-unknown-hold-lockdown
 
+-- BEGIN shared-runner-profile-lockdown (#7791, ADR-0228 D2 · 로8).
+DO $$
+DECLARE
+  r text;
+BEGIN
+  IF to_regclass('public.shared_runner_profile') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.shared_runner_profile FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN (
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin',
+    'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ) LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.shared_runner_profile FROM %I', r);
+    IF r = 'momo_app' THEN
+      GRANT SELECT, INSERT ON TABLE public.shared_runner_profile TO momo_app;
+    ELSIF r = 'momo_worker' THEN
+      GRANT SELECT ON TABLE public.shared_runner_profile TO momo_worker;
+    END IF;
+  END LOOP;
+END $$;
+-- END shared-runner-profile-lockdown
+
 COMMIT;

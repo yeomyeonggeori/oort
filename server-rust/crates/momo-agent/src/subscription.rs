@@ -913,6 +913,16 @@ pub async fn load_agent_read_facts_in_tx(
                 (SELECT o.display_name FROM member o \
                   WHERE o.workspace_id = m.workspace_id AND o.id = a.owner_human_id) \
                   AS owner_display_name, \
+                EXISTS (SELECT 1 FROM shared_runner_profile srp \
+                         WHERE srp.workspace_id = m.workspace_id \
+                           AND srp.agent_member_id = m.id) \
+                  AS is_shared_runner_profile, \
+                EXISTS (SELECT 1 FROM agent_teammate_call atc \
+                         WHERE atc.workspace_id = m.workspace_id \
+                           AND atc.agent_member_id = m.id \
+                           AND atc.owner_member_id = a.owner_human_id \
+                           AND atc.enabled_since IS NOT NULL) \
+                  AS shared_runner_teammate_call_enabled, \
                 {HOSTED_RECENTLY_SEEN_SQL} AS host_online \
            FROM member m \
            JOIN agent a ON a.member_id = m.id AND a.workspace_id = m.workspace_id \
@@ -971,11 +981,23 @@ pub async fn load_agent_read_facts_in_tx(
             has_hosted_connection: has_connection,
             is_card,
         });
+        let is_shared_runner_profile: bool = row.try_get("is_shared_runner_profile")?;
+        let shared_runner_teammate_call_enabled: bool =
+            row.try_get("shared_runner_teammate_call_enabled")?;
+        let effective_callable_by = if is_shared_runner_profile {
+            if shared_runner_teammate_call_enabled {
+                CALLABLE_BY_EVERYONE
+            } else {
+                CALLABLE_BY_OWNER_ONLY
+            }
+        } else {
+            callable_by(&scope)
+        };
         facts.push(AgentReadFacts {
             agent_member_id: row.try_get("agent_id")?,
             brain: derive_brain(&scope, hosted, is_card, &model_source, uses_owner_key),
-            callable_by: callable_by(&scope),
-            owner: match (owner_only, owner_id, owner_name) {
+            callable_by: effective_callable_by,
+            owner: match (owner_only || is_shared_runner_profile, owner_id, owner_name) {
                 (true, Some(id), Some(name)) => Some((id, name)),
                 _ => None,
             },
