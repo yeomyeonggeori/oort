@@ -280,7 +280,8 @@ pub struct LiveAppCallState {
     pub model: AppModelBinding,
     pub app_entry: AgentAppEvalInput,
 }
-/// Closed refusal codes for [`verify_app_call_before_execution`].
+/// Closed refusal codes for [`verify_app_call_before_execution`] and
+/// [`verify_app_result_before_delivery`]. Carries no body or tool result marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppCallRefusal {
     LiveStateUnavailable,
@@ -296,6 +297,46 @@ pub enum AppCallRefusal {
     ModelDestinationChanged,
     CostBearerChanged,
     KeyBindingChanged,
+}
+
+impl AppCallRefusal {
+    /// Closed static refusal code; never includes tool result body or markers.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::LiveStateUnavailable => "live_state_unavailable",
+            Self::ReadOnlyRequired => "read_only_required",
+            Self::CallerOrAgentIneligible => "caller_or_agent_ineligible",
+            Self::ReaderMismatch => "reader_mismatch",
+            Self::WorkspaceNotInstalled => "workspace_not_installed",
+            Self::MemberNotConsented => "member_not_consented",
+            Self::AgentNotAllowed => "agent_not_allowed",
+            Self::ExecutionPlaceNotEnforced => "execution_place_not_enforced",
+            Self::ExecutionPlaceChanged => "execution_place_changed",
+            Self::GrantNumberMismatch => "grant_number_mismatch",
+            Self::ModelDestinationChanged => "model_destination_changed",
+            Self::CostBearerChanged => "cost_bearer_changed",
+            Self::KeyBindingChanged => "key_binding_changed",
+        }
+    }
+}
+
+impl std::fmt::Display for AppCallRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Safe refusal log record (subject, purpose, refusal code only — never body or tool markers).
+pub fn app_call_refusal_log(c: &CarriedAppGrant, refusal: AppCallRefusal) -> Value {
+    json!({
+        "workspaceId": c.workspace_id,
+        "requesterId": c.requester_id,
+        "agentId": c.agent_id,
+        "pluginId": c.plugin_id,
+        "scope": c.scope,
+        "grantNumber": c.grant_number,
+        "refusal": refusal.as_str(),
+    })
 }
 
 /// Compare a job-carried grant against live state re-read right before calling
@@ -347,13 +388,43 @@ pub fn verify_app_call_before_execution(
     .map_or(Ok(()), Err)
 }
 
-/// Gate an app call closure behind [`verify_app_call_before_execution`] (refusal = 0 calls).
+/// Re-verify live state right before delivering an app tool result (#7871 · 아14-2a,
+/// ADR-0211 증보 1, ADR-0228).
+pub fn verify_app_result_before_delivery(
+    c: &CarriedAppGrant,
+    after: Option<&LiveAppCallState>,
+) -> Result<(), AppCallRefusal> {
+    verify_app_call_before_execution(c, after)
+}
+
+/// Gate delivery of an already-fetched app result behind [`verify_app_result_before_delivery`].
+/// On refusal the result is dropped so neither its body nor any tool result marker escapes.
+pub fn deliver_app_result_if_allowed<T>(
+    c: &CarriedAppGrant,
+    after: Option<&LiveAppCallState>,
+    result: T,
+) -> Result<T, AppCallRefusal> {
+    match verify_app_result_before_delivery(c, after) {
+        Ok(()) => Ok(result),
+        Err(refusal) => {
+            drop(result);
+            Err(refusal)
+        }
+    }
+}
+
+/// Gate an app call closure behind pre-call and post-read verification (#7840 · #7871):
+/// pre-call refusal runs `invoke` 0 times; post-read refusal drops the result and returns
+/// only the closed refusal code.
 pub fn call_app_tool_if_allowed<T>(
     c: &CarriedAppGrant,
-    l: Option<&LiveAppCallState>,
+    before: Option<&LiveAppCallState>,
+    after: Option<&LiveAppCallState>,
     invoke: impl FnOnce() -> T,
 ) -> Result<T, AppCallRefusal> {
-    verify_app_call_before_execution(c, l).map(|()| invoke())
+    verify_app_call_before_execution(c, before)?;
+    let result = invoke();
+    deliver_app_result_if_allowed(c, after, result)
 }
 
 #[cfg(test)]
@@ -574,7 +645,7 @@ mod tests {
     }
     fn deny_call(c: &CarriedAppGrant, l: Option<&LiveAppCallState>, want: AppCallRefusal) {
         let mut n = 0usize;
-        assert!(call_app_tool_if_allowed(c, l, || n += 1) == Err(want) && n == 0);
+        assert!(call_app_tool_if_allowed(c, l, l, || n += 1) == Err(want) && n == 0);
     }
     fn d(f: impl FnOnce(&mut LiveAppCallState), want: AppCallRefusal) {
         let (c, mut l) = base_pair();
@@ -588,7 +659,7 @@ mod tests {
         use AppCallRefusal::{CallerOrAgentIneligible as Inel, ReadOnlyRequired as Ro};
         let (c, l) = base_pair();
         let mut n = 0usize;
-        assert!(call_app_tool_if_allowed(&c, Some(&l), || n += 1).is_ok() && n == 1);
+        assert!(call_app_tool_if_allowed(&c, Some(&l), Some(&l), || n += 1).is_ok() && n == 1);
         d(|l| l.requester_id = id(12), Inel);
         d(|l| l.requester_is_guest = true, Inel);
         d(|l| l.channel_archived = true, Inel);
@@ -648,7 +719,7 @@ mod tests {
         deny_call(&old, Some(&lr), MemberNotConsented);
         re.current_grant_number = Some(2);
         let mut n = 0usize;
-        let run = |g, n: &mut usize| call_app_tool_if_allowed(g, Some(&re), || *n += 1);
+        let run = |g, n: &mut usize| call_app_tool_if_allowed(g, Some(&re), Some(&re), || *n += 1);
         assert!([run(&old, &mut n), run(&old, &mut n)] == [Err(GrantNumberMismatch); 2]);
         let mut fresh = old.clone();
         fresh.grant_number = 2;
@@ -657,5 +728,216 @@ mod tests {
         attach_tool_grants(&mut job, &[grant("gmail", "gmail:read", &["s"])]);
         assert!(!granted_apps_from_payload(&job).is_empty());
         deny_call(&old, None, LiveStateUnavailable);
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct MockAppReadResult {
+        body: String,
+        tool_result_marker: String,
+    }
+
+    const MOCK_BODY: &str = "private-inbox-body-4812";
+    const MOCK_MARKER: &str = "app-tool-result-marker-4812";
+
+    fn mock_read_result() -> MockAppReadResult {
+        MockAppReadResult {
+            body: MOCK_BODY.to_string(),
+            tool_result_marker: MOCK_MARKER.to_string(),
+        }
+    }
+
+    fn assert_redacted_refusal(c: &CarriedAppGrant, err: AppCallRefusal) {
+        let debug = format!("{err:?}");
+        let display = format!("{err}");
+        let log = app_call_refusal_log(c, err).to_string();
+        for text in [&debug, &display, &log] {
+            assert!(!text.contains(MOCK_BODY), "body leaked into {text}");
+            assert!(
+                !text.contains(MOCK_MARKER),
+                "tool result marker leaked into {text}"
+            );
+        }
+    }
+
+    fn assert_post_read_dropped(
+        label: &str,
+        c: &CarriedAppGrant,
+        before: &LiveAppCallState,
+        after: Option<&LiveAppCallState>,
+        want: AppCallRefusal,
+    ) {
+        let mut calls = 0usize;
+        let out = call_app_tool_if_allowed(c, Some(before), after, || {
+            calls += 1;
+            mock_read_result()
+        });
+        assert_eq!(calls, 1, "{label}: pre-check passed so mock read runs once");
+        assert_eq!(out, Err(want), "{label}: expected refusal {want:?}");
+        let delivered_len = out.as_ref().map_or(0, |r| r.body.len());
+        assert_eq!(delivered_len, 0, "{label}: delivered body must be 0 chars");
+        assert_redacted_refusal(c, out.unwrap_err());
+    }
+
+    #[test]
+    fn post_read_same_conditions_deliver_one_and_reader_growth_drops_body() {
+        let (c, before) = base_pair();
+        let mut calls = 0usize;
+        let ok = call_app_tool_if_allowed(&c, Some(&before), Some(&before), || {
+            calls += 1;
+            mock_read_result()
+        });
+        assert_eq!(calls, 1);
+        let delivered = ok.expect("unchanged owner 1:1 read delivers mock result");
+        assert_eq!(delivered, mock_read_result());
+
+        // Pre-call refusal runs invoke 0 times even when the post-read snapshot is valid.
+        let mut bad_before = before.clone();
+        bad_before.readers = vec![id(11), id(12)];
+        let mut pre_calls = 0usize;
+        let pre_err = call_app_tool_if_allowed(&c, Some(&bad_before), Some(&before), || {
+            pre_calls += 1;
+            mock_read_result()
+        });
+        assert_eq!(pre_calls, 0);
+        assert_eq!(pre_err, Err(AppCallRefusal::ReaderMismatch));
+        assert_redacted_refusal(&c, pre_err.unwrap_err());
+
+        // A reader added during the mock read drops the body even though invoke ran once.
+        let mut added_reader = before.clone();
+        added_reader.readers = vec![id(11), id(12)];
+        assert_post_read_dropped(
+            "reader added",
+            &c,
+            &before,
+            Some(&added_reader),
+            AppCallRefusal::ReaderMismatch,
+        );
+
+        // Turning the 1:1 DM into a non-DM during the read also drops the body.
+        let mut non_dm = before.clone();
+        non_dm.is_direct_message = false;
+        assert_post_read_dropped(
+            "dm widened",
+            &c,
+            &before,
+            Some(&non_dm),
+            AppCallRefusal::ReaderMismatch,
+        );
+    }
+
+    #[test]
+    fn post_read_revocation_regrant_role_archive_private_and_missing_drop_result() {
+        use crate::agent_app_list::AppConnectionStatus::Disconnected;
+        use AgentClassification::Team;
+        use AppCallRefusal::*;
+        type MutateLive = fn(&mut LiveAppCallState);
+
+        let (c, before) = base_pair();
+        let cases: &[(&str, MutateLive, AppCallRefusal)] = &[
+            (
+                "agent grant revoked",
+                |l| {
+                    l.app_entry.grant_workspace_id = None;
+                    l.current_grant_number = None;
+                },
+                AgentNotAllowed,
+            ),
+            (
+                "member consent revoked",
+                |l| {
+                    l.app_entry.consent_grant_active = false;
+                    l.app_entry.connection_status = Disconnected;
+                    l.current_grant_number = None;
+                },
+                MemberNotConsented,
+            ),
+            (
+                "workspace uninstalled",
+                |l| l.app_entry.install_workspace_id = None,
+                WorkspaceNotInstalled,
+            ),
+            (
+                "regrant number rotated",
+                |l| l.current_grant_number = Some(2),
+                GrantNumberMismatch,
+            ),
+            (
+                "promoted to team",
+                |l| l.agent_classification = Team,
+                CallerOrAgentIneligible,
+            ),
+            (
+                "converted to guest",
+                |l| l.requester_is_guest = true,
+                CallerOrAgentIneligible,
+            ),
+            (
+                "agent archived",
+                |l| l.agent_archived = true,
+                CallerOrAgentIneligible,
+            ),
+            (
+                "channel archived",
+                |l| l.channel_archived = true,
+                CallerOrAgentIneligible,
+            ),
+            (
+                "private channel read lost",
+                |l| l.requester_can_read_channel = false,
+                CallerOrAgentIneligible,
+            ),
+            (
+                "model destination changed",
+                |l| l.model.endpoint = "https://alt.test/v1".into(),
+                ModelDestinationChanged,
+            ),
+            (
+                "cost bearer changed",
+                |l| l.model.cost_bearer = ModelCostBearer::TeamCredit,
+                CostBearerChanged,
+            ),
+            (
+                "key kind changed",
+                |l| l.model.key_kind = ModelKeyKind::PersonalDirect,
+                KeyBindingChanged,
+            ),
+            (
+                "execution place changed",
+                |l| l.app_entry.place = AgentExecutionPlace::DedicatedRunner,
+                ExecutionPlaceChanged,
+            ),
+        ];
+        for (label, mutate, want) in cases {
+            let mut after = before.clone();
+            mutate(&mut after);
+            assert_post_read_dropped(label, &c, &before, Some(&after), *want);
+        }
+
+        // Missing live state after the mock read drops the result.
+        assert_post_read_dropped(
+            "missing live state",
+            &c,
+            &before,
+            None,
+            LiveStateUnavailable,
+        );
+
+        // Replaying the same stale result twice exposes 0 bytes both times.
+        let mut regranted = before.clone();
+        regranted.current_grant_number = Some(2);
+        let stale = mock_read_result();
+        for _ in 0..2 {
+            let res = deliver_app_result_if_allowed(&c, Some(&regranted), stale.clone());
+            assert_eq!(res, Err(GrantNumberMismatch));
+            assert_eq!(res.as_ref().map_or(0, |r| r.body.len()), 0);
+            assert_redacted_refusal(&c, res.unwrap_err());
+        }
+        // Positive contrast: a fresh grant matching the rotated number delivers the result.
+        let mut fresh = c.clone();
+        fresh.grant_number = 2;
+        assert_eq!(
+            deliver_app_result_if_allowed(&fresh, Some(&regranted), mock_read_result()),
+            Ok(mock_read_result())
+        );
     }
 }
