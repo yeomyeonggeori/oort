@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { act, createElement, type ReactElement } from "react";
+import { readComposedTokensCss } from "../../../scripts/lib/cssSource.mjs";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -538,7 +537,7 @@ describe("onboarding S2 코메토와 발급 카드 (#2811 D3)", () => {
   });
 
   it("건너뛰기는 둘레 재진입 문장보다 한 단 크다 (시안 .btn.ghost, review High)", () => {
-    const css = readFileSync(join(process.cwd(), "src/design/tokens.css"), "utf8");
+    const css = readComposedTokensCss();
     const rule = (selector: string) => {
       const start = css.indexOf(`${selector} {`);
       expect(start, selector).toBeGreaterThan(0);

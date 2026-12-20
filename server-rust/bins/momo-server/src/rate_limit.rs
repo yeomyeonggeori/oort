@@ -37,7 +37,7 @@
 //! Swift server documents for the single-host v0 topology; a shared store is the
 //! prerequisite for scaling the API out, not for shipping this.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -51,6 +51,10 @@ use axum::response::{IntoResponse, Response};
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::DbError;
+use momo_messaging::{
+    pick_stricter_group_dm_cap, GroupDmCapExceeded, GroupDmCapKind, GroupDmCreationCaps,
+    GROUP_DM_DAILY_WINDOW_SECS, GROUP_DM_HOURLY_WINDOW_SECS,
+};
 use momo_settings::{GuessRefused, PasswordGuessBudget};
 use serde_json::json;
 use uuid::Uuid;
@@ -59,6 +63,10 @@ use crate::config::RateLimitConfig;
 use crate::error::ApiError;
 use crate::routes::shared::{agent_tenant_tx, audit_via_token_id};
 use crate::{AppState, RateLimitState};
+
+mod member_write;
+use member_write::member_write_key;
+pub use member_write::{member_write_limit, MemberWrite};
 
 /// How many `check` calls pass before expired buckets are swept (Swift :79).
 const SWEEP_INTERVAL: u32 = 4096;
@@ -111,31 +119,64 @@ impl SlidingWindowRateLimiter {
     /// (the refused-credential budget of the runner routes), so an exhausted address no longer
     /// costs a transaction per guess.
     pub fn exhausted(&self, key: &str, limit: u32, window: Duration) -> Option<u64> {
+        self.exhausted_at(key, limit, window, Instant::now())
+    }
+
+    /// [`exhausted`](Self::exhausted) with an injected clock and ceiling rounding matching
+    /// [`check_many_at`](Self::check_many_at) so `Retry-After` is always sufficient.
+    pub(crate) fn exhausted_at(
+        &self,
+        key: &str,
+        limit: u32,
+        window: Duration,
+        now: Instant,
+    ) -> Option<u64> {
         if limit == 0 {
             return None;
         }
-        let now = Instant::now();
         let buckets = match self.buckets.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
         let bucket = buckets.get(key)?;
         let cutoff = now.checked_sub(window);
-        let live: Vec<&Instant> = bucket
+        let mut live: Vec<Instant> = bucket
             .timestamps
             .iter()
-            .filter(|at| cutoff.is_none_or(|cutoff| **at > cutoff))
+            .copied()
+            .filter(|at| cutoff.is_none_or(|cutoff| *at > cutoff))
             .collect();
         if live.len() < limit as usize {
             return None;
         }
-        let oldest = live.iter().min().copied()?;
-        Some(
-            window
-                .saturating_sub(now.duration_since(*oldest))
-                .as_secs()
-                .max(1),
-        )
+        live.sort_unstable();
+        // The `limit`-th newest timestamp is the one that must age out before count < limit.
+        let threshold = live[live.len() - limit as usize];
+        let retry = window
+            .checked_sub(now.saturating_duration_since(threshold))
+            .unwrap_or_default();
+        let retry_seconds = retry
+            .as_secs()
+            .saturating_add(u64::from(retry.subsec_nanos() != 0));
+        Some(retry_seconds.max(1))
+    }
+
+    /// Record one committed event timestamp against `key` using `window` as the map's
+    /// retention window (no cap refusal here — used by limiters that check before a DB
+    /// transaction and record only after the write commits, so replays and rolled-back
+    /// requests never consume a slot).
+    pub(crate) fn record_at(&self, key: &str, window: Duration, now: Instant) {
+        self.sweep_if_needed(window, now);
+        let mut buckets = match self.buckets.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let cutoff = now.checked_sub(window);
+        let bucket = buckets.entry(key.to_string()).or_default();
+        bucket
+            .timestamps
+            .retain(|stamp| cutoff.is_none_or(|cutoff| *stamp > cutoff));
+        bucket.timestamps.push(now);
     }
 
     /// Count one request against `key`. A `limit` of 0 disables the axis
@@ -300,6 +341,13 @@ impl SlidingWindowRateLimiter {
         if !due {
             return;
         }
+        self.forget_stale_at(window, now);
+    }
+
+    /// Drop every bucket whose entries have all left `window` as of `now`, whatever the call
+    /// count. For a map with one window of its own ([`PasswordGuessLimiter`]), whose owner
+    /// sweeps on the clock as well as on the count.
+    pub(crate) fn forget_stale_at(&self, window: Duration, now: Instant) {
         let cutoff = now.checked_sub(window);
         let mut buckets = match self.buckets.lock() {
             Ok(guard) => guard,
@@ -308,6 +356,34 @@ impl SlidingWindowRateLimiter {
         buckets.retain(|_, bucket| {
             cutoff.is_none_or(|cutoff| bucket.timestamps.iter().any(|stamp| *stamp > cutoff))
         });
+    }
+
+    /// Drop `key` if every entry it holds has left `window` as of `now` (a no-op otherwise, or
+    /// when it is not there). For [`PasswordGuessLimiter`], which forgets keys in the order
+    /// their entries expire.
+    pub(crate) fn forget_key_if_stale(&self, key: &str, window: Duration, now: Instant) {
+        let Some(cutoff) = now.checked_sub(window) else {
+            return;
+        };
+        let mut buckets = match self.buckets.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let stale = buckets
+            .get(key)
+            .is_some_and(|bucket| bucket.timestamps.iter().all(|stamp| *stamp <= cutoff));
+        if stale {
+            buckets.remove(key);
+        }
+    }
+
+    /// How many keys the map holds right now, live or not yet swept.
+    #[cfg(test)]
+    pub(crate) fn key_count(&self) -> usize {
+        match self.buckets.lock() {
+            Ok(guard) => guard.len(),
+            Err(poisoned) => poisoned.into_inner().len(),
+        }
     }
 }
 
@@ -575,13 +651,34 @@ pub(crate) async fn per_ip_refused_by(
     limit_of: fn(&RateLimitConfig) -> u32,
     refused: StatusCode,
 ) -> Response {
-    let config: &RateLimitConfig = &state.rate_limit.config;
-    let limit = limit_of(config);
     let peer = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ConnectInfo(address)| *address);
     let ip = client_ip(request.headers(), peer);
+    refused_budget_for(
+        state, request, next, key_prefix, scope, ip, limit_of, refused,
+    )
+    .await
+}
+
+/// [`per_ip_refused_by`] for a caller the surface has already named: `ip` is the budget's key (`None`
+/// does not limit — a limiter that cannot name the caller cannot fairly limit them). Split out for the
+/// Agent Port upload road (#6013, ADR-0151 증보 10 P3 5), whose key depends on the operator's edge
+/// setting rather than on [`client_ip`] as written.
+#[allow(clippy::too_many_arguments)]
+async fn refused_budget_for(
+    state: AppState,
+    request: Request,
+    next: Next,
+    key_prefix: &'static str,
+    scope: Option<&str>,
+    ip: Option<String>,
+    limit_of: fn(&RateLimitConfig) -> u32,
+    refused: StatusCode,
+) -> Response {
+    let config: &RateLimitConfig = &state.rate_limit.config;
+    let limit = limit_of(config);
     // Pre-check: an address whose refused-credential budget is already spent is turned away
     // before the handler (and its database transaction) runs.
     if let Some(ip) = ip.as_deref() {
@@ -777,6 +874,93 @@ fn agent_media_scope(path: &str) -> String {
         .map_or_else(|| SELF_MEDIA_OTHER_SCOPE.to_string(), str::to_string)
 }
 
+/// ADR-0151 증보 10 P3 5 · PA4 (#6013) — **who** an Agent Port upload request is, for its refusal budget.
+///
+/// The prefix is public (the edge does not block it), so the key must be the real caller behind the
+/// public edge, and a header a caller writes must not choose it:
+///
+/// * the operator declared a trusted edge (`MOMO_AGENT_UPLOADS_TRUSTED_EDGE=true`): the first
+///   `X-Forwarded-For` hop, as the edge wrote it ([`client_ip`]);
+/// * otherwise: the socket peer, and `X-Forwarded-For` is not read at all.
+fn agent_uploads_caller(state: &AppState, request: &Request) -> Option<String> {
+    let peer = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(address)| *address);
+    if state.agent_uploads.config.trusted_edge {
+        client_ip(request.headers(), peer)
+    } else {
+        peer.map(|address| address.ip().to_string())
+    }
+}
+
+/// The one key of the prefix-wide ceiling when the edge is not trusted: every caller is the same caller.
+const AGENT_UPLOADS_ANY_CALLER: &str = "any";
+
+/// Budget for **refused** Agent Port upload addresses (ADR-0151 증보 10 P3 5, #6013): the first of the two
+/// layers, keyed by the caller ([`agent_uploads_caller`]) and the workspace the path names, in buckets of
+/// its own (the worker road's and the read road's are never spent here). Only the route's one 404 spends
+/// it; a 405, 411, 413 or 503 is decided before the token and spends nothing.
+pub async fn per_ip_agent_uploads(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let scope = agent_uploads_scope(request.uri().path());
+    let ip = agent_uploads_caller(&state, &request);
+    refused_budget_for(
+        state,
+        request,
+        next,
+        "ip:agent-uploads",
+        Some(&scope),
+        ip,
+        |config| config.self_media_per_workspace_limit,
+        StatusCode::NOT_FOUND,
+    )
+    .await
+}
+
+/// The second layer (P3 5 ②): the caller's budget across **every** workspace id in the path, so rotating
+/// the id does not walk around the first layer. With no trusted edge it keys on nobody in particular and is
+/// one ceiling for the whole prefix (PA4): a caller who could choose its own address cannot choose a fresh
+/// bucket. The price, accepted by the amendment: while that ceiling is spent, real uploads wait as well.
+pub async fn agent_uploads_ceiling(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let ip = if state.agent_uploads.config.trusted_edge {
+        agent_uploads_caller(&state, &request)
+    } else {
+        Some(AGENT_UPLOADS_ANY_CALLER.to_string())
+    };
+    refused_budget_for(
+        state,
+        request,
+        next,
+        "ip:agent-uploads-all",
+        None,
+        ip,
+        |config| {
+            config
+                .self_media_per_workspace_limit
+                .saturating_mul(SELF_MEDIA_ADDRESS_CEILING_FACTOR)
+        },
+        StatusCode::NOT_FOUND,
+    )
+    .await
+}
+
+/// [`self_media_scope`] for the upload prefix: the canonical workspace id in `/v1/agent-uploads/{ws}/…`,
+/// else the shared `other` bucket.
+fn agent_uploads_scope(path: &str) -> String {
+    path.strip_prefix(momo_messaging::AGENT_UPLOADS_PATH_PREFIX)
+        .and_then(|rest| rest.split('/').next())
+        .filter(|segment| Uuid::parse_str(segment).is_ok_and(|id| id.to_string() == *segment))
+        .map_or_else(|| SELF_MEDIA_OTHER_SCOPE.to_string(), str::to_string)
+}
+
 /// The upload budget's own key prefix — never the join/claim prefixes, so
 /// spending one surface's budget cannot refuse another's (#2631 review S10).
 const DRIVE_UPLOAD_KEY: &str = "ip:drive-upload";
@@ -867,127 +1051,10 @@ async fn gate_per_ip(
 // process, reset by a restart, not shared between replicas (N replicas admit N
 // times the limit).
 
-/// The write surfaces that carry a per-member budget.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MemberWrite {
-    /// `POST …/channels/{ch}/messages` and `POST …/scheduled-messages/{id}/send-now`.
-    /// The second is the same canonical send, so it spends the same budget and the
-    /// two cannot be alternated to double it.
-    MessageSend,
-    /// `POST …/channels/{ch}/scheduled-messages` and `PATCH …/scheduled-messages/{id}`.
-    /// Cancelling (`DELETE`) is not a write that is budgeted: it is the safety action.
-    ScheduledWrite,
-    /// `POST …/channels/{ch}/attachments/uploads`.
-    UploadStart,
-    /// `PUT …/channels/{ch}/attachments/{id}/media` (ADR-0151 증보 5 D5, #4673 review M-1): a video's
-    /// length, size and poster. One accepted request writes up to 256 KiB into Postgres (a replace
-    /// writes it again) and reads the object's first bytes from the archive, and an upload start
-    /// does one Drive call: the two are the same kind of write and get the same size of budget, in a
-    /// key space of their own, so a person who is uploading videos cannot be refused a media write
-    /// by the uploads they have started, or the other way round. Refused requests count too — the
-    /// gate runs before the body is read.
-    MediaWrite,
-    /// `GET …/unfurls/{id}/image` and `GET …/unfurls/{id}/icon`: reads, but reads that can make
-    /// this server GET a site the caller's card names. Spent in the handler, **not** by a route
-    /// layer, and only by a request that really would fetch (no cached picture, no recent failure
-    /// remembered: `momo_unfurl::proxy_goes_outbound`), so rendering a timeline of cached cards
-    /// costs nothing and the budget is what stops a member from using the proxy to knock on third
-    /// parties' doors (#4881 security review M-2, ADR-0170 증보 D13). A request turned away for want
-    /// of a place to fetch (`ProxyError::Busy`) is given its unit back ([`refund_member_write`]):
-    /// nothing left the building.
-    UnfurlProxy,
-    /// `POST …/expressions/photo-drafts` (ADR-0218 §8 H9, #4941): a start may end in one call
-    /// to the team's image model. A short-window guard on starts, not an allowance: how many
-    /// pictures a team may draw is the team's own decision (#4944).
-    PhotoDraft,
-    /// `POST …/channels/{ch}/unfurl-previews`: a link a member typed into the composer, asked about
-    /// **before** the message exists (ADR-0170 증보 2026-11-01 D20, #4884). The one request where
-    /// the member names the address this server will GET and the answer comes straight back, so
-    /// the budget is smaller than the proxy's and counts only a request that really fetches (an
-    /// answer the server already holds, a switch that is off, and a request turned away for want
-    /// of a place spend nothing). Spent in the handler, like [`MemberWrite::UnfurlProxy`], and a
-    /// request turned away for want of a place gets its unit back ([`refund_member_write`]).
-    UnfurlPreview,
-    /// `POST …/threads/read-all` (ADR-0124 증보 5, #5689): one request moves up to
-    /// `THREAD_READ_ALL_MAX_THREADS` of the caller's thread read positions. Human bearers only.
-    ThreadReadAll,
-    /// `POST …/channels/{ch}/members/me` (ADR-0224 D4, #5838): a person joins a public channel
-    /// from the browse list. Human bearers only. One accepted request can write a membership,
-    /// a read position (and its read-state broadcast) and an audit row.
-    ChannelJoin,
-    /// `PATCH …/channels/{ch}` (ADR-0225 D10, #5905): an owner or admin renames a channel, switches
-    /// its browse listing or its default flag. Human bearers only. One accepted request can write
-    /// the channel row and up to three audit rows.
-    ChannelEdit,
-}
-
-impl MemberWrite {
-    /// The stable name an audit row and a log line carry. Never a path: a route's
-    /// shape may change, and the ids in it are not the point.
-    pub const fn label(self) -> &'static str {
-        match self {
-            MemberWrite::MessageSend => "message_send",
-            MemberWrite::ScheduledWrite => "scheduled_write",
-            MemberWrite::UploadStart => "upload_start",
-            MemberWrite::MediaWrite => "media_write",
-            MemberWrite::UnfurlProxy => "unfurl_proxy",
-            MemberWrite::PhotoDraft => "photo_draft",
-            MemberWrite::UnfurlPreview => "unfurl_preview",
-            MemberWrite::ThreadReadAll => "thread_read_all",
-            MemberWrite::ChannelJoin => "channel_join",
-            MemberWrite::ChannelEdit => "channel_edit",
-        }
-    }
-
-    /// One key space per surface, so spending one cannot refuse another — the
-    /// reason the per-IP axes each have their own prefix.
-    const fn key_prefix(self) -> &'static str {
-        match self {
-            MemberWrite::MessageSend => "write:send",
-            MemberWrite::ScheduledWrite => "write:schedule",
-            MemberWrite::UploadStart => "write:upload",
-            MemberWrite::MediaWrite => "write:media",
-            MemberWrite::UnfurlProxy => "write:unfurl",
-            MemberWrite::PhotoDraft => "write:photo",
-            MemberWrite::UnfurlPreview => "write:unfurl_preview",
-            MemberWrite::ThreadReadAll => "write:thread_read_all",
-            MemberWrite::ChannelJoin => "write:channel_join",
-            MemberWrite::ChannelEdit => "write:channel_edit",
-        }
-    }
-}
-
 /// `audit_log.action` of a per-member refusal. Swift's name (`RateLimitMiddleware`),
 /// kept so a query written against the old server still finds the rows.
 pub const MEMBER_WRITE_RATE_LIMIT_ACTION: &str = "rate_limit.exceeded";
 const MEMBER_WRITE_AUDIT_SCHEMA: &str = "oort.rate_limit.exceeded.v1";
-
-/// How many requests `kind` may make on `surface` in one window; 0 = no budget.
-///
-/// Only the send surface tells humans from agents (see the section header). A
-/// work-host credential counts with the agents: it is a machine, and its traffic
-/// has the agents' shape.
-pub fn member_write_limit(
-    config: &RateLimitConfig,
-    surface: MemberWrite,
-    kind: PrincipalKind,
-) -> u32 {
-    match (surface, kind) {
-        (MemberWrite::MessageSend, PrincipalKind::Human) => config.message_send_per_member_limit,
-        (MemberWrite::MessageSend, PrincipalKind::Agent | PrincipalKind::WorkHost) => {
-            config.message_send_per_agent_limit
-        }
-        (MemberWrite::ScheduledWrite, _) => config.scheduled_write_per_member_limit,
-        (MemberWrite::UploadStart, _) => config.upload_start_per_member_limit,
-        (MemberWrite::MediaWrite, _) => config.media_write_per_member_limit,
-        (MemberWrite::UnfurlProxy, _) => config.unfurl_proxy_per_member_limit,
-        (MemberWrite::PhotoDraft, _) => config.photo_draft_per_member_limit,
-        (MemberWrite::UnfurlPreview, _) => config.unfurl_preview_per_member_limit,
-        (MemberWrite::ThreadReadAll, _) => config.thread_read_all_per_member_limit,
-        (MemberWrite::ChannelJoin, _) => config.channel_join_per_member_limit,
-        (MemberWrite::ChannelEdit, _) => config.channel_edit_per_member_limit,
-    }
-}
 
 const fn principal_kind_label(kind: PrincipalKind) -> &'static str {
     match kind {
@@ -995,10 +1062,6 @@ const fn principal_kind_label(kind: PrincipalKind) -> &'static str {
         PrincipalKind::Agent => "agent",
         PrincipalKind::WorkHost => "work_host",
     }
-}
-
-fn member_write_key(surface: MemberWrite, member_id: Uuid) -> String {
-    format!("{}:{member_id}", surface.key_prefix())
 }
 
 /// The per-member write gate. Mount it with `route_layer` on the method that does
@@ -1280,22 +1343,32 @@ impl Drop for SlotClaim<'_> {
 }
 
 // ---------------------------------------------------------------------------
-// #4625 — the per-account password-guess budget
+// #4625 — the per-account password-guess budget (and, since #6175, login's)
 // ---------------------------------------------------------------------------
 //
 // `POST /v1/join` compares a password for one kind of request: an address that already
 // has an `active` account. The caller holds a code and nothing else, so every comparison
 // is a guess, and each one is bcrypt work inside the database. The domain asks this
 // budget **before** it runs the comparison ([`momo_settings::PasswordGuessBudget`]) and a
-// refusal means the comparison never happens.
+// refusal means the comparison never happens. `POST /v1/auth/login` spends the same key
+// (#6175, ADR-0227 D9) before it even looks at the workspace's membership lock.
 //
 // **Whose budget.** The account's: workspace + the address as the database stores it. Not
 // the invite code (a second code would be a second budget), not the caller's address (the
 // per-IP gate on the route trusts `X-Forwarded-For` as written, so it is a politeness limit
 // and not a guess limit), and not the member id (the key has to be buildable by a door that
-// has an address and has not looked the member up yet — login, when #4597 gives it a
-// limiter, is that door). Both doors spending the one key is what makes it a budget for the
-// account rather than for a door.
+// has an address and has not looked the member up yet — login is that door). Both doors
+// spending the one key is what makes it a budget for the account rather than for a door.
+// Login builds the address with the same SQL `lower(btrim(..))` its lookup compares with,
+// and every stored address is already in that form (migration 064), so for an account that
+// exists the two doors name the same string.
+//
+// **The key holds no address.** The address is hashed with a per-process salt
+// ([`password_guess_key`]): what a person typed (an address, or a password pasted into the
+// wrong box) is not kept in the map in the clear. A login that names a workspace that does
+// not exist has no workspace id, so its key hashes the name instead
+// ([`password_guess_key_for_name`]) — per name, like a real workspace, so the budget
+// cannot tell the two apart.
 //
 // **What counts.** Every comparison, a right one too: the limiter is atomic, so counting
 // at admission is the only way N parallel guesses cannot all pass a "not yet exhausted"
@@ -1305,13 +1378,132 @@ impl Drop for SlotClaim<'_> {
 // default, in the config and again here: a `RateLimitConfig` built by hand with 0 must not
 // silently unbudget a guessable surface.
 //
-// State is the shared in-process limiter: reset by a restart, not shared between replicas
-// (N replicas admit N times the limit) — the contract of every limiter in this file.
+// **Its own map, and a window that does not go under a minute.** The counters live in
+// [`RateLimitState::password_guesses`], not in the shared `limiter`: that map is swept with
+// the window of whichever call triggers the sweep, and its window is the operator's
+// `RATE_LIMIT_WINDOW_SECONDS`, which can be one second. Here the window is that value or
+// [`PASSWORD_GUESS_WINDOW_FLOOR`], whichever is longer ([`password_guess_window`]), and the
+// sweep runs at that window only.
+//
+// State is process-local: reset by a restart, not shared between replicas (N replicas
+// admit N times the limit) — the contract of every limiter in this file.
+
+/// The shortest window the password-guess budget runs on (ADR-0227 D9, O-4): five a minute at
+/// most, however short the shared `RATE_LIMIT_WINDOW_SECONDS` is set.
+pub(crate) const PASSWORD_GUESS_WINDOW_FLOOR: Duration = Duration::from_secs(60);
+
+/// Failed logins one source address may make per window before login answers it 429 (ADR-0227
+/// D9 — the address axis). A courtesy limit, not a guess limit: the address is the first
+/// `X-Forwarded-For` hop as written ([`client_ip`]), and a request whose address is unknown
+/// is not limited on this axis at all. The account axis is what bounds guessing.
+pub(crate) const LOGIN_FAILURES_PER_ADDRESS: u32 = 30;
+
+/// The window of the password-guess budget and of login's address axis.
+pub(crate) fn password_guess_window(config: &RateLimitConfig) -> Duration {
+    Duration::from_secs(config.window_seconds).max(PASSWORD_GUESS_WINDOW_FLOOR)
+}
+
+/// The per-process salt of [`password_guess_key`]. Random, never stored or logged: the keys
+/// only have to agree inside this process, which is all the limiter's state does.
+fn password_guess_salt() -> &'static [u8; 16] {
+    static SALT: std::sync::OnceLock<[u8; 16]> = std::sync::OnceLock::new();
+    SALT.get_or_init(|| Uuid::new_v4().into_bytes())
+}
+
+fn password_guess_digest(scope: &str, address: &str) -> String {
+    let mut material = Vec::with_capacity(16 + scope.len() + 1 + address.len());
+    material.extend_from_slice(password_guess_salt());
+    material.extend_from_slice(scope.as_bytes());
+    material.push(0);
+    material.extend_from_slice(address.as_bytes());
+    momo_wire::signing::sha256_hex(&material)
+}
 
 /// The key one account's password guesses are counted under. A function, not an inline
-/// `format!`, so every door that spends this budget spends the **same** key.
+/// `format!`, so every door that spends this budget spends the **same** key. The address
+/// enters it only as a salted hash.
 pub(crate) fn password_guess_key(workspace_id: Uuid, stored_email: &str) -> String {
-    format!("pwguess:{workspace_id}:{stored_email}")
+    let scope = workspace_id.to_string();
+    format!(
+        "pwguess:{scope}:{}",
+        password_guess_digest(&scope, stored_email)
+    )
+}
+
+/// The key of a login that named a workspace (by its slug) that this server does not have.
+/// The name and the address enter it only as a salted hash, so a flood of made-up names
+/// leaves no name behind.
+pub(crate) fn password_guess_key_for_name(slug: &str, address: &str) -> String {
+    let scope = format!("name:{slug}");
+    format!("pwguess:name:{}", password_guess_digest(&scope, address))
+}
+
+/// The password-guess budget's own map (see the section header). Every entry it records is
+/// queued with its key, in the order it was made; each attempt first drops, in that order, the
+/// keys whose entries have all left the window. So when an attempt is counted the map holds
+/// only keys with an entry inside the last window — made-up names and addresses cannot pile
+/// keys up past one window.
+#[derive(Debug, Default)]
+pub struct PasswordGuessLimiter {
+    limiter: SlidingWindowRateLimiter,
+    recorded: Mutex<VecDeque<(Instant, String)>>,
+}
+
+impl PasswordGuessLimiter {
+    fn forget_expired(&self, window: Duration, now: Instant) {
+        let Some(cutoff) = now.checked_sub(window) else {
+            return;
+        };
+        let mut recorded = match self.recorded.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        while recorded.front().is_some_and(|(at, _)| *at <= cutoff) {
+            if let Some((_, key)) = recorded.pop_front() {
+                // A key with a newer entry stays: that entry is further back in the queue.
+                self.limiter.forget_key_if_stale(&key, window, now);
+            }
+        }
+    }
+
+    /// Count one attempt against `key` at `now`.
+    pub(crate) fn check_at(
+        &self,
+        key: &str,
+        limit: u32,
+        window: Duration,
+        now: Instant,
+    ) -> Verdict {
+        self.forget_expired(window, now);
+        let verdict = self.limiter.check_at(key, limit, window, now);
+        if verdict.allowed {
+            let mut recorded = match self.recorded.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            recorded.push_back((now, key.to_string()));
+        }
+        verdict
+    }
+
+    /// Without counting: is `key` already full? `Some(retry after seconds)` when it is.
+    pub(crate) fn exhausted(&self, key: &str, limit: u32, window: Duration) -> Option<u64> {
+        self.limiter.exhausted(key, limit, window)
+    }
+
+    /// How many keys the map holds.
+    #[cfg(test)]
+    pub(crate) fn key_count(&self) -> usize {
+        self.limiter.key_count()
+    }
+}
+
+/// The budget per window — never 0 (see the section header).
+fn password_guess_limit(config: &RateLimitConfig) -> u32 {
+    match config.password_guess_per_account_limit {
+        0 => RateLimitConfig::default().password_guess_per_account_limit,
+        limit => limit,
+    }
 }
 
 /// The join door's [`PasswordGuessBudget`], backed by the process limiter.
@@ -1326,10 +1518,7 @@ impl AccountGuessBudget {
 
     /// The budget per window — never 0 (see the section header).
     fn limit(&self) -> u32 {
-        match self.state.config.password_guess_per_account_limit {
-            0 => RateLimitConfig::default().password_guess_per_account_limit,
-            limit => limit,
-        }
+        password_guess_limit(&self.state.config)
     }
 
     fn spend_at(
@@ -1340,11 +1529,11 @@ impl AccountGuessBudget {
         now: Instant,
     ) -> Result<(), GuessRefused> {
         let limit = self.limit();
-        let window_seconds = self.state.config.window_seconds;
-        let verdict = self.state.limiter.check_at(
+        let window = password_guess_window(&self.state.config);
+        let verdict = self.state.password_guesses.check_at(
             &password_guess_key(workspace_id, stored_email),
             limit,
-            Duration::from_secs(window_seconds),
+            window,
             now,
         );
         if verdict.allowed {
@@ -1357,7 +1546,7 @@ impl AccountGuessBudget {
                 workspace_id = %workspace_id,
                 member_id = %member_id,
                 limit,
-                window_seconds,
+                window_seconds = window.as_secs(),
                 "password guesses at one account are over budget (join)"
             );
         }
@@ -1371,6 +1560,68 @@ impl PasswordGuessBudget for AccountGuessBudget {
     fn spend(&self, workspace_id: Uuid, member_id: Uuid, email: &str) -> Result<(), GuessRefused> {
         self.spend_at(workspace_id, member_id, email, Instant::now())
     }
+}
+
+/// Login's two budgets, asked once per attempt **before** the workspace's membership lock
+/// (ADR-0227 D9): a refused address (over [`LOGIN_FAILURES_PER_ADDRESS`] failures), then one
+/// guess from the account's budget under `account_key` — counted whatever the attempt turns
+/// out to be (a right password, a 503 at the lock). `Err(retry after seconds)` is the 429.
+///
+/// `workspace_id` is `None` for a name this server does not have; it is only logged.
+pub(crate) fn admit_login_attempt(
+    state: &RateLimitState,
+    account_key: &str,
+    address: Option<&str>,
+    workspace_id: Option<Uuid>,
+) -> Result<(), u64> {
+    let window = password_guess_window(&state.config);
+    if let Some(address) = address {
+        if let Some(retry) = state.password_guesses.exhausted(
+            &login_failure_key(address),
+            LOGIN_FAILURES_PER_ADDRESS,
+            window,
+        ) {
+            return Err(retry);
+        }
+    }
+    let limit = password_guess_limit(&state.config);
+    let verdict = state
+        .password_guesses
+        .check_at(account_key, limit, window, Instant::now());
+    if verdict.allowed {
+        return Ok(());
+    }
+    if verdict.should_log {
+        // One line per burst, with nothing the request sent: not the address, not the name.
+        tracing::warn!(
+            workspace_id = ?workspace_id,
+            limit,
+            window_seconds = window.as_secs(),
+            "password guesses at one account are over budget (login)"
+        );
+    }
+    Err(verdict.retry_after_seconds)
+}
+
+/// Count one failed login (a 401) against the source address, when it is known.
+pub(crate) fn record_login_failure(state: &RateLimitState, address: Option<&str>) {
+    if let Some(address) = address {
+        state.password_guesses.check_at(
+            &login_failure_key(address),
+            LOGIN_FAILURES_PER_ADDRESS,
+            password_guess_window(&state.config),
+            Instant::now(),
+        );
+    }
+}
+
+/// The address axis's key. The address is whatever the first `X-Forwarded-For` hop says, of any
+/// length, so it enters only as a salted hash: one fixed-length key per address.
+fn login_failure_key(address: &str) -> String {
+    format!(
+        "loginfail:ip:{}",
+        password_guess_digest("loginfail:ip", address)
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -1495,6 +1746,223 @@ impl Drop for RefusalAuditSlot {
         if !self.written {
             self.state.limiter.forget_at(&self.slot, self.at);
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// #5390 — group DM creation front-end limiter & 429 audit (ADR-0221 D2 ①·⑥)
+// ---------------------------------------------------------------------------
+//
+// Dedicated sliding-window maps for the fixed 1-hour (3600s) and 24-hour (86400s)
+// per-creator windows so `RATE_LIMIT_WINDOW_SECONDS` sweeps can never prematurely
+// drop hourly or daily history, plus a dedicated audit-slot map for `rate_limit.exceeded`
+// deduplication across all group DM creation refusals (hourly, daily, DB hard caps,
+// 24-hour recipient pair cap, and concurrent pending-admission rooms cap).
+//
+// Replays (`clientRequestId` hits) neither check nor record here; only committed
+// new creations call [`GroupDmCreateLimiter::record_created`]. Backstopped by DB
+// queries under the per-creator transaction advisory lock in `momo_messaging::dm`.
+
+/// Dedicated in-process front-end for `POST /v1/workspaces/{ws}/dms/groups` (ADR-0221 D2).
+#[derive(Debug, Default)]
+pub struct GroupDmCreateLimiter {
+    hourly: SlidingWindowRateLimiter,
+    daily: SlidingWindowRateLimiter,
+    audit_slots: SlidingWindowRateLimiter,
+}
+
+impl GroupDmCreateLimiter {
+    pub const HOURLY_WINDOW: Duration = Duration::from_secs(GROUP_DM_HOURLY_WINDOW_SECS);
+    pub const DAILY_WINDOW: Duration = Duration::from_secs(GROUP_DM_DAILY_WINDOW_SECS);
+
+    fn key(axis: &str, workspace_id: Uuid, creator_id: Uuid) -> String {
+        format!("gdm:{axis}:{workspace_id}:{creator_id}")
+    }
+
+    /// Read-only front-end check: `Some(exceeded)` if this creator has already
+    /// filled the in-process hourly or daily window. Never consumes a slot.
+    pub(crate) fn check_exhausted(
+        &self,
+        workspace_id: Uuid,
+        creator_id: Uuid,
+        caps: GroupDmCreationCaps,
+    ) -> Option<GroupDmCapExceeded> {
+        self.check_exhausted_at(workspace_id, creator_id, caps, Instant::now())
+    }
+
+    /// [`check_exhausted`](Self::check_exhausted) with an injected clock.
+    pub(crate) fn check_exhausted_at(
+        &self,
+        workspace_id: Uuid,
+        creator_id: Uuid,
+        caps: GroupDmCreationCaps,
+        now: Instant,
+    ) -> Option<GroupDmCapExceeded> {
+        let caps = caps.effective();
+        let hourly_hit = self
+            .hourly
+            .exhausted_at(
+                &Self::key("hour", workspace_id, creator_id),
+                caps.max_per_hour,
+                Self::HOURLY_WINDOW,
+                now,
+            )
+            .map(|retry_after_seconds| GroupDmCapExceeded {
+                kind: GroupDmCapKind::CreatorHourly,
+                limit: caps.max_per_hour,
+                window_seconds: GROUP_DM_HOURLY_WINDOW_SECS,
+                retry_after_seconds,
+            });
+        let daily_hit = self
+            .daily
+            .exhausted_at(
+                &Self::key("day", workspace_id, creator_id),
+                caps.max_per_day,
+                Self::DAILY_WINDOW,
+                now,
+            )
+            .map(|retry_after_seconds| GroupDmCapExceeded {
+                kind: GroupDmCapKind::CreatorDaily,
+                limit: caps.max_per_day,
+                window_seconds: GROUP_DM_DAILY_WINDOW_SECS,
+                retry_after_seconds,
+            });
+        pick_stricter_group_dm_cap(hourly_hit, daily_hit)
+    }
+
+    /// Record one committed new group DM creation into both the 1-hour and 24-hour maps.
+    pub(crate) fn record_created(&self, workspace_id: Uuid, creator_id: Uuid) {
+        self.record_created_at(workspace_id, creator_id, Instant::now());
+    }
+
+    /// [`record_created`](Self::record_created) with an injected clock.
+    pub(crate) fn record_created_at(&self, workspace_id: Uuid, creator_id: Uuid, now: Instant) {
+        self.hourly.record_at(
+            &Self::key("hour", workspace_id, creator_id),
+            Self::HOURLY_WINDOW,
+            now,
+        );
+        self.daily.record_at(
+            &Self::key("day", workspace_id, creator_id),
+            Self::DAILY_WINDOW,
+            now,
+        );
+    }
+}
+
+/// Audit guard for a single group DM 429 refusal slot. Releases the slot on drop
+/// unless [`Self::written`] is called, so a failed or panicked audit write lets
+/// the next refusal retry without turning a 429 into a 500.
+struct GroupDmAuditSlot<'a> {
+    limiter: &'a SlidingWindowRateLimiter,
+    slot: String,
+    at: Instant,
+    written: bool,
+}
+
+impl Drop for GroupDmAuditSlot<'_> {
+    fn drop(&mut self) {
+        if !self.written {
+            self.limiter.forget_at(&self.slot, self.at);
+        }
+    }
+}
+
+async fn audit_group_dm_denial_once<W, Fut>(
+    limiter: &SlidingWindowRateLimiter,
+    slot_key: &str,
+    window: Duration,
+    now: Instant,
+    write: W,
+) -> bool
+where
+    W: FnOnce() -> Fut,
+    Fut: Future<Output = Result<(), DbError>>,
+{
+    if !limiter.check_at(slot_key, 1, window, now).allowed {
+        return false;
+    }
+    let mut guard = GroupDmAuditSlot {
+        limiter,
+        slot: slot_key.to_string(),
+        at: now,
+        written: false,
+    };
+    match write().await {
+        Ok(()) => {
+            guard.written = true;
+            true
+        }
+        Err(error) => {
+            tracing::error!(
+                error = %error,
+                slot_key,
+                "group DM rate limit audit row failed; the 429 stands and the next denial retries"
+            );
+            false
+        }
+    }
+}
+
+/// Record a `rate_limit.exceeded` audit row for a group DM creation refusal
+/// (ADR-0221 D2 ⑥, #5390). Runs in a detached task awaited by the caller so a
+/// client disconnect mid-write never loses the row and an audit error never
+/// converts a 429 into a 500. Bounded to at most 1 row per `(member, surface)`
+/// per `RATE_LIMIT_WINDOW_SECONDS`.
+pub(crate) async fn record_group_dm_denial(
+    state: &AppState,
+    principal: &Principal,
+    exceeded: GroupDmCapExceeded,
+) {
+    let surface = exceeded.kind.audit_surface();
+    tracing::warn!(
+        member_id = %principal.member_id,
+        surface,
+        kind = principal_kind_label(principal.kind),
+        limit = exceeded.limit,
+        window_seconds = exceeded.window_seconds,
+        retry_after_seconds = exceeded.retry_after_seconds,
+        "rate limit exceeded (group dm create)"
+    );
+    let mut entry = AuditEntry::new(principal.workspace_id, MEMBER_WRITE_RATE_LIMIT_ACTION)
+        .by(principal.member_id)
+        .via_token(audit_via_token_id(principal))
+        .with_schema(
+            MEMBER_WRITE_AUDIT_SCHEMA,
+            json!({
+                "scope": "member",
+                "surface": surface,
+                "kind": principal_kind_label(principal.kind),
+                "limit": exceeded.limit,
+                "window_seconds": exceeded.window_seconds,
+            }),
+        );
+    entry.target_type = Some("route".to_string());
+    let slot_key = format!(
+        "audit:gdm:{surface}:{}:{}",
+        principal.workspace_id, principal.member_id
+    );
+    let slot_window = Duration::from_secs(state.rate_limit.config.window_seconds);
+    let rate_limit = state.rate_limit.clone();
+    let pool = state.pool.clone();
+    let workspace_id = principal.workspace_id;
+    let task = tokio::spawn(async move {
+        audit_group_dm_denial_once(
+            &rate_limit.group_dm.audit_slots,
+            &slot_key,
+            slot_window,
+            Instant::now(),
+            move || async move {
+                agent_tenant_tx(&pool, workspace_id, move |conn| {
+                    Box::pin(async move { write_audit(conn, &entry).await.map(|_| ()) })
+                })
+                .await
+            },
+        )
+        .await
+    });
+    if let Err(error) = task.await {
+        tracing::error!(error = %error, "group DM rate limit audit task did not finish");
     }
 }
 
@@ -1788,112 +2256,233 @@ mod tests {
 
     use std::sync::atomic::AtomicUsize;
 
-    /// Different numbers for every surface, so a swapped field cannot pass by coincidence.
-    fn budget_config() -> RateLimitConfig {
-        RateLimitConfig {
-            message_send_per_member_limit: 11,
-            message_send_per_agent_limit: 22,
-            scheduled_write_per_member_limit: 33,
-            upload_start_per_member_limit: 44,
-            unfurl_proxy_per_member_limit: 55,
-            photo_draft_per_member_limit: 66,
-            unfurl_preview_per_member_limit: 77,
-            media_write_per_member_limit: 88,
-            thread_read_all_per_member_limit: 99,
-            channel_join_per_member_limit: 111,
-            channel_edit_per_member_limit: 122,
+    #[tokio::test]
+    async fn huddle_start_spend_holds_human_agent_and_work_host_to_the_same_budget() {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(Duration::from_millis(50))
+            .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let state = AppState::new(
+            pool,
+            "huddle-start-budget-test-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_rate_limit(RateLimitConfig {
+            window_seconds: 60,
+            huddle_start_per_member_limit: 2,
+            message_send_per_member_limit: 50,
+            message_send_per_agent_limit: 100,
             ..RateLimitConfig::default()
-        }
-    }
+        });
+        let principal_of = |member_id: Uuid, kind: PrincipalKind| Principal {
+            member_id,
+            workspace_id: Uuid::from_u128(1),
+            token_id: Some(Uuid::new_v4()),
+            scopes: Vec::new(),
+            kind,
+        };
 
-    #[test]
-    fn the_limit_follows_the_surface_and_only_the_send_surface_tells_humans_from_agents() {
-        let config = budget_config();
-        let limit = |surface, kind| member_write_limit(&config, surface, kind);
-        assert_eq!(limit(MemberWrite::MessageSend, PrincipalKind::Human), 11);
-        assert_eq!(limit(MemberWrite::MessageSend, PrincipalKind::Agent), 22);
-        assert_eq!(
-            limit(MemberWrite::MessageSend, PrincipalKind::WorkHost),
-            22,
-            "a machine credential is held to the agents' budget, not the humans'"
-        );
+        // Human, Agent, and WorkHost each get the exact same limit (2), never the send limit.
         for kind in [
             PrincipalKind::Human,
             PrincipalKind::Agent,
             PrincipalKind::WorkHost,
         ] {
-            assert_eq!(limit(MemberWrite::ScheduledWrite, kind), 33);
-            assert_eq!(
-                limit(MemberWrite::UploadStart, kind),
-                44,
-                "an agent bearer cannot reach this route today; if one ever does it is held to a budget, not exempt"
+            let member = principal_of(Uuid::new_v4(), kind);
+            assert!(
+                spend_member_write(&state, MemberWrite::HuddleStart, &member)
+                    .await
+                    .is_ok(),
+                "{kind:?} 1st start is inside the budget"
             );
-            assert_eq!(
-                limit(MemberWrite::UnfurlProxy, kind),
-                55,
-                "the proxy budget is one number for every credential"
+            assert!(
+                spend_member_write(&state, MemberWrite::HuddleStart, &member)
+                    .await
+                    .is_ok(),
+                "{kind:?} 2nd start is inside the budget"
             );
-            assert_eq!(
-                limit(MemberWrite::PhotoDraft, kind),
-                66,
-                "a photo start has one limit whoever asks"
+            let retry_after = spend_member_write(&state, MemberWrite::HuddleStart, &member)
+                .await
+                .expect_err("3rd start must be refused for every credential kind");
+            assert!(
+                (1..=60).contains(&retry_after),
+                "{kind:?} Retry-After must stay inside the configured window: {retry_after}"
             );
-            assert_eq!(
-                limit(MemberWrite::UnfurlPreview, kind),
-                77,
-                "the preview budget is its own number, not the proxy's"
-            );
-            assert_eq!(
-                limit(MemberWrite::MediaWrite, kind),
-                88,
-                "a media write has one limit whoever asks, and it is not the upload start's"
-            );
-            assert_eq!(
-                limit(MemberWrite::ThreadReadAll, kind),
-                99,
-                "the thread read-all budget is its own number"
-            );
-            assert_eq!(
-                limit(MemberWrite::ChannelJoin, kind),
-                111,
-                "the channel join budget is its own number"
-            );
-            assert_eq!(
-                limit(MemberWrite::ChannelEdit, kind),
-                122,
-                "the channel edit budget is its own number"
+        }
+
+        // Switching credential kind for the same member_id cannot bypass the member's bucket.
+        let shared_member_id = Uuid::new_v4();
+        let as_human = principal_of(shared_member_id, PrincipalKind::Human);
+        let as_agent = principal_of(shared_member_id, PrincipalKind::Agent);
+        assert!(
+            spend_member_write(&state, MemberWrite::HuddleStart, &as_human)
+                .await
+                .is_ok()
+        );
+        assert!(
+            spend_member_write(&state, MemberWrite::HuddleStart, &as_agent)
+                .await
+                .is_ok()
+        );
+        assert!(
+            spend_member_write(&state, MemberWrite::HuddleStart, &as_agent)
+                .await
+                .is_err(),
+            "same member_id across human and agent credentials shares one huddle_start bucket"
+        );
+        // MessageSend stays in its own key space.
+        assert!(
+            spend_member_write(&state, MemberWrite::MessageSend, &as_human)
+                .await
+                .is_ok(),
+            "spending HuddleStart must not spend MessageSend"
+        );
+
+        // Positive control: limit 0 disables the huddle start axis.
+        let unlimited = AppState::new(
+            momo_db::sqlx::postgres::PgPoolOptions::new()
+                .acquire_timeout(Duration::from_millis(50))
+                .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+                .expect("lazy pool"),
+            "huddle-start-budget-test-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_rate_limit(RateLimitConfig {
+            huddle_start_per_member_limit: 0,
+            ..RateLimitConfig::default()
+        });
+        let anyone = principal_of(Uuid::new_v4(), PrincipalKind::Human);
+        for _ in 0..15 {
+            assert!(
+                spend_member_write(&unlimited, MemberWrite::HuddleStart, &anyone)
+                    .await
+                    .is_ok()
             );
         }
     }
 
-    /// The labels are an audit-row contract (`detail.surface`) and the prefixes keep one
-    /// surface's spending from refusing another's.
-    #[test]
-    fn every_surface_has_its_own_label_and_its_own_key_space() {
-        let member = Uuid::from_u128(7);
-        let surfaces = [
-            (MemberWrite::MessageSend, "message_send"),
-            (MemberWrite::ScheduledWrite, "scheduled_write"),
-            (MemberWrite::UploadStart, "upload_start"),
-            (MemberWrite::UnfurlProxy, "unfurl_proxy"),
-            (MemberWrite::PhotoDraft, "photo_draft"),
-            (MemberWrite::UnfurlPreview, "unfurl_preview"),
-            (MemberWrite::MediaWrite, "media_write"),
-            (MemberWrite::ThreadReadAll, "thread_read_all"),
-            (MemberWrite::ChannelJoin, "channel_join"),
-            (MemberWrite::ChannelEdit, "channel_edit"),
-        ];
-        let mut keys = std::collections::HashSet::new();
-        for (surface, label) in surfaces {
-            assert_eq!(surface.label(), label);
-            assert!(keys.insert(member_write_key(surface, member)));
-        }
-        assert_eq!(keys.len(), 10);
-        assert_ne!(
-            member_write_key(MemberWrite::MessageSend, member),
-            member_write_key(MemberWrite::MessageSend, Uuid::from_u128(8)),
-            "two members never share a bucket"
+    #[tokio::test]
+    async fn message_search_spend_shares_devices_and_credentials_and_isolates_members_and_surfaces()
+    {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(Duration::from_millis(50))
+            .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let state = AppState::new(
+            pool,
+            "message-search-budget-test-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_rate_limit(RateLimitConfig {
+            window_seconds: 60,
+            message_search_per_member_limit: 2,
+            message_send_per_member_limit: 50,
+            message_send_per_agent_limit: 100,
+            attachment_list_per_member_limit: 50,
+            ..RateLimitConfig::default()
+        });
+        let principal_of = |member_id: Uuid, token_id: Uuid, kind: PrincipalKind| Principal {
+            member_id,
+            workspace_id: Uuid::from_u128(1),
+            token_id: Some(token_id),
+            scopes: Vec::new(),
+            kind,
+        };
+
+        // Two distinct device sessions (token_id) of the same member share one bucket.
+        let alice_id = Uuid::new_v4();
+        let alice_dev1 = principal_of(alice_id, Uuid::new_v4(), PrincipalKind::Human);
+        let alice_dev2 = principal_of(alice_id, Uuid::new_v4(), PrincipalKind::Human);
+        assert!(
+            spend_member_write(&state, MemberWrite::MessageSearch, &alice_dev1)
+                .await
+                .is_ok()
         );
+        assert!(
+            spend_member_write(&state, MemberWrite::MessageSearch, &alice_dev2)
+                .await
+                .is_ok()
+        );
+        let retry_after = spend_member_write(&state, MemberWrite::MessageSearch, &alice_dev1)
+            .await
+            .expect_err("3rd search across two device sessions must be refused");
+        assert!(
+            (1..=60).contains(&retry_after),
+            "Retry-After must stay inside the configured window: {retry_after}"
+        );
+
+        // Switching credential kind for the same member_id cannot bypass the bucket.
+        let alice_as_agent = principal_of(alice_id, Uuid::new_v4(), PrincipalKind::Agent);
+        assert!(
+            spend_member_write(&state, MemberWrite::MessageSearch, &alice_as_agent)
+                .await
+                .is_err(),
+            "same member_id with another credential kind shares the message_search bucket"
+        );
+
+        // Positive control: another member and other surfaces stay untouched.
+        let bob = principal_of(Uuid::new_v4(), Uuid::new_v4(), PrincipalKind::Human);
+        assert!(
+            spend_member_write(&state, MemberWrite::MessageSearch, &bob)
+                .await
+                .is_ok(),
+            "spending Alice's search budget must not affect Bob"
+        );
+        for other_surface in [
+            MemberWrite::MessageSend,
+            MemberWrite::AttachmentList,
+            MemberWrite::MessageRefResolve,
+        ] {
+            assert!(
+                spend_member_write(&state, other_surface, &alice_dev1)
+                    .await
+                    .is_ok(),
+                "spending MessageSearch must not spend {other_surface:?}"
+            );
+        }
+
+        // Positive control: Agent and WorkHost credentials are held to the same search limit.
+        for kind in [PrincipalKind::Agent, PrincipalKind::WorkHost] {
+            let member = principal_of(Uuid::new_v4(), Uuid::new_v4(), kind);
+            assert!(
+                spend_member_write(&state, MemberWrite::MessageSearch, &member)
+                    .await
+                    .is_ok()
+            );
+            assert!(
+                spend_member_write(&state, MemberWrite::MessageSearch, &member)
+                    .await
+                    .is_ok()
+            );
+            assert!(
+                spend_member_write(&state, MemberWrite::MessageSearch, &member)
+                    .await
+                    .is_err(),
+                "{kind:?} must be refused past message_search_per_member_limit"
+            );
+        }
+
+        // Positive control: limit 0 disables the search axis.
+        let unlimited = AppState::new(
+            momo_db::sqlx::postgres::PgPoolOptions::new()
+                .acquire_timeout(Duration::from_millis(50))
+                .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+                .expect("lazy pool"),
+            "message-search-budget-test-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_rate_limit(RateLimitConfig {
+            message_search_per_member_limit: 0,
+            ..RateLimitConfig::default()
+        });
+        let anyone = principal_of(Uuid::new_v4(), Uuid::new_v4(), PrincipalKind::Human);
+        for _ in 0..10 {
+            assert!(
+                spend_member_write(&unlimited, MemberWrite::MessageSearch, &anyone)
+                    .await
+                    .is_ok()
+            );
+        }
     }
 
     fn db_failure() -> DbError {
@@ -2119,6 +2708,8 @@ mod tests {
             config: RateLimitConfig::default(),
             limiter: SlidingWindowRateLimiter::new(),
             member_writes: SlidingWindowRateLimiter::new(),
+            password_guesses: PasswordGuessLimiter::default(),
+            group_dm: GroupDmCreateLimiter::default(),
         })
     }
 
@@ -2317,6 +2908,8 @@ mod tests {
             },
             limiter: SlidingWindowRateLimiter::new(),
             member_writes: SlidingWindowRateLimiter::new(),
+            password_guesses: PasswordGuessLimiter::default(),
+            group_dm: GroupDmCreateLimiter::default(),
         }))
     }
 
@@ -2385,10 +2978,203 @@ mod tests {
                 .is_ok(),
             "the same address in another workspace is another account"
         );
+        let key = password_guess_key(workspace, "ada@example.com");
         assert_eq!(
+            key,
             password_guess_key(workspace, "ada@example.com"),
-            format!("pwguess:{workspace}:ada@example.com"),
-            "the key shape is what a second door has to reuse"
+            "one function, one key: what a second door has to reuse"
+        );
+        let digest = key
+            .strip_prefix(&format!("pwguess:{workspace}:"))
+            .expect("the workspace is in the key");
+        assert!(
+            is_sha256_hex(digest),
+            "the address enters only as a digest: {key}"
+        );
+    }
+
+    /// A SHA-256 in lower-case hex: 64 characters of `0-9a-f`, nothing else.
+    fn is_sha256_hex(text: &str) -> bool {
+        text.len() == 64
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    }
+
+    /// #6175 (ADR-0227 D9, O-4): the budget's window never goes under a minute. With the
+    /// shared window set to one second, the spent budget is still spent two seconds later —
+    /// and neighbours on the shared map, checked at their one-second window, cannot sweep
+    /// it away (its counters are not on that map).
+    #[test]
+    fn the_guess_window_does_not_go_under_a_minute() {
+        let state = Arc::new(RateLimitState {
+            config: RateLimitConfig {
+                window_seconds: 1,
+                password_guess_per_account_limit: 2,
+                ..RateLimitConfig::default()
+            },
+            ..RateLimitState::default()
+        });
+        assert_eq!(
+            password_guess_window(&state.config),
+            Duration::from_secs(60)
+        );
+        let budget = AccountGuessBudget::new(state.clone());
+        let (workspace, member) = (Uuid::new_v4(), Uuid::new_v4());
+        let start = Instant::now();
+        for _ in 0..2 {
+            assert!(budget
+                .spend_at(workspace, member, "ada@example.com", start)
+                .is_ok());
+        }
+        // Enough one-second traffic on the shared map to trigger its sweep.
+        for n in 0..(SWEEP_INTERVAL + 1) {
+            state.limiter.check_at(
+                &format!("ip:198.51.100.{n}"),
+                1,
+                Duration::from_secs(1),
+                start + Duration::from_secs(2),
+            );
+        }
+        let refused = budget
+            .spend_at(
+                workspace,
+                member,
+                "ada@example.com",
+                start + Duration::from_secs(2),
+            )
+            .expect_err("two seconds into a one-second shared window, still refused");
+        assert_eq!(refused.retry_after_seconds, 58);
+        assert!(budget
+            .spend_at(
+                workspace,
+                member,
+                "ada@example.com",
+                start + Duration::from_secs(61)
+            )
+            .is_ok());
+    }
+
+    /// #6175 (ADR-0227 D9): made-up names and addresses do not pile keys up. When an attempt
+    /// is counted, the map holds only keys with an entry inside the last window — whether the
+    /// earlier keys came in one burst or one at a time across the window.
+    #[test]
+    fn guess_keys_do_not_outlive_their_window() {
+        let window = PASSWORD_GUESS_WINDOW_FLOOR;
+        let start = Instant::now();
+        let key = |n: &str| password_guess_key_for_name(&format!("made-up-{n}"), "ada@example.com");
+
+        // One at a time: 0 s, 1 s, 60 s, 62 s.
+        let limiter = PasswordGuessLimiter::default();
+        let mut held = Vec::new();
+        for second in [0, 1, 60, 62] {
+            let at = start + Duration::from_secs(second);
+            assert!(
+                limiter
+                    .check_at(&key(&second.to_string()), 5, window, at)
+                    .allowed
+            );
+            held.push(limiter.key_count());
+        }
+        assert_eq!(
+            held,
+            vec![1, 2, 2, 2],
+            "keys held after the attempts at 0, 1, 60, 62 s"
+        );
+
+        // A burst: ten thousand at once, kept while live, gone a window on.
+        let limiter = PasswordGuessLimiter::default();
+        for n in 0..10_000 {
+            assert!(
+                limiter
+                    .check_at(&key(&n.to_string()), 5, window, start)
+                    .allowed
+            );
+        }
+        assert_eq!(limiter.key_count(), 10_000);
+        limiter.check_at(&key("half"), 5, window, start + Duration::from_secs(30));
+        assert_eq!(limiter.key_count(), 10_001, "live keys are kept");
+        limiter.check_at(&key("later"), 5, window, start + Duration::from_secs(61));
+        assert_eq!(
+            limiter.key_count(),
+            2,
+            "a minute and a second later only the half-way key and this one are left"
+        );
+        // A key refreshed inside the window is not dropped with its older entry.
+        limiter.check_at(&key("half"), 5, window, start + Duration::from_secs(80));
+        limiter.check_at(&key("last"), 5, window, start + Duration::from_secs(95));
+        assert_eq!(
+            limiter.key_count(),
+            3,
+            "`half` (its 30 s entry gone, its 80 s one live), `later` (61 s) and this one…"
+        );
+        limiter.check_at(&key("last"), 5, window, start + Duration::from_secs(122));
+        assert_eq!(
+            limiter.key_count(),
+            2,
+            "…until its entry leaves the window: `half`, `last`"
+        );
+    }
+
+    /// #6175 (ADR-0227 D9): neither the address nor a made-up workspace name is kept in a key,
+    /// and a name's key is its own budget, not any workspace's. Each key is a fixed prefix and a
+    /// SHA-256 digest — a shape no typed text can survive in — and different inputs part.
+    #[test]
+    fn a_guess_key_holds_no_address_and_no_name() {
+        let workspace = Uuid::new_v4();
+        let by_id = password_guess_key(workspace, "zqx-address@example.com");
+        let by_name = password_guess_key_for_name("zqx-team", "zqx-address@example.com");
+        let id_digest = by_id
+            .strip_prefix(&format!("pwguess:{workspace}:"))
+            .expect("an id key is the workspace and a digest");
+        let name_digest = by_name
+            .strip_prefix("pwguess:name:")
+            .expect("a name key is its own space and a digest");
+        assert!(is_sha256_hex(id_digest), "{by_id}");
+        assert!(is_sha256_hex(name_digest), "{by_name}");
+        for key in [&by_id, &by_name] {
+            assert!(!key.contains('@') && !key.contains("zqx"), "{key}");
+        }
+        // Same input, same key; any other name or address, another key.
+        assert_eq!(
+            by_name,
+            password_guess_key_for_name("zqx-team", "zqx-address@example.com")
+        );
+        assert_ne!(
+            by_name,
+            password_guess_key_for_name("zqy-team", "zqx-address@example.com")
+        );
+        assert_ne!(
+            by_name,
+            password_guess_key_for_name("zqx-team", "zqy-address@example.com")
+        );
+        assert_ne!(
+            by_id,
+            password_guess_key(workspace, "zqy-address@example.com")
+        );
+
+        // The address axis: whatever the forwarded header says, at any length, is one
+        // fixed-length key with nothing of it inside.
+        let long = format!("zqx-{}", "x".repeat(200_000));
+        for address in ["203.0.113.7", "zqx-not-an-address", long.as_str()] {
+            let key = login_failure_key(address);
+            let digest = key
+                .strip_prefix("loginfail:ip:")
+                .expect("an address key is its own space and a digest");
+            assert!(is_sha256_hex(digest), "{}", &key[..key.len().min(80)]);
+            assert!(
+                !key.contains("zqx") && !key.contains("203.0"),
+                "{}",
+                &key[..key.len().min(80)]
+            );
+        }
+        assert_ne!(
+            login_failure_key("203.0.113.7"),
+            login_failure_key("203.0.113.8")
+        );
+        assert_eq!(
+            login_failure_key("203.0.113.7"),
+            login_failure_key("203.0.113.7")
         );
     }
 
@@ -2563,6 +3349,8 @@ mod tests {
             },
             limiter: SlidingWindowRateLimiter::new(),
             member_writes: SlidingWindowRateLimiter::new(),
+            password_guesses: PasswordGuessLimiter::default(),
+            group_dm: GroupDmCreateLimiter::default(),
         }
     }
 
@@ -2651,5 +3439,232 @@ mod tests {
             RefusalAuditSlot::take_at(&state, operator, start + Duration::from_secs(61)).is_some(),
             "the next window has a row again"
         );
+    }
+
+    // -- #5390 group DM creation front-end limiter & audit slot ----------------
+
+    /// ADR-0221 D2 ①: hourly (3600s) and daily (86400s) windows live in dedicated maps
+    /// independent of `RATE_LIMIT_WINDOW_SECONDS`, isolate creators and workspaces,
+    /// admit again once the oldest timestamp leaves the window, and fail closed on 0.
+    #[test]
+    fn group_dm_limiter_enforces_independent_hourly_and_daily_sliding_windows() {
+        let limiter = GroupDmCreateLimiter::default();
+        let ws_a = Uuid::from_u128(1);
+        let ws_b = Uuid::from_u128(2);
+        let alice = Uuid::from_u128(10);
+        let bob = Uuid::from_u128(11);
+        let caps = GroupDmCreationCaps {
+            max_per_hour: 2,
+            max_per_day: 3,
+            max_pair_per_day: 5,
+            max_pending_admission_rooms: 3,
+        };
+        let t0 = Instant::now();
+
+        // 0/2 hourly, 0/3 daily -> admitted.
+        assert_eq!(limiter.check_exhausted_at(ws_a, alice, caps, t0), None);
+
+        // Two committed creations fill the 1-hour cap (2/2), while daily is 2/3.
+        limiter.record_created_at(ws_a, alice, t0);
+        limiter.record_created_at(ws_a, alice, t0 + Duration::from_secs(10));
+        // Repeated read-only checks (like replays or pre-checks) never consume extra slots.
+        let hit_hour = limiter
+            .check_exhausted_at(ws_a, alice, caps, t0 + Duration::from_secs(20))
+            .expect("3rd creation within 1 hour must be refused by hourly cap");
+        assert_eq!(hit_hour.kind, GroupDmCapKind::CreatorHourly);
+        assert_eq!(hit_hour.limit, 2);
+        assert_eq!(hit_hour.window_seconds, 3600);
+        assert_eq!(hit_hour.retry_after_seconds, 3580);
+
+        // Another creator in the same workspace and the same creator in another workspace stay open.
+        assert_eq!(
+            limiter.check_exhausted_at(ws_a, bob, caps, t0 + Duration::from_secs(20)),
+            None
+        );
+        assert_eq!(
+            limiter.check_exhausted_at(ws_b, alice, caps, t0 + Duration::from_secs(20)),
+            None
+        );
+
+        // After 1h + 1s, the 1st creation aged out of the hourly window (1/2) -> admitted!
+        let t_hour_later = t0 + Duration::from_secs(3601);
+        assert_eq!(
+            limiter.check_exhausted_at(ws_a, alice, caps, t_hour_later),
+            None,
+            "hourly window must slide after 3600s"
+        );
+        // Recording a 3rd creation fills the 24-hour cap (3/3), even though hourly is only 2/2
+        // once the 2nd creation ages out at t0 + 3611s.
+        limiter.record_created_at(ws_a, alice, t_hour_later);
+        let t_after_second_hour = t0 + Duration::from_secs(3611);
+        let hit_day = limiter
+            .check_exhausted_at(ws_a, alice, caps, t_after_second_hour)
+            .expect("4th creation within 24 hours must be refused by daily cap");
+        assert_eq!(hit_day.kind, GroupDmCapKind::CreatorDaily);
+        assert_eq!(hit_day.limit, 3);
+        assert_eq!(hit_day.window_seconds, 86_400);
+        assert_eq!(hit_day.retry_after_seconds, 86_400 - 3611);
+
+        // After 24h + 1s, the oldest creation aged out of the daily window -> admitted again.
+        let t_day_later = t0 + Duration::from_secs(86_401);
+        assert_eq!(
+            limiter.check_exhausted_at(ws_a, alice, caps, t_day_later),
+            None,
+            "daily window must slide after 86400s"
+        );
+
+        // Fail-closed: zero caps fall back to ADR-0221 defaults (20/hour) instead of disabling.
+        let zero_caps = GroupDmCreationCaps {
+            max_per_hour: 0,
+            max_per_day: 0,
+            max_pair_per_day: 0,
+            max_pending_admission_rooms: 0,
+        };
+        let charlie = Uuid::from_u128(12);
+        for _ in 0..20 {
+            assert_eq!(
+                limiter.check_exhausted_at(ws_a, charlie, zero_caps, t0),
+                None
+            );
+            limiter.record_created_at(ws_a, charlie, t0);
+        }
+        let hit_default = limiter
+            .check_exhausted_at(ws_a, charlie, zero_caps, t0)
+            .expect("zero cap must enforce default 20/hour");
+        assert_eq!(hit_default.kind, GroupDmCapKind::CreatorHourly);
+        assert_eq!(hit_default.limit, 20);
+    }
+
+    #[tokio::test]
+    async fn group_dm_audit_slot_deduplicates_per_surface_and_retries_after_failure() {
+        let slots = SlidingWindowRateLimiter::new();
+        let window = Duration::from_secs(60);
+        let t0 = Instant::now();
+        let calls = AtomicUsize::new(0);
+
+        // Failed write releases the slot so the next denial retries.
+        let failed =
+            audit_group_dm_denial_once(&slots, "audit:gdm:hourly:m1", window, t0, || async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Err(db_failure())
+            })
+            .await;
+        assert!(!failed);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // Retry succeeds and closes the slot for the window.
+        let written =
+            audit_group_dm_denial_once(&slots, "audit:gdm:hourly:m1", window, t0, || async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            })
+            .await;
+        assert!(written);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        // Same surface within window is deduplicated (0 extra writes).
+        let deduped = audit_group_dm_denial_once(
+            &slots,
+            "audit:gdm:hourly:m1",
+            window,
+            t0 + Duration::from_secs(10),
+            || async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await;
+        assert!(!deduped);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        // A different cap surface writes its own audit row immediately.
+        let other_surface = audit_group_dm_denial_once(
+            &slots,
+            "audit:gdm:pair:m1",
+            window,
+            t0 + Duration::from_secs(10),
+            || async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await;
+        assert!(other_surface);
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
+
+        // After the window passes, the first surface can write again.
+        let next_window = audit_group_dm_denial_once(
+            &slots,
+            "audit:gdm:hourly:m1",
+            window,
+            t0 + Duration::from_secs(61),
+            || async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .await;
+        assert!(next_window);
+        assert_eq!(calls.load(Ordering::SeqCst), 4);
+    }
+
+    #[tokio::test]
+    async fn group_dm_member_write_spend_isolates_create_rename_and_members() {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(Duration::from_millis(50))
+            .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let state = AppState::new(
+            pool,
+            "group-dm-budget-test-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_rate_limit(RateLimitConfig {
+            window_seconds: 60,
+            group_dm_create_per_member_limit: 2,
+            group_dm_rename_per_member_limit: 1,
+            ..RateLimitConfig::default()
+        });
+        let principal_of = |member_id: Uuid| Principal {
+            member_id,
+            workspace_id: Uuid::from_u128(1),
+            token_id: Some(Uuid::new_v4()),
+            scopes: Vec::new(),
+            kind: PrincipalKind::Human,
+        };
+        let alice = principal_of(Uuid::new_v4());
+        let bob = principal_of(Uuid::new_v4());
+
+        assert!(
+            spend_member_write(&state, MemberWrite::GroupDmCreate, &alice)
+                .await
+                .is_ok()
+        );
+        assert!(
+            spend_member_write(&state, MemberWrite::GroupDmCreate, &alice)
+                .await
+                .is_ok()
+        );
+        let retry_create = spend_member_write(&state, MemberWrite::GroupDmCreate, &alice)
+            .await
+            .expect_err("3rd create must be refused");
+        assert!((1..=60).contains(&retry_create));
+
+        // Separate surface & separate member stay open.
+        assert!(spend_member_write(&state, MemberWrite::GroupDmCreate, &bob)
+            .await
+            .is_ok());
+        assert!(
+            spend_member_write(&state, MemberWrite::GroupDmRename, &alice)
+                .await
+                .is_ok()
+        );
+        let retry_rename = spend_member_write(&state, MemberWrite::GroupDmRename, &alice)
+            .await
+            .expect_err("2nd rename must be refused");
+        assert!((1..=60).contains(&retry_rename));
+        assert!(spend_member_write(&state, MemberWrite::GroupDmRename, &bob)
+            .await
+            .is_ok());
     }
 }

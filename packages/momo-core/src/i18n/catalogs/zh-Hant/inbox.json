@@ -35,5 +35,13 @@
   "inbox.signal.open": "開啟訊號",
   "inbox.signal.openPr": "開啟 PR",
   "inbox.signal.viewAddress": "檢視位址",
-  "inbox.signal.adminOnlyNotice": "僅管理員可檢視並重新啟用此位址。"
+  "inbox.signal.adminOnlyNotice": "僅管理員可檢視並重新啟用此位址。",
+  "inbox.signal.sourceFailed": "訊號失敗 · {channel}",
+  "inbox.signal.openAddress": "開啟位址",
+  "inbox.signal.resumeAutomation": "重新開啟自動執行",
+  "inbox.signal.claimedReceipt": "已接手此訊號。",
+  "inbox.signal.resumedReceipt": "已重新開啟自動執行。",
+  "inbox.signal.actionFailed": "無法處理請求，請稍後再試。",
+  "inbox.signal.sectionLabel": "待處理訊號",
+  "inbox.signal.unclaimedOverdueHint": "已超過 15 分鐘未被認領。"
 }

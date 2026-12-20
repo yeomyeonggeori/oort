@@ -108,6 +108,9 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
         match declared_name.value() {
             Some(momo_mcp::TOOL_ACTION_PROPOSE) => Some(momo_mcp::TOOL_ACTION_PROPOSE),
             Some(momo_mcp::TOOL_EXPRESSION_ASSEMBLE) => Some(momo_mcp::TOOL_EXPRESSION_ASSEMBLE),
+            Some(momo_mcp::TOOL_EXPRESSION_REGISTER) => Some(momo_mcp::TOOL_EXPRESSION_REGISTER),
+            // #6137: an unasked emoticon card (one picture, 2 MiB) — only once its door is open.
+            Some(momo_mcp::TOOL_ACTION_INITIATE) => Some(momo_mcp::TOOL_ACTION_INITIATE),
             _ => None,
         }
     } else {
@@ -117,8 +120,10 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
     let mut body_cap = momo_mcp::MAX_BODY_BYTES;
     if declared_large_tool.is_some() {
         pre_admission = Some(match &authorization {
-            UniqueHeader::Missing => return auth_failure(AgentPortAuthError::MissingCredential),
-            UniqueHeader::Invalid => return auth_failure(AgentPortAuthError::InvalidToken),
+            UniqueHeader::Missing => {
+                return auth_failure(&state, AgentPortAuthError::MissingCredential)
+            }
+            UniqueHeader::Invalid => return auth_failure(&state, AgentPortAuthError::InvalidToken),
             UniqueHeader::One(value) => {
                 match authenticate_and_admit_agent_port_credential(
                     &state,
@@ -131,20 +136,69 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
                 .await
                 {
                     Ok(AgentPortAdmission::Allowed(principal)) => {
-                        if principal.kind == momo_auth::PrincipalKind::Agent
+                        if declared_large_tool == Some(momo_mcp::TOOL_ACTION_INITIATE) {
+                            // ADR-0186 v9 X9-2 · ADR-0218 §19 Y2.2 (#6137): 2 MiB, and only for an
+                            // agent holding `workspace:initiate` whose unasked-emoticon door is open
+                            // — the connection and the scope on both halves, the two switches —
+                            // judged before a byte of the big body is read. Every other initiate
+                            // call keeps the standard limit.
+                            let open = principal.kind == momo_auth::PrincipalKind::Agent
+                                && principal
+                                    .scopes
+                                    .iter()
+                                    .any(|scope| scope == momo_auth::SCOPE_WORKSPACE_INITIATE)
+                                && match crate::routes::agent_port_tools::HostedCaller::from_principal(
+                                    &principal,
+                                ) {
+                                    Some(caller) => {
+                                        crate::routes::agent_initiative::expression_door_open(
+                                            &state, caller,
+                                        )
+                                        .await
+                                    }
+                                    None => false,
+                                };
+                            if open {
+                                body_cap = momo_mcp::MAX_REGISTER_REQUEST_BYTES;
+                            }
+                        } else if principal.kind == momo_auth::PrincipalKind::Agent
                             && principal
                                 .scopes
                                 .iter()
                                 .any(|scope| scope == momo_auth::SCOPE_WORKSPACE_PROPOSE)
                         {
-                            body_cap = momo_mcp::MAX_EXPRESSION_REQUEST_BYTES;
+                            body_cap = if declared_large_tool
+                                == Some(momo_mcp::TOOL_EXPRESSION_REGISTER)
+                            {
+                                // ADR-0218 증보 13 §19 Y2.2 (#6069): 2 MiB, and only once the door is
+                                // judged open for this agent — the grant, the switch and the server
+                                // setting — before a byte of the big body is read.
+                                let open = match crate::routes::agent_port_tools::HostedCaller::from_principal(
+                                    &principal,
+                                ) {
+                                    Some(caller) => {
+                                        crate::routes::agent_port_tools::register_door_open(
+                                            &state, caller,
+                                        )
+                                        .await
+                                    }
+                                    None => false,
+                                };
+                                if open {
+                                    momo_mcp::MAX_REGISTER_REQUEST_BYTES
+                                } else {
+                                    momo_mcp::MAX_BODY_BYTES
+                                }
+                            } else {
+                                momo_mcp::MAX_EXPRESSION_REQUEST_BYTES
+                            };
                         }
                         AgentPortAdmission::Allowed(principal)
                     }
                     Ok(AgentPortAdmission::RateLimited {
                         retry_after_seconds,
                     }) => return rate_limited(retry_after_seconds),
-                    Err(error) => return auth_failure(error),
+                    Err(error) => return auth_failure(&state, error),
                 }
             }
         });
@@ -263,9 +317,11 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
         // Authenticated above, before a large body was collected: not asked a second time.
         (Some(admission), _) => admission,
         (None, UniqueHeader::Missing) => {
-            return auth_failure(AgentPortAuthError::MissingCredential);
+            return auth_failure(&state, AgentPortAuthError::MissingCredential);
         }
-        (None, UniqueHeader::Invalid) => return auth_failure(AgentPortAuthError::InvalidToken),
+        (None, UniqueHeader::Invalid) => {
+            return auth_failure(&state, AgentPortAuthError::InvalidToken)
+        }
         (None, UniqueHeader::One(value)) => match authenticate_and_admit_agent_port_credential(
             &state,
             Some(value),
@@ -277,7 +333,7 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
         .await
         {
             Ok(admission) => admission,
-            Err(error) => return auth_failure(error),
+            Err(error) => return auth_failure(&state, error),
         },
     };
     let principal = match admission {
@@ -335,6 +391,14 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
         }
         _ => momo_mcp::ToolView::empty(),
     };
+    // ADR-0162 증보 12 EV1 · EV2 ① · EV8 (#6767): the event door, resolved only for the methods
+    // that can consult it and only while the install switch is on (no query when off, so the
+    // default `server/discover` costs what it always did).
+    let event_door = match (mentions_events(&bytes), caller) {
+        (true, Some(caller)) => crate::routes::agent_port_events::door_for(&state, caller).await,
+        _ => None,
+    };
+    let view = view.with_events(event_door.is_some());
 
     let request = momo_mcp::HttpRequest {
         content_type: content_type.value(),
@@ -344,12 +408,35 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
         mcp_name: name.value(),
         body: &bytes,
     };
-    let dispatched = match momo_mcp::dispatch_with_tools(request, &view) {
-        momo_mcp::Outcome::Response(response) => {
+    // The second half is a refusal's closed call-trace token when the wire does not say its cause
+    // (`ToolFailure::trace_reason`, #6068); `None` for everything else.
+    let (dispatched, trace_reason) = match momo_mcp::dispatch_with_view(request, &view) {
+        momo_mcp::ViewOutcome::Response(response) => {
             log_invalid_params(&response, &bytes);
-            response
+            (response, None)
         }
-        momo_mcp::Outcome::Tool(call) => match caller {
+        // Only reachable with an open door, which requires a hosted caller and its facts.
+        momo_mcp::ViewOutcome::Events(call) => match (caller, event_door) {
+            (Some(caller), Some(door)) => (
+                crate::routes::agent_port_events::execute(&state, caller, door, call).await,
+                None,
+            ),
+            _ => (
+                momo_mcp::HttpResponse {
+                    status: 400,
+                    body: Some(
+                        serde_json::to_vec(&serde_json::json!({
+                            "jsonrpc": "2.0", "id": call.id(),
+                            "error": {"code": -32601, "message": "method not found"}
+                        }))
+                        .expect("JSON value serialization is infallible"),
+                    ),
+                    content_type: Some(momo_mcp::JSON_CONTENT_TYPE),
+                },
+                None,
+            ),
+        },
+        momo_mcp::ViewOutcome::Tool(call) => match caller {
             Some(caller) => {
                 momo_db::tenant::REQUEST_AGENT_MEMBER
                     .scope(
@@ -360,7 +447,10 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
             }
             // Unreachable: a non-empty view requires a hosted caller. Answering
             // like an unknown tool keeps the impossible case fail-closed.
-            None => momo_mcp::tool_failure(&call, momo_mcp::ToolFailure::NotAuthorized),
+            None => (
+                momo_mcp::tool_failure(&call, momo_mcp::ToolFailure::NotAuthorized),
+                None,
+            ),
         },
     };
     if let Some(caller) = caller {
@@ -383,7 +473,8 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
                 era,
                 status: dispatched.status,
                 rpc_code: momo_mcp::response_rpc_code(dispatched.body.as_deref()),
-                reason: momo_mcp::refusal_reason(dispatched.body.as_deref()),
+                reason: trace_reason
+                    .or_else(|| momo_mcp::refusal_reason(dispatched.body.as_deref())),
                 tools_listed,
                 counts,
             },
@@ -567,6 +658,23 @@ fn mentions_tools(body: &[u8]) -> bool {
         .is_some_and(|method| matches!(method, "tools/list" | "tools/call"))
 }
 
+/// Whether this body's JSON-RPC method can consult the event door (ADR-0162 증보 12, #6767):
+/// `server/discover` (the capability) and the three event methods. Permissive like
+/// [`mentions_tools`]; `momo_mcp` still owns every validation decision.
+fn mentions_events(body: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .as_ref()
+        .and_then(|value| value.get("method"))
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|method| {
+            matches!(
+                method,
+                "server/discover" | "events/list" | "events/subscribe" | "events/unsubscribe"
+            )
+        })
+}
+
 fn foundation_metadata(
     body: &[u8],
     foundation: momo_mcp::FoundationRequest,
@@ -604,7 +712,14 @@ fn foundation_metadata(
     ))
 }
 
-fn auth_failure(error: AgentPortAuthError) -> Response {
+/// The Agent Port's refusal of a credential, with its RFC 6750 challenge.
+///
+/// ADR-0162 증보 11 OA2: while the hosted OAuth arm is open, the two 401s also name the
+/// protected-resource metadata (`resource_metadata="…"`, RFC 9728 §5.1) so a client that
+/// only speaks OAuth can find the authorization server. The address comes from operator
+/// configuration alone ([`crate::config::AgentPortOauthConfig::protected_resource_metadata_url`]);
+/// the 403 and every answer of a closed server keep their bytes.
+fn auth_failure(state: &AppState, error: AgentPortAuthError) -> Response {
     let (status, challenge) = match error {
         AgentPortAuthError::MissingCredential => (
             StatusCode::UNAUTHORIZED,
@@ -623,9 +738,22 @@ fn auth_failure(error: AgentPortAuthError) -> Response {
         }
     };
     let mut response = empty(status);
+    let pointed = (status == StatusCode::UNAUTHORIZED)
+        .then(|| {
+            state
+                .agent_port
+                .config
+                .oauth
+                .protected_resource_metadata_url()
+        })
+        .flatten()
+        .filter(|url| !url.contains(['"', '\\']))
+        .and_then(|url| {
+            HeaderValue::from_str(&format!("{challenge}, resource_metadata=\"{url}\"")).ok()
+        });
     response.headers_mut().insert(
         header::WWW_AUTHENTICATE,
-        HeaderValue::from_static(challenge),
+        pointed.unwrap_or_else(|| HeaderValue::from_static(challenge)),
     );
     response
 }

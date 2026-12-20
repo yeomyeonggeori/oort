@@ -899,3 +899,201 @@ fn a_mac_more_than_five_minutes_off_the_server_is_told_before_the_dialog() {
     assert!(slow.contains("6분") && slow.contains("느립니다"), "{slow}");
     assert!(fast.chars().count() <= 120 && slow.chars().count() <= 120);
 }
+
+/// #7463 MA2 High 2: initial root binding requires native confirmation AND
+/// fresh user presence (Touch ID / Mac password) before pinning/saving, without
+/// widening the enclave's signing scope (`SIGNING_SCHEMAS` stays closed).
+#[test]
+fn bind_root_requires_confirm_then_user_presence_and_does_not_widen_signing_scope() {
+    let summary = bind_root_summary("ko-KR", "AB:CD", "ws-short", "key-short");
+    let reason = bind_auth_reason("ko-KR");
+
+    // 1. Declined native confirmation never asks Touch ID and never commits.
+    let (mut confirms, mut auths, mut commits) = (0usize, 0usize, 0usize);
+    let declined = bind_root_after_confirm_and_auth(
+        &summary,
+        reason,
+        |_| {
+            confirms += 1;
+            false
+        },
+        |_| {
+            auths += 1;
+            Ok(())
+        },
+        || -> Result<(), String> {
+            commits += 1;
+            Ok(())
+        },
+    );
+    assert_eq!(declined, Err("device_key_declined".to_string()));
+    assert_eq!((confirms, auths, commits), (1, 0, 0));
+
+    // 2. Native confirmation accepted, Touch ID cancelled -> stops, 0 commits.
+    let (mut confirms, mut auths, mut commits) = (0usize, 0usize, 0usize);
+    let cancelled = bind_root_after_confirm_and_auth(
+        &summary,
+        reason,
+        |_| {
+            confirms += 1;
+            true
+        },
+        |passed| {
+            auths += 1;
+            assert_eq!(passed, reason);
+            Err(EnclaveError::Cancelled)
+        },
+        || -> Result<(), String> {
+            commits += 1;
+            Ok(())
+        },
+    );
+    assert_eq!(cancelled, Err("device_key_cancelled".to_string()));
+    assert_eq!((confirms, auths, commits), (1, 1, 0));
+
+    // 3. Native confirmation accepted, Touch ID auth failed -> stops, 0 commits.
+    let (mut confirms, mut auths, mut commits) = (0usize, 0usize, 0usize);
+    let failed = bind_root_after_confirm_and_auth(
+        &summary,
+        reason,
+        |_| {
+            confirms += 1;
+            true
+        },
+        |_| {
+            auths += 1;
+            Err(EnclaveError::AuthFailed)
+        },
+        || -> Result<(), String> {
+            commits += 1;
+            Ok(())
+        },
+    );
+    assert_eq!(failed, Err("device_key_auth_failed".to_string()));
+    assert_eq!((confirms, auths, commits), (1, 1, 0));
+
+    // 4. Both confirmation and Touch ID pass -> commits exactly once.
+    let order = std::cell::RefCell::new(Vec::new());
+    let ok = bind_root_after_confirm_and_auth(
+        &summary,
+        reason,
+        |_| {
+            order.borrow_mut().push("confirm");
+            true
+        },
+        |passed| {
+            assert_eq!(passed, reason);
+            order.borrow_mut().push("presence");
+            Ok(())
+        },
+        || -> Result<&'static str, String> {
+            order.borrow_mut().push("commit");
+            Ok("pinned")
+        },
+    );
+    assert_eq!(ok, Ok("pinned"));
+    assert_eq!(order.into_inner(), vec!["confirm", "presence", "commit"]);
+
+    // Existing signing scope must remain unchanged.
+    assert_eq!(SIGNING_SCHEMAS.len(), 6);
+    assert_eq!(SIGNABLE_CONTROL_KINDS, ["input", "spawn", "permission"]);
+}
+
+fn contains_hangul(text: &str) -> bool {
+    text.chars().any(|c| {
+        ('\u{AC00}'..='\u{D7A3}').contains(&c)
+            || ('\u{1100}'..='\u{11FF}').contains(&c)
+            || ('\u{3130}'..='\u{318F}').contains(&c)
+    })
+}
+
+/// #7463 Medium D: root bind Touch ID reason and native confirmation dialog are
+/// wired to all seven supported locales, with zero Hangul in English (and every
+/// non-Korean locale).
+#[test]
+fn bind_root_prompts_localized_across_all_seven_languages_with_zero_korean_in_english() {
+    for locale in crate::locale::SUPPORTED_LOCALES {
+        let reason = bind_auth_reason(locale);
+        let summary = bind_root_summary(locale, "AB:CD:EF", "ws123456", "key98765");
+        let cancel = confirm::cancel_label(locale);
+        assert!(!reason.trim().is_empty(), "{locale} reason empty");
+        assert!(!summary.title.trim().is_empty(), "{locale} title empty");
+        assert!(!summary.body.trim().is_empty(), "{locale} body empty");
+        assert!(!summary.confirm.trim().is_empty(), "{locale} confirm empty");
+        assert!(!cancel.trim().is_empty(), "{locale} cancel empty");
+        assert!(
+            summary.body.contains("AB:CD:EF"),
+            "{locale} missing fingerprint"
+        );
+        assert!(
+            summary.body.contains("ws123456"),
+            "{locale} missing workspace"
+        );
+        assert!(summary.body.contains("key98765"), "{locale} missing key");
+        if locale != "ko-KR" {
+            assert!(
+                !contains_hangul(reason),
+                "{locale} reason leaked Korean: {reason}"
+            );
+            assert!(
+                !contains_hangul(&summary.title),
+                "{locale} title leaked Korean: {}",
+                summary.title
+            );
+            assert!(
+                !contains_hangul(&summary.body),
+                "{locale} body leaked Korean: {}",
+                summary.body
+            );
+            assert!(
+                !contains_hangul(&summary.confirm),
+                "{locale} confirm leaked Korean: {}",
+                summary.confirm
+            );
+            assert!(
+                !contains_hangul(cancel),
+                "{locale} cancel leaked Korean: {cancel}"
+            );
+        }
+    }
+
+    // Stored en-US locale preference produces an English native dialog + Touch ID prompt.
+    let root =
+        std::env::temp_dir().join(format!("oort-bind-locale-en-test-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("locale-preference.json"), b"\"en-US\"").unwrap();
+    let effective = crate::locale::effective_locale_in(&root);
+    assert_eq!(effective, "en-US");
+    let en_summary = bind_root_summary(effective, "11:22:33", "ws0001", "key0002");
+    let en_reason = bind_auth_reason(effective);
+    let en_cancel = confirm::cancel_label(effective);
+    assert_eq!(en_cancel, "Cancel");
+    assert!(!contains_hangul(&en_summary.title));
+    assert!(!contains_hangul(&en_summary.body));
+    assert!(!contains_hangul(&en_summary.confirm));
+    assert!(!contains_hangul(en_reason));
+
+    let mut seen_reason = String::new();
+    let mut seen_title = String::new();
+    let res = bind_root_after_confirm_and_auth(
+        &en_summary,
+        en_reason,
+        |s| {
+            seen_title = s.title.clone();
+            true
+        },
+        |r| {
+            seen_reason = r.to_string();
+            Ok(())
+        },
+        || -> Result<(), String> { Ok(()) },
+    );
+    assert_eq!(res, Ok(()));
+    assert_eq!(seen_reason, en_reason);
+    assert_eq!(seen_title, en_summary.title);
+    assert!(!contains_hangul(&seen_reason));
+    assert!(!contains_hangul(&seen_title));
+
+    let _ = std::fs::remove_file(root.join("locale-preference.json"));
+    let _ = std::fs::remove_dir(&root);
+}

@@ -65,8 +65,21 @@ pub async fn load_thread_wake_target_in_tx(
              WHERE r.workspace_id = $1 AND r.channel_id = $2 AND r.id = $3 \
                AND r.root_id IS NULL \
                AND r.type = 'text' AND NOT (r.props ? 'notice_thread_key') \
-               AND m.kind = 'agent') AS root_agent, \
-           (SELECT CASE WHEN m.kind = 'agent' THEN f.author_member_id END \
+               AND m.kind = 'agent' \
+               AND NOT EXISTS ( \
+                 SELECT 1 FROM team_agent_lifecycle tal \
+                  WHERE tal.workspace_id = r.workspace_id \
+                    AND tal.agent_member_id = r.author_member_id \
+                    AND tal.archived_at IS NOT NULL \
+               )) AS root_agent, \
+           (SELECT CASE WHEN m.kind = 'agent' \
+                          AND NOT EXISTS ( \
+                            SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id = f.workspace_id \
+                               AND tal.agent_member_id = f.author_member_id \
+                               AND tal.archived_at IS NOT NULL \
+                          ) \
+                        THEN f.author_member_id END \
               FROM message f \
               JOIN member m ON m.workspace_id = f.workspace_id AND m.id = f.author_member_id \
              WHERE f.workspace_id = $1 AND f.channel_id = $2 AND f.root_id = $3 \

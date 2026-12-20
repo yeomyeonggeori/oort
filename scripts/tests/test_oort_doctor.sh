@@ -199,6 +199,9 @@ verdict="$(jq -r '.summary.verdict' "$OUT")"
 has_check "$OUT" env.bool.doorbell || fail "valid fixture missing env.bool.doorbell"
 [ "$(check_field "$OUT" env.bool.doorbell status)" = "pass" ] || \
   fail "valid doorbell should pass when unset"
+has_check "$OUT" env.bool.work_item_handoff || fail "valid fixture missing env.bool.work_item_handoff"
+[ "$(check_field "$OUT" env.bool.work_item_handoff status)" = "pass" ] || \
+  fail "valid work_item_handoff should pass when unset"
 has_check "$OUT" env.platform_admin_emails || fail "missing env.platform_admin_emails"
 [ "$(check_field "$OUT" env.platform_admin_emails status)" = "pass" ] || \
   fail "valid PLATFORM_ADMIN_EMAILS should pass"
@@ -316,12 +319,27 @@ code="$(run_doctor "$DOORBELL" "$SANDBOX/doorbell-strict.json" "$SANDBOX/doorbel
 [ "$code" = "2" ] || fail "--strict doorbell exit $code (want 2)"
 pass "--strict promotes major to exit 2"
 
-# hosted-delivery / unfurl misspellings from the same overlay
+# hosted-delivery / work-item handoff / unfurl misspellings from the same overlay
 [ "$(check_field "$OUT" env.bool.hosted_delivery status)" = "fail" ] || \
   fail "hosted_delivery True should fail"
+[ "$(check_field "$OUT" env.bool.work_item_handoff status)" = "fail" ] || \
+  fail "work_item_handoff True should fail"
 [ "$(check_field "$OUT" env.bool.unfurl status)" = "fail" ] || \
   fail "unfurl=yes should fail"
-pass "hosted_delivery True and unfurl=yes also fail"
+pass "hosted_delivery True, work_item_handoff True, and unfurl=yes also fail"
+
+# Positive control: lowercase MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true passes (#6564)
+HANDOFF_ON="$SANDBOX/handoff-on.env"
+cp "$VALID" "$HANDOFF_ON"
+printf '\nMOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true\n' >>"$HANDOFF_ON"
+chmod 600 "$HANDOFF_ON"
+OUT_HO="$SANDBOX/handoff-on.json"
+ERR_HO="$SANDBOX/handoff-on.err"
+code="$(run_doctor "$HANDOFF_ON" "$OUT_HO" "$ERR_HO" --json)"
+[ "$code" = "0" ] || fail "handoff=true doctor exit $code (want 0); stderr=$(cat "$ERR_HO")"
+[ "$(check_field "$OUT_HO" env.bool.work_item_handoff status)" = "pass" ] || \
+  fail "handoff=true status $(check_field "$OUT_HO" env.bool.work_item_handoff status)"
+pass "MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true passes env.bool.work_item_handoff"
 
 # -----------------------------------------------------------------------------
 # 3. PLATFORM_ADMIN_EMAILS removed → fail blocker, exit 2
@@ -432,6 +450,41 @@ grep -Fxq "PROVIDER_LINK_MASTER_KEY=${TOKEN_WHIN}" "$SANDBOX/whk-plink.env" || \
 assert_webhook_case whk-plink "$SANDBOX/whk-plink.env" 2 fail blocker 'PROVIDER_LINK_MASTER_KEY'
 pass "④ PROVIDER_LINK_MASTER_KEY == 웹훅 마스터키 → fail(blocker), exit 2 (boot_error 동형)"
 
+# #7223 (#6665 검수) — env.model_vault_internal_auth_key: 없음 · 빈 값은 경고(minor info),
+# PROVIDER_LINK_MASTER_KEY 재사용은 blocker fail, 값은 출력에 넣지 않는다.
+TOKEN_MVAUTH="$(openssl rand -hex 24)"
+mvauth_env() {
+  # usage: mvauth_env <dest> <key-value|->
+  local dest="$1" val="$2"
+  awk -v v="$val" '{ print } END { if (v != "-") print "MODEL_VAULT_INTERNAL_AUTH_KEY=" v }' \
+    "$VALID" >"$dest"
+  chmod 600 "$dest"
+}
+assert_mvauth_case() {
+  # usage: assert_mvauth_case <label> <env> <want-exit|*> <want-status> <want-severity>
+  local label="$1" env="$2" want_exit="$3" want_status="$4" want_sev="$5"
+  local out="$SANDBOX/${label}.json" err="$SANDBOX/${label}.err" code status sev
+  code="$(run_doctor "$env" "$out" "$err" --json)"
+  validate_schema "$out" || fail "$label JSON schema"
+  [ "$want_exit" = "*" ] || [ "$code" = "$want_exit" ] || fail "$label exit $code (want $want_exit); stderr=$(cat "$err")"
+  status="$(check_field "$out" env.model_vault_internal_auth_key status)"
+  sev="$(check_field "$out" env.model_vault_internal_auth_key severity)"
+  [ "$status" = "$want_status" ] || fail "$label status $status (want $want_status)"
+  [ "$sev" = "$want_sev" ] || fail "$label severity $sev (want $want_sev)"
+  if grep -F -- "$TOKEN_MVAUTH" "$out" "$err" >/dev/null; then
+    fail "$label leaked the MODEL_VAULT_INTERNAL_AUTH_KEY value"
+  fi
+  assert_no_secret_leak "$label json" "$out"
+}
+assert_mvauth_case mvauth-absent "$VALID" 0 info minor
+mvauth_env "$SANDBOX/mvauth-empty.env" ""
+assert_mvauth_case mvauth-empty "$SANDBOX/mvauth-empty.env" '*' info minor
+mvauth_env "$SANDBOX/mvauth-ok.env" "$TOKEN_MVAUTH"
+assert_mvauth_case mvauth-ok "$SANDBOX/mvauth-ok.env" 0 pass minor
+mvauth_env "$SANDBOX/mvauth-plink.env" "$TOKEN_PLINK"
+assert_mvauth_case mvauth-plink "$SANDBOX/mvauth-plink.env" '*' fail blocker
+pass "#7223 MODEL_VAULT_INTERNAL_AUTH_KEY 없음 · 빈 값 → minor info, 마스터 키 재사용 → blocker fail, 값 비유입"
+
 # ⑤~⑧ #3947 / ADR-0205 D1·D2 — env.github_app_master_key (정확히 1 레코드).
 TOKEN_GHAPP="$(openssl rand -hex 12)"
 github_env() {
@@ -536,12 +589,12 @@ validate_schema "$OUT" || fail "unknown platform JSON schema: $(head -c 400 "$OU
 [ "$(check_field "$OUT" env.platform status)" = "fail" ] || \
   fail "unknown platform env.platform status=$(check_field "$OUT" env.platform status) detail=$(check_field "$OUT" env.platform detail)"
 UNK_COUNT="$(jq -r '.checks[].id' "$OUT" | wc -l | tr -d '[:space:]')"
-[ "$UNK_COUNT" = "37" ] || \
-  fail "unknown platform check id count ${UNK_COUNT} != 37 (env.platform extra on the normal 36)"
+[ "$UNK_COUNT" = "39" ] || \
+  fail "unknown platform check id count ${UNK_COUNT} != 39 (env.platform extra on the normal 38)"
 if grep -F -- "$TOKEN_PG" "$OUT" "$ERR" >/dev/null; then
   fail "unknown platform leaked password"
 fi
-pass "unknown MOMO_SELF_HOST_PLATFORM → exit 1 + JSON env.platform fail; 36 ids"
+pass "unknown MOMO_SELF_HOST_PLATFORM → exit 1 + JSON env.platform fail; 38 ids"
 
 # -----------------------------------------------------------------------------
 # 5. outbox oracle: push_candidate|pending is non-failing without a push relay
@@ -661,12 +714,12 @@ printf '%s' "$SQL_FN" | grep -Eq '^SELECT 1;?$' && \
 T1_IDS="$SANDBOX/t1.ids"
 jq -r '.checks[].id' "$SANDBOX/status.out" | sort >"$T1_IDS"
 # status --json includes the same checks as doctor plus image; ids come from doctor.
-# Normal case is 36 (#2066 added env.webhook_master_keys, #3947 env.github_app_master_key, #4214 stack.scheduler). 37 is not the happy path:
+# Normal case is 38 (#2066 added env.webhook_master_keys, #3947 env.github_app_master_key, #4214 stack.scheduler, #6564 env.bool.work_item_handoff, #7223 env.model_vault_internal_auth_key). 39 is not the happy path:
 #   - stack.migrate_files (info) when server/Migrations and /opt/momo/migrations
 #     are both missing (see the missing-dir probe above)
 #   - env.platform (fail) when MOMO_SELF_HOST_PLATFORM is not a platform_profiles row
 T1_COUNT="$(wc -l <"$T1_IDS" | tr -d '[:space:]')"
-[ "$T1_COUNT" = "36" ] || fail "T1 check id count ${T1_COUNT} != 36 (normal case)"
+[ "$T1_COUNT" = "38" ] || fail "T1 check id count ${T1_COUNT} != 38 (normal case)"
 
 # #5623: Docker assigns the postgres host port at `docker run` and the mock
 # binds port 0 below. Both used to be picked here by probing, seconds before the
@@ -934,7 +987,7 @@ validate_schema "$OUT" || fail "T2 doctor JSON schema: $(head -c 400 "$OUT")"
 T2_IDS="$SANDBOX/t2.ids"
 jq -r '.checks[].id' "$OUT" | sort >"$T2_IDS"
 T2_COUNT="$(wc -l <"$T2_IDS" | tr -d '[:space:]')"
-[ "$T2_COUNT" = "36" ] || fail "T2 check id count ${T2_COUNT} != 36 (normal case)"
+[ "$T2_COUNT" = "38" ] || fail "T2 check id count ${T2_COUNT} != 38 (normal case)"
 [ "$T1_COUNT" = "$T2_COUNT" ] || \
   fail "T2 check id count ${T2_COUNT} != T1 ${T1_COUNT}"
 cmp -s "$T1_IDS" "$T2_IDS" || \

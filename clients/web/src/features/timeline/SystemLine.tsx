@@ -1,5 +1,11 @@
+import {
+  formatChannelAutomationNotice,
+  parseChannelAutomationNotice,
+} from "@momo/core/features/timeline/channelAutomationNotice";
 import type { Message } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
+import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { MARKER_DIVIDER_PAD_CLASS, SYSTEM_LINE_STRADDLE_CLEAR_CLASS } from "./spacing";
 
 // =============================================================================
@@ -35,22 +41,37 @@ const SENTENCE_BOX_CLEAR_CLASS = cn(SENTENCE_BOX_CLASS, SYSTEM_LINE_STRADDLE_CLE
 
 export function SystemLine({
   message,
+  directory,
   clearsToolbarBand = false,
 }: {
-  message: Pick<Message, "id" | "seq" | "body">;
+  message: Pick<Message, "id" | "seq" | "body"> &
+    Partial<Pick<Message, "type" | "props" | "authorMemberId">>;
+  directory?: Directory;
   /** 이웃 행이 호버 툴바를 띄우는 표면(타임라인)이면 true. 툴바가 없는 표면(받은 편지함 맥락 창)은 비워 두어 34 그대로 둔다. */
   clearsToolbarBand?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
+  const notice = parseChannelAutomationNotice(message);
+  const text =
+    notice !== null
+      ? formatChannelAutomationNotice(notice, formatMessage, {
+          resolveMemberName: directory
+            ? (memberId) => memberFor(directory, memberId)?.displayName
+            : undefined,
+        })
+      : message.body;
+
   return (
     <div
       data-testid="system-line"
+      data-notice-kind={notice?.kind}
       data-seq={message.seq}
       data-message-id={message.id.toLowerCase()}
       className={cn("@container flex justify-center px-4", MARKER_DIVIDER_PAD_CLASS)}
     >
       <div className={clearsToolbarBand ? SENTENCE_BOX_CLEAR_CLASS : SENTENCE_BOX_CLASS}>
         <p className="min-w-0 break-keep break-words text-balance text-center text-meta text-ink-muted">
-          {message.body}
+          {text}
         </p>
       </div>
     </div>

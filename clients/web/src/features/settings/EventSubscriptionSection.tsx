@@ -1,7 +1,8 @@
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { onlineManager, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/design/ui/button";
-import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import { useEscapeGuard } from "@/design/ui/escapeLayer";
 import { cn } from "@/design/lib/cn";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
@@ -96,16 +97,40 @@ interface IssuedSecret {
   previousSecretExpiresAtMs?: number;
 }
 
-export function EventSubscriptionSection({
-  workspaceId,
-  memberId,
-  offline,
-  extendedScopeSupported = OUTBOUND_EVENT_SCOPE_SUPPORTED,
-}: {
+interface SectionProps {
   workspaceId: string;
   memberId?: string;
   offline: boolean;
   extendedScopeSupported?: boolean;
+}
+
+export function EventSubscriptionSection(props: SectionProps) {
+  const { workspaceId } = props;
+  const [revision, setRevision] = useState(0);
+  const subscriptions = useGuardedCachedQuery({
+    queryKey: ["settings", "event-subscriptions", workspaceId],
+    queryFn: () => listEventSubscriptions(workspaceId),
+    retry: false,
+    onDenied: () => setRevision((value) => value + 1),
+  });
+  // Drop one-time secrets and any late create callbacks with the old form.
+  return (
+    <SubscriptionPanel
+      key={`${workspaceId}:${revision}`}
+      {...props}
+      subscriptions={subscriptions}
+    />
+  );
+}
+
+function SubscriptionPanel({
+  workspaceId,
+  memberId,
+  offline,
+  extendedScopeSupported = OUTBOUND_EVENT_SCOPE_SUPPORTED,
+  subscriptions,
+}: SectionProps & {
+  subscriptions: ReturnType<typeof useGuardedCachedQuery<EventSubscription[]>>;
 }) {
   const formatMessage = useFormatMessage();
   const lines = [
@@ -118,11 +143,6 @@ export function EventSubscriptionSection({
   ];
   const client = useQueryClient();
   const queryKey = ["settings", "event-subscriptions", workspaceId];
-  const subscriptions = useQuery({
-    queryKey,
-    queryFn: () => listEventSubscriptions(workspaceId),
-    retry: false,
-  });
   const channelsQuery = useSubscriptionChannels(workspaceId, offline);
   const { directory } = useDirectory(workspaceId);
 
@@ -975,7 +995,7 @@ function DeliveryLogPanel({
     workspaceId,
     subscriptionId,
   ];
-  const deliveries = useQuery({
+  const deliveries = useGuardedCachedQuery({
     queryKey,
     queryFn: () => {
       requireAccess();
@@ -1577,11 +1597,11 @@ function CreateForm({
         hint={destinationHint}
         error={attempted ? urlProblem : null}
       >
-        <Input
+        <SecretInput
           key={format}
           ref={urlRef}
           id={urlFieldId}
-          type="password"
+          revealable={false}
           inputMode="url"
           autoComplete="new-password"
           readOnly={create.isPending || rejectedSealedProvider !== null}
@@ -1695,7 +1715,7 @@ function CreateForm({
           <div className="mt-2 flex min-w-0 flex-col gap-1 rounded-md border border-line p-2">
             <label
               htmlFor={bodyToggleId}
-              className="flex min-w-0 cursor-pointer items-start gap-2"
+              className="flex min-w-0 cursor-pointer items-start gap-2 rounded p-1 hover:bg-surface-hover active:bg-surface-pressed"
             >
               <input
                 type="checkbox"

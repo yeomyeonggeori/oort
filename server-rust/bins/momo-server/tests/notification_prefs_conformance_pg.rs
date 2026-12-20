@@ -36,24 +36,20 @@
 //! | `an_unchanged_time_zone_skips_the_name_scan_and_a_stale_one_does_not` | scan `pg_timezone_names` for every name (the equal name is then refused), or trust an equal name without checking it still resolves (L-1) |
 //! | `a_refused_patch_is_a_400_and_writes_nothing_not_even_a_row` (the echo check) | put the caller's key back into the `unknown_kind` sentence (L-2) |
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
+mod common;
+
 use std::time::Duration;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::start_server;
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::{with_tenant_tx, PgPool};
-use momo_server::{build_app, AppState};
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool_with_max};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-const TEST_JWT_SECRET: &str = "notification-prefs-conformance-secret";
 const TEST_PASSWORD: &str = "notification-prefs-password";
 
-const KINDS: [&str; 10] = [
+const KINDS: [&str; 11] = [
     "dm",
     "mentionHuman",
     "mentionAgent",
@@ -64,88 +60,11 @@ const KINDS: [&str; 10] = [
     "channelAll",
     "threadReply",
     "scheduledFailed",
+    "huddleStart",
 ];
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    let password = std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".into());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_app").password(&password))
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-async fn start_server(pool: PgPool) -> String {
-    let app = build_app(AppState::new(
-        pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
-    ));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    superuser_pool_with_max(4).await
 }
 
 // ---------------------------------------------------------------------------
@@ -470,7 +389,7 @@ async fn a_member_with_no_row_reads_the_kind_table_and_a_get_writes_nothing() {
 
     let body = me.prefs().await;
     let kinds = body["kinds"].as_object().expect("kinds object");
-    assert_eq!(kinds.len(), 10, "every kind is present: {body}");
+    assert_eq!(kinds.len(), 11, "every kind is present: {body}");
     for kind in KINDS {
         assert_eq!(kinds[kind]["phone"], true, "{kind} phone defaults on");
     }
@@ -481,6 +400,7 @@ async fn a_member_with_no_row_reads_the_kind_table_and_a_get_writes_nothing() {
         ("approval", Some(true)),
         ("workDone", Some(true)),
         ("channelAll", Some(true)),
+        ("huddleStart", Some(true)),
         // No desktop cell: the desktop cannot know these.
         ("agentAnswer", None),
         ("keyword", None),
@@ -655,6 +575,18 @@ async fn a_refused_patch_is_a_400_and_writes_nothing_not_even_a_row() {
         (
             "a sound slot of something that is not a kind",
             json!({"presentation": {"sounds": {"gong": "none"}}}),
+            400,
+            "unknown_kind",
+        ),
+        (
+            "huddleStart has no dedicated sound slot (ADR-0206 증보 6 HN1)",
+            json!({"presentation": {"sounds": {"huddleStart": "oort.message"}}}),
+            400,
+            "unknown_kind",
+        ),
+        (
+            "resetting huddleStart sound slot is also refused",
+            json!({"presentation": {"sounds": {"huddleStart": null}}}),
             400,
             "unknown_kind",
         ),
@@ -1496,12 +1428,15 @@ async fn a_patch_body_over_the_limit_is_refused_and_the_largest_honest_one_fits(
     }
     let sounds: serde_json::Map<String, Value> = KINDS
         .iter()
+        .filter(|kind| **kind != "huddleStart")
         .map(|kind| (kind.to_string(), json!("oort.message.b")))
         .collect();
+    // A canonical zone, not a backward link: Debian trixie moved the links (`ComodRivadavia`) to
+    // `tzdata-legacy`, so a link name is only valid on some PG images (#7275).
     let honest = json!({
         "kinds": kinds,
         "presentation": {"sounds": sounds},
-        "schedule": {"enabled": true, "tz": "America/Argentina/ComodRivadavia",
+        "schedule": {"enabled": true, "tz": "America/Argentina/Buenos_Aires",
                      "days": [0, 1, 2, 3, 4, 5, 6], "start": "09:00", "end": "18:00",
                      "passThrough": KINDS},
         "phoneDelaySecs": 300, "keywordOverridesMute": false, "approvalTimeSensitive": true,
@@ -1584,4 +1519,148 @@ async fn an_unchanged_time_zone_skips_the_name_scan_and_a_stale_one_does_not() {
     assert_eq!((status, error_code(&body)), (400, "invalid_time_zone"));
     // And the way out is a real zone.
     me.patch_ok(schedule("Europe/Berlin")).await;
+}
+
+/// ADR-0206 증보 6 HN1·HN5 (#2767): `huddleStart` exposes independent `phone` and `desktop`
+/// cells (both default `true`, `null` resets to `true`), accepts `schedule.passThrough`, refuses
+/// `presentation.sounds.huddleStart` with 400 `unknown_kind`, and drives `kind_off` in
+/// diagnostics solely from its `phone` cell.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a real Postgres"]
+async fn huddle_start_switches_sound_refusal_pass_through_and_diagnostics() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let tenant = seed_tenant(&su).await;
+    let base = start_server(momo_app_pool().await).await;
+    let me = Caller::of(&base, &tenant).await;
+    let codes = |body: &Value| -> Vec<String> {
+        body["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|blocker| blocker["code"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    // Absent row reads both cells as true and writes nothing.
+    let initial = me.prefs().await;
+    assert_eq!(
+        initial["kinds"]["huddleStart"],
+        json!({"phone": true, "desktop": true})
+    );
+    assert_eq!(rule_rows(&su, &tenant).await, 0);
+
+    // Refused sound write leaves no row behind.
+    let (status, refused) = me
+        .patch(json!({"presentation": {"sounds": {"huddleStart": "oort.message"}}}))
+        .await;
+    assert_eq!((status, error_code(&refused)), (400, "unknown_kind"));
+    assert_eq!(rule_rows(&su, &tenant).await, 0);
+
+    // Turning only `desktop` off leaves `phone` on and does not raise `kind_off`.
+    let body = me
+        .patch_ok(json!({"kinds": {"huddleStart": {"desktop": false}}}))
+        .await;
+    assert_eq!(
+        body["kinds"]["huddleStart"],
+        json!({"phone": true, "desktop": false})
+    );
+    let (status, diag) = me
+        .get(&format!(
+            "notification-diagnostics?channelId={}&kind=huddleStart",
+            tenant.channel
+        ))
+        .await;
+    assert_eq!(status, 200, "{diag}");
+    assert!(!codes(&diag).contains(&"kind_off".to_string()), "{diag}");
+
+    // Turning `phone` off raises `kind_off` (alongside `paused` and `channel_muted` in order)
+    // while keeping `desktop` independent.
+    let body = me
+        .patch_ok(json!({"kinds": {"huddleStart": {"phone": false}}}))
+        .await;
+    assert_eq!(
+        body["kinds"]["huddleStart"],
+        json!({"phone": false, "desktop": false})
+    );
+    sqlx::query(
+        "UPDATE notification_rule SET dnd = true, dnd_until = NULL \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(tenant.workspace)
+    .bind(tenant.me)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO notification_pref (workspace_id, member_id, channel_id, muted_until) \
+         VALUES ($1, $2, $3, NULL)",
+    )
+    .bind(tenant.workspace)
+    .bind(tenant.me)
+    .bind(tenant.channel)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    let (status, diag) = me
+        .get(&format!(
+            "notification-diagnostics?channelId={}&kind=huddleStart",
+            tenant.channel
+        ))
+        .await;
+    assert_eq!(status, 200, "{diag}");
+    assert_eq!(
+        codes(&diag),
+        ["paused", "channel_muted", "kind_off", "no_device"],
+        "{diag}"
+    );
+    let blocker = diag["blockers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["code"] == "kind_off")
+        .expect("huddleStart kind_off");
+    assert_eq!(blocker, &json!({"code": "kind_off", "kind": "huddleStart"}));
+
+    // `null` resets each cell back to `true` and drops the stored object when empty.
+    let body = me
+        .patch_ok(json!({"kinds": {"huddleStart": {"phone": null}}}))
+        .await;
+    assert_eq!(
+        body["kinds"]["huddleStart"],
+        json!({"phone": true, "desktop": false})
+    );
+    let (status, diag) = me
+        .get(&format!(
+            "notification-diagnostics?channelId={}&kind=huddleStart",
+            tenant.channel
+        ))
+        .await;
+    assert_eq!(status, 200, "{diag}");
+    assert!(!codes(&diag).contains(&"kind_off".to_string()), "{diag}");
+
+    let body = me
+        .patch_ok(json!({"kinds": {"huddleStart": {"desktop": null}}}))
+        .await;
+    assert_eq!(
+        body["kinds"]["huddleStart"],
+        json!({"phone": true, "desktop": true})
+    );
+    assert_eq!(stored_kinds(&su, &tenant).await, None);
+
+    // `schedule.passThrough` accepts `huddleStart`.
+    let body = me
+        .patch_ok(json!({
+            "schedule": {
+                "enabled": true,
+                "tz": "Asia/Seoul",
+                "days": [1, 2, 3, 4, 5],
+                "start": "09:00",
+                "end": "18:00",
+                "passThrough": ["huddleStart"]
+            }
+        }))
+        .await;
+    assert_eq!(body["schedule"]["passThrough"], json!(["huddleStart"]));
 }

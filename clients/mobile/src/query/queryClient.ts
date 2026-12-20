@@ -1,3 +1,5 @@
+import {RequestRefusedError} from '@momo/core/lib/api';
+import {purgeGuardedQueries} from '@momo/core/lib/guardedQueryScopes';
 import NetInfo from '@react-native-community/netinfo';
 import {QueryClient, focusManager, onlineManager} from '@tanstack/react-query';
 import {AppState, type AppStateStatus} from 'react-native';
@@ -71,17 +73,24 @@ export function installReactQueryBridges(): () => void {
   };
 }
 
+class MobileQueryClient extends QueryClient {
+  override clear(): void {
+    purgeGuardedQueries(this);
+    super.clear();
+  }
+}
+
 /**
- * The client. `retry: 1` because `@momo/core/lib/http.ts` already bounds every
+ * Retry once except for an already refused request, because `@momo/core/lib/http.ts` already bounds every
  * request with a 15s deadline and surfaces a `NetworkError` rather than hanging:
  * react-query's default of three retries would stack that deadline up to 45
  * seconds of a spinner before the person is told anything.
  */
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  return new MobileQueryClient({
     defaultOptions: {
       queries: {
-        retry: 1,
+        retry: (count, error) => count < 1 && !(error instanceof RequestRefusedError),
         // A phone leaves and re-enters the network constantly. Refetching on
         // every reconnect is right; refetching on every focus is not, because on
         // iOS a notification banner alone can cycle focus.

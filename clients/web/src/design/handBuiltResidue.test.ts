@@ -56,7 +56,8 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/reminders": { textarea: 1, dialogPad: 3 },
   "features/routing": { button: 1, input: 1 },
   "features/scheduled": { textarea: 1, dialogPad: 4 },
-  "features/settings": { button: 8, input: 13, textarea: 1, dialogPad: 5 },
+  // features/settings: #7470 밖으로 보내는 알림의 채널 다중 선택 · 본문 포함 체크박스 둘(공용 부품에 Checkbox가 없다).
+  "features/settings": { button: 8, input: 15, textarea: 1, dialogPad: 5 },
   // features/sidebar: #6657 시안 5 K1 레일 타일(20)에서 #6673 아이콘 단추 9곳을 IconButton으로 옮겨 11.
   "features/sidebar": { button: 11, input: 1, dialogPad: 5 },
   "features/timeline": { button: 20, input: 1, textarea: 2, dialogPad: 3 },

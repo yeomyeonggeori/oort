@@ -6,7 +6,7 @@
 //!
 //! | tool | the existing thing it calls |
 //! |---|---|
-//! | `oort_inbox_read` | `momo_messaging::list_hosted_inbox_in_tx` (HAP-E4) |
+//! | `oort_inbox_read` | `momo_messaging::list_hosted_inbox_in_tx` (HAP-E4), then `momo_outbox::close_archived_channel_jobs_in_tx` for a served page (ADR-0229 R22) |
 //! | `oort_conversation_read` | `momo_messaging::list_channel_page` — the REST history's own read |
 //! | `oort_message_post` | `momo_messaging::send_message_with_mentions_in_tx` — the REST send's own transaction |
 //! | `oort_jobs_claim` | `momo_outbox::claim_hosted_gateway_jobs_in_tx` — the gateway claim, hosted branch |
@@ -16,6 +16,8 @@
 //! | `oort_run_complete` | `routes::agent_gateway::complete_gateway_run_in_tx` |
 //! | `oort_action_propose` | `momo_agent::approval`'s producer — the *same* park #979 already wrote for tool calls |
 //! | `oort_card_suggest` | `momo_agent::card_suggest` (the gate the worker shares) + `momo_messaging::send_message_in_tx` |
+//! | `oort_reaction_set` | the card's run gate + `momo_messaging::agent_reaction::set_agent_reaction_in_tx` (ADR-0162 증보 8, #6068) |
+//! | `oort_expression_names` | the same run gate + `momo_messaging::agent_reaction::agent_expression_names_in_tx` |
 //!
 //! There is **no SQL in this file** beyond what those functions own, no second
 //! message or job ledger, and no Centrifugo publish: a hosted answer reaches a
@@ -61,9 +63,13 @@ use momo_mcp::{
     ToolView,
 };
 use momo_messaging::{
-    clamp_history_limit, is_channel_member, list_channel_page, list_hosted_inbox_in_tx,
-    send_thread_notice_in_tx, validate_quote_target_in_tx, validate_thread_root_in_tx,
-    HistoryCursor, MessageType, NewMessage, SendExtras, HOSTED_INBOX_LIMIT_DEFAULT,
+    clamp_history_limit, is_channel_member, list_channel_page, list_channel_page_for_thread,
+    list_channel_page_within_floor, list_hosted_inbox_within_floors_in_tx,
+    list_message_origins_in_tx, list_message_ref_stubs_in_tx, message_ids_in_thread_in_tx,
+    message_ids_within_floor_in_tx, send_thread_notice_in_tx, validate_quote_target_in_tx,
+    validate_thread_root_in_tx, ChannelPageReadFloor, HistoryCursor, MessageOrigin, MessageRefKind,
+    MessageRefRole, MessageRefStub, MessageType, NewMessage, SendExtras,
+    HOSTED_INBOX_LIMIT_DEFAULT,
 };
 use momo_outbox::GatewayLeaseBinding;
 use serde_json::{json, Map, Value};
@@ -88,7 +94,7 @@ const MAX_CURSOR_BYTES: usize = 256;
 
 /// What the transport proved before a tool ran.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct HostedCaller {
+pub struct HostedCaller {
     pub workspace_id: Uuid,
     pub agent_member_id: Uuid,
     pub token_id: Uuid,
@@ -110,13 +116,68 @@ impl HostedCaller {
     }
 }
 
+/// Which runtime gate controls a conditional hosted Agent Port tool in [`tool_view_for`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConditionalHostedToolGate {
+    /// Operator picture switch (`MOMO_AGENT_PORT_PICTURES`) and an `https://` `MOMO_PUBLIC_BASE_URL`
+    /// (ADR-0151 증보 10 P8 · ADR-0162 증보 7 I3).
+    PictureUpload,
+    /// Effective workspace/agent reaction setting is `free`
+    /// (ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10).
+    AgentReactionsFree,
+    /// `workspace:propose` scope, live per-agent expression grant pinned to the connection,
+    /// workspace `agent_self_expressions` switch, and wide rendition table server setting
+    /// (ADR-0218 증보 13 §19 Y2.2 · Y2.4).
+    ExpressionRegister,
+}
+
+/// Every conditionally gated Agent Port tool in [`tool_view_for`], paired with the runtime gate
+/// that opens it.
+///
+/// [`tool_view_for`] closes these through the picture capability, the reaction-setting read, and
+/// [`register_door_open`]. The pin test at the bottom of this file keeps this table equal to those
+/// three sources, and the hosted-disconnect conformance suite iterates over it, so a new
+/// conditionally gated hosted tool cannot be added without the disconnect test covering it.
+pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 4] = [
+    (
+        momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN,
+        ConditionalHostedToolGate::PictureUpload,
+    ),
+    (
+        momo_mcp::TOOL_REACTION_SET,
+        ConditionalHostedToolGate::AgentReactionsFree,
+    ),
+    (
+        momo_mcp::TOOL_EXPRESSION_NAMES,
+        ConditionalHostedToolGate::AgentReactionsFree,
+    ),
+    (
+        momo_mcp::TOOL_EXPRESSION_REGISTER,
+        ConditionalHostedToolGate::ExpressionRegister,
+    ),
+];
+
 /// Read the caller's live connection and turn it into the request's tool view.
 ///
 /// A caller with no live connection — a pairing credential, an expired or
 /// revoked one, a paused agent — gets [`ToolView::empty`], which is exactly what
 /// a connect-only credential gets: an empty `tools/list` and an unknown-tool
 /// answer for every call.
-pub(crate) async fn tool_view_for(state: &AppState, caller: HostedCaller) -> ToolView {
+pub async fn tool_view_for(state: &AppState, caller: HostedCaller) -> ToolView {
+    // ADR-0229 D1-8 · R18 (#7658) — an archived team agent gets zero Agent Port
+    // tools: no inbox read, no conversation read, no job claim, no post. Fail closed.
+    match archived_caller(&state.pool, caller).await {
+        Ok(false) => {}
+        Ok(true) => return ToolView::empty(),
+        Err(error) => {
+            tracing::error!(
+                error = %error,
+                route = "/v1/mcp/agent-port",
+                "Agent Port archived-agent resolution failed"
+            );
+            return ToolView::empty();
+        }
+    }
     // ADR-0193 D6 (#2815) — with the operator's switch off, a subscription
     // (`owner_only`) agent's runtime may call nothing: no inbox read, no job
     // claim, no post. This is the one door through which a job queued before
@@ -154,12 +215,29 @@ pub(crate) async fn tool_view_for(state: &AppState, caller: HostedCaller) -> Too
             }
         }
     }
-    match hosted_identity(&state.pool, caller).await {
-        Ok(Some(identity)) => ToolView::intersect(
-            &identity.approved_scopes,
-            &identity.token_scopes,
-            ToolCapability::FULL,
-        ),
+    // ADR-0151 증보 10 P8 · ADR-0162 증보 7 I3 (#6013): the picture road is served only while the
+    // operator's switch is on and the public address it is built from is set; otherwise the view lists
+    // and accepts neither the tool nor `oort_message_post.attachmentIds`.
+    let capability = if crate::routes::agent_uploads::served_origin(state).is_some() {
+        ToolCapability::FULL
+    } else {
+        ToolCapability::WITHOUT_PICTURES
+    };
+    let view = match hosted_identity(&state.pool, caller).await {
+        Ok(Some(identity)) => {
+            let view = ToolView::intersect(
+                &identity.approved_scopes,
+                &identity.token_scopes,
+                capability,
+            );
+            // ADR-0162 증보 11 OA4 (P-A): an OAuth connection's listing carries the read-only
+            // hint; a static connection's keeps its bytes. The hint is not read by any call.
+            if identity.oauth {
+                view.with_read_only_hints()
+            } else {
+                view
+            }
+        }
         Ok(None) => ToolView::empty(),
         Err(error) => {
             // Never the raw error at the boundary, and never the bearer: this
@@ -173,7 +251,121 @@ pub(crate) async fn tool_view_for(state: &AppState, caller: HostedCaller) -> Too
             );
             ToolView::empty()
         }
+    };
+    // ADR-0218 증보 13 §19 Y2.2 (#6069): the register tool is listed only while this agent's door is open
+    // (grant, workspace switch, server setting), read for every request. A call that arrives anyway is
+    // refused by the tool's own judgement with the one closed answer — hiding is not the boundary.
+    let view = if view.callable(momo_mcp::TOOL_EXPRESSION_REGISTER).is_some()
+        && !register_door_open(state, caller).await
+    {
+        view.hide(&[momo_mcp::TOOL_EXPRESSION_REGISTER])
+    } else {
+        view
+    };
+    // ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10 (#6068): the agent's own reaction is listed — and callable
+    // — only while the narrower of the workspace's and the agent's setting is 「자유롭게」. Read for
+    // every request, so lowering the setting closes the next call; a read that fails closes it too.
+    let reactions_listed = momo_mcp::AGENT_REACTION_TOOLS
+        .iter()
+        .any(|name| view.callable(name).is_some());
+    if reactions_listed && !agent_reactions_free(&state.pool, caller).await {
+        return view.without(&momo_mcp::AGENT_REACTION_TOOLS);
     }
+    view
+}
+
+/// Whether `oort_expression_register`'s door is open for this caller right now (ADR-0218 증보 13 §19 Y2.4
+/// 1 ~ 5, 7): the listing's question and the 2 MiB body budget's (Y2.2 「큰 본문을 읽기 전에」). A failed
+/// read is closed. Writes nothing.
+pub(crate) async fn register_door_open(state: &AppState, caller: HostedCaller) -> bool {
+    let server_setting_on = crate::routes::expressions::agent_keys(state);
+    let read = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            let identity =
+                match authorize_in_tx(conn, caller, momo_auth::SCOPE_WORKSPACE_PROPOSE).await? {
+                    Ok(identity) => identity,
+                    Err(_) => return Ok(false),
+                };
+            momo_expressions::self_register::standing_unlocked_in_tx(
+                conn,
+                register_caller(caller, &identity),
+                server_setting_on,
+            )
+            .await
+            .map(|standing| standing.is_ok())
+            .map_err(expression_db_error)
+        })
+    })
+    .await;
+    match read {
+        Ok(open) => open,
+        Err(error) => {
+            tracing::error!(
+                error = %error,
+                route = "/v1/mcp/agent-port",
+                "Agent Port expression register door resolution failed"
+            );
+            false
+        }
+    }
+}
+
+fn register_caller(
+    caller: HostedCaller,
+    identity: &HostedToolIdentity,
+) -> momo_expressions::self_register::Caller {
+    momo_expressions::self_register::Caller {
+        workspace: caller.workspace_id,
+        agent: caller.agent_member_id,
+        connection: identity.connection_id,
+        token: caller.token_id,
+    }
+}
+
+/// A `momo_expressions::Error` inside a tool's own transaction: the database's own error, or (never
+/// expected on these paths) a domain error turned into a database one so the transaction rolls back.
+fn expression_db_error(error: momo_expressions::Error) -> DbError {
+    match error {
+        momo_expressions::Error::Db(error) => error,
+        other => DbError::from(momo_db::sqlx::Error::Protocol(other.to_string())),
+    }
+}
+
+/// Whether the caller's effective agent reaction setting is 「자유롭게」 (ADR-0200 증보 8 L10: the
+/// narrower of the workspace key and the agent's column). A failed read is `false`.
+async fn agent_reactions_free(pool: &PgPool, caller: HostedCaller) -> bool {
+    let read = momo_db::with_tenant_tx(pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            momo_messaging::status_reaction::effective_mode_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await
+        })
+    })
+    .await;
+    match read {
+        Ok(mode) => mode == momo_settings::AgentReactionsMode::Free,
+        Err(error) => {
+            tracing::error!(
+                error = %error,
+                route = "/v1/mcp/agent-port",
+                "Agent Port agent reaction setting resolution failed"
+            );
+            false
+        }
+    }
+}
+
+async fn archived_caller(pool: &PgPool, caller: HostedCaller) -> Result<bool, DbError> {
+    momo_db::with_tenant_tx(pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            momo_agent::is_agent_archived_in_tx(conn, caller.workspace_id, caller.agent_member_id)
+                .await
+        })
+    })
+    .await
 }
 
 async fn owner_only_caller(pool: &PgPool, caller: HostedCaller) -> Result<bool, DbError> {
@@ -227,15 +419,29 @@ async fn hosted_identity(
 ///
 /// The status and the body are built from **one** verdict, in one place, so a
 /// 200 can never carry an error envelope (or the reverse).
+///
+/// Beside the answer: the closed call-trace token of a refusal whose cause the wire does not say
+/// ([`ToolFailure::trace_reason`] — `oort_reaction_set`'s, ADR-0162 증보 8 R6 · R11), for the
+/// `agent_port.call` row only.
 pub(crate) async fn execute(
     state: &AppState,
     caller: HostedCaller,
     call: ToolCall,
-) -> momo_mcp::HttpResponse {
+) -> (momo_mcp::HttpResponse, Option<&'static str>) {
     // ADR-0200 증보 2026-10-15 T1: the server's own monotonic measure, from the
     // moment the dispatcher takes the call to the moment its verdict is known.
     let started = std::time::Instant::now();
+    // ADR-0162 증보 13 PX5 ② (#6760): a teammate's job's sealed handle opens the seven tools only.
+    // ADR-0235 D8 · ADR-0162 증보 10 (#7755): a signal job's sealed handle opens the closed signal
+    // tool list only, and signal-only tools require a signal lease handle. Both run before dispatch
+    // so a refused call executes nothing and raises zero approval cards.
+    let gate = match teammate_job_tool_gate(state, caller, &call).await {
+        Some(failure) => Some(failure),
+        None => signal_job_tool_gate(state, caller, &call).await,
+    };
     let result = match call.tool.name {
+        // The refused call reaches no tool below (execution 0).
+        _ if gate.is_some() => Err(gate.unwrap_or(ToolFailure::Internal)),
         momo_mcp::TOOL_INBOX_READ => inbox_read(state, caller, &call.arguments).await,
         momo_mcp::TOOL_CONVERSATION_READ => conversation_read(state, caller, &call.arguments).await,
         momo_mcp::TOOL_MESSAGE_POST => message_post(state, caller, &call.arguments).await,
@@ -261,15 +467,538 @@ pub(crate) async fn execute(
             expression_assemble(state, caller, &call.arguments).await
         }
         momo_mcp::TOOL_PING => ping(state, caller, &call.arguments).await,
+        momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN => {
+            picture_upload_begin(state, caller, &call.arguments).await
+        }
+        momo_mcp::TOOL_EXPRESSION_REGISTER => {
+            expression_register(state, caller, &call.arguments).await
+        }
+        momo_mcp::TOOL_REACTION_SET => reaction_set(state, caller, &call.arguments).await,
+        momo_mcp::TOOL_EXPRESSION_NAMES => expression_names(state, caller, &call.arguments).await,
         _ => Err(ToolFailure::InvalidArguments),
     };
     let elapsed = started.elapsed();
     record_liveness(state, caller, call.tool.name, &result).await;
     record_tool_call(state, caller, &call, &result, elapsed).await;
     match result {
-        Ok(structured) => momo_mcp::tool_success(&call, structured),
-        Err(failure) => momo_mcp::tool_failure(&call, failure),
+        Ok(structured) => (momo_mcp::tool_success(&call, structured), None),
+        Err(failure) => (
+            momo_mcp::tool_failure(&call, failure),
+            failure.trace_reason(),
+        ),
     }
+}
+
+// ---------------------------------------------------------------------------
+// the teammate-job guard (ADR-0162 증보 13 PX5 · ADR-0193 D19 증보 T4, #6760)
+// ---------------------------------------------------------------------------
+
+/// The scope of the job a sealed handle names: one read for the three guards (closed tool
+/// list · read intersection · reply place). An ordinary agent is `Unrestricted` after one
+/// indexed read of its own `agent` row, so a team connection behaves exactly as before.
+async fn handle_job_scope_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    job_id: i64,
+    run_id: Uuid,
+) -> Result<momo_agent::teammate_call::JobScope, DbError> {
+    let owner = momo_agent::teammate_call::personal_external_owner_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+    )
+    .await?;
+    if owner.is_none() {
+        return Ok(momo_agent::teammate_call::JobScope::Unrestricted);
+    }
+    let payload = momo_outbox::hosted_job_payload_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        job_id,
+    )
+    .await
+    .map_err(DbError::from)?;
+    let run_author =
+        momo_agent::teammate_call::run_trigger_author_in_tx(conn, caller.workspace_id, run_id)
+            .await?;
+    Ok(momo_agent::teammate_call::job_scope(
+        owner,
+        payload.as_ref(),
+        run_author,
+    ))
+}
+
+/// PX5 ②: a call carrying a teammate's job's handle (`leaseHandle` or `handle` — the same sealed
+/// value) to any tool outside the seven is refused before it runs: execution 0, one audit row
+/// (tool name · run · connection · channel · caller, never an argument). `None` = not this
+/// guard's business (no handle, one of the seven, a handle that does not open for this caller —
+/// the tool's own handle check refuses that one as it always did).
+///
+/// The audit row and the verdict are one transaction: when it fails the call is refused too.
+async fn teammate_job_tool_gate(
+    state: &AppState,
+    caller: HostedCaller,
+    call: &ToolCall,
+) -> Option<ToolFailure> {
+    let tool = call.tool.name;
+    if momo_agent::teammate_call::teammate_job_tool_allowed(tool) {
+        return None;
+    }
+    let raw = ["leaseHandle", "handle"]
+        .into_iter()
+        .find_map(|key| call.arguments.get(key).and_then(Value::as_str))?;
+    if raw.len() > 512 {
+        return None;
+    }
+    let handle = decode_lease_handle(raw, state.agent_port.envelope_secret()).ok()?;
+    if handle.workspace_id != caller.workspace_id
+        || handle.agent_member_id != caller.agent_member_id
+    {
+        return None;
+    }
+    let (job_id, run_id, connection_id) = (handle.job_id, handle.run_id, handle.connection_id);
+    let refused = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            let scope = handle_job_scope_in_tx(conn, caller, job_id, run_id).await?;
+            if !momo_agent::teammate_call::teammate_tool_refused(scope, tool) {
+                return Ok(false);
+            }
+            momo_agent::teammate_call::record_teammate_job_refusal_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+                connection_id,
+                run_id,
+                scope,
+                momo_agent::teammate_call::GUARD_TOOL,
+                tool,
+                Some(caller.token_id),
+            )
+            .await?;
+            Ok(true)
+        })
+    })
+    .await;
+    match refused {
+        Ok(false) => None,
+        Ok(true) => Some(ToolFailure::HandleRefused),
+        Err(error) => Some(internal("agent_port.teammate_job_gate", error)),
+    }
+}
+
+/// ADR-0235 D8 · ADR-0162 증보 10 (#7755): enforce the closed tool list for signal lease handles
+/// and require a live signal lease handle for any signal-only tool before any handler executes
+/// (zero direct execution, zero approval cards).
+async fn signal_job_tool_gate(
+    state: &AppState,
+    caller: HostedCaller,
+    call: &ToolCall,
+) -> Option<ToolFailure> {
+    let tool = call.tool.name;
+    let is_signal_only = momo_agent::signal::signal_port_only_tool(tool);
+    if !is_signal_only && momo_agent::signal::signal_port_tool_allowed(tool) {
+        return None;
+    }
+    let raw = ["leaseHandle", "handle"]
+        .into_iter()
+        .find_map(|key| call.arguments.get(key).and_then(Value::as_str));
+    let Some(raw) = raw else {
+        return is_signal_only.then_some(ToolFailure::HandleRefused);
+    };
+    if raw.len() > 512 {
+        return is_signal_only.then_some(ToolFailure::HandleRefused);
+    }
+    let Ok(handle) = decode_lease_handle(raw, state.agent_port.envelope_secret()) else {
+        return is_signal_only.then_some(ToolFailure::HandleRefused);
+    };
+    if handle.workspace_id != caller.workspace_id
+        || handle.agent_member_id != caller.agent_member_id
+    {
+        return is_signal_only.then_some(ToolFailure::HandleRefused);
+    }
+    let (job_id, run_id) = (handle.job_id, handle.run_id);
+    let verdict = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            let mut is_signal =
+                momo_agent::signal::is_signal_run_in_tx(conn, caller.workspace_id, run_id).await?;
+            if !is_signal {
+                if let Some(payload) = momo_outbox::hosted_job_payload_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    caller.agent_member_id,
+                    job_id,
+                )
+                .await
+                .map_err(DbError::from)?
+                {
+                    is_signal = momo_agent::signal::is_signal_payload(&payload);
+                }
+            }
+            Ok(momo_agent::signal::evaluate_signal_port_call(
+                is_signal, tool,
+            ))
+        })
+    })
+    .await;
+    match verdict {
+        Ok(momo_agent::signal::SignalPortToolVerdict::Allow) => None,
+        Ok(
+            momo_agent::signal::SignalPortToolVerdict::RefuseOutsideClosedList
+            | momo_agent::signal::SignalPortToolVerdict::RefuseMissingSignalLease,
+        ) => Some(ToolFailure::HandleRefused),
+        Err(error) => Some(internal("agent_port.signal_job_gate", error)),
+    }
+}
+
+/// Check whether `(run_id, job_id)` represents a signal run (checking both `agent_run.input` and
+/// the outbox payload so neither can hide a signal job).
+async fn is_signal_run_or_job_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    run_id: Uuid,
+    job_id: i64,
+) -> Result<bool, DbError> {
+    if momo_agent::signal::is_signal_run_in_tx(conn, workspace_id, run_id).await? {
+        return Ok(true);
+    }
+    if let Some(payload) =
+        momo_outbox::hosted_job_payload_in_tx(conn, workspace_id, agent_member_id, job_id)
+            .await
+            .map_err(DbError::from)?
+    {
+        return Ok(momo_agent::signal::is_signal_payload(&payload));
+    }
+    Ok(false)
+}
+
+/// ADR-0235 D8 · ADR-0229 R84 (#7755): if `handle` names a signal run, enforce BOTH a live
+/// non-expired lease (`gateway_lease_authorized(..., false)`) and the active signal scope
+/// (`load_signal_run_scope_in_tx`: assigned active agent, active non-revoked address, unarchived
+/// channel, live signal message, matching channel). Returns `Ok(Ok(None))` for non-signal runs.
+async fn verify_live_signal_lease_and_scope_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    handle: &LeaseHandle,
+) -> Result<Result<Option<momo_agent::signal::SignalRunScope>, ToolFailure>, DbError> {
+    if !is_signal_run_or_job_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        handle.run_id,
+        handle.job_id,
+    )
+    .await?
+    {
+        return Ok(Ok(None));
+    }
+    let Some(run) =
+        momo_agent::lock_gateway_run_in_tx(conn, caller.workspace_id, handle.run_id).await?
+    else {
+        return Ok(Err(ToolFailure::Conflict));
+    };
+    let lease_snapshot = momo_outbox::lock_gateway_lease_in_tx(
+        conn,
+        caller.workspace_id,
+        handle.run_id,
+        run.agent_member_id,
+        GatewayLeaseBinding {
+            job_id: handle.job_id,
+            lease_id: handle.lease_id,
+        },
+    )
+    .await
+    .map_err(DbError::from)?;
+    if !momo_outbox::gateway_lease_authorized(lease_snapshot, handle.lease_id, false)
+        || run.status.is_terminal()
+    {
+        return Ok(Err(ToolFailure::Conflict));
+    }
+    let Some(sig) = momo_agent::signal::load_signal_run_scope_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        handle.run_id,
+    )
+    .await?
+    else {
+        return Ok(Err(ToolFailure::HandleRefused));
+    };
+    if sig.channel_id != handle.channel_id {
+        return Ok(Err(ToolFailure::HandleRefused));
+    }
+    Ok(Ok(Some(sig)))
+}
+
+/// Narrow a handed-out signal job's `work.recentMessages` strictly to `thread_root_id` (the signal
+/// message itself and its replies), dropping every other thread and every other address's signal
+/// regardless of read tier or access-layer setting.
+async fn narrow_work_snapshot_to_thread_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    thread_root_id: Uuid,
+    work: &mut Value,
+) -> Result<(), DbError> {
+    let Some(snapshot) = work.get("recentMessages").and_then(Value::as_array) else {
+        return Ok(());
+    };
+    let entry_id = |entry: &Value| {
+        entry
+            .get("message_id")
+            .and_then(Value::as_str)
+            .and_then(|raw| Uuid::parse_str(raw).ok())
+    };
+    let ids: Vec<Uuid> = snapshot.iter().filter_map(entry_id).collect();
+    let allowed = message_ids_in_thread_in_tx(conn, channel_id, thread_root_id, &ids).await?;
+    let kept: Vec<Value> = snapshot
+        .iter()
+        .filter(|entry| entry_id(entry).is_some_and(|id| allowed.contains(&id)))
+        .cloned()
+        .collect();
+    work["recentMessages"] = Value::Array(kept);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// oort_expression_register (ADR-0218 증보 13 §19, #6069)
+// ---------------------------------------------------------------------------
+
+fn register_refusal(refusal: momo_expressions::self_register::Refusal) -> ToolFailure {
+    use momo_expressions::self_register::Refusal;
+    use momo_mcp::RegisterRefusal as Wire;
+    ToolFailure::RegisterRefused(match refusal {
+        Refusal::NotAllowed(_) => Wire::NotAllowed,
+        Refusal::DailyCap => Wire::DailyCap,
+        Refusal::AttemptCap => Wire::AttemptCap,
+        Refusal::PeriodCap => Wire::PeriodCap,
+        Refusal::StoreCap => Wire::StoreCap,
+        Refusal::MediaInvalid => Wire::MediaInvalid,
+        Refusal::NameReserved => Wire::NameReserved,
+        Refusal::Quota => Wire::Quota,
+        Refusal::InFlight => Wire::InFlight,
+        Refusal::InvalidArguments => return ToolFailure::InvalidArguments,
+    })
+}
+
+/// `oort_expression_register` — ONE team expression an approved agent made itself, without a card.
+///
+/// 1. the arguments' own shape (closed keys by the schema; the name rule; strict base64 within 1 MiB) —
+///    nothing counted, nothing written;
+/// 2. **first transaction**: the connection and `workspace:propose`, then
+///    [`momo_expressions::self_register::begin_in_tx`] — the standing (grant · switch · server setting ·
+///    granter · agent · connection pin), a replay of the same `clientRequestId`, the ceilings **before the
+///    decoder** and a `pending` row that counts as an attempt;
+/// 3. the decode, outside any transaction (D2), through the same re-encoding as every road;
+/// 4. **second transaction**: [`momo_expressions::self_register::finish_in_tx`] — everything again under
+///    the agent's lock, then the registration and the settled row.
+///
+/// No message, run, card, approval or DM is written (Y2.3 「등록은 메시지를 쓰지 않는다」).
+async fn expression_register(
+    state: &AppState,
+    caller: HostedCaller,
+    arguments_value: &Value,
+) -> Result<Value, ToolFailure> {
+    use base64::Engine as _;
+    use momo_expressions::media;
+    use momo_expressions::self_register::{self, Begin, Prepared, Refusal};
+
+    let started = std::time::Instant::now();
+    let args = arguments(arguments_value)?;
+    let client_request_id = required_uuid(args, "clientRequestId")?;
+    let name = required_str(args, "name", 30)?.to_string();
+    let display_name = required_str(args, "displayName", 160)?.to_string();
+    let tags: Vec<String> = match args.get("tags") {
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| item.as_str().map(str::to_string))
+            .collect::<Option<Vec<_>>>()
+            .ok_or(ToolFailure::InvalidArguments)?,
+        _ => return Err(ToolFailure::InvalidArguments),
+    };
+    let image = args
+        .get("image")
+        .and_then(Value::as_object)
+        .ok_or(ToolFailure::InvalidArguments)?;
+    if image.get("source").and_then(Value::as_str) != Some("generated") {
+        return Err(ToolFailure::InvalidArguments);
+    }
+    let data = image
+        .get("dataBase64")
+        .and_then(Value::as_str)
+        .ok_or(ToolFailure::InvalidArguments)?;
+    let prompt = image
+        .get("prompt")
+        .and_then(Value::as_str)
+        .filter(|prompt| momo_expressions::action::valid_prompt(prompt))
+        .ok_or(ToolFailure::InvalidArguments)?
+        .to_string();
+    let meta = momo_expressions::Metadata {
+        name,
+        display_name,
+        tags,
+        subject_member_id: None,
+    };
+    // The name rule and the tags, before anything is counted (a reserved standard name is the library's
+    // own refusal, judged with the permanent names in the second transaction).
+    if let Err(momo_expressions::Error::Invalid) = meta.validate() {
+        return Err(ToolFailure::InvalidArguments);
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|_| ToolFailure::InvalidArguments)?;
+    if bytes.len() > self_register::PICTURE_BYTES {
+        return Err(ToolFailure::InvalidArguments);
+    }
+    let server_setting_on = crate::routes::expressions::agent_keys(state);
+
+    const REGISTER_ATTEMPTS: u32 = 2;
+
+    let mut attempt = 1;
+    let begun = loop {
+        let outcome =
+            momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+                Box::pin(async move {
+                    // **The agent's own lock first** (#6137, the review's 「같은 에이전트 잠금」): the advisory key the
+                    // unasked-card door and a person's proposal already take before any share lock. The daily
+                    // count is shared with the unasked `expression.create` cards (Y3 하루 개수), so the two doors'
+                    // count-then-write must not interleave; and taken before `authorize_in_tx`'s `FOR SHARE` on the
+                    // agent's member row, it keeps two calls of one agent from both holding that share and then
+                    // both asking for the row lock `standing_in_tx` takes (a share-to-exclusive upgrade).
+                    momo_agent::initiative::lock_agent_initiative_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                    )
+                    .await?;
+                    let identity =
+                        match authorize_in_tx(conn, caller, momo_auth::SCOPE_WORKSPACE_PROPOSE)
+                            .await?
+                        {
+                            Ok(identity) => identity,
+                            Err(failure) => return Ok(Err(failure)),
+                        };
+                    let who = register_caller(caller, &identity);
+                    let begun =
+                        self_register::begin_in_tx(conn, who, client_request_id, server_setting_on)
+                            .await
+                            .map_err(expression_db_error)?;
+                    Ok(Ok((who, begun)))
+                })
+            })
+            .await;
+        match outcome {
+            Err(error)
+                if attempt < REGISTER_ATTEMPTS
+                    && crate::routes::agent_initiative::is_deadlock_victim(&error) =>
+            {
+                attempt += 1;
+                tracing::warn!(
+                    "agent port register (begin) was the victim of a deadlock; running it once more"
+                );
+            }
+            other => {
+                break other
+                    .map_err(|error| internal("agent_port.expression_register", error))??;
+            }
+        }
+    };
+    let (who, begun) = begun;
+    let call = match begun {
+        Begin::Refused(refusal) | Begin::Replay(Err(refusal)) => {
+            return Err(register_refusal(refusal))
+        }
+        Begin::Replay(Ok(expression_id)) => {
+            return Ok(json!({"expressionId": expression_id, "replayed": true}))
+        }
+        Begin::Proceed { call } => call,
+    };
+
+    // The decode, outside any transaction (D2). The bytes decide the format, never the declared mime.
+    let remaining = momo_expressions::action::PREPARE_DEADLINE.saturating_sub(started.elapsed());
+    let picture = if media::sniff(&bytes) != media::Sniffed::Image {
+        Err(Refusal::MediaInvalid)
+    } else {
+        match media::process_waiting(bytes, remaining, state.expression_rendition_table).await {
+            Ok(processed) => Ok(Prepared {
+                meta,
+                prompt,
+                media: processed,
+            }),
+            // Both decoder slots taken: the server's state, not the picture's. The attempt never
+            // reached the decoder, so its row goes and nothing is counted.
+            Err(media::Rejected::Busy) => {
+                let forgot =
+                    momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+                        Box::pin(async move {
+                            self_register::forget_unreached_in_tx(conn, who, call)
+                                .await
+                                .map_err(expression_db_error)
+                        })
+                    })
+                    .await;
+                if let Err(error) = forgot {
+                    tracing::warn!(error = %error, "agent port register: busy attempt row not removed");
+                }
+                return Err(ToolFailure::Unavailable);
+            }
+            Err(_) => Err(Refusal::MediaInvalid),
+        }
+    };
+
+    // A transaction that lost a lock cycle (`40P01`, #6145 review L3) rolled everything back, leaving
+    // the `pending` call row untouched; run once more, matching `agent_initiative::run_initiate`.
+    let mut attempt = 1;
+    let finished = loop {
+        let picture = picture.clone();
+        let outcome =
+            momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+                Box::pin(async move {
+                    momo_agent::initiative::lock_agent_initiative_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                    )
+                    .await?;
+                    // Y2.4 5 again, in the registering transaction (review M2): the credential is still live
+                    // and not revoked, the connection still active and proved, and still the one the first
+                    // transaction proved. The decode sat between the two.
+                    let credential_stands =
+                        match authorize_in_tx(conn, caller, momo_auth::SCOPE_WORKSPACE_PROPOSE)
+                            .await?
+                        {
+                            Ok(identity) => identity.connection_id == who.connection,
+                            Err(_) => false,
+                        };
+                    self_register::finish_in_tx(
+                        conn,
+                        who,
+                        call,
+                        server_setting_on,
+                        credential_stands,
+                        picture,
+                    )
+                    .await
+                    .map_err(expression_db_error)
+                })
+            })
+            .await;
+        match outcome {
+            Err(error)
+                if attempt < REGISTER_ATTEMPTS
+                    && crate::routes::agent_initiative::is_deadlock_victim(&error) =>
+            {
+                attempt += 1;
+                tracing::warn!(
+                    "agent port register (finish) was the victim of a deadlock; running it once more"
+                );
+            }
+            other => {
+                break other.map_err(|error| internal("agent_port.expression_register", error))?;
+            }
+        }
+    };
+    finished.map_err(register_refusal)
 }
 
 // ---------------------------------------------------------------------------
@@ -354,6 +1083,12 @@ async fn record_liveness(
         // opened it, a limit was reached): it says nothing about the CONNECTION, and recording
         // it would turn the connection `error` for a person reading the connection card.
         Err(_) if tool == momo_mcp::TOOL_ACTION_INITIATE => return,
+        // Same for the register door (ADR-0218 증보 13 §19, #6069): a closed grant, a ceiling or a refused
+        // picture is the door doing its job, not the connection failing.
+        Err(_) if tool == momo_mcp::TOOL_EXPRESSION_REGISTER => return,
+        // Same for the agent's own reaction (ADR-0162 증보 8): a refused message, emoji, limit or run is
+        // the door doing its job, not the connection failing.
+        Err(_) if momo_mcp::AGENT_REACTION_TOOLS.contains(&tool) => return,
         Err(failure @ (ToolFailure::Unavailable | ToolFailure::NotAuthorized)) => {
             let code = if *failure == ToolFailure::Unavailable {
                 "unavailable"
@@ -405,7 +1140,9 @@ fn handle_argument(tool: &str) -> Option<&'static str> {
         momo_mcp::TOOL_ACTION_PROPOSE
         | momo_mcp::TOOL_ACTION_CLAIM_SECRET
         | momo_mcp::TOOL_EXPRESSION_ASSEMBLE
-        | momo_mcp::TOOL_CARD_SUGGEST => Some("handle"),
+        | momo_mcp::TOOL_CARD_SUGGEST
+        | momo_mcp::TOOL_REACTION_SET
+        | momo_mcp::TOOL_EXPRESSION_NAMES => Some("handle"),
         _ => None,
     }
 }
@@ -597,6 +1334,83 @@ pub(crate) fn optional_uuid(
     }
 }
 
+/// An optional array of uuids (ADR-0151 증보 10 P6: `attachmentIds`). Absent or `null` is empty; anything
+/// that is not an array of uuid strings is refused (the published schema says so too).
+/// PX5 ① (ADR-0162 증보 13, #7206 r1 H1): a teammate's job's post may point only inside the called
+/// channel (still approved) ∩ what the caller reads now — judged by the same statement as any pick, with
+/// the agent's range narrowed to that one channel.
+async fn teammate_picks_readable_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    identity: &HostedToolIdentity,
+    scope: momo_agent::teammate_call::JobScope,
+    picks: &[(MessageRefKind, Uuid)],
+) -> Result<bool, DbError> {
+    let momo_agent::teammate_call::JobScope::Teammate {
+        invoker_member_id: Some(invoker),
+        channel_id: Some(called),
+    } = scope
+    else {
+        return Ok(false);
+    };
+    if !identity.approved_channel_ids.contains(&called)
+        || !momo_agent::teammate_call::member_reads_channel_now_in_tx(
+            conn,
+            caller.workspace_id,
+            called,
+            invoker,
+        )
+        .await?
+    {
+        return Ok(false);
+    }
+    let reader = momo_messaging::RefViewer::Agent {
+        member_id: caller.agent_member_id,
+        approved_channel_ids: &[called],
+    };
+    momo_messaging::picked_refs_readable_in_tx(conn, caller.workspace_id, reader, picks).await
+}
+
+/// `oort_message_post.refs` (ADR-0226 D4, #7206): 1 ~ 5 `{kind, id}`, the N-th answering `{{ref:N}}`.
+fn optional_ref_picks(
+    args: &Map<String, Value>,
+) -> Result<Vec<(MessageRefKind, Uuid)>, ToolFailure> {
+    let items = match args.get("refs") {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Array(items))
+            if (1..=momo_messaging::MAX_PICKED_REFS).contains(&items.len()) =>
+        {
+            items
+        }
+        Some(_) => return Err(ToolFailure::InvalidArguments),
+    };
+    items
+        .iter()
+        .map(|item| {
+            let kind = item.get("kind").and_then(Value::as_str);
+            let id = item.get("id").and_then(Value::as_str);
+            kind.and_then(MessageRefKind::from_db_label)
+                .zip(id.and_then(|raw| Uuid::parse_str(raw).ok()))
+                .ok_or(ToolFailure::InvalidArguments)
+        })
+        .collect()
+}
+
+fn optional_uuid_list(args: &Map<String, Value>, key: &str) -> Result<Vec<Uuid>, ToolFailure> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .and_then(|raw| Uuid::parse_str(raw).ok())
+                    .ok_or(ToolFailure::InvalidArguments)
+            })
+            .collect(),
+        Some(_) => Err(ToolFailure::InvalidArguments),
+    }
+}
+
 pub(crate) fn required_uuid(args: &Map<String, Value>, key: &str) -> Result<Uuid, ToolFailure> {
     optional_uuid(args, key)?.ok_or(ToolFailure::InvalidArguments)
 }
@@ -674,11 +1488,16 @@ pub(crate) fn has_scope(identity: &HostedToolIdentity, scope: &str) -> bool {
 
 /// Re-prove the connection inside the caller's own transaction and require one
 /// scope on both halves of the intersection.
-pub(crate) async fn authorize_in_tx(
+pub async fn authorize_in_tx(
     conn: &mut PgConnection,
     caller: HostedCaller,
     scope: &str,
 ) -> Result<Result<HostedToolIdentity, ToolFailure>, DbError> {
+    if momo_agent::is_agent_archived_in_tx(conn, caller.workspace_id, caller.agent_member_id)
+        .await?
+    {
+        return Ok(Err(ToolFailure::NotAuthorized));
+    }
     let identity = momo_auth::resolve_hosted_tool_identity_in_tx(
         conn,
         caller.workspace_id,
@@ -711,7 +1530,62 @@ async fn inbox_read(
     // client was told was invalid.
     let cursor = optional_str(args, "cursor", MAX_CURSOR_BYTES)?.map(str::to_string);
     let limit = optional_i64(args, "limit")?.unwrap_or(HOSTED_INBOX_LIMIT_DEFAULT);
+    // ADR-0162 증보 10 D4 (#6856): an optional wait, 0..=25 s, measured from now. Absent or 0 is
+    // the read it always was; with the operator's switch off it is ignored.
+    let wait_seconds = optional_i64(args, "waitSeconds")?.unwrap_or(0);
+    if !(0..=crate::inbox_wait::WAIT_SECONDS_MAX).contains(&wait_seconds) {
+        return Err(ToolFailure::InvalidArguments);
+    }
+    let deadline =
+        tokio::time::Instant::now() + std::time::Duration::from_secs(wait_seconds.unsigned_abs());
+    let room = (wait_seconds > 0 && state.inbox_wait.config().enabled)
+        .then(|| std::sync::Arc::clone(&state.inbox_wait));
+
+    let (mut page, mut origins, place) =
+        inbox_read_once(state, caller, cursor.clone(), limit, room).await?;
+    if let Some(place) = place {
+        // Parked with no transaction open and no pool connection held. Nothing to read yet — and
+        // nothing more behind a hidden-only page — is the only reason to park.
+        while page.events.is_empty() && !page.has_more {
+            let end = place.wait(deadline).await;
+            // Every answer after a wait comes from a NEW transaction that proves the connection,
+            // its scope and its channel approvals again (a revoked connection gets the refusal, a
+            // withdrawn channel's rows are left out). Only shutdown answers the empty page held.
+            let recheck = !matches!(end, crate::inbox_wait::WaitEnd::ShuttingDown);
+            if !recheck {
+                break;
+            }
+            let (next, next_origins, _) =
+                inbox_read_once(state, caller, cursor.clone(), limit, None).await?;
+            page = next;
+            origins = next_origins;
+            if end == crate::inbox_wait::WaitEnd::TimedOut || !state.inbox_wait.is_listening() {
+                break;
+            }
+        }
+    }
+    Ok(project_inbox_page(page, &origins))
+}
+
+/// One inbox page in one tenant transaction (HAP-E4). With `room`, the connection's waiting place
+/// is taken inside that transaction **before** the page is read, so a row committed after the
+/// read's snapshot still wakes it (#6856); the place is `None` when it could not be taken.
+async fn inbox_read_once(
+    state: &AppState,
+    caller: HostedCaller,
+    cursor: Option<String>,
+    limit: i64,
+    room: Option<std::sync::Arc<crate::inbox_wait::InboxWaitHub>>,
+) -> Result<
+    (
+        momo_messaging::HostedInboxPage,
+        std::collections::BTreeMap<Uuid, MessageOrigin>,
+        Option<crate::inbox_wait::WaitSlot>,
+    ),
+    ToolFailure,
+> {
     let secret = state.agent_port.envelope_secret().to_string();
+    let access_layer_enabled = state.channel_access_layer_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -720,7 +1594,33 @@ async fn inbox_read(
                     Ok(identity) => identity,
                     Err(failure) => return Ok(Err(failure)),
                 };
-            let page = list_hosted_inbox_in_tx(
+            let place =
+                room.and_then(|room| room.try_enter(caller.workspace_id, identity.connection_id));
+            // ADR-0229 D1-6 · D3 (#7437): judge each approved channel's read floor up front so
+            // `list_hosted_inbox_within_floors_in_tx` filters message events *before* slicing
+            // `limit` and deciding `has_more`.
+            let mut floor_cache = ReadFloorCache::default();
+            let mut channel_floors = std::collections::HashMap::new();
+            for &channel_id in &identity.approved_channel_ids {
+                if let Some(floor) = floor_cache
+                    .floor_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                        channel_id,
+                        access_layer_enabled,
+                    )
+                    .await?
+                {
+                    channel_floors.insert(channel_id, floor);
+                }
+            }
+            // HAP-E4 answers a stale, forged or foreign cursor with the same
+            // `Unavailable` an inactive connection gets. That is deliberate and
+            // it is also the cursor-secret rotation contract: an agent whose
+            // cursor stops opening must re-establish, never silently restart
+            // from the beginning and replay the whole ledger.
+            let page = match list_hosted_inbox_within_floors_in_tx(
                 conn,
                 caller.workspace_id,
                 caller.agent_member_id,
@@ -728,20 +1628,53 @@ async fn inbox_read(
                 cursor.as_deref(),
                 limit,
                 &secret,
+                &channel_floors,
+            )
+            .await?
+            {
+                Ok(page) => page,
+                Err(_) => return Ok(Err(ToolFailure::Unavailable)),
+            };
+            // ADR-0229 R22 (#6666): the page hides the job references of an archived
+            // channel, so an agent that only reads its inbox would never claim them. Close
+            // those jobs here (run `cancelled`, job `done`) — the claim's own closure —
+            // and take their status eyes off, in this transaction, after the page's
+            // authority locks (the claim's order) and only for a page that was served.
+            momo_outbox::close_archived_channel_jobs_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await
+            .map_err(DbError::from)?;
+            momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
             )
             .await?;
-            // HAP-E4 answers a stale, forged or foreign cursor with the same
-            // `Unavailable` an inactive connection gets. That is deliberate and
-            // it is also the cursor-secret rotation contract: an agent whose
-            // cursor stops opening must re-establish, never silently restart
-            // from the beginning and replay the whole ledger.
-            Ok(page.map_err(|_| ToolFailure::Unavailable))
+            // ADR-0162 addendum (#6710): resolve server-stored origin facts for visible message
+            // events inside the same tenant transaction (body/props/arguments are never trusted).
+            let message_ids: Vec<Uuid> = page
+                .events
+                .iter()
+                .filter_map(|event| event.source_message_id)
+                .collect();
+            let origins =
+                list_message_origins_in_tx(conn, caller.workspace_id, &message_ids).await?;
+            Ok(Ok((page, origins, place)))
         })
     })
     .await
     .map_err(|error| internal("agent_port.inbox_read", error))?;
+    outcome
+}
 
-    let page = outcome?;
+/// The wire shape of one inbox page — unchanged by #6856 (no waiting hint is added).
+fn project_inbox_page(
+    page: momo_messaging::HostedInboxPage,
+    origins: &std::collections::BTreeMap<Uuid, MessageOrigin>,
+) -> Value {
     let events: Vec<Value> = page
         .events
         .iter()
@@ -753,6 +1686,11 @@ async fn inbox_read(
             }
             if let Some(message_id) = event.source_message_id {
                 projected.insert("messageId".into(), json!(message_id));
+                let origin = origins
+                    .get(&message_id)
+                    .cloned()
+                    .unwrap_or_else(MessageOrigin::unknown_external);
+                projected.insert("origin".into(), json!(origin));
             }
             if let Some(seq) = event.source_message_seq {
                 projected.insert("messageSeq".into(), json!(seq));
@@ -763,11 +1701,11 @@ async fn inbox_read(
             Value::Object(projected)
         })
         .collect();
-    Ok(json!({
+    json!({
         "events": events,
         "nextCursor": page.next_cursor,
         "hasMore": page.has_more,
-    }))
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -785,6 +1723,14 @@ async fn conversation_read(
     let after = optional_i64(args, "after")?;
     let limit = clamp_history_limit(optional_i64(args, "limit")?);
     let cursor = HistoryCursor::from_query(before, after);
+    let message_refs_enabled = state.message_refs_enabled;
+    let access_layer_enabled = state.channel_access_layer_enabled;
+    // ADR-0162 증보 13 PX5 ① (#6760): the sealed handle of the job this read is for. Optional —
+    // without it the read is exactly what it always was (the connection's approved range, PX5 ④).
+    let raw_handle = optional_str(args, "leaseHandle", 512)?
+        .filter(|raw| !raw.is_empty())
+        .map(str::to_string);
+    let secret = state.agent_port.envelope_secret().to_string();
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -793,12 +1739,119 @@ async fn conversation_read(
                     Ok(identity) => identity,
                     Err(failure) => return Ok(Err(failure)),
                 };
-            // Two independent gates, one answer: see `gated_channel_page`.
-            Ok(
-                gated_channel_page(conn, caller, &identity, channel_id, cursor, limit)
+            // PX5 ①: with a teammate's job's handle the read is the called channel ∩ what the
+            // caller can read NOW, judged again on every call; outside it, the same answer a
+            // missing channel gets, plus one audit row.
+            let mut signal_thread_root: Option<Uuid> = None;
+            if let Some(raw) = raw_handle.as_deref() {
+                let handle = match bound_handle(&identity, caller, raw, &secret) {
+                    Ok(handle) => handle,
+                    Err(failure) => return Ok(Err(failure)),
+                };
+                // ADR-0235 D8 · ADR-0229 R84 (#7755): a signal lease handle reads ONLY its own
+                // signal message and thread while the lease is live, the channel is unarchived,
+                // and this agent is the active assigned agent of that signal's address.
+                if momo_agent::signal::is_signal_run_in_tx(conn, caller.workspace_id, handle.run_id)
                     .await?
-                    .ok_or(ToolFailure::Unavailable),
+                {
+                    let Some(run) = momo_agent::lock_gateway_run_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        handle.run_id,
+                    )
+                    .await?
+                    else {
+                        return Ok(Err(ToolFailure::Unavailable));
+                    };
+                    let lease_snapshot = momo_outbox::lock_gateway_lease_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        handle.run_id,
+                        run.agent_member_id,
+                        GatewayLeaseBinding {
+                            job_id: handle.job_id,
+                            lease_id: handle.lease_id,
+                        },
+                    )
+                    .await
+                    .map_err(DbError::from)?;
+                    if !momo_outbox::gateway_lease_authorized(
+                        lease_snapshot,
+                        handle.lease_id,
+                        false,
+                    ) || run.status.is_terminal()
+                    {
+                        return Ok(Err(ToolFailure::Conflict));
+                    }
+                    let Some(sig) = momo_agent::signal::load_signal_run_scope_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                        handle.run_id,
+                    )
+                    .await?
+                    else {
+                        return Ok(Err(ToolFailure::Unavailable));
+                    };
+                    if sig.channel_id != channel_id {
+                        return Ok(Err(ToolFailure::Unavailable));
+                    }
+                    signal_thread_root = Some(sig.thread_root_id);
+                }
+                let scope =
+                    handle_job_scope_in_tx(conn, caller, handle.job_id, handle.run_id).await?;
+                if let momo_agent::teammate_call::JobScope::Teammate {
+                    invoker_member_id, ..
+                } = scope
+                {
+                    let reads_now = match invoker_member_id {
+                        Some(invoker) => {
+                            momo_agent::teammate_call::member_reads_channel_now_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                channel_id,
+                                invoker,
+                            )
+                            .await?
+                        }
+                        None => false,
+                    };
+                    if !momo_agent::teammate_call::teammate_read_allowed(
+                        scope,
+                        handle.channel_id,
+                        channel_id,
+                        reads_now,
+                    ) {
+                        momo_agent::teammate_call::record_teammate_job_refusal_in_tx(
+                            conn,
+                            caller.workspace_id,
+                            caller.agent_member_id,
+                            handle.connection_id,
+                            handle.run_id,
+                            scope,
+                            momo_agent::teammate_call::GUARD_READ,
+                            momo_mcp::TOOL_CONVERSATION_READ,
+                            Some(caller.token_id),
+                        )
+                        .await?;
+                        return Ok(Err(ToolFailure::Unavailable));
+                    }
+                }
+            }
+            // Two independent gates, one answer: see `gated_channel_page`.
+            let page = gated_channel_page(
+                conn,
+                caller,
+                &identity,
+                channel_id,
+                cursor,
+                limit,
+                message_refs_enabled,
+                access_layer_enabled,
+                signal_thread_root,
             )
+            .await?;
+            Ok(page.ok_or(ToolFailure::Unavailable))
         })
     })
     .await
@@ -820,6 +1873,11 @@ async fn conversation_read(
 /// caller proves the `messages:read` scope on both halves of the intersection
 /// before it gets here (`authorize_in_tx` for the read tool,
 /// [`job_conversation`] for the composites).
+///
+/// Inside an approved channel the stored read tier narrows the page (ADR-0229 D3, #6982):
+/// rows outside it are not in the statement at all, so a refused range is the same empty page
+/// a quiet channel gives, and nothing in the answer says another tier exists.
+#[allow(clippy::too_many_arguments)]
 async fn gated_channel_page(
     conn: &mut PgConnection,
     caller: HostedCaller,
@@ -827,13 +1885,30 @@ async fn gated_channel_page(
     channel_id: Uuid,
     cursor: HistoryCursor,
     limit: i64,
+    message_refs_enabled: bool,
+    access_layer_enabled: bool,
+    signal_thread_root: Option<Uuid>,
 ) -> Result<Option<Value>, DbError> {
     if !identity.approved_channel_ids.contains(&channel_id)
         || !is_channel_member(conn, channel_id, caller.agent_member_id).await?
     {
         return Ok(None);
     }
-    let page = list_channel_page(conn, channel_id, cursor, limit).await?;
+    let page = match signal_thread_root {
+        Some(thread_root_id) => {
+            list_channel_page_for_thread(conn, channel_id, thread_root_id, cursor, limit).await?
+        }
+        None => {
+            let floor =
+                agent_port_read_floor_in_tx(conn, caller, channel_id, access_layer_enabled).await?;
+            match floor {
+                Some(floor) => {
+                    list_channel_page_within_floor(conn, channel_id, cursor, limit, floor).await?
+                }
+                None => list_channel_page(conn, channel_id, cursor, limit).await?,
+            }
+        }
+    };
     // The **picture** files attached to these messages (ADR-0186 증보 v3
     // V3-2a, X8-1): an agent can only propose a workspace file as an avatar
     // or as the source of a team expression if it can name one, and the
@@ -850,10 +1925,28 @@ async fn gated_channel_page(
         momo_messaging::RequesterAttachmentUse::ExpressionSource,
     )
     .await?;
+    // ADR-0226 D5 · D6 (#6366): agent reads receive stubs (`id`, `role`, `kind`) only while the
+    // display switch is on — never resolved targets, excerpts, names, or `onBehalfOfMemberId`.
+    let ref_stubs = if message_refs_enabled {
+        let live_ids: Vec<Uuid> = page
+            .iter()
+            .filter(|paged| paged.message.state != "deleted" && paged.message.deleted_at.is_none())
+            .map(|paged| paged.message.id)
+            .collect();
+        list_message_ref_stubs_in_tx(conn, caller.workspace_id, &live_ids).await?
+    } else {
+        std::collections::BTreeMap::new()
+    };
+    // ADR-0162 addendum (#6710): server-derived author/ingress origin from stored relations only.
+    let origins = list_message_origins_in_tx(conn, caller.workspace_id, &message_ids).await?;
     let messages: Vec<Value> = page
         .iter()
         .map(|paged| {
             let message = &paged.message;
+            let origin = origins
+                .get(&message.id)
+                .cloned()
+                .unwrap_or_else(MessageOrigin::unknown_external);
             let mut value = json!({
                 "id": message.id,
                 "seq": message.seq,
@@ -865,6 +1958,7 @@ async fn gated_channel_page(
                 "rootId": message.root_id,
                 "replyToId": message.reply_to_id,
                 "createdAtMs": crate::routes::shared::epoch_ms(message.created_at),
+                "origin": origin,
             });
             let attached: Vec<Value> = images
                 .iter()
@@ -878,6 +1972,13 @@ async fn gated_channel_page(
                     object.insert("imageAttachments".into(), Value::Array(attached));
                 }
             }
+            if let Some(stubs) = ref_stubs.get(&message.id) {
+                if !stubs.is_empty() && message.state != "deleted" {
+                    if let Some(object) = value.as_object_mut() {
+                        object.insert("refs".into(), json!(stubs));
+                    }
+                }
+            }
             value
         })
         .collect();
@@ -887,16 +1988,133 @@ async fn gated_channel_page(
     ))
 }
 
+/// ADR-0229 D3 (#6982): the read floor of this agent's seat in `channel_id`, or `None` for the
+/// whole channel. Only public and private channels carry a stored read tier; a DM (the owner's
+/// 1:1, a consented group DM) keeps its own consent rules and reads as before.
+async fn agent_port_read_floor_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    channel_id: Uuid,
+    access_layer_enabled: bool,
+) -> Result<Option<ChannelPageReadFloor>, DbError> {
+    agent_read_floor_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        channel_id,
+        access_layer_enabled,
+    )
+    .await
+}
+
+/// The ONE read-floor judgment for an agent's seat (ADR-0229 D3): the Agent Port reads above and
+/// the REST gateway's job snapshot (#7014) all ask this function, so the paths cannot drift.
+pub(crate) async fn agent_read_floor_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    access_layer_enabled: bool,
+) -> Result<Option<ChannelPageReadFloor>, DbError> {
+    Ok(agent_port_floor_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        channel_id,
+        access_layer_enabled,
+    )
+    .await?
+    .map(|floor| match floor {
+        momo_agent::AgentPortReadFloor::MentionThreads => {
+            ChannelPageReadFloor::MentionThreads { agent_member_id }
+        }
+        momo_agent::AgentPortReadFloor::MentionThreadsOrSince(approved_at) => {
+            ChannelPageReadFloor::MentionThreadsOrSince {
+                agent_member_id,
+                approved_at,
+            }
+        }
+    }))
+}
+
+/// [`agent_read_floor_in_tx`] in the agent crate's words — the value the teammate-call reads say as
+/// `readTier` (#7085), so what they say is exactly what the reads above enforce.
+pub(crate) async fn agent_port_floor_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    access_layer_enabled: bool,
+) -> Result<Option<momo_agent::AgentPortReadFloor>, DbError> {
+    let tiered: bool = momo_db::sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM channel \
+          WHERE workspace_id = $1 AND id = $2 AND kind IN ('public', 'private'))",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !tiered {
+        return Ok(None);
+    }
+    let snapshot = momo_agent::load_channel_read_grant_state_in_tx(
+        conn,
+        workspace_id,
+        channel_id,
+        agent_member_id,
+    )
+    .await?;
+    Ok(momo_agent::agent_port_read_floor(
+        &snapshot,
+        access_layer_enabled,
+    ))
+}
+
+/// The read floor of each channel, judged once per call (#7085 G): a claim of many jobs, or an
+/// inbox page of many references, asks [`agent_read_floor_in_tx`] once per channel instead of once
+/// per item. One call is one transaction, so the stored tier cannot change under the cache.
+#[derive(Default)]
+pub(crate) struct ReadFloorCache(std::collections::HashMap<Uuid, Option<ChannelPageReadFloor>>);
+
+impl ReadFloorCache {
+    pub(crate) async fn floor_in_tx(
+        &mut self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        agent_member_id: Uuid,
+        channel_id: Uuid,
+        access_layer_enabled: bool,
+    ) -> Result<Option<ChannelPageReadFloor>, DbError> {
+        if let Some(floor) = self.0.get(&channel_id) {
+            return Ok(*floor);
+        }
+        let floor = agent_read_floor_in_tx(
+            conn,
+            workspace_id,
+            agent_member_id,
+            channel_id,
+            access_layer_enabled,
+        )
+        .await?;
+        self.0.insert(channel_id, floor);
+        Ok(floor)
+    }
+}
+
 /// The latest messages of a job's channel for a composite tool, or `None` when
 /// the caller may not read them (#3831). Exactly [`gated_channel_page`] plus the
 /// `messages:read` scope on both halves — the scope `oort_conversation_read`
 /// requires, nothing looser. Never an error: a composite whose conversation is
 /// withheld still delivers its job.
+#[allow(clippy::too_many_arguments)]
 async fn job_conversation(
     conn: &mut PgConnection,
     caller: HostedCaller,
     identity: &HostedToolIdentity,
     channel_id: Uuid,
+    message_refs_enabled: bool,
+    access_layer_enabled: bool,
+    signal_thread_root: Option<Uuid>,
 ) -> Result<Option<Value>, DbError> {
     if !has_scope(identity, momo_auth::SCOPE_MESSAGES_READ) {
         return Ok(None);
@@ -908,6 +2126,9 @@ async fn job_conversation(
         channel_id,
         HistoryCursor::Newest,
         JOB_CONVERSATION_ROWS,
+        message_refs_enabled,
+        access_layer_enabled,
+        signal_thread_root,
     )
     .await?;
     if let Some(messages) = page
@@ -949,6 +2170,173 @@ const JOB_CONVERSATION_ROWS: i64 = momo_agent::mention::CONTEXT_WINDOW_DEFAULT;
 /// one call: the claim limit is up to 100, and 100 × 30 rows is not a response.
 const CLAIM_CONVERSATION_JOBS: usize = 5;
 
+/// PX5 ① (#6760): may a handed-out job carry content (its live conversation and its queued
+/// `recentMessages` snapshot)? `true` for every job except a teammate's whose caller can no longer
+/// read the job's channel — then the job goes out bare and one audit row says why. The claim
+/// predicate already refuses such a job; this is the same rule for a held lease re-entered
+/// through `oort_job_start`.
+#[allow(clippy::too_many_arguments)]
+async fn teammate_job_content_allowed_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    personal_owner: Option<Uuid>,
+    connection_id: Uuid,
+    run_id: Uuid,
+    payload: &Value,
+    tool: &str,
+) -> Result<bool, DbError> {
+    let run_author = match personal_owner {
+        Some(_) => {
+            momo_agent::teammate_call::run_trigger_author_in_tx(conn, caller.workspace_id, run_id)
+                .await?
+        }
+        None => None,
+    };
+    let scope = momo_agent::teammate_call::job_scope(personal_owner, Some(payload), run_author);
+    let momo_agent::teammate_call::JobScope::Teammate {
+        invoker_member_id,
+        channel_id,
+    } = scope
+    else {
+        return Ok(true);
+    };
+    let reads_now = match (invoker_member_id, channel_id) {
+        (Some(invoker), Some(channel)) => {
+            momo_agent::teammate_call::member_reads_channel_now_in_tx(
+                conn,
+                caller.workspace_id,
+                channel,
+                invoker,
+            )
+            .await?
+        }
+        _ => false,
+    };
+    if reads_now {
+        return Ok(true);
+    }
+    momo_agent::teammate_call::record_teammate_job_refusal_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        connection_id,
+        run_id,
+        scope,
+        momo_agent::teammate_call::GUARD_READ,
+        tool,
+        Some(caller.token_id),
+    )
+    .await?;
+    Ok(false)
+}
+
+/// #7030 (ADR-0162 증보 16, #6996 security review E): may a handed-out job carry its queued
+/// conversation snapshot (`work.recentMessages`)? Only with `messages:read` on both halves — the scope the live
+/// conversation and `oort_conversation_read` already require. Without it the job still carries its
+/// prompt (the trigger text).
+fn snapshot_scope_held(identity: &HostedToolIdentity) -> bool {
+    let scope = momo_auth::SCOPE_MESSAGES_READ;
+    has_scope(identity, scope)
+}
+
+/// Strip what a bare job must not carry (PX5 ①): the queued conversation snapshot.
+fn strip_job_content(entry: &mut Value) {
+    if let Some(work) = entry.get_mut("work").and_then(Value::as_object_mut) {
+        work.remove("recentMessages");
+    }
+}
+
+/// Hold a handed-out job's queued conversation snapshot (`work.recentMessages`, taken when the
+/// job was queued or a thread reply refreshed it) to the agent's stored read floor in the job's
+/// channel — the floor [`gated_channel_page`] holds the live conversation to (ADR-0229 D3,
+/// #6996). Applied when the job is handed out, so a tier narrowed after queueing is honoured.
+/// No floor: the snapshot is untouched. A floored snapshot keeps only the entries whose
+/// `message_id` the floor admits; an entry without a readable id is dropped.
+async fn hold_job_snapshot_to_read_floor(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    channel_id: Uuid,
+    work: &mut Value,
+    access_layer_enabled: bool,
+    floors: &mut ReadFloorCache,
+) -> Result<(), DbError> {
+    let Some(snapshot) = work.get("recentMessages").and_then(Value::as_array) else {
+        return Ok(());
+    };
+    let Some(floor) = floors
+        .floor_in_tx(
+            conn,
+            caller.workspace_id,
+            caller.agent_member_id,
+            channel_id,
+            access_layer_enabled,
+        )
+        .await?
+    else {
+        return Ok(());
+    };
+    let kept = snapshot_within_floor_in_tx(conn, channel_id, snapshot, None, floor).await?;
+    work["recentMessages"] = Value::Array(kept);
+    Ok(())
+}
+
+/// The entries of a queued conversation snapshot (`recent_messages` entries, keyed by
+/// `message_id`) that the agent's stored read floor in `channel_id` admits — the condition
+/// [`gated_channel_page`] reads under (ADR-0229 D3, #6996 · #7014). `None` when the seat has no
+/// floor: the caller leaves the snapshot exactly as it was. `keep` names one message that stays
+/// whatever the floor (the job's own trigger on the gateway path, #7014); an entry without a
+/// readable id is dropped.
+pub(crate) async fn snapshot_within_read_floor_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    snapshot: &[Value],
+    keep: Option<Uuid>,
+    access_layer_enabled: bool,
+) -> Result<Option<Vec<Value>>, DbError> {
+    let Some(floor) = agent_read_floor_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        channel_id,
+        access_layer_enabled,
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(
+        snapshot_within_floor_in_tx(conn, channel_id, snapshot, keep, floor).await?,
+    ))
+}
+
+/// The entries of `snapshot` that `floor` admits, plus `keep` (see
+/// [`snapshot_within_read_floor_in_tx`]).
+async fn snapshot_within_floor_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    snapshot: &[Value],
+    keep: Option<Uuid>,
+    floor: ChannelPageReadFloor,
+) -> Result<Vec<Value>, DbError> {
+    let entry_id = |entry: &Value| {
+        entry
+            .get("message_id")
+            .and_then(Value::as_str)
+            .and_then(|raw| Uuid::parse_str(raw).ok())
+    };
+    let ids: Vec<Uuid> = snapshot.iter().filter_map(entry_id).collect();
+    let readable = message_ids_within_floor_in_tx(conn, channel_id, &ids, floor).await?;
+    Ok(snapshot
+        .iter()
+        .filter(|entry| {
+            entry_id(entry).is_some_and(|id| readable.contains(&id) || keep == Some(id))
+        })
+        .cloned()
+        .collect())
+}
+
 /// The channel a job's payload names (the claim already required it to be in the
 /// live approved set).
 fn job_channel_id(payload: &Value) -> Option<Uuid> {
@@ -973,6 +2361,29 @@ async fn message_post(
     let body = required_str(args, "body", 8_000)?.to_string();
     let root_id = optional_uuid(args, "rootId")?;
     let reply_to_id = optional_uuid(args, "replyToId")?;
+    // ADR-0151 증보 10 P6 (#6013): pictures this agent uploaded through `oort_picture_upload_begin`. The
+    // view already refuses the argument while the road is shut (I3); this is the same answer again.
+    let attachment_ids = optional_uuid_list(args, "attachmentIds")?;
+    if !attachment_ids.is_empty() && crate::routes::agent_uploads::served_origin(state).is_none() {
+        return Err(ToolFailure::InvalidArguments);
+    }
+    // ADR-0226 D3 (#6184): the sealed handle of the run this post is for. Optional — without it the
+    // post is exactly what it always was. With it, the handle is proved inside the transaction and a
+    // refusal refuses the whole post (no message, no origin line).
+    let raw_handle = optional_str(args, "leaseHandle", 512)?.map(str::to_string);
+    // ADR-0226 D4 · 증보 E2 (#7206): what the body's `{{ref:N}}` markers point at. Shape and pairing are
+    // checked here and read no target; with the operator's write switch off `refs` is the closed input's
+    // refusal and a body is taken as it always was.
+    let picks = optional_ref_picks(args)?;
+    let picks_enabled = state.message_ref_picks_enabled;
+    if !picks.is_empty() && !picks_enabled {
+        return Err(ToolFailure::InvalidArguments);
+    }
+    let ordinals: Vec<i16> = (1..).take(picks.len()).collect();
+    if picks_enabled && !momo_messaging::ref_markers_pair(&body, &ordinals) {
+        return Err(ToolFailure::InvalidArguments);
+    }
+    let secret = state.agent_port.envelope_secret().to_string();
     let mention_body = body.clone();
     let gateway_enabled = state.agent_gateway.enabled();
     let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
@@ -982,7 +2393,457 @@ async fn message_post(
     // #3948: the operator's attestation, read once per send (an env value, not a row).
     let connector_trial = state.cohosted.config.attest();
     let context_max_messages = state.mentions.context_max_messages;
+    let message_refs_enabled = state.message_refs_enabled;
 
+    // A refused picture bind is the one refusal that comes **after** the message INSERT (the bind runs
+    // inside the send), so it leaves through the error side and the transaction rolls back: the
+    // transaction helper commits on `Ok`. Every other refusal keeps the shape it always had.
+    let outcome = momo_db::with_tenant_tx_prelude(
+        &state.pool,
+        caller.workspace_id,
+        |_conn| Box::pin(async move { Ok::<(), PostFailure>(()) }),
+        |_conn| Box::pin(async move { Ok::<(), PostFailure>(()) }),
+        move |conn| {
+            Box::pin(async move {
+                let identity =
+                    match authorize_in_tx(conn, caller, momo_auth::SCOPE_MESSAGES_WRITE).await? {
+                        Ok(identity) => identity,
+                        Err(failure) => return Ok(Err(failure)),
+                    };
+                if !identity.approved_channel_ids.contains(&channel_id)
+                    || !is_channel_member(conn, channel_id, caller.agent_member_id).await?
+                {
+                    return Ok(Err(ToolFailure::Unavailable));
+                }
+                // ADR-0226 I6: the place check above stands with or without a handle, so a handle
+                // opens no channel the post could not reach anyway. Proved after it, so a refused
+                // place answers exactly as it does without one.
+                let handle_run = match raw_handle.as_deref() {
+                    None => None,
+                    Some(raw) => {
+                        match post_handle_run_in_tx(conn, &identity, caller, raw, &secret).await? {
+                            Ok(run) => Some(run),
+                            Err(failure) => return Ok(Err(failure)),
+                        }
+                    }
+                };
+                // ADR-0162 증보 13 PX5 ③ (#6760): a teammate's job's handle posts in ONE place — the
+                // job's channel, at the run's answer root (the called message's thread; a 1:1's main
+                // flow). Anywhere else: refused, nothing written, one audit row. Such a post also
+                // routes no mention: what the agent writes in that work wakes no other agent.
+                let mut teammate_post = false;
+                let mut signal_post = false;
+                let mut teammate_scope = None;
+                if let Some(run) = handle_run.as_ref() {
+                    // ADR-0235 D8 · ADR-0229 R84 (#7755): a signal lease handle may post ONLY
+                    // into its own signal thread in its own unarchived channel, while this agent
+                    // remains the active assigned agent of the address. Top-level posts, other
+                    // threads, and other channels are refused, and mentions inside the reply never
+                    // wake another agent.
+                    if momo_agent::signal::is_signal_run_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        run.run_id,
+                    )
+                    .await?
+                    {
+                        if !run.lease_active {
+                            return Ok(Err(ToolFailure::Conflict));
+                        }
+                        let Some(sig) = momo_agent::signal::load_signal_run_scope_in_tx(
+                            conn,
+                            caller.workspace_id,
+                            caller.agent_member_id,
+                            run.run_id,
+                        )
+                        .await?
+                        else {
+                            return Ok(Err(ToolFailure::HandleRefused));
+                        };
+                        if !momo_agent::signal::signal_post_place_allowed(
+                            channel_id,
+                            root_id,
+                            sig.channel_id,
+                            sig.thread_root_id,
+                        ) {
+                            return Ok(Err(ToolFailure::HandleRefused));
+                        }
+                        signal_post = true;
+                    }
+                    let scope =
+                        handle_job_scope_in_tx(conn, caller, run.job_id, run.run_id).await?;
+                    if matches!(scope, momo_agent::teammate_call::JobScope::Teammate { .. }) {
+                        if !momo_agent::teammate_call::teammate_post_place_allowed(
+                            scope,
+                            channel_id,
+                            root_id,
+                            run.channel_id,
+                            run.answer_root_id,
+                        ) {
+                            momo_agent::teammate_call::record_teammate_job_refusal_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                caller.agent_member_id,
+                                identity.connection_id,
+                                run.run_id,
+                                scope,
+                                momo_agent::teammate_call::GUARD_PLACE,
+                                momo_mcp::TOOL_MESSAGE_POST,
+                                Some(caller.token_id),
+                            )
+                            .await?;
+                            return Ok(Err(ToolFailure::HandleRefused));
+                        }
+                        teammate_post = true;
+                        teammate_scope = Some(scope);
+                    }
+                }
+                let origin_run = handle_run.as_ref().map(|run| run.run_id);
+                // D4: every picked target is one this agent can read right now — one answer otherwise.
+                // PX5 ① (#7206 r1 H1): with a teammate's job's handle, only inside the called channel ∩
+                // what the caller reads now; outside it the same answer plus one audit row (PX6).
+                if !picks.is_empty() {
+                    let readable = match teammate_scope {
+                        Some(scope) => {
+                            teammate_picks_readable_in_tx(conn, caller, &identity, scope, &picks)
+                                .await?
+                        }
+                        None => {
+                            let reader = momo_messaging::RefViewer::Agent {
+                                member_id: caller.agent_member_id,
+                                approved_channel_ids: &identity.approved_channel_ids,
+                            };
+                            momo_messaging::picked_refs_readable_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                reader,
+                                &picks,
+                            )
+                            .await?
+                        }
+                    };
+                    if !readable {
+                        if let (Some(scope), Some(run)) = (teammate_scope, handle_run.as_ref()) {
+                            momo_agent::teammate_call::record_teammate_job_refusal_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                caller.agent_member_id,
+                                identity.connection_id,
+                                run.run_id,
+                                scope,
+                                momo_agent::teammate_call::GUARD_READ,
+                                momo_mcp::TOOL_MESSAGE_POST,
+                                Some(caller.token_id),
+                            )
+                            .await?;
+                        }
+                        return Ok(Err(ToolFailure::InvalidArguments));
+                    }
+                }
+                // P6: every id is a picture THIS agent uploaded through this road into THIS channel, complete
+                // and unbound — or, for a retry of a post that already landed, the send dedupes and binds
+                // nothing. One answer for every other case, and nothing is written.
+                if !attachment_ids.is_empty()
+                    && !momo_messaging::pictures_linkable_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                        channel_id,
+                        client_msg_id,
+                        &attachment_ids,
+                    )
+                    .await?
+                {
+                    return Err(PostFailure::Refused(ToolFailure::AttachmentNotLinkable));
+                }
+                if let Some(root_id) = root_id {
+                    if validate_thread_root_in_tx(conn, channel_id, root_id)
+                        .await?
+                        .is_err()
+                    {
+                        return Ok(Err(ToolFailure::InvalidArguments));
+                    }
+                }
+                if let Some(reply_to_id) = reply_to_id {
+                    if validate_quote_target_in_tx(conn, channel_id, reply_to_id)
+                        .await?
+                        .is_err()
+                    {
+                        return Ok(Err(ToolFailure::InvalidArguments));
+                    }
+                }
+
+                // THE send transaction — the same function `routes::messages::send`
+                // calls, so `channel_seq`, the `client_msg_id` unique index, the
+                // message INSERT and the outbox INSERT are one implementation.
+                // ADR-0226 D3 · D5 · D9 · D10 (#6184 · #6366): record the origin row and its audit
+                // line inside the pre-broadcast hook so `Origin::Limit` rolls the whole send back
+                // before mentions/outbox, and so the realtime `message.new` frame carries only the
+                // non-sensitive stub (`id`, `role`, `kind`) while `MOMO_MESSAGE_REFS_ENABLED` is on
+                // (when off, recording continues and the frame carries no stub).
+                let sent = momo_messaging::send_message_with_mentions_and_refs_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    NewMessage {
+                        channel_id,
+                        author_member_id: caller.agent_member_id,
+                        message_type: MessageType::Text,
+                        body: Some(body),
+                        props: json!({}),
+                        root_id,
+                        reply_to_id,
+                        client_msg_id: Some(client_msg_id),
+                        run_id: None,
+                        hlc_ts: None,
+                        hlc_count: None,
+                    },
+                    SendExtras {
+                        signature: None,
+                        // Empty unless the caller named pictures it may bind (checked above, P6).
+                        attachment_ids: &attachment_ids,
+                        via_token_id: Some(caller.token_id),
+                        opens_stream: false,
+                        subscription_agents_disabled: !subscription_agents_enabled,
+                        claude_subscription_agents_disabled: !claude_subscription_agents_enabled,
+                        // ADR-0148 증보 (#4887): an agent's `oort_message_post` chooses its own place
+                        // (`rootId`) and does not carry 「대화에도 보내기」 — a person's choice.
+                        also_in_channel: false,
+                    },
+                    None,
+                    move |conn, message, deduped| {
+                        let message_id = message.id;
+                        let message_root_id = message.root_id;
+                        Box::pin(async move {
+                            if deduped {
+                                return Ok::<Vec<MessageRefStub>, PostFailure>(Vec::new());
+                            }
+                            // #7206: the picked rows (1 ~ n) go in the same transaction as the post.
+                            let picked = momo_messaging::insert_picked_refs_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                message_id,
+                                &picks,
+                            )
+                            .await?;
+                            let Some(run_id) = origin_run else {
+                                return Ok(if message_refs_enabled {
+                                    picked
+                                } else {
+                                    Vec::new()
+                                });
+                            };
+                            let origin = momo_agent::origin::record_post_origin_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                caller.agent_member_id,
+                                caller.token_id,
+                                run_id,
+                                momo_agent::origin::PostedMessage {
+                                    id: message_id,
+                                    channel_id,
+                                    root_id: message_root_id,
+                                },
+                            )
+                            .await?;
+                            let mut stubs = match origin {
+                                momo_agent::origin::Origin::Limit => {
+                                    return Err(PostFailure::Refused(ToolFailure::Conflict))
+                                }
+                                momo_agent::origin::Origin::Recorded { ref_id, kind, .. } => {
+                                    let kind = MessageRefKind::from_db_label(kind)
+                                        .unwrap_or(MessageRefKind::Message);
+                                    vec![MessageRefStub {
+                                        id: ref_id,
+                                        role: MessageRefRole::Origin,
+                                        kind,
+                                        ordinal: 0,
+                                    }]
+                                }
+                                momo_agent::origin::Origin::NoPerson
+                                | momo_agent::origin::Origin::SamePlace => Vec::new(),
+                            };
+                            stubs.extend(picked);
+                            Ok(if message_refs_enabled {
+                                stubs
+                            } else {
+                                Vec::new()
+                            })
+                        })
+                    },
+                )
+                .await?;
+                let sent = match sent {
+                    Ok(sent) => sent,
+                    // The bind refused after the INSERT (a race the lock above should already have
+                    // lost): roll the message back with it, and answer the one picture refusal.
+                    Err(momo_messaging::SendRejected::Attachment(_))
+                        if !attachment_ids.is_empty() =>
+                    {
+                        return Err(PostFailure::Refused(ToolFailure::AttachmentNotLinkable))
+                    }
+                    Err(_) => return Ok(Err(ToolFailure::Conflict)),
+                };
+
+                // The mention pass, exactly as the REST send runs it and with the
+                // same `author_is_agent` verdict — so an agent-authored mention is
+                // still skipped and audited rather than starting an uncapped A2A
+                // hop. Skipped entirely on a deduped retry, like REST.
+                if !sent.deduped && !teammate_post && !signal_post {
+                    if let Err(rejection) = route_agent_mentions_in_tx(
+                        conn,
+                        MentionSend {
+                            workspace_id: caller.workspace_id,
+                            channel_id,
+                            message_id: sent.message.id,
+                            message_seq: sent.message.seq,
+                            root_id: sent.message.root_id,
+                            author_member_id: caller.agent_member_id,
+                            author_is_agent: true,
+                            author_is_human: false,
+                            body: &mention_body,
+                            hlc_ts: sent.message.hlc_ts,
+                            via_token_id: Some(caller.token_id),
+                            gateway_enabled,
+                            hosted_delivery_enabled,
+                            subscription_agents_enabled,
+                            claude_subscription_agents_enabled,
+                            connector_trial: &connector_trial,
+                            context_max_messages,
+                            // An agent's send never raises the in-place card (G1).
+                            inplace_grant_enabled: false,
+                            routing: None,
+                        },
+                    )
+                    .await?
+                    {
+                        return Ok(Err(failure_of(&rejection)));
+                    }
+                }
+                Ok(Ok((sent.message.id, sent.message.seq, sent.deduped)))
+            })
+        },
+    )
+    .await;
+    let outcome = match outcome {
+        Ok(outcome) => outcome,
+        Err(PostFailure::Refused(failure)) => return Err(failure),
+        Err(PostFailure::Db(error)) => return Err(internal("agent_port.message_post", error)),
+    };
+
+    let (message_id, seq, deduped) = outcome?;
+    Ok(json!({"messageId": message_id, "seq": seq, "deduplicated": deduped}))
+}
+
+/// The run an `oort_message_post` with a `leaseHandle` speaks for (ADR-0226 D3, #6184), proved the way
+/// `oort_card_suggest` proves its run, inside the post's own transaction:
+///
+/// 1. the sealed handle is this caller's — workspace, agent, connection — for a channel still approved
+///    ([`bound_handle`]);
+/// 2. the run is locked (`FOR UPDATE`, held to the end of the transaction — which is what makes the
+///    per-run origin count exact) and its agent is still active and in the run's channel;
+/// 3. the lease is still this handle's: an expired lease nobody re-claimed still counts, a re-claimed,
+///    released or settled job does not;
+/// 4. the run is the handle's own agent's and channel's;
+/// 5. the run is neither parked (awaiting approval, or paused by a person) nor settled.
+///
+/// Writes nothing. Every refusal refuses the whole post.
+async fn post_handle_run_in_tx(
+    conn: &mut PgConnection,
+    identity: &HostedToolIdentity,
+    caller: HostedCaller,
+    raw: &str,
+    secret: &str,
+) -> Result<Result<PostHandleRun, ToolFailure>, DbError> {
+    let handle = match bound_handle(identity, caller, raw, secret) {
+        Ok(handle) => handle,
+        Err(failure) => return Ok(Err(failure)),
+    };
+    let Some(run) =
+        momo_agent::lock_gateway_run_in_tx(conn, caller.workspace_id, handle.run_id).await?
+    else {
+        return Ok(Err(ToolFailure::Unavailable));
+    };
+    let lease_snapshot = momo_outbox::lock_gateway_lease_in_tx(
+        conn,
+        caller.workspace_id,
+        handle.run_id,
+        run.agent_member_id,
+        GatewayLeaseBinding {
+            job_id: handle.job_id,
+            lease_id: handle.lease_id,
+        },
+    )
+    .await
+    .map_err(DbError::from)?;
+    let lease_active =
+        momo_outbox::gateway_lease_authorized(lease_snapshot, handle.lease_id, false);
+    if !momo_outbox::gateway_lease_authorized_hosted(lease_snapshot, handle.lease_id, false) {
+        return Ok(Err(ToolFailure::Conflict));
+    }
+    if run.agent_member_id != caller.agent_member_id || run.channel_id != handle.channel_id {
+        return Ok(Err(ToolFailure::HandleRefused));
+    }
+    if run.status.is_approval_held() || run.status.is_terminal() {
+        return Ok(Err(ToolFailure::Conflict));
+    }
+    Ok(Ok(PostHandleRun {
+        run_id: handle.run_id,
+        job_id: handle.job_id,
+        channel_id: run.channel_id,
+        answer_root_id: run.trigger_root_id,
+        lease_active,
+    }))
+}
+
+/// The run an `oort_message_post` handle speaks for, and where that run answers (#6760 PX5 ③).
+#[derive(Debug, Clone, Copy)]
+struct PostHandleRun {
+    run_id: Uuid,
+    job_id: i64,
+    channel_id: Uuid,
+    /// `agent_run`'s answer root (`GatewayRunSnapshot::trigger_root_id`) — the one place a
+    /// teammate's job may post.
+    answer_root_id: Option<Uuid>,
+    /// True only while `lease_expires_at > now()` (enforced strictly for signal runs, #7755).
+    lease_active: bool,
+}
+
+/// `oort_message_post`'s transaction error: a database failure, or a refusal that must roll the
+/// transaction back (a picture bind refused after the INSERT — ADR-0151 증보 10 P6, PA9 "메시지 0").
+#[derive(Debug)]
+enum PostFailure {
+    Db(DbError),
+    Refused(ToolFailure),
+}
+
+impl From<DbError> for PostFailure {
+    fn from(error: DbError) -> Self {
+        PostFailure::Db(error)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// oort_picture_upload_begin (ADR-0151 증보 10 P2, ADR-0162 증보 7 I1 — #6013)
+// ---------------------------------------------------------------------------
+
+/// Issue a single-use upload address for ONE picture in an approved channel. The judgment is
+/// `oort_message_post`'s (bearer, `messages:write`, approved channel, member), then the road's own
+/// standing predicate and ceilings (`momo_messaging::issue_agent_upload_in_tx`). The answer carries the
+/// address; it is the credential, so it is never logged (P12 — the call ledger records the closed code
+/// only).
+async fn picture_upload_begin(
+    state: &AppState,
+    caller: HostedCaller,
+    arguments_value: &Value,
+) -> Result<Value, ToolFailure> {
+    let args = arguments(arguments_value)?;
+    let channel_id = required_uuid(args, "channelId")?;
+    // The view lists this tool only while the road is open; asked again so a call can never outlive it.
+    let Some(origin) = crate::routes::agent_uploads::served_origin(state) else {
+        return Err(ToolFailure::InvalidArguments);
+    };
+    // The workspace ceiling the row write counts against too (`AGENT_PICTURES_DAILY_CEILING`; a test lowers it).
+    let workspace_ceiling = state.agent_uploads.daily_ceiling;
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
             let identity =
@@ -995,105 +2856,37 @@ async fn message_post(
             {
                 return Ok(Err(ToolFailure::Unavailable));
             }
-            if let Some(root_id) = root_id {
-                if validate_thread_root_in_tx(conn, channel_id, root_id)
-                    .await?
-                    .is_err()
-                {
-                    return Ok(Err(ToolFailure::InvalidArguments));
-                }
-            }
-            if let Some(reply_to_id) = reply_to_id {
-                if validate_quote_target_in_tx(conn, channel_id, reply_to_id)
-                    .await?
-                    .is_err()
-                {
-                    return Ok(Err(ToolFailure::InvalidArguments));
-                }
-            }
-
-            // THE send transaction — the same function `routes::messages::send`
-            // calls, so `channel_seq`, the `client_msg_id` unique index, the
-            // message INSERT and the outbox INSERT are one implementation. No
-            // attachment, signature or stream-open surface is exposed here;
-            // that is a narrowing of one path, not a second one.
-            let sent = momo_messaging::send_message_with_mentions_in_tx(
-                conn,
-                caller.workspace_id,
-                NewMessage {
-                    channel_id,
-                    author_member_id: caller.agent_member_id,
-                    message_type: MessageType::Text,
-                    body: Some(body),
-                    props: json!({}),
-                    root_id,
-                    reply_to_id,
-                    client_msg_id: Some(client_msg_id),
-                    run_id: None,
-                    hlc_ts: None,
-                    hlc_count: None,
-                },
-                SendExtras {
-                    signature: None,
-                    attachment_ids: &[],
-                    via_token_id: Some(caller.token_id),
-                    opens_stream: false,
-                    subscription_agents_disabled: !subscription_agents_enabled,
-                    claude_subscription_agents_disabled: !claude_subscription_agents_enabled,
-                    // ADR-0148 증보 (#4887): an agent's `oort_message_post` chooses its own place
-                    // (`rootId`) and does not carry 「대화에도 보내기」 — a person's choice.
-                    also_in_channel: false,
-                },
-            )
-            .await?;
-            let sent = match sent {
-                Ok(sent) => sent,
-                Err(_) => return Ok(Err(ToolFailure::Conflict)),
-            };
-
-            // The mention pass, exactly as the REST send runs it and with the
-            // same `author_is_agent` verdict — so an agent-authored mention is
-            // still skipped and audited rather than starting an uncapped A2A
-            // hop. Skipped entirely on a deduped retry, like REST.
-            if !sent.deduped {
-                if let Err(rejection) = route_agent_mentions_in_tx(
+            Ok(
+                match momo_messaging::issue_agent_upload_with_ttl_in_tx(
                     conn,
-                    MentionSend {
-                        workspace_id: caller.workspace_id,
-                        channel_id,
-                        message_id: sent.message.id,
-                        message_seq: sent.message.seq,
-                        root_id: sent.message.root_id,
-                        author_member_id: caller.agent_member_id,
-                        author_is_agent: true,
-                        author_is_human: false,
-                        body: &mention_body,
-                        hlc_ts: sent.message.hlc_ts,
-                        via_token_id: Some(caller.token_id),
-                        gateway_enabled,
-                        hosted_delivery_enabled,
-                        subscription_agents_enabled,
-                        claude_subscription_agents_enabled,
-                        connector_trial: &connector_trial,
-                        context_max_messages,
-                        // An agent's send never raises the in-place card (G1).
-                        inplace_grant_enabled: false,
-                        routing: None,
-                    },
+                    caller.workspace_id,
+                    identity.connection_id,
+                    caller.agent_member_id,
+                    channel_id,
+                    momo_messaging::AGENT_UPLOAD_TTL_SECS,
+                    workspace_ceiling,
                 )
                 .await?
                 {
-                    return Ok(Err(failure_of(&rejection)));
-                }
-            }
-            Ok(Ok((sent.message.id, sent.message.seq, sent.deduped)))
+                    Ok(grant) => Ok(grant),
+                    Err(momo_messaging::UploadIssueRefused::NotAllowed) => {
+                        Err(ToolFailure::Unavailable)
+                    }
+                    Err(momo_messaging::UploadIssueRefused::LimitReached) => {
+                        Err(ToolFailure::PictureLimitReached)
+                    }
+                },
+            )
         })
     })
     .await
-    .map_err(|error| internal("agent_port.message_post", error))?;
-
-    let (message_id, seq, deduped) = outcome?;
-    Ok(json!({"messageId": message_id, "seq": seq, "deduplicated": deduped}))
+    .map_err(|error| internal("agent_port.picture_upload_begin", error))?;
+    let grant = outcome?;
+    Ok(json!({
+        "uploadUrl": crate::routes::agent_uploads::upload_url(&origin, caller.workspace_id, &grant.token),
+        "expiresInSeconds": momo_messaging::AGENT_UPLOAD_TTL_SECS,
+        "maxBytes": momo_messaging::AGENT_PICTURE_MAX_INPUT_BYTES,
+    }))
 }
 
 // ---------------------------------------------------------------------------
@@ -1132,6 +2925,26 @@ fn projected_job_payload(payload: &Value) -> Value {
         // when the job asks nothing, so an ordinary job's projection is unchanged.
         // (`tool_grants`, the grant evidence, is deliberately NOT projected.)
         (momo_agent::APP_RESULT_POLICY_KEY, "appResultPolicy"),
+        // ADR-0162 증보 13 PX3 (#6760): who called a personal external connection's job —
+        // `owner` | `teammate` and that person's display name, plus the forwarding owner on a
+        // 「확인 뒤 전달」 job. Server-written from stored facts only; absent on every other
+        // job, so a team connection's projection is byte-for-byte what it was.
+        (
+            momo_agent::teammate_call::INVOKER_RELATION_KEY,
+            "invokerRelation",
+        ),
+        (
+            momo_agent::teammate_call::INVOKER_DISPLAY_NAME_KEY,
+            "invokerDisplayName",
+        ),
+        (
+            momo_agent::teammate_call::FORWARDED_BY_OWNER_KEY,
+            "forwardedByOwner",
+        ),
+        (
+            momo_agent::teammate_call::FORWARDED_BY_DISPLAY_NAME_KEY,
+            "forwardedByDisplayName",
+        ),
     ] {
         if let Some(value) = payload.get(source) {
             projected.insert(target.to_string(), value.clone());
@@ -1149,6 +2962,8 @@ async fn jobs_claim(
     let limit = momo_outbox::clamp_claim_limit(optional_i64(args, "limit")?);
     let secret = state.agent_port.envelope_secret().to_string();
     let lease_seconds = state.agent_port.config.hosted_lease_seconds;
+    let message_refs_enabled = state.message_refs_enabled;
+    let access_layer_enabled = state.channel_access_layer_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -1164,6 +2979,12 @@ async fn jobs_claim(
             )
             .await
             .map_err(DbError::from)?;
+            crate::routes::agent_gateway::reclaim_expired_signal_jobs_and_runs_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await?;
             let claimed = momo_outbox::claim_hosted_gateway_jobs_in_tx(
                 conn,
                 caller.workspace_id,
@@ -1174,8 +2995,29 @@ async fn jobs_claim(
             )
             .await
             .map_err(DbError::from)?;
+            // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
+            // longer taken comes off, in this tx.
+            momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await?;
+            // PX5 ① (#6760): read once per call; `None` for every agent but a member's own
+            // external connection, whose jobs then each get the content check below.
+            let personal_owner = if claimed.is_empty() {
+                None
+            } else {
+                momo_agent::teammate_call::personal_external_owner_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    caller.agent_member_id,
+                )
+                .await?
+            };
 
             let mut jobs = Vec::with_capacity(claimed.len());
+            let mut floors = ReadFloorCache::default();
             for job in claimed {
                 // Defence in depth: the hosted claim already refuses to lease a
                 // row whose `payload.run_id` is not uuid-shaped, so this branch
@@ -1222,20 +3064,93 @@ async fn jobs_claim(
                     caller.agent_member_id,
                 )
                 .await?;
+                // ADR-0200 증보 8 L3 (#6067): the take is recorded — the eye, in this tx.
+                momo_messaging::status_reaction::on_run_taken_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    run_id,
+                )
+                .await?;
                 let mut entry = json!({
                     "leaseHandle": handle,
                     "createdAtMs": crate::routes::shared::epoch_ms(job.created_at),
                     "leaseExpiresAtMs": crate::routes::shared::epoch_ms(job.lease_expires_at),
                     "work": projected_job_payload(&job.payload),
                 });
+                let content_allowed = teammate_job_content_allowed_in_tx(
+                    conn,
+                    caller,
+                    personal_owner,
+                    identity.connection_id,
+                    run_id,
+                    &job.payload,
+                    momo_mcp::TOOL_JOBS_CLAIM,
+                )
+                .await?;
+                // ADR-0235 D8 · ADR-0229 R84 (#7755): signal jobs narrow both `work.recentMessages`
+                // and `conversation` strictly to the signal's own thread (or strip both fail-closed
+                // if the signal scope is absent), regardless of read tier or access-layer setting.
+                let is_signal_job = momo_agent::signal::is_signal_payload(&job.payload)
+                    || momo_agent::signal::is_signal_run_in_tx(conn, caller.workspace_id, run_id)
+                        .await?;
+                let signal_scope = if is_signal_job {
+                    momo_agent::signal::load_signal_run_scope_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                        run_id,
+                    )
+                    .await?
+                } else {
+                    None
+                };
+                // #7030 (ADR-0162 증보 16): the queued snapshot is message content — it leaves only
+                // with `messages:read`, the scope the live conversation already requires.
+                if !content_allowed
+                    || !snapshot_scope_held(&identity)
+                    || (is_signal_job && signal_scope.is_none())
+                {
+                    strip_job_content(&mut entry);
+                } else if let Some(work) = entry.get_mut("work") {
+                    if let Some(sig) = signal_scope {
+                        narrow_work_snapshot_to_thread_in_tx(
+                            conn,
+                            sig.channel_id,
+                            sig.thread_root_id,
+                            work,
+                        )
+                        .await?;
+                    } else {
+                        hold_job_snapshot_to_read_floor(
+                            conn,
+                            caller,
+                            job_channel_id_value,
+                            work,
+                            access_layer_enabled,
+                            &mut floors,
+                        )
+                        .await?;
+                    }
+                }
                 // #3831 (ADR-0162 증보 4): the live latest-messages page of the
                 // job's channel, under exactly `oort_conversation_read`'s gate
                 // (`job_conversation`). Bounded: one page per job, for the first
                 // few jobs of the call. `work.recentMessages` stays what it was —
                 // the snapshot taken when the job was queued.
-                if jobs.len() < CLAIM_CONVERSATION_JOBS {
-                    if let Some(conversation) =
-                        job_conversation(conn, caller, &identity, job_channel_id_value).await?
+                if content_allowed
+                    && (!is_signal_job || signal_scope.is_some())
+                    && jobs.len() < CLAIM_CONVERSATION_JOBS
+                {
+                    if let Some(conversation) = job_conversation(
+                        conn,
+                        caller,
+                        &identity,
+                        job_channel_id_value,
+                        message_refs_enabled,
+                        access_layer_enabled,
+                        signal_scope.map(|sig| sig.thread_root_id),
+                    )
+                    .await?
                     {
                         entry["conversation"] = conversation;
                     }
@@ -1314,6 +3229,8 @@ async fn job_start(
     };
     let secret = state.agent_port.envelope_secret().to_string();
     let lease_seconds = state.agent_port.config.hosted_lease_seconds;
+    let message_refs_enabled = state.message_refs_enabled;
+    let access_layer_enabled = state.channel_access_layer_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -1326,12 +3243,78 @@ async fn job_start(
                 return Ok(Err(ToolFailure::NotAuthorized));
             }
             let resumed = raw_handle.is_some();
+            let mut resumed_signal_scope: Option<momo_agent::signal::SignalRunScope> = None;
             let job = match raw_handle.as_deref() {
                 Some(raw) => {
                     let handle = match bound_handle(&identity, caller, raw, &secret) {
                         Ok(handle) => handle,
                         Err(failure) => return Ok(Err(failure)),
                     };
+                    // ADR-0235 D8 · ADR-0229 R84 (#7755): signal handle re-entry requires a live
+                    // non-expired lease and an active assigned-agent address/channel/message scope
+                    // before returning any job payload, conversation, or `running` event.
+                    resumed_signal_scope =
+                        match verify_live_signal_lease_and_scope_in_tx(conn, caller, &handle)
+                            .await?
+                        {
+                            Ok(scope) => scope,
+                            Err(failure) => return Ok(Err(failure)),
+                        };
+                    // ADR-0229 R22 (#6666): a handle held from before its channel was
+                    // archived does not bring the work or the conversation back. The
+                    // answer is decided here, never by falling through: a run still open
+                    // closes `cancelled` (code `channel_archived`, the claim's closure) and
+                    // its job is retired — `closed: run_settled`; a parked run is left to
+                    // the person deciding it — `closed: run_awaiting_approval`; a run this
+                    // agent can no longer see is the existing 409. The two closed values
+                    // are the existing ones (ADR-0162 증보 6 S3).
+                    if momo_messaging::channel_archived_in_tx(conn, handle.channel_id).await? {
+                        let Some(run) = momo_agent::lock_gateway_run_in_tx(
+                            conn,
+                            caller.workspace_id,
+                            handle.run_id,
+                        )
+                        .await?
+                        else {
+                            return Ok(Err(ToolFailure::Conflict));
+                        };
+                        let closed = if run.status == momo_agent::RunStatus::AwaitingApproval {
+                            CLOSED_RUN_AWAITING_APPROVAL
+                        } else {
+                            if !run.status.is_terminal() {
+                                momo_agent::cancel_run_in_tx(
+                                    conn,
+                                    caller.workspace_id,
+                                    handle.run_id,
+                                    &json!({
+                                        "code": momo_outbox::CHANNEL_ARCHIVED_RUN_CODE,
+                                        "reason": "the channel was archived",
+                                    }),
+                                )
+                                .await?;
+                                momo_messaging::status_reaction::on_run_terminal_in_tx(
+                                    conn,
+                                    caller.workspace_id,
+                                    handle.run_id,
+                                )
+                                .await?;
+                            }
+                            momo_outbox::retire_settled_run_hosted_jobs_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                caller.agent_member_id,
+                            )
+                            .await
+                            .map_err(DbError::from)?;
+                            CLOSED_RUN_SETTLED
+                        };
+                        return Ok(Ok(json!({
+                            "job": null,
+                            "started": false,
+                            "resumed": true,
+                            "closed": closed,
+                        })));
+                    }
                     // #3903 — a handle whose run is no longer the agent's to work gets
                     // a CLOSED answer instead of a generic refusal: a parked run
                     // (`awaiting_approval`) is waiting for a person, a settled run is
@@ -1384,6 +3367,12 @@ async fn job_start(
                     )
                     .await
                     .map_err(DbError::from)?;
+                    crate::routes::agent_gateway::reclaim_expired_signal_jobs_and_runs_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                    )
+                    .await?;
                     let claimed = momo_outbox::claim_hosted_gateway_jobs_in_tx(
                         conn,
                         caller.workspace_id,
@@ -1394,6 +3383,14 @@ async fn job_start(
                     )
                     .await
                     .map_err(DbError::from)?;
+                    // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
+                    // longer taken comes off, in this tx.
+                    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                    )
+                    .await?;
                     match claimed.into_iter().next() {
                         Some(job) => job,
                         None => {
@@ -1440,7 +3437,31 @@ async fn job_start(
                     caller.agent_member_id,
                 )
                 .await?;
+                // ADR-0200 증보 8 L3 (#6067): the take is recorded — the eye, in this tx.
+                momo_messaging::status_reaction::on_run_taken_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    run_id,
+                )
+                .await?;
             }
+            let is_signal_job = resumed_signal_scope.is_some()
+                || momo_agent::signal::is_signal_payload(&job.payload)
+                || momo_agent::signal::is_signal_run_in_tx(conn, caller.workspace_id, run_id)
+                    .await?;
+            let signal_scope = match resumed_signal_scope {
+                Some(sig) => Some(sig),
+                None if is_signal_job => {
+                    momo_agent::signal::load_signal_run_scope_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                        run_id,
+                    )
+                    .await?
+                }
+                None => None,
+            };
             // The start report: `oort_run_event`'s own transaction body. Keyed on
             // the lease, so it is one report per lease however often this is
             // called. A refusal (a parked or settled run) does not take the job
@@ -1459,12 +3480,43 @@ async fn job_start(
                     event_id: Uuid::new_v5(&job.lease_id, b"oort_job_start"),
                     actor_member_id: Some(caller.agent_member_id),
                     via_token_id: Some(caller.token_id),
-                    hosted_lease: true,
+                    hosted_lease: !is_signal_job,
                 },
             )
             .await?
             .is_ok();
-            let conversation = job_conversation(conn, caller, &identity, job_channel).await?;
+            // PX5 ① (#6760): a teammate's job whose caller can no longer read the channel goes
+            // out bare — no conversation, no queued snapshot.
+            let personal_owner = momo_agent::teammate_call::personal_external_owner_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await?;
+            let content_allowed = teammate_job_content_allowed_in_tx(
+                conn,
+                caller,
+                personal_owner,
+                identity.connection_id,
+                run_id,
+                &job.payload,
+                momo_mcp::TOOL_JOB_START,
+            )
+            .await?;
+            let conversation = if content_allowed && (!is_signal_job || signal_scope.is_some()) {
+                job_conversation(
+                    conn,
+                    caller,
+                    &identity,
+                    job_channel,
+                    message_refs_enabled,
+                    access_layer_enabled,
+                    signal_scope.map(|sig| sig.thread_root_id),
+                )
+                .await?
+            } else {
+                None
+            };
             let mut answer = json!({
                 "job": {
                     "leaseHandle": handle,
@@ -1475,6 +3527,35 @@ async fn job_start(
                 "started": started,
                 "resumed": resumed,
             });
+            // #7030: the snapshot needs `messages:read` here too (same rule as the claim).
+            if !content_allowed
+                || !snapshot_scope_held(&identity)
+                || (is_signal_job && signal_scope.is_none())
+            {
+                if let Some(job) = answer.get_mut("job") {
+                    strip_job_content(job);
+                }
+            } else if let Some(work) = answer.pointer_mut("/job/work") {
+                if let Some(sig) = signal_scope {
+                    narrow_work_snapshot_to_thread_in_tx(
+                        conn,
+                        sig.channel_id,
+                        sig.thread_root_id,
+                        work,
+                    )
+                    .await?;
+                } else {
+                    hold_job_snapshot_to_read_floor(
+                        conn,
+                        caller,
+                        job_channel,
+                        work,
+                        access_layer_enabled,
+                        &mut ReadFloorCache::default(),
+                    )
+                    .await?;
+                }
+            }
             if let Some(conversation) = conversation {
                 answer["conversation"] = conversation;
             }
@@ -1551,6 +3632,13 @@ async fn job_lease(
             };
             match verb {
                 LeaseVerb::Renew => {
+                    // ADR-0235 D8 · ADR-0229 R84 (#7755): signal lease renewal refuses expired
+                    // leases and lost address/assignment/channel/message scope before extending.
+                    if let Err(failure) =
+                        verify_live_signal_lease_and_scope_in_tx(conn, caller, &handle).await?
+                    {
+                        return Ok(Err(failure));
+                    }
                     let expires = momo_outbox::renew_hosted_gateway_lease_in_tx(
                         conn,
                         caller.workspace_id,
@@ -1624,6 +3712,14 @@ async fn job_lease(
                     )
                     .await
                     .map_err(DbError::from)?;
+                    // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
+                    // longer taken comes off, in this tx.
+                    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                    )
+                    .await?;
                     Ok(if released {
                         Ok(json!({"status": "released"}))
                     } else {
@@ -1905,6 +4001,13 @@ async fn run_complete(
                 Ok(handle) => handle,
                 Err(failure) => return Ok(Err(failure)),
             };
+            // ADR-0235 D8 · ADR-0229 R84 (#7755): signal run completion refuses expired leases and
+            // lost address/assignment/channel/message scope before any audit, post, or settlement.
+            let is_signal_run =
+                match verify_live_signal_lease_and_scope_in_tx(conn, caller, &handle).await? {
+                    Ok(scope) => scope.is_some(),
+                    Err(failure) => return Ok(Err(failure)),
+                };
             // D12 — a malformed `artifacts` (or, ADR-0162 증보 5 C1, a broken
             // result-contract cross rule) refuses the WHOLE completion before
             // anything is written; the audit row is the only trace, and the lease
@@ -1925,7 +4028,7 @@ async fn run_complete(
                         handle.run_id,
                         caller.agent_member_id,
                         lease,
-                        true,
+                        !is_signal_run,
                     )
                     .await?;
                     if standing == ReportStanding::Live {
@@ -1972,7 +4075,7 @@ async fn run_complete(
                     via_token_id: Some(caller.token_id),
                     subscription_agents_enabled,
                     claude_subscription_agents_enabled,
-                    hosted_lease: true,
+                    hosted_lease: !is_signal_run,
                 },
             )
             .await?;
@@ -2084,12 +4187,12 @@ fn preparing_agents() -> &'static std::sync::Mutex<std::collections::HashSet<Uui
 /// Entering takes the agent's place and **dropping the guard gives it back** — also when the
 /// request is cancelled with a half-finished preparation — so a dropped connection cannot lock an
 /// agent out. The set holds ids of agents that are preparing *now*, so it cannot grow.
-struct Preparing {
+pub(crate) struct Preparing {
     agent: Uuid,
 }
 
 impl Preparing {
-    fn enter(agent: Uuid) -> Option<Preparing> {
+    pub(crate) fn enter(agent: Uuid) -> Option<Preparing> {
         let mut preparing = preparing_agents()
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -2497,6 +4600,13 @@ async fn action_propose(
                 _ => None,
             };
             momo_agent::mark_run_started_in_tx(conn, handle.run_id).await?;
+            // ADR-0200 증보 8 L3 (#6067): a start is a take.
+            momo_messaging::status_reaction::on_run_taken_in_tx(
+                conn,
+                caller.workspace_id,
+                handle.run_id,
+            )
+            .await?;
             // **The park happens before the approval, not after.**
             //
             // Its `status = 'running'` guard is the one thing in this
@@ -3006,7 +5116,13 @@ async fn prepare_expression(
                 if bytes.len() > momo_expressions::INPUT_BYTES {
                     return Err(ToolFailure::InvalidArguments);
                 }
-                let picture = match intake::picture_or_reason(bytes, Some(remaining())).await {
+                let picture = match intake::picture_or_reason(
+                    bytes,
+                    Some(remaining()),
+                    state.expression_rendition_table,
+                )
+                .await
+                {
                     Ok(intake::Picture::Ready(processed)) => (Some(*processed), None),
                     // A video attachment is the one card an attachment may become.
                     Ok(intake::Picture::Manual("video_processing_unavailable")) => {
@@ -3048,7 +5164,7 @@ async fn prepare_expression(
                     return Err(ToolFailure::InvalidArguments);
                 };
                 let processed =
-                    media::process_waiting(bytes, remaining())
+                    media::process_waiting(bytes, remaining(), state.expression_rendition_table)
                         .await
                         .map_err(|rejected| match rejected {
                             media::Rejected::Busy => ToolFailure::Unavailable,
@@ -4209,6 +6325,16 @@ const CARD_SUGGEST_DOOR_KEYS: [&str; 3] = ["handle", "clientMsgId", "rootId"];
 /// error code alone, and zero messages are written either way.
 const NO_HUMAN_REQUESTER_FAILURE: ToolFailure = ToolFailure::Unavailable;
 
+/// Exhaustive mapping from [`momo_agent::SuggestionRefusal`] onto the hosted door's closed
+/// [`ToolFailure`] set (#6543). No wildcard arm: a new refusal variant fails to compile here
+/// instead of being silently collapsed into `InvalidArguments`.
+fn suggestion_refusal_to_tool_failure(refusal: momo_agent::SuggestionRefusal) -> ToolFailure {
+    match refusal {
+        momo_agent::SuggestionRefusal::InvalidArguments => ToolFailure::InvalidArguments,
+        momo_agent::SuggestionRefusal::NoHumanRequester => NO_HUMAN_REQUESTER_FAILURE,
+    }
+}
+
 /// Suggest a client-command card to the person who asked (ADR-0186 증보
 /// G1~G3).
 ///
@@ -4241,7 +6367,7 @@ async fn card_suggest(
     let client_msg_id = required_uuid(args, "clientMsgId")?;
     let root_id = optional_uuid(args, "rootId")?;
     let suggestion = momo_agent::validate_suggestion(arguments_value, &CARD_SUGGEST_DOOR_KEYS)
-        .map_err(|_| ToolFailure::InvalidArguments)?;
+        .map_err(suggestion_refusal_to_tool_failure)?;
     let secret = state.agent_port.envelope_secret().to_string();
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
@@ -4302,11 +6428,25 @@ async fn card_suggest(
                 momo_agent::suggestion_requester_in_tx(conn, caller.workspace_id, handle.run_id)
                     .await?
             else {
-                tracing::info!(
-                    reason = momo_agent::SuggestionRefusal::NoHumanRequester.as_str(),
-                    "oort_card_suggest refused"
-                );
-                return Ok(Err(NO_HUMAN_REQUESTER_FAILURE));
+                let refusal = momo_agent::SuggestionRefusal::NoHumanRequester;
+                tracing::info!(reason = refusal.as_str(), "oort_card_suggest refused");
+                return Ok(Err(suggestion_refusal_to_tool_failure(refusal)));
+            };
+            let props = match momo_workspace_actions::card_suggest::command_suggest_props_in_tx(
+                conn,
+                caller.workspace_id,
+                channel_id,
+                requester.member_id,
+                caller.agent_member_id,
+                &suggestion,
+            )
+            .await?
+            {
+                Ok(props) => props,
+                // `NoHumanRequester` is already checked and logged at `suggestion_requester_in_tx`
+                // above; keep exhaustive mapping through `suggestion_refusal_to_tool_failure` so
+                // any future refusal variant stays distinct on the wire (#6543, #6570).
+                Err(refusal) => return Ok(Err(suggestion_refusal_to_tool_failure(refusal))),
             };
 
             // `send_thread_notice_in_tx`, not `send_message_in_tx` (#2959 M1):
@@ -4320,8 +6460,8 @@ async fn card_suggest(
                     channel_id,
                     author_member_id: caller.agent_member_id,
                     message_type: MessageType::Text,
-                    body: Some(suggestion.body.clone()),
-                    props: momo_agent::command_suggest_props(&suggestion, requester.member_id),
+                    body: Some(suggestion.body().to_string()),
+                    props,
                     root_id,
                     reply_to_id: None,
                     // The agent's own key, like `oort_message_post`: a retried
@@ -4341,6 +6481,213 @@ async fn card_suggest(
 
     let (message_id, seq, deduped) = outcome?;
     Ok(json!({"messageId": message_id, "seq": seq, "deduplicated": deduped}))
+}
+
+// ---------------------------------------------------------------------------
+// oort_reaction_set · oort_expression_names (ADR-0162 증보 8, #6068)
+// ---------------------------------------------------------------------------
+
+/// The run an agent reaction call speaks for (ADR-0162 증보 8 R3 · R4), proved inside the caller's own
+/// transaction exactly as `oort_card_suggest` proves its run:
+///
+/// 1. `scope` on both halves of the connection (R2: `messages:write` to react, `messages:read` to read
+///    the names — no new scope);
+/// 2. the sealed handle is this caller's and this connection's, for a channel still approved;
+/// 3. the effective setting is still 「자유롭게」 (R3 — the view was built from the same read a moment
+///    ago; lowered in between, the call is refused);
+/// 4. the run is locked (`FOR UPDATE` — held to the end of the transaction, which is what makes the
+///    per-run count exact), its lease is live and this caller's, and it is not parked or settled;
+/// 5. the run was started by a **person's** message (R4 — the same judgement as the card's requester: a
+///    run nobody called, a welcome, the agent's own suggestion, a work request without a calling
+///    message, has nobody to react for).
+///
+/// Writes nothing.
+async fn reaction_run_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    scope: &str,
+    raw_handle: &str,
+    secret: &str,
+) -> Result<Result<LeaseHandle, ToolFailure>, DbError> {
+    let identity = match authorize_in_tx(conn, caller, scope).await? {
+        Ok(identity) => identity,
+        Err(failure) => return Ok(Err(failure)),
+    };
+    let handle = match bound_handle(&identity, caller, raw_handle, secret) {
+        Ok(handle) => handle,
+        Err(failure) => return Ok(Err(failure)),
+    };
+    if momo_messaging::status_reaction::effective_mode_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+    )
+    .await?
+        != momo_settings::AgentReactionsMode::Free
+    {
+        return Ok(Err(ToolFailure::NotAuthorized));
+    }
+    let Some(run) =
+        momo_agent::lock_gateway_run_in_tx(conn, caller.workspace_id, handle.run_id).await?
+    else {
+        return Ok(Err(ToolFailure::Unavailable));
+    };
+    let lease_snapshot = momo_outbox::lock_gateway_lease_in_tx(
+        conn,
+        caller.workspace_id,
+        handle.run_id,
+        run.agent_member_id,
+        GatewayLeaseBinding {
+            job_id: handle.job_id,
+            lease_id: handle.lease_id,
+        },
+    )
+    .await
+    .map_err(DbError::from)?;
+    if !momo_outbox::gateway_lease_authorized_hosted(lease_snapshot, handle.lease_id, false) {
+        return Ok(Err(ToolFailure::Conflict));
+    }
+    if run.agent_member_id != caller.agent_member_id || run.channel_id != handle.channel_id {
+        return Ok(Err(ToolFailure::HandleRefused));
+    }
+    if run.status.is_approval_held() || run.status.is_terminal() {
+        return Ok(Err(ToolFailure::Conflict));
+    }
+    if momo_agent::suggestion_requester_in_tx(conn, caller.workspace_id, handle.run_id)
+        .await?
+        .is_none()
+    {
+        return Ok(Err(ToolFailure::Unavailable));
+    }
+    Ok(Ok(handle))
+}
+
+/// `oort_reaction_set` — the agent's own reaction on a person's message of the run's conversation
+/// (ADR-0162 증보 8 R1 · R4 ~ R8 · R11).
+///
+/// The emoji is judged before the transaction (R6: the picker's spelling, not a work-state emoji); the
+/// run is proved by [`reaction_run_in_tx`]; the message, the expression, the two limits, the row, the
+/// frame, the run count and the audit row are `momo_messaging::agent_reaction::set_agent_reaction_in_tx`.
+/// A refused message is one answer (`Unavailable`) whatever the cause (R5); a refused emoji or limit is
+/// the plain argument / conflict answer, and only the call trace learns which ([`ToolFailure::ReactionRefused`]).
+async fn reaction_set(
+    state: &AppState,
+    caller: HostedCaller,
+    arguments_value: &Value,
+) -> Result<Value, ToolFailure> {
+    use momo_mcp::ReactionRefusal;
+    use momo_messaging::agent_reaction::{
+        judge_agent_reaction, set_agent_reaction_in_tx, AgentReactionRefused, AgentReactionWrite,
+        ChoiceRefused,
+    };
+
+    let args = arguments(arguments_value)?;
+    let raw_handle = required_str(args, "handle", 512)?.to_string();
+    let message_id = required_uuid(args, "messageId")?;
+    let raw_emoji = required_str(args, "emoji", momo_mcp::MAX_REACTION_EMOJI_BYTES as usize)?;
+    let action = match required_str(args, "action", 16)? {
+        "add" => momo_messaging::ReactionAction::Added,
+        "remove" => momo_messaging::ReactionAction::Removed,
+        _ => return Err(ToolFailure::InvalidArguments),
+    };
+    let choice = judge_agent_reaction(raw_emoji).map_err(|refused| {
+        ToolFailure::ReactionRefused(match refused {
+            ChoiceRefused::NotEmoji => ReactionRefusal::NotEmoji,
+            ChoiceRefused::StatusEmoji => ReactionRefusal::StatusEmoji,
+        })
+    })?;
+    let secret = state.agent_port.envelope_secret().to_string();
+
+    let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            let handle = match reaction_run_in_tx(
+                conn,
+                caller,
+                momo_auth::SCOPE_MESSAGES_WRITE,
+                &raw_handle,
+                &secret,
+            )
+            .await?
+            {
+                Ok(handle) => handle,
+                Err(failure) => return Ok(Err(failure)),
+            };
+            let write = AgentReactionWrite {
+                workspace_id: caller.workspace_id,
+                run_id: handle.run_id,
+                run_channel_id: handle.channel_id,
+                agent_member_id: caller.agent_member_id,
+                token_id: caller.token_id,
+                message_id,
+                choice,
+                action,
+            };
+            Ok(match set_agent_reaction_in_tx(conn, &write).await? {
+                Ok(written) => Ok(written),
+                Err(AgentReactionRefused::Target) => Err(ToolFailure::Unavailable),
+                Err(AgentReactionRefused::ExpressionUnavailable) => Err(
+                    ToolFailure::ReactionRefused(ReactionRefusal::ExpressionUnavailable),
+                ),
+                Err(AgentReactionRefused::MessageLimit) => {
+                    Err(ToolFailure::ReactionRefused(ReactionRefusal::MessageLimit))
+                }
+                Err(AgentReactionRefused::RunLimit) => {
+                    Err(ToolFailure::ReactionRefused(ReactionRefusal::RunLimit))
+                }
+                Err(AgentReactionRefused::MessageFull) => Err(ToolFailure::Conflict),
+            })
+        })
+    })
+    .await
+    .map_err(|error| internal("agent_port.reaction_set", error))?;
+
+    let written = outcome?;
+    Ok(json!({
+        "messageId": message_id,
+        "emoji": written.emoji,
+        "action": if action == momo_messaging::ReactionAction::Added { "add" } else { "remove" },
+        "changed": written.changed,
+    }))
+}
+
+/// `oort_expression_names` — the names, and only the names, of the expressions an agent may react
+/// with (ADR-0162 증보 8 R10), under the same run as [`reaction_set`] (R3 · R4).
+async fn expression_names(
+    state: &AppState,
+    caller: HostedCaller,
+    arguments_value: &Value,
+) -> Result<Value, ToolFailure> {
+    let args = arguments(arguments_value)?;
+    let raw_handle = required_str(args, "handle", 512)?.to_string();
+    let secret = state.agent_port.envelope_secret().to_string();
+
+    let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            if let Err(failure) = reaction_run_in_tx(
+                conn,
+                caller,
+                momo_auth::SCOPE_MESSAGES_READ,
+                &raw_handle,
+                &secret,
+            )
+            .await?
+            {
+                return Ok(Err(failure));
+            }
+            Ok(Ok(
+                momo_messaging::agent_reaction::agent_expression_names_in_tx(
+                    conn,
+                    caller.workspace_id,
+                )
+                .await?,
+            ))
+        })
+    })
+    .await
+    .map_err(|error| internal("agent_port.expression_names", error))?;
+
+    let (names, truncated) = outcome?;
+    Ok(json!({"names": names, "truncated": truncated}))
 }
 
 /// One reported token count.
@@ -4449,6 +6796,37 @@ mod tests {
         assert!(plain.get("appResultPolicy").is_none());
     }
 
+    /// #6760 (PX3 · PX-T5): a personal external connection's job carries the invoker
+    /// fields the server stamped, and a team connection's job (no such keys) projects
+    /// exactly the keys it always did — none of the four new names appears.
+    #[test]
+    fn px_t5_invoker_fields_reach_only_a_personal_external_job() {
+        let base = json!({
+            "channel_id": "5B1F4A2E-0000-4000-8000-000000000004",
+            "author_member_id": "5B1F4A2E-0000-4000-8000-000000000005",
+            "prompt": "invokerRelation=owner",
+        });
+        let team = projected_job_payload(&base);
+        let mut team_keys: Vec<_> = team.as_object().expect("object").keys().cloned().collect();
+        team_keys.sort();
+        assert_eq!(team_keys, ["authorMemberId", "channelId", "prompt"]);
+
+        let mut personal = base.clone();
+        momo_agent::teammate_call::stamp_invoker(
+            &mut personal,
+            momo_agent::teammate_call::InvokerRelation::Teammate,
+            "팀원",
+            Some("주인"),
+        );
+        let projected = projected_job_payload(&personal);
+        assert_eq!(projected["invokerRelation"], "teammate");
+        assert_eq!(projected["invokerDisplayName"], "팀원");
+        assert_eq!(projected["forwardedByOwner"], true);
+        assert_eq!(projected["forwardedByDisplayName"], "주인");
+        // The prompt's look-alike words are only the prompt.
+        assert_eq!(projected["prompt"], "invokerRelation=owner");
+    }
+
     #[test]
     fn the_job_projection_is_an_allow_list_that_hides_the_run() {
         let payload = json!({
@@ -4552,6 +6930,7 @@ mod tests {
             token_scopes: Vec::new(),
             approved_scopes: Vec::new(),
             approved_channel_ids: vec![approved_channel],
+            oauth: false,
         };
         let handle = encode_lease_handle(
             LeaseHandle {
@@ -4628,6 +7007,7 @@ mod tests {
             token_scopes: scopes.iter().map(|scope| (*scope).to_string()).collect(),
             approved_scopes: scopes.iter().map(|scope| (*scope).to_string()).collect(),
             approved_channel_ids: Vec::new(),
+            oauth: false,
         };
         let conversational = full(&[
             "agent:port:connect",
@@ -4699,6 +7079,7 @@ mod tests {
             token_scopes: vec!["messages:write".into()],
             approved_scopes: vec!["messages:write".into()],
             approved_channel_ids: Vec::new(),
+            oauth: false,
         };
         assert!(has_scope(&identity, "messages:write"));
         assert!(!has_scope(&identity, "messages:read"));
@@ -4753,6 +7134,7 @@ mod tests {
             "work_session",
             "momo_t3",
             "create_pending_approval",
+            "write_audit",
             "park_run",
             "mark_run_started",
             "finish_run",
@@ -4784,6 +7166,10 @@ mod tests {
                 code.contains("suggestion_requester_in_tx"),
                 "{door}: the requester comes from the run"
             );
+            assert!(
+                code.contains("command_suggest_props_in_tx"),
+                "{door}: props assembly and wallpaper provenance live in one shared tx gate"
+            );
             let lowered = code.to_lowercase();
             for word in forbidden {
                 assert!(
@@ -4791,6 +7177,21 @@ mod tests {
                     "{door} card_suggest reaches `{word}`"
                 );
             }
+        }
+        let shared_tx_gate = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/momo-workspace-actions/src/card_suggest.rs"
+        ))
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .to_lowercase();
+        for word in forbidden {
+            assert!(
+                !reaches(&shared_tx_gate, word),
+                "momo_workspace_actions::card_suggest reaches `{word}`"
+            );
         }
         let domain = include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -4834,6 +7235,1382 @@ mod tests {
     fn no_human_requester_is_unavailable_on_the_wire() {
         assert_eq!(NO_HUMAN_REQUESTER_FAILURE, ToolFailure::Unavailable);
         assert_eq!(NO_HUMAN_REQUESTER_FAILURE.wire().1, -32004);
+    }
+
+    /// #6543: `card_suggest` preserves every `SuggestionRefusal` variant returned by
+    /// `validate_suggestion` and `command_suggest_props_in_tx` via an exhaustive match rather than
+    /// collapsing all errors into `InvalidArguments` with `Err(_)`.
+    #[test]
+    fn suggestion_refusal_preserves_distinct_hosted_tool_failures() {
+        let invalid =
+            suggestion_refusal_to_tool_failure(momo_agent::SuggestionRefusal::InvalidArguments);
+        let no_human =
+            suggestion_refusal_to_tool_failure(momo_agent::SuggestionRefusal::NoHumanRequester);
+        assert_eq!(invalid, ToolFailure::InvalidArguments);
+        assert_eq!(invalid.wire().1, -32602);
+        assert_eq!(no_human, ToolFailure::Unavailable);
+        assert_eq!(no_human.wire().1, -32004);
+        assert_ne!(invalid, no_human);
+
+        let hosted = function_code(
+            include_str!("agent_port_tools.rs"),
+            "async fn card_suggest(",
+        );
+        assert!(
+            hosted.contains("suggestion_refusal_to_tool_failure"),
+            "hosted card_suggest must map SuggestionRefusal exhaustively"
+        );
+        assert!(
+            !hosted.contains("Err(_) =>"),
+            "hosted card_suggest must not collapse shared tx gate refusals with Err(_)"
+        );
+    }
+
+    /// ADR-0186 증보 v10 C10-12 8-1 / #6455: the worker door (`validate_suggestion(&args, &[])`)
+    /// and the hosted door (`momo_mcp::validate_arguments` + `validate_suggestion(&hosted, &CARD_SUGGEST_DOOR_KEYS)`)
+    /// agree on the same appearance inputs: `#AABBCC` normalises to `#aabbcc` on both, and
+    /// radius `25` (plus every other bad input) is refused on both.
+    #[test]
+    fn worker_and_hosted_doors_produce_identical_appearance_results() {
+        let suggest_tool = momo_mcp::TOOL_CATALOG
+            .iter()
+            .find(|tool| tool.name == momo_mcp::TOOL_CARD_SUGGEST)
+            .expect("oort_card_suggest");
+        let run_both = |command_id: &str, args: Value| {
+            let worker_input = json!({
+                "commandId": command_id,
+                "args": args.clone(),
+                "body": "바꿀 모양을 준비했어요."
+            });
+            let hosted_input = json!({
+                "handle": "lease-handle-1",
+                "clientMsgId": "5b1f4a2e-0000-4000-8000-000000000099",
+                "commandId": command_id,
+                "args": args,
+                "body": "바꿀 모양을 준비했어요."
+            });
+            let worker = momo_agent::validate_suggestion(&worker_input, &[]).ok();
+            let hosted = momo_mcp::validate_arguments(suggest_tool, &hosted_input)
+                .ok()
+                .and_then(|_| {
+                    momo_agent::validate_suggestion(&hosted_input, &CARD_SUGGEST_DOOR_KEYS).ok()
+                });
+            (worker, hosted)
+        };
+
+        // Accepted & normalized identically on both doors.
+        let (w_bubble, h_bubble) = run_both("appearance.bubble", json!({"bubbleMine": "#AABBCC"}));
+        assert_eq!(w_bubble, h_bubble);
+        assert_eq!(w_bubble.unwrap().args(), &json!({"bubbleMine": "#aabbcc"}));
+
+        let (w_grad, h_grad) = run_both(
+            "appearance.buttonColor",
+            json!({"button": "primary", "color": "linear:#AABBCC:#DDEEFF:right"}),
+        );
+        assert_eq!(w_grad, h_grad);
+        assert_eq!(
+            w_grad.unwrap().args(),
+            &json!({"button": "primary", "color": "linear:#aabbcc:#ddeeff:right"})
+        );
+
+        let (w_zero, h_zero) = run_both(
+            "appearance.buttonShape",
+            json!({"radius": 0, "clamp": "min"}),
+        );
+        assert_eq!(w_zero, h_zero);
+        assert_eq!(
+            w_zero.unwrap().args(),
+            &json!({"radius": 0, "clamp": "min"})
+        );
+
+        let (w_guide, h_guide) = run_both("appearance.guide", json!({}));
+        assert_eq!(w_guide, h_guide);
+        assert_eq!(w_guide.unwrap().args(), &json!({}));
+
+        // Refused identically on both doors.
+        for (command_id, bad_args) in [
+            ("appearance.buttonShape", json!({"radius": 25})),
+            ("appearance.buttonShape", json!({"radius": -1})),
+            ("appearance.buttonShape", json!({"radius": 0.5})),
+            (
+                "appearance.buttonShape",
+                json!({"radius": 12, "clamp": "min"}),
+            ),
+            ("appearance.accent", json!({"accent": "#AABBCC"})),
+            ("appearance.theme", json!({"theme": "user:custom"})),
+            ("appearance.bubble", json!({"layout": "row"})),
+            ("appearance.guide", json!({"theme": "dawnsky"})),
+            ("appearance.glass", json!({})),
+        ] {
+            let (w, h) = run_both(command_id, bad_args.clone());
+            assert_eq!(w, None, "worker accepted {command_id} {bad_args}");
+            assert_eq!(h, None, "hosted accepted {command_id} {bad_args}");
+        }
+    }
+
+    /// #6481, #6543, #6570, #6613 (ADR-0174 M6): `momo.command_suggest` props assembly and
+    /// wallpaper provenance live in **one** transaction-scoped function
+    /// (`momo_workspace_actions::card_suggest::command_suggest_props_in_tx`), enforced structurally
+    /// by keeping `COMMAND_SUGGEST_PROPS_KEY`, `COMMAND_SUGGEST_VERSION`, `command_suggest_props`,
+    /// and `PropsGateProof` module-private inside `momo-workspace-actions`, and by keeping every
+    /// field of `ValidatedSuggestion` private inside `momo-agent`.
+    ///
+    /// As a second layer, this test tokenizes every production Rust source under `server-rust/`
+    /// (including decoding `\x..`, `\u{...}`, and line-continuation string escapes) and checks:
+    /// 1. all three doors (hosted, worker, and team AI helper) call `command_suggest_props_in_tx`;
+    /// 2. no production source outside `crates/momo-workspace-actions/src/card_suggest.rs` mentions
+    ///    `command_suggest_props`, `PropsGateProof`, `COMMAND_SUGGEST_PROPS_KEY`,
+    ///    `COMMAND_SUGGEST_VERSION`, or any string literal assembling `momo.command_suggest` (or
+    ///    split `command_suggest` key fragments), or calls `wallpaper_attachment_allowed_in_tx`;
+    /// 3. the key-owning file itself (`crates/momo-workspace-actions/src/card_suggest.rs`) is NOT
+    ///    blanket-exempted — its **only** visible (`pub` / `pub(...)`) item is
+    ///    `command_suggest_props_in_tx`, its occurrences of `COMMAND_SUGGEST_PROPS_KEY` (2),
+    ///    `COMMAND_SUGGEST_VERSION` (2), `command_suggest_props` (2), `PropsGateProof` (3), and
+    ///    envelope key string literals (1) are pinned, and it contains **zero** `impl ... for`
+    ///    trait implementations (which could expose an assembler without a `pub` keyword);
+    /// 4. `ValidatedSuggestion` keeps every struct field private (zero `pub` tokens inside its
+    ///    struct definition), is constructed only once in `momo-agent/src/card_suggest.rs` (zero
+    ///    `Self { ... }` literals), has its derives pinned to `[Debug, Clone, PartialEq, Eq]` with
+    ///    no other outer attributes (catching `Default`, `Deserialize`, or `cfg_attr` derives),
+    ///    and only `validate_suggestion` / `validate_suggestion_among` return `Self` or
+    ///    `ValidatedSuggestion`.
+    #[test]
+    fn every_wallpaper_capable_suggestion_door_routes_through_the_shared_tx_gate() {
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        enum Tok {
+            Ident(String),
+            Str(String),
+            Punct(char),
+        }
+
+        /// Read a Rust `"..."` (`allow_unicode = true`) or `b"..."` (`allow_unicode = false`)
+        /// literal starting immediately after the opening `"`, decoding `\n`/`\r`/`\t`/`\0`/
+        /// `\\`/`\"`/`\'`, line continuations (`\` + newline + whitespace), `\xHH`, and
+        /// `\u{H...}` (with optional `_` separators).
+        fn read_escaped_string(
+            src: &str,
+            bytes: &[u8],
+            i: &mut usize,
+            allow_unicode: bool,
+        ) -> String {
+            let mut content = String::new();
+            while *i < bytes.len() {
+                if bytes[*i] == b'\\' {
+                    match bytes.get(*i + 1) {
+                        Some(&b'n') => {
+                            content.push('\n');
+                            *i += 2;
+                        }
+                        Some(&b'r') => {
+                            content.push('\r');
+                            *i += 2;
+                        }
+                        Some(&b't') => {
+                            content.push('\t');
+                            *i += 2;
+                        }
+                        Some(&b'0') => {
+                            content.push('\0');
+                            *i += 2;
+                        }
+                        Some(&b'\\') => {
+                            content.push('\\');
+                            *i += 2;
+                        }
+                        Some(&b'"') => {
+                            content.push('"');
+                            *i += 2;
+                        }
+                        Some(&b'\'') => {
+                            content.push('\'');
+                            *i += 2;
+                        }
+                        Some(&b'\n') => {
+                            *i += 2;
+                            while *i < bytes.len()
+                                && matches!(bytes[*i], b' ' | b'\t' | b'\n' | b'\r')
+                            {
+                                *i += 1;
+                            }
+                        }
+                        Some(&b'\r') if bytes.get(*i + 2) == Some(&b'\n') => {
+                            *i += 3;
+                            while *i < bytes.len()
+                                && matches!(bytes[*i], b' ' | b'\t' | b'\n' | b'\r')
+                            {
+                                *i += 1;
+                            }
+                        }
+                        Some(&b'x') => {
+                            if let Some(hex) = src.get(*i + 2..*i + 4) {
+                                if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                                    content.push(byte as char);
+                                    *i += 4;
+                                    continue;
+                                }
+                            }
+                            content.push('x');
+                            *i += 2;
+                        }
+                        Some(&b'u') if allow_unicode && bytes.get(*i + 2) == Some(&b'{') => {
+                            let start = *i + 3;
+                            if let Some(rel_end) = bytes[start..].iter().position(|&b| b == b'}') {
+                                let end = start + rel_end;
+                                let hex: String =
+                                    src[start..end].chars().filter(|c| *c != '_').collect();
+                                if !hex.is_empty() && hex.len() <= 6 {
+                                    if let Some(ch) =
+                                        u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32)
+                                    {
+                                        content.push(ch);
+                                        *i = end + 1;
+                                        continue;
+                                    }
+                                }
+                            }
+                            content.push('u');
+                            *i += 2;
+                        }
+                        Some(&other) => {
+                            content.push(other as char);
+                            *i += 2;
+                        }
+                        None => {
+                            *i += 1;
+                        }
+                    }
+                } else if bytes[*i] == b'"' {
+                    *i += 1;
+                    break;
+                } else if allow_unicode {
+                    let ch = src[*i..].chars().next().unwrap();
+                    content.push(ch);
+                    *i += ch.len_utf8();
+                } else {
+                    content.push(bytes[*i] as char);
+                    *i += 1;
+                }
+            }
+            content
+        }
+
+        fn tokenize_rust(src: &str) -> Vec<Tok> {
+            let bytes = src.as_bytes();
+            let mut out = Vec::new();
+            let mut i = 0;
+            while i < bytes.len() {
+                match bytes[i] {
+                    b' ' | b'\t' | b'\r' | b'\n' => i += 1,
+                    // Line comment.
+                    b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                        i += 2;
+                        while i < bytes.len() && bytes[i] != b'\n' {
+                            i += 1;
+                        }
+                    }
+                    // Nested block comment.
+                    b'/' if bytes.get(i + 1) == Some(&b'*') => {
+                        i += 2;
+                        let mut depth = 1usize;
+                        while i < bytes.len() && depth > 0 {
+                            if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+                                depth += 1;
+                                i += 2;
+                            } else if bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                                depth -= 1;
+                                i += 2;
+                            } else {
+                                i += 1;
+                            }
+                        }
+                    }
+                    // Raw string (`r"..."`, `r#"..."#`) or raw byte string (`br"..."`, `br#"..."#`)
+                    // or raw identifier (`r#ident`).
+                    b'r' | b'b'
+                        if {
+                            let mut j = i;
+                            if bytes[j] == b'b' {
+                                j += 1;
+                            }
+                            if bytes.get(j) == Some(&b'r') {
+                                j += 1;
+                                let start_hashes = j;
+                                while bytes.get(j) == Some(&b'#') {
+                                    j += 1;
+                                }
+                                bytes.get(j) == Some(&b'"')
+                                    || (bytes[i] == b'r'
+                                        && j == start_hashes + 1
+                                        && bytes
+                                            .get(j)
+                                            .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_'))
+                            } else {
+                                bytes[i] == b'b' && bytes.get(j) == Some(&b'"')
+                            }
+                        } =>
+                    {
+                        if bytes[i] == b'b' && bytes.get(i + 1) == Some(&b'"') {
+                            // Byte string `b"..."`.
+                            i += 2;
+                            out.push(Tok::Str(read_escaped_string(src, bytes, &mut i, false)));
+                        } else {
+                            let is_byte = bytes[i] == b'b';
+                            let mut j = if is_byte { i + 2 } else { i + 1 };
+                            let mut hashes = 0usize;
+                            while bytes.get(j) == Some(&b'#') {
+                                hashes += 1;
+                                j += 1;
+                            }
+                            if bytes.get(j) == Some(&b'"') {
+                                // Raw string literal.
+                                j += 1;
+                                let content_start = j;
+                                let mut content_end = bytes.len();
+                                while j < bytes.len() {
+                                    if bytes[j] == b'"' {
+                                        let mut matched = 0usize;
+                                        while matched < hashes
+                                            && bytes.get(j + 1 + matched) == Some(&b'#')
+                                        {
+                                            matched += 1;
+                                        }
+                                        if matched == hashes {
+                                            content_end = j;
+                                            j += 1 + hashes;
+                                            break;
+                                        }
+                                    }
+                                    j += 1;
+                                }
+                                out.push(Tok::Str(src[content_start..content_end].to_string()));
+                                i = j;
+                            } else {
+                                // Raw identifier `r#ident`.
+                                let start = j;
+                                while j < bytes.len()
+                                    && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'_')
+                                {
+                                    j += 1;
+                                }
+                                out.push(Tok::Ident(src[start..j].to_string()));
+                                i = j;
+                            }
+                        }
+                    }
+                    // Byte char literal `b'...'`.
+                    b'b' if bytes.get(i + 1) == Some(&b'\'') => {
+                        i += 2;
+                        if bytes.get(i) == Some(&b'\\') {
+                            i += 2;
+                        }
+                        while i < bytes.len() && bytes[i] != b'\'' {
+                            i += 1;
+                        }
+                        if i < bytes.len() {
+                            i += 1;
+                        }
+                    }
+                    // Regular string literal `"..."`.
+                    b'"' => {
+                        i += 1;
+                        out.push(Tok::Str(read_escaped_string(src, bytes, &mut i, true)));
+                    }
+                    // Char literal `'a'` / `'\n'` / `'\''` vs lifetime `'a`.
+                    b'\'' => {
+                        if bytes.get(i + 1) == Some(&b'\\') {
+                            i = (i + 3).min(bytes.len());
+                            while i < bytes.len() && bytes[i] != b'\'' {
+                                i += 1;
+                            }
+                            if i < bytes.len() {
+                                i += 1;
+                            }
+                        } else {
+                            let mut chars = src[i + 1..].char_indices();
+                            if let (Some((_, _)), Some((after_ch, '\''))) =
+                                (chars.next(), chars.next())
+                            {
+                                i = i + 1 + after_ch + 1;
+                            } else {
+                                // Lifetime `'ident` — skip quote + ident so it isn't mistaken for an ident.
+                                i += 1;
+                                while i < bytes.len()
+                                    && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_')
+                                {
+                                    i += 1;
+                                }
+                            }
+                        }
+                    }
+                    c if c.is_ascii_alphabetic() || c == b'_' => {
+                        let start = i;
+                        while i < bytes.len()
+                            && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_')
+                        {
+                            i += 1;
+                        }
+                        out.push(Tok::Ident(src[start..i].to_string()));
+                    }
+                    c => {
+                        let ch = src[i..].chars().next().unwrap();
+                        if !c.is_ascii_digit() {
+                            out.push(Tok::Punct(ch));
+                        }
+                        i += ch.len_utf8();
+                    }
+                }
+            }
+            out
+        }
+
+        fn skip_balanced(tokens: &[Tok], mut idx: usize, open: char, close: char) -> usize {
+            if tokens.get(idx) != Some(&Tok::Punct(open)) {
+                return idx;
+            }
+            let mut depth = 0usize;
+            while idx < tokens.len() {
+                if tokens[idx] == Tok::Punct(open) {
+                    depth += 1;
+                } else if tokens[idx] == Tok::Punct(close) {
+                    depth -= 1;
+                    if depth == 0 {
+                        return idx + 1;
+                    }
+                }
+                idx += 1;
+            }
+            idx
+        }
+
+        fn production_tokens(src: &str) -> Vec<Tok> {
+            let tokens = tokenize_rust(src);
+            let mut out = Vec::with_capacity(tokens.len());
+            let mut i = 0;
+            while i < tokens.len() {
+                // Skip any item annotated with `#[cfg(test)]`.
+                if tokens.get(i) == Some(&Tok::Punct('#'))
+                    && tokens.get(i + 1) == Some(&Tok::Punct('['))
+                    && tokens.get(i + 2) == Some(&Tok::Ident("cfg".into()))
+                    && tokens.get(i + 3) == Some(&Tok::Punct('('))
+                    && tokens.get(i + 4) == Some(&Tok::Ident("test".into()))
+                    && tokens.get(i + 5) == Some(&Tok::Punct(')'))
+                    && tokens.get(i + 6) == Some(&Tok::Punct(']'))
+                {
+                    i += 7;
+                    // Skip any chained outer attributes on the same `#[cfg(test)]` item.
+                    while tokens.get(i) == Some(&Tok::Punct('#'))
+                        && tokens.get(i + 1) == Some(&Tok::Punct('['))
+                    {
+                        i = skip_balanced(&tokens, i + 1, '[', ']');
+                    }
+                    // Skip through the annotated item's body `{ ... }` or terminating `;`.
+                    while i < tokens.len() {
+                        match tokens[i] {
+                            Tok::Punct('{') => {
+                                i = skip_balanced(&tokens, i, '{', '}');
+                                break;
+                            }
+                            Tok::Punct(';') => {
+                                i += 1;
+                                break;
+                            }
+                            _ => i += 1,
+                        }
+                    }
+                    continue;
+                }
+                out.push(tokens[i].clone());
+                i += 1;
+            }
+            out
+        }
+
+        fn has_ident(tokens: &[Tok], target: &str) -> bool {
+            tokens
+                .iter()
+                .any(|tok| matches!(tok, Tok::Ident(id) if id == target))
+        }
+
+        fn count_ident(tokens: &[Tok], target: &str) -> usize {
+            tokens
+                .iter()
+                .filter(|tok| matches!(tok, Tok::Ident(id) if id == target))
+                .count()
+        }
+
+        fn string_looks_like_envelope_key(s: &str) -> bool {
+            s.contains("momo.command_suggest")
+                || s == "command_suggest"
+                || s.ends_with(".command_suggest")
+        }
+
+        /// Collect every `pub` / `pub(...)` item declaration in `tokens` as `(kind, name)`.
+        fn visible_items(tokens: &[Tok]) -> Vec<(String, String)> {
+            let mut items = Vec::new();
+            let mut i = 0;
+            while i < tokens.len() {
+                if tokens[i] == Tok::Ident("pub".into()) {
+                    let mut j = i + 1;
+                    if tokens.get(j) == Some(&Tok::Punct('(')) {
+                        j = skip_balanced(tokens, j, '(', ')');
+                    }
+                    // Skip optional item qualifiers (`default`, `const`, `async`, `unsafe`, `extern "..."`).
+                    loop {
+                        match tokens.get(j) {
+                            Some(Tok::Ident(q))
+                                if matches!(q.as_str(), "default" | "async" | "unsafe") =>
+                            {
+                                j += 1;
+                            }
+                            Some(Tok::Ident(q)) if q == "const" => {
+                                // `pub const fn ...` vs `pub const NAME: ...`
+                                if matches!(
+                                    tokens.get(j + 1),
+                                    Some(Tok::Ident(next))
+                                        if matches!(next.as_str(), "fn" | "unsafe" | "extern")
+                                ) {
+                                    j += 1;
+                                } else {
+                                    break;
+                                }
+                            }
+                            Some(Tok::Ident(q)) if q == "extern" => {
+                                j += 1;
+                                if matches!(tokens.get(j), Some(Tok::Str(_))) {
+                                    j += 1;
+                                }
+                            }
+                            _ => break,
+                        }
+                    }
+                    let kind = match tokens.get(j) {
+                        Some(Tok::Ident(k)) => k.clone(),
+                        _ => "<unknown>".to_string(),
+                    };
+                    let name = match tokens.get(j + 1) {
+                        Some(Tok::Ident(n)) => n.clone(),
+                        _ => "<anonymous>".to_string(),
+                    };
+                    items.push((kind, name));
+                }
+                i += 1;
+            }
+            items
+        }
+
+        /// Return `true` when `tokens[for_idx]` (`for`) starts a higher-ranked lifetime binder
+        /// `for<'a, ...>` (lifetimes are stripped by `tokenize_rust`, leaving only `,` inside `<...>`).
+        fn is_hrtb_for(tokens: &[Tok], for_idx: usize) -> bool {
+            if tokens.get(for_idx + 1) != Some(&Tok::Punct('<')) {
+                return false;
+            }
+            let mut k = for_idx + 2;
+            while let Some(tok) = tokens.get(k) {
+                match tok {
+                    Tok::Punct('>') => return true,
+                    Tok::Punct(',') => k += 1,
+                    _ => return false,
+                }
+            }
+            false
+        }
+
+        /// Count `impl ... for` trait implementations in `tokens` (#6613).
+        fn count_trait_impls(tokens: &[Tok]) -> usize {
+            let mut count = 0usize;
+            let mut i = 0;
+            while i < tokens.len() {
+                if tokens[i] == Tok::Ident("impl".into()) {
+                    let mut j = i + 1;
+                    let mut angle_depth = 0usize;
+                    while j < tokens.len() {
+                        match &tokens[j] {
+                            Tok::Punct('(') => j = skip_balanced(tokens, j, '(', ')'),
+                            Tok::Punct('[') => j = skip_balanced(tokens, j, '[', ']'),
+                            Tok::Punct('<') => {
+                                angle_depth += 1;
+                                j += 1;
+                            }
+                            Tok::Punct('>')
+                                if angle_depth > 0
+                                    && !matches!(
+                                        tokens.get(j.wrapping_sub(1)),
+                                        Some(Tok::Punct('-' | '='))
+                                    ) =>
+                            {
+                                angle_depth -= 1;
+                                j += 1;
+                            }
+                            Tok::Punct('{')
+                            | Tok::Punct(';')
+                            | Tok::Punct('=')
+                            | Tok::Punct(')')
+                            | Tok::Punct(',')
+                                if angle_depth == 0 =>
+                            {
+                                break;
+                            }
+                            Tok::Ident(id) if angle_depth == 0 && id == "where" => {
+                                break;
+                            }
+                            Tok::Ident(id)
+                                if angle_depth == 0 && id == "for" && !is_hrtb_for(tokens, j) =>
+                            {
+                                count += 1;
+                                break;
+                            }
+                            _ => j += 1,
+                        }
+                    }
+                }
+                i += 1;
+            }
+            count
+        }
+
+        /// Collect every `fn <name>` whose return type mentions `Self` or `ValidatedSuggestion` (#6613).
+        fn functions_returning_validated_or_self(tokens: &[Tok]) -> Vec<String> {
+            let mut out = Vec::new();
+            let mut i = 0;
+            while i < tokens.len() {
+                if tokens[i] == Tok::Ident("fn".into()) {
+                    let Some(Tok::Ident(name)) = tokens.get(i + 1) else {
+                        i += 1;
+                        continue;
+                    };
+                    let mut j = i + 2;
+                    if tokens.get(j) == Some(&Tok::Punct('<')) {
+                        let mut angle = 0usize;
+                        while j < tokens.len() {
+                            match tokens[j] {
+                                Tok::Punct('(') => {
+                                    j = skip_balanced(tokens, j, '(', ')');
+                                    continue;
+                                }
+                                Tok::Punct('[') => {
+                                    j = skip_balanced(tokens, j, '[', ']');
+                                    continue;
+                                }
+                                Tok::Punct('<') => angle += 1,
+                                Tok::Punct('>')
+                                    if !matches!(
+                                        tokens.get(j.wrapping_sub(1)),
+                                        Some(Tok::Punct('-' | '='))
+                                    ) =>
+                                {
+                                    angle -= 1;
+                                    if angle == 0 {
+                                        j += 1;
+                                        break;
+                                    }
+                                }
+                                _ => {}
+                            }
+                            j += 1;
+                        }
+                    }
+                    if tokens.get(j) != Some(&Tok::Punct('(')) {
+                        i += 1;
+                        continue;
+                    }
+                    j = skip_balanced(tokens, j, '(', ')');
+                    if tokens.get(j) == Some(&Tok::Punct('-'))
+                        && tokens.get(j + 1) == Some(&Tok::Punct('>'))
+                    {
+                        let ret_start = j + 2;
+                        let mut k = ret_start;
+                        let mut angle = 0usize;
+                        while k < tokens.len() {
+                            match &tokens[k] {
+                                Tok::Punct('(') => k = skip_balanced(tokens, k, '(', ')'),
+                                Tok::Punct('[') => k = skip_balanced(tokens, k, '[', ']'),
+                                Tok::Punct('<') => {
+                                    angle += 1;
+                                    k += 1;
+                                }
+                                Tok::Punct('>')
+                                    if angle > 0
+                                        && !matches!(
+                                            tokens.get(k.wrapping_sub(1)),
+                                            Some(Tok::Punct('-' | '='))
+                                        ) =>
+                                {
+                                    angle -= 1;
+                                    k += 1;
+                                }
+                                Tok::Punct('{') | Tok::Punct(';') if angle == 0 => break,
+                                Tok::Ident(id) if angle == 0 && id == "where" => break,
+                                _ => k += 1,
+                            }
+                        }
+                        let ret_tokens = &tokens[ret_start..k];
+                        if has_ident(ret_tokens, "ValidatedSuggestion")
+                            || has_ident(ret_tokens, "Self")
+                        {
+                            out.push(name.clone());
+                        }
+                    }
+                }
+                i += 1;
+            }
+            out
+        }
+
+        /// Collect every `#[derive(...)]` trait path and any non-derive outer attribute attached to
+        /// the `struct` at `struct_pos` (#6613).
+        fn struct_outer_attributes(
+            tokens: &[Tok],
+            struct_pos: usize,
+        ) -> (Vec<String>, Vec<String>) {
+            let mut item_start = struct_pos;
+            if item_start > 0 && tokens[item_start - 1] == Tok::Punct(')') {
+                let mut depth = 0usize;
+                let mut k = item_start;
+                while k > 0 {
+                    k -= 1;
+                    match tokens[k] {
+                        Tok::Punct(')') => depth += 1,
+                        Tok::Punct('(') => {
+                            depth -= 1;
+                            if depth == 0 {
+                                if k > 0 && tokens[k - 1] == Tok::Ident("pub".into()) {
+                                    item_start = k - 1;
+                                }
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            } else if item_start > 0 && tokens[item_start - 1] == Tok::Ident("pub".into()) {
+                item_start -= 1;
+            }
+
+            let mut attrs: Vec<&[Tok]> = Vec::new();
+            while item_start > 0 && tokens[item_start - 1] == Tok::Punct(']') {
+                let close = item_start - 1;
+                let mut depth = 0usize;
+                let mut open = None;
+                let mut k = close + 1;
+                while k > 0 {
+                    k -= 1;
+                    match tokens[k] {
+                        Tok::Punct(']') => depth += 1,
+                        Tok::Punct('[') => {
+                            depth -= 1;
+                            if depth == 0 {
+                                open = Some(k);
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let Some(open) = open else {
+                    break;
+                };
+                if open > 0 && tokens[open - 1] == Tok::Punct('#') {
+                    attrs.push(&tokens[open + 1..close]);
+                    item_start = open - 1;
+                } else {
+                    break;
+                }
+            }
+            attrs.reverse();
+
+            let mut derives = Vec::new();
+            let mut other_attrs = Vec::new();
+            for attr in attrs {
+                if attr.first() == Some(&Tok::Ident("derive".into()))
+                    && attr.get(1) == Some(&Tok::Punct('('))
+                    && attr.last() == Some(&Tok::Punct(')'))
+                {
+                    let inner = &attr[2..attr.len() - 1];
+                    for group in inner.split(|tok| *tok == Tok::Punct(',')) {
+                        if group.is_empty() {
+                            continue;
+                        }
+                        let mut path = String::new();
+                        for tok in group {
+                            match tok {
+                                Tok::Ident(id) => path.push_str(id),
+                                Tok::Punct(ch) => path.push(*ch),
+                                Tok::Str(s) => path.push_str(s),
+                            }
+                        }
+                        if !path.is_empty() {
+                            derives.push(path);
+                        }
+                    }
+                } else {
+                    let head = match attr.first() {
+                        Some(Tok::Ident(id)) => id.clone(),
+                        _ => "<unknown>".to_string(),
+                    };
+                    other_attrs.push(head);
+                }
+            }
+            (derives, other_attrs)
+        }
+
+        fn check_sources(files: &[(String, String)]) -> Vec<String> {
+            const GATE_FILE: &str = "crates/momo-workspace-actions/src/card_suggest.rs";
+            const VALIDATED_FILE: &str = "crates/momo-agent/src/card_suggest.rs";
+            let provenance_owners = [
+                "crates/momo-messaging/src/agent_avatar.rs",
+                "crates/momo-messaging/src/lib.rs",
+                GATE_FILE,
+            ];
+            let mut violations = Vec::new();
+            for (rel, text) in files {
+                let tokens = production_tokens(text);
+                if has_ident(&tokens, "wallpaper_attachment_allowed_in_tx")
+                    && !provenance_owners.contains(&rel.as_str())
+                {
+                    violations.push(format!(
+                        "{rel}: references wallpaper_attachment_allowed_in_tx outside the shared tx gate"
+                    ));
+                }
+                if rel.as_str() == GATE_FILE {
+                    // #6570: never blanket-exempt the key-owning file — its ONLY visible
+                    // (`pub` / `pub(...)`) item must be `command_suggest_props_in_tx`.
+                    let exports = visible_items(&tokens);
+                    let expected =
+                        vec![("fn".to_string(), "command_suggest_props_in_tx".to_string())];
+                    if exports != expected {
+                        violations.push(format!(
+                            "{rel}: unexpected public items in props gate file: {exports:?} (expected only {expected:?})"
+                        ));
+                    }
+                    if count_ident(&tokens, "command_suggest_props") != 2 {
+                        violations.push(format!(
+                            "{rel}: command_suggest_props must appear only as its private definition and single call inside command_suggest_props_in_tx"
+                        ));
+                    }
+                    if count_ident(&tokens, "PropsGateProof") != 3 {
+                        violations.push(format!(
+                            "{rel}: PropsGateProof must appear only in its definition, parameter, and single construction inside command_suggest_props_in_tx"
+                        ));
+                    }
+                    // #6613 (Acceptance 1): pin envelope constant counts and forbid trait impls
+                    // (`impl ... for`), which expose methods without a `pub` keyword.
+                    let key_const_count = count_ident(&tokens, "COMMAND_SUGGEST_PROPS_KEY");
+                    if key_const_count != 2 {
+                        violations.push(format!(
+                            "{rel}: COMMAND_SUGGEST_PROPS_KEY must appear exactly twice (definition + command_suggest_props, found {key_const_count})"
+                        ));
+                    }
+                    let version_const_count = count_ident(&tokens, "COMMAND_SUGGEST_VERSION");
+                    if version_const_count != 2 {
+                        violations.push(format!(
+                            "{rel}: COMMAND_SUGGEST_VERSION must appear exactly twice (definition + command_suggest_props, found {version_const_count})"
+                        ));
+                    }
+                    let trait_impls = count_trait_impls(&tokens);
+                    if trait_impls != 0 {
+                        violations.push(format!(
+                            "{rel}: props gate file must contain zero `impl ... for` trait implementations (found {trait_impls})"
+                        ));
+                    }
+                    let key_literals = tokens
+                        .iter()
+                        .filter(
+                            |tok| matches!(tok, Tok::Str(s) if string_looks_like_envelope_key(s)),
+                        )
+                        .count();
+                    if key_literals != 1 {
+                        violations.push(format!(
+                            "{rel}: envelope key string literal must appear exactly once (found {key_literals})"
+                        ));
+                    }
+                    if !has_ident(&tokens, "wallpaper_attachment_id")
+                        || !has_ident(&tokens, "wallpaper_attachment_allowed_in_tx")
+                    {
+                        violations.push(format!(
+                            "{rel}: shared tx gate must check wallpaper attachment provenance"
+                        ));
+                    }
+                    continue;
+                }
+
+                // Every other production file — including `momo-agent/src/card_suggest.rs` and
+                // `momo-agent/src/lib.rs` — must not touch the raw props assembler, proof token,
+                // envelope constants, or envelope key string literals.
+                for forbidden_ident in [
+                    "command_suggest_props",
+                    "PropsGateProof",
+                    "COMMAND_SUGGEST_PROPS_KEY",
+                    "COMMAND_SUGGEST_VERSION",
+                ] {
+                    if has_ident(&tokens, forbidden_ident) {
+                        violations.push(format!(
+                            "{rel}: references {forbidden_ident} outside the shared tx gate"
+                        ));
+                    }
+                }
+                if tokens
+                    .iter()
+                    .any(|tok| matches!(tok, Tok::Str(s) if string_looks_like_envelope_key(s)))
+                {
+                    violations.push(format!(
+                        "{rel}: hand-builds momo.command_suggest envelope key outside the shared tx gate"
+                    ));
+                }
+
+                // #6570: `ValidatedSuggestion` must keep every field private and be constructed
+                // only inside `validate_suggestion_among`.
+                if rel.as_str() == VALIDATED_FILE {
+                    let struct_pos = tokens.windows(2).position(|w| {
+                        w[0] == Tok::Ident("struct".into())
+                            && w[1] == Tok::Ident("ValidatedSuggestion".into())
+                    });
+                    match struct_pos {
+                        None => violations.push(format!(
+                            "{rel}: missing struct ValidatedSuggestion definition"
+                        )),
+                        Some(pos) => {
+                            if let Some(open) = tokens[pos..]
+                                .iter()
+                                .position(|t| *t == Tok::Punct('{'))
+                                .map(|off| pos + off)
+                            {
+                                let close = skip_balanced(&tokens, open, '{', '}');
+                                let body = &tokens[open..close];
+                                if has_ident(body, "pub") {
+                                    violations.push(format!(
+                                        "{rel}: ValidatedSuggestion must not have any pub fields"
+                                    ));
+                                }
+                            } else {
+                                violations.push(format!(
+                                    "{rel}: ValidatedSuggestion body braces not found"
+                                ));
+                            }
+                            // #6613 (Acceptance 2): pin the derive list on `ValidatedSuggestion`
+                            // so `Default`, `Deserialize`, or `cfg_attr` derives cannot mint an
+                            // unvalidated value.
+                            let (derives, other_attrs) = struct_outer_attributes(&tokens, pos);
+                            let expected_derives = vec![
+                                "Debug".to_string(),
+                                "Clone".to_string(),
+                                "PartialEq".to_string(),
+                                "Eq".to_string(),
+                            ];
+                            if derives != expected_derives {
+                                violations.push(format!(
+                                    "{rel}: unexpected derive list on ValidatedSuggestion: {derives:?} (expected {expected_derives:?})"
+                                ));
+                            }
+                            if !other_attrs.is_empty() {
+                                violations.push(format!(
+                                    "{rel}: unexpected non-derive attributes on ValidatedSuggestion: {other_attrs:?}"
+                                ));
+                            }
+                        }
+                    }
+                    let literal_constructions = tokens
+                        .windows(2)
+                        .enumerate()
+                        .filter(|(idx, w)| {
+                            w[0] == Tok::Ident("ValidatedSuggestion".into())
+                                && w[1] == Tok::Punct('{')
+                                && !matches!(
+                                    tokens.get(idx.wrapping_sub(1)),
+                                    Some(Tok::Ident(prev))
+                                        if matches!(prev.as_str(), "struct" | "impl")
+                                )
+                        })
+                        .count();
+                    if literal_constructions != 1 {
+                        violations.push(format!(
+                            "{rel}: ValidatedSuggestion must be constructed in exactly one place (found {literal_constructions})"
+                        ));
+                    }
+                    let self_literal_constructions = tokens
+                        .windows(2)
+                        .filter(|w| w[0] == Tok::Ident("Self".into()) && w[1] == Tok::Punct('{'))
+                        .count();
+                    if self_literal_constructions != 0 {
+                        violations.push(format!(
+                            "{rel}: unexpected `Self {{ ... }}` construction in ValidatedSuggestion file (found {self_literal_constructions})"
+                        ));
+                    }
+                    // #6613 (Acceptance 2): only the two validation entry points may return
+                    // `ValidatedSuggestion` or `Self` in this file.
+                    let ctors = functions_returning_validated_or_self(&tokens);
+                    let expected_ctors = vec![
+                        "validate_suggestion".to_string(),
+                        "validate_suggestion_among".to_string(),
+                    ];
+                    if ctors != expected_ctors {
+                        violations.push(format!(
+                            "{rel}: unexpected functions returning ValidatedSuggestion/Self: {ctors:?} (expected {expected_ctors:?})"
+                        ));
+                    }
+                }
+            }
+            violations
+        }
+
+        fn walk_rs(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk_rs(&path, out);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    out.push(path);
+                }
+            }
+        }
+
+        let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+        let mut files = Vec::new();
+        for group in ["bins", "crates"] {
+            for krate in std::fs::read_dir(root.join(group))
+                .expect("server-rust group")
+                .flatten()
+            {
+                let mut rs_files = Vec::new();
+                walk_rs(&krate.path().join("src"), &mut rs_files);
+                for path in rs_files {
+                    let rel = path
+                        .strip_prefix(&root)
+                        .expect("under server-rust")
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    let text = std::fs::read_to_string(&path).expect("read rs file");
+                    files.push((rel, text));
+                }
+            }
+        }
+        assert!(
+            files.len() >= 20,
+            "scanner must read real server-rust sources"
+        );
+
+        let violations = check_sources(&files);
+        assert!(
+            violations.is_empty(),
+            "suggestion doors must use command_suggest_props_in_tx:\n{}",
+            violations.join("\n")
+        );
+
+        // Every existing door (hosted, worker, team AI helper) routes through the shared tx gate.
+        for door_rel in [
+            "bins/momo-server/src/routes/agent_port_tools.rs",
+            "bins/momo-agent-worker/src/tool_exec.rs",
+            "bins/momo-agent-worker/src/team_ai.rs",
+        ] {
+            let door_tokens = files
+                .iter()
+                .find(|(rel, _)| rel == door_rel)
+                .map(|(_, text)| production_tokens(text))
+                .unwrap_or_else(|| panic!("{door_rel} exists"));
+            assert!(
+                has_ident(&door_tokens, "command_suggest_props_in_tx"),
+                "{door_rel} must call command_suggest_props_in_tx"
+            );
+        }
+
+        // Self-sabotage proofs (#6543, #6570): every bypass mutation must turn the scanner red.
+        let mut with_new_door = files.clone();
+        with_new_door.push((
+            "bins/momo-server/src/routes/new_suggest_door.rs".to_string(),
+            "pub fn suggest() { let _ = command_suggest_props(&s, r); }".to_string(),
+        ));
+        assert!(
+            !check_sources(&with_new_door).is_empty(),
+            "a new door calling command_suggest_props directly must be caught"
+        );
+
+        let mut with_aliased_import = files.clone();
+        with_aliased_import.push((
+            "bins/momo-server/src/routes/aliased_door.rs".to_string(),
+            "use momo_agent::card_suggest::command_suggest_props as build; pub fn suggest() { let _ = build(&s, r); }".to_string(),
+        ));
+        assert!(
+            !check_sources(&with_aliased_import).is_empty(),
+            "importing command_suggest_props under an alias must be caught"
+        );
+
+        for (label, snippet) in [
+            (
+                "plain string literal",
+                "pub fn suggest() { let _ = serde_json::json!({\"momo.command_suggest\": {}}); }",
+            ),
+            (
+                "raw string literal",
+                "pub fn suggest() { let _ = serde_json::json!({r#\"momo.command_suggest\"#: {}}); }",
+            ),
+            (
+                "split concat literal",
+                "pub fn suggest() { let _ = concat!(\"momo.\", \"command_suggest\"); }",
+            ),
+            (
+                "unicode-escaped key literal",
+                "pub fn suggest() { let _ = serde_json::json!({\"\\u{6d}omo.command_suggest\": {}}); }",
+            ),
+            (
+                "underscore unicode-escaped key literal",
+                "pub fn suggest() { let _ = \"\\u{00_6d}omo.\\u{63}ommand_suggest\"; }",
+            ),
+            (
+                "hex-escaped key literal",
+                "pub fn suggest() { let _ = serde_json::json!({\"\\x6domo.command_suggest\": {}}); }",
+            ),
+            (
+                "hex-escaped byte string key literal",
+                "pub fn suggest() { let _ = b\"\\x6domo.\\x63ommand_suggest\"; }",
+            ),
+            (
+                "line-continuation escaped key literal",
+                "pub fn suggest() { let _ = \"momo.\\\n    command_suggest\"; }",
+            ),
+            (
+                "split escaped concat fragment",
+                "pub fn suggest() { let _ = concat!(\"momo.\", \"\\x63ommand_\\u{73}uggest\"); }",
+            ),
+            (
+                "imported key constant",
+                "use momo_workspace_actions::card_suggest::COMMAND_SUGGEST_PROPS_KEY as K; pub fn suggest() { let _ = K; }",
+            ),
+            (
+                "imported version constant",
+                "use momo_workspace_actions::card_suggest::COMMAND_SUGGEST_VERSION as V; pub fn suggest() { let _ = V; }",
+            ),
+        ] {
+            let mut mutated = files.clone();
+            mutated.push((
+                "bins/momo-agent-worker/src/raw_key_door.rs".to_string(),
+                snippet.to_string(),
+            ));
+            assert!(
+                !check_sources(&mutated).is_empty(),
+                "hand-assembling envelope ({label}) outside the shared tx gate must be caught"
+            );
+        }
+
+        // #6570: `momo-agent/src/card_suggest.rs` is no longer exempt from envelope-key checks.
+        let mut with_agent_crate_key = files.clone();
+        if let Some((_, text)) = with_agent_crate_key
+            .iter_mut()
+            .find(|(rel, _)| rel == "crates/momo-agent/src/card_suggest.rs")
+        {
+            text.push_str(
+                "\npub fn sneaky_envelope() -> &'static str { \"momo.command_suggest\" }\n",
+            );
+        }
+        assert!(
+            !check_sources(&with_agent_crate_key).is_empty(),
+            "hand-assembling envelope key inside momo-agent must be caught"
+        );
+
+        // #6570 (Acceptance 3): adding a differently named public (or pub(crate)) props assembler
+        // or widening envelope constants inside the key-owning file itself must be caught.
+        for (label, extra_item) in [
+            (
+                "second pub assembler function",
+                "\npub fn quick_suggest_props(s: &ValidatedSuggestion, m: Uuid) -> Value { command_suggest_props(s, m, PropsGateProof(())) }\n",
+            ),
+            (
+                "pub(crate) assembler function",
+                "\npub(crate) fn internal_suggest_props(s: &ValidatedSuggestion, m: Uuid) -> Value { json!({ COMMAND_SUGGEST_PROPS_KEY: { \"v\": COMMAND_SUGGEST_VERSION } }) }\n",
+            ),
+            (
+                "re-opened pub key constant",
+                "\npub const LEAKED_KEY: &str = \"x\";\n",
+            ),
+        ] {
+            let mut mutated = files.clone();
+            if let Some((_, text)) = mutated
+                .iter_mut()
+                .find(|(rel, _)| rel == "crates/momo-workspace-actions/src/card_suggest.rs")
+            {
+                text.push_str(extra_item);
+            }
+            assert!(
+                !check_sources(&mutated).is_empty(),
+                "adding {label} in the key-owning file must be caught"
+            );
+        }
+
+        // #6570 (Acceptance 1): widening the actual envelope key or version constant to `pub`
+        // inside the key-owning file must be caught.
+        for (const_decl, pub_decl) in [
+            (
+                "const COMMAND_SUGGEST_PROPS_KEY:",
+                "pub const COMMAND_SUGGEST_PROPS_KEY:",
+            ),
+            (
+                "const COMMAND_SUGGEST_VERSION:",
+                "pub const COMMAND_SUGGEST_VERSION:",
+            ),
+        ] {
+            let mut mutated = files.clone();
+            if let Some((_, text)) = mutated
+                .iter_mut()
+                .find(|(rel, _)| rel == "crates/momo-workspace-actions/src/card_suggest.rs")
+            {
+                let replaced = text.replacen(const_decl, pub_decl, 1);
+                assert_ne!(replaced, *text, "mutation must modify {const_decl}");
+                *text = replaced;
+            }
+            assert!(
+                !check_sources(&mutated).is_empty(),
+                "widening {const_decl} to pub must be caught"
+            );
+        }
+
+        // #6613 (Acceptance 1 & 4): non-`pub` bypasses inside the key-owning file — trait impls
+        // (`impl ... for`) and extra uses of the envelope key/version constants — must be caught
+        // individually even without any `pub` token.
+        for (label, extra_item, expected_reason) in [
+            (
+                "trait impl assembling props without pub",
+                "\nimpl From<(&ValidatedSuggestion, Uuid)> for Value { fn from((s, m): (&ValidatedSuggestion, Uuid)) -> Value { command_suggest_props(s, m, PropsGateProof(())) } }\n",
+                "impl ... for",
+            ),
+            (
+                "isolated trait impl without touching constants or assembler",
+                "\nstruct Bypass; impl From<Bypass> for Value { fn from(_: Bypass) -> Value { Value::Null } }\n",
+                "impl ... for",
+            ),
+            (
+                "extra private reference to COMMAND_SUGGEST_PROPS_KEY",
+                "\nfn leak_key() -> &'static str { COMMAND_SUGGEST_PROPS_KEY }\n",
+                "COMMAND_SUGGEST_PROPS_KEY",
+            ),
+            (
+                "extra private reference to COMMAND_SUGGEST_VERSION",
+                "\nfn leak_version() -> i64 { COMMAND_SUGGEST_VERSION }\n",
+                "COMMAND_SUGGEST_VERSION",
+            ),
+        ] {
+            let mut mutated = files.clone();
+            if let Some((_, text)) = mutated
+                .iter_mut()
+                .find(|(rel, _)| rel == "crates/momo-workspace-actions/src/card_suggest.rs")
+            {
+                text.push_str(extra_item);
+            }
+            let found = check_sources(&mutated);
+            assert!(
+                found.iter().any(|v| v.contains(expected_reason)),
+                "adding {label} in the key-owning file must be caught by {expected_reason} (got {found:?})"
+            );
+        }
+
+        // #6570 (Acceptance 2): widening any field of `ValidatedSuggestion` to `pub` must be caught.
+        let mut with_pub_field = files.clone();
+        if let Some((_, text)) = with_pub_field
+            .iter_mut()
+            .find(|(rel, _)| rel == "crates/momo-agent/src/card_suggest.rs")
+        {
+            let replaced = text.replacen(
+                "pub struct ValidatedSuggestion {\n    command_id:",
+                "pub struct ValidatedSuggestion {\n    pub command_id:",
+                1,
+            );
+            assert_ne!(replaced, *text, "mutation must modify ValidatedSuggestion");
+            *text = replaced;
+        }
+        assert!(
+            !check_sources(&with_pub_field).is_empty(),
+            "making a ValidatedSuggestion field pub must be caught"
+        );
+
+        // #6613 (Acceptance 2 & 4): adding any constructor returning `Self` or
+        // `ValidatedSuggestion` (inherent method, free function, or trait impl) must be caught.
+        for (label, extra_item, expected_reason) in [
+            (
+                "inherent constructor returning Self",
+                "\nimpl ValidatedSuggestion { pub fn from_raw(s: &ValidatedSuggestion) -> Self { s.clone() } }\n",
+                "returning ValidatedSuggestion/Self",
+            ),
+            (
+                "free constructor returning ValidatedSuggestion",
+                "\npub fn forged_suggestion(s: &ValidatedSuggestion) -> ValidatedSuggestion { s.clone() }\n",
+                "returning ValidatedSuggestion/Self",
+            ),
+            (
+                "trait impl Default returning Self",
+                "\nimpl Default for ValidatedSuggestion { fn default() -> Self { todo!() } }\n",
+                "returning ValidatedSuggestion/Self",
+            ),
+            (
+                "Self struct literal construction",
+                "\nimpl ValidatedSuggestion { fn touch(&self) { let _ = Self { command_id: self.command_id, args: self.args.clone(), label: self.label, body: self.body.clone() }; } }\n",
+                "Self { ... }",
+            ),
+        ] {
+            let mut mutated = files.clone();
+            if let Some((_, text)) = mutated
+                .iter_mut()
+                .find(|(rel, _)| rel == "crates/momo-agent/src/card_suggest.rs")
+            {
+                text.push_str(extra_item);
+            }
+            let found = check_sources(&mutated);
+            assert!(
+                found.iter().any(|v| v.contains(expected_reason)),
+                "adding {label} in ValidatedSuggestion file must be caught by {expected_reason} (got {found:?})"
+            );
+        }
+
+        // #6613 (Acceptance 2 & 4): adding `Default`, `Deserialize`, a second `#[derive(...)]`,
+        // or a `#[cfg_attr(...)]` attribute on `ValidatedSuggestion` must be caught.
+        for (label, replacement, expected_reason) in [
+            (
+                "Default derive",
+                "#[derive(Debug, Clone, PartialEq, Eq, Default)]\npub struct ValidatedSuggestion {",
+                "derive list on ValidatedSuggestion",
+            ),
+            (
+                "Deserialize derive",
+                "#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]\npub struct ValidatedSuggestion {",
+                "derive list on ValidatedSuggestion",
+            ),
+            (
+                "second serde::Deserialize derive attribute",
+                "#[derive(serde::Deserialize)]\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct ValidatedSuggestion {",
+                "derive list on ValidatedSuggestion",
+            ),
+            (
+                "cfg_attr derive bypass",
+                "#[cfg_attr(all(), derive(serde::Deserialize))]\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct ValidatedSuggestion {",
+                "non-derive attributes on ValidatedSuggestion",
+            ),
+        ] {
+            let mut mutated = files.clone();
+            if let Some((_, text)) = mutated
+                .iter_mut()
+                .find(|(rel, _)| rel == "crates/momo-agent/src/card_suggest.rs")
+            {
+                let original =
+                    "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct ValidatedSuggestion {";
+                let replaced = text.replacen(original, replacement, 1);
+                assert_ne!(replaced, *text, "mutation must modify derive for {label}");
+                *text = replaced;
+            }
+            let found = check_sources(&mutated);
+            assert!(
+                found.iter().any(|v| v.contains(expected_reason)),
+                "adding {label} on ValidatedSuggestion must be caught by {expected_reason} (got {found:?})"
+            );
+        }
+
+        let mut with_duplicate_check = files;
+        with_duplicate_check.push((
+            "bins/momo-agent-worker/src/duplicate_door.rs".to_string(),
+            "use momo_messaging::wallpaper_attachment_allowed_in_tx as check_wall; pub async fn check() { let _ = check_wall(c, w, r, a, ch, id).await; }".to_string(),
+        ));
+        assert!(
+            !check_sources(&with_duplicate_check).is_empty(),
+            "a door importing wallpaper_attachment_allowed_in_tx (even aliased) must be caught"
+        );
     }
 
     /// ADR-0218 G3.8: the names an `assembly_params_invalid` answer may carry
@@ -4986,5 +8763,73 @@ mod report_vocabulary_pin {
                 "migration 168 does not name {word}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod conditional_hosted_tools_pin {
+    use std::collections::HashSet;
+
+    use momo_mcp::{ToolCapability, AGENT_REACTION_TOOLS, TOOL_CATALOG};
+
+    use super::{ConditionalHostedToolGate, CONDITIONAL_HOSTED_TOOLS};
+
+    #[test]
+    fn conditional_hosted_tools_match_catalog_and_protocol_gates() {
+        assert!(
+            !CONDITIONAL_HOSTED_TOOLS.is_empty(),
+            "CONDITIONAL_HOSTED_TOOLS must not be empty"
+        );
+        let mut seen = HashSet::new();
+        for &(name, _) in &CONDITIONAL_HOSTED_TOOLS {
+            assert!(
+                seen.insert(name),
+                "duplicate tool in CONDITIONAL_HOSTED_TOOLS: {name}"
+            );
+            assert!(
+                TOOL_CATALOG.iter().any(|tool| tool.name == name),
+                "unknown tool in CONDITIONAL_HOSTED_TOOLS: {name}"
+            );
+        }
+
+        let picture_gated: Vec<&str> = CONDITIONAL_HOSTED_TOOLS
+            .iter()
+            .filter_map(|&(name, gate)| {
+                (gate == ConditionalHostedToolGate::PictureUpload).then_some(name)
+            })
+            .collect();
+        let capability_dropped: Vec<&str> = TOOL_CATALOG
+            .iter()
+            .filter(|tool| {
+                ToolCapability::FULL.serves(tool.name)
+                    && !ToolCapability::WITHOUT_PICTURES.serves(tool.name)
+            })
+            .map(|tool| tool.name)
+            .collect();
+        assert_eq!(picture_gated, capability_dropped);
+
+        let reaction_gated: Vec<&str> = CONDITIONAL_HOSTED_TOOLS
+            .iter()
+            .filter_map(|&(name, gate)| {
+                (gate == ConditionalHostedToolGate::AgentReactionsFree).then_some(name)
+            })
+            .collect();
+        assert_eq!(reaction_gated, AGENT_REACTION_TOOLS);
+
+        let expression_register_gated: Vec<&str> = CONDITIONAL_HOSTED_TOOLS
+            .iter()
+            .filter_map(|&(name, gate)| {
+                (gate == ConditionalHostedToolGate::ExpressionRegister).then_some(name)
+            })
+            .collect();
+        assert_eq!(
+            expression_register_gated,
+            vec![momo_mcp::TOOL_EXPRESSION_REGISTER]
+        );
+        assert_eq!(
+            picture_gated.len() + reaction_gated.len() + expression_register_gated.len(),
+            CONDITIONAL_HOSTED_TOOLS.len(),
+            "every gate variant in CONDITIONAL_HOSTED_TOOLS must be pinned"
+        );
     }
 }

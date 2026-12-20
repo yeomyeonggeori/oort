@@ -30,6 +30,7 @@ import {
   AccessibilityInfo,
   FlatList,
   Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -93,11 +94,17 @@ import {
   type InboxTodoEntry,
   type MailboxView,
 } from '../features/inbox/inboxSections';
+import {hasAccessibleSignalChannel} from '@momo/core/features/inbox/signalInbox';
+import {
+  claimSignalHandoff,
+  resumeSignalAutomation,
+} from '@momo/core/features/inbox/signalInboxApi';
 import {
   canActOnSignalAddress,
   signalRowView,
   useInboxSignals,
   type InboxSignalItem,
+  type MobileInboxSignalHandlers,
 } from '../features/inbox/inboxSignalModel';
 import {ShellConnectionStrip} from '../features/connection/ShellConnectionStrip';
 import {APPROVAL_OFFLINE_KEY, useOnline} from '../features/inbox/useOnline';
@@ -258,8 +265,23 @@ export default function InboxScreen({
     () => [...channelsQuery.groups.channels, ...channelsQuery.groups.dms],
     [channelsQuery.groups],
   );
-  const viewerRole = memberFor(directoryQuery.directory, member.id)?.role;
-  const canManageSignalAddress = canActOnSignalAddress(viewerRole);
+  const viewerMember = memberFor(directoryQuery.directory, member.id);
+  const viewerRole = viewerMember?.role;
+  const viewerMemberKind =
+    member.kind === 'human' ? viewerMember?.kind : member.kind;
+  const rosterReady = !directoryQuery.isPending && !directoryQuery.isError;
+  const rosterError = directoryQuery.error;
+  const channelsReady = !channelsQuery.isPending && !channelsQuery.isError;
+  const accessibleChannels = useMemo(
+    () => channelsQuery.data ?? [],
+    [channelsQuery.data],
+  );
+  const canManageSignalAddress = canActOnSignalAddress(viewerRole, {
+    memberKind: viewerMemberKind,
+    hasChannelAccess: channelsReady,
+    rosterReady,
+    rosterError,
+  });
   const nowMs = useNow();
 
   const availableFilters = useMemo(
@@ -309,8 +331,77 @@ export default function InboxScreen({
     mailboxActive || (!mailboxActive && filter === 'needs-action'),
     isMailboxViewTab(tab) ? tab : 'all',
   );
-  const hookSignals = useInboxSignals();
-  const signalItems = signals ?? hookSignals;
+  const signalHandlers = useMemo<MobileInboxSignalHandlers>(
+    () => ({
+      onClaim: item => {
+        void claimSignalHandoff(workspaceId, item.signalId)
+          .then(() => {
+            void mailbox.refetch();
+            onOpenConversation(item.channelId, item.messageId);
+          })
+          .catch(() => {});
+      },
+      onOpen: item => {
+        onOpenConversation(item.channelId, item.messageId);
+      },
+      onOpenPr: item => {
+        if (item.prUrl) {
+          void Linking.openURL(item.prUrl).catch(() => {});
+        }
+      },
+      onResumeAutomation: item => {
+        if (
+          !item.addressPolicy.canResumeAutomation ||
+          !canActOnSignalAddress(viewerRole, {
+            memberKind: viewerMemberKind,
+            hasChannelAccess: hasAccessibleSignalChannel(
+              accessibleChannels,
+              channelsReady,
+              item.channelId,
+            ),
+            rosterReady,
+            rosterError,
+          })
+        ) {
+          return;
+        }
+        void resumeSignalAutomation(workspaceId, item.installationId)
+          .then(() => mailbox.refetch())
+          .catch(() => {});
+      },
+    }),
+    [
+      workspaceId,
+      mailbox,
+      onOpenConversation,
+      viewerRole,
+      viewerMemberKind,
+      accessibleChannels,
+      channelsReady,
+      rosterReady,
+      rosterError,
+    ],
+  );
+  const hookSignals = useInboxSignals({
+    serverSignals: mailbox.signalItems,
+    viewerMemberId: member.id,
+    viewerRole,
+    viewerMemberKind,
+    rosterReady,
+    rosterError,
+    accessibleChannels,
+    channelsReady,
+    nowMs,
+    handlers: signalHandlers,
+  });
+  const signalItems = useMemo(() => {
+    if (signals === undefined) return hookSignals;
+    return signals.filter(
+      signal =>
+        signal.channelId === undefined ||
+        hasAccessibleSignalChannel(accessibleChannels, channelsReady, signal.channelId),
+    );
+  }, [signals, hookSignals, accessibleChannels, channelsReady]);
 
   const tabs = useMemo<InboxTab[]>(
     () => inboxTabsFor({source: mailbox.source, availableFilters}),
@@ -731,11 +822,20 @@ export default function InboxScreen({
         );
       }
       if (todo.kind === 'signal') {
+        const canManageThisSignal =
+          canManageSignalAddress &&
+          (todo.signal.canManageAddress ?? true) &&
+          (todo.signal.channelId === undefined ||
+            hasAccessibleSignalChannel(
+              accessibleChannels,
+              channelsReady,
+              todo.signal.channelId,
+            ));
         return (
           <SignalRow
             key={todo.key}
             signal={todo.signal}
-            canManageAddress={canManageSignalAddress}
+            canManageAddress={canManageThisSignal}
             nowMs={nowMs}
           />
         );
@@ -770,8 +870,10 @@ export default function InboxScreen({
       );
     },
     [
+      accessibleChannels,
       allChannels,
       canManageSignalAddress,
+      channelsReady,
       directoryQuery.directory,
       markItemRead,
       markTeamMemoryNoticeRead,
@@ -1316,6 +1418,15 @@ function SignalRow({
             onPress={() => signal.onOpen?.()}
             testID={`inbox-signal-open-${signal.id}`}
           />
+          {signal.onOpenPr !== undefined && (
+            <OutlineButton
+              size="small"
+              onCard
+              label={formatMessage('inbox.signal.openPr')}
+              onPress={() => signal.onOpenPr?.()}
+              testID={`inbox-signal-open-pr-${signal.id}`}
+            />
+          )}
         </View>
       );
     } else if (signal.kind === 'review_waiting') {
@@ -1340,6 +1451,15 @@ function SignalRow({
               onPress={() => signal.onViewAddress?.()}
               testID={`inbox-signal-view-address-${signal.id}`}
             />
+            {signal.onResumeAutomation !== undefined && (
+              <OutlineButton
+                size="small"
+                onCard
+                label={formatMessage('inbox.signal.resumeAutomation')}
+                onPress={() => signal.onResumeAutomation?.()}
+                testID={`inbox-signal-resume-${signal.id}`}
+              />
+            )}
           </View>
         );
       } else {

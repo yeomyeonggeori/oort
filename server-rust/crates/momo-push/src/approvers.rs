@@ -48,12 +48,11 @@
 //! room member looking at an admin-gated action) is not who it is for, so the
 //! gate is [`decider_gate`] with `approve = true`.
 //!
-//! ## Two honest approximations
+//! [`GatePlan::Operator`] is the workspace's owners and admins, exactly as the route
+//! judges it: no token scope counts (ADR-0186 증보 2026-10-11 고침).
 //!
-//! * [`GatePlan::Operator`] is "a workspace admin **or** a principal carrying the
-//!   platform operator scope". The scope is a property of the caller's token; no
-//!   row records it, so a judgment that reads rows can only see the admin half.
-//!   An operator who is not a workspace admin still sees the card in the channel.
+//! ## One honest approximation
+//!
 //! * The route judges a spawn against the host the *decider* picks. This module
 //!   judges it against the host the card pre-selected, the only one it can know:
 //!   when that host is somebody's own machine, its owner is who is asked — the
@@ -61,9 +60,9 @@
 //!   who would approve by redirecting to a workspace host is not woken.
 
 use momo_agent::approval::reference_execution_host;
-use momo_agent::provisioning::agent_owner_in_tx;
 use momo_agent::{
-    decider_gate, pinned_expression_subject, pinned_target_agent, pinned_target_member, GatePlan,
+    agent_editor_allows_in_tx, decider_gate, pinned_expression_subject, pinned_target_agent,
+    pinned_target_member, GatePlan,
 };
 use momo_db::DbError;
 use momo_t3::{remote_host_owner_in_tx, T3Error};
@@ -144,7 +143,7 @@ impl CardAudience {
         match self.plan {
             GatePlan::ChannelMember => Ok(true),
             // Admin: `require_admin`, which calls `momo_auth::active_workspace_role`.
-            // Operator: its admin half (see the module docs).
+            // Operator: the same owner/admin set (see the module docs).
             GatePlan::Admin | GatePlan::Operator => {
                 Ok(
                     momo_auth::active_workspace_role(conn, workspace_id, member_id)
@@ -173,21 +172,17 @@ impl CardAudience {
                     "expression adder judgment failed: {other}"
                 ))),
             }),
-            // `require_profile_editor_in_tx`: an active workspace member who is an
-            // admin or the target agent's owner. The target is the card's pin; a
-            // card that pinned none has nobody to judge the owner arm against, so
-            // only an admin passes (the route fails such a card closed).
-            GatePlan::TargetAgent => {
-                match momo_messaging::active_workspace_role(conn, workspace_id, member_id).await? {
-                    None => Ok(false),
-                    Some(role) if role.is_admin() => Ok(true),
-                    Some(_) => match self.target_agent {
-                        Some(agent) => Ok(agent_owner_in_tx(conn, workspace_id, agent).await?
-                            == Some(Some(member_id))),
-                        None => Ok(false),
-                    },
+            // `require_profile_editor_in_tx` (#6651 · ADR-0229 R03 · ADR-0186 v11 Q1):
+            // calls the exact same shared `agent_editor_allows_in_tx` predicate as
+            // the decision route so lock-screen push audience and decision authority
+            // never diverge — for a personal agent, ONLY the active non-guest owner
+            // is woken (non-owner workspace admins are excluded).
+            GatePlan::TargetAgent => match self.target_agent {
+                Some(agent) => {
+                    agent_editor_allows_in_tx(conn, workspace_id, agent, member_id).await
                 }
-            }
+                None => Ok(false),
+            },
         }
     }
 }

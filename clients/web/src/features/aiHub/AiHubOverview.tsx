@@ -102,6 +102,27 @@ function SectionCard({ card }: { card: HubCardView }) {
         count={card.badge}
       />
       <p className="break-keep text-label text-ink-muted">{card.meaning}</p>
+      {card.agentPreviews && card.agentPreviews.length > 0 ? (
+        <ul
+          className="flex min-w-0 flex-col gap-1.5"
+          aria-label={formatMessage("aiHub.overview.agentsPreviewLabel")}
+          data-testid="ai-hub-agents-preview"
+        >
+          {card.agentPreviews.map((item) => (
+            <li
+              key={item.member.id}
+              data-testid={`ai-hub-agents-preview-item-${item.member.handle}`}
+              data-agent-id={item.member.id}
+              data-overview-group={item.group}
+              className="flex min-w-0 items-center gap-2 text-label text-ink"
+            >
+              <MemberAvatar member={item.member} size="sm" />
+              <span className="truncate font-medium">{item.member.displayName}</span>
+              <span className="truncate text-meta text-ink-muted">@{item.member.handle}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {card.chips.length > 0 ? (
         <ul
           className="flex flex-wrap items-center gap-2"

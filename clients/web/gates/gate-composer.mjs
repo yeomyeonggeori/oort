@@ -65,12 +65,13 @@ import { startGuardedPreview } from "./preview-guard.mjs";
 import { landingClass } from "./landing-class.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 import { assertLayout, openLayout } from "./message-layout.mjs";
+import { readSharedTokensCss } from "../scripts/lib/cssSource.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** 24px 최소 타깃의 정본은 `tokens.css` 다. */
+/** 24px 최소 타깃의 정본은 `tokens.css` 공용 정의다. */
 function touchTargetPx() {
-  const css = readFileSync(resolve(webRoot, "src/design/tokens.css"), "utf8");
+  const css = readSharedTokensCss();
   const match = css.match(/--touch-target:\s*(\d+)px/);
   if (match === null) {
     throw new Error("tokens.css의 --touch-target을 읽지 못했다");

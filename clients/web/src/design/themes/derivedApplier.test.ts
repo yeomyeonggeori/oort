@@ -10,6 +10,7 @@ import { glassChrome } from "@momo/core/design/glass";
 import { blend, worstCaseBackdrops } from "@momo/core/design/scrim";
 import { WEB_THEME_CACHE_ENTRY, parseThemeCache, themeCacheKey } from "@momo/core/design/themeCache";
 import type { ThemeRef } from "@momo/core/design/themeResolve";
+import { createDeferred } from "@momo/core/testkit";
 import {
   getAppearance,
   reloadAppearanceForTest,
@@ -308,16 +309,6 @@ describe("meta theme-color (AC 4)", () => {
 });
 
 describe("메인 번들의 얇은 문 (applyDerived)", () => {
-  function deferred() {
-    let resolve!: (value: { sync(): void }) => void;
-    let reject!: (error: unknown) => void;
-    const promise = new Promise<{ sync(): void }>((ok, bad) => {
-      resolve = ok;
-      reject = bad;
-    });
-    return { promise, resolve, reject };
-  }
-
   it("첫 파티면 적용기를 싣지 않는다 (첫 파티는 정적 CSS가 색을 준다)", () => {
     const load = vi.fn();
     const door = startDerivedTheme({ load });
@@ -328,7 +319,7 @@ describe("메인 번들의 얇은 문 (applyDerived)", () => {
   });
 
   it("파생 테마가 되는 순간 한 번만 싣고, 로드 중 변경에도 다시 싣지 않는다 (적용기가 둘이면 기록이 갈린다)", async () => {
-    const gate = deferred();
+    const gate = createDeferred<{ sync(): void }>();
     const load = vi.fn(() => gate.promise);
     const sync = vi.fn();
     const door = startDerivedTheme({ load });
@@ -346,7 +337,7 @@ describe("메인 번들의 얇은 문 (applyDerived)", () => {
 
   it("로드를 기다리는 사이에 첫 파티로 돌아가도 낡은 선택을 적용하지 않는다 (그때의 저장소를 다시 읽는다)", async () => {
     const applier = createDerivedApplier();
-    const gate = deferred();
+    const gate = createDeferred<{ sync(): void }>();
     const door = startDerivedTheme({ load: () => gate.promise });
     updateAppearance({ theme: "catalog:nord", scheme: "dark" });
     updateAppearance({ theme: "dawnsky" });

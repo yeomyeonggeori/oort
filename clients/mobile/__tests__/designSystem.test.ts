@@ -93,8 +93,8 @@ function webSpacing(): Record<string, number> {
 }
 
 /** `--<name>: <n>px;` 한 값. 셸 기하(`--tap-target` 등)를 읽는 경로다. */
-function webPx(name: string): number {
-  const found = new RegExp(`--${name}:\\s*(-?[\\d.]+)px;`).exec(WEB_TOKENS_CSS);
+function webPx(name: string, css = WEB_TOKENS_CSS): number {
+  const found = new RegExp(`--${name}:\\s*(-?[\\d.]+)px;`).exec(css);
   if (!found) throw new Error(`--${name} 를 웹 tokens.css 에서 못 찾았다`);
   return Number(found[1]);
 }
@@ -898,10 +898,14 @@ function phoneSpringEndMs(
 const ONE_FRAME_MS = 16;
 
 describe('보내기 표시 자리의 웹 짝 (#7051, 보내기 3판 「말풍선 옆 16 · 마지막 글줄 가운데」)', () => {
-  it('말풍선 ↔ 첫 아이콘 16이 코어 · 폰 · 웹 tokens.css에서 한 값이다', () => {
+  it('말풍선 ↔ 첫 아이콘 16이 코어 · 폰 · 웹 말풍선에서 한 값이다', () => {
     expect(SEND_MARK_PLACE.fromBubble).toBe(16);
     expect(SEND_ICON_FROM_BUBBLE).toBe(SEND_MARK_PLACE.fromBubble);
-    expect(webPx('send-mark-from-bubble')).toBe(SEND_MARK_PLACE.fromBubble);
+    const bubbles = fs.readFileSync(
+      path.join(__dirname, '../../web/src/design/styles/bubbles.css'),
+      'utf8',
+    );
+    expect(webPx('send-mark-from-bubble', bubbles)).toBe(SEND_MARK_PLACE.fromBubble);
   });
 
   it('아이콘 16 · 아이콘 사이 28 · 누르는 자리 44(웹 600 미만 `--tap-target`)가 같다', () => {

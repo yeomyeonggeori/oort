@@ -1,9 +1,11 @@
 //! ADR-0216 D5 / #4661 — the **human MCP**: `POST /v1/mcp/me`.
 //!
 //! A developer token's (`momo_dev_v1…`) MCP door. The Agent Port (`/v1/mcp/agent-port`) is
-//! an agent member's; this is a *person's own credential*, narrowed to five tools —
-//! `oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`
-//! (`momo_mcp::human`) — that are thin shells over the REST rows L1, L3–L7 (D4). The two
+//! an agent member's; this is a *person's own credential*, narrowed to fifteen tools —
+//! `oort_me_whoami`, `oort_me_channels`, `oort_me_read`, `oort_me_post`, `oort_me_inbox`,
+//! `oort_me_search`, `oort_me_dm_open`, `oort_me_members`, `oort_me_react`,
+//! `oort_me_mark_read`, `oort_me_inbox_mark_read` and the four `oort_me_work_*` tools — that are thin shells
+//! over the REST rows L1, L3–L7 (D4) and L9–L19 (ADR-0216 증보 D17). The two
 //! servers share the JSON-RPC wire core and nothing else: not the credential class, not the
 //! catalog, not the `serverInfo`.
 //!
@@ -57,7 +59,7 @@
 //!
 //! No `GET`/SSE/`DELETE` (stateless POST only, D5), no sessions, no RFC 9728 metadata (it is
 //! advertised only once an OAuth server exists for this door — D5; none is advertised now), no
-//! call trace (a later, separate record: ADR-0216 checklist), no search, and no tool that
+//! call trace (a later, separate record: ADR-0216 checklist), and no tool that
 //! structures the workspace, decides an approval or proposes an action (D4 closes those to a
 //! developer token, so there is nothing to call).
 
@@ -69,14 +71,23 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::dev_token::DevIdentity;
 use momo_auth::Principal;
-use momo_mcp::human::{human_view, TOOL_CHANNELS, TOOL_INBOX, TOOL_POST, TOOL_READ, TOOL_WHOAMI};
+use momo_mcp::human::{
+    human_view, TOOL_CHANNELS, TOOL_DM_OPEN, TOOL_INBOX, TOOL_INBOX_MARK_READ, TOOL_MARK_READ,
+    TOOL_MEMBERS, TOOL_POST, TOOL_REACT, TOOL_READ, TOOL_SEARCH, TOOL_WHOAMI, TOOL_WORK_CLOSE,
+    TOOL_WORK_CREATE, TOOL_WORK_GET, TOOL_WORK_LIST,
+};
 use momo_mcp::{HttpRequest, Outcome, ToolCall, ToolFailure};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::dev_access;
+use crate::dev_calls::{self, CallResult};
 use crate::dev_credential::DevCredential;
-use crate::dto::{HistoryQuery, RepliesQuery, SendMessageRequest};
+use crate::dto::{
+    CloseWorkItemRequest, CreateWorkItemRequest, HistoryQuery, OpenDirectMessageRequest,
+    RepliesQuery, RosterQuery, SearchQuery, SendMessageRequest, UpdateReadStateRequestDto,
+    WorkItemListQuery,
+};
 use crate::error::ApiError;
 use crate::rate_limit::{spend_member_write, MemberWrite};
 use crate::routes::agent_port::{
@@ -228,7 +239,27 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
         body: &bytes,
     };
     match momo_mcp::dispatch_with_tools(wire, &view) {
-        Outcome::Response(response) => dispatched_response(response),
+        Outcome::Response(response) => {
+            match classify_response_diagnostic(&bytes, &response, &view) {
+                Some(ResponseDiagnostic::HiddenTool(tool)) => {
+                    let result = CallResult::denied(&caller.identity, tool.required_scope);
+                    dev_calls::tool(&state, &caller.identity, tool, result).await;
+                }
+                Some(ResponseDiagnostic::TransportSuccess) => {
+                    dev_calls::route(
+                        &state,
+                        caller.identity.workspace_id,
+                        caller.credential.connection_id,
+                        "POST",
+                        ROUTE,
+                        CallResult::Success,
+                    )
+                    .await;
+                }
+                None => {}
+            }
+            dispatched_response(response)
+        }
         Outcome::Tool(call) => execute(&state, &caller, call).await,
     }
 }
@@ -236,6 +267,45 @@ pub async fn post(State(state): State<AppState>, request: Request) -> Response {
 // ---------------------------------------------------------------------------
 // the tools
 // ---------------------------------------------------------------------------
+
+#[derive(Debug, PartialEq, Eq)]
+enum ResponseDiagnostic {
+    HiddenTool(&'static momo_mcp::ToolDescriptor),
+    TransportSuccess,
+}
+
+fn classify_response_diagnostic(
+    bytes: &[u8],
+    response: &momo_mcp::HttpResponse,
+    view: &momo_mcp::ToolView,
+) -> Option<ResponseDiagnostic> {
+    if let Some(tool) = hidden_tool(bytes, response, view) {
+        Some(ResponseDiagnostic::HiddenTool(tool))
+    } else if (200..300).contains(&response.status) {
+        Some(ResponseDiagnostic::TransportSuccess)
+    } else {
+        None
+    }
+}
+
+/// A hidden tool and an invented name have the same wire error. Only the
+/// former has a catalog descriptor to record. Never echo a caller's name.
+fn hidden_tool(
+    bytes: &[u8],
+    response: &momo_mcp::HttpResponse,
+    view: &momo_mcp::ToolView,
+) -> Option<&'static momo_mcp::ToolDescriptor> {
+    if response.status != 400
+        || momo_mcp::refusal_reason(response.body.as_deref()) != Some("unknown_tool")
+    {
+        return None;
+    }
+    let request: Value = serde_json::from_slice(bytes).ok()?;
+    let name = request["params"]["name"].as_str()?;
+    momo_mcp::human::HUMAN_TOOL_CATALOG
+        .iter()
+        .find(|tool| tool.name == name && view.callable(name).is_none())
+}
 
 /// Why a tool did not produce a result.
 #[derive(Debug)]
@@ -259,7 +329,19 @@ impl From<ApiError> for ToolError {
 
 /// Run one validated tool call and shape its answer (module docs, "Refusals").
 async fn execute(state: &AppState, caller: &Caller, call: ToolCall) -> Response {
-    match run_tool(state, caller, &call).await {
+    let outcome = run_tool(state, caller, &call).await;
+    let result = match &outcome {
+        Ok(_) => Some(CallResult::Success),
+        Err(ToolError::OverBudget { .. }) => Some(CallResult::RateLimited),
+        Err(ToolError::Rest(error)) if error.status == StatusCode::TOO_MANY_REQUESTS => {
+            Some(CallResult::RateLimited)
+        }
+        _ => None,
+    };
+    if let Some(result) = result {
+        dev_calls::tool(state, &caller.identity, call.tool, result).await;
+    }
+    match outcome {
         Ok(structured) => dispatched_response(momo_mcp::tool_success(&call, structured)),
         Err(ToolError::Rest(error)) if error.status.is_client_error() => {
             dispatched_response(momo_mcp::tool_error_result(&call, refusal_body(&error)))
@@ -326,10 +408,28 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
     // the marker: this is a developer token, and the handler narrows by it.
     let marker = || Some(Extension(caller.credential.clone()));
 
+    let work_identity = || Some(Extension(caller.identity.clone()));
+    let number = || {
+        argument_i64(arguments, "number")
+            .map(|n| n.to_string())
+            .ok_or(ToolError::InvalidArguments)
+    };
+    let work_budget = || {
+        dev_access::spend_write_budget(state, caller.credential.connection_id).map_err(
+            |retry_after_seconds| ToolError::OverBudget {
+                retry_after_seconds,
+            },
+        )
+    };
+
     match call.tool.name {
-        // L1 — `GET …/dev-access/self`. The door resolved the token on this request, so the
-        // answer needs no second read (the REST handler's own).
-        TOOL_WHOAMI => encode(&crate::routes::dev_access::self_response(&caller.identity)),
+        // L1 — `GET …/dev-access/self`. The door resolved the token and current workspace
+        // scope ceiling on this request, so the answer needs no second read (the REST
+        // handler's own).
+        TOOL_WHOAMI => encode(&crate::routes::dev_access::self_response(
+            &caller.identity,
+            &caller.credential.capped_scopes,
+        )),
 
         // L3 — `GET …/channels`.
         TOOL_CHANNELS => {
@@ -370,6 +470,8 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                         Path((workspace, channel)),
                         Query(query),
                         marker(),
+                        // ADR-0226 D5 · I3: developer tokens never carry FullPersonSession.
+                        None,
                     )
                     .await?;
                     encode(&page)
@@ -389,6 +491,8 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                         Path((workspace, channel, root.to_string())),
                         Query(query),
                         marker(),
+                        // ADR-0226 D5 · I3: developer tokens never carry FullPersonSession.
+                        None,
                     )
                     .await?;
                     encode(&page)
@@ -406,7 +510,7 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                 .ok_or(ToolError::InvalidArguments)?
                 .to_string();
             // The two send budgets the door does not spend for this row (module docs).
-            dev_access::spend_write_budget(state, caller.credential.token_id).map_err(
+            dev_access::spend_write_budget(state, caller.credential.connection_id).map_err(
                 |retry_after_seconds| ToolError::OverBudget {
                     retry_after_seconds,
                 },
@@ -477,6 +581,267 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
             encode(&page)
         }
 
+        // L9 — `GET …/search/messages` (증보 D20). The door's L8 scope cannot tell a search, so
+        // the tool spends, from the same counters, the two budgets beside a REST search: the
+        // token's search budget (the door's `dev:search` key) and the member's search budget
+        // (the route layer `GET …/search/messages` wears).
+        TOOL_SEARCH => {
+            dev_access::spend_search_budget(state, caller.credential.connection_id).map_err(
+                |retry_after_seconds| ToolError::OverBudget {
+                    retry_after_seconds,
+                },
+            )?;
+            spend_member_write(state, MemberWrite::MessageSearch, principal)
+                .await
+                .map_err(|retry_after_seconds| ToolError::OverBudget {
+                    retry_after_seconds,
+                })?;
+            let text = |key: &str| {
+                arguments
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            };
+            let query = SearchQuery {
+                q: text("query"),
+                limit: argument_i64(arguments, "limit").map(|limit| limit.to_string()),
+                cursor: text("cursor"),
+                channel: argument_uuid(arguments, "channelId")?.map(|id| id.to_string()),
+                ..Default::default()
+            };
+            let Json(page) = crate::routes::search::messages(
+                State(state.clone()),
+                Extension(principal.clone()),
+                Path(workspace),
+                Query(query),
+                marker(),
+                axum::extract::RawQuery(None),
+            )
+            .await?;
+            encode(&page)
+        }
+
+        // L12 — `POST …/dms` (증보 D22). The door's row here is L8 (`dev:identity`), so the tool
+        // spends the write budget the door spends for L12 itself; the new-DM cap and its audit
+        // row are the handler's own.
+        TOOL_DM_OPEN => {
+            let member_id = required_uuid(arguments, "memberId")?;
+            // The connection's one write budget (a login lineage keeps it across refreshes).
+            let dm_connection = caller.credential.connection_id;
+            dev_access::spend_write_budget(state, dm_connection).map_err(
+                |retry_after_seconds| ToolError::OverBudget {
+                    retry_after_seconds,
+                },
+            )?;
+            let (_status, Json(opened)) = crate::routes::dms::open(
+                State(state.clone()),
+                Extension(principal.clone()),
+                Path(workspace),
+                marker(),
+                Json(OpenDirectMessageRequest {
+                    member_id,
+                    other_keys: serde_json::Map::new(),
+                }),
+            )
+            .await
+            // The handler's new-DM cap is a rate limit: HTTP 429 + `Retry-After` (증보 D18 10).
+            .map_err(|error| match error.retry_after_seconds {
+                Some(retry_after_seconds) if error.status == StatusCode::TOO_MANY_REQUESTS => {
+                    ToolError::OverBudget {
+                        retry_after_seconds,
+                    }
+                }
+                _ => ToolError::Rest(error),
+            })?;
+            encode(&opened)
+        }
+
+        // L19 — `GET …/roster`, the narrowed branch (증보 D28), with the budget the door spends
+        // for L19.
+        TOOL_MEMBERS => {
+            dev_access::spend_members_budget(state, caller.credential.connection_id).map_err(
+                |retry_after_seconds| ToolError::OverBudget {
+                    retry_after_seconds,
+                },
+            )?;
+            let query = RosterQuery {
+                kind: arguments
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                member_kind: None,
+                limit: argument_i64(arguments, "limit").map(|limit| limit.to_string()),
+                include: None,
+                section: None,
+            };
+            let Json(page) = crate::routes::roster::dev_roster(
+                state,
+                principal,
+                principal.workspace_id,
+                &caller.credential,
+                None,
+                &query,
+            )
+            .await?;
+            encode(&page)
+        }
+
+        // L10 `PUT` / L11 `DELETE …/messages/{id}/reactions/{emoji}` (증보 D21), L13 `PUT
+        // …/channels/{ch}/read-state` and L14 `PUT …/inbox/{item}/read` (D23). Each spends the
+        // connection's one write budget (D25: the counter a send and the REST rows spend) first.
+        TOOL_REACT | TOOL_MARK_READ | TOOL_INBOX_MARK_READ => {
+            dev_access::spend_write_budget(state, caller.credential.connection_id).map_err(
+                |retry_after_seconds| ToolError::OverBudget {
+                    retry_after_seconds,
+                },
+            )?;
+            let text = |key: &str| {
+                arguments
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .ok_or(ToolError::InvalidArguments)
+            };
+            match call.tool.name {
+                TOOL_REACT => {
+                    let path = Path((
+                        workspace,
+                        required_uuid(arguments, "messageId")?.to_string(),
+                        text("emoji")?,
+                    ));
+                    let (state, principal) = (State(state.clone()), Extension(principal.clone()));
+                    let Json(delta) = match text("action")?.as_str() {
+                        "add" => {
+                            crate::routes::messages::add_reaction(state, principal, path, marker())
+                                .await?
+                        }
+                        "remove" => {
+                            crate::routes::messages::remove_reaction(
+                                state,
+                                principal,
+                                path,
+                                marker(),
+                            )
+                            .await?
+                        }
+                        _ => return Err(ToolError::InvalidArguments),
+                    };
+                    encode(&delta)
+                }
+                TOOL_MARK_READ => {
+                    // The one key the REST body allows a token: never an intent or a mark.
+                    let request = UpdateReadStateRequestDto {
+                        last_read_seq: argument_i64(arguments, "lastReadSeq")
+                            .ok_or(ToolError::InvalidArguments)?,
+                        mark_unread_before_seq: None,
+                        read_intent: None,
+                    };
+                    let channel = required_uuid(arguments, "channelId")?.to_string();
+                    let Json(read) = crate::routes::read_state::update(
+                        State(state.clone()),
+                        Extension(principal.clone()),
+                        Path((workspace, channel)),
+                        marker(),
+                        Ok(Json(request)),
+                    )
+                    .await?;
+                    encode(&read)
+                }
+                _ => {
+                    let item = required_uuid(arguments, "itemId")?.to_string();
+                    let Json(read) = crate::routes::inbox::read_item(
+                        State(state.clone()),
+                        Extension(principal.clone()),
+                        Path((workspace, item)),
+                        marker(),
+                    )
+                    .await?;
+                    encode(&read)
+                }
+            }
+        }
+
+        // L15–L18 use the same handlers and verified identity as direct REST.
+        TOOL_WORK_LIST => {
+            let query = WorkItemListQuery {
+                cursor: arguments
+                    .get("cursor")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                limit: argument_i64(arguments, "limit").map(|n| n.to_string()),
+                view: None,
+                assignee: None,
+                channel: None,
+                doer: None,
+                dot: None,
+                group: None,
+            };
+            let Json(page) = crate::routes::work_items::list(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path(workspace),
+                Ok(Query(query)),
+            )
+            .await?;
+            encode(&page)
+        }
+        TOOL_WORK_GET => {
+            let Json(row) = crate::routes::work_items::get_one(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path((workspace, number()?)),
+            )
+            .await?;
+            encode(&row)
+        }
+        TOOL_WORK_CREATE => {
+            let request: CreateWorkItemRequest = serde_json::from_value(arguments.clone())
+                .map_err(|_| ToolError::InvalidArguments)?;
+            if request.client_request_id.is_none() {
+                return Err(ToolError::InvalidArguments);
+            }
+            work_budget()?;
+            spend_member_write(state, MemberWrite::WorkItemCreate, principal)
+                .await
+                .map_err(|retry_after_seconds| ToolError::OverBudget {
+                    retry_after_seconds,
+                })?;
+            let (_, Json(row)) = crate::routes::work_items::create(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path(workspace),
+                Ok(Json(request)),
+            )
+            .await?;
+            encode(&row)
+        }
+        TOOL_WORK_CLOSE => {
+            let request = CloseWorkItemRequest {
+                state: arguments
+                    .get("state")
+                    .and_then(Value::as_str)
+                    .ok_or(ToolError::InvalidArguments)?
+                    .to_owned(),
+            };
+            work_budget()?;
+            let Json(row) = crate::routes::work_items::close(
+                State(state.clone()),
+                Extension(principal.clone()),
+                None,
+                work_identity(),
+                Path((workspace, number()?)),
+                Ok(Json(request)),
+            )
+            .await?;
+            encode(&row)
+        }
+
         // The view only lets a catalog tool through, and the match above names every one of
         // them; a name that reaches here is a catalog entry added without an executor. It fails
         // closed as the unknown tool it is.
@@ -487,6 +852,89 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_registered_hidden_tool_has_a_diagnostic_name() {
+        let view = human_view(&["dev:identity".into()]);
+        for (name, expected) in [(TOOL_POST, Some(TOOL_POST)), ("private_marker", None)] {
+            let body = serde_json::to_vec(&json!({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": name, "arguments": {}}
+            }))
+            .unwrap();
+            let request = HttpRequest {
+                content_type: Some(momo_mcp::JSON_CONTENT_TYPE),
+                accept: Some("application/json, text/event-stream"),
+                protocol_version: Some(momo_mcp::LEGACY_PROTOCOL_VERSION),
+                mcp_method: Some("tools/call"),
+                mcp_name: Some(name),
+                body: &body,
+            };
+            let Outcome::Response(answer) = momo_mcp::dispatch_with_tools(request, &view) else {
+                panic!("a refused tool ran");
+            };
+            assert_eq!(hidden_tool(&body, &answer, &view).map(|t| t.name), expected);
+        }
+    }
+
+    #[test]
+    fn mcp_transport_success_records_route_while_hidden_and_unknown_stay_distinct() {
+        let view = human_view(&["dev:identity".into()]);
+        let dispatch = |body: &[u8], method: &'static str, name: Option<&'static str>| {
+            let request = HttpRequest {
+                content_type: Some(momo_mcp::JSON_CONTENT_TYPE),
+                accept: Some("application/json, text/event-stream"),
+                protocol_version: Some(momo_mcp::LEGACY_PROTOCOL_VERSION),
+                mcp_method: Some(method),
+                mcp_name: name,
+                body,
+            };
+            let Outcome::Response(answer) = momo_mcp::dispatch_with_tools(request, &view) else {
+                panic!("expected immediate response");
+            };
+            answer
+        };
+
+        let list_body = serde_json::to_vec(&json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}
+        }))
+        .unwrap();
+        let list_answer = dispatch(&list_body, "tools/list", None);
+        assert_eq!(list_answer.status, 200);
+        assert_eq!(
+            classify_response_diagnostic(&list_body, &list_answer, &view),
+            Some(ResponseDiagnostic::TransportSuccess)
+        );
+
+        let hidden_body = serde_json::to_vec(&json!({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": TOOL_POST, "arguments": {}}
+        }))
+        .unwrap();
+        let hidden_answer = dispatch(&hidden_body, "tools/call", Some(TOOL_POST));
+        assert!(matches!(
+            classify_response_diagnostic(&hidden_body, &hidden_answer, &view),
+            Some(ResponseDiagnostic::HiddenTool(tool)) if tool.name == TOOL_POST
+        ));
+
+        let unknown_body = serde_json::to_vec(&json!({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": {"name": "private_marker", "arguments": {}}
+        }))
+        .unwrap();
+        let unknown_answer = dispatch(&unknown_body, "tools/call", Some("private_marker"));
+        assert_eq!(
+            classify_response_diagnostic(&unknown_body, &unknown_answer, &view),
+            None
+        );
+
+        let bad_body = b"{not-json";
+        let bad_answer = dispatch(bad_body, "tools/list", None);
+        assert_eq!(
+            classify_response_diagnostic(bad_body, &bad_answer, &view),
+            None
+        );
+    }
 
     #[test]
     fn a_refusal_is_the_rest_rows_status_and_error_body() {
@@ -536,6 +984,18 @@ mod tests {
         use momo_mcp::human::HUMAN_TOOL_CATALOG;
 
         let rows = [
+            (TOOL_WORK_LIST, "GET", "/v1/workspaces/{ws}/work-items"),
+            (
+                TOOL_WORK_GET,
+                "GET",
+                "/v1/workspaces/{ws}/work-items/{number}",
+            ),
+            (TOOL_WORK_CREATE, "POST", "/v1/workspaces/{ws}/work-items"),
+            (
+                TOOL_WORK_CLOSE,
+                "POST",
+                "/v1/workspaces/{ws}/work-items/{number}/close",
+            ),
             (TOOL_WHOAMI, "GET", "/v1/workspaces/{ws}/dev-access/self"),
             (TOOL_CHANNELS, "GET", "/v1/workspaces/{ws}/channels"),
             (
@@ -554,6 +1014,29 @@ mod tests {
                 "/v1/workspaces/{ws}/channels/{ch}/messages",
             ),
             (TOOL_INBOX, "GET", "/v1/workspaces/{ws}/inbox"),
+            (TOOL_SEARCH, "GET", "/v1/workspaces/{ws}/search/messages"),
+            (TOOL_DM_OPEN, "POST", "/v1/workspaces/{ws}/dms"),
+            (TOOL_MEMBERS, "GET", "/v1/workspaces/{ws}/roster"),
+            (
+                TOOL_REACT,
+                "PUT",
+                "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+            ),
+            (
+                TOOL_REACT,
+                "DELETE",
+                "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
+            ),
+            (
+                TOOL_MARK_READ,
+                "PUT",
+                "/v1/workspaces/{ws}/channels/{ch}/read-state",
+            ),
+            (
+                TOOL_INBOX_MARK_READ,
+                "PUT",
+                "/v1/workspaces/{ws}/inbox/{item}/read",
+            ),
         ];
         let mut covered = std::collections::BTreeSet::new();
         for (tool, method, template) in rows {
@@ -580,5 +1063,17 @@ mod tests {
             HUMAN_TOOL_CATALOG.len(),
             "a catalog tool has no row in this oracle"
         );
+    }
+
+    /// ADR-0216 증보 D18 6: the MCP crate's scope table (its copy of the scope names, the one
+    /// place tool annotations come from) names exactly the scopes a developer token can carry,
+    /// in the same order — a scope added on one side only turns this red.
+    #[test]
+    fn the_annotation_table_names_exactly_the_issuable_scopes() {
+        use momo_auth::dev_token::DEV_SCOPES;
+        use momo_mcp::human::HUMAN_SCOPE_TABLE;
+
+        let table: Vec<&str> = HUMAN_SCOPE_TABLE.iter().map(|row| row.scope).collect();
+        assert_eq!(table, DEV_SCOPES.to_vec());
     }
 }

@@ -53,6 +53,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use momo_db::{with_tenant_tx, DbError, PgPool};
+use momo_expressions::media::{RenditionTable, RenditionTableStatus, RENDITION_TABLE_STATUS_PATH};
 use momo_messaging::{
     bytes_match_mime, mint_for_attachment_in_tx, mint_for_read_in_tx, mint_for_run_in_tx,
     self_media_url, RequesterAttachmentUse, SELF_MEDIA_TTL_SECS,
@@ -69,6 +70,9 @@ use crate::AgentWorker;
 const READ_DEADLINE: Duration = Duration::from_secs(10);
 /// The private network answers at once or not at all.
 const CONNECT_DEADLINE: Duration = Duration::from_secs(3);
+/// The api's rendition-table answer is one tiny JSON object. A private peer that sends more is not
+/// the expected api and cannot turn the wide table on.
+const RENDITION_TABLE_STATUS_MAX_BYTES: usize = 128;
 
 /// The line the model reads. `minutes` is the real lifetime, never a literal that could drift.
 pub fn self_media_line_text(url: &str) -> String {
@@ -221,6 +225,36 @@ pub(crate) fn attachment_client() -> Option<reqwest::Client> {
         .timeout(READ_DEADLINE)
         .build()
         .ok()
+}
+
+/// Read the api's current rendition table over its private worker door. No answer can enable the wide
+/// table except the shared, typed `Wide` response; every missing or malformed case is an error for the
+/// caller to close to [`RenditionTable::Legacy`].
+async fn fetch_expression_rendition_table(
+    client: &reqwest::Client,
+    origin: &str,
+) -> Result<RenditionTable, &'static str> {
+    let url = format!("{origin}{RENDITION_TABLE_STATUS_PATH}");
+    let mut response = client.get(url).send().await.map_err(|_| "transport")?;
+    if response.status() != reqwest::StatusCode::OK {
+        return Err("status");
+    }
+    if response
+        .content_length()
+        .is_some_and(|length| length > RENDITION_TABLE_STATUS_MAX_BYTES as u64)
+    {
+        return Err("body");
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "body")? {
+        if chunk.len() > RENDITION_TABLE_STATUS_MAX_BYTES - body.len() {
+            return Err("body");
+        }
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice::<RenditionTableStatus>(&body)
+        .map(|status| status.expression_rendition_table)
+        .map_err(|_| "shape")
 }
 
 /// Why a read through the api gave nothing. Every variant holds **a fixed word or a number, never anything
@@ -456,6 +490,28 @@ impl AttachmentBytes for AttachmentReader<'_> {
 }
 
 impl AgentWorker {
+    /// The one table the hosted expression door may encode at. The api's `AppState` is authoritative:
+    /// this worker has no rendition-table environment setting of its own. An older api, an unset private
+    /// origin, a transport failure or an unreadable answer all preserve the old-client-safe table (ZA9).
+    pub(crate) async fn api_expression_rendition_table(&self) -> RenditionTable {
+        let (Some(origin), Some(client)) = (
+            self.config.api_internal_origin.as_deref(),
+            self.attachment_client.as_ref(),
+        ) else {
+            return RenditionTable::Legacy;
+        };
+        match fetch_expression_rendition_table(client, origin).await {
+            Ok(table) => table,
+            Err(cause) => {
+                tracing::warn!(
+                    cause,
+                    "api expression size table unavailable; hosted expressions use the old table"
+                );
+                RenditionTable::Legacy
+            }
+        }
+    }
+
     /// The reader the team AI's picture proposal uses for a requester's attachment: **one** source per
     /// deployment, chosen by configuration and never by a request.
     pub fn attachment_reader(&self) -> AttachmentReader<'_> {
@@ -556,6 +612,58 @@ mod tests {
 
     fn client() -> reqwest::Client {
         attachment_client().expect("the client builds")
+    }
+
+    #[tokio::test]
+    async fn only_the_apis_typed_runtime_value_selects_the_expression_table() {
+        for table in [RenditionTable::Legacy, RenditionTable::Wide] {
+            let body = serde_json::to_vec(&RenditionTableStatus {
+                expression_rendition_table: table,
+            })
+            .unwrap();
+            let (origin, hits) = stub(answer("200 OK", "application/json", &body)).await;
+            assert_eq!(
+                fetch_expression_rendition_table(&client(), &origin).await,
+                Ok(table)
+            );
+            let expected_edges = match table {
+                RenditionTable::Legacy => (512, 128, 512),
+                RenditionTable::Wide => (768, 256, 768),
+            };
+            let sizes = table.sizes();
+            assert_eq!(
+                (sizes.large_edge, sizes.thumb_edge, sizes.motion_canvas),
+                expected_edges
+            );
+            assert_eq!(hits.load(Ordering::SeqCst), 1);
+        }
+
+        for (what, response) in [
+            (
+                "the api is off or old",
+                answer("404 Not Found", "application/json", b"{}"),
+            ),
+            (
+                "the answer is not the shared contract",
+                answer("200 OK", "application/json", br#"{"wide":true}"#),
+            ),
+            (
+                "the answer is over its fixed ceiling",
+                answer(
+                    "200 OK",
+                    "application/json",
+                    &[b' '; RENDITION_TABLE_STATUS_MAX_BYTES + 1],
+                ),
+            ),
+        ] {
+            let (origin, _) = stub(response).await;
+            assert!(
+                fetch_expression_rendition_table(&client(), &origin)
+                    .await
+                    .is_err(),
+                "{what}"
+            );
+        }
     }
 
     #[test]

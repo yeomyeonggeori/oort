@@ -407,6 +407,16 @@ describe("PendingRow: 여러 글의 알약 (#6852 W-9)", () => {
     }
   });
 
+  it("「모두 지우기」 확인 창에서 취소하면 창이 닫히고 지우지 않는다 (#7487)", () => {
+    const onDiscardAll = vi.fn();
+    mount({ failedCount: 3, resendableCount: 3, onResendAll: vi.fn(), onDiscardAll });
+    fireEvent.click(screen.getByTestId("pending-discard-all"));
+    expect(screen.getByTestId("pending-discard-all-confirm")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("pending-discard-all-confirm-cancel"));
+    expect(screen.queryByTestId("pending-discard-all-confirm")).toBeNull();
+    expect(onDiscardAll).not.toHaveBeenCalled();
+  });
+
   it("하나뿐이거나 개수가 없거나 핸들러가 없으면 그리지 않는다", () => {
     for (const props of [
       { failedCount: 1, resendableCount: 1, onResendAll: vi.fn() },

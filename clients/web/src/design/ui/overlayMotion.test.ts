@@ -298,8 +298,9 @@ describe("UX-R1a primitive wiring (comment-stripped)", () => {
   it("touch action sheet overrides modal origin-center with origin-bottom", () => {
     const code = codeOnly(FILES.messageActions);
     expect(code).toMatch(
-      /data-testid=["']message-action-sheet["'][\s\S]{0,400}origin-bottom/
+      /variant=["']sheet["'][\s\S]{0,200}data-testid=["']message-action-sheet["']/
     );
+    expect(codeOnly(FILES.dialog)).toMatch(/sheet:\s*"[^"]*origin-bottom[^"]*"/);
   });
 });
 

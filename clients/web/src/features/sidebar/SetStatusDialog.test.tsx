@@ -644,7 +644,7 @@ describe("SetStatusDialog 시각 고르기는 공용 달력 · 30분 시각 목�
     expect(dialog.className).toContain("max-w-pane-calendar");
     expect(dialog.className).toContain("overflow-hidden");
     expect(
-      document.querySelector('[data-testid="set-status-dialog-body"]')?.className
+      document.querySelector('[data-testid="set-status-dialog-body"] [data-dialog-scrollport]')?.className
     ).toContain("overflow-y-auto");
     expect(
       document.querySelector('[data-testid="set-status-dialog-footer"]')?.className

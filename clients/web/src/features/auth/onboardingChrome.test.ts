@@ -2,6 +2,7 @@ import { koreanFormatMessage } from "@/testing/koLocale";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readComposedTokensCss } from "../../../scripts/lib/cssSource.mjs";
 
 const connectPageSource = readFileSync(
   fileURLToPath(new URL("./ConnectPage.tsx", import.meta.url)),
@@ -11,10 +12,7 @@ const welcomeStepSource = readFileSync(
   fileURLToPath(new URL("./WelcomeStep.tsx", import.meta.url)),
   "utf8"
 );
-const tokensCss = readFileSync(
-  fileURLToPath(new URL("../../design/tokens.css", import.meta.url)),
-  "utf8"
-);
+const tokensCss = readComposedTokensCss();
 
 describe("S1/S2 step chrome contract (#1882)", () => {
   it("uses AppTitlebar drag/inset rules and a labelled ghost back button", () => {

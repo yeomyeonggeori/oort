@@ -23,7 +23,6 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use momo_auth::NewPasswordInvalid;
 use momo_db::DbError;
-use momo_messaging::MessagingError;
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -185,14 +184,6 @@ pub fn db_error(context: &str, error: DbError) -> ApiError {
         }
     }
     ApiError::internal(context, error)
-}
-
-/// Same mapping for the messaging crate's widened error.
-pub fn messaging_error(context: &str, error: MessagingError) -> ApiError {
-    match error {
-        MessagingError::Db(inner) => db_error(context, inner),
-        other => ApiError::internal(context, other),
-    }
 }
 
 #[cfg(test)]

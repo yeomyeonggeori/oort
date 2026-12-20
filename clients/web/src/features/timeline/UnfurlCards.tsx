@@ -12,9 +12,10 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
 } from "@/design/ui/dialog";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { isDesktop, openExternalUrl } from "@/lib/tauri";
@@ -480,24 +481,26 @@ export function UnfurlCards({
       )}
       {canRemove && onRemove && (
         <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-          <DialogContent opener={opener} className="gap-3 p-4" data-testid="unfurl-remove-dialog">
-            <DialogTitle>{formatMessage("timeline.unfurl.removeTitle")}</DialogTitle>
-            <DialogDescription>
-              {formatMessage("timeline.unfurl.removeDescription")}
-            </DialogDescription>
-            {error && (
-              <p
-                className="text-meta text-danger"
-                role="alert"
-                data-testid="unfurl-remove-error"
-              >
-                {formatMessage("timeline.unfurl.removeFailed")}
-              </p>
-            )}
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="secondary" onClick={() => setConfirmOpen(false)}>
-                {formatMessage("timeline.unfurl.cancel")}
-              </Button>
+          <DialogContent opener={opener} data-testid="unfurl-remove-dialog">
+            <DialogHeader
+              title={formatMessage("timeline.unfurl.removeTitle")}
+              description={formatMessage("timeline.unfurl.removeDescription")}
+            />
+            <DialogBody>
+              {error && (
+                <p
+                  className="text-meta text-danger"
+                  role="alert"
+                  data-testid="unfurl-remove-error"
+                >
+                  {formatMessage("timeline.unfurl.removeFailed")}
+                </p>
+              )}
+            </DialogBody>
+            <DialogFooter
+              cancelLabel={formatMessage("timeline.unfurl.cancel")}
+              onCancel={() => setConfirmOpen(false)}
+            >
               <Button
                 variant="destructive"
                 aria-busy={pending || undefined}
@@ -514,7 +517,7 @@ export function UnfurlCards({
               >
                 {formatMessage(pending ? "timeline.unfurl.removing" : "timeline.unfurl.removeConfirm")}
               </Button>
-            </div>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       )}

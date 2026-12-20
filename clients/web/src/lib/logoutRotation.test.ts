@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginResponse } from "@momo/core/lib/api";
+import { createDeferred } from "@momo/core/testkit";
 
 // =============================================================================
 // #2677 리뷰 M1 — 웹·데스크톱에서 본 같은 수리.
@@ -56,19 +57,6 @@ const login: LoginResponse = {
   },
 };
 
-interface Deferred<T> {
-  promise: Promise<T>;
-  resolve: (value: T) => void;
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((settle) => {
-    resolve = settle;
-  });
-  return { promise, resolve };
-}
-
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
     status,
@@ -106,8 +94,8 @@ async function loadApp() {
 /** A server that has already rotated when the refresh arrives; its answer is late. */
 function stubServer() {
   const calls: WireCall[] = [];
-  const rotation = deferred<void>();
-  const refreshSent = deferred<void>();
+  const rotation = createDeferred<void>();
+  const refreshSent = createDeferred<void>();
   answerRotation = () => rotation.resolve();
   vi.stubGlobal(
     "fetch",

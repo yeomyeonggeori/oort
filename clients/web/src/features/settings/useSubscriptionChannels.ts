@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { listChannels, type Channel } from "@momo/core/lib/api";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { channelsQueryKey } from "@/features/workspace/useWorkspace";
 
 /**
@@ -11,7 +12,7 @@ import { channelsQueryKey } from "@/features/workspace/useWorkspace";
 export function useSubscriptionChannels(workspaceId: string, offline: boolean) {
   const client = useQueryClient();
   const queryKey = channelsQueryKey(workspaceId);
-  const query = useQuery({
+  const query = useGuardedCachedQuery({
     queryKey,
     queryFn: () => listChannels(workspaceId),
     refetchOnMount: "always",

@@ -235,8 +235,9 @@ describe("ScheduledEditDialog — 시안 11 X10 · 시안 7 D7 (#6578)", () => {
 
     const dialog = need("scheduled-edit-dialog");
     expect(dialog.className).toContain("max-w-pane-calendar");
-    expect(dialog.className).toContain("p-6");
-    expect(dialog.className).toContain("gap-3");
+    expect(dialog.querySelector("[data-dialog-header]")?.className).toContain("px-6");
+    expect(dialog.querySelector("[data-dialog-footer]")?.className).toContain("p-6");
+    expect(dialog.querySelector("[data-dialog-body]")?.className).toContain("dialog-scroll-edge");
     expect(dialog.querySelectorAll('input[type="date"], input[type="time"]')).toHaveLength(0);
 
     // 접힌 한 줄: 현재 보낼 시각 + 시간대 + 「시각 바꾸기」(보조·작게).

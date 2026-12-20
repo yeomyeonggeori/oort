@@ -21,6 +21,8 @@ import { startsAuthorGroup } from "@momo/core/features/timeline/model";
 import { createThreadReadSender } from "@momo/core/features/timeline/threadRead";
 import { readSignalSeq } from "@momo/core/features/timeline/threadSummary";
 import { MessageRow, type MessageRowActions } from "./MessageRow";
+import type { HostSignalHandlers, SignalRowHandlers } from "./SignalMessageParts";
+import { lookupMessageSignalState, type SignalStateSnapshot } from "@momo/core/features/timeline/signal";
 import { mapSentPlacesToReplies, SentPlacesCards } from "./SentPlacesCards";
 import { TimelineLiveRegionProvider } from "./timelineLiveRegion";
 import { ThreadSurfaceRoot } from "./commandSuggestSlot";
@@ -91,6 +93,13 @@ type ThreadPanelProps = {
   /** 이슈 #1112 — a reply is pinned from where it is read, like every other action. */
   pins?: PinMap;
   onOpenWorkSession?: OpenWorkSession;
+  onJumpToMessage?: (messageId: string, seq: number | null) => void;
+  /** Host-verified active membership in this channel (ADR-0235 D3, #7468). */
+  isChannelActiveMember?: boolean;
+  /** Optional host-verified signal control/raw callbacks (closed when absent, ADR-0235 D5). */
+  signalHandlers?: HostSignalHandlers;
+  /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1). */
+  signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
   onClose: () => void;
   isPlayEntrance?: (messageId: string) => boolean;
   onEntranceConsumed?: (messageId: string) => void;
@@ -160,6 +169,10 @@ function ThreadPanelFrame({
   reactions,
   pins,
   onOpenWorkSession,
+  onJumpToMessage,
+  isChannelActiveMember,
+  signalHandlers,
+  signalStates,
   onClose: closePanel,
   isPlayEntrance,
   onEntranceConsumed,
@@ -572,11 +585,29 @@ function ThreadPanelFrame({
             (죽은 컨트롤을 없앴다), 나머지 절반이 이것이다: 글이어도 여기서는 할 말이
             없다. */}
         <MessageRow
+          key={root.id}
           message={root}
           startsGroup
           directory={directory}
           actions={rowActions(root)}
           onOpenWorkSession={onOpenWorkSession}
+          onJumpToMessage={onJumpToMessage}
+          signalHandlers={(() => {
+            const signalState = lookupMessageSignalState(root, signalStates);
+            if (
+              isChannelActiveMember === undefined &&
+              signalHandlers === undefined &&
+              signalState === undefined
+            ) {
+              return undefined;
+            }
+            const merged: SignalRowHandlers = {
+              ...(signalHandlers ?? {}),
+              ...(isChannelActiveMember !== undefined ? { isChannelActiveMember } : {}),
+              ...(signalState !== undefined ? { signalState } : {}),
+            };
+            return merged;
+          })()}
           showRollup={false}
           runStatus={runStatusFor(root)}
           showThought={threadHasRuns}
@@ -629,6 +660,23 @@ function ThreadPanelFrame({
                 directory={directory}
                 actions={rowActions(reply)}
                 onOpenWorkSession={onOpenWorkSession}
+                onJumpToMessage={onJumpToMessage}
+                signalHandlers={(() => {
+                  const signalState = lookupMessageSignalState(reply, signalStates);
+                  if (
+                    isChannelActiveMember === undefined &&
+                    signalHandlers === undefined &&
+                    signalState === undefined
+                  ) {
+                    return undefined;
+                  }
+                  const merged: SignalRowHandlers = {
+                    ...(signalHandlers ?? {}),
+                    ...(isChannelActiveMember !== undefined ? { isChannelActiveMember } : {}),
+                    ...(signalState !== undefined ? { signalState } : {}),
+                  };
+                  return merged;
+                })()}
                 // 답글은 애초에 롤업을 갖지 않는다(서버 투영이 `root_id IS NULL` 로
                 // 거른다 — 스레드는 한 단계다). 명시해 두는 것은 그 불변식이 깨져
                 // 답글에 `thread` 가 실려 오는 날에도 이 화면이 답글 밑에 답글이 있다고

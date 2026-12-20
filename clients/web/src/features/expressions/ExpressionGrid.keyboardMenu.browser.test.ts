@@ -24,6 +24,7 @@ import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestK
 
 const CELL = (name: string) => `[data-testid="expression-grid"] button[aria-label="${name} 메시지에 넣기"]`;
 const MENU = '[role="menu"]';
+const HARNESS_ENTRY = "measure/expressionGridMenu.harness.tsx";
 
 type Rig = { engine: EngineName; browser: Browser; origin: string };
 const rigs: Rig[] = [];
@@ -35,13 +36,15 @@ beforeAll(async () => {
   cacheDir = mkdtempSync(join(tmpdir(), "oort-expression-menu-vite-"));
   server = await createServer({
     cacheDir,
+    // 앱 전체 대신 이 화면에서 쓰는 의존성만 미리 묶는다.
+    optimizeDeps: { entries: [HARNESS_ENTRY] },
     server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false },
     plugins: [{ name: "expression-grid-menu-fixture", configureServer(vite) {
       vite.middlewares.use("/__expression-grid-menu", async (_req, res) => {
         res.setHeader("Content-Type", "text/html");
         res.end(await vite.transformIndexHtml("/__expression-grid-menu", `<!doctype html><html lang="en"><head><style>
           html,body{margin:0}#root{width:420px;margin:24px}
-          </style></head><body><div id="root"></div><script type="module">import {mountExpressionGridMenuHarness} from '/measure/expressionGridMenu.harness.tsx';mountExpressionGridMenuHarness();</script></body></html>`));
+          </style></head><body><div id="root"></div><script type="module">import {mountExpressionGridMenuHarness} from '/${HARNESS_ENTRY}';mountExpressionGridMenuHarness();</script></body></html>`));
       });
     } }],
   });
@@ -51,6 +54,21 @@ beforeAll(async () => {
   if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
   const playwright = await import("playwright");
   for (const engine of ENGINES) rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }), origin: `http://127.0.0.1:${address.port}` });
+
+  // 첫 이동의 8초에 Vite 의존성 묶기와 변환이 들지 않도록 공유 서버를 실제 화면으로 한 번 데운다.
+  const rig = rigs[0]!;
+  const warm = await rig.browser.newContext({ serviceWorkers: "block" });
+  try {
+    const page = await warm.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("**/v1/**", (route) => route.fulfill({ json: [] }));
+    await page.goto(`${rig.origin}/__expression-grid-menu`, { waitUntil: "domcontentloaded", timeout: 150_000 });
+    await page.getByTestId("expression-grid").waitFor({ state: "visible", timeout: 150_000 });
+    expect(errors).toEqual([]);
+  } finally {
+    await warm.close();
+  }
 }, 180_000);
 
 afterAll(async () => {

@@ -2,6 +2,8 @@
 
 /// ADR-0186 D1 — the workspace action catalog and its argument normaliser.
 pub mod actions;
+/// #7659 (ADR-0229 D1-2 · R01 · R02 · ADR-0198 증보 3 D8) — joint confirmation of pending legacy agent classifications.
+pub mod agent_classification;
 pub mod agent_connector_owner;
 pub mod agent_credentials;
 pub mod agent_gateway;
@@ -9,12 +11,20 @@ pub mod agent_gateway;
 pub mod agent_initiative;
 pub mod agent_media;
 pub mod agent_mentions;
+/// #6651 (ADR-0229 D1-3 · R06) — owner notifications when a workspace admin stops or removes a personal agent.
+pub mod agent_owner_notifications;
 /// ADR-0162 / HAP-E2 — stateless dual-era MCP Agent Port.
 pub mod agent_port;
+pub mod agent_port_events;
+/// ADR-0196 증보 2026-12-02 불변식 1 · 3 · 4 · ADR-0162 증보 13 PX5 ② (#7382) — Agent Port memory entry gate ①.
+pub mod agent_port_memory_gate;
 pub mod agent_port_oauth;
 pub mod agent_port_tools;
 pub mod agent_provider_pin;
 pub mod agent_runs;
+/// ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668) — per-agent team memory grants.
+pub mod agent_team_memory_grants;
+pub mod agent_uploads;
 pub mod agents;
 pub mod app_notice;
 /// ADR-0113 증보 3 F8 / #4313 — `GET …/members/me/app-runtimes`: which of my agents run my
@@ -30,6 +40,8 @@ pub(crate) mod attachment_bytes;
 pub mod attachment_media;
 pub mod attachments;
 pub mod auth_routes;
+/// ADR-0229 R23 · R24 (#7663) — in-channel agent access request cards, approval/decline, and admin notices.
+pub mod channel_access_requests;
 pub mod channels;
 /// ADR-0166 / T-1 — public first-owner claim (unauthenticated write).
 pub mod claim;
@@ -59,14 +71,19 @@ pub mod dms;
 pub mod ephemeral;
 /// #1222 — 이벤트 구독: what leaves the workspace, and who said it could.
 pub mod event_subscriptions;
+pub mod expression_grants;
 pub mod expression_photo;
 pub mod expressions;
+/// ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection reads.
+pub mod file_collections;
 pub mod github_app;
 pub mod github_ingress;
 pub mod health;
 pub mod hosted_agent_connections;
 pub mod hosted_agent_doorbell;
 pub mod hosted_dm_approvals;
+/// ADR-0162 증보 17 (#7505, AI-E1) — admin channel quick-add for already-connected team hosted agents.
+pub mod hosted_team_quick_add;
 /// ADR-0122 / HD-1 — voice huddle lifecycle and LiveKit room grants.
 pub mod huddles;
 /// ADR-0216 D5 / #4661 — the human MCP, `POST /v1/mcp/me` (a developer token's MCP door).
@@ -74,7 +91,12 @@ pub mod human_mcp;
 pub mod inbox;
 pub mod invites;
 pub mod join;
+/// ADR-0204 증보 8 (#7520, LA-E1) — per-device Live Activity token registration & status reduction.
+pub mod live_activity;
 pub mod login_relay;
+/// ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — member-owned synced appearance document
+/// (human app session only, closed values <= 16KB, optimistic rev CAS, no outbox/audit).
+pub mod member_appearance;
 /// ADR-0161 증보 (#3277) — the member avatar media surface (self-only write,
 /// workspace-wide read).
 pub mod member_avatar;
@@ -82,7 +104,14 @@ pub mod member_avatar;
 pub mod member_lifecycle;
 /// ADR-0196 / #3164 — team-memory digest + receipt reads and settings (RLS-filtered).
 pub mod memory;
+/// ADR-0199 증보 3 (#7508 A1) — privacy-preserving mention re-notification request endpoint.
+pub mod mention_renotify;
 pub mod messages;
+// ADR-0234 D3 (#6857): operator-token Prometheus text at GET /metrics.
+pub mod metrics;
+/// ADR-0147 증보 2026-12-02 D1 · 로18 ① (#6510) — per-key optional spend limits and workspace
+/// period spend estimates (strict workspace-scoped human session; never operator-elevated).
+pub mod model_key_limits;
 /// ADR-0206 D11 (#4341) — 「왜 알림이 안 와요」 diagnostics and the test push (self-scoped, human only).
 pub mod notification_diagnostics;
 /// ADR-0206 D5·D13 (#4494 N3) — per-kind switches, presentation, work hours and delay (self-scoped, human only).
@@ -104,6 +133,7 @@ pub mod provider_link;
 pub mod provider_settings;
 pub mod push_action;
 pub mod push_fetch;
+pub mod push_reply;
 pub mod read_state;
 pub mod realtime;
 pub mod reattach;
@@ -123,15 +153,26 @@ pub mod self_media;
 /// #1873 — BZ-4e self display-name rename (`PATCH …/members/me`).
 pub mod self_profile;
 pub mod shared;
+/// #7702 (ADR-0228 D2 · ADR-0229 R73) — shared-runner personal profile creator designation.
+pub mod shared_runner_profiles;
 /// ADR-0177 / #1932 — member-owned sidebar sections (human-only, no outbox).
 pub mod sidebar_prefs;
+/// ADR-0234 D1 · D2 (#6713) — installation status (`GET /v1/status`).
+pub mod status;
 pub mod subscription_agents;
+/// #7658 (ADR-0229 D1-8 · R17 · R18 · D3) — team agent rest/wake/archive/restore.
+pub mod team_agent_lifecycle;
+/// #7757 (ADR-0228 D3 · 로9 구독 차례) — team subscription turn policy, login reconnect, and
+/// admin departure notifications.
+pub mod team_subscription_turns;
 pub mod terminal_attach;
 /// ADR-0206 증보 1 / #4889 — `PUT`/`DELETE …/messages/{root}/follow`: follow a thread, or stop.
 pub mod thread_follow;
 /// ADR-0170 — link unfurl settings, message-level remove, image proxy.
 pub mod unfurl;
 pub mod usage;
+/// ADR-0228 D5 · 로3 (#6484) — role-scoped read-only vault status (`GET …/vault/status`).
+pub mod vault_status;
 pub mod viewing;
 /// #1265 — public signed + Slack-compatible ingress (ADR-0115).
 pub mod webhook_ingress;
@@ -144,6 +185,17 @@ pub mod work_board;
 pub mod work_controls;
 pub mod work_hosts;
 pub mod work_instructions;
+/// #6070 (ADR-0222 원장-2) — work item progress log, D3 run-ledger merge, thin frame and R1 retry.
+pub mod work_item_events;
+/// #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — departure handoff queue, home-channel manager notifications, and held question cards.
+pub mod work_item_handoffs;
+/// #7265 (ADR-0222 원장-3) — work item links (PR · issue), human confirm.
+pub mod work_item_links;
+/// #7266 (ADR-0222 증보 2026-12-14 H6 · H9) — the work-item list: views, filters, dots and counts in SQL.
+pub mod work_item_list;
+pub mod work_item_participants;
+/// #6066 (ADR-0222 원장-1) — work items: number, assignee, close (human only).
+pub mod work_items;
 pub mod work_kill;
 pub mod work_permissions;
 pub mod work_session_share;

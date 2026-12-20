@@ -58,7 +58,10 @@ use uuid::Uuid;
 use crate::bulk::{self, BulkLayer, Cause, Clock, Verdict};
 use crate::config::PushConfig;
 
+mod badge_sync;
 mod system;
+
+pub use badge_sync::BADGE_SYNC_COALESCE_WINDOW_SECS;
 
 /// What the two settle paths need to know about the token a dispatch went to. A message push
 /// ([`JudgedTarget`]) and a system push ([`momo_push::SystemTarget`]) both reduce to it, so the
@@ -139,6 +142,7 @@ pub struct PushDrain {
     config: PushConfig,
     dispatcher: Arc<dyn PushDispatcher>,
     bulk: BulkLayer,
+    badge_sync: badge_sync::BadgeSyncTracker,
     /// The bulk counters already written to the log, so a pass logs only what changed.
     bulk_logged: std::sync::Mutex<std::collections::BTreeMap<(&'static str, &'static str), u64>>,
 }
@@ -151,14 +155,16 @@ impl PushDrain {
             config,
             dispatcher,
             bulk,
+            badge_sync: badge_sync::BadgeSyncTracker::new(),
             bulk_logged: Default::default(),
         }
     }
 
-    /// Replace the bulk layer's clock (epoch seconds). Production never calls this; a test holds or
-    /// moves the minute so a window cannot straddle a real minute boundary.
+    /// Replace the bulk layer's (and badge-sync coalescing window's) clock (epoch seconds).
+    /// Production never calls this; a test holds or moves time deterministically.
     pub fn with_bulk_clock(mut self, clock: Clock) -> Self {
-        self.bulk = BulkLayer::new(self.config.bulk_push_per_minute).with_clock(clock);
+        self.bulk = BulkLayer::new(self.config.bulk_push_per_minute).with_clock(clock.clone());
+        self.badge_sync = badge_sync::BadgeSyncTracker::with_clock(clock);
         self
     }
 
@@ -516,6 +522,10 @@ impl PushDrain {
                 apns_status,
                 apns_reason,
             } => {
+                if apns_status == 200 {
+                    self.badge_sync
+                        .record_sent(workspace_id, member_id, token_id, badge);
+                }
                 self.settle_receipt(
                     workspace_id,
                     log_id,

@@ -124,7 +124,8 @@ use momo_messaging::{
     patch_message_props_in_tx, read_avatar_image_bytes_in_tx, read_avatar_image_in_tx,
     rename_agent_display_name_in_tx, send_thread_notice_in_tx, set_pin_in_tx,
     settle_approval_card_in_tx, staged_image_matches_pin_in_tx, AgentCard, AgentCardPatch,
-    CardStatusPatch, FieldPatch, MessageType, NewChannel, NewMessage, PinAction,
+    CardStatusPatch, ChannelCreateOutcome, EditedFrameRefs, FieldPatch, MessageType, NewChannel,
+    NewMessage, PinAction,
 };
 use momo_outbox::{emit_outbox, OutboxKind, RESUME_APPROVAL_JOB_METHOD};
 use momo_settings::{
@@ -151,11 +152,16 @@ use crate::routes::actions::{
     ResolvedConnection, ResolvedMember, ResolvedMessage, ResolvedPlugin, SettingPatch,
     SettingsBefore, StatusIntent,
 };
+use crate::routes::agent_owner_notifications::{
+    merge_owner_notice_audit_fields, record_team_profile_owner_notification_in_tx,
+    resolve_team_profile_owner_notification_target_in_tx, OwnerNotificationTarget,
+    TeamProfileChangedItem,
+};
 use crate::routes::agents::require_profile_editor_in_tx;
 use crate::routes::invites::require_admin;
 use crate::routes::shared::{
-    agent_tenant_tx, audit_via_token_id, emit_terminal_agent_status, epoch_ms,
-    has_platform_read_scope, path_uuid, require_human, settle_db, workspace_scope, DbRejectable,
+    agent_tenant_tx, audit_via_token_id, emit_terminal_agent_status, epoch_ms, path_uuid,
+    require_human, settle_db, workspace_scope, DbRejectable,
 };
 use crate::routes::webhooks::no_store;
 use crate::AppState;
@@ -317,6 +323,13 @@ const DELIVER_SECRET_NOT_SUPPORTED: &str = "deliver_secret_not_supported";
 /// be opened in the app (ADR-0204 D7): the native handler turns any 403 into 「눌러서
 /// 앱에서 마무리」 (D6).
 const OPENS_IN_APP: &str = "opens_in_app";
+/// #6137 (ADR-0218 §19 Y2.1 ②): `keepAllowing` sent where it means nothing (400).
+const KEEP_ALLOWING_NOT_SUPPORTED: &str = "keep_allowing_not_supported";
+/// #6137: `keepAllowing` from a decider who is not an active administrator (403); nothing is spent.
+const KEEP_ALLOWING_REQUIRES_ADMIN: &str = "keep_allowing_requires_admin";
+/// #6137: the standing grant cannot stand right now — the workspace switch is off, or the connection
+/// the card was raised through no longer stands (409); nothing is spent, 「이번만」 still works.
+const KEEP_ALLOWING_UNAVAILABLE: &str = "keep_allowing_unavailable";
 
 /// The sentinel itself. Namespaced and versioned so it cannot collide with a
 /// genuine `sqlx::Error::Protocol` message from the driver.
@@ -660,8 +673,8 @@ async fn decide(
     let public_origin = invite_link_origin(&state.t3, headers);
     let claude_subscription_agents_enabled =
         state.agent_port.config.claude_subscription_agents_enabled;
-    let operator_scope = has_platform_read_scope(&principal);
     let deliver_secret_to_agent = request.deliver_secret_to_agent == Some(true);
+    let keep_allowing = request.keep_allowing == Some(true);
     // `expressionChoice` is parsed strictly (closed keys) before anything is read: a malformed
     // one is a 400 of the request, not a verdict on the card. A choice without `sha256` names a
     // link candidate nobody has fetched yet (#5899): there is no picture to pin until this
@@ -750,9 +763,10 @@ async fn decide(
         selected_host_id,
         public_origin,
         claude_subscription_agents_enabled,
-        operator_scope,
         deliver_secret_to_agent,
+        keep_allowing,
         context_max_messages,
+        message_refs_enabled: state.message_refs_enabled,
     };
     let not_parked = || {
         // The action was executed and then un-executed: the transaction rolled
@@ -864,9 +878,10 @@ struct DecisionParts {
     selected_host_id: Option<Uuid>,
     public_origin: Option<String>,
     claude_subscription_agents_enabled: bool,
-    operator_scope: bool,
     deliver_secret_to_agent: bool,
+    keep_allowing: bool,
     context_max_messages: i64,
+    message_refs_enabled: bool,
 }
 
 impl DecisionParts {
@@ -891,13 +906,14 @@ impl DecisionParts {
             selected_host_id: self.selected_host_id,
             public_origin: self.public_origin.as_deref(),
             claude_subscription_agents_enabled: self.claude_subscription_agents_enabled,
-            operator_scope: self.operator_scope,
             deliver_secret_to_agent: self.deliver_secret_to_agent,
+            keep_allowing: self.keep_allowing,
             expression_choice,
             expression_choices,
             expression_link,
             link_claim,
             context_max_messages: self.context_max_messages,
+            message_refs_enabled: self.message_refs_enabled,
             admission_state: Some(admission_state),
         }
     }
@@ -1032,7 +1048,8 @@ async fn fetch_claimed_link(
     drop(permit);
     let bytes = fetched.map_err(|refused| refused.code())?;
     let remaining = momo_expressions::action::PREPARE_DEADLINE.saturating_sub(started.elapsed());
-    match intake::picture_or_reason(bytes, Some(remaining)).await {
+    match intake::picture_or_reason(bytes, Some(remaining), state.expression_rendition_table).await
+    {
         Ok(intake::Picture::Ready(processed)) => Ok(*processed),
         Ok(intake::Picture::Manual(code)) => Err(code),
         // The bytes came and no decoder did: the link is not at fault, and it was fetched once.
@@ -1092,7 +1109,13 @@ async fn settle_link_then_decide_in_tx(
         .bind(&settled.card)
         .execute(&mut *conn)
         .await?;
-        momo_messaging::emit_message_edited_in_tx(conn, parts.workspace_id, message_id).await?;
+        momo_messaging::emit_message_edited_in_tx(
+            conn,
+            parts.workspace_id,
+            message_id,
+            EditedFrameRefs::IncludeIfEnabled(admission_state.message_refs_enabled),
+        )
+        .await?;
     }
     match settled.picture {
         Some((revision, sha256)) => {
@@ -1176,12 +1199,10 @@ struct DecisionInput<'a> {
     public_origin: Option<&'a str>,
     /// `MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED` (#3431, ADR-0193 D18).
     claude_subscription_agents_enabled: bool,
-    /// The decider's principal carries the platform operator scope — one of the
-    /// two ways to satisfy `RequiredRole::WorkspaceOperator`
-    /// (`routes::shared::has_platform_read_scope`).
-    operator_scope: bool,
     /// `deliverSecretToAgent` as sent. Only `Some(true)` matters.
     deliver_secret_to_agent: bool,
+    /// `keepAllowing` as sent (#6137, ADR-0218 §19 Y2.1 ②). Only `Some(true)` matters.
+    keep_allowing: bool,
     /// ADR-0186 v8: the picture the person chose on an `expression.create` card.
     expression_choice: Option<momo_expressions::Choice>,
     /// ADR-0218 §12 L5.4: the pictures kept on an `expression.set.create` card, already parsed.
@@ -1195,6 +1216,8 @@ struct DecisionInput<'a> {
     /// `MentionSettings::context_max_messages` — the recent-conversation window
     /// of the job an approved in-place channel grant releases (ADR-0162 증보 5 G3).
     context_max_messages: i64,
+    /// `MOMO_MESSAGE_REFS_ENABLED` (ADR-0226 D10 · addendum 2026-12-05, #6366).
+    message_refs_enabled: bool,
     admission_state: Option<&'a AppState>,
 }
 
@@ -1249,6 +1272,93 @@ fn deliver_flag_refused(
     offers_opt_in: bool,
 ) -> bool {
     deliver_requested && !(action_type == ACTION_TYPE_WORKSPACE_ACTION && approve && offers_opt_in)
+}
+
+/// The early `keepAllowing` guard as a pure function (#6137, ADR-0218 §19 Y2.1 ②): a `true` is
+/// honoured only on **approving** an `expression.create` card (one picture) with a picture chosen in the
+/// app — not a link still to be fetched, not through the lock screen's credential — that an agent raised
+/// (the team AI's door does not open, Y2.2). Who may ask is the executor's question.
+fn keep_allowing_refused(
+    keep_allowing: bool,
+    card: ChoiceCard,
+    approve: bool,
+    link: bool,
+    lock_screen: bool,
+    team_ai: bool,
+) -> bool {
+    keep_allowing && !(approve && card == ChoiceCard::One && !link && !lock_screen && !team_ai)
+}
+
+/// The connection an agent's `expression.create` card was raised through, as the server wrote it: an
+/// unasked card's `payload.initiative.connection_id`, a proposal's `action.pins.hostedConnection`.
+/// `None` for a card that names neither (the team AI's has no connection).
+fn card_hosted_connection(payload: &Value) -> Option<Uuid> {
+    momo_agent::initiative::card_connection_id(payload).or_else(|| {
+        payload
+            .pointer("/action/pins/hostedConnection")
+            .and_then(Value::as_str)
+            .and_then(|id| Uuid::parse_str(id).ok())
+    })
+}
+
+/// 「승인하고 계속 허용」's own conditions (ADR-0218 §19 Y2.1 ② · Y3, #6137), judged before the picture is
+/// registered so a refusal spends nothing: the decider is an active administrator **now**
+/// (`keep_allowing_requires_admin`, 403), the workspace switch over agents' own expressions is on and the
+/// connection the card was raised through still stands — the one the grant will pin
+/// (`keep_allowing_unavailable`, 409). `Ok(connection)` when the grant can stand.
+async fn keep_allowing_stands_in_tx(
+    conn: &mut PgConnection,
+    approval: &LockedApproval,
+    input: &DecisionInput<'_>,
+    now: chrono::DateTime<Utc>,
+) -> Result<Result<Uuid, Decision>, momo_db::DbError> {
+    if !momo_expressions::self_register::may_give_grant_in_tx(
+        conn,
+        input.workspace_id,
+        input.member_id,
+        approval.requested_by,
+    )
+    .await
+    .map_err(expression_db_error)?
+    {
+        return Ok(Err(refusal(
+            approval.id,
+            input.member_id,
+            KEEP_ALLOWING_REQUIRES_ADMIN,
+            "only a workspace admin can keep allowing an agent's own expressions",
+            StatusCode::FORBIDDEN,
+            now,
+        )));
+    }
+    let unavailable = || {
+        refusal(
+            approval.id,
+            input.member_id,
+            KEEP_ALLOWING_UNAVAILABLE,
+            "this agent cannot be kept allowed right now; approve this picture only",
+            StatusCode::CONFLICT,
+            now,
+        )
+    };
+    let settings = momo_settings::read_workspace_settings(conn, input.workspace_id).await?;
+    if !momo_expressions::self_register::switch_is_on(settings.as_ref()) {
+        return Ok(Err(unavailable()));
+    }
+    let Some(connection) = card_hosted_connection(&approval.payload) else {
+        return Ok(Err(unavailable()));
+    };
+    if !momo_auth::hosted_connection_stands_in_tx(
+        conn,
+        input.workspace_id,
+        approval.requested_by,
+        connection,
+    )
+    .await
+    .map_err(momo_db::DbError::from)?
+    {
+        return Ok(Err(unavailable()));
+    }
+    Ok(Ok(connection))
 }
 
 /// Is this card one that answers a person **outside its room** as a missing approval does? The
@@ -1454,6 +1564,30 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         )));
     }
 
+    // **`keepAllowing` belongs to approving an agent's `expression.create` card** (ADR-0218 §19 Y2.1 ②,
+    // #6137): a picture chosen in the app (a link not fetched yet is a two-step decision and cannot carry
+    // it), never through the lock screen's credential, never on a card the team AI raised (its door does
+    // not open, Y2.2). Anywhere else it is a malformed request — judged here, before the status and expiry
+    // arms, like the two fields above. Who may ask (an administrator) and whether the grant can stand (the
+    // switch, the card's connection) are judged by the executor, before anything is registered.
+    if keep_allowing_refused(
+        input.keep_allowing,
+        choice_card(&approval),
+        input.approve,
+        input.expression_link.is_some(),
+        input.credential_via.is_some(),
+        raised_by_team_ai(&approval.payload),
+    ) {
+        return Ok(Ok(refusal(
+            approval.id,
+            input.member_id,
+            KEEP_ALLOWING_NOT_SUPPORTED,
+            "keepAllowing applies only to approving an agent's expression.create card in the app",
+            StatusCode::BAD_REQUEST,
+            now,
+        )));
+    }
+
     if approval.status != "pending" {
         let status = approval.status.clone();
         // The receipt names whoever **settled** it and when — not the person who
@@ -1521,15 +1655,13 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         .await?
         {
             Ok(status) => status,
-            Err(code) => {
-                return Ok(Ok(refusal(
+            Err(reason) => {
+                return Ok(Ok(dm_admission_refusal(
                     approval.id,
                     input.member_id,
-                    code,
-                    "only the named DM participant may decide an unchanged request",
-                    StatusCode::FORBIDDEN,
+                    reason,
                     now,
-                )))
+                )));
             }
         };
         let decided_by = (status != "expired").then_some(input.member_id);
@@ -1543,7 +1675,13 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
                 &[LAST_ATTEMPT_PROPS_KEY],
             )
             .await?;
-            announce_card_edit(conn, input.workspace_id, message_id).await?;
+            announce_card_edit(
+                conn,
+                input.workspace_id,
+                message_id,
+                input.message_refs_enabled,
+            )
+            .await?;
         }
         record_decision_in_tx(
             conn,
@@ -1712,6 +1850,35 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         }
     }
 
+    // #7238 (ADR-0188 §8.14 X4) — Grok Build and Antigravity are never approved
+    // onto a shared host, whoever decides and whatever the Claude opt-in says.
+    // Judged on the host the spawn will finally run on; the card stays pending.
+    if let (true, Some(host_id), Some(tool)) = (
+        input.approve,
+        host_choice.selected,
+        spawn_execution_tool(&approval.payload),
+    ) {
+        if momo_t3::work_control::host_refuses_personal_tool_in_tx(
+            conn,
+            input.workspace_id,
+            host_id,
+            input.member_id,
+            tool,
+        )
+        .await
+        .map_err(control_failure)?
+        {
+            return Ok(Ok(refusal(
+                approval.id,
+                input.member_id,
+                momo_t3::work_control::REFUSAL_PERSONAL_HOST_ONLY_TOOL,
+                momo_t3::work_control::PERSONAL_HOST_ONLY_TOOL_MESSAGE,
+                StatusCode::FORBIDDEN,
+                now,
+            )));
+        }
+    }
+
     // #3431 (ADR-0193 D18) — a shared host (workspace-scoped or cloud) does not
     // run Claude Code while the Claude opt-in is off, whoever approves: any
     // channel member may decide work headed to a shared host, and the Claude
@@ -1763,6 +1930,7 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
             input.approve,
             input.client_decision_id,
             control_id,
+            input.message_refs_enabled,
         )
         .await?));
     }
@@ -1807,6 +1975,63 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
     {
         return role_required_refusal(conn, &approval, &input, now, Some(RequiredRole::Admin))
             .await;
+    }
+    // #6651 (ADR-0229 R03 · ADR-0186 증보 v11 Q1): rejecting an `agent.rename`
+    // or `agent.profile.update` card that targets a `Personal` agent belongs
+    // exclusively to that personal agent's active non-guest owner. A non-owner
+    // workspace admin or teammate cannot dismiss the owner's card. Team and
+    // Pending agent cards preserve existing reject behavior.
+    if !input.approve
+        && approval.action_type == ACTION_TYPE_WORKSPACE_ACTION
+        && action_required_role(&approval.payload) == Some(RequiredRole::AgentEditor)
+    {
+        if let Some(target_agent) = momo_agent::pinned_target_agent(&approval.payload) {
+            if let Some(subject) = momo_agent::load_agent_subject_any_status_in_tx(
+                conn,
+                input.workspace_id,
+                target_agent,
+            )
+            .await?
+            {
+                if subject.is_personal() {
+                    let qual = momo_agent::member_qualification_in_tx(
+                        conn,
+                        input.workspace_id,
+                        input.member_id,
+                    )
+                    .await?;
+                    if !momo_agent::agent_editor_authorizes(&subject, input.member_id, qual) {
+                        return role_required_refusal(
+                            conn,
+                            &approval,
+                            &input,
+                            now,
+                            Some(RequiredRole::AgentEditor),
+                        )
+                        .await;
+                    }
+                }
+            }
+        }
+    }
+    // ADR-0222 D4 · F1.5 (#6499): a work-item question card belongs solely to its designated
+    // non-guest human recipient (`action.pins.target`) on both approve and reject halves.
+    if approval.action_type == momo_agent::ACTION_TYPE_QUESTION {
+        let recipient = momo_agent::pinned_target_member(&approval.payload);
+        let caller_role =
+            momo_auth::active_workspace_role(conn, input.workspace_id, input.member_id).await?;
+        let allowed = recipient == Some(input.member_id)
+            && caller_role.is_some_and(|role| role != momo_auth::WorkspaceRole::Guest);
+        if !allowed {
+            return Ok(Ok(refusal(
+                approval.id,
+                input.member_id,
+                "forbidden",
+                "only the question card's recipient can answer it",
+                StatusCode::FORBIDDEN,
+                now,
+            )));
+        }
     }
     // A rejected proposal's staged avatar image dies with it (the 24-hour sweep on
     // the next avatar proposal is the backstop for the arms that never get here,
@@ -1865,6 +2090,19 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
     {
         return Err(protocol_error("approval is no longer pending"));
     }
+    momo_outbox::enqueue_approval_resolved_in_tx(
+        conn,
+        input.workspace_id,
+        approval.id,
+        approval.channel_id,
+        desired_status,
+        now,
+        input
+            .admission_state
+            .is_some_and(|s| s.lifecycle_events_enabled)
+            || momo_outbox::lifecycle_events_enabled_from_env(),
+    )
+    .await?;
 
     record_decision_in_tx(
         conn,
@@ -1917,6 +2155,9 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         .await
         .map_err(control_failure)?
         .ok_or_else(|| protocol_error("linked work control is not pending approval"))?;
+    } else if approval.action_type == momo_agent::ACTION_TYPE_QUESTION {
+        // ADR-0222 D4: answering a question card never executes an action or satisfies an
+        // approval gate; no workspace action or tool resume job is dispatched here.
     } else if input.approve {
         approve_run(
             conn,
@@ -1940,6 +2181,7 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
             &outcome.patch,
             &outcome.body,
             outcome.notify_requester,
+            EditedFrameRefs::IncludeIfEnabled(input.message_refs_enabled),
         )
         .await?;
     }
@@ -1977,12 +2219,24 @@ async fn approve_run(
     event: &Value,
     approved_host_id: Option<Uuid>,
 ) -> Result<(), momo_db::DbError> {
+    if momo_agent::is_agent_archived_in_tx(conn, approval.workspace_id, approval.requested_by)
+        .await?
+    {
+        return Ok(());
+    }
     if !requeue_run_from_approval_in_tx(conn, approval.run_id).await? {
         // Nothing to resume. The approval still stands as approved (a human did
         // say yes), and the audit row above records that; what does not happen
         // is a job for a run that is no longer parked.
         return Ok(());
     }
+    // ADR-0200 증보 8 L3 (#6067): the run reads `queued` again — nobody holds it, the eye comes off.
+    momo_messaging::status_reaction::on_run_released_in_tx(
+        conn,
+        approval.workspace_id,
+        approval.run_id,
+    )
+    .await?;
 
     let payload = resume_job_payload(
         approval.workspace_id,
@@ -2062,6 +2316,14 @@ enum ExpressionOutcome {
     Set(Value),
 }
 
+/// Team-agent owner notice queued by `agent.rename` / `agent.profile.update`
+/// and written in the shared tail once the domain `audit_log_id` exists (#7681).
+struct PendingTeamOwnerNotice {
+    agent_member_id: Uuid,
+    target: OwnerNotificationTarget,
+    changes: Vec<TeamProfileChangedItem>,
+}
+
 /// An executor either ran, or refused **before its first write**.
 enum Execution {
     Ran(Executed),
@@ -2087,8 +2349,15 @@ async fn announce_card_edit(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     message_id: Uuid,
+    message_refs_enabled: bool,
 ) -> Result<(), momo_db::DbError> {
-    emit_message_edited_in_tx(conn, workspace_id, message_id).await?;
+    emit_message_edited_in_tx(
+        conn,
+        workspace_id,
+        message_id,
+        EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+    )
+    .await?;
     Ok(())
 }
 
@@ -2182,7 +2451,13 @@ async fn role_required_refusal(
             &last_attempt_patch(ROLE_REQUIRED),
         )
         .await?;
-        announce_card_edit(conn, input.workspace_id, message_id).await?;
+        announce_card_edit(
+            conn,
+            input.workspace_id,
+            message_id,
+            input.message_refs_enabled,
+        )
+        .await?;
     }
     Ok(Ok(refusal(
         approval.id,
@@ -2195,13 +2470,10 @@ async fn role_required_refusal(
             Some(RequiredRole::RequestingMember | RequiredRole::DmParticipant) => {
                 "this workspace action must be approved by the member it changes"
             }
-            Some(RequiredRole::WorkspaceOperator) => {
-                "this workspace action must be approved by a workspace operator"
-            }
             Some(RequiredRole::ExpressionAdder) => {
                 "this workspace action must be approved by a member who may add expressions (the person shown, if a face is)"
             }
-            Some(RequiredRole::Admin) | None => {
+            Some(RequiredRole::Admin | RequiredRole::WorkspaceOperator) | None => {
                 "this workspace action must be approved by a workspace admin"
             }
         },
@@ -2282,6 +2554,41 @@ fn decode_pin_hex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
+/// ADR-0198 증보 3 D8 (#6581): the agent's classification is still pending, so the
+/// approval may not widen its outbound connection. Nothing was written yet; the card keeps
+/// the reason (`last_attempt`) and the decision is a 409 with the closed code.
+async fn classification_pending_refusal(
+    conn: &mut PgConnection,
+    approval: &LockedApproval,
+    input: &DecisionInput<'_>,
+    now: chrono::DateTime<Utc>,
+) -> Result<Decision, momo_db::DbError> {
+    if let Some(message_id) = approval.request_message_id {
+        patch_message_props_in_tx(
+            conn,
+            input.workspace_id,
+            message_id,
+            &last_attempt_patch(momo_agent::CODE_CLASSIFICATION_PENDING),
+        )
+        .await?;
+        announce_card_edit(
+            conn,
+            input.workspace_id,
+            message_id,
+            input.message_refs_enabled,
+        )
+        .await?;
+    }
+    Ok(refusal(
+        approval.id,
+        input.member_id,
+        momo_agent::CODE_CLASSIFICATION_PENDING,
+        "agent classification is pending; resolve classification before widening the connection channel range",
+        StatusCode::CONFLICT,
+        now,
+    ))
+}
+
 fn args_invalid_refusal(
     approval: &LockedApproval,
     input: &DecisionInput<'_>,
@@ -2351,7 +2658,7 @@ async fn execute_workspace_action(
     // ---- 1. the gate is the existing surface's own -------------------------
     //
     // Each arm CALLS the function the REST route applies (`require_admin`,
-    // `has_platform_read_scope`, `require_profile_editor_in_tx`) rather than
+    // `require_profile_editor_in_tx`) rather than
     // copying it: ADR-0186 D2 says the judgement is 「기존 … 와 같은 판정」, and
     // two implementations of one rule drift the day either is widened.
     //
@@ -2381,11 +2688,9 @@ async fn execute_workspace_action(
         GatePlan::RequestingMember => None,
         // Judged against the card's face, which step 2 derives from the stored drafts.
         GatePlan::ExpressionAdder => None,
-        GatePlan::Operator => Some(if input.operator_scope {
-            Ok(())
-        } else {
-            require_admin(conn, input.workspace_id, input.member_id).await?
-        }),
+        // The workspace's active owners and admins, the same set as `Admin`: a platform
+        // operator session is no standing here (ADR-0186 증보 2026-10-11 고침, ADR-0229 D1-1).
+        GatePlan::Operator => Some(require_admin(conn, input.workspace_id, input.member_id).await?),
         GatePlan::Admin => Some(require_admin(conn, input.workspace_id, input.member_id).await?),
     };
     if subject_free_gate.is_some_and(|gate| gate.is_err()) {
@@ -2561,12 +2866,68 @@ async fn execute_workspace_action(
             // has not run, so a decider who is not at least an admin gets the
             // generic `role_required` — only an authorised decider sees that the
             // card went stale.
-            if required_role == Some(RequiredRole::AgentEditor)
-                && require_admin(conn, input.workspace_id, input.member_id)
+            if required_role == Some(RequiredRole::AgentEditor) {
+                // #6651: a `Personal` target is decided by its owner alone, so only
+                // that owner (admin or not) learns the card went stale; a non-owner
+                // admin is refused like anyone else. Team and Pending targets keep
+                // the pre-#6651 rule (Acceptance #8): only an admin sees the stale
+                // answer, and every non-admin — the target's owner included — gets
+                // the generic `role_required`.
+                let mut personal_target = false;
+                if let Some(target_agent) = momo_agent::pinned_target_agent(&approval.payload) {
+                    if let Some(subject) = momo_agent::load_agent_subject_any_status_in_tx(
+                        conn,
+                        input.workspace_id,
+                        target_agent,
+                    )
+                    .await?
+                    {
+                        if subject.is_personal() {
+                            let qual = momo_agent::member_qualification_in_tx(
+                                conn,
+                                input.workspace_id,
+                                input.member_id,
+                            )
+                            .await?;
+                            if !momo_agent::agent_editor_authorizes(&subject, input.member_id, qual)
+                            {
+                                return role_required_refusal(
+                                    conn,
+                                    approval,
+                                    input,
+                                    now,
+                                    required_role,
+                                )
+                                .await;
+                            }
+                            personal_target = true;
+                        }
+                    }
+                }
+                if require_admin(conn, input.workspace_id, input.member_id)
                     .await?
                     .is_err()
-            {
-                return role_required_refusal(conn, approval, input, now, required_role).await;
+                {
+                    // A non-admin personal owner still has to be the target's live
+                    // editor (active, non-deleted agent) to learn the card went stale.
+                    let is_personal_owner = match momo_agent::pinned_target_agent(&approval.payload)
+                    {
+                        Some(target_agent) if personal_target => {
+                            momo_agent::agent_editor_allows_in_tx(
+                                conn,
+                                input.workspace_id,
+                                target_agent,
+                                input.member_id,
+                            )
+                            .await?
+                        }
+                        _ => false,
+                    };
+                    if !is_personal_owner {
+                        return role_required_refusal(conn, approval, input, now, required_role)
+                            .await;
+                    }
+                }
             }
             // The same for the person-judged role: only the person the card was drawn for
             // may learn that it went stale (an admin may not — an admin is not who decides).
@@ -2693,6 +3054,7 @@ async fn execute_workspace_action(
     }
 
     // ---- 3. the action's own executor --------------------------------------
+    let mut pending_team_owner_notice: Option<PendingTeamOwnerNotice> = None;
     let mut executed = match &resolved.validated.args {
         ActionArgs::WorkspaceSettingsUpdate {
             welcome_prompt,
@@ -2761,8 +3123,11 @@ async fn execute_workspace_action(
             target: Some(target),
             ..
         } => match execute_agent_rename(conn, approval, input, now, display_name, target).await? {
-            Execution::Ran(executed) => executed,
-            Execution::Refused(decision) => return Ok(Ok(decision)),
+            (Execution::Ran(executed), notice) => {
+                pending_team_owner_notice = notice;
+                executed
+            }
+            (Execution::Refused(decision), _) => return Ok(Ok(decision)),
         },
         ActionArgs::AgentRename { target: None, .. } => {
             return Err(protocol_error("agent.rename resolved without a target"));
@@ -2793,8 +3158,11 @@ async fn execute_workspace_action(
         )
         .await?
         {
-            Execution::Ran(executed) => executed,
-            Execution::Refused(decision) => return Ok(Ok(decision)),
+            (Execution::Ran(executed), notice) => {
+                pending_team_owner_notice = notice;
+                executed
+            }
+            (Execution::Refused(decision), _) => return Ok(Ok(decision)),
         },
         ActionArgs::AgentProfileUpdate { .. } => {
             return Err(protocol_error(
@@ -3079,6 +3447,7 @@ async fn execute_workspace_action(
     // action is recorded as what it did, once, rather than as a decision plus a
     // coincidence.
     let action_ref_value = action_ref(executed.ref_type, executed.ref_id);
+    let mut last_domain_audit_id: Option<Uuid> = None;
     for entry in &executed.audits {
         // An unasked card's rows say so (`origin`); every other card's are written as they were.
         let stamped = AuditEntry {
@@ -3091,7 +3460,19 @@ async fn execute_workspace_action(
             ),
             ..entry.clone()
         };
-        write_audit(conn, &stamped).await?;
+        last_domain_audit_id = Some(write_audit(conn, &stamped).await?);
+    }
+    if let (Some(notice), Some(audit_log_id)) = (&pending_team_owner_notice, last_domain_audit_id) {
+        record_team_profile_owner_notification_in_tx(
+            conn,
+            input.workspace_id,
+            notice.agent_member_id,
+            input.member_id,
+            audit_log_id,
+            &notice.target,
+            &notice.changes,
+        )
+        .await?;
     }
     write_audit(
         conn,
@@ -3172,6 +3553,19 @@ async fn execute_workspace_action(
     {
         return Err(protocol_error("approval is no longer pending"));
     }
+    momo_outbox::enqueue_approval_resolved_in_tx(
+        conn,
+        input.workspace_id,
+        approval.id,
+        approval.channel_id,
+        "approved",
+        now,
+        input
+            .admission_state
+            .is_some_and(|s| s.lifecycle_events_enabled)
+            || momo_outbox::lifecycle_events_enabled_from_env(),
+    )
+    .await?;
 
     record_decision_in_tx(
         conn,
@@ -3206,6 +3600,7 @@ async fn execute_workspace_action(
                 &outcome.patch,
                 &outcome.body,
                 false,
+                EditedFrameRefs::IncludeIfEnabled(input.message_refs_enabled),
             )
             .await?;
         }
@@ -3217,6 +3612,13 @@ async fn execute_workspace_action(
         if !requeue_run_from_approval_in_tx(conn, approval.run_id).await? {
             return Err(protocol_error(RUN_NOT_PARKED_SENTINEL));
         }
+        // ADR-0200 증보 8 L3 (#6067): the run reads `queued` again — nobody holds it, the eye comes off.
+        momo_messaging::status_reaction::on_run_released_in_tx(
+            conn,
+            approval.workspace_id,
+            approval.run_id,
+        )
+        .await?;
         // The hold marker leaves with the hold: a released run that later parks
         // on an ordinary approval must count against the concurrency cap again.
         momo_agent::in_place_grant::clear_channel_grant_hold_in_tx(
@@ -3309,6 +3711,7 @@ async fn execute_workspace_action(
             &outcome.patch,
             &outcome.body,
             outcome.notify_requester,
+            EditedFrameRefs::IncludeIfEnabled(input.message_refs_enabled),
         )
         .await?;
     }
@@ -3327,6 +3730,13 @@ async fn execute_workspace_action(
         // transaction, and `Err` is the only channel that rolls it back.
         return Err(protocol_error(RUN_NOT_PARKED_SENTINEL));
     }
+    // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx.
+    momo_messaging::status_reaction::on_run_terminal_in_tx(
+        conn,
+        approval.workspace_id,
+        approval.run_id,
+    )
+    .await?;
     emit_terminal_agent_status(
         conn,
         input.workspace_id,
@@ -3446,6 +3856,20 @@ async fn execute_channel_create(
     } else {
         None
     };
+    // #6581 (ADR-0198 증보 3 D8): the append below widens the proposer's connection range, so
+    // a pending-classification proposer is refused before any write.
+    if connection.is_some()
+        && momo_agent::invocation_widening_blocked_in_tx(
+            conn,
+            input.workspace_id,
+            approval.requested_by,
+        )
+        .await?
+    {
+        return Ok(Execution::Refused(
+            classification_pending_refusal(conn, approval, input, now).await?,
+        ));
+    }
     // A connection already at its ceiling cannot take one more: refuse before
     // any write, so the card stays pending and nothing half-happened.
     if connection.is_some_and(|(_, count)| count + 1 > MAX_HOSTED_APPROVED_CHANNELS) {
@@ -3456,7 +3880,7 @@ async fn execute_channel_create(
 
     let kind_label = normalize_channel_kind(kind)
         .map_err(|_| protocol_error("channel.create resolved an unknown kind"))?;
-    let Some(created) = create_channel_detailed_in_tx(
+    let created = match create_channel_detailed_in_tx(
         conn,
         input.workspace_id,
         &NewChannel {
@@ -3469,12 +3893,16 @@ async fn execute_channel_create(
         },
     )
     .await?
-    else {
-        // The name was taken between the proposal and this tap (증보 V11): the
-        // proposal is stale, the approval is not consumed.
-        return Ok(Execution::Refused(args_invalid_refusal(
-            approval, input, now,
-        )));
+    {
+        ChannelCreateOutcome::Created(created) => created,
+        ChannelCreateOutcome::NameTaken | ChannelCreateOutcome::GeneralLocked => {
+            // The name was taken between the proposal and this tap (증보 V11) or is
+            // the locked `general` name (ADR-0225 D10): the proposal is stale or
+            // locked, and the approval is not consumed.
+            return Ok(Execution::Refused(args_invalid_refusal(
+                approval, input, now,
+            )));
+        }
     };
     let channel_id = created.channel.id;
 
@@ -3967,7 +4395,7 @@ fn via_agent_detail(approval: &LockedApproval, mut detail: Value) -> Value {
 /// `workspace.unfurl.update` (ADR-0201 증보 v2 H6-1): the write `PUT
 /// …/unfurl-settings` makes — `momo_unfurl::upsert_setting_in_tx`, with the
 /// **approver** as `updated_by` — and its audit row, plus `via_agent`. The gate
-/// (`WorkspaceOperator`, the route's `require_workspace_operator`) and the pin on
+/// (`WorkspaceOperator`: the workspace's owners and admins, ADR-0229 D1-1) and the pin on
 /// the switch the card showed ran before this.
 async fn execute_workspace_unfurl_update(
     conn: &mut PgConnection,
@@ -4236,6 +4664,17 @@ async fn execute_hosted_channels_grant(
     connection: &ResolvedConnection,
     channels: &[ResolvedChannel],
 ) -> Result<Execution, momo_db::DbError> {
+    if momo_agent::invocation_widening_blocked_in_tx(
+        conn,
+        input.workspace_id,
+        approval.requested_by,
+    )
+    .await?
+    {
+        return Ok(Execution::Refused(
+            classification_pending_refusal(conn, approval, input, now).await?,
+        ));
+    }
     let ids: Vec<Uuid> = channels.iter().map(|channel| channel.id).collect();
     let Some(approved) = grant_hosted_channels_in_tx(
         conn,
@@ -4306,7 +4745,7 @@ async fn execute_agent_rename(
     now: chrono::DateTime<Utc>,
     display_name: &str,
     target: &ResolvedAgentTarget,
-) -> Result<Execution, momo_db::DbError> {
+) -> Result<(Execution, Option<PendingTeamOwnerNotice>), momo_db::DbError> {
     let applied =
         match rename_agent_display_name_in_tx(conn, input.workspace_id, target.id, display_name)
             .await?
@@ -4322,9 +4761,10 @@ async fn execute_agent_rename(
             // also catches a spaced-out spelling (`a l l`) it lets through, and answers like any
             // card whose arguments went stale. Nothing has been written.
             Err(_) => {
-                return Ok(Execution::Refused(args_invalid_refusal(
-                    approval, input, now,
-                )))
+                return Ok((
+                    Execution::Refused(args_invalid_refusal(approval, input, now)),
+                    None,
+                ))
             }
         };
 
@@ -4349,6 +4789,26 @@ async fn execute_agent_rename(
             );
         }
     }
+    let pending_notice = if applied.previous_display_name != applied.member.display_name {
+        let notice_target = resolve_team_profile_owner_notification_target_in_tx(
+            conn,
+            input.workspace_id,
+            target.id,
+            input.member_id,
+        )
+        .await?;
+        merge_owner_notice_audit_fields(&mut detail, &notice_target);
+        Some(PendingTeamOwnerNotice {
+            agent_member_id: target.id,
+            target: notice_target,
+            changes: vec![TeamProfileChangedItem::DisplayName {
+                before: applied.previous_display_name.clone(),
+                after: applied.member.display_name.clone(),
+            }],
+        })
+    } else {
+        None
+    };
     let audit = AuditEntry::new(input.workspace_id, AUDIT_MEMBER_RENAMED)
         .by(input.member_id)
         .about(target.id)
@@ -4357,23 +4817,26 @@ async fn execute_agent_rename(
         .run(approval.run_id)
         .with_schema(AUDIT_MEMBER_RENAMED_SCHEMA, detail);
 
-    Ok(Execution::Ran(Executed {
-        audits: vec![audit],
-        ref_type: REF_TYPE_AGENT,
-        ref_id: target.id,
-        result_body: agent_rename_result_body(
-            &applied.previous_display_name,
-            &applied.member.display_name,
-        ),
-        result_rows: momo_agent::actions::agent_rename_rows(
-            &applied.previous_display_name,
-            &target.handle,
-            &applied.member.display_name,
-        ),
-        secret_once: None,
-        next: None,
-        expression: None,
-    }))
+    Ok((
+        Execution::Ran(Executed {
+            audits: vec![audit],
+            ref_type: REF_TYPE_AGENT,
+            ref_id: target.id,
+            result_body: agent_rename_result_body(
+                &applied.previous_display_name,
+                &applied.member.display_name,
+            ),
+            result_rows: momo_agent::actions::agent_rename_rows(
+                &applied.previous_display_name,
+                &target.handle,
+                &applied.member.display_name,
+            ),
+            secret_once: None,
+            next: None,
+            expression: None,
+        }),
+        pending_notice,
+    ))
 }
 
 /// `agent.invite` (증보 v3 V3-3): the **approver** — an admin, judged by the gate
@@ -4410,6 +4873,7 @@ async fn execute_agent_invite(
         handle.to_string(),
         None,
         None,
+        momo_agent::AgentClassification::Team,
     )
     .await?
     {
@@ -4483,7 +4947,7 @@ async fn execute_agent_profile_update(
     change: AgentProfileChange<'_>,
     target: &ResolvedAgentTarget,
     before: &AgentCard,
-) -> Result<Execution, momo_db::DbError> {
+) -> Result<(Execution, Option<PendingTeamOwnerNotice>), momo_db::DbError> {
     // The very diff the card showed (the pins proved `before` is still current).
     let changes = profile_changes(
         &target.current_display_name,
@@ -4520,9 +4984,10 @@ async fn execute_agent_profile_update(
         ));
     };
     if locked_name != target.current_display_name || &locked_card != before {
-        return Ok(Execution::Refused(args_invalid_refusal(
-            approval, input, now,
-        )));
+        return Ok((
+            Execution::Refused(args_invalid_refusal(approval, input, now)),
+            None,
+        ));
     }
     let via_agent = approval.requested_by.to_string();
     let mut audits = Vec::new();
@@ -4542,9 +5007,10 @@ async fn execute_agent_profile_update(
                     }
                     // Reserved for the team AI (ADR-0201 증보 v3 B10-5): nothing has been written.
                     Err(_) => {
-                        return Ok(Execution::Refused(args_invalid_refusal(
-                            approval, input, now,
-                        )))
+                        return Ok((
+                            Execution::Refused(args_invalid_refusal(approval, input, now)),
+                            None,
+                        ))
                     }
                 };
             new_name = applied.member.display_name.clone();
@@ -4610,9 +5076,10 @@ async fn execute_agent_profile_update(
             )
             .await?
             {
-                return Ok(Execution::Refused(args_invalid_refusal(
-                    approval, input, now,
-                )));
+                return Ok((
+                    Execution::Refused(args_invalid_refusal(approval, input, now)),
+                    None,
+                ));
             }
             let meta = read_avatar_image_in_tx(conn, input.workspace_id, *image_id)
                 .await?
@@ -4684,6 +5151,32 @@ async fn execute_agent_profile_update(
             );
         }
     }
+    let notice_target = resolve_team_profile_owner_notification_target_in_tx(
+        conn,
+        input.workspace_id,
+        target.id,
+        input.member_id,
+    )
+    .await?;
+    merge_owner_notice_audit_fields(&mut detail, &notice_target);
+    let notice_changes: Vec<TeamProfileChangedItem> = labels
+        .iter()
+        .map(|label| match *label {
+            "이름" => TeamProfileChangedItem::DisplayName {
+                before: target.current_display_name.clone(),
+                after: new_name.clone(),
+            },
+            "소개" => TeamProfileChangedItem::Tagline,
+            "역할 라벨" => TeamProfileChangedItem::RoleLabel,
+            "프로필 사진" => TeamProfileChangedItem::Avatar,
+            _ => TeamProfileChangedItem::Status,
+        })
+        .collect();
+    let pending_notice = Some(PendingTeamOwnerNotice {
+        agent_member_id: target.id,
+        target: notice_target,
+        changes: notice_changes,
+    });
     if let Some(avatar_detail) = avatar_audit {
         let mut avatar_detail = avatar_detail;
         if let Some(object) = avatar_detail.as_object_mut() {
@@ -4711,20 +5204,23 @@ async fn execute_agent_profile_update(
             .with_schema(AUDIT_AGENT_PROFILE_UPDATED_SCHEMA, detail),
     );
 
-    Ok(Execution::Ran(Executed {
-        audits,
-        ref_type: REF_TYPE_AGENT,
-        ref_id: target.id,
-        result_body: agent_profile_update_result_body(&labels),
-        result_rows: momo_agent::actions::agent_profile_update_rows(
-            &new_name,
-            &target.handle,
-            &changes,
-        ),
-        secret_once: None,
-        next: None,
-        expression: None,
-    }))
+    Ok((
+        Execution::Ran(Executed {
+            audits,
+            ref_type: REF_TYPE_AGENT,
+            ref_id: target.id,
+            result_body: agent_profile_update_result_body(&labels),
+            result_rows: momo_agent::actions::agent_profile_update_rows(
+                &new_name,
+                &target.handle,
+                &changes,
+            ),
+            secret_once: None,
+            next: None,
+            expression: None,
+        }),
+        pending_notice,
+    ))
 }
 
 /// `member.avatar.set` (ADR-0186 증보 v4): put the staged image on the **decider's own**
@@ -4839,6 +5335,16 @@ async fn execute_expression_create(
         workspace: input.workspace_id,
         member: input.member_id,
     };
+    // #6137: 「승인하고 계속 허용」 — its conditions first, so a refusal registers nothing and spends
+    // nothing (the early guard already refused it anywhere but here, and with a link).
+    let keep_allowing = if input.keep_allowing {
+        match keep_allowing_stands_in_tx(conn, approval, input, now).await? {
+            Ok(connection) => Some(connection),
+            Err(decision) => return Ok(Execution::Refused(decision)),
+        }
+    } else {
+        None
+    };
     // #5899: the person approved a link candidate nobody has fetched. Every gate a registration
     // passes has been passed to get here; the candidate is taken (once, for good) and the fetch
     // happens after this transaction commits, in [`decide`]. Nothing is decided yet: the approval
@@ -4898,23 +5404,38 @@ async fn execute_expression_create(
     )
     .await
     {
-        Ok(chosen) => Ok(Execution::Ran(Executed {
-            audits: Vec::new(),
-            ref_type: momo_agent::actions::REF_TYPE_EXPRESSION,
-            ref_id: chosen.expression_id,
-            result_body: momo_agent::actions::expression_create_result_body(),
-            result_rows: vec![
-                momo_agent::actions::action_row("이름", format!(":{}:", chosen.name)),
-                momo_agent::actions::action_row("보관", "팀 보관함에 저장했어요"),
-            ],
-            secret_once: None,
-            next: None,
-            expression: Some(ExpressionOutcome::One(json!({
-                "id": chosen.expression_id.to_string(),
-                "name": chosen.name,
-                "token": format!(":{}:", chosen.name),
-            }))),
-        })),
+        Ok(chosen) => {
+            // The standing grant, in this same transaction and only after the picture registered: a
+            // refusal above leaves neither. 「이번만」 (no field) writes no grant (YA11).
+            if let Some(connection) = keep_allowing {
+                momo_expressions::self_register::give_on_card_in_tx(
+                    conn,
+                    input.workspace_id,
+                    input.member_id,
+                    approval.requested_by,
+                    connection,
+                )
+                .await
+                .map_err(expression_db_error)?;
+            }
+            Ok(Execution::Ran(Executed {
+                audits: Vec::new(),
+                ref_type: momo_agent::actions::REF_TYPE_EXPRESSION,
+                ref_id: chosen.expression_id,
+                result_body: momo_agent::actions::expression_create_result_body(),
+                result_rows: vec![
+                    momo_agent::actions::action_row("이름", format!(":{}:", chosen.name)),
+                    momo_agent::actions::action_row("보관", "팀 보관함에 저장했어요"),
+                ],
+                secret_once: None,
+                next: None,
+                expression: Some(ExpressionOutcome::One(json!({
+                    "id": chosen.expression_id.to_string(),
+                    "name": chosen.name,
+                    "token": format!(":{}:", chosen.name),
+                }))),
+            }))
+        }
         Err(error) => expression_refusal(conn, approval, input, now, error).await,
     }
 }
@@ -5574,6 +6095,13 @@ async fn reject_run(
     if !ended {
         return Ok(());
     }
+    // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx.
+    momo_messaging::status_reaction::on_run_terminal_in_tx(
+        conn,
+        approval.workspace_id,
+        approval.run_id,
+    )
+    .await?;
 
     // ADR-0186 증보 v5 U-f — the proposer's inbox hears the rejection too, and
     // **before** the outcome line below (`wake_proposer_in_tx` says why). Behind
@@ -5615,6 +6143,7 @@ async fn settle_expired(
     approve: bool,
     client_decision_id: Uuid,
     control_id: Option<Uuid>,
+    message_refs_enabled: bool,
 ) -> Result<Decision, momo_db::DbError> {
     let now = Utc::now();
     // Swift :201-210. A spawn whose card expired is **denied**, not left
@@ -5639,6 +6168,16 @@ async fn settle_expired(
     if !mark_approval_expired_in_tx(conn, approval.id, now, reason).await? {
         return Err(protocol_error("approval is no longer pending"));
     }
+    momo_outbox::enqueue_approval_resolved_in_tx(
+        conn,
+        approval.workspace_id,
+        approval.id,
+        approval.channel_id,
+        "expired",
+        now,
+        momo_outbox::lifecycle_events_enabled_from_env(),
+    )
+    .await?;
     expire_run(conn, approval).await?;
     if let Some(message_id) = approval.request_message_id {
         let outcome = approval_card_outcome(approval, "expired", None, now, None);
@@ -5649,6 +6188,7 @@ async fn settle_expired(
             &outcome.patch,
             &outcome.body,
             outcome.notify_requester,
+            EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
         )
         .await?;
     }
@@ -5727,6 +6267,13 @@ pub(crate) async fn expire_run(
     )
     .await?;
     if ended {
+        // ADR-0200 증보 8 L4 (#6067): the eye comes off (a success adds the check) — same tx.
+        momo_messaging::status_reaction::on_run_terminal_in_tx(
+            conn,
+            approval.workspace_id,
+            approval.run_id,
+        )
+        .await?;
         emit_terminal_agent_status(
             conn,
             approval.workspace_id,
@@ -5934,6 +6481,40 @@ fn protocol_error(message: &str) -> momo_db::DbError {
 /// envelope, and that is kept: the mobile client decodes one shape for every
 /// outcome of a tap, so a 409 renders "이미 처리된 요청입니다" instead of falling
 /// into a generic error path.
+fn dm_admission_refusal(
+    approval_id: Uuid,
+    member_id: Uuid,
+    reason: super::dm_agents::VoteRefusal,
+    now: chrono::DateTime<Utc>,
+) -> Decision {
+    match reason {
+        super::dm_agents::VoteRefusal::Forbidden => refusal(
+            approval_id,
+            member_id,
+            "forbidden",
+            "only the named DM participant may decide an unchanged request",
+            StatusCode::FORBIDDEN,
+            now,
+        ),
+        super::dm_agents::VoteRefusal::Invalid => refusal(
+            approval_id,
+            member_id,
+            "args_invalid",
+            "only the named DM participant may decide an unchanged request",
+            StatusCode::FORBIDDEN,
+            now,
+        ),
+        super::dm_agents::VoteRefusal::MemberCap => refusal(
+            approval_id,
+            member_id,
+            "action_args_invalid",
+            "direct message active member limit reached (max 10)",
+            StatusCode::CONFLICT,
+            now,
+        ),
+    }
+}
+
 fn refusal(
     approval_id: Uuid,
     member_id: Uuid,
@@ -6010,6 +6591,71 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// #6137 (ADR-0218 §19 Y2.1 ② · YA11): `keepAllowing` is honoured in exactly one cell — approving an
+    /// `expression.create` card with a picture chosen in the app, not a link to fetch, not through the lock
+    /// screen, on a card an agent raised. A set card, every other card, a rejection, a link, the lock
+    /// screen and the team AI's card are each a refusal; not asking is never one.
+    #[test]
+    fn keep_allowing_is_honoured_in_exactly_one_cell() {
+        for card in [ChoiceCard::One, ChoiceCard::Set, ChoiceCard::Other] {
+            for approve in [true, false] {
+                for link in [true, false] {
+                    for lock_screen in [true, false] {
+                        for team_ai in [true, false] {
+                            let honoured = !keep_allowing_refused(
+                                true,
+                                card,
+                                approve,
+                                link,
+                                lock_screen,
+                                team_ai,
+                            );
+                            assert_eq!(
+                                honoured,
+                                card == ChoiceCard::One && approve && !link && !lock_screen && !team_ai,
+                                "{card:?} approve={approve} link={link} lock={lock_screen} team_ai={team_ai}"
+                            );
+                            assert!(!keep_allowing_refused(
+                                false,
+                                card,
+                                approve,
+                                link,
+                                lock_screen,
+                                team_ai
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The connection a 「계속 허용」 pins is the one the server wrote on the card: an unasked card's
+    /// `initiative.connection_id` first, a proposal's `pins.hostedConnection` otherwise, none for a card
+    /// that names neither.
+    #[test]
+    fn the_kept_grant_pins_the_cards_own_connection() {
+        let unasked = Uuid::from_u128(7);
+        let proposed = Uuid::from_u128(9);
+        assert_eq!(
+            card_hosted_connection(
+                &json!({"initiative": {"connection_id": unasked.to_string()},
+                                           "action": {"pins": {"hostedConnection": proposed.to_string()}}})
+            ),
+            Some(unasked)
+        );
+        assert_eq!(
+            card_hosted_connection(
+                &json!({"action": {"pins": {"hostedConnection": proposed.to_string()}}})
+            ),
+            Some(proposed)
+        );
+        assert_eq!(
+            card_hosted_connection(&json!({"action": {"pins": {}}})),
+            None
+        );
     }
 
     /// No registry action opts in during P0, so the payload reader says no for
@@ -6293,13 +6939,14 @@ mod tests {
             selected_host_id: pick,
             public_origin: None,
             claude_subscription_agents_enabled: false,
-            operator_scope: false,
             deliver_secret_to_agent: false,
+            keep_allowing: false,
             expression_choice: None,
             expression_choices: None,
             expression_link: None,
             link_claim: None,
             context_max_messages: 30,
+            message_refs_enabled: true,
             admission_state: None,
         }
     }
@@ -6418,10 +7065,9 @@ mod tests {
 
     /// The lock screen's token is NARROWER than the access token it was minted
     /// beside, never wider: its only scope is the documentary `push:action`, so it
-    /// carries no `platform:read` and a platform operator who is not an admin gets
-    /// `role_required` for the operator-gated settings actions with it, where their
-    /// access token would pass. Pinned so nobody "fixes" it by copying the caller's
-    /// scopes into the token.
+    /// carries no `platform:read`. The decision route no longer reads that scope at all
+    /// (ADR-0186 증보 2026-10-11 고침); pinned anyway so nobody "fixes" it by copying the
+    /// caller's scopes into the token.
     #[test]
     fn the_token_carries_no_operator_standing() {
         let issued = momo_auth::sign_push_action(Uuid::from_u128(1), Uuid::from_u128(2), "s3cret")
@@ -6431,7 +7077,7 @@ mod tests {
             principal.scopes,
             vec![momo_auth::SCOPE_PUSH_ACTION.to_string()]
         );
-        assert!(!has_platform_read_scope(&principal));
+        assert!(!crate::routes::shared::has_platform_read_scope(&principal));
     }
 
     /// The backstop's truth table: only the lock screen's credential WITH a value to
@@ -6666,5 +7312,44 @@ mod tests {
             ChoiceCard::Other,
             "the id on an approval that is not a workspace action is nothing"
         );
+    }
+
+    /// #6485 Acceptance #3: hitting the 10-member DM cap at agent admission maps
+    /// to a defined 409 `action_args_invalid` receipt (0 writes), while
+    /// authorization/stale-request refusals keep their existing 403 receipts.
+    #[test]
+    fn dm_admission_refusal_maps_member_cap_to_409_and_keeps_403_others() {
+        use crate::routes::dm_agents::VoteRefusal;
+
+        let approval_id = Uuid::from_u128(0x0064_8501);
+        let member_id = Uuid::from_u128(0x0064_8502);
+        let now = Utc::now();
+
+        let cap = dm_admission_refusal(approval_id, member_id, VoteRefusal::MemberCap, now);
+        assert_eq!(cap.status, StatusCode::CONFLICT);
+        assert!(cap.secret_once.is_none());
+        let cap_receipt: ApprovalDecisionReceipt =
+            serde_json::from_value(cap.receipt).expect("cap receipt decodes");
+        assert_eq!(cap_receipt.status, "action_args_invalid");
+        assert!(
+            cap_receipt
+                .decision_reason
+                .as_deref()
+                .is_some_and(|r| r.contains("max 10")),
+            "{:?}",
+            cap_receipt.decision_reason
+        );
+
+        let forbidden = dm_admission_refusal(approval_id, member_id, VoteRefusal::Forbidden, now);
+        assert_eq!(forbidden.status, StatusCode::FORBIDDEN);
+        let forbidden_receipt: ApprovalDecisionReceipt =
+            serde_json::from_value(forbidden.receipt).expect("forbidden receipt decodes");
+        assert_eq!(forbidden_receipt.status, "forbidden");
+
+        let invalid = dm_admission_refusal(approval_id, member_id, VoteRefusal::Invalid, now);
+        assert_eq!(invalid.status, StatusCode::FORBIDDEN);
+        let invalid_receipt: ApprovalDecisionReceipt =
+            serde_json::from_value(invalid.receipt).expect("invalid receipt decodes");
+        assert_eq!(invalid_receipt.status, "args_invalid");
     }
 }

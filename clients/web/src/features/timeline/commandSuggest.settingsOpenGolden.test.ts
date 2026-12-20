@@ -34,7 +34,7 @@ const directory = makeDirectory([
 ]);
 
 describe("settings.open 서버 골든 ↔ 코어 표", () => {
-  it("골든 12 케이스가 section 표와 같은 순서이고 전부 ok 카드·같은 라벨이다", () => {
+  it("골든 13 케이스가 section 표와 같은 순서이고 전부 ok 카드·같은 라벨이다", () => {
     expect(golden.cases.map((c) => c.name)).toEqual([...SETTINGS_OPEN_SECTIONS]);
     for (const golden_case of golden.cases) {
       const envelope = golden_case.props["momo.command_suggest"];

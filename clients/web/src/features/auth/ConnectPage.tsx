@@ -39,6 +39,7 @@ import {
 import { addAccount, type AddAccountResult } from "@/lib/session";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
+import { SecretInput } from "@/design/ui/secret-input";
 import { LanguageChip } from "@/i18n/LanguageChip";
 import { PasswordHelpScreen } from "@/features/recovery/PasswordHelpScreen";
 import { InlineBanner } from "@/features/common/States";
@@ -739,11 +740,11 @@ export function ConnectPage({
             errorId="connect-password-error"
             errorTestId="login-password-error"
           >
-            <Input
+            <SecretInput
               id="connect-password"
               ref={passwordRef}
               className={ONBOARDING_FIELD_CLASS}
-              type="password"
+              revealable={false}
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
@@ -905,11 +906,11 @@ export function ConnectPage({
             hint={formatMessage("auth.join.passwordHint")}
             hintId="connect-password-hint"
           >
-            <Input
+            <SecretInput
               id="connect-password"
               ref={passwordRef}
               className={ONBOARDING_FIELD_CLASS}
-              type="password"
+              revealable={false}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="new-password"

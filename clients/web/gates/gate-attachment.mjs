@@ -55,6 +55,7 @@ import { startGuardedPreview } from "./preview-guard.mjs";
 import { focusReturnsTo } from "./focus.mjs";
 import { exercisePhotoHero } from "./flows/photo-hero.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
+import { readSharedTokensCss } from "../scripts/lib/cssSource.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -120,17 +121,17 @@ function issueCopy(issue) {
   return koText(found[1]);
 }
 
-/** 트레이 상한의 정본은 `tokens.css` 다 (B-2). 여기 베껴 적으면 갈라진다. */
+/** 트레이 상한의 정본은 `tokens.css` 공용 정의다 (B-2). 여기 베껴 적으면 갈라진다. */
 function trayMaxPx() {
-  const css = readFileSync(resolve(webRoot, "src/design/tokens.css"), "utf8");
+  const css = readSharedTokensCss();
   const match = css.match(/--spacing-tray-max:\s*(\d+)px/);
   if (match === null) throw new Error("tokens.css의 --spacing-tray-max를 읽지 못했다");
   return Number(match[1]);
 }
 
-/** 트레이 이미지 카드의 한 변(#5200)의 정본도 `tokens.css` 다. 썸네일은 그 두 배로 그려진다. */
+/** 트레이 이미지 카드의 한 변(#5200)의 정본도 `tokens.css` 공용 정의다. 썸네일은 그 두 배로 그려진다. */
 function trayCardPx() {
-  const css = readFileSync(resolve(webRoot, "src/design/tokens.css"), "utf8");
+  const css = readSharedTokensCss();
   const match = css.match(/--spacing-tray-card:\s*(\d+)px/);
   if (match === null) throw new Error("tokens.css의 --spacing-tray-card를 읽지 못했다");
   return Number(match[1]);

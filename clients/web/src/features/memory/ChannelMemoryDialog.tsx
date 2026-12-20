@@ -1,10 +1,11 @@
 import { useState, type RefObject } from "react";
-import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
   restoreDialogOpenerFocus,
   useRestoreFocusOnClose,
 } from "@/design/ui/dialog";
@@ -79,94 +80,87 @@ export function ChannelMemoryDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         opener={opener.current}
-        className="gap-4 p-4"
         data-testid="channel-memory-dialog"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           restoreDialogOpenerFocus(opener.current);
         }}
       >
-        <div className="flex min-w-0 flex-col gap-1">
-          <DialogTitle>{formatMessage("memory.channel.title")}</DialogTitle>
-          <DialogDescription>
-            {formatMessage("memory.channel.lead", { channel: channelTitle })}
-          </DialogDescription>
-        </div>
+        <DialogHeader
+          title={formatMessage("memory.channel.title")}
+          description={formatMessage("memory.channel.lead", { channel: channelTitle })}
+        />
 
-        {settings.isPending ? (
-          <Skeleton ready={false} rows={3} />
-        ) : settings.isError || !settings.data ? (
-          <InlineBanner
-            tone={serverSaysAbsent(settings.error) ? "neutral" : "error"}
-            message={
-              serverSaysAbsent(settings.error)
-                ? formatMessage("memory.browser.absent")
-                : formatMessage("memory.settings.loadError")
-            }
-            {...(serverSaysAbsent(settings.error)
-              ? {}
-              : {
-                  actionLabel: formatMessage("common.action.retry"),
-                  onAction: () => void settings.refetch(),
-                })}
-            testId="channel-memory-load"
-          />
-        ) : (
-          <div className="flex min-w-0 flex-col gap-3">
-            {!canChange && (
-              <p
-                id={reasonId}
-                className="break-keep text-meta text-ink-muted"
-                data-testid="channel-memory-reason"
-              >
-                {formatMessage("memory.channel.adminOnly")}
-              </p>
-            )}
-            {offline && (
-              <p className="text-meta text-ink-muted" data-testid="channel-memory-offline">
-                <BlockedReason frame="changeIt" />
-              </p>
-            )}
-            {lastWriteFailed && write.isError && (
-              <InlineBanner
-                message={writeErrorMessage(write.error)}
-                testId="channel-memory-error"
-              />
-            )}
-            <div className="flex min-w-0 flex-col overflow-hidden rounded-md border border-line">
-              <SettingsToggleRow
-                testId="channel-memory-excluded"
-                name={formatMessage("memory.channel.exclude")}
-                description={formatMessage("memory.channel.excludeHint")}
-                checked={excluded}
-                disabled={locked}
-                describedBy={!canChange ? reasonId : undefined}
-                onToggle={(next) => submit({ excluded: next })}
-              />
-              <SettingsToggleRow
-                testId="channel-memory-paused"
-                name={formatMessage("memory.channel.pause")}
-                description={formatMessage("memory.channel.pauseHint")}
-                checked={paused}
-                disabled={locked || excluded}
-                describedBy={!canChange ? reasonId : undefined}
-                onToggle={(next) => submit({ paused: next })}
-              />
+        <DialogBody>
+          {settings.isPending ? (
+            <Skeleton ready={false} rows={3} />
+          ) : settings.isError || !settings.data ? (
+            <InlineBanner
+              tone={serverSaysAbsent(settings.error) ? "neutral" : "error"}
+              message={
+                serverSaysAbsent(settings.error)
+                  ? formatMessage("memory.browser.absent")
+                  : formatMessage("memory.settings.loadError")
+              }
+              {...(serverSaysAbsent(settings.error)
+                ? {}
+                : {
+                    actionLabel: formatMessage("common.action.retry"),
+                    onAction: () => void settings.refetch(),
+                  })}
+              testId="channel-memory-load"
+            />
+          ) : (
+            <div className="flex min-w-0 flex-col gap-3">
+              {!canChange && (
+                <p
+                  id={reasonId}
+                  className="break-keep text-meta text-ink-muted"
+                  data-testid="channel-memory-reason"
+                >
+                  {formatMessage("memory.channel.adminOnly")}
+                </p>
+              )}
+              {offline && (
+                <p className="text-meta text-ink-muted" data-testid="channel-memory-offline">
+                  <BlockedReason frame="changeIt" />
+                </p>
+              )}
+              {lastWriteFailed && write.isError && (
+                <InlineBanner
+                  message={writeErrorMessage(write.error)}
+                  testId="channel-memory-error"
+                />
+              )}
+              <DialogGroup divided={false}>
+                <SettingsToggleRow
+                  testId="channel-memory-excluded"
+                  name={formatMessage("memory.channel.exclude")}
+                  description={formatMessage("memory.channel.excludeHint")}
+                  checked={excluded}
+                  disabled={locked}
+                  describedBy={!canChange ? reasonId : undefined}
+                  onToggle={(next) => submit({ excluded: next })}
+                />
+                <SettingsToggleRow
+                  testId="channel-memory-paused"
+                  name={formatMessage("memory.channel.pause")}
+                  description={formatMessage("memory.channel.pauseHint")}
+                  checked={paused}
+                  disabled={locked || excluded}
+                  describedBy={!canChange ? reasonId : undefined}
+                  onToggle={(next) => submit({ paused: next })}
+                />
+              </DialogGroup>
             </div>
-          </div>
-        )}
+          )}
+        </DialogBody>
 
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            data-testid="channel-memory-close"
-          >
-            {formatMessage("common.action.close")}
-          </Button>
-        </div>
+        <DialogFooter
+          cancelLabel={formatMessage("common.action.close")}
+          cancelTestId="channel-memory-close"
+          onCancel={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );

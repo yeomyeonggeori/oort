@@ -247,6 +247,17 @@ enum SubscriptionEffect {
     RepositoriesOn(Vec<RepositoryFacts>),
 }
 
+/// Does a signed `installation` payload say this installation holds both writes the manifest asks
+/// for (`contents: write` and `pull_requests: write`)? A missing or unexpected value is `false`.
+/// The truth itself lives in `momo_settings`, shared with the worker gate's live check.
+fn write_grant_accepted(payload: &Value) -> bool {
+    momo_settings::github_app::permissions_grant_both_writes(
+        payload
+            .get("installation")
+            .and_then(|installation| installation.get("permissions")),
+    )
+}
+
 async fn apply_installation_event(
     conn: &mut momo_db::PgConnection,
     delivery: &Delivery,
@@ -289,7 +300,20 @@ async fn apply_installation_event(
             remove_repositories(conn, facts.id, &ids).await?;
             Ok(SubscriptionEffect::RepositoriesOff(removed))
         }
-        // `new_permissions_accepted` and anything GitHub adds later: refresh the account facts only.
+        // The account owner accepted the App's new permissions (ADR-0205 증보 2026-12-10 §4).
+        // The signed payload's `installation.permissions` is what this installation now holds;
+        // only both writes there make it 「승인됨」, anything else is 「아직」.
+        ("installation", "new_permissions_accepted") => {
+            upsert_installation(conn, &facts, false).await?;
+            momo_settings::github_ingress::record_installation_write_grant(
+                conn,
+                facts.id,
+                write_grant_accepted(payload),
+            )
+            .await?;
+            Ok(SubscriptionEffect::None)
+        }
+        // Anything GitHub adds later: refresh the account facts only.
         _ => {
             upsert_installation(conn, &facts, false).await?;
             Ok(SubscriptionEffect::None)
@@ -993,6 +1017,8 @@ pub struct InstallationDto {
     account_type: String,
     repository_selection: String,
     suspended: bool,
+    /// The account owner accepted the write grant (ADR-0205 증보 2026-12-10 §4). `false` = 「아직」.
+    write_permissions_accepted: bool,
     repositories: Vec<RepositoryDto>,
 }
 
@@ -1098,6 +1124,7 @@ pub async fn workspace_overview(
                 account_type: record.account_type,
                 repository_selection: record.repository_selection,
                 suspended: record.suspended,
+                write_permissions_accepted: record.write_permissions_accepted,
                 repositories: repositories
                     .into_iter()
                     .map(|repo| RepositoryDto {
@@ -1347,6 +1374,8 @@ pub struct UnlinkedInstallationDto {
     account_type: String,
     repository_selection: String,
     suspended: bool,
+    /// The account owner accepted the write grant (ADR-0205 증보 2026-12-10 §4). `false` = 「아직」.
+    write_permissions_accepted: bool,
     repository_count: i64,
 }
 
@@ -1378,6 +1407,7 @@ pub async fn unlinked_installations(
                 account_type: record.account_type,
                 repository_selection: record.repository_selection,
                 suspended: record.suspended,
+                write_permissions_accepted: record.write_permissions_accepted,
                 repository_count: count,
             })
             .collect(),
@@ -1481,6 +1511,31 @@ async fn sqlx_exists_workspace(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only both writes, as strings, in the signed payload's `installation.permissions` count as
+    /// 「승인됨」. One write, a read, an admin level, a missing object or a non-string are 「아직」.
+    #[test]
+    fn the_write_grant_needs_both_writes_in_the_signed_payload() {
+        let with =
+            |permissions: Value| json!({"installation": {"id": 1, "permissions": permissions}});
+        assert!(write_grant_accepted(&with(json!({
+            "metadata": "read", "issues": "read", "checks": "read",
+            "contents": "write", "pull_requests": "write",
+        }))));
+        for not_yet in [
+            with(json!({"metadata": "read", "contents": "read", "pull_requests": "read"})),
+            with(json!({"contents": "write", "pull_requests": "read"})),
+            with(json!({"contents": "read", "pull_requests": "write"})),
+            with(json!({"contents": "write"})),
+            with(json!({"contents": "admin", "pull_requests": "admin"})),
+            with(json!({"contents": true, "pull_requests": true})),
+            with(json!(null)),
+            json!({"installation": {"id": 1}}),
+            json!({}),
+        ] {
+            assert!(!write_grant_accepted(&not_yet), "{not_yet}");
+        }
+    }
 
     #[test]
     fn repository_names_are_policed() {

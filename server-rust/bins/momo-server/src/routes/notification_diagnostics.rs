@@ -308,6 +308,7 @@ mod tests {
             (None, Some("bogus"), "invalid kind"),
             (None, Some(""), "invalid kind"),
             (None, Some("channel_message"), "invalid kind"),
+            (None, Some("huddle_start"), "invalid kind"),
         ] {
             let error = get(
                 State(lazy_state()),

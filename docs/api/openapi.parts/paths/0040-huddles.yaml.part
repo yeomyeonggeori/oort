@@ -1,0 +1,202 @@
+  /v1/workspaces/{workspaceId}/channels/{channelId}/huddles:
+    post:
+      tags: [huddles]
+      operationId: startHuddle
+      summary: Start the channel huddle, or return the existing active huddle.
+      description: >
+        Lifecycle, audit, and realtime event outbox commit in one tenant transaction.
+        Guarded by the per-member write budget `RATE_LIMIT_HUDDLE_START_PER_MEMBER`
+        (default 10 per window; human, agent, and work-host credentials share the same
+        limit, ADR-0208 D10 증보). A 429 refusal runs ahead of the handler and writes
+        no huddle row, record message, or push candidate.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+      responses:
+        "200":
+          description: An active huddle already existed (idempotent replay).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HuddleResponse"
+        "201":
+          description: Huddle created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HuddleResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/HuddleChangeUnavailable"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/huddles/active:
+    get:
+      tags: [huddles]
+      operationId: getActiveHuddle
+      summary: Get the active huddle and current participants for a channel badge.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+      responses:
+        "200":
+          description: Active huddle when present; otherwise the optional field is omitted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActiveHuddleResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/HuddleNotConfigured"
+
+  /v1/workspaces/{workspaceId}/huddles/{huddleId}/join:
+    post:
+      tags: [huddles]
+      operationId: joinHuddle
+      summary: Join or reissue a 10-minute LiveKit room grant.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/HuddleId"
+      responses:
+        "200":
+          description: Current presence plus a freshly issued LiveKit access token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinHuddleResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: >
+            Huddle ended, or it already has 15 participants (`error.code`
+            `huddle_full`, ADR-0122 증보 2026-11-30 D-H14): no grant is issued
+            and no participant row is written. A member already in the huddle
+            is re-issued a grant and never refused by the limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/HuddleChangeUnavailable"
+
+  /v1/workspaces/{workspaceId}/huddles/{huddleId}/leave:
+    post:
+      tags: [huddles]
+      operationId: leaveHuddle
+      summary: Leave a huddle; the last participant atomically ends it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/HuddleId"
+      responses:
+        "200":
+          description: Updated huddle and whether this leave ended it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeaveHuddleResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Caller has no current presence to leave.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/HuddleChangeUnavailable"
+
+  /v1/workspaces/{workspaceId}/huddles/{huddleId}/recording-consent:
+    post:
+      tags: [huddles]
+      operationId: consentToHuddleRecording
+      summary: Record the caller's explicit consent to recording and post-call transcription.
+      description: >
+        Idempotently records notice version 1. This endpoint does not start
+        recording; the caller may leave instead of consenting.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/HuddleId"
+      responses:
+        "200":
+          description: Consent receipt, including the original consent timestamp.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HuddleRecordingConsentResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Huddle ended.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/HuddleNotConfigured"
+
+  /v1/workspaces/{workspaceId}/huddles/{huddleId}/recordings:
+    post:
+      tags: [huddles]
+      operationId: startHuddleRecording
+      summary: Request participant-track recording after every active participant consents.
+      description: >
+        Fails closed unless every current participant has a consent receipt.
+        The transaction appends a channel system notice and a recording request.
+        A recorded huddle rejects later joins that lack prior consent.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/HuddleId"
+      responses:
+        "200":
+          description: Existing idempotent recording request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HuddleRecordingResponse"
+        "201":
+          description: Recording request and channel notice committed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HuddleRecordingResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Huddle ended or at least one active participant has not consented.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: LiveKit or transcription model is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"

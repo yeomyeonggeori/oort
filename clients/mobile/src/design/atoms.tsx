@@ -12,6 +12,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import {buttonShapeRadius} from '@momo/core/design/buttonShape';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   BUTTON,
@@ -29,7 +30,7 @@ import {
 } from './tokens';
 import {circleLook} from './sheetModel';
 import {HOME_ICON_SIZE, HOME_ICONS, SHEET_ICON_SIZE, SHEET_ICONS} from './icons';
-import {usePalette, useStyles} from './theme';
+import {useButtonShape, usePalette, useStyles} from './theme';
 import {PULL_FILL} from './pullRefresh';
 import {withLineHeadroom} from './lineHeadroom';
 import type {PullScrollProps} from './refresh';
@@ -340,11 +341,13 @@ function ButtonFace({
 }: ButtonProps & {kind: ButtonKind; onCard?: boolean; onMuted?: boolean}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const buttonShape = useButtonShape();
   const working = busy === true;
   // 누를 수 없는 것: 잠김과 진행 둘 다. 다만 흐림은 잠김만 입는다(진행 중에는 채움 위 표시기가 읽혀야 한다).
   const inert = disabled === true || working;
   const locked = disabled === true && !working;
   const small = size === 'small';
+  const borderRadius = buttonShapeRadius(buttonShape, small ? 'small' : 'regular', radius.pill);
   const ink = buttonInk(palette, kind);
   const shown = working && busyLabel ? busyLabel : label;
   return (
@@ -362,6 +365,7 @@ function ButtonFace({
       style={({pressed}) => [
         styles.btn,
         small && styles.btnSmall,
+        {borderRadius},
         onMuted
           ? styles.btnSecondaryOnMuted
           : onCard
@@ -512,11 +516,13 @@ export function ErrorState({
   headline,
   detail,
   onRetry,
+  retryLabel = '다시 시도',
   testID,
 }: {
   headline: string;
   detail?: string;
   onRetry?: () => void;
+  retryLabel?: string;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -532,7 +538,7 @@ export function ErrorState({
           onPress={onRetry}
           style={({pressed}) => [styles.retry, pressed && styles.pressed]}
           testID={testID ? `${testID}-retry` : undefined}>
-          <Text style={styles.retryLabel}>다시 시도</Text>
+          <Text style={styles.retryLabel}>{retryLabel}</Text>
         </Pressable>
       ) : null}
     </View>

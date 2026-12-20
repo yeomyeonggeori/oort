@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
+import { workItemFromWire } from "@momo/core/features/workItems/model";
 import { ApiError } from "@momo/core/lib/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -115,6 +116,38 @@ describe("실패 · 받은 것", () => {
     expect($("work-item-detail")?.querySelector("h1")?.textContent).toBe("업무 제목 하나");
     expect($("prop-channel")?.textContent).toContain("채널-하나");
     expect(api.getWorkItem).toHaveBeenCalledWith("w", 7);
+  });
+  it("createdVia 응답은 새로 열고 다시 읽어도 dev만 1개, 앱·누락·닫은 길만 dev는 0개 (#7458)", async () => {
+    const wire = (extra: Record<string, unknown> = {}) => workItemFromWire({
+      id: "wi-1", number: 7, title: "업무 제목 하나", homeChannelId: "ch-1", state: "open",
+      assigneeMemberId: ME, doerMemberId: null, requestedByMemberId: ME, onBehalfOfMemberId: ME,
+      createdAtMs: Date.UTC(2026, 11, 11), closedAtMs: null, ...extra,
+    });
+    const resetMount = () => {
+      if (root) act(() => root?.unmount());
+      root = null;
+      host?.remove();
+      host = null;
+    };
+    api.getWorkItem.mockResolvedValue(wire({ createdVia: "dev" }));
+    const first = await mount("/work/7");
+    expect(first("prop-request")?.querySelectorAll('[data-marker="cli"]').length).toBe(1);
+    expect(first("prop-request")?.textContent?.match(/명령줄에서 만듦/g)?.length).toBe(1);
+    resetMount();
+
+    // 새로 열고 다시 읽어도 같은 표식이 1개 유지된다.
+    const reopened = await mount("/work/7");
+    expect(reopened("prop-request")?.querySelectorAll('[data-marker="cli"]').length).toBe(1);
+    expect(reopened("prop-request")?.textContent?.match(/명령줄에서 만듦/g)?.length).toBe(1);
+    resetMount();
+
+    for (const neg of [{ createdVia: null }, {}, { state: "done", createdVia: null, closedVia: "dev" }]) {
+      api.getWorkItem.mockResolvedValue(wire(neg));
+      const $ = await mount("/work/7");
+      expect($("prop-request")?.querySelectorAll('[data-marker="cli"]').length).toBe(0);
+      expect($("prop-request")?.textContent).not.toContain("명령줄에서 만듦");
+      resetMount();
+    }
   });
 });
 

@@ -27,12 +27,11 @@
 //! | `a_crash_then_rejoin_on_the_same_row_is_not_closed` | drop the `huddle.joined` re-join check from the settlement |
 //! | `a_never_joined_huddle_ends_after_two_empty_sweeps` | drop the empty-huddle branch |
 //! | `a_rejoin_after_the_observation_survives_the_settlement` | key `left_at` on `(huddle_id, member_id)` without `joined_at` |
+//! | `sweep_ends_a_huddle_and_records_unclosed_when_its_record_cannot_be_updated` | roll back the end tx on a 0-row non-deleted record update, or drop `record_messages_unclosed` / audit marking |
 //! | `real_livekit_observes_an_empty_room_and_the_ghost_is_settled` | change the RoomService token or Twirp call shape (real `livekit-server`; skipped without `LIVEKIT_TEST_*`) |
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::State;
@@ -40,13 +39,12 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
 use axum::{Json, Router};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::PgPool;
 use momo_messaging::huddle_sweep::{settle_swept_departures, SweptDeparture, SweptParticipant};
-use momo_messaging::{join_huddle, leave_huddle, start_huddle, HuddleActor};
+use momo_messaging::{join_huddle, leave_huddle, start_huddle, EditedFrameRefs, HuddleActor};
 use momo_notifier::huddle_sweep::{HuddleSweepConfig, HuddleSweeper};
+use momo_test_support::{ensure_schema_and_roles, test_lock};
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
 const LK_KEY: &str = "sweep-test-key";
@@ -56,99 +54,16 @@ const LK_SECRET: &str = "sweep-test-secret-0123456789abcdef";
 // harness (same contract as notifier_conformance_pg.rs)
 // ---------------------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn role_password(env_key: &str, fallback: &str) -> String {
-    std::env::var(env_key).unwrap_or_else(|_| fallback.to_string())
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn role_pool(role: &str, password: String) -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(options.username(role).password(&password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {role}: {error}"))
+    momo_test_support::superuser_pool_with_max(4).await
 }
 
 async fn momo_app_pool() -> PgPool {
-    role_pool(
-        "momo_app",
-        role_password("MOMO_APP_PASSWORD", "momo_app_dev_pw"),
-    )
-    .await
+    momo_test_support::momo_app_pool_with_max(4).await
 }
 
 async fn momo_notifier_pool() -> PgPool {
-    role_pool(
-        "momo_notifier",
-        role_password("MOMO_NOTIFIER_PASSWORD", "momo_notifier_dev_pw"),
-    )
-    .await
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        ))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-/// The sweep reads every active huddle; serialize the tests in this binary.
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
+    momo_test_support::momo_notifier_pool_with_max(4).await
 }
 
 // ---------------------------------------------------------------------------
@@ -480,6 +395,7 @@ async fn huddle_events(su: &PgPool, huddle_id: Uuid, event_type: &str) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM outbox \
           WHERE kind = 'broadcast' \
+            AND payload->>'channel' LIKE 'ch:%' \
             AND payload->'data'->>'type' = $2 \
             AND payload->'data'->'payload'->>'huddle_id' = $1",
     )
@@ -544,6 +460,16 @@ async fn crashed_participant_ends_the_huddle_after_two_sweeps_and_frees_the_chan
         "exactly one huddle_ended outbox row, from the shared end path"
     );
     assert_eq!(sweep_audits(&su, huddle_id).await, 1);
+    // #2762 (ADR-0122 증보 D-H5): the sweep's end turns the record message to ended too.
+    let record_state: Option<String> = sqlx::query_scalar(
+        "SELECT m.props ->> 'state' FROM huddle h JOIN message m ON m.id = h.record_message_id \
+          WHERE h.id = $1",
+    )
+    .bind(huddle_id)
+    .fetch_optional(&su)
+    .await
+    .expect("record message");
+    assert_eq!(record_state.as_deref(), Some("ended"));
     assert_eq!(mock.lock().unwrap().rejected_tokens, 0);
 
     // The channel is free again.
@@ -610,9 +536,15 @@ async fn a_present_participant_is_never_closed() {
     );
 
     // The survivor leaves normally; the human path still ends the huddle.
-    let left = leave_huddle(&app, tenant.workspace_id, huddle_id, actor(alive))
-        .await
-        .expect("leave");
+    let left = leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(alive),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .expect("leave");
     assert!(left.ended);
     unstage_room(&mock, huddle_id);
 }
@@ -685,9 +617,15 @@ async fn unreachable_livekit_changes_nothing() {
     assert!(huddle_ended(&su, huddle_id).await);
     unstage_room(&mock, huddle_id);
 
-    leave_huddle(&app, tenant.workspace_id, huddle_id, actor(member))
-        .await
-        .expect("leave");
+    leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(member),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .expect("leave");
 }
 
 #[tokio::test]
@@ -719,9 +657,15 @@ async fn a_participant_still_connecting_is_not_a_ghost() {
     assert_eq!(open_members(&su, huddle_id).await, vec![member]);
     assert!(!huddle_ended(&su, huddle_id).await);
 
-    leave_huddle(&app, tenant.workspace_id, huddle_id, actor(member))
-        .await
-        .expect("leave");
+    leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(member),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .expect("leave");
     unstage_room(&mock, huddle_id);
 }
 
@@ -808,9 +752,15 @@ async fn a_just_started_huddle_is_not_judged() {
     }
     assert!(!huddle_ended(&su, empty_id).await);
 
-    leave_huddle(&app, tenant.workspace_id, huddle_id, actor(member))
-        .await
-        .expect("leave");
+    leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(member),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .expect("leave");
     sqlx::query("UPDATE huddle SET ended_at = now() WHERE id = $1")
         .bind(empty_id)
         .execute(&su)
@@ -879,9 +829,15 @@ async fn a_write_pool_that_bypasses_rls_is_refused() {
     );
     assert_eq!(open_members(&su, huddle_id).await, vec![member]);
 
-    leave_huddle(&app, tenant.workspace_id, huddle_id, actor(member))
-        .await
-        .expect("leave");
+    leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(member),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .expect("leave");
     unstage_room(&mock, huddle_id);
 }
 
@@ -942,9 +898,15 @@ async fn a_crash_then_rejoin_on_the_same_row_is_not_closed() {
     assert_eq!(open_members(&su, huddle_id).await, vec![member]);
     assert!(!huddle_ended(&su, huddle_id).await);
 
-    leave_huddle(&app, tenant.workspace_id, huddle_id, actor(member))
-        .await
-        .expect("leave");
+    leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(member),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .expect("leave");
     unstage_room(&mock, huddle_id);
 }
 
@@ -977,9 +939,15 @@ async fn a_rejoin_after_the_observation_survives_the_settlement() {
         }
     };
     // Leave and re-join after the sweep's observation.
-    leave_huddle(&app, tenant.workspace_id, huddle_id, actor(member))
-        .await
-        .unwrap();
+    leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(member),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .unwrap();
     join_huddle(
         &app,
         tenant.workspace_id,
@@ -1001,6 +969,7 @@ async fn a_rejoin_after_the_observation_survives_the_settlement() {
             rejoin_cutoff: chrono::Utc::now() + chrono::Duration::hours(1),
         }],
         false,
+        EditedFrameRefs::OmitWithoutFeatureSwitch,
     )
     .await
     .expect("settle");
@@ -1014,10 +983,109 @@ async fn a_rejoin_after_the_observation_survives_the_settlement() {
     assert!(!huddle_ended(&su, huddle_id).await);
 
     for id in [member, other] {
-        leave_huddle(&app, tenant.workspace_id, huddle_id, actor(id))
-            .await
-            .unwrap();
+        leave_huddle(
+            &app,
+            tenant.workspace_id,
+            huddle_id,
+            actor(id),
+            EditedFrameRefs::IncludeIfEnabled(true),
+        )
+        .await
+        .unwrap();
     }
+}
+
+/// #6436 — when a huddle's non-deleted record message fails to match the ended-line UPDATE
+/// (0 rows, here because `props.kind` was stripped), the ghost sweep still ends the huddle and
+/// frees the channel instead of wedging it open in an endless retry loop, while surfacing the
+/// anomaly in `stats.record_messages_unclosed` and the `huddle.sweep_settled` audit detail.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL (pgvector/pg18 superuser) + bootstrap roles"]
+async fn sweep_ends_a_huddle_and_records_unclosed_when_its_record_cannot_be_updated() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let (su, app, notifier) = (
+        superuser_pool().await,
+        momo_app_pool().await,
+        momo_notifier_pool().await,
+    );
+    let (mock, url) = spawn_mock_livekit().await;
+    let tenant = seed_tenant(&su, 1).await;
+    let crashed = tenant.members[0];
+    let huddle_id = open_huddle(&app, &tenant, &[crashed]).await;
+    age_huddle(&su, huddle_id).await;
+
+    let record_id: Uuid = sqlx::query_scalar("SELECT record_message_id FROM huddle WHERE id = $1")
+        .bind(huddle_id)
+        .fetch_one(&su)
+        .await
+        .expect("record message id");
+    sqlx::query("UPDATE message SET props = '{}'::jsonb WHERE id = $1")
+        .bind(record_id)
+        .execute(&su)
+        .await
+        .expect("strip huddle kind without deleting the message");
+
+    stage_room(&mock, huddle_id, &[]);
+    let mut sweeper = sweeper_for(&url);
+
+    let first = sweeper.sweep_once(&notifier, &app).await.expect("sweep 1");
+    assert_eq!(first.first_misses, 1);
+    assert_eq!(first.record_messages_unclosed, 0);
+
+    let second = sweeper.sweep_once(&notifier, &app).await.expect("sweep 2");
+    assert_eq!(second.failed, 0, "unclosed record does not fail settlement");
+    assert_eq!(second.participants_marked_left, 1);
+    assert_eq!(second.huddles_ended, 1);
+    assert_eq!(second.record_messages_unclosed, 1);
+    assert!(open_members(&su, huddle_id).await.is_empty());
+    assert!(huddle_ended(&su, huddle_id).await, "the huddle ended");
+    assert_eq!(huddle_events(&su, huddle_id, "huddle_ended").await, 1);
+    let edited_frames: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 \
+            AND payload->'data'->>'type' = 'message.edited' \
+            AND payload->'data'->'payload'->>'id' = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(record_id.to_string())
+    .fetch_one(&su)
+    .await
+    .expect("count message.edited frames");
+    assert_eq!(edited_frames, 0);
+    let audit_detail: Value = sqlx::query_scalar(
+        "SELECT detail FROM audit_log \
+          WHERE action = 'huddle.sweep_settled' AND target_id = $1 AND actor_member_id IS NULL",
+    )
+    .bind(huddle_id)
+    .fetch_one(&su)
+    .await
+    .expect("sweep audit detail");
+    assert_eq!(audit_detail["ended"], json!(true));
+    assert_eq!(audit_detail["record_message_unclosed"], json!(true));
+    assert_eq!(
+        audit_detail["record_message_id"],
+        json!(record_id.to_string().to_uppercase())
+    );
+
+    // The channel is free again: a new huddle starts cleanly.
+    let restarted = start_huddle(
+        &app,
+        tenant.workspace_id,
+        tenant.channel_id,
+        actor(tenant.members[0]),
+    )
+    .await
+    .expect("start a new huddle in the same channel");
+    assert!(restarted.created);
+    assert_ne!(restarted.huddle.id, huddle_id);
+
+    // Tidy: end the restarted huddle so later tests see only their own.
+    unstage_room(&mock, huddle_id);
+    sqlx::query("UPDATE huddle SET ended_at = now() WHERE id = $1")
+        .bind(restarted.huddle.id)
+        .execute(&su)
+        .await
+        .unwrap();
 }
 
 /// Against a real `livekit/livekit-server` (the pinned compose image), when
@@ -1105,6 +1173,7 @@ async fn real_livekit_observes_an_empty_room_and_the_ghost_is_settled() {
         tenant.workspace_id,
         huddle_id,
         actor(tenant.members[0]),
+        EditedFrameRefs::IncludeIfEnabled(true),
     )
     .await
     .unwrap();

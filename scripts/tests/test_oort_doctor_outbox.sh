@@ -410,4 +410,162 @@ fi
   fail "sabotage want fail, got $OORT_DOCTOR_OUTBOX_STATUS ($OORT_DOCTOR_OUTBOX_DETAIL)"
 pass "sabotage: remove unconfigured-push branch → RED (fail not info)"
 
+# Reload the real library after the sabotages above before running webhook_delivery fixtures.
+# shellcheck disable=SC1090
+. "$DOCTOR"
+
+# -----------------------------------------------------------------------------
+# webhook_delivery (#6691): drained by webhook-sender, not relay.
+# Permanently failed rows are a per-subscription issue (info, not whole-outbox
+# fail) and point to webhook-sender logs. Young pending/processing rows are in
+# flight (info); stale pending/processing rows fail and point to webhook-sender.
+# -----------------------------------------------------------------------------
+oort_doctor_classify_outbox 0 <<EOF
+$(printf 'webhook_delivery\tfailed\t3\t86400\nbroadcast\tdone\t10\n')
+EOF
+[ "$OORT_DOCTOR_OUTBOX_STATUS" = "info" ] || \
+  fail "webhook_delivery failed alone want info, got $OORT_DOCTOR_OUTBOX_STATUS ($OORT_DOCTOR_OUTBOX_DETAIL)"
+[ "$OORT_DOCTOR_OUTBOX_SEVERITY" = "minor" ] || \
+  fail "webhook_delivery failed severity want minor, got $OORT_DOCTOR_OUTBOX_SEVERITY"
+printf '%s' "$OORT_DOCTOR_OUTBOX_DETAIL" | grep -Fq 'webhook_delivery|failed|3' || \
+  fail "webhook_delivery failed detail must name kind|status|count: $OORT_DOCTOR_OUTBOX_DETAIL"
+printf '%s' "$OORT_DOCTOR_OUTBOX_DETAIL" | grep -Fq '구독' || \
+  fail "webhook_delivery failed detail must mark it as a subscription issue: $OORT_DOCTOR_OUTBOX_DETAIL"
+printf '%s' "$OORT_DOCTOR_OUTBOX_FIX" | grep -Fq 'logs webhook-sender' || \
+  fail "webhook_delivery failed fix must point to webhook-sender logs: $OORT_DOCTOR_OUTBOX_FIX"
+if printf '%s' "$OORT_DOCTOR_OUTBOX_FIX" | grep -Fq 'logs relay'; then
+  fail "webhook_delivery failed fix must not point to relay logs: $OORT_DOCTOR_OUTBOX_FIX"
+fi
+pass "fixture 12: old webhook_delivery failed → info (subscription issue, logs webhook-sender)"
+
+oort_doctor_classify_outbox 0 <<EOF
+$(printf 'webhook_delivery\tpending\t2\t15\nwebhook_delivery\tprocessing\t1\t5\n')
+EOF
+[ "$OORT_DOCTOR_OUTBOX_STATUS" = "info" ] || \
+  fail "young webhook_delivery pending/processing want info, got $OORT_DOCTOR_OUTBOX_STATUS ($OORT_DOCTOR_OUTBOX_DETAIL)"
+printf '%s' "$OORT_DOCTOR_OUTBOX_DETAIL" | grep -Fq 'webhook_delivery|pending|2 max_age=15s' || \
+  fail "young webhook_delivery detail must list pending age: $OORT_DOCTOR_OUTBOX_DETAIL"
+printf '%s' "$OORT_DOCTOR_OUTBOX_DETAIL" | grep -Fq 'webhook_delivery|processing|1 max_age=5s' || \
+  fail "young webhook_delivery detail must list processing age: $OORT_DOCTOR_OUTBOX_DETAIL"
+pass "fixture 13: young webhook_delivery pending/processing → info (in flight)"
+
+oort_doctor_classify_outbox 0 <<EOF
+$(printf 'webhook_delivery\tpending\t2\t600\n')
+EOF
+[ "$OORT_DOCTOR_OUTBOX_STATUS" = "fail" ] || \
+  fail "stale webhook_delivery pending want fail, got $OORT_DOCTOR_OUTBOX_STATUS ($OORT_DOCTOR_OUTBOX_DETAIL)"
+[ "$OORT_DOCTOR_OUTBOX_SEVERITY" = "major" ] || \
+  fail "stale webhook_delivery pending severity want major, got $OORT_DOCTOR_OUTBOX_SEVERITY"
+printf '%s' "$OORT_DOCTOR_OUTBOX_DETAIL" | grep -Fq 'webhook_delivery|pending|2 max_age=600s' || \
+  fail "stale webhook_delivery pending detail must list age: $OORT_DOCTOR_OUTBOX_DETAIL"
+printf '%s' "$OORT_DOCTOR_OUTBOX_FIX" | grep -Fq 'logs webhook-sender' || \
+  fail "stale webhook_delivery fix must point to webhook-sender logs: $OORT_DOCTOR_OUTBOX_FIX"
+if printf '%s' "$OORT_DOCTOR_OUTBOX_FIX" | grep -Fq 'logs relay'; then
+  fail "webhook-only stale fix must not point to relay logs: $OORT_DOCTOR_OUTBOX_FIX"
+fi
+pass "fixture 14: stale webhook_delivery pending → fail with logs webhook-sender"
+
+oort_doctor_classify_outbox 0 <<EOF
+$(printf 'webhook_delivery\tprocessing\t1\t420\n')
+EOF
+[ "$OORT_DOCTOR_OUTBOX_STATUS" = "fail" ] || \
+  fail "stale webhook_delivery processing want fail, got $OORT_DOCTOR_OUTBOX_STATUS ($OORT_DOCTOR_OUTBOX_DETAIL)"
+printf '%s' "$OORT_DOCTOR_OUTBOX_DETAIL" | grep -Fq 'webhook_delivery|processing|1 max_age=420s' || \
+  fail "stale webhook_delivery processing detail must list age: $OORT_DOCTOR_OUTBOX_DETAIL"
+printf '%s' "$OORT_DOCTOR_OUTBOX_FIX" | grep -Fq 'logs webhook-sender' || \
+  fail "stale webhook_delivery processing fix must point to webhook-sender logs: $OORT_DOCTOR_OUTBOX_FIX"
+pass "fixture 15: stale webhook_delivery processing → fail with logs webhook-sender"
+
+# Failed webhook deliveries never hide a real broadcast failure.
+oort_doctor_classify_outbox 0 <<EOF
+$(printf 'broadcast\tpending\t1\t10\nwebhook_delivery\tfailed\t4\t86400\n')
+EOF
+[ "$OORT_DOCTOR_OUTBOX_STATUS" = "fail" ] || \
+  fail "broadcast pending beside webhook_delivery failed must stay fail, got $OORT_DOCTOR_OUTBOX_STATUS"
+printf '%s' "$OORT_DOCTOR_OUTBOX_DETAIL" | grep -Fq 'broadcast|pending|1' || \
+  fail "broadcast row must be listed in fail detail: $OORT_DOCTOR_OUTBOX_DETAIL"
+printf '%s' "$OORT_DOCTOR_OUTBOX_FIX" | grep -Fq 'logs relay' || \
+  fail "broadcast fail fix must still point to relay logs: $OORT_DOCTOR_OUTBOX_FIX"
+pass "fixture 16: broadcast pending + webhook_delivery failed → still fail (logs relay)"
+
+# Stale webhook_delivery alongside broadcast pending names both log services.
+oort_doctor_classify_outbox 0 <<EOF
+$(printf 'broadcast\tpending\t1\t10\nwebhook_delivery\tpending\t1\t600\n')
+EOF
+[ "$OORT_DOCTOR_OUTBOX_STATUS" = "fail" ] || \
+  fail "mixed broadcast + stale webhook_delivery want fail, got $OORT_DOCTOR_OUTBOX_STATUS"
+printf '%s' "$OORT_DOCTOR_OUTBOX_FIX" | grep -Fq 'logs relay webhook-sender' || \
+  fail "mixed fail fix must name both relay and webhook-sender logs: $OORT_DOCTOR_OUTBOX_FIX"
+pass "fixture 17: broadcast pending + stale webhook_delivery → fail pointing to relay and webhook-sender"
+
+# Failed webhook_delivery beside unconfigured push_candidate keeps both explanations.
+oort_doctor_classify_outbox 0 <<EOF
+$(printf 'push_candidate\tpending\t2\t60\nwebhook_delivery\tfailed\t1\t3600\n')
+EOF
+[ "$OORT_DOCTOR_OUTBOX_STATUS" = "info" ] || \
+  fail "unconfigured push + webhook_delivery failed want info, got $OORT_DOCTOR_OUTBOX_STATUS"
+printf '%s' "$OORT_DOCTOR_OUTBOX_DETAIL" | grep -Fq 'push_candidate pending=2' || \
+  fail "must preserve unconfigured push detail: $OORT_DOCTOR_OUTBOX_DETAIL"
+printf '%s' "$OORT_DOCTOR_OUTBOX_DETAIL" | grep -Fq 'webhook_delivery|failed|1' || \
+  fail "must include webhook_delivery failed row: $OORT_DOCTOR_OUTBOX_DETAIL"
+printf '%s' "$OORT_DOCTOR_OUTBOX_FIX" | grep -Fq 'logs webhook-sender' || \
+  fail "must still point to webhook-sender logs: $OORT_DOCTOR_OUTBOX_FIX"
+pass "fixture 18: unconfigured push + webhook_delivery failed → info preserving both"
+
+# -----------------------------------------------------------------------------
+# Sabotage: strip the webhook_delivery branch → fixtures 12, 13 & 14 go RED
+# -----------------------------------------------------------------------------
+SAB4="$SANDBOX/oort_doctor_sabotaged_webhook_delivery.sh"
+cp "$DOCTOR" "$SAB4"
+python3 - "$SAB4" <<'PY'
+import pathlib
+import re
+import sys
+
+path = pathlib.Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+new, n = re.subn(
+    r"[ \t]*# BEGIN oort-doctor-webhook-delivery.*?#[ \t]*END oort-doctor-webhook-delivery\n",
+    "",
+    text,
+    count=1,
+    flags=re.S,
+)
+if n != 1:
+    raise SystemExit(f"expected 1 webhook-delivery block, stripped {n}")
+path.write_text(new, encoding="utf-8")
+PY
+if grep -F 'BEGIN oort-doctor-webhook-delivery' "$SAB4" >/dev/null 2>&1; then
+  fail "sabotage left the webhook-delivery markers in place"
+fi
+# shellcheck disable=SC1090
+. "$SAB4"
+oort_doctor_classify_outbox 0 <<EOF
+$(printf 'webhook_delivery\tfailed\t3\t86400\nbroadcast\tdone\t10\n')
+EOF
+if [ "$OORT_DOCTOR_OUTBOX_STATUS" = "info" ]; then
+  fail "webhook-delivery failed sabotage stayed green — the branch is not load-bearing"
+fi
+[ "$OORT_DOCTOR_OUTBOX_STATUS" = "fail" ] || \
+  fail "webhook-delivery failed sabotage want fail, got $OORT_DOCTOR_OUTBOX_STATUS ($OORT_DOCTOR_OUTBOX_DETAIL)"
+if printf '%s' "$OORT_DOCTOR_OUTBOX_FIX" | grep -Fq 'logs webhook-sender'; then
+  fail "sabotaged webhook_delivery failed should fall back to generic relay fix, got: $OORT_DOCTOR_OUTBOX_FIX"
+fi
+oort_doctor_classify_outbox 0 <<EOF
+$(printf 'webhook_delivery\tpending\t2\t15\n')
+EOF
+[ "$OORT_DOCTOR_OUTBOX_STATUS" = "fail" ] || \
+  fail "sabotaged young webhook_delivery pending want fail (generic rule), got $OORT_DOCTOR_OUTBOX_STATUS"
+oort_doctor_classify_outbox 0 <<EOF
+$(printf 'webhook_delivery\tpending\t2\t600\n')
+EOF
+if printf '%s' "$OORT_DOCTOR_OUTBOX_FIX" | grep -Fq 'logs webhook-sender'; then
+  fail "sabotaged stale webhook_delivery should fall back to generic relay fix, got: $OORT_DOCTOR_OUTBOX_FIX"
+fi
+pass "sabotage: remove webhook_delivery branch → RED (failed/young fail, stale loses webhook-sender pointer)"
+
+# Reload the real library before finishing.
+# shellcheck disable=SC1090
+. "$DOCTOR"
+
 echo "[oort-doctor-outbox] PASS: $CASES case(s)"

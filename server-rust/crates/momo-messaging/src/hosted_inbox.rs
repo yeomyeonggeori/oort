@@ -24,6 +24,15 @@ const CURSOR_ENVELOPE_BYTES: usize = CURSOR_NONCE_BYTES + CURSOR_PLAINTEXT_BYTES
 const CURSOR_BODY_CHARS: usize = 114;
 
 pub const HOSTED_INBOX_LIMIT_DEFAULT: i64 = 50;
+
+/// ADR-0162 증보 10 D4 (#6856) — the `LISTEN` channel a committed inbox row is announced on.
+///
+/// The two append paths below send `pg_notify` in the **same** transaction as the row they
+/// insert, so the announcement leaves the database only when the row commits (a rolled-back
+/// append announces nothing) and reaches every process that listens, whichever process wrote.
+/// The payload is [`hosted_inbox_notify_payload`]: the workspace and the connection the row was
+/// written for, and nothing else — no message, channel, agent or sequence.
+pub const HOSTED_INBOX_NOTIFY_CHANNEL: &str = "hosted_inbox";
 pub const HOSTED_INBOX_LIMIT_MAX: i64 = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -232,6 +241,10 @@ pub async fn append_message_reference_in_tx(
             AND $2=ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL \
             AND ap.paused=false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id FOR SHARE OF hc,t,m,wm,ap,cm",
     )
     .bind(workspace_id)
@@ -304,6 +317,8 @@ pub async fn append_message_reference_in_tx(
         .bind(source_message_seq)
         .execute(&mut *conn)
         .await?;
+        // #6856: only a row that was really inserted is announced (the replay above is not).
+        notify_hosted_inbox_appended(conn, workspace_id, connection_id).await?;
         appended.push((connection_id, inbox_seq));
     }
     Ok(appended)
@@ -370,6 +385,10 @@ pub async fn hosted_inbox_recipients_in_tx(
             AND $2=ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL \
             AND ap.paused=false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id FOR SHARE OF hc,t,m,wm,ap,cm",
     )
     .bind(workspace_id)
@@ -549,6 +568,10 @@ async fn append_reference_in_tx(
             AND $2=ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL \
             AND ap.paused=false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
           ORDER BY hc.id FOR SHARE OF hc,t,m,wm,ap,cm",
     )
     .bind(workspace_id)
@@ -646,7 +669,38 @@ async fn append_reference_in_tx(
     .bind(run_id)
     .execute(&mut *conn)
     .await?;
+    // #6856: only a row that was really inserted is announced (the replay above is not).
+    notify_hosted_inbox_appended(conn, workspace_id, connection_id).await?;
     Ok(Some(inbox_seq))
+}
+
+/// The [`HOSTED_INBOX_NOTIFY_CHANNEL`] payload for one connection: `<workspace>:<connection>`.
+pub fn hosted_inbox_notify_payload(workspace_id: Uuid, connection_id: Uuid) -> String {
+    format!("{workspace_id}:{connection_id}")
+}
+
+/// Read a [`HOSTED_INBOX_NOTIFY_CHANNEL`] payload back. Anything that is not exactly two UUIDs
+/// joined by one `:` is `None` — a listener wakes nobody for a payload it cannot place.
+pub fn parse_hosted_inbox_notify_payload(payload: &str) -> Option<(Uuid, Uuid)> {
+    let (workspace, connection) = payload.split_once(':')?;
+    Some((
+        Uuid::parse_str(workspace).ok()?,
+        Uuid::parse_str(connection).ok()?,
+    ))
+}
+
+/// Announce one newly inserted row, inside the inserting transaction (delivered at commit).
+async fn notify_hosted_inbox_appended(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query("SELECT pg_notify($1, $2)")
+        .bind(HOSTED_INBOX_NOTIFY_CHANNEL)
+        .bind(hosted_inbox_notify_payload(workspace_id, connection_id))
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -658,6 +712,40 @@ pub async fn list_hosted_inbox_in_tx(
     cursor: Option<&str>,
     limit: i64,
     cursor_secret: &str,
+) -> Result<Result<HostedInboxPage, HostedInboxReadError>, DbError> {
+    let empty_floors = std::collections::HashMap::new();
+    list_hosted_inbox_within_floors_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        connection_id,
+        cursor,
+        limit,
+        cursor_secret,
+        &empty_floors,
+    )
+    .await
+}
+
+/// [`list_hosted_inbox_in_tx`] with per-channel [`crate::ChannelPageReadFloor`] filtering applied
+/// **before** pagination (`limit` and `has_more`, ADR-0229 D1-6 · D3, #7437).
+///
+/// Authority rows and channel memberships are share-locked once up front. Batches of ledger rows
+/// are then scanned in ascending `inbox_seq` order; `message` events belonging to a channel in
+/// `channel_floors` are filtered through [`crate::message_ids_within_floor_in_tx`] before counting
+/// toward `limit`. Scanning stops as soon as `limit + 1` readable events are found (`has_more =
+/// true`, cursor at the `limit`-th readable event) or the ledger ends (`has_more = false`, cursor
+/// at the last scanned row so hidden tails are skipped exactly once).
+#[allow(clippy::too_many_arguments)]
+pub async fn list_hosted_inbox_within_floors_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    connection_id: Uuid,
+    cursor: Option<&str>,
+    limit: i64,
+    cursor_secret: &str,
+    channel_floors: &std::collections::HashMap<Uuid, crate::ChannelPageReadFloor>,
 ) -> Result<Result<HostedInboxPage, HostedInboxReadError>, DbError> {
     let position = match cursor {
         Some(raw) => {
@@ -702,6 +790,10 @@ pub async fn list_hosted_inbox_in_tx(
             AND 'agent:inbox:read'=ANY(hc.approved_scopes) \
             AND m.kind='agent' AND m.status='active' AND m.deleted_at IS NULL \
             AND ap.paused=false \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
           FOR SHARE OF hc,t,m,wm,ap",
     )
     .bind(workspace_id)
@@ -729,63 +821,135 @@ pub async fn list_hosted_inbox_in_tx(
     .fetch_all(&mut *conn)
     .await?;
 
-    // ADR-0113 증보 2 E3 (#3938): the `visible` column also re-checks, at read
-    // time, that a message event of an agent running its owner's apps was written
-    // by that owner. A message queued before the mark, by anyone else, is hidden
-    // (fail-closed: an unreadable author is "anyone else").
-    let rows = sqlx::query(
-        "SELECT e.inbox_seq,e.event_kind,e.source_message_id,e.source_channel_id, \
-                e.source_message_seq,e.source_outbox_id,e.source_run_id, \
-                (e.source_channel_id=ANY($6) AND EXISTS ( \
-                  SELECT 1 FROM membership visible \
-                   WHERE visible.workspace_id=e.workspace_id \
-                     AND visible.channel_id=e.source_channel_id \
-                     AND visible.member_id=e.agent_member_id \
-                     AND visible.left_at IS NULL) \
-                 AND NOT (e.event_kind='message' AND EXISTS ( \
-                   SELECT 1 FROM agent ca \
-                    WHERE ca.workspace_id=e.workspace_id AND ca.member_id=e.agent_member_id \
-                      AND ca.connector_owner_human_id IS NOT NULL \
-                      AND ca.connector_owner_human_id IS DISTINCT FROM ( \
-                        SELECT sm.author_member_id FROM message sm \
-                         WHERE sm.workspace_id=e.workspace_id AND sm.id=e.source_message_id)))) \
-                 AS visible \
-           FROM hosted_agent_inbox_event e \
-          WHERE e.workspace_id=$1 AND e.connection_id=$2 AND e.agent_member_id=$3 \
-            AND e.inbox_seq > $4 \
-          ORDER BY e.inbox_seq ASC LIMIT $5",
-    )
-    .bind(workspace_id)
-    .bind(connection_id)
-    .bind(agent_member_id)
-    .bind(position)
-    .bind(limit + 1)
-    .bind(approved_channels)
-    .fetch_all(&mut *conn)
-    .await?;
+    // ADR-0229 D1-6 · R21 (#7680): always filter both SQL visibility (membership, approval,
+    // archived channel, connector owner) and per-channel read floors *before* slicing `limit`
+    // and deciding `has_more`, so hidden rows never count toward page size or `has_more`.
+    let batch_limit: i64 = (limit + 1).max(64);
+    let mut scan_pos = position;
+    let mut events: Vec<HostedInboxEvent> = Vec::new();
+    let mut has_more = false;
+    let mut next_position = position;
 
-    let has_more = rows.len() > limit as usize;
-    let scanned = rows.into_iter().take(limit as usize).collect::<Vec<_>>();
-    // Cursor position follows the scanned connection-local ledger, not the
-    // last currently visible item. A hidden-only tail is skipped exactly once
-    // and cannot reappear merely because membership is restored later.
-    let next_position = scanned
-        .last()
-        .map_or(position, |row| row.get::<i64, _>("inbox_seq"));
-    let events: Vec<HostedInboxEvent> = scanned
-        .into_iter()
-        .filter(|row| row.get::<bool, _>("visible"))
-        .map(|row| HostedInboxEvent {
-            inbox_seq: row.get("inbox_seq"),
-            event_kind: row.get("event_kind"),
-            source_message_id: row.get("source_message_id"),
-            source_channel_id: row.get("source_channel_id"),
-            source_message_seq: row.get("source_message_seq"),
-            source_outbox_id: row.get("source_outbox_id"),
-            source_run_id: row.get("source_run_id"),
-            channel_id: row.get("source_channel_id"),
-        })
-        .collect();
+    loop {
+        // ADR-0229 R22 (#6666): a message or job reference from an archived public or private
+        // channel is hidden too, read live here — the work queued there before the archive is not
+        // handed out (the claim refuses and closes it). A run reference (a stop) still shows: it
+        // carries no content and tells the agent to stop. Like every hidden row, it is passed once.
+        //
+        // ADR-0113 증보 2 E3 (#3938): the `visible` column also re-checks, at read
+        // time, that a message event of an agent running its owner's apps was written
+        // by that owner. A message queued before the mark, by anyone else, is hidden
+        // (fail-closed: an unreadable author is "anyone else").
+        let rows = sqlx::query(
+            "SELECT e.inbox_seq,e.event_kind,e.source_message_id,e.source_channel_id, \
+                    e.source_message_seq,e.source_outbox_id,e.source_run_id, \
+                    (e.source_channel_id=ANY($6) AND EXISTS ( \
+                      SELECT 1 FROM membership visible \
+                       WHERE visible.workspace_id=e.workspace_id \
+                         AND visible.channel_id=e.source_channel_id \
+                         AND visible.member_id=e.agent_member_id \
+                         AND visible.left_at IS NULL) \
+                     AND NOT (e.event_kind='message' AND EXISTS ( \
+                       SELECT 1 FROM agent ca \
+                        WHERE ca.workspace_id=e.workspace_id AND ca.member_id=e.agent_member_id \
+                          AND ca.connector_owner_human_id IS NOT NULL \
+                          AND ca.connector_owner_human_id IS DISTINCT FROM ( \
+                            SELECT sm.author_member_id FROM message sm \
+                             WHERE sm.workspace_id=e.workspace_id AND sm.id=e.source_message_id)))) \
+                     AND NOT (e.event_kind IN ('message','agent_job') AND EXISTS ( \
+                       SELECT 1 FROM channel archived_ch \
+                        WHERE archived_ch.workspace_id=e.workspace_id \
+                          AND archived_ch.id=e.source_channel_id \
+                          AND archived_ch.kind IN ('public','private') \
+                          AND archived_ch.archived_at IS NOT NULL)) \
+                     AS visible \
+               FROM hosted_agent_inbox_event e \
+              WHERE e.workspace_id=$1 AND e.connection_id=$2 AND e.agent_member_id=$3 \
+                AND e.inbox_seq > $4 \
+              ORDER BY e.inbox_seq ASC LIMIT $5",
+        )
+        .bind(workspace_id)
+        .bind(connection_id)
+        .bind(agent_member_id)
+        .bind(scan_pos)
+        .bind(batch_limit)
+        .bind(&approved_channels)
+        .fetch_all(&mut *conn)
+        .await?;
+
+        let exhausted = (rows.len() as i64) < batch_limit;
+        if let Some(last) = rows.last() {
+            scan_pos = last.get::<i64, _>("inbox_seq");
+            next_position = scan_pos;
+        }
+        let mut candidates: Vec<HostedInboxEvent> = rows
+            .into_iter()
+            .filter(|row| row.get::<bool, _>("visible"))
+            .map(|row| HostedInboxEvent {
+                inbox_seq: row.get("inbox_seq"),
+                event_kind: row.get("event_kind"),
+                source_message_id: row.get("source_message_id"),
+                source_channel_id: row.get("source_channel_id"),
+                source_message_seq: row.get("source_message_seq"),
+                source_outbox_id: row.get("source_outbox_id"),
+                source_run_id: row.get("source_run_id"),
+                channel_id: row.get("source_channel_id"),
+            })
+            .collect();
+
+        // Filter message events through the per-channel read floor before counting toward `limit`.
+        if !channel_floors.is_empty() {
+            let mut by_channel: std::collections::BTreeMap<Uuid, Vec<Uuid>> =
+                std::collections::BTreeMap::new();
+            for event in &candidates {
+                if event.event_kind != "message" {
+                    continue;
+                }
+                if let (Some(channel_id), Some(message_id)) =
+                    (event.source_channel_id, event.source_message_id)
+                {
+                    if channel_floors.contains_key(&channel_id) {
+                        by_channel.entry(channel_id).or_default().push(message_id);
+                    }
+                }
+            }
+            if !by_channel.is_empty() {
+                let mut refused = std::collections::HashSet::new();
+                for (channel_id, ids) in by_channel {
+                    if let Some(&floor) = channel_floors.get(&channel_id) {
+                        let readable =
+                            crate::message_ids_within_floor_in_tx(conn, channel_id, &ids, floor)
+                                .await?;
+                        refused.extend(ids.into_iter().filter(|id| !readable.contains(id)));
+                    }
+                }
+                if !refused.is_empty() {
+                    candidates.retain(|event| {
+                        event.event_kind != "message"
+                            || !event
+                                .source_message_id
+                                .is_some_and(|message_id| refused.contains(&message_id))
+                    });
+                }
+            }
+        }
+
+        for event in candidates {
+            if events.len() == limit as usize {
+                has_more = true;
+                // Position cursor at the last returned event so the (limit + 1)-th readable event
+                // is returned on the next page.
+                next_position = events.last().map_or(position, |e| e.inbox_seq);
+                break;
+            }
+            events.push(event);
+        }
+
+        if has_more || exhausted {
+            break;
+        }
+    }
+
     let next_cursor = encode_hosted_inbox_cursor(
         HostedInboxCursor {
             workspace_id,
@@ -807,6 +971,26 @@ pub async fn list_hosted_inbox_in_tx(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_notify_payload_names_only_its_workspace_and_connection() {
+        let (workspace, connection) = (Uuid::new_v4(), Uuid::new_v4());
+        let payload = hosted_inbox_notify_payload(workspace, connection);
+        assert_eq!(payload, format!("{workspace}:{connection}"));
+        assert_eq!(
+            parse_hosted_inbox_notify_payload(&payload),
+            Some((workspace, connection))
+        );
+        for bad in [
+            "",
+            ":",
+            "not-a-uuid:also-not",
+            &workspace.to_string(),
+            &format!("{workspace}:{connection}:extra"),
+        ] {
+            assert_eq!(parse_hosted_inbox_notify_payload(bad), None, "{bad:?}");
+        }
+    }
 
     fn sample() -> HostedInboxCursor {
         HostedInboxCursor {

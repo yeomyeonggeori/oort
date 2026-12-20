@@ -4,6 +4,7 @@ import {
   pruneRecoveryMarkers,
   RECOVERY_MARKER_TTL_MS,
 } from "@momo/core/features/timeline/divider";
+import { isSignalMessage } from "@momo/core/features/timeline/signal";
 import {
   deleteMessage as deleteMessageRequest,
   editMessage as editMessageRequest,
@@ -651,6 +652,8 @@ export function useTimeline(
     (messages: readonly Message[], channel: string) => {
       const candidates = messages.filter((message) => {
         const folded = message.id.toLowerCase();
+        // ADR-0235 D3 · D7 (#7468): 신호 글은 링크 미리보기 요청 자체를 보내지 않는다.
+        if (isSignalMessage(message)) return false;
         if (!messageMayHaveUnfurls(message.body)) return false;
         if (unfurlReadsRef.current.has(folded)) return false;
         unfurlReadsRef.current.add(folded);

@@ -33,6 +33,8 @@
   "blocked.createInviteLink.serverUnreachable": "서버에 닿지 못해 지금은 초대 링크를 만들 수 없어요. 다시 연결되면 이어서 만들 수 있어요.",
   "blocked.changeAiLink.offline": "오프라인이라 지금은 이 연결을 바꾸거나 확인할 수 없어요.",
   "blocked.changeAiLink.serverUnreachable": "서버에 닿지 못해 지금은 이 연결을 바꾸거나 확인할 수 없어요.",
+  "blocked.changeDoorbell.offline": "오프라인이라 지금은 초인종을 바꾸거나 시험할 수 없어요.",
+  "blocked.changeDoorbell.serverUnreachable": "서버에 닿지 못해 지금은 초인종을 바꾸거나 시험할 수 없어요.",
   "blocked.issueCredential.offline": "오프라인이라 지금은 연결 값을 발급하거나 바꿀 수 없어요.",
   "blocked.issueCredential.serverUnreachable": "서버에 닿지 못해 지금은 연결 값을 발급하거나 바꿀 수 없어요.",
   "blocked.createDevAccess.offline": "오프라인이라 지금은 연결을 만들 수 없어요. 다시 연결된 뒤에 눌러 주세요.",
