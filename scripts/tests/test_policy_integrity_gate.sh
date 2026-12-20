@@ -16,9 +16,11 @@ BASE_SHA="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 OTHER_SHA="cccccccccccccccccccccccccccccccccccccccc"
 AUTHORITY_SHA="dddddddddddddddddddddddddddddddddddddddd"
 NEW_AUTHORITY_SHA="eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+BASE_TIP_SHA="fedcba9876543210fedcba9876543210fedcba98"
 MERGE_BASE_SHA="1111111111111111111111111111111111111111"
 MERGE_BASE_TREE_SHA="2222222222222222222222222222222222222222"
 BASE_TREE_SHA="abababababababababababababababababababab"
+BASE_TIP_TREE_SHA="cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
 HEAD_TREE_SHA="3333333333333333333333333333333333333333"
 BLOB_SHA_A="4444444444444444444444444444444444444444"
 BLOB_SHA_B="5555555555555555555555555555555555555555"
@@ -85,6 +87,22 @@ case "$endpoint" in
       cat "$STATE/authority.json"
     fi
     ;;
+  repos/example/oort/branches/*)
+    encoded_branch="${endpoint#repos/example/oort/branches/}"
+    branch_key="$(printf '%s' "$encoded_branch" | sed 's/%2F/_/g; s/\//_/g')"
+    reads=0
+    [ ! -f "$STATE/branch_${branch_key}_reads" ] || reads="$(cat "$STATE/branch_${branch_key}_reads")"
+    reads=$((reads + 1))
+    printf '%s\n' "$reads" >"$STATE/branch_${branch_key}_reads"
+    if [ "$reads" -ge 2 ] && [ -f "$STATE/branch-${branch_key}.after.json" ]; then
+      cat "$STATE/branch-${branch_key}.after.json"
+    elif [ -f "$STATE/branch-${branch_key}.json" ]; then
+      cat "$STATE/branch-${branch_key}.json"
+    else
+      echo "unexpected fake branch endpoint: $endpoint" >&2
+      exit 64
+    fi
+    ;;
   repos/example/oort/pulls/42)
     reads=0
     [ ! -f "$STATE/pr_reads" ] || reads="$(cat "$STATE/pr_reads")"
@@ -97,7 +115,14 @@ case "$endpoint" in
     fi
     ;;
   repos/example/oort/pulls/42/files\?per_page=100) cat "$STATE/files.json" ;;
-  repos/example/oort/compare/*) cat "$STATE/compare.json" ;;
+  repos/example/oort/compare/*)
+    range="${endpoint#repos/example/oort/compare/}"
+    if [ -f "$STATE/compare-${range}.json" ]; then
+      cat "$STATE/compare-${range}.json"
+    else
+      cat "$STATE/compare.json"
+    fi
+    ;;
   repos/example/oort/git/commits/*)
     sha="${endpoint#repos/example/oort/git/commits/}"
     if [ ! -f "$STATE/commit-${sha}.json" ]; then
@@ -157,6 +182,83 @@ esac
 FAKE_GH
 chmod +x "$FAKE_GH"
 
+write_base_branch_tip() {
+  local branch="${1:-track/engine}"
+  local tip_sha="${2:-$BASE_SHA}"
+  local branch_key
+  branch_key="$(printf '%s' "$branch" | tr '/' '_')"
+  if [ "$branch" = "main" ]; then
+    jq -n --arg name "$branch" --arg sha "$tip_sha" \
+      '{name: $name, commit: {sha: $sha}}' >"$STATE/authority.json"
+    rm -f "$STATE/authority.after.json"
+  else
+    jq -n --arg name "$branch" --arg sha "$tip_sha" \
+      '{name: $name, commit: {sha: $sha}}' >"$STATE/branch-${branch_key}.json"
+    rm -f "$STATE/branch-${branch_key}.after.json"
+  fi
+}
+
+write_tip_compare() {
+  local tip_sha="$1"
+  local head_sha="$2"
+  local status="$3"
+  local ahead_by="$4"
+  local behind_by="$5"
+  local merge_base_sha="${6:-$tip_sha}"
+  local total_commits="${7:-$ahead_by}"
+  local commits_json='[]'
+  if [ "$total_commits" -gt 0 ]; then
+    commits_json="$(jq -n --arg head "$head_sha" '[{sha: $head}]')"
+  fi
+  jq -n \
+    --arg tip "$tip_sha" \
+    --arg head "$head_sha" \
+    --arg status "$status" \
+    --argjson ahead "$ahead_by" \
+    --argjson behind "$behind_by" \
+    --arg merge_base "$merge_base_sha" \
+    --argjson total "$total_commits" \
+    --argjson commits "$commits_json" '{
+      url: ("https://api.github.com/repos/example/oort/compare/" + $tip + "..." + $head),
+      status: $status,
+      ahead_by: $ahead,
+      behind_by: $behind,
+      total_commits: $total,
+      base_commit: {sha: $tip},
+      merge_base_commit: {sha: $merge_base},
+      commits: $commits
+    }' >"$STATE/compare-${tip_sha}...${head_sha}.json"
+}
+
+write_small_commit_tree() {
+  local commit_sha="$1"
+  local tree_sha="$2"
+  local policy_blob_sha="${3:-$BLOB_SHA_A}"
+  local doc_blob_sha="${4:-$BLOB_SHA_A}"
+  local extra_entries="${5:-[]}"
+
+  jq -n --arg sha "$commit_sha" --arg tree "$tree_sha" \
+    '{sha: $sha, tree: {sha: $tree}}' >"$STATE/commit-${commit_sha}.json"
+  jq -n \
+    --arg tree_sha "$tree_sha" \
+    --arg sha_a "$BLOB_SHA_A" \
+    --arg policy_sha "$policy_blob_sha" \
+    --arg doc_sha "$doc_blob_sha" \
+    --arg dir_a "$TREE_NODE_SHA_A" \
+    --argjson extra "$extra_entries" '{
+      sha: $tree_sha,
+      truncated: false,
+      tree: (
+        [
+          {path: "docs", mode: "040000", type: "tree", sha: $dir_a},
+          {path: "AGENTS.md", mode: "100644", type: "blob", sha: $sha_a},
+          {path: "scripts/local_gate.sh", mode: "100755", type: "blob", sha: $policy_sha},
+          {path: "docs/bootstrap.md", mode: "100644", type: "blob", sha: $doc_sha}
+        ] + $extra
+      )
+    }' >"$STATE/tree-${tree_sha}.json"
+}
+
 write_pr() {
   local author="${1:-kwakseongjae}"
   local changed="${2:-1}"
@@ -186,6 +288,10 @@ write_pr() {
       changed_files: $changed, labels: $labels
     }' >"$STATE/pr.json"
   cp "$STATE/pr.json" "$STATE/pr.after.json"
+  rm -f "$STATE"/compare-*.json
+  write_base_branch_tip "$base" "$base_sha"
+  write_small_commit_tree "$base_sha" "$BASE_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_A"
+  write_small_commit_tree "$head" "$HEAD_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_B"
 }
 
 write_valid_audit() {
@@ -217,6 +323,7 @@ reset_runtime() {
   : >"$STATE/calls.log"
   rm -f "$STATE/pr_reads" "$STATE/comments_reads" "$STATE/events_reads" \
     "$STATE/workflow_reads" "$STATE/repo_reads" "$STATE/authority_reads" \
+    "$STATE"/branch_*_reads \
     "$STATE/fail_pattern" \
     "$STATE/workflow.after.json"
 }
@@ -1047,7 +1154,8 @@ expect_evaluate_api_red large-pr-compare-api '/compare/' 'compare metadata is un
 expect_evaluate_api_red large-pr-commit-api '/git/commits/' 'commit metadata is unavailable'
 expect_evaluate_api_red large-pr-tree-api '/git/trees/' 'git tree is unavailable'
 
-# (6) 2,999 changed files keeps the exact existing /pulls/N/files path untouched.
+# (6) 2,999 changed files keeps /pulls/N/files (no large-PR /compare/) while
+# also running base-vs-head recursive tree diff for policy-path coverage.
 write_pr kwakseongjae 2999 '[]'
 jq -n '[range(0; 30) as $p | [range($p * 100; ([($p + 1) * 100, 2999] | min)) | {
   filename: ("docs/legacy-" + (.|tostring) + ".md"), status: "modified"
@@ -1055,9 +1163,232 @@ jq -n '[range(0; 30) as $p | [range($p * 100; ([($p + 1) * 100, 2999] | min)) | 
 run_evaluate >/dev/null || fail "2,999-file legacy path failed"
 grep -Fq 'repos/example/oort/pulls/42/files?per_page=100' "$STATE/calls.log" \
   || fail "2,999-file PR did not use /pulls/N/files"
-if grep -Eq '/compare/|/git/commits/|/git/trees/' "$STATE/calls.log"; then
-  fail "2,999-file PR unexpectedly entered large-PR tree path"
+if grep -Fq '/compare/' "$STATE/calls.log"; then
+  fail "2,999-file PR with synced base unexpectedly called /compare/"
 fi
+grep -Fq '/git/trees/' "$STATE/calls.log" \
+  || fail "2,999-file PR did not perform base-vs-head tree policy diff"
+
+# Hardening tests:
+# (1) Criss-cross policy revert on < 3,000 PRs: PR files reports only a normal
+#     file, while base_sha tree and head tree differ on a protected policy path.
+write_pr attacker 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_small_commit_tree "$BASE_SHA" "$BASE_TREE_SHA" "$BLOB_SHA_B" "$BLOB_SHA_A"
+write_small_commit_tree "$HEAD_SHA" "$HEAD_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_B"
+expect_evaluate_red small-pr-criss-cross-policy-revert-nonowner \
+  'protected policy changes require designated policy-owner author kwakseongjae/87296259'
+
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_small_commit_tree "$BASE_SHA" "$BASE_TREE_SHA" "$BLOB_SHA_B" "$BLOB_SHA_A"
+write_small_commit_tree "$HEAD_SHA" "$HEAD_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_B"
+printf '%s\n' '[[]]' >"$STATE/comments.json"
+printf '%s\n' '[[]]' >"$STATE/events.json"
+expect_evaluate_red small-pr-criss-cross-policy-revert-no-audit \
+  'missing designated policy-owner audit comment for exact current head'
+
+write_pr kwakseongjae 1 '[{"name":"policy-change-approved"}]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_small_commit_tree "$BASE_SHA" "$BASE_TREE_SHA" "$BLOB_SHA_B" "$BLOB_SHA_A"
+write_small_commit_tree "$HEAD_SHA" "$HEAD_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_B"
+write_valid_audit
+run_evaluate >"$SANDBOX/out" || fail "small PR criss-cross with valid audit failed: $(cat "$SANDBOX/out")"
+grep -Fxq '[policy-integrity]   scripts/local_gate.sh' "$SANDBOX/out" \
+  || fail "small PR criss-cross did not report policy path differing from base tree"
+
+# Truncated, malformed, or unavailable trees on < 3,000 PRs fail closed.
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+jq '.truncated = true' "$STATE/tree-${BASE_TREE_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/tree-${BASE_TREE_SHA}.json"
+expect_evaluate_red small-pr-base-tree-truncated 'PR base git tree response was truncated'
+
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+jq '.truncated = true' "$STATE/tree-${HEAD_TREE_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/tree-${HEAD_TREE_SHA}.json"
+expect_evaluate_red small-pr-head-tree-truncated 'PR head git tree response was truncated'
+
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+jq '.tree += [.tree[1]]' "$STATE/tree-${HEAD_TREE_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/tree-${HEAD_TREE_SHA}.json"
+expect_evaluate_red small-pr-head-tree-duplicate \
+  'PR head git tree entries have an invalid, duplicate, or ambiguous shape'
+
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+expect_evaluate_api_red small-pr-commit-api '/git/commits/' 'commit metadata is unavailable'
+expect_evaluate_api_red small-pr-tree-api '/git/trees/' 'git tree is unavailable'
+
+# (2) Canonical base branch tip freshness: stale base.sha fails closed unless
+#     head contains the live base branch tip as an ancestor (and matches its
+#     policy tree without audit).
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+write_tip_compare "$BASE_TIP_SHA" "$HEAD_SHA" diverged 1 2 "$MERGE_BASE_SHA"
+write_small_commit_tree "$BASE_TIP_SHA" "$BASE_TIP_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_A"
+expect_evaluate_red base-tip-ahead-diverged 'base 가 앞서 있어요 — 트랙에 먼저 맞추세요'
+
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+write_tip_compare "$BASE_TIP_SHA" "$HEAD_SHA" behind 0 1 "$HEAD_SHA" 0
+write_small_commit_tree "$BASE_TIP_SHA" "$BASE_TIP_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_A"
+expect_evaluate_red base-tip-ahead-behind 'base 가 앞서 있어요 — 트랙에 먼저 맞추세요'
+
+# Contradictory or malformed tip-compare responses fail closed.
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+write_tip_compare "$BASE_TIP_SHA" "$HEAD_SHA" diverged 1 0 "$BASE_TIP_SHA"
+write_small_commit_tree "$BASE_TIP_SHA" "$BASE_TIP_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_A"
+expect_evaluate_red base-tip-compare-contradictory-status 'base 가 앞서 있어요 — 트랙에 먼저 맞추세요'
+
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+write_tip_compare "$BASE_TIP_SHA" "$HEAD_SHA" ahead 1 0 "$MERGE_BASE_SHA"
+write_small_commit_tree "$BASE_TIP_SHA" "$BASE_TIP_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_A"
+expect_evaluate_red base-tip-compare-wrong-merge-base 'base 가 앞서 있어요 — 트랙에 먼저 맞추세요'
+
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+write_tip_compare "$BASE_TIP_SHA" "$HEAD_SHA" ahead 1 0 "$BASE_TIP_SHA"
+write_small_commit_tree "$BASE_TIP_SHA" "$BASE_TIP_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_A"
+jq 'del(.status)' "$STATE/compare-${BASE_TIP_SHA}...${HEAD_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare-${BASE_TIP_SHA}...${HEAD_SHA}.json"
+expect_evaluate_red base-tip-compare-missing-status \
+  'base branch tip compare response has an invalid shape or base/head SHA mismatch'
+
+# When head contains the live base tip (ahead, behind_by=0) and has no policy
+# diff against either base.sha or base tip, evaluation passes.
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+write_tip_compare "$BASE_TIP_SHA" "$HEAD_SHA" ahead 1 0 "$BASE_TIP_SHA"
+write_small_commit_tree "$BASE_TIP_SHA" "$BASE_TIP_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_A"
+run_evaluate >"$SANDBOX/out" || fail "stale base_sha with synced head failed: $(cat "$SANDBOX/out")"
+grep -Fq 'no protected policy path changed' "$SANDBOX/out" \
+  || fail "stale base_sha with synced head did not report clean policy result"
+
+# Identical head == base tip also passes freshness when policy trees match.
+write_pr kwakseongjae 1 '[]' "$BASE_TIP_SHA"
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+write_tip_compare "$BASE_TIP_SHA" "$BASE_TIP_SHA" identical 0 0 "$BASE_TIP_SHA" 0
+reset_runtime
+FAKE_POLICY_STATE="$STATE" MOMO_GH_BIN="$FAKE_GH" \
+  "$VERIFY" --evaluate --repo example/oort --pr 42 \
+    --expected-head "$BASE_TIP_SHA" --expected-base track/engine \
+    --expected-base-sha "$BASE_SHA" >/dev/null \
+  || fail "identical head == base tip failed"
+
+# Stale base.sha + synced head that reverted a policy change present on the
+# live base tip (while matching old base.sha) is caught by the base-tip tree diff.
+write_pr attacker 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+write_tip_compare "$BASE_TIP_SHA" "$HEAD_SHA" ahead 1 0 "$BASE_TIP_SHA"
+write_small_commit_tree "$BASE_TIP_SHA" "$BASE_TIP_TREE_SHA" "$BLOB_SHA_B" "$BLOB_SHA_A"
+expect_evaluate_red small-pr-base-tip-policy-revert-nonowner \
+  'protected policy changes require designated policy-owner author kwakseongjae/87296259'
+
+write_pr kwakseongjae 1 '[{"name":"policy-change-approved"}]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+write_tip_compare "$BASE_TIP_SHA" "$HEAD_SHA" ahead 1 0 "$BASE_TIP_SHA"
+write_small_commit_tree "$BASE_TIP_SHA" "$BASE_TIP_TREE_SHA" "$BLOB_SHA_B" "$BLOB_SHA_A"
+write_valid_audit
+run_evaluate >"$SANDBOX/out" || fail "small PR base-tip policy diff with valid audit failed: $(cat "$SANDBOX/out")"
+grep -Fxq '[policy-integrity]   scripts/local_gate.sh' "$SANDBOX/out" \
+  || fail "small PR base-tip policy diff did not report scripts/local_gate.sh"
+
+# Same stale base.sha + base-tip policy revert on >= 3,000 PRs is also caught.
+write_large_tree_fixture clean 3000 attacker '[]'
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+write_tip_compare "$BASE_TIP_SHA" "$HEAD_SHA" ahead 1 0 "$BASE_TIP_SHA"
+write_small_commit_tree "$BASE_TIP_SHA" "$BASE_TIP_TREE_SHA" "$BLOB_SHA_B" "$BLOB_SHA_A"
+expect_evaluate_red large-pr-base-tip-policy-revert-nonowner \
+  'protected policy changes require designated policy-owner author kwakseongjae/87296259'
+
+# Base branch tip moving during evaluation fails closed.
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+jq --arg sha "$BASE_TIP_SHA" '.commit.sha = $sha' \
+  "$STATE/branch-track_engine.json" >"$STATE/branch-track_engine.after.json"
+expect_evaluate_red eval-base-tip-toctou 'canonical base branch tip moved during policy evaluation'
+
+# (3) Base branch tip lookup and compare API errors / malformed shapes fail closed.
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+expect_evaluate_api_red base-tip-api-failure 'branches/track%2Fengine' \
+  'canonical base branch tip is unavailable: track/engine'
+
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+jq '.name = "wrong/branch"' "$STATE/branch-track_engine.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/branch-track_engine.json"
+expect_evaluate_red base-tip-wrong-branch-name \
+  'canonical base branch tip has an invalid shape: track/engine'
+
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+jq '.commit.sha = "short"' "$STATE/branch-track_engine.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/branch-track_engine.json"
+expect_evaluate_red base-tip-short-sha \
+  'canonical base branch tip has an invalid shape: track/engine'
+
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+expect_evaluate_api_red base-tip-compare-api-failure '/compare/' \
+  'base branch tip compare metadata is unavailable'
+
+# (4) Case-insensitive policy path matching catches case collisions (e.g. agents.md)
+#     on both PR files and recursive tree diffs.
+write_pr attacker 1 '[]'
+printf '%s\n' '[[{"filename":"agents.md","status":"added"}]]' >"$STATE/files.json"
+expect_evaluate_red case-collision-agents-nonowner \
+  'protected policy changes require designated policy-owner author kwakseongjae/87296259'
+
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"agents.md","status":"added"}]]' >"$STATE/files.json"
+printf '%s\n' '[[]]' >"$STATE/comments.json"
+printf '%s\n' '[[]]' >"$STATE/events.json"
+expect_evaluate_red case-collision-agents-no-audit \
+  'missing designated policy-owner audit comment for exact current head'
+
+write_pr kwakseongjae 1 '[{"name":"policy-change-approved"}]'
+printf '%s\n' '[[{"filename":"agents.md","status":"added"}]]' >"$STATE/files.json"
+write_valid_audit
+run_evaluate >"$SANDBOX/out" || fail "case-collision agents.md with valid audit failed: $(cat "$SANDBOX/out")"
+grep -Fxq '[policy-integrity]   agents.md' "$SANDBOX/out" \
+  || fail "case-collision agents.md was not reported as protected"
+
+# Case variants in other protected patterns and via tree-only diff are caught too.
+write_pr kwakseongjae 3 '[{"name":"policy-change-approved"}]'
+jq -n '[[
+  {filename: "docs/tracks.md", status: "added"},
+  {filename: ".GITHUB/WORKFLOWS/sneaky.yml", status: "added"},
+  {filename: "SCRIPTS/LOCAL_GATE.SH", status: "added"}
+]]' >"$STATE/files.json"
+write_valid_audit
+run_evaluate >"$SANDBOX/out" || fail "case-variant protected manifest failed: $(cat "$SANDBOX/out")"
+for case_variant in docs/tracks.md .GITHUB/WORKFLOWS/sneaky.yml SCRIPTS/LOCAL_GATE.SH; do
+  grep -Fxq "[policy-integrity]   $case_variant" "$SANDBOX/out" \
+    || fail "case-variant policy path was not classified: $case_variant"
+done
+
+write_pr attacker 1 '[]'
+printf '%s\n' '[[{"filename":"docs/bootstrap.md","status":"modified"}]]' >"$STATE/files.json"
+write_small_commit_tree "$HEAD_SHA" "$HEAD_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_B" \
+  "$(jq -n --arg sha "$BLOB_SHA_B" '[{path: "agents.md", mode: "100644", type: "blob", sha: $sha}]')"
+expect_evaluate_red case-collision-agents-tree-only \
+  'protected policy changes require designated policy-owner author kwakseongjae/87296259'
 
 # API completeness/shape and transport failures are fail-closed.
 
@@ -1367,10 +1698,31 @@ write_valid_provenance
 jq --arg head "$OTHER_SHA" '.head.sha = $head' "$STATE/pr.json" >"$STATE/pr.after.json"
 expect_verify_red verify-head-toctou 'PR head does not match the trusted event head'
 
-for api_failure in actions/workflows commits/ actions/runs check-suites; do
+# --verify-run also enforces live base branch tip freshness and tip TOCTOU.
+write_valid_provenance
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+write_tip_compare "$BASE_TIP_SHA" "$HEAD_SHA" diverged 1 2 "$MERGE_BASE_SHA"
+write_small_commit_tree "$BASE_TIP_SHA" "$BASE_TIP_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_A"
+expect_verify_red verify-base-tip-ahead-diverged 'base 가 앞서 있어요 — 트랙에 먼저 맞추세요'
+
+write_valid_provenance
+write_base_branch_tip track/engine "$BASE_TIP_SHA"
+write_tip_compare "$BASE_TIP_SHA" "$HEAD_SHA" ahead 1 0 "$BASE_TIP_SHA"
+write_small_commit_tree "$BASE_TIP_SHA" "$BASE_TIP_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_A"
+run_verify >/dev/null || fail "verify-run with stale base.sha and synced head failed"
+
+write_valid_provenance
+jq --arg sha "$BASE_TIP_SHA" '.commit.sha = $sha' \
+  "$STATE/branch-track_engine.json" >"$STATE/branch-track_engine.after.json"
+write_tip_compare "$BASE_TIP_SHA" "$HEAD_SHA" ahead 1 0 "$BASE_TIP_SHA"
+write_small_commit_tree "$BASE_TIP_SHA" "$BASE_TIP_TREE_SHA" "$BLOB_SHA_A" "$BLOB_SHA_A"
+expect_verify_red verify-base-tip-toctou 'canonical base branch tip moved during provenance verification'
+
+for api_failure in actions/workflows commits/ actions/runs check-suites branches/track%2Fengine git/trees/; do
   write_valid_provenance
   printf '%s\n' "$api_failure" >"$STATE/fail_pattern"
-  : >"$STATE/calls.log"; rm -f "$STATE/pr_reads" "$STATE/workflow_reads"
+  reset_runtime
+  printf '%s\n' "$api_failure" >"$STATE/fail_pattern"
   if FAKE_POLICY_STATE="$STATE" MOMO_GH_BIN="$FAKE_GH" \
     "$VERIFY" --verify-run --repo example/oort --pr 42 \
       --expected-base track/engine --expected-base-sha "$BASE_SHA" \

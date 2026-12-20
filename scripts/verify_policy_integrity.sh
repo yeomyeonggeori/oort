@@ -220,7 +220,7 @@ read_pr() {
     || fail "pull request number mismatch"
 }
 
-policy_path() {
+policy_path_exact() {
   case "$1" in
     AGENTS.md|\
     CONTRIBUTING.md|\
@@ -270,6 +270,25 @@ policy_path() {
       return 1
       ;;
   esac
+}
+
+policy_path() {
+  if policy_path_exact "$1"; then
+    return 0
+  fi
+  local was_nocasematch=0
+  local rc=1
+  if shopt -q nocasematch; then
+    was_nocasematch=1
+  fi
+  shopt -s nocasematch
+  if policy_path_exact "$1"; then
+    rc=0
+  fi
+  if [ "$was_nocasematch" -eq 0 ]; then
+    shopt -u nocasematch
+  fi
+  return "$rc"
 }
 
 select_audit_evidence() {
@@ -419,6 +438,88 @@ validate_git_tree() {
   fi
 }
 
+branch_endpoint() {
+  local encoded
+  encoded="$(jq -rn --arg value "$1" '$value | @uri')"
+  printf 'repos/%s/branches/%s\n' "$REPO" "$encoded"
+}
+
+read_branch_tip_sha() {
+  local branch="$1"
+  local output="$2"
+  local label="$3"
+  local endpoint tip_sha
+
+  endpoint="$(branch_endpoint "$branch")"
+  api_object "$endpoint" "$output" \
+    || fail "$label branch tip is unavailable: $branch"
+  if ! tip_sha="$(jq -er --arg branch "$branch" '
+    select(.name == $branch)
+    | .commit.sha
+    | select(type == "string" and test("^[0-9a-f]{40}$"))
+  ' "$output")"; then
+    fail "$label branch tip has an invalid shape: $branch"
+  fi
+  printf '%s\n' "$tip_sha"
+}
+
+verify_base_branch_freshness() {
+  local branch="$1"
+  local base_sha="$2"
+  local head_sha="$3"
+  local branch_json="$4"
+  local compare_json="$5"
+  local tip_sha
+
+  tip_sha="$(read_branch_tip_sha "$branch" "$branch_json" "canonical base")"
+  if [ "$tip_sha" != "$base_sha" ]; then
+    api_object "repos/$REPO/compare/${tip_sha}...${head_sha}" "$compare_json" \
+      || fail "base branch tip compare metadata is unavailable"
+    if ! jq -e \
+      --arg repo "$REPO" \
+      --arg tip "$tip_sha" \
+      --arg head "$head_sha" '
+      "https://api.github.com/repos/" as $api_prefix |
+      ("/compare/" + $tip + "..." + $head) as $api_suffix |
+      (.url | type == "string") and
+      (.url | startswith($api_prefix)) and
+      (.url | endswith($api_suffix)) and
+      ((.url | length) == (($api_prefix | length) + ($repo | length) + ($api_suffix | length))) and
+      ((.url | ltrimstr($api_prefix) | rtrimstr($api_suffix) | ascii_downcase) == ($repo | ascii_downcase)) and
+      (.base_commit | type == "object") and
+      .base_commit.sha == $tip and
+      (.merge_base_commit | type == "object") and
+      (.merge_base_commit.sha | type == "string" and test("^[0-9a-f]{40}$")) and
+      (.status | type == "string" and (. == "ahead" or . == "behind" or . == "diverged" or . == "identical")) and
+      (.ahead_by | type == "number" and floor == . and . >= 0) and
+      (.behind_by | type == "number" and floor == . and . >= 0) and
+      (.total_commits | type == "number" and floor == . and . >= 0) and
+      (.commits | type == "array") and
+      ((.commits | length) <= .total_commits) and
+      all(.commits[]; type == "object" and (.sha | type == "string" and test("^[0-9a-f]{40}$"))) and
+      (
+        (.total_commits == 0 and (.commits | length) == 0) or
+        (.total_commits > 0 and (.commits | length) > 0 and .commits[-1].sha == $head)
+      )
+    ' "$compare_json" >/dev/null 2>&1; then
+      fail "base branch tip compare response has an invalid shape or base/head SHA mismatch"
+    fi
+    if ! jq -e \
+      --arg tip "$tip_sha" \
+      --arg head "$head_sha" '
+      .behind_by == 0 and
+      .merge_base_commit.sha == $tip and
+      (
+        (.status == "ahead" and .ahead_by > 0 and .total_commits > 0) or
+        (.status == "identical" and .ahead_by == 0 and .total_commits == 0 and $tip == $head)
+      )
+    ' "$compare_json" >/dev/null 2>&1; then
+      fail "base 가 앞서 있어요 — 트랙에 먼저 맞추세요 (base=$branch tip=$tip_sha pr_base=$base_sha head=$head_sha)"
+    fi
+  fi
+  printf '%s\n' "$tip_sha"
+}
+
 read_commit_tree_sha() {
   local commit_sha="$1"
   local output_json="$2"
@@ -439,20 +540,101 @@ read_commit_tree_sha() {
   printf '%s\n' "$tree_sha"
 }
 
+fetch_validated_commit_tree() {
+  local commit_sha="$1"
+  local commit_json="$2"
+  local tree_json="$3"
+  local label="$4"
+  local tree_sha
+
+  tree_sha="$(read_commit_tree_sha "$commit_sha" "$commit_json" "$label")"
+  api_object "repos/$REPO/git/trees/${tree_sha}?recursive=1" "$tree_json" \
+    || fail "$label git tree is unavailable"
+  validate_git_tree "$tree_json" "$tree_sha" "$label"
+}
+
+diff_tree_sets() {
+  local head_tree_json="$1"
+  local base_a_json="$2"
+  local base_b_json="$3"
+  local base_c_json="$4"
+  local output_paths="$5"
+  local extra_args=()
+
+  if [ -n "$base_b_json" ]; then
+    extra_args+=(--slurpfile base_b "$base_b_json")
+  else
+    extra_args+=(--argjson base_b 'null')
+  fi
+  if [ -n "$base_c_json" ]; then
+    extra_args+=(--slurpfile base_c "$base_c_json")
+  else
+    extra_args+=(--argjson base_c 'null')
+  fi
+
+  jq -n -r \
+    --slurpfile head "$head_tree_json" \
+    --slurpfile base_a "$base_a_json" \
+    "${extra_args[@]}" '
+    def leaf_map:
+      map(select(.type == "blob" or .type == "commit")
+        | {key: .path, value: (.type + ":" + .mode + ":" + .sha)})
+      | from_entries;
+    def diff_maps($a; $b):
+      [ $a | to_entries[] | select($b[.key] != .value) | .key ] +
+      [ $b | to_entries[] | select(.key as $k | ($a | has($k)) | not) | .key ];
+    ($head[0].tree | leaf_map) as $h |
+    (
+      diff_maps($base_a[0].tree | leaf_map; $h) +
+      (if $base_b != null then diff_maps($base_b[0].tree | leaf_map; $h) else [] end) +
+      (if $base_c != null then diff_maps($base_c[0].tree | leaf_map; $h) else [] end)
+    ) | unique[]
+  ' >"$output_paths"
+}
+
+collect_base_tree_diff_paths() {
+  local base_sha="$1"
+  local base_tip_sha="$2"
+  local head_sha="$3"
+  local output_paths="$4"
+  local pr_base_commit_json="$TEMP_ROOT/small-pr-base-commit.json"
+  local base_tip_commit_json="$TEMP_ROOT/small-base-tip-commit.json"
+  local head_commit_json="$TEMP_ROOT/small-head-commit.json"
+  local pr_base_tree_json="$TEMP_ROOT/small-pr-base-tree.json"
+  local base_tip_tree_json="$TEMP_ROOT/small-base-tip-tree.json"
+  local head_tree_json="$TEMP_ROOT/small-head-tree.json"
+  local base_tip_tree_arg=""
+
+  fetch_validated_commit_tree "$base_sha" "$pr_base_commit_json" "$pr_base_tree_json" "PR base"
+  fetch_validated_commit_tree "$head_sha" "$head_commit_json" "$head_tree_json" "PR head"
+  if [ "$base_tip_sha" != "$base_sha" ] && [ "$base_tip_sha" != "$head_sha" ]; then
+    fetch_validated_commit_tree "$base_tip_sha" "$base_tip_commit_json" "$base_tip_tree_json" "base branch tip"
+    base_tip_tree_arg="$base_tip_tree_json"
+  fi
+
+  if ! diff_tree_sets "$head_tree_json" "$pr_base_tree_json" "$base_tip_tree_arg" "" "$output_paths"; then
+    fail "failed to diff PR base/tip and head git trees"
+  fi
+}
+
 collect_changed_paths_from_trees() {
   local base_sha="$1"
-  local head_sha="$2"
-  local expected_count="$3"
-  local output_paths="$4"
+  local base_tip_sha="$2"
+  local head_sha="$3"
+  local expected_count="$4"
+  local output_paths="$5"
   local compare_json="$TEMP_ROOT/compare.json"
   local merge_base_commit_json="$TEMP_ROOT/merge-base-commit.json"
   local pr_base_commit_json="$TEMP_ROOT/pr-base-commit.json"
+  local base_tip_commit_json="$TEMP_ROOT/base-tip-commit.json"
   local head_commit_json="$TEMP_ROOT/head-commit.json"
   local base_tree_json="$TEMP_ROOT/merge-base-tree.json"
   local pr_base_tree_json="$TEMP_ROOT/pr-base-tree.json"
+  local base_tip_tree_json="$TEMP_ROOT/base-tip-tree.json"
   local head_tree_json="$TEMP_ROOT/head-tree.json"
-  local merge_base_sha merge_base_tree_sha pr_base_tree_sha head_tree_sha path_count
-  local extra_tree_args=()
+  local merge_base_sha path_count
+  local pr_base_tree_arg=""
+  local base_tip_tree_arg=""
 
   api_object "repos/$REPO/compare/${base_sha}...${head_sha}" "$compare_json" \
     || fail "compare metadata is unavailable for large PR"
@@ -483,48 +665,24 @@ collect_changed_paths_from_trees() {
     fail "compare response has an invalid shape or base/head SHA mismatch"
   fi
 
-  merge_base_tree_sha="$(read_commit_tree_sha "$merge_base_sha" "$merge_base_commit_json" "merge-base")"
-  head_tree_sha="$(read_commit_tree_sha "$head_sha" "$head_commit_json" "PR head")"
-
-  api_object "repos/$REPO/git/trees/${merge_base_tree_sha}?recursive=1" "$base_tree_json" \
-    || fail "merge-base git tree is unavailable"
-  validate_git_tree "$base_tree_json" "$merge_base_tree_sha" "merge-base"
-
-  api_object "repos/$REPO/git/trees/${head_tree_sha}?recursive=1" "$head_tree_json" \
-    || fail "PR head git tree is unavailable"
-  validate_git_tree "$head_tree_json" "$head_tree_sha" "PR head"
+  fetch_validated_commit_tree "$merge_base_sha" "$merge_base_commit_json" "$base_tree_json" "merge-base"
+  fetch_validated_commit_tree "$head_sha" "$head_commit_json" "$head_tree_json" "PR head"
 
   # On criss-cross merges, compare picks one of multiple common ancestors;
-  # unioning the PR-base tree diff closes policy reverts hidden behind the
-  # chosen merge-base. When merge_base_sha == base_sha, reuse the single diff.
+  # unioning the PR-base and current base-tip tree diffs closes policy reverts
+  # hidden behind the chosen merge-base or a stale PR base snapshot.
   if [ "$merge_base_sha" != "$base_sha" ]; then
-    pr_base_tree_sha="$(read_commit_tree_sha "$base_sha" "$pr_base_commit_json" "PR base")"
-    api_object "repos/$REPO/git/trees/${pr_base_tree_sha}?recursive=1" "$pr_base_tree_json" \
-      || fail "PR base git tree is unavailable"
-    validate_git_tree "$pr_base_tree_json" "$pr_base_tree_sha" "PR base"
-    extra_tree_args=(--slurpfile pr_base "$pr_base_tree_json")
-  else
-    extra_tree_args=(--argjson pr_base 'null')
+    fetch_validated_commit_tree "$base_sha" "$pr_base_commit_json" "$pr_base_tree_json" "PR base"
+    pr_base_tree_arg="$pr_base_tree_json"
+  fi
+  if [ "$base_tip_sha" != "$base_sha" ] \
+    && [ "$base_tip_sha" != "$merge_base_sha" ] \
+    && [ "$base_tip_sha" != "$head_sha" ]; then
+    fetch_validated_commit_tree "$base_tip_sha" "$base_tip_commit_json" "$base_tip_tree_json" "base branch tip"
+    base_tip_tree_arg="$base_tip_tree_json"
   fi
 
-  if ! jq -n -r \
-    --slurpfile base "$base_tree_json" \
-    --slurpfile head "$head_tree_json" \
-    "${extra_tree_args[@]}" '
-    def leaf_map:
-      map(select(.type == "blob" or .type == "commit")
-        | {key: .path, value: (.type + ":" + .mode + ":" + .sha)})
-      | from_entries;
-    def diff_maps($a; $b):
-      [ $a | to_entries[] | select($b[.key] != .value) | .key ] +
-      [ $b | to_entries[] | select(.key as $k | ($a | has($k)) | not) | .key ];
-    ($base[0].tree | leaf_map) as $b |
-    ($head[0].tree | leaf_map) as $h |
-    (
-      diff_maps($b; $h) +
-      (if $pr_base != null then diff_maps($pr_base[0].tree | leaf_map; $h) else [] end)
-    ) | unique[]
-  ' >"$output_paths"; then
+  if ! diff_tree_sets "$head_tree_json" "$base_tree_json" "$pr_base_tree_arg" "$base_tip_tree_arg" "$output_paths"; then
     fail "failed to diff base/merge-base and head git trees"
   fi
 
@@ -545,8 +703,13 @@ evaluate_policy_change() {
   local initial="$TEMP_ROOT/pr-initial.json"
   local mid="$TEMP_ROOT/pr-mid.json"
   local final="$TEMP_ROOT/pr-final.json"
+  local base_branch_initial="$TEMP_ROOT/eval-base-branch-initial.json"
+  local base_branch_final="$TEMP_ROOT/eval-base-branch-final.json"
+  local base_tip_compare="$TEMP_ROOT/eval-base-tip-compare.json"
   local pages="$TEMP_ROOT/files-pages.json"
   local paths="$TEMP_ROOT/changed-paths.txt"
+  local tree_paths="$TEMP_ROOT/tree-diff-paths.txt"
+  local policy_paths_raw="$TEMP_ROOT/policy-paths-raw.txt"
   local policy_paths="$TEMP_ROOT/policy-paths.txt"
   local comments="$TEMP_ROOT/comments-pages.json"
   local events="$TEMP_ROOT/events-pages.json"
@@ -557,7 +720,7 @@ evaluate_policy_change() {
   local approval_final="$TEMP_ROOT/approval-final.json"
   local label_event_final="$TEMP_ROOT/label-event-final.json"
   local expected_count row_count unique_count initial_head initial_head_ref initial_base initial_base_sha
-  local initial_author initial_author_id initial_changed path
+  local initial_base_tip_sha final_base_tip_sha initial_author initial_author_id initial_changed path
 
   read_pr "$initial"
   assert_expected_binding "$initial"
@@ -568,7 +731,11 @@ evaluate_policy_change() {
   initial_author="$(jq -r '.user.login' "$initial")"
   initial_author_id="$(jq -r '.user.id' "$initial")"
   initial_changed="$(jq -r '.changed_files' "$initial")"
+  initial_base_tip_sha="$(verify_base_branch_freshness \
+    "$initial_base" "$initial_base_sha" "$initial_head" \
+    "$base_branch_initial" "$base_tip_compare")"
   expected_count="$initial_changed"
+  : >"$tree_paths"
   if [ "$expected_count" -lt 3000 ]; then
     api_pages "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" "$pages" \
       || fail "changed-file classification is unavailable"
@@ -596,17 +763,28 @@ evaluate_policy_change() {
 
     jq -r '[.[][] | (.filename, (.previous_filename // empty))] | unique[]' \
       "$pages" >"$paths"
+    collect_base_tree_diff_paths \
+      "$initial_base_sha" "$initial_base_tip_sha" "$initial_head" "$tree_paths"
   else
     collect_changed_paths_from_trees \
-      "$initial_base_sha" "$initial_head" "$expected_count" "$paths"
+      "$initial_base_sha" "$initial_base_tip_sha" "$initial_head" "$expected_count" "$paths"
   fi
-  : >"$policy_paths"
+  : >"$policy_paths_raw"
   while IFS= read -r path; do
     [ -n "$path" ] || continue
     if policy_path "$path"; then
-      printf '%s\n' "$path" >>"$policy_paths"
+      printf '%s\n' "$path" >>"$policy_paths_raw"
     fi
   done <"$paths"
+  if [ -s "$tree_paths" ]; then
+    while IFS= read -r path; do
+      [ -n "$path" ] || continue
+      if policy_path "$path"; then
+        printf '%s\n' "$path" >>"$policy_paths_raw"
+      fi
+    done <"$tree_paths"
+  fi
+  LC_ALL=C sort -u "$policy_paths_raw" >"$policy_paths"
 
   if [ -s "$policy_paths" ]; then
     echo "[policy-integrity] protected policy paths changed:"
@@ -686,6 +864,9 @@ evaluate_policy_change() {
       "$final" >/dev/null \
       || fail "required current label is missing at final read: $POLICY_LABEL"
   fi
+  final_base_tip_sha="$(read_branch_tip_sha "$initial_base" "$base_branch_final" "final canonical base")"
+  [ "$final_base_tip_sha" = "$initial_base_tip_sha" ] \
+    || fail "canonical base branch tip moved during policy evaluation: $initial_base ($initial_base_tip_sha -> $final_base_tip_sha)"
 
   echo "[policy-integrity] PASS evaluation: pr=$PR_NUMBER head=$initial_head base=$initial_base@$initial_base_sha"
 }
@@ -693,6 +874,9 @@ evaluate_policy_change() {
 verify_run_provenance() {
   local initial="$TEMP_ROOT/verify-pr-initial.json"
   local final="$TEMP_ROOT/verify-pr-final.json"
+  local base_branch="$TEMP_ROOT/verify-base-branch.json"
+  local base_branch_final="$TEMP_ROOT/verify-base-branch-final.json"
+  local base_tip_compare="$TEMP_ROOT/verify-base-tip-compare.json"
   local workflow="$TEMP_ROOT/workflow.json"
   local workflow_final="$TEMP_ROOT/workflow-final.json"
   local repo_metadata="$TEMP_ROOT/repository.json"
@@ -704,7 +888,7 @@ verify_run_provenance() {
   local run="$TEMP_ROOT/run.json"
   local suite="$TEMP_ROOT/check-suite.json"
   local jobs="$TEMP_ROOT/jobs-pages.json"
-  local head head_ref base base_sha authority_ref authority_sha workflow_id workflow_run_path run_workflow_path
+  local head head_ref base base_sha base_tip_sha base_tip_final authority_ref authority_sha workflow_id workflow_run_path run_workflow_path
   local target_url target_prefix target_rest
   local run_id attempt expected_url
   local expected_title check_suite_id app_id run_execution_sha run_execution_branch
@@ -715,6 +899,8 @@ verify_run_provenance() {
   head_ref="$(jq -r '.head.ref' "$initial")"
   base="$(jq -r '.base.ref' "$initial")"
   base_sha="$(jq -r '.base.sha' "$initial")"
+  base_tip_sha="$(verify_base_branch_freshness \
+    "$base" "$base_sha" "$head" "$base_branch" "$base_tip_compare")"
 
   api_object "repos/$REPO" "$repo_metadata" \
     || fail "repository default-branch metadata is unavailable"
@@ -912,6 +1098,14 @@ verify_run_provenance() {
     .name == $branch and .commit.sha == $sha
   ' "$authority_branch_final" >/dev/null \
     || fail "default-branch authority moved during provenance verification; require a fresh policy run"
+  if [ "$base" = "$authority_ref" ]; then
+    [ "$base_tip_sha" = "$authority_sha" ] \
+      || fail "canonical base branch tip moved during provenance verification: $base ($base_tip_sha -> $authority_sha)"
+  else
+    base_tip_final="$(read_branch_tip_sha "$base" "$base_branch_final" "final canonical base")"
+    [ "$base_tip_final" = "$base_tip_sha" ] \
+      || fail "canonical base branch tip moved during provenance verification: $base ($base_tip_sha -> $base_tip_final)"
+  fi
 
   if [ -n "$PROVENANCE_OUTPUT" ]; then
     jq -n \
