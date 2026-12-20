@@ -86,14 +86,14 @@ const SHELF_FROM_LAST: Record<ExpressionSnapshot['state'], boolean> = {
   offline: true,
 };
 /** 그림을 지금 못 준 까닭(#5585). 화면은 `closed`(저장소가 그림을 내주지 않는 상태)와 `transient`(지나가는 실패)에 같은 크기 칸으로 기다리고, `broken` 에만 글자로 내린다. */
-export type ExpressionImageMiss = 'closed' | 'transient' | 'broken';
+type ExpressionImageMiss = 'closed' | 'transient' | 'broken';
 /** 까닭 이름은 표의 키에서 꺼낸다(직접 문구 장부를 늘리지 않는다). 타입이 키의 존재를 지킨다. */
 const MISS_TABLE: Record<ExpressionImageMiss, 0> = {closed: 0, transient: 0, broken: 0};
 export const IMAGE_MISS = Object.fromEntries(
   Object.keys(MISS_TABLE).map(key => [key, key]),
 ) as {[P in ExpressionImageMiss]: P};
 /** 그림 하나를 물은 답: 그릴 파일 주소(`uri`), 못 주면 `null` 과 그 까닭(`miss`). */
-export interface ExpressionImageLoad {
+interface ExpressionImageLoad {
   uri: string | null;
   miss: ExpressionImageMiss | null;
 }
@@ -693,7 +693,7 @@ export function createPhoneExpressionStore(
     }
   };
   /**
-   * 한 표현의 그림 파일과, 못 줄 때 그 까닭(#5585). `loop` 는 반응 칩만 켠다(#5504, owner 「계속 움직임」): 움직이는 그림의 반복 횟수(서버는 4번)만 무한으로 바꾼
+   * 한 표현의 그림 파일과, 못 줄 때 그 까닭(#5585). `loop` 는 반응 칩만 켠다(#5504, 반응 칩의 움직이는 그림은 계속 반복 재생): 움직이는 그림의 반복 횟수(서버는 4번)만 무한으로 바꾼
    * **따로 쓴 파일**을 준다 - 서버가 준 그림·해시는 그대로이고, 같은 그림의 모든 반응 칩이 이 파일 하나를 나눠 쓴다(받기도 쓰기도 한 번). 메시지 속 그림은 `loop` 없이
    * 서버 그대로의 파일이라 4번 규칙을 지킨다.
    *

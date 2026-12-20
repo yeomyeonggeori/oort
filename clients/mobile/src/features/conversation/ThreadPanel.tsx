@@ -1,11 +1,11 @@
-import {followThread, markThreadRead, unfollowThread, uuidEq, type Message} from '@momo/core/lib/api';
+import {ApiError, followThread, markThreadRead, unfollowThread, uuidEq, type Message} from '@momo/core/lib/api';
 import {createThreadReadSender} from '@momo/core/features/timeline/threadRead';
 import {
   createThreadFollowController,
   threadFollowCopy,
 } from '@momo/core/features/timeline/threadFollow';
 import {readSignalSeq} from '@momo/core/features/timeline/threadSummary';
-import {THREAD_COMPOSER_PLACEHOLDER} from '@momo/core/features/chat/composerCopy';
+import {THREAD_COMPOSER_PLACEHOLDER_KEY} from '@momo/core/features/chat/composerCopy';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {StyleSheet, View, type LayoutChangeEvent} from 'react-native';
@@ -13,16 +13,18 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ErrorState, NoticeBlock, Screen} from '../../design/atoms';
 import type {Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
-import {EdgeSwipeBack} from '../../nav/EdgeSwipeBack';
+import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {Composer, type ComposerSendOptions} from './Composer';
 import {ConversationHeader} from './ConversationHeader';
 import {CONV} from './convDesign';
 import {ConversationLayout} from './ConversationLayout';
-import {seedDraft, threadDraftKey} from './drafts';
+import {readDraft, seedDraft, threadDraftKey, useDraftFilled} from './drafts';
+import {adoptSentAttachments, attachmentSurfaceKey} from '../attachments/draftStore';
 import {useConnectionGates} from '../connection/useConnectionGates';
 import {threadArrivalSurface} from './sendArrival';
 import {Timeline} from './Timeline';
 import type {WorkRequestOpen} from '@momo/core/features/timeline/commandSuggest';
+import type {SignalStateSnapshot} from '@momo/core/features/timeline/signal';
 import type {MessageRowActions} from './MessageRow';
 import type {UseTimelineResult} from './useTimeline';
 import type {MemoryEvidenceLink} from '@momo/core/features/memory/model';
@@ -68,8 +70,10 @@ const EVIDENCE_TOKEN_BASE = 1_000_000;
 
 export function ThreadPanel({
   root,
+  pencilClientMsgId,
   workspaceId,
   channelId,
+  channelKind, dmGroup,
   landOn,
   notice,
   timeline,
@@ -87,9 +91,13 @@ export function ThreadPanel({
   onApprovalSettled,
   onOpenMessage,
   onOpenWorkRequest,
+  signalStates,
+  signalActions,
   followable = true,
 }: {
-  root: Message;
+  /** 되살린 실패 답글은 원글이 아직 대화 목록에 없을 수 있다. */
+  root: Message | Pick<Message, 'id'>;
+  pencilClientMsgId?: string;
   /**
    * 머리에 「따라가기」를 둘 수 있는 곳인가(#4890). DM 채널의 스레드는 따라가지 않는다(모든 메시지가 이미 알림이다 — 서버도
    * 400 `thread_follow_not_applicable`). 대화 화면이 채널 종류를 안다. 생략하면 둘 수 있다.
@@ -105,9 +113,18 @@ export function ThreadPanel({
    * 채널 화면과 같은 콜백이다. 없으면 카드는 한 줄로만 선다.
    */
   onOpenWorkRequest?: (prefill: WorkRequestOpen) => void;
+  /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1, #7468). */
+  signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
+  /** Optional host-verified signal control handlers (closed when absent, ADR-0235 D5, #7468). */
+  signalActions?: Pick<
+    MessageRowActions,
+    'onPauseSignal' | 'onTakeOverSignal' | 'onRevertSignalDecision'
+  >;
   /** Production supplies both; isolated legacy render fixtures may omit them. */
   workspaceId?: string;
   channelId?: string;
+  channelKind?: React.ComponentProps<typeof Timeline>['channelKind'];
+  dmGroup?: React.ComponentProps<typeof Timeline>['dmGroup'];
   /**
    * 알림이 이 스레드를 열었을 때 착지할 답글 (#2569). 답글이 **다 온 뒤에** 건다 —
    * `loadReplies` 가 끝나기 전의 목록에는 루트 하나뿐이라, 그때 쏘면 빗나간다.
@@ -150,7 +167,7 @@ export function ThreadPanel({
   };
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 403 | 404>('loading');
   const [reloadNonce, setReloadNonce] = useState(0);
   // 루트가 바뀌면 판정도 새로 한다 — **렌더 중에** (#2584 design-review R2 N-A).
   //
@@ -188,6 +205,31 @@ export function ThreadPanel({
   const followCopy = threadFollowCopy(followView.following, formatMessage);
 
   const {loadReplies} = timeline;
+  // 스레드의 보내기 표시(#6838 P-9 — 대화와 같은 규칙): 거절된 답글의 연필은 이 스레드의 입력창으로 돌린다. 쓰던 글이 있으면 덮지 않는다.
+  const threadComposerFilled = useDraftFilled(threadDraftKey(root.id));
+  const {discard: discardThreadRow, discardWaiting: discardThreadWaiting, repliesPending} = timeline;
+  const onThreadPencil = useCallback(
+    (clientMsgId: string) => {
+      const row = repliesPending(root.id).find(p => p.clientMsgId === clientMsgId);
+      if (row === undefined) return;
+      const key = threadDraftKey(root.id);
+      if (row.body.trim() !== '') {
+        if (!seedDraft(key, row.body, Date.now(), channelId)) return;
+        if (clientMsgId === pencilClientMsgId && readDraft(key) !== row.body) return;
+      } else if (readDraft(key).trim() !== '') {
+        return;
+      }
+      if (row.attachments !== undefined && row.attachments.length > 0 && workspaceId !== undefined && channelId !== undefined) {
+        adoptSentAttachments(attachmentSurfaceKey({workspaceId, channelId, rootId: root.id}), row.attachments);
+      }
+      discardThreadRow(clientMsgId);
+    },
+    [root.id, channelId, workspaceId, discardThreadRow, repliesPending, pencilClientMsgId],
+  );
+  const onThreadDiscardWaiting = useCallback(
+    (clientMsgId: string) => void discardThreadWaiting(clientMsgId),
+    [discardThreadWaiting],
+  );
   useEffect(() => {
     let cancelled = false;
     setStatus('loading');
@@ -198,13 +240,16 @@ export function ThreadPanel({
         follow.sync(load?.following === true);
         setStatus('ready');
       })
-      .catch(() => {
-        if (!cancelled) setStatus('error');
+      .catch(error => {
+        if (cancelled) return;
+        setStatus(pencilClientMsgId && error instanceof ApiError && (error.status === 403 || error.status === 404)
+          ? error.status
+          : 'error');
       });
     return () => {
       cancelled = true;
     };
-  }, [loadReplies, root.id, reloadNonce, follow]);
+  }, [loadReplies, root.id, reloadNonce, follow, pencilClientMsgId]);
 
   // The replies already in the shared state — including any that arrived on the
   // rail while this panel was open, because they land in the same array.
@@ -221,14 +266,21 @@ export function ThreadPanel({
   // may have been edited or deleted since, and a thread showing a stale root
   // would be the one place in the app where a tombstone did not arrive.
   const liveRoot = useMemo(
-    () => timeline.state.messages.find(m => uuidEq(m.id, root.id)) ?? root,
+    () => timeline.state.messages.find(m => uuidEq(m.id, root.id)) ?? ('authorMemberId' in root ? root : undefined),
     [timeline.state.messages, root],
   );
 
-  const messages = useMemo(() => [liveRoot, ...replies], [liveRoot, replies]);
+  const messages = useMemo(() => liveRoot ? [liveRoot, ...replies] : replies, [liveRoot, replies]);
 
   // 답글을 다 받아 그린 뒤인가 — 착지 점프와 읽음 신호가 같은 때를 쓴다.
   const ready = status === 'ready';
+  // 읽는 동안 쓴 초안도 덮지 않는다. 이후 초안을 비워도 연필을 다시 누르기 전에는 옮기지 않는다.
+  const handledPencil = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!ready || !pencilClientMsgId || handledPencil.current === pencilClientMsgId) return;
+    handledPencil.current = pencilClientMsgId;
+    onThreadPencil(pencilClientMsgId);
+  }, [ready, pencilClientMsgId, onThreadPencil]);
 
   // 「여기까지 읽었어요」 신호 (#4878, #4889 2단계): 답글을 다 받아 화면에 그린 뒤(`ready`), 그리고 새 답글이 그려질 때마다
   // 든 답글의 최대 seq가 오르면 한 번 보낸다. 앱이 앞에 있을 때만이다. 응답은 든 루트의 요약에 반영한다
@@ -345,6 +397,7 @@ export function ThreadPanel({
       // 결과가 눈에 안 보인다(바로 아래 `onQuote` 의 부재와 같은 이유).
       onRepropose: (draft: string) => seedDraft(threadDraftKey(root.id), draft, undefined, channelId),
       ...(onOpenWorkRequest !== undefined ? {onOpenWorkRequest} : {}),
+      ...(signalActions ?? {}),
       // No `onOpenThread`: see the header. Every row here is already in one.
       //
       // No `onQuote` either, and that absence is a decision rather than an
@@ -369,12 +422,18 @@ export function ThreadPanel({
       openEvidence,
       onOpenMessage,
       onOpenWorkRequest,
+      signalActions,
       root.id,
       channelId,
     ],
   );
 
-  const pending = timeline.repliesPending(root.id);
+  const threadRows = timeline.repliesPending(root.id);
+  const pending = pencilClientMsgId && !ready
+    ? threadRows.filter(row => row.clientMsgId !== pencilClientMsgId)
+    : threadRows;
+  const missingRoot = !liveRoot ? formatMessage('timeline.actionFailure.replyOriginalNotFound') : undefined;
+  const rootNotice = ready && (messages.length || pending.length) ? missingRoot : undefined;
   // 채널 컴포저·승인 카드와 **같은 신호**다(#5262, #5201 결정 ③) — 답글도 REST POST 로 나가고, 같은 앱의 두 입력창이 같은 상황에 다른 얼굴을 하면
   // 그것은 어휘 분열이다(`features/inbox/useOnline.ts` 머리말이 승인 컨트롤에 대해 하는 말과 같다). 막는 기준은 NetInfo 하나가 아니라 연결 상태
   // 모델의 답이다: 기기 오프라인이거나 서버에 닿지 못함이 확정일 때만 막고, 실시간(소켓)만 끊기면 열어 둔다. 모델이 없는 곳(격리 하네스·시험)은
@@ -419,6 +478,7 @@ export function ThreadPanel({
 
   const topNotice = useMemo(() => (
     <>
+      {rootNotice ? <NoticeBlock headline={rootNotice} testID="thread-root-missing" /> : null}
       {showFollow && followView.failed ? (
         <NoticeBlock headline={followCopy.failed} onDismiss={follow.dismissError} testID="thread-follow-failed" />
       ) : null}
@@ -445,25 +505,35 @@ export function ThreadPanel({
         />
       ) : null}
     </>
-  ), [notice, memory, workspaceId, channelId, status, root.id, unreadReplies, openEvidence, showFollow, followView.failed, followCopy.failed, follow]);
+  ), [rootNotice, notice, memory, workspaceId, channelId, status, root.id, unreadReplies, openEvidence, showFollow, followView.failed, followCopy.failed, follow]);
 
-  if (status === 'error') {
+  if (status === 'error' || status === 403 || status === 404) {
     return (
       // 실패 화면도 대화를 통째로 덮는다 — 낭독 경계는 아래 본 화면과 같다(#5544).
-      <EdgeSwipeBack accessibilityViewIsModal style={styles.overlay} onBack={onClose}>
+      <EdgeSwipeBack
+        accessibilityViewIsModal
+        style={styles.overlay}
+        onBack={onClose}
+        enter="push"
+        enterStill={landOn !== undefined}
+        enterKey={root.id}>
         <Screen style={styles.screen}>
-          <ConversationHeader
-            title="스레드"
+          <ThreadHeader
+            title={formatMessage('chat.thread.title')}
             kind={undefined}
             directory={directory}
             railStatus="connected"
             onBack={onClose}
-            backLabel="스레드 닫기"
+            backLabel={formatMessage('chat.thread.dismiss')}
             titleTestID="thread-title"
           />
           <ErrorState
-            headline="답글을 불러오지 못했습니다."
-            detail="연결을 확인한 뒤 다시 시도하세요."
+            headline={formatMessage('chat.thread.loadFailed')}
+            detail={formatMessage(status === 403
+              ? 'timeline.workRecord.failureNotAuthorized'
+              : status === 404
+              ? 'timeline.actionFailure.replyOriginalNotFound'
+              : 'chat.thread.loadFailedDetail')}
             onRetry={() => setReloadNonce(n => n + 1)}
             testID="thread-error"
           />
@@ -483,16 +553,26 @@ export function ThreadPanel({
     // `conversation-column`(채널 머리의 ‹·이름 알약·돋보기·⋮, 목록, 채널 입력창)이 낭독에서 빠진다. 안 걸면 판 뒤의 보이지 않는
     // 채널 ‹·⋮ 에 낭독 초점이 닿는다 — 스레드를 닫는다고 믿고 대화를 나갈 수 있다. 같은 층의 정보 페이지(`ConversationInfoPage`)와 같은 자리다.
     // 이 플래그는 iOS 전용이라 목록·채널 입력창은 `ConversationScreen` 의 `conversation-layout-wrap` 이 두 플랫폼에서 따로 뺀다.
-    <EdgeSwipeBack accessibilityViewIsModal style={styles.overlay} onBack={onClose}>
+    //
+    // 들어오고 나가는 움직임(#6150, 시안 1 P4): 대화 위로 오른쪽에서 밀려 들어오고, 머리의 ‹ 는 오른쪽으로 물러난 뒤에 닫는다
+    // (`ThreadHeader`). 알림이 연 스레드(`landOn`)는 밀려 들어오지 않고 처음부터 자리에 선다. 다른 스레드로 바뀌면(`enterKey`)
+    // 들어옴을 다시 돌린다. 위 실패 화면과 **같은 자리·같은 props** 다 — 다시 시도로 갈려도 같은 층이라 들어옴이 다시 돌지 않는다.
+    <EdgeSwipeBack
+      accessibilityViewIsModal
+      style={styles.overlay}
+      onBack={onClose}
+      enter="push"
+      enterStill={landOn !== undefined}
+      enterKey={root.id}>
       <Screen style={styles.screen}>
         <View pointerEvents="box-none" style={styles.headerOverlay} onLayout={onHeaderLayout} testID="thread-header-overlay">
-          <ConversationHeader
-            title="스레드"
+          <ThreadHeader
+            title={formatMessage('chat.thread.title')}
             kind={undefined}
             directory={directory}
             railStatus="connected"
             onBack={onClose}
-            backLabel="스레드 닫기"
+            backLabel={formatMessage('chat.thread.dismiss')}
             titleTestID="thread-title"
             follow={
               showFollow
@@ -510,14 +590,14 @@ export function ThreadPanel({
           list={
             <>
               <Timeline
+                channelKind={channelKind}
+                dmGroup={dmGroup}
                 headerContent={topNotice}
                 contentTopInset={headerInset}
                 messages={messages}
                 directory={directory}
-                // The root is always present, so this list is never empty. There is
-                // no "no replies yet" line beside the composer either (#4690): the
-                // composer's own placeholder 「답글 쓰기」 is the whole invitation.
-                status="ready"
+                status={missingRoot && !ready ? 'loading' : 'ready'}
+                emptyOverride={missingRoot ? {headline: missingRoot} : undefined}
                 pending={pending}
                 // #5624 — 답글 에코도 같은 훅의 장부·시계 차이로 묶는다(확정 때 머리가 섰다 사라지지 않게).
                 echoPins={timeline.echoPins}
@@ -529,6 +609,7 @@ export function ThreadPanel({
                 pins={timeline.pins}
                 // 링크 카드(#4883) — 채널과 **같은 지도**다. 답글에 달린 링크의 카드가 여기서도 선다.
                 unfurls={timeline.unfurls}
+                signalStates={signalStates}
                 myMemberId={myMemberId}
                 // A thread has no older page to fetch: `loadReplies` walks every
                 // cursor before it resolves.
@@ -551,7 +632,7 @@ export function ThreadPanel({
                 // 아니라 **그 줄이 여기서 할 말이 없다**는 것이었다.
                 showRollup={false}
                 requestThoughts
-                requestRootId={hasAgentRequest(liveRoot, directory) ? root.id : undefined}
+                requestRootId={liveRoot && hasAgentRequest(liveRoot, directory) ? root.id : undefined}
                 approvalGates={approvalGates}
                 approvalReceipts={approvalReceipts}
                 approvalOffline={!gates.canDecide}
@@ -562,6 +643,10 @@ export function ThreadPanel({
                 arrivalSurface={threadArrivalSurface(root.id)}
                 onResendPending={clientMsgId => void timeline.resend(clientMsgId)}
                 onDiscardPending={clientMsgId => void timeline.discard(clientMsgId)}
+                failures={timeline.failures}
+                onDiscardWaiting={onThreadDiscardWaiting}
+                onPencil={onThreadPencil}
+                pencilBlocked={threadComposerFilled}
                 jumpTarget={jumpTarget}
                 onReaderTookList={onReaderTookList}
               />
@@ -569,7 +654,7 @@ export function ThreadPanel({
           }
           composer={
             <Composer
-              channelLabel="스레드"
+              channelLabel={formatMessage('chat.thread.title')}
               // 스레드는 방이다. 이 호출은 플레이스홀더를 덮어써서 조사가
               // 문장에 닿지도 않지만, 그래도 적는다 — 기본값이 없어야 다음
               // 호출자가 모르는 채로 지나가지 못한다 (#1384).
@@ -587,8 +672,8 @@ export function ThreadPanel({
               offline={!gates.canSend}
               offlineNote={composerNote}
               // 웹 `timeline/ThreadComposer.tsx` 와 한 벌이다 (#1384).
-              placeholder={THREAD_COMPOSER_PLACEHOLDER}
-              sendLabel="답글 보내기"
+              placeholder={formatMessage(THREAD_COMPOSER_PLACEHOLDER_KEY)}
+              sendLabel={formatMessage('chat.thread.send')}
               onSend={onSend}
               // 스레드 입력창도 대화 입력창처럼 이모티콘·GIF 를 미리 보기에 올려 글과 함께 보낸다(#5490, 웹 스레드 입력창 #5487 의 짝).
               expressionBundle
@@ -598,6 +683,16 @@ export function ThreadPanel({
       </Screen>
     </EdgeSwipeBack>
   );
+}
+
+/**
+ * 스레드 머리 — ‹ 가 스레드 층을 닫는 공용 길(`useLayerClose`)을 탄다(#6150): 층이 물러난 **뒤에** `onBack` 이 한 번 불린다.
+ * 훅은 층 **안쪽** 컴포넌트에서 불러야 이 층의 닫기를 받는다 — `ThreadPanel` 의 몸에서 부르면 바깥 대화 층의 닫기가 와서 대화가 통째로
+ * 닫힌다. 층 밖(하네스)에서는 받은 `onBack` 그대로다.
+ */
+function ThreadHeader({onBack, ...header}: React.ComponentProps<typeof ConversationHeader>): React.JSX.Element {
+  const closeLayer = useLayerClose();
+  return <ConversationHeader {...header} onBack={closeLayer ?? onBack} />;
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({

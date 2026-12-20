@@ -16,9 +16,9 @@ import {requireOptionalNativeModule} from 'expo-modules-core';
 // =============================================================================
 
 /** How the native side found the task when JS ended it. */
-export type BackgroundTaskEnd = 'ended' | 'expired' | 'unknown';
+type BackgroundTaskEnd = 'ended' | 'expired' | 'unknown';
 
-export interface MomoBackgroundTaskModule {
+interface MomoBackgroundTaskModule {
   /** A handle, or null when iOS refused to grant extra time. */
   begin(name: string): Promise<number | null>;
   end(handle: number): Promise<BackgroundTaskEnd>;

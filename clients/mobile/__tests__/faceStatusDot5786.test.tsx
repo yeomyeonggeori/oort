@@ -1,5 +1,5 @@
 import {blend} from '@momo/core/design/scrim';
-import {statusBadgeGeometry} from '@momo/core/features/presence/statusBadge';
+import {statusBadgeGeometry, statusBadgeMoonCut} from '@momo/core/features/presence/statusBadge';
 import type {StatusDotTone} from '@momo/core/features/presence/statusDot';
 import type {Member} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
@@ -43,20 +43,30 @@ function dot(props: {face?: number; tone: StatusDotTone; subject?: 'human' | 'ag
 }
 
 describe('얼굴 점의 기하 (r1 M4 P2·P3)', () => {
-  it('초승달: 덜어 내는 원은 점의 왼쪽 위 — 중심 25%·25%, 반지름 37.5%(웹 마스크와 같은 기하)', () => {
-    for (const face of [28, 32]) {
+  it('초승달의 중심은 왼쪽 위 25%이고 8pt 점은 반지름 2.5pt를 덜어 낸다', () => {
+    for (const face of [24, 28, 32]) {
       const {dot: d} = statusBadgeGeometry(face);
       const {moon} = dot({face, tone: 'warn'});
-      expect(moon).toMatchObject({left: -d / 8, top: -d / 8, width: (d * 3) / 4, height: (d * 3) / 4});
+      const radius = statusBadgeMoonCut(d);
+      expect(moon).toMatchObject({left: d / 4 - radius, top: d / 4 - radius, width: 2 * radius, height: 2 * radius});
     }
   });
 
-  it('꺼짐: 속 빈 고리의 두께 = 틈(0 이면 점이 바탕색으로 사라진다), 선은 textMuted(눌린 줄 위 3:1)', () => {
+  it('에이전트 꺼짐: 속 빈 고리의 두께 = 틈(0 이면 점이 바탕색으로 사라진다), 선은 textMuted(눌린 줄 위 3:1)', () => {
     const {gap} = statusBadgeGeometry(28);
-    const {mark} = dot({tone: 'muted'});
+    const {mark} = dot({tone: 'muted', subject: 'agent'});
     expect(gap).toBeGreaterThan(0);
     expect(mark.borderWidth).toBe(gap);
     expect(mark.borderColor).toBe(darkPalette.textMuted);
+  });
+
+  it('사람 오프라인: 회색(textMuted)으로 채운 원 — 고리가 아니다 (#6023)', () => {
+    for (const face of [24, 28, 32, 40, 56, 112]) {
+      const {dot: diameter, gap} = statusBadgeGeometry(face, 'muted', 'human');
+      const rendered = dot({face, tone: 'muted', subject: 'human'});
+      expect(rendered.mark).toMatchObject({width: diameter, height: diameter, backgroundColor: darkPalette.textMuted, borderWidth: 0});
+      expect(rendered.gap).toMatchObject({width: diameter + 2 * gap, height: diameter + 2 * gap, right: -gap, bottom: -gap});
+    }
   });
 
   it('채운 점은 고리가 없다(두께 0)', () => {
@@ -71,7 +81,7 @@ describe('고리·빈 곳 = 얼굴이 서는 바탕 (r1 M3)', () => {
     expect(dot({tone: 'ok', ground: GROUND}).gap.backgroundColor).toBe(GROUND);
     expect(dot({tone: 'warn', ground: GROUND}).moon!.backgroundColor).toBe(GROUND);
     expect(dot({tone: 'danger', ground: GROUND}).bar!.backgroundColor).toBe(GROUND);
-    expect(dot({tone: 'muted', ground: GROUND}).mark.backgroundColor).toBe(GROUND);
+    expect(dot({tone: 'muted', subject: 'agent', ground: GROUND}).mark.backgroundColor).toBe(GROUND);
   });
 
   it('바탕을 넘기지 않으면 면(surface) — 대화 머리 알약·새 메시지 카드', () => {

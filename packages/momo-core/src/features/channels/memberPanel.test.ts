@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   channelHeadCount,
   memberPanelGroupOf,
-  memberPanelHeadingKey,
+  memberPanelHeadingLabelKey,
   memberPanelSections,
   memberPanelSnapshot,
   type MemberPanelGroup,
@@ -75,11 +75,14 @@ describe("memberPanel (#5686)", () => {
     expect(memberPanelSections([agent("a1")], () => "agents", frozen)[0]!.group).toBe("working");
   });
 
-  it("머리 키: 일하는 묶음이 있을 때만 「그 밖의 에이전트」", () => {
-    expect(memberPanelHeadingKey("agents", true)).toBe("timeline.memberPanel.groupOtherAgents");
-    expect(memberPanelHeadingKey("agents", false)).toBe("timeline.memberPanel.groupAgents");
-    expect(memberPanelHeadingKey("working", true)).toBe("timeline.memberPanel.groupWorking");
-    expect(memberPanelHeadingKey("people", false)).toBe("timeline.memberPanel.groupPeople");
+  it("수 없는 머리글 키(#6486): 여섯 묶음과 일하는 에이전트 유무에 따른 키가 정확하다", () => {
+    expect(memberPanelHeadingLabelKey("working", true)).toBe("timeline.memberPanel.headingWorking");
+    expect(memberPanelHeadingLabelKey("agents", false)).toBe("timeline.memberPanel.headingAgents");
+    expect(memberPanelHeadingLabelKey("agents", true)).toBe("timeline.memberPanel.headingOtherAgents");
+    expect(memberPanelHeadingLabelKey("online", false)).toBe("timeline.memberPanel.headingOnline");
+    expect(memberPanelHeadingLabelKey("people", false)).toBe("timeline.memberPanel.headingPeople");
+    expect(memberPanelHeadingLabelKey("offline", false)).toBe("timeline.memberPanel.headingOffline");
+    expect(memberPanelHeadingLabelKey("suspended", false)).toBe("timeline.memberPanel.headingSuspended");
   });
 
   it("정지된 사람(#5781): 접속과 무관하게 맨 아래 「정지됨」 묶음, 머리 수에는 들지 않는다", () => {
@@ -98,7 +101,7 @@ describe("memberPanel (#5686)", () => {
       ["offline", ["h-off"]],
       ["suspended", ["h-sus-online", "h-sus"]],
     ]);
-    expect(memberPanelHeadingKey("suspended", false)).toBe("timeline.memberPanel.groupSuspended");
+    expect(memberPanelHeadingLabelKey("suspended", false)).toBe("timeline.memberPanel.headingSuspended");
     expect(channelHeadCount(members)).toBe(3);
     // 상태를 모르는 줄(옛 입력)은 활성으로 센다.
     expect(channelHeadCount([human("x"), agent("y")])).toBe(2);

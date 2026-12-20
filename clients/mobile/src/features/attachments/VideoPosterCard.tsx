@@ -13,6 +13,7 @@ import {
   Text,
   View,
   type GestureResponderEvent,
+  type ViewStyle,
 } from 'react-native';
 import { VIDEO_ICON_SIZE, VIDEO_ICONS } from '../../design/icons';
 import { useStyles } from '../../design/theme';
@@ -37,26 +38,35 @@ import { VIEWER_GLASS_TONE, VIEWER_STAGE } from './viewerDesign';
 // 카드 전체가 누르는 자리다 — 재생 표지는 따로 눌리지 않는다. 누르면 사진과 같은 전체 화면 보기에서 바로 재생된다.
 // =============================================================================
 
+export function posterSize(attachment: MessageAttachment, maxWidth?: number) {
+  return videoCardSize(
+    attachmentMediaOf(attachment),
+    maxWidth === undefined ? VIDEO_CARD.max : {...VIDEO_CARD.max, width: Math.min(VIDEO_CARD.max.width, maxWidth)},
+  );
+}
+
 export function VideoPosterCard({
   workspaceId,
   channelId,
   attachment,
   gesture,
   onOpen,
+  size, edge,
 }: {
   workspaceId: string;
   channelId: string;
   attachment: MessageAttachment;
   gesture?: AttachmentGesture;
   onOpen: () => void;
+  size: ReturnType<typeof videoCardSize>;
+  edge?: ViewStyle;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const media = attachmentMediaOf(attachment);
   const posterUri = useAttachmentPoster(workspaceId, channelId, attachment, true);
-  const size = videoCardSize(media, VIDEO_CARD.max);
   const duration = media === null ? null : formatVideoDuration(media.durationMs);
-  const name = attachmentDisplayName(attachment);
+  const name = attachmentDisplayName(formatMessage, attachment);
 
   const onPress = (event?: GestureResponderEvent) => {
     event?.stopPropagation();
@@ -75,10 +85,10 @@ export function VideoPosterCard({
       {...gesture?.pressTiming}
       onLongPress={gesture?.onLongPress}
       onPress={onPress}
-      style={({ pressed }) => [styles.item, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.item, edge, pressed && styles.pressed]}
       testID="attachment-video-item"
     >
-      <View style={[styles.frame, size]} testID="attachment-video-frame">
+      <View style={[styles.frame, size, edge]} testID="attachment-video-frame">
         {posterUri !== null ? (
           <Image
             source={{ uri: posterUri }}

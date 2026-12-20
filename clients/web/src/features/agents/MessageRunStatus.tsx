@@ -12,12 +12,13 @@ import { isUncollected } from "@momo/core/features/agents/runWaiting";
 import { serverFactsOf } from "@momo/core/features/agents/runPhase";
 import { doorbellFactOf } from "@momo/core/features/agents/runStatusLine";
 import { cancelWordingFor } from "@momo/core/features/agents/runCancel";
-import { agentLabel, UNKNOWN_AGENT_NAME } from "@momo/core/features/agents/turnCopy";
+import { agentLabel, unknownAgentName } from "@momo/core/features/agents/turnCopy";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
 import { memberFor, memberNameParts, type Directory } from "@/features/workspace/useWorkspace";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { nudgeRunProgress } from "./agentRunProgressStore";
 import { StopRunControl } from "./StopRunControl";
 import { useAgentLiveness } from "./useAgentLiveness";
@@ -35,9 +36,8 @@ import { openWorkPanel } from "./workLogStore";
 //
 // 평소의 진행(받았어요 → 깨우는 신호 보냄 → 가져감 → 작업 중 → 결과)은 이 자리에서 **없어졌다**.
 // 실시간 상태는 입력창 레일(`ActivityRail`)이, 부른 일이 어디까지 갔나는 메시지 머리의 칩
-// (`TriggerChip`)이 말한다. 계속 떠 있는 문장 행이 대화를 어수선하게 한다는 owner의 판단(2026-10-26
-// 「grok: 아직 받지 않았어요 · 깨웠지만 아직 안 가져감 · 15분째 기다려요 · 연결이 꺼져 있을 수
-// 있어요」 캡처)이 이 변경의 이유다. 이 줄은 **누가 부른 요청이든** 선다(planner 결정 2): 칩이 남의
+// (`TriggerChip`)이 말한다. 계속 떠 있는 긴 상태 문장 행이 대화를 어수선하게 만들던 문제를 해소하기
+// 위한 변경이다. 이 줄은 **누가 부른 요청이든** 선다(planner 결정 2): 칩이 남의
 // 메시지에도 서는데 칩의 「실패」·「아직 받지 않았어요」를 풀어 줄 줄이 내 메시지에만 있으면 안 된다.
 //
 // **문장은 모두에게, 행동 단추는 요청자와 워크스페이스 owner/admin에게만** 선다(design-review r1 M2). 서버는 그 채널의
@@ -146,6 +146,7 @@ function RunExceptionRow({
   requesterId?: string;
 }) {
   const { workspaceId, session } = useSession();
+  const formatMessage = useFormatMessage();
   // 행동 단추를 낼 수 있는 사람: 요청자 본인, 또는 워크스페이스 owner/admin.
   const me = session?.member?.id;
   const role = me === undefined ? undefined : memberFor(directory, me)?.role;
@@ -165,7 +166,7 @@ function RunExceptionRow({
   // 서버의 생존 판정은 줄이 설 수 있는 요청의 에이전트만 읽는다: 줄이 서기 전에는 쓸 데가 없다.
   const candidate = queued && (isUncollected(serverFactsOf(run), nowMs) || doorbell?.failed === true);
   const { liveness } = useAgentLiveness(candidate ? run.agentMemberId : null, candidate);
-  const exception = runException(run, nowMs, { liveness, doorbell });
+  const exception = runException(formatMessage, run, nowMs, { liveness, doorbell });
   if (exception !== null) last.current = exception;
   const shown = exception ?? (settled ? last.current : null);
   if (shown === null) return null;
@@ -201,9 +202,10 @@ function ExceptionLine({
   receipt: boolean;
   onSettled: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const { connStatus } = useSession();
   const openAgentProfile = useContext(OpenAgentProfileContext);
-  const name = agentLabel(memberNameParts(directory, run.agentMemberId, UNKNOWN_AGENT_NAME));
+  const name = agentLabel(memberNameParts(directory, run.agentMemberId, unknownAgentName(formatMessage)));
   const text = runExceptionText(name, exception);
   // 사람 몫의 색은 하나다(`--warn`): 아직 받지 않았어요·깨우는 신호가 닿지 않음·시간 초과는 신호 없음이지
   // 오류가 아니다(ADR-0132: 부재를 오류로 올리지 않는다). 서버가 실패로 끝낸 것만 `--danger`다.

@@ -1,9 +1,10 @@
+import { expressionSetGrayKey } from "@momo/core/features/expressions/setCopy";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ImageOff } from "lucide-react";
 import { isAnimatedExpression, LEGACY_EXPRESSION_KIND, recommendExpressionKind } from "@momo/core/features/expressions/kind";
 import {
-  expressionSetCard, expressionSetChoices, expressionSetSlotDraft, readySlots,
-  type ExpressionSetApproval, type ExpressionSetGrayCode, type ExpressionSetResult, type ExpressionSetSlot,
+  expressionSetCard, expressionSetChoices, expressionSetResultRef, expressionSetSlotDraft, readySlots,
+  type ExpressionSetApproval, type ExpressionSetResult, type ExpressionSetSlot,
 } from "@momo/core/features/expressions/set";
 import { expressionDecisionRequest, expressionSetResultFromReceipt } from "@momo/core/features/expressions/setWire";
 import { EXPRESSION_KINDS, type ExpressionKind } from "@momo/core/features/expressions/types";
@@ -13,6 +14,7 @@ import type { MessageKey } from "@momo/core/i18n";
 import { Button } from "@/design/ui/button";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { currentAccountKey } from "@/app/queryClient";
 import { rememberSettledApproval, useSettledApproval } from "@/features/timeline/settledApprovals";
 import { useExpressions } from "./context";
 import { ExpressionImage } from "./ExpressionImage";
@@ -42,14 +44,6 @@ const EDGE = { Home: 0, End: -1 } as const;
 /** 종류 고르개에서 아무 것도 고르지 않은 상태의 값: 고른 칸의 추천이 갈릴 때. 글자가 없어서 문구로 세지지 않고, 두 선택지 어느 것과도 같지 않다. */
 const MIXED = "-";
 
-const GRAY_LINE = {
-  refused: "expressions.set.grayRefused",
-  failed: "expressions.set.grayFailed",
-  not_made: "expressions.set.grayNotMade",
-  base_missing: "expressions.set.grayBaseMissing",
-} as const satisfies Record<ExpressionSetGrayCode, PlainKey>;
-/** 이 빌드가 모르는 사유는 「만들지 못했어요」다: 빈 줄이 아니다. */
-const grayKey = (code: ExpressionSetGrayCode): PlainKey => GRAY_LINE[code] ?? GRAY_LINE.failed;
 const KIND_LABEL = { emoji: "expressions.kind.emoji", sticker: "expressions.kind.sticker" } as const satisfies Record<ExpressionKind, MessageKey>;
 /** 끝난 카드가 하는 말(결과를 읽을 수 없을 때). */
 const SETTLED_LINE = {
@@ -166,6 +160,7 @@ export function ExpressionSetApprovalCard({ card, set, result }: { card: AgentAp
   async function decide(approve: boolean) {
     if (!store || !card.approvalId || !pending || lock.current || offline) return;
     if (approve && (!choices || stranger)) return;
+    const startedAccountKey = currentAccountKey();
     lock.current = true; setBusy(true); setErrorLine(null);
     // 같은 결정을 다시 누르면 같은 키라 서버가 첫 영수증을 돌려준다. 고른 것이 바뀌면 다른 결정이라 새 키다.
     const pin = approve ? JSON.stringify(choices) : "";
@@ -173,9 +168,9 @@ export function ExpressionSetApprovalCard({ card, set, result }: { card: AgentAp
     try {
       const outcome = await sendSetDecision(expressionDecisionRequest(store.base, card.approvalId, key, approve ? { approve: true, expressionChoices: choices } : { approve: false }));
       if (outcome.kind === Decided.failed) { if (outcome.freshKey) keys.current.delete(pin); setErrorLine(outcome.line); return; }
-      if (outcome.kind === Decided.settled) { rememberSettledApproval(card.approvalId, { status: outcome.status }); return; }
+      if (outcome.kind === Decided.settled) { rememberSettledApproval(card.approvalId, { status: outcome.status }, startedAccountKey); return; }
       if (approve) setLocalResult(expressionSetResultFromReceipt(outcome.receipt));
-      rememberSettledApproval(card.approvalId, { status: approve ? Status.approved : Status.rejected });
+      rememberSettledApproval(card.approvalId, { status: approve ? Status.approved : Status.rejected }, startedAccountKey);
       await store.refresh();
     } finally { lock.current = false; setBusy(false); }
   }
@@ -183,14 +178,11 @@ export function ExpressionSetApprovalCard({ card, set, result }: { card: AgentAp
   if (!store) return <p className="text-body">{formatMessage("expressions.set.unreadable")}</p>;
   const title = usable?.title ?? card.title;
   const shownResult = localResult ?? result;
-  const settledLine = shownResult
-    ? shownResult.skipped.length === 0
-      ? formatMessage("expressions.set.resultSaved", { count: shownResult.registered.length })
-      : formatMessage("expressions.set.resultSavedSkipped", { saved: shownResult.registered.length, skipped: shownResult.skipped.length })
+  const resultRef = shownResult ? expressionSetResultRef(shownResult) : null;
+  const settledLine = resultRef
+    ? formatMessage(resultRef.key, resultRef.values as never)
     : formatMessage(SETTLED_LINE[status]);
-  const summary = view
-    ? [formatMessage("expressions.set.summaryReady", { count: view.ready }), view.gray > 0 ? formatMessage("expressions.set.summaryGray", { count: view.gray }) : null].filter(Boolean).join(" · ")
-    : null;
+  const summary = view ? formatMessage(view.summaryRef.key, view.summaryRef.values as never) : null;
 
   // `break-keep`(M1, #5527 검수 7c): 한국어는 어절에서 꺾는다. 글자 하나 위에서 줄이 바뀌면 「했/어요」처럼 낱말이 끊긴다. 상속이라 카드 안의 모든 글 줄이 같다.
   return <section className="flex break-keep flex-col gap-3 rounded-lg border border-line bg-surface p-3" aria-label={title} data-testid="expression-set" data-open={String(pending)}>
@@ -233,10 +225,10 @@ export function ExpressionSetApprovalCard({ card, set, result }: { card: AgentAp
       {stranger && <p className="text-meta text-ink-muted">{formatMessage("expressions.set.faceOnly")}</p>}
       {offline && <p role="status" className="text-meta text-ink-muted">{formatMessage("expressions.set.offline")}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button type="button" variant="secondary" disabled={blocked} onClick={() => { void decide(false); }} data-testid="expression-set-decline">{formatMessage("expressions.set.decline")}</Button>
         <Button type="button" disabled={!canRegister} onClick={() => { void decide(true); }} data-testid="expression-set-register">
           {busy ? formatMessage("expressions.set.registering") : formatMessage("expressions.set.register", { count: picked })}
         </Button>
+        <Button type="button" variant="secondary" disabled={blocked} onClick={() => { void decide(false); }} data-testid="expression-set-decline">{formatMessage("expressions.set.decline")}</Button>
       </div>
     </>}
     {!pending && <p role="status" className="text-body" data-testid="expression-set-settled" data-numeric>{settledLine}</p>}
@@ -255,7 +247,7 @@ function SetTile({ slot, column, active, checked, editable, draft, onToggle, onF
 }) {
   const formatMessage = useFormatMessage();
   const gray = slot.code !== null;
-  const reason = gray ? formatMessage(grayKey(slot.code)) : null;
+  const reason = gray ? formatMessage(expressionSetGrayKey(slot.code)) : null;
   const label = gray
     ? formatMessage("expressions.set.cellGray", { reason: reason!, displayName: slot.displayName })
     : formatMessage("expressions.set.cellReady", { displayName: slot.displayName, name: slot.name });

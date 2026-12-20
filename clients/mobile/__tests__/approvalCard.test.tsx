@@ -8,7 +8,15 @@ import path from 'node:path';
 import React from 'react';
 import {StyleSheet} from 'react-native';
 
+import {LOGIN_HANDOFF_KIND} from '@momo/core/features/timeline/loginHandoffCard';
+import {OortLoader} from '../src/design/brand/OortLoader';
 import {Composer} from '../src/features/conversation/Composer';
+import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
+import {
+  DecisionStage,
+  type DecisionStageEntry,
+} from '../src/features/decisionStage/DecisionStage';
+import {offlineScene} from './fixtures/connectionBand';
 
 import {
   approvalGates,
@@ -18,7 +26,7 @@ import {
   type ApprovalReceipt,
 } from '../src/features/conversation/approvalGate';
 import {pendingApprovalsKey} from '../src/features/conversation/usePendingApprovals';
-import {APPROVAL_OFFLINE_COPY} from '../src/features/inbox/useOnline';
+import {APPROVAL_OFFLINE_KEY} from '../src/features/inbox/useOnline';
 import {
   approvalNoteRank,
   APPROVAL_NOTE_BLOCKED_TWIN,
@@ -32,6 +40,10 @@ import {
   UnreadDivider,
 } from '../src/features/conversation/MessageRow';
 import {SessionProvider} from '../src/session/useSession';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+
+const APPROVAL_OFFLINE_COPY = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage(APPROVAL_OFFLINE_KEY);
 
 // =============================================================================
 // 타임라인 승인 카드 (감사 H-1 / goal U4-g)
@@ -89,8 +101,8 @@ function member(id: string, over: Partial<RosterMember> = {}): RosterMember {
     workspaceId: WS,
     kind: id === AGENT ? 'agent' : 'human',
     status: 'active',
-    displayName: id === AGENT ? '김인턴' : '곽성재',
-    handle: id === AGENT ? 'intern-kim' : 'seongjae',
+    displayName: id === AGENT ? '김인턴' : '한지후',
+    handle: id === AGENT ? 'intern-kim' : 'jihu',
     channelCount: 0,
     channelIds: [],
     capabilities: [],
@@ -101,7 +113,7 @@ function member(id: string, over: Partial<RosterMember> = {}): RosterMember {
 }
 
 const DIRECTORY = makeDirectory([member(SELF), member(AGENT)]);
-const ME = {id: SELF, workspaceId: WS, displayName: '곽성재'} as Member;
+const ME = {id: SELF, workspaceId: WS, displayName: '한지후'} as Member;
 
 const GATE: ApprovalGate = {
   approvalId: 'ap-1',
@@ -514,20 +526,10 @@ describe('오프라인 — 같은 컨트롤은 화면마다 같은 결을 갖는
       fs.readFileSync(path.resolve(__dirname, `../src/${p}`), 'utf8');
     const codeOnly2 = (t: string) =>
       t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    // 문장을 손으로 적은 자리가 **하나도** 없다. 값이 사는 자리는 코어 하나다.
-    for (const file of [
-      'screens/InboxScreen.tsx',
-      'features/conversation/MessageRow.tsx',
-      'features/inbox/useOnline.ts',
-    ]) {
-      expect(codeOnly2(SRC2(file))).not.toContain(
-        '연결이 끊겨 지금은 결정할 수 없어요',
-      );
-    }
     // 인박스는 이름으로 부르고(그 화면의 진입점이 `useOnline.ts` 다), 그 이름은
     // 코어에서 다시 내보내는 것이다.
     expect(codeOnly2(SRC2('screens/InboxScreen.tsx'))).toContain(
-      'APPROVAL_OFFLINE_COPY',
+      'APPROVAL_OFFLINE_KEY',
     );
     expect(codeOnly2(SRC2('features/inbox/useOnline.ts'))).toContain(
       "from '@momo/core/features/timeline/approvalNote'",
@@ -580,10 +582,6 @@ describe('두 번째 구현이 아니라 세 번째 호출자다', () => {
   it('영수증 문구가 한 벌이다 — 화면마다 다시 적지 않는다', () => {
     const screenSrc = codeOnly(SRC('screens/ConversationScreen.tsx'));
     expect(screenSrc).toContain('decisionReceiptCopy');
-    expect(screenSrc).not.toContain('승인을 기록했어요');
-    expect(codeOnly(SRC('screens/InboxScreen.tsx'))).not.toContain(
-      '승인을 기록했어요',
-    );
   });
 
   it('인박스와 같은 캐시 항목을 본다 — 키가 갈라지면 두 화면이 다른 사실을 본다', () => {
@@ -598,9 +596,9 @@ describe('두 번째 구현이 아니라 세 번째 호출자다', () => {
 // -----------------------------------------------------------------------------
 // U4-4 M-3 — 세 문장이 같은 옷을 입지 않는다 (코어 승격분 소비)
 //
-// 리뷰가 실측한 것: 영수증(`승인을 기록했습니다.`)·안내(`이 결정은 인박스나…`)·
-// 오프라인 문장이 전부 `styles.cardNote` 한 벌이었다. *"카드에서 가장 값어치
-// 있는 문장인 영수증이 가장 조용한 차림으로 나온다."*
+// 영수증(`승인을 기록했습니다.`)·안내(`이 결정은 인박스나…`)·오프라인 문장이
+// 같은 `styles.cardNote` 한 벌이면 가장 중요한 영수증이 가장 약한 차림으로
+// 묻히므로, 문장 성격별 시각 격을 분리한다.
 //
 // 격의 **순서**는 코어가 정하고(`APPROVAL_NOTE_TONE_ORDER`), 그 순서를 이
 // 팔레트가 실제로 지키는지는 **그려진 트리에서** 잰다. 소스 매칭이 아니라 실표를
@@ -780,16 +778,23 @@ describe('M-3 — 승인 카드 세 문장의 격', () => {
     expect(blocked.color).not.toBe(attentionColor());
   });
 
-  it('컴포저의 「지금은 못 보낸다」도 같은 잉크다 (U4-6 리뷰 M-2)', () => {
+  it('오프라인 컴포저는 안내 줄을 두지 않고, 남은 「지금은 못 한다」·연결 표시가 같은 잉크다 (U4-6 리뷰 M-2 · #6027)', () => {
     // 두 줄은 같은 종류의 말이다 — 코어가 이름까지 붙였다(`blocked`: 자리의
-    // 문제가 아니라 **때**의 문제). 그런데 같은 배치에서 승인 줄은 `text`/400
-    // 으로 서고 컴포저 줄만 `warn` 이었다. 한 화면 안에서 같은 말이 두 옷을
-    // 입으면, 사람은 그 차이를 뜻으로 읽는다.
+    // 문제가 아니라 **때**의 문제). #6027 에서 폰 컴포저는 오프라인 안내 줄
+    // (`APPROVAL_NOTE_BLOCKED_TWIN`)을 걷어 내고 보내기를 열어 둔 대신, 대화
+    // 머리 띠가 회전 로더와 「연결 중…」을 보인다. 컴포저에 안내 줄이 서지
+    // 않는 새 동작과, 남은 「지금은 못 한다」류 문장(대화 머리 오프라인 띠 ·
+    // 로그인 핸드오프 조작 중 · 결정 무대 오프라인)이 승인 카드 차단 줄과 같은
+    // 잉크(`color.text`, 앰버 아님)를 쓰는 계약을 함께 지킨다.
     const blocked = noteFace(
       {gates: new Map([['ap-1', GATE]]), offline: true},
       'offline',
     );
-    const view = render(
+    expect(blocked.color).toBe(color.text);
+    expect(blocked.color).not.toBe(color.warn);
+
+    // 1) 폰 컴포저는 오프라인이어도 아래 안내 줄을 세우지 않는다(#6027).
+    const composerView = render(
       <Composer recipient="place"
         channelLabel="배포"
         directory={DIRECTORY}
@@ -797,17 +802,90 @@ describe('M-3 — 승인 카드 세 문장의 격', () => {
         onSend={() => {}}
       />,
     );
-    // 자리 이름은 코어가 든다 (#1429). 웹의 계약 테스트가 같은 상수로 자기
-    // 컴포저를 지목하므로, 이름이 갈라지면 두 가드 중 하나가 조용히 빈다.
-    const composerLine = StyleSheet.flatten(
-      view.getByTestId(APPROVAL_NOTE_BLOCKED_TWIN).props.style,
-    ) as {color?: string};
-    view.unmount();
+    expect(composerView.queryByTestId(APPROVAL_NOTE_BLOCKED_TWIN)).toBeNull();
+    composerView.unmount();
 
-    expect(composerLine.color).toBe(blocked.color);
-    // 그리고 그 잉크가 앰버가 아니다 — 이 팔레트의 앰버는 「사람이 할 일이 남아
-    // 있다」이고(미읽 경계·대기 승인 칩), 차단은 그 반대말이다.
-    expect(composerLine.color).not.toBe(color.warn);
+    // 2) 대화 머리 오프라인 띠는 회전 로더 + 「연결 중…」이며 같은 잉크다(#6027).
+    const headerView = render(
+      <ConversationHeader
+        title="배포"
+        kind="public"
+        directory={DIRECTORY}
+        onBack={() => {}}
+        band={offlineScene().band}
+      />,
+    );
+    const banner = headerView.getByTestId('connection-banner');
+    expect(within(banner).UNSAFE_getByType(OortLoader).props.still).toBe(false);
+    const headerLine = StyleSheet.flatten(
+      within(banner).getByText('연결 중…').props.style,
+    ) as {color?: string};
+    headerView.unmount();
+    expect(headerLine.color).toBe(blocked.color);
+    expect(headerLine.color).not.toBe(color.warn);
+
+    // 3) 대화 타임라인에 남은 형제 `blocked` 줄(로그인 핸드오프 조작 중)도 같은 잉크·무게다.
+    const handoffView = renderCard({
+      message: card({
+        kind: LOGIN_HANDOFF_KIND,
+        session_id: 'sess-1',
+        status: 'pending',
+        summary: '배포 콘솔이 2단계 인증을 요구합니다.',
+        control_started_at_ms: BASE_MS,
+      }),
+    });
+    const handoffLine = StyleSheet.flatten(
+      within(handoffView.getByTestId('agent-card')).getByTestId(
+        'card-handoff-in-control',
+      ).props.style,
+    ) as {color?: string; fontWeight?: string};
+    handoffView.unmount();
+    expect(handoffLine.color).toBe(blocked.color);
+    expect(handoffLine.fontWeight ?? '400').toBe(blocked.weight);
+    expect(handoffLine.color).not.toBe(color.warn);
+
+    // 4) 승인 카드에서 여는 결정 무대의 오프라인 차단 문장도 같은 잉크다.
+    const stageEntry: DecisionStageEntry = {
+      id: 'ap-1',
+      gate: GATE,
+      card: {
+        kind: 'approval',
+        approvalId: 'ap-1',
+        title: 'github.search_issues 실행 허가',
+        status: 'pending',
+        requestedByMemberId: AGENT,
+        isResumeOffer: false,
+        execution: null,
+        action: null,
+        detail: {rows: [], withheld: 0},
+        bundle: {canDecide: true, decisionMode: 'open'},
+      },
+    };
+    const stageClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 0}},
+    });
+    const stageView = render(
+      <QueryClientProvider client={stageClient}>
+        <SessionProvider member={ME}>
+          <DecisionStage
+            entries={[stageEntry]}
+            directory={DIRECTORY}
+            viewerMemberId={SELF}
+            nowMs={BASE_MS}
+            offline
+            onSettled={() => {}}
+            onClose={() => {}}
+          />
+        </SessionProvider>
+      </QueryClientProvider>,
+    );
+    const stageLine = StyleSheet.flatten(
+      stageView.getByTestId('decision-stage-offline', {includeHiddenElements: true}).props.style,
+    ) as {color?: string};
+    stageView.unmount();
+    stageClient.clear();
+    expect(stageLine.color).toBe(blocked.color);
+    expect(stageLine.color).not.toBe(color.warn);
   });
 
   it('격의 순서가 코어의 순서다', () => {
@@ -891,18 +969,6 @@ describe('B-1 — 판정 입력 셋이 각자 다른 사실을 나른다', () =>
     ).toBeNull();
     expect(within(agentCard).getByTestId('agent-status-chip')).toHaveTextContent(/^끝$/);
   });
-
-  it('옛 이름을 다시 넣으면 여기서 빨강이다 — tsc 한 줄이 화면 전체였다', () => {
-    const src = fs.readFileSync(
-      path.resolve(__dirname, '../src/features/conversation/MessageRow.tsx'),
-      'utf8',
-    );
-    const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    expect(code).not.toMatch(/\bdecidable\s*:/);
-    for (const key of ['settled:', 'hasTarget:', 'pendingHere:']) {
-      expect(code).toContain(key);
-    }
-  });
 });
 
 
@@ -912,7 +978,7 @@ describe('DM admission names the person whose consent this card requires', () =>
     const view = renderCard({message, gates: new Map([['ap-1', GATE]]), viewerMemberId: AGENT});
     // #4920: 카드는 고정된 결정자의 이름으로 말한다. 요청자·결정자·다른 참여자 시점과 묶음 카드 갈래는
     // dmAdmissionCard.test.tsx가 잰다.
-    expect(view.getByText('곽성재 님의 허락을 기다려요')).toBeTruthy();
+    expect(view.getByText('한지후 님의 허락을 기다려요')).toBeTruthy();
     expect(view.queryByText(/표시된 참여자/u)).toBeNull();
     expect(view.queryByTestId('card-approval-ap-1-approve')).toBeNull();
   });

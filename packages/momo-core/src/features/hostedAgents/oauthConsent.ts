@@ -1,5 +1,6 @@
+import type { MessageService } from "../../i18n/types";
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { attachParticle } from "../../lib/koreanParticle";
 import {
   arrayField,
@@ -343,15 +344,33 @@ export interface OauthRequestExpiry {
  * 그리지 않는 이유는 pairing 만료(wizard.ts `pairingExpiry`)와 같다: 매초 바뀌는
  * 숫자는 사람을 재촉할 뿐이고 이 표면의 모션 규율과 어긋난다.
  */
+export function isOauthRequestExpired(expiresAtMs: number, nowMs: number): boolean {
+  return expiresAtMs - nowMs <= 0;
+}
+
 export function oauthRequestExpiry(
   expiresAtMs: number,
-  nowMs: number
+  nowMs: number,
+  formatMessage: MessageService["formatMessage"]
 ): OauthRequestExpiry {
   const remaining = expiresAtMs - nowMs;
-  if (remaining <= 0) return { expired: true, label: "만료됨" };
+  if (remaining <= 0) {
+    return {
+      expired: true,
+      label: formatMessage("cliLogin.expiry.expired"),
+    };
+  }
   const minutes = Math.floor(remaining / 60_000);
-  if (minutes < 1) return { expired: false, label: "1분 안에 만료" };
-  return { expired: false, label: `약 ${minutes}분 뒤 만료` };
+  if (minutes < 1) {
+    return {
+      expired: false,
+      label: formatMessage("cliLogin.expiry.underMinute"),
+    };
+  }
+  return {
+    expired: false,
+    label: formatMessage("cliLogin.expiry.inMinutes", { minutes }),
+  };
 }
 
 // ---- 거절 -------------------------------------------------------------------
@@ -403,11 +422,14 @@ function oauthActionPrefix(action: OauthConsentAction): string {
  * 말하지 않는다 — 실패의 답은 언제나 provider 에서 다시 시작하는 것이다.
  */
 export function oauthConsentFailureMessage(
+  formatMessage: MessageService["formatMessage"],
   action: OauthConsentAction,
   error: unknown
 ): string {
   const prefix = oauthActionPrefix(action);
-  if (error instanceof NetworkError) return `${prefix} ${error.message}`;
+  if (error instanceof NetworkError) {
+    return `${prefix} ${networkErrorMessage(formatMessage, error)}`;
+  }
   if (error instanceof ApiError) {
     switch (error.status) {
       case 400:
@@ -478,6 +500,7 @@ export interface OauthConsentScreenInput {
  * 404/403 은 preview 든 결정이든 같은 non-enumerable 종료로 접힌다.
  */
 export function oauthConsentScreen(
+  formatMessage: MessageService["formatMessage"],
   input: OauthConsentScreenInput
 ): OauthConsentScreen {
   if (input.decisionTerminal === "already-decided") return { kind: "already-decided" };
@@ -489,11 +512,11 @@ export function oauthConsentScreen(
     if (isOauthRequestUnavailable(input.previewError)) return { kind: "unavailable" };
     return {
       kind: "retry",
-      message: oauthConsentFailureMessage("preview", input.previewError),
+      message: oauthConsentFailureMessage(formatMessage, "preview", input.previewError),
     };
   }
   if (input.data === null) return { kind: "loading" };
-  if (oauthRequestExpiry(input.data.expiresAtMs, input.nowMs).expired) {
+  if (isOauthRequestExpired(input.data.expiresAtMs, input.nowMs)) {
     return { kind: "expired" };
   }
   if (input.data.candidates.length === 0) return { kind: "no-candidate" };
@@ -516,6 +539,7 @@ export type OauthDecisionOutcome =
  *   그 외 → 배너로 사유를 말한다.
  */
 export function classifyOauthDecisionError(
+  formatMessage: MessageService["formatMessage"],
   action: OauthConsentAction,
   error: unknown
 ): OauthDecisionOutcome {
@@ -526,7 +550,7 @@ export function classifyOauthDecisionError(
   if (isOauthRequestUnavailable(error)) {
     return { kind: "terminal", terminal: "unavailable" };
   }
-  return { kind: "failure", message: oauthConsentFailureMessage(action, error) };
+  return { kind: "failure", message: oauthConsentFailureMessage(formatMessage, action, error) };
 }
 
 export interface OauthDecideEnablement {

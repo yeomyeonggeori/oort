@@ -1,7 +1,7 @@
+import type { LocaleService } from "@momo/core/i18n";
 import type { Member, AgentRunProgress, Message } from "@momo/core/lib/api";
 import { fetchMessages } from "@momo/core/lib/api";
-import { agentCardModel, resolveApprovalStatus, type AgentApprovalCard } from "@momo/core/features/timeline/agentCardModel";
-import { approvalHeadTitle } from "@momo/core/features/timeline/agentInitiative";
+import { agentCardModel, resolveApprovalStatus, type AgentApprovalCardModel } from "@momo/core/features/timeline/agentCardModel";
 import { requestBundleModel, runBundleCanDecide, runBundleSnapshot, type RequestBundleContext } from "@momo/core/features/timeline/requestBundle";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { decisionNote } from "@/features/inbox/approvalsPanel";
@@ -18,14 +18,15 @@ import { decisionStageSnapshot, openDecisionStage, type DecisionStageEntry, type
  * 읽어요. 결과가 카드에 있으면 그 결과가 먼저예요(코어 순서). 「이 승인에 이어진 run」을 고르는 일은 부른 쪽의 몫이에요.
  */
 export function approvalBundleContext(
-  card: { bundle?: AgentApprovalCard["bundle"]; approvalId?: string | null },
+  card: { bundle?: AgentApprovalCardModel["bundle"]; approvalId?: string | null },
   member: Member,
   directory: Directory,
   run?: Pick<AgentRunProgress, "bundle" | "phase" | "endReason">
-): Omit<RequestBundleContext, "nowMs"> {
+): Omit<RequestBundleContext, "nowMs" | "formatMessage"> {
   const viewer = memberFor(directory, member.id) ?? member;
   const role = memberFor(directory, member.id)?.role;
   return {
+    showInitiativeInTitle: true,
     viewerMemberId: member.id,
     viewerKind: viewer.kind,
     canDecide: (card.bundle?.canDecide ?? true) && runBundleCanDecide(run, card.approvalId) !== false,
@@ -35,40 +36,52 @@ export function approvalBundleContext(
   };
 }
 
-export function approvalBundleCard(card: AgentApprovalCard, receipt: SettledReceipt | null = settledApprovalFor(card.approvalId)): AgentApprovalCard {
+export function approvalBundleCard(
+  card: AgentApprovalCardModel,
+  receipt: SettledReceipt | null = settledApprovalFor(card.approvalId)
+): AgentApprovalCardModel {
   const status = resolveApprovalStatus(receipt?.status ?? null, card.status);
   return {
-    ...card, title: approvalHeadTitle(card), status,
+    ...card, status,
     decidedByMemberId: receipt?.decidedByMemberId ?? card.decidedByMemberId,
     ...(card.bundle ? { bundle: { ...card.bundle, ...(receipt ? { status } : {}) } } : {}),
   };
 }
 
-function settlement(cards: readonly DecisionStageEntry[]): NonNullable<DecisionStageRequest["onSettled"]> {
-  return (id, outcome) => {
+function settlement(
+  formatMessage: LocaleService["formatMessage"],
+  cards: readonly DecisionStageEntry[]
+): NonNullable<DecisionStageRequest["onSettled"]> {
+  return (id, outcome, accountKey) => {
     if (outcome.kind === "error") return;
     const card = cards.find((entry) => entry.id === id)?.card;
     // 원래 카드와 같은 결정 영수증. 1회 값은 무대의 state에만 남아요.
-    rememberSettledApproval(card?.approvalId, {
-      status: outcome.status ?? "pending", decidedAtMs: outcome.decidedAtMs,
-      decidedByMemberId: outcome.decidedByMemberId, note: decisionNote(outcome).text,
-    });
+    rememberSettledApproval(
+      card?.approvalId,
+      {
+        status: outcome.status ?? "pending", decidedAtMs: outcome.decidedAtMs,
+        decidedByMemberId: outcome.decidedByMemberId, note: decisionNote(outcome, formatMessage).text,
+      },
+      accountKey
+    );
   };
 }
 
-export function openApprovalDecisionStage({ card, member, directory, workspaceId, opener, source }: {
-  card: AgentApprovalCard; member: Member; directory: Directory; workspaceId: string;
+export function openApprovalDecisionStage({ formatMessage, card, member, directory, workspaceId, opener, source }: {
+  formatMessage: LocaleService["formatMessage"];
+  card: AgentApprovalCardModel; member: Member; directory: Directory; workspaceId: string;
   opener: HTMLElement | null; source: () => HTMLElement | null;
 }) {
   const context = approvalBundleContext(card, member, directory);
   const prepared = approvalBundleCard(card);
-  if (!requestBundleModel(prepared, { ...context, nowMs: Date.now() }).canDecide) return;
+  if (!requestBundleModel(prepared, { ...context, formatMessage, nowMs: Date.now() }).canDecide) return;
   const cards = [{ id: card.approvalId!, card: prepared }];
-  openDecisionStage({ workspaceId, cards, context, selectedId: cards[0].id, opener, source, onSettled: settlement(cards) });
+  openDecisionStage({ workspaceId, cards, context, selectedId: cards[0].id, opener, source, onSettled: settlement(formatMessage, cards) });
 }
 
 /** 서버가 decision_mode를 안 보내는 동안에도 칩·요약 줄은 실제 카드를 찾아 열어요. */
-export function openRunDecisionStage({ runs, member, directory, workspaceId, channelId, triggerSeq, opener, fallback }: {
+export function openRunDecisionStage({ formatMessage, runs, member, directory, workspaceId, channelId, triggerSeq, opener, fallback }: {
+  formatMessage: LocaleService["formatMessage"];
   runs: readonly AgentRunProgress[]; member: Member; directory: Directory; workspaceId: string;
   channelId: string; triggerSeq: number; opener: HTMLElement | null; fallback: () => void;
 }) {
@@ -77,7 +90,7 @@ export function openRunDecisionStage({ runs, member, directory, workspaceId, cha
     ?? (opener?.isConnected ? opener.closest<HTMLElement>("[data-message-id]") ?? opener : null);
   const context = approvalBundleContext({}, member, directory);
   const controller = openDecisionStage({ workspaceId, cards: [], context, loading: true, opener, source, onRetry: () => { void load(); },
-    onSettled: (id, outcome) => settlement(entries)(id, outcome) });
+    onSettled: (id, outcome, accountKey) => settlement(formatMessage, entries)(id, outcome, accountKey) });
   const ticket = decisionStageSnapshot()!.ticket;
   let entries: DecisionStageEntry[] = [];
   const current = () => { const snapshot = decisionStageSnapshot(); return snapshot?.ticket === ticket && snapshot.open; };
@@ -96,7 +109,7 @@ export function openRunDecisionStage({ runs, member, directory, workspaceId, cha
           const prepared = approvalBundleCard(card);
           // 그 승인을 가리키는 run의 bundle이 「못 한다」면 무대에 올리지 않아요(서버가 보는 사람 기준으로 판정).
           const run = runs.find((candidate) => runBundleCanDecide(candidate, card.approvalId) !== undefined);
-          if (requestBundleModel(prepared, { ...approvalBundleContext(card, member, directory, run), nowMs: Date.now() }).canDecide) {
+          if (requestBundleModel(prepared, { ...approvalBundleContext(card, member, directory, run), formatMessage, nowMs: Date.now() }).canDecide) {
             found.set(card.approvalId.toLowerCase(), { id: message.id, card: prepared });
           }
         }
@@ -115,7 +128,7 @@ export function openRunDecisionStage({ runs, member, directory, workspaceId, cha
       if (entries.length === 0) { controller.close(); fallback(); return; }
       controller.update({ cards: entries, context: approvalBundleContext(entries[0].card, member, directory), loading: false });
     } catch {
-      controller.update({ loading: false, error: "결정할 카드를 불러오지 못했어요. 다시 불러와 주세요." });
+      controller.update({ loading: false, error: formatMessage("timeline.decisionStage.loadError") });
     }
   }
   void load();

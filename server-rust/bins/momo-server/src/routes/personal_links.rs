@@ -1,5 +1,5 @@
 //! Personal API keys — the organisation's BYOK issued to one person
-//! (#3396, ADR-0147 증보 2026-10-03, 성재 결재 2026-10-03).
+//! (#3396, ADR-0147 증보 2026-10-03, owner 결재 2026-10-03).
 //!
 //! ```text
 //! POST /v1/workspaces/{ws}/personal-keys                 issue (workspace admin)

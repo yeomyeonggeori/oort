@@ -1,6 +1,12 @@
 import {describe, expect, expectTypeOf, it, vi} from 'vitest';
+import {containsSecretKey} from '../features/chat/secretKey';
+import {isOauthRequestUnavailable} from '../features/hostedAgents/oauthConsent';
 import {SCHEDULED_COPY} from '../features/scheduled/copy';
-import {blankCopy, copyStringCount, createCopy, createFlush, createMount, loginBody, member, missingKeys, selfMember} from './index';
+import {ApiError} from '../lib/api';
+import {
+  assertSecretAbsent, blankCopy, copyStringCount, createCopy, createDeferred, createFlush, createMount,
+  createOutOfOrderQueue, loginBody, makeFakeSecret, member, missingKeys, runPermissionLossScenario, selfMember,
+} from './index';
 
 describe('shared testkit', () => {
   it('keeps member defaults and gives every fixture its own arrays', () => {
@@ -92,5 +98,72 @@ describe('copy module lookup and catalog', () => {
     expect(copyStringCount(SCHEDULED_COPY)).toBeGreaterThan(0);
     expect(blankCopy(SCHEDULED_COPY)).toEqual([]);
     expect(createCopy(SCHEDULED_COPY)('trigger.label')).toBe(SCHEDULED_COPY.trigger.label);
+  });
+});
+
+describe('controlled responses', () => {
+  it('rejects with the original error', async () => {
+    const request = createDeferred<string>();
+    const failure = new Error('offline');
+    request.reject(failure);
+    await expect(request.promise).rejects.toBe(failure);
+  });
+
+  it('keeps the first request pending while the second finishes', async () => {
+    const queue = createOutOfOrderQueue<string>();
+    const arrivals: string[] = [];
+    const first = queue.request().then(value => arrivals.push(value));
+    const second = queue.request().then(value => arrivals.push(value));
+    queue.second.resolve('new');
+    await second;
+    expect(arrivals).toEqual(['new']);
+    queue.first.resolve('old');
+    await first;
+    expect(arrivals).toEqual(['new', 'old']);
+    expect(queue.request).toThrow('Unexpected third request');
+  });
+});
+
+describe('permission loss', () => {
+  it.each([403, 404] as const)('keeps access closed after %i and a later failure', async denial => {
+    const seen: number[] = [];
+    let open = false;
+    await runPermissionLossScenario(denial, async status => {
+      seen.push(status);
+      if (status === 200) open = true;
+      else if (isOauthRequestUnavailable(new ApiError(status, 'unavailable'))) open = false;
+      return open;
+    });
+    expect(seen).toEqual([200, denial, 500]);
+  });
+
+  it('catches stale access restored when only the latest error is checked', async () => {
+    const result = runPermissionLossScenario(403, status => status !== 403);
+    await expect(result).rejects.toThrow('closed after 500');
+  });
+
+  it('requires real access before denial and immediate loss on denial', async () => {
+    await expect(runPermissionLossScenario(403, () => false)).rejects.toThrow('open after 200');
+    await expect(runPermissionLossScenario(404, () => true)).rejects.toThrow('closed after 404');
+  });
+});
+
+describe('secret hygiene', () => {
+  it('builds a key recognized by the composer and preserves the supplied prefix', () => {
+    const prefix = ['sk', '-ant-', 'api03-'].join('');
+    expect(containsSecretKey(prefix)).toBe(false);
+    expect(makeFakeSecret(prefix).startsWith(prefix)).toBe(true);
+    expect(containsSecretKey(makeFakeSecret(prefix))).toBe(true);
+  });
+
+  it('checks keys and serialized values without echoing the secret', () => {
+    const secret = makeFakeSecret('whsec_');
+    const store = new Map([['theme', 'dark']]);
+    expect(() => assertSecretAbsent(store, secret)).not.toThrow();
+    expect(() => assertSecretAbsent(store, '')).toThrow('nonempty secret');
+    store.set('cache', JSON.stringify({nested: {secret}}));
+    expect(() => assertSecretAbsent(store, secret)).toThrow(/^Secret retained in storage$/);
+    const snapshot = {[`cache:${secret}`]: 'empty'};
+    expect(() => assertSecretAbsent(Object.entries(snapshot), secret)).toThrow(/^Secret retained in storage$/);
   });
 });

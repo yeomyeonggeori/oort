@@ -10,23 +10,40 @@ import {
   type LoginResponse,
   type Member,
 } from "@momo/core/lib/api";
+import { installCoreHost, resetCoreHost, type SessionPort } from "@momo/core/runtime/host";
 import { NetworkError } from "@momo/core/lib/http";
 import { getServerBase, setServerBase } from "@/lib/serverBase";
 import { applyLogin, clearSession } from "@/lib/session";
 import { useRestoredSession } from "@/app/session";
 import { clearRecentServers } from "./recentServers";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { ConnectPage } from "./ConnectPage";
-import { NEW_WORKSPACE_ENTRY_GUIDE } from "./loginWorkspaceEntry";
+import { SessionNotice } from "@/app/SessionNotice";
+import {
+  clearSessionNotices,
+  getBootUnreachableNotice,
+  markBootUnreachableNotice,
+  markServerSwitchSignedOutNotice,
+  markSessionExpiredNotice,
+} from "@/lib/sessionNotice";
+import { resetUpdateStoreForTest, seedUpdateStateForTest } from "@/features/updates/store";
+import { formatNewWorkspaceEntryGuide } from "./loginWorkspaceEntry";
 import {
   clearPhoneLinkCardForTests,
   readPhoneLinkCard,
 } from "@/features/welcome/phoneLinkCardStore";
 import { firstAgentIsPending } from "@/features/welcome/firstAgentStore";
 import { releaseSessionRestore, holdSessionRestore, sessionRestoreHeld } from "./onboardingSessionHold";
+import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
 
 const FRESH_SIGNUP_SLOT = "oort.freshSignup.v1";
 
 const login = vi.hoisted(() => vi.fn());
+const actualLogin = vi.hoisted(() => ({
+  fn: null as null | typeof import("@momo/core/lib/api").login,
+}));
 const joinWithInvite = vi.hoisted(() => vi.fn());
 const changeMyDisplayName = vi.hoisted(() => vi.fn());
 const fetchRoster = vi.hoisted(() => vi.fn());
@@ -45,6 +62,7 @@ const discoveryMock = vi.hoisted(() =>
 
 vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
+  actualLogin.fn = actual.login;
   return {
     ...actual,
     login: (...args: unknown[]) => login(...args) as Promise<LoginResponse>,
@@ -97,8 +115,8 @@ const session: LoginResponse = {
     id: "00000000-0000-7000-8000-000000000101",
     workspaceId: "00000000-0000-7000-8000-000000000001",
     kind: "human",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   },
   realtimeWebSocketUrl: "wss://example.test/connection/websocket",
 };
@@ -160,13 +178,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mount(onLoggedIn: (next: LoginResponse) => void = () => undefined): HTMLElement {
+// 실패 문장은 사전에서 오므로(#6064) 화면을 한국어 언어 객체 아래에 세운다. 아직 옮기지 않은 가입 화면 글은 그대로다.
+const koLocale = await koreanLocale();
+const inKorean = (child: ReturnType<typeof createElement>) =>
+  createElement(LocaleProvider, { locale: koLocale, children: child });
+
+function mount(
+  onLoggedIn: (next: LoginResponse) => void = () => undefined,
+  locale = koLocale,
+): HTMLElement {
   const host = document.createElement("div");
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(createElement(ConnectPage, { onLoggedIn }));
+    mountedRoot?.render(createElement(LocaleProvider, { locale, children: createElement(ConnectPage, { onLoggedIn }) }));
   });
   return host;
 }
@@ -186,7 +212,7 @@ function mountGate(): HTMLElement {
   mountedHost = host;
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(createElement(SessionGate));
+    mountedRoot?.render(inKorean(createElement(SessionGate)));
   });
   return host;
 }
@@ -538,7 +564,7 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     const watch = watchInputScreens();
     const onLoggedIn = vi.fn();
     mount(onLoggedIn);
-    fill("login-email", "seongjae@dawn.example");
+    fill("login-email", "jihu@dawn.example");
     fill("login-password", "correct-horse");
     await submitForm();
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledWith(session));
@@ -555,11 +581,11 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     expect(guideLine()).toBe("다시 왔군요. 이메일로 들어가요.");
     expect(guideExpression()).toBe("idle");
     expect(q("login-submit")?.textContent).toBe("들어가기");
-    fill("login-email", "seongjae@dawn.example");
+    fill("login-email", "jihu@dawn.example");
     fill("login-password", "correct-horse");
     await submitForm();
     await vi.waitFor(() => {
-      expect(login).toHaveBeenCalledWith("seongjae@dawn.example", "correct-horse", "");
+      expect(login).toHaveBeenCalledWith("jihu@dawn.example", "correct-horse", "");
     });
     expect(onLoggedIn).toHaveBeenCalledWith(session);
     expect(joinWithInvite).not.toHaveBeenCalled();
@@ -571,7 +597,7 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     let resolve: (value: LoginResponse) => void = () => undefined;
     login.mockImplementation(() => new Promise<LoginResponse>((r) => (resolve = r)));
     mount();
-    fill("login-email", "seongjae@dawn.example");
+    fill("login-email", "jihu@dawn.example");
     fill("login-password", "correct-horse");
     await submitForm();
     expect(guideExpression()).toBe("thinking");
@@ -604,7 +630,7 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     function readyForm() {
       setServerBase("https://team.example.com");
       mount();
-      fill("login-email", "seongjae@dawn.example");
+      fill("login-email", "jihu@dawn.example");
       fill("login-password", "correct-horse");
     }
 
@@ -640,7 +666,7 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
       const pending = pendingLogin();
       readyForm();
       submitEvent();
-      expect((q("login-email") as HTMLInputElement).value).toBe("seongjae@dawn.example");
+      expect((q("login-email") as HTMLInputElement).value).toBe("jihu@dawn.example");
       expect((q("login-email") as HTMLInputElement).disabled).toBe(false);
       expect((q("login-password") as HTMLInputElement).disabled).toBe(false);
       expect((q("onboarding-back") as HTMLButtonElement).disabled).toBe(true);
@@ -687,7 +713,7 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
       const onLoggedIn = vi.fn();
       setServerBase("https://team.example.com");
       mount(onLoggedIn);
-      fill("login-email", "seongjae@dawn.example");
+      fill("login-email", "jihu@dawn.example");
       fill("login-password", "correct-horse");
       submitEvent();
       const errors: unknown[][] = [];
@@ -703,27 +729,28 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     });
   });
 
-  it("on a rejected sign-in: 당황, the error at the password field with the next step, and the password gone", async () => {
+  it("on a rejected sign-in: 당황, one uniform banner with no per-field red line, and the password gone (#6493)", async () => {
     setServerBase("https://team.example.com");
     login.mockRejectedValue(new ApiError(401, "invalid credentials"));
     const onLoggedIn = vi.fn();
     mount(onLoggedIn);
-    fill("login-email", "seongjae@dawn.example");
+    fill("login-email", "jihu@dawn.example");
     fill("login-password", "wrong-horse");
     await submitForm();
-    await vi.waitFor(() => expect(q("login-password-error")).not.toBeNull());
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
     expect(guideExpression()).toBe("flustered");
     expect(guideLine()).toBe("들어가지 못했어요.");
     expect((q("login-password") as HTMLInputElement).value).toBe("");
     expect(focused()).toBe("login-password");
-    const error = q("login-password-error");
-    expect(error?.getAttribute("role")).toBe("alert");
-    expect(error?.textContent).toMatch(/다시 넣고/);
-    expect(q("login-password")?.getAttribute("aria-describedby")).toBe("connect-password-error");
-    expect(q("login-error")).toBeNull();
+    const error = q("login-error");
+    expect(error?.textContent).toBe("이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.");
+    expect(q("login-email-error")).toBeNull();
+    expect(q("login-password-error")).toBeNull();
+    expect(q("login-email")?.getAttribute("aria-invalid")).toBeNull();
+    expect(q("login-password")?.getAttribute("aria-invalid")).toBeNull();
     expect(onLoggedIn).not.toHaveBeenCalled();
     fill("login-password", "x");
-    expect(q("login-password-error")).toBeNull();
+    expect(q("login-error")).toBeNull();
     expect(guideExpression()).toBe("idle");
   });
 
@@ -735,7 +762,7 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     await submitForm();
     expect(q("login-email-error")?.textContent).toBe("이메일을 넣으세요.");
     expect(login).not.toHaveBeenCalled();
-    fill("login-email", "seongjae@dawn.example");
+    fill("login-email", "jihu@dawn.example");
     await submitForm();
     expect(q("login-password-error")?.textContent).toBe("비밀번호를 넣으세요.");
     expect(login).not.toHaveBeenCalled();
@@ -745,7 +772,7 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
     setServerBase("https://team.example.com");
     login.mockRejectedValue(new NetworkError("unreachable", 15_000));
     mount();
-    fill("login-email", "seongjae@dawn.example");
+    fill("login-email", "jihu@dawn.example");
     fill("login-password", "correct-horse");
     await submitForm();
     await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
@@ -785,28 +812,319 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
   it("names the escape hatch in the words a new workspace's success panel tells people to look for (#4198)", () => {
     setServerBase("https://team.example.com");
     mount();
-    // 새 워크스페이스를 만든 직후의 안내(`NEW_WORKSPACE_ENTRY_GUIDE`)는 이 두 이름을 부른다. 옛 안내는
+    // 새 워크스페이스를 만든 직후의 안내는 이 두 이름을 부른다. 옛 안내는
     // 로그인 폼이 받지 않는 값(슬러그)을 약속했다(서버는 슬러그를 400으로 거절한다). 여기서는
     // **화면에 그려진 글자**를 읽어 안내가 부르는 이름과 맞는지 잰다.
     const toggle = q("login-workspace-toggle")?.textContent ?? "";
+    const guide = formatNewWorkspaceEntryGuide(koLocale.service.formatMessage);
     expect(toggle).toBe("다른 워크스페이스로 로그인");
-    expect(NEW_WORKSPACE_ENTRY_GUIDE).toContain(`「${toggle}」`);
+    expect(guide).toContain(`「${toggle}」`);
 
     click("login-workspace-toggle");
     const label = document.querySelector('label[for="connect-workspace"]')?.textContent ?? "";
-    const fieldName = label.replace(/\s*\(선택\)\s*$/, "");
-    expect(fieldName).toBe("워크스페이스 ID");
-    expect(NEW_WORKSPACE_ENTRY_GUIDE).toContain(`${fieldName} 칸`);
-    // 그 칸은 슬러그를 받는 칸이라고 말하지 않는다.
+    expect(label).toBe("워크스페이스");
+    expect(label).not.toContain("(선택)");
+    expect(guide).toContain(`${label} 칸`);
+    // 그 칸은 기술 용어 대신 쉬운 낱말을 쓰고, ID 안내를 자리 표시에 남긴다.
     expect(label).not.toContain("슬러그");
+    const hint = document.querySelector("#connect-workspace-hint")?.textContent ?? "";
+    expect(hint).toBe(
+      "만들 때 정한 영문 이름이에요. 비워 두면 이 서버의 기본 워크스페이스로 들어가요."
+    );
+    expect(q("login-workspace")?.getAttribute("placeholder")).toBe(
+      "예: my-team 또는 워크스페이스 ID"
+    );
+  });
+
+  it("shows the exact same 401 sentence for nonexistent name, non-member workspace, and wrong password (#6493)", async () => {
+    setServerBase("https://team.example.com");
+    const seen: string[] = [];
+    const cases: Array<[string, string, string]> = [
+      ["member@example.test", "secret-1", "no-such-team"],
+      ["member@example.test", "secret-1", "other-team"],
+      ["member@example.test", "wrong-pw", "existing-team"],
+    ];
+    mount();
+    click("login-workspace-toggle");
+    for (const [e, p, ws] of cases) {
+      login.mockRejectedValueOnce(new ApiError(401, "invalid credentials"));
+      fill("login-email", e);
+      fill("login-password", p);
+      fill("login-workspace", ws);
+      await submitForm();
+      await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+      seen.push(q("login-error")?.textContent ?? "");
+      expect(q("login-email")?.getAttribute("aria-invalid")).toBeNull();
+      expect(q("login-password")?.getAttribute("aria-invalid")).toBeNull();
+      expect(q("login-workspace")?.getAttribute("aria-invalid")).toBeNull();
+      expect(q("login-email")?.getAttribute("aria-describedby") ?? "").not.toContain(
+        "connect-login-error-message"
+      );
+      expect(q("login-password")?.getAttribute("aria-describedby") ?? "").not.toContain(
+        "connect-login-error-message"
+      );
+      expect(q("login-workspace")?.getAttribute("aria-describedby") ?? "").not.toContain(
+        "connect-login-error-message"
+      );
+    }
+    expect(seen).toEqual([
+      "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.",
+      "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.",
+      "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.",
+    ]);
+  });
+
+  it("sends typed workspace names verbatim without trimming/lowercasing, and keeps blank identical (#6493)", async () => {
+    setServerBase("https://team.example.com");
+    mount();
+    fill("login-email", "jihu@dawn.example");
+    fill("login-password", "correct-horse");
+    await submitForm();
+    await vi.waitFor(() => expect(login).toHaveBeenCalledTimes(1));
+    expect(login).toHaveBeenLastCalledWith("jihu@dawn.example", "correct-horse", "");
+
+    login.mockClear();
+    click("login-workspace-toggle");
+    fill("login-workspace", "  My-Team  ");
+    await submitForm();
+    await vi.waitFor(() => expect(login).toHaveBeenCalledTimes(1));
+    expect(login).toHaveBeenLastCalledWith("jihu@dawn.example", "correct-horse", "  My-Team  ");
+  });
+
+  it("does not block name-shaped workspace input, shows name-or-ID 400 copy, and shows 429 rate-limit copy (#6493)", async () => {
+    setServerBase("https://team.example.com");
+    mount();
+    click("login-workspace-toggle");
+    fill("login-email", "jihu@dawn.example");
+    fill("login-password", "correct-horse");
+    fill("login-workspace", "my-team-01");
+
+    login.mockRejectedValueOnce(
+      new ApiError(400, "workspace must be a workspace id (uuid) or a workspace name (lowercase)")
+    );
+    await submitForm();
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+    expect(login).toHaveBeenCalledWith("jihu@dawn.example", "correct-horse", "my-team-01");
+    const err400 = q("login-error")?.textContent ?? "";
+    expect(err400).toContain("이름 또는 ID 형식");
+    expect(err400).not.toContain("워크스페이스 ID 형식");
+
+    login.mockRejectedValueOnce(new ApiError(429, "too many attempts"));
+    await submitForm();
+    await vi.waitFor(() =>
+      expect(q("login-error")?.textContent).toBe("시도가 너무 많아요. 잠시 뒤에 다시 해 보세요.")
+    );
+  });
+
+  it("sends zero requests and renders no workspace preview while typing in the workspace box (#6493)", () => {
+    setServerBase("https://team.example.com");
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    mount();
+    click("login-workspace-toggle");
+    for (const partial of ["m", "my", "my-", "my-team"]) {
+      fill("login-workspace", partial);
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(login).not.toHaveBeenCalled();
+    const fieldWrap = document.querySelector("#connect-workspace-field");
+    expect(fieldWrap?.querySelectorAll("img").length ?? 0).toBe(0);
+    fetchSpy.mockRestore();
+  });
+
+  it("focuses the workspace input on workspace-400 (expanding if collapsed) while keeping 401/429/network focus (#6515)", async () => {
+    setServerBase("https://team.example.com");
+    mount();
+    fill("login-email", "jihu@dawn.example");
+    fill("login-password", "correct-horse");
+
+    // 1) 펼친 상태에서 워크스페이스 모양 400 -> 초점은 워크스페이스 칸, 비밀번호 유지.
+    click("login-workspace-toggle");
+    fill("login-workspace", "bad name");
+    login.mockRejectedValueOnce(
+      new ApiError(400, "workspace must be a workspace id (uuid) or a workspace name (lowercase)")
+    );
+    await submitForm();
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+    expect(document.activeElement).toBe(q("login-workspace"));
+    expect((q("login-password") as HTMLInputElement).value).toBe("correct-horse");
+
+    // 2) 접힌 상태에서 워크스페이스 모양 400 -> 자동으로 펼치고 초점은 워크스페이스 칸.
+    click("login-workspace-toggle");
+    expect(q("login-workspace")).toBeNull();
+    login.mockRejectedValueOnce(
+      new ApiError(400, "workspace must be a workspace id (uuid) or a workspace name (lowercase)")
+    );
+    await submitForm();
+    await vi.waitFor(() => expect(q("login-workspace")).not.toBeNull());
+    expect(q("login-workspace-toggle")?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(q("login-workspace"));
+
+    // 3) 워크스페이스 문장이 아닌 일반 400 -> 접힌 상태 유지, 초점은 들어가기 단추.
+    click("login-workspace-toggle");
+    expect(q("login-workspace")).toBeNull();
+    login.mockRejectedValueOnce(new ApiError(400, "body shape rejected"));
+    await submitForm();
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+    expect(q("login-workspace")).toBeNull();
+    expect(document.activeElement).toBe(q("login-submit"));
+
+    // 4) 회귀: 429 · 네트워크는 들어가기 단추, 401은 비밀번호 칸(비밀번호 비움).
+    login.mockRejectedValueOnce(new ApiError(429, "too many attempts"));
+    await submitForm();
+    await vi.waitFor(() =>
+      expect(q("login-error")?.textContent).toBe("시도가 너무 많아요. 잠시 뒤에 다시 해 보세요.")
+    );
+    expect(document.activeElement).toBe(q("login-submit"));
+
+    login.mockRejectedValueOnce(new NetworkError("unreachable", 15_000));
+    await submitForm();
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+    expect(document.activeElement).toBe(q("login-submit"));
+
+    login.mockRejectedValueOnce(new ApiError(401, "invalid credentials"));
+    await submitForm();
+    await vi.waitFor(() =>
+      expect(q("login-error")?.textContent).toBe(
+        "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요."
+      )
+    );
+    expect(document.activeElement).toBe(q("login-password"));
+    expect((q("login-password") as HTMLInputElement).value).toBe("");
+  });
+
+  it("clears the workspace value when collapsed so a collapsed login omits the workspace key and re-expanding is blank (#6515)", async () => {
+    setServerBase("https://team.example.com");
+    const fetchMock = vi.fn(
+      async (_input: unknown, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            accessToken: session.accessToken,
+            refreshToken: session.refreshToken,
+            realtimeWebSocketUrl: session.realtimeWebSocketUrl,
+            member: session.member,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        )
+    );
+    const stubSession: SessionPort = {
+      getAccessToken: () => null,
+      getRefreshToken: () => null,
+      getPersistedSession: () => null,
+      applyLogin: () => {},
+      applyRotation: () => {},
+      markAuthExpired: () => {},
+      clearSession: () => {},
+    };
+    installCoreHost({
+      apiBase: () => "https://team.example.com",
+      absoluteApiBase: () => "https://team.example.com",
+      buildMode: () => "test",
+      session: stubSession,
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    login.mockImplementation((...args: unknown[]) =>
+      actualLogin.fn!(
+        args[0] as string,
+        args[1] as string,
+        args[2] as string | undefined
+      )
+    );
+
+    try {
+      mount();
+      fill("login-email", "jihu@dawn.example");
+      fill("login-password", "correct-horse");
+      click("login-workspace-toggle");
+      fill("login-workspace", "my-team");
+      // 접으면 값이 비워져야 한다.
+      click("login-workspace-toggle");
+      expect(q("login-workspace")).toBeNull();
+
+      await submitForm();
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      const init = fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined;
+      const body = JSON.parse(init?.body ?? "{}") as Record<string, unknown>;
+      expect(body).toEqual({ email: "jihu@dawn.example", password: "correct-horse" });
+      expect("workspace" in body).toBe(false);
+
+      // 다시 펼치면 빈 칸이다.
+      click("login-workspace-toggle");
+      expect((q("login-workspace") as HTMLInputElement).value).toBe("");
+    } finally {
+      resetCoreHost();
+    }
+  });
+
+  it("renders RuntimeBadge title from the dictionary with zero Hangul on English sign-in (#6515)", async () => {
+    setServerBase("https://team.example.com");
+    const enLocale = await createAppLocale(
+      {
+        readPreference: () => "en-US",
+        writePreference: () => undefined,
+        readDevice: () => ({ languages: ["ko-KR"] }),
+      },
+      { applyLang: () => undefined }
+    );
+    mount(vi.fn(), enLocale);
+    const badgeTitle = q("runtime-badge")?.getAttribute("title") ?? "";
+    expect(badgeTitle).toBe("Running in a browser tab");
+    expect(badgeTitle).not.toMatch(/\p{Script=Hangul}/u);
+  });
+
+  it("links the focused workspace input to the 400 error message without duplicating default-workspace guidance (#6555)", async () => {
+    setServerBase("https://team.example.com");
+    mount();
+    fill("login-email", "jihu@dawn.example");
+    fill("login-password", "correct-horse");
+    click("login-workspace-toggle");
+    fill("login-workspace", "bad name");
+
+    login.mockRejectedValueOnce(
+      new ApiError(400, "workspace must be a workspace id (uuid) or a workspace name (lowercase)")
+    );
+    await submitForm();
+    await vi.waitFor(() => expect(q("login-error")).not.toBeNull());
+
+    const wsInput = q("login-workspace")!;
+    expect(document.activeElement).toBe(wsInput);
+    expect(wsInput.getAttribute("aria-invalid")).toBe("true");
+    const describedBy = (wsInput.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+    expect(describedBy).toContain("connect-login-error-message");
+    expect(describedBy).toContain("connect-workspace-hint");
+    const errNode = document.getElementById("connect-login-error-message");
+    expect(errNode?.textContent).toBe("워크스페이스 이름 또는 ID 형식이 아니에요.");
+
+    // 비워 둘 때의 안내는 칸 아래 도움말 한 곳에만 보인다.
+    const formText = document.querySelector('[data-testid="onboarding-sign-in"]')?.textContent ?? "";
+    expect(formText.match(/비워 두면/g)?.length ?? 0).toBe(1);
+
+    // 값을 다시 치면 워크스페이스 400 틀림 표시와 오류 낭독 연결이 풀린다.
+    fill("login-workspace", "my-team");
+    expect(q("login-workspace")?.getAttribute("aria-invalid")).toBeNull();
+    expect(q("login-workspace")?.getAttribute("aria-describedby")).toBe("connect-workspace-hint");
+  });
+
+  it("applies keep-all and anywhere overflow-wrap on shared OnboardingFieldBlock help text (#6555)", async () => {
+    setServerBase("https://team.example.com");
+    mount();
+    click("login-workspace-toggle");
+    const hint = document.getElementById("connect-workspace-hint");
+    expect(hint).not.toBeNull();
+    const tokens = (hint?.className ?? "").split(/\s+/).filter(Boolean);
+    expect(tokens).toContain("break-keep");
+    expect(tokens).toContain("[overflow-wrap:anywhere]");
+
+    const css = await compileTokensCss(tokens);
+    expect(css).toContain("word-break: keep-all");
+    expect(css).toContain("overflow-wrap: anywhere");
   });
 });
 
-async function joinFromLink(options: { name?: string } = {}) {
+async function joinFromLink(options: { name?: string; locale?: AppLocale } = {}) {
   window.history.replaceState(null, "", `/?code=${CODE}`);
   const onLoggedIn = vi.fn();
-  mount(onLoggedIn);
-  fill("login-email", "seongjae@dawn.example");
+  mount(onLoggedIn, options.locale);
+  fill("login-email", "jihu@dawn.example");
   fill("login-password", "new-pass");
   if (options.name !== undefined) fill("onboarding-profile-name", options.name);
   await submitForm();
@@ -816,8 +1134,8 @@ async function joinFromLink(options: { name?: string } = {}) {
 describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
   it("needs exactly one input screen when a link opened it", async () => {
     const watch = watchInputScreens();
-    const onLoggedIn = await joinFromLink({ name: "성재" });
-    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "성재" });
+    const onLoggedIn = await joinFromLink({ name: "지후" });
+    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "지후" });
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
     watch.stop();
     expect(watch.seen).toEqual(["join"]);
@@ -840,12 +1158,12 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
   });
 
   it("joins, saves the name, and lands with the renamed member", async () => {
-    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "성재" });
-    const onLoggedIn = await joinFromLink({ name: "성재" });
+    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "지후" });
+    const onLoggedIn = await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
-    expect(joinWithInvite).toHaveBeenCalledWith(CODE, "seongjae@dawn.example", "new-pass");
-    expect(changeMyDisplayName).toHaveBeenCalledWith(session.member.workspaceId, "성재");
-    expect(onLoggedIn.mock.calls[0]?.[0].member.displayName).toBe("성재");
+    expect(joinWithInvite).toHaveBeenCalledWith(CODE, "jihu@dawn.example", "new-pass");
+    expect(changeMyDisplayName).toHaveBeenCalledWith(session.member.workspaceId, "지후");
+    expect(onLoggedIn.mock.calls[0]?.[0].member.displayName).toBe("지후");
   });
 
   it("joins without a PATCH when the name is left empty", async () => {
@@ -869,10 +1187,10 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     let patchedAfter = -1;
     changeMyDisplayName.mockImplementation(async () => {
       patchedAfter = writes.length;
-      return { ...session.member, displayName: "성재" };
+      return { ...session.member, displayName: "지후" };
     });
     try {
-      const onLoggedIn = await joinFromLink({ name: "성재" });
+      const onLoggedIn = await joinFromLink({ name: "지후" });
       await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
       expect(writes).toHaveLength(1);
       expect(patchedAfter).toBe(1);
@@ -885,14 +1203,13 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     }
   });
 
-  it("goes straight to the first conversation when the team already has an active agent", async () => {
+  it("keeps personal local-agent first-run stage pending even when the team already has an active agent (#6616)", async () => {
     fetchRoster.mockResolvedValue([
       { id: "a1", workspaceId: session.member.workspaceId, kind: "agent", status: "active", displayName: "김인턴", handle: "intern", channelCount: 1, channelIds: [], capabilities: [] },
     ]);
     const onLoggedIn = await joinFromLink();
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
-    expect(fetchRoster).toHaveBeenCalledWith(session.member.workspaceId);
-    expect(firstAgentIsPending(session.member.workspaceId)).toBe(false);
+    expect(firstAgentIsPending(session.member.workspaceId)).toBe(true);
     expect(readPhoneLinkCard(session.member.workspaceId)).toBe("pending");
   });
 
@@ -923,7 +1240,7 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
 
   it("does not block the join on a name-save failure, and says where to change it", async () => {
     changeMyDisplayName.mockRejectedValue(new ApiError(500, "engine boom"));
-    const onLoggedIn = await joinFromLink({ name: "성재" });
+    const onLoggedIn = await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
     expect(q("onboarding-profile-banner")?.textContent).toContain(
       "설정 › 프로필에서 언제든 바꿀 수 있어요"
@@ -942,23 +1259,23 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
 
   it("re-arms the save when the name is edited after a failure", async () => {
     changeMyDisplayName.mockRejectedValueOnce(new ApiError(500, "engine boom"));
-    const onLoggedIn = await joinFromLink({ name: "성재" });
+    const onLoggedIn = await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
-    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "곽성재2" });
-    fill("onboarding-profile-name", "곽성재2");
+    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "한지후2" });
+    fill("onboarding-profile-name", "한지후2");
     expect(q("onboarding-profile-banner")).toBeNull();
     expect(q("login-submit")?.textContent).toBe("팀에 들어가기");
     await submitForm();
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
-    expect(changeMyDisplayName).toHaveBeenLastCalledWith(session.member.workspaceId, "곽성재2");
+    expect(changeMyDisplayName).toHaveBeenLastCalledWith(session.member.workspaceId, "한지후2");
     expect(joinWithInvite).toHaveBeenCalledTimes(1);
   });
 
   it("다시 시도 re-sends the current name", async () => {
     changeMyDisplayName.mockRejectedValueOnce(new ApiError(500, "engine boom"));
-    const onLoggedIn = await joinFromLink({ name: "성재" });
+    const onLoggedIn = await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
-    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "성재" });
+    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "지후" });
     const retry = q("onboarding-profile-banner")?.querySelector("button") as HTMLButtonElement;
     await act(async () => retry.click());
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
@@ -974,6 +1291,25 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     );
     expect((q("login-submit") as HTMLButtonElement).disabled).toBe(true);
     expect(joinWithInvite).not.toHaveBeenCalled();
+  });
+
+  it("shows the paused guest invite notice in English without Hangul", async () => {
+    const locale = await createAppLocale({
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["ko-KR"] }),
+    }, { applyLang: () => undefined });
+    joinWithInvite.mockRejectedValue(
+      new ApiError(400, "Guest invites paused", "guest_invites_paused")
+    );
+
+    await joinFromLink({ locale });
+
+    const banner = q("login-error");
+    expect(banner?.textContent).toContain(
+      "Guest invites are paused until per-channel invites are ready. Contact a workspace admin."
+    );
+    expect(banner?.textContent).not.toMatch(/\p{Script=Hangul}/u);
   });
 
   it("puts a code verdict in place, with 당황 and a way back to paste a new link", async () => {
@@ -1051,7 +1387,7 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
 
   it("says it is saving the name, not joining, while a name retry runs", async () => {
     changeMyDisplayName.mockRejectedValueOnce(new ApiError(500, "engine boom"));
-    await joinFromLink({ name: "성재" });
+    await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
     changeMyDisplayName.mockImplementation(() => new Promise(() => undefined));
     const retry = q("onboarding-profile-banner")?.querySelector("button") as HTMLButtonElement;
@@ -1079,9 +1415,9 @@ describe("join session hold (BZ-6b, kept through the merge)", () => {
   });
 
   it("releases the hold once when the name is saved", async () => {
-    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "성재" });
+    changeMyDisplayName.mockResolvedValue({ ...session.member, displayName: "지후" });
     releaseSessionRestoreMock.mockClear();
-    const onLoggedIn = await joinFromLink({ name: "성재" });
+    const onLoggedIn = await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(onLoggedIn).toHaveBeenCalledTimes(1));
     expect(releaseSessionRestoreMock).toHaveBeenCalledTimes(1);
     expect(sessionRestoreHeld()).toBe(false);
@@ -1089,7 +1425,7 @@ describe("join session hold (BZ-6b, kept through the merge)", () => {
 
   it("holds through a name-save failure and releases once on 계속", async () => {
     changeMyDisplayName.mockRejectedValue(new ApiError(500, "engine boom"));
-    await joinFromLink({ name: "성재" });
+    await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
     expect(sessionRestoreHeld()).toBe(true);
     releaseSessionRestoreMock.mockClear();
@@ -1100,7 +1436,7 @@ describe("join session hold (BZ-6b, kept through the merge)", () => {
 
   it("releases the hold once on unmount mid-flow", async () => {
     changeMyDisplayName.mockRejectedValue(new ApiError(500, "engine boom"));
-    await joinFromLink({ name: "성재" });
+    await joinFromLink({ name: "지후" });
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
     releaseSessionRestoreMock.mockClear();
     act(() => {
@@ -1126,9 +1462,9 @@ describe("join session hold (BZ-6b, kept through the merge)", () => {
     changeMyDisplayName.mockRejectedValue(new ApiError(500, "engine boom"));
     window.history.replaceState(null, "", `/?code=${CODE}`);
     mountGate();
-    fill("login-email", "seongjae@dawn.example");
+    fill("login-email", "jihu@dawn.example");
     fill("login-password", "new-pass");
-    fill("onboarding-profile-name", "성재");
+    fill("onboarding-profile-name", "지후");
     await submitForm();
     await vi.waitFor(() => expect(q("onboarding-profile-banner")).not.toBeNull());
     expect(q("onboarding-join")).not.toBeNull();
@@ -1159,5 +1495,130 @@ describe("join session hold (BZ-6b, kept through the merge)", () => {
     });
     expect(restoreSession).not.toHaveBeenCalled();
     expect(q("session-restoring")).toBeNull();
+  });
+});
+
+// 지키는 것(#6919, 위쪽 띠 시안 12-11 B-2 · C-3): 로그인 열의 업데이트 · 오프라인 · 세션 안내는 한 벌의 둥근 안내 줄이고(같은 부품 · 같은 값),
+// 업데이트 → 오프라인 → 세션 안내 차례로 열 간격 그대로 쌓인다. 기기가 오프라인이면 「서버에 닿지 못했어요」는 서지 않고(오프라인 안내 하나만),
+// 사실은 남아 온라인으로 돌아오면 다시 선다. 만료 · 서버를 바꿔 끝남은 오프라인이어도 선다.
+describe("로그인 열의 안내 줄 한 벌 (#6919)", () => {
+  const NOTICE_IDS = ["connect-update-notice", "connect-offline", "boot-unreachable-notice", "session-expired-notice", "server-switch-signed-out-notice"];
+
+  afterEach(() => {
+    act(() => {
+      clearSessionNotices();
+      resetUpdateStoreForTest();
+    });
+  });
+
+  function mountWithNotices(): HTMLElement {
+    setServerBase("https://team.example.com");
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedHost = host;
+    mountedRoot = createRoot(host);
+    act(() => {
+      mountedRoot?.render(
+        inKorean(
+          createElement(ConnectPage, {
+            onLoggedIn: () => undefined,
+            sessionNotice: createElement(SessionNotice, { onRetryRestore: vi.fn() }),
+          })
+        )
+      );
+    });
+    return host;
+  }
+
+  function goOffline(): void {
+    act(() => {
+      online = false;
+      window.dispatchEvent(new Event("offline"));
+    });
+  }
+
+  function goOnline(): void {
+    act(() => {
+      online = true;
+      window.dispatchEvent(new Event("online"));
+    });
+  }
+
+  const standing = () => NOTICE_IDS.filter((id) => q(id) !== null);
+
+  it("업데이트 · 오프라인 · 세션 안내가 같은 둥근 줄로, 업데이트 → 오프라인 → 세션 차례로 서버 칩 아래 · 이메일 칸 위에 선다", () => {
+    seedUpdateStateForTest({
+      kind: "available",
+      update: { version: "0.1.48", currentVersion: "0.1.47", notes: "", publishedAt: "2026-12-12T00:00:00Z" },
+    });
+    markSessionExpiredNotice();
+    mountWithNotices();
+    goOffline();
+    expect(standing()).toEqual(["connect-update-notice", "connect-offline", "session-expired-notice"]);
+    const rows = standing().map((id) => q(id) as HTMLElement);
+    // 열 간격(--spacing-4) 그대로: 세 줄이 같은 부모(열의 화면 칸) 아래 형제로 서고 감싸는 상자가 없다.
+    const parent = q("login-email")?.closest("form")?.parentElement ?? null;
+    expect(parent).not.toBeNull();
+    expect(q("onboarding-sign-in")?.contains(parent)).toBe(true);
+    for (const row of rows) expect(row.parentElement, row.dataset.testid).toBe(parent);
+    for (let i = 1; i < rows.length; i += 1) {
+      expect(rows[i - 1].compareDocumentPosition(rows[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(q("connect-server-chip")!.compareDocumentPosition(rows[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rows[rows.length - 1].compareDocumentPosition(q("login-email")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // 같은 부품 · 같은 값: 둥근 안내 띠 · 서버 줄의 면(--surface + --elevation-rest). 각진 회색 띠(bar · --surface-hover)는 남지 않는다.
+    for (const row of rows) {
+      const classes = row.className.split(/\s+/);
+      expect(row.getAttribute("data-inline-banner-variant"), row.dataset.testid).toBe("band");
+      expect(classes, row.dataset.testid).toEqual(expect.arrayContaining(["rounded-lg", "bg-surface", "shadow-sm"]));
+      expect(classes, row.dataset.testid).not.toContain("bg-surface-muted");
+      expect(classes, row.dataset.testid).not.toContain("bg-surface-hover");
+    }
+    // 업데이트 단추는 세션 안내 「다시 시도」와 같은 단추(서버 줄 「선택」의 onboarding-action-sm).
+    const updateButton = q("connect-update-notice")?.querySelector("button");
+    expect(updateButton?.textContent).toBe("지금 업데이트");
+    expect(updateButton?.className.split(/\s+/)).toContain("onboarding-action-sm");
+    // 문장은 사전 문장 그대로이고 화면에서만 첫 문장(굵게)과 나머지(보조 줄)로 나뉜다.
+    const offline = q("connect-offline");
+    expect(offline?.querySelector("[data-inline-banner-message]")?.textContent).toBe("오프라인입니다. ");
+    expect(offline?.querySelector("[data-inline-banner-detail]")?.textContent).toBe("네트워크가 연결되면 다시 시도하세요.");
+    expect(offline?.textContent).toBe("오프라인입니다. 네트워크가 연결되면 다시 시도하세요.");
+  });
+
+  it("기기가 오프라인이면 서버 안내는 서지 않고 오프라인 안내 하나만 선다. 온라인으로 돌아오면 서버 안내가 다시 선다", () => {
+    markBootUnreachableNotice();
+    mountWithNotices();
+    expect(standing()).toEqual(["boot-unreachable-notice"]);
+    goOffline();
+    expect(standing()).toEqual(["connect-offline"]);
+    // 사실은 남는다: 그리기만 쉰다.
+    expect(getBootUnreachableNotice()).toBe(true);
+    goOnline();
+    expect(standing()).toEqual(["boot-unreachable-notice"]);
+    expect(q("boot-unreachable-notice")?.querySelector("button")?.textContent).toBe("다시 시도");
+  });
+
+  it("처음부터 오프라인으로 열려도 서버 안내는 서지 않는다", () => {
+    online = false;
+    markBootUnreachableNotice();
+    mountWithNotices();
+    expect(standing()).toEqual(["connect-offline"]);
+    goOnline();
+    expect(standing()).toEqual(["boot-unreachable-notice"]);
+  });
+
+  it.each([
+    { name: "만료", mark: () => markSessionExpiredNotice(), testId: "session-expired-notice" },
+    {
+      name: "서버를 바꿔 끝남",
+      mark: () => markServerSwitchSignedOutNotice("https://old.oort.test"),
+      testId: "server-switch-signed-out-notice",
+    },
+  ])("$name 안내는 오프라인이어도 오프라인 안내 아래에 그대로 선다", ({ mark, testId }) => {
+    mark();
+    markBootUnreachableNotice();
+    mountWithNotices();
+    goOffline();
+    expect(standing()).toEqual(["connect-offline", testId]);
   });
 });

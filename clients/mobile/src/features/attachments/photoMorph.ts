@@ -10,14 +10,14 @@
 // =============================================================================
 
 export type MorphTarget = 'menu' | 'card';
-export type MorphPhase = 'menu' | 'opening' | 'card' | 'closing';
+type MorphPhase = 'menu' | 'opening' | 'card' | 'closing';
 
 export interface MorphState {
   target: MorphTarget;
   settled: boolean;
 }
 
-export type MorphEvent =
+type MorphEvent =
   | {type: 'open'}
   | {type: 'back'}
   | {type: 'settled'; target: MorphTarget}

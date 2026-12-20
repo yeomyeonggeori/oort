@@ -1,4 +1,5 @@
 import type {Channel} from '@momo/core/lib/api';
+import {formatFailureWithReason} from '@momo/core/lib/http';
 import {
   channelPreviewFailure,
   previewInReadingOrder,
@@ -6,8 +7,8 @@ import {
   type ChannelPreviewFailure,
   type PreviewMessage,
 } from '@momo/core/features/channels/browse';
-import {deletedFoldLabel} from '@momo/core/features/timeline/deletedFold';
-import {GONE_MEMBER_LABEL} from '@momo/core/features/workspace/directory';
+import {DELETED_TOMBSTONE_KEY} from '@momo/core/features/timeline/deletedFold';
+import {GONE_MEMBER_LABEL_KEY} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, View, type RefreshControlProps} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -162,9 +163,10 @@ export function ChannelPreviewView({
     setPlaced(true);
   }, []);
   const gone = state === 'error' && loadFailure?.kind === 'notFound';
-  const meta = [formatMessage('channels.browse.memberCount', {count: memberCount}), topic]
-    .filter((part): part is string => part !== undefined && part !== '')
-    .join(' · ');
+  const members = formatMessage('channels.browse.memberCount', {count: memberCount});
+  const meta = topic === undefined || topic === ''
+    ? members
+    : formatMessage('channels.browse.memberCountWithTopic', {members, topic: topic});
 
   let body: React.ReactNode;
   if (state === 'loading') {
@@ -172,9 +174,9 @@ export function ChannelPreviewView({
   } else if (state === 'error') {
     body = (
       <ErrorState
-        headline={formatMessage(
-          (loadFailure ?? channelPreviewFailure(undefined)).key,
-          loadFailure?.values as never,
+        headline={formatFailureWithReason(
+          formatMessage,
+          loadFailure ?? channelPreviewFailure(undefined),
         )}
         onRetry={gone ? undefined : onRetry}
         testID="channel-preview-error"
@@ -219,7 +221,7 @@ export function ChannelPreviewView({
   }
 
   const joinSentence = joinFailure
-    ? formatMessage(joinFailure.key, joinFailure.values as never)
+    ? formatFailureWithReason(formatMessage, joinFailure)
     : undefined;
 
   return (
@@ -289,12 +291,12 @@ export function PreviewRow({message}: {message: PreviewMessage}): React.JSX.Elem
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const stamp = useStamp();
-  const author = message.author.displayName ?? GONE_MEMBER_LABEL;
+  const author = message.author.displayName ?? formatMessage(GONE_MEMBER_LABEL_KEY);
   const time = stamp(message.createdAtMs);
   const edited = message.edited && !message.deleted ? formatMessage('timeline.edited.mark') : undefined;
   const locked = message.attachmentNames.length > 0 ? formatMessage('channels.preview.attachmentLocked') : undefined;
   const replies = message.replyCount > 0 ? formatMessage('timeline.thread.replyCount', {count: message.replyCount}) : undefined;
-  const text = message.deleted ? deletedFoldLabel(undefined) : (message.body ?? '').trim();
+  const text = message.deleted ? formatMessage(DELETED_TOMBSTONE_KEY) : (message.body ?? '').trim();
   const spoken = [author, time, edited, text, ...message.attachmentNames, locked, replies]
     .filter(Boolean)
     .join(', ');

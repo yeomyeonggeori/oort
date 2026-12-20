@@ -2,7 +2,9 @@
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 import { triggerChip, type TriggerChip } from "@momo/core/features/agents/triggerChip";
 import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
@@ -56,7 +58,7 @@ interface Face {
 }
 
 function face(name: string, extra: Partial<AgentRunProgress>, now = T, opensBundle = false): Face {
-  const chip = triggerChip([run(extra)], nameFor, now);
+  const chip = triggerChip([run(extra)], nameFor, now, { formatMessage: koreanFormatMessage });
   if (chip === null) throw new Error(`칩이 없다: ${name}`);
   return { name, chip, opensBundle };
 }
@@ -73,13 +75,23 @@ const FACES: Face[] = [
   face("만료", { phase: "timed_out", status: "timed_out", endReason: "approval_expired" }, T, true),
 ];
 
+let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
+beforeAll(async () => {
+  koLocale = await koreanLocale();
+});
+
 function markupOf(chip: TriggerChip, opensBundle = false): string {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   act(() =>
-    root.render(createElement(TriggerChipView, { chip, ...(opensBundle ? { onOpenBundle: () => undefined } : {}) }))
+    root.render(
+      createElement(LocaleProvider, {
+        locale: koLocale,
+        children: createElement(TriggerChipView, { chip, ...(opensBundle ? { onOpenBundle: () => undefined } : {}) }),
+      })
+    )
   );
   const html = host.innerHTML;
   act(() => root.unmount());

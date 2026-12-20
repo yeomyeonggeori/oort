@@ -6,6 +6,10 @@ import {
   type AiDefaultsAccount,
   type AiDefaultsPrefs,
 } from "@momo/core/features/settings/aiDefaults";
+import { createLocaleService, resolveLocaleContext, type LocaleService } from "@momo/core/i18n";
+import { slotScopedName } from "@momo/core/lib/accountSet";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { getCurrentSlot, subscribeAccountErased, subscribeAccountSwitch } from "@/lib/session";
 import { readDesignParam } from "./aiMyAccountsModel";
 
 // =============================================================================
@@ -32,40 +36,87 @@ function subscribe(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
+let latestFormatMessage: LocaleService["formatMessage"] | null = null;
+let fallbackFormatMessage: LocaleService["formatMessage"] | null = null;
+
+function getFormatMessage(): LocaleService["formatMessage"] {
+  if (latestFormatMessage) return latestFormatMessage;
+  fallbackFormatMessage ??= createLocaleService(
+    resolveLocaleContext("en-US", { languages: [] })
+  ).formatMessage;
+  return fallbackFormatMessage;
+}
+
 /** design 캡처: `?aiDefaults=demo`면 저장 대신 이 선택으로 그린다(쓰지 않는다). */
-function designPrefs(): AiDefaultsPrefs | null {
+function designPrefs(formatMessage: LocaleService["formatMessage"] = getFormatMessage()): AiDefaultsPrefs | null {
   const pose = readDesignParam("aiDefaults");
   if (pose === "demo") {
     return {
       appCommand: { kind: "teamKey" },
-      localTerminal: { kind: "profile", harness: "claude", label: "개인" },
-      remoteWork: { kind: "profile", harness: "claude", label: "회사" },
+      localTerminal: {
+        kind: "profile",
+        harness: "claude",
+        label: formatMessage("settings.aiAccounts.demoLabelPersonal"),
+      },
+      remoteWork: {
+        kind: "profile",
+        harness: "claude",
+        label: formatMessage("settings.aiAccounts.demoLabelWork"),
+      },
     };
   }
   return null;
 }
 
+// 고른 값은 계정 것이다(ADR-0227 D5 분류표, #6176): 계정 칸마다 따로 두고, 칸이 비워지면 그 칸의 것만 지운다.
+// 첫 칸은 앞 판의 열쇠 그대로다(로그인이 하나면 바뀌는 것이 없다).
+function storedKey(slot: number = getCurrentSlot()): string {
+  return slotScopedName(AI_DEFAULTS_LOCAL_SLOT, slot);
+}
+
 function readStored(): string | null {
   try {
-    return window.localStorage.getItem(AI_DEFAULTS_LOCAL_SLOT);
+    return window.localStorage.getItem(storedKey());
   } catch {
     return null;
   }
 }
 
-let memory: AiDefaultsPrefs | null = null;
+const memoryBySlot = new Map<number, AiDefaultsPrefs>();
+let cachedSlot: number | null = null;
 let cachedRaw: string | null | undefined;
 let cachedPrefs: AiDefaultsPrefs = {};
 
+subscribeAccountErased(({ slot, retainDrafts }) => {
+  if (retainDrafts) return;
+  try {
+    window.localStorage.removeItem(storedKey(slot));
+  } catch {
+    // 저장소가 없는 창: 지울 것도 없다.
+  }
+  memoryBySlot.delete(slot);
+  if (cachedSlot === slot) cachedRaw = undefined;
+  emit();
+});
+
+subscribeAccountSwitch(() => {
+  cachedRaw = undefined;
+  cachedSlot = null;
+  emit();
+});
+
 function snapshotPrefs(): AiDefaultsPrefs {
-  if (memory) return memory;
+  const slot = getCurrentSlot();
+  const inMemory = memoryBySlot.get(slot);
+  if (inMemory) return inMemory;
   const design = designPrefs();
   if (design) {
-    memory = design;
-    return memory;
+    memoryBySlot.set(slot, design);
+    return design;
   }
   const raw = readStored();
-  if (raw !== cachedRaw) {
+  if (slot !== cachedSlot || raw !== cachedRaw) {
+    cachedSlot = slot;
     cachedRaw = raw;
     cachedPrefs = parseAiDefaults(raw);
   }
@@ -77,17 +128,20 @@ export function readAiDefaults(): AiDefaultsPrefs {
 }
 
 export function writeAiDefaults(prefs: AiDefaultsPrefs): void {
+  const slot = getCurrentSlot();
   try {
-    window.localStorage.setItem(AI_DEFAULTS_LOCAL_SLOT, serializeAiDefaults(prefs));
-    memory = null;
+    window.localStorage.setItem(storedKey(slot), serializeAiDefaults(prefs));
+    memoryBySlot.delete(slot);
   } catch {
     // 저장할 수 없는 창(사생활 보호 모드 등): 이번 화면에서만 유지한다.
-    memory = prefs;
+    memoryBySlot.set(slot, prefs);
   }
+  cachedRaw = undefined;
   emit();
 }
 
 export function useAiDefaults(): AiDefaultsPrefs {
+  latestFormatMessage = useFormatMessage();
   return useSyncExternalStore(subscribe, snapshotPrefs, snapshotPrefs);
 }
 

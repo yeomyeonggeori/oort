@@ -1,3 +1,4 @@
+import {formatFailureWithReason} from '@momo/core/lib/http';
 import {
   ApiError,
   closeDm,
@@ -25,15 +26,17 @@ import {
 import {listAllScheduledMessages} from '@momo/core/features/scheduled/api';
 import {isScheduledAbsent} from '@momo/core/features/scheduled/errors';
 import {
-  CHANNEL_COPY_FAILURE,
-  CHANNEL_MARK_READ_FAILURE,
-  CHANNEL_MARK_UNREAD_FAILURE,
-  CHANNEL_MUTE_FAILURE,
-  DM_CLOSE_FAILURE,
+  CHANNEL_COPY_FAILURE_KEY,
+  CHANNEL_MARK_READ_FAILURE_KEY,
+  CHANNEL_MARK_UNREAD_FAILURE_KEY,
+  CHANNEL_MUTE_FAILURE_KEY,
+  DM_CLOSE_FAILURE_KEY,
   channelLeaveFailure,
 } from '@momo/core/features/channels/model';
 import {channelShareUrlFromServerBase} from '@momo/core/features/channels/shareLink';
-import {useQueryClient} from '@tanstack/react-query';
+import type {ServerInboxPage} from '@momo/core/features/inbox/serverInbox';
+import {omitChannelSignalsFromPage} from '@momo/core/features/inbox/signalInbox';
+import {useQueryClient, type InfiniteData} from '@tanstack/react-query';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo} from 'react-native';
 import {copyText, COPY_RECEIPT_MS} from '../conversation/copy';
@@ -306,13 +309,13 @@ export function useChannelRowActions(
                 : channelShareUrlFromServerBase(apiBase(), channel.id);
           const which = key === 'copy-name' ? 'name' : key === 'copy-id' ? 'id' : 'link';
           if (text === null) {
-            failed(target, CHANNEL_COPY_FAILURE);
+            failed(target, formatMessage(CHANNEL_COPY_FAILURE_KEY));
             return;
           }
           void copyText(text).then(ok => {
             if (!mounted.current) return;
             if (ok) flashCopied(which, target);
-            else failed(target, CHANNEL_COPY_FAILURE);
+            else failed(target, formatMessage(CHANNEL_COPY_FAILURE_KEY));
           });
           return;
         }
@@ -322,9 +325,9 @@ export function useChannelRowActions(
           void track(
             key,
             target,
-            CHANNEL_MARK_READ_FAILURE,
+            formatMessage(CHANNEL_MARK_READ_FAILURE_KEY),
             () => markRead(channel.id, state.latestSeq, 'mark_read_menu'),
-            '읽음으로 처리했습니다.',
+            formatMessage('channels.rowReceipt.markRead'),
           );
           return;
         }
@@ -334,14 +337,14 @@ export function useChannelRowActions(
           void track(
             key,
             target,
-            CHANNEL_MARK_UNREAD_FAILURE,
+            formatMessage(CHANNEL_MARK_UNREAD_FAILURE_KEY),
             // 읽음 커서는 그대로 광고하고 마크만 최신 seq 에 건다. 사유 `mark_unread` 는 explicit_open 을
             // 싣지 않는다 — 실으면 마크를 건 같은 트랜잭션이 마크를 지운다(`advertise.ts`).
             () =>
               markRead(channel.id, state.lastReadSeq, 'mark_unread', {
                 markUnreadBeforeSeq: state.latestSeq,
               }),
-            '읽지 않음으로 표시했습니다.',
+            formatMessage('channels.rowReceipt.markUnread'),
           );
           return;
         }
@@ -363,7 +366,7 @@ export function useChannelRowActions(
           void track(
             key,
             target,
-            CHANNEL_MUTE_FAILURE,
+            formatMessage(CHANNEL_MUTE_FAILURE_KEY),
             async () => {
               try {
                 await client.cancelQueries({queryKey});
@@ -377,7 +380,7 @@ export function useChannelRowActions(
                 void client.invalidateQueries({queryKey});
               }
             },
-            next ? '알림을 껐습니다.' : '알림을 켰습니다.',
+            next ? formatMessage('channels.rowReceipt.mute') : formatMessage('channels.rowReceipt.unmute'),
           );
           return;
         }
@@ -389,7 +392,7 @@ export function useChannelRowActions(
           void track(
             key,
             target,
-            DM_CLOSE_FAILURE,
+            formatMessage(DM_CLOSE_FAILURE_KEY),
             async () => {
               await closeDm(workspaceId, channel.id, seenSeq);
               // 서버가 답한 **뒤에** 이 기기의 투영 행에 적는다(낙관 갱신 없음, 머리말). 다른 기기는 다음 투영에서 맞춘다.
@@ -398,7 +401,7 @@ export function useChannelRowActions(
               // 지금 보던 대화였으면 걷는다(웹 `closeDmRow` 의 착지와 같다). 셸이 열린 대화인지 본다.
               onLeft?.(channel.id);
             },
-            '대화를 목록에서 숨겼습니다.',
+            formatMessage('channels.rowReceipt.hideDm'),
           );
           return;
         }
@@ -456,7 +459,7 @@ export function useChannelRowActions(
           return;
       }
     },
-    [client, failed, flashCopied, markRead, onLeft, reset, track, workspaceId],
+    [client, failed, flashCopied, formatMessage, markRead, onLeft, reset, track, workspaceId],
   );
 
   const confirmLeave = useCallback(() => {
@@ -471,9 +474,30 @@ export function useChannelRowActions(
       client.setQueryData<Channel[]>(workspaceKeys.channels(workspaceId), current =>
         current?.filter(known => !uuidEq(known.id, target.channel.id)),
       );
+      // 채널을 떠난 직후 이전 받은함 캐시에 남은 해당 채널의 신호·항목도 즉시 빼고 다시 읽는다(#7471 보안 수리).
+      void client.cancelQueries({queryKey: ['inbox', workspaceId]});
+      client.setQueriesData<InfiniteData<ServerInboxPage>>(
+        {queryKey: ['inbox', workspaceId]},
+        data =>
+          data === undefined || !Array.isArray(data.pages)
+            ? data
+            : {
+                ...data,
+                pages: data.pages.map(page => {
+                  const prunedSignals = omitChannelSignalsFromPage(page, target.channel.id);
+                  const nextItems = Array.isArray(prunedSignals.items)
+                    ? prunedSignals.items.filter(item => !uuidEq(item.channel.id, target.channel.id))
+                    : prunedSignals.items;
+                  return nextItems === prunedSignals.items
+                    ? prunedSignals
+                    : {...prunedSignals, items: nextItems};
+                }),
+              },
+      );
+      void client.invalidateQueries({queryKey: ['inbox', workspaceId]});
       void client.invalidateQueries({queryKey: workspaceKeys.channels(workspaceId)});
       void client.invalidateQueries({queryKey: workspaceKeys.roster(workspaceId)});
-      succeeded('채널에서 나갔습니다.');
+      succeeded(formatMessage('channels.rowReceipt.leave'));
       onLeft?.(target.channel.id);
     };
     void leaveChannel(workspaceId, target.channel.id)
@@ -492,7 +516,7 @@ export function useChannelRowActions(
         haptics.error();
         // 목록을 건드리지 않았으므로 되돌릴 것이 없다. 확인 단계는 그대로 서 있고 이유를 말한다.
         const failure = channelLeaveFailure(cause);
-        setLeaveError(formatMessage(failure.key, failure.values as never));
+        setLeaveError(formatFailureWithReason(formatMessage, failure));
       })
       .finally(() => {
         if (mounted.current) setLeavePending(false);

@@ -179,6 +179,22 @@
   opacity: 0;
 }
 
+/* 움직이는 그림 타일의 오른쪽 아래 표식(시안 8 C13): 지름 16 원 · 가장자리에서 4 · 면 --surface · 작은 그림자. */
+.wallpaper-chip-motion {
+  position: absolute;
+  inset-inline-end: var(--spacing-1);
+  inset-block-end: var(--spacing-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+  border-radius: 9999px;
+  background-color: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
 .wallpaper-choice:has(:checked) .wallpaper-chip {
   box-shadow:
     0 0 0 2px var(--surface),

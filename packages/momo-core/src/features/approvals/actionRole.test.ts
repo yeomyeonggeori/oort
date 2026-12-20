@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
 import { ROLE_KEYS } from "../directory/model";
 import {
   approvalRoleCopy,
@@ -85,5 +88,41 @@ describe("행동의 결정 권한 낱말 (ADR-0186 부록 A · §5)", () => {
     expect(copy.startsWith("요청한 본인이 승인해야 해요.")).toBe(true);
     expect(copy).toContain("아직 대기 중");
     expect(copy).not.toContain("requesting_member");
+  });
+
+  it("#6473: 영어 사전을 넘기면 모든 역할 이름·결정 안내·403 문장에 한글이 없다", () => {
+    const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+    const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+    const known = [
+      ["owner", "Owner"],
+      ["admin", "Admin"],
+      ["member", "Member"],
+      ["guest", "Guest"],
+      ["agent_editor", "Target agent's owner or admin"],
+      ["workspace_operator", "Workspace operator (admin)"],
+      ["requesting_member", "Requester"],
+      ["dm_participant", "Conversation participant on this card"],
+    ] as const;
+    for (const [role, expectedName] of known) {
+      expect(roleDisplayName(role, en), role).toBe(expectedName);
+      expect(approvalRoleCopy(role, en), role).toBe(`Only ${expectedName} can approve this.`);
+      expect(roleRequiredCopy(role, en), role).toBe(
+        `${expectedName} must approve this. This request is still pending, so let someone who can decide know.`
+      );
+      expect(roleDisplayName(role, en)).not.toMatch(/[가-힣]/);
+      expect(approvalRoleCopy(role, en)).not.toMatch(/[가-힣]/);
+      expect(roleRequiredCopy(role, en)).not.toMatch(/[가-힣]/);
+    }
+    expect(roleRequiredCopy("member_of_billing", en)).toBe(
+      "The member_of_billing role is required to approve this. This request is still pending, so let someone who can decide know."
+    );
+    expect(roleRequiredCopy("member_of_billing", en)).not.toMatch(/[가-힣]/);
+    // 한국어 사전 전달에서도 받침 조사가 정확히 붙는다.
+    expect(roleRequiredCopy("admin", ko)).toBe(
+      "관리자가 승인해야 해요. 이 요청은 아직 대기 중이니 결정할 수 있는 사람에게 알려 주세요."
+    );
+    expect(roleRequiredCopy("requesting_member", ko)).toBe(
+      "요청한 본인이 승인해야 해요. 이 요청은 아직 대기 중이니 결정할 수 있는 사람에게 알려 주세요."
+    );
   });
 });

@@ -1,11 +1,12 @@
 import type {AgentRunProgress} from '@momo/core/lib/api';
 import {
   isOpenRunPhase,
+  requestWord,
   runPhaseLabel,
   serverFactsOf,
   approvalEndState,
 } from '@momo/core/features/agents/runPhase';
-import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
+import {railWord} from '@momo/core/features/agents/activityRail';
 import {
   ledgerRows,
   RUN_LEDGER_LIMIT_SENTENCE,
@@ -23,7 +24,6 @@ import {
 } from '@momo/core/features/agents/workReport';
 import {
   requestBundleState,
-  REQUEST_BUNDLE_FACE,
   runBundleSnapshot,
 } from '@momo/core/features/timeline/requestBundle';
 import {
@@ -68,6 +68,8 @@ import {RunLedgerSheet} from './RunLedgerSheet';
  * 한 줄과 표적을 함께 예약해요. #4620 입력창 레일(`ActivityRail`)과 표적은 같은 44예요. 높이는 연결하지 않았어요: 레일은 도크의 흐름 안에서
  * 칸이 줄 상자 하나(`CONV.agentRailSlot`)이고 44는 손가락 슬롭이 채우는 반면, 이 줄은 목록 안의 행이라 칸이 곧 표적(44)이에요.
  */
+/** 내 글에 딸릴 때(#6413) 줄이 말풍선과 같은 오른쪽 끝에 서는 자리. */
+const THINKING_END = {alignSelf: 'flex-end'} as const;
 export const REQUEST_THINKING_HEIGHT = TOUCH_TARGET;
 const STREAM_LIMIT =
   '흐르는 글과 도구 호출은 저장하지 않아요. 이 칸을 연 뒤에 도착한 것만 보여요.';
@@ -81,18 +83,22 @@ function thinkingActive(progress: AgentRunProgress): boolean {
   );
 }
 
-function requestThinkingWord(progress: AgentRunProgress): string {
-  if (progress.phase === 'queued') return RAIL_WORD.received;
-  if (progress.phase === 'claimed') return RAIL_WORD.claimed;
-  if (progress.phase === 'paused') return RAIL_WORD.paused;
+function requestThinkingWord(
+  progress: AgentRunProgress,
+  formatMessage: ReturnType<typeof useFormatMessage>,
+): string {
+  if (progress.phase === 'queued') return railWord('received', formatMessage);
+  if (progress.phase === 'claimed') return railWord('claimed', formatMessage);
+  if (progress.phase === 'paused') return railWord('paused', formatMessage);
   if (
     progress.phase === 'timed_out' &&
     approvalEndState(progress.endReason) === null
   )
-    return runPhaseLabel(serverFactsOf(progress));
-  return REQUEST_BUNDLE_FACE[
-    requestBundleState({...runBundleSnapshot(progress), run: progress})
-  ].word;
+    return runPhaseLabel(serverFactsOf(progress), formatMessage);
+  return requestWord(
+    requestBundleState({...runBundleSnapshot(progress), run: progress}),
+    formatMessage,
+  );
 }
 
 /** 아직 원장을 못 읽었을 때의 요약 재료: 시간만 말하고 에이전트 보고 숫자는 지어내지 않아요(웹 `RequestThoughtLine`과 같아요). */
@@ -103,7 +109,7 @@ const NO_REPORT: RunReportSummary = {stages: 0, kinds: []};
  * 서버 시계의 사실이고 그 뒤 숫자는 에이전트가 스스로 알린 것이라 끝에 꼬리표가 붙어요. oort가 잰 도구 호출은 출처가 달라 섞지
  * 않아요(#4654). 열린 run이거나 끝난 시각을 모르면 null이에요(시간을 지어내지 않아요).
  */
-export function requestThinkingChip(
+function requestThinkingChip(
   progress: AgentRunProgress,
   report: RunReportSummary | null,
   formatMessage: ReturnType<typeof useFormatMessage>,
@@ -126,10 +132,16 @@ export function RequestThinkingLine({
   progress,
   directory,
   nowMs,
+  end,
+  requesterId,
 }: {
   progress?: AgentRunProgress;
   directory: Directory;
   nowMs: number;
+  /** 내 글에 딸릴 때(#6413): 말풍선과 같은 오른쪽 끝에 서는 폭 상한. 없으면 예전 그대로(폭 전체). */
+  end?: number;
+  /** 트리거 메시지 작성자. 작업 기록 시트의 따라보기 자격 판정에 전달한다. */
+  requesterId?: string;
 }): React.JSX.Element {
   const {fontScale} = useWindowDimensions();
   // Dynamic Type가 바뀔 때 한 번만 새 예약 높이가 돼요. 국면·단계는 높이를 바꾸지 않아요.
@@ -138,7 +150,9 @@ export function RequestThinkingLine({
     line.label * Math.min(fontScale, BAR_CONTROL_MAX_SCALE) + space.sm * 2,
   );
   return (
-    <View style={{minHeight: height}} testID="request-thinking-slot">
+    <View
+      style={end === undefined ? {minHeight: height} : {minHeight: height, ...THINKING_END, maxWidth: end}}
+      testID="request-thinking-slot">
       {progress ? (
         <ThinkingBody
           key={progress.id}
@@ -146,6 +160,8 @@ export function RequestThinkingLine({
           directory={directory}
           nowMs={nowMs}
           height={height}
+          end={end !== undefined}
+          requesterId={requesterId}
         />
       ) : null}
     </View>
@@ -157,11 +173,15 @@ function ThinkingBody({
   directory,
   nowMs,
   height,
+  end,
+  requesterId,
 }: {
   progress: AgentRunProgress;
   directory: Directory;
   nowMs: number;
   height: number;
+  end: boolean;
+  requesterId?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -179,22 +199,22 @@ function ThinkingBody({
   useRunLedgerFrames(progress.id, query.refetch);
   const rows = useMemo(
     () =>
-      ledgerRows(query.data?.events ?? []).map(row => {
+      ledgerRows(query.data?.events ?? [], formatMessage).map(row => {
         const event = query.data?.events.find(
           candidate =>
             candidate.createdAtMs === row.atMs && candidate.kind === row.kind,
         );
         return row.kind === 'approval_decided' && event?.code === 'rejected'
-          ? {...row, text: REQUEST_BUNDLE_FACE.declined.word}
+          ? {...row, text: requestWord('declined', formatMessage)}
           : row;
       }),
-    [query.data],
+    [query.data, formatMessage],
   );
   const state = requestBundleState({
     ...runBundleSnapshot(progress),
     run: progress,
   });
-  const phaseWord = requestThinkingWord(progress);
+  const phaseWord = requestThinkingWord(progress, formatMessage);
   // 끝난 요청의 요약 칩(웹과 같은 말). 요약의 숫자는 에이전트가 말한 것만이다: 원장을 못 읽은 동안은 시간만 말한다.
   const chip = requestThinkingChip(
     progress,
@@ -267,7 +287,7 @@ function ThinkingBody({
         ) : null}
         {chip !== null ? (
           // 보이는 글은 몸과 꼬리표로 나눠 그린다: 좁은 칸에서 몸이 줄임표를 받아도 「에이전트 보고」(숫자가 누구의 말인지)는 남는다.
-          <View style={styles.chipLine}>
+          <View style={[styles.chipLine, end && styles.shrinkOnly]}>
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
@@ -291,7 +311,7 @@ function ThinkingBody({
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-            style={styles.lead}
+            style={[styles.lead, end && styles.shrinkOnly]}
           >
             {`${name} · ${phaseWord}${detail ? ` · ${detail}` : ''}`}
           </Text>
@@ -337,6 +357,7 @@ function ThinkingBody({
         <RunLedgerSheet
           progress={progress}
           directory={directory}
+          requesterId={requesterId}
           onClose={() => setRecordOpen(false)}
         />
       ) : null}
@@ -417,6 +438,8 @@ const buildStyles = (color: Palette) =>
       lineHeight: line.meta,
       color: color.textMuted,
     },
+    // 내 글(#6413): 줄이 내용 폭 상자 안이라 `flex: 1`(basis 0)이면 자연 폭이 0이 되어 글이 사라진다 — `flex` 를 걷고 줄어들기만 한다.
+    shrinkOnly: {flex: undefined, flexGrow: 0, flexShrink: 1},
     // 끝난 요청의 요약 칩: 몸은 줄어들 수 있고 꼬리표는 줄지 않는다.
     chipLine: {flex: 1, flexDirection: 'row', alignItems: 'baseline'},
     chipBody: {

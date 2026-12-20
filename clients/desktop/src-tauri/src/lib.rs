@@ -32,9 +32,14 @@
 // `capabilities/agent-port.json` grants; `main.rs` also runs the helper.
 #[cfg(desktop)]
 pub mod agent_port;
+// Assisted Claude Code personal MCP connection install (#7459, ADR-0190 D3-j / D3-k).
+// Separate 2-command allowlist and disjoint store (`dev-mcp-me/`), granted only by
+// `capabilities/dev-mcp-install.json` to local `main` on macOS.
 mod deeplink;
 #[cfg(desktop)]
 mod detect;
+#[cfg(desktop)]
+pub mod dev_mcp_install;
 mod discovery;
 // Eight fixed, read-only git commands in a pane's folder (ADR-0190 D3-c,
 // #2855). Parsed here; only fields reach the webview.
@@ -67,6 +72,11 @@ mod notification;
 // shows a plain banner and the web layer keeps its focus approximation.
 #[cfg(target_os = "macos")]
 mod notification_click;
+// The OS's own notification decision (#2684): read and requested through
+// `UNUserNotificationCenter` inside an app bundle, so a denial is no longer reported as
+// `granted`. macOS only; elsewhere the plugin's answer stands.
+#[cfg(target_os = "macos")]
+mod notification_auth;
 // The shell's own refresh rotation with the refresh-key proof (#3106,
 // ADR-0146 D-7 증보 #3079): the webview asks for a rotation and gets the
 // access token and a handle, never the refresh token.
@@ -133,6 +143,11 @@ mod tray;
 // 네이티브 appearance(`app_theme_set`). macOS가 아니면 둘 다 `Ok(())`다. 데스크탑 표에만 있다.
 #[cfg(desktop)]
 mod window_vibrancy;
+// Installed font family names on this Mac (#6603, 시안 8 C9 ④): zero-argument
+// CoreText family-name list (no paths, no file bytes). Private module, granted
+// only by `capabilities/fonts.json` to the local `main` webview.
+#[cfg(desktop)]
+mod installed_fonts;
 // This Mac as a work host (ADR-0188 D2 · R1, #2778): the `momo-workd` sidecar,
 // its registration and its user-only control socket. Reachable only through
 // the five `work_host_*` commands, which only `capabilities/work-host.json`
@@ -179,11 +194,28 @@ fn context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init());
+
+    // e2e spike (#6285): the WebDriver server exists only in a build made with `--features e2e`, and
+    // even then only in a process started with TAURI_WEBDRIVER_PORT set to a port. The plugin's own
+    // `init()` binds its default port (4445) when the variable is missing (measured, v1.5.1: its docs
+    // say otherwise), so `init_with_port` is called only when the variable parses.
+    // A release build never carries the driver: turning the feature on in one is a compile error.
+    #[cfg(all(feature = "e2e", not(debug_assertions)))]
+    compile_error!("the `e2e` feature is for debug test builds only; a release build must not carry the WebDriver server");
+    #[cfg(all(feature = "e2e", desktop))]
+    let builder = match std::env::var("TAURI_WEBDRIVER_PORT")
+        .ok()
+        .and_then(|value| value.parse::<u16>().ok())
+        // 0 would let the OS pick a port nobody chose.
+        .filter(|&port| port > 0)
+    {
+        Some(port) => builder.plugin(tauri_plugin_wdio_webdriver::init_with_port(port)),
+        None => builder,
+    };
 
     #[cfg(desktop)]
     let builder = builder
@@ -198,6 +230,7 @@ pub fn run() {
         .manage(device_key::DeviceKeyState::default())
         .manage(rotation_hold::RotationHold::default())
         .manage(session_refresh::SessionShell::default())
+        .manage(dev_mcp_install::DevMcpInstallState::default())
         .on_window_event(main_window::on_window_event)
         .invoke_handler(tauri::generate_handler![
             locale::locale_preference_read,
@@ -211,14 +244,17 @@ pub fn run() {
             notification::notification_show,
             notification::notification_click_supported,
             notification::notification_show_clickable,
+            notification::notification_settings_open,
             notification::dock_badge_set,
             tray::tray_status_set,
             window_vibrancy::window_vibrancy_set,
             window_vibrancy::app_theme_set,
+            installed_fonts::installed_fonts_list,
             keychain::keychain_available,
             keychain::keychain_refresh_token_handle,
             keychain::keychain_store_refresh_token,
             keychain::keychain_clear_refresh_token,
+            keychain::keychain_slot_states,
             rotation_hold::session_rotation_begin,
             rotation_hold::session_rotation_end,
             session_refresh::session_refresh_attempt,
@@ -251,6 +287,13 @@ pub fn run() {
             agent_port::agent_port_replace_credential,
             agent_port::agent_port_disconnect,
             agent_port::agent_port_retire_legacy,
+            dev_mcp_install::dev_mcp_install_preview,
+            dev_mcp_install::dev_mcp_install_prepare,
+            dev_mcp_install::dev_mcp_install_stage_credential,
+            dev_mcp_install::dev_mcp_install_clear_staged,
+            dev_mcp_install::dev_mcp_install_execute,
+            dev_mcp_install::dev_mcp_install_status,
+            dev_mcp_install::dev_mcp_install_disconnect,
             harness_profile::harness_profile_list,
             harness_profile::harness_profile_create,
             harness_profile::harness_profile_status,
@@ -264,6 +307,7 @@ pub fn run() {
             work_host::work_host_set_remote_profile,
             work_host::work_host_prepare_remote_profile,
             work_host::work_host_share,
+            work_host::work_host_sync_tools,
             device_key::device_key_status,
             device_key::device_key_create,
             device_key::device_key_bind_root,
@@ -274,20 +318,6 @@ pub fn run() {
             device_key::device_key_sign_rebind,
             device_key::device_key_reset_signature_requirement,
         ]);
-
-    #[cfg(not(desktop))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        deeplink::deep_link_take_pending,
-        discovery::discovery_start,
-        discovery::discovery_stop,
-        notification::notification_permission,
-        notification::notification_request_permission,
-        notification::notification_show,
-        keychain::keychain_available,
-        keychain::keychain_store_refresh_token,
-        keychain::keychain_clear_refresh_token,
-        app_version,
-    ]);
 
     // A (re)loaded main page cannot reach the sessions the previous page
     // opened (their channels died with it), so they end here (#2824 M3).
@@ -300,6 +330,10 @@ pub fn run() {
             // Rotations the previous page opened can never end now (#3098).
             if let Some(hold) = webview.try_state::<rotation_hold::RotationHold>() {
                 hold.reset();
+            }
+            // Preview/approval/staged state from a previous page or session cannot survive navigation (#7459).
+            if let Some(install) = webview.try_state::<dev_mcp_install::DevMcpInstallState>() {
+                install.reset_on_page_load();
             }
         }
     });

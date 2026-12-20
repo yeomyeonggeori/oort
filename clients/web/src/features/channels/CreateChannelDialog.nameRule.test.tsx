@@ -50,9 +50,13 @@ const session = {
   replaceSessionMember: () => undefined,
 } as unknown as SessionContextValue;
 
+/** 창을 여닫는 손잡이. 처음엔 열려 있다. 닫아도 패널은 마운트된 채 남는다(Presence가 닫힘 움직임을 돌린다) — 얼린 줄도 그대로 남는다. */
+let setHostOpen: (open: boolean) => void = () => undefined;
 function Host() {
   const [draft, setDraft] = useState<ChannelDraft>({ kind: "public", name: "", topic: "" });
-  return createElement(CreateChannelDialog, { open: true, onOpenChange: () => undefined, onCreated: () => undefined, draft, setDraft });
+  const [open, setOpen] = useState(true);
+  setHostOpen = setOpen;
+  return createElement(CreateChannelDialog, { open, onOpenChange: setOpen, onCreated: () => undefined, draft, setDraft });
 }
 
 async function mount(locale: AppLocale = korean): Promise<void> {
@@ -248,7 +252,7 @@ describe("거절", () => {
     await type("ops-room");
     api.createChannel.mockRejectedValueOnce(new ApiError(409, "exists"));
     await submit();
-    expect(q("create-channel-name-error")!.textContent).toBe("같은 이름의 채널이 이미 있습니다. 다른 이름으로 다시 시도하세요.");
+    expect(q("create-channel-name-error")!.textContent).toBe("같은 이름의 채널이 이미 있어요. 다른 이름으로 다시 시도해 주세요.");
     expect(input().getAttribute("aria-describedby")).toBe("create-channel-name-error");
 
     await type("ops-room2");
@@ -289,7 +293,7 @@ describe("채널 만들기가 거절되면 그 문장이 화면 언어로 선다
     await type("ops-room");
     api.createChannel.mockRejectedValueOnce(new ApiError(403, "x"));
     await submit();
-    expect(q("create-channel-error")!.textContent).toBe("채널을 만들 권한이 없습니다. 워크스페이스 소유자나 관리자에게 요청하세요.");
+    expect(q("create-channel-error")!.textContent).toBe("채널을 만들 권한이 없어요. 워크스페이스 소유자나 관리자에게 요청해 주세요.");
   });
 });
 
@@ -454,6 +458,13 @@ describe("아래 줄은 「칸 값으로 계산한 줄」이거나 「얼려 둔
     ["입력기 쪽 취소(빈 조합 → compositionend)", [["type", "Team "], ["start"], ["compose", "Team ni'h", "ni'h"], ["compose", "Team ", ""], ["end"]], "#team", false],
     ["한글 조합은 얼리지 않는다", [["start"], ["compose", "디자인 리뷰", "뷰"]], "#디자인-리뷰", false],
     ["한글로 시작해 한자로 바뀐 조합: 그 순간까지 그린 줄(조합 시작 때 줄이 아니다)", [["type", "디자인 "], ["start"], ["compose", "디자인 리", "리"], ["compose", "디자인 利", "利"]], "#디자인-리", true],
+    // 악센트 조합(#5912): 칸에 든 글자가 곧 이름에 들어갈 글자인 조합은 얼리지 않는다. 글자가 아닌 악센트 기호 하나와 병음(성조 부호 포함)은 얼린다.
+    ["dead key를 누른 채 멈춤(`´`): 거절 문장이 반짝이지 않게 줄에 얼고 만들기는 잠긴다", [["type", "Ros"], ["start"], ["compose", "Ros´", "´"]], "#ros", true],
+    ["dead key 뒤 완성된 `é`: 곧바로 녹아 칸 값의 줄이 서고 만들기가 풀린다(compositionend를 기다리지 않는다)", [["type", "Ros"], ["start"], ["compose", "Ros´", "´"], ["compose", "Rosé", "é"]], "#rosé", false],
+    ["결합 악센트가 붙은 `e\u0301`도 완성된 글자다", [["type", "Ros"], ["start"], ["compose", "Ros´", "´"], ["compose", "Rose\u0301", "e\u0301"]], "#ros\u00e9", false], // 저장될 이름은 NFC로 접힌다
+    ["베트남어처럼 악센트 글자만으로 된 조합 `ệ`", [["type", "Viet"], ["start"], ["compose", "Vietệ", "ệ"]], "#vietệ", false],
+    ["병음 성조 부호가 붙은 조합(`nǐ`)에는 맨 라틴 `n`이 들어 있어 얼린다", [["type", "Team "], ["start"], ["compose", "Team nǐ", "nǐ"]], "#team", true],
+    ["전각 라틴(일본어 입력기의 변환 전 글자)은 악센트 글자가 아니라 얼린다", [["type", "Team "], ["start"], ["compose", "Team ａｂ", "ａｂ"]], "#team", true],
     ["제출: 얼린 줄을 녹이고 만들지 않는다", [["type", "Team "], ["start"], ["compose", "Team せっけい", "せっけい"], ["submit"]], "#team-せっけい", false],
   ];
   it.each(TABLE)("%s", async (_scene, ops, want, wantLocked) => {
@@ -496,7 +507,7 @@ describe("아래 줄은 「칸 값으로 계산한 줄」이거나 「얼려 둔
     await mount();
     await type("ops-room");
     await submit();
-    const conflict = "거절:같은 이름의 채널이 이미 있습니다. 다른 이름으로 다시 시도하세요.";
+    const conflict = "거절:같은 이름의 채널이 이미 있어요. 다른 이름으로 다시 시도해 주세요.";
     expect(line()).toBe(conflict);
     await composition("start");
     await step("ops-roomn", "n");
@@ -505,6 +516,46 @@ describe("아래 줄은 「칸 값으로 계산한 줄」이거나 「얼려 둔
     expect(reserved).toContain(conflict);
     await composition("end");
     expect(line()).toBe("안내");
+  });
+});
+
+describe("창을 다시 열면 만들기 잠금을 푼다 (#5912)", () => {
+  const line = () => {
+    const error = q("create-channel-name-error");
+    if (error) return `거절:${error.textContent}`;
+    const preview = q("create-channel-name-preview-name");
+    return preview ? preview.textContent : "안내";
+  };
+  const locked = () => (q("create-channel-submit") as HTMLButtonElement).disabled;
+  const setOpen = (open: boolean) => act(async () => { setHostOpen(open); await Promise.resolve(); });
+
+  it("한글이 아닌 조합 중에 창이 닫히면(compositionend도 blur도 없이) 다시 열 때 줄이 녹고 만들기가 풀린다", async () => {
+    await mount();
+    await type("Team ");
+    await composition("start");
+    await step("Team せっけい", "せっけい");
+    expect(locked(), "닫기 전: 얼어서 잠겨 있다").toBe(true);
+    expect(line()).toBe("#team");
+    await setOpen(false);
+    expect(q("create-channel-name"), "닫히면 칸이 사라진다").toBeNull();
+    await setOpen(true);
+    expect(locked(), "다시 열면 만들기 잠금이 풀린다").toBe(false);
+    // 풀린 줄은 칸 값(이어 쓰던 초안)을 말한다 — 얼린 옛 줄이 아니다.
+    expect(input().value).toBe("Team せっけい");
+    expect(line()).toBe("#team-せっけい");
+  });
+
+  it("다시 열어 푼 뒤에는 만들기가 실제로 나간다", async () => {
+    api.createChannel.mockResolvedValue({ id: "c1", name: "team-せっけい", kind: "public" });
+    await mount();
+    await type("Team ");
+    await composition("start");
+    await step("Team せっけい", "せっけい");
+    await setOpen(false);
+    await setOpen(true);
+    await submit();
+    expect(api.createChannel).toHaveBeenCalledTimes(1);
+    expect(api.createChannel.mock.calls[0]![1]).toMatchObject({ name: "team-せっけい" });
   });
 });
 
@@ -524,5 +575,90 @@ describe("미리보기 문장은 부분마다 따로 선다: 이름만 줄고 �
     expect(q("create-channel-name-preview-before")!.textContent).toBe("Will be created as ");
     expect(q("create-channel-name-preview-after")).toBeNull();
     expect(q("create-channel-name-preview")!.textContent).toBe("Will be created as #design-review");
+  });
+});
+
+it("진행 표시까지 넣으면 두 줄인 폭에서만 제출 전부터 두 줄을 쓴다 (#7571)", async () => {
+  const observers = new Map<Element, () => void>();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private readonly notify: () => void) {}
+    observe(target: Element) { observers.set(target, this.notify); }
+    disconnect() {}
+  });
+  try {
+    let reject!: (error: Error) => void;
+    api.createChannel.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    await mount();
+    const footer = document.querySelector<HTMLElement>("[data-dialog-footer]")!;
+    const probe = footer.querySelector<HTMLElement>('div[aria-hidden="true"]')!;
+    expect(probe.classList.contains("invisible")).toBe(true);
+    const stacked = () => footer.classList.contains("[&_:has(>button)]:flex-col");
+    expect(stacked()).toBe(false);
+    // jsdom은 줄바꿈을 계산하지 않는다. 측정용 두 번째 칸의 위치만 바꾼다.
+    const top = vi.spyOn(probe.children[1], "getBoundingClientRect");
+    top.mockReturnValue({ top: 48 } as DOMRect);
+    act(() => observers.get(probe)!());
+    expect(stacked()).toBe(true);
+    await type("ops-room");
+    await submit();
+    const primary = q("create-channel-submit")!;
+    expect(primary.getAttribute("aria-busy")).toBe("true");
+    expect(probe.children[1].textContent).toContain(primary.textContent);
+    expect(probe.children[1].querySelector(".size-4")).not.toBeNull();
+    expect(stacked()).toBe(true);
+    await act(async () => reject(new ApiError(409, "exists")));
+    expect(primary.hasAttribute("aria-busy")).toBe(false);
+    expect(stacked()).toBe(true);
+    top.mockReturnValue({ top: 0 } as DOMRect);
+    act(() => observers.get(probe)!());
+    expect(stacked()).toBe(false);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+describe("D5 · 채널 만들기 창 부품 이관 (#7490 · M5-1)", () => {
+  it("이름·주제·공개 범위 세 항목과 취소·만들기 두 단추, 취소 첫 초점, 고정 선 0곳을 지킨다", async () => {
+    await mount();
+    const dlg = q("create-channel-dialog")!;
+    const header = dlg.querySelector<HTMLElement>("[data-dialog-header]")!;
+    const body = dlg.querySelector<HTMLElement>("[data-dialog-body]")!;
+    const footer = dlg.querySelector<HTMLElement>("[data-dialog-footer]")!;
+
+    expect(header).not.toBeNull();
+    expect(header.querySelector("[data-dialog-header-tile]")).not.toBeNull();
+    expect(dlg.querySelectorAll("[data-dialog-close]")).toHaveLength(0);
+    expect(body.className.split(/\s+/)).toContain("dialog-scroll-edge");
+    expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+
+    // 세 항목(이름 · 주제 · 공개 범위 바탕 묶음)과 두 단추(취소 · 만들기)
+    expect(q("create-channel-name")).not.toBeNull();
+    expect(q("create-channel-topic")).not.toBeNull();
+    const kindFieldset = q("create-channel-kind")!;
+    expect(kindFieldset.querySelector("[data-dialog-well]")?.className.split(/\s+/)).toContain("bg-sheet");
+    expect(footer.querySelectorAll("button")).toHaveLength(2);
+    expect(document.activeElement).toBe(q("create-channel-cancel"));
+
+    // 고정 머리·발 선 0곳
+    expect(header.className.split(/\s+/)).not.toContain("border-b");
+    expect(footer.className.split(/\s+/)).not.toContain("border-t");
+  });
+
+  it("유효하지 않은 입력의 요청은 0회이고, 정상 제출 1회에 요청 1회다", async () => {
+    api.createChannel.mockResolvedValue({ channel: { id: "c1", workspaceId: WS, kind: "public", name: "ops-room", muted: false } });
+    await mount();
+
+    await submit();
+    expect(api.createChannel).not.toHaveBeenCalled();
+
+    await type("bad.name");
+    await submit();
+    expect(api.createChannel).not.toHaveBeenCalled();
+
+    await type("ops-room");
+    await submit();
+    expect(api.createChannel).toHaveBeenCalledTimes(1);
+    expect(api.createChannel).toHaveBeenCalledWith(WS, { kind: "public", name: "ops-room", topic: undefined });
   });
 });

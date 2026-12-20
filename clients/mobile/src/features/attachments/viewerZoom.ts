@@ -27,7 +27,7 @@ export const ZOOM_DOUBLE_TAP = 2;
 export const DOUBLE_TAP_MS = 300;
 
 /** 두 탭이 이 거리(pt) 안이어야 같은 자리를 두 번 누른 것이다. 멀면 서로 다른 한 번 탭 둘이다. */
-export const DOUBLE_TAP_SLOP_PT = 40;
+const DOUBLE_TAP_SLOP_PT = 40;
 
 /** 이 배율을 **넘어야** 확대로 센다 — 1.0000001 같은 부동소수 찌꺼기가 넘기기·쓸어 닫기를 끄지 않게 한다. */
 const ZOOMED_ABOVE = ZOOM_MIN + 0.01;
@@ -39,7 +39,7 @@ export interface ZoomRect {
   height: number;
 }
 
-export interface ZoomSize {
+interface ZoomSize {
   width: number;
   height: number;
 }
@@ -145,7 +145,7 @@ export function nativePointScale(fitted: ZoomSize, natural?: ZoomSize | null): n
 /**
  * 두 번 탭이 키우는 배율. 보통 사진은 `ZOOM_DOUBLE_TAP`(2배) 그대로다.
  *
- * 아주 긴 그림(owner 결정 「나」, 2단계)은 **원본 글자가 또렷하게 남는 크기까지만** 키운다: `clamp(원본pt배율, 2, 최대 배율)` — 밑은 보통 사진의 두 번 탭, 위는
+ * 아주 긴 그림(2단계 규칙)은 **원본 글자가 또렷하게 남는 크기까지만** 키운다: `clamp(원본pt배율, 2, 최대 배율)` — 밑은 보통 사진의 두 번 탭, 위는
  * 화면을 채우는 배율(높이 맞춤·폭 맞춤)이다. 그보다 크게는 두 손가락으로 벌린다(최대 배율은 그대로 채움 배율 — `maxZoomScale`). 원본 크기를 모르면 1단계 규칙
  * (채움까지)으로 돌아간다. 다시 두 번 탭하면 원래 크기로 돌아온다(`fullRect`).
  */
@@ -157,4 +157,4 @@ export function doubleTapScale(fitted: ZoomSize, viewport: ZoomSize, natural?: Z
 }
 
 /** 확대 상태를 보조기술에 알리는 값. 원래 크기에서는 말하지 않는다(사진 이름만 읽힌다). */
-export const ZOOMED_A11Y_VALUE = '확대됨';
+export const ZOOMED_A11Y_KEY = 'attachments.viewer.zoomed' as const;

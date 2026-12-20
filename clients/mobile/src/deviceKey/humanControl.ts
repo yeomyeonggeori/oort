@@ -52,7 +52,7 @@ export const HUMAN_CONTROL_SCHEMAS = [
   'momo.human.control.v3',
   'momo.human.control.v4',
 ] as const;
-export type HumanControlSchema = (typeof HUMAN_CONTROL_SCHEMAS)[number];
+type HumanControlSchema = (typeof HUMAN_CONTROL_SCHEMAS)[number];
 
 /** What the phone signs input and spawn as (#3028). */
 export const PHONE_SIGNING_SCHEMA: HumanControlSchema = 'momo.human.control.v2';
@@ -271,7 +271,7 @@ export const SIGN_REASONS: Readonly<Record<HumanControlContent['kind'], string>>
 
 /** How long a signed statement lives by default. The server caps it at
  *  `maxLifetimeMs` (10 min); a Face ID prompt and one request need far less. */
-export const DEFAULT_STATEMENT_LIFETIME_MS = 2 * 60_000;
+const DEFAULT_STATEMENT_LIFETIME_MS = 2 * 60_000;
 
 /**
  * The server's clock as this device should use it: the signing context was
@@ -288,7 +288,7 @@ export function serverNow(
 }
 
 /** What travels beside the instruction — the server's `HumanSignatureRequest`. */
-export interface HumanSignature {
+interface HumanSignature {
   schema: HumanControlSchema;
   deviceKeyId: string;
   nonce: string;

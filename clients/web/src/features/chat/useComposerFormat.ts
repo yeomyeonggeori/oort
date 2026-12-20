@@ -10,11 +10,13 @@ import {
 } from "react";
 import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import {
+  COMPOSER_FORMAT_LINK_HREF_KEY,
   shouldShowComposerFormatTray,
   toggleComposerFormat,
   wordRangeAt,
   type ComposerFormatKind,
 } from "./composerFormat";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 /** 행 툴바와 같은 축. OS 선택 콜아웃이 같은 자리를 쓰므로 트레이를 그리지 않는다. */
 export const COMPOSER_FORMAT_TOUCH_QUERY = "(hover: none), (pointer: coarse)";
@@ -90,6 +92,7 @@ export function useComposerFormat({
   /** 채널·스레드 전환에 트레이를 접는다. */
   surfaceKey: string;
 }) {
+  const formatMessage = useFormatMessage();
   const [open, setOpen] = useState(false);
   const [selectionEpoch, setSelectionEpoch] = useState(0);
   const trayRef = useRef<HTMLDivElement | null>(null);
@@ -221,13 +224,14 @@ export function useComposerFormat({
           start: el.selectionStart ?? 0,
           end: el.selectionEnd ?? 0,
         },
-        kind
+        kind,
+        formatMessage(COMPOSER_FORMAT_LINK_HREF_KEY)
       );
       if (!result) return;
       pendingSelectionRef.current = { start: result.start, end: result.end };
       onValueChange(result.value, result.start);
     },
-    [inputRef, onValueChange]
+    [formatMessage, inputRef, onValueChange]
   );
 
   /**

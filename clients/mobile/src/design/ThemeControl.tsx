@@ -17,6 +17,8 @@ import {
 } from '@momo/core/design/signal';
 import {contrast} from '@momo/core/design/color';
 import {OutlineButton, Sentence} from './atoms';
+import {BubbleControl} from './BubbleControl';
+import {ButtonShapeControl} from './ButtonShapeControl';
 import {
   BACKGROUND_FALLBACK_COPY,
   NO_BACKGROUND,
@@ -32,6 +34,7 @@ import {backgroundPhotoUri, chooseBackgroundPhoto} from './background/store';
 import {ThemePickerModal, ThemePreview} from './ThemePickerPage';
 import {resolveThemeTokens, resolvePhoneSignal, resolvePhonePreset} from './themeCatalog';
 import {SHEET_ICON_SIZE, SHEET_ICONS} from './icons';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 import {ChoiceRow, GroupCard, GroupLabel, ListRow} from './sheetParts';
 import {
   normalizeCustomHex,
@@ -52,8 +55,8 @@ import {ds2Radius, font, radius, space, type Palette} from './tokens';
 // ## 어디에 서는가
 //
 // 설정 페이지의 「보기 › 테마」 행이 여는 안쪽 장이다(#4457; #2702 에서는 프로필 시트 안의 한 장이었고, 그 시트가
-// 페이지가 되며 같은 장이 그 위의 한 겹이 되었다). U2 에서는 대화 목록 발치의 세그먼트 세 칸이었는데, 성재가 그
-// 발치를 「UI랑 UX가 너무 구리다」고 짚었다: 목록 아래에 계정·로그아웃·테마가 붙박여 목록을 가리고, 한 번 고르면 다시
+// 페이지가 되며 같은 장이 그 위의 한 겹이 되었다). U2 에서는 대화 목록 발치에 세그먼트 세 칸이 붙박여 있었는데,
+// 목록 아래에 계정·로그아웃·테마가 상주해 목록을 가리고, 한 번 고르면 다시
 // 볼 일이 없는 설정이 매일 보는 화면의 한 줄을 차지하고 있었다. 폰 v0 범위가 뺀 「설정」(ADR-0137 D5)은 운영자 표면
 // (데스크톱)이다 — 이 장은 개인 취향 하나(화면 모드·테마·강조색·배경)이고 이 기기에서만 적용된다.
 //
@@ -77,7 +80,7 @@ import {ds2Radius, font, radius, space, type Palette} from './tokens';
 // =============================================================================
 
 // =============================================================================
-// 테마와 강조색 (#2719 · ADR-0189 D3 · 성재 2026-10-16 「열기 (추천)」).
+// 테마와 강조색 (#2719 · ADR-0189 D3 — 폰에서도 테마·강조색 선택을 연다).
 //
 // **카드는 폰 공용 묶음 카드 가족이다**(#4457): 설정 페이지의 안쪽 장이라 본 페이지와 같은 `GroupCard`(반경 20·들여 쓴
 // 구분선)와 `ChoiceRow`(강조색·굵게·✓ 세 신호)로 선다. 옛 `GroupSection`·`GroupRow`(반경 8·전폭 구분선)가 아니다.
@@ -106,12 +109,29 @@ export function ThemeControl({
   /** 시험이 사진 고르기·줄이기를 바꿔 끼우는 자리. 앱은 넘기지 않는다. */
   photoPorts?: PhotoPorts;
 }): React.JSX.Element {
+  const {followingWorkspaceDefault} = useTheme();
+  const formatMessage = useFormatMessage();
+  const styles = useStyles(buildStyles);
   return (
     <View style={buildLayout.root} testID="appearance-control">
+      {followingWorkspaceDefault ? (
+        <View
+          style={styles.followingNotice}
+          accessible
+          accessibilityRole="text"
+          accessibilityLabel={formatMessage('settings.appearance.followingWorkspaceDefault')}
+          testID="workspace-default-following-notice">
+          <Sentence style={styles.followingNoticeText}>
+            {formatMessage('settings.appearance.followingWorkspaceDefault')}
+          </Sentence>
+        </View>
+      ) : null}
       <SchemeGroup />
       <ThemeGroup />
       <SignalGroup />
       <BackgroundGroup photoPorts={photoPorts} />
+      <BubbleControl />
+      <ButtonShapeControl />
     </View>
   );
 }
@@ -361,7 +381,7 @@ function SignalGroup(): React.JSX.Element {
               style={[styles.input, custom && styles.inputSelected, error != null && styles.inputError]}
               testID="appearance-signal-input"
             />
-            <OutlineButton label="적용" onPress={apply} testID="appearance-signal-apply" />
+            <OutlineButton onCard label="적용" onPress={apply} testID="appearance-signal-apply" />
           </View>
           {notice ? (
             <Sentence
@@ -384,7 +404,7 @@ function SignalGroup(): React.JSX.Element {
   );
 }
 
-// ---- 배경 (ADR-0189 증보 2 · 성재 2026-10-16 「내 사진까지」) -------------------------
+// ---- 배경 (ADR-0189 증보 2 — 사용자 사진 배경 포함) ----------------------------------
 
 /** 단색 위의 ✓ — 팔레트의 두 잉크 가운데 그 색 위 대비가 큰 쪽. 하드코딩한 흰색이 아니다. */
 function checkInkOn(hex: string, palette: Palette): string {
@@ -713,4 +733,17 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   previewSoftText: {fontSize: font.caption, fontWeight: '600', color: color.accentText},
   previewLink: {fontSize: font.label, fontWeight: '600', color: color.accentText},
+  followingNotice: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: ds2Radius.row,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.border,
+  },
+  followingNoticeText: {
+    fontSize: font.meta,
+    color: color.textMuted,
+    flexShrink: 1,
+  },
 });

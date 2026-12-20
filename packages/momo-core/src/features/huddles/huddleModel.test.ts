@@ -5,22 +5,38 @@ import {
   channelActiveHuddleFromWire,
   listChannels,
   huddleFromWire,
+  leaveHuddle,
   type Huddle,
 } from "../../lib/api";
 import { WireShapeError } from "../../lib/wire";
 import { asHuddleLifecycleFrame } from "../../lib/realtimeEvents";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { createMessageCopy } from "../../testkit";
 import {
+  HUDDLE_ERROR_KEYS,
+  channelActiveHuddleOf,
   huddleControlShown,
-  huddleErrorCopy,
   huddleErrorKind,
   huddleNamesTarget,
   huddleParticipantSummary,
+  huddleRetryDelaySeconds,
   initialHuddleProjection,
   isHuddleUnsupportedStatus,
   reduceHuddleProjection,
   type HuddleHeaderFacts,
   type HuddleLoadStatus,
+  type HuddleErrorKind,
 } from "./huddleModel";
+
+// 문장은 사전에 있다(#6020): 시험은 제품과 같은 생성물로 키를 풀어 그 문장을 단정한다.
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+const huddleErrorCopy = (kind: HuddleErrorKind) => ko(HUDDLE_ERROR_KEYS[kind]);
+const summaryIn = (copy: typeof ko, huddle: Huddle) => {
+  const ref = huddleParticipantSummary(huddle);
+  return copy(ref.key, ref.values as never);
+};
 
 const ACTIVE: Huddle = {
   id: "00000000-0000-7000-8000-000000000643",
@@ -85,6 +101,46 @@ describe("huddle projection ordering", () => {
     });
 
     expect(state.active?.id).toBe(ACTIVE.id);
+  });
+
+  it("keeps ready status across a re-read even when active is null, while error retries still enter loading (#6447)", () => {
+    // 준비된 채널이 active=null(또는 huddle-ended 뒤)인 채 다시 읽어도 loading으로 내려가지 않는다.
+    let state = initialHuddleProjection(ACTIVE.channelId);
+    expect(state.refreshing).toBe(false);
+    state = reduceHuddleProjection(state, { type: "load-started", requestId: 1 });
+    expect(state.status).toBe("loading");
+    expect(state.refreshing).toBe(false);
+    state = reduceHuddleProjection(state, {
+      type: "load-succeeded",
+      requestId: 1,
+      huddle: null,
+    });
+    expect(state.status).toBe("ready");
+    expect(state.refreshing).toBe(false);
+    expect(state.active).toBeNull();
+
+    state = reduceHuddleProjection(state, { type: "load-started", requestId: 2 });
+    expect(state.status).toBe("ready");
+    expect(state.refreshing).toBe(true);
+    expect(state.active).toBeNull();
+
+    // huddle-ended 뒤의 다시 읽기도 준비된 null을 지키되 refreshing=true를 세운다(#6447 · #6468).
+    state = reduceHuddleProjection(state, { type: "load-succeeded", requestId: 2, huddle: ACTIVE });
+    expect(state.refreshing).toBe(false);
+    state = reduceHuddleProjection(state, { type: "huddle-updated", huddle: ACTIVE });
+    state = reduceHuddleProjection(state, { type: "huddle-ended", huddleId: ACTIVE.id });
+    state = reduceHuddleProjection(state, { type: "load-started", requestId: 3 });
+    expect(state.status).toBe("ready");
+    expect(state.refreshing).toBe(true);
+    expect(state.active).toBeNull();
+
+    // 반면 오류가 난 뒤(active=null) 다시 시도는 loading으로 들어가 회전 표지를 세운다.
+    state = reduceHuddleProjection(state, { type: "load-failed", requestId: 3 });
+    expect(state.status).toBe("error");
+    expect(state.refreshing).toBe(false);
+    state = reduceHuddleProjection(state, { type: "load-started", requestId: 4 });
+    expect(state.status).toBe("loading");
+    expect(state.refreshing).toBe(false);
   });
 });
 
@@ -173,6 +229,31 @@ describe("huddle user states", () => {
     expect(huddleErrorCopy("unconfigured")).toContain("운영자가 LiveKit을 구성");
   });
 
+  it("classifies a 503 that asks for a retry and resolves the same advice in both locales", () => {
+    const kind = huddleErrorKind(new ApiError(503, "같은 오류 본문", undefined, 1));
+    expect(kind).toBe("retry-later");
+    expect(ko(HUDDLE_ERROR_KEYS[kind])).toBe("잠시 뒤에 다시 시도해 주세요.");
+    expect(en(HUDDLE_ERROR_KEYS[kind])).toBe("Try again in a moment.");
+    expect(huddleErrorKind(new ApiError(429, "같은 오류 본문", undefined, 1))).toBe("unknown");
+  });
+
+  it("keeps a present Retry-After distinguishable when the leave response has no usable seconds", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, {
+      status: 503,
+      headers: { "Retry-After": "invalid" },
+    })));
+    try {
+      const failure: unknown = await leaveHuddle(ACTIVE.workspaceId, ACTIVE.id).catch(
+        (error: unknown) => error
+      );
+      expect(failure).toBeInstanceOf(ApiError);
+      expect(huddleErrorKind(failure)).toBe("retry-later");
+      expect(huddleRetryDelaySeconds(failure)).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   // goal B6. 실서버는 허들 라우트를 아직 싣지 않아 404를 답했고, 그 404가
   // `error`로 판정되어 모든 채널 헤더 아래에 빨간 배너가 섰다. 없는 기능은
   // 장애가 아니다. 판정 집합은 이 클라이언트의 다른 capability 게이트와 같다
@@ -222,9 +303,9 @@ describe("huddle user states", () => {
   });
 
   it("keeps a dense participant summary while preserving mixed team names", () => {
-    expect(huddleParticipantSummary(ACTIVE)).toBe("구민수, Nadia Rahman");
+    expect(summaryIn(ko, ACTIVE)).toBe("구민수, Nadia Rahman");
     expect(
-      huddleParticipantSummary({
+      summaryIn(ko, {
         ...ACTIVE,
         participants: [
           ...ACTIVE.participants,
@@ -236,6 +317,16 @@ describe("huddle user states", () => {
         ],
       })
     ).toBe("구민수, Nadia Rahman 외 1명");
+    // 영어는 같은 틀의 다른 문장이다: 「외 N명」을 이어 붙이던 조립이었다면 영어 화면에 한글이 섰다.
+    const four = {
+      ...ACTIVE,
+      participants: ["third", "fourth"].reduce(
+        (all, id) => [...all, { memberId: id, displayName: id, joinedAtMs: 1_722_000_003_000 }],
+        [...ACTIVE.participants]
+      ),
+    };
+    expect(summaryIn(en, four)).toBe("구민수, Nadia Rahman and 2 others");
+    expect(summaryIn(en, { ...ACTIVE, participants: [] })).toBe("Waiting for participants");
   });
 });
 
@@ -350,6 +441,36 @@ describe("channel list active_huddle", () => {
         { ...idleRest, activeHuddle: null },
         { ...older, activeHuddle: null },
       ]);
+    });
+
+    it("feeds listChannels() rows straight into channelActiveHuddleOf for the sidebar glyph", async () => {
+      const live = { id: "c1", workspaceId: "w1", kind: "public", name: "general", muted: false, active_huddle: WIRE };
+      const zero = {
+        id: "c2",
+        workspaceId: "w1",
+        kind: "public",
+        name: "empty",
+        muted: false,
+        active_huddle: { ...WIRE, participant_count: 0, member_ids: [] },
+      };
+      const idle = { id: "c3", workspaceId: "w1", kind: "dm", muted: false, active_huddle: null };
+      vi.stubGlobal("fetch", vi.fn(async () =>
+        new Response(JSON.stringify({ channels: [live, zero, idle] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      ));
+      const [liveRow, zeroRow, idleRow] = await listChannels("w1");
+      expect(channelActiveHuddleOf(liveRow)).toEqual({
+        huddleId: WIRE.huddle_id,
+        startedAtMs: Date.UTC(2026, 11, 3, 12, 54, 15, 54),
+        participantCount: 4,
+        memberIds: ["m-1", "m-2", "m-3"],
+      });
+      // 와이어 층은 participant_count: 0을 살려 두고, 화면 층(channelActiveHuddleOf)이 1명 미만을 거른다.
+      expect(zeroRow.activeHuddle?.participantCount).toBe(0);
+      expect(channelActiveHuddleOf(zeroRow)).toBeNull();
+      expect(channelActiveHuddleOf(idleRow)).toBeNull();
     });
   });
 });

@@ -138,6 +138,14 @@ export function openTimelineFor(workspaceId: string, channelId: string): OpenTim
     : null;
 }
 
+/** 계정 전환·로그아웃 때 열린 나가기 확인 창·영수증·열린 이력을 비운다(ADR-0227 D5). */
+export function resetDmLeaveStore(): void {
+  openTimeline = null;
+  listMenusOpen = 0;
+  snapshot = { request: null, receipts: [], version: snapshot.version + 1 };
+  for (const listener of listeners) listener();
+}
+
 /** 시험 전용. */
 export function resetDmLeaveStoreForTest(): void {
   openTimeline = null;

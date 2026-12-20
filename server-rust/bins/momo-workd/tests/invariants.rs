@@ -644,7 +644,7 @@ async fn inv_1_remote_shell_is_refused_even_when_allowlisted() {
 
 #[tokio::test]
 async fn inv_2_a_session_outside_the_fixed_mode_is_corrected_before_its_first_prompt_or_refused() {
-    // ADR-0188 D6 as amended on 2026-09-24 (§8, 성재 「시작 직후 교정」): an
+    // ADR-0188 D6 as amended on 2026-09-24 (§8, 세션 시작 직후 고정 모드로 교정): an
     // agent whose own settings open it in another mode is set to the fixed
     // mode before any prompt, and runs only once it confirms.
     let mut h = harness(&[
@@ -2587,7 +2587,7 @@ fn pin(h: &Harness, root: &Device) {
 
 /// `root`'s `device_endorse.v1` for `target`, as the server would relay it.
 fn endorsement(h: &Harness, root: &Device, target: &Device) -> Value {
-    let label = "성재의 iPhone";
+    let label = "업무용 iPhone";
     let bytes = DeviceEndorse {
         workspace_id: h.workspace,
         member_id: h.owner,
@@ -3213,7 +3213,7 @@ async fn inv_24_r2_revocations_from_the_app_and_relayed_by_the_server() {
     h.server.revocations.lock().unwrap().push({
         // A field the server may add later does not drop the revocation.
         let mut relayed = revocation(&h, &root, &laptop, true);
-        relayed["label"] = json!("성재의 MacBook Air");
+        relayed["label"] = json!("작업실 MacBook Air");
         relayed
     });
     // The server relays the root's revocation of the phone.

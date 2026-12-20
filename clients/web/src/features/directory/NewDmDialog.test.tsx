@@ -12,7 +12,12 @@ import { dismissTemporarySurfaces } from "@momo/core/features/notifications/entr
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { __resetEntryDrafts } from "@/lib/entryDrafts";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
+import {
+  FOCUS_MODALITY_ATTRIBUTE,
+  initFocusModality,
+} from "@/design/focusModality";
 import { koreanLocale } from "@/testing/koLocale";
 import { NewDmProvider } from "./NewDmDialog";
 import { useOpenNewDm } from "./useNewDm";
@@ -49,7 +54,7 @@ function member(id: string, patch: Partial<RosterMember>): RosterMember {
   };
 }
 const roster = [
-  member(ME, { displayName: "곽성재", handle: "seongjae" }),
+  member(ME, { displayName: "한지후", handle: "jihu" }),
   member(DOHYUN, { displayName: "이도현", handle: "dohyun" }),
   member(SEOYEON, { displayName: "박서연", handle: "seoyeon" }),
   member(INTERN, { displayName: "김인턴", handle: "intern", kind: "agent" }),
@@ -84,12 +89,13 @@ const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENV
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let ko: AppLocale;
+let en: AppLocale;
 
 const session: SessionContextValue = {
   session: {
     accessToken: "a",
     refreshToken: "r",
-    member: { id: ME, workspaceId: WS, kind: "human", displayName: "곽성재", handle: "seongjae" },
+    member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" },
     realtimeWebSocketUrl: "wss://example.test/connection/websocket",
   },
   workspaceId: WS,
@@ -107,13 +113,13 @@ function Where() {
   return createElement("span", { "data-testid": "where" }, useLocation().pathname);
 }
 
-async function mount(): Promise<HTMLElement> {
+async function mount(locale: AppLocale = ko): Promise<HTMLElement> {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree: ReactElement = createElement(LocaleProvider, {
-    locale: ko,
+    locale,
     children: createElement(
       QueryClientProvider,
       { client },
@@ -147,6 +153,14 @@ async function openDialog(h: HTMLElement) {
 
 beforeAll(async () => {
   ko = await koreanLocale();
+  en = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+    },
+    { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+  );
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(() => {
@@ -315,7 +329,7 @@ describe("알림 클릭이 닫은 모달은 쓰던 검색어를 돌려준다 (#5
 
     // 돌려받은 모달을 사람이 닫으면 평소처럼 버려진다 — 다음에 연 모달은 비어 있다.
     await act(async () => {
-      document.querySelector<HTMLElement>('[data-testid="new-dm-close"]')!.click();
+      document.querySelector<HTMLElement>("[data-dialog-close]")!.click();
     });
     expect(dialog()).toBeNull();
     await openDialog(h);
@@ -328,7 +342,7 @@ describe("알림 클릭이 닫은 모달은 쓰던 검색어를 돌려준다 (#5
     await typeQuery("seoyeon");
 
     await act(async () => {
-      document.querySelector<HTMLElement>('[data-testid="new-dm-close"]')!.click();
+      document.querySelector<HTMLElement>("[data-dialog-close]")!.click();
     });
     expect(dialog()).toBeNull();
 
@@ -377,5 +391,182 @@ describe("새 다이렉트 메시지 모달: 멤버 목록 불러오기 실패 (
     await openDialog(h);
     expect(document.querySelector('[data-testid="new-dm-roster-error"]')).toBeNull();
     expect(rows().length).toBeGreaterThan(0);
+  });
+});
+
+describe("새 다이렉트 메시지 모달 (#5800): 검색 ↓ 초점 고리 · 영어 화면", () => {
+  it("마우스로 들어와 검색 칸에서 ↓를 누르면 첫 줄에 초점이 서고 keyboard 모달리티로 올라간다", async () => {
+    const stop = initFocusModality(document);
+    try {
+      const h = await mount();
+      act(() => {
+        document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      });
+      await openDialog(h);
+      const search = document.querySelector<HTMLInputElement>('[data-testid="new-dm-search"]')!;
+      act(() => {
+        search.focus();
+      });
+      expect(document.documentElement.getAttribute(FOCUS_MODALITY_ATTRIBUTE)).toBe("pointer");
+
+      act(() => {
+        search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      });
+      expect(document.activeElement).toBe(rows()[0]);
+      expect(document.documentElement.getAttribute(FOCUS_MODALITY_ATTRIBUTE)).toBe("keyboard");
+      // #6486 AC3: 새 DM 시트 묶음의 첫 줄·마지막 줄 단추가 모서리 초점 고리 셀렉터 경로와 일치한다.
+      const peopleSurface = document.querySelector<HTMLElement>(
+        '[data-testid="new-dm-people"] [data-list-surface="sheet"]'
+      );
+      expect(peopleSurface?.querySelector(":scope > ul > li:first-child > button:first-child")).toBe(rows()[0]);
+      expect(peopleSurface?.querySelector(":scope > ul > li:last-child > button:last-child")).not.toBeNull();
+    } finally {
+      stop();
+      document.documentElement.removeAttribute(FOCUS_MODALITY_ATTRIBUTE);
+    }
+  });
+
+  it("영어로 둔 새 DM 창에 접속 낱말을 포함해 한글이 남지 않는다", async () => {
+    const prev = roster.splice(
+      0,
+      roster.length,
+      member(ME, { displayName: "Alex Park", handle: "alex" }),
+      member(DOHYUN, { displayName: "Mina Cho", handle: "mina", online: true }),
+      member(SEOYEON, { displayName: "Sam Lee", handle: "sam", presenceStatus: "away", online: true }),
+      member(INTERN, { displayName: "Hermes", handle: "hermes", kind: "agent", hostOnline: true })
+    );
+    try {
+      const h = await mount(en);
+      await openDialog(h);
+      const dlg = dialog()!;
+      expect(dlg.textContent ?? "").not.toMatch(/[가-힣]/);
+      expect(dlg.textContent).toContain("Online");
+      expect(dlg.textContent).toContain("Away");
+      expect(dlg.textContent).toContain("Connected");
+      for (const row of rows()) {
+        expect(row.getAttribute("aria-label") ?? "").not.toMatch(/[가-힣]/);
+      }
+    } finally {
+      roster.splice(0, roster.length, ...prev);
+    }
+  });
+
+  it("새 DM 창 설명은 공용 DialogDescription 으로 어절 줄바꿈(break-keep)과 긴 토큰 끊기(wrap-break-word)를 갖는다 (#6527)", async () => {
+    const h = await mount(ko);
+    await openDialog(h);
+    const dlg = dialog()!;
+    const describedBy = dlg.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const desc = document.getElementById(describedBy!)!;
+    expect(desc).not.toBeNull();
+    const tokens = desc.className.split(/\s+/);
+    expect(tokens).toContain("break-keep");
+    expect(tokens).toContain("wrap-break-word");
+  });
+});
+
+describe("D5 · 새 다이렉트 메시지 창 부품 이관 (#7490)", () => {
+  it("머리 X 1개, 발 중복 닫기 0개, 받는 사람 검색과 결과가 한 DialogBody에 묶이고 고정 선 0곳이다", async () => {
+    const h = await mount(ko);
+    await openDialog(h);
+    const dlg = dialog()!;
+    const header = dlg.querySelector<HTMLElement>("[data-dialog-header]")!;
+    const body = dlg.querySelector<HTMLElement>("[data-dialog-body]")!;
+
+    expect(header).not.toBeNull();
+    expect(header.querySelectorAll("[data-dialog-close]")).toHaveLength(1);
+    expect(dlg.querySelectorAll("[data-dialog-close]")).toHaveLength(1);
+    expect(dlg.querySelector("[data-dialog-footer]")).toBeNull();
+    expect(dlg.querySelector('[data-testid="new-dm-close"]')).toBeNull();
+
+    expect(body).not.toBeNull();
+    expect(body.className.split(/\s+/)).toContain("dialog-scroll-edge");
+    expect(body.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+    expect(body.querySelector('[data-testid="new-dm-recipient-field"]')).not.toBeNull();
+    expect(body.querySelector('[data-testid="new-dm-search"]')).not.toBeNull();
+    expect(body.querySelector('[data-testid="new-dm-list"]')).not.toBeNull();
+
+    expect(header.className.split(/\s+/)).not.toContain("border-b");
+    for (const el of dlg.querySelectorAll<HTMLElement>("*")) {
+      const classes = el.className && typeof el.className === "string" ? el.className.split(/\s+/) : [];
+      expect(classes).not.toContain("border-b");
+      expect(classes).not.toContain("border-t");
+    }
+  });
+
+  it("에이전트를 고르면 POST /dms로 열고 그 대화로 이동하며, 닫기 X와 Esc 모두 opener로 초점이 돌아온다", async () => {
+    openDirectMessage.mockResolvedValue({
+      channel: { id: CREATED_DM, workspaceId: WS, kind: "dm", muted: false, memberIds: [ME, INTERN] },
+    });
+    const h = await mount(ko);
+    const opener = h.querySelector<HTMLButtonElement>('[data-testid="opener"]')!;
+    opener.focus();
+    await openDialog(h);
+    expect(document.activeElement).toBe(dialog()!.querySelector('[data-testid="new-dm-search"]'));
+
+    // 머리 X 닫기 → opener 초점 복귀
+    await act(async () => {
+      dialog()!.querySelector<HTMLButtonElement>("[data-dialog-close]")!.click();
+      await Promise.resolve();
+    });
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(opener);
+
+    // 다시 연 뒤 실제 키보드 Esc 닫기 → opener 초점 복귀
+    await openDialog(h);
+    expect(document.activeElement).toBe(dialog()!.querySelector('[data-testid="new-dm-search"]'));
+    await act(async () => {
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(opener);
+
+    await openDialog(h);
+    await act(async () => {
+      rows().find((r) => r.getAttribute("data-member-id") === INTERN)!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(openDirectMessage).toHaveBeenCalledTimes(1);
+    expect(openDirectMessage).toHaveBeenCalledWith(WS, INTERN);
+    expect(where()).toBe(`/c/${CREATED_DM}`);
+    expect(dialog()).toBeNull();
+  });
+
+  it("대화를 여는 요청이 진행 중인 동안에는 머리 X와 Esc를 눌러도 닫히지 않는다", async () => {
+    let finish!: (value: unknown) => void;
+    openDirectMessage.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const h = await mount(ko);
+    await openDialog(h);
+
+    await act(async () => {
+      rows().find((r) => r.getAttribute("data-member-id") === SEOYEON)!.click();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      dialog()!.querySelector<HTMLButtonElement>("[data-dialog-close]")!.click();
+      await Promise.resolve();
+    });
+    expect(dialog()).not.toBeNull();
+    await act(async () => {
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      );
+      await Promise.resolve();
+    });
+    expect(dialog()).not.toBeNull();
+
+    await act(async () => {
+      finish({ channel: { id: CREATED_DM, workspaceId: WS, kind: "dm", muted: false, memberIds: [ME, SEOYEON] } });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(dialog()).toBeNull();
   });
 });

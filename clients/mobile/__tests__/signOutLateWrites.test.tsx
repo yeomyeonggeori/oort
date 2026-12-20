@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import {sendMessage, type Message} from '@momo/core/lib/api';
 import {NetworkError} from '@momo/core/lib/http';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -195,8 +196,16 @@ describe('#5799 로그아웃 뒤 이 폰에 글이 다시 남지 않는다', () 
     expect(store.map.get(NON_SECRET_KEYS.failedSends) ?? '').not.toContain('앞 사람의 글');
   });
 
-  it('대조: 같은 사람이 다시 들어온 뒤에 실패하면 평소처럼 남는다', async () => {
-    expect(await lateFailureAfterSignIn(LOGIN_BODY)).toEqual(['앞 사람의 글']);
+  it('대조: 같은 사람이 다시 들어와 보낸 글은 보낸 때부터 평소처럼 남는다 - 앞 세션의 늦은 실패는 거둔 줄이 적지 않는다 (#6805)', async () => {
+    // 로그아웃은 이 기기의 못 보낸 글을 전부 지우고 보내기 줄도 거둔다: 앞 세션의 요청이 같은 사람의 다음 세션에서 늦게 실패해도 되살리지 않는다.
+    expect(await lateFailureAfterSignIn(LOGIN_BODY)).toEqual([]);
+    // 문은 닫힌 채로 남지 않는다: 같은 사람이 새로 보낸 글은 보낸 때부터 이 기기에 있다.
+    send.mockImplementationOnce(() => new Promise<Message>(() => undefined));
+    const next = renderHook(() => useTimeline(rail, WS, CH, ME));
+    await act(async () => {
+      void next.result.current.send('다시 들어와 쓴 글');
+    });
+    expect(readFailedSends(WS, CH, ME).map(r => r.row.body)).toEqual(['다시 들어와 쓴 글']);
   });
 
   /** 입력창에 쓰다가 토큰 만료로 나간다(로그아웃을 거치지 않는다). 그 뒤 `next`가 들어와 같은 대화의 입력창을 연다. */
@@ -238,3 +247,6 @@ describe('#5799 로그아웃 뒤 이 폰에 글이 다시 남지 않는다', () 
     expect(readDelegateDraft(WS)).toEqual(EMPTY_DRAFT);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

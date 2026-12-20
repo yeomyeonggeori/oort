@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { koreanFormatMessage } from "@/testing/koLocale";
 
 // =============================================================================
 // (#4711) RED PROOF ② 의 부정 단정(busy 가 aria-disabled 식·흐림 식에 없다)과 소비처 canSave 그물은
@@ -64,27 +65,22 @@ function expressions(source: string, attr: string): string[] {
 }
 
 describe("RED PROOF ① 처분 확정에도 진행 낱말이 있다", () => {
-  it("ConfirmButton 이 busy·busyLabel 을 받는다", () => {
-    expect(CONFIRM).toContain("busy,");
-    expect(CONFIRM).toContain("busy?: boolean;");
-    expect(CONFIRM).toContain("busyLabel?: string;");
-  });
-
   it("기본 낱말이 SaveButton 의 것과 글자까지 같다", () => {
     // 두 컨트롤이 한 패널에 함께 서므로 기본값이 갈리면 같은 저장이 두 낱말로
     // 보인다. 상수를 따로 두는 대신 서로를 근거로 맞춘다.
-    const confirmDefault = CONFIRM.match(/busyLabel = "([^"]+)"/)?.[1];
-    const saveDefault = SAVE.match(/busyLabel = "([^"]+)"/)?.[1];
-    expect(saveDefault).toBe("저장 중");
-    expect(confirmDefault).toBe(saveDefault);
+    const confirmDefaultKey = CONFIRM.match(/busyLabel \?\? formatMessage\("([^"]+)"\)/)?.[1];
+    const saveDefaultKey = SAVE.match(/busyLabel \?\? formatMessage\("([^"]+)"\)/)?.[1];
+    expect(saveDefaultKey).toBe("common.state.saving");
+    expect(confirmDefaultKey).toBe(saveDefaultKey);
+    expect(koreanFormatMessage("common.state.saving")).toBe("저장 중");
   });
 
   it("두 갈래 모두 낱말을 갈아 끼운다 — 트리거와 확정 버튼", () => {
     // 확정을 누르면 질문이 먼저 닫히므로(close() 가 onConfirm() 앞이다) 쓰기가
     // 나가는 순간 사람 앞에 남는 것은 트리거다. 거기가 진행이 보여야 할 자리다.
-    expect(CONFIRM).toContain("const triggerText = busy ? busyLabel : label;");
+    expect(CONFIRM).toContain("const triggerText = busy ? resolvedBusyLabel : label;");
     expect(CONFIRM).toContain(
-      "const confirmText = busy ? busyLabel : confirmLabel;"
+      "const confirmText = busy ? resolvedBusyLabel : confirmLabel;"
     );
     expect(CONFIRM).toContain("{triggerText}");
     expect(CONFIRM).toContain("{confirmText}");
@@ -179,7 +175,7 @@ describe("#1558 RED PROOF — SaveButton 의 진행은 잠금으로 그려지지
 
   it("진행은 낱말과 aria-busy 로만 말한다", () => {
     expect(SAVE).toContain("aria-busy={busy || undefined}");
-    expect(SAVE).toContain("{busy ? busyLabel : label}");
+    expect(SAVE).toContain("{busy ? resolvedBusyLabel : label}");
   });
 
   it("그럼에도 두 번째 Enter 는 삼켜진다", () => {

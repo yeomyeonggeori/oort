@@ -17,14 +17,16 @@ import {
   CLEAR_ALL_MIN_DRAFTS,
   draftAnnouncement,
   draftStatusLine,
+  formatBytes,
   isImageMime,
   isRetryableIssue,
-  sendBlockCopy,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  sendBlockKey,
   sendBlockReason,
   showsDraftThumbnail,
   splitFileName,
-  uploadIssueCopy,
-  uploadIssueNext,
+  uploadIssueKey,
+  uploadIssueNextKey,
   type AttachmentDraft,
   type UploadIssue,
   type UploadReasonFor,
@@ -49,12 +51,13 @@ import {CONV} from '../conversation/convDesign';
 
 /**
  * 입력창 첨부 미리보기 (#5325). **알약 안**, 글 줄 위에 선다 — 사진은 작은 썸네일 한 줄(많으면 가로로 민다), 파일·실패는 같은 줄의 칩이다.
- * 옛 판은 알약 **밖**(입력창 위 도크 줄, 아래 머리카락 선)이라 owner 가 「입력창을 눌러도 입력창 안에는 없다」고 보았다.
+ * 옛 판은 알약 **밖**(입력창 위 도크 줄, 아래 머리카락 선)에 분리돼 있어 입력창 안의 초안 일부로 읽히지 않았다.
  * `inset` 은 알약 안쪽 좌우 여백 — 글 칸의 글자 왼쪽에 맞춘다(Composer 가 `INPUT_TEXT_LEFT` 를 건넨다). 모르면 도크 가장자리(8).
  */
 export function AttachmentTray({
   drafts,
   pickerIssue,
+  rejected = 0,
   onRemove,
   onRetry,
   onClear,
@@ -62,13 +65,16 @@ export function AttachmentTray({
 }: {
   drafts: AttachmentDraft[];
   pickerIssue: UploadIssue | null;
+  rejected?: number;
   onRemove: (localId: string) => void;
   onRetry: (localId: string) => void;
   onClear: () => void;
   inset?: number;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
-  const blocked = sendBlockCopy(drafts);
+  const formatMessage = useFormatMessage();
+  const blockedKey = sendBlockKey(drafts);
+  const blocked = blockedKey === null ? null : formatMessage(blockedKey);
   const blockReason = sendBlockReason(drafts);
   // 파일·실패 칩은 가로 줄 안에서도 **줄 폭 하나**를 쓴다(이름·상태 문장이 좁은 칸에서 네 줄로 접히지 않게). 줄 폭 = 창 − 알약의 바깥 여백(도크 가장자리) − 안쪽 좌우 `inset`. 다음 칩은 오른쪽에서 비쳐 민다.
   const {width: windowWidth} = useWindowDimensions();
@@ -86,10 +92,10 @@ export function AttachmentTray({
   const reasonFor = useUploadReasonFor();
   const announcedDrafts = useRef<AttachmentDraft[]>([]);
   useEffect(() => {
-    const sentence = draftAnnouncement(announcedDrafts.current, drafts, reasonFor);
+    const sentence = draftAnnouncement(formatMessage, announcedDrafts.current, drafts, reasonFor);
     announcedDrafts.current = drafts;
     if (sentence !== null) AccessibilityInfo.announceForAccessibility(sentence);
-  }, [drafts, reasonFor]);
+  }, [drafts, formatMessage, reasonFor]);
 
   // picker 사유(선택 취소·권한 거부)는 draft가 되기 전의 실패라 위 문장에
   // 실리지 않는다 — 같은 채널로 따로 말한다. 사유가 걷히는 전이는 침묵한다.
@@ -98,19 +104,39 @@ export function AttachmentTray({
     if (pickerIssue === announcedPickerIssue.current) return;
     announcedPickerIssue.current = pickerIssue;
     if (pickerIssue === null) return;
-    const next = uploadIssueNext(pickerIssue);
+    const nextKey = uploadIssueNextKey(pickerIssue);
+    const reason = formatMessage(uploadIssueKey(pickerIssue));
     AccessibilityInfo.announceForAccessibility(
-      next === null
-        ? uploadIssueCopy(pickerIssue)
-        : `${uploadIssueCopy(pickerIssue)}. ${next}`,
+      nextKey === null
+        ? reason
+        : formatMessage('attachments.status.failedWithNext', {
+            reason,
+            next: formatMessage(nextKey),
+          }),
     );
-  }, [pickerIssue]);
+  }, [formatMessage, pickerIssue]);
 
-  if (drafts.length === 0 && pickerIssue === null) return null;
+  // 상한 초과 거절 개수도 같은 채널로 말한다(#6367).
+  const announcedRejected = useRef(0);
+  useEffect(() => {
+    if (rejected === announcedRejected.current) return;
+    announcedRejected.current = rejected;
+    if (rejected <= 0) return;
+    AccessibilityInfo.announceForAccessibility(
+      formatMessage('attachments.tray.overflow', {
+        count: rejected,
+        max: MAX_ATTACHMENTS_PER_MESSAGE,
+      }),
+    );
+  }, [formatMessage, rejected]);
+
+  if (drafts.length === 0 && pickerIssue === null && rejected === 0) return null;
 
   const pickerReason =
-    pickerIssue === null ? null : uploadIssueCopy(pickerIssue);
-  const pickerNext = pickerIssue === null ? null : uploadIssueNext(pickerIssue);
+    pickerIssue === null ? null : formatMessage(uploadIssueKey(pickerIssue));
+  const pickerNextKey =
+    pickerIssue === null ? null : uploadIssueNextKey(pickerIssue);
+  const pickerNext = pickerNextKey === null ? null : formatMessage(pickerNextKey);
 
   return (
     <View
@@ -124,13 +150,13 @@ export function AttachmentTray({
             <View style={styles.heading}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={ATTACH_COPY.clearAll}
+                accessibilityLabel={formatMessage(ATTACH_COPY.clearAll)}
                 hitSlop={slopTo(line.meta)}
                 onPress={onClear}
                 style={({pressed}) => [styles.clear, pressed && styles.pressed]}
                 testID="attachment-clear"
               >
-                <Text style={styles.clearLabel}>{ATTACH_COPY.clearAll}</Text>
+                <Text style={styles.clearLabel}>{formatMessage(ATTACH_COPY.clearAll)}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -200,6 +226,16 @@ export function AttachmentTray({
           ) : null}
         </View>
       ) : null}
+      {rejected > 0 ? (
+        <View style={styles.pickerNotice} testID="attachment-rejected">
+          <Text style={[styles.pickerReason, styles.pickerWarning]}>
+            {formatMessage('attachments.tray.overflow', {
+              count: rejected,
+              max: MAX_ATTACHMENTS_PER_MESSAGE,
+            })}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -207,7 +243,7 @@ export function AttachmentTray({
 /**
  * 칩 (#3820, Buzz 레퍼런스). 웹 트레이와 같은 규칙이다.
  *   이미지(정상·진행 중)  썸네일만 있는 둥근 정사각형. 이름·상태는 낭독 라벨에만.
- *   그 밖(파일·실패)      아이콘 + 짧은 이름 + 상태 한 줄. 실패면 다시 시도.
+ *   그 밖(파일·실패)      아이콘 + 짧은 이름 + 두 번째 줄(업로드 중·완료는 크기만, 실패·대기·확인은 상태 문장). 실패면 다시 시도.
  * 진행 막대는 칩 아래 가장자리에 붙고, 자리(progress slot)는 늘 예약돼 있다.
  */
 function DraftRow({
@@ -222,18 +258,24 @@ function DraftRow({
   onRetry: (localId: string) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const reasonFor = useUploadReasonFor();
-  const status = draftStatusLine(draft, reasonFor);
-  const label = attachmentDisplayName(draft);
+  const status = draftStatusLine(formatMessage, draft, reasonFor);
+  const label = attachmentDisplayName(formatMessage, draft);
   const name = splitFileName(label);
   const retryable =
     draft.status === 'failed' &&
     draft.issue !== undefined &&
     isRetryableIssue(draft.issue);
   const uploading = draft.status === 'uploading';
+  const settled = draft.status === 'uploaded';
+  const size = draft.sizeKnown ? formatBytes(draft.sizeBytes) : '';
   const statusText = `${status.text}${
     status.percent === null ? '' : ` ${status.percent}%`
   }`;
+  // 업로드 중에는 진행 막대가 상태를 말하므로 화면에는 크기만 남기고, 낭독 이름(`accessibilityLabel`·`progressbar`)에 진행률을 유지한다(QA 12-09 Q5).
+  // 완료(`uploaded`)도 웹과 같이 크기만 보여 막대가 사라질 때 글 줄이 늘어나지 않는다(높이 변화 0).
+  const visibleStatus = uploading || settled ? size : statusText;
   const thumbUri =
     draft.status !== 'failed' && showsDraftThumbnail(draft)
       ? draftPickedUri(draft.localId)
@@ -244,9 +286,12 @@ function DraftRow({
       {uploading ? (
         <View
           accessibilityRole="progressbar"
+          accessibilityLabel={formatMessage('attachments.status.uploadingNamed', {
+            name: label,
+          })}
           accessibilityValue={
             status.percent === null
-              ? {text: ATTACH_COPY.uploading}
+              ? {text: formatMessage(ATTACH_COPY.uploading)}
               : {min: 0, max: 100, now: status.percent}
           }
           style={styles.progressTrack}
@@ -272,7 +317,9 @@ function DraftRow({
   const remove = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${label} ${ATTACH_COPY.remove}`}
+      accessibilityLabel={formatMessage('attachments.action.removeNamed', {
+        name: label,
+      })}
       // 썸네일 위 ✕ 는 작은 원(`REMOVE_FACE`)이고 눌리는 면은 hitSlop 이 44 로 채운다(#5325). 파일 칩의 ✕ 는 44 면 그대로다.
       hitSlop={thumbUri !== undefined ? slopTo(REMOVE_FACE) : undefined}
       onPress={() => onRemove(draft.localId)}
@@ -332,21 +379,24 @@ function DraftRow({
           {name.tail ? <Text style={styles.nameTail}>{name.tail}</Text> : null}
         </View>
         <Text
+          accessibilityLabel={uploading || settled ? statusText : undefined}
           style={[styles.status, status.danger && styles.statusDanger]}
           testID="attachment-draft-status"
         >
-          {statusText}
+          {visibleStatus}
         </Text>
       </View>
       {retryable ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${label} ${ATTACH_COPY.retry}`}
+          accessibilityLabel={formatMessage('attachments.action.retryNamed', {
+            name: label,
+          })}
           onPress={() => onRetry(draft.localId)}
           style={({pressed}) => [styles.retry, pressed && styles.pressed]}
           testID="attachment-draft-retry"
         >
-          <Text style={styles.retryLabel}>{ATTACH_COPY.retry}</Text>
+          <Text style={styles.retryLabel}>{formatMessage(ATTACH_COPY.retry)}</Text>
         </Pressable>
       ) : null}
       {remove}
@@ -456,6 +506,7 @@ const buildStyles = (color: Palette) =>
       color: color.text,
     },
     status: {
+      minHeight: line.meta,
       fontSize: font.meta,
       lineHeight: line.meta,
       color: color.textMuted,
@@ -508,7 +559,7 @@ const buildStyles = (color: Palette) =>
       borderRadius: radius.sm,
     },
     removeLabel: {fontSize: font.title, color: color.textMuted},
-    // 썸네일 모서리의 ×: 작은 원(`REMOVE_FACE`) + hitSlop 으로 44pt 를 채운다(#5325, 옛 28pt 면은 owner 가 「너무 크다」). 터치에는 호버가 없어 늘 보인다.
+    // 썸네일 모서리의 ×: 작은 원(`REMOVE_FACE`) + hitSlop 으로 44pt 를 채운다(#5325, 옛 28pt 시각 면을 축소). 터치에는 호버가 없어 늘 보인다.
     removeOnThumb: {
       position: 'absolute',
       top: space.xs,

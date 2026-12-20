@@ -1,5 +1,11 @@
 import { readFileSync } from "node:fs";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
+import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
+import { cn } from "@/design/lib/cn";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import {
   LIGHTBOX_FIT_VIEW,
   LIGHTBOX_KEY_PAN_DIVISOR,
@@ -26,6 +32,11 @@ import {
 } from "./imageLightboxModel";
 
 const COMPONENT = readFileSync(new URL("./ImageLightbox.tsx", import.meta.url), "utf8");
+const koreanService = createLocaleService(resolveLocaleContext("ko-KR", {
+  languages: ["ko-KR"],
+  timeZone: "Asia/Seoul",
+}));
+koreanService.updateContext({ ...koreanService.context, messageLocale: "ko-KR", catalog: koCatalog });
 const LIST = readFileSync(
   new URL("../timeline/AttachmentList.tsx", import.meta.url),
   "utf8"
@@ -132,14 +143,117 @@ describe("image lightbox integration contract", () => {
     expect(COMPONENT).toContain("onKeyDown={(event) =>");
     expect(COMPONENT).toContain('move("ArrowLeft")');
     expect(COMPONENT).toContain('move("ArrowRight")');
-    expect(COMPONENT).toContain('aria-label="이전 이미지"');
-    expect(COMPONENT).toContain('aria-label="다음 이미지"');
-    expect(COMPONENT).toContain("busy={downloadBusyIds.has(selected.id)}");
+    expect(COMPONENT).toContain('formatMessage("attachments.lightbox.previous")');
+    expect(COMPONENT).toContain('formatMessage("attachments.lightbox.next")');
+    expect(koreanFormatMessage("attachments.lightbox.previous")).toBe("이전 이미지");
+    expect(koreanFormatMessage("attachments.lightbox.next")).toBe("다음 이미지");
+    // #6674: 첨부별 내려받기 상태는 라이트박스 지역 Set 대신 공용 스토어(`useAttachmentDownload(..., selected)`)가 든다.
+    expect(COMPONENT).toContain("useAttachmentDownload(workspaceId, channelId, selected)");
     expect(COMPONENT).toContain("tapTarget");
     // 터치 타깃(`tap-target`)은 렌더된 버튼의 클래스로 attachmentBuzz.test.tsx가 잰다(#4751: 글자 버튼이 둥근 유리 아이콘
     // 버튼 한 벌 상수로 바뀌어, 리터럴 개수를 세던 이 줄은 더 이상 같은 일을 보지 않는다).
     expect(COMPONENT).toContain('from "@/design/ui/button"');
     expect(LIST).toContain("focus-visible:focus-ring");
+  });
+
+  it("fills the full viewport (100dvh x 100%) via DialogContent variant=lightbox without dialog-panel cap (#7486 r2 H1 · #7627)", async () => {
+    const readStaticStrings = (expr: ts.Expression): string[] => {
+      if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+        return [expr.text];
+      }
+      if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
+        return readStaticStrings(expr.expression);
+      }
+      if (
+        ts.isBinaryExpression(expr) &&
+        (expr.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+          expr.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+      ) {
+        return readStaticStrings(expr.right);
+      }
+      if (ts.isConditionalExpression(expr)) {
+        return [...readStaticStrings(expr.whenTrue), ...readStaticStrings(expr.whenFalse)];
+      }
+      if (ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) && expr.expression.text === "cn") {
+        return expr.arguments.flatMap((arg) => readStaticStrings(arg));
+      }
+      throw new Error(`ImageLightbox DialogContent className must be statically readable: ${expr.getText()}`);
+    };
+
+    const sf = ts.createSourceFile("ImageLightbox.tsx", COMPONENT, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const found: Array<{ variant: "modal" | "sheet" | "lightbox" | "full"; className: string | undefined }> = [];
+    const visit = (node: ts.Node) => {
+      if (
+        (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+        ts.isIdentifier(node.tagName) &&
+        node.tagName.text === "DialogContent"
+      ) {
+        let variant: "modal" | "sheet" | "lightbox" | "full" = "modal";
+        let className: string | undefined;
+        for (const prop of node.attributes.properties) {
+          if (ts.isJsxSpreadAttribute(prop)) {
+            throw new Error("ImageLightbox DialogContent spread attribute cannot be verified statically");
+          }
+          if (!ts.isIdentifier(prop.name)) continue;
+          if (prop.name.text === "variant" && prop.initializer) {
+            if (ts.isStringLiteral(prop.initializer)) {
+              variant = prop.initializer.text as "modal" | "sheet" | "lightbox" | "full";
+            } else if (ts.isJsxExpression(prop.initializer) && prop.initializer.expression) {
+              const values = readStaticStrings(prop.initializer.expression);
+              if (values.length !== 1) throw new Error("ImageLightbox DialogContent variant must be static");
+              variant = values[0] as "modal" | "sheet" | "lightbox" | "full";
+            }
+          }
+          if (prop.name.text === "className" && prop.initializer) {
+            if (ts.isStringLiteral(prop.initializer)) {
+              className = prop.initializer.text;
+            } else if (ts.isJsxExpression(prop.initializer) && prop.initializer.expression) {
+              className = readStaticStrings(prop.initializer.expression).join(" ");
+            }
+          }
+        }
+        found.push({ variant, className });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    expect(found.length).toBe(1);
+    const caller = found[0]!;
+    expect(caller.variant).toBe("lightbox");
+
+    const { DIALOG_CONTENT_VARIANT_CLASS } = await import("../../design/ui/dialog");
+
+    const merged = cn(DIALOG_CONTENT_VARIANT_CLASS[caller.variant], caller.className)
+      .split(/\s+/)
+      .filter(Boolean);
+    expect(merged).toContain("lightbox-panel");
+    expect(merged).toContain("h-full");
+    expect(merged).not.toContain("dialog-panel");
+    expect(merged).not.toContain("dialog-panel-width");
+
+    const css = await compileTokensCss([...merged, "dialog-panel", "dialog-panel-width"]);
+    const declsOf = (cls: string) => {
+      const cssSelector = `.${cls.replace(/[[\]:/]/g, "\\$&")}`;
+      const pattern = cssSelector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const block = new RegExp(`${pattern}\\s*\\{([^}]*)\\}`).exec(css);
+      if (!block) return [];
+      return [...block[1].matchAll(/([a-z-]+):\s*([^;]+);/g)].map((m) => ({
+        prop: m[1],
+        value: m[2].trim(),
+        at: (block.index ?? 0) + (m.index ?? 0),
+      }));
+    };
+    const winning = (props: string[]) =>
+      merged
+        .flatMap(declsOf)
+        .filter((d) => props.includes(d.prop))
+        .sort((a, b) => a.at - b.at)
+        .at(-1);
+
+    expect(winning(["max-block-size", "max-height"])?.value).toBe("100dvh");
+    expect(winning(["block-size", "height"])?.value).toBe("100%");
+    expect(winning(["inline-size", "width"])?.value).toBe("100%");
+    expect(winning(["max-inline-size", "max-width"])?.value).toBe("none");
   });
 });
 
@@ -150,29 +264,29 @@ describe("image lightbox top-left chip and caption labels (#4751)", () => {
   const NOW_NEXT_YEAR = new Date(2027, 0, 5, 9, 0).getTime();
 
   it("names the caption by how many pictures there are and which one is shown", () => {
-    expect(lightboxPositionLabel(0, 3)).toBe("3장 중 1번");
-    expect(lightboxPositionLabel(2, 3)).toBe("3장 중 3번");
+    expect(lightboxPositionLabel(koreanFormatMessage, 0, 3)).toBe("3장 중 1번");
+    expect(lightboxPositionLabel(koreanFormatMessage, 2, 3)).toBe("3장 중 3번");
   });
 
   it("prints the sent time as month, day and clock, and adds the year only when it is not this year", () => {
-    const same = lightboxSentAtLabel(SENT, NOW_SAME_YEAR) ?? "";
+    const same = lightboxSentAtLabel(koreanService, SENT, NOW_SAME_YEAR) ?? "";
     expect(same).toContain("10월 29일");
     expect(same).toContain("2:43");
     expect(same).not.toContain("2026");
 
-    const other = lightboxSentAtLabel(SENT, NOW_NEXT_YEAR) ?? "";
+    const other = lightboxSentAtLabel(koreanService, SENT, NOW_NEXT_YEAR) ?? "";
     expect(other).toContain("2026");
     expect(other).toContain("10월 29일");
   });
 
   it("invents no time when the row has none yet", () => {
-    expect(lightboxSentAtLabel(null)).toBeNull();
-    expect(lightboxSentAtLabel(undefined)).toBeNull();
-    expect(lightboxSentAtLabel(Number.NaN)).toBeNull();
+    expect(lightboxSentAtLabel(koreanService, null)).toBeNull();
+    expect(lightboxSentAtLabel(koreanService, undefined)).toBeNull();
+    expect(lightboxSentAtLabel(koreanService, Number.NaN)).toBeNull();
   });
 
   it("puts the sender first and the file name aside, and falls back to the file name without a sender", () => {
-    const withSender = lightboxInfoLines({
+    const withSender = lightboxInfoLines({ locale: koreanService,
       senderName: " 이도현 ",
       sentAtMs: SENT,
       fileName: "시안.png",
@@ -182,7 +296,7 @@ describe("image lightbox top-left chip and caption labels (#4751)", () => {
     expect(withSender.secondary).toContain("10월 29일");
     expect(withSender.fileName).toBe("시안.png");
 
-    const without = lightboxInfoLines({ senderName: "  ", fileName: "시안.png" });
+    const without = lightboxInfoLines({ locale: koreanService, senderName: "  ", fileName: "시안.png" });
     expect(without.primary).toBe("시안.png");
     expect(without.secondary).toBeNull();
   });
@@ -256,14 +370,14 @@ describe("image lightbox zoom math (#4770)", () => {
   });
 
   it("labels fit in words and anything else as a percentage of the picture's own size", () => {
-    expect(lightboxZoomLabel(1, 0.5)).toBe("맞춤");
-    expect(lightboxZoomLabel(1.004, 0.5)).toBe("맞춤");
+    expect(lightboxZoomLabel(koreanFormatMessage, 1, 0.5)).toBe("맞춤");
+    expect(lightboxZoomLabel(koreanFormatMessage, 1.004, 0.5)).toBe("맞춤");
     // 맞춤이 50%인 사진을 2배로 보면 실제 크기다.
-    expect(lightboxZoomLabel(2, 0.5)).toBe("100%");
-    expect(lightboxZoomLabel(4, 0.5)).toBe("200%");
-    expect(lightboxZoomLabel(1.3333, 0.75)).toBe("100%");
+    expect(lightboxZoomLabel(koreanFormatMessage, 2, 0.5)).toBe("100%");
+    expect(lightboxZoomLabel(koreanFormatMessage, 4, 0.5)).toBe("200%");
+    expect(lightboxZoomLabel(koreanFormatMessage, 1.3333, 0.75)).toBe("100%");
     // 자연 크기를 모르면 맞춤 대비로 읽는다.
-    expect(lightboxZoomLabel(2, null)).toBe("200%");
+    expect(lightboxZoomLabel(koreanFormatMessage, 2, null)).toBe("200%");
   });
 
   it("reads command or control with plus, minus and zero as zoom keys, by character or by physical key", () => {

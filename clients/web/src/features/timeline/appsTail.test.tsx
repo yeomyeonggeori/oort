@@ -16,6 +16,12 @@ import { OpenMemberProfileContext } from "@/features/directory/memberProfileCont
 import { MessageRow } from "./MessageRow";
 import { ChannelAudienceContext } from "./appsTail";
 import { resetSettledApprovalsForTest } from "./settledApprovals";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
+
+let koLocale: AppLocale;
+const withKo = (node: ReturnType<typeof createElement>) => createElement(LocaleProvider, { locale: koLocale, children: node });
 
 const listPlugins = vi.hoisted(() => vi.fn());
 const fetchAgentRunDetail = vi.hoisted(() => vi.fn());
@@ -51,7 +57,7 @@ function roster(id: string, kind: "human" | "agent", displayName: string, handle
   };
 }
 const DIRECTORY = makeDirectory([
-  roster(ME, "human", "곽성재", "seongjae"),
+  roster(ME, "human", "한지후", "jihu"),
   roster(OTHER, "human", "김하늘", "haneul"),
   roster(HERMES, "agent", "Hermes", "hermes"),
 ]);
@@ -61,7 +67,7 @@ function sessionValue(): SessionContextValue {
     session: {
       accessToken: "access",
       refreshToken: "refresh",
-      member: { id: ME, workspaceId: WS, kind: "human", displayName: "곽성재", handle: "seongjae" },
+      member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
     workspaceId: WS,
@@ -76,7 +82,8 @@ const act_ = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: bool
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-beforeAll(() => {
+beforeAll(async () => {
+  koLocale = await koreanLocale();
   act_.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(HTMLElement.prototype, "offsetParent", {
     configurable: true,
@@ -144,7 +151,7 @@ async function mount(node: ReactElement, audience: number | null = null): Promis
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => {
     root?.render(
-      createElement(
+      withKo(createElement(
         MemoryRouter,
         null,
         createElement(
@@ -160,7 +167,7 @@ async function mount(node: ReactElement, audience: number | null = null): Promis
             )
           )
         )
-      )
+      ))
     );
   });
   // 앱 목록 → run 상세 순서로 두 번 흐른다.
@@ -208,7 +215,7 @@ describe("쓴 앱 꼬리 (E8·E10)", () => {
     act(() => toggle?.click());
     const details = view.querySelector('[data-testid="apps-details"]')?.textContent ?? "";
     expect(details).toContain("Hermes에서 실행했어요.");
-    expect(details).toContain("곽성재 명의로 썼어요.");
+    expect(details).toContain("한지후 명의로 썼어요.");
     expect(details).toContain("연결: gmailmcp.googleapis.com");
     // 자기 보고 안내가 화면에 있다(수용기준 9).
     expect(details).toContain("에이전트가 알려 준 대로예요. oort는 확인하지 못해요.");

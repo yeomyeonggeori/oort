@@ -1,21 +1,37 @@
-import { useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Link } from "react-router-dom";
 import { Bot, Inbox, ListChecks, MessageSquare, Plus } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { WORK_NAV, WORK_PATH } from "@momo/core/features/workbench/workTab";
+import { WORK_ITEMS_LEDGER_ENABLED } from "@momo/core/features/workItems/model";
 import { AGENTS_NAV } from "./workspaceNav";
 import { AttentionDot, AttentionPill } from "./AttentionBadge";
 import type { DestinationMark, DestinationMarks } from "./sidebarBadge";
+import type { IdleCheckState } from "@momo/core/features/workspace/idleAccountCheck";
 import { useOpenAddWorkspace } from "@/features/workspace/useAddWorkspace";
+import { avatarFillClass } from "@/features/common/avatarTone";
+import { takePendingRailFocusSlot } from "@/app/workspaceSwitch";
 import { useWorkspaceAvatar } from "./useWorkspaceAvatar";
 import {
+  buildWorkspaceRailTiles,
+  roveWorkspaceRailTiles,
   workspaceRailTile,
   type WorkspaceNameState,
+  type WorkspaceRailAccountInput,
 } from "./workspaceRailModel";
 import { Tooltip } from "@/design/ui/tooltip";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { WorkspaceTileMenu, type WorkspaceTileMenuActions } from "./WorkspaceTileMenu";
+import { isTileMenuSummonKey, summonTileMenu } from "./workspaceTileActions";
 
 // 앱 레일 (#3280 → #3334). 이 파일의 컴포넌트가 하나의 레일(56px)이다: 워크스페이스 타일과
-// 「+」, 아래 프로필. 펼친 동안 레일은 **워크스페이스 전용**이다(성재 2026-10-02): 목적지
+// 「+」, 아래 프로필. 펼친 동안 레일은 **워크스페이스 전용**이다(owner 2026-10-02): 목적지
 // (대화·인박스·멤버·에이전트·내 작업·팀 작업·활동)는 목록 열의 「검색과 이동」 바로 아래
 // 구획 A·B로 돌아갔다(`SidebarDestinations`). ⌘B로 목록 열이 접힌 동안에만 레일이 구분선
 // 아래에 목적지 아이콘 다섯(대화·인박스·에이전트·내 작업·팀 작업)을 이어 붙인다 — 접힘은
@@ -34,10 +50,16 @@ export function WorkspaceRail({
   workspace,
   workspaceId,
   avatarUrl,
+  accounts,
+  currentSlot = 1,
+  switchingSlot = null,
+  onSelectSlot,
   active,
   collapsed = false,
   marks,
   footer,
+  tileMenu,
+  idleStateOf,
 }: {
   // The tile draws the WORKSPACE (검수 피드백 #4a-1). It is a name-query object,
   // NOT a bare string, on purpose: a bare string is exactly what let the shell
@@ -52,6 +74,14 @@ export function WorkspaceRail({
    * `data:` URL — an `<img src>` to the proxy cannot authenticate.
    */
   avatarUrl?: string;
+  /** 이 기기 장부의 계정 묶음(최대 9개, 시안 5 K1 · #6657). 1개 이하이면 기존 단일 타일 그대로다(ADR-0227 I-6). */
+  accounts?: readonly WorkspaceRailAccountInput[];
+  /** 이 탭의 지금 칸 번호. */
+  currentSlot?: number;
+  /** 전환 진행 중인 목적지 칸 번호(있으면 그 타일이 지금·불러오는 중 상태). */
+  switchingSlot?: number | null;
+  /** 다중 타일에서 다른 워크스페이스 타일을 클릭하거나 Enter로 골랐을 때 호출한다. */
+  onSelectSlot?: (slot: number, label: string, viaKeyboard: boolean) => void;
   /** 지금 있는 목적지(`aria-current`). 다섯 밖의 화면(활동·멤버·설정 등)이면 null. */
   active: RailDestination | null;
   /** 목록 열이 접혀 있다(⌘B). 접힌 동안에만 목적지 아이콘 다섯이 레일에 선다. */
@@ -63,11 +93,77 @@ export function WorkspaceRail({
   marks?: DestinationMarks;
   /** 아래 칸: 연결 상태 막대, 그리고 ⌘B 접힘일 때만 프로필 아바타(#3574). 펼친 동안 프로필은 목록 끝 줄이다. */
   footer?: ReactNode;
+  /** 타일 메뉴의 실행(#7173). 없으면 메뉴가 없다(전환 뼈대 화면). */
+  tileMenu?: WorkspaceTileMenuActions;
+  /** 쉬는 칸의 확인 상태(ADR-0227 D10 · #7200). 없으면 쉬는 타일에 표지 · 상태 문장이 없다(예전 그대로). */
+  idleStateOf?: (slot: number) => IdleCheckState;
 }) {
-  const tile = workspaceRailTile(workspace, workspaceId);
+  const formatMessage = useFormatMessage();
+  const tile = workspaceRailTile(formatMessage, workspace, workspaceId);
   const avatarDataUrl = useWorkspaceAvatar(avatarUrl);
   const openAddWorkspace = useOpenAddWorkspace();
   const addWorkspaceRef = useRef<HTMLButtonElement>(null);
+  const tileListRef = useRef<HTMLUListElement>(null);
+  const singleTileRef = useRef<HTMLSpanElement>(null);
+
+  const tiles =
+    accounts && accounts.length > 1
+      ? buildWorkspaceRailTiles(formatMessage, {
+          accounts,
+          currentSlot,
+          currentWorkspace: workspace,
+          currentWorkspaceId: workspaceId,
+          switchingSlot,
+          idleStateOf,
+        })
+      : [];
+  const isMultiTile = tiles.length > 1;
+  const activeTileSlot =
+    tiles.find((item) => item.current)?.slot ?? currentSlot;
+  const [focusedSlot, setFocusedSlot] = useState<number>(activeTileSlot);
+
+  // 현재 타일이 바뀌면 로빙 초점의 기본 자리도 새 현재 타일에 맞춘다.
+  useEffect(() => {
+    setFocusedSlot(activeTileSlot);
+  }, [activeTileSlot]);
+
+  // 키보드(Enter · Space 등 비포인터 활성화)로 전환이 끝난 뒤 새로 열린 워크스페이스의 현재 타일에 초점을 돌려준다.
+  useEffect(() => {
+    if (!isMultiTile || switchingSlot !== null) return;
+    const focusTarget = takePendingRailFocusSlot(currentSlot);
+    if (focusTarget === null) return;
+    const button = tileListRef.current?.querySelector<HTMLButtonElement>(
+      `[data-workspace-slot="${focusTarget}"]`
+    );
+    button?.focus();
+  }, [isMultiTile, currentSlot, switchingSlot]);
+
+  const roveSlot = tiles.some((item) => item.slot === focusedSlot)
+    ? focusedSlot
+    : activeTileSlot;
+
+  const onTileListKeyDown = (event: ReactKeyboardEvent<HTMLUListElement>) => {
+    const movedSlot = roveWorkspaceRailTiles(tileListRef.current, event);
+    if (movedSlot !== null) setFocusedSlot(movedSlot);
+  };
+
+  // 메뉴가 말하는 결과(「…의 서버 주소를 복사했어요」). 화면 밖 한 줄이라 레일의 자리를 바꾸지 않는다.
+  const [menuNotice, setMenuNotice] = useState("");
+  // 메뉴가 닫힌 뒤 초점: 그 타일, 로그아웃으로 사라졌으면 남은 로빙 타일(#7173).
+  const focusTileAfterMenu = (slot: number) => () => {
+    const pick = (late: boolean) => {
+      const list = tileListRef.current;
+      if (!list?.isConnected) return;
+      if (late && document.activeElement && document.activeElement !== document.body) return;
+      const target =
+        list.querySelector<HTMLElement>(`[data-workspace-slot="${slot}"]`) ??
+        list.querySelector<HTMLElement>('[data-workspace-tile][tabindex="0"]');
+      target?.focus({ preventScroll: true });
+    };
+    pick(false);
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => pick(true));
+  };
+
   return (
     // 56px 레일 열 (`--spacing-rail`). 안쪽 nav 는 44px 타일만 감싸므로
     // 셸 게이트는 이 래퍼(`workspace-rail`)를 잰다 — nav 를 재면 44가 나온다.
@@ -78,32 +174,149 @@ export function WorkspaceRail({
       className="flex h-full w-rail shrink-0 flex-col items-center gap-2 overflow-y-auto overflow-x-hidden py-2"
     >
       <nav
-        aria-label="워크스페이스"
-        className="flex flex-col items-center gap-2"
+        aria-label={formatMessage("workspace.menu.fallbackTitle")}
+        className="flex shrink-0 flex-col items-center gap-2"
       >
-      {/* 현재 워크스페이스 (R-1 §1). Discord's grammar: the active tile wears the
-          long left accent bar AND the lit (selected) surface, so it cannot be
-          mistaken for a tile that merely happens to be under the cursor. The
-          [+] below rests on a quiet fill; this one is lifted on the white
-          surface with the rest shadow, the same "selected" grammar as the
-          sidebar row (DS2-6, owner 2026-09-26: never amber), and it
-          carries `aria-current` so a screen reader knows which one is current
-          without seeing the bar. */}
-      {/* `isolate` (#2485 R1 B-2): the marker below carries `z-10` so it stands
-          over the avatar, and without a stacking context here that 10 resolved
-          against the document root — measured punching through the D6 scrim as
-          the one crisp amber edge in an otherwise blurred strip. The tile is
-          what the marker competes inside, so the tile owns the context. It does
-          not clip (that was the 3R regression the comment below records);
-          `isolation` only scopes z. */}
+      {isMultiTile ? (
+        /* 다중 워크스페이스 타일 (시안 5 K1 · #6657): 타일 44×44 · 모서리 10 · 사이 8 · 17/24 600.
+         * 바탕은 워크스페이스마다 아바타 색 짝, 지금 표시는 왼쪽 바깥 3×24 막대 + 안쪽 1px 선,
+         * 호버는 안쪽 1px 진한 선, 초점은 안쪽 2px 신호색 고리. 화살표 · Enter로 이동한다. */
+        <ul
+          ref={tileListRef}
+          onKeyDown={onTileListKeyDown}
+          data-testid="workspace-tile-list"
+          className="flex flex-col items-center gap-2"
+        >
+          {tiles.map((item) => {
+            const isCurrent = item.current;
+            const showAvatar = isCurrent && !item.switching && avatarDataUrl;
+            const toneClass = avatarFillClass(item.workspaceId);
+            const tileButton = (
+                  <button
+                    type="button"
+                    tabIndex={item.slot === roveSlot ? 0 : -1}
+                    aria-current={isCurrent ? "true" : undefined}
+                    aria-busy={item.loading || undefined}
+                    aria-label={item.label}
+                    data-workspace-tile=""
+                    data-workspace-slot={item.slot}
+                    data-account-state={item.state}
+                    data-testid={
+                      isCurrent
+                        ? "workspace-current"
+                        : `workspace-tile-${item.slot}`
+                    }
+                    onFocus={() => setFocusedSlot(item.slot)}
+                    onClick={(event) => {
+                      // 길게 눌러 메뉴를 연 손가락을 뗄 때의 클릭은 전환이 아니다(#7173 r1 M3): 그 순간 이 타일의 메뉴가 열려 있다.
+                      if (event.currentTarget.getAttribute("data-state") === "open") return;
+                      onSelectSlot?.(item.slot, item.name, event.detail === 0);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        onSelectSlot?.(item.slot, item.name, true);
+                      } else if (tileMenu && isTileMenuSummonKey(event)) {
+                        event.preventDefault();
+                        summonTileMenu(event.currentTarget);
+                      }
+                    }}
+                    className={cn(
+                      "relative isolate flex size-rail-tile shrink-0 items-center justify-center rounded-md text-title font-semibold press rail-tile-multi focus-visible:focus-ring",
+                      toneClass,
+                      item.state === "reauth" &&
+                        "border border-dashed border-line-strong"
+                    )}
+                  >
+                    {isCurrent && (
+                      <span
+                        aria-hidden="true"
+                        data-testid="workspace-current-marker"
+                        className="rail-marker-multi absolute -left-1 z-10"
+                      />
+                    )}
+                    {showAvatar ? (
+                      <img
+                        src={avatarDataUrl}
+                        alt=""
+                        className="size-full rounded-md border border-avatar-edge object-cover"
+                        data-testid="workspace-avatar-image"
+                      />
+                    ) : (
+                      item.initial
+                    )}
+                    {/* 쉬는 타일의 표지(#7200, 시안 5 K1): 표시 문법의 부품 그대로, 타일 모서리에 떠서(absolute) 서고 질 때
+                        타일과 이웃이 움직이지 않는다. 56px 레일 안 44px 타일의 인셋이 6px이라 −4px는 레일 안쪽이다.
+                        뜻은 단추의 낭독 이름이 말하므로 표지는 읽지 않는다. */}
+                    {item.mark?.pill ? (
+                      <span aria-hidden="true" className="absolute -right-1 -top-1 z-10">
+                        <AttentionPill spec={item.mark.pill} testId={`workspace-tile-${item.slot}-badge`} max={99} />
+                      </span>
+                    ) : item.mark?.dot ? (
+                      <AttentionDot
+                        tone={item.mark.dot}
+                        testId={`workspace-tile-${item.slot}-dot`}
+                        className="absolute -right-1 -top-1 z-10 ring-2 ring-surface"
+                      />
+                    ) : null}
+                  </button>
+            );
+            return (
+              <li key={item.slot}>
+                <Tooltip label={item.label} side="right">
+                  {tileMenu ? (
+                    <WorkspaceTileMenu
+                      slot={item.slot}
+                      name={item.name}
+                      reauth={item.state === "reauth"}
+                      actions={tileMenu}
+                      onAnnounce={setMenuNotice}
+                      focusTile={focusTileAfterMenu(item.slot)}
+                    >
+                      {tileButton}
+                    </WorkspaceTileMenu>
+                  ) : (
+                    tileButton
+                  )}
+                </Tooltip>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+      /* 현재 워크스페이스 (R-1 §1 · ADR-0227 I-6: 타일이 하나일 때는 기존과 픽셀째 같다).
+          Discord's grammar: the active tile wears the long left accent bar AND the
+          lit (selected) surface, so it cannot be mistaken for a tile that merely
+          happens to be under the cursor. The [+] below rests on a quiet fill; this
+          one is lifted on the white surface with the rest shadow, the same
+          "selected" grammar as the sidebar row (DS2-6, owner 2026-09-26: never
+          amber), and it carries `aria-current` so a screen reader knows which one
+          is current without seeing the bar. */
       <Tooltip label={tile.label} side="right">
+        <WorkspaceTileMenu
+          slot={currentSlot}
+          name={workspace.name?.trim() || tile.label}
+          reauth={false}
+          actions={tileMenu}
+          onAnnounce={setMenuNotice}
+          focusTile={() => singleTileRef.current?.focus({ preventScroll: true })}
+        >
         <span
+          ref={singleTileRef}
+          data-workspace-slot={tileMenu ? currentSlot : undefined}
+          // 메뉴가 있을 때만 Tab · 메뉴 키 · Shift+F10(#7188). 초점을 못 받는 타일엔 고리가 안 그려져 픽셀째 같다(I-6).
+          tabIndex={tileMenu ? 0 : undefined}
+          onKeyDown={(event) => {
+            if (!tileMenu || !isTileMenuSummonKey(event)) return;
+            event.preventDefault();
+            summonTileMenu(event.currentTarget);
+          }}
           aria-current="true"
           aria-busy={tile.loading || undefined}
           // 현재 타일은 흰 면 + rest 그림자로 뜬다(DS2-6, 사이드바 선택 행과 같은
           // 문법 — owner 결정 2026-09-26: 선택을 호박색으로 칠하지 않는다). 띠
           // 위에서도 흰 면이라 원래 글자 역할을 쓴다.
-          className="band-surface relative isolate flex size-rail-tile items-center justify-center rounded-md bg-surface text-title font-semibold text-ink rail-tile-current"
+          className="band-surface relative isolate flex size-rail-tile items-center justify-center rounded-md bg-surface text-title font-semibold text-ink rail-tile-current focus-visible:focus-ring"
           aria-label={tile.label}
           data-testid="workspace-current"
         >
@@ -142,22 +355,25 @@ export function WorkspaceRail({
             tile.initial
           )}
         </span>
+        </WorkspaceTileMenu>
       </Tooltip>
+      )}
 
       {/* [+] 는 워크스페이스를 추가한다 (#4a-2). 셸이 소유한 다이얼로그를 액션
           자리에서 연다. 윤곽선은 컨트롤 윤곽선이라 --line 이 아니라 --line-strong(3:1)
           을 쓰고, 현재 타일과 같은 44px 사각형이되 액센트 바도 채운 표면도 없어
           "현재"로 오인되지 않는다. 패널 접기는 타이틀바에 한 자리만 산다 (#1864). */}
-      <Tooltip label="워크스페이스 추가" side="right">
+      <Tooltip label={formatMessage("workspace.add.title")} side="right">
         <button
           ref={addWorkspaceRef}
           type="button"
+          disabled={switchingSlot !== null}
           onClick={() => openAddWorkspace(addWorkspaceRef.current)}
-          aria-label="워크스페이스 추가"
+          aria-label={formatMessage("workspace.add.title")}
           data-testid="add-workspace"
           // DS2-6: 손으로 그린 3:1 테두리 대신 채움 문법(ADR-0189 D6 「버튼은 채움,
           // 테두리는 입력 그릇에만」). 쉴 때는 옅은 채움, 호버에서 한 단 짙다.
-          className="flex size-rail-tile items-center justify-center rounded-md bg-surface-hover text-ink-muted press hover:bg-surface-pressed focus-visible:focus-ring"
+          className="flex size-rail-tile shrink-0 items-center justify-center rounded-md bg-surface-hover text-ink-muted press hover:bg-surface-pressed focus-visible:focus-ring disabled:opacity-50"
         >
           <Plus className="size-6" aria-hidden="true" />
         </button>
@@ -168,6 +384,11 @@ export function WorkspaceRail({
           끊김이라는 무거운 상태는 사이드바 아래 연결 카드(접히면 셸의 위쪽 띠)가 별도로 덮는다.
           이 점은 사용자 프레즌스(가용성/away/dnd, ADR-0160 6b)가 아니다. */}
     </nav>
+      {tileMenu && (
+        <span role="status" aria-live="polite" className="sr-only" data-testid="workspace-tile-menu-notice">
+          {menuNotice}
+        </span>
+      )}
 
       {/* 접힘(⌘B)에서만: 위는 「어느 워크스페이스」, 아래는 「어디로」. 펼친 동안 목적지는
           목록 열에 있어 레일에는 구분선도 목적지도 없다(같은 줄을 두 곳에 두면 한 목적지가 두
@@ -176,30 +397,31 @@ export function WorkspaceRail({
       {collapsed && (
         <>
           <span aria-hidden="true" className="h-px w-6 shrink-0 bg-line" data-testid="rail-divider" />
-          <nav aria-label="앱 탐색" className="flex flex-col items-center" data-testid="rail-destinations">
+          <nav aria-label={formatMessage("sidebar.rail.navigationLabel")} className="flex flex-col items-center" data-testid="rail-destinations">
             <ul className="flex flex-col items-center gap-2">
-              <RailLink to="/" icon={<MessageSquare />} label="대화" testId="rail-chat" current={active === "chat"} mark={marks?.chat} dotLabel="안 읽은 채널이 있어요" />
+              <RailLink to="/" icon={<MessageSquare />} label={formatMessage("sidebar.rail.conversations")} testId="rail-chat" current={active === "chat"} mark={marks?.chat} dotLabel={formatMessage("sidebar.rail.unreadChannels")} />
               <RailLink
                 to="/inbox"
                 icon={<Inbox />}
-                label="인박스"
+                label={formatMessage("sidebar.destinations.inbox")}
                 testId="rail-inbox"
                 current={active === "inbox"}
                 mark={marks?.inbox}
-                pillLabel="나에게 필요한 일"
+                pillLabel={formatMessage("sidebar.rail.needsMe")}
               />
-              <RailLink to={AGENTS_NAV.to} icon={<Bot />} label={AGENTS_NAV.label} testId="rail-agents" current={active === "agents"} />
+              <RailLink to={AGENTS_NAV.to} icon={<Bot />} label={formatMessage(AGENTS_NAV.labelKey)} testId="rail-agents" current={active === "agents"} />
               {/* ADR-0202 D6: 「내 작업」·「팀 작업」 두 아이콘이 「작업」 하나가 됐다. 배지·점은 옛 「내 작업」의 것. */}
               <RailLink
                 to={WORK_PATH}
                 icon={<ListChecks />}
-                label={WORK_NAV.work}
+                label={WORK_ITEMS_LEDGER_ENABLED ? formatMessage("workItems.nav.title") : WORK_NAV.work}
                 testId="rail-work"
                 current={active === "work"}
-                mark={marks?.mine}
-                pillLabel="응답이 필요한 세션"
+                // 업무 원장(#7271)이 켜지면 `/work`에 세션의 「응답 필요」 칸이 없어 표지를 달지 않는다(펼친 줄과 같은 판정).
+                mark={WORK_ITEMS_LEDGER_ENABLED ? undefined : marks?.mine}
+                pillLabel={formatMessage("sidebar.rail.sessionsNeedResponse")}
                 // 펼친 줄과 같은 판정(`destinationMarks`)의 문장: 빨간 점(실패)은 실패 문장이다(#5584 r2 H1 (b)).
-                dotLabel={marks?.mine.dotLabel}
+                dotLabel={WORK_ITEMS_LEDGER_ENABLED ? undefined : marks?.mine.dotLabel}
               />
             </ul>
           </nav>
@@ -234,15 +456,16 @@ function RailLink({
   /** 점이 말하는 것. */
   dotLabel?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const pill = mark?.pill ?? null;
   const dot = mark?.dot ?? null;
   // 접근 가능한 이름은 펼친 줄의 `badgeLabel`과 같은 문장이다. 호박 알약은 이 레일에 서지
   // 않는다(안 읽음은 점으로만): 일반 안 읽음 수는 채널·DM 줄에서만 센다.
   const accessible =
     pill && pillLabel
-      ? `${label}, ${pillLabel} ${pill.count}개`
+      ? formatMessage("sidebar.rail.pillLabel", { label, meaning: pillLabel, count: pill.count })
       : dot && dotLabel
-        ? `${label}, ${dotLabel}`
+        ? formatMessage("sidebar.rail.dotLabel", { label, meaning: dotLabel })
         : undefined;
   return (
     <li>

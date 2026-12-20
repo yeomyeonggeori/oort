@@ -1,6 +1,6 @@
 import { fetchWithDeadline } from "../../lib/http";
 import { record, responseRecord } from "../../lib/wire";
-import { apiBase, coreSession } from "../../runtime/host";
+import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import {
   CliLoginApiError,
   type CliApproveRequest,
@@ -57,9 +57,9 @@ async function cliLoginRequest(
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
   headers.set("Accept", "application/json");
-  const token = coreSession().getAccessToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetchWithDeadline(`${apiBase()}${path}`, {
+  const bound = bindCredential();
+  if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
+  const res = await fetchWithDeadline(credentialUrl(bound, path), {
     ...init,
     cache: "no-store",
     headers,

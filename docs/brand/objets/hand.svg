@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>손</title>
+  <path d="M23 38V17a3.5 3.5 0 0 1 7 0V12.5a3.5 3.5 0 0 1 7 0V15a3.5 3.5 0 0 1 7 0V21a3.25 3.25 0 0 1 6.5 0V39C50.5 49 44.5 56 35.5 56C28.5 56 24.5 52.5 20.5 47L13.2 37.2a3.6 3.6 0 0 1 5.7-4.4L23 38Z" fill="#fffefc"/>
+  <path d="M30 17V30"/>
+  <path d="M37 15V30"/>
+  <path d="M44 21V30"/>
+  <circle cx="36.5" cy="43" r="4.2" fill="#ff8a3d" stroke="none"/>
+</svg>

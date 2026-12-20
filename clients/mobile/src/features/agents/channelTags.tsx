@@ -4,7 +4,7 @@ import {font, radius, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 
 // =============================================================================
-// 에이전트가 들어 있는 채널을 보여 주는 두 가지 모양 (성재 2026-10-16).
+// 에이전트가 들어 있는 채널을 보여 주는 두 가지 모양 (owner 2026-10-16).
 //
 // 이전에는 `#agent-lab  #general  #grokbot-lab` 이 공백 두 칸으로 이어진 글자
 // 한 줄이었다. 어디서 한 채널이 끝나고 다음이 시작하는지 눈으로도 소리로도
@@ -19,7 +19,7 @@ import {useStyles} from '../../design/theme';
 // =============================================================================
 
 /** 목록 줄에 이름으로 보이는 채널 수. 나머지는 +N 으로 접는다. */
-export const ROW_CHANNEL_LIMIT = 3;
+const ROW_CHANNEL_LIMIT = 3;
 
 /** 낭독용: 기호 없이 쉼표로. */
 export function spokenChannels(names: readonly string[]): string {

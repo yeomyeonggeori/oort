@@ -17,7 +17,7 @@ const copy: HostPickerCopy = {
 const HOST_A = "00000000-0000-7000-8000-0000000000a1";
 const HOST_B = "00000000-0000-7000-8000-0000000000b2";
 const targets = [
-  { id: HOST_A, displayName: "성재 맥북" },
+  { id: HOST_A, displayName: "지후 맥북" },
   { id: HOST_B, displayName: "작업실 맥 미니" },
 ] as unknown as WorkHost[];
 
@@ -49,11 +49,11 @@ describe("HostPicker 호스트 칸은 앱이 그린 listbox (#4128)", () => {
     expect(box.getAttribute("aria-haspopup")).toBe("listbox");
     expect(document.querySelector("select")).toBeNull();
     expect(screen.getByRole("combobox", { name: "인수할 호스트" })).toBe(box);
-    expect(box.textContent).toContain("성재 맥북");
+    expect(box.textContent).toContain("지후 맥북");
     fireEvent.click(box);
     expect(screen.getByRole("listbox", { name: "인수할 호스트" })).toBeTruthy();
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "성재 맥북",
+      "지후 맥북",
       "작업실 맥 미니",
     ]);
   });

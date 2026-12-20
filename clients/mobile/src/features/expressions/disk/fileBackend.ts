@@ -65,7 +65,7 @@ export function isCompartmentName(name: string): boolean {
 }
 
 /** 옛 판이 남긴 세션 폴더·받기 임시 파일의 이름인가. */
-export function isOrphanName(name: string): boolean {
+function isOrphanName(name: string): boolean {
   return ORPHAN.test(name);
 }
 
@@ -124,7 +124,7 @@ export function removeOrphansSync(): number {
   return removed;
 }
 
-export interface FileDiskOptions {
+interface FileDiskOptions {
   now?: () => number;
   budgetBytes?: number;
   lifetimeMs?: number;

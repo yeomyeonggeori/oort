@@ -1,0 +1,6 @@
+{
+  "name": "momo-live-activity-native",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Expo module for oort Live Activities (LA-P1). Shares MomoWorkActivityAttributes and ContentState with the MomoMobileLiveActivity Widget Extension. Exposes capability checks and payload/presentation inspection without remote push-to-start or server subscription."
+}

@@ -1,0 +1,55 @@
+{
+  "parrotName": "파티 앵무새",
+  "celebrateTag": "축하",
+  "faintName": "기절",
+  "surprisedTag": "놀람",
+  "thumbsUpName": "엄지척",
+  "likeTag": "좋아요",
+  "danceName": "신나는 춤",
+  "danceTag": "춤",
+  "dancePrompt": "웃는 얼굴로 춤추는 모습",
+  "generatedDance": "움직이는 춤 ",
+  "makeAgentNames": {
+    "intern": "김인턴",
+    "maru": "마루"
+  },
+  "photoPrompts": {
+    "cutout": "사진에서 피사체만 남기고 배경을 지운 그림",
+    "caricature": "사진을 바탕으로 새로 그린 캐리커처",
+    "cutout_unchanged": "사진에서 피사체를 살려 그렸지만 배경은 지우지 못한 그림"
+  },
+  "set": {
+    "prompt": "둥근 얼굴의 고양이가 인사하고 기뻐하는 메신저 스티커 세트",
+    "title": "고양이 세트",
+    "tag": "고양이",
+    "thumbsTitle": "엄지 세트",
+    "scenePrefix": "장면 ",
+    "bigMotionPrefix": "큰 움직임 ",
+    "labels": {
+      "cat_hello": "안녕",
+      "cat_thanks": "고마워",
+      "cat_sorry": "미안해",
+      "cat_ok": "좋아요",
+      "cat_later": "나중에",
+      "cat_done": "다 했어요",
+      "cat_happy": "기쁨",
+      "cat_sleepy": "졸림",
+      "cat_hello_bounce": "안녕 통통",
+      "cat_done_wobble": "다 했어요 흔들",
+      "thumbs_up": "엄지",
+      "thumbs_wave": "손 흔들기",
+      "thumbs_clap": "박수",
+      "thumbs_heart": "하트"
+    },
+    "scenes": [
+      "손을 흔들며 활짝 웃는 고양이, 굵은 글씨 '안녕'",
+      "두 손을 모으고 고개를 숙이는 고양이, 굵은 글씨 '고마워'",
+      "귀를 내리고 미안한 얼굴의 고양이, 굵은 글씨 '미안해'",
+      "엄지를 들어 올린 고양이, 굵은 글씨 '좋아요'",
+      "시계를 가리키며 어깨를 으쓱하는 고양이, 굵은 글씨 '나중에'",
+      "작은 서류를 높이 든 고양이, 굵은 글씨 '다 했어요'",
+      "눈을 반짝이며 기뻐하는 얼굴, 글자 없음",
+      "꾸벅꾸벅 졸고 있는 얼굴, 글자 없음"
+    ]
+  }
+}

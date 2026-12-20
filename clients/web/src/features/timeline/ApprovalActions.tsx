@@ -1,14 +1,17 @@
-import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { refreshProfileAfterApproval } from "@momo/core/features/approvals/profileChange";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
+import { currentAccountKey } from "@/app/queryClient";
 import { useSession } from "@/app/session";
 import {
   decideApproval,
+  decisionErrorText,
   newDecisionId,
   type DecisionOutcome,
 } from "@momo/core/features/timeline/approvalDecision";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { SpawnExecutionPlan } from "@momo/core/lib/executionPlan";
 import {
   decisionHostId,
@@ -32,8 +35,8 @@ import type { SecretOnce } from "@momo/core/features/approvals/secretOnce";
 // The rules it carries:
 //   - one idempotency key per (row, direction), reused across retries, dropped
 //     only on an idempotency conflict so the retry mints a fresh one;
-//   - **한 번 누르면 결정된다** (#3819, 성재 2026-10-14: 「승인을 누르면 그냥
-//     승인이 되게 해줘 또 확정 같은 거 누르지 않아도 되게」). 이 파일이 오래
+//   - **한 번 누르면 결정된다** (#3819 — 승인·거부 클릭 시 별도 2차 확정 단계 없이
+//     즉시 결정이 전송된다). 이 파일이 오래
 //     지키던 2단(승인/거부가 무장하고 두 번째 누름이 확정)은 걷혔다. 실수 방지는
 //     눌리기 **전에** 카드가 보여 주는 사실 — 영향(되돌릴 수 있는가), 결정 권한,
 //     접근을 넓히는 행의 경고, 고른 호스트 — 가 지고, 누르는 순간부터는 멱등
@@ -101,10 +104,10 @@ export interface DecisionVerbs {
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- 이 파일의 다른 상수 내보내기와 같은 자리의 어휘표다.
-export const APPROVAL_VERBS: DecisionVerbs = {
-  approve: "승인",
-  reject: "거부",
-};
+export const APPROVAL_VERB_KEYS = {
+  approve: "timeline.approval.approve",
+  reject: "timeline.approval.reject",
+} as const;
 
 /**
  * 1회 값이 사는 **유일한 화면 자리** (ADR-0186 D4 · ADR-0182 ①).
@@ -125,8 +128,7 @@ export const APPROVAL_VERBS: DecisionVerbs = {
  * `useInlineConfirm`). 두 번째 복사 버튼을 지으면 「복사됨」이 언제 풀리는지가
  * 두 벌이 되고, ADR-0182 D5 의 1.6s 는 그중 한 벌에만 남는다.
  */
-export const LINK_ONCE_LEAD =
-  "이 링크는 이 화면에서만 볼 수 있어요. 지금 전달하세요.";
+export const LINK_ONCE_LEAD_KEY = "timeline.approval.linkOnceLead" as const;
 
 export function LinkOnce({
   secret,
@@ -137,6 +139,7 @@ export function LinkOnce({
   testIdPrefix?: string;
   className?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const leadId = useId();
   const regionRef = useRef<HTMLDivElement | null>(null);
 
@@ -170,7 +173,7 @@ export function LinkOnce({
           이 문장은 **초점이 이 그룹에 앉을 때** 접근성 이름으로 읽힌다 — 같은
           한 번, 같은 내용, 겹침 없음. */}
       <p id={leadId} className="break-keep text-body text-ink">
-        {LINK_ONCE_LEAD}
+        {formatMessage(LINK_ONCE_LEAD_KEY)}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {/* ## 잘린 1회 값은 잘린 것이다 (R1 B1)
@@ -199,7 +202,7 @@ export function LinkOnce({
             반드시 눌러야 하는 하나이고, `sm` 은 28px 에서 멈춘다. */}
         <CopyButton
           value={secret.value}
-          subject="초대 링크"
+          subject={formatMessage("timeline.approval.inviteLink")}
           testId={`${testIdPrefix}-link-once-copy`}
           className="tap-target"
         />
@@ -213,16 +216,19 @@ type Direction = "approve" | "reject";
 export function ApprovalActions({
   approvalId,
   onSettled,
-  lead = "이 작업은 승인이 필요해요.",
+  lead,
   className,
   testIdPrefix = "approval",
   execution = null,
-  verbs = APPROVAL_VERBS,
+  verbs,
   forbiddenCopy = null,
   decisionLabel,
+  errorBeside = false,
+  onBusyChange,
+  beforeReject = null,
 }: {
   approvalId: string;
-  onSettled: (outcome: DecisionOutcome) => void;
+  onSettled: (outcome: DecisionOutcome, accountKey: string) => void;
   /** The sentence in front of the buttons. */
   lead?: string;
   className?: string;
@@ -253,7 +259,25 @@ export function ApprovalActions({
   forbiddenCopy?: string | null;
   /** 같은 화면의 제안이 여러 개여도 어떤 결정인지 접근성 이름에 남겨요. */
   decisionLabel?: string;
+  /**
+   * 실패 문장을 단추 **옆** 한 줄에 세운다(넘치면 자르고 전체는 `title`·낭독). 「작업」의 「응답 필요」 칸(#5738)이 쓴다: 그 칸은 결정 전·
+   * 실패·결과가 모두 같은 높이여야 아래 줄의 단추가 움직이지 않는다. 기본(false)은 지금까지처럼 단추 아래 줄이다.
+   */
+  errorBeside?: boolean;
+  /** 결정이 서버에 나가 있는 동안 true, 답(성공·실패)이 오면 false. 「작업」 칸이 답을 받을 때까지 자리를 지키는 데 쓴다(#5738). */
+  onBusyChange?: (busy: boolean) => void;
+  /**
+   * 두 결정 단추 사이에 서는 결정이 아닌 단추 하나(업무 계획 초안의 「고치기」, #7269 — 「진행 · 고치기 · 그만」 차례).
+   * 결정 · 멱등 · 라우트는 그대로이고 자리만 내준다. 기본은 없음.
+   */
+  beforeReject?: ReactNode;
 }) {
+  const formatMessage = useFormatMessage();
+  const resolvedLead = lead ?? formatMessage("timeline.approval.required");
+  const decisionVerbs = verbs ?? {
+    approve: formatMessage(APPROVAL_VERB_KEYS.approve),
+    reject: formatMessage(APPROVAL_VERB_KEYS.reject),
+  };
   // workspaceId comes from session context rather than a prop chain: both
   // callers sit several components below the shell.
   const { workspaceId, replaceSessionMember } = useSession();
@@ -287,11 +311,13 @@ export function ApprovalActions({
     // 헛걸음이다. **거부는 막지 않는다** — 서버도 거부에는 호스트를 묻지 않고,
     // 실행할 수 없는 요청을 정리할 길까지 닫을 이유는 없다.
     if (direction === "approve" && !hostGate.canApprove) return;
+    const startedAccountKey = currentAccountKey();
     const approve = direction === "approve";
     keysRef.current[direction] ??= newDecisionId();
     sendingRef.current = true;
     setSending(direction);
     setErrorCopy(null);
+    onBusyChange?.(true);
     try {
       const outcome = await decideApproval(
         workspaceId,
@@ -327,18 +353,19 @@ export function ApprovalActions({
           // 그 자리에 있다.
           return;
         }
-        setErrorCopy(outcome.errorCopy ?? "결정을 처리하지 못했어요.");
+        setErrorCopy(decisionErrorText(outcome, formatMessage) ?? formatMessage("timeline.approval.failed"));
         return;
       }
       // 성공하면 호출자가 이 컨트롤을 영수증 줄로 바꾸면서 언마운트한다. 초점은
       // 호출자가 받는다(카드의 영수증/1회 링크, 목록의 다음 행).
-      onSettled(outcome);
+      onSettled(outcome, startedAccountKey);
       void refreshProfileAfterApproval(outcome, replaceSessionMember, (workspace, rows) => {
         queryClient?.setQueryData(["roster", workspace], rows);
       });
     } finally {
       sendingRef.current = false;
       setSending(null);
+      onBusyChange?.(false);
     }
   }
 
@@ -346,6 +373,40 @@ export function ApprovalActions({
   const swallowRepeat = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.repeat) event.preventDefault();
   };
+
+  /* ## 막힌 승인은 **모양을 바꾸지 투명해지지 않는다** (design-review H1)
+
+   호스트가 하나도 없어 승인할 수 없을 때 앞 판은 `disabled`였다.
+     - `disabled:opacity-50`이 채움 버튼에 걸리면 「승인」 글자가
+       **2.23:1**이 된다. tokens.md §5b가 이 정확한 실패를 이름으로
+       적어 둔 그 숫자다.
+     - 네이티브 `disabled` 버튼은 **초점을 받지 못한다**. 키보드나
+       보이스오버로 이 행을 지나는 사람은 막힌 컨트롤을 아예 만나지
+       못하고, 그래서 왜 승인할 수 없는지도 듣지 못한다.
+
+   그래서 실제로 할 수 없을 때는 **조용한 형태로 강등**하고(채움을
+   버리는 것이 곧 "지금은 이것이 기본 액션이 아니다"라는 말이다),
+   `aria-disabled`로 상태만 알린 뒤 초점은 남긴다. 이유는
+   `aria-describedby`가 픽커 아래 문장을 가리켜 초점이 닿는 순간 함께
+   읽힌다. 누름은 `commit()`이 거절한다 — 화면과 같은 판정으로. */
+  const approveButton = (
+    <Button
+      size="sm"
+      variant={hostGate.canApprove ? "default" : "outline"}
+      className={cn(!hostGate.canApprove && "text-ink-muted")}
+      aria-disabled={busy || !hostGate.canApprove || undefined}
+      aria-describedby={hostGate.canApprove ? undefined : blockedId}
+      data-blocked={hostGate.canApprove ? undefined : ""}
+      data-busy={sending === "approve" ? "" : undefined}
+      data-decision="approve"
+      aria-label={decisionLabel ? `${decisionLabel} ${decisionVerbs.approve}` : undefined}
+      data-testid={`${testIdPrefix}-approve`}
+      onKeyDown={swallowRepeat}
+      onClick={() => void commit("approve")}
+    >
+      {sending === "approve" ? formatMessage("timeline.approval.sending") : decisionVerbs.approve}
+    </Button>
+  );
 
   return (
     <div
@@ -355,7 +416,7 @@ export function ApprovalActions({
     >
       {/* 픽커가 붙으면 **묻는 말이 먼저 온다** (design-review M4). */}
       {execution !== null && (
-        <p className="pb-2 text-meta text-ink-muted">{lead}</p>
+        <p className="pb-2 text-meta text-ink-muted">{resolvedLead}</p>
       )}
       {/* 픽커는 결정 중에 잠긴다 — 고른 것이 나가는 요청과 달라지지 않게. */}
       {execution !== null && (
@@ -370,60 +431,45 @@ export function ApprovalActions({
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {execution === null ? (
-          lead ? <span className="text-meta text-ink-muted">{lead}</span> : null
+          resolvedLead ? <span className="text-meta text-ink-muted">{resolvedLead}</span> : null
         ) : (
           // 픽커가 있으면 `lead`는 이미 위에 있다. 자리는 남겨 둬야 버튼이
           // 오른쪽에 붙는다(`justify-between`).
           <span />
         )}
         <span className="flex shrink-0 items-center gap-2">
+          {approveButton}
+          {beforeReject}
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             aria-disabled={busy || undefined}
             data-busy={sending === "reject" ? "" : undefined}
             data-decision="reject"
-            aria-label={decisionLabel ? `${decisionLabel} ${verbs.reject}` : undefined}
+            aria-label={decisionLabel ? `${decisionLabel} ${decisionVerbs.reject}` : undefined}
             data-testid={`${testIdPrefix}-reject`}
             onKeyDown={swallowRepeat}
             onClick={() => void commit("reject")}
           >
-            {sending === "reject" ? "보내는 중" : verbs.reject}
-          </Button>
-          {/* ## 막힌 승인은 **모양을 바꾸지 투명해지지 않는다** (design-review H1)
-
-              호스트가 하나도 없어 승인할 수 없을 때 앞 판은 `disabled`였다.
-                - `disabled:opacity-50`이 채움 버튼에 걸리면 「승인」 글자가
-                  **2.23:1**이 된다. tokens.md §5b가 이 정확한 실패를 이름으로
-                  적어 둔 그 숫자다.
-                - 네이티브 `disabled` 버튼은 **초점을 받지 못한다**. 키보드나
-                  보이스오버로 이 행을 지나는 사람은 막힌 컨트롤을 아예 만나지
-                  못하고, 그래서 왜 승인할 수 없는지도 듣지 못한다.
-
-              그래서 실제로 할 수 없을 때는 **조용한 형태로 강등**하고(채움을
-              버리는 것이 곧 "지금은 이것이 기본 액션이 아니다"라는 말이다),
-              `aria-disabled`로 상태만 알린 뒤 초점은 남긴다. 이유는
-              `aria-describedby`가 픽커 아래 문장을 가리켜 초점이 닿는 순간 함께
-              읽힌다. 누름은 `commit()`이 거절한다 — 화면과 같은 판정으로. */}
-          <Button
-            size="sm"
-            variant={hostGate.canApprove ? "default" : "outline"}
-            className={cn(!hostGate.canApprove && "text-ink-muted")}
-            aria-disabled={busy || !hostGate.canApprove || undefined}
-            aria-describedby={hostGate.canApprove ? undefined : blockedId}
-            data-blocked={hostGate.canApprove ? undefined : ""}
-            data-busy={sending === "approve" ? "" : undefined}
-            data-decision="approve"
-            aria-label={decisionLabel ? `${decisionLabel} ${verbs.approve}` : undefined}
-            data-testid={`${testIdPrefix}-approve`}
-            onKeyDown={swallowRepeat}
-            onClick={() => void commit("approve")}
-          >
-            {sending === "approve" ? "보내는 중" : verbs.approve}
+            {sending === "reject" ? formatMessage("timeline.approval.sending") : decisionVerbs.reject}
           </Button>
         </span>
+        {errorCopy !== null && errorBeside && (
+          <p
+            role={errorTone === "error" ? "alert" : "status"}
+            data-testid={`${testIdPrefix}-error`}
+            data-tone={errorTone}
+            title={errorCopy}
+            className={cn(
+              "min-w-0 flex-1 basis-0 truncate text-meta",
+              errorTone === "error" ? "text-danger" : "text-ink-muted"
+            )}
+          >
+            {errorCopy}
+          </p>
+        )}
       </div>
-      {errorCopy !== null && (
+      {errorCopy !== null && !errorBeside && (
         <p
           // 미제공은 사고가 아니므로 alert으로 끼어들지도, 빨갛지도 않다.
           role={errorTone === "error" ? "alert" : "status"}

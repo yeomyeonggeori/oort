@@ -6,6 +6,7 @@ import {
 } from "@momo/core/features/agents/liveness";
 import { agentDotTone } from "@momo/core/features/presence/statusDot";
 import { useSession } from "@/app/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { cn } from "@/design/lib/cn";
 import { STATUS_DOT_FILL_CLASS } from "@/design/statusDot";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
@@ -22,8 +23,8 @@ import { WakeAgentButton } from "./WakeAgentButton";
 //
 // 사이드바 DM 행에는 이 칩이 없다 (#3964): 행은 글자 대신 아바타 모서리의 점(`DmAvatar`)이 같은 판정을
 // 같은 색 체계로 말한다. 점의 톤은 코어의 한 함수(`agentDotTone`)가 정하고 클래스는 한 맵
-// (`design/statusDot.ts`)이 매기므로 칩과 점이 한 상태에 다른 색을 칠할 수 없다(소유자 결정 2026-10-17
-// 「Buzz식: 초록=살아 있음, 회색 고리=꺼짐」: 살아 있음·대기도 초록이다. 낱말은 칩이 말한다).
+// (`design/statusDot.ts`)이 매기므로 칩과 점이 한 상태에 다른 색을 칠할 수 없다(Buzz식 점 규칙 —
+// 초록은 살아 있음, 회색 고리는 꺼짐: 살아 있음·대기도 초록이다. 낱말은 칩이 말한다).
 // =============================================================================
 
 const TEXT_CLASS: Readonly<Record<LivenessTone, string>> = {
@@ -42,8 +43,9 @@ export function AgentLivenessLabel({
   const { liveness, nowMs } = useAgentLiveness(agentId);
   const { session, workspaceId } = useSession();
   const { directory } = useDirectory(workspaceId);
+  const formatMessage = useFormatMessage();
   if (liveness === null || liveness === undefined) return null;
-  const view = livenessView(liveness, nowMs);
+  const view = livenessView(liveness, nowMs, formatMessage);
   // 경고색은 **사람이 할 수 있는 일이 있는 상태**의 색이다. 다시 깨울 수 있는 사람
   // (owner/admin)에게만 경고로 읽히고, 그 밖의 멤버에게는 같은 사실이 중립 낱말이다
   // (할 수 있는 일이 없는 경고는 소음이다, design-review U3 M-3). 규칙은 코어 한 곳이다.

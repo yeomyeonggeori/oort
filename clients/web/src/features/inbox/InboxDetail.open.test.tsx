@@ -8,12 +8,19 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { taskEntry, type MailboxEntry } from "@momo/core/features/inbox/mailbox";
 import { approvalItem, type ActorNames } from "@momo/core/features/inbox/model";
 import type { Approval } from "@momo/core/lib/api";
+import { currentAccountKey } from "@/app/queryClient";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
 import { rememberSettledApproval, resetSettledApprovalsForTest } from "@/features/timeline/settledApprovals";
 import { InboxDetail } from "./InboxDetail";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageCopy } from "@momo/core/testkit";
+
+// 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
+const koCopy = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
 
 // =============================================================================
 // 받은함 오른쪽 칸의 「처리할 일」: 카드로 보내는 승인 (#5462, planner 2026-11-07).
@@ -32,7 +39,7 @@ const ME = "00000000-0000-7000-8000-000000000101";
 const CH = "00000000-0000-7000-8000-000000000201";
 const CARD = "0199AA11-2222-7000-8000-0000000000D1";
 const NOW = 1_800_000_000_000;
-const AGENT: ActorNames = { name: "오르트 도우미", handle: "oort", isAgent: true, ownerName: "곽성재" };
+const AGENT: ActorNames = { name: "오르트 도우미", handle: "oort", isAgent: true, ownerName: "한지후" };
 
 vi.mock("@/features/workspace/useWorkspace", () => ({
   memberFor: () => null,
@@ -86,7 +93,7 @@ function entryFor(
     expiresAtMs: NOW + 600_000,
     ...(decisionMode === undefined ? {} : { decisionMode }),
   };
-  const entry = taskEntry(approvalItem(approval, AGENT, "#emoji", NOW), NOW);
+  const entry = taskEntry(koCopy, approvalItem(koCopy, approval, AGENT, "#emoji", NOW), NOW);
   if (entry === null) throw new Error("대기 중인 승인은 처리할 일이 된다");
   return entry;
 }
@@ -226,7 +233,7 @@ describe("InboxDetail: 카드로 보내는 승인은 열기만 선다 (#5462)", 
   });
 
   it("이미 결정한 승인에는 열기가 서지 않고 결정 결과가 선다", async () => {
-    rememberSettledApproval("a1", { status: "approved", decidedAtMs: NOW });
+    rememberSettledApproval("a1", { status: "approved", decidedAtMs: NOW }, currentAccountKey());
     const h = await mount(entryFor("expression.set.plan"));
     expect(byId(h, "inbox-approval-open")).toHaveLength(0);
     expect(byId(h, "inbox-approval-approve")).toHaveLength(0);

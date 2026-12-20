@@ -1,16 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, createElement } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  BROWSER_NOTIFICATION_DEFAULT_DETAIL,
-  BROWSER_NOTIFICATION_DENIED_MESSAGE,
-  BROWSER_NOTIFICATION_GRANTED_DETAIL,
-  BROWSER_NOTIFICATION_UNSUPPORTED_MESSAGE,
-  DesktopNotificationGroup,
-} from "./DesktopNotificationGroup";
+import { DesktopNotificationGroup } from "./DesktopNotificationGroup";
 import { reloadDesktopNotificationKindsForTest } from "@/features/notifications/preference";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+import type { AppLocale } from "@/i18n/localeStore";
 
 // 브라우저 탭의 설정 구역 (#3340). 셸 없음, Notification API만 가짜로 둔다.
 
@@ -29,8 +26,19 @@ const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENV
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
 
-beforeAll(() => {
+let ko: AppLocale;
+let BROWSER_NOTIFICATION_DEFAULT_DETAIL: string;
+let BROWSER_NOTIFICATION_DENIED_MESSAGE: string;
+let BROWSER_NOTIFICATION_GRANTED_DETAIL: string;
+let BROWSER_NOTIFICATION_UNSUPPORTED_MESSAGE: string;
+
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  ko = await koreanLocale();
+  BROWSER_NOTIFICATION_DEFAULT_DETAIL = ko.service.formatMessage("settings.desktopNotif.browserDefaultDetail");
+  BROWSER_NOTIFICATION_DENIED_MESSAGE = ko.service.formatMessage("settings.desktopNotif.browserDeniedMessage");
+  BROWSER_NOTIFICATION_GRANTED_DETAIL = ko.service.formatMessage("settings.desktopNotif.browserGrantedDetail");
+  BROWSER_NOTIFICATION_UNSUPPORTED_MESSAGE = ko.service.formatMessage("settings.desktopNotif.browserUnsupportedMessage");
 });
 
 beforeEach(() => {
@@ -57,7 +65,7 @@ async function mountGroup(): Promise<HTMLElement> {
   mountedHost = host;
   mountedRoot = createRoot(host);
   await act(async () => {
-    mountedRoot?.render(createElement(DesktopNotificationGroup));
+    mountedRoot?.render(<LocaleProvider locale={ko}><DesktopNotificationGroup /></LocaleProvider>);
     await Promise.resolve();
   });
   return host;

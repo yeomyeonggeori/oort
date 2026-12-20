@@ -24,7 +24,7 @@ src/features/     # auth, sidebar, workspace reads, timeline, chat, inbox/activi
                   # 설정 › 연결 › 에이전트 자격 = hosted pairing GUI (#2204)
 src/design/       # tokens.css (여명 placeholder palette) + shadcn/ui primitives
 src/lib/          # api (REST, contract-faithful), realtime (Centrifugo), env
-gates/            # measurement runners (seq / resume / scroll+coldstart / shell layout / inject)
+gates/            # browser/bundle gates (csp, channel-header, shell layout, scroll, timeline still, thread-hold, boot, attachment, image-card, work-panel, wire, webhook, refresh-tabs, ...)
 e2e/              # smoke.mjs: login → channel → timeline → send → live receipt
 ```
 
@@ -57,9 +57,8 @@ drift: the `@media (width < 600px)` blocks in `src/design/tokens.css` and
 shape; the script decides what is focusable and what each header draws, and a
 mismatch means a hamburger beside a sidebar that is already standing.
 
-Why 600 and not 640/768: the narrowest board the existing gates measure as a
-desktop starts at 600 (`gate:workstream` reads its picker inside a 600x800
-window whose detail column is `600 - 240`), and every phone this targets is
+Why 600 and not 640/768: the narrowest board the desktop shell targets starts at
+600 (whose detail column is `600 - 240`), and every phone this targets is
 390~430 wide in portrait. A phone in landscape (844) keeps the two-pane shell,
 which is right there: a 240px column still leaves 604px of channel.
 
@@ -98,7 +97,7 @@ a check, so a broken board fails the run instead of shipping as a screenshot:
 ### The phone is not a small desktop (goal B9)
 
 Three things a 390px Chromium window does NOT reproduce, each measured against
-성재's iPhone captures (2026-08-02) and each now carried by the capture:
+owner's iPhone captures (2026-08-02) and each now carried by the capture:
 
 - **The visible viewport is not the layout viewport.** iOS Safari's bottom
   toolbar covers ~100px without shrinking the layout viewport, so `height: 100%`
@@ -292,16 +291,7 @@ insert, so a sent row can only reach the timeline through the Centrifugo
 publication merged by `seq`. The report prints `resubscribesDuringRun`, which is
 `0` when the row arrived live rather than through a reconnect backfill.
 
-## Gates (measured on live momowebqa at MOMO-595, 2026-07-25 — honest numbers)
-
-Set creds in the env, run the preview on 5173, then the runners:
-
-```sh
-export MOMO_EMAIL=... MOMO_PASSWORD=...
-node gates/inject.mjs 120           # seed the spike-745-gate channel (never #general)
-node gates/gate-seq.mjs             # GATE 1
-node gates/gate-resume.mjs 25       # GATE 2
-```
+## Gates
 
 GATE 3(1k 스크롤 프로파일 + 콜드 스타트)은 **더 이상 자격증명도 외부 preview도
 요구하지 않는다**(#1089). `?stress=N` 은 행을 클라이언트에서 만들고 네트워크를
@@ -416,32 +406,6 @@ AGENT_HUB_GATE_PROVE_RED_PAUSE=1 npm run gate:agent-hub       # MUST fail: pause
 These red proofs change named fixture seams instead of deleting a product or
 assertion line, so the failure remains repeatable in a clean throwaway
 worktree.
-
-The workstream gate (MOMO-677 / ADR-0143) is fixture-only as well. It locks the
-four claims 작업 흐름 makes that a screenshot cannot check: the list rows plus
-the fact that the status filter reaches the SERVER (`?status=` is read off the
-request, not assumed); one goal's run history carrying BOTH actors, with the
-agent Run keeping its identity token and the continued Run saying it continued
-one; the takeover POSTing the existing lineage resume with the chosen host, and
-the reader's own Run then joining that history; and the 404/403 asymmetry, where
-a workstream outside the reader's channels answers 404 and the surface says
-"찾을 수 없습니다" with no word about permission, while the resume path's 403 is
-the only place membership is named. It also writes list/detail captures in both
-schemes to `artifacts/workstream/` for the design review.
-
-```sh
-npm run gate:workstream
-WORKSTREAM_GATE_PROVE_RED_RUNS=1 npm run gate:workstream    # MUST fail: 실행 이력 A·B 병기
-WORKSTREAM_GATE_PROVE_RED_RESUME=1 npm run gate:workstream  # MUST fail: 이어받기 왕복
-WORKSTREAM_GATE_PROVE_RED_DENIAL=1 npm run gate:workstream  # MUST fail: 비멤버 404/403 분기
-```
-
-각 되돌림은 픽스처 행동만 바꾼다. `_RUNS`는 이력 투영이 첫 실행자 말고 전부
-잊게 만들고(= ADR-0143이 대체한 "소유권 이전" 원장), `_RESUME`은 재개 POST가
-200을 주면서 새 Run을 원장에 기록하지 않게 하며, `_DENIAL`은 비멤버 상세를
-404 대신 403으로 답하게 한다. 실패 문구는 전부 이름을 갖는다: 게이트의 모든
-대기가 `claim(이름, ...)`을 지나므로, 만료된 대기도 `Timeout 10000ms exceeded`가
-아니라 어떤 주장이 깨졌는지로 출력된다.
 
 The Tauri WKWebView microphone prompt is deliberately not inferred from browser
 success. After the browser gate, the orchestrator must open the packaged shell,
@@ -639,17 +603,4 @@ seam). iOS의 홈 화면 추가 자체는 워커와 무관하므로 http에서�
 
 ```bash
 npm run icons:brand         # 마크 기하 -> SVG -> 웹·데스크탑·폰 아이콘 전부 + 검사 (마크를 고쳤을 때만, docs/brand/mark)
-npm run capture:standalone  # 실측 + artifacts/pwa/*.png
 ```
-
-`capture:standalone`은 스크린샷 전에 먼저 잰다: 매니페스트가 JSON MIME으로 오고
-크로미움 파서를 통과하는가, 아이콘이 선언한 크기 그대로인가, 워커가 셸을 미리
-받아 두는가, **캐시에 `/v1` 응답이 하나도 없는가**, 끊었을 때 셸이 뜨는가,
-그리고 홈 화면 모드에서 `#root`가 상단 안전 영역만큼 물러나고도 문서가 창보다
-커지지 않는가. 하나라도 어긋나면 캡처 전에 실패한다.
-
-한계 하나는 적어 둔다: 크로미움은 `display-mode`를 흉내 내지 못한다(CDP
-`Emulation.setEmulatedMedia`가 아는 미디어 기능 목록에 없다). 그래서 그 규칙은
-두 조각으로 나눠 잰다 — 배포되는 스타일시트 안에 `@media (display-mode:
-standalone)` 규칙이 있는가, 그리고 그 선언이 기기가 준 안전 영역 값으로 풀리는가
-(`Emulation.setSafeAreaInsetsOverride`는 실측 가능하다).

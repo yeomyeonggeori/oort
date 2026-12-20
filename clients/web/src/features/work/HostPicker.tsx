@@ -22,7 +22,7 @@ import { uuidEq, type WorkHost } from "@momo/core/lib/api";
 // **커스텀 컨트롤이 아니다 (design-taste-web §1).** N중 택1은 이 앱이 이미 가진
 // 프리미티브 `design/ui/listbox-select.tsx`(앱이 그리는 listbox, #4106·#4123·#4128)다.
 // 예전에는 OS의 `<select>`(`design/ui/select.tsx`)를 썼는데, 네이티브 팝업은 OS가
-// 그려서 이 앱의 메뉴·팝오버와 한 제품으로 읽히지 않았다(성재 0.1.32 실기,
+// 그려서 이 앱의 메뉴·팝오버와 한 제품으로 읽히지 않았다(owner 0.1.32 실기,
 // 2026-10-20). 호스트는 열 대 안쪽이라 타입어헤드 없이도 충분하다. 이 파일이
 // 소유하는 것은 그 프리미티브를 감싼 **어휘와 진행 상태**뿐이다.
 //
@@ -73,9 +73,9 @@ export interface HostPickerCopy {
   group: string;
   /** 확정 버튼의 눈에 보이는 라벨. 폭이 흔들리지 않게 호스트 이름을 담지 않는다. */
   confirm: string;
-  /** 확정 버튼의 접근성 이름. "성재 맥북에서 인수". */
+  /** 확정 버튼의 접근성 이름. "지후 맥북에서 인수". */
   action: (hostName: string) => string;
-  /** 진행 중인 버튼의 접근성 이름. "성재 맥북에서 인수 중". */
+  /** 진행 중인 버튼의 접근성 이름. "지후 맥북에서 인수 중". */
   busy: (hostName: string) => string;
 }
 

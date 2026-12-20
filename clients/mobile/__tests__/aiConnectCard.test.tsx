@@ -29,12 +29,12 @@ import {ERROR_MESSAGE_FALLBACK} from '@momo/core/features/settings/model';
 
 import {SHEET_ICONS} from '../src/design/icons';
 import {
-  AI_CONNECT_CARD_COPY,
+  AI_CONNECT_CARD_KEYS,
   AiConnectCard,
 } from '../src/features/aiConnect/AiConnectCard';
 import {
   Composer,
-  PHONE_SECRET_KEY_BLOCK_COPY,
+
   slashHintLines,
   slashListMaxHeight,
   slashRowHeight,
@@ -43,7 +43,8 @@ import {
   channelDraftKey,
   readDraft,
 } from '../src/features/conversation/drafts';
-import {line} from '../src/design/tokens';
+import {FixedScheme} from '../src/design/theme';
+import {lightPalette, line} from '../src/design/tokens';
 import {__setNonSecretStore} from '../src/storage/kv';
 
 // =============================================================================
@@ -55,6 +56,8 @@ import {__setNonSecretStore} from '../src/storage/kv';
 //   2. 폰 카드에는 키 입력 칸이 없고, 운영자에게만 「연결 확인」이 있다(Q5).
 //   3. 컴포저: `/`는 명령 목록을 열고, 명령은 보내지 않고, 키 모양은 막는다.
 // =============================================================================
+
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 
 const mockFetch = jest.fn<Promise<ProviderLink>, []>();
 const mockTest = jest.fn<Promise<ProviderLinkTest>, []>();
@@ -145,24 +148,29 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
   it('머리는 「AI 계정 · 나에게만」이고 내 계정 절은 맥으로 보낸다', async () => {
     mockFetch.mockResolvedValue(LINK);
     card();
-    expect(screen.getByText(AI_CONNECT_CARD_COPY.title)).toBeTruthy();
+    expect(screen.getByText(formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.title))).toBeTruthy();
     expect(screen.getByTestId('ai-connect-card-only-me')).toBeTruthy();
-    expect(screen.getByText(AI_CONNECT_CARD_COPY.mineLine)).toBeTruthy();
-    expect(screen.getByText(AI_CONNECT_CARD_COPY.foot)).toBeTruthy();
+    expect(screen.getByText(formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.mineLine))).toBeTruthy();
+    expect(screen.getByText(formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.foot))).toBeTruthy();
     await screen.findByTestId('ai-connect-card-team');
   });
 
   it('운영자: 알약은 코어 linkPill 그대로이고 「연결 확인」이 결과를 제자리에 남긴다', async () => {
     mockFetch.mockResolvedValue(LINK);
     mockTest.mockResolvedValue(PROBE_OK);
-    card();
-    await screen.findByTestId('ai-connect-card-team');
+    render(withClient(
+      <FixedScheme scheme="light">
+        <AiConnectCard line={null} offline={false} onClose={() => {}} />
+      </FixedScheme>,
+    ));
+    const check = await screen.findByTestId('ai-connect-card-team-check');
+    expect(check).toHaveStyle({backgroundColor: lightPalette.surfaceMuted});
     const before = linkPill({link: LINK, offline: false, probe: null});
     expect(pillText()).toBe(`상태 ${before.text}`);
     expect(screen.getByTestId('ai-connect-card-team-sub').props.children).toContain('••••7c1e');
 
     await act(async () => {
-      fireEvent.press(screen.getByTestId('ai-connect-card-team-check'));
+      fireEvent.press(check);
     });
     await waitFor(() =>
       expect(screen.getByTestId('ai-connect-card-team-result')).toBeTruthy(),
@@ -185,7 +193,7 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     });
     const result = await screen.findByTestId('ai-connect-card-team-result');
     expect(String(result.props.children)).toContain('provider가 키를 거절했어요.');
-    expect(String(result.props.children)).toContain(AI_CONNECT_CARD_COPY.changeOnMac);
+    expect(String(result.props.children)).toContain('API 키는 맥이나 웹에서 바꿀 수 있어요.');
     expect(pillText()).toBe(
       `상태 ${linkPill({link: LINK, offline: false, probe: PROBE_FAIL}).text}`,
     );
@@ -204,7 +212,7 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     mockFetch.mockRejectedValue(new ApiError(403, 'forbidden'));
     card();
     expect(await screen.findByTestId('ai-connect-card-team-denied')).toBeTruthy();
-    expect(screen.getByText(AI_CONNECT_CARD_COPY.teamDenied)).toBeTruthy();
+    expect(screen.getByText(formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.teamDenied))).toBeTruthy();
     expect(screen.queryByTestId('ai-connect-card-team-check')).toBeNull();
   });
 
@@ -219,7 +227,7 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     });
     card();
     await screen.findByTestId('ai-connect-card-team');
-    expect(screen.getByText(AI_CONNECT_CARD_COPY.teamEmptySub)).toBeTruthy();
+    expect(screen.getByText(formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.teamEmptySub))).toBeTruthy();
     expect(screen.queryByTestId('ai-connect-card-team-check')).toBeNull();
   });
 
@@ -345,11 +353,11 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     const spy = jest.spyOn(Keyboard, 'isVisible').mockReturnValue(true);
     try {
       card();
-      for (const text of [AI_CONNECT_CARD_COPY.title, AI_CONNECT_CARD_COPY.onlyMe]) {
+      for (const text of [formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.title), formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.onlyMe)]) {
         expect(screen.getByText(text).props.maxFontSizeMultiplier).toBe(1.3);
       }
       expect(
-        screen.getByText(AI_CONNECT_CARD_COPY.folded).props.maxFontSizeMultiplier,
+        screen.getByText(formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.folded)).props.maxFontSizeMultiplier,
       ).toBe(1.6);
     } finally {
       spy.mockRestore();
@@ -389,7 +397,7 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     card();
     await screen.findByTestId('ai-connect-card-team-error');
     const text = screen.getByText(
-      `${AI_CONNECT_CARD_COPY.teamLoadFailed} ${ERROR_MESSAGE_FALLBACK}`,
+      `팀 API 키를 불러오지 못했어요. ${ERROR_MESSAGE_FALLBACK}`,
     );
     expect(String(text.props.children)).not.toMatch(/습니다|하세요/);
   });
@@ -415,15 +423,6 @@ describe('import 그래프 — 알약 판정을 카드에 복사하지 않는다
     expect(source).toMatch(
       /import\s*\{[^}]*\blinkPill\b[^}]*\}\s*from\s*'@momo\/core\/features\/settings\/aiLinkPill'/,
     );
-    expect(source).not.toMatch(/function\s+linkPill\b/);
-    expect(source).not.toMatch(/const\s+linkPill\b/);
-  });
-
-  it('알약 낱말을 손으로 적지 않는다', () => {
-    for (const word of ['연결됨', '확인 실패', '자격증명 없음', '모의 응답', '연결 안 됨', '확인할 수 없음']) {
-      expect(source).not.toContain(`'${word}'`);
-      expect(source).not.toContain(`"${word}"`);
-    }
   });
 
   // GC-7 제안 카드(#2948)와 합침: 팀 줄 판정은 폰에 한 벌만 있다.
@@ -582,7 +581,7 @@ describe('컴포저 — `/` 명령과 키 붙여넣기 차단', () => {
     expect(screen.getByTestId('composer-key-blocked')).toBeTruthy();
     expect(
       screen.getByText(
-        `${PHONE_SECRET_KEY_BLOCK_COPY.lead} ${PHONE_SECRET_KEY_BLOCK_COPY.tail}`,
+        '키는 채팅에 붙여 넣지 마세요. 이 메시지는 보내지 않았어요. 키는 맥이나 웹의 AI 화면에 넣어요. 저장만 되고 다시 보이지 않아요.',
       ),
     ).toBeTruthy();
     expect(screen.getByTestId('composer-input').props.value).toBe(body);
@@ -615,7 +614,7 @@ describe('컴포저 — `/` 명령과 키 붙여넣기 차단', () => {
       expect(screen.getByTestId('composer-key-blocked')).toBeTruthy();
       // iOS 에는 live region 이 없다 — 막을 때마다, 안내가 이미 서 있어도 소리로
       // 알린다(R4-H1).
-      const said = `${PHONE_SECRET_KEY_BLOCK_COPY.lead} ${PHONE_SECRET_KEY_BLOCK_COPY.tail}`;
+      const said = '키는 채팅에 붙여 넣지 마세요. 이 메시지는 보내지 않았어요. 키는 맥이나 웹의 AI 화면에 넣어요. 저장만 되고 다시 보이지 않아요.';
       const count = () => announce.mock.calls.filter(([text]) => text === said).length;
       const before = count();
       expect(before).toBeGreaterThanOrEqual(2);

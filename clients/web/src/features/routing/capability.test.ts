@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageService } from "@momo/core/i18n/service";
 import { ApiError } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
+import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
 import fixtures from "./routingFixtures.json";
 import {
   AGENT_EDIT_UNSUPPORTED_REASON,
@@ -54,10 +56,12 @@ describe("verdictFromBody", () => {
   });
 });
 
+const ko = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog }).formatMessage;
+
 describe("verdictFromError", () => {
   it("404/405/501만 '지원하지 않는다'로 읽는다", () => {
     for (const status of [404, 405, 501]) {
-      expect(verdictFromError(new ApiError(status, "not found"))).toEqual({
+      expect(verdictFromError(ko, new ApiError(status, "not found"))).toEqual({
         support: "absent",
         reason: UNSUPPORTED_REASON,
       });
@@ -65,29 +69,29 @@ describe("verdictFromError", () => {
   });
 
   it("401/403은 권한 이야기이지 기능 유무가 아니다", () => {
-    expect(verdictFromError(new ApiError(401, "unauthorized")).support).toBe("unknown");
-    expect(verdictFromError(new ApiError(403, "forbidden")).support).toBe("unknown");
+    expect(verdictFromError(ko, new ApiError(401, "unauthorized")).support).toBe("unknown");
+    expect(verdictFromError(ko, new ApiError(403, "forbidden")).support).toBe("unknown");
   });
 
   it("아무도 답하지 않았으면 그 문장을 그대로 쓴다", () => {
     const error = new NetworkError("timeout", 15_000);
-    const verdict = verdictFromError(error);
+    const verdict = verdictFromError(ko, error);
     expect(verdict.support).toBe("unknown");
-    expect(verdict.reason).toBe(error.message);
+    expect(verdict.reason).toBe(networkErrorMessage(ko, error));
   });
 
   it("500은 기능이 없다는 뜻이 아니다", () => {
-    expect(verdictFromError(new ApiError(500, "boom")).support).toBe("unknown");
+    expect(verdictFromError(ko, new ApiError(500, "boom")).support).toBe("unknown");
   });
 
   it("서버가 준 영어 원문을 한국어 문장에 끼우지 않는다", () => {
     // R2 M1: `${사유} ${error.message}`는 화면에 "…확인하지 못했습니다. internal
     // error 확인될 때까지…"를 그대로 렌더한다. 상태 코드는 사람이 판단할 수 있는
     // 한국어 갈래로 접어서 말한다.
-    const verdict = verdictFromError(new ApiError(500, "internal error"));
+    const verdict = verdictFromError(ko, new ApiError(500, "internal error"));
     expect(verdict.reason).not.toContain("internal error");
     expect(verdict.reason).toBe("지원 여부를 확인하지 못했습니다. 서버가 오류로 답했습니다.");
-    expect(verdictFromError(new ApiError(429, "slow down")).reason).toContain(
+    expect(verdictFromError(ko, new ApiError(429, "slow down")).reason).toContain(
       "요청이 잦아"
     );
   });
@@ -102,7 +106,7 @@ describe("verdictFromSendProbe", () => {
       "routing contains unknown fields",
       "routing must be an object",
     ]) {
-      expect(verdictFromSendProbe(new ApiError(400, message))).toEqual({
+      expect(verdictFromSendProbe(ko, new ApiError(400, message))).toEqual({
         support: "ready",
         reason: null,
       });
@@ -111,26 +115,26 @@ describe("verdictFromSendProbe", () => {
 
   it("routing을 건너뛰고 다음 검사로 넘어갔으면 조용히 버린 것이다", () => {
     // momowebqa(=main 형상) 실측 응답. 메시지는 만들어지지 않는다.
-    const verdict = verdictFromSendProbe(new ApiError(404, "thread root not found"));
+    const verdict = verdictFromSendProbe(ko, new ApiError(404, "thread root not found"));
     expect(verdict.support).toBe("absent");
     expect(verdict.reason).toBe(SEND_UNSUPPORTED_REASON);
   });
 
   it("권한과 네트워크는 기능 유무에 대한 진술이 아니다", () => {
-    expect(verdictFromSendProbe(new ApiError(403, "forbidden")).support).toBe("unknown");
-    expect(verdictFromSendProbe(new ApiError(401, "unauthorized")).support).toBe("unknown");
-    expect(verdictFromSendProbe(new ApiError(500, "boom")).support).toBe("unknown");
+    expect(verdictFromSendProbe(ko, new ApiError(403, "forbidden")).support).toBe("unknown");
+    expect(verdictFromSendProbe(ko, new ApiError(401, "unauthorized")).support).toBe("unknown");
+    expect(verdictFromSendProbe(ko, new ApiError(500, "boom")).support).toBe("unknown");
     expect(
-      verdictFromSendProbe(new NetworkError("unreachable", 15_000)).support
+      verdictFromSendProbe(ko, new NetworkError("unreachable", 15_000)).support
     ).toBe("unknown");
   });
 
   it("프로브가 성공하면 우리가 서버를 잘못 읽은 것이므로 ready라고 하지 않는다", () => {
-    expect(verdictFromSendProbe(null).support).toBe("unknown");
+    expect(verdictFromSendProbe(ko, null).support).toBe("unknown");
   });
 
   it("확정하지 못한 답에 서버 원문을 싣지 않는다", () => {
-    const verdict = verdictFromSendProbe(new ApiError(500, "internal error"));
+    const verdict = verdictFromSendProbe(ko, new ApiError(500, "internal error"));
     expect(verdict.reason).not.toContain("internal error");
     expect(verdict.reason).toContain("서버가 오류로 답했습니다");
   });
@@ -141,7 +145,7 @@ describe("전송 표면 프로브의 기억 (R2 H1)", () => {
   // 만 기억하고, 확인하지 못한 물음은 다음 물음에 자리를 내준다. 이 구분이 없으면
   // 500 한 번이 그 세션 내내 컨트롤을 잠그고, 화면은 "확인될 때까지"라고 적어 놓은
   // 채 그 확인을 일으킬 방법을 주지 않는다.
-  const unknownVerdict = verdictFromSendProbe(new ApiError(500, "internal error"));
+  const unknownVerdict = verdictFromSendProbe(ko, new ApiError(500, "internal error"));
 
   it("확인하지 못한 답은 다음 물음을 막지 않는다", () => {
     expect(beginSendProbe(SCOPE)).toBe(true);
@@ -265,31 +269,31 @@ describe("verdictFromAgentEditProbe", () => {
   // 허브가 [프로필 변경 저장]을 열어 두고 404를 돌려주게 된다.
   it("경로를 모른다는 답만 '없다'로 읽는다", () => {
     for (const status of [404, 405, 501]) {
-      const verdict = verdictFromAgentEditProbe(new ApiError(status, "nope"));
+      const verdict = verdictFromAgentEditProbe(ko, new ApiError(status, "nope"));
       expect(verdict.support).toBe("absent");
       expect(verdict.reason).toBe(AGENT_EDIT_UNSUPPORTED_REASON);
     }
   });
 
   it("권한·오류·네트워크는 '확인하지 못했다'로 남는다", () => {
-    expect(verdictFromAgentEditProbe(new ApiError(403, "x")).support).toBe("unknown");
-    expect(verdictFromAgentEditProbe(new ApiError(500, "x")).support).toBe("unknown");
-    expect(verdictFromAgentEditProbe(new ApiError(429, "x")).reason).toContain(
+    expect(verdictFromAgentEditProbe(ko, new ApiError(403, "x")).support).toBe("unknown");
+    expect(verdictFromAgentEditProbe(ko, new ApiError(500, "x")).support).toBe("unknown");
+    expect(verdictFromAgentEditProbe(ko, new ApiError(429, "x")).reason).toContain(
       "요청이 잦아"
     );
-    const network = verdictFromAgentEditProbe(new NetworkError("timeout", 15_000));
+    const network = verdictFromAgentEditProbe(ko, new NetworkError("timeout", 15_000));
     expect(network.support).toBe("unknown");
     expect(network.reason).toContain("15초");
   });
 
   it("서버 영어 원문을 사람에게 옮기지 않는다", () => {
-    const verdict = verdictFromAgentEditProbe(new ApiError(500, "internal error"));
+    const verdict = verdictFromAgentEditProbe(ko, new ApiError(500, "internal error"));
     expect(verdict.reason).not.toContain("internal error");
   });
 
   it("확정되지 않은 판정은 ready가 아니다", () => {
     // 잠금이 기본값이다: 적용되지 않을지도 모르는 저장을 받아 두는 것이 이
     // 표면에서 가장 나쁜 실패다.
-    expect(verdictFromAgentEditProbe(new Error("boom")).support).toBe("unknown");
+    expect(verdictFromAgentEditProbe(ko, new Error("boom")).support).toBe("unknown");
   });
 });

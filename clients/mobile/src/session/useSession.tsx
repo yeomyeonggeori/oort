@@ -1,3 +1,4 @@
+import {purgeGuardedQueries} from '@momo/core/lib/guardedQueryScopes';
 import {logout, refreshSessionOutcome, type Member} from '@momo/core/lib/api';
 import {onlineManager, useQueryClient} from '@tanstack/react-query';
 import React, {
@@ -5,6 +6,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -24,7 +26,9 @@ import {clearAllDelegateDrafts} from '../features/work/delegate/session';
 import {
   closeFailedSendsForSignOut,
   openFailedSendsForSession,
+  readStoredSends,
 } from '../features/conversation/failedSends';
+import {restoreSendLine, stopSendLine} from '../features/conversation/sendLine';
 import {clearAllSearchRecents} from '../features/search/searchRecents';
 import {clearAllAttachmentDrafts} from '../features/attachments/draftStore';
 import {forgetBackgroundOnSignOut} from '../design/background/store';
@@ -36,12 +40,22 @@ import {
 } from '../features/expressions/disk/signOut';
 import {forgetExpressionShelf} from '../storage/kv';
 import {forgetMeasuredSizes} from '../storage/measureMemory';
+import {forgetAttachmentContent} from '../features/attachments/content';
 import {revokeDevice} from '../push/devices';
 import {dismissDeliveredNotifications} from '../push/dismissDelivered';
 import {clearPushActionSession} from '../push/pushActionSession';
+import {clearQueuedReplies} from '../push/queuedReplies';
 import {clearPresentationState} from '../push/presentation';
 import {clearPushOptOut} from '../push/pushOptOut';
 import {registeredPushDeviceId} from '../push/registration';
+import {
+  clearLiveActivityOnSessionEnd,
+  revokeLiveActivityOnSignOut,
+} from '../liveActivity/controller';
+import {hasPersistedLiveActivityState} from '../liveActivity/bindings';
+import {dropPendingLiveActivityTapOnSignedOut} from '../liveActivity/linkInbox';
+import {GuardedSessionKey} from '../query/useGuardedQuery';
+import {purgeExternalWebhooksQueries} from '../features/webhooks/queries';
 
 // =============================================================================
 // The session, as React sees it.
@@ -79,7 +93,7 @@ function readHasAccessToken(): boolean {
   return getAccessToken() !== null;
 }
 
-export interface AuthGateState {
+interface AuthGateState {
   gate: AuthGate;
   /** Ask for the boot rotation again. Wired to the retry a person can press. */
   retry: () => void;
@@ -127,7 +141,7 @@ export function useAuthGate(): AuthGateState {
       return;
     }
     let cancelled = false;
-    // ## Why the ROTATION and not `restoreSession()` (성재, iPhone 17: 서버에 못
+    // ## Why the ROTATION and not `restoreSession()` (owner, iPhone 17: 서버에 못
     // 닿는 시작이 로그인 화면을 띄운다)
     //
     // `restoreSession()` answers `LoginResponse | null`, and **null is three
@@ -222,13 +236,18 @@ export function useAuthGate(): AuthGateState {
       forgetExpressionDisk();
       forgetExpressionShelf();
       forgetMeasuredSizes();
+      // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
+      forgetAttachmentContent();
+      // Live Activity 표시·불투명 키·대기 탭은 세션 경계에서 즉시 정리한다(#7524, LA-P2 AC2·AC4).
+      dropPendingLiveActivityTapOnSignedOut();
+      clearLiveActivityOnSessionEnd();
     }
   }, [leftSession]);
 
   return useMemo(() => ({gate, retry: retryRestore}), [gate, retryRestore]);
 }
 
-export interface SignedInSession {
+interface SignedInSession {
   member: Member;
   workspaceId: string;
   signOut: () => void;
@@ -251,6 +270,11 @@ export function SessionProvider({
   const queryClient = useQueryClient();
   const attachmentSessionKey = `${member.workspaceId}|${member.id}`;
 
+  useLayoutEffect(
+    () => () => purgeGuardedQueries(queryClient),
+    [attachmentSessionKey, queryClient],
+  );
+
   useEffect(() => {
     // explicit signOut만 경계가 아니다. 토큰 만료는 이 provider를 바로 내리고,
     // 같은 프로세스에서 다른 계정이 들어오면 member identity가 바뀐다. 두 경우 모두
@@ -264,10 +288,17 @@ export function SessionProvider({
       destroyExpressionDisks();
       forgetExpressionShelf();
       forgetMeasuredSizes();
+      // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
+      forgetAttachmentContent();
       // 알림 확장에게 건넨 얼굴·채널 이름과, 시스템에 기부한 커뮤니케이션 기록도 같은 경계에서 지운다(#4316).
       void clearPresentationState();
+      // 공간·계정이 바뀌면 이전 외부 연결 주소·알림 기록을 캐시에서 즉시 비운다(#7473).
+      purgeExternalWebhooksQueries(queryClient);
+      // 세션 종료·계정 전환·권한 회수 경계에서 이전 계정의 Live Activity와 불투명 키를 즉시 정리한다(#7524).
+      dropPendingLiveActivityTapOnSignedOut();
+      clearLiveActivityOnSessionEnd();
     };
-  }, [attachmentSessionKey]);
+  }, [attachmentSessionKey, queryClient]);
 
   // 세션이 섰다: 로그아웃이 닫은 「보내지 못한 글」 저장을 이 사람에게 다시 열고, 다른 사람이 남긴 초안·보내지 못한 글은 지운다(#5799).
   // provider 는 로그인마다 새로 선다(`App.tsx` Gate).
@@ -276,6 +307,14 @@ export function SessionProvider({
     openFailedSendsForSession(memberId);
     keepOnlyDraftsOf(memberId);
   }, [memberId]);
+
+  // 보내기 줄은 세션에 하나다(#6805). 세션이 서면 이 기기에 남은 이 사람의 글을 줄에 되살린다(처음 보낸 때로부터 5분 안이면 이어 보내고, 넘었으면
+  // 실패 줄이다 — 앱을 다시 켠 때). 세션이 끝나면(로그아웃 · 토큰 만료 · 계정이 바뀜) 줄을 거둔다: 앞 세션의 글을 다음 세션의 이름으로 보내지 않는다.
+  const sendLineWorkspace = member.workspaceId;
+  useEffect(() => {
+    restoreSendLine(sendLineWorkspace, readStoredSends(sendLineWorkspace, memberId));
+    return () => stopSendLine();
+  }, [sendLineWorkspace, memberId]);
 
   // 세션 provider 가 내려갈 때(로그아웃·토큰 만료) 내 사진 배경을 지운다 (ADR-0189 증보 2).
   // 위 효과처럼 workspace/member 키에 묶지 않는다 — 그러면 같은 사람이 워크스페이스를
@@ -297,17 +336,34 @@ export function SessionProvider({
     // 때 등록을 스스로 끝내므로 이 호출은 보조다 — 옛 셀프호스트 서버에서도 같은
     // 결과를 내고, 어느 쪽이든 서버의 기록을 곧바로 참으로 만든다.
     const deviceId = registeredPushDeviceId();
+    const hadLiveActivity = hasPersistedLiveActivityState();
+    // 로그아웃 즉시 로컬 Live Activity와 대기 탭·불투명 키를 정리한다(#7524, LA-P2 AC2·AC4).
+    dropPendingLiveActivityTapOnSignedOut();
+    clearLiveActivityOnSessionEnd();
     void logout(
       deviceId === null
         ? {}
         : {
-            beforeRevoke: (accessToken, base) =>
-              revokeDevice(workspaceId, deviceId, accessToken, base),
+            beforeRevoke: hadLiveActivity
+              ? async (accessToken, base) => {
+                  await Promise.allSettled([
+                    revokeLiveActivityOnSignOut(
+                      workspaceId,
+                      deviceId,
+                      accessToken,
+                      base,
+                    ),
+                    revokeDevice(workspaceId, deviceId, accessToken, base),
+                  ]);
+                }
+              : (accessToken, base) =>
+                  revokeDevice(workspaceId, deviceId, accessToken, base),
           },
     );
     // Every cached answer in here was fetched with the credential that was just
     // destroyed, and some of it (channel names, member names) is the previous
     // person's. Clearing is not an optimisation.
+    purgeExternalWebhooksQueries(queryClient);
     queryClient.clear();
     // 초안도 함께 지운다 (U4-6 리뷰 H-2). 위 한 줄과 같은 이유인데 초안 쪽이 더
     // 무겁다: react-query 의 캐시는 메모리라 프로세스와 함께 사라지지만, 초안은
@@ -317,7 +373,8 @@ export function SessionProvider({
     // 일을 한다(`clients/web/src/app/session.tsx`).
     clearAllDrafts();
     // 보내지 못한 글도 같은 이유로 지운다(#5222): 안 보낸 글은 보낸 메시지보다 사적이고 이 기기에만 있다. 다음 사람의 같은 채널에서 되살아나지 않게.
-    // 지운 뒤 다음 세션까지 닫는다(#5799): 세션 트리는 이 함수 **뒤에** 내려가며 날아가던 전송을 다시 남기려 한다.
+    // 지운 뒤 다음 세션까지 닫는다(#5799): 세션 트리는 이 함수 **뒤에** 내려가며 날아가던 전송을 다시 남기려 한다. 보내기 줄도 먼저 거둔다(#6805).
+    stopSendLine();
     closeFailedSendsForSignOut();
     // 최근 검색(홈 검색과 대화 안 검색이 한 목록, #5384)·최근 연 대화도 지운다(#5364·#5365): 앞 사람이 친 말이 이 폰에 들어온 다음 사람의 검색 첫 화면에 비치면 안 된다.
     // 옮기기 전의 옛 대화 안 검색 저장이 남아 있어도 같은 호출이 함께 지운다.
@@ -325,6 +382,8 @@ export function SessionProvider({
     // 잰 사진 크기·링크 카드 높이(`storage/measureMemory.ts`)와 기기에 남긴 표현 보관함도 지운다(#5473): 서버가 만든 id → 숫자·표현 이름이라 비밀은 아니지만,
     // 로그아웃은 「이 기기에서 내 흔적을 지운다」이고 두 지도는 계정 구분이 없다.
     forgetMeasuredSizes();
+    // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
+    forgetAttachmentContent();
     forgetExpressionShelf();
     // 이모티콘 그림의 기기 캐시(모든 보관 칸)도 지운다(ADR-0218 §14 M2.5, #5455 B-2): 세대를 먼저 올려, 로그아웃과 겹쳐 늦게 닿은 저장이 지워진 칸을 되살리지 못하게 한다.
     forgetExpressionDisk();
@@ -345,7 +404,13 @@ export function SessionProvider({
     // 로그인 계보가 끝날 때 함께 죽지만, 폰에 남은 사본은 그 사이 앞 사람 이름으로 승인을
     // 결정할 수 있다. `PushProvider` 가 내려갈 때도 같은 것을 지우나(토큰 만료 같은 다른 길),
     // 그것은 트리가 내려간 **뒤**다 — 사람이 나가는 순간에는 기다리지 않는다.
-    void clearPushActionSession();
+    // 잠금 화면 답장의 보관 목록도 지운다 (#6036). 앞 사람이 쓴 글이고, 다음 사람의 이름으로 가면 안 된다.
+    // 여기서만 지운다 — `PushProvider` 가 내려가는 길(토큰 만료)에서 지우면 같은 사람의 답장을 잃는다.
+    // 두 번 지운다(#6092, 보안 검수 r1 L1): 지금 한 번, 그리고 위 자격(세션 항목)이 실제로 지워진 **뒤에** 한 번. 처리기는
+    // 세션 항목이 있으면 답장을 그 사람의 것으로 남기므로, 그 항목이 지워지기 전 몇 ms 사이에 온 답장은 첫 지우기 뒤에
+    // 앞 사람 이름으로 목록에 들어온다.
+    clearQueuedReplies();
+    void clearPushActionSession().finally(() => clearQueuedReplies());
     // 이미 와 있는 알림도 비운다 (#3931). 승인 요청은 버튼을 단 채 앞 사람의 이름으로 잠금 화면에
     // 남아 있다 — 자격이 없어 눌러도 결정은 되지 않지만, 로그아웃한 폰에 앞 사람의 요청과 메시지
     // 미리보기가 남아 있을 이유가 없다.
@@ -371,7 +436,9 @@ export function SessionProvider({
   );
 
   return (
-    <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
+    <SessionContext.Provider value={value}>
+      <GuardedSessionKey.Provider value={attachmentSessionKey}>{children}</GuardedSessionKey.Provider>
+    </SessionContext.Provider>
   );
 }
 

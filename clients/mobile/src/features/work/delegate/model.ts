@@ -1,3 +1,4 @@
+import type {LocaleService} from '@momo/core/i18n/context';
 import type {Channel, RosterMember} from '@momo/core/lib/api';
 import {uuidEq} from '@momo/core/lib/api';
 import {
@@ -162,13 +163,19 @@ export function delegateAgentFor(input: {
 
 /** 「그록봇 · #개발 채널로 보내요」. 도착지는 입력 전에 이름으로 보인다(ADR-0198 D4). */
 export function destinationLine(
+  formatMessage: LocaleService['formatMessage'],
   agentName: string,
   channel: Channel,
   directory: Directory,
   selfId: string,
 ): string {
-  if (channel.kind === 'dm') return `${agentName} · 이 DM으로 보내요`;
-  return `${agentName} · #${channelLabel(channel, directory, selfId)} 채널로 보내요`;
+  if (channel.kind === 'dm') {
+    return formatMessage('workspace.delegate.destinationDm', {agent: agentName});
+  }
+  return formatMessage('workspace.delegate.destinationChannel', {
+    agent: agentName,
+    channel: channelLabel(formatMessage, channel, directory, selfId),
+  });
 }
 
 export const NO_APPROVED_CHANNEL_SENTENCE =
@@ -226,7 +233,7 @@ export function nextRunId(
  * - `repick`: 이 시트에서 못 고친다. 다른 에이전트·채널을 고르게 한다. 재시도 없음.
  * - `edit`: 입력을 고쳐 다시 보낸다. 버튼 없음(칸이 말한다).
  */
-export type FailureAction = 'retry' | 'new' | 'repick' | 'edit';
+type FailureAction = 'retry' | 'new' | 'repick' | 'edit';
 
 export function failureAction(failure: WorkRunFailure): FailureAction {
   switch (failure.next) {

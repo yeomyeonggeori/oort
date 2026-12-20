@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FocusEvent, type FormEvent } from "react";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useQueryClient } from "@tanstack/react-query";
 import { changeMyProfile } from "@momo/core/lib/api";
 import {
@@ -30,7 +31,7 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 // Design Read: settings / Profile for internal team users on web+Tauri,
 // density 7/10, motion 2/10.
 //
-// 프로필과 계정은 한 페이지다(#3578 S2, 성재 결재 2026-10-07): 히어로(얼굴·이름·사진),
+// 프로필과 계정은 한 페이지다(#3578 S2, owner 결재 2026-10-07): 히어로(얼굴·이름·사진),
 // 프로필 폼 카드, 계정 정보 카드, 로그인 카드, 맨 아래 워크스페이스 나가기 위험 행.
 // 옛 「계정」 페이지(`?section=account`)는 이 페이지의 별칭이다(`settingsNav`).
 //
@@ -40,6 +41,7 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 // 성공 시에만 roster와 세션을 갱신한다 (낙관 갱신 없음).
 
 export function ProfileSection({ offline }: { offline: boolean }) {
+  const formatMessage = useFormatMessage();
   const { session, workspaceId, replaceSessionMember, logout } = useSession();
   const { directory } = useDirectory(workspaceId);
   const client = useQueryClient();
@@ -52,7 +54,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
   const [busy, setBusy] = useState(false);
   const [displayError, setDisplayError] = useState<string | null>(null);
   const [handleError, setHandleError] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   const saveStarted = useRef(false);
   // 서버가 거절한 핸들(정규화 값). 값이 그대로인 동안 blur의 로컬 검사가 서버 오류를 덮지 않는다.
   const serverRejectedHandle = useRef<string | null>(null);
@@ -69,9 +71,9 @@ export function ProfileSection({ offline }: { offline: boolean }) {
   }, [savedHandle]);
 
   useEffect(() => {
-    if (!formError) return;
+    if (!saveFailed) return;
     bannerRef.current?.focus({ preventScroll: true });
-  }, [formError]);
+  }, [saveFailed]);
 
   const displayDirty = draft !== savedName;
   const handleDirty = normalizeHandle(handleDraft) !== savedHandle;
@@ -115,7 +117,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
     const nextHandleError = handleDirty ? handleFieldError(handleDraft) : null;
     setDisplayError(nextDisplayError);
     setHandleError(nextHandleError);
-    setFormError(null);
+    setSaveFailed(false);
     if (nextDisplayError || nextHandleError) {
       focusFirstInvalid(nextDisplayError, nextHandleError);
       return;
@@ -131,7 +133,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
       replaceSessionMember(member);
       setDraft(member.displayName);
       setHandleDraft(member.handle);
-      setFormError(null);
+      setSaveFailed(false);
       recordOwnerOnboardingSettingsSave("profile");
     } catch (failure) {
       if (
@@ -151,7 +153,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
         displayInputRef.current?.focus({ preventScroll: true });
         return;
       }
-      setFormError(displayNameSaveMessage(failure));
+      setSaveFailed(true);
     } finally {
       saveStarted.current = false;
       setBusy(false);
@@ -180,7 +182,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
           testId="profile-offline-banner"
         />
       ) : null}
-      {formError ? (
+      {saveFailed ? (
         <div
           ref={bannerRef}
           tabIndex={-1}
@@ -188,21 +190,21 @@ export function ProfileSection({ offline }: { offline: boolean }) {
         >
           <InlineBanner
             tone="error"
-            message={formError}
+            message={formatMessage("settings.profile.saveFailed")}
             testId="profile-save-error"
           />
         </div>
       ) : null}
       <SettingsSection
-        title="프로필"
-        description="이 워크스페이스에서 다른 멤버에게 보이는 이름, 핸들, 프로필 사진이에요."
+        title={formatMessage("settings.profile.title")}
+        description={formatMessage("settings.profile.description")}
         testId="profile-card"
       >
         <LanguageRow />
         <form className="flex min-w-0 flex-col divide-y divide-line" onSubmit={handleSubmit}>
           <div className="px-4 py-3">
             <Field
-              label="표시 이름"
+              label={formatMessage("settings.profile.displayNameLabel")}
               htmlFor="profile-display-name"
               error={displayError}
               reserveError
@@ -227,7 +229,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
                 onChange={(event) => {
                   setDraft(event.currentTarget.value);
                   setDisplayError(null);
-                  setFormError(null);
+                  setSaveFailed(false);
                 }}
                 onBlur={handleDisplayBlur}
               />
@@ -240,7 +242,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
               onChange={(value) => {
                 setHandleDraft(value);
                 setHandleError(null);
-                setFormError(null);
+                setSaveFailed(false);
               }}
               onBlur={handleHandleBlur}
               error={handleError}
@@ -252,12 +254,13 @@ export function ProfileSection({ offline }: { offline: boolean }) {
               offline={offline}
               inputRef={handleInputRef}
               reserveErrorSlot
-              label={<span className="text-meta text-ink-muted">핸들</span>}
+              label={<span className="text-meta text-ink-muted">{formatMessage("settings.profile.handleLabel")}</span>}
             />
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-3">
             <SaveButton
-              label="프로필 저장"
+              label={formatMessage("settings.profile.save")}
+              busyLabel={formatMessage("common.state.saving")}
               canSave={canSave}
               busy={busy}
               size="default"
@@ -271,37 +274,40 @@ export function ProfileSection({ offline }: { offline: boolean }) {
       </SettingsSection>
 
       <SettingsSection
-        title="계정 정보"
-        description="이 서버에서 나를 가리키는 번호예요. 문의할 때 알려 주면 찾기 쉬워요."
+        title={formatMessage("settings.profile.accountTitle")}
+        description={formatMessage("settings.profile.accountDescription")}
         testId="profile-account-card"
       >
-        <SettingsRow label="워크스페이스 ID" stack>
+        <SettingsRow label={formatMessage("settings.profile.workspaceIdLabel")} stack>
           <p className="min-w-0 break-all font-mono text-meta text-ink-muted" data-numeric="">
             {workspaceId}
           </p>
         </SettingsRow>
-        <SettingsRow label="멤버 ID" stack>
+        <SettingsRow label={formatMessage("settings.profile.memberIdLabel")} stack>
           <p className="min-w-0 break-all font-mono text-meta text-ink-muted" data-numeric="">
             {session.member.id}
           </p>
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection title="로그인" testId="profile-login-card">
-        <SettingsRow label="로그아웃" description="이 기기에서 로그아웃해요. 다시 로그인하면 돌아와요.">
+      <SettingsSection title={formatMessage("settings.profile.loginTitle")} testId="profile-login-card">
+        <SettingsRow
+          label={formatMessage("settings.profile.logoutLabel")}
+          description={formatMessage("settings.profile.logoutDescription")}
+        >
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             className="tap-target"
-            onClick={logout}
+            onClick={() => logout()}
             data-testid="logout"
           >
-            로그아웃
+            {formatMessage("settings.profile.logoutLabel")}
           </Button>
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection title="나가기" testId="profile-danger-card">
+      <SettingsSection title={formatMessage("settings.profile.leaveTitle")} testId="profile-danger-card">
         <LeaveWorkspaceRow workspaceId={workspaceId} offline={offline} />
       </SettingsSection>
     </>

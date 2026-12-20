@@ -48,7 +48,7 @@ function human(id: string, displayName: string): RosterMember {
   };
 }
 
-const directory = makeDirectory([human(OWNER, "성재"), human(MEMBER, "민지")]);
+const directory = makeDirectory([human(OWNER, "지후"), human(MEMBER, "민지")]);
 
 function wire(canEdit: boolean, memberState = "unapproved") {
   return {
@@ -153,7 +153,7 @@ describe("DmApprovalSection", () => {
     });
     await render();
     const [ownerRow, memberRow] = rows();
-    expect(ownerRow.textContent).toContain("성재님과의 대화");
+    expect(ownerRow.textContent).toContain("지후님과의 대화");
     expect(ownerRow.textContent).toContain("항상 열림");
     expect(ownerRow.querySelector("button")).toBeNull();
     expect(memberRow.textContent).toContain("닫힘");
@@ -184,7 +184,7 @@ describe("DmApprovalSection", () => {
     expect(host.querySelector('[data-testid="hosted-dm-approval-toggle"]')).toBeNull();
     expect(
       host.querySelector('[data-testid="hosted-dm-approval-readonly"]')?.textContent
-    ).toBe("성재님(소유자)만 바꿀 수 있어요.");
+    ).toBe("지후님(소유자)만 바꿀 수 있어요.");
     expect(rows()[1].textContent).toContain("열림");
   });
 

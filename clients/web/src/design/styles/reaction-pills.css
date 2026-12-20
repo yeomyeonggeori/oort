@@ -1,0 +1,35 @@
+.reaction-pill {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 20px;
+  min-width: 25px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 2px var(--pane);
+  line-height: 1;
+}
+.reaction-pill[data-pill-w="25"] { width: 25px; }
+.reaction-pill[data-pill-w="33"] { width: 33px; }
+.reaction-pill[data-pill-w="41"] { width: 41px; }
+.reaction-pill[data-pill-w="31"] {
+  min-width: 31px;
+  font-size: var(--text-timestamp);
+  font-weight: var(--font-weight-semibold);
+}
+.reaction-pill .expression-image[data-size="reaction"] {
+  height: 16px;
+  max-width: 16px;
+}
+/* 누르는 자리(R-1): 세로는 슬롭으로 44, 가로는 면 + 틈 사이 절반씩(이웃과 겹치지 않는다). 600 미만에서만. */
+@media (width < 600px) {
+  .reaction-pill::after {
+    content: "";
+    position: absolute;
+    inset-block: calc((20px - var(--tap-target)) / 2);
+    inset-inline: -3px;
+  }
+}

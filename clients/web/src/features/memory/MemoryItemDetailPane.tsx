@@ -5,48 +5,25 @@ import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
 } from "@/design/ui/dialog";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import type { MemoryItemKind } from "@momo/core/features/memory/model";
+import { ApiError } from "@momo/core/lib/api";
 import {
-  BROWSER_GUEST_READONLY,
-  BROWSER_NOT_CURRENT,
-  BROWSER_OPEN_NEWER,
-  BROWSER_PERSONAL_SPACE,
-  DETAIL_EVIDENCE_EMPTY,
-  DETAIL_LABEL,
-  DETAIL_EVIDENCE_HEADING,
-  DETAIL_EVIDENCE_NOTE,
-  EDIT_CANCEL,
-  EDIT_FIELD_LABEL,
-  EDIT_LABEL,
   EDIT_MAX_CHARS,
-  EDIT_NOTICE,
-  EDIT_SAVE,
-  EDIT_SAVED,
-  FORGET_BUSY,
-  FORGET_CANCEL,
-  FORGET_CONFIRM,
-  FORGET_DESCRIPTION,
-  FORGET_IRREVERSIBLE,
-  FORGET_LABEL,
-  FORGET_TITLE,
   MEMORY_KIND_OPTIONS,
   editCharCount,
-  editDraftProblem,
-  editedByLine,
-  forgottenNotice,
   isCurrentMemoryItem,
   itemReadError,
   itemWriteError,
   memberMayWriteMemory,
-  memoryKindLabel,
-  memoryOriginLabel,
   isMemoryKind,
 } from "@momo/core/features/memory/browser";
 import { EvidenceLinks } from "./EvidenceLinks";
@@ -59,6 +36,7 @@ import {
   useMemoryItemEvents,
 } from "./useMemory";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { useLocaleService } from "@/i18n/useLocaleService";
 
 // =============================================================================
 // 기억 하나의 상세 (ADR-0196 D9 · D12 V4, #3170): 본문, 종류·출처, 근거 역링크, 이력,
@@ -72,12 +50,12 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 // 거치고, 그 문장은 「다시는 나타나지 않는다」를 약속하지 않는다.
 // =============================================================================
 
-const DATE_TIME = new Intl.DateTimeFormat("ko-KR", {
+const DATE_TIME = {
   month: "long",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
-});
+} as const;
 
 export function MemoryItemDetailPane({
   workspaceId,
@@ -116,6 +94,7 @@ export function MemoryItemDetailPane({
   const headingId = useId();
   const fieldId = useId();
   const problemId = useId();
+  const { formatMessage, formatDate } = useLocaleService();
 
   useEffect(() => {
     if (focusOnMount && detail.data) headingRef.current?.focus();
@@ -133,16 +112,16 @@ export function MemoryItemDetailPane({
     if (view.kind === "gone") {
       return (
         <EmptyInvite
-          headline={view.message}
-          detail="이미 잊었거나, 내가 볼 수 없는 기억일 수 있어요."
+          headline={formatMessage("memory.detail.itemGone")}
+          detail={formatMessage("memory.detail.gone")}
           testId="memory-detail-gone"
         />
       );
     }
     return (
       <InlineBanner
-        message={view.message}
-        actionLabel="다시 시도"
+        message={formatMessage(view.kind === "absent" ? "memory.browser.absent" : "memory.browser.failed")}
+        actionLabel={formatMessage("common.action.retry")}
         onAction={() => void detail.refetch()}
         testId="memory-detail-error"
       />
@@ -154,16 +133,16 @@ export function MemoryItemDetailPane({
   const current = isCurrentMemoryItem(item);
   const canAct = mayWrite && current && !offline;
   const reason = !mayWrite
-    ? BROWSER_GUEST_READONLY
+    ? formatMessage("memory.detail.guestReadonly")
     : !current
-      ? BROWSER_NOT_CURRENT
+      ? formatMessage("memory.detail.notCurrent")
       : offline
         ? <BlockedReason frame="changeIt" />
         : null;
   const reasonId = "memory-detail-reason";
   const channelName =
     item.spaceKind === "personal"
-      ? BROWSER_PERSONAL_SPACE
+      ? formatMessage("memory.browser.personal")
       : (channelNames.get(item.channelId.toLowerCase()) ?? "");
   const editor =
     item.editedByMemberId !== undefined
@@ -180,7 +159,7 @@ export function MemoryItemDetailPane({
 
   function submitEdit() {
     if (edit.isPending) return;
-    const problem = editDraftProblem(draft, item.body);
+    const problem = draftProblemMessage(draft, item.body);
     if (problem !== null) {
       setDraftProblem(problem);
       return;
@@ -198,7 +177,7 @@ export function MemoryItemDetailPane({
       {
         onSuccess: (result) => {
           setEditing(false);
-          onChanged({ nextItemId: result.item.id, message: EDIT_SAVED });
+          onChanged({ nextItemId: result.item.id, message: formatMessage("memory.detail.saved") });
         },
         onError: (error) => handleWriteError(error, "edit"),
       }
@@ -211,7 +190,10 @@ export function MemoryItemDetailPane({
     forget.mutate(item.id, {
       onSuccess: (count) => {
         setConfirming(false);
-        onChanged({ nextItemId: null, message: forgottenNotice(count) });
+        onChanged({
+          nextItemId: null,
+          message: count > 1 ? formatMessage("memory.detail.forgotMany", { count }) : formatMessage("memory.detail.forgot"),
+        });
       },
       onError: (error) => {
         setConfirming(false);
@@ -222,16 +204,36 @@ export function MemoryItemDetailPane({
 
   function handleWriteError(error: unknown, action: "edit" | "forget") {
     const view = itemWriteError(error, action);
-    setWriteError(view.message);
+    const message = writeErrorMessage(error, action);
+    setWriteError(message);
     if (view.refetch) {
       void client.invalidateQueries({ queryKey: memoryKeys.items(workspaceId) });
     }
-    if (view.gone) onChanged({ nextItemId: null, message: view.message });
+    if (view.gone) onChanged({ nextItemId: null, message });
+  }
+
+  // Core's `editDraftProblem` and `itemWriteError` sentences, one dictionary key per answer.
+  function draftProblemMessage(text: string, original: string): string | null {
+    const trimmed = text.trim();
+    if (trimmed === "") return formatMessage("memory.detail.draftEmpty");
+    if ([...trimmed].length > EDIT_MAX_CHARS) return formatMessage("memory.detail.draftTooLong", { max: EDIT_MAX_CHARS });
+    if (trimmed === original.trim()) return formatMessage("memory.detail.draftUnchanged");
+    return null;
+  }
+
+  function writeErrorMessage(error: unknown, action: "edit" | "forget"): string {
+    if (error instanceof ApiError) {
+      if (error.status === 403) return formatMessage("memory.detail.writeForbidden");
+      if (error.status === 404) return formatMessage("memory.detail.itemGone");
+      if (error.status === 409) return formatMessage("memory.detail.writeConflict");
+      if (error.status === 422 && action === "edit") return formatMessage("memory.detail.editRefused");
+    }
+    return formatMessage("memory.detail.writeFailed");
   }
 
   return (
     <article
-      aria-label={DETAIL_LABEL}
+      aria-label={formatMessage("memory.browser.detail")}
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4"
       data-testid="memory-detail"
       data-item-id={item.id}
@@ -242,14 +244,14 @@ export function MemoryItemDetailPane({
             className="rounded-full bg-surface-muted px-2 py-1 text-meta text-ink-muted"
             data-testid="memory-detail-kind"
           >
-            {memoryKindLabel(item.kind)}
+            {formatMessage(`memory.browser.${item.kind}`)}
           </span>
           <span className="text-meta text-ink-muted" data-testid="memory-detail-origin">
-            {memoryOriginLabel(item.origin)}
+            {formatMessage(`memory.origin.${item.origin}`)}
           </span>
           {!current && (
             <span className="text-meta text-ink-muted" data-testid="memory-detail-old">
-              지난 버전
+              {formatMessage("memory.browser.history")}
             </span>
           )}
         </div>
@@ -266,16 +268,23 @@ export function MemoryItemDetailPane({
           {channelName !== "" && item.spaceKind !== "personal"
             ? `# ${channelName} · `
             : item.spaceKind === "personal"
-              ? `${BROWSER_PERSONAL_SPACE} · `
+              ? `${channelName} · `
               : ""}
-          {DATE_TIME.format(item.recordedAtMs)}에 기록했어요 · 근거 {item.sourceCount}개
+          {formatMessage("memory.detail.recorded", {
+            date: formatDate(item.recordedAtMs, DATE_TIME),
+            count: item.sourceCount,
+          })}
         </p>
         {item.origin === "curated" && item.editedByMemberId !== undefined && (
           <p className="text-meta text-ink-muted" data-testid="memory-detail-edited-by">
-            {editedByLine(
-              editor,
-              item.editedAtMs !== undefined ? DATE_TIME.format(item.editedAtMs) : null
-            )}
+            {item.editedAtMs !== undefined
+              ? formatMessage("memory.detail.editedByAt", {
+                  name: editor ?? formatMessage("memory.detail.unknownMember"),
+                  at: formatDate(item.editedAtMs, DATE_TIME),
+                })
+              : formatMessage("memory.detail.editedBy", {
+                  name: editor ?? formatMessage("memory.detail.unknownMember"),
+                })}
           </p>
         )}
         {(item.supersedesId !== undefined || item.supersededById !== undefined) && (
@@ -288,7 +297,7 @@ export function MemoryItemDetailPane({
                 onClick={() => onOpenItem(item.supersedesId ?? "")}
                 data-testid="memory-detail-open-older"
               >
-                이전 버전 보기
+                {formatMessage("memory.detail.older")}
               </Button>
             )}
             {item.supersededById !== undefined && (
@@ -299,18 +308,18 @@ export function MemoryItemDetailPane({
                 onClick={() => onOpenItem(item.supersededById ?? "")}
                 data-testid="memory-detail-open-newer"
               >
-                {BROWSER_OPEN_NEWER}
+                {formatMessage("memory.detail.openNewer")}
               </Button>
             )}
           </div>
         )}
       </header>
 
-      <section aria-label={DETAIL_EVIDENCE_HEADING} className="flex flex-col gap-1">
-        <h3 className="text-meta font-medium text-ink-muted">{DETAIL_EVIDENCE_HEADING}</h3>
+      <section aria-label={formatMessage("memory.evidence.label")} className="flex flex-col gap-1">
+        <h3 className="text-meta font-medium text-ink-muted">{formatMessage("memory.evidence.label")}</h3>
         {evidence.length === 0 ? (
           <p className="text-meta text-ink-muted" data-testid="memory-detail-evidence-empty">
-            {DETAIL_EVIDENCE_EMPTY}
+            {formatMessage("memory.detail.evidenceEmpty")}
           </p>
         ) : (
           <>
@@ -319,7 +328,7 @@ export function MemoryItemDetailPane({
               currentChannelId={null}
               testId="memory-detail-evidence"
             />
-            <p className="break-keep text-meta text-ink-muted">{DETAIL_EVIDENCE_NOTE}</p>
+            <p className="break-keep text-meta text-ink-muted">{formatMessage("memory.detail.evidenceNote")}</p>
           </>
         )}
       </section>
@@ -327,7 +336,7 @@ export function MemoryItemDetailPane({
       {writeError !== null && (
         <InlineBanner
           message={writeError}
-          actionLabel="닫기"
+          actionLabel={formatMessage("common.action.close")}
           onAction={() => setWriteError(null)}
           testId="memory-detail-write-error"
         />
@@ -343,7 +352,7 @@ export function MemoryItemDetailPane({
           data-testid="memory-edit-form"
         >
           <label htmlFor={fieldId} className="text-meta font-medium text-ink-muted">
-            {EDIT_FIELD_LABEL}
+            {formatMessage("memory.detail.field")}
           </label>
           <textarea
             id={fieldId}
@@ -362,13 +371,13 @@ export function MemoryItemDetailPane({
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <ListboxSelect
-              aria-label="종류"
+              aria-label={formatMessage("memory.browser.kind")}
               value={draftKind}
-              options={MEMORY_KIND_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+              options={MEMORY_KIND_OPTIONS.map((option) => ({ value: option.value, label: formatMessage(`memory.browser.${option.value}`) }))}
               onValueChange={(next) => {
                 if (isMemoryKind(next)) setDraftKind(next);
               }}
-              placeholder="종류 고르기"
+              placeholder={formatMessage("memory.detail.chooseKind")}
               className="w-auto min-w-32"
               data-testid="memory-edit-kind"
             />
@@ -382,7 +391,7 @@ export function MemoryItemDetailPane({
             </p>
           )}
           <p className="break-keep text-meta text-ink-muted" data-testid="memory-edit-notice">
-            {EDIT_NOTICE}
+            {formatMessage("memory.detail.editNotice")}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -393,7 +402,7 @@ export function MemoryItemDetailPane({
               data-testid="memory-edit-save"
             >
               {edit.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-              {EDIT_SAVE}
+              {formatMessage("common.action.save")}
             </Button>
             <Button
               type="button"
@@ -404,7 +413,7 @@ export function MemoryItemDetailPane({
               onClick={() => setEditing(false)}
               data-testid="memory-edit-cancel"
             >
-              {EDIT_CANCEL}
+              {formatMessage("common.action.cancel")}
             </Button>
           </div>
         </form>
@@ -424,7 +433,7 @@ export function MemoryItemDetailPane({
                 onClick={startEdit}
                 data-testid="memory-detail-edit"
               >
-                {EDIT_LABEL}
+                {formatMessage("memory.detail.edit")}
               </Button>
               <Button
                 size="sm"
@@ -436,7 +445,7 @@ export function MemoryItemDetailPane({
                 }}
                 data-testid="memory-detail-forget"
               >
-                {FORGET_LABEL}
+                {formatMessage("memory.detail.forget")}
               </Button>
             </div>
           )}
@@ -470,39 +479,34 @@ export function MemoryItemDetailPane({
           }}
           data-testid="memory-forget-dialog"
         >
-          <div className="flex flex-col gap-3 p-4">
-            <DialogTitle>{FORGET_TITLE}</DialogTitle>
+          <DialogHeader title={formatMessage("memory.detail.forgetTitle")}>
             <DialogDescription data-testid="memory-forget-description">
-              {FORGET_DESCRIPTION}
+              {formatMessage("memory.detail.forgetDescription")}
             </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
             <p className="line-clamp-3 break-keep text-body text-ink">{item.body}</p>
-            <p className="break-keep text-meta text-ink-muted">{FORGET_IRREVERSIBLE}</p>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="tap-target"
-                disabled={forget.isPending}
-                onClick={() => setConfirming(false)}
-                data-testid="memory-forget-cancel"
-              >
-                {FORGET_CANCEL}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                className="tap-target"
-                aria-busy={forget.isPending || undefined}
-                onClick={confirmForget}
-                data-testid="memory-forget-confirm"
-              >
-                {forget.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-                {forget.isPending ? FORGET_BUSY : FORGET_CONFIRM}
-              </Button>
-            </div>
-          </div>
+            <p className="break-keep text-meta text-ink-muted">{formatMessage("memory.detail.forgetIrreversible")}</p>
+          </DialogBody>
+          <DialogFooter
+            cancelLabel={formatMessage("common.action.cancel")}
+            cancelDisabled={forget.isPending}
+            cancelTestId="memory-forget-cancel"
+            onCancel={() => setConfirming(false)}
+          >
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              className="tap-target"
+              aria-busy={forget.isPending || undefined}
+              onClick={confirmForget}
+              data-testid="memory-forget-confirm"
+            >
+              {forget.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
+              {forget.isPending ? formatMessage("memory.detail.forgetting") : formatMessage("memory.detail.forget")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </article>

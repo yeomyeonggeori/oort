@@ -25,6 +25,7 @@ import {resolveAppearance} from '../src/design/appearanceState';
 import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import {DS2_COMBOS} from '../src/design/ds2Tokens';
 import {HOME_ICON_SIZE, HOME_ICONS} from '../src/design/icons';
+import {PRESS_VISUAL_DELAY_MS} from '../src/design/motion';
 import {FixedScheme} from '../src/design/theme';
 import {darkPalette, lightPalette} from '../src/design/tokens';
 import {GroupCard} from '../src/design/sheetParts';
@@ -35,9 +36,9 @@ import {
   resetAgentWorking,
 } from '../src/features/agents/workingSignal';
 import {
-  DM_CLOSED_LIST_LABEL,
+  DM_CLOSED_LIST_KEY,
 } from '@momo/core/features/sidebar/dmVisibility';
-import {DM_REOPEN_FAILURE} from '@momo/core/features/channels/model';
+import {DM_REOPEN_FAILURE_KEY} from '@momo/core/features/channels/model';
 import {parseCollapsed, visibleRows} from '../src/features/home/collapsedSections';
 import {pendingApprovalsKey} from '../src/features/conversation/usePendingApprovals';
 import {workspaceKeys} from '../src/features/workspace/queries';
@@ -48,10 +49,8 @@ import {
 } from '../src/features/home/workspaceLogo';
 import type {SidebarRow, SidebarSection} from '../src/features/sidebar/rows';
 import {
-  AGENT_LIST_ACTION,
   CTL_SLOP_DOWN,
   CTL_SLOP_MORE,
-  FILTER_ACTION,
   HOME,
   WorkingCard,
 } from '../src/screens/SidebarScreen';
@@ -61,6 +60,21 @@ import AppShell from '../src/shell/AppShell';
 import {NON_SECRET_KEYS} from '../src/storage/kv';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {
+  __resetSpawnPort,
+  registerSpawnPort,
+} from '../src/features/work/ask/spawnPort';
+import {
+  macAgentCardClosed,
+  resetPhoneOnboardingMarksForTest,
+} from '../src/features/onboarding/phoneOnboardingMarks';
+import {MacAgentHomeCard} from '../src/features/home/myAgentSpot';
+import {PHONE_HOME_AGENT_ANSWERS_KEY, PHONE_MAC_AGENT_TITLE_KEY} from '../src/features/onboarding/phoneFlow';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+
+// 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 같은 문장을 그대로 단정한다.
+const koFormat = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
 
 // =============================================================================
 // DS2-3 폰 홈 (#2715, ADR-0189 D1) — 시안 A `#a-home`.
@@ -81,8 +95,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 function rosterMember(over: Record<string, unknown>) {
@@ -102,7 +116,7 @@ function rosterMember(over: Record<string, unknown>) {
 }
 
 const ROSTER = [
-  rosterMember({id: SELF_ID, displayName: '곽성재', handle: 'seongjae'}),
+  rosterMember({id: SELF_ID, displayName: '한지후', handle: 'jihu'}),
   rosterMember({id: HUMAN_ID, displayName: '박세은', handle: 'seeun'}),
   rosterMember({id: AGENT_ID, kind: 'agent', displayName: '김인턴', handle: 'kim-intern'}),
   rosterMember({id: HERMES_ID, kind: 'agent', displayName: '헤르메스', handle: 'hermes'}),
@@ -144,6 +158,8 @@ function jsonResponse(status: number, body: unknown): Response {
 
 interface Routes {
   roster?: unknown[];
+  /** 명부 읽기가 오지 않음(`pending`) · 실패(`fail`). 생략하면 정상(#6785 P4의 넷 상태). */
+  rosterState?: 'pending' | 'fail';
   channels?: unknown[];
   /** 서버 읽음 투영의 행(와이어 형상). 생략하면 기본 `READ_STATES`. */
   readStates?: unknown[];
@@ -181,6 +197,8 @@ function installFetch(routes: Routes = {}): jest.Mock {
       return jsonResponse(200, {channels: routes.channels ?? CHANNELS});
     }
     if (url.includes('/roster')) {
+      if (routes.rosterState === 'pending') return new Promise<Response>(() => {});
+      if (routes.rosterState === 'fail') return jsonResponse(500, {error: {message: 'boom'}});
       return jsonResponse(200, {members: routes.roster ?? ROSTER});
     }
     if (url.includes('/read-state')) {
@@ -288,7 +306,7 @@ const DIRECTORY = makeDirectory(ROSTER as never);
 const CHANNEL_LIST = CHANNELS as unknown as Channel[];
 
 function card(signals: Map<string, AgentWorkingSignal>, live = true) {
-  return buildWorkingCard({
+  return buildWorkingCard(koFormat, {
     signals,
     nowMs: Date.now(),
     directory: DIRECTORY,
@@ -356,7 +374,7 @@ describe('「작업 중」 카드 — 판정', () => {
 
 describe('머리 — 로고 자리와 큰 제목', () => {
   it('이름이 오기 전에는 아무것도 그리지 않는다', () => {
-    expect(workspaceHeading({isPending: true, isError: false})).toEqual({
+    expect(workspaceHeading(koFormat, {isPending: true, isError: false})).toEqual({
       logo: {kind: 'pending'},
       title: '',
       accessibilityLabel: '워크스페이스 불러오는 중',
@@ -364,7 +382,7 @@ describe('머리 — 로고 자리와 큰 제목', () => {
   });
 
   it('아바타가 없으면 브랜드 배지, 제목은 워크스페이스 이름', () => {
-    expect(workspaceHeading({name: '여명거리', isPending: false, isError: false})).toMatchObject({
+    expect(workspaceHeading(koFormat, {name: '여명거리', isPending: false, isError: false})).toMatchObject({
       logo: {kind: 'brand'},
       title: '여명거리',
     });
@@ -373,12 +391,12 @@ describe('머리 — 로고 자리와 큰 제목', () => {
   it('서버가 준 아바타 경로만 그림으로 받는다', () => {
     const path = `/v1/workspaces/${WS}/avatar/content?v=abc`;
     expect(
-      workspaceHeading({name: '여명거리', avatarUrl: path, isPending: false, isError: false})
+      workspaceHeading(koFormat, {name: '여명거리', avatarUrl: path, isPending: false, isError: false})
         .logo,
     ).toEqual({kind: 'avatar', path});
     expect(isWorkspaceAvatarPath('https://evil.example/x.png')).toBe(false);
     expect(
-      workspaceHeading({
+      workspaceHeading(koFormat, {
         name: '여명거리',
         avatarUrl: '/v1/other',
         isPending: false,
@@ -388,7 +406,7 @@ describe('머리 — 로고 자리와 큰 제목', () => {
   });
 
   it('실패하면 사람 이름을 빌리지 않고 「워크스페이스」로 선다', () => {
-    expect(workspaceHeading({isPending: false, isError: true}).title).toBe('워크스페이스');
+    expect(workspaceHeading(koFormat, {isPending: false, isError: true}).title).toBe('워크스페이스');
   });
 });
 
@@ -418,7 +436,7 @@ function row(over: Partial<SidebarRow>): SidebarRow {
 describe('섹션 접기', () => {
   const section: SidebarSection = {
     key: 'channels',
-    label: '채널',
+    labelKey: 'sidebar.section.channels',
     data: [
       row({key: 'a', targetId: 'a', unreadCount: 3}),
       row({key: 'b', targetId: 'b'}),
@@ -472,7 +490,7 @@ describe('홈 — 머리', () => {
     ).toMatchObject({width: HOME.logo, height: HOME.logo, borderRadius: HOME.logo / 2});
     // 계정 문은 그대로 머리 오른쪽에 있다(#2702).
     expect(screen.getByTestId('profile-avatar').props.accessibilityLabel).toBe(
-      '내 프로필, 곽성재',
+      '내 프로필, 한지후',
     );
   });
 
@@ -481,7 +499,7 @@ describe('홈 — 머리', () => {
     await waitFor(() =>
       expect(screen.getByTestId('home-title')).toHaveTextContent('워크스페이스'),
     );
-    expect(screen.getByTestId('home-title')).not.toHaveTextContent(/곽성재/);
+    expect(screen.getByTestId('home-title')).not.toHaveTextContent(/한지후/);
   });
 
   it('이름을 기다리는 동안에도 사람 이름으로 채우지 않는다 — 빈 제목, 빈 로고 원', async () => {
@@ -643,6 +661,19 @@ describe('홈 — DM 줄의 상태 점 (#3964)', () => {
     );
     expect(ring).toMatchObject({width: dot + 2 * gap, height: dot + 2 * gap, right: -gap, bottom: -gap});
     expect([lightPalette.bg, darkPalette.bg]).toContain(ring.backgroundColor);
+    const pressedRow = screen.getByTestId('sidebar-row-dm:ch-dm-human');
+    jest.useFakeTimers();
+    try {
+      const touch = {nativeEvent: {touches: []}, persist: () => {}};
+      fireEvent(pressedRow, 'responderGrant', touch);
+      act(() => jest.advanceTimersByTime(PRESS_VISUAL_DELAY_MS));
+      const pressed = flat(pressedRow.props.style).backgroundColor;
+      expect([lightPalette.surfacePressed, darkPalette.surfacePressed]).toContain(pressed);
+      expect(bg(within(pressedRow).getByTestId('home-row-status-dot-gap', {includeHiddenElements: true}))).toBe(pressed);
+      fireEvent(pressedRow, 'responderTerminate', touch);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('모양이 말한다 — 자리 비움은 초승달(면색 원이 왼쪽 위를 덜어 냄), 방해 금지는 면색 가로 줄, 온라인은 둘 다 없다 (#5786)', async () => {
@@ -691,7 +722,7 @@ describe('홈 — DM 줄의 상태 점 (#3964)', () => {
     expect([lightPalette.danger, darkPalette.danger]).toContain(bg(dnd));
   });
 
-  it('사람: 접속 중은 채운 초록 점, 접속 없음은 속이 빈 회색 고리 — 에이전트의 두 끝과 같은 모양 (#4692)', async () => {
+  it('사람: 접속 중은 채운 초록 점, 접속 없음은 회색으로 채운 원 (#4692, #6023)', async () => {
     const HUMAN2 = 'dddddddd-1111-4111-8111-dddddddddddd';
     await mountHome({
       roster: [
@@ -714,9 +745,9 @@ describe('홈 — DM 줄의 상태 점 (#3964)', () => {
       expect(node).toBeTruthy();
       return node!;
     });
-    // 속이 빈 고리: 바탕(줄의 바닥) 채움 + 선 색(textMuted, 웹 --ink-muted 와 같은 역할) 둘레. 채운 초록과 한 점이 되지 않는다.
-    expect([lightPalette.bg, darkPalette.bg]).toContain(bg(off));
-    expect([lightPalette.textMuted, darkPalette.textMuted]).toContain(border(off));
+    // 회색으로 채운 원(#6023): 채움 = textMuted(웹 --ink-muted 와 같은 역할), 고리 없음. 채운 초록과 색으로 갈린다.
+    expect([lightPalette.textMuted, darkPalette.textMuted]).toContain(bg(off));
+    expect(flat(off.props.style).borderWidth).toBe(0);
     expect(bg(on)).not.toBe(bg(off));
     // 낱말은 낭독 라벨이 잇는다(점은 보조기술에서 숨는다).
     expect(screen.getByTestId('sidebar-row-dm:ch-dm-human').props.accessibilityLabel).toMatch(
@@ -900,28 +931,28 @@ describe('홈 — 섹션 메뉴(⋯)는 문이다', () => {
   it('채널 메뉴: 이름으로 찾기 · 메시지 검색', async () => {
     await mountHome();
     const offered = chooseFromMenu('channels', '메시지 검색');
-    expect(offered).toEqual([FILTER_ACTION, '메시지 검색', '취소']);
+    expect(offered).toEqual(['이름으로 찾기', '메시지 검색', '취소']);
     await waitFor(() => expect(screen.getByTestId('search-input')).toBeTruthy());
   });
 
   it('DM 메뉴: 에이전트 목록이 에이전트 층을 연다 (탭이 흡수된 뒤의 문)', async () => {
     await mountHome();
-    const offered = chooseFromMenu('dms', AGENT_LIST_ACTION);
-    expect(offered).toEqual([FILTER_ACTION, AGENT_LIST_ACTION, '취소']);
+    const offered = chooseFromMenu('dms', '에이전트 목록');
+    expect(offered).toEqual(['이름으로 찾기', '에이전트 목록', '취소']);
     await waitFor(() => expect(screen.getByTestId('agent-list-pane')).toBeTruthy());
   });
 });
 
 describe('홈 — 「작업 중」 카드', () => {
-  it('작업 중인 에이전트가 없으면 「작업」 머리도 「에이전트 부르기」 줄도 없다 (성재 2026-10-16)', async () => {
+  it('작업 중인 에이전트가 없으면 「작업」 머리도 「에이전트 부르기」 줄도 없다 (owner 2026-10-16)', async () => {
     await mountHome();
     expect(screen.queryByTestId('home-working-card')).toBeNull();
     expect(screen.queryByTestId('home-agents-idle')).toBeNull();
     expect(screen.queryByText('에이전트 부르기')).toBeNull();
     expect(screen.queryByText('지금 작업 중인 에이전트 없음', {exact: false})).toBeNull();
     // 에이전트 목록으로 가는 문은 DM 섹션 메뉴에 그대로 있다.
-    const offered = chooseFromMenu('dms', AGENT_LIST_ACTION);
-    expect(offered).toContain(AGENT_LIST_ACTION);
+    const offered = chooseFromMenu('dms', '에이전트 목록');
+    expect(offered).toContain('에이전트 목록');
     await waitFor(() => expect(screen.getByTestId('agent-list-pane')).toBeTruthy());
   });
 
@@ -1195,10 +1226,10 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
 
   /** DM 섹션 ⋯ 가 내놓는 항목들(눌러서 고르지 않고 취소한다). */
   const dmMenu = () => chooseFromMenu('dms', '취소');
-  const hasClosedDoor = () => dmMenu().includes(DM_CLOSED_LIST_LABEL);
+  const hasClosedDoor = () => dmMenu().includes(koFormat(DM_CLOSED_LIST_KEY));
   /** 숨은 DM 이 「숨긴 대화」 시트의 문으로 잡힐 때까지(= 판정이 자리 잡을 때까지) 기다린다. */
   const settledHidden = () => waitFor(() => expect(hasClosedDoor()).toBe(true));
-  const openClosedSheet = () => chooseFromMenu('dms', DM_CLOSED_LIST_LABEL);
+  const openClosedSheet = () => chooseFromMenu('dms', koFormat(DM_CLOSED_LIST_KEY));
   /** 닫기·다시 열기 쓰기(`…/closure`)만 센다: 같은 앱의 다른 쓰기(푸시 토큰 등)는 이 시험의 일이 아니다. */
   const writes = (fetchMock: jest.Mock) =>
     fetchMock.mock.calls
@@ -1247,12 +1278,12 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
     expect(screen.queryByTestId(GONE_ROW)).toBeNull();
     expect(screen.queryByTestId('sidebar-gone-toggle')).toBeNull();
     expect(screen.getByTestId(HUMAN_ROW)).toBeTruthy();
-    expect(dmMenu()).toEqual([FILTER_ACTION, AGENT_LIST_ACTION, DM_CLOSED_LIST_LABEL, '취소']);
+    expect(dmMenu()).toEqual(['이름으로 찾기', '에이전트 목록', koFormat(DM_CLOSED_LIST_KEY), '취소']);
   });
 
   it('숨은 DM 이 없으면 ⋯ 에 「숨긴 대화」가 서지 않는다 (항목이 없는 문은 문이 아니다)', async () => {
     await mountHome();
-    expect(dmMenu()).toEqual([FILTER_ACTION, AGENT_LIST_ACTION, '취소']);
+    expect(dmMenu()).toEqual(['이름으로 찾기', '에이전트 목록', '취소']);
   });
 
   it('시트: 나간 멤버는 이름·이유 줄·「열기」, 누르면 쓰는 것 없이 그 대화가 열린다', async () => {
@@ -1289,7 +1320,7 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
   it('이름으로 찾으면 숨은 대화도 나오고, 얼굴은 빈 원이 아니라 기본 아바타다 (닫기는 지우기가 아니다)', async () => {
     await mountHome({channels: withGone});
     await settledHidden();
-    chooseFromMenu('dms', FILTER_ACTION);
+    chooseFromMenu('dms', '이름으로 찾기');
     fireEvent.changeText(await screen.findByTestId('sidebar-search'), '나간');
     const goneRow = await screen.findByTestId(GONE_ROW);
     expect(goneRow).toHaveTextContent('나간 멤버');
@@ -1473,7 +1504,7 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
     expect(notice).not.toHaveTextContent(/목록은 그대로/);
     // 접지 않는다: 나간 멤버 DM 이 목록에 있고 「숨긴 대화」 문은 없다.
     expect(screen.getByTestId(GONE_ROW)).toBeTruthy();
-    expect(dmMenu()).not.toContain(DM_CLOSED_LIST_LABEL);
+    expect(dmMenu()).not.toContain(koFormat(DM_CLOSED_LIST_KEY));
   });
 
   it('읽음 투영 실패라도 나간 멤버 DM 이 없으면 목록은 그대로라고 말한다', async () => {
@@ -1613,7 +1644,7 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
     ) as unknown as typeof fetch;
     openClosedSheet();
     fireEvent.press(await screen.findByTestId('dm-closed-reopen-ch-dm-human'));
-    expect(await screen.findByTestId('dm-closed-error')).toHaveTextContent(DM_REOPEN_FAILURE);
+    expect(await screen.findByTestId('dm-closed-error')).toHaveTextContent(koFormat(DM_REOPEN_FAILURE_KEY));
     expect(screen.getByTestId('dm-closed-sheet')).toBeTruthy();
     expect(screen.queryByTestId('conversation-pane')).toBeNull();
   });
@@ -2008,5 +2039,110 @@ describe('#5170 M1 — 홈 카드의 「승인 필요」는 경고색이다', ()
       if (badge === palette.warn) wrong.push(`${view.key}: 끊긴 레일의 배지가 경고색을 입는다`);
     }
     expect(wrong).toEqual([]);
+  });
+});
+
+// ---- #6785 P4 — 첫 화면의 「내 에이전트 자리」 (ADR-0193 증보 2026-12-10 D27) ---------------------------
+//
+// 내 개인 에이전트가 있으면 그 줄(에이전트 자리) 아래 「맥이 켜져 있을 때 답해요」, 없으면 목록 끝에 「에이전트 연결은 맥 앱에서」
+// 카드. 명부를 읽는 중 · 못 읽음에는 둘 다 서지 않는다. 판정은 AI 시트와 같은 게이트(내 맥으로 보내는 길)가 열렸을 때만이다.
+
+describe('홈 — 내 에이전트 자리 (#6785 P4)', () => {
+  const ANSWERS = koFormat(PHONE_HOME_AGENT_ANSWERS_KEY);
+  const MAC_TITLE = koFormat(PHONE_MAC_AGENT_TITLE_KEY);
+  const personal = {label: '내 Claude Code', ownerId: SELF_ID, harness: 'claude_code', enabled: true};
+
+  beforeEach(() => {
+    resetPhoneOnboardingMarksForTest();
+    registerSpawnPort({
+      wired: true,
+      spawn: async () => ({kind: 'sent', controlId: 'ctl', replayed: false}),
+    });
+  });
+  afterEach(() => {
+    __resetSpawnPort();
+  });
+
+  it('내 개인 에이전트가 있으면 그 줄에만 「맥이 켜져 있을 때 답해요」가 서고, 카드는 없다', async () => {
+    await mountHome({
+      roster: ROSTER.map(m =>
+        (m as {id?: string}).id === HERMES_ID ? {...m, personalAgent: personal} : m,
+      ),
+    });
+    const mine = screen.getByTestId(`sidebar-row-agent:${HERMES_ID}`);
+    await waitFor(() => expect(within(mine).getByTestId('home-row-note')).toHaveTextContent(ANSWERS));
+    expect(ANSWERS).toBe('맥이 켜져 있을 때 답해요');
+    // 낭독 이름에도 있다.
+    expect(mine.props.accessibilityLabel).toContain(ANSWERS);
+    // 남의 · 팀 에이전트 줄(김인턴 DM)에는 없다.
+    expect(within(screen.getByTestId('sidebar-row-dm:ch-dm-agent')).queryByTestId('home-row-note')).toBeNull();
+    expect(screen.getAllByTestId('home-row-note')).toHaveLength(1);
+    expect(screen.queryByTestId('home-mac-agent-card')).toBeNull();
+  });
+
+  it('내 개인 에이전트와 DM 이 있으면 그 DM 줄이 자리다', async () => {
+    await mountHome({
+      roster: ROSTER.map(m =>
+        (m as {id?: string}).id === AGENT_ID ? {...m, personalAgent: personal} : m,
+      ),
+    });
+    const dm = screen.getByTestId('sidebar-row-dm:ch-dm-agent');
+    await waitFor(() => expect(within(dm).getByTestId('home-row-note')).toHaveTextContent(ANSWERS));
+  });
+
+  it('남의 개인 에이전트만 있으면(내 것 0개) 목록 끝에 카드 — 닫으면 걷히고 다시 열어도 서지 않는다, 폰에서 연결하는 단추는 없다', async () => {
+    await mountHome({
+      roster: ROSTER.map(m =>
+        (m as {id?: string}).id === HERMES_ID
+          ? {...m, personalAgent: {...personal, ownerId: HUMAN_ID}}
+          : m,
+      ),
+    });
+    const homeCard = await waitFor(() => screen.getByTestId('home-mac-agent-card'));
+    expect(within(homeCard).getByTestId('home-mac-agent-title')).toHaveTextContent(MAC_TITLE);
+    expect(screen.queryByTestId('home-row-note')).toBeNull();
+    // 카드의 단추는 닫기 하나다(연결 · 로그인 단추 없음).
+    const buttons = within(homeCard).getAllByRole('button');
+    expect(buttons.map(b => b.props.testID)).toEqual(['home-mac-agent-close']);
+    fireEvent.press(buttons[0]);
+    await waitFor(() => expect(screen.queryByTestId('home-mac-agent-card')).toBeNull());
+    // 닫은 자리는 이 기기 · 이 워크스페이스 · 이 사람으로 남는다(다시 켜도 — `phoneFinish.test.tsx`가 저장소에서 다시 읽어 잰다).
+    expect(macAgentCardClosed(WS, SELF_ID)).toBe(true);
+  });
+
+  it.each([
+    ['읽는 중', 'pending'],
+    ['못 읽음', 'fail'],
+  ] as const)('명부를 %s이면 카드도 줄도 세우지 않는다', async (_name, rosterState) => {
+    installFetch({rosterState});
+    renderShell();
+    // 채널은 왔다: 화면은 서 있다(목록이든 읽는 중 · 실패 상자든).
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId('sidebar-list') ??
+          screen.queryByTestId('channels-loading') ??
+          screen.queryByTestId('channels-error'),
+      ).toBeTruthy(),
+    );
+    await act(async () => {});
+    expect(screen.queryByTestId('home-mac-agent-card')).toBeNull();
+    expect(screen.queryByTestId('home-row-note')).toBeNull();
+  });
+
+  it('카드는 목록 끝(바닥 묶음)에 서서 위의 줄을 밀지 않는다', async () => {
+    await mountHome();
+    await waitFor(() => expect(screen.getByTestId('home-mac-agent-card')).toBeTruthy());
+    const footer = screen.getByTestId('sidebar-list').props.ListFooterComponent as React.ReactElement;
+    expect(footer.type).toBe(MacAgentHomeCard);
+    // 그려진 차례에서도 모든 줄 뒤다.
+    const order: string[] = [];
+    for (const node of screen.UNSAFE_root.findAll(() => true)) {
+      const id: unknown = node.props.testID;
+      if (typeof id === 'string' && /^(sidebar-row-|home-mac-agent-card$)/.test(id) && !order.includes(id)) {
+        order.push(id);
+      }
+    }
+    expect(order[order.length - 1]).toBe('home-mac-agent-card');
+    expect(order.length).toBeGreaterThan(1);
   });
 });

@@ -157,7 +157,7 @@ async fn run(script: Script, answer: impl FnOnce(&Value) -> Value) -> Run {
         serde_json::to_vec_pretty(&json!({
             "server_url": base,
             "workspace_id": workspace,
-            "display_name": "성재의 맥",
+            "display_name": "작업실 맥",
             "state_path": dir.join("state").join("host.json"),
             "working_directory": dir.join("repo"),
             "tools": { "claude": { "adapter": "claude", "executable": "/bin/echo", "args": [] } },

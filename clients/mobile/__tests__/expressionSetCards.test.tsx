@@ -53,6 +53,12 @@ describe('세트 카드: 줄 위에 서는 길과 격자 (L5)', () => {
     expect(screen.getByTestId('expression-set')).toBeTruthy();
     // 일반 행동 승인의 컨트롤은 서지 않는다: 이 카드는 칸을 고른 채로만 결정된다.
     expect(screen.queryByTestId(`card-approval-${FIXTURE_SET_APPROVAL_ID}-approve`)).toBeNull();
+    expect(
+      within(screen.getByTestId('expression-set'))
+        .getAllByRole('button')
+        .filter(button => ['expression-set-register', 'expression-set-decline'].includes(String(button.props.testID)))
+        .map(button => button.props.testID),
+    ).toEqual(['expression-set-register', 'expression-set-decline']);
     expect(screen.queryByTestId(`card-approval-${FIXTURE_SET_APPROVAL_ID}-reject`)).toBeNull();
     for (const slot of FIXTURE_SET_NORMAL.slots) {
       expect(screen.getByText(slot.displayName)).toBeTruthy();

@@ -3,6 +3,9 @@
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
+import type { AppLocale } from "@/i18n/localeStore";
 import { AppearanceSection } from "./AppearanceSection";
 import { BackdropCard } from "./appearance/BackdropCard";
 
@@ -24,13 +27,16 @@ vi.mock("./appearance/ThreadLayoutRow", () => ({ THREAD_LAYOUT_ROW_OPEN: false, 
 vi.mock("./appearance/WallpaperRow", () => ({ WALLPAPER_ROW_OPEN: false, WallpaperRow: () => <div data-testid="slot-WallpaperRow" /> }));
 vi.mock("./appearance/SidebarColorRow", () => ({ SIDEBAR_COLOR_ROW_OPEN: false, SidebarColorRow: () => <div data-testid="slot-SidebarColorRow" /> }));
 vi.mock("./appearance/MyThemesCard", () => ({ MY_THEMES_CARD_OPEN: false, MyThemesCard: () => <div data-testid="slot-MyThemesCard" /> }));
+vi.mock("./appearance/ThisSettingCard", () => ({ ThisSettingCard: () => <div data-testid="slot-ThisSettingCard" /> }));
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+let korean: AppLocale;
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  korean = await koreanLocaleForTest();
 });
 
 afterEach(() => {
@@ -46,7 +52,7 @@ function mount(tree: ReactElement): HTMLElement {
   mountedHost = host;
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(tree);
+    mountedRoot?.render(<LocaleProvider locale={korean}>{tree}</LocaleProvider>);
   });
   return host;
 }
@@ -89,12 +95,12 @@ describe("합성: 슬롯이 정해진 카드의 정해진 자리에서 불린다
     ]);
   });
 
-  it("페이지 순서: 색상 → (배경) → 글꼴 → 대화 표시 → (내 테마). 배경 카드는 닫혀 있어 그려지지 않는다", () => {
+  it("페이지 순서: (이 세팅) → 색상 → (배경) → 글꼴 → 대화 표시 → 부품 모양 → (내 테마). 배경 카드는 닫혀 있어 그려지지 않는다", () => {
     const host = mount(createElement(AppearanceSection));
-    const order = [...host.querySelectorAll<HTMLElement>("section > div h2, [data-testid=\"slot-MyThemesCard\"]")].map(
+    const order = [...host.querySelectorAll<HTMLElement>("[data-testid=\"slot-ThisSettingCard\"], section > div h2, [data-testid=\"slot-MyThemesCard\"]")].map(
       (node) => node.textContent || node.getAttribute("data-testid")
     );
-    expect(order).toEqual(["색상", "글꼴", "대화 표시", "slot-MyThemesCard"]);
+    expect(order).toEqual(["slot-ThisSettingCard", "색상", "글꼴", "대화 표시", "부품 모양", "slot-MyThemesCard"]);
     expect(host.querySelector('[data-testid="slot-WallpaperRow"]')).toBeNull();
     expect(host.querySelector('[data-testid="slot-SidebarColorRow"]')).toBeNull();
   });

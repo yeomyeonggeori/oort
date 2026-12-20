@@ -8,7 +8,7 @@ import {
 } from "react";
 import { ChevronDown, ChevronRight, X } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
-import { DM_CLOSE_LABEL } from "@momo/core/features/channels/model";
+import { DM_CLOSE_KEY } from "@momo/core/features/channels/model";
 import { cn } from "@/design/lib/cn";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
 import { AttentionDot, AttentionPill } from "./AttentionBadge";
@@ -23,7 +23,9 @@ import type {
   SidebarDragHandleProps,
   SidebarDropZoneProps,
 } from "./sidebarDnd";
+import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // Flat rows with a hover background, not one rounded "web card" per list item
 // (design-taste-web §8). Everything interactive is a real link/button with a
@@ -116,8 +118,8 @@ export interface SidebarRowProps {
    * **터치(`hover: none`)에는 호출부가 이 프롭을 주지 않는다**: 그 표면 판정은 이미 사이드바가
    * 하고(`touchSurface`), 행마다 미디어 쿼리 구독을 하나씩 더 들이지 않는다.
    *
-   * **안 읽은 메시지(멘션 포함)가 있는 DM 에도 호출부가 이 프롭을 주지 않는다**(소유자 결정 2026-10-17 「안 읽음 있으면
-   * X 숨김」, `dmCloseOffered` - 우클릭 메뉴의 닫기 항목과 같은 한 함수). 그래서 X 와 안 읽음 알약은 한 행에 함께 서지
+   * **안 읽은 메시지(멘션 포함)가 있는 DM 에도 호출부가 이 프롭을 주지 않는다**(안 읽음이 있으면
+   * X를 숨기는 규칙, `dmCloseOffered` - 우클릭 메뉴의 닫기 항목과 같은 한 함수). 그래서 X 와 안 읽음 알약은 한 행에 함께 서지
    * 않는다. 읽고 나면 프롭이 다시 와서 X 가 선다.
    */
   onClose?: () => void;
@@ -157,6 +159,7 @@ export function SidebarRow({
   closeLabel,
   iconKind = "glyph",
 }: SidebarRowProps) {
+  const formatMessage = useFormatMessage();
   // 알약은 한 줄에 하나다(필요 > 일반). 규칙은 `badgeFor`가 진다.
   const pill = badgeFor({ needsMe: mentionCount, unread: unreadCount });
   const hasUnread = unreadCount > 0;
@@ -315,20 +318,21 @@ export function SidebarRow({
     );
 
   const closeButton = showClose ? (
-    <Tooltip label={DM_CLOSE_LABEL} side="bottom" className="absolute right-2 top-1/2 -translate-y-1/2">
-      <button
-        type="button"
-        tabIndex={-1}
-        onClick={onClose}
-        aria-label={closeLabel ?? DM_CLOSE_LABEL}
-        data-testid="dm-close"
-        // 자리: 오른쪽 8px(`right-2`) × 24px(`size-6`). `tokens.css` 의 `sidebar-row` 가 같은 숫자에서 이름의
-        // 오른쪽 끝(36px = 24 + 8 + 간격 4)을 도출하므로 둘은 함께 움직인다(소스 시험이 36 을 잰다).
-        className="press flex size-6 items-center justify-center rounded-sm text-ink-muted hover:bg-surface-pressed hover:text-ink focus-visible:focus-ring"
-      >
-        <X className="size-4" aria-hidden="true" />
-      </button>
-    </Tooltip>
+    <IconButton
+      size="sm"
+      tabIndex={-1}
+      onClick={onClose}
+      label={closeLabel ?? formatMessage(DM_CLOSE_KEY)}
+      tooltip={formatMessage(DM_CLOSE_KEY)}
+      tooltipSide="bottom"
+      tooltipClassName="absolute right-2 top-1/2 -translate-y-1/2"
+      data-testid="dm-close"
+      // 자리: 오른쪽 8px(`right-2`) × 24px(`size-6`). `tokens.css` 의 `sidebar-row` 가 같은 숫자에서 이름의
+      // 오른쪽 끝(36px = 24 + 8 + 간격 4)을 도출하므로 둘은 함께 움직인다(소스 시험이 36 을 잰다).
+      className="size-6 rounded-sm text-ink-muted hover:bg-surface-pressed hover:text-ink"
+    >
+      <X className="size-4" aria-hidden="true" />
+    </IconButton>
   ) : null;
   // 링크와 X 는 **같은 트리거 상자 안**에 선다: X 위의 우클릭도 행 메뉴를 연다.
   const body = closeButton ? (
@@ -403,6 +407,7 @@ export function SidebarSection({
    */
   wrapList?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const touchSurface = useHoverNone();
   const [headerHovered, setHeaderHovered] = useState(false);
   const [headerKeyboardFocused, setHeaderKeyboardFocused] = useState(false);
@@ -495,7 +500,16 @@ export function SidebarSection({
         onBlurCapture={onHeaderBlur}
       >
         <h2 className="min-w-0 flex-1">
-          <Tooltip label={`${title} 섹션 ${collapsed ? "펼치기" : "접기"}`} side="bottom" className="flex w-full min-w-0">
+          <Tooltip
+            label={formatMessage("sidebar.section.collapseLabel", {
+              title,
+              action: formatMessage(
+                collapsed ? "sidebar.section.expand" : "sidebar.section.collapse"
+              ),
+            })}
+            side="bottom"
+            className="flex w-full min-w-0"
+          >
             <button
               type="button"
               onClick={() => onCollapsedChange(!collapsed)}

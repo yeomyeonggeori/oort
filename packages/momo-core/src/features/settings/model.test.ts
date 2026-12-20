@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { createMessageCopy } from "../../testkit";
 import koConnection from "../../i18n/catalogs/ko-KR/connection.json";
 import {
   autoTargetLabel,
@@ -263,6 +265,27 @@ describe("catalogs match the server enums", () => {
   it("leaves INVITE_ROLES unchanged when there are no overrides", () => {
     expect(inviteRoles()).toEqual(INVITE_ROLES);
     expect(inviteRoles({})).toEqual(INVITE_ROLES);
+  });
+
+  it("#6473: localizes invite roles and invite role names in English while keeping workspace overrides", () => {
+    const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+    const roles = inviteRoles(undefined, en);
+    expect(roles).toEqual([
+      { id: "member", label: "Member", detail: "Read and post in channels." },
+      { id: "admin", label: "Admin", detail: "Manage invites and workspace settings." },
+    ]);
+    for (const r of roles) {
+      expect(r.label).not.toMatch(/[가-힣]/);
+      expect(r.detail).not.toMatch(/[가-힣]/);
+    }
+    expect(inviteRoleName("owner", undefined, en)).toBe("Owner");
+    expect(inviteRoleName("admin", undefined, en)).toBe("Admin");
+    expect(inviteRoleName("member", undefined, en)).toBe("Member");
+    expect(inviteRoleName("guest", undefined, en)).toBe("Guest");
+    // Workspace overrides win over dictionary defaults (out of scope to translate).
+    expect(inviteRoleName("admin", { admin: "Lead" }, en)).toBe("Lead");
+    expect(choiceLabel(inviteRoles({ admin: "Lead" }, en), "admin")).toBe("Lead");
+    expect(choiceLabel(inviteRoles({ admin: "Lead" }, en), "member")).toBe("Member");
   });
 });
 

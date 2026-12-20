@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageService } from "@momo/core/i18n/service";
 import { ApiError, type Channel, type RosterMember } from "@momo/core/lib/api";
 import {
   channelPlacement,
@@ -75,20 +77,22 @@ describe("채널 배치", () => {
 });
 
 describe("배치 거절", () => {
+  const ko = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog }).formatMessage;
+
   it("404는 두 가지 뜻을 모두 말하고 재시도를 시키지 않는다", () => {
-    const message = placementFailure("add", new ApiError(404, "channel or member not found"));
+    const message = placementFailure(ko, "add", new ApiError(404, "channel or member not found"));
     expect(message).toContain("지원하지 않거나");
     expect(message).not.toContain("다시 시도");
   });
 
   it("권한과 과다 요청은 서로 다른 다음 행동을 말한다", () => {
-    expect(placementFailure("remove", new ApiError(403, "x"))).toContain("관리자");
-    expect(placementFailure("add", new ApiError(429, "x"))).toContain("잠시 뒤");
+    expect(placementFailure(ko, "remove", new ApiError(403, "x"))).toContain("관리자");
+    expect(placementFailure(ko, "add", new ApiError(429, "x"))).toContain("잠시 뒤");
   });
 
   it("동사가 행동에 맞는다", () => {
-    expect(placementFailure("add", new ApiError(500, "x"))).toContain("채널에 추가하지");
-    expect(placementFailure("remove", new ApiError(500, "x"))).toContain(
+    expect(placementFailure(ko, "add", new ApiError(500, "x"))).toContain("채널에 추가하지");
+    expect(placementFailure(ko, "remove", new ApiError(500, "x"))).toContain(
       "채널에서 내보내지"
     );
   });

@@ -4,6 +4,7 @@ import {
   EXPRESSION_DISK_LIFETIME_MS,
   EXPRESSION_DISK_PREFIX,
   EXPRESSION_DISK_STORES,
+  expressionDiskName,
   isExpressionDiskName,
   isStoredDiskMeta,
   isText,
@@ -16,6 +17,7 @@ import {
   type ExpressionDiskCompartment,
   type StoredDiskMeta,
 } from "@momo/core/features/expressions/diskCache";
+import { FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
 
 // =============================================================================
 // 이모티콘 그림의 기기 캐시: IndexedDB 구현 (ADR-0218 §14 M5 「웹 구현에서 정해진 값」, #5455 B-1).
@@ -338,4 +340,38 @@ let shared: ExpressionDiskBackend | null = null;
 export function defaultExpressionDiskBackend(): ExpressionDiskBackend {
   shared ??= indexedDbExpressionDisk();
   return shared;
+}
+
+/** 한 계정 칸의 표현 그림 디스크 보관 칸 이름(첫 칸은 옛 이름 그대로). */
+export function expressionSlotDiskName(
+  workspaceId: string,
+  memberId: string,
+  slot: number = FIRST_SLOT,
+): string | null {
+  const base = expressionDiskName(workspaceId, memberId);
+  return base === null ? null : slotScopedName(base, slot);
+}
+
+/** 한 계정 칸의 보관 칸만 지우고 장부에서도 뺀다(다른 칸의 보관 칸은 남긴다, ADR-0227 D5 · I-5). */
+export async function destroyExpressionDisksForSlot(
+  slot: number,
+  workspaceId: string | null,
+  memberId: string | null,
+  backend: ExpressionDiskBackend = defaultExpressionDiskBackend(),
+): Promise<void> {
+  try {
+    const targets = new Set<string>();
+    if (workspaceId && memberId) {
+      const name = expressionSlotDiskName(workspaceId, memberId, slot);
+      if (name !== null) targets.add(name);
+    }
+    for (const name of await backend.list()) {
+      if (slot === FIRST_SLOT ? !/\.slot[2-9]$/.test(name) : name.endsWith(`.slot${slot}`)) {
+        targets.add(name);
+      }
+    }
+    for (const name of targets) await backend.destroy(name).catch(() => undefined);
+  } catch {
+    // 못 지운 칸은 다음 시작 청소가 다시 지운다.
+  }
 }

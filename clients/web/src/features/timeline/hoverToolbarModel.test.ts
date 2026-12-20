@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { PICKER_EMOJI } from "@/features/emoji/EmojiPickerDialog";
 import { HOVER_TOOLBAR_NEIGHBOR_SELECTOR } from "../../../scripts/lib/hoverToolbarOverlap.mjs";
+import { readComposedTokensCss } from "../../../scripts/lib/cssSource.mjs";
 import {
   belowStraddleRect,
   HOVER_TOOLBAR_NUDGE_VAR,
@@ -262,7 +263,7 @@ describe("slideToolbarDown (#5179 남은 경우 C·F·H)", () => {
 
   it("막대 CSS 변수 이름은 tokens.css 의 위 straddle 이 읽는 이름이다", () => {
     expect(HOVER_TOOLBAR_SLIDE_VAR).toBe("--hover-toolbar-slide");
-    const css = readFileSync(fileURLToPath(new URL("../../design/tokens.css", import.meta.url)), "utf8");
+    const css = readComposedTokensCss();
     expect(css).toMatch(/@utility hover-toolbar-straddle \{[^}]*var\(--hover-toolbar-slide, 0\) \* 1px/);
     // 아래 자리는 밀지 않는다: 밀림은 위 자리에서 아래로만 민다.
     expect(css).not.toMatch(/@utility hover-toolbar-straddle-below \{[^}]*--hover-toolbar-slide/);
@@ -270,7 +271,7 @@ describe("slideToolbarDown (#5179 남은 경우 C·F·H)", () => {
 
   it("가로 비끼기 변수는 위·아래 두 straddle 이 모두 읽는다", () => {
     expect(HOVER_TOOLBAR_NUDGE_VAR).toBe("--hover-toolbar-nudge");
-    const css = readFileSync(fileURLToPath(new URL("../../design/tokens.css", import.meta.url)), "utf8");
+    const css = readComposedTokensCss();
     expect(css).toMatch(/@utility hover-toolbar-straddle \{[^}]*var\(--hover-toolbar-nudge, 0\) \* 1px/);
     expect(css).toMatch(/@utility hover-toolbar-straddle-below \{[^}]*var\(--hover-toolbar-nudge, 0\) \* 1px/);
   });

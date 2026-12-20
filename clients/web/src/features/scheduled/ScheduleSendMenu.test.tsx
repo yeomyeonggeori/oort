@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import {cleanupMounts, control, createCopy, flush, mount as mountUi} from "@/testkit";
 import {SCHEDULED_COPY} from "@momo/core/features/scheduled/copy";
 
@@ -9,8 +9,55 @@ import { scheduleGate, type ScheduleGate } from "@momo/core/features/scheduled/g
 import { scheduledPresets, scheduledZoneLine } from "@momo/core/features/scheduled/presets";
 import { ScheduleSendMenu, type ScheduleSendMenuProps } from "./ScheduleSendMenu";
 import { tooltipTextOf } from "@/design/ui/tooltipTestKit";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
+import { catalog as esCatalog } from "@momo/core/i18n/generated/es-419";
+import { catalog as frCatalog } from "@momo/core/i18n/generated/fr-FR";
+import { catalog as jaCatalog } from "@momo/core/i18n/generated/ja-JP";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { catalog as zhHansCatalog } from "@momo/core/i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "@momo/core/i18n/generated/zh-Hant";
+import {
+  createLocaleService,
+  resolveLocaleContext,
+  supportedLocales,
+  type MessageCatalog,
+  type SupportedLocale,
+} from "@momo/core/i18n";
+import { createMessageCopy } from "@momo/core/testkit";
 
-const copy = createCopy(SCHEDULED_COPY);
+const CATALOGS: Record<SupportedLocale, MessageCatalog> = {
+  "ko-KR": koCatalog,
+  "en-US": enCatalog,
+  "ja-JP": jaCatalog,
+  "zh-Hans": zhHansCatalog,
+  "zh-Hant": zhHantCatalog,
+  "es-419": esCatalog,
+  "fr-FR": frCatalog,
+};
+
+function testAppLocale(localeId: SupportedLocale): AppLocale {
+  const context = resolveLocaleContext(localeId, { languages: [localeId], timeZone: "Asia/Seoul" });
+  const service = createLocaleService({ ...context, catalog: CATALOGS[localeId], fallbackCatalog: enCatalog });
+  const snapshot = { preference: localeId, context: service.context, status: "ready" as const, hasError: false, needsReload: false };
+  return {
+    service,
+    getSnapshot: () => snapshot,
+    subscribe: () => () => undefined,
+    setPreference: async () => undefined,
+    retry: async () => undefined,
+    refresh: async () => undefined,
+  };
+}
+
+// 문장은 사전에 있고 `SCHEDULED_COPY`는 키 표다(#6058). 시험은 한국어 생성물로 키를 풀어 예전 문장 그대로 단정한다.
+const keyOf = createCopy(SCHEDULED_COPY);
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const copy = (path: Parameters<typeof keyOf>[0]) => (ko as unknown as (key: string) => string)(keyOf(path));
+let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
+const withKo = (element: ReactElement) => createElement(LocaleProvider, { locale: koLocale, children: element });
 
 // =============================================================================
 // ADR-0208 부록 B 1.1·1.3·1.10(#4215): 보내기 옆 ▾와 예약 메뉴를 호스트 없이 잰다. 판정(`scheduleGate`)은 진짜이고
@@ -23,8 +70,9 @@ const SUNDAY = new Date("2026-10-25T22:00:00+09:00").getTime();
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let host: HTMLElement | null = null;
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  koLocale = await koreanLocale();
 });
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -53,13 +101,18 @@ function gateOf(over: Partial<Parameters<typeof scheduleGate>[0]> = {}): Schedul
   });
 }
 
+function zoneText(atMs: number): string {
+  const ref = scheduledZoneLine(atMs);
+  return (ko as unknown as (key: string, values?: unknown) => string)(ref.key, ref.values);
+}
+
 function propsOf(over: Partial<ScheduleSendMenuProps> = {}): ScheduleSendMenuProps {
-  const presets = scheduledPresets(NOW);
+  const presets = scheduledPresets(koLocale.service, NOW);
   return {
     gate: gateOf(),
     busy: false,
     presets,
-    zoneLine: scheduledZoneLine(presets[0]?.atMs ?? NOW),
+    zoneLine: zoneText(presets[0]?.atMs ?? NOW),
     onOpen: vi.fn(),
     onPickPreset: vi.fn(),
     onPickCustom: vi.fn(),
@@ -76,7 +129,7 @@ async function mount(props: ScheduleSendMenuProps) {
   parentClicks = 0;
   await act(async () => {
     host = mountUi(
-      createElement("div", { "data-testid": "parent", onClick: () => { parentClicks += 1; } }, createElement(ScheduleSendMenu, props))
+      withKo(createElement("div", { "data-testid": "parent", onClick: () => { parentClicks += 1; } }, createElement(ScheduleSendMenu, props)))
     );
   });
 }
@@ -149,7 +202,7 @@ describe("열기와 고르기", () => {
     const items = [...need("composer-schedule-menu").querySelectorAll('[role="menuitem"]')].map((el) =>
       [...el.querySelectorAll("span")].map((span) => span.textContent).join(" ").replace(/\s+/g, " ").trim() || (el.textContent ?? "").trim()
     );
-    expect(items).toEqual(["내일 오전 9:00 10월 23일 (금)", "다음 주 월요일 오전 9:00 10월 26일 (월)", "직접 고르기…"]);
+    expect(items).toEqual(["내일 오전 9:00 · 10월 23일 (금)", "다음 주 월요일 오전 9:00 · 10월 26일 (월)", "직접 고르기…"]);
     expect(need("composer-schedule-zone").textContent).toBe("Asia/Seoul (UTC+9) 기준이에요");
     // 첫 항목에 초점.
     expect(document.activeElement).toBe(need("composer-schedule-preset-tomorrow"));
@@ -157,7 +210,7 @@ describe("열기와 고르기", () => {
 
   it("일요일에는 둘째 항목이 없다", async () => {
     vi.setSystemTime(SUNDAY);
-    await mount(propsOf({ presets: scheduledPresets(SUNDAY) }));
+    await mount(propsOf({ presets: scheduledPresets(koLocale.service, SUNDAY) }));
     await openByPointer();
     expect(byId("composer-schedule-preset-tomorrow")).not.toBeNull();
     expect(byId("composer-schedule-preset-next-monday")).toBeNull();
@@ -320,5 +373,60 @@ describe("한도와 모델 지정 안내", () => {
     await mount(propsOf());
     await openByPointer();
     expect(byId("composer-schedule-routing-note")).toBeNull();
+  });
+});
+
+describe("일곱 언어 화면의 보내기 메뉴 시각 글 (#6511)", () => {
+  const FOREIGN_SCRIPT: Record<SupportedLocale, RegExp> = {
+    "ko-KR": /[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/,
+    "en-US": /[가-힣\u3040-\u30ff\u4e00-\u9fff]/,
+    "ja-JP": /[가-힣A-Za-z]/,
+    "zh-Hans": /[가-힣A-Za-z\u3040-\u30ff]/,
+    "zh-Hant": /[가-힣A-Za-z\u3040-\u30ff]/,
+    "es-419": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+    "fr-FR": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+  };
+
+  it("영어 화면 보내기 메뉴의 빠른 시각 항목과 낭독 이름에 한글이 0이고, 일곱 언어 모두 다른 언어 글자가 0이다", async () => {
+    for (const localeId of supportedLocales) {
+      cleanupMounts();
+      document.body.innerHTML = "";
+      const locale = testAppLocale(localeId);
+      const presets = scheduledPresets(locale.service, NOW);
+      const zoneRef = scheduledZoneLine(presets[0]?.atMs ?? NOW);
+      const props = propsOf({
+        presets,
+        zoneLine: locale.service.formatMessage(zoneRef.key, zoneRef.values as never),
+      });
+      await act(async () => {
+        host = mountUi(createElement(LocaleProvider, { locale, children: createElement(ScheduleSendMenu, props) }));
+      });
+      await act(async () => {
+        need("composer-schedule-trigger").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+      });
+      await settle(1);
+
+      const tomorrowEl = need("composer-schedule-preset-tomorrow");
+      const nextMonEl = need("composer-schedule-preset-next-monday");
+      const readItem = (el: HTMLElement) =>
+        [...el.querySelectorAll("span")].map((span) => span.textContent).join(" ").replace(/\s+/g, " ").trim();
+      const tomorrowText = readItem(tomorrowEl);
+      const nextMonText = readItem(nextMonEl);
+      const tomorrowAria = tomorrowEl.getAttribute("aria-label") ?? "";
+      const nextMonAria = nextMonEl.getAttribute("aria-label") ?? "";
+
+      if (localeId === "en-US") {
+        expect(tomorrowText).toBe("Tomorrow 9:00 AM · Fri, Oct 23");
+        expect(nextMonText).toBe("Next Monday 9:00 AM · Mon, Oct 26");
+      }
+      if (localeId === "ko-KR") {
+        expect(tomorrowText).toBe("내일 오전 9:00 · 10월 23일 (금)");
+        expect(nextMonText).toBe("다음 주 월요일 오전 9:00 · 10월 26일 (월)");
+      }
+      for (const value of [tomorrowText, nextMonText, tomorrowAria, nextMonAria]) {
+        expect(value.length, `${localeId}`).toBeGreaterThan(0);
+        expect(value, `${localeId}: ${value}`).not.toMatch(FOREIGN_SCRIPT[localeId]);
+      }
+    }
   });
 });

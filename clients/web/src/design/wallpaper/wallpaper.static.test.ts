@@ -19,6 +19,8 @@ const WEB_SRC = `${HERE}../../`;
 const REPO = `${WEB_SRC}../../../`;
 
 const MODULES = [
+  "design/wallpaper/animatedFlag.ts",
+  "design/wallpaper/crashGuard.ts",
   "design/wallpaper/idb.ts",
   "design/wallpaper/photo.ts",
   "design/wallpaper/store.ts",
@@ -27,6 +29,7 @@ const MODULES = [
   "design/wallpaper/plan.ts",
   "design/wallpaper/domTokens.ts",
   "design/wallpaper/WallpaperLayer.tsx",
+  "design/wallpaper/WallpaperSurface.tsx",
   "features/settings/appearance/WallpaperRow.tsx",
 ].map((file) => `${WEB_SRC}${file}`);
 
@@ -75,8 +78,10 @@ describe("배경화면 모듈에는 이 기기 밖으로 나갈 길이 없다", 
   });
 
   it("core의 모델도 같다 (네트워크·플랫폼 낱말이 없다)", () => {
-    const file = `${REPO}packages/momo-core/src/design/wallpaper.ts`;
-    expect(violations(readFileSync(file, "utf8"), file)).toEqual([]);
+    for (const rel of ["packages/momo-core/src/design/wallpaper.ts", "packages/momo-core/src/design/animatedWallpaper.ts"]) {
+      const file = `${REPO}${rel}`;
+      expect([rel, violations(readFileSync(file, "utf8"), file)]).toEqual([rel, []]);
+    }
   });
 
   it("자기 점검: 금지된 호출을 심으면 검사기가 잡는다 (실패할 수 있는 가드다)", () => {
@@ -103,7 +108,7 @@ describe("JSX style=은 없고 색 문자열도 없다 (CSP: 이 코드베이스
     expect(text).not.toMatch(/\bstyle=/);
   });
 
-  it("CSSOM으로 칠하는 곳은 정해져 있다: 층 요소(런타임)와 칩(행)뿐이다", () => {
+  it("CSSOM으로 칠하는 곳은 정해져 있다: 배경 층과 칩뿐이다", () => {
     const users = MODULES.filter((file) => /\.style\.(backgroundColor|backgroundImage|setProperty)/.test(code(readFileSync(file, "utf8"), file))).map((file) => file.replace(WEB_SRC, ""));
     expect(users.sort()).toEqual(["design/wallpaper/runtime.ts", "features/settings/appearance/WallpaperRow.tsx"]);
   });

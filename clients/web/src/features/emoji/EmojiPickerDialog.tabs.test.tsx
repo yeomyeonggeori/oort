@@ -11,6 +11,7 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { ExpressionStore } from "@/features/expressions/ExpressionStore";
 import { ExpressionsContext } from "@/features/expressions/context";
 import type { ExpressionTransport } from "@/features/expressions/transport";
+import * as emojiCatalog from "./catalog";
 import { EmojiPickerDialog } from "./EmojiPickerDialog";
 
 vi.mock("@momo/core/lib/api", async (actual) => ({ ...await actual<object>(), fetchRoster: vi.fn().mockResolvedValue([]), authedResponse: vi.fn() }));
@@ -200,5 +201,46 @@ describe("고르개의 세 탭: 이모티콘 · 이모지 · GIF (#5453)", () =>
     await waitFor(() => expect(stripNames()).toEqual(["파티 앵무새"]));
     fireEvent.change(screen.getByTestId("emoji-search"), { target: { value: "존재하지않는이름" } });
     await waitFor(() => expect(screen.queryByTestId("team-emoji-strip")).toBeNull());
+  });
+
+  it("이모티콘 탭으로 열 때는 표준 이모지 카탈로그를 싣지 않고, 이모지 탭·반응·상태 고르개에서만 싣는다 (#7648)", async () => {
+    emojiCatalog.resetCatalogForTests();
+    const loadSpy = vi.spyOn(emojiCatalog, "loadCatalog");
+    try {
+      await open("ko-KR", { purpose: "insert" });
+      await screen.findByTestId("team-expressions");
+      // 첫 탭은 이모티콘(팀 보관함)이다: 358KB 카탈로그를 미리 싣고 격자를 다시 그리지 않는다.
+      expect(loadSpy).not.toHaveBeenCalled();
+
+      // 「이모지」 탭으로 옮기면 그때 비로소 한 번 싣는다.
+      const tabs = within(await screen.findByRole("group", { name: "표현 종류" })).getAllByRole("button");
+      fireEvent.click(tabs[1]);
+      await screen.findByTestId("emoji-search");
+      await waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(1));
+      await screen.findByRole("menu");
+
+      // 다시 이모티콘 → 이모지 탭을 왕복해도 이미 실은 카탈로그를 재사용해 다시 부르지 않는다.
+      fireEvent.click(tabs[0]);
+      await screen.findByTestId("team-expressions");
+      fireEvent.click(tabs[1]);
+      await screen.findByRole("menu");
+      expect(loadSpy).toHaveBeenCalledTimes(1);
+
+      // 반응 고르개(이모지 탭 시작)와 상태 고르개(표준 이모지만)는 열리자마자 싣는다.
+      cleanup();
+      loadSpy.mockClear();
+      await open("ko-KR", { purpose: "reaction" });
+      await screen.findByRole("menu");
+      expect(loadSpy).toHaveBeenCalledTimes(1);
+
+      cleanup();
+      loadSpy.mockClear();
+      await open("ko-KR", { purpose: "status" });
+      await screen.findByRole("menu");
+      expect(loadSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      loadSpy.mockRestore();
+      emojiCatalog.resetCatalogForTests();
+    }
   });
 });

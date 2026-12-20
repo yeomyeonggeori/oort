@@ -36,8 +36,8 @@ import { runDurationBreakdown } from "@momo/core/features/agents/runDuration";
 import { workHealth, workHealthLine } from "@momo/core/features/agents/workHealth";
 import {
   agentLabel,
-  TURN_STALE_SENTENCE,
-  UNKNOWN_AGENT_NAME,
+  turnStaleSentence,
+  unknownAgentName,
 } from "@momo/core/features/agents/turnCopy";
 import {
   RUN_LEDGER_KEPT_SENTENCE,
@@ -64,6 +64,7 @@ import { EmptyInvite, Skeleton } from "@/features/common/States";
 import { useAdeDrawerOpen } from "@/features/ade/adeDrawerStore";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
+import { IconButton } from "@/design/ui/icon-button";
 import { cn } from "@/design/lib/cn";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useTickingNow } from "./agentWorkingSignal";
@@ -102,8 +103,8 @@ import {
 // =============================================================================
 // 「작업 패널」 (goal WEB-WP1, 결정 정본 docs/planning/2026-08-04-work-panel-design.md).
 //
-// 성재: "결과만 전달하는 게 아니라 에이전트가 사고하는 과정 같은 것도 노출해서
-// 내가 트래킹 가능하게 하는 그런 작업 패널." run 하나 = 패널 하나.
+// 최종 결과뿐 아니라 에이전트의 중간 사고·도구 실행 과정까지 실시간으로 추적할 수
+// 있게 하는 작업 패널이다. run 하나 = 패널 하나.
 //
 // 기록의 출처가 둘이다 (ADR-0200 U2).
 //   - 서버가 아는 run(외부 hosted 에이전트): **서버 원장**이 기록이다. 가져감·단계·
@@ -232,13 +233,14 @@ export function AgentWorkPanel() {
   // 이쪽도 받는다(리뷰 H1 ②: 600~899px에서 완전히 가려진 패널이 탭 순서에 남아
   // 있었다). 셸이 감싸는 상자를 세우는 대신 규칙만 나눠 쓰는 이유는
   // `useInertRefWhile` 주석에 있다.
+  const formatMessage = useFormatMessage();
   const coveredByAdeDrawer = useAdeDrawerOpen();
   useInertRefWhile(asideRef, coveredByAdeDrawer);
 
   if (target === null) return null;
 
   const name = agentLabel(
-    memberNameParts(directory, target.memberId, UNKNOWN_AGENT_NAME)
+    memberNameParts(directory, target.memberId, unknownAgentName(formatMessage))
   );
 
   return (
@@ -302,7 +304,7 @@ export function AgentWorkPanel() {
   );
 }
 
-function PanelHeader({
+export function PanelHeader({
   name,
   member,
   agentId,
@@ -327,6 +329,7 @@ function PanelHeader({
   listShown: boolean;
   onClose: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const liveness: WorkLogLiveness | null =
     log === null ? null : workLogLiveness(log, nowMs, undefined, server);
   const turnState = log === null ? null : workLogTurnState(log, server);
@@ -336,22 +339,22 @@ function PanelHeader({
   const detail =
     server === null || listShown
       ? undefined
-      : runPhaseDetail(server, nowMs, { omitAhead: server.phase === "queued" });
+      : runPhaseDetail(server, nowMs, formatMessage, { omitAhead: server.phase === "queued" });
   return (
     <header className="flex flex-col gap-1 border-b border-line px-4 py-2">
       <div className="flex items-center justify-between gap-2">
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold">
           {PANEL_TITLE}
         </h2>
-        <button
-          type="button"
+        <IconButton
+          size="sm"
+          label={formatMessage("desktop.agentWorkPanel.close")}
           onClick={onClose}
-          aria-label="작업 패널 닫기"
           data-testid="agent-work-panel-close"
-          className="tap-target flex size-6 shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
+          className="tap-target size-6 rounded-sm text-ink-muted"
         >
-          <X className="size-4" />
-        </button>
+          <X className="size-4" aria-hidden="true" />
+        </IconButton>
       </div>
       <div className="flex flex-wrap items-baseline gap-2 text-meta text-ink-muted">
         <span className="flex min-w-0 items-center gap-2">
@@ -393,7 +396,7 @@ function PanelHeader({
             data-testid="agent-work-panel-state"
             data-state={liveness === "live" ? (turnState ?? log.state) : liveness}
           >
-            {workLogStateLabel(log, liveness, server, nowMs)}
+            {workLogStateLabel(log, liveness, server, nowMs, formatMessage)}
           </span>
         )}
         {/* 근거 한 줄: 서버가 준 사실(n분째 기다려요 · 앞에 m건 / 가져간 뒤 n분째 소식이
@@ -431,7 +434,7 @@ function PanelHeader({
             data-numeric
             data-testid="agent-work-panel-cost"
           >
-            {formatMicroUsd(log.spentMicroUsd)}
+            {formatMicroUsd(log.spentMicroUsd, formatMessage)}
           </span>
         )}
       </div>
@@ -511,7 +514,7 @@ function PanelBody({
           className="break-keep border-b border-line px-4 py-2 text-meta text-warn"
           data-testid="agent-work-panel-stale"
         >
-          {TURN_STALE_SENTENCE}
+          {turnStaleSentence(formatMessage)}
         </p>
       )}
 
@@ -735,9 +738,10 @@ function isTail(log: WorkLog, entry: WorkEntry): boolean {
 }
 
 function PhaseRow({ entry }: { entry: WorkPhaseEntry }) {
+  const formatMessage = useFormatMessage();
   return (
     <p className="text-meta text-ink-muted" data-testid="agent-work-panel-phase">
-      {workPhaseLabel(entry)}
+      {workPhaseLabel(entry, formatMessage)}
     </p>
   );
 }

@@ -47,7 +47,7 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 /** 웹과 같은 값. 한 글자 더 치는 사이에 요청이 나가지 않을 만큼만. */
 const DEBOUNCE_MS = 250;
 
-export interface SearchWiring {
+interface SearchWiring {
   /** 입력창이 그대로 되읽는 값. 동기. */
   query: string;
   /** 치는 중의 값 — 요청만 250ms 늦다(빈 문자열은 즉시). */
@@ -59,6 +59,8 @@ export interface SearchWiring {
   /** 이 결과가 어떤 질의에 대한 것인지 — 문구·강조·막대가 인용할 값. */
   settledQuery: string;
   hits: MessageSearchHit[];
+  /** 서버가 돌려준 조건별 전체 건수(나27 계약). 구형 서버에서는 `null`. */
+  totalCount: number | null;
   hasMore: boolean;
   loadingMore: boolean;
   /** 다음 쪽을 부른다. 부를 쪽이 있고 이미 오는 중이 아닐 때만 시작하고, 시작했으면 `true`. */
@@ -69,12 +71,21 @@ export interface SearchWiring {
 export function useSearchWiring({
   workspaceId,
   channelId,
+  authorMemberId,
+  fromMs,
+  toMs,
   enabled = true,
   initialQuery = '',
 }: {
   workspaceId: string;
   /** 이 대화 하나로 좁혀 찾는다. 없으면 내가 든 모든 대화. */
   channelId?: string | undefined;
+  /** 글쓴이 멤버 id로 좁힌다(#7515). */
+  authorMemberId?: string | undefined;
+  /** 날짜 범위 시작 시각(포함, epoch ms). */
+  fromMs?: number | undefined;
+  /** 날짜 범위 끝 시각(미포함, epoch ms). */
+  toMs?: number | undefined;
   /** `false` 면 서버를 부르지 않는다(기본은 켜짐). */
   enabled?: boolean;
   /** 사이드바·다른 화면이 이미 친 말. 사람이 두 번 타이핑하지 않게 들고 온다. */
@@ -102,13 +113,30 @@ export function useSearchWiring({
 
   const normalized = normalizeQuery(debounced);
 
+  const filters = useMemo(
+    () =>
+      authorMemberId === undefined && fromMs === undefined && toMs === undefined
+        ? undefined
+        : {
+            ...(authorMemberId === undefined ? {} : {authorMemberId}),
+            ...(fromMs === undefined ? {} : {fromMs}),
+            ...(toMs === undefined ? {} : {toMs}),
+          },
+    [authorMemberId, fromMs, toMs],
+  );
+
   const result = useInfiniteQuery<MessageSearchPage>({
-    // 워크스페이스 id 는 대소문자가 섞여 오므로 키에서 접는다. 같은 검색이 두 캐시 항목으로 갈라지는 것을 막는다. 범위(대화 id)도 키의 일부다 — 위 머리말.
-    queryKey: searchQueryKey(workspaceId, normalized, channelId),
-    queryFn: ({pageParam}) =>
+    // 워크스페이스 id 는 대소문자가 섞여 오므로 키에서 접는다. 같은 검색이 두 캐시 항목으로 갈라지는 것을 막는다.
+    // 범위(대화 id)와 조건(사람·기간)도 키의 일부다 — 조건이 바뀌면 커서와 이전 응답이 새 조건을 덮지 않는다(#7515).
+    queryKey: searchQueryKey(workspaceId, normalized, channelId, filters),
+    queryFn: ({pageParam, signal}) =>
       searchMessages(workspaceId, normalized, {
         cursor: pageParam as string | undefined,
         ...(channelId === undefined ? {} : {channelId}),
+        ...(authorMemberId === undefined ? {} : {authorMemberId}),
+        ...(fromMs === undefined ? {} : {fromMs}),
+        ...(toMs === undefined ? {} : {toMs}),
+        signal,
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: last => last.nextCursor,
@@ -123,6 +151,15 @@ export function useSearchWiring({
     () => (result.data?.pages ?? []).flatMap(page => page.hits),
     [result.data],
   );
+
+  const totalCount = useMemo(() => {
+    const pages = result.data?.pages;
+    if (pages === undefined) return null;
+    for (const page of pages) {
+      if (page.totalCount !== undefined) return page.totalCount;
+    }
+    return null;
+  }, [result.data]);
 
   const phase = searchPhase({
     raw: debounced,
@@ -150,6 +187,7 @@ export function useSearchWiring({
     phase,
     settledQuery: normalized,
     hits,
+    totalCount,
     hasMore,
     loadingMore,
     loadMore,

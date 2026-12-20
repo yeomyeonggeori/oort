@@ -16,14 +16,14 @@
 # 이 스크립트는 update-next.json 하나만 커밋한다. index.html / TESTER_GUIDE.md 는
 # 손대지 않는다(사이트 문안은 사람이 반영).
 #
-# 성재 복붙 재발행 체크리스트(전제·dry-run·실발행·확인): docs/NEXT_CHANNEL.md §8.
+# owner 복붙 재발행 체크리스트(전제·dry-run·실발행·확인): docs/NEXT_CHANNEL.md §8.
 # 공개 dmg(oort v0.x Release 자산, next 채널 아님): docs/RELEASING.md §데스크탑 dmg.
 #
 # 버전 규칙 (제안, ADR-0133)
 #   0.1.0-next.N  = 오픈 베타(0.1.0)로 가는 프리릴리스 열차. semver 프리릴리스라
 #                   0.1.0 보다 항상 낮게 정렬되고, alpha 채널의 0.0.x 와도 겹치지
 #                   않는다. next 채널은 N 만 올린다.
-#   0.1.0         = 오픈 베타 전환 시 1회 (성재 2026-07-23 규칙: minor 상승은 그때만).
+#   0.1.0         = 오픈 베타 전환 시 1회 (owner 2026-07-23 규칙: minor 상승은 그때만).
 #
 # 신뢰 사슬
 #   minisign  개인키 ~/.momo-secrets/momo-updater.key (레포 밖, 0600), 공개키는
@@ -391,6 +391,9 @@ ZIP_NAME="momo-next-${VERSION}-${UPDATER_TARGET}.zip"
 ditto -c -k "$STAGE" "$WORK/$ZIP_NAME"
 ZIP_SHA256="$(shasum -a 256 "$WORK/$ZIP_NAME" | cut -d' ' -f1)"
 
+# Resolve the optional card text before uploading the release.
+OORT_FEED_FIELDS="$(cd clients/web/scripts && ../node_modules/.bin/vite-node --script update-feed-notes.ts "$VERSION")"
+
 echo "[next-publish] 5/6 release upload to $DIST_REPO ($TAG)"
 gh release create "$TAG" --repo "$DIST_REPO" --prerelease \
   --title "oort next ${VERSION}" \
@@ -412,6 +415,7 @@ git clone -q "https://github.com/${DIST_REPO}" "$PAGES"
 PUB_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 MOMO_VERSION="$VERSION" MOMO_NOTES="$NOTES" MOMO_PUB_DATE="$PUB_DATE" \
 MOMO_TARGET="$UPDATER_TARGET" MOMO_SIGNATURE="$SIGNATURE" MOMO_URL="$TARBALL_URL" \
+OORT_FEED_FIELDS="$OORT_FEED_FIELDS" \
 python3 - "$PAGES/$MANIFEST_NAME" <<'PY'
 import json, os, pathlib, sys
 
@@ -429,6 +433,7 @@ manifest = {
     "notes": os.environ["MOMO_NOTES"],
     "pub_date": os.environ["MOMO_PUB_DATE"],
     "platforms": platforms,
+    **json.loads(os.environ["OORT_FEED_FIELDS"]),
 }
 path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 PY

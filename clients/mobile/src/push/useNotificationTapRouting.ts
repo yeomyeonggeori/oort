@@ -15,9 +15,10 @@ import type {NavAction, OpenConversation, Tab} from '../nav/state';
 import {useSession} from '../session/useSession';
 import {usePushArrival} from './PushProvider';
 import {
-  NOTIFICATION_TAP_COPY,
+  NOTIFICATION_TAP_KEYS,
+  notificationLandingCopy,
   openableChannel,
-  unavailableCopy,
+  unavailableKey,
   isWorkPermissionTap,
   opensWorkSession,
   workSessionForTap,
@@ -69,14 +70,14 @@ import {
 // §4), 사람이 방금 한 행동의 영수증이므로 닫을 수 있다(`NoticeBlock.onDismiss`).
 // =============================================================================
 
-export interface NotificationTapRouting {
+interface NotificationTapRouting {
   /** 탭이 갈 수 없었던 이유, 한 문장. 없으면 null. */
   notice: string | null;
   dismissNotice: () => void;
 }
 
 /** 셸이 지금 서 있는 자리. 대기 탭이 「사람이 다른 곳을 골랐다」를 알아보는 데 쓴다. */
-export interface NotificationTapNav {
+interface NotificationTapNav {
   tab: Tab;
   conversation: OpenConversation | null;
 }
@@ -165,7 +166,7 @@ export function useNotificationTapRouting(
       const {token, arrival} = pushArrival;
       if (arrival.kind === 'unavailable') {
         pendingRef.current = null;
-        fail(unavailableCopy(arrival.reason));
+        fail(formatMessageRef.current(unavailableKey(arrival.reason)));
         return;
       }
       // 앞선 탭의 영수증은 이 탭에 대한 말이 아니다.
@@ -282,11 +283,12 @@ export function useNotificationTapRouting(
         type: 'openFromNotification',
         conversation: {
           channelId: channel.id,
-          title: channelLabel(channel, directoryRef.current, member.id),
+          title: channelLabel(formatMessageRef.current, channel, directoryRef.current, member.id),
           notification: {
             messageId: target.messageId,
             threadRootId: target.threadRootId,
             token: pending.token,
+            noticeCopy: notificationLandingCopy(formatMessageRef.current),
           },
         },
       });
@@ -316,7 +318,7 @@ export function useNotificationTapRouting(
       // 탭 뒤에 읽힌 목록에 그 방이 없다. 서버의 목록은 멤버십으로 걸러져 오므로
       // (`openableChannel` 머리말) 사라졌거나 이 사람이 거기서 나왔다는 뜻이다.
       pendingRef.current = null;
-      fail(NOTIFICATION_TAP_COPY.channelGone);
+      fail(formatMessageRef.current(NOTIFICATION_TAP_KEYS.channelGone));
       return;
     }
 

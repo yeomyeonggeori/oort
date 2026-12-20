@@ -2,13 +2,12 @@
 // 승인 카드가 컨트롤 대신 말하는 한 줄 — 무엇을 말하고, 어떤 격으로 말하는가
 // (design-review U4-4 M-3).
 //
-// ## 리뷰가 실측한 것
+// ## 배경 (design-review M-3)
 //
-// *"세 문장이 전부 같은 옷을 입는다. 영수증(`승인을 기록했습니다.`), 안내(`이
-// 결정은 인박스나 데스크톱 앱에서 처리할 수 있습니다.`), 오프라인 문장이 모두
-// `styles.cardNote`다. 성격이 셋 다 다르다 — 하나는 **내가 방금 한 되돌릴 수 없는
-// 행동의 영수증**, 하나는 길 안내, 하나는 일시적 차단. (…) 카드에서 가장 값어치
-// 있는 문장인 영수증이 가장 조용한 차림으로 나온다."*
+// 영수증(`승인을 기록했습니다.`), 안내(`이 결정은 인박스나 데스크톱 앱에서 처리할 수
+// 있습니다.`), 오프라인 차단 문장은 성격이 셋 다 다르다 — 하나는 **방금 실행한 되돌릴 수
+// 없는 행동의 영수증**, 하나는 길 안내, 하나는 일시적 차단이다. 셋이 같은 `styles.cardNote`
+// 한 벌이면 가장 중요한 영수증이 가장 조용한 차림으로 묻히므로 톤 위계를 분리한다.
 //
 // 웹도 같았다(실측 U4-6W): `AgentCard.tsx` 의 영수증(`approval-note`)·재개 제안
 // 설명(`resume-offer-note`)·원장 없음 고지(`approval-unsupported`)가 전부
@@ -45,6 +44,9 @@
 // 이었다가 온라인이 되어 결정하면 `blocked` → `receipt` 로 올라가야지 내려가면
 // 안 된다.
 // =============================================================================
+
+import type { LocaleService } from "../../i18n/context";
+import type { PlainMessageKey } from "../../i18n/keys";
 
 /** 문장이 지는 격. 값이 아니라 순서다 — 굵기·색은 각 클라가 정한다. */
 export type ApprovalNoteTone = "receipt" | "blocked" | "guidance";
@@ -137,15 +139,15 @@ export interface ApprovalNoteToneSpec {
  */
 export const APPROVAL_NOTE_TONE_SPEC = {
   receipt: {
-    meaning: "방금 내가 한, 되돌릴 수 없는 행동의 기록",
+    meaning: "A record of something I just did that cannot be undone",
     mustDifferFrom: ["blocked", "guidance"],
   },
   blocked: {
-    meaning: "지금은 못 한다. 사고가 아니라 때의 문제다",
+    meaning: "Cannot be done right now; a matter of timing, not an accident",
     mustDifferFrom: ["receipt", "guidance", "attention", "danger"],
   },
   guidance: {
-    meaning: "길 안내. 읽으면 좋고 안 읽어도 잃는 것이 없다",
+    meaning: "Guidance: worth reading, but nothing is lost if skipped",
     mustDifferFrom: ["receipt", "blocked"],
   },
 } as const satisfies Record<ApprovalNoteTone, ApprovalNoteToneSpec>;
@@ -245,11 +247,14 @@ export function waitsForParticipant(
  * 참여자 동의 카드가 결정을 기다리는 한 줄. 이름을 풀 수 있으면 그 사람의 이름으로 말하고, 명부에서
  * 못 풀면 이름 없이 말한다. 어느 쪽도 「관리자」를 대신 세우지 않는다.
  */
-export function participantWaitingLine(name?: string | null): string {
+export function participantWaitingLine(
+  formatMessage: LocaleService["formatMessage"],
+  name?: string | null
+): string {
   const person = name?.trim();
   return person
-    ? `${person} 님의 허락을 기다려요`
-    : "다른 참여자의 허락을 기다려요";
+    ? formatMessage("timeline.approvalNote.waitingNamed", { name: person })
+    : formatMessage("timeline.approvalNote.waitingOther");
 }
 
 export interface ApprovalCardNoteInput {
@@ -292,7 +297,7 @@ export interface ApprovalCardNoteInput {
   /**
    * `offline` 일 때 줄이 말할 문장. 막은 **원인**(기기 오프라인 · 서버에 닿지 못함)이 문장을 가르므로 연결 상태 모델이 고른
    * 사전 키를 클라이언트가 읽어 넘긴다(#5239). 코어는 사전을 모르므로 받기만 한다. 없거나 비면 원인을 가리지 않는
-   * `APPROVAL_OFFLINE_COPY` 이다.
+   * `APPROVAL_OFFLINE_KEY` 이다.
    */
   offlineText?: string | null;
   /** 이 서버에 승인 원장 표면이 있는가. 없으면 버튼은 결코 성공하지 못한다. */
@@ -313,12 +318,10 @@ export interface ApprovalCardNoteInput {
  * 원인 문장을 아직 넘기지 않는 클라이언트의 몫이다. 서버에 닿지 못한 것을 「오프라인」이라고 말하지 않으려는 것이
  * 그 이유다.
  */
-export const APPROVAL_OFFLINE_COPY =
-  "연결이 끊겨 지금은 결정할 수 없어요. 다시 연결되면 여기서 승인하거나 거부할 수 있어요.";
+export const APPROVAL_OFFLINE_KEY = "timeline.approvalNote.offline" satisfies PlainMessageKey;
 
 /** 이 표면에서는 결정할 수 없고 다른 자리가 있는 경우. 폰의 문장 그대로. */
-export const APPROVAL_ELSEWHERE_COPY =
-  "이 결정은 인박스나 데스크탑 앱에서 할 수 있어요.";
+export const APPROVAL_ELSEWHERE_KEY = "timeline.approvalNote.elsewhere" satisfies PlainMessageKey;
 
 /**
  * 카드가 컨트롤 대신 말할 줄. `null`이면 **컨트롤을 세우거나, 할 말이 없다**.
@@ -349,7 +352,33 @@ export const APPROVAL_ELSEWHERE_COPY =
  * 연결되면 여기서」는 둘 다 거짓말이다.
  */
 export function approvalCardNote(
-  input: ApprovalCardNoteInput
+  input: ApprovalCardNoteInput,
+  formatMessage: LocaleService["formatMessage"]
+): ApprovalCardNote | null {
+  return decideApprovalCardNote(input, {
+    elsewhere: () => formatMessage(APPROVAL_ELSEWHERE_KEY),
+    offline: () => formatMessage(APPROVAL_OFFLINE_KEY),
+    waiting: (name) => participantWaitingLine(formatMessage, name),
+  });
+}
+
+/**
+ * 카드가 컨트롤 대신 할 말이 있는가. 줄이 서는지만 묻는 자리(승인 기한)를 위해, 문장을 짓지 않고 같은 판정을 부른다.
+ */
+export function approvalCardNoteSpoken(input: ApprovalCardNoteInput): boolean {
+  const none = () => "";
+  return decideApprovalCardNote(input, { elsewhere: none, offline: none, waiting: none }) !== null;
+}
+
+interface ApprovalCardNoteWords {
+  elsewhere: () => string;
+  offline: () => string;
+  waiting: (name?: string | null) => string;
+}
+
+function decideApprovalCardNote(
+  input: ApprovalCardNoteInput,
+  say: ApprovalCardNoteWords
 ): ApprovalCardNote | null {
   const receipt = input.receiptNote?.trim();
   if (receipt) {
@@ -365,21 +394,21 @@ export function approvalCardNote(
     return {
       kind: "unsupported",
       tone: "guidance",
-      text: text ? text : APPROVAL_ELSEWHERE_COPY,
+      text: text ? text : say.elsewhere(),
     };
   }
   if (!input.pendingHere) {
     return {
       kind: "elsewhere",
       tone: "guidance",
-      text: APPROVAL_ELSEWHERE_COPY,
+      text: say.elsewhere(),
     };
   }
   if (input.waitingForParticipant) {
     return {
       kind: "participant",
       tone: "guidance",
-      text: participantWaitingLine(input.participantName),
+      text: say.waiting(input.participantName),
     };
   }
   if (input.offline) {
@@ -387,7 +416,7 @@ export function approvalCardNote(
     return {
       kind: "offline",
       tone: "blocked",
-      text: cause ? cause : APPROVAL_OFFLINE_COPY,
+      text: cause ? cause : say.offline(),
     };
   }
   return null;

@@ -17,11 +17,9 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { connectionScene, type ConnectionScene } from "@/testing/connectionViews";
 import { koreanLocale } from "@/testing/koLocale";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
-import {
-  NEW_WORKSPACE_ENTRY_GUIDE,
-  NEW_WORKSPACE_ID_ONCE_NOTICE,
-} from "@/features/auth/loginWorkspaceEntry";
 import { escapeIsClaimed } from "@/design/ui/escapeLayer";
+import { classifyEntry } from "@/features/auth/entryInput";
+import { absoluteApiBase } from "@/lib/serverBase";
 import { WorkspaceSection } from "./WorkspaceSection";
 import {
   clearOwnerOnboardingPending,
@@ -34,6 +32,10 @@ const WS = "00000000-0000-7000-8000-000000000001";
 const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
 const AGENT_ID = "00000000-0000-7000-8000-000000000201";
 const WS_TOKEN = 1_700_000_000_123;
+const NEW_WORKSPACE_ENTRY_GUIDE =
+  "들어가려면 로그아웃한 뒤 로그인 화면에서 「다른 워크스페이스로 로그인」을 열고, 워크스페이스 칸에 이 ID를 붙여 넣어요.";
+const NEW_WORKSPACE_ID_ONCE_NOTICE =
+  "이 화면을 벗어나면 ID를 다시 볼 수 없으니 지금 복사해 두세요.";
 
 const patchWorkspaceSettings = vi.hoisted(() => vi.fn());
 const renameWorkspace = vi.hoisted(() => vi.fn());
@@ -137,8 +139,8 @@ function rosterMember(role: RosterMember["role"]): RosterMember {
     workspaceId: WS,
     kind: "human",
     status: "active",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
     role,
     channelCount: 0,
     channelIds: [],
@@ -157,8 +159,8 @@ function sessionValue(): SessionContextValue {
         id: MEMBER_ID,
         workspaceId: WS,
         kind: "human",
-        displayName: "곽성재",
-        handle: "seongjae",
+        displayName: "한지후",
+        handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
@@ -200,6 +202,8 @@ function mountSection(options: {
   liveUnfurl?: boolean;
   /** true면 워크스페이스 본체를 캐시에 두지 않아 읽는 중 상태를 본다. */
   loading?: boolean;
+  /** true면 워크스페이스 본체를 캐시에 두지 않고 조회가 실패한다. */
+  failing?: boolean;
   /** 사전 문장을 단정하는 시험만 켠다(공급자가 없으면 번들된 영어로 물러난다). */
   korean?: boolean;
   /** 막은 원인(#5260): 코어 모델이 돌린 모습 위에 한국어 사전으로 그린다. `offline`은 모델의 게이트에서 읽는다. */
@@ -213,6 +217,8 @@ function mountSection(options: {
   });
   if (options.loading) {
     fetchWorkspace.mockReturnValue(new Promise(() => undefined));
+  } else if (options.failing) {
+    fetchWorkspace.mockRejectedValue(new Error("workspace read failed"));
   } else {
     client.setQueryData(workspaceIdentityKey(WS), workspace(options.labels ?? {}));
   }
@@ -250,7 +256,7 @@ function mountSection(options: {
           })
     )
   );
-  act(() => mountedRoot?.render(options.korean ? createElement(LocaleProvider, { locale: ko, children: tree }) : tree));
+  act(() => mountedRoot?.render((options.korean ?? true) ? createElement(LocaleProvider, { locale: ko, children: tree }) : tree));
   return host;
 }
 
@@ -335,6 +341,7 @@ describe("RoleLabelsEditor 비운영자 읽기", () => {
     const host = mountSection({
       role: "member",
       labels: { owner: "마스터" },
+      korean: true,
     });
     const panel = host.querySelector('[data-testid="workspace-role-labels"]');
     expect(panel).not.toBeNull();
@@ -344,6 +351,40 @@ describe("RoleLabelsEditor 비운영자 읽기", () => {
     expect(host.querySelector('[data-testid="operator-notice"]')?.textContent).toContain(
       "소유자와 관리자만"
     );
+  });
+
+  it("영어 화면 (#6473): 워크스페이스 역할 기본 이름(편집 라벨·플레이스홀더 · 읽기 행)이 영어 사전에서 나오고 한글이 없다", () => {
+    const editableHost = mountSection({ korean: false, role: "owner", labels: {} });
+    const editablePanel = editableHost.querySelector('[data-testid="workspace-role-labels"]')!;
+    expect(editablePanel).not.toBeNull();
+    const expected = [
+      ["owner", "Owner"],
+      ["admin", "Admin"],
+      ["member", "Member"],
+      ["guest", "Guest"],
+    ] as const;
+    for (const [key, word] of expected) {
+      const input = editablePanel.querySelector<HTMLInputElement>(`[data-testid="role-label-${key}"]`)!;
+      const label = editablePanel.querySelector<HTMLLabelElement>(`label[for="role-label-${key}"]`)!;
+      expect(label.textContent).toBe(word);
+      expect(input.placeholder).toBe(word);
+      expect(label.textContent ?? "").not.toMatch(/[가-힣]/);
+      expect(input.placeholder).not.toMatch(/[가-힣]/);
+    }
+
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    mountedHost?.remove();
+    mountedHost = null;
+
+    const readOnlyHost = mountSection({ korean: false, role: "member", labels: { owner: "Captain" } });
+    const readOnlyPanel = readOnlyHost.querySelector('[data-testid="workspace-role-labels"]')!;
+    expect(readOnlyPanel.textContent).toContain("Captain");
+    expect(readOnlyPanel.textContent).toContain("Owner");
+    expect(readOnlyPanel.textContent).toContain("Admin");
+    expect(readOnlyPanel.textContent).toContain("Member");
+    expect(readOnlyPanel.textContent).toContain("Guest");
+    expect(readOnlyPanel.textContent ?? "").not.toMatch(/[가-힣]/);
   });
 });
 
@@ -390,8 +431,19 @@ describe("WelcomeKickoffEditor (#1800 패턴)", () => {
     expect(patchWorkspaceSettings.mock.calls[0][1]).not.toHaveProperty("role_labels");
   });
 
+  it("shows the welcome prompt limit in English before and after invalid input", () => {
+    const host = mountSection({ korean: false, role: "owner" });
+    const prompt = host.querySelector<HTMLTextAreaElement>('[data-testid="welcome-prompt"]')!;
+    const message = "You can enter up to 2000 characters.";
+    expect(host.textContent).toContain(message);
+
+    act(() => setTextareaValue(prompt, "가".repeat(2001)));
+    expect(prompt.getAttribute("aria-invalid")).toBe("true");
+    expect(host.textContent?.split(message).length - 1).toBe(1);
+  });
+
   it("2001 characters is a sentence rejection and no PATCH", async () => {
-    const host = mountSection({ role: "owner" });
+    const host = mountSection({ role: "owner", korean: true });
     const prompt = host.querySelector(
       '[data-testid="welcome-prompt"]'
     ) as HTMLTextAreaElement | null;
@@ -519,7 +571,7 @@ describe("워크스페이스 이름 E1", () => {
       name: "다른 기기에서 바꾼 이름",
       updatedAtMs: 9,
     });
-    const host = mountSection({ role: "owner" });
+    const host = mountSection({ role: "owner", korean: true });
     const input = host.querySelector(
       '[data-testid="workspace-rename-name"]'
     ) as HTMLInputElement;
@@ -712,7 +764,7 @@ describe("링크 확인(서버) 스위치 (S5b)", () => {
   });
 
   it("오프라인이면 스위치가 잠기고 이유를 말하며 쓰기를 내지 않는다", () => {
-    const host = mountSection({ role: "owner", offline: true });
+    const host = mountSection({ korean: false, role: "owner", offline: true });
     const toggle = unfurlSwitch(host);
     expect(toggle?.disabled).toBe(true);
     expect(toggle?.getAttribute("aria-describedby")).toContain("workspace-unfurls-offline");
@@ -733,7 +785,7 @@ describe("워크스페이스 페이지 상태 (S5b)", () => {
   });
 
   it("오프라인이면 표시명·웰컴 저장 이유가 서고 입력이 읽기 전용이다", () => {
-    const host = mountSection({ role: "owner", offline: true });
+    const host = mountSection({ korean: false, role: "owner", offline: true });
     expect(host.textContent).toContain("You're offline, so you can't save the display name right now.");
     expect(host.textContent).toContain("You're offline, so you can't save the welcome settings right now.");
     expect(host.textContent).toContain("You're offline, so you can't create a workspace right now.");
@@ -783,6 +835,7 @@ describe("워크스페이스 페이지 상태 (S5b)", () => {
     expect(titles).toEqual([
       "일반",
       "링크 확인(서버)",
+      "기본 테마",
       "역할 표시명",
       "웰컴 킥오프",
       "새 워크스페이스 만들기",
@@ -806,6 +859,100 @@ describe("워크스페이스 페이지 상태 (S5b)", () => {
       ).toContain("서버의 운영자만");
     });
     expect(host.querySelector('[data-testid="workspace-create-form"]')).toBeNull();
+  });
+});
+
+// 「서버 주소」 줄 (#6082): 프로필 메뉴의 「서버 주소 복사」가 옮겨 온 자리다. 메뉴의 시험이 지키던 계약을 그대로 옮겼다 —
+// 복사되는 글은 이 기기가 붙은 서버 주소이고, 로그인 화면의 첫 칸이 그 글을 서버 주소로 그대로 받는다.
+describe("서버 주소 줄 (#6082)", () => {
+  const writeText = vi.fn();
+
+  beforeEach(() => {
+    writeText.mockReset();
+    writeText.mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(window.navigator, "clipboard");
+  });
+
+  it("일반 카드의 워크스페이스 ID 다음 줄이 서버 주소이고, 기본이 아닌 워크스페이스는 ID도 필요하다고 말한다", () => {
+    const host = mountSection({ role: "member", korean: true });
+    const row = host.querySelector('[data-testid="workspace-server-address-row"]');
+    expect(row?.closest('[data-testid="workspace-card"]')).not.toBeNull();
+    expect(row?.textContent).toContain("서버 주소");
+    expect(row?.textContent).toContain("기본이 아닌 워크스페이스는 ID도 필요해요.");
+    expect(host.querySelector('[data-testid="workspace-server-address"]')?.textContent).toBe(absoluteApiBase());
+    // 바로 앞 줄이 워크스페이스 ID 다(설명이 가리키는 그 ID).
+    const idRow = host.querySelector('[data-testid="workspace-id"]')?.closest(".settings-row");
+    expect(idRow?.nextElementSibling).toBe(row);
+  });
+
+  it("복사는 서버 주소를 쓰고, 로그인 화면의 첫 칸이 그 글을 서버 주소로 그대로 받는다", async () => {
+    const host = mountSection({ role: "member", korean: true });
+    const copy = host.querySelector<HTMLButtonElement>('[data-testid="workspace-server-address-copy"]')!;
+    expect(copy.getAttribute("aria-label")).toBe("서버 주소 복사");
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copied = writeText.mock.calls[0]![0] as string;
+    expect(copied).toBe(absoluteApiBase());
+    await vi.waitFor(() => expect(copy.textContent).toBe("복사됨"));
+    const decision = classifyEntry(copied);
+    expect(decision.kind).toBe("server");
+    expect(decision.kind === "server" ? decision.base : "").toBe(copied);
+  });
+
+  // 수리 1회차(r1 H5): 주소는 이 기기의 값이라 워크스페이스 조회를 기다리지 않는다.
+  it.each<[string, { loading?: boolean; failing?: boolean }]>([
+    ["조회가 아직 오지 않았을 때", { loading: true }],
+    ["조회가 실패했을 때", { failing: true }],
+  ])("%s도 서버 주소 줄은 서고 복사된다", async (_label, state) => {
+    const host = mountSection({ role: "member", korean: true, ...state });
+    if (state.failing) {
+      await vi.waitFor(() => expect(host.querySelector('[data-testid="workspace-error"]')).not.toBeNull());
+    }
+    expect(host.querySelector('[data-testid="workspace-server-address"]')?.textContent).toBe(absoluteApiBase());
+    const copy = host.querySelector<HTMLButtonElement>('[data-testid="workspace-server-address-copy"]')!;
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenCalledWith(absoluteApiBase());
+  });
+
+  // 수리 1회차(r1 H4): 복사 결과는 지금 언어로 보이고 낭독한다. 막히면 그렇다고 말한다(값은 화면에 있어 직접 고를 수 있다).
+  it("클립보드가 막히면 「복사하지 못했어요」를 알리고, 단추는 「복사」 그대로다", async () => {
+    writeText.mockRejectedValue(new Error("denied"));
+    const host = mountSection({ role: "member", korean: true });
+    const copy = host.querySelector<HTMLButtonElement>('[data-testid="workspace-server-address-copy"]')!;
+    await act(async () => copy.click());
+    const failed = await vi.waitFor(() => {
+      const node = host.querySelector('[data-testid="workspace-server-address-copy-failed"]');
+      expect(node).not.toBeNull();
+      return node!;
+    });
+    expect(failed.getAttribute("role")).toBe("alert");
+    expect(failed.textContent).toBe("복사하지 못했어요");
+    expect(copy.textContent).toBe("복사");
+    expect(copy.getAttribute("aria-label")).toBe("서버 주소 복사");
+  });
+
+  it("영어 화면에서는 동작 · 결과 · 실패를 영어로 보이고 읽는다", async () => {
+    const host = mountSection({ korean: false, role: "member" });
+    const copy = host.querySelector<HTMLButtonElement>('[data-testid="workspace-server-address-copy"]')!;
+    expect(copy.textContent).toBe("Copy");
+    expect(copy.getAttribute("aria-label")).toBe("Copy server address");
+    await act(async () => copy.click());
+    await vi.waitFor(() => expect(copy.textContent).toBe("Copied"));
+    expect(copy.getAttribute("aria-label")).toBe("Server address copied");
+    writeText.mockRejectedValue(new Error("denied"));
+    await act(async () => copy.click());
+    await vi.waitFor(() =>
+      expect(host.querySelector('[data-testid="workspace-server-address-copy-failed"]')?.textContent).toBe(
+        "Couldn't copy"
+      )
+    );
   });
 });
 
@@ -880,7 +1027,7 @@ describe("새 워크스페이스 완료 카드 (#4198)", () => {
   });
 
   it("안내는 로그인 화면이 받는 길을 말하고, 슬러그로 다시 로그인한다고 하지 않는다", async () => {
-    const host = mountSection({ role: "owner" });
+    const host = mountSection({ role: "owner", korean: true });
     await createNewTeam(host);
 
     const text = host.querySelector('[data-testid="workspace-created"]')?.textContent ?? "";
@@ -889,14 +1036,14 @@ describe("새 워크스페이스 완료 카드 (#4198)", () => {
     );
     expect(text).toContain(NEW_WORKSPACE_ENTRY_GUIDE);
     expect(text).toContain("「다른 워크스페이스로 로그인」");
-    expect(text).toContain("워크스페이스 ID 칸");
+    expect(text).toContain("워크스페이스 칸");
     expect(text).not.toContain("그 슬러그로 다시 로그인");
     expect(text).not.toMatch(/슬러그로/);
     expect(text).not.toMatch(/습니다/);
   });
 
   it("한 번만 보인다는 사실을 말한다: 이 화면을 벗어나면 ID를 다시 볼 수 없다", async () => {
-    const host = mountSection({ role: "owner" });
+    const host = mountSection({ role: "owner", korean: true });
     await createNewTeam(host);
     const text = host.querySelector('[data-testid="workspace-created"]')?.textContent ?? "";
     expect(text).toContain(NEW_WORKSPACE_ID_ONCE_NOTICE);
@@ -905,7 +1052,7 @@ describe("새 워크스페이스 완료 카드 (#4198)", () => {
   });
 
   it("경고는 값보다 앞(카드 위 설명), 방법은 값 뒤다(레일 패널과 같은 자리)", async () => {
-    const host = mountSection({ role: "owner" });
+    const host = mountSection({ role: "owner", korean: true });
     await createNewTeam(host);
     const card = host.querySelector('[data-testid="workspace-created"]') as HTMLElement;
     const notice = [...card.querySelectorAll("p")].find(
@@ -998,5 +1145,32 @@ describe("새 워크스페이스 완료 카드 (#4198)", () => {
       copy?.click();
     });
     expect(writeText).toHaveBeenCalledWith(WS);
+  });
+});
+
+/** 영어 화면에 남은 한글 낱말(글 · 접근 이름 · 툴팁 · 자리표시). 사람이 정한 이름(`allowed`)은 뺀다. */
+function hangulLeft(root: Element, allowed: readonly string[] = []): string[] {
+  const parts = [root.textContent ?? ""];
+  for (const el of root.querySelectorAll("*")) {
+    for (const name of ["aria-label", "title", "placeholder", "aria-description", "alt"]) {
+      const value = el.getAttribute(name);
+      if (value) parts.push(value);
+    }
+  }
+  let text = parts.join("\n");
+  for (const name of allowed) text = text.split(name).join("");
+  return text.match(/\p{Script=Hangul}+/gu) ?? [];
+}
+
+describe("영어 화면 (#6848): 설정 › 워크스페이스에 한글이 없다", () => {
+  it("일반 · 링크 확인 · 역할 표시명 · 웰컴 · 새로 만들기 카드가 영어 사전에서 나온다", () => {
+    const host = mountSection({ korean: false, role: "owner" });
+    expect(hangulLeft(host, ["새벽팀"])).toEqual([]);
+  });
+
+  it("운영자가 아닌 사람의 읽기 화면과 안내도 영어다", () => {
+    const host = mountSection({ korean: false, role: "member" });
+    // 「새벽팀」은 워크스페이스 이름(사람이 정한 값)이라 그대로 선다.
+    expect(hangulLeft(host, ["새벽팀"])).toEqual([]);
   });
 });

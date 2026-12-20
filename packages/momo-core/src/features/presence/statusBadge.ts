@@ -1,7 +1,7 @@
 import type { StatusDotTone } from "./statusDot";
 
 // =============================================================================
-// 아바타 모서리 상태 점의 크기와 모양 (#5786, owner 2026-11-13 QA 15 「상태 칩의 크기 비율 및 유려한 곡선 처리」).
+// 아바타 모서리 상태 점의 크기 비율과 도려낸 틈 곡선 규격 (#5786).
 //
 // 점의 지름과 점 둘레의 틈을 **아바타 한 변 하나에서** 정한다. 웹(데스크탑 셸 포함)과 폰이 같은 함수를 읽는다:
 //
@@ -15,6 +15,7 @@ import type { StatusDotTone } from "./statusDot";
 //
 //   아바타  24 · 28 · 32 · 40 · 56 · 112
 //   점       8 · 10 · 12 · 16 · 22 ·  28
+//   오프라인  6 ·  8 ·  8 · 12 · 16 ·  20 (기본 지름의 70%를 짝수로 반올림)
 //   틈       2 ·  2 ·  2 ·  2 ·  3 ·   4
 //
 //   작은 얼굴(≤ 24)   점 ≈ 1/3. 38% 점(10)과 틈 2 는 구멍 지름이 아바타의 58% 라 이니셜의 오른쪽 아래(받침)를 12~21%
@@ -23,7 +24,7 @@ import type { StatusDotTone } from "./statusDot";
 //   보통 얼굴         점 ≈ 38%(짝수 px 로 반올림 — 점의 중심이 정수 px 에 앉아 가장자리가 흐려지지 않는다).
 //   큰 얼굴           점은 28 을 넘지 않는다. 112 에서 42(38%)는 프로필 창에서 주 단추보다 먼저 눈에 들어왔다
 //                    (Slack·Teams 처럼 큰 얼굴만 비율이 내려간다: 112 → 25%).
-//   틈               점 지름의 1/7(최소 2). 꺼짐을 뜻하는 속 빈 고리의 두께도 틈과 같다 — 고리와 틈이 한 굵기다.
+//   틈               점 지름의 1/7(최소 2). 에이전트 꺼짐을 뜻하는 속 빈 고리의 두께도 틈과 같다 — 고리와 틈이 한 굵기다.
 //
 // 점은 아바타 상자 **안**의 오른쪽 아래에 붙는다(점 상자의 오른쪽·아래 = 아바타 상자의 오른쪽·아래). 상자 밖으로
 // 나가지 않으므로 줄 높이·잘림이 바뀌지 않는다.
@@ -47,7 +48,7 @@ export interface StatusBadgeGeometry {
   face: number;
   /** 점 지름(짝수). */
   dot: number;
-  /** 점 둘레의 틈 = 도려낸 원의 반지름 - 점 반지름. 속 빈 고리의 두께도 이 값이다. */
+  /** 점 둘레의 틈 = 도려낸 원의 반지름 - 점 반지름. 에이전트 꺼짐 고리의 두께도 이 값이다. */
   gap: number;
   /**
    * 점이 있을 때 이니셜(글자 아바타의 한 글자)을 왼쪽 위로 옮기는 거리(px). 작은 얼굴에서만 1, 나머지는 0 이다 —
@@ -58,11 +59,27 @@ export interface StatusBadgeGeometry {
 
 const even = (n: number) => 2 * Math.round(n / 2);
 
-export function statusBadgeGeometry(face: number): StatusBadgeGeometry {
+export function statusBadgeGeometry(
+  face: number,
+  tone: StatusDotTone | null = null,
+  subject: StatusBadgeSubject = "human"
+): StatusBadgeGeometry {
   const small = face <= STATUS_BADGE_SMALL_FACE;
-  const dot = Math.min(STATUS_BADGE_MAX_DOT, even(face * (small ? STATUS_BADGE_SMALL_RATIO : STATUS_BADGE_RATIO)));
-  const gap = Math.max(STATUS_BADGE_MIN_GAP, Math.round(dot / 7));
+  const regular = Math.min(STATUS_BADGE_MAX_DOT, even(face * (small ? STATUS_BADGE_SMALL_RATIO : STATUS_BADGE_RATIO)));
+  const gap = Math.max(STATUS_BADGE_MIN_GAP, Math.round(regular / 7));
+  const dot = tone === "muted" && subject === "human" ? even(regular * 0.7) : regular;
   return { face, dot, gap, glyphShift: small ? 1 : 0 };
+}
+
+/** 초승달이 덜어 내는 원의 반지름 / 점 지름. 덜어 내는 원의 중심은 점의 왼쪽 위 25% 지점이다. */
+export const STATUS_BADGE_MOON_RATIO = 0.375;
+
+/**
+ * 초승달(자리 비움)이 덜어 내는 원의 반지름(px/pt). 지름 8 은 2.5 다 — 3(37.5%)이면 1배 화면의 WebKit 에서 가늘어지는 팔이
+ * 반쯤 비친 픽셀뿐이라 획이 끊겨 보였다(#5850). 웹 `tokens.css` 의 `--status-moon-radius` · 폰 `FaceStatusDot` 이 이 값을 쓴다.
+ */
+export function statusBadgeMoonCut(dot: number): number {
+  return dot === 8 ? 2.5 : dot * STATUS_BADGE_MOON_RATIO;
 }
 
 /**
@@ -90,14 +107,18 @@ export type StatusBadgeSubject = "human" | "agent";
 /**
  * 톤 + 누구 → 모양 (design-review r1 H2). 모양은 **뜻**을 말한다:
  *
- *   사람      온라인 = 채운 원 · 자리 비움 = 초승달 · 방해 금지 = 가로 줄 · 오프라인 = 속 빈 고리
+ *   사람      온라인 = 채운 원 · 자리 비움 = 초승달 · 방해 금지 = 가로 줄 · 오프라인 = **채운 원**(회색)
  *   에이전트  살아 있음 = 채운 원 · 경고(owner/admin: 일이 안 가져가짐·응답 없음·거절됨) = **채운 원**(주황) · 꺼짐 = 속 빈 고리
  *
  * 에이전트의 경고는 「손이 필요하다」이고 사람의 자리 비움(「쉬는 중」)과 뜻이 반대다. 그래서 초승달을 빌리지 않고 이
- * 칸 전의 모양(채운 주황, Buzz식 소유자 결정 2026-10-17)을 지킨다. 속 빈 고리는 둘 다 「꺼져 있다」라 같다.
+ * 칸 전의 모양(채운 주황, Buzz식 소유자 결정 2026-10-17)을 지킨다.
+ *
+ * 사람의 오프라인은 회색으로 채운 원이다(#6023, 작은 크기에서 속 빈 고리의 시인성 저하를 해소). 작은 얼굴(점 8 · 틈 2)에서
+ * 고리는 가운데 4px 구멍만 남아 점으로 읽히지 않았다. 온라인(채운 초록)과는 지름과 색으로 갈리고, 낱말은 줄의 접근 가능한
+ * 이름과 툴팁이 잇는다. 에이전트 꺼짐의 속 빈 고리(Buzz식 결정)는 그대로다.
  */
 export function statusBadgeShape(tone: StatusDotTone, subject: StatusBadgeSubject): StatusBadgeShape {
-  if (tone === "muted") return "ring";
+  if (tone === "muted") return subject === "agent" ? "ring" : "fill";
   if (subject === "agent") return "fill";
   if (tone === "warn") return "moon";
   if (tone === "danger") return "bar";

@@ -1,14 +1,14 @@
 import {containsSecretKey} from '@momo/core/features/chat/secretKey';
+import {useSyncExternalStore} from 'react';
 import {NON_SECRET_KEYS, nonSecretStore} from '../../storage/kv';
 import {getPersistedSession} from '../../storage/secureSession';
 
 // =============================================================================
 // 아직 보내지 않은 글은 사라지지 않는다 (감사 H-10)
 //
-// 감사가 폰에 대해 적은 문장: *"첨부 없음, 초안 보존 없음(`Composer.tsx:94`
-// 인메모리). 초안 유실이 특히 아픈데, 뒤로가기가 화면을 unmount 한다
-// (`shell/AppShell.tsx:186`)."* 즉 이 결함은 폰에서 **더 크다** — 웹에서는 탭을
-// 옮겨야 잃는 것을 여기서는 왼쪽 가장자리를 한 번 쓸면 잃는다.
+// 폰은 뒤로가기가 대화 화면을 unmount(`shell/AppShell.tsx:186`)하므로
+// 초안이 `Composer.tsx:94` 인메모리 상태에만 있으면 왼쪽 가장자리를 한 번 쓸어도
+// 쓰던 글이 유실된다. 웹보다 손실 빈도가 크므로 초안을 영속 저장소로 분리한다.
 //
 // ## 어디에 두는가 — 그리고 왜 MMKV 인가
 //
@@ -95,7 +95,7 @@ function writtenByNow(author: string | undefined): boolean {
   return (author ?? null) === currentAuthor();
 }
 
-export type DraftMap = Readonly<Record<string, Draft>>;
+type DraftMap = Readonly<Record<string, Draft>>;
 
 /**
  * 초안이 붙는 자리의 이름.
@@ -226,6 +226,7 @@ export function saveDraft(
       nowMs,
     );
     writeDrafts(next);
+    notifyChange();
   } catch {
     // 저장소가 답하지 않는다. 화면에는 여전히 사람이 친 글이 있고, 이 함수가
     // 할 수 있는 최선은 그 글을 방해하지 않는 것이다.
@@ -242,6 +243,35 @@ export function saveDraft(
 // 어느 입력창에 넣는가는 부른 쪽의 몫이다: 카드가 선 **그 화면의** 입력창이어야 한다(스레드 화면이면 스레드의 `threadDraftKey`,
 // 채널·DM 이면 `channelDraftKey`). 눈에 안 보이는 입력창에 글을 넣는 동작은 결과가 화면 밖에 떨어지는 행동이다.
 // -----------------------------------------------------------------------------
+
+// -----------------------------------------------------------------------------
+// 입력창에 쓰던 글이 있나 (#6838)
+//
+// 보내지 못한 글의 연필(「입력창으로」)은 입력창에 쓰던 글이 있으면 덮지 않고 흐려진다. 입력창의 글은 키를 누를 때마다 이 저장소에 적히므로
+// (머리말), 그 적기를 듣고 「비었나」만 읽는다 — 빈 ↔ 찬 사이가 바뀔 때만 다시 그린다.
+// -----------------------------------------------------------------------------
+
+const changeListeners = new Set<() => void>();
+
+function notifyChange(): void {
+  for (const listener of [...changeListeners]) listener();
+}
+
+function subscribeChange(listener: () => void): () => void {
+  changeListeners.add(listener);
+  return () => {
+    changeListeners.delete(listener);
+  };
+}
+
+/** 이 자리의 입력창에 쓰던 글이 있나(공백뿐이면 없다). */
+export function useDraftFilled(key: string | undefined): boolean {
+  return useSyncExternalStore(
+    subscribeChange,
+    () => key !== undefined && readDraft(key).trim() !== '',
+    () => false,
+  );
+}
 
 /** 마운트된 입력창이 심기를 받는다. 비어 있어서 받았으면 `true`, 쓰던 글이 있어서 거절했으면 `false`. */
 type SeedListener = (text: string) => boolean;
@@ -295,6 +325,7 @@ export function clearDraft(key: string, nowMs: number = Date.now()): void {
     if (!(key in map)) return;
     delete map[key];
     writeDrafts(pruneDrafts(map, nowMs));
+    notifyChange();
   } catch {
     // 위와 같다.
   }

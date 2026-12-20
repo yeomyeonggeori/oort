@@ -1,8 +1,14 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { quoteBlockFrom } from "@momo/core/features/timeline/quote";
+import { quoteBlockFrom as buildQuoteBlock } from "@momo/core/features/timeline/quote";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageService } from "@momo/core/i18n/service";
 import type { QuotedMessage } from "@momo/core/lib/api";
+
+const koFormat = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog }).formatMessage;
+const quoteBlockFrom = (...args: Parameters<typeof buildQuoteBlock> extends [unknown, ...infer Rest] ? Rest : never) =>
+  buildQuoteBlock(koFormat, ...args);
 
 // =============================================================================
 // 본문 없는 인용 — 「지워졌다」와 「내용이 없다」가 웹에서 갈라져 있는가 (이슈 #1498).
@@ -58,7 +64,8 @@ describe("본문 없는 인용의 두 갈래 (#1498)", () => {
 
   it("그 빈 발췌를 그리는 갈래가 이 클라에 남아 있다", () => {
     expect(QUOTE_SRC).toContain("lines.length === 0");
-    expect(QUOTE_SRC).toContain("내용 없는 메시지");
+    expect(QUOTE_SRC).toContain('formatMessage("timeline.quote.emptyBody")');
+    expect(koFormat("timeline.quote.emptyBody")).toBe("내용 없는 메시지");
     expect(QUOTE_SRC).toContain('data-testid="quote-deleted"');
   });
 });

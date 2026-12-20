@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 
 import { type ReactNode } from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, getSuggestedQuery, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, type SharedWorkSession, type WorkJobsMode } from "@momo/core/lib/api";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, type SharedWorkSession } from "@momo/core/lib/api";
 import { WORK_FILTER_STORAGE_KEY } from "@momo/core/features/workbench/workJobs";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { resetEscapeLayers } from "@/design/ui/escapeLayer";
 import type { RealtimeHandle } from "@/lib/realtime";
 import { CH_AGENT_LAB, ME, WS, runRow, sharedRow } from "../teamBoard/teamBoardFixtures";
@@ -28,6 +31,12 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
   ...api,
 }));
+// 업무 원장 표시(#7292 M-3): 서랍을 닫을 때 주소 모양이 갈린다. 상수라 읽는 쪽에서 켜고 끈다.
+const ledger = vi.hoisted(() => ({ on: false }));
+vi.mock("@momo/core/features/workItems/model", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@momo/core/features/workItems/model")>();
+  return Object.defineProperty({ ...real }, "WORK_ITEMS_LEDGER_ENABLED", { get: () => ledger.on, enumerable: true });
+});
 vi.mock("@/app/SidebarDrawerToggle", () => ({ SidebarDrawerToggle: () => null }));
 vi.mock("@/features/common/useOffline", () => ({ useOffline: () => false }));
 const shell = vi.hoisted(() => ({ desktop: false }));
@@ -53,7 +62,7 @@ function sessionValue(): SessionContextValue {
     session: {
       accessToken: "access",
       refreshToken: "refresh",
-      member: { id: ME, workspaceId: WS, kind: "human", displayName: "곽성재", handle: "seongjae" },
+      member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
     workspaceId: WS,
@@ -70,30 +79,36 @@ function Probe() {
   return null;
 }
 
+let koLocale: AppLocale;
+beforeAll(async () => {
+  koLocale = await koreanLocale();
+});
+
 function mount(entry = "/work"): ReactNode {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return (
-    <QueryClientProvider client={client}>
-      <SessionProvider value={sessionValue()}>
-        <MemoryRouter initialEntries={[entry]}>
-          <Probe />
-          <Routes>
-            <Route path="/work" element={<WorkJobsRoute />} />
-            <Route path="/c/:id" element={<div data-testid="channel-page" />} />
-            <Route path="/" element={<div data-testid="home" />} />
-          </Routes>
-        </MemoryRouter>
-      </SessionProvider>
-    </QueryClientProvider>
+    <LocaleProvider locale={koLocale}>
+      <QueryClientProvider client={client}>
+        <SessionProvider value={sessionValue()}>
+          <MemoryRouter initialEntries={[entry]}>
+            <Probe />
+            <Routes>
+              <Route path="/work" element={<WorkJobsRoute />} />
+              <Route path="/c/:id" element={<div data-testid="channel-page" />} />
+              <Route path="/" element={<div data-testid="home" />} />
+            </Routes>
+          </MemoryRouter>
+        </SessionProvider>
+      </QueryClientProvider>
+    </LocaleProvider>
   );
 }
 
-/** 서버 흉내: `jobs` 모드면 `who`대로 이미 고른 줄을, `legacy`면 팀 보드 한 벌을 준다. */
-function serve(byWho: { mine: SharedWorkSession[]; team: SharedWorkSession[] }, mode: WorkJobsMode = "jobs") {
+/** 서버 흉내: `who`대로 이미 고른 줄을 준다. */
+function serve(byWho: { mine: SharedWorkSession[]; team: SharedWorkSession[] }) {
   api.fetchWorkJobs.mockImplementation(async (_ws: string, opts: { who: "mine" | "team" }) => ({
-    sessions: mode === "legacy" ? byWho.team : byWho[opts.who],
+    sessions: byWho[opts.who],
     nextCursor: null,
-    mode,
   }));
 }
 
@@ -134,12 +149,14 @@ beforeEach(() => {
   shell.desktop = false;
   try {
     window.localStorage.removeItem(WORK_FILTER_STORAGE_KEY);
+    window.localStorage.removeItem("oort.work.view");
   } catch {
     // 저장소가 없으면 기억도 없다.
   }
 });
 
 afterEach(() => {
+  ledger.on = false;
   vi.restoreAllMocks();
   cleanup();
   resetEscapeLayers();
@@ -170,6 +187,51 @@ describe("「작업」 한 화면: 필터 (ADR-0202 D2)", () => {
     expect(api.fetchWorkJobs).toHaveBeenCalledWith(WS, expect.objectContaining({ who: "team" }));
   });
 
+  it("표와 카드의 구간·작업·낭독 이름이 같고 두 범위와 다음 방문에서도 선택을 기억한다", async () => {
+    const permission = sharedRow({ origin: "host", state: "waiting" });
+    const mine = [permission, approvalRun, mineRun];
+    serve({ mine, team: [...mine, otherSession] });
+    const first = render(mount());
+    await screen.findAllByTestId("work-job-row");
+    const groups = () => screen.getAllByTestId("work-jobs-section").map((section) => ({
+      section: section.dataset.section,
+      jobs: within(section).getAllByTestId("work-job-row").map((row) => row.dataset.jobId),
+    }));
+    const expected = [
+      { section: "needsMe", jobs: [permission.sessionId] },
+      { section: "now", jobs: [approvalRun.sessionId] },
+      { section: "done", jobs: [mineRun.sessionId] },
+    ];
+    expect(groups()).toEqual(expected);
+    const rowQueries = () => screen.getAllByTestId("work-job-row").map((row) => {
+      const query = getSuggestedQuery(row, "get", "Role");
+      expect(query?.queryArgs[1]).toHaveProperty("name");
+      return query!.queryArgs;
+    });
+    const names = rowQueries();
+    fireEvent.click(screen.getByRole("radio", { name: "그리드" }));
+    expect(screen.queryByTestId("work-jobs-head")).toBeNull();
+    expect(groups()).toEqual(expected);
+    const cards = screen.getAllByTestId("work-job-row");
+    expect(rowQueries()).toEqual(names);
+    fireEvent.keyDown(cards[0]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(cards[1]);
+    fireEvent.keyDown(cards[1]!, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(cards[0]);
+
+    fireEvent.click(screen.getByTestId("work-jobs-filter-team"));
+    await waitFor(() => expect(screen.getAllByTestId("work-job-row")).toHaveLength(4));
+    const team = groups();
+    expect(screen.queryByTestId("work-jobs-head")).toBeNull();
+    first.unmount();
+    render(mount());
+    await screen.findAllByTestId("work-job-row");
+    expect((screen.getByRole("radio", { name: "그리드" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "표" }));
+    expect(screen.getByTestId("work-jobs-head")).toBeTruthy();
+    expect(groups()).toEqual(team);
+  });
+
   it("옛 팀 링크 ?view=team은 「팀 전체」로 연다", async () => {
     serve({ mine: [mineRun], team: [mineRun, otherSession] });
     render(mount("/work?view=team"));
@@ -198,16 +260,6 @@ describe("「작업」 한 화면: 필터 (ADR-0202 D2)", () => {
     fireEvent.click(screen.getByTestId("work-jobs-filter-team"));
     await waitFor(() => expect(screen.getAllByTestId("work-job-row")).toHaveLength(2));
   });
-
-  it("옛 서버(legacy): 안내가 서고, 「내 것」은 팀 보드 한 벌에서 화면이 고른다", async () => {
-    serve({ mine: [], team: [mineRun, otherSession] }, "legacy");
-    render(mount());
-    await screen.findAllByTestId("work-job-row");
-    expect(screen.getByTestId("work-jobs-legacy").textContent).toContain("호스팅 에이전트의 작업만");
-    expect(screen.getAllByTestId("work-job-row").map((r) => r.dataset.jobId)).toEqual([mineRun.sessionId]);
-    fireEvent.click(screen.getByTestId("work-jobs-filter-team"));
-    await waitFor(() => expect(screen.getAllByTestId("work-job-row")).toHaveLength(2));
-  });
 });
 
 describe("「작업」 한 화면: 결과 중심 줄 (ADR-0202 D1)", () => {
@@ -216,7 +268,7 @@ describe("「작업」 한 화면: 결과 중심 줄 (ADR-0202 D1)", () => {
     render(mount());
     const row = await screen.findByTestId("work-job-row");
     const text = row.textContent ?? "";
-    for (const part of ["온보딩 문구 다듬기", "곽성재 → 그록봇", "끝남 · PR", "24분 동안 작업", "#agent-lab"]) {
+    for (const part of ["온보딩 문구 다듬기", "한지후 → 그록봇", "끝남 · PR", "24분 동안 작업", "#agent-lab"]) {
       expect(text).toContain(part);
     }
     const result = within(row).getAllByTestId("work-job-result")[0]!;
@@ -311,6 +363,18 @@ describe("「작업」 한 화면: 결과 중심 줄 (ADR-0202 D1)", () => {
     expect(new URLSearchParams(seen.search).get("card")).toBe(mineRun.sessionId);
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("team-board-drawer")).toBeNull());
+  });
+
+  it("원장 표시가 켜져 있으면 서랍을 닫을 때 ?view=team이 업무 목록 탭(?tab=team)으로 옮겨져 남지 않는다", async () => {
+    ledger.on = true;
+    serve({ mine: [], team: [mineRun] });
+    render(mount(`/work?view=team&card=${mineRun.sessionId}`));
+    await screen.findByTestId("team-board-drawer");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("team-board-drawer")).toBeNull());
+    expect(new URLSearchParams(seen.search).has("view")).toBe(false);
+    expect(new URLSearchParams(seen.search).get("tab")).toBe("team");
+    expect(new URLSearchParams(seen.search).has("card")).toBe(false);
   });
 
   it("옛 서버 줄(에이전트 보고 없음)은 꼬리표 없이 PR 번호만, 끝나지 않았으면 「아직 결과 없음」", async () => {

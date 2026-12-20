@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { COALESCE_MS, createOsNotifier, MIXED_ROUTE, routeFor, summarize, type OsNotifyItem } from "./osNotifier";
+import { COALESCE_MS, createOsNotifier as createNotifier, MIXED_ROUTE, routeFor, summarize as summarizeItems, type OsNotifierDeps, type OsNotifyItem } from "./osNotifier";
+import { koreanFormatMessage } from "@/testing/koLocale";
+
+const summarize = (items: readonly OsNotifyItem[]) => summarizeItems(items, koreanFormatMessage);
+const createOsNotifier = (deps: OsNotifierDeps) =>
+  createNotifier({ ...deps, formatMessage: koreanFormatMessage });
 
 const item = (kind: OsNotifyItem["kind"], label: string, body = `${label} 본문`): OsNotifyItem => ({
   kind,

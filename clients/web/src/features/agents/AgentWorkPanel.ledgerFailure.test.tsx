@@ -83,7 +83,7 @@ function failedLedger(error: unknown, withRows: boolean): RunLedgerView {
     events: withRows ? [{ ordinal: 1, kind: "queued", createdAtMs: T }, { ordinal: 2, kind: "claimed", createdAtMs: T + 1000 }] : [],
   });
   return {
-    rows: ledgerRows(ledger.events),
+    rows: ledgerRows(ledger.events, korean.service.formatMessage),
     events: ledger.events,
     doorbell: null,
     tools: null,

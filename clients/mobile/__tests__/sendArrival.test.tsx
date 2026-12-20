@@ -16,7 +16,8 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
-import {Animated, Dimensions, View} from 'react-native';
+import * as motionPreference from '../src/lib/useReduceMotion';
+import {Animated, Dimensions, FlatList, View} from 'react-native';
 import type {
   PendingMessage,
   TimelineItem,
@@ -24,6 +25,8 @@ import type {
 
 import {FixedScheme} from '../src/design/theme';
 import {
+  EASE_OUT,
+  SEND_MARK_APPEAR_MS,
   SEND_ARRIVE_EASE,
   SEND_ARRIVE_HOLD_SLACK_MS,
   SEND_ARRIVE_MS,
@@ -114,7 +117,13 @@ interface FileSystemMock {
   __reset: () => void;
 }
 const fileSystem = jest.requireMock('expo-file-system') as FileSystemMock;
+const MOTION_CSS = fs.readFileSync(
+  path.join(__dirname, '../../web/src/design/motion.css'),
+  'utf8',
+);
 const HOLD_MS = SEND_ARRIVE_MS + SEND_ARRIVE_HOLD_SLACK_MS;
+/** 줄 보기 배치(예전 평면 행) — 이름 줄 시각 · 얼굴 칸 시계 · 머리 배수가 남은 배치(#6187). */
+const ROW_LAYOUT = {layout: 'row'} as const;
 
 // =============================================================================
 // 합친 시험: 원래 sendArrival4455.test.tsx (#4455)
@@ -175,13 +184,15 @@ describe('sendArrival (#4455)', () => {
     ...over,
   });
 
-  const echo = (over: Record<string, unknown> = {}, startsGroup = true) => (
-    <PendingRow pending={pendingMsg(over)} startsGroup={startsGroup} directory={DIRECTORY} />
+  // `endsGroup`(#6187): 묶음의 마지막 줄인가. 내 글은 말풍선 배치에서 이 줄에만 시각이 선다(안 주면 마지막 줄).
+  const echo = (over: Record<string, unknown> = {}, startsGroup = true, endsGroup?: boolean) => (
+    <PendingRow pending={pendingMsg(over)} startsGroup={startsGroup} endsGroup={endsGroup} directory={DIRECTORY} />
   );
-  const server = (over: Partial<Message> = {}, startsGroup = true) => (
+  const server = (over: Partial<Message> = {}, startsGroup = true, endsGroup?: boolean) => (
     <MessageRow
       message={serverMsg(over)}
       startsGroup={startsGroup}
+      endsGroup={endsGroup}
       directory={DIRECTORY}
       chips={[]}
       nowMs={NOW}
@@ -297,10 +308,11 @@ describe('sendArrival (#4455)', () => {
     });
 
     it('이어지는 행: 메아리와 서버 사본의 글자 모음이 같다', () => {
-      const view = render(<FixedScheme scheme="dark">{echo({}, false)}</FixedScheme>);
+      // 묶음 가운데 줄(마지막이 아님) — 시각은 묶음의 마지막 줄에만 선다(#6187).
+      const view = render(<FixedScheme scheme="dark">{echo({}, false, false)}</FixedScheme>);
       const mine = textsOf();
       view.unmount();
-      render(<FixedScheme scheme="dark">{server({}, false)}</FixedScheme>);
+      render(<FixedScheme scheme="dark">{server({}, false, false)}</FixedScheme>);
       expect(textsOf()).toEqual(mine);
       expect(mine).toEqual(['내일 오전에 봐요']);
     });
@@ -350,7 +362,7 @@ describe('sendArrival (#4455)', () => {
     });
 
     it('이어지는 행의 메아리는 시각을 그리지 않는다 (서버 사본의 연속 행과 같다)', () => {
-      render(<FixedScheme scheme="dark">{echo({createdAtMs: NOW}, false)}</FixedScheme>);
+      render(<FixedScheme scheme="dark">{echo({createdAtMs: NOW}, false, false)}</FixedScheme>);
       expect(screen.queryByTestId('row-time', {includeHiddenElements: true})).toBeNull();
     });
 
@@ -363,8 +375,18 @@ describe('sendArrival (#4455)', () => {
     it.each(['dark', 'light'] as const)(
       '%s: 말풍선의 펼친 스타일이 서버 사본과 같다 (색 한 번 튀지 않는다)',
       scheme => {
+        jest.useFakeTimers();
+        const spring = Animated.spring;
+        jest.spyOn(Animated, 'spring').mockImplementation((value, config) =>
+          spring(value, {...config, useNativeDriver: false}));
         const view = render(<FixedScheme scheme={scheme}>{echo()}</FixedScheme>);
+        const start = flat(screen.getByTestId('message-bubble').props.style);
+        act(() => { jest.advanceTimersByTime(120); });
+        const peak = flat(screen.getByTestId('message-bubble').props.style);
+        expect(peak.transform[0].scale).toBeCloseTo(1.02, 2);
+        act(() => { jest.advanceTimersByTime(136); });
         const mine = flat(screen.getByTestId('message-bubble').props.style);
+        expect(start).toEqual({...mine, transformOrigin: 'right bottom', transform: [{scale: 0.85}]});
         view.unmount();
         render(<FixedScheme scheme={scheme}>{server()}</FixedScheme>);
         const theirs = flat(screen.getByTestId('message-bubble').props.style);
@@ -436,6 +458,7 @@ describe('sendArrival (#4455)', () => {
           />
         </FixedScheme>,
       );
+      for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
       expect(screen.getByText('전송 실패')).toBeTruthy();
       // 옅기는 채움의 몫이다(#5294): 말풍선 전체의 불투명도 막이 아니라 옅힌 채움이라 글자가 바탕으로 녹지 않는다(대비는 messageBubble.test.tsx).
       const bubble = flat(screen.getByTestId('message-bubble').props.style);
@@ -488,6 +511,7 @@ describe('sendArrival (#4455)', () => {
         </FixedScheme>,
       );
       expect(screen.queryByLabelText('전송 중')).toBeNull();
+      for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
       expect(screen.getByText('전송 실패')).toBeTruthy();
       expect(screen.getByTestId('pending-resend')).toBeTruthy();
     });
@@ -528,6 +552,7 @@ describe('sendArrival (#4455)', () => {
         <FixedScheme scheme="dark">{echo({createdAtMs: NOW, status: 'failed'})}</FixedScheme>,
       );
       expect(screen.queryByTestId('pending-slow')).toBeNull();
+      for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
       expect(screen.getByText('전송 실패')).toBeTruthy();
     });
 
@@ -602,10 +627,11 @@ describe('sendArrival (#4455)', () => {
       return null;
     }
 
+    // 아래 셋은 줄 보기 배치(`layout: 'row'`)의 이름 줄 · 얼굴 칸 시계다 — 말풍선 배치의 내 글은 말풍선 왼쪽 칸에 선다(#6187, 아래 「좌우 배치」 묶음).
     it('흐름에 자리를 차지하지 않는다 — 머리 행은 폭·높이 0 상자에 절대 배치', () => {
       // 인라인으로 두면 이름 줄이 넘어가거나 줄 높이가 바뀌는 순간이 생긴다(= 1.5초에 생기는 높이 변화).
       render(
-        <FixedScheme scheme="dark">{echo({createdAtMs: NOW - SEND_SLOW_MS}, true)}</FixedScheme>,
+        <FixedScheme scheme="dark" bubble={ROW_LAYOUT}>{echo({createdAtMs: NOW - SEND_SLOW_MS}, true)}</FixedScheme>,
       );
       const mark = screen.getByTestId('pending-slow');
       expect(flat(mark.props.style)).toMatchObject({
@@ -625,7 +651,7 @@ describe('sendArrival (#4455)', () => {
 
     it('머리 행: 시계는 시각 바로 오른쪽 형제(폭·높이 0 상자)에 선다 — 서버 사본이 오면 시계만 사라진다', () => {
       const view = render(
-        <FixedScheme scheme="dark">{echo({createdAtMs: NOW - SEND_SLOW_MS}, true)}</FixedScheme>,
+        <FixedScheme scheme="dark" bubble={ROW_LAYOUT}>{echo({createdAtMs: NOW - SEND_SLOW_MS}, true)}</FixedScheme>,
       );
       const line = parentOfTestId(screen.toJSON(), 'row-time');
       expect(line).not.toBeNull();
@@ -640,7 +666,7 @@ describe('sendArrival (#4455)', () => {
       expect(findByTestId(next, 'pending-slow')).not.toBeNull();
       // 서버 사본의 같은 줄에는 시각만 있고 시계 상자는 없다.
       view.unmount();
-      render(<FixedScheme scheme="dark">{server({}, true)}</FixedScheme>);
+      render(<FixedScheme scheme="dark" bubble={ROW_LAYOUT}>{server({}, true)}</FixedScheme>);
       expect(screen.queryByTestId('pending-slow')).toBeNull();
       const copyLine = parentOfTestId(screen.toJSON(), 'row-time') as Json;
       const copyKids = (copyLine.children ?? []).filter(
@@ -664,7 +690,7 @@ describe('sendArrival (#4455)', () => {
 
     it('흐름에 자리를 차지하지 않는다 — 이어지는 행은 아바타 칸에 절대 배치', () => {
       render(
-        <FixedScheme scheme="dark">{echo({createdAtMs: NOW - SEND_SLOW_MS}, false)}</FixedScheme>,
+        <FixedScheme scheme="dark" bubble={ROW_LAYOUT}>{echo({createdAtMs: NOW - SEND_SLOW_MS}, false)}</FixedScheme>,
       );
       const mark = screen.getByTestId('pending-slow');
       const gutter = ancestorStyle(
@@ -712,17 +738,21 @@ describe('sendArrival (#4455)', () => {
     it('높이를 재기 전에는 목록 가장자리 밑에 숨어 있다 (가정 높이 × 배수)', () => {
       spyTiming();
       render(<FixedScheme scheme="dark">{echo({createdAtMs: NOW})}</FixedScheme>);
+      // 말풍선 배치의 내 글은 머리 행에도 얼굴 · 이름 줄이 없어 배수가 1.5 하나다(#6187).
       expect(row().transform[0].translateY).toBe(
-        SEND_ARRIVE_RISE_FACTOR_HEAD * SEND_ARRIVE_UNMEASURED_HEIGHT,
+        SEND_ARRIVE_RISE_FACTOR * SEND_ARRIVE_UNMEASURED_HEIGHT,
       );
     });
 
+    // 말풍선 배치(기본)는 내 글 줄에 머리가 없어 어느 줄이든 1.5배다(#6187, 시안 6 B5). 머리 배수(2.5)는 줄 보기 배치의 머리 행에만 남는다.
     it.each([
-      ['이어지는 행', false, SEND_ARRIVE_RISE_FACTOR],
-      ['머리 행', true, SEND_ARRIVE_RISE_FACTOR_HEAD],
-    ] as const)('%s: 시작 거리는 잰 높이의 %s배', (_name, startsGroup, factor) => {
+      ['말풍선 · 이어지는 행', undefined, false, SEND_ARRIVE_RISE_FACTOR],
+      ['말풍선 · 머리 행', undefined, true, SEND_ARRIVE_RISE_FACTOR],
+      ['줄 보기 · 이어지는 행', ROW_LAYOUT, false, SEND_ARRIVE_RISE_FACTOR],
+      ['줄 보기 · 머리 행', ROW_LAYOUT, true, SEND_ARRIVE_RISE_FACTOR_HEAD],
+    ] as const)('%s: 시작 거리는 잰 높이의 %s배', (_name, bubble, startsGroup, factor) => {
       spyTiming();
-      render(<FixedScheme scheme="dark">{echo({createdAtMs: NOW}, startsGroup)}</FixedScheme>);
+      render(<FixedScheme scheme="dark" bubble={bubble}>{echo({createdAtMs: NOW}, startsGroup)}</FixedScheme>);
       expect(factor).toBeGreaterThan(1);
       for (const height of [52, 130]) {
         act(() => {
@@ -762,6 +792,7 @@ describe('sendArrival (#4455)', () => {
 
     it('「동작 줄이기」면 애니메이션 호출 0, transform 없이 처음부터 자리에 선다', () => {
       const timing = spyTiming();
+      const spring = jest.spyOn(Animated, 'spring');
       render(
         <ReduceMotionRefContext.Provider value={{current: true}}>
           <FixedScheme scheme="dark">{echo({createdAtMs: NOW})}</FixedScheme>
@@ -770,6 +801,8 @@ describe('sendArrival (#4455)', () => {
       expect(timing).not.toHaveBeenCalled();
       expect(row().transform).toBeUndefined();
       expect(row().opacity).toBeUndefined();
+      expect(spring).not.toHaveBeenCalled();
+      expect(flat(screen.getByTestId('message-bubble').props.style).transform).toBeUndefined();
     });
 
     it('같은 메아리를 다시 마운트하면 두 번째 등장은 없다 (한 번만)', () => {
@@ -814,7 +847,8 @@ describe('sendArrival (#4455)', () => {
         return realTiming(value, {...config, useNativeDriver: false});
       }) as never);
 
-      render(<FixedScheme scheme="dark">{echo({createdAtMs: NOW})}</FixedScheme>);
+      // 줄 보기 배치의 머리 행 — 머리 배수(2.5)가 남은 유일한 자리다(#6187).
+      render(<FixedScheme scheme="dark" bubble={ROW_LAYOUT}>{echo({createdAtMs: NOW})}</FixedScheme>);
       expect(configs).toHaveLength(1);
       expect(configs[0]).toMatchObject({toValue: 0, duration: SEND_ARRIVE_MS, useNativeDriver: true});
       act(() => {
@@ -841,14 +875,10 @@ describe('sendArrival (#4455)', () => {
   });
 
   // -----------------------------------------------------------------------------
-  // 사다리 전용 칸 `send-arrive` — 웹에 짝이 없으므로 값이 아니라 **관계**를 단정한다
-  // (README §6 「폰에 값을 더할 때」: 값이 아니라 관계여야 웹이 다시 움직여도 산다).
+  // `send-arrive`의 웹 짝은 designSystem.test.ts에서 대조한다(README §6).
+  // 여기서는 이웃 칸과의 관계와 README에 적힌 길이를 확인한다.
   // -----------------------------------------------------------------------------
-  describe('사다리 전용 칸 send-arrive — 값이 아니라 관계 (planner 결정 2)', () => {
-    const MOTION_CSS = fs.readFileSync(
-      path.join(__dirname, '../../web/src/design/motion.css'),
-      'utf8',
-    );
+  describe('send-arrive와 이웃 칸의 관계 및 README의 길이', () => {
     const README = fs.readFileSync(
       path.join(__dirname, '../../../docs/design-system/README.md'),
       'utf8',
@@ -1126,6 +1156,54 @@ describe('sendArrivalHold (#4455)', () => {
     const confirmedRows = () => screen.queryAllByTestId('message-press').length;
     const echoRows = () => screen.queryAllByTestId('pending-row').length;
 
+    it('S-3: 0.85 → 1.02 → 1 동안 목록과 행, 말풍선의 배치 값은 그대로예요', () => {
+      spyTiming();
+      const spring = jest.spyOn(Animated, 'spring').mockImplementation(
+        () => ({start: jest.fn(), stop: jest.fn(), reset: jest.fn()}) as never,
+      );
+      render(tl(history, [echo()]));
+      expect(spring).toHaveBeenCalledTimes(1);
+      const [progress, config] = spring.mock.calls[0];
+      expect(config).toMatchObject({stiffness: 900, damping: 31, mass: 1, overshootClamping: false,
+        restDisplacementThreshold: 0.025, restSpeedThreshold: 0.4, toValue: 1, useNativeDriver: true});
+      const style = (id: string) => flat(screen.getByTestId(id).props.style);
+      const bubble = () => flat(within(screen.getByTestId('pending-row')).getByTestId('message-bubble').props.style);
+      fireEvent(screen.getByTestId('pending-row'), 'layout', {nativeEvent: {layout: {height: 60}}});
+      const layout = () => [style('timeline-list'), style('pending-row'), ...screen.getAllByTestId('message-row').map(n => flat(n.props.style))];
+      const before = layout();
+      const start = bubble();
+      const scroll = jest.spyOn(FlatList.prototype, 'scrollToOffset');
+      expect(before[1].transform).toEqual([{translateY: 90}]);
+      expect(start.transform).toEqual([{scale: 0.85}]);
+      // 시안 120ms의 꼭대기와 끝점. 줄 높이에 영향을 줄 수 있는 모든 스타일을 대조한다.
+      for (const fraction of [1.15, 1]) {
+        act(() => { (progress as Animated.Value).setValue(fraction); });
+        expect(bubble().transform[0].scale).toBeCloseTo(fraction === 1 ? 1 : 1.0225, 4);
+        expect(bubble()).toEqual({...start, transform: bubble().transform});
+        expect(layout()).toEqual(before);
+        expect(scroll).not.toHaveBeenCalled();
+      }
+      expect([SEND_ARRIVE_MS, SEND_ARRIVE_WINDOW_MS, SEND_SLOW_MS, SEND_MARK_APPEAR_MS]).toEqual([300, 1000, 1500, 180]);
+    });
+
+    it.each([true, false])('S-3: 이어 붙는 내 글의 앞 모서리 18 → 4, 동작 줄이기 %s', reduce => {
+      jest.spyOn(motionPreference, 'useReduceMotionRef').mockReturnValue({current: reduce});
+      const timing = spyTiming();
+      const first = mine(2, {createdAtMs: NOW - 1});
+      const view = render(tl([first], []));
+      const corner = () => flat(within(screen.getByTestId('message-row')).getByTestId('message-bubble').props.style).borderBottomRightRadius;
+      expect(corner()).toBe(18);
+      view.rerender(tl([first], [echo()]));
+      const joins = timing.mock.calls.filter(([, c]) => c.toValue === 4);
+      expect(joins).toHaveLength(reduce ? 0 : 1);
+      if (!reduce) {
+        expect(joins[0][1]).toMatchObject({duration: 180, easing: EASE_OUT, useNativeDriver: true});
+        expect(corner()).toBe(18);
+        act(() => { (joins[0][0] as Animated.Value).setValue(4); });
+      }
+      expect(corner()).toBe(4);
+    });
+
     it.each([
       ['POST 응답 경로 — 확정본과 pending 제거가 한 렌더', 30],
       ['등장 중간', 150],
@@ -1198,9 +1276,10 @@ describe('sendArrivalHold (#4455)', () => {
   // M2 · M3 · L2 — 같은 리뷰의 나머지를 관계로
   // -----------------------------------------------------------------------------
   describe('느린 전송 시계 — 줄바꿈 방지(M2)·글자 배율(M3)', () => {
+    // 줄 보기 배치의 이름 줄 · 얼굴 칸 시계(#6187 뒤로 그 배치에만 남는다).
     const slowEcho = (startsGroup: boolean) =>
       render(
-        <FixedScheme scheme="dark">
+        <FixedScheme scheme="dark" bubble={ROW_LAYOUT}>
           <PendingRow
             pending={echo({createdAtMs: NOW - SEND_SLOW_MS})}
             startsGroup={startsGroup}
@@ -1281,6 +1360,13 @@ describe('sendArrivalHold (#4455)', () => {
       }
       return at(y1, y2, (lo + hi) / 2);
     }
+
+    it.each([0.25, 0.5, 0.75])('x=%s 에서 폰 오름 함수와 웹 곡선이 같다', x => {
+      const css = /--motion-ease-send-arrive:\s*cubic-bezier\(([\d., ]+)\);/.exec(MOTION_CSS);
+      if (!css) throw new Error('웹 오름 곡선을 motion.css에서 찾지 못했다');
+      const [x1, y1, x2, y2] = css[1].split(',').map(Number);
+      expect(SEND_ARRIVE_EASE(x)).toBeCloseTo(cubicBezier(x1, y1, x2, y2, x), 5);
+    });
 
     it.each([0.1, 0.25, 0.5, 0.75, 0.9])('x=%s 에서 Buzz easeOutCubic 과 같다', x => {
       expect(SEND_ARRIVE_EASE(x)).toBeCloseTo(cubicBezier(0.215, 0.61, 0.355, 1, x), 2);
@@ -1585,6 +1671,31 @@ describe('sendArrivalStandby (#4455)', () => {
     /** 그려진 대기 서버 사본(낭독에서 숨긴 요소라 조회가 기본으로 건너뛴다). */
     const standbyRows = () => screen.queryAllByTestId('message-row-standby', {includeHiddenElements: true}).length;
 
+    it.each([false, true])('P-1 ~ P-9 확정 교체와 동작 줄이기(%s)', async reduce => {
+      jest.spyOn(motionPreference, 'useReduceMotion').mockReturnValue(reduce);
+      const timing = spyTiming();
+      const content = {body: 'abc', attachments: []};
+      const view = render(tl(history, [echo({...content, createdAtMs: NOW - 2000})]));
+      const clock = screen.getByTestId('pending-mark');
+      timing.mockClear();
+      view.rerender(tl([...history, mine(3, content)], []));
+      if (reduce) {
+        expect(echoes()).toBe(0);
+        expect(timing).not.toHaveBeenCalled();
+      } else {
+        expect(screen.getByTestId('pending-mark')).toBe(clock);
+        expect(screen.getByTestId('send-bubble-tone')).toBeTruthy();
+        expect(timing.mock.calls.map(([, c]) => [c.toValue, c.duration, c.useNativeDriver])).toEqual(
+          expect.arrayContaining([[0, 180, true], [1, 240, true]]),
+        );
+        act(() => jest.advanceTimersByTime(239));
+        expect(echoes()).toBe(1);
+        act(() => jest.advanceTimersByTime(1));
+        expect(echoes()).toBe(0);
+      }
+      await settle();
+    });
+
     it.each([
       ['POST 응답 경로(확정본과 pending 제거가 한 렌더)', 30],
       ['등장 중간', 150],
@@ -1804,6 +1915,7 @@ describe('sendArrivalStandbyTail (#4455)', () => {
     id === 'pending-row' ||
     id === 'attachment-preview' ||
     id === 'message-row' ||
+    id === 'message-bubble' ||
     id === 'message-row-standby';
   const seen: Record<string, Set<unknown>> = {};
   function trackInstances() {
@@ -1908,6 +2020,30 @@ describe('sendArrivalStandbyTail (#4455)', () => {
     jest.restoreAllMocks();
     resetArrivedForTest();
     expect(consoleErrors).toEqual([]);
+  });
+
+  it('긴 목록을 스크롤할 때 시계와 실패 단추가 바뀐 한 줄만 다시 그린다', async () => {
+    jest.spyOn(motionPreference, 'useReduceMotion').mockReturnValue(false);
+    const rows = Array.from({length: 120}, (_, index) => message(index + 1));
+    const text = echo({body: 'abc', attachments: [], sinceSeq: rows.length});
+    const view = render(tl(rows, [text]));
+    converge();
+    await settle();
+    fireEvent(screen.getByTestId('timeline-list'), 'scrollBeginDrag');
+    layoutPass();
+    for (const key of Object.keys(seen)) seen[key].clear();
+    act(() => jest.advanceTimersByTime(1000));
+    expect(screen.getByTestId('pending-mark')).toBeTruthy();
+    expect(instances('pending-row')).toBe(1);
+    expect(instances('message-row')).toBe(0);
+    expect(instances('message-bubble')).toBe(1);
+    seen['pending-row'].clear();
+    view.rerender(tl(rows, [{...text, status: 'failed'}]));
+    expect(screen.getByTestId('message-bubble-press')).toBeTruthy();
+    expect(instances('pending-row')).toBe(1);
+    expect(instances('message-row')).toBe(0);
+    expect(instances('message-bubble')).toBe(2);
+    await settle();
   });
 
   describe('사진 뒤에 서 있는 행은 대기 서버 사본이 끼어도 새 인스턴스로 다시 서지 않는다', () => {

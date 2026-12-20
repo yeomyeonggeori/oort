@@ -72,12 +72,12 @@ interface NewChannelDraft {
 const KINDS = [
   {
     id: 'public' as const,
-    label: '공개',
+    labelKey: 'channels.create.public' as const,
     detailKey: 'timeline.createChannel.publicDetail' as const,
   },
   {
     id: 'private' as const,
-    label: '비공개',
+    labelKey: 'channels.create.private' as const,
     detailKey: 'timeline.createChannel.privateDetail' as const,
   },
 ];
@@ -95,12 +95,13 @@ export function NewChannelSheet({
   onCreated?: (target: ChannelMemberAddTarget) => void;
   onClose: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   return (
     <PageSheet
       height="medium"
       onClose={onClose}
-      accessibilityLabel="새 채널"
-      scrimLabel="새 채널 닫기"
+      accessibilityLabel={formatMessage('channels.create.phoneTitle')}
+      scrimLabel={formatMessage('channels.create.phoneClose')}
       testID="new-channel-sheet">
       <SheetBody
         onOpenConversation={onOpenConversation}
@@ -230,12 +231,12 @@ function SheetBody({
   return (
     <>
       <SheetHeader
-        title="새 채널"
-        closeLabel="새 채널 닫기"
+        title={formatMessage('channels.create.phoneTitle')}
+        closeLabel={formatMessage('channels.create.phoneClose')}
         onClose={slideClose}
         closeTestID="new-channel-close"
         confirm={{
-          label: pending ? '채널 만드는 중' : '채널 만들기',
+          label: pending ? formatMessage('channels.create.creating') : formatMessage('channels.create.title'),
           onPress: () => void submit(),
           disabled,
           busy: pending,
@@ -247,7 +248,7 @@ function SheetBody({
             낱개로 두면 시트 몸의 섹션 간격(16)이 라벨과 입력, 입력과 규칙 줄 사이에도 들어가 규칙 줄이 입력과 다음 섹션의
             한가운데 떠서 어느 쪽 문장인지 위치로 안 갈린다(design-review r2 M2). */}
         <View style={styles.field} testID="new-channel-name-field">
-          <GroupLabel>채널 이름</GroupLabel>
+          <GroupLabel>{formatMessage('channels.create.nameLabel')}</GroupLabel>
           <InputPill
             icon={HOME_ICONS.hash}
             value={name}
@@ -263,7 +264,7 @@ function SheetBody({
             autoFocus
             returnKeyType="done"
             editable={!pending}
-            accessibilityLabel="채널 이름"
+            accessibilityLabel={formatMessage('channels.create.nameLabel')}
             // VoiceOver 도 같은 줄을 듣는다: 어기면 그 이유 > 저장될 이름 > 평소엔 안내.
             accessibilityHint={nameMessage ?? namePreview ?? nameRule}
             testID="new-channel-name"
@@ -277,11 +278,11 @@ function SheetBody({
           />
         </View>
 
-        <GroupCard label="공개 범위" testID="new-channel-kind">
+        <GroupCard label={formatMessage('channels.create.visibilityLabel')} testID="new-channel-kind">
           {KINDS.map(choice => (
             <ChoiceRow
               key={choice.id}
-              title={choice.label}
+              title={formatMessage(choice.labelKey)}
               detail={formatMessage(choice.detailKey)}
               // 설명은 화면에만 있지 않다 — VoiceOver 도 「공개」 뒤에 같은 문장을 듣는다(검수 r1 M7).
               accessibilityHint={formatMessage(choice.detailKey)}

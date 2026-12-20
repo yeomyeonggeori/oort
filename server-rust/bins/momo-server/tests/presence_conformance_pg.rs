@@ -16,7 +16,7 @@
 //!   4. **an agent cannot hold a declared status** — the domain guard matches no
 //!      row for `kind = 'agent'`, so even a bypassed route changes nothing.
 //!   5. **declared DND is bundled with the notification pause** (ADR-0124 증보
-//!      2, 성재 2026-09-27 「묶어」): choosing DND turns the pause on in the same
+//!      2 — 방해 금지와 알림 일시 중지를 한 트랜잭션으로 연동): choosing DND turns the pause on in the same
 //!      transaction, ending DND restores the pause that was there before, a
 //!      pause that was already on is kept, a timed DND gives the pause the same
 //!      expiry, and an explicit rule edit breaks the link.

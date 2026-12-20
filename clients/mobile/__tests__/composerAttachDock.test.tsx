@@ -181,7 +181,7 @@ describe('썸네일 모서리의 ✕ 는 작은 원, 누르는 면은 44 (#5325 
     pickPhotos(1);
     const remove = screen.getByTestId('attachment-draft-remove');
     const face = flat(remove.props.style);
-    // 옛 면: `space.xl + space.xs` = 28. 이보다 작아야 owner 의 「너무 크다」가 풀린다.
+    // 옛 면(`space.xl + space.xs` = 28)보다 작은 시각적 원 크기를 유지해 썸네일을 과도하게 가리지 않는다.
     expect(Number(face.width)).toBeLessThan(28);
     expect(Number(face.height)).toBeLessThan(28);
     expect(face.width).toBe(face.height);

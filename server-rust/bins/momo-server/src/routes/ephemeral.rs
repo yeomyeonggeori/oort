@@ -30,8 +30,8 @@
 //! The predicate is `momo_messaging::is_channel_member`: **the same function
 //! `routes::realtime::subscribe` calls** to decide whether Centrifugo may let
 //! this member subscribe to `ch:`/`typing:` at all. One predicate, two callers.
-//! The packet's warning — *"권한 검사를 두 벌 짜면 그 둘이 갈라지는 게 다음
-//! 결함이다"* — is answered by there being nothing to drift.
+//! Keeping permission checks in a single predicate prevents the two paths
+//! from drifting apart.
 //!
 //! `routes::realtime::issue_token`'s check was the packet's first candidate and
 //! it is **used but not sufficient**: it proves *scope + the member is active in

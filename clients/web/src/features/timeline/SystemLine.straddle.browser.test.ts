@@ -12,6 +12,8 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { measureHoverToolbarOverlap } from "../../../scripts/lib/hoverToolbarOverlap.mjs";
 import { MessageRow } from "./MessageRow";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { MessageHoverToolbar, type MessageActionCallbacks } from "./MessageActions";
 import { SystemLine } from "./SystemLine";
 import { SYSTEM_LINE_STRADDLE_CLEAR_CLASS } from "./spacing";
@@ -42,7 +44,10 @@ const OTHER = "00000000-0000-7000-8000-000000000101";
 const T0 = new Date("2026-10-27T03:00:00Z").getTime();
 const SERVER_LINE = "사람이 실행을 중단했어요.";
 
-beforeAll(() => {
+let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
+
+beforeAll(async () => {
+  koLocale = await koreanLocale();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(HTMLElement.prototype, "offsetParent", {
     configurable: true,
@@ -147,7 +152,7 @@ function html(node: ReactElement): string {
         createElement(
           OpenMemberProfileContext.Provider,
           { value: () => undefined },
-          createElement(QueryClientProvider, { client }, node)
+          createElement(QueryClientProvider, { client }, createElement(LocaleProvider, { locale: koLocale, children: node }))
         )
       )
     )

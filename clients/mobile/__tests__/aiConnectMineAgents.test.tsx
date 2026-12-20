@@ -3,7 +3,6 @@ import {cleanup, render, screen} from '@testing-library/react-native';
 import React from 'react';
 
 import {AiConnectCard} from '../src/features/aiConnect/AiConnectCard';
-import {AI_HUB_COPY} from '@momo/core/features/ai/aiHubModel';
 
 // AIH-4 (#3399): 폰 「내 계정 · 맥」 절의 내 구독으로 쓰는 에이전트 상태(읽기 전용).
 // 로그인은 맥에서 하고, Claude 에이전트는 보수 모드(#3397) 동안 「문의 중」이며
@@ -70,11 +69,11 @@ function textOf(testId: string): string {
 
 describe('폰 내 계정 절 — 내 구독으로 쓰는 에이전트 (AIH-4)', () => {
   it('로그인은 맥이라고 말하고, Claude 에이전트는 문의 중이며 부를 수 있다고 하지 않는다', () => {
-    ready([agent('a1', '성재-claude', ME), agent('a2', '서연-codex', 'other')], [conn('a1', 'claude_code'), conn('a2', 'codex')]);
+    ready([agent('a1', '지후-claude', ME), agent('a2', '서연-codex', 'other')], [conn('a1', 'claude_code'), conn('a2', 'codex')]);
     card();
-    expect(screen.getByText(AI_HUB_COPY.phoneAccountsNotice)).toBeTruthy();
+    expect(screen.getByText('로그인은 맥에서 해요.')).toBeTruthy();
     const text = textOf('ai-connect-card-mine-claude_code');
-    expect(text).toContain('에이전트 @성재-claude');
+    expect(text).toContain('에이전트 @지후-claude');
     expect(text).toContain('문의 중');
     expect(text).not.toMatch(/연결됨|부를 수 있|나만 부름|켜짐/);
     // 남의 Codex 에이전트는 내 줄에 오르지 않는다.
@@ -82,11 +81,11 @@ describe('폰 내 계정 절 — 내 구독으로 쓰는 에이전트 (AIH-4)', 
   });
 
   it('Codex 에이전트는 나만 부름이다', () => {
-    ready([agent('a3', '성재-codex', ME)], [conn('a3', 'codex')]);
+    ready([agent('a3', '지후-codex', ME)], [conn('a3', 'codex')]);
     card();
     const text = textOf('ai-connect-card-mine-codex');
-    expect(text).toContain('에이전트 @성재-codex');
-    expect(text).toContain('나만 부름');
+    expect(text).toContain('에이전트 @지후-codex');
+    expect(text).toContain('나만 부를 수 있어요');
   });
 
   it('못 읽으면 없다고 하지 않고 줄을 만들지 않는다', () => {
@@ -99,7 +98,7 @@ describe('폰 내 계정 절 — 내 구독으로 쓰는 에이전트 (AIH-4)', 
 
   it('범위를 주지 않으면 맥 안내 한 줄만 남는다(기존 호출부 그대로)', () => {
     card(false);
-    expect(screen.getByText(AI_HUB_COPY.phoneAccountsNotice)).toBeTruthy();
+    expect(screen.getByText('로그인은 맥에서 해요.')).toBeTruthy();
     expect(screen.queryByTestId('ai-connect-card-mine-agents')).toBeNull();
   });
 });

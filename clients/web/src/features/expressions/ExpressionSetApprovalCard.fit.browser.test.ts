@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 import type { Browser, Page } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { waitForRectSettle } from "@/testing/waitForSettle";
 
 // =============================================================================
 // 세트 카드 격자가 카드 폭을 따르는가, 한국어가 낱말 중간에서 꺾이지 않는가 (#5527, 검수 7c M2·M1)
@@ -19,6 +20,8 @@ import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestK
 // 엔진은 `ENGINES`(설치된 WebKit·Chromium 전부)다. 하나도 없으면 건너뛴다(다른 브라우저 시험과 같은 규약).
 // =============================================================================
 
+const HARNESS_ENTRY = "measure/expressionSetCardFit.harness.tsx";
+
 type Rig = { engine: EngineName; browser: Browser; origin: string };
 const rigs: Rig[] = [];
 let server: ViteDevServer | null = null;
@@ -29,13 +32,15 @@ beforeAll(async () => {
   cacheDir = mkdtempSync(join(tmpdir(), "oort-expression-set-fit-vite-"));
   server = await createServer({
     cacheDir,
+    // 앱 전체 대신 이 하네스가 쓰는 의존성만 미리 묶는다(#7648).
+    optimizeDeps: { entries: [HARNESS_ENTRY] },
     server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false },
     plugins: [{ name: "expression-set-fit-fixture", configureServer(vite) {
       vite.middlewares.use("/__expression-set-fit", async (_req, res) => {
         res.setHeader("Content-Type", "text/html");
         res.end(await vite.transformIndexHtml("/__expression-set-fit", `<!doctype html><html lang="ko"><head><style>
           html,body{margin:0}#root{margin:24px}
-          </style></head><body><div id="root"></div><script type="module">import {mountExpressionSetCardFitHarness} from '/measure/expressionSetCardFit.harness.tsx';mountExpressionSetCardFitHarness();</script></body></html>`));
+          </style></head><body><div id="root"></div><script type="module">import {mountExpressionSetCardFitHarness} from '/${HARNESS_ENTRY}';mountExpressionSetCardFitHarness();</script></body></html>`));
       });
     } }],
   });
@@ -45,6 +50,21 @@ beforeAll(async () => {
   if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
   const playwright = await import("playwright");
   for (const engine of ENGINES) rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }), origin: `http://127.0.0.1:${address.port}` });
+
+  // 첫 시험의 10초 이동 시한에 Vite 의존성 묶기와 모듈 변환이 들지 않도록 공유 서버를 실제 화면으로 한 번 데운다(#7648).
+  const rig = rigs[0]!;
+  const warm = await rig.browser.newContext({ serviceWorkers: "block" });
+  try {
+    const page = await warm.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("**/v1/**", (route) => route.fulfill({ status: 404, body: "" }));
+    await page.goto(`${rig.origin}/__expression-set-fit?card=set&fixture=normal&w=426`, { waitUntil: "domcontentloaded", timeout: 150_000 });
+    await page.getByTestId("expression-set").waitFor({ state: "visible", timeout: 150_000 });
+    expect(errors).toEqual([]);
+  } finally {
+    await warm.close();
+  }
 }, 180_000);
 
 afterAll(async () => {
@@ -67,9 +87,18 @@ async function openCard(rig: Rig, inner: number, query = "card=set&fixture=norma
   await page.goto(`${rig.origin}/__expression-set-fit?${query}&w=${outerFor(inner)}`);
   await page.locator('[data-testid="expression-set"], [data-testid="expression-plan"]').first().waitFor();
   await page.waitForFunction(() => document.fonts.status === "loaded");
-  // 첫 그림 전에 폭을 한 번 재므로 열 수는 곧 서 있다. 그림(칸 안의 img)이 다 그려질 때까지 기다린다.
-  if (query.startsWith("card=set")) await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="expression-set-tile"] img')].every((image) => (image as HTMLImageElement).complete));
-  await page.waitForTimeout(250);
+  // 첫 그림 전에 폭을 한 번 재므로 열 수는 곧 서 있다. 준비된 칸의 img가 모두 그려지고 상자가 멈출 때까지 기다린다.
+  if (query.startsWith("card=set")) {
+    await page.waitForFunction(() => {
+      const readyTiles = [...document.querySelectorAll('[data-testid="expression-set-tile"]:not([data-gray])')];
+      if (readyTiles.length === 0) return false;
+      return readyTiles.every((tile) => {
+        const image = tile.querySelector<HTMLImageElement>("img");
+        return image !== null && image.complete && image.naturalWidth > 0;
+      });
+    });
+  }
+  await waitForRectSettle(page, '[data-testid="expression-set"], [data-testid="expression-plan"]');
   return { page, errors, close: () => context.close() };
 }
 

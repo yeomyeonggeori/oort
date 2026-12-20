@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>종</title>
+  <path d="M32 9C22.5 9 18 16.5 18 26V35L12.5 44.5H51.5L46 35V26C46 16.5 41.5 9 32 9Z" fill="#fffefc"/>
+  <path d="M26.5 49.5a5.6 5.6 0 0 0 11 0"/>
+  <path d="M32 5.5V9"/>
+  <circle cx="46.5" cy="15" r="6.8" fill="#fffefc" stroke="none"/>
+  <circle cx="46.5" cy="15" r="4.8" fill="#ff8a3d" stroke="none"/>
+</svg>

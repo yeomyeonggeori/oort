@@ -10,6 +10,7 @@ import {
   type RemoteWorkDeps,
   type RemoteWorkOutcome,
 } from "@momo/core/features/settings/remoteWorkProfile";
+import { currentAccountClaim, getCurrentSlot } from "@/lib/session";
 import { desktopRemoteProfile, harnessProfileRemoteStatus } from "@/lib/tauri";
 import { readAiDefaults, writeAiDefaults } from "./aiDefaultsStore";
 import { readDesignParam } from "./aiMyAccountsModel";
@@ -54,6 +55,16 @@ export function useRemoteWork(): RemoteWorkView {
   return useSyncExternalStore(subscribe, () => view, () => view);
 }
 
+/** 계정 전환·로그아웃 때 열린 로그인 약속과 한 줄 안내·동기화 키를 비운다(ADR-0227 D5). */
+export function resetRemoteWorkView(): void {
+  const pending = loginResolver;
+  loginResolver = null;
+  syncedKey = null;
+  view = { applying: false, note: null, login: null };
+  pending?.(false);
+  emit();
+}
+
 /** 테스트: 저장 상태를 처음으로. */
 export function resetRemoteWorkForTest() {
   view = { applying: false, note: null, login: null };
@@ -64,8 +75,9 @@ export function resetRemoteWorkForTest() {
 const keyOf = (choice: RemoteWorkChoice | null) => (choice ? `${choice.harness}/${choice.label}` : "none");
 
 const realDeps: RemoteWorkDeps = {
-  set: (harness: LocalHarnessId, label: string | null) => desktopRemoteProfile.set(harness, label),
-  prepare: (harness, label) => desktopRemoteProfile.prepare(harness, label),
+  // As the account on screen: the shell takes it only from the one that registered this Mac (ADR-0227 마3-23).
+  set: (harness: LocalHarnessId, label: string | null) => desktopRemoteProfile.set(harness, label, currentAccountClaim()),
+  prepare: (harness, label) => desktopRemoteProfile.prepare(harness, label, currentAccountClaim()),
   status: (harness, label) => harnessProfileRemoteStatus({ harness, label }),
   signIn: (harness, label) =>
     new Promise<boolean>((resolve) => {
@@ -118,14 +130,18 @@ export async function chooseRemoteWorkAccount(
   deps: RemoteWorkDeps = currentDeps()
 ): Promise<RemoteWorkOutcome | null> {
   if (view.applying) return null;
+  const startedSlot = getCurrentSlot();
   const choice = profileChoice(ref);
   set({ applying: true, note: null });
   let outcome: RemoteWorkOutcome;
   try {
     outcome = await chooseRemoteWork(choice, deps);
   } finally {
-    set({ applying: false, login: null });
+    if (getCurrentSlot() === startedSlot) {
+      set({ applying: false, login: null });
+    }
   }
+  if (getCurrentSlot() !== startedSlot) return outcome;
   if (outcome.kind === "applied" || outcome.kind === "cleared") {
     syncedKey = keyOf(choice);
     const prefs: AiDefaultsPrefs = readAiDefaults();
@@ -147,11 +163,13 @@ export async function syncRemoteWorkAccount(
   deps: Pick<RemoteWorkDeps, "set"> = currentDeps()
 ): Promise<void> {
   if (view.applying) return;
+  const startedSlot = getCurrentSlot();
   const saved = prefs.remoteWork;
   const choice = saved ? profileChoice(saved) : null;
   const key = keyOf(choice);
   if (key === syncedKey) return;
   const outcome = await syncRemoteWork(choice, deps);
+  if (getCurrentSlot() !== startedSlot) return;
   if (outcome.kind === "refused" && QUIET_SYNC_CODES.has(outcome.code)) return;
   syncedKey = outcome.kind === "refused" ? null : key;
   set({ note: remoteWorkOutcomeText(outcome) });

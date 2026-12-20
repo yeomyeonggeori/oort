@@ -1,5 +1,7 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import {act, cleanup, renderHook} from '@testing-library/react-native';
 import {sendMessage, sendThreadReply, type Message} from '@momo/core/lib/api';
+import {createDeferred} from '@momo/core/testkit';
 
 import '../src/boot/polyfills';
 import {useTimeline} from '../src/features/conversation/useTimeline';
@@ -20,14 +22,6 @@ jest.mock('@momo/core/lib/api', () => ({
 
 function hook() {
   return renderHook(() => useTimeline(null, 'workspace', 'channel', 'self'));
-}
-
-function deferred<T>() {
-  let resolve: (value: T) => void = () => undefined;
-  const promise = new Promise<T>(done => {
-    resolve = done;
-  });
-  return {promise, resolve};
 }
 
 beforeEach(() => {
@@ -74,7 +68,7 @@ describe('useTimeline.discard — 보내지 못한 메시지를 이 기기에서
   });
 
   it('보내는 중인 행은 지우지 않는다. 응답이 오면 줄이 정리된다', async () => {
-    const first = deferred<Message>();
+    const first = createDeferred<Message>();
     jest.mocked(sendMessage).mockReturnValueOnce(first.promise);
     const view = hook();
     await act(async () => {
@@ -176,3 +170,6 @@ describe('useTimeline.discard — 보내지 못한 메시지를 이 기기에서
     expect(view.result.current.repliesPending('root')).toEqual([]);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

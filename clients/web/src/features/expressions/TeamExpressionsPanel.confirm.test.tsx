@@ -1,6 +1,8 @@
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 // @vitest-environment jsdom
 import { act } from "react";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor, type RenderResult } from "@testing-library/react";
 import { FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
 import { ExpressionStore } from "./ExpressionStore";
@@ -21,7 +23,7 @@ type Claim = { current: (() => void) | null };
 async function mountPanel(store = makeStore()) {
   await store.refresh();
   const claim: Claim = { current: null };
-  const view = render(<ExpressionsContext.Provider value={store}><TeamExpressionsPanel purpose="reaction" onPick={() => {}} escapeClaim={claim} /></ExpressionsContext.Provider>);
+  const view = render(<LocaleProvider locale={ko}><ExpressionsContext.Provider value={store}><TeamExpressionsPanel purpose="reaction" onPick={() => {}} escapeClaim={claim} /></ExpressionsContext.Provider></LocaleProvider>);
   return { store, claim, view };
 }
 // 항목 메뉴는 칸의 오른쪽 클릭(길게 누르기·메뉴 키와 같은 `contextmenu`)으로 열린다(owner 2026-11-07, #5453). 예전 「관리」 단추 자리가 칸이다.
@@ -32,6 +34,8 @@ async function chooseFromMenu(view: RenderResult, name: "신고하기" | "삭제
 }
 const step = (view: RenderResult) => view.queryByTestId("expression-confirm");
 
+let ko: Awaited<ReturnType<typeof koreanLocale>>;
+beforeAll(async () => { ko = await koreanLocale(); });
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear(); resetSettledApprovalsForTest(); vi.clearAllMocks();
@@ -52,7 +56,7 @@ describe("팀 표현 삭제·신고 확인은 고르개 안의 단계다 (#4986)
     const group = view.getByRole("group", { name: "팀 그림을 삭제할까요?" });
     expect(group.getAttribute("aria-describedby")).toBeTruthy();
     expect(view.queryByTestId("expression-grid")).toBeNull();
-    expect(view.queryByLabelText("Search GIFs")).toBeNull();
+    expect(view.queryByLabelText("GIF 검색")).toBeNull();
   });
 
   it("초점은 「취소」로 들어가고, 취소하면 그 항목의 칸으로 돌아간다", async () => {
@@ -85,7 +89,7 @@ describe("팀 표현 삭제·신고 확인은 고르개 안의 단계다 (#4986)
     await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(step(view)).toBeNull());
     expect(view.queryByRole("button", { name: "기절 반응으로 고르기" })).toBeNull();
-    expect(document.activeElement).toBe(view.getByLabelText("Search GIFs"));
+    expect(document.activeElement).toBe(view.getByLabelText("GIF 검색"));
   });
 
   it("보내는 동안 초점을 쥔 단추는 disabled가 되지 않고 자기 진행으로 잠기지 않아서 초점이 body로 떨어지지 않는다", async () => {

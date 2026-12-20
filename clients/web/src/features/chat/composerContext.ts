@@ -12,7 +12,7 @@ export interface ComposerContextHost {
   routine?: true;
 }
 
-export const COMPOSER_CONTEXT_HOST_OFFLINE = "일하는 곳 · 연결 안 됨";
+export const COMPOSER_CONTEXT_HOST_OFFLINE_KEY = "chat.composer.hostOffline" as const;
 
 /**
  * 에이전트 DM 의 「이 에이전트가 일하는 곳」 칩. 이미 있는 정보(`hostOnline`)만 쓴다: 명부에 호스트
@@ -25,7 +25,8 @@ export const COMPOSER_CONTEXT_HOST_OFFLINE = "일하는 곳 · 연결 안 됨";
  */
 export function composerContextHost(
   dmAgent: Pick<RosterMember, "kind" | "hostOnline"> | null,
-  routine?: Pick<RoutineHint, "typicalMinutes">
+  routine: Pick<RoutineHint, "typicalMinutes"> | undefined,
+  offlineText: string
 ): ComposerContextHost | null {
   if (dmAgent === null || dmAgent.kind !== "agent") return null;
   if (typeof dmAgent.hostOnline !== "boolean") return null;
@@ -34,7 +35,7 @@ export function composerContextHost(
   if (routine !== undefined) {
     return { online: false, text: routineWaitText(routine), routine: true };
   }
-  return { online: false, text: COMPOSER_CONTEXT_HOST_OFFLINE };
+  return { online: false, text: offlineText };
 }
 
 /** 띠가 서는가: 인용 중이거나 호스트 칩이 있을 때. */

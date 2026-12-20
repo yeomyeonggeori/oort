@@ -62,7 +62,8 @@ export interface DroppedBatch {
 
 export function useComposerDropZone(
   onFiles: (files: File[], batch?: DroppedBatch) => void,
-  enabled = true
+  enabled = true,
+  onPasteRefused?: () => void
 ): ComposerDropZone {
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);
@@ -136,17 +137,28 @@ export function useComposerDropZone(
 
   const onPaste = useCallback(
     (event: ClipboardEvent) => {
-      if (!enabled) return;
       const data = event.clipboardData;
       if (!data) return;
-      const files = Array.from(data.files);
+      // Chromium 계열 앱의 「이미지 복사」는 그림과 `text/html`을 함께 싣는다.
+      // `items`가 엔진이 실제 붙일 파일을 가장 직접적으로 말하므로 먼저 읽고,
+      // 파일 항목을 못 얻은 엔진에서만 `files`로 물러난다.
+      const itemFiles = Array.from(data.items)
+        .filter((item) => item.kind === "file")
+        .map((item) => item.getAsFile())
+        .filter((file): file is File => file !== null);
+      const files = itemFiles.length > 0 ? itemFiles : Array.from(data.files);
       if (files.length === 0) return;
-      // 글과 함께 온 이미지 렌디션이면 글이 우선이다. 파일만 있을 때에만 가로챈다.
-      if (Array.from(data.types).some((type) => type.startsWith("text/"))) return;
+      // 표 계산기·문서처럼 사람이 읽을 글과 그림 렌디션이 함께 오면 글이 우선이다.
+      // HTML·주소만 얹힌 복사와 공백·객체 대체 문자(U+FFFC)는 글이 아니다.
+      if (data.getData("text/plain").replace(/[\uFFFC\s]/gu, "") !== "") return;
       event.preventDefault();
+      if (!enabled) {
+        onPasteRefused?.();
+        return;
+      }
       onFiles(files);
     },
-    [enabled, onFiles]
+    [enabled, onFiles, onPasteRefused]
   );
 
   return { dragging, onDragEnter, onDragOver, onDragLeave, onDrop, onPaste };

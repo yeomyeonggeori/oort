@@ -92,7 +92,7 @@ export function WorkRequestOpenSuggestion({
           data-testid="work-request-suggest-line"
         >
           <Laptop className="size-4 shrink-0 text-icon" aria-hidden="true" />
-          <span className="min-w-0 flex-1 break-keep">{commandSuggestOneLine(card)}</span>
+          <span className="min-w-0 flex-1 break-keep">{commandSuggestOneLine(formatMessage, card)}</span>
         </p>
       </div>
     );
@@ -147,7 +147,7 @@ export function WorkRequestOpenSuggestion({
           {initial}
         </span>
         <h3 id={headingId} className="min-w-0 break-keep text-meta font-semibold text-agent">
-          {commandSuggestHead(card)}
+          {commandSuggestHead(formatMessage, card)}
         </h3>
       </div>
       <div className="flex min-w-0 items-center gap-3 px-3 py-3">

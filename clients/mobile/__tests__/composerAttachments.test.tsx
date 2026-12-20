@@ -1,5 +1,6 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import {
-  ATTACH_COPY,
+  ATTACH_COPY as ATTACH_KEYS,
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS_PER_MESSAGE,
   beginUpload,
@@ -8,12 +9,15 @@ import {
   failUpload,
   INLINE_PREVIEW_MAX_BYTES,
   progressUpload,
-  uploadIssueCopy,
-  uploadIssueNext,
+  uploadIssueKey,
+  uploadIssueNextKey,
   verifyUpload,
   type AttachmentDraft,
 } from '@momo/core/features/attachments/model';
 import * as declareModule from '@momo/core/features/attachments/declareImageSize';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createDeferred, createMessageCopy} from '@momo/core/testkit';
+import type {LocalePreferencePort} from '@momo/core/i18n';
 import {ApiError} from '@momo/core/lib/api';
 import * as api from '@momo/core/lib/api';
 import {NetworkError} from '@momo/core/lib/http';
@@ -37,6 +41,9 @@ import {
   space,
 } from '../src/design/tokens';
 import {FixedScheme} from '../src/design/theme';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
+import {MENU_CLOSE_WATCHDOG_MS} from '../src/design/motion';
 import {ATTACH_MENU} from '../src/features/attachments/AttachMenu';
 import {AttachmentTray} from '../src/features/attachments/AttachmentTray';
 import {Composer} from '../src/features/conversation/Composer';
@@ -44,6 +51,8 @@ import {
   addPickedFiles,
   attachmentSurfaceKey,
   clearAllAttachmentDrafts,
+  draftPickedUri,
+  dropDraft,
   resetAttachmentDraftsForTest,
   takeSent,
   useAttachmentSurface,
@@ -61,6 +70,30 @@ import * as uploadTransport from '../src/features/attachments/uploadTransport';
 import {SessionProvider, useSession} from '../src/session/useSession';
 import {recordDeviceOnline} from '../src/features/connection/deviceOnline';
 import {installAppClock} from './fixtures/fakeClock';
+
+// 이 스위트는 가짜 파일 경로(`file:///photos/a.jpg` 등)로 업로드 상태 전이와 가로세로 선언을 격리 시험한다.
+// 실제 바이트 정리 · 축소 · 실패 차단은 `imageSanitize.test.ts`와 `imageSanitize.entryPaths.test.tsx`가 목 없이 검증한다.
+jest.mock('../src/features/attachments/imageSanitize', () => ({
+  sanitizePickedAttachment: jest.fn(async (file: unknown) => ({
+    ok: true,
+    file,
+    declaredSize: null,
+    rewritten: false,
+  })),
+}));
+
+// 문장은 사전에 있고 `ATTACH_COPY`·`uploadIssueKey`는 키다(#6058). 폰은 공급자 밖에서 한국어로 물러나므로 이 시험은 제품과 같은 한국어
+// 생성물로 키를 풀어 예전 한국어 문장을 그대로 단정한다.
+const ko = createMessageCopy({messageLocale: 'ko-KR', catalog: koCatalog});
+const ATTACH_COPY = Object.fromEntries(
+  Object.entries(ATTACH_KEYS).map(([name, key]) => [name, ko(key as never)]),
+) as Record<keyof typeof ATTACH_KEYS, string>;
+const uploadIssueCopy = (issue: Parameters<typeof uploadIssueKey>[0]) =>
+  ko(uploadIssueKey(issue));
+const uploadIssueNext = (issue: Parameters<typeof uploadIssueNextKey>[0]) => {
+  const key = uploadIssueNextKey(issue);
+  return key === null ? null : ko(key);
+};
 
 const EMPTY = makeDirectory([]);
 const TARGET = {workspaceId: 'ws-1', channelId: 'channel-1'};
@@ -86,6 +119,7 @@ interface DocumentPickerMock {
 }
 
 interface FileSystemMock {
+  __files: Set<string>;
   __state: {
     uploads: Array<{
       url: string;
@@ -312,6 +346,7 @@ describe('picker·native upload 단위 배선', () => {
           mime: 'image/jpeg',
           sizeBytes: 7,
           sizeKnown: true,
+          uploadSource: 'library',
         },
       ],
     });
@@ -324,6 +359,7 @@ describe('picker·native upload 단위 배선', () => {
           mime: 'application/pdf',
           sizeBytes: 9,
           sizeKnown: true,
+          uploadSource: 'file',
         },
       ],
     });
@@ -353,6 +389,7 @@ describe('picker·native upload 단위 배선', () => {
             mime: 'image/jpeg',
             sizeBytes: 12,
             sizeKnown: true,
+            uploadSource: 'camera',
           },
         ],
       });
@@ -441,6 +478,7 @@ describe('picker·native upload 단위 배선', () => {
           mime: 'application/octet-stream',
           sizeBytes: 0,
           sizeKnown: false,
+          uploadSource: 'file',
         },
       ],
     });
@@ -549,7 +587,12 @@ describe('Composer 첨부 렌더·발송', () => {
     fireEvent.changeText(screen.getByTestId('composer-input'), '검토 부탁해요');
     await openPicker('file');
     await waitFor(() =>
-      expect(screen.getByText(new RegExp(ATTACH_COPY.uploaded))).toBeTruthy(),
+      expect(
+        screen.getByTestId('attachment-draft').props.accessibilityLabel,
+      ).toMatch(new RegExp(ATTACH_COPY.uploaded)),
+    );
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '8 B',
     );
     fireEvent.press(screen.getByTestId('composer-send'));
 
@@ -588,6 +631,179 @@ describe('Composer 첨부 렌더·발송', () => {
     expect(card.left).toBe(10);
     expect(card.top + card.height).toBe(830);
     measure.mockRestore();
+  });
+
+  describe('복사해 둔 그림 붙여넣기 단추 (#6367)', () => {
+    const paste = (
+      jest.requireMock('expo-clipboard') as {
+        __paste: {hasImage: boolean; asked: number; pasteButtons: Array<Record<string, unknown>>};
+      }
+    ).__paste;
+    const PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    beforeEach(() => {
+      paste.hasImage = false;
+      paste.asked = 0;
+      paste.pasteButtons.length = 0;
+      createUpload.mockReturnValue(new Promise(() => {}));
+    });
+
+    const openMenu = async () => {
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('composer-attach'));
+      });
+    };
+
+    it('그림이 없으면 메뉴를 열 때 한 번 「있는지」만 묻고 단추는 없다 — 열 때마다 한 번이다', async () => {
+      renderComposer();
+      expect(paste.asked).toBe(0);
+      await openMenu();
+      expect(paste.asked).toBe(1);
+      expect(screen.queryByTestId('attachment-paste-button')).toBeNull();
+      expect(screen.getByTestId('attach-menu')).toBeTruthy();
+      // 메뉴를 닫았다가 다시 열면 그때 한 번 더 묻는다(재열기 2회).
+      fireEvent.press(
+        screen.getByTestId('attach-menu-backdrop', {includeHiddenElements: true}),
+      );
+      act(() => {
+        jest.advanceTimersByTime(MENU_CLOSE_WATCHDOG_MS);
+      });
+      expect(screen.queryByTestId('attach-menu')).toBeNull();
+      expect(paste.asked).toBe(1);
+      await openMenu();
+      expect(paste.asked).toBe(2);
+      expect(screen.queryByTestId('attachment-paste-button')).toBeNull();
+      expect(screen.getByTestId('attach-menu')).toBeTruthy();
+    });
+
+    it('그림이 있으면 화면에 단추가 하나 서고, 누르면 첨부 1개가 서며 메뉴가 닫힌다 — 보내지는 않는다', async () => {
+      paste.hasImage = true;
+      const surface = renderHook(() =>
+        useAttachmentSurface(attachmentSurfaceKey(TARGET)),
+      );
+      const {onSend} = renderComposer();
+      await openMenu();
+      expect(paste.asked).toBe(1);
+      expect(
+        screen.getAllByTestId('attachment-paste-button', {
+          includeHiddenElements: true,
+        }),
+      ).toHaveLength(1);
+      expect(surface.result.current.drafts).toHaveLength(0);
+      await act(async () => {
+        screen.getByTestId('attachment-paste-button').props.onPress({
+          type: 'image',
+          data: PNG,
+          size: {width: 1, height: 1},
+        });
+      });
+      expect(surface.result.current.drafts).toHaveLength(1);
+      expect(surface.result.current.drafts[0].mime).toBe('image/png');
+      expect(surface.result.current.pickerIssue).toBeNull();
+      expect(onSend).not.toHaveBeenCalled();
+      // 닫힘이 끝나면 메뉴가 내려간다.
+      act(() => {
+        jest.advanceTimersByTime(MENU_CLOSE_WATCHDOG_MS);
+      });
+      expect(screen.queryByTestId('attach-menu')).toBeNull();
+      // 단추를 누른 뒤 클립보드를 다시 묻지 않는다.
+      expect(paste.asked).toBe(1);
+      expect(imagePicker.launchImageLibraryAsync).not.toHaveBeenCalled();
+    });
+
+    it('받은 그림이 깨져 있으면 첨부 없이 실패를 말한다', async () => {
+      paste.hasImage = true;
+      const surface = renderHook(() =>
+        useAttachmentSurface(attachmentSurfaceKey(TARGET)),
+      );
+      renderComposer();
+      await openMenu();
+      await act(async () => {
+        screen.getByTestId('attachment-paste-button').props.onPress({
+          type: 'image',
+          data: 'data:image/png;base64,',
+        });
+      });
+      expect(surface.result.current.drafts).toHaveLength(0);
+      expect(surface.result.current.pickerIssue).toBe('unavailable');
+    });
+
+    it('19개가 채워진 상태에서 2장을 붙여넣으면 20개만 받고, 기존 상한 거절 문장을 한 번 보이며, 넘친 임시 파일은 남지 않는다', async () => {
+      const key = attachmentSurfaceKey(TARGET);
+      addPickedFiles(
+        key,
+        TARGET,
+        Array.from({length: MAX_ATTACHMENTS_PER_MESSAGE - 1}, (_, index) => ({
+          uri: `file:///docs/${index}.txt`,
+          name: `${index}.txt`,
+          mime: 'text/plain',
+          sizeBytes: 1,
+          sizeKnown: true,
+        })),
+      );
+      paste.hasImage = true;
+      const surface = renderHook(() => useAttachmentSurface(key));
+      renderComposer();
+      await openMenu();
+      const pasteButton = screen.getByTestId('attachment-paste-button');
+      const payload = {type: 'image', data: PNG, size: {width: 1, height: 1}};
+      expect(() => {
+        act(() => {
+          pasteButton.props.onPress(payload);
+          pasteButton.props.onPress(payload);
+        });
+      }).not.toThrow();
+      expect(surface.result.current.drafts).toHaveLength(
+        MAX_ATTACHMENTS_PER_MESSAGE,
+      );
+      const notices = screen.getAllByTestId('attachment-rejected');
+      expect(notices).toHaveLength(1);
+      expect(
+        screen.getByText(
+          ko('attachments.tray.overflow', {
+            count: 1,
+            max: MAX_ATTACHMENTS_PER_MESSAGE,
+          }),
+        ),
+      ).toBeTruthy();
+      // 20번째로 들어간 1장의 임시 파일만 존재하고, 넘친 2번째 그림의 임시 파일은 남지 않는다.
+      const admittedUri = draftPickedUri(
+        surface.result.current.drafts[MAX_ATTACHMENTS_PER_MESSAGE - 1].localId,
+      );
+      expect(admittedUri).toBeDefined();
+      expect([...fileSystem.__files]).toEqual([admittedUri]);
+      // 20번째 첨부를 빼면 남은 임시 파일은 0개다.
+      act(() => {
+        dropDraft(
+          key,
+          surface.result.current.drafts[MAX_ATTACHMENTS_PER_MESSAGE - 1].localId,
+        );
+      });
+      expect(fileSystem.__files.size).toBe(0);
+    });
+
+    it('메뉴가 닫히는 동안 두 번째 onPaste 가 와도 첨부 수가 변하지 않는다', async () => {
+      const key = attachmentSurfaceKey(TARGET);
+      paste.hasImage = true;
+      const surface = renderHook(() => useAttachmentSurface(key));
+      renderComposer();
+      await openMenu();
+      const pasteButton = screen.getByTestId('attachment-paste-button');
+      const payload = {type: 'image', data: PNG, size: {width: 1, height: 1}};
+      await act(async () => {
+        pasteButton.props.onPress(payload);
+      });
+      expect(surface.result.current.drafts).toHaveLength(1);
+      // 닫힘 애니메이션 중이라 메뉴가 아직 화면에 서 있다.
+      expect(screen.getByTestId('attach-menu')).toBeTruthy();
+      await act(async () => {
+        screen.getByTestId('attachment-paste-button').props.onPress(payload);
+      });
+      expect(surface.result.current.drafts).toHaveLength(1);
+      expect(screen.queryByTestId('attachment-rejected')).toBeNull();
+      expect(fileSystem.__files.size).toBe(1);
+    });
   });
 
   it('첨부 상한에 닿으면 + 가 막히고 이유는 해요체로 말한다 — 메뉴도 햅틱도 없다 (#4180)', () => {
@@ -814,7 +1030,12 @@ describe('Composer 첨부 렌더·발송', () => {
     fileSystem.__state.uploadStatus = 200;
     fireEvent.press(screen.getByTestId('attachment-draft-retry'));
     await waitFor(() =>
-      expect(screen.getByText(new RegExp(ATTACH_COPY.uploaded))).toBeTruthy(),
+      expect(
+        screen.getByTestId('attachment-draft').props.accessibilityLabel,
+      ).toMatch(new RegExp(ATTACH_COPY.uploaded)),
+    );
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '8 B',
     );
 
     expect(createUpload).toHaveBeenCalledTimes(2);
@@ -1099,6 +1320,174 @@ describe('#1703 M-2 후속 폴리시', () => {
     expect(status).not.toContain('0 B');
   });
 
+  it('올리는 중인 파일 칩은 이름 · 크기 · 진행 막대만 보이고, 진행률은 낭독에 남으며, 끝나면 막대가 사라지고 높이 변화 0 (#6678)', () => {
+    const ready = draft('q5', {
+      name: '보고서.pdf',
+      mime: 'application/pdf',
+      sizeBytes: 2048,
+      sizeKnown: true,
+    });
+    const uploading = beginUpload([ready], ready.localId)[0];
+    const view = renderTray([uploading]);
+
+    // 첫 측정 전: 보이는 글은 크기만, 진행 막대 indeterminate + 낭독 이름 유지
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '2 KB',
+    );
+    expect(
+      String(screen.getByTestId('attachment-draft-status').props.children),
+    ).not.toContain(ATTACH_COPY.uploading);
+    expect(
+      String(screen.getByTestId('attachment-draft-status').props.children),
+    ).not.toContain('%');
+    expect(
+      screen.getByTestId('attachment-draft').props.accessibilityLabel,
+    ).toContain(ATTACH_COPY.uploading);
+    expect(
+      screen.getByTestId('attachment-draft-progress').props.accessibilityLabel,
+    ).toBe('보고서.pdf 업로드 중');
+    const uploadingChipStyle = flatten(
+      screen.getByTestId('attachment-draft').props.style,
+    );
+    const uploadingSlotStyle = flatten(
+      screen.getByTestId('attachment-draft-progress-slot').props.style,
+    );
+    expect(uploadingSlotStyle.position).toBe('absolute');
+
+    // 측정 후: 보이는 글은 여전히 크기만(진행률 글 0), 낭독 이름과 progressbar 값에 42% 유지
+    const measured = progressUpload([uploading], ready.localId, 0.42)[0];
+    view.rerenderDrafts([measured]);
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '2 KB',
+    );
+    expect(
+      String(screen.getByTestId('attachment-draft-status').props.children),
+    ).not.toContain(ATTACH_COPY.uploading);
+    expect(
+      String(screen.getByTestId('attachment-draft-status').props.children),
+    ).not.toContain('42%');
+    expect(
+      screen.getByTestId('attachment-draft').props.accessibilityLabel,
+    ).toContain('42%');
+    expect(
+      screen.getByTestId('attachment-draft-status').props.accessibilityLabel,
+    ).toContain('42%');
+    expect(
+      screen.getByTestId('attachment-draft-progress').props.accessibilityValue,
+    ).toEqual({min: 0, max: 100, now: 42});
+
+    // 완료: 막대 사라짐, 보이는 글은 크기만 그대로, 칩 최소 높이와 절대 배치 슬롯 유지(높이 변화 0)
+    const done = completeDraftUpload([measured], ready.localId, 'att-q5')[0];
+    view.rerenderDrafts([done]);
+    expect(screen.queryByTestId('attachment-draft-progress')).toBeNull();
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '2 KB',
+    );
+    expect(
+      screen.getByTestId('attachment-draft-status').props.accessibilityLabel,
+    ).toContain(ATTACH_COPY.uploaded);
+    expect(
+      screen.getByTestId('attachment-draft').props.accessibilityLabel,
+    ).toContain(ATTACH_COPY.uploaded);
+    expect(
+      flatten(screen.getByTestId('attachment-draft').props.style).minHeight,
+    ).toBe(uploadingChipStyle.minHeight);
+    expect(
+      flatten(screen.getByTestId('attachment-draft-progress-slot').props.style),
+    ).toEqual(uploadingSlotStyle);
+
+    // 실패: 실패 문장과 「다시 시도」 단추가 그대로 선다
+    const failed = failUpload([ready], ready.localId, 'unavailable')[0];
+    view.rerenderDrafts([failed]);
+    expect(
+      String(screen.getByTestId('attachment-draft-status').props.children),
+    ).toContain(uploadIssueCopy('unavailable'));
+    expect(screen.getByTestId('attachment-draft-retry')).toBeTruthy();
+
+    // 크기 미측정 + 업로드 중: 0 B도 진행률 글도 보이지 않고 낭독에만 남는다
+    const unknownUploading = progressUpload(
+      beginUpload(
+        [draft('q5-unk', {sizeBytes: 0, sizeKnown: false})],
+        'q5-unk',
+      ),
+      'q5-unk',
+      0.5,
+    )[0];
+    view.rerenderDrafts([unknownUploading]);
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '',
+    );
+    expect(
+      screen.getByTestId('attachment-draft').props.accessibilityLabel,
+    ).toContain(ATTACH_COPY.uploading);
+    expect(
+      screen.getByTestId('attachment-draft').props.accessibilityLabel,
+    ).toContain('50%');
+
+    // 대기 중 · 확인 중은 진행 막대 없이 상태 문장을 그대로 보인다
+    const verifying = {
+      ...verifyUpload([measured], ready.localId)[0],
+      localId: 'q5-verifying',
+    };
+    view.rerenderDrafts([ready, verifying]);
+    expect(screen.queryByTestId('attachment-draft-progress')).toBeNull();
+    const statuses = screen.getAllByTestId('attachment-draft-status');
+    expect(String(statuses[0].props.children)).toContain(ATTACH_COPY.queued);
+    expect(String(statuses[1].props.children)).toContain(ATTACH_COPY.verifying);
+  });
+
+  it('영어 기기의 올리는 중 파일 칩에는 한글 0, 보이는 진행률 글 0, 낭독 이름 유지 (#6678)', async () => {
+    const enPort: LocalePreferencePort = {
+      readPreference: () => 'system',
+      writePreference: () => {},
+      readDevice: () => ({languages: ['en-US'], timeZone: 'UTC'}),
+    };
+    const uploading = progressUpload(
+      beginUpload(
+        [
+          draft('q5-en', {
+            name: 'report.pdf',
+            mime: 'application/pdf',
+            sizeBytes: 2048,
+            sizeKnown: true,
+          }),
+        ],
+        'q5-en',
+      ),
+      'q5-en',
+      0.65,
+    )[0];
+    render(
+      <MobileLocaleProvider
+        createController={() => createMobileLocaleController({port: enPort})}>
+        <FixedScheme scheme="light">
+          <AttachmentTray
+            drafts={[uploading]}
+            pickerIssue={null}
+            onRemove={jest.fn()}
+            onRetry={jest.fn()}
+            onClear={jest.fn()}
+          />
+        </FixedScheme>
+      </MobileLocaleProvider>,
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('attachment-draft-progress').props
+          .accessibilityLabel,
+      ).toBe('Uploading report.pdf'),
+    );
+    expect(screen.getByTestId('attachment-draft-status').props.children).toBe(
+      '2 KB',
+    );
+    const chipLabel = String(
+      screen.getByTestId('attachment-draft').props.accessibilityLabel,
+    );
+    expect(chipLabel).toContain('Uploading');
+    expect(chipLabel).toContain('65%');
+    expect(chipLabel).not.toMatch(/[가-힣]/);
+  });
+
   it('트레이 상한은 TOUCH_TARGET 대신 명명 측정을 소비한다', () => {
     render(
       <FixedScheme scheme="light">
@@ -1337,16 +1726,6 @@ describe('올린 사진·GIF 의 가로세로 선언 (#5469, ADR-0151 증보 9)'
       }
     });
 
-  function deferred<T>() {
-    let resolve!: (value: T) => void;
-    let reject!: (error: unknown) => void;
-    const promise = new Promise<T>((ok, no) => {
-      resolve = ok;
-      reject = no;
-    });
-    return {promise, resolve, reject};
-  }
-
   function watchSurface() {
     const surface = renderHook(() => useAttachmentSurface(KEY));
     return {
@@ -1412,7 +1791,7 @@ describe('올린 사진·GIF 의 가로세로 선언 (#5469, ADR-0151 증보 9)'
   // 순서의 증거는 이 시험이다: 선언이 **아직 돌아오지 않은** 때의 초안은 끝남이 아니다 — 끝남(= 보내기 가능)은 선언 뒤에 온다. 끝남 뒤에 선언을
   // 부르면(그 사이에 전송이 첨부를 묶으면 서버가 같은 404 로 돌려준다) 이 시점의 초안이 이미 `uploaded` 다.
   it('선언이 아직 끝나지 않았으면 초안은 끝남이 아니다 — 끝나는 순간에 끝남이 된다(선언은 보내기 가능으로 바뀌기 전이다)', async () => {
-    const held = deferred<api.AttachmentMedia>();
+    const held = createDeferred<api.AttachmentMedia>();
     declareMedia.mockReturnValue(held.promise);
     const watch = watchSurface();
     act(() => pick());
@@ -1454,7 +1833,7 @@ describe('올린 사진·GIF 의 가로세로 선언 (#5469, ADR-0151 증보 9)'
   });
 
   it('재는 일은 올리기를 시작할 때 한다 — 완료를 기다리지 않는다', async () => {
-    const heldComplete = deferred<ReturnType<typeof photoRow>>();
+    const heldComplete = createDeferred<ReturnType<typeof photoRow>>();
     completeUpload.mockReturnValue(heldComplete.promise);
     act(() => pick());
     await settle();
@@ -1603,7 +1982,7 @@ describe('올린 사진·GIF 의 가로세로 선언 (#5469, ADR-0151 증보 9)'
   it('선언하는 동안 로그아웃하면 옛 초안이 새 계정 표면에서 끝남이 되지 않는다', async () => {
     // 새 계정의 초안이 옛 초안과 같은 로컬 id 를 받게 해서, 옛 흐름이 되살아나 새 초안을 건드리면 눈에 보이게 한다.
     spy(jest.spyOn(globalThis.crypto, 'randomUUID')).mockReturnValue('00000000-0000-4000-8000-0000000000aa');
-    const held = deferred<api.AttachmentMedia>();
+    const held = createDeferred<api.AttachmentMedia>();
     declareMedia.mockReturnValue(held.promise);
     const watch = watchSurface();
     act(() => pick());
@@ -1676,3 +2055,6 @@ describe('measurePickedImage (#5469)', () => {
     await expect(measurePickedImage('file:///a.jpg', 'image/jpeg')).resolves.toBeNull();
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

@@ -63,7 +63,7 @@ use uuid::Uuid;
 // ---------------------------------------------------------------------------
 
 const AGENT_MODEL: &str = "hermes-agent";
-const HUMAN_DISPLAY: &str = "성재";
+const HUMAN_DISPLAY: &str = "멤버 A";
 
 /// Retire every worker job this suite did not enqueue.
 ///

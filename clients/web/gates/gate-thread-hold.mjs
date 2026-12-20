@@ -14,6 +14,8 @@
 //   T6 움직임 줄이기 설정에서 T1
 //   T7 한 화면에 다 들어오는 짧은 스레드: 답글이 자라 넘쳐도 맨 위 그대로(맨 위에 선 채로는 「바닥」이 아니다)
 //   T8 스레드 A 를 10~45px 내려 둔 채(창 높이 640, 루트가 상자보다 긴 아직 안 받은 스레드 B 로) 바꿔 열기 → B 는 맨 위(scrollTop ≤ 1) (검수 H2)
+//   T9 위를 읽다(상자 30% 자리) 내 답글을 보냄 → 서버가 답하기 **전**(메아리 줄만 선 때) 바닥 거리 ≤ 1px (#6923 · #6930). 보내기 응답은
+//      재는 동안 붙잡아 둔다: 확정 때의 따라가기만으로 통과하지 않게. 따로 연 맥락에서 돈다(T7 · T8 의 답글 수를 바꾸지 않게).
 // 타임라인(가상 목록):
 //   L1 가만히 위 읽기 +120px (대조 — 이 칸 전부터 지키던 장면)
 //   L2 휠로 **내리는 중** 위 밖 줄 ±120px → 이동 차 ≤ 2px · 거꾸로 간 프레임 0
@@ -161,7 +163,21 @@ function json(route, body, status = 200) {
 }
 
 async function installBackend(context) {
-  const state = { messages: history(), replies: replies(), shortReplies: replies(SHORT_ROOT_MSG, 2, 1100, 0xd00), longReplies: replies(LONG_ROOT_MSG, 30, 1200, 0xf00) };
+  const state = {
+    messages: history(),
+    replies: replies(),
+    shortReplies: replies(SHORT_ROOT_MSG, 2, 1100, 0xd00),
+    longReplies: replies(LONG_ROOT_MSG, 30, 1200, 0xf00),
+    /** 보낸 글(T9) · 붙잡힌 응답 · 돌려준 응답 수. */
+    sent: [],
+    held: [],
+    answered: 0,
+    holdReplies: false,
+  };
+  state.releaseReplies = () => {
+    state.holdReplies = false;
+    for (const release of state.held.splice(0)) release();
+  };
   await context.route("**/healthz", (route) => json(route, { status: "ok" }));
   await context.route("**/v1/**", async (route) => {
     const request = route.request();
@@ -186,6 +202,25 @@ async function installBackend(context) {
         return json(route, { messages: state.longReplies, following: true });
       }
       return json(route, { messages: lower.includes(SHORT_ROOT_MSG) ? state.shortReplies : state.replies, following: true });
+    }
+    if (request.method() === "POST" && path.endsWith("/messages")) {
+      // 보내기(T9). 스레드 답글은 장면이 놓아줄 때까지 붙잡는다(`state.holdReplies`). 그 밖은 곧바로 확정본을 돌려준다.
+      const sent = JSON.parse(request.postData() ?? "{}");
+      const seq = 5000 + state.sent.length;
+      const message = row({
+        id: `0199ffff-0000-7000-8000-${String(0x1000 + state.sent.length).padStart(12, "0")}`,
+        seq,
+        rootId: sent.rootId,
+        authorMemberId: meId,
+        body: sent.body ?? "",
+        clientMsgId: sent.clientMsgId,
+        createdAtMs: Date.now(),
+      });
+      state.sent.push(message);
+      if (sent.rootId !== undefined && state.holdReplies) await new Promise((release) => state.held.push(release));
+      if (sent.rootId === ROOT_MSG) state.replies.push(message);
+      state.answered += 1;
+      return json(route, message);
     }
     if (path.includes("/messages")) {
       if (url.searchParams.has("after") || url.searchParams.has("before")) return json(route, { messages: [] });
@@ -784,6 +819,62 @@ async function threadSwitchScene(page, backend, rows, tag, measured) {
   }
 }
 
+/**
+ * T9: 위를 읽다 내 답글을 보낸다. 패널은 서버가 답하기 전(메아리 줄이 선 때) 맨 아래로 가야 한다(대화와 같은 규칙, #6923). 응답을 붙잡아
+ * 두므로 확정 때의 따라가기(`onReplySent`)는 아직 돌지 않는다. 장면이 서지 않으면(위에 서 있지 않음 · 메아리 줄이 안 섬 · 응답이 이미 감)
+ * 건너뛰지 않고 「장면을 못 만들었다」로 FAIL 한다.
+ */
+async function ownReplyScene(browser, rows) {
+  const scene = "스레드 위 읽다 내 답글 보냄 — 서버가 답하기 전(메아리) 바닥";
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "ko-KR", colorScheme: "light" });
+  try {
+    const backend = await installBackend(context);
+    const page = await context.newPage();
+    await installPage(page);
+    await openChannel(page, backend);
+    await openThread(page);
+    await park(page, THREAD, 0.3);
+    await page.evaluate((selector) => {
+      window.__hold.node = document.querySelector(selector);
+      window.__hold.watch = null;
+    }, THREAD);
+    const gapBefore = await page.locator(THREAD).evaluate((node) => Math.round(node.scrollHeight - node.scrollTop - node.clientHeight));
+    backend.holdReplies = true;
+    const body = "위를 읽다가 보낸 내 답글";
+    await page.getByTestId("thread-composer-input").fill(body);
+    await record(page);
+    await wait(150);
+    await page.getByTestId("thread-composer-send").click();
+    const echo = page.locator('[data-testid="thread-panel"] [data-testid="timeline-pending"]');
+    const echoed = await echo
+      .first()
+      .waitFor({ state: "attached", timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    // 손이 바닥으로 옮기고(부드러운 스크롤이어도) 자리를 잡을 만큼 기다린다. 그동안 응답은 붙잡혀 있다.
+    await wait(900);
+    const { frames, dropped } = await stop(page);
+    const answeredWhileMeasuring = backend.answered;
+    const held = backend.held.length;
+    const gapNow = await page.locator(THREAD).evaluate((node) => Math.round((node.scrollHeight - node.scrollTop - node.clientHeight) * 100) / 100);
+    backend.releaseReplies();
+    await wait(300);
+    const tail = frames.slice(-5).map((frame) => frame.gap);
+    const worstTail = tail.length > 0 ? round2(Math.max(...tail)) : null;
+    const built = gapBefore >= 200 && echoed && answeredWhileMeasuring === 0 && held >= 1 && frames.length >= 10;
+    rows.push({
+      scene,
+      verdict: built && worstTail !== null && worstTail <= LIMIT.bottomPx && gapNow <= LIMIT.bottomPx ? "PASS" : "FAIL",
+      gapPx: worstTail,
+      note: `${built ? "" : "장면을 못 만들었다 · "}보내기 전 바닥 거리 ${gapBefore}px · 메아리 줄 ${echoed ? "섬" : "안 섬"} · 재는 동안 응답 ${answeredWhileMeasuring}건(붙잡힘 ${held}) · 끝 바닥 거리 ${gapNow}px · 프레임 ${frames.length}(버림 ${dropped})`,
+    });
+  } catch (error) {
+    rows.push({ scene, verdict: "FAIL", note: `장면을 못 만들었다 · ${error instanceof Error ? error.message : String(error)}` });
+  } finally {
+    await context.close();
+  }
+}
+
 /** B 루트의 높이를 따로 잰다(받아 두지 않은 채로 T8 을 하려고 별도 맥락에서). */
 async function measureLongRoot(browser) {
   const context = await browser.newContext({ viewport: { width: viewport.width, height: 640 }, deviceScaleFactor: 2, locale: "ko-KR", colorScheme: "light" });
@@ -1153,6 +1244,8 @@ async function runEngine(browser, engine) {
     await openThread(reducedPage);
     await readingScene(reducedPage, { name: "스레드(움직임 줄이기)", selector: THREAD, rowSelector: "[data-message-id]", park: 0.5 }, rows);
     await reduced.close();
+    // T9 위를 읽다 내 답글을 보냄(따로 연 맥락).
+    await ownReplyScene(browser, rows);
   }
   return rows.map((entry) => ({ engine, ...entry }));
 }

@@ -1,4 +1,4 @@
-import type { AgentApprovalCard } from "@momo/core/features/timeline/agentCardModel";
+import type { AgentApprovalCardModel } from "@momo/core/features/timeline/agentCardModel";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import type { RequestBundleContext } from "@momo/core/features/timeline/requestBundle";
 import type { StageSource } from "@/features/attachments/useStageHero";
@@ -7,13 +7,13 @@ import type { DialogFocusTarget } from "@/design/ui/dialog";
 export interface DecisionStageEntry {
   id: string;
   /** agentCardModel이 읽은 공개 필드만 받아요. 원본 payload를 넘기지 않아요. */
-  card: AgentApprovalCard;
+  card: AgentApprovalCardModel;
 }
 
 export interface DecisionStageRequest {
   workspaceId: string;
   cards: readonly DecisionStageEntry[];
-  context: Omit<RequestBundleContext, "nowMs">;
+  context: Omit<RequestBundleContext, "nowMs" | "formatMessage">;
   selectedId?: string;
   opener: DialogFocusTarget | null;
   /** 매번 현재 위치를 찾아요. 없어진 카드는 hero 부품의 안전한 폴백을 따라요. */
@@ -21,7 +21,7 @@ export interface DecisionStageRequest {
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
-  onSettled?: (id: string, outcome: DecisionOutcome) => void;
+  onSettled?: (id: string, outcome: DecisionOutcome, accountKey: string) => void;
 }
 
 type StageSnapshot = { request: DecisionStageRequest; open: boolean; ticket: number };

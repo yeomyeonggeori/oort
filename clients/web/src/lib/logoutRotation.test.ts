@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginResponse } from "@momo/core/lib/api";
+import { createDeferred } from "@momo/core/testkit";
 
 // =============================================================================
 // #2677 리뷰 M1 — 웹·데스크톱에서 본 같은 수리.
@@ -21,6 +22,8 @@ const mocks = vi.hoisted(() => ({
     handle: vi.fn(async (): Promise<string | null> => null),
     store: vi.fn(async () => true),
     clear: vi.fn(async () => true),
+    // ADR-0227 D3 (#6176): the slot sweep's read. Nothing in slots 2..9 here.
+    slotStates: vi.fn(async () => new Map<number, "present" | "absent" | "unreadable">()),
   },
 }));
 
@@ -49,23 +52,10 @@ const login: LoginResponse = {
     id: "0199aaaa-0000-7000-8000-000000000001",
     workspaceId: "00000000-0000-7000-8000-000000000001",
     kind: "human",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   },
 };
-
-interface Deferred<T> {
-  promise: Promise<T>;
-  resolve: (value: T) => void;
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((settle) => {
-    resolve = settle;
-  });
-  return { promise, resolve };
-}
 
 function jsonResponse(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), {
@@ -104,8 +94,8 @@ async function loadApp() {
 /** A server that has already rotated when the refresh arrives; its answer is late. */
 function stubServer() {
   const calls: WireCall[] = [];
-  const rotation = deferred<void>();
-  const refreshSent = deferred<void>();
+  const rotation = createDeferred<void>();
+  const refreshSent = createDeferred<void>();
   answerRotation = () => rotation.resolve();
   vi.stubGlobal(
     "fetch",

@@ -1,3 +1,5 @@
+import { type LocaleService } from "@momo/core/i18n";
+import { slotScopedName } from "@momo/core/lib/accountSet";
 import type { LocalHarnessId, LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
 import {
   HIDDEN_DEFAULTS_STORAGE_KEY,
@@ -7,6 +9,7 @@ import {
   type UnlinkFailure,
   type UnlinkPhase,
 } from "@momo/core/features/settings/harnessProfiles";
+import { getCurrentSlot } from "@/lib/session";
 import type { SubscriptionEntryState } from "@/features/welcome/SubscriptionAgentEntry";
 
 // =============================================================================
@@ -18,13 +21,10 @@ import type { SubscriptionEntryState } from "@/features/welcome/SubscriptionAgen
 // `aiLinkPill.ts`(#2941)다.
 // =============================================================================
 
-export const MY_ACCOUNTS_EMPTY_LINE = "아직 연결한 구독이 없어요.";
-export const MY_ACCOUNTS_EMPTY_DETAIL =
-  "Claude나 ChatGPT 구독이 있으면 이 맥의 공식 CLI로 붙일 수 있어요.";
-export const MY_ACCOUNTS_BROWSER_LINE =
-  "구독 계정은 데스크탑 앱에서만 연결하고 볼 수 있어요. 이 브라우저 탭에는 이 맥의 CLI가 없어요.";
-export const MY_ACCOUNTS_DENIED_DETAIL =
-  "구독으로 쓰는 에이전트는 워크스페이스 소유자·관리자가 만들 수 있어요.";
+export const MY_ACCOUNTS_EMPTY_LINE_KEY = "settings.aiAccounts.emptyLine" as const;
+export const MY_ACCOUNTS_EMPTY_DETAIL_KEY = "settings.aiAccounts.emptyDetail" as const;
+export const MY_ACCOUNTS_BROWSER_LINE_KEY = "settings.aiAccounts.browserLine" as const;
+export const MY_ACCOUNTS_DENIED_DETAIL_KEY = "settings.aiAccounts.deniedDetail" as const;
 
 /**
  * 이 화면이 브라우저 탭인가. design 캡처의 `?aiEntry=desktop-only`는 브라우저
@@ -73,22 +73,27 @@ export function readDesignParam(name: string): string | null {
  * `?aiProfiles=demo`: 프로필 두 줄(개인 로그인됨 · 회사 로그인 필요). 셸 없이 프로필
  * 줄을 그리려는 캡처용이다.
  */
-export function readProfilesFixture(): {
+export function readProfilesFixture(
+  formatMessage: LocaleService["formatMessage"]
+): {
   profiles: HarnessProfileRef[];
   status: Record<string, LocalHarnessProbe>;
 } | null {
   if (readDesignParam("aiProfiles") !== "demo") return null;
+  const personal = formatMessage("settings.aiAccounts.demoLabelPersonal");
+  const work = formatMessage("settings.aiAccounts.demoLabelWork");
+  const longWork = formatMessage("settings.aiAccounts.demoLabelWorkLong");
   return {
     profiles: [
-      { harness: "claude", label: "개인" },
-      { harness: "claude", label: "회사" },
+      { harness: "claude", label: personal },
+      { harness: "claude", label: work },
       // 32자 한도 가까운 한글+라틴 라벨: 좁은 폭에서 줄이 잘리지 않는지 본다.
-      { harness: "codex", label: "회사 메인 Pro 계정 (팀 공용 아님, 개인 결제)" },
+      { harness: "codex", label: longWork },
     ],
     status: {
-      "claude/개인": { id: "claude", installed: true, auth: "logged_in" },
-      "claude/회사": { id: "claude", installed: true, auth: "needs_login" },
-      "codex/회사 메인 Pro 계정 (팀 공용 아님, 개인 결제)": { id: "codex", installed: true, auth: "logged_in" },
+      [`claude/${personal}`]: { id: "claude", installed: true, auth: "logged_in" },
+      [`claude/${work}`]: { id: "claude", installed: true, auth: "needs_login" },
+      [`codex/${longWork}`]: { id: "codex", installed: true, auth: "logged_in" },
     },
   };
 }
@@ -105,18 +110,33 @@ export function readUnlinkFixture(): UnlinkPhase | null {
   return null;
 }
 
-export function readHiddenDefaults(): LocalHarnessId[] {
+export function hiddenDefaultsKey(slot: number = getCurrentSlot()): string {
+  return slotScopedName(HIDDEN_DEFAULTS_STORAGE_KEY, slot);
+}
+
+export function readHiddenDefaults(slot: number = getCurrentSlot()): LocalHarnessId[] {
   try {
-    return parseHiddenDefaults(window.localStorage.getItem(HIDDEN_DEFAULTS_STORAGE_KEY));
+    return parseHiddenDefaults(window.localStorage.getItem(hiddenDefaultsKey(slot)));
   } catch {
     return [];
   }
 }
 
-export function writeHiddenDefaults(ids: readonly LocalHarnessId[]): void {
+export function writeHiddenDefaults(
+  ids: readonly LocalHarnessId[],
+  slot: number = getCurrentSlot()
+): void {
   try {
-    window.localStorage.setItem(HIDDEN_DEFAULTS_STORAGE_KEY, serializeHiddenDefaults(ids));
+    window.localStorage.setItem(hiddenDefaultsKey(slot), serializeHiddenDefaults(ids));
   } catch {
     // 저장할 수 없는 창(사생활 보호 모드 등): 이번 화면에서만 빠진다.
+  }
+}
+
+export function forgetHiddenDefaults(slot: number): void {
+  try {
+    window.localStorage.removeItem(hiddenDefaultsKey(slot));
+  } catch {
+    // 저장소가 없으면 지울 것도 없다.
   }
 }

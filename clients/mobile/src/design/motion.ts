@@ -209,10 +209,10 @@ export const COMPOSER_EXPAND_SPRING = {stiffness: 816, damping: 52.55, mass: 1} 
 // **이 300ms 는 사다리의 전용 칸이다** (planner 결정 2026-10-25, #4455). 사다리의 `standard` 240
 // (상태 변화)과 `arrival` 500(합성 도착) 사이에 「보낸 메시지 등장」 칸 `send-arrive` 를 더했다
 // (README §2.6 표). 근거: 기준 Buzz 의 300ms easeOutCubic, 텔레그램 iOS 기본값도 300ms, 그리고
-// owner 의 「쫀득한」 — 같은 곡선을 standard 240 에 얹으면 끝에 닿는 때가 ≈ 185ms 로 빨라져 쫀득함이
-// 줄어든다. 웹에는 짝 토큰이 없다(웹·데스크탑 등장은 후속): README §6 「폰에 값을 더할 때」대로 값이
-// 아니라 **관계**를 단정한다 — standard < 300 < arrival, 등장 < 자격 창 < 느린 전송 기준
-// (`sendArrival.test.tsx`).
+// 탄력 있는 등장감 — 같은 곡선을 standard 240 에 얹으면 끝에 닿는 때가 ≈ 185ms 로 빨라져 등장감이
+// 줄어든다. 웹 짝은 `--motion-send-arrive`(웹 `motion.ts` `SEND_ARRIVE_*`, #7006)로 값이 같다.
+// `designSystem.test.ts`가 길이 · 곡선 · 높이 배수 · 시작 크기를 웹과 대조한다(README §6).
+// `sendArrival.test.tsx`는 standard < 300 < arrival, 등장 < 자격 창 < 느린 전송 기준을 확인한다.
 //
 // ## 곡선인가 스프링인가 — 재서 골랐다 (이어지는 행 52pt × 1.5 = 78pt 기준. 머리 행 76pt × 2.5 =
 // 190pt 는 넘침·속도가 2.4배)
@@ -240,6 +240,9 @@ export const COMPOSER_EXPAND_SPRING = {stiffness: 816, damping: 52.55, mass: 1} 
 
 /** 등장 길이. 사다리 전용 칸 `send-arrive` — Buzz `localMessageSendTransitionDuration`(위 설명). */
 export const SEND_ARRIVE_MS = 300;
+
+/** S-3. 반응 스프링의 진행률을 이 크기에서 원래 크기까지 옮긴다. */
+export const SEND_BUBBLE_START_SCALE = 0.85;
 
 /** 등장 곡선. Flutter `Curves.easeOutCubic` = `cubic-bezier(0.215, 0.61, 0.355, 1)` 그대로. */
 export const SEND_ARRIVE_EASE = Easing.bezier(0.215, 0.61, 0.355, 1);
@@ -284,6 +287,7 @@ export const SEND_ARRIVE_UNMEASURED_HEIGHT = 1000;
 //
 //   모달 페이지(설정 첫 장)  올라옴 200 = `modal-open`   내려감 150 = `modal-close`   (사다리의 모달 한 쌍)
 //   안쪽 장(스택 push)      밀려 들어옴 240 = `standard`   물러남 180 = `fast`         (상태 변화 → 작은 표면)
+//   대화 · 스레드(#6150)    안쪽 장과 같은 두 값(`enter="push"`). 알림으로 들어올 때는 들어옴만 0 이다(`enterStill`).
 //
 // 「사라짐은 나타남보다 짧다」(사다리 비대칭 문단)가 두 쌍 모두에서 지켜진다. 안쪽 장은 화면 폭 전체를 가로지르는
 // 이동이라 모달 쌍(200/150)보다 한 칸 길게 `standard`/`fast` 를 골랐다.
@@ -306,3 +310,165 @@ export const LAYER_PUSH_MS = 240;
 
 /** 안쪽 장이 오른쪽으로 물러나는 시간. 사다리 `fast` — 사라짐이 나타남보다 짧다. */
 export const LAYER_POP_MS = 180;
+
+// =============================================================================
+// 허들 칩 (#6423, 시안 19 U9-3 · U9-5) — 앱에서 처음으로 **일부러 넘치는** 스프링.
+//
+// 이 파일의 다른 스프링은 전부 감쇠비 1(임계감쇠) 이고 시험이 0.99 이상을 잰다. 헤드폰이 묶음에서 말랑하게
+// 빠져나오는 장면은 미세한 오버슈트가 있는 탄성 곡선(정할 것 25, 2026-12-03 확정)을 쓴다:
+//
+//   360 / 26 / 1 → 감쇠비 26 / (2·√360) ≈ 0.685, 넘침 약 5%, 첫 꼭대기 약 230ms 뒤, 98% 에 약 325ms.
+//   80ms 부풂 + 약 325ms = 합쳐 약 405ms.
+//
+// 그래서 `overshootClamping` 을 **켜지 않는다**(켜면 넘침이 사라져 이 값이 있을 이유가 없다). 시험이 감쇠비가
+// 0.6~0.75 안인지, 클램프가 꺼져 있는지 잰다(`huddleChip.test.tsx`). 다른 곳에서 이 이름을 가져다 쓰지 않는다.
+// 넘침이 맞는 자리는 이 칩과 ADR-0179 증보 2026-12-10 O2 의 닫힌 목록(반응 — 아래 「반응 움직임」)뿐이다. 반응은 이 값이 아니라
+// `REACTION_SPRING` 을 쓴다.
+// =============================================================================
+
+/** 칩이 묶음에서 빠져나오는 스프링. 감쇠비 ≈ 0.685(일부러 넘침). */
+export const HUDDLE_CHIP_SPRING = {stiffness: 360, damping: 26, mass: 1} as const;
+
+/** 스프링 앞의 부풂 — 누른 칸이 살짝 커진다. */
+export const HUDDLE_CHIP_SWELL_MS = 80;
+
+/** 부풂의 크기(배). 시안 ① 「80ms 동안 헤드폰 칸이 살짝 부풀며」. */
+export const HUDDLE_CHIP_SWELL_SCALE = 1.08;
+
+/** 나가거나 허들이 끝났을 때 칩이 묶음으로 돌아가는 시간. 사라짐은 나타남(≈405)보다 짧다. 곡선은 `EASE_OUT`. */
+export const HUDDLE_CHIP_RETURN_MS = 300;
+
+/** 「동작 줄이기」 — 움직임 없이 칩 안쪽 내용만 150ms 겹쳐 바뀐다(유리 조상에는 불투명도를 걸지 않는다). */
+export const HUDDLE_CHIP_REDUCED_MS = 150;
+
+// =============================================================================
+// 대화 「작성 중」 띠 (#6149, 시안 1 P1) — 짧은 세로 이동만, 불투명도 애니메이션 0건.
+//
+// 올려 읽는 중 띠 바탕이 `GlassSurface`(iOS 26 `GlassView`)이므로 조상에 알파를 걸지 않는다
+// (`glass.tsx`). 사다리 `modal-close`/`TAB_FADE_MS`(150ms) · `EASE_OUT` 으로 `translateY` 만
+// 짧게 올라와 앉고, 「동작 줄이기」에서는 애니메이션 없이 바로 선다.
+// =============================================================================
+
+/** 「작성 중」 띠가 서는 짧은 이동 시간(ms). */
+export const TYPING_BAND_ENTER_MS = 150;
+
+/** 「작성 중」 띠가 올라오는 짧은 거리(pt). */
+export const TYPING_BAND_ENTER_OFFSET = 8;
+
+// =============================================================================
+// 보내기 표시 (#6838, 보내기 시안 12-10 3판 「움직임」). 자리도 줄 높이도 움직이지 않고 불투명도만 바뀐다. 곡선은 `EASE_OUT`.
+// 길이는 오르트 구름 사다리의 칸이다: 「빠름」 180 · 「보통」 240 · 「즉시」 120(웹 `motion.css` 와 같은 수).
+// 「동작 줄이기」면 바뀜은 0ms이고 점 셋은 가만히 서 있다(사다리 D9 — 상태는 그대로 바뀐다).
+// =============================================================================
+
+/** 시계 · 점이 나타나는 시간(사다리 「빠름」). */
+export const SEND_MARK_APPEAR_MS = 180;
+/** S-3. 앞 말풍선의 보낸 쪽 아래 모서리도 같은 fast 박자다. */
+export const SEND_CORNER_MS = SEND_MARK_APPEAR_MS;
+/** 보내지거나 실패로 바뀔 때 시계 · 점이 사라지는 시간(사다리 「빠름」 — 사라짐은 나타남보다 길지 않다). */
+export const SEND_MARK_LEAVE_MS = 180;
+/** 실패로 바뀔 때 아이콘 둘이 나타나는 시간(사다리 「보통」 — 상태 변화). */
+export const SEND_FAIL_APPEAR_MS = 240;
+/** 내 말풍선의 보내기 상태가 바뀔 때 채움 전환. */
+export const SEND_BUBBLE_TONE_MS = 240;
+/** 점 셋이 차오르는 한 바퀴(「답하는 중」 점과 같은 1.2초). 셋이 다 차면 처음으로. */
+export const SEND_DOTS_CYCLE_MS = 1200;
+/** 다음 점이 켜지기까지(한 바퀴 ÷ 3). */
+export const SEND_DOT_STEP_MS = SEND_DOTS_CYCLE_MS / 3;
+/** 한 점이 켜지는 시간(사다리 「즉시」). */
+export const SEND_DOT_FILL_MS = 120;
+
+// =============================================================================
+// 반응 움직임 (#6738, ADR-0179 증보 2026-12-10 O1 ~ O4) — 값과 이름만. 칩 · 시트 화면은 뒤 칸이 이 이름을 쓴다.
+//
+// 웹 짝이 있는 값이다: 스프링 · 길이(웹 사다리 칸) · 모양 · 어긋남 값 모두 웹 `clients/web/src/design/motion.ts` ·
+// `motion.css` 와 바이트로 같고 `__tests__/designSystem.test.ts` 「움직임 — 반응 값의 웹 짝」이 대조한다(README §6 「폰에 값을 더할 때」).
+//
+// 넘침이 이 값의 목적이다: 반응 스프링은 감쇠비 ≈ 0.517 로 60% → 100% 에서 약 106%(첫 꼭대기 약 122ms) 넘친다. 그래서
+// `overshootClamping` 을 **끈 채로** 값에 적어 둔다(스프레드하면 꺼진 채 들어간다). 넘침 상한은 칩 +6% · 이모지 +22%(O2).
+// 박자는 시안이 본이다: 스프링은 `REACTION_SPRING` + `REACTION_SPRING_REST`(웹 240ms 창과 같은 때에 끝남), 모양은 `REACTION_SHAPE_EASING`
+// 을 움직임 전체에. 두 표면의 꼭대기 시각 · 넘침 · 끝나는 때가 한 프레임(16ms) 안인지 `__tests__/designSystem.test.ts` 가 잰다.
+// 쓰는 자리는 R-1 첫 칩 · R-8 ✅ · R-9 큰 이모지뿐이다. 「동작 줄이기」에서는 돌지 않고 자리에 선다(D9).
+//
+// 길이는 웹 사다리의 칸(120 · 180 · 240)과 같은 수이고 새 칸이 아니다. 어긋남 값(15 · 40 · 60 · 80 · 1000)은 길이가 아니다.
+// =============================================================================
+
+/** 반응 스프링(O1). 강성 900 · 감쇠 31 · 질량 1 — 감쇠비 31 / (2·√900) ≈ 0.517. 일부러 넘친다. */
+export const REACTION_SPRING = {stiffness: 900, damping: 31, mass: 1, overshootClamping: false} as const;
+
+/**
+ * 반응 스프링이 「끝났다」고 알리는 문턱 — 웹이 스프링을 자르는 240ms 창(사다리 standard)과 같은 때에 끝나게 한다.
+ * **진행값 0 → 1 에 걸고 크기는 `interpolate` 로 만든다**(문턱은 그 진행값의 단위다 — 크기 0.6 → 1 에 바로 걸면 출발 크기마다 끝나는 때가 달라진다).
+ * 기본값(0.001)이면 눈에 안 보이는 꼬리를 약 600ms 까지 기다린다. 첫 골(약 245ms)에서 진행값은 끝값의 2.2% 안이고 속도가 0 을 지나므로,
+ * 속도 0.4/s · 거리 0.025 안이면 약 229ms 부터 줄곧 조건이 참이라 그 뒤 첫 프레임에 끝값으로 선다(60Hz 229 ~ 245ms · 120Hz 229 ~ 237ms — 240 ± 16ms, 시험이 잰다).
+ * 속도 문턱이 0.25 이면 조건이 234 ~ 261ms 에만 참이어서 프레임 하나를 놓치면 끝이 330ms 쯤으로 밀린다. 되튐 속도의 최댓값(약 0.364)보다 10% 위인 0.4 로 둔다.
+ * 꼭대기(약 122ms)에서는 속도가 0 이어도 거리가 0.15 라 멈추지 않는다.
+ */
+export const REACTION_SPRING_REST = {restDisplacementThreshold: 0.025, restSpeedThreshold: 0.4} as const;
+
+/**
+ * 스프링이 아닌 모양(이모지 튐 · 시트 누름)의 가감속 — 웹 사다리 `--motion-ease-standard` 와 같은 점이다.
+ * 시안처럼 **움직임 전체**에 건다: `Animated.timing(진행값, {duration, easing: REACTION_SHAPE_EASING})` 에
+ * `interpolate(REACTION_EMOJI_BUMP)` 처럼 모양 표를 붙인다. 그래서 모양의 지점은 시간의 비율이 아니라 가감속을 지난 진행값의 자리다
+ * (이모지 튐 122% 는 약 24ms, 시트 누름 120% 는 약 38ms). 웹은 같은 진행값을 표본으로 뜬 키프레임이다.
+ */
+export const REACTION_SHAPE_BEZIER = [0.25, 1, 0.5, 1] as const;
+export const REACTION_SHAPE_EASING = Easing.bezier(...REACTION_SHAPE_BEZIER);
+
+/** 칩 튀어 나옴(R-1) · ✅ 앉음(R-8)이 출발하는 크기. 웹 `REACTION_POP_FROM`. */
+export const REACTION_POP_FROM = 0.6;
+
+/** 큰 이모지 튐(R-9)이 출발하는 크기. 웹 `BIG_EMOJI_POP_FROM`. */
+export const BIG_EMOJI_POP_FROM = 0.7;
+
+/** 튀어 나온 칩의 불투명도 0 → 1(R-1). 웹 사다리 instant 칸. */
+export const REACTION_POP_FADE_MS = 120;
+
+/** 칩 사라짐 100% · 1 → 90% · 0(R-3), 👀 빠짐 100% · 1 → 60% · 0(R-8). 웹 사다리 instant 칸. */
+export const REACTION_LEAVE_MS = 120;
+
+/** 칩 조용히 뜸 90% · 0 → 100% · 1(R-4). 웹 사다리 fast 칸. */
+export const REACTION_ARRIVE_MS = 180;
+
+/** 숫자 한 칸 넘어감(R-2 · R-3 · R-4, O3) — 자기 높이만큼 · 불투명도. 웹 사다리 fast 칸. 여러 칸을 굴리지 않는다. */
+export const REACTION_COUNT_MS = 180;
+
+/** 이모지 튐(R-2). 웹 사다리 standard 칸. 모양은 `REACTION_EMOJI_BUMP`. */
+export const REACTION_EMOJI_BUMP_MS = 240;
+
+/** 시트의 빠른 반응 하나가 8pt 아래에서 올라오며 뜸(R-6, 하나마다). 웹 사다리 fast 칸. */
+export const REACTION_SHEET_ITEM_MS = 180;
+
+/** 시트의 빠른 반응이 올라오는 거리(pt, R-6). */
+export const REACTION_SHEET_ITEM_RISE = 8;
+
+/** 시트에서 누른 이모지(R-6). 웹 사다리 standard 칸. 모양은 `REACTION_SHEET_EMOJI_PRESS`. */
+export const REACTION_SHEET_EMOJI_PRESS_MS = 240;
+
+/** 칩 조용히 뜸이 출발하는 크기 · 사라짐이 끝나는 크기(R-4 · R-3). */
+export const REACTION_SETTLE_SCALE = 0.9;
+
+/** 👀가 빠지며 줄어드는 크기(R-8). */
+export const REACTION_EMOJI_OUT_SCALE = 0.6;
+
+/** 이모지 튐의 모양(R-2): 진행값 0 · 0.35 · 0.7 · 1 에서 크기 100% · 122% · 97% · 100%. 진행값은 `REACTION_SHAPE_EASING` 을 지난 값이다
+ * (가감속은 움직임 전체에 — 꼭대기 약 24ms). 웹 `REACTION_EMOJI_BUMP_SHAPE` 와 같은 값이고, 웹 표본 키프레임과의 박자는 짝 시험이 시각으로 잰다. */
+export const REACTION_EMOJI_BUMP = {inputRange: [0, 0.35, 0.7, 1], outputRange: [1, 1.22, 0.97, 1]} as const;
+
+/** 시트에서 누른 이모지의 모양(R-6): 진행값 0 · 0.5 · 1 에서 크기 100% · 120% · 100%(가감속은 움직임 전체에 — 120% 가 약 38ms). 웹 짝 없음(시트는 폰 전용). */
+export const REACTION_SHEET_EMOJI_PRESS = {inputRange: [0, 0.5, 1], outputRange: [1, 1.2, 1]} as const;
+
+/** 차례 간격 — 시트의 빠른 반응 여섯(R-6). 길이가 아니다. */
+export const REACTION_SHEET_STAGGER_MS = 15;
+
+/** 차례 간격 — 동시에 움직이는 반응 칩 셋(R-4). 길이가 아니다. */
+export const REACTION_CHIP_STAGGER_MS = 40;
+
+/** 늦춤 — 👀가 빠지기 시작하고 ✅가 앉기까지(R-8) · 시트가 뜨기 시작하고 첫 이모지까지(R-6). 길이가 아니다. */
+export const REACTION_FOLLOW_DELAY_MS = 60;
+
+/** 늦춤 — 시트의 이모지를 누르고 시트가 내려가기까지(R-6) · 큰 이모지 튐의 시작(R-9). 길이가 아니다. */
+export const REACTION_PAUSE_DELAY_MS = 80;
+
+/** 「방금」의 창 — 변화가 생긴 지 이 안에 그려진 것만 움직인다. `SEND_ARRIVE_WINDOW_MS` 와 같은 값이다. */
+export const REACTION_RECENT_WINDOW_MS = 1000;

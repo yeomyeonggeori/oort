@@ -1,1 +1,16 @@
-{}
+{
+  "desktop.adeDrawer.close": "關閉工作清單",
+  "desktop.agentWorkPanel.close": "關閉工作面板",
+  "desktop.terminalDock.expand": "展開終端機",
+  "desktop.terminalDock.shortNotice": "視窗高度不足，已摺疊終端機",
+  "desktop.terminalDock.timelineAtMin": "時間軸已達最小高度",
+  "desktop.terminalDock.close": "關閉終端機",
+  "desktop.workPanel.expandWide": "加寬面板",
+  "desktop.workPanel.narrowPanel": "縮窄面板",
+  "desktop.workPanel.close": "關閉工作階段",
+  "desktop.workConsole.expandDetail": "展開工作階段詳情",
+  "desktop.workConsole.showSessionList": "顯示工作階段清單",
+  "desktop.sessionList.search": "搜尋工作階段",
+  "desktop.sessionList.groupByRepo": "分組方式: 儲存庫",
+  "desktop.sessionList.groupByStatus": "分組方式: 狀態"
+}

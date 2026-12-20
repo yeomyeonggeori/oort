@@ -102,7 +102,7 @@ function view(
   const ledger = agentRunLedgerFromWire({ runId: RUN, ...wire });
   const open = phase === "running" || phase === "claimed" || phase === "awaiting_approval";
   return {
-    rows: ledgerRows(ledger.events),
+    rows: ledgerRows(ledger.events, korean.service.formatMessage),
     events: ledger.events,
     doorbell: null,
     tools: read ? workToolRecord(ledger) : null,

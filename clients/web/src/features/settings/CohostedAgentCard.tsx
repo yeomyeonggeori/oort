@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronRight, Loader2 } from "lucide-react";
+import { Bot, Check, ChevronRight, Loader2 } from "lucide-react";
+import { agentMembers } from "@momo/core/features/agents/hubModel";
 import {
   COHOSTED_COPY as COPY,
+  COHOSTED_PROMPT_LATER_NOTE_KEY,
   connectCohosted,
   connectErrorMessage,
   fetchCohostedStatus,
@@ -14,13 +16,21 @@ import {
 } from "@momo/core/features/settings/cohostedAgent";
 import { openDirectMessage, type Channel } from "@momo/core/lib/api";
 import { openDmErrorMessage, upsertChannel } from "@momo/core/features/directory/model";
+import { isOperatorDenied } from "@momo/core/features/settings/model";
 import { Button } from "@/design/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/ui/dialog";
+import { Card } from "@/design/ui/card";
+import { CardHead } from "@/design/ui/card-head";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/design/ui/dialog";
+import { PermissionIndicator } from "@/design/ui/permission-indicator";
+import { StatusChip } from "@/design/ui/status-chip";
 import { useSession } from "@/app/session";
+import { respondingAgentsList, type Read } from "@/features/aiHub/aiHubOverviewModel";
+import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { InlineBanner } from "@/features/common/States";
+import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { IS_TAURI } from "@/lib/env";
 import { openExternalUrl } from "@/lib/tauri";
-import { rosterQueryKey } from "@/features/workspace/useWorkspace";
+import { rosterQueryKey, useDirectory } from "@/features/workspace/useWorkspace";
 import { AiLineRow, AiSection, AiSectionHead } from "./aiAccountsParts";
 import { CohostedModelSection, loggedInFrom, useCohostedModels } from "./CohostedModelSection";
 import { ModelLoginPanel } from "./ModelLoginPanel";
@@ -28,7 +38,8 @@ import { cohostedPromptKey, markCohostedPromptShown, wasCohostedPromptShown } fr
 import { LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 
-// Reading this as: AI hub (top of every pane) card (instance operator only) for internal team users on
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+// Reading this as: AI hub (Overview and Models and keys) card (instance operator only) for internal team users on
 // web+Tauri, density 6/10, motion 1/10.
 
 /** 배포 체크리스트(D6). 앱 안에 문서가 없어 저장소 문서로 간다(WelcomeStep 의 셀프호스트 링크와 같은 방식). */
@@ -50,7 +61,23 @@ const CONNECTED_NOTICE_MS = 6000;
  * 한 번 찾아 보고(고정 요청 둘, 주의 신호로 하나 더), 닿으면 「같은 서버의 Hermes를 찾았어요, 연결할까요?」와 한 번
  * 클릭이다. 연결되면 한 줄로 바뀐다. 도구 잠금은 운영자 본인의 선언이고 oort가 확인한 값이 아니라는 문장이 늘 붙는다.
  */
-export function CohostedAgentCard({ offline, workspaceId }: { offline: boolean; workspaceId: string }) {
+export function CohostedAgentCard({
+  offline,
+  workspaceId,
+  variant = "default",
+  surface = "plain",
+}: {
+  offline: boolean;
+  workspaceId: string;
+  /** `default`: 「모델과 키」 구획의 기존 카드. `overview`: AI 개요 머리 카드(시안 10 H2, #6625). */
+  variant?: "default" | "overview";
+  /**
+   * `default` 판의 면. `plain`(기본): 설정 › AI의 절 그대로. `card`: 「모델과 키」 탭의 셋째 구획 카드(시안 10 H4, #6741) —
+   * 속은 그대로 두고 공용 카드 면만 두른다. 그리지 않는 때(읽는 중 · 운영자 아님 · 선언 없음)에는 빈 카드도 없다.
+   */
+  surface?: "plain" | "card";
+}) {
+  const formatMessage = useFormatMessage();
   const status = useQuery({
     queryKey: ["cohosted-agent", workspaceId],
     queryFn: () => fetchCohostedStatus(workspaceId),
@@ -58,9 +85,40 @@ export function CohostedAgentCard({ offline, workspaceId }: { offline: boolean; 
   });
   if (status.isPending) return null;
   if (status.isError || status.data?.kind === "unknown") {
-    return (
+    if (variant === "overview") {
+      return (
+        <Card
+          role="group"
+          aria-labelledby={HEADING_ID}
+          data-testid="ai-cohosted"
+          className="flex min-w-0 flex-col gap-admin-card-gap p-card"
+        >
+          <CardHead
+            icon={<Bot aria-hidden="true" />}
+            title={COPY.title}
+            titleId={HEADING_ID}
+            trailing={<PermissionIndicator scope="operator" />}
+          />
+          <LoadFailureNote
+            titleKey={CONNECTION_KEYS.loadHermesStatusTitle}
+            cause={null}
+            onRetry={() => void status.refetch()}
+            separator={false}
+            className="px-0 py-0"
+            testId="ai-cohosted-error"
+          />
+        </Card>
+      );
+    }
+    return withSurface(
+      surface,
       <AiSection labelledBy={HEADING_ID} testId="ai-cohosted">
-        <AiSectionHead id={HEADING_ID} title={COPY.title} scope="이 서버" locked />
+        <AiSectionHead
+          id={HEADING_ID}
+          title={COPY.title}
+          scope={formatMessage("settings.workHost.thisServer")}
+          locked
+        />
         {/* `fetchCohostedStatus`가 오류를 접어 돌려준다(서버가 답한 5xx·읽을 수 없는 답 = `unknown`): 이 카드의 실패는 서버가 직접 답한
             것이라 연결 쪽 원인이 없다(이유는 「문제가 생겼어요」). 연결이 끊긴 쪽은 페이지의 다른 절이 말한다. */}
         <LoadFailureNote
@@ -73,7 +131,20 @@ export function CohostedAgentCard({ offline, workspaceId }: { offline: boolean; 
     );
   }
   if (status.data?.kind !== "ready") return null;
-  return <CardBody status={status.data.status} offline={offline} workspaceId={workspaceId} />;
+  if (variant === "overview") {
+    return <OverviewHeroBody status={status.data.status} offline={offline} workspaceId={workspaceId} />;
+  }
+  return withSurface(surface, <CardBody status={status.data.status} offline={offline} workspaceId={workspaceId} />);
+}
+
+/** `surface="card"`일 때만 공용 카드 면을 두른다(속은 그대로). */
+function withSurface(surface: "plain" | "card", body: React.ReactElement): React.ReactElement {
+  if (surface === "plain") return body;
+  return (
+    <Card className="min-w-0 p-card" data-cohosted-surface="card">
+      {body}
+    </Card>
+  );
 }
 
 function openChecklist(event: React.MouseEvent<HTMLAnchorElement>) {
@@ -107,6 +178,7 @@ function CardBody({
   offline: boolean;
   workspaceId: string;
 }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const connected = status.connectedAgentId;
   const searching = status.toolsLockAttested && connected === null;
@@ -144,10 +216,10 @@ function CardBody({
         void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
         if (andGo) navigate(`/c/${opened.channel.id}`);
       } catch (failure) {
-        setDmError(openDmErrorMessage(failure, "Hermes"));
+        setDmError(openDmErrorMessage(formatMessage, failure, "Hermes"));
       }
     },
-    [workspaceId, client, navigate]
+    [workspaceId, client, navigate, formatMessage]
   );
 
   const connect = useMutation({
@@ -204,7 +276,12 @@ function CardBody({
 
   return (
     <AiSection labelledBy={HEADING_ID} testId="ai-cohosted">
-      <AiSectionHead id={HEADING_ID} title={COPY.title} scope="이 서버" locked />
+      <AiSectionHead
+        id={HEADING_ID}
+        title={COPY.title}
+        scope={formatMessage("settings.workHost.thisServer")}
+        locked
+      />
       {noticeOn && connected !== null && (
         <div
           role="status"
@@ -244,13 +321,12 @@ function CardBody({
                 >
                   {COPY.openDm}
                 </Button>
-                <Link
-                  to={`/agents?agent=${encodeURIComponent(connected)}`}
-                  className="press rounded-sm text-body text-ink underline underline-offset-4 focus-visible:focus-ring"
-                  data-testid="ai-cohosted-open-agent"
-                >
-                  {COPY.openAgent}
-                </Link>
+                {/* 밑줄 글이 아니라 조용한 단추(시안 10 H4 · H9 「밑줄 링크 0」, #6741). 가는 곳 · 글은 그대로다. */}
+                <Button asChild variant="ghost" size="sm" className="tap-target">
+                  <Link to={`/agents?agent=${encodeURIComponent(connected)}`} data-testid="ai-cohosted-open-agent">
+                    {COPY.openAgent}
+                  </Link>
+                </Button>
               </span>
             }
           >
@@ -302,39 +378,367 @@ function CardBody({
       {connect.isError && (
         <InlineBanner message={connectErrorMessage(connect.error)} testId="ai-cohosted-connect-error" />
       )}
-      <Dialog open={promptOpen} onOpenChange={setPromptOpen}>
-        {promptOpen && (
-          <DialogContent className="gap-3 p-4" data-testid="ai-cohosted-prompt">
-            <DialogTitle className="text-title font-bold break-keep">{COPY.promptTitle}</DialogTitle>
-            <DialogDescription className="break-keep text-body text-ink-muted">
-              {COPY.foundDetail} {COPY.promptLaterNote}
-            </DialogDescription>
-            <div className="flex justify-end gap-2">
+      <CohostedPromptDialog
+        open={promptOpen}
+        onOpenChange={setPromptOpen}
+        onConnect={() => connect.mutate()}
+      />
+    </AiSection>
+  );
+}
+
+function CohostedPromptDialog({
+  open,
+  onOpenChange,
+  onConnect,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConnect: () => void;
+}) {
+  const formatMessage = useFormatMessage();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open && (
+        <DialogContent data-testid="ai-cohosted-prompt">
+          <DialogHeader
+            title={COPY.promptTitle}
+            description={
+              <>
+                {COPY.foundDetail} {formatMessage(COHOSTED_PROMPT_LATER_NOTE_KEY)}
+              </>
+            }
+          />
+          <DialogBody />
+          <DialogFooter
+            cancelLabel={COPY.promptLater}
+            cancelTestId="ai-cohosted-prompt-later"
+            onCancel={() => onOpenChange(false)}
+            primaryLabel={COPY.promptConnect}
+            primaryTestId="ai-cohosted-prompt-connect"
+            onPrimary={() => {
+              onOpenChange(false);
+              onConnect();
+            }}
+          />
+        </DialogContent>
+      )}
+    </Dialog>
+  );
+}
+
+function OverviewHeroBody({
+  status,
+  offline,
+  workspaceId,
+}: {
+  status: CohostedStatus;
+  offline: boolean;
+  workspaceId: string;
+}) {
+  const formatMessage = useFormatMessage();
+  const client = useQueryClient();
+  const directory = useDirectory(workspaceId);
+  const hosted = useQuery(hostedListQuery(workspaceId));
+  const connected = status.connectedAgentId;
+  const searching = status.toolsLockAttested && connected === null;
+
+  const probe = useQuery({
+    queryKey: ["cohosted-agent-probe", workspaceId],
+    queryFn: () => probeCohosted(workspaceId, true),
+    enabled: searching && !offline,
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+
+  const [noticeOn, setNoticeOn] = useState(false);
+  useEffect(() => {
+    if (!noticeOn) return;
+    const timer = window.setTimeout(() => setNoticeOn(false), CONNECTED_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [noticeOn]);
+
+  const navigate = useNavigate();
+  const [dmError, setDmError] = useState<string | null>(null);
+  const openAgentDm = useCallback(
+    async (agentId: string, andGo: boolean) => {
+      setDmError(null);
+      try {
+        const opened = await openDirectMessage(workspaceId, agentId);
+        client.setQueryData<Channel[]>(["channels", workspaceId], (current) =>
+          current ? upsertChannel(current, opened.channel) : [opened.channel]
+        );
+        void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
+        if (andGo) navigate(`/c/${opened.channel.id}`);
+      } catch (failure) {
+        setDmError(openDmErrorMessage(formatMessage, failure, "Hermes"));
+      }
+    },
+    [workspaceId, client, navigate, formatMessage]
+  );
+
+  const connect = useMutation({
+    mutationFn: () => connectCohosted(workspaceId),
+    onSuccess: (result) => {
+      setNoticeOn(true);
+      void openAgentDm(result.agentId, false);
+      void client.invalidateQueries({ queryKey: ["cohosted-agent", workspaceId] });
+      void client.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
+    },
+  });
+
+  const { session } = useSession();
+  const promptKey = cohostedPromptKey({ memberId: session.member.id, workspaceId, endpointLabel: status.endpointLabel });
+  const promptable = !offline && connected === null && probe.data?.state === "ok" && probe.data.connectable && probe.data.toolsets !== "dangerous_listed";
+  const [promptOpen, setPromptOpen] = useState(false);
+  useEffect(() => {
+    if (!promptable || wasCohostedPromptShown(promptKey)) return;
+    markCohostedPromptShown(promptKey);
+    setPromptOpen(true);
+  }, [promptable, promptKey]);
+
+  const doneRef = useRef<HTMLDivElement>(null);
+  const modelRef = useRef<HTMLDivElement>(null);
+  const focusedModel = useRef(false);
+  const wasConnected = useRef(connected !== null);
+  useEffect(() => {
+    if (connected !== null && !wasConnected.current) {
+      const target = modelRef.current && modelRef.current.childElementCount > 0 ? modelRef.current : doneRef.current;
+      target?.focus();
+      target?.scrollIntoView?.({ block: "nearest" });
+      focusedModel.current = target === modelRef.current;
+    }
+    wasConnected.current = connected !== null;
+  }, [connected]);
+
+  const models = useCohostedModels(workspaceId, connected !== null);
+  const modelKind = models.data?.kind;
+  useEffect(() => {
+    if (modelKind === "hidden" && focusedModel.current) {
+      focusedModel.current = false;
+      if (document.activeElement === document.body || document.activeElement === null) doneRef.current?.focus();
+    }
+  }, [modelKind]);
+
+  const agents = agentMembers(directory.directory?.members ?? []);
+  const hermesMember =
+    connected !== null
+      ? agents.find((member) => member.id.toLowerCase() === connected.toLowerCase()) ?? null
+      : null;
+  const hermesName = hermesMember?.displayName ?? "Hermes";
+  const connectionsRead: Read<NonNullable<typeof hosted.data>> = hosted.isPending
+    ? { state: "loading" }
+    : hosted.isError || hosted.data === undefined
+      ? isOperatorDenied(hosted.error)
+        ? { state: "denied" }
+        : { state: "error" }
+      : { state: "ok", value: hosted.data };
+  const otherAgents =
+    connected !== null
+      ? respondingAgentsList({
+          agents,
+          connections: connectionsRead,
+          excludeAgentId: connected,
+          formatMessage,
+        })
+      : [];
+
+  return (
+    <Card
+      role="group"
+      aria-labelledby={HEADING_ID}
+      data-testid="ai-cohosted"
+      className="flex min-w-0 flex-col gap-admin-card-gap p-card"
+    >
+      {noticeOn && connected !== null && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-lg bg-ok-soft px-3 py-admin-band-y text-label font-semibold text-ok"
+          data-testid="ai-cohosted-connected-notice"
+        >
+          <Check aria-hidden="true" className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1">{COPY.connectedNotice}</span>
+          {connect.data && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="shrink-0 bg-surface shadow-sm"
+              onClick={() => void openAgentDm(connect.data.agentId, true)}
+              data-testid="ai-cohosted-notice-open-dm"
+            >
+              {formatMessage("aiHub.hero.openDm")}
+            </Button>
+          )}
+        </div>
+      )}
+      {connected !== null ? (
+        <>
+          <div
+            ref={doneRef}
+            tabIndex={-1}
+            className="flex min-w-0 flex-wrap items-center gap-3 focus-visible:focus-ring"
+            data-testid="ai-cohosted-connected"
+          >
+            <div className="flex min-w-0 grow basis-pane-sm items-center gap-3">
+              {hermesMember ? (
+                <MemberAvatar member={hermesMember} size="xl" />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  data-testid="ai-cohosted-hero-avatar"
+                  className="flex size-admin-hero-avatar shrink-0 items-center justify-center rounded-lg bg-agent-soft text-title font-semibold text-agent"
+                >
+                  {hermesName.slice(0, 1)}
+                </span>
+              )}
+              <div
+                className="flex min-w-0 flex-1 flex-col gap-px"
+                data-testid="ai-cohosted-hero-identity"
+              >
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <h2 id={HEADING_ID} className="truncate text-title font-semibold text-ink">
+                    {hermesName}
+                  </h2>
+                  <StatusChip tone="ok" testId="ai-cohosted-status-chip">
+                    {formatMessage("common.state.connected")}
+                  </StatusChip>
+                </div>
+                <p
+                  className="break-keep text-meta text-ink-muted"
+                  data-testid="ai-cohosted-hero-subtitle"
+                >
+                  {formatMessage("aiHub.hero.cohostedSubtitle")}
+                </p>
+              </div>
+            </div>
+            <div
+              className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2"
+              data-testid="ai-cohosted-hero-actions"
+            >
               <Button
                 type="button"
+                size="sm"
                 variant="secondary"
-                className="tap-target"
-                onClick={() => setPromptOpen(false)}
-                data-testid="ai-cohosted-prompt-later"
+                onClick={() => void openAgentDm(connected, true)}
+                data-testid="ai-cohosted-open-dm"
               >
-                {COPY.promptLater}
+                {formatMessage("aiHub.hero.openDm")}
               </Button>
               <Button
-                type="button"
-                className="tap-target"
-                onClick={() => {
-                  setPromptOpen(false);
-                  connect.mutate();
-                }}
-                data-testid="ai-cohosted-prompt-connect"
+                asChild
+                size="sm"
+                variant="ghost"
+                data-testid="ai-cohosted-open-agent"
               >
-                {COPY.promptConnect}
+                <Link to={`/agents?agent=${encodeURIComponent(connected)}`}>
+                  {formatMessage("aiHub.hero.viewAgent")}
+                </Link>
               </Button>
             </div>
-          </DialogContent>
-        )}
-      </Dialog>
-    </AiSection>
+          </div>
+          <CohostedModelSection
+            ref={modelRef}
+            workspaceId={workspaceId}
+            offline={offline}
+            invite={connect.isSuccess}
+            variant="overview"
+          />
+          {otherAgents.length > 0 ? (
+            <div
+              className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-3 text-label text-ink"
+              data-testid="ai-cohosted-other-agents"
+            >
+              <span className="text-meta text-ink-muted">{formatMessage("aiHub.hero.otherAgents")}</span>
+              {otherAgents.map((item) => (
+                <span key={item.member.id} className="inline-flex min-w-0 items-center gap-2">
+                  <MemberAvatar member={item.member} size="sm" />
+                  <span className="truncate">{item.label}</span>
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <CardHead
+            icon={<Bot aria-hidden="true" />}
+            iconTone="agent"
+            title={COPY.title}
+            titleId={HEADING_ID}
+            trailing={<PermissionIndicator scope="operator" />}
+          />
+          {!status.toolsLockAttested ? (
+            <div className="flex min-w-0 flex-col gap-2 text-label text-ink" data-testid="ai-cohosted-checklist-row">
+              <p className="break-keep">{COPY.checklistLead}</p>
+              <p className="break-keep text-meta text-ink-muted">
+                {COPY.checklistAfterHead}
+                <code className="rounded-sm bg-muted-soft px-1 font-mono text-ink [overflow-wrap:anywhere]">
+                  {COPY.checklistEnv}
+                </code>
+                {COPY.checklistAfterTail}
+              </p>
+              <div className="flex items-center justify-end">
+                <Button asChild size="sm" variant="ghost">
+                  <a
+                    href={COHOSTED_CHECKLIST_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={openChecklist}
+                    data-testid="ai-cohosted-checklist"
+                  >
+                    {COPY.checklistLink}
+                    <ChevronRight aria-hidden="true" />
+                  </a>
+                </Button>
+              </div>
+            </div>
+          ) : offline ? (
+            <InlineBanner variant="band" tone="neutral" message={COPY.offline} testId="ai-cohosted-offline" />
+          ) : probe.isPending ? (
+            <div role="status" aria-live="polite" className="text-label text-ink-muted" data-testid="ai-cohosted-finding">
+              {COPY.finding}
+            </div>
+          ) : probe.isError || !probe.data ? (
+            <InlineBanner
+              variant="band"
+              tone="warn"
+              message={probeLine("unreachable", status) ?? ""}
+              actionLabel={COPY.retry}
+              onAction={() => void probe.refetch()}
+              testId="ai-cohosted-probe-error"
+            />
+          ) : (
+            <ProbeResult
+              probe={probe.data}
+              status={status}
+              busy={connect.isPending}
+              fetching={probe.isFetching}
+              onRetry={() => void probe.refetch()}
+              onConnect={() => connect.mutate()}
+              connectVariant="secondary"
+            />
+          )}
+        </>
+      )}
+      {dmError !== null && (
+        <InlineBanner variant="band" tone="warn" message={dmError} testId="ai-cohosted-dm-error" />
+      )}
+      {connect.isError && (
+        <InlineBanner
+          variant="band"
+          tone="warn"
+          message={connectErrorMessage(connect.error)}
+          testId="ai-cohosted-connect-error"
+        />
+      )}
+      <CohostedPromptDialog
+        open={promptOpen}
+        onOpenChange={setPromptOpen}
+        onConnect={() => connect.mutate()}
+      />
+    </Card>
   );
 }
 
@@ -345,6 +749,7 @@ function ProbeResult({
   fetching,
   onRetry,
   onConnect,
+  connectVariant = "default",
 }: {
   probe: CohostedProbe;
   status: CohostedStatus;
@@ -352,6 +757,7 @@ function ProbeResult({
   fetching: boolean;
   onRetry: () => void;
   onConnect: () => void;
+  connectVariant?: "default" | "secondary";
 }) {
   if (probe.state !== "ok") {
     return (
@@ -376,6 +782,7 @@ function ProbeResult({
         <Button
           type="button"
           size="sm"
+          variant={connectVariant}
           className="tap-target"
           disabled={busy || !probe.connectable}
           aria-disabled={busy || !probe.connectable}

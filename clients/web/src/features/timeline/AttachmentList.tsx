@@ -1,13 +1,35 @@
-import { Expand, FileText, ImageIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  Check,
+  Expand,
+  ExternalLink,
+  FileText,
+  FolderSearch,
+  ImageIcon,
+  RotateCw,
+} from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useSession } from "@/app/session";
+import { currentAccountKey } from "@/app/queryClient";
 import { useOffline } from "@/features/common/useOffline";
+import { subscribeAccountErased } from "@/lib/session";
 import { cn } from "@/design/lib/cn";
+import { Button } from "@/design/ui/button";
 import { AttachmentDownloadButton } from "@/features/attachments/AttachmentDownloadButton";
+import {
+  useAttachmentDownload,
+  useAttachmentDownloadAnnouncement,
+} from "@/features/attachments/attachmentDownloadStore";
 import { AttachmentOpenPdfButton } from "@/features/attachments/AttachmentOpenPdfButton";
 import {
+  cardActionNoticeText,
+  cardDownloadProgressText,
+  cardSavedLocationText,
+  DOWNLOAD_COPY,
+  downloadFailureCopy,
+} from "@/features/downloads/downloadsCopy";
+import {
   canOpenPdf,
-  pdfOpenFailureCopy,
+  pdfOpenFailureKey,
 } from "@/features/attachments/pdfOpenModel";
 import type { PdfOpenFailure } from "@/features/attachments/content";
 import { useAttachmentPreview } from "@/features/attachments/content";
@@ -16,24 +38,30 @@ import { lightboxAttachments } from "@/features/attachments/imageLightboxModel";
 import {
   IMAGE_FIT_KNOWN,
   IMAGE_FIT_UNKNOWN,
+  INLINE_IMAGE,
   inlineImageBox,
   isCompactImage,
   type NaturalSize,
 } from "@/features/attachments/inlineImageModel";
 import { useRevealOnHover } from "@/features/attachments/useRevealOnHover";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   ATTACH_COPY,
   attachmentDisplayName,
   attachmentImageSizeOf,
   formatBytes,
-  formatMimeLabel,
-  genericAttachmentName,
+  mimeLabelKey,
+  genericAttachmentNameKey,
   imageGridColumns,
   isImageMime,
   showsInlinePreview,
   type MessageAttachment,
 } from "@momo/core/features/attachments/model";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
+import { themeFileCardIds } from "@momo/core/design/themeFileCard";
+import { attachmentLayout } from "@momo/core/features/attachments/attachmentLayout";
+import type { BubblePosition } from "@momo/core/features/timeline/bubbleLayout";
+import { ThemeFileCard } from "./ThemeFileCard";
 
 // =============================================================================
 // 타임라인의 첨부 (ADR-0151 D2 / #1202 · #3820 Buzz 식 재배치).
@@ -45,6 +73,7 @@ import { Tooltip } from "@/design/ui/tooltip";
 //
 //   이미지(상한 아래)  테두리 없는 인라인 그림. 한 장은 최대 폭·높이 안에서 비율을
 //                      지키고, 여러 장은 정사각 격자(2열, 5장부터 3열).
+//                      말풍선 꼴은 여섯 장까지 · 2열 홀수 장의 넓은 첫 장 · 「+N」(아래 말풍선 꼴 절).
 //                      **파일명·크기·타입 줄이 없다.** 그림이 곧 내용이다.
 //   PDF               컴팩트 파일 카드(아이콘 · 이름 · 「PDF · 크기」).
 //   그 밖의 전부       같은 카드. 호버하면 내려받기가 선다(PDF 는 미리보기도).
@@ -99,9 +128,18 @@ import { Tooltip } from "@/design/ui/tooltip";
 const NATURAL_SIZE_LIMIT = 200;
 const naturalSizes = new Map<string, NaturalSize>();
 
-function rememberNaturalSize(id: string, size: NaturalSize): void {
-  naturalSizes.delete(id);
-  naturalSizes.set(id, size);
+function naturalSizeKey(accountKey: string, id: string): string {
+  return `${accountKey}|${id}`;
+}
+
+subscribeAccountErased(({ slot }) => {
+  const prefix = `${slot}:`;
+  for (const key of [...naturalSizes.keys()]) if (key.startsWith(prefix)) naturalSizes.delete(key);
+});
+
+function rememberNaturalSize(key: string, size: NaturalSize): void {
+  naturalSizes.delete(key);
+  naturalSizes.set(key, size);
   while (naturalSizes.size > NATURAL_SIZE_LIMIT) {
     const oldest = naturalSizes.keys().next();
     if (oldest.done) break;
@@ -113,8 +151,40 @@ function rememberNaturalSize(id: string, size: NaturalSize): void {
 const PREVIEW_FRAME_CLASS =
   "flex h-preview-frame w-pane max-w-full items-center justify-center overflow-hidden rounded-md bg-surface-hover press hover:bg-surface-raised focus-visible:focus-ring";
 
-/** 그림이 온 뒤(또는 크기를 아는 한 장이 오는 동안)의 틀. 모서리는 그림과 같은 `image-corner` 다(고정 반경은 낮은 띠를 알약으로 만든다). */
-const CLIP_CLASS = "block max-w-full overflow-hidden image-corner press focus-visible:focus-ring";
+/** 그림이 온 뒤(또는 크기를 아는 한 장이 오는 동안)의 틀. 모서리는 그림과 같은 클래스다: 줄 꼴 `image-corner` · 말풍선 꼴 `bubble-att-picture`(둘 다 렌더된 변의 25% 상한 — 고정 반경은 낮은 띠를 알약으로 만든다). */
+const CLIP_CLASS = "block max-w-full overflow-hidden press focus-visible:focus-ring";
+
+// ---- 말풍선 꼴의 첨부 덩어리 (ADR-0189 증보 8 A-1 ~ A-4) ------------------------------------
+// 모서리 · 격자 자리는 코어 `attachmentLayout`이 정하고(한 장은 규칙 상자 높이의 1/4 상한, 격자는 타일 한 변의 1/4 상한), 여기서는 px을 CSS 변수로 건넨다
+// (JSX `style` 없음 — tokens.css `.bubble-att-*`가 읽는다). 줄 꼴은 `bubble`이 없어 지금 그대로다.
+
+/** 행이 넘기는 말풍선 꼴의 자리. 없으면 줄 꼴이다. */
+export interface AttachmentBubble {
+  mine: boolean;
+  /** 모서리 묶음 안의 자리(보낸 쪽 맞닿음). */
+  position: BubblePosition;
+  /** 위에 글 말풍선이 따로 서 있다(A-4): 첨부의 보낸 쪽 위 모서리가 맞닿는다. */
+  hasText: boolean;
+}
+type Block = ReturnType<typeof attachmentLayout>[number];
+type Corners = Block["corners"];
+/** 격자 타일 한 변: `INLINE_IMAGE`가 tokens.css `--spacing-inline-image-tile`(2열) · `-sm`(3열)과 대조된 값을 든다(웹 상한 그대로). */
+const BUBBLE_TILES = { 2: INLINE_IMAGE.tile, 3: INLINE_IMAGE.tileSmall } as const;
+const CORNER_VARS = [["--att-tl", "topLeft"], ["--att-tr", "topRight"], ["--att-br", "bottomRight"], ["--att-bl", "bottomLeft"]] as const;
+const WIDE_TILE = ["bubble-att-wide"] as const;
+const COL_START = ["col-start-1", "col-start-2", "col-start-3"] as const;
+const MORE_CLASS = ["bubble-att-more", "bubble-att-picture", "text-body", "font-semibold"] as const;
+const BUBBLE_FILE_CLASS = ["relative", "flex", "w-pane", "max-w-full", "flex-col", "border", "bubble-att-file", "px-3", "py-2", "focus-visible:focus-ring"] as const;
+
+function useCornerVars(ref: RefObject<HTMLElement | null>, corners: Corners | null) {
+  const key = corners === null ? "" : CORNER_VARS.map(([, side]) => `${corners[side]}px`).join(" ");
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (node === null) return;
+    const values = key.split(" ");
+    CORNER_VARS.forEach(([name], index) => (key === "" ? node.style.removeProperty(name) : node.style.setProperty(name, values[index])));
+  }, [ref, key]);
+}
 
 /**
  * 크기를 아는 한 장이 오는 동안(ADR-0151 증보 9) 틀에 더하는 중립 면. 틀 안의 `<canvas>` 가 그림이 설 상자와 같은 치수 속성으로 그 비율을
@@ -151,6 +221,10 @@ function ImageTile({
   onOpen,
   registerSource,
   pictureFrame = false,
+  announceEnabled = true,
+  bubbleCorners,
+  cellClass,
+  more = 0,
 }: {
   workspaceId: string;
   channelId: string;
@@ -162,11 +236,35 @@ function ImageTile({
   position: string | null;
   onOpen: (opener: HTMLButtonElement) => void;
   registerSource: (id: string, node: HTMLImageElement | null) => void;
+  /** 라이트박스가 이 이미지를 열고 있으면 뒤쪽 타일의 중복 낭독을 막는다. */
+  announceEnabled?: boolean;
+  /** 말풍선 꼴(A-1 · A-2): 표시 높이를 받아 코어가 정한 모서리. 없으면 `image-corner`. */
+  bubbleCorners?: (height: number | undefined) => Corners;
+  /** 말풍선 꼴 격자의 칸 자리(넓은 첫 장 · 보낸 쪽에 붙인 마지막 줄). */
+  cellClass?: string;
+  /** 여섯 장을 넘을 때 마지막 칸의 「+N」(A-2). */
+  more?: number;
 }) {
-  const [failed, setFailed] = useState(false);
+  const formatMessage = useFormatMessage();
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const { revealed, handlers } = useRevealOnHover();
-  const label = attachmentDisplayName(attachment);
-  const actionName = `${label}${position === null ? "" : ` ${position}`} ${ATTACH_COPY.expandImage}`;
+  const label = attachmentDisplayName(formatMessage, attachment);
+  const download = useAttachmentDownload(workspaceId, channelId, attachment);
+  const { announcement, announce } = useAttachmentDownloadAnnouncement({
+    attachmentId: attachment.id,
+    phase: download.status.phase,
+    label,
+    formatMessage,
+    enabled: announceEnabled,
+  });
+  const imageButtonRef = useRef<HTMLButtonElement | null>(null);
+  const retryRef = useRef<HTMLButtonElement | null>(null);
+  const figureRef = useRef<HTMLElement | null>(null);
+  const wasFocusedInsideRef = useRef(false);
+  const actionName =
+    position === null
+      ? formatMessage("attachments.action.expandNamed", { label })
+      : formatMessage("attachments.action.expandNamedAt", { label, position });
   const preview = useAttachmentPreview(
     workspaceId,
     channelId,
@@ -176,9 +274,10 @@ function ImageTile({
   const single = layout === "single";
   const tileClass =
     layout === "grid-3" ? "size-inline-image-tile-sm" : "size-inline-image-tile";
-  // 한 장일 때만 규칙 상자를 쓴다. 격자 타일은 정사각 고정이라 자연 크기가 필요 없다.
+  // 한 장일 때만 규칙 상자를 쓴다. 격자 타일은 크기가 정해져 있어(정사각, 말풍선 꼴의 넓은 첫 장은 두 칸 폭) 자연 크기가 필요 없다.
+  const sizeKey = naturalSizeKey(currentAccountKey(), attachment.id);
   const [natural, setNatural] = useState<NaturalSize | null>(
-    () => naturalSizes.get(attachment.id) ?? null
+    () => naturalSizes.get(sizeKey) ?? null
   );
   // 칸을 정하는 크기: 잰 것(디코드했거나 기억한 것)이 먼저고, 없으면 보내는 기기의 선언이다. 선언은 상태에도 기억에도 넣지 않는다 —
   // 읽는 자리마다 다시 고르므로 그림이 오면 실제 크기가 이기고, 거짓 선언이 「잰 크기」로 남을 길이 없다(증보 9 I6).
@@ -191,32 +290,89 @@ function ImageTile({
   const ready = preview.status === "ready";
   const reserved = fixedFrame ? !ready : single && box !== null && waiting;
   // 그림과 그 자리(`<canvas>`)가 같은 클래스를 쓴다: 자리를 세우는 상자와 그림이 서는 상자가 갈라질 길이 없다.
+  // 말풍선 꼴은 원본 높이가 아니라 규칙 상자의 높이(`box.height`)를 코어에 넘겨야 줄어 선 낮은 그림이 알약이 되지 않는다(#6939).
+  const corners = bubbleCorners?.(box?.height) ?? null;
+  useCornerVars(figureRef, corners);
+  const corner = corners === null ? "image-corner" : "bubble-att-picture";
   const pictureClass = single
-    ? cn("block image-corner object-contain", ...(fixedFrame ? PICTURE_FRAME_FIT : box === null ? IMAGE_FIT_UNKNOWN : IMAGE_FIT_KNOWN))
-    : "block size-full image-corner object-cover";
+    ? cn("block object-contain", corner, ...(fixedFrame ? PICTURE_FRAME_FIT : box === null ? IMAGE_FIT_UNKNOWN : IMAGE_FIT_KNOWN))
+    : cn("block size-full object-cover", corner);
   const compact = isCompactImage(box);
+  const denseDoneOverlay = !single || compact || (box !== null && box.width < 220);
+  const ultraNarrowTile = layout === "grid-3" || (box !== null && box.width < 150);
+  const nonRetryableFailed = download.status.phase === "failed" && !download.status.retryable;
+  const savedLocationText =
+    download.status.phase === "done" && download.status.desktop
+      ? cardSavedLocationText(formatMessage, attachment, download.status.fileName)
+      : "";
+  useEffect(() => {
+    setActionNotice(null);
+  }, [download.status.phase]);
+  useLayoutEffect(() => {
+    if (!wasFocusedInsideRef.current) return;
+    const figure = figureRef.current;
+    if (figure === null || figure.contains(document.activeElement)) return;
+    if (download.status.phase === "failed" && retryRef.current !== null) {
+      retryRef.current.focus({ preventScroll: true });
+      return;
+    }
+    imageButtonRef.current?.focus({ preventScroll: true });
+  }, [download.status.phase]);
   const learnNaturalSize = (node: HTMLImageElement) => {
     const { naturalWidth: width, naturalHeight: height } = node;
     if (width <= 0 || height <= 0) return;
-    rememberNaturalSize(attachment.id, { width, height });
+    rememberNaturalSize(sizeKey, { width, height });
     setNatural((current) =>
       current !== null && current.width === width && current.height === height
         ? current
         : { width, height }
     );
   };
+  const runDesktopAction = async (action: "open" | "reveal") => {
+    setActionNotice(null);
+    const result = action === "open" ? await download.open() : await download.reveal();
+    if (result === "missing") {
+      announce(formatMessage("downloads.announcement.missing", { name: label }));
+      if (wasFocusedInsideRef.current && !figureRef.current?.contains(document.activeElement)) {
+        imageButtonRef.current?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    const notice = cardActionNoticeText(formatMessage, action, result);
+    if (notice !== null) {
+      setActionNotice(notice);
+      announce(notice);
+    }
+  };
 
   return (
     <figure
+      ref={figureRef}
       data-testid="attachment-image"
       data-preview={preview.status}
+      data-download-phase={download.status.phase}
       data-wide={box?.wide ? "" : undefined}
       data-compact={compact ? "" : undefined}
       data-revealed={revealed ? "" : undefined}
-      className={cn("relative m-0", single ? "w-fit max-w-full" : tileClass)}
+      className={cn("relative m-0", single ? "w-fit max-w-full" : cellClass ?? tileClass)}
       {...handlers}
+      onFocusCapture={() => {
+        wasFocusedInsideRef.current = true;
+      }}
+      onBlurCapture={(event) => {
+        if (
+          event.relatedTarget !== null &&
+          event.currentTarget.contains(event.relatedTarget as Node)
+        ) {
+          return;
+        }
+        // React 언마운트로 사라진 단추의 blur만 유지하고, 바깥 클릭 · 창 이탈은 이탈로 본다.
+        if (event.target instanceof Node && !event.target.isConnected) return;
+        wasFocusedInsideRef.current = false;
+      }}
     >
       <button
+        ref={imageButtonRef}
         type="button"
         data-row-action=""
         onClick={(event) => onOpen(event.currentTarget)}
@@ -224,10 +380,10 @@ function ImageTile({
         title={label}
         className={
           ready
-            ? cn(CLIP_CLASS, !single && "size-full", ...(fixedFrame ? RESERVED_FRAME_EXTRA : []))
+            ? cn(CLIP_CLASS, corner, !single && "size-full", ...(fixedFrame ? RESERVED_FRAME_EXTRA : []))
             : reserved
-              ? cn(CLIP_CLASS, ...RESERVED_FRAME_EXTRA)
-              : cn(PREVIEW_FRAME_CLASS, !single && "size-full")
+              ? cn(CLIP_CLASS, corner, ...RESERVED_FRAME_EXTRA)
+              : cn(PREVIEW_FRAME_CLASS, corners !== null && corner, !single && "size-full")
         }
       >
         {preview.status === "ready" ? (
@@ -237,7 +393,7 @@ function ImageTile({
             alt={label}
             // 자연 크기를 아는 한 장: 규칙 상자를 HTML 치수로 준다(인라인 스타일이 아니라
             // 속성이다). `h-auto max-w-full` 이 열이 좁을 때(스레드 패널) 비율을 지킨 채
-            // 줄이고, 상자 높이가 줄면 `image-corner` 의 퍼센트가 반경을 함께 줄인다.
+            // 줄이고, 상자 높이가 줄면 모서리 클래스(`image-corner` · `bubble-att-picture`)의 퍼센트가 반경을 함께 줄인다.
             {...(box === null ? {} : { width: box.width, height: box.height })}
             onLoad={single ? (event) => learnNaturalSize(event.currentTarget) : undefined}
             className={pictureClass}
@@ -253,52 +409,239 @@ function ImageTile({
             />
             {/* 글은 틀(`figure`, 이 칸의 `relative`) 위에 얹는다: 틀이 그림과 같은 크기라 같은 자리다. */}
             <span className="absolute inset-0 flex items-center justify-center px-2 text-meta text-ink-muted">
-              {waiting ? ATTACH_COPY.previewLoading : ATTACH_COPY.previewFailed}
+              {formatMessage(waiting ? ATTACH_COPY.previewLoading : ATTACH_COPY.previewFailed)}
             </span>
           </>
         ) : (
           <span className="px-2 text-meta text-ink-muted">
-            {waiting ? ATTACH_COPY.previewLoading : ATTACH_COPY.previewFailed}
+            {formatMessage(waiting ? ATTACH_COPY.previewLoading : ATTACH_COPY.previewFailed)}
+          </span>
+        )}
+        {/* 나머지 장은 라이트박스에서 넘겨 본다. 몇 장인지는 단추 이름의 「n/N」이 말한다. */}
+        {more > 0 && (
+          <span aria-hidden="true" data-testid="attachment-image-more" className={cn(...MORE_CLASS)}>
+            {formatMessage("chat.row.reactionMore", { count: more })}
           </span>
         )}
       </button>
-      {revealed && (
+      {revealed && !(compact && download.status.phase !== "idle") && (
         <div
           className={cn(OVERLAY_CLASS, compact && OVERLAY_COMPACT_CLASS)}
           data-testid="attachment-image-actions"
         >
-          <AttachmentDownloadButton
-            workspaceId={workspaceId}
-            channelId={channelId}
-            attachment={attachment}
-            joinsMessageRow
-            onStarted={() => setFailed(false)}
-            onFailed={() => setFailed(true)}
-          />
-          <Tooltip label={ATTACH_COPY.expandImage} side="bottom">
-            <button
-              type="button"
-              data-row-action=""
-              data-testid="attachment-expand"
-              onClick={(event) => onOpen(event.currentTarget)}
-              aria-label={actionName}
-              className="touch-target flex size-control shrink-0 items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring"
-            >
-              <Expand aria-hidden="true" className="size-4" />
-            </button>
-          </Tooltip>
+          {!nonRetryableFailed && (
+            <AttachmentDownloadButton
+              workspaceId={workspaceId}
+              channelId={channelId}
+              attachment={attachment}
+              joinsMessageRow
+              onStarted={() => setActionNotice(null)}
+            />
+          )}
+          <IconButton
+            size="md"
+            data-row-action=""
+            data-testid="attachment-expand"
+            onClick={(event) => onOpen(event.currentTarget)}
+            label={actionName}
+            tooltip={formatMessage(ATTACH_COPY.expandImage)}
+            tooltipSide="bottom"
+            className="touch-target rounded-sm text-ink-muted hover:text-ink"
+          >
+            <Expand aria-hidden="true" className="size-4" />
+          </IconButton>
         </div>
       )}
-      {failed && (
-        // 타일 위에 얹는다(자리를 예약할 필요가 없다): 아래로 흘리면 격자 줄이 밀린다.
-        <span
-          role="status"
-          className="absolute inset-x-1 bottom-1 rounded-sm bg-surface px-1 text-meta text-danger"
-          data-testid="attachment-download-failed"
+      {download.status.phase === "downloading" && (
+        <div
+          data-testid="attachment-image-download-status"
+          className="pointer-events-none absolute inset-x-1 bottom-1 flex flex-col gap-1 rounded-sm bg-surface px-2 py-1 shadow-sm"
         >
-          {ATTACH_COPY.downloadFailed}
+          <span
+            data-numeric={download.status.percent !== null ? "" : undefined}
+            data-testid="attachment-download-progress-label"
+            className="truncate text-meta text-ink"
+          >
+            {cardDownloadProgressText(formatMessage, download.status)}
+          </span>
+          <progress
+            data-upload-progress
+            data-testid="attachment-download-progress"
+            className="block h-marker w-full"
+            {...(download.status.ratio === null ? {} : { value: download.status.ratio, max: 1 })}
+            aria-label={formatMessage("downloads.row.receiving", { title: label })}
+          />
+        </div>
+      )}
+      {download.status.phase === "done" && !download.status.desktop && (
+        <span
+          data-testid="attachment-download-done"
+          className="pointer-events-none absolute inset-x-1 bottom-1 flex w-fit max-w-full items-center gap-1 rounded-sm bg-surface px-2 py-1 text-meta text-ok shadow-sm"
+        >
+          <Check aria-hidden="true" className="size-3 shrink-0" />
+          <span className="min-w-0 truncate">{formatMessage(DOWNLOAD_COPY.downloaded)}</span>
         </span>
       )}
+      {download.status.phase === "done" && download.status.desktop && (
+        denseDoneOverlay ? (
+          <div
+            data-testid="attachment-download-done"
+            className="absolute inset-x-1 bottom-1 flex flex-col gap-1 rounded-sm bg-surface px-2 py-1 shadow-sm"
+          >
+            <div className="flex min-w-0 items-center justify-between gap-1">
+              <span
+                data-testid="attachment-download-location"
+                title={savedLocationText}
+                className="flex min-w-0 items-center gap-1 text-meta text-ink-muted"
+              >
+                <Check aria-hidden="true" className="size-3 shrink-0 text-ok" />
+                <span className={ultraNarrowTile ? "sr-only" : "min-w-0 truncate"}>
+                  {savedLocationText}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1">
+                {download.status.openable && (
+                  <IconButton
+                    size="sm"
+                    data-row-action=""
+                    data-testid="attachment-download-open"
+                    label={formatMessage("downloads.row.actionLabel", {
+                      title: label,
+                      action: formatMessage(DOWNLOAD_COPY.open),
+                    })}
+                    tooltip={formatMessage(DOWNLOAD_COPY.open)}
+                    tooltipSide="bottom"
+                    onClick={() => void runDesktopAction("open")}
+                    className="touch-target rounded-sm text-ink-muted hover:text-ink"
+                  >
+                    <ExternalLink aria-hidden="true" className="size-4" />
+                  </IconButton>
+                )}
+                <IconButton
+                  size="sm"
+                  data-row-action=""
+                  data-testid="attachment-download-reveal"
+                  label={formatMessage("downloads.row.actionLabel", {
+                    title: label,
+                    action: formatMessage(DOWNLOAD_COPY.reveal),
+                  })}
+                  tooltip={formatMessage(DOWNLOAD_COPY.reveal)}
+                  tooltipSide="bottom"
+                  onClick={() => void runDesktopAction("reveal")}
+                  className="touch-target rounded-sm text-ink-muted hover:text-ink"
+                >
+                  <FolderSearch aria-hidden="true" className="size-4" />
+                </IconButton>
+              </span>
+            </div>
+            {actionNotice !== null && (
+              <p
+                data-testid="attachment-download-action-notice"
+                className="line-clamp-2 text-meta break-keep text-danger"
+                title={actionNotice}
+              >
+                {actionNotice}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div
+            data-testid="attachment-download-done"
+            className="absolute inset-x-1 bottom-1 flex flex-col gap-1 rounded-sm bg-surface p-2 shadow-sm"
+          >
+            <p
+              data-testid="attachment-download-location"
+              className="flex min-w-0 items-center gap-1 text-meta text-ink-muted"
+            >
+              <Check aria-hidden="true" className="size-3 shrink-0 text-ok" />
+              <span className="min-w-0 truncate" title={savedLocationText}>
+                {savedLocationText}
+              </span>
+            </p>
+            <div className="flex flex-wrap items-center gap-1">
+              {download.status.openable && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  data-row-action=""
+                  data-testid="attachment-download-open"
+                  aria-label={formatMessage("downloads.row.actionLabel", {
+                    title: label,
+                    action: formatMessage(DOWNLOAD_COPY.open),
+                  })}
+                  onClick={() => void runDesktopAction("open")}
+                >
+                  <ExternalLink aria-hidden="true" />
+                  {formatMessage(DOWNLOAD_COPY.open)}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant={download.status.openable ? "ghost" : "secondary"}
+                size="sm"
+                data-row-action=""
+                data-testid="attachment-download-reveal"
+                aria-label={formatMessage("downloads.row.actionLabel", {
+                  title: label,
+                  action: formatMessage(DOWNLOAD_COPY.reveal),
+                })}
+                onClick={() => void runDesktopAction("reveal")}
+              >
+                <FolderSearch aria-hidden="true" />
+                {formatMessage(DOWNLOAD_COPY.reveal)}
+              </Button>
+            </div>
+            {actionNotice !== null && (
+              <p data-testid="attachment-download-action-notice" className="text-meta break-keep text-danger">
+                {actionNotice}
+              </p>
+            )}
+          </div>
+        )
+      )}
+      {download.status.phase === "failed" && (
+        // 타일 위에 얹는다(자리를 예약할 필요가 없다): 아래로 흘리면 격자 줄이 밀린다.
+        <div className="absolute inset-x-1 bottom-1 flex flex-col items-start gap-1 rounded-sm border border-danger bg-surface px-2 py-1 shadow-sm">
+          <span
+            className="line-clamp-2 text-meta break-keep text-danger"
+            data-testid="attachment-download-failed"
+            title={downloadFailureCopy(formatMessage, download.status.failure)}
+          >
+            {downloadFailureCopy(formatMessage, download.status.failure)}
+          </span>
+          {download.status.retryable && (
+            <Button
+              ref={retryRef}
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-row-action=""
+              data-testid="attachment-download-retry"
+              aria-label={formatMessage("downloads.row.actionLabel", {
+                title: label,
+                action: formatMessage(DOWNLOAD_COPY.retryDownload),
+              })}
+              onClick={() => {
+                setActionNotice(null);
+                void download.retry().catch(() => undefined);
+              }}
+            >
+              <RotateCw aria-hidden="true" />
+              {formatMessage(DOWNLOAD_COPY.retryDownload)}
+            </Button>
+          )}
+        </div>
+      )}
+      <span
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+        data-testid="attachment-download-announcement"
+      >
+        {announcement}
+      </span>
     </figure>
   );
 }
@@ -310,6 +653,8 @@ function ImageGroup({
   onOpen,
   registerSource,
   pictureFrame,
+  lightboxAttachmentId,
+  bubble,
 }: {
   workspaceId: string;
   channelId: string;
@@ -317,9 +662,13 @@ function ImageGroup({
   onOpen: (attachmentId: string, opener: HTMLButtonElement) => void;
   registerSource: (id: string, node: HTMLImageElement | null) => void;
   pictureFrame?: boolean;
+  lightboxAttachmentId: string | null;
+  /** 말풍선 꼴: 한 장의 모서리(표시 높이를 받는다)와 격자(A-2: 여섯 장까지 · 넓은 첫 장 · 바깥 모서리만). */
+  bubble?: { photo: (height: number | undefined) => Corners; grid: Block["grid"] };
 }) {
   const columns = imageGridColumns(images.length);
-  const tiles = images.map((attachment, index) => (
+  const grid = bubble?.grid ?? null;
+  const tiles = (grid === null ? images : images.slice(0, grid.tiles.length)).map((attachment, index) => (
     <ImageTile
       key={attachment.id}
       workspaceId={workspaceId}
@@ -328,8 +677,10 @@ function ImageGroup({
       layout={columns === 1 ? "single" : columns === 2 ? "grid-2" : "grid-3"}
       registerSource={registerSource}
       pictureFrame={pictureFrame}
+      announceEnabled={lightboxAttachmentId !== attachment.id}
       position={images.length > 1 ? `${index + 1}/${images.length}` : null}
       onOpen={(opener) => onOpen(attachment.id, opener)}
+      {...(bubble === undefined ? {} : grid === null ? { bubbleCorners: bubble.photo } : tileProps(grid.tiles[index], columns))}
     />
   ));
   if (columns === 1) return <>{tiles}</>;
@@ -338,29 +689,65 @@ function ImageGroup({
     <div
       data-testid="attachment-image-grid"
       data-columns={columns}
-      className={cn("grid w-fit gap-1", columns === 2 ? "grid-cols-2" : "grid-cols-3")}
+      className={cn("grid w-fit", grid === null ? "gap-1" : "bubble-att-grid", columns === 2 ? "grid-cols-2" : "grid-cols-3")}
     >
       {tiles}
     </div>
   );
 }
 
+/** 격자 타일 하나(코어 `photoGrid`의 칸): 모서리 · 칸 자리 · 「+N」. */
+function tileProps(tile: NonNullable<Block["grid"]>["tiles"][number], columns: number) {
+  const size = columns === 3 ? "size-inline-image-tile-sm" : "size-inline-image-tile";
+  return {
+    bubbleCorners: () => tile.corners,
+    cellClass: cn(...(tile.span === 2 ? WIDE_TILE : [size]), COL_START[tile.column]),
+    more: tile.more,
+  };
+}
+
 function FileCard({
   workspaceId,
   channelId,
   attachment,
+  corners = null,
 }: {
   workspaceId: string;
   channelId: string;
   attachment: MessageAttachment;
+  /** 말풍선 꼴(A-3): 테두리 없는 중립 채움 · 코어가 정한 모서리. 없으면 줄 꼴 카드. */
+  corners?: Corners | null;
 }) {
-  const [failed, setFailed] = useState(false);
+  const formatMessage = useFormatMessage();
   const [openFailure, setOpenFailure] = useState<PdfOpenFailure | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [failureHidden, setFailureHidden] = useState(false);
   const { revealed, handlers } = useRevealOnHover({ alwaysOnTouch: true });
   const Icon = isImageMime(attachment.mime) ? ImageIcon : FileText;
   const opensPdf = canOpenPdf(attachment);
-  const label = attachmentDisplayName(attachment);
+  const label = attachmentDisplayName(formatMessage, attachment);
+  const download = useAttachmentDownload(workspaceId, channelId, attachment);
+  const { announcement, announce } = useAttachmentDownloadAnnouncement({
+    attachmentId: attachment.id,
+    phase: download.status.phase,
+    label,
+    formatMessage,
+  });
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  useCornerVars(cardRef, corners);
+  const retryRef = useRef<HTMLButtonElement | null>(null);
   const openFailureRef = useRef<HTMLParagraphElement | null>(null);
+  const wasFocusedInsideRef = useRef(false);
+  const showFailed = download.status.phase === "failed" && !failureHidden;
+  const downloading = download.status.phase === "downloading" ? download.status : null;
+  const desktopDone =
+    download.status.phase === "done" && download.status.desktop ? download.status : null;
+  const isBrowserDone = download.status.phase === "done" && !download.status.desktop;
+  const savedLocationText =
+    desktopDone !== null
+      ? cardSavedLocationText(formatMessage, attachment, desktopDone.fileName)
+      : "";
+
   // 실패 줄이 타임라인 맨 아래 행에서 생기면 컴포저 뒤로 들어간다(캡처에서 실측:
   // 행이 자라도 목록은 따라 내려가지 않는다). 문장이 선 순간 그 줄만 보이는
   // 자리로 당긴다. `nearest` 라 이미 보이면 아무것도 움직이지 않고, behavior 를
@@ -368,15 +755,80 @@ function FileCard({
   useEffect(() => {
     if (openFailure !== null) openFailureRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [openFailure]);
+
+  // 상태가 바뀌면 이전 행동 알림을 지우고, 새 실패가 오면 숨김 표시를 푼다.
+  useEffect(() => {
+    setActionNotice(null);
+    if (download.status.phase === "failed") setFailureHidden(false);
+  }, [download.status.phase]);
+
+  // 상태 전환으로 포커스 있던 버튼이 언마운트됐을 때 초점이 <body>로 떨어지지 않게 카드 안으로 되돌린다.
+  // `useLayoutEffect`로 페인트·`rowFocus.ts` MutationObserver보다 먼저 옮기고, 스크롤은 당기지 않는다.
+  useLayoutEffect(() => {
+    if (!wasFocusedInsideRef.current) return;
+    const card = cardRef.current;
+    if (card === null || card.contains(document.activeElement)) return;
+    if (showFailed && retryRef.current !== null) {
+      retryRef.current.focus({ preventScroll: true });
+      return;
+    }
+    if (downloading !== null) {
+      const busyButton = card.querySelector<HTMLElement>('[data-testid="attachment-download"]');
+      if (busyButton !== null) {
+        busyButton.focus({ preventScroll: true });
+        return;
+      }
+    }
+    card.focus({ preventScroll: true });
+  }, [download.status.phase, showFailed, downloading]);
+
   // 한 카드에 실패 문장은 하나다 (design-review M1): 어느 행동을 새로 시작하든
   // 앞 행동의 실패는 지운다. 빨간 두 줄이 서로 다른 과거를 말하지 않게.
-  const clearFailures = () => {
-    setFailed(false);
+  const clearOnDownloadStart = () => {
     setOpenFailure(null);
+    setActionNotice(null);
+    setFailureHidden(false);
   };
+  const clearOnPdfStart = () => {
+    setOpenFailure(null);
+    setActionNotice(null);
+    if (download.status.phase === "failed") setFailureHidden(true);
+  };
+  const runDesktopAction = async (action: "open" | "reveal") => {
+    setOpenFailure(null);
+    setActionNotice(null);
+    const result = action === "open" ? await download.open() : await download.reveal();
+    if (result === "missing") {
+      announce(formatMessage("downloads.announcement.missing", { name: label }));
+      return;
+    }
+    const notice = cardActionNoticeText(formatMessage, action, result);
+    if (notice !== null) {
+      setActionNotice(notice);
+      announce(notice);
+    }
+  };
+  const handleRetry = () => {
+    clearOnDownloadStart();
+    void download.retry().catch(() => undefined);
+  };
+
+  const metaText =
+    label === formatMessage(genericAttachmentNameKey(attachment.mime))
+      ? formatBytes(attachment.sizeBytes)
+      : formatMessage("attachments.meta.kindSize", {
+          kind: formatMessage(mimeLabelKey(attachment.mime)),
+          size: formatBytes(attachment.sizeBytes),
+        });
+
+  // 실패 상태(재시도 가능은 아래 「다시 받기」 단추가 맡고, 불가 사유는 다시 받아도 같다)에서는 위쪽 내려받기 아이콘을 숨긴다.
+  const showTopDownloadButton = downloading !== null || (revealed && !showFailed);
+
   const card = (
     <div
+      ref={cardRef}
       data-testid="attachment-card"
+      data-download-phase={download.status.phase}
       data-revealed={revealed ? "" : undefined}
       // 키보드 진입점: 카드가 포커스를 받으면(`:focus-visible`) 행동이 서고 Tab 이 그
       // 안으로 이어진다. 카드에 포커스할 것이 없으면 호버 없는 사람은 미리보기·
@@ -389,62 +841,205 @@ function FileCard({
       // 줄고, 행동 줄을 이름 위에 얹으면 이름 끝을 가리고 위 가장자리에 걸치면 앞
       // 줄 글자를 가렸다(캡처에서 둘 다 실측). 고정 폭 + 고정 크기의 행동 자리가
       // 호버가 아무것도 움직이지 않는 유일한 배치다.
-      className="flex w-pane max-w-full items-center gap-3 rounded-lg border border-line bg-surface-raised px-3 py-2 focus-visible:focus-ring"
+      className={corners === null ? cn(
+        "relative flex w-pane max-w-full flex-col rounded-lg border bg-surface-raised px-3 py-2 focus-visible:focus-ring",
+        showFailed ? "border-danger" : "border-line"
+      ) : cn(...BUBBLE_FILE_CLASS, showFailed ? "border-danger" : "border-transparent")}
       {...handlers}
+      onFocusCapture={() => {
+        wasFocusedInsideRef.current = true;
+      }}
+      onBlurCapture={(event) => {
+        if (
+          event.relatedTarget !== null &&
+          event.currentTarget.contains(event.relatedTarget as Node)
+        ) {
+          return;
+        }
+        // React 언마운트로 사라진 단추의 blur만 유지하고, 빈 곳 클릭 · 창 이탈 · 바깥 이동은 초점 이탈로 본다.
+        if (event.target instanceof Node && !event.target.isConnected) return;
+        wasFocusedInsideRef.current = false;
+      }}
     >
-      <span className="flex size-control shrink-0 items-center justify-center rounded-md bg-surface-hover">
-        <Icon aria-hidden="true" className="size-4 text-ink-muted" />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="min-w-0 truncate text-body text-ink" title={label}>
-          {label}
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex size-control shrink-0 items-center justify-center rounded-md bg-surface-hover">
+          <Icon aria-hidden="true" className="size-4 text-ink-muted" />
         </span>
-        <span className="text-meta text-ink-muted" data-testid="attachment-meta">
-          {label === genericAttachmentName(attachment.mime)
-            ? formatBytes(attachment.sizeBytes)
-            : `${formatMimeLabel(attachment.mime)} · ${formatBytes(attachment.sizeBytes)}`}
-        </span>
-        {failed && (
-          <span className="text-meta text-danger" data-testid="attachment-download-failed">
-            {ATTACH_COPY.downloadFailed}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="min-w-0 truncate text-body text-ink" title={label}>
+            {label}
           </span>
-        )}
-      </span>
-      {/* 행동 자리는 늘 같은 폭이다: 서 있지 않을 때는 같은 크기의 빈 상자가 자리를
-          지킨다. 줄이 서고 접힐 때 이름 열이 움직이면 호버만으로 본문이 흔들린다. */}
-      <span
-        className="flex shrink-0 items-center gap-1"
-        data-testid="attachment-card-actions"
-        data-revealed={revealed ? "" : undefined}
-      >
-        {revealed ? (
-          <>
-            {/* PDF 만 연다 (#2701). 순서는 「보기 → 내려받기」: 더 가벼운 행동이 먼저다. */}
-            {opensPdf && (
+          <span
+            className={cn(
+              "flex min-w-0 items-center gap-1 text-meta",
+              isBrowserDone ? "text-ok" : "text-ink-muted"
+            )}
+            data-testid="attachment-meta"
+          >
+            {downloading !== null ? (
+              <span
+                data-numeric={downloading.percent !== null ? "" : undefined}
+                data-testid="attachment-download-progress-label"
+                className="min-w-0 truncate"
+              >
+                {cardDownloadProgressText(formatMessage, downloading)}
+              </span>
+            ) : isBrowserDone ? (
+              <span
+                data-testid="attachment-download-done"
+                className="flex min-w-0 items-center gap-1"
+              >
+                <Check aria-hidden="true" className="size-3 shrink-0" />
+                <span className="min-w-0 truncate">
+                  {formatMessage(DOWNLOAD_COPY.downloaded)}
+                </span>
+              </span>
+            ) : (
+              <span className="min-w-0 truncate">{metaText}</span>
+            )}
+          </span>
+        </span>
+        {/* 행동 자리는 늘 같은 폭이다: 서 있지 않을 때는 같은 크기의 빈 상자가 자리를
+            지킨다. 줄이 서고 접힐 때 이름 열이 움직이면 호버만으로 본문이 흔들린다. */}
+        <span
+          className="flex shrink-0 items-center gap-1"
+          data-testid="attachment-card-actions"
+          data-revealed={revealed ? "" : undefined}
+        >
+          {opensPdf &&
+            (revealed ? (
               <AttachmentOpenPdfButton
                 workspaceId={workspaceId}
                 channelId={channelId}
                 attachment={attachment}
-                onStarted={clearFailures}
+                onStarted={clearOnPdfStart}
                 onFailed={setOpenFailure}
               />
-            )}
+            ) : (
+              <span aria-hidden="true" className="size-control shrink-0" />
+            ))}
+          {showTopDownloadButton ? (
             <AttachmentDownloadButton
               workspaceId={workspaceId}
               channelId={channelId}
               attachment={attachment}
               joinsMessageRow
               tooltipSide="row"
-              onStarted={clearFailures}
-              onFailed={() => setFailed(true)}
+              onStarted={clearOnDownloadStart}
             />
-          </>
-        ) : (
-          <>
-            {opensPdf && <span aria-hidden="true" className="size-control shrink-0" />}
+          ) : (
             <span aria-hidden="true" className="size-control shrink-0" />
-          </>
-        )}
+          )}
+        </span>
+      </div>
+      {/* 받는 중(장면 ②): 카드 아래 가장자리에 절대 배치해 카드 높이 · 이웃 자리 이동 0px를 지킨다. */}
+      {downloading !== null && (
+        <span className="pointer-events-none absolute inset-x-4 bottom-0 block">
+          <progress
+            data-upload-progress
+            data-testid="attachment-download-progress"
+            className="block h-marker w-full"
+            {...(downloading.ratio === null ? {} : { value: downloading.ratio, max: 1 })}
+            aria-label={formatMessage("downloads.row.receiving", { title: label })}
+          />
+        </span>
+      )}
+      {/* 다 받음 · 맥 앱(장면 ③): 저장 위치 한 줄과 「열기」 · 「Finder에서 보기」. */}
+      {desktopDone !== null && (
+        <div
+          data-testid="attachment-download-done"
+          className="mt-2 flex flex-col gap-2 border-t border-line pt-2"
+        >
+          <p
+            data-testid="attachment-download-location"
+            className="flex min-w-0 items-center gap-1 text-meta text-ink-muted"
+          >
+            <Check aria-hidden="true" className="size-3 shrink-0 text-ok" />
+            <span className="min-w-0 truncate" title={savedLocationText}>
+              {savedLocationText}
+            </span>
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {desktopDone.openable && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                data-row-action=""
+                data-testid="attachment-download-open"
+                aria-label={formatMessage("downloads.row.actionLabel", {
+                  title: label,
+                  action: formatMessage(DOWNLOAD_COPY.open),
+                })}
+                onClick={() => void runDesktopAction("open")}
+              >
+                <ExternalLink aria-hidden="true" />
+                {formatMessage(DOWNLOAD_COPY.open)}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant={desktopDone.openable ? "ghost" : "secondary"}
+              size="sm"
+              data-row-action=""
+              data-testid="attachment-download-reveal"
+              aria-label={formatMessage("downloads.row.actionLabel", {
+                title: label,
+                action: formatMessage(DOWNLOAD_COPY.reveal),
+              })}
+              onClick={() => void runDesktopAction("reveal")}
+            >
+              <FolderSearch aria-hidden="true" />
+              {formatMessage(DOWNLOAD_COPY.reveal)}
+            </Button>
+          </div>
+          {actionNotice !== null && (
+            <p
+              data-testid="attachment-download-action-notice"
+              className="text-meta break-keep text-danger"
+            >
+              {actionNotice}
+            </p>
+          )}
+        </div>
+      )}
+      {/* 실패(장면 ⑤): 까닭 한 줄과 「다시 받기」. */}
+      {showFailed && download.status.phase === "failed" && (
+        <div className="mt-2 flex flex-col items-start gap-2 border-t border-line pt-2">
+          <p
+            className="text-meta break-keep text-danger"
+            data-testid="attachment-download-failed"
+          >
+            {downloadFailureCopy(formatMessage, download.status.failure)}
+          </p>
+          {download.status.retryable && (
+            <Button
+              ref={retryRef}
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-row-action=""
+              data-testid="attachment-download-retry"
+              aria-label={formatMessage("downloads.row.actionLabel", {
+                title: label,
+                action: formatMessage(DOWNLOAD_COPY.retryDownload),
+              })}
+              onClick={handleRetry}
+            >
+              <RotateCw aria-hidden="true" />
+              {formatMessage(DOWNLOAD_COPY.retryDownload)}
+            </Button>
+          )}
+        </div>
+      )}
+      <span
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+        data-testid="attachment-download-announcement"
+      >
+        {announcement}
       </span>
     </div>
   );
@@ -460,10 +1055,25 @@ function FileCard({
         className={cn("max-w-pane-lg text-meta text-danger", openFailure !== null && "mt-1")}
         data-testid="attachment-open-failed"
       >
-        {openFailure === null ? null : pdfOpenFailureCopy(openFailure)}
+        {openFailure === null ? null : formatMessage(pdfOpenFailureKey(openFailure))}
       </p>
     </div>
   );
+}
+
+/**
+ * 세팅 카드(#6244)를 고르는 데 쓰는 그 메시지의 사실. 쓴 이의 종류는 디렉터리가 아는 값 그대로다(모르면 `null` → 카드 0).
+ */
+export interface ThemeCardContext {
+  authorKind: string | null;
+  /** 메시지 종류(`Message.type`). 보통 대화 글(`text`)만 카드다 — 시스템 글 · 모르는 종류는 파일 줄. */
+  messageType: string | null;
+  /** 카드 머리 「○○ 님의 세팅」의 이름. */
+  authorName: string;
+  /** 보는 사람이 쓴 메시지(「내가 건넨 세팅」, 단추 없음). */
+  mine: boolean;
+  /** 그 채널이 파일 반출을 막는다(ADR-0231). 이 판에는 판정이 없어 늘 `false`다. */
+  exportBlocked: boolean;
 }
 
 /**
@@ -480,6 +1090,8 @@ export function AttachmentList({
   senderName,
   sentAtMs,
   pictureFrame,
+  themeCard,
+  bubble,
 }: {
   /** 첨부는 채널에 속한다. 프록시 주소가 그 사실 위에 서 있다. */
   channelId: string;
@@ -494,6 +1106,10 @@ export function AttachmentList({
    * 줄 높이가 바뀌지 않게. 판정은 행이 서버 소유 칩 칸으로 한다(`teamAiDelegatedAnswerOf`).
    */
   pictureFrame?: boolean;
+  /** 세팅 파일 첨부를 카드로 그릴 때의 그 메시지 사실(#6244). 없으면 세팅 파일도 파일 줄이다. */
+  themeCard?: ThemeCardContext;
+  /** 말풍선 꼴의 첨부 덩어리(A-1 ~ A-4). 없으면 줄 꼴 그대로다. */
+  bubble?: AttachmentBubble;
 }) {
   // 워크스페이스는 셸이 이미 알고 있다. 타임라인 전체에 프롭으로 흘려보내는 대신
   // 여기서 읽는다 — `Composer` 가 같은 값을 같은 방법으로 읽는다.
@@ -511,12 +1127,23 @@ export function AttachmentList({
   const lightboxByKeyboard = useRef(false);
   const images = lightboxAttachments(attachments);
   const files = attachments.filter((attachment) => !showsInlinePreview(attachment));
+  // 카드 후보(사람이 쓴 글 · 세팅 파일 이름 · 메타데이터 크기 · 처음 넷)만 바이트를 받는다. 나머지는 지금과 같은 파일 줄이다.
+  const cardIds = themeCard === undefined ? null : themeFileCardIds(files, themeCard.authorKind, themeCard.messageType);
+  // 덩어리 차례는 글 → 사진(한 장 · 격자) → 파일 칸이다(A-4). 사진 한 장의 표시 높이는 그 칸이 안다.
+  const blocksFor = bubble === undefined ? null : (photoHeight?: number) => attachmentLayout({
+    mine: bubble.mine, cornerPosition: bubble.position, photoCount: images.length, photoHeight,
+    tileSizes: BUBBLE_TILES, cards: files.map(() => "file" as const), hasText: bubble.hasText,
+  });
+  const blocks = blocksFor?.() ?? null;
+  const photoAt = bubble?.hasText ? 1 : 0;
+  const cardAt = photoAt + (images.length > 0 ? 1 : 0);
   if (attachments.length === 0) return null;
   return (
     <>
       <ul
-        className={cn("mt-1 flex flex-col gap-1", muted && "opacity-70")}
+        className={cn(blocks === null ? "mt-1 flex flex-col gap-1" : "bubble-att-list", muted && "opacity-70")}
         data-testid="attachment-list"
+        data-after-text={bubble?.hasText ? "" : undefined}
         onClickCapture={(event) => {
           lightboxByKeyboard.current = event.detail === 0;
         }}
@@ -528,6 +1155,8 @@ export function AttachmentList({
               channelId={channelId}
               images={images}
               pictureFrame={pictureFrame}
+              lightboxAttachmentId={lightbox?.attachmentId ?? null}
+              {...(blocksFor === null || blocks === null ? {} : { bubble: { photo: (height: number | undefined) => blocksFor(height)[photoAt].corners, grid: blocks[photoAt].grid } })}
               registerSource={(id, node) => {
                 if (node) sources.current.set(id, node);
                 else sources.current.delete(id);
@@ -539,15 +1168,33 @@ export function AttachmentList({
             />
           </li>
         )}
-        {files.map((attachment) => (
-          <li key={attachment.id} className="min-w-0">
+        {files.map((attachment, index) => {
+          const fileRow = (
             <FileCard
               workspaceId={workspaceId}
               channelId={channelId}
               attachment={attachment}
+              corners={blocks?.[cardAt + index].corners ?? null}
             />
-          </li>
-        ))}
+          );
+          return (
+            <li key={attachment.id} className="min-w-0">
+              {themeCard !== undefined && cardIds?.has(attachment.id) ? (
+                <ThemeFileCard
+                  workspaceId={workspaceId}
+                  channelId={channelId}
+                  attachment={attachment}
+                  authorName={themeCard.authorName}
+                  mine={themeCard.mine}
+                  exportBlocked={themeCard.exportBlocked}
+                  fallback={fileRow}
+                />
+              ) : (
+                fileRow
+              )}
+            </li>
+          );
+        })}
       </ul>
       <ImageLightbox
         open={lightbox !== null}

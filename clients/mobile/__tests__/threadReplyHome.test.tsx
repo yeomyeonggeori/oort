@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import type {Message, RosterMember} from '@momo/core/lib/api';
 import {sendMessage, sendThreadReply} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
@@ -177,6 +178,7 @@ describe('보내지 못한 스레드 답글의 에코', () => {
     channel([rootWith(SUMMARY_NEW)], {pending: [echo()], onResendPending, onDiscardPending});
     const row = screen.getByTestId('pending-row');
     expect(row).toBeTruthy();
+    for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
     expect(screen.getByText('전송 실패')).toBeTruthy();
     // 어느 스레드로 가는 답글인지 에코도 같은 줄로 말한다.
     expect(screen.getByText('↳ 김인턴님 스레드에 답글')).toBeTruthy();
@@ -282,3 +284,6 @@ describe('useTimeline — 스레드 답글의 에코와 다시 보내기', () =>
     expect(view.result.current.state.messages.filter(m => m.rootId === ROOT_ID)).toHaveLength(1);
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

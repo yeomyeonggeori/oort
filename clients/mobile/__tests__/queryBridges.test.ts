@@ -1,3 +1,4 @@
+import {ApiError, RequestRefusedError} from '@momo/core/lib/api';
 import NetInfo from '@react-native-community/netinfo';
 import {focusManager, onlineManager} from '@tanstack/react-query';
 import {AppState} from 'react-native';
@@ -110,7 +111,11 @@ describe('the query client', () => {
     // retries — react-query's default — would mean 45 seconds of spinner before
     // the person is told anything at all.
     const defaults = createQueryClient().getDefaultOptions().queries;
-    expect(defaults?.retry).toBe(1);
+    const retry = defaults?.retry;
+    if (typeof retry !== 'function') throw new Error('Expected retry policy');
+    expect(retry(0, new Error())).toBe(true);
+    expect(retry(1, new Error())).toBe(false);
+    expect(retry(0, new RequestRefusedError(new ApiError(401, 'refused')))).toBe(false);
     expect(defaults?.refetchOnReconnect).toBe(true);
     // On iOS a notification banner alone cycles focus; refetching on that is
     // noise, and reconnect already covers the case that matters.

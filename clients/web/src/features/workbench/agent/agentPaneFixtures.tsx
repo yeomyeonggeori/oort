@@ -185,7 +185,7 @@ function sceneActions(scene: AgentFixtureScene): AgentPaneActions {
       reply: async () => ({
         state: "not_delivered",
         stage: "sign",
-        text: "서명을 취소해서 보내지 않았어요.",
+        message: { raw: "서명을 취소해서 보내지 않았어요." },
         error: null,
       }),
       sessionScope: true,
@@ -194,7 +194,7 @@ function sceneActions(scene: AgentFixtureScene): AgentPaneActions {
         instruction: {
           state: "not_delivered",
           stage: "server",
-          text: "호스트가 90초 넘게 응답하지 않아 보내지 않았어요. 호스트가 켜져 있는지 확인한 뒤 다시 보내 주세요.",
+          message: { key: "auth.signedControl.hostOffline" },
           error: null,
         },
       }),
@@ -284,7 +284,7 @@ function SignatureScene({ model, actions }: { model: AgentPaneModel; actions: Ag
   return (
     <AgentProgressView
       model={model}
-      ownerName="곽성재"
+      ownerName="한지후"
       instructFrom={from}
       actions={{
         ...actions,
@@ -360,7 +360,7 @@ export function fixtureAgentSource(scene: AgentFixtureScene): AgentPaneSource {
       return m ? (
         <AgentProgressView
           model={m}
-          ownerName="곽성재"
+          ownerName="한지후"
           actions={actions}
           offline={scene === "offline"}
           instructFrom={scene === "browser" ? "app" : "here"}

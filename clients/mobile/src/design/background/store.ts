@@ -17,7 +17,7 @@ import {importPhoto, type ImportOutcome, type PhotoPorts} from './photo';
 // 디스크(파일 연산)는 `DiskPort` 로 받는다. 네이티브 실제 구현은 `photoNative.ts` 다.
 // =============================================================================
 
-export interface DiskPort {
+interface DiskPort {
   uri(name: string): string;
   exists(name: string): boolean;
   remove(name: string): void;
