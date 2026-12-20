@@ -18,6 +18,9 @@
 //          { calls: DevCredentialCall[] }     (latest 20, newest first, on demand)
 // DELETE /v1/workspaces/{ws}/dev-access/credentials/{id}
 //          { id, kind, revokedNow }           (idempotent, a repeat is 200)
+// POST   /v1/workspaces/{ws}/dev-access/credentials/revoke-member
+//          { memberId } -> { memberId, revokedTokens, revokedPendingLogins }
+//          (idempotent, a repeat is 200 with 0 and 0; ADR-0216 D25)
 //
 // Not here: GET and DELETE `.../dev-access/self`. A developer token calls those
 // (`oort whoami`, `oort logout`), the app never does.
@@ -47,7 +50,7 @@
 //     cannot describe.
 // `kind` is closed (it decides which actions exist), so an unknown kind is an error.
 
-import { ApiError, authedRequest } from "../../lib/api";
+import { ApiError, authedRequest, uuidEq } from "../../lib/api";
 import { createGuardedQuery, type GuardedQueryOptions, type GuardedQuerySettleResult, type GuardedQueryState } from "../../lib/guardedQuery";
 import { NetworkError } from "../../lib/http";
 import { isCurrentSession, sessionStamp } from "../../lib/sessionStamp";
@@ -427,6 +430,20 @@ export function devCredentialCallsKind(
   return options.revoked === true ? "revoked_history" : "active_history";
 }
 
+/** Closed JSON body of `POST .../dev-access/credentials/revoke-member` (ADR-0216 D25). */
+export interface RevokeMemberDevCredentialsBody {
+  memberId: string;
+}
+
+/** Counts ended by one member-wide revoke call (0 and 0 on an idempotent repeat). */
+export interface RevokeMemberDevCredentialsResult {
+  memberId: string;
+  /** Developer token rows ended now (a card is one, a login session two). */
+  revokedTokens: number;
+  /** Approved browser-login codes burned before their exchange. */
+  revokedPendingLogins: number;
+}
+
 // ---- parsers -------------------------------------------------------------------
 
 function required(source: unknown, key: string): string {
@@ -438,6 +455,14 @@ function required(source: unknown, key: string): string {
 function requiredNumber(source: unknown, key: string): number {
   const value = num(source, key);
   if (value === undefined) throw new WireShapeError();
+  return value;
+}
+
+function requiredNonNegativeInt(source: unknown, key: string): number {
+  const value = num(source, key);
+  if (value === undefined || !Number.isSafeInteger(value) || value < 0) {
+    throw new WireShapeError();
+  }
   return value;
 }
 
@@ -653,6 +678,23 @@ export function parseDevCredentialCallList(value: unknown): DevCredentialCall[] 
   return rows.map(parseDevCredentialCall);
 }
 
+export function parseRevokeMemberDevCredentials(
+  value: unknown,
+  expectedMemberId?: string
+): RevokeMemberDevCredentialsResult {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const memberId = required(source, "memberId");
+  if (expectedMemberId !== undefined && !uuidEq(memberId, expectedMemberId)) {
+    throw new WireShapeError();
+  }
+  return {
+    memberId,
+    revokedTokens: requiredNonNegativeInt(source, "revokedTokens"),
+    revokedPendingLogins: requiredNonNegativeInt(source, "revokedPendingLogins"),
+  };
+}
+
 // ---- request body ----------------------------------------------------------------
 
 /**
@@ -694,6 +736,15 @@ export function buildCreateDevCredentialBody(
     body.expiresInDays = input.expiresInDays;
   }
   return body;
+}
+
+/** Closed request body for member-wide revoke: `{ memberId }` only (ADR-0216 D25). */
+export function buildRevokeMemberDevCredentialsBody(
+  memberId: string
+): RevokeMemberDevCredentialsBody {
+  const trimmed = typeof memberId === "string" ? memberId.trim() : "";
+  if (trimmed === "") throw new RangeError("memberId is required");
+  return { memberId: trimmed };
 }
 
 /** Ids cross the wire in mixed case. A repeat counts against the server's 50, so drop it. */
@@ -878,6 +929,24 @@ export function createDevCredentialCallsReader(options: GuardedQueryOptions = {}
     purgeScope: (nextScopeKey) => { query.purgeScope(nextScopeKey); },
     syncSession: () => query.syncSession(),
   };
+}
+
+/**
+ * Ends every developer connection and approved pending login of one member in one
+ * request (ADR-0216 D25). Kept separate from per-credential DELETE (`revokeDevCredential`):
+ * never loops over credentials, never auto-retries, and never sums counts across calls.
+ */
+export async function revokeMemberDevCredentials(
+  workspaceId: string,
+  memberId: string
+): Promise<RevokeMemberDevCredentialsResult> {
+  const body = buildRevokeMemberDevCredentialsBody(memberId);
+  const res = await authedRequest(`${root(workspaceId)}/credentials/revoke-member`, {
+    method: "POST",
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  return parseRevokeMemberDevCredentials(res.jsonOrNull<unknown>(), body.memberId);
 }
 
 // ---- failures ------------------------------------------------------------------------
