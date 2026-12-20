@@ -166,6 +166,7 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
                 | "webhook_has_raw_payload"
                 | "webhook_redacted_count"
                 | "webhook_truncated_string_count"
+                | "webhook_test"
         )
         // ADR-0201 증보 2026-12-10 (#6773, KM-V3): `scripted` is the default identity's 「정해진 말」
         // block (line, word key, place values, doors). A screen draws the 「정해진 말」 chip and the

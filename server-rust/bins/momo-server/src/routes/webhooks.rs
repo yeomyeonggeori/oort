@@ -34,13 +34,15 @@ use momo_auth::{active_workspace_role, Principal};
 use momo_messaging::{begin_preview_snapshot, send_message_in_tx, MessageType, NewMessage};
 use momo_webhook::{
     agent_eligible_for_webhook_channel, channel_accepts_installation_by, create_installation,
-    default_automation_stage, list_ingress_logs, list_installations_visible_to,
-    load_installation_channel_id, load_installation_for_update, load_readable_raw_payload_in_tx,
-    normalized_label, receive_url, revoke_installation, rotate_installation_secret,
-    update_installation_settings, validated_group_key_path, validated_overlap_seconds,
-    AutomationStage, IngressLogRow, IngressStatus, InstallationRow, InstallationSettingsUpdate,
-    NewInstallation, SignalSeverity, SignalType, StoredRawPayload, WebhookMode, RECEIPT_LOG_LIMIT,
-    WEBHOOK_SETTINGS_NOTICE_KIND,
+    default_automation_stage, ingress_gate_for_signal, insert_ingress_log, list_ingress_logs,
+    list_installations_visible_to, load_installation_channel_id, load_installation_for_update,
+    load_readable_raw_payload_in_tx, normalized_label, receive_url, revoke_installation,
+    rotate_installation_secret, sanitize_plain_text, update_installation_settings,
+    validated_group_key_path, validated_overlap_seconds, AddressGateState, AutomationStage,
+    IngressGate, IngressLogRow, IngressStatus, InstallationRow, InstallationSettingsUpdate,
+    NewIngressLog, NewInstallation, ReceiptOutcome, SignalAddress, SignalSeverity, SignalType,
+    StoredRawPayload, WebhookMode, RECEIPT_LOG_LIMIT, WEBHOOK_SETTINGS_NOTICE_KIND,
+    WEBHOOK_TEST_PROPS_KEY,
 };
 use uuid::Uuid;
 
@@ -48,8 +50,8 @@ use crate::auth::FullPersonSession;
 use crate::dto::{
     CreateWebhookRequest, RotateWebhookRequest, UpdateWebhookRequest, WebhookInstallationDto,
     WebhookInstallationListResponse, WebhookRawPayloadResponse, WebhookReceiptDto,
-    WebhookReceiptListResponse, WebhookRevokeResponse, WebhookSecretResponse,
-    WebhookUpdateResponse,
+    WebhookReceiptListResponse, WebhookRequestExampleDto, WebhookRevokeResponse,
+    WebhookSecretResponse, WebhookTestResponse, WebhookUpdateResponse,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
@@ -634,6 +636,182 @@ pub async fn list_receipts(
     }))
 }
 
+fn webhook_request_example(
+    workspace_id: Uuid,
+    installation_id: Uuid,
+    mode: WebhookMode,
+) -> WebhookRequestExampleDto {
+    let mut headers = std::collections::BTreeMap::new();
+    headers.insert("Content-Type".into(), "application/json".into());
+    match mode {
+        WebhookMode::Native => {
+            for (k, v) in [
+                ("X-Momo-Signature-Version", SIGNATURE_VERSION),
+                ("X-Momo-Key-Id", "<key-id>"),
+                ("X-Momo-Timestamp", "<unix-timestamp>"),
+                ("X-Momo-Delivery-Id", "<delivery-id>"),
+                ("X-Momo-Signature", "<hmac-sha256-hex>"),
+            ] {
+                headers.insert(k.into(), v.into());
+            }
+            WebhookRequestExampleDto {
+                method: "POST",
+                path: receive_url(workspace_id, installation_id, None),
+                headers,
+                body: serde_json::json!({"text": "Test signal from oort", "event_type": "test"}),
+            }
+        }
+        WebhookMode::SlackCompatible => WebhookRequestExampleDto {
+            method: "POST",
+            path: "/hooks/<webhook-token>".into(),
+            headers,
+            body: serde_json::json!({"text": "Test signal from oort"}),
+        },
+        WebhookMode::RawJson => WebhookRequestExampleDto {
+            method: "POST",
+            path: "/hooks/<webhook-token>".into(),
+            headers,
+            body: serde_json::json!({"event": "test", "message": "Test signal from oort"}),
+        },
+    }
+}
+
+/// `POST /v1/workspaces/{ws}/webhooks/{installation}/test` (#7754, ADR-0115 증보 1 · ADR-0235 D10).
+/// Posts one server-marked test signal to the bound channel and logs `outcome = test`; 0 runs/work/PRs.
+pub async fn send_test(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, installation)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    require_human(&principal, "human workspace admin required")?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let installation_id = path_uuid(&installation, "invalid installation id")?;
+    let member_id = principal.member_id;
+    let signal_runtime = crate::routes::webhook_ingress::SignalDispatchRuntime::from_state(&state);
+
+    let outcome: DbRejectable<WebhookTestResponse> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                let Some(row) =
+                    load_installation_for_update(conn, workspace_id, installation_id).await?
+                else {
+                    return Ok(Err(ApiError::not_found("webhook installation not found")));
+                };
+                if !channel_accepts_installation_by(conn, workspace_id, row.channel_id, member_id)
+                    .await?
+                {
+                    return Ok(Err(ApiError::not_found("webhook installation not found")));
+                }
+                let gate_state = AddressGateState {
+                    ingress_status: row.ingress_status,
+                    automation_paused: row.automation_paused,
+                    assigned_agent_id: row.assigned_agent_id,
+                    automation_stage: row.automation_stage,
+                };
+                if !row.is_active() || row.ingress_status == IngressStatus::Revoked {
+                    return Ok(Err(ApiError::new(
+                        StatusCode::CONFLICT,
+                        "webhook installation is revoked",
+                    )));
+                }
+                if ingress_gate_for_signal(&gate_state, true) == IngressGate::Reject {
+                    return Ok(Err(ApiError::new(
+                        StatusCode::CONFLICT,
+                        "webhook installation is paused",
+                    )));
+                }
+                let Some(mode) = WebhookMode::parse(&row.mode) else {
+                    return Ok(Err(ApiError::new(
+                        StatusCode::CONFLICT,
+                        "webhook installation is revoked",
+                    )));
+                };
+                let example = webhook_request_example(workspace_id, row.id, mode);
+                let body_bytes = i32::try_from(
+                    serde_json::to_vec(&example.body)
+                        .map(|v| v.len())
+                        .unwrap_or(0),
+                )
+                .unwrap_or(i32::MAX);
+                let body = format!("[{}] Test signal", sanitize_plain_text(&row.label, 80));
+                let sent = send_message_in_tx(
+                    conn,
+                    workspace_id,
+                    NewMessage {
+                        channel_id: row.channel_id,
+                        author_member_id: row.author_member_id,
+                        message_type: MessageType::Text,
+                        body: Some(body.clone()),
+                        props: serde_json::json!({
+                            "source": "external_webhook",
+                            "webhook_installation_id": row.id.to_string(),
+                            "webhook_mode": mode.as_db_label(),
+                            "webhook_label": &row.label,
+                            WEBHOOK_TEST_PROPS_KEY: true,
+                        }),
+                        root_id: None,
+                        reply_to_id: None,
+                        client_msg_id: None,
+                        run_id: None,
+                        hlc_ts: None,
+                        hlc_count: None,
+                    },
+                )
+                .await?;
+                crate::routes::webhook_ingress::signal_run_for_signal_in_tx(
+                    conn,
+                    SignalAddress {
+                        workspace_id,
+                        address_id: row.id,
+                        channel_id: row.channel_id,
+                    },
+                    crate::routes::webhook_ingress::SignalMessageContext {
+                        signal_id: Uuid::new_v4(),
+                        message_id: sent.message.id,
+                        message_seq: sent.message.seq,
+                        author_member_id: row.author_member_id,
+                        body: &body,
+                        hlc_ts: sent.message.hlc_ts,
+                        group_key: "test",
+                        self_reentry: false,
+                    },
+                    &gate_state,
+                    crate::routes::webhook_ingress::UNANSWERED_CHECKS,
+                    &signal_runtime,
+                    true,
+                )
+                .await?;
+                insert_ingress_log(
+                    conn,
+                    workspace_id,
+                    NewIngressLog {
+                        installation_id: row.id,
+                        outcome: ReceiptOutcome::Test,
+                        body_bytes,
+                        redacted_count: 0,
+                        signal_id: None,
+                    },
+                )
+                .await?;
+                Ok(Ok(WebhookTestResponse {
+                    installation_id: row.id.to_string(),
+                    channel_id: row.channel_id.to_string(),
+                    message_id: sent.message.id.to_string(),
+                    seq: sent.message.seq,
+                    test: true,
+                    request_example: example,
+                }))
+            })
+        })
+        .await;
+
+    let body = settle_db("webhooks.send_test", outcome)?;
+    Ok((StatusCode::CREATED, Json(body)).into_response())
+}
+
 /// `GET /v1/workspaces/{ws}/messages/{id}/webhook-payload` (#6711).
 ///
 /// Returns the redacted raw JSON payload stored for a `raw_json` webhook
@@ -978,6 +1156,37 @@ mod tests {
             let dbg = format!("{resp:?}");
             let shown = resp.secret.as_deref().unwrap_or(resp.url.as_str());
             assert!(!dbg.contains(shown) && dbg.contains("<redacted>"));
+        }
+    }
+
+    #[test]
+    fn request_example_matches_each_dialect_and_contains_no_credentials() {
+        let (ws, inst) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        for mode in [
+            WebhookMode::Native,
+            WebhookMode::SlackCompatible,
+            WebhookMode::RawJson,
+        ] {
+            let ex = webhook_request_example(ws, inst, mode);
+            let bytes = serde_json::to_vec(&ex.body).unwrap();
+            let raw = serde_json::to_string(&ex).unwrap();
+            assert_eq!(ex.method, "POST");
+            assert!(!raw.contains("momo_whsec_v1") && !raw.contains("momo_hook_v1"));
+            match mode {
+                WebhookMode::Native => {
+                    assert_eq!(ex.path, receive_url(ws, inst, None));
+                    assert!(ex.headers.contains_key("X-Momo-Signature"));
+                    assert!(momo_webhook::parse_native(&bytes).is_ok());
+                }
+                WebhookMode::SlackCompatible => {
+                    assert_eq!(ex.path, "/hooks/<webhook-token>");
+                    assert!(momo_webhook::parse_slack_compatible(&bytes).is_ok());
+                }
+                WebhookMode::RawJson => {
+                    assert_eq!(ex.path, "/hooks/<webhook-token>");
+                    assert!(momo_webhook::parse_raw_json(&bytes, "t").is_ok());
+                }
+            }
         }
     }
 }

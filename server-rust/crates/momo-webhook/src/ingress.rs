@@ -346,10 +346,13 @@ pub async fn attach_receipt_message(
     Ok(())
 }
 
+/// Server-only `message.props` key stamped on test signals (#7754, ADR-0115 증보 1 · ADR-0235 D10).
+pub const WEBHOOK_TEST_PROPS_KEY: &str = "webhook_test";
+
 /// Maximum rows returned by one receive-log read (newest first, ADR-0115 증보 1 · #7740).
 pub const RECEIPT_LOG_LIMIT: i64 = 50;
 
-/// Closed result codes stored in `webhook_ingress_log.outcome` (#7740).
+/// Closed result codes stored in `webhook_ingress_log.outcome` (#7740 · #7754).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReceiptOutcome {
     Accepted,
@@ -358,6 +361,7 @@ pub enum ReceiptOutcome {
     RateLimited,
     Duplicate,
     InvalidPayload,
+    Test,
 }
 
 impl ReceiptOutcome {
@@ -369,6 +373,7 @@ impl ReceiptOutcome {
             ReceiptOutcome::RateLimited => "rate_limited",
             ReceiptOutcome::Duplicate => "duplicate",
             ReceiptOutcome::InvalidPayload => "invalid_payload",
+            ReceiptOutcome::Test => "test",
         }
     }
 
@@ -380,6 +385,7 @@ impl ReceiptOutcome {
             "rate_limited" => Some(ReceiptOutcome::RateLimited),
             "duplicate" => Some(ReceiptOutcome::Duplicate),
             "invalid_payload" => Some(ReceiptOutcome::InvalidPayload),
+            "test" => Some(ReceiptOutcome::Test),
             _ => None,
         }
     }
@@ -673,6 +679,16 @@ pub fn ingress_gate(state: &AddressGateState) -> IngressGate {
     IngressGate::NextChecks
 }
 
+/// Receive gate with the server-owned test flag (#7754, ADR-0115 증보 1 · ADR-0235 D10).
+/// Paused/revoked addresses still reject; active addresses collapse to `PostOnly` for tests.
+pub fn ingress_gate_for_signal(state: &AddressGateState, is_test: bool) -> IngressGate {
+    match ingress_gate(state) {
+        IngressGate::Reject => IngressGate::Reject,
+        _ if is_test => IngressGate::PostOnly,
+        other => other,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -858,10 +874,30 @@ mod tests {
             ("rate_limited", ReceiptOutcome::RateLimited),
             ("duplicate", ReceiptOutcome::Duplicate),
             ("invalid_payload", ReceiptOutcome::InvalidPayload),
+            ("test", ReceiptOutcome::Test),
         ] {
             assert_eq!(ReceiptOutcome::parse(raw), Some(expected));
             assert_eq!(expected.as_db_label(), raw);
         }
         assert_eq!(ReceiptOutcome::parse("unauthorized"), None);
+    }
+
+    #[test]
+    fn test_signal_gate_rejects_stopped_and_posts_only_even_on_pull_request() {
+        let pr = AddressGateState {
+            ingress_status: IngressStatus::Active,
+            automation_paused: false,
+            assigned_agent_id: agent(),
+            automation_stage: AutomationStage::PullRequest,
+        };
+        assert_eq!(ingress_gate_for_signal(&pr, false), IngressGate::NextChecks);
+        assert_eq!(ingress_gate_for_signal(&pr, true), IngressGate::PostOnly);
+        for stopped in [IngressStatus::Paused, IngressStatus::Revoked] {
+            let s = AddressGateState {
+                ingress_status: stopped,
+                ..pr
+            };
+            assert_eq!(ingress_gate_for_signal(&s, true), IngressGate::Reject);
+        }
     }
 }
