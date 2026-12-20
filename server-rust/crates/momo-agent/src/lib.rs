@@ -174,6 +174,7 @@ pub mod mention;
 pub mod origin;
 pub mod owner_key;
 pub mod personal;
+pub mod promotion;
 pub mod provisioning;
 pub mod routing;
 pub mod run;
@@ -445,6 +446,18 @@ pub use personal::{
     find_owned_personal_agent_in_tx, find_owner_personal_agent_in_tx,
     list_owner_personal_agents_in_tx, lock_personal_agent_in_tx, mark_personal_agent_in_tx,
     personal_agent_label, set_personal_agent_enabled_in_tx, MarkOutcome, PersonalAgentRow,
+};
+pub use promotion::{
+    blocks_personal_app_reads_while_team_in_tx, decide_agent_promotion_in_tx,
+    evaluate_promotion_decisions, propose_agent_promotion_in_tx, resolve_promotion_caller_role,
+    validate_promotion_retention, PromotionConnectionOutcome, PromotionDecisionKind,
+    PromotionDecisionRecord, PromotionDecisionRole, PromotionOutcome, PromotionProposalStatus,
+    PromotionRefusal, PromotionRetentionInput, PromotionVerdict, QualifiedPromotionDecision,
+    AUDIT_ACTION_AGENT_PROMOTION_DECIDED, AUDIT_ACTION_AGENT_PROMOTION_PROMOTED,
+    AUDIT_ACTION_AGENT_PROMOTION_PROPOSED, AUDIT_SCHEMA_AGENT_PROMOTION, CODE_ACTING_ROLE_REQUIRED,
+    CODE_OWNER_ONLY_CONNECTION_SELECTION, CODE_OWNER_PAYS_CONFIRMATION_REQUIRED,
+    CODE_PERSONAL_AGENT_REQUIRED, CODE_PROMOTION_DECISION_EXISTS, CODE_PROMOTION_OWNER_INACTIVE,
+    CODE_PROMOTION_PROPOSAL_CLOSED, CODE_PROMOTION_PROPOSAL_EXISTS, CODE_SECOND_ADMIN_REQUIRED,
 };
 pub use provisioning::{
     agent_owner_in_tx, create_agent_identity_in_tx, default_enabled_tools,

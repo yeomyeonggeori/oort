@@ -510,6 +510,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // and auto-archive on leave are unchanged.
         .with_channel_archive_enabled(momo_server::config::channel_archive_enabled_from_env())
         .with_team_agent_archive_enabled(momo_server::config::team_agent_archive_enabled_from_env())
+        .with_agent_promotion_enabled(momo_server::config::agent_promotion_enabled_from_env())
         .with_shared_runner_profiles_enabled(
             momo_server::config::shared_runner_profiles_enabled_from_env(),
         )

@@ -126,6 +126,18 @@ pub async fn load_app_tool_grants_for_agent_in_tx(
     if crate::team_lifecycle::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await? {
         return Ok(Vec::new());
     }
+    // #7756 (ADR-0229 D1-4 · ADR-0228 D1): while an agent promoted from personal
+    // remains classified as `team`, retained personal apps are preserved only and
+    // must yield zero reads for both the owner and teammates.
+    if crate::promotion::blocks_personal_app_reads_while_team_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+    )
+    .await?
+    {
+        return Ok(Vec::new());
+    }
     load_app_tool_grants_in_tx(conn, workspace_id, delegated_member_id).await
 }
 

@@ -2311,3 +2311,65 @@ async fn the_real_database_locks_down_github_gate_job() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "needs a migrated isolated PostgreSQL database"]
+async fn the_real_database_locks_down_agent_promotion() {
+    let _guard = lock().await;
+    let pool = pool().await;
+    for table in ["agent_promotion_proposal", "agent_promotion_decision"] {
+        let protected: bool = sqlx::query_scalar(
+            "SELECT c.relrowsecurity AND c.relforcerowsecurity AND EXISTS \
+             (SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid AND p.polname='ws_isolation') \
+             FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace \
+             WHERE n.nspname='public' AND c.relname=$1",
+        )
+        .bind(table)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            protected,
+            "public.{table} must enforce FORCE RLS + ws_isolation"
+        );
+        for role in LOCKDOWN_ROLES
+            .into_iter()
+            .chain(["public", "momo_key_ledger_worker"])
+        {
+            if role != "public" && !role_exists(&pool, role).await {
+                assert!(
+                    !matches!(
+                        role,
+                        "momo_app" | "momo_worker" | "momo_relay" | "momo_notifier"
+                    ),
+                    "missing {role}"
+                );
+                continue;
+            }
+            for privilege in [
+                "SELECT",
+                "INSERT",
+                "UPDATE",
+                "DELETE",
+                "TRUNCATE",
+                "REFERENCES",
+                "TRIGGER",
+            ] {
+                let actual: bool =
+                    sqlx::query_scalar("SELECT has_table_privilege($1::name, 'public.' || $2, $3)")
+                        .bind(role)
+                        .bind(table)
+                        .bind(privilege)
+                        .fetch_one(&pool)
+                        .await
+                        .unwrap();
+                let expected = matches!(
+                    (table, role, privilege),
+                    (_, "momo_app", "SELECT" | "INSERT" | "UPDATE")
+                        | ("agent_promotion_proposal", "momo_worker", "SELECT")
+                );
+                assert_eq!(actual, expected, "{table} {role} {privilege}");
+            }
+        }
+    }
+}

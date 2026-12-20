@@ -12812,6 +12812,127 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/agents/{agentId}/promotion-proposals:
+    post:
+      tags: [agents]
+      operationId: createAgentPromotionProposal
+      summary: Propose promoting a classified personal agent to team and record the first decision.
+      description: >
+        ADR-0229 D1-4 · R13~R15 · D3 · ADR-0228 D1 (#7756). Behind
+        `MOMO_AGENT_PROMOTION_ENABLED` (default off; answers 404 before DB access).
+        Requires a full human app session from the agent owner or an active
+        workspace admin. Records the proposer's decision without mutating agent
+        classification or connections until the counterparty approves the same
+        proposal. Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAgentPromotionProposalRequest"
+      responses:
+        "201":
+          description: Proposal created with proposer's first decision recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPromotionProposalResponse"
+        "400":
+          description: Invalid payload, missing actingRole for dual-role holder, or missing ownerPaysConfirmed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Agent owner or workspace admin on a full person session required, or admin tried to retain owner connections.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Promotion feature disabled or agent not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Classification pending, agent not personal, owner inactive, or open proposal already exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/promotion-proposals/{proposalId}/decisions:
+    post:
+      tags: [agents]
+      operationId: decideAgentPromotionProposal
+      summary: Record counterparty decision on a promotion proposal and promote once when both roles agree.
+      description: >
+        ADR-0229 D1-4 · R14 · R15 · D3 · ADR-0228 D1 (#7756). Behind
+        `MOMO_AGENT_PROMOTION_ENABLED` (default off). When both `owner` and
+        `workspace_admin` approve the exact same proposal (with two distinct
+        decisions required even when the sole workspace admin is also the owner),
+        atomically detaches unselected personal subscription/key/app connections,
+        preserves owner credentials/grants and channel read grants, and promotes
+        the agent in place to `team` with `coManagingOwnerId` set to the owner.
+        Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: proposalId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecideAgentPromotionRequest"
+      responses:
+        "200":
+          description: Decision recorded (pending, rejected, or promoted).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPromotionProposalResponse"
+        "400":
+          description: Invalid decision, missing actingRole, or missing ownerPaysConfirmed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Unauthorized caller, non-owner connection retention, or second workspace admin required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Promotion feature disabled, agent not found, or proposal not found for agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Proposal closed, decision already recorded, or agent state changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/huddles:
     post:
       tags: [huddles]
@@ -32383,6 +32504,92 @@ components:
         confirmations:
           type: array
           items: {$ref: "#/components/schemas/ClassificationConfirmationRecord"}
+
+    CreateAgentPromotionProposalRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        actingRole: {type: string, enum: [owner, workspace_admin]}
+        keepPersonalSubscription: {type: boolean, default: false}
+        keepPersonalKey: {type: boolean, default: false}
+        keepPersonalApp: {type: boolean, default: false}
+        ownerPaysConfirmed: {type: boolean, default: false}
+
+    DecideAgentPromotionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        actingRole: {type: string, enum: [owner, workspace_admin]}
+        decision: {type: string, enum: [approve, reject]}
+        keepPersonalSubscription: {type: boolean, default: false}
+        keepPersonalKey: {type: boolean, default: false}
+        keepPersonalApp: {type: boolean, default: false}
+        ownerPaysConfirmed: {type: boolean, default: false}
+
+    PromotionDecisionRecord:
+      type: object
+      required:
+        - role
+        - decidedByMemberId
+        - decision
+        - keepPersonalSubscription
+        - keepPersonalKey
+        - keepPersonalApp
+        - ownerPaysConfirmed
+        - decidedAtMs
+      properties:
+        role: {type: string, enum: [owner, workspace_admin]}
+        decidedByMemberId: {type: string, format: uuid}
+        decision: {type: string, enum: [approve, reject]}
+        keepPersonalSubscription: {type: boolean}
+        keepPersonalKey: {type: boolean}
+        keepPersonalApp: {type: boolean}
+        ownerPaysConfirmed: {type: boolean}
+        decidedAtMs: {type: integer, format: int64}
+
+    PromotionConnections:
+      type: object
+      required: [personalSubscription, personalKey, personalApp, ownerPaysConfirmed]
+      properties:
+        personalSubscription: {type: string, enum: [none, detached, retained]}
+        personalKey: {type: string, enum: [none, detached, retained]}
+        personalApp: {type: string, enum: [none, detached, retained_suspended]}
+        ownerPaysConfirmed: {type: boolean}
+
+    AgentPromotionProposalResponse:
+      type: object
+      required:
+        - schema
+        - proposalId
+        - agentId
+        - status
+        - classification
+        - coManagingOwnerId
+        - soleAdminSelfPromotion
+        - promoted
+        - promotedNow
+        - changed
+        - decisions
+        - connections
+      properties:
+        schema: {type: string, enum: [momo.agent.promotion.v1]}
+        proposalId: {type: string, format: uuid}
+        agentId: {type: string, format: uuid}
+        status: {type: string, enum: [pending, promoted, rejected]}
+        classification: {type: string, enum: [personal, team]}
+        coManagingOwnerId: {type: string, format: uuid, nullable: true}
+        soleAdminSelfPromotion: {type: boolean}
+        promoted: {type: boolean}
+        promotedNow: {type: boolean}
+        changed: {type: boolean}
+        decisions:
+          type: array
+          items: {$ref: "#/components/schemas/PromotionDecisionRecord"}
+        connections:
+          nullable: true
+          allOf:
+            - {$ref: "#/components/schemas/PromotionConnections"}
 
     CreateChannelRequest:
       type: object

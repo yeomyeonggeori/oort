@@ -222,6 +222,7 @@ pub enum ClassificationSource {
     LegacyTeamRegistration,
     LegacyCohostedHermes,
     LegacyTeamHosted,
+    PromotedFromPersonal,
 }
 
 impl ClassificationSource {
@@ -236,6 +237,7 @@ impl ClassificationSource {
             Self::LegacyTeamRegistration => "legacy_team_registration",
             Self::LegacyCohostedHermes => "legacy_cohosted_hermes",
             Self::LegacyTeamHosted => "legacy_team_hosted",
+            Self::PromotedFromPersonal => "promoted_from_personal",
         }
     }
 }

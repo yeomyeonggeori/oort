@@ -294,6 +294,8 @@ POST	/v1/workspaces/{ws}/agents/{agent}/gateway/jobs/{job}/lease/release	routes:
 POST	/v1/workspaces/{ws}/agents/{agent}/gateway/jobs/{job}/lease/renew	routes::agent_gateway::renew_lease	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/model-login	routes::login_relay::model_start	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/model-login/{login_id}/complete	routes::login_relay::model_complete	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agents/{agent}/promotion-proposals	routes::agent_promotion::propose	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agents/{agent}/promotion-proposals/{proposal}/decisions	routes::agent_promotion::decide	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/rest	routes::team_agent_lifecycle::rest	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/restore	routes::team_agent_lifecycle::restore	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/wake	routes::team_agent_lifecycle::wake	auth::require_principal	-
