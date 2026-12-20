@@ -5,7 +5,7 @@
 //! | test | proves | goes red if |
 //! |---|---|---|
 //! | `the_login_wire_constants_are_the_servers` | client id, the five loopback ports, callback path, resource path, the requested scopes = the scopes the closed table routes (in the server's order), the MCP era, both envelope prefixes | either side changes one without the other |
-//! | `the_routes_the_cli_calls_are_exactly_the_closed_table` | the sixteen (method, template) pairs equal `DEV_ROUTE_TABLE` minus the remaining three work-item rows | the server renames or closes a row, or the CLI calls a route off the table |
+//! | `the_routes_the_cli_calls_are_exactly_the_closed_table` | the seventeen (method, template) pairs equal `DEV_ROUTE_TABLE` minus the remaining two work-item write rows | the server renames or closes a row, or the CLI calls a route off the table |
 //! | `the_envelope_grammar_is_the_servers` | what the server mints, the CLI parses; the CLI and the server's workspace readers agree on good and bad strings | the grammar differs on either side |
 
 use std::collections::BTreeSet;
@@ -70,18 +70,17 @@ fn the_login_wire_constants_are_the_servers() {
 }
 
 /// Closed-table rows the server serves (to the human MCP and REST) that no `oort` command calls
-/// yet (ADR-0216 증보 D27: the remaining three work-item rows follow in separate issues). Spelled
-/// out, so the next row added to the table without a command is still red.
-const NOT_YET_A_COMMAND: [(&str, &str); 3] = [
-    ("GET", "/v1/workspaces/{ws}/work-items/{number}"),
+/// yet (ADR-0216 증보 D27: the remaining two work-item write rows follow in separate issues).
+/// Spelled out, so the next row added to the table without a command is still red.
+const NOT_YET_A_COMMAND: [(&str, &str); 2] = [
     ("POST", "/v1/workspaces/{ws}/work-items"),
     ("POST", "/v1/workspaces/{ws}/work-items/{number}/close"),
 ];
 
 #[test]
 fn the_routes_the_cli_calls_are_exactly_the_closed_table() {
-    assert_eq!(Route::ALL.len(), 16);
-    assert_eq!(NOT_YET_A_COMMAND.len(), 3);
+    assert_eq!(Route::ALL.len(), 17);
+    assert_eq!(NOT_YET_A_COMMAND.len(), 2);
     let ours: BTreeSet<(&str, &str)> = Route::ALL
         .iter()
         .map(|route| (route.method(), route.template()))
