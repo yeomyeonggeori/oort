@@ -488,6 +488,13 @@ struct DispatchFixture {
     addresses: Vec<Uuid>,
 }
 
+fn db_sqlstate(err: &momo_db::DbError) -> Option<String> {
+    match err {
+        momo_db::DbError::Sqlx(sqlx::Error::Database(db)) => db.code().map(|c| c.into_owned()),
+        _ => None,
+    }
+}
+
 async fn seed_dispatch_fixture(su: &PgPool, tag: &str, count: usize) -> DispatchFixture {
     let [ws, assignee, bystander, service, channel, audit, plug] = [(); 7].map(|_| Uuid::new_v4());
     let s = &ws.simple().to_string()[..8];
@@ -816,7 +823,7 @@ async fn lowered_address_limit_passes_two_holds_third_as_paused_with_one_assigne
     .unwrap();
 
     // AC 3: two signals pass, third posts signal only + paused + 1 inbox item for assignee.
-    let (_, _, _, d1) = dispatch_one_signal(&app, &fx, addr_low, "gk-1").await;
+    let (_, msg1, _, d1) = dispatch_one_signal(&app, &fx, addr_low, "gk-1").await;
     let (_, _, _, d2) = dispatch_one_signal(&app, &fx, addr_low, "gk-2").await;
     let (sig3, msg3, seq3, d3) = dispatch_one_signal(&app, &fx, addr_low, "gk-3").await;
     assert!(matches!(d1, SignalDispatch::CreateRun { .. }));
@@ -845,13 +852,91 @@ async fn lowered_address_limit_passes_two_holds_third_as_paused_with_one_assigne
     .unwrap();
     assert_eq!(status3, "paused");
 
-    let inbox_assignee: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM inbox_item WHERE workspace_id = $1 AND member_id = $2 AND message_id = $3",
+    // ADR-0235 D1: signal message stays immutable; DB props and outbox `message.new` payload match
+    // before and after ceiling pause, with zero `mention_member_ids` and zero `mention_count` bump.
+    let (db_props1, outbox_props1): (Value, Value) = (
+        sqlx::query_scalar("SELECT props FROM message WHERE workspace_id = $1 AND id = $2")
+            .bind(fx.ws)
+            .bind(msg1)
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+        sqlx::query_scalar(
+            "SELECT payload->'data'->'payload'->'props' FROM outbox \
+              WHERE workspace_id = $1 AND kind = 'broadcast' \
+                AND payload->'data'->>'type' = 'message.new' \
+                AND payload->'data'->'payload'->>'id' = $2",
+        )
+        .bind(fx.ws)
+        .bind(msg1.to_string())
+        .fetch_one(&su)
+        .await
+        .unwrap(),
+    );
+    let (db_props3, outbox_props3): (Value, Value) = (
+        sqlx::query_scalar("SELECT props FROM message WHERE workspace_id = $1 AND id = $2")
+            .bind(fx.ws)
+            .bind(msg3)
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+        sqlx::query_scalar(
+            "SELECT payload->'data'->'payload'->'props' FROM outbox \
+              WHERE workspace_id = $1 AND kind = 'broadcast' \
+                AND payload->'data'->>'type' = 'message.new' \
+                AND payload->'data'->'payload'->>'id' = $2",
+        )
+        .bind(fx.ws)
+        .bind(msg3.to_string())
+        .fetch_one(&su)
+        .await
+        .unwrap(),
+    );
+    assert!(
+        db_props1.get("mention_member_ids").is_none(),
+        "pre-ceiling signal message has no mention_member_ids: {db_props1}"
+    );
+    assert!(
+        db_props3.get("mention_member_ids").is_none(),
+        "paused signal message must not gain mention_member_ids: {db_props3}"
+    );
+    assert_eq!(
+        db_props1, outbox_props1,
+        "pre-ceiling DB message props match outbox message.new payload"
+    );
+    assert_eq!(
+        db_props3, outbox_props3,
+        "paused DB message props match outbox message.new payload"
+    );
+    assert_eq!(
+        db_props1.get("mention_member_ids"),
+        db_props3.get("mention_member_ids")
+    );
+
+    let mention_count_after_pause: i32 = sqlx::query_scalar(
+        "SELECT COALESCE( \
+           (SELECT mention_count FROM read_state \
+             WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3), \
+           0)",
+    )
+    .bind(fx.ws)
+    .bind(fx.channel)
+    .bind(fx.assignee)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        mention_count_after_pause, 0,
+        "paused signal inbox item must not increment read_state.mention_count"
+    );
+
+    let inbox_assignee_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM inbox_item WHERE workspace_id = $1 AND member_id = $2 AND message_id = $3",
     )
     .bind(fx.ws)
     .bind(fx.assignee)
     .bind(msg3)
-    .fetch_one(&su)
+    .fetch_all(&su)
     .await
     .unwrap();
     let inbox_bystander: i64 = sqlx::query_scalar(
@@ -863,8 +948,58 @@ async fn lowered_address_limit_passes_two_holds_third_as_paused_with_one_assigne
     .fetch_one(&su)
     .await
     .unwrap();
-    assert_eq!(inbox_assignee, 1, "assignee receives exactly 1 inbox item");
+    assert_eq!(
+        inbox_assignee_ids.len(),
+        1,
+        "assignee receives exactly 1 inbox item"
+    );
     assert_eq!(inbox_bystander, 0, "other channel members receive 0 items");
+
+    let inbox_item_id_upper = inbox_assignee_ids[0].to_string().to_uppercase();
+    let assignee_upper = fx.assignee.to_string().to_uppercase();
+    let inbox_created_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'inbox_item.created' \
+            AND payload->'data'->'payload'->>'member_id' = $2 \
+            AND payload->'data'->'payload'->>'item_id' = $3",
+    )
+    .bind(fx.ws)
+    .bind(&assignee_upper)
+    .bind(&inbox_item_id_upper)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        inbox_created_events, 1,
+        "fresh paused signal publishes exactly 1 inbox_item.created outbox event"
+    );
+
+    // Integrity guard still blocks forged inbox_item for a bystander on the paused signal.
+    let forged_bystander = with_tenant_tx(&app, fx.ws, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO inbox_item \
+                   (workspace_id, member_id, kind, reasons, channel_id, message_id, seq, \
+                    actor_member_id, created_at) \
+                 SELECT workspace_id, $2, 'mention', ARRAY['mention']::text[], \
+                        channel_id, id, seq, author_member_id, created_at \
+                   FROM message WHERE id = $1",
+            )
+            .bind(msg3)
+            .bind(fx.bystander)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect_err("non-assignee must not receive a forged signal inbox_item");
+    assert_eq!(
+        db_sqlstate(&forged_bystander).as_deref(),
+        Some("23514"),
+        "expected check_violation for forged bystander inbox_item: {forged_bystander:?}"
+    );
 
     // Shared inbox helper is idempotent when called again (e.g. by wh-SG2 ②).
     let second_notify = with_tenant_tx(&app, fx.ws, move |conn| {
@@ -885,6 +1020,47 @@ async fn lowered_address_limit_passes_two_holds_third_as_paused_with_one_assigne
     .await
     .unwrap();
     assert_eq!(inbox_after_replay, 1);
+    let inbox_events_after_replay: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'inbox_item.created' \
+            AND payload->'data'->'payload'->>'member_id' = $2 \
+            AND payload->'data'->'payload'->>'item_id' = $3",
+    )
+    .bind(fx.ws)
+    .bind(&assignee_upper)
+    .bind(&inbox_item_id_upper)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        inbox_events_after_replay, 1,
+        "replaying inbox helper emits 0 extra inbox_item.created events"
+    );
+    let db_props3_after_replay: Value =
+        sqlx::query_scalar("SELECT props FROM message WHERE workspace_id = $1 AND id = $2")
+            .bind(fx.ws)
+            .bind(msg3)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(
+        db_props3_after_replay, outbox_props3,
+        "replaying inbox helper leaves message.props identical to outbox payload"
+    );
+    let mention_count_after_replay: i32 = sqlx::query_scalar(
+        "SELECT COALESCE( \
+           (SELECT mention_count FROM read_state \
+             WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3), \
+           0)",
+    )
+    .bind(fx.ws)
+    .bind(fx.channel)
+    .bind(fx.assignee)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(mention_count_after_replay, 0);
 
     // Sibling address was never lowered and passes 3 runs cleanly.
     for i in 0..3 {
@@ -919,6 +1095,30 @@ async fn lowered_address_limit_passes_two_holds_third_as_paused_with_one_assigne
     .await
     .unwrap();
     assert_eq!(info_inbox, 0, "info severity stays silent");
+    let forged_info = with_tenant_tx(&app, fx.ws, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO inbox_item \
+                   (workspace_id, member_id, kind, reasons, channel_id, message_id, seq, \
+                    actor_member_id, created_at) \
+                 SELECT workspace_id, $2, 'mention', ARRAY['mention']::text[], \
+                        channel_id, id, seq, author_member_id, created_at \
+                   FROM message WHERE id = $1",
+            )
+            .bind(info_msg2)
+            .bind(fx.assignee)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect_err("info-severity signal must be refused by inbox_item integrity guard");
+    assert_eq!(
+        db_sqlstate(&forged_info).as_deref(),
+        Some("23514"),
+        "expected check_violation for info-severity inbox_item: {forged_info:?}"
+    );
 
     // Concurrent last two deliveries on addr_race (limit = 2, 1 past run): 2nd wins, 3rd pauses.
     seed_past_signal_runs(&su, &fx, addr_race, "5 minutes", 1).await;
@@ -994,6 +1194,18 @@ async fn agent_daily_sixty_ceiling_across_addresses_races_cleanly_and_pauses_wit
 
     // Sample 2 (separate workspace): agent daily 60 ceiling across 3 addresses + concurrent last 2.
     let fx = seed_dispatch_fixture(&su, "lim-ag60", 3).await;
+    // Seed an existing read_state row so we also verify mention_count is never bumped on UPDATE.
+    sqlx::query(
+        "INSERT INTO read_state \
+           (workspace_id, channel_id, member_id, last_read_seq, last_read_at, mention_count) \
+         VALUES ($1, $2, $3, 0, now(), 0)",
+    )
+    .bind(fx.ws)
+    .bind(fx.channel)
+    .bind(fx.assignee)
+    .execute(&su)
+    .await
+    .unwrap();
     let [a1, a2, a3] = [fx.addresses[0], fx.addresses[1], fx.addresses[2]];
     seed_past_signal_runs(&su, &fx, a1, "2 hours", 29).await;
     seed_past_signal_runs(&su, &fx, a2, "2 hours", 29).await;
@@ -1091,4 +1303,29 @@ async fn agent_daily_sixty_ceiling_across_addresses_races_cleanly_and_pauses_wit
     .unwrap();
     assert_eq!(inbox_assignee, 1);
     assert_eq!(inbox_bystander, 0);
+    let held_props: Value =
+        sqlx::query_scalar("SELECT props FROM message WHERE workspace_id = $1 AND id = $2")
+            .bind(fx.ws)
+            .bind(held_msg)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert!(
+        held_props.get("mention_member_ids").is_none(),
+        "held 61st signal message must remain untouched: {held_props}"
+    );
+    let ag60_mention_count: i32 = sqlx::query_scalar(
+        "SELECT mention_count FROM read_state \
+          WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3",
+    )
+    .bind(fx.ws)
+    .bind(fx.channel)
+    .bind(fx.assignee)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        ag60_mention_count, 0,
+        "pre-existing read_state.mention_count must not increase on paused signal"
+    );
 }

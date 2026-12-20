@@ -408,12 +408,13 @@ pub async fn upsert_signal_state_paused_in_tx(
 }
 
 /// Single shared inbox notification path for signals needing the assigned person's attention
-/// (`paused` / `failed` / 15m unclaimed — ADR-0235 D5 · D9, #7786, shared with `wh-SG2 ②`).
+/// (`paused` / `failed` / 15m unclaimed — ADR-0235 D1 · D5 · D9, #7786, shared with `wh-SG2 ②`).
 ///
-/// Delivers at most one `inbox_item` row to the installation's active eligible assignee by adding
-/// their id to `message.props.mention_member_ids` (which fires `inbox_item_project_mentions_trg`
-/// and `inbox_item_publish_created_trg` in the same tx, without alerting the rest of the channel).
-/// Signals whose address severity is `info` stay silent (0 inbox items).
+/// Inserts at most one `inbox_item` row directly for the installation's active eligible assignee
+/// (firing `inbox_item_guard_insert_trg` and `inbox_item_publish_created_trg` in the same tx,
+/// without mutating the immutable signal `message` or bumping `read_state.mention_count`, and
+/// without alerting the rest of the channel). Signals whose address severity is `info` stay
+/// silent (0 inbox items). Replays are idempotent via `ON CONFLICT (member_id, message_id) DO NOTHING`.
 pub async fn notify_signal_assignee_inbox_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -425,10 +426,11 @@ pub async fn notify_signal_assignee_inbox_in_tx(
     let row = sqlx::query(
         "SELECT assignee_member_id, signal_severity \
            FROM webhook_installation \
-          WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL",
+          WHERE id = $1 AND workspace_id = $2 AND channel_id = $3 AND revoked_at IS NULL",
     )
     .bind(address_id)
     .bind(workspace_id)
+    .bind(channel_id)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else {
@@ -444,58 +446,71 @@ pub async fn notify_signal_assignee_inbox_in_tx(
     if !human_eligible_for_webhook_channel(conn, workspace_id, channel_id, assignee_id).await? {
         return Ok(None);
     }
-    let token = assignee_id.to_string().to_uppercase();
-    let updated = sqlx::query(
-        "UPDATE message \
-            SET props = jsonb_set( \
-                  COALESCE(props, '{}'::jsonb), \
-                  '{mention_member_ids}', \
-                  CASE WHEN jsonb_typeof(props->'mention_member_ids') = 'array' \
-                       THEN props->'mention_member_ids' \
-                       ELSE '[]'::jsonb END || to_jsonb($4::text), \
-                  true \
-                ) \
-          WHERE id = $1 \
-            AND workspace_id = $2 \
-            AND channel_id = $3 \
-            AND deleted_at IS NULL \
-            AND NOT COALESCE( \
-              jsonb_typeof(props->'mention_member_ids') = 'array' \
-              AND EXISTS ( \
-                SELECT 1 \
-                  FROM jsonb_array_elements_text(props->'mention_member_ids') AS e(v) \
-                 WHERE lower(e.v) = lower($4::text) \
-              ), \
-              false \
-            )",
+    let inserted = sqlx::query(
+        "INSERT INTO inbox_item \
+           (workspace_id, member_id, kind, reasons, channel_id, message_id, seq, \
+            actor_member_id, created_at, read_at) \
+         SELECT m.workspace_id, \
+                $4, \
+                'mention', \
+                ARRAY['mention']::text[], \
+                m.channel_id, \
+                m.id, \
+                m.seq, \
+                m.author_member_id, \
+                m.created_at, \
+                CASE WHEN EXISTS ( \
+                       SELECT 1 FROM read_state rs \
+                        WHERE rs.workspace_id = m.workspace_id \
+                          AND rs.channel_id = m.channel_id \
+                          AND rs.member_id = $4 \
+                          AND rs.last_read_seq >= m.seq \
+                     ) \
+                     THEN GREATEST(now(), m.created_at) END \
+           FROM message m \
+           JOIN membership ms \
+             ON ms.workspace_id = m.workspace_id \
+            AND ms.channel_id = m.channel_id \
+            AND ms.member_id = $4 \
+            AND ms.left_at IS NULL \
+           JOIN member rcpt \
+             ON rcpt.workspace_id = m.workspace_id \
+            AND rcpt.id = $4 \
+            AND rcpt.kind = 'human'::member_kind \
+            AND rcpt.status = 'active'::member_status \
+            AND rcpt.deleted_at IS NULL \
+          WHERE m.id = $1 \
+            AND m.workspace_id = $2 \
+            AND m.channel_id = $3 \
+            AND m.seq = $5 \
+            AND m.type IN ('text'::message_type, 'artifact'::message_type) \
+            AND m.deleted_at IS NULL \
+            AND m.author_member_id <> $4 \
+            AND EXISTS ( \
+              SELECT 1 FROM signal_state ss \
+               WHERE ss.workspace_id = m.workspace_id \
+                 AND ss.message_id = m.id \
+                 AND ss.status IN ('received', 'paused', 'failed') \
+            ) \
+            AND EXISTS ( \
+              SELECT 1 FROM webhook_receipt wr \
+               WHERE wr.workspace_id = m.workspace_id \
+                 AND wr.installation_id = $6 \
+                 AND wr.message_id = m.id \
+            ) \
+         ON CONFLICT (member_id, message_id) DO NOTHING",
     )
     .bind(message_id)
     .bind(workspace_id)
     .bind(channel_id)
-    .bind(&token)
-    .execute(&mut *conn)
-    .await?;
-    if updated.rows_affected() == 0 {
-        return Ok(None);
-    }
-    sqlx::query(
-        "INSERT INTO read_state \
-           (workspace_id, channel_id, member_id, last_read_seq, \
-            last_read_at, mention_count, updated_at) \
-         VALUES ($1, $2, $3, 0, now(), 1, now()) \
-         ON CONFLICT (channel_id, member_id) DO UPDATE \
-            SET mention_count = read_state.mention_count \
-                  + CASE WHEN read_state.last_read_seq < $4 THEN 1 ELSE 0 END, \
-                updated_at = CASE \
-                  WHEN read_state.last_read_seq < $4 THEN now() \
-                  ELSE read_state.updated_at END",
-    )
-    .bind(workspace_id)
-    .bind(channel_id)
     .bind(assignee_id)
     .bind(message_seq)
+    .bind(address_id)
     .execute(&mut *conn)
     .await?;
+    if inserted.rows_affected() == 0 {
+        return Ok(None);
+    }
     Ok(Some(assignee_id))
 }
 
