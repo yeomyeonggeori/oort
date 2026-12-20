@@ -1137,8 +1137,13 @@ pub async fn send_test(
                 else {
                     return Ok(Err(ApiError::not_found("webhook installation not found")));
                 };
-                if !channel_accepts_installation_by(conn, workspace_id, row.channel_id, member_id)
-                    .await?
+                if !momo_webhook::installations::channel_accepts_new_installation_by(
+                    conn,
+                    workspace_id,
+                    row.channel_id,
+                    member_id,
+                )
+                .await?
                 {
                     return Ok(Err(ApiError::not_found("webhook installation not found")));
                 }

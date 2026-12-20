@@ -480,15 +480,15 @@ pub struct CreatedInstallation {
 /// turns every one into the same 404, so a private channel's existence is not
 /// disclosed to a workspace admin outside it. Decided inside the caller's tenant
 /// transaction, before any of the four writes. The confidential-channel
-/// narrowing (ADR-0231) is added to this one predicate when that schema lands.
+/// narrowing (ADR-0231 D5/D6, #7826) is enforced by this one predicate.
 ///
 /// The same predicate guards every later door (#7102): the list
 /// ([`list_installations_visible_to`]), rotate and revoke ask it with the
 /// caller as actor and answer an unknown-installation 404 on `false`; the
 /// public ingress asks it with the installation's dedicated author as actor
 /// (seated in the bound channel at create), so an address bound to a DM, a
-/// group DM or an archived channel — including one made before this check —
-/// receives nothing.
+/// group DM, an archived channel, or a confidential channel — including one
+/// made before this check — receives nothing.
 pub async fn channel_accepts_installation_by(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -499,6 +499,11 @@ pub async fn channel_accepts_installation_by(
         "SELECT 1 FROM channel c \
           WHERE c.id = $1 AND c.workspace_id = $2 AND c.archived_at IS NULL \
             AND c.kind IN ('public', 'private') \
+            AND NOT EXISTS ( \
+                  SELECT 1 FROM channel_file_policy cfp \
+                   WHERE cfp.workspace_id = c.workspace_id \
+                     AND cfp.channel_id = c.id \
+                     AND cfp.is_confidential) \
             AND (c.kind = 'public' OR EXISTS ( \
                   SELECT 1 FROM membership m \
                    WHERE m.workspace_id = c.workspace_id AND m.channel_id = c.id \
@@ -512,15 +517,15 @@ pub async fn channel_accepts_installation_by(
     Ok(found.is_some())
 }
 
-/// [`channel_accepts_installation_by`] for the **create** door only (#7134):
-/// take the channel row `FOR SHARE` first, then ask the one predicate in a new
-/// statement. An archive already holding the row is waited for, and the
-/// predicate reads its committed result — the same 404 as a missing channel. An
-/// archive arriving later waits until this create's transaction ends. `FOR
-/// SHARE`, not `FOR KEY SHARE`: archiving is a non-key `UPDATE` (a bare one
+/// [`channel_accepts_installation_by`] for write doors (#7134, #7826):
+/// take the channel and `channel_file_policy` rows `FOR SHARE` first, then ask
+/// the one predicate in a new statement. An archive or confidential transition
+/// already holding either row is waited for, and the predicate reads its
+/// committed result — the same 404 as a missing channel. A transition arriving
+/// later waits until this transaction ends. `FOR SHARE`, not `FOR KEY SHARE`:
+/// archiving and flipping `is_confidential` are non-key `UPDATE`s (a bare one
 /// takes only `FOR NO KEY UPDATE`), which only `FOR SHARE` conflicts with.
-/// Taken before [`create_installation`]'s install lock. List, rotate, revoke and
-/// ingress keep the unlocked read.
+/// Taken before [`create_installation`]'s install lock, and by ingress/test.
 pub async fn channel_accepts_new_installation_by(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -532,6 +537,14 @@ pub async fn channel_accepts_new_installation_by(
         .bind(workspace_id)
         .fetch_optional(&mut *conn)
         .await?;
+    sqlx::query(
+        "SELECT 1 FROM channel_file_policy \
+          WHERE workspace_id = $1 AND channel_id = $2 FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
     channel_accepts_installation_by(conn, workspace_id, channel_id, actor_member_id).await
 }
 
