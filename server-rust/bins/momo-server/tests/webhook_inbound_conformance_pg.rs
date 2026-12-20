@@ -2461,6 +2461,7 @@ async fn webhook_test_signal_posts_marked_message_skips_runs_enforces_roles_and_
     .fetch_one(&su)
     .await
     .unwrap();
+    sit(&su, ws, ch, owner_id).await;
     let [adm, ch_adm, mem, gst, op, ag] = [(); 6].map(|_| Uuid::new_v4());
     let em = |id: Uuid| format!("{id}@webhook.test");
     let ag_tok = format!(
