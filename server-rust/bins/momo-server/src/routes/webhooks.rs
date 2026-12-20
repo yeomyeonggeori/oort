@@ -44,11 +44,13 @@ use momo_webhook::{
     load_readable_raw_payload_in_tx, normalized_label, pause_webhooks_for_ineligible_member_in_tx,
     receive_url, resolve_assignee_update, revoke_installation, rotate_installation_secret,
     sanitize_plain_text, update_installation_settings, validated_group_key_path,
+    validated_max_prs_per_day, validated_max_runs_per_day, validated_max_runs_per_hour,
     validated_overlap_seconds, validated_pr_deny_paths, AddressGateState, AssigneeDecision,
     AssigneeDecisionError, AssigneePauseReason, AssigneePlanInput, AutomationStage, IngressGate,
     IngressLogRow, IngressStatus, InstallationRow, InstallationSettingsUpdate, NewIngressLog,
     NewInstallation, PausedWebhookNotice, ReceiptOutcome, SignalAddress, SignalSeverity,
-    SignalType, StoredRawPayload, WebhookMode, RECEIPT_LOG_LIMIT, WEBHOOK_AUTOMATION_PAUSED_EVENT,
+    SignalType, StoredRawPayload, WebhookMode, RECEIPT_LOG_LIMIT, SIGNAL_PRS_PER_ADDRESS_DAILY,
+    SIGNAL_RUNS_PER_ADDRESS_DAILY, SIGNAL_RUNS_PER_ADDRESS_HOURLY, WEBHOOK_AUTOMATION_PAUSED_EVENT,
     WEBHOOK_SETTINGS_NOTICE_KIND, WEBHOOK_TEST_PROPS_KEY,
 };
 use momo_wire::payload::BroadcastPayload;
@@ -98,6 +100,9 @@ fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
         pending_assignee_nominated_at_ms: row.pending_assignee_nominated_at.map(epoch_ms),
         pr_deny_paths: row.pr_deny_paths,
         effective_pr_deny_paths,
+        max_runs_per_hour: row.max_runs_per_hour,
+        max_runs_per_day: row.max_runs_per_day,
+        max_prs_per_day: row.max_prs_per_day,
         external_payload_confirmed,
         unrestricted_tools_confirmed,
         external_payload_confirmed_at_ms: external_payload_confirmed
@@ -576,6 +581,39 @@ pub async fn update(
                 .ok_or_else(|| ApiError::bad_request("invalid prDenyPaths"))?,
         ),
     };
+    let target_max_runs_per_hour = match request.max_runs_per_hour {
+        None => None,
+        Some(None) => Some(SIGNAL_RUNS_PER_ADDRESS_HOURLY as i32),
+        Some(Some(raw)) => Some(validated_max_runs_per_hour(raw).ok_or_else(|| {
+            ApiError::coded(
+                StatusCode::BAD_REQUEST,
+                "invalid_signal_limits",
+                format!("maxRunsPerHour must be between 1 and {SIGNAL_RUNS_PER_ADDRESS_HOURLY}"),
+            )
+        })?),
+    };
+    let target_max_runs_per_day = match request.max_runs_per_day {
+        None => None,
+        Some(None) => Some(SIGNAL_RUNS_PER_ADDRESS_DAILY as i32),
+        Some(Some(raw)) => Some(validated_max_runs_per_day(raw).ok_or_else(|| {
+            ApiError::coded(
+                StatusCode::BAD_REQUEST,
+                "invalid_signal_limits",
+                format!("maxRunsPerDay must be between 1 and {SIGNAL_RUNS_PER_ADDRESS_DAILY}"),
+            )
+        })?),
+    };
+    let target_max_prs_per_day = match request.max_prs_per_day {
+        None => None,
+        Some(None) => Some(SIGNAL_PRS_PER_ADDRESS_DAILY as i32),
+        Some(Some(raw)) => Some(validated_max_prs_per_day(raw).ok_or_else(|| {
+            ApiError::coded(
+                StatusCode::BAD_REQUEST,
+                "invalid_signal_limits",
+                format!("maxPrsPerDay must be between 1 and {SIGNAL_PRS_PER_ADDRESS_DAILY}"),
+            )
+        })?),
+    };
     let target_ext_confirm = request.confirm_external_payload;
     let target_tools_confirm = request.confirm_unrestricted_tools;
     if target_status.is_none()
@@ -587,6 +625,9 @@ pub async fn update(
         && target_stage.is_none()
         && target_assignee.is_none()
         && target_pr_deny_paths.is_none()
+        && target_max_runs_per_hour.is_none()
+        && target_max_runs_per_day.is_none()
+        && target_max_prs_per_day.is_none()
         && target_ext_confirm.is_none()
         && target_tools_confirm.is_none()
     {
@@ -753,6 +794,12 @@ pub async fn update(
                 };
                 let next_pr_deny_paths =
                     target_pr_deny_paths.unwrap_or_else(|| row.pr_deny_paths.clone());
+                let next_max_runs_per_hour =
+                    target_max_runs_per_hour.unwrap_or(row.max_runs_per_hour);
+                let next_max_runs_per_day =
+                    target_max_runs_per_day.unwrap_or(row.max_runs_per_day);
+                let next_max_prs_per_day =
+                    target_max_prs_per_day.unwrap_or(row.max_prs_per_day);
                 let (next_ext_confirm, next_tools_confirm) = if next_agent.is_none() {
                     if target_ext_confirm == Some(true) || target_tools_confirm == Some(true) {
                         return Ok(Err(ApiError::coded(
@@ -788,6 +835,9 @@ pub async fn update(
                     && next_assignee == row.assignee_member_id
                     && next_pending == row.pending_assignee_member_id
                     && next_pr_deny_paths == row.pr_deny_paths
+                    && next_max_runs_per_hour == row.max_runs_per_hour
+                    && next_max_runs_per_day == row.max_runs_per_day
+                    && next_max_prs_per_day == row.max_prs_per_day
                     && next_ext_confirm == row.external_payload_confirmed()
                     && next_tools_confirm == row.unrestricted_tools_confirmed()
                 {
@@ -811,6 +861,9 @@ pub async fn update(
                         pending_assignee_nominated_at: next_nominated_at,
                         pending_assignee_nominated_by: next_nominated_by,
                         pr_deny_paths: &next_pr_deny_paths,
+                        max_runs_per_hour: next_max_runs_per_hour,
+                        max_runs_per_day: next_max_runs_per_day,
+                        max_prs_per_day: next_max_prs_per_day,
                         external_payload_confirmed: next_ext_confirm,
                         unrestricted_tools_confirmed: next_tools_confirm,
                     },
@@ -1346,6 +1399,9 @@ mod tests {
                 .iter()
                 .map(|path| (*path).to_string())
                 .collect(),
+            max_runs_per_hour: 6,
+            max_runs_per_day: 30,
+            max_prs_per_day: 5,
             external_payload_confirmed: false,
             unrestricted_tools_confirmed: false,
             external_payload_confirmed_at_ms: None,
@@ -1464,7 +1520,7 @@ mod tests {
     #[test]
     fn update_request_accepts_signal_settings_and_rejects_multi_agent_or_unknown() {
         let ok: UpdateWebhookRequest = serde_json::from_str(
-            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work","prDenyPaths":["infra/**"],"confirmExternalPayload":true,"confirmUnrestrictedTools":false}"#,
+            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work","prDenyPaths":["infra/**"],"maxRunsPerHour":2,"maxRunsPerDay":10,"maxPrsPerDay":3,"confirmExternalPayload":true,"confirmUnrestrictedTools":false}"#,
         )
         .expect("valid settings");
         assert_eq!(ok.ingress_status.as_deref(), Some("paused"));
@@ -1478,18 +1534,29 @@ mod tests {
         );
         assert_eq!(ok.automation_stage.as_deref(), Some("open_work"));
         assert_eq!(ok.pr_deny_paths, Some(Some(vec!["infra/**".into()])));
+        assert_eq!(ok.max_runs_per_hour, Some(Some(2)));
+        assert_eq!(ok.max_runs_per_day, Some(Some(10)));
+        assert_eq!(ok.max_prs_per_day, Some(Some(3)));
         assert_eq!(ok.confirm_external_payload, Some(true));
         assert_eq!(ok.confirm_unrestricted_tools, Some(false));
 
-        let cleared: UpdateWebhookRequest =
-            serde_json::from_str(r#"{"prDenyPaths":null}"#).expect("null clears");
+        let cleared: UpdateWebhookRequest = serde_json::from_str(
+            r#"{"prDenyPaths":null,"maxRunsPerHour":null,"maxPrsPerDay":null}"#,
+        )
+        .expect("null clears");
         assert_eq!(cleared.pr_deny_paths, Some(None));
+        assert_eq!(cleared.max_runs_per_hour, Some(None));
+        assert_eq!(cleared.max_runs_per_day, None);
+        assert_eq!(cleared.max_prs_per_day, Some(None));
 
         let absent: UpdateWebhookRequest =
             serde_json::from_str(r#"{"signalType":"alert"}"#).expect("partial");
         assert_eq!(absent.assigned_agent_id, None);
         assert_eq!(absent.group_key_path, None);
         assert_eq!(absent.pr_deny_paths, None);
+        assert_eq!(absent.max_runs_per_hour, None);
+        assert_eq!(absent.max_runs_per_day, None);
+        assert_eq!(absent.max_prs_per_day, None);
         assert_eq!(absent.confirm_external_payload, None);
         assert_eq!(absent.confirm_unrestricted_tools, None);
 
