@@ -112,12 +112,19 @@ const EMPTY_WORKSPACE_AUTH_SNAPSHOT: WorkspaceAuthSnapshot = {
 
 let workspaceAuthSeq = 0;
 let lastRosterResetSeq = 0;
+let channelsFetchVersion = 0;
 const rosterServerByWorkspace = new Map<string, RosterServerSnapshot>();
 const rosterServerListeners = new Set<() => void>();
 const workspaceAuthByWorkspace = new Map<string, WorkspaceAuthSnapshot>();
 const workspaceAuthListeners = new Set<() => void>();
-const channelsLatestStartedByWorkspace = new Map<string, number>();
+const channelsFetchListeners = new Set<() => void>();
+let inFlightChannelsByClient = new WeakMap<QueryClient, Map<string, Set<number>>>();
 let channelsAppliedDenialByClient = new WeakMap<QueryClient, Map<string, number>>();
+let channelsRecoveredDenialByClient = new WeakMap<QueryClient, Map<string, number>>();
+const confirmedChannelRows = new WeakMap<
+  readonly Channel[],
+  {wsKey: string; startedAtSeq: number}
+>();
 
 /** Shared monotonic sequence counter for ordering workspace auth/denial/list events. */
 export function nextWorkspaceAuthSeq(): number {
@@ -153,6 +160,93 @@ function subscribeWorkspaceAuth(listener: () => void): () => void {
   return () => {
     workspaceAuthListeners.delete(listener);
   };
+}
+
+function emitChannelsFetchChange(): void {
+  channelsFetchVersion += 1;
+  for (const listener of channelsFetchListeners) {
+    listener();
+  }
+}
+
+function subscribeChannelsFetch(listener: () => void): () => void {
+  channelsFetchListeners.add(listener);
+  return () => {
+    channelsFetchListeners.delete(listener);
+  };
+}
+
+function useChannelsFetchVersion(): number {
+  return useSyncExternalStore(
+    subscribeChannelsFetch,
+    () => channelsFetchVersion,
+    () => channelsFetchVersion,
+  );
+}
+
+function addInFlightChannelsFetch(
+  client: QueryClient,
+  wsKey: string,
+  startedAtSeq: number,
+): void {
+  let byWs = inFlightChannelsByClient.get(client);
+  if (!byWs) {
+    byWs = new Map<string, Set<number>>();
+    inFlightChannelsByClient.set(client, byWs);
+  }
+  let seqs = byWs.get(wsKey);
+  if (!seqs) {
+    seqs = new Set<number>();
+    byWs.set(wsKey, seqs);
+  }
+  seqs.add(startedAtSeq);
+}
+
+function removeInFlightChannelsFetch(
+  client: QueryClient,
+  wsKey: string,
+  startedAtSeq: number,
+): void {
+  const byWs = inFlightChannelsByClient.get(client);
+  const seqs = byWs?.get(wsKey);
+  if (!seqs || !seqs.delete(startedAtSeq)) return;
+  if (seqs.size === 0) {
+    byWs?.delete(wsKey);
+  }
+  emitChannelsFetchChange();
+}
+
+function clearInFlightChannelsUpTo(
+  client: QueryClient,
+  wsKey: string,
+  maxSeq: number,
+): void {
+  const byWs = inFlightChannelsByClient.get(client);
+  const seqs = byWs?.get(wsKey);
+  if (!seqs) return;
+  for (const seq of seqs) {
+    if (seq <= maxSeq) seqs.delete(seq);
+  }
+  if (seqs.size === 0) {
+    byWs?.delete(wsKey);
+  }
+}
+
+function clearInFlightChannels(client: QueryClient, wsKey: string): void {
+  inFlightChannelsByClient.get(client)?.delete(wsKey);
+}
+
+function hasInFlightChannelsAfter(
+  client: QueryClient,
+  wsKey: string,
+  denialSeq: number,
+): boolean {
+  const seqs = inFlightChannelsByClient.get(client)?.get(wsKey);
+  if (!seqs) return false;
+  for (const seq of seqs) {
+    if (seq > denialSeq) return true;
+  }
+  return false;
 }
 
 export function getRosterServerSnapshot(workspaceId: string): RosterServerSnapshot {
@@ -224,16 +318,16 @@ function recordRosterServerSuccess(
   workspaceId: string,
   startedAtSeq: number,
   rows: readonly RosterMember[],
-): void {
-  if (startedAtSeq <= lastRosterResetSeq) return;
+): boolean {
+  if (startedAtSeq <= lastRosterResetSeq) return false;
   const wsKey = workspaceAuthKey(workspaceId);
   const prev = rosterServerByWorkspace.get(wsKey) ?? EMPTY_ROSTER_SERVER_SNAPSHOT;
   // A roster fetch started before a 401/403 denial cannot clear that denial.
   if (prev.authDeniedAtSeq !== null && startedAtSeq <= prev.authDeniedAtSeq) {
-    return;
+    return false;
   }
   if (startedAtSeq < prev.confirmedStartedAtSeq) {
-    return;
+    return false;
   }
   const confirmedAtSeq = nextWorkspaceAuthSeq();
   rosterServerByWorkspace.set(wsKey, {
@@ -243,6 +337,35 @@ function recordRosterServerSuccess(
     authDeniedAtSeq: null,
   });
   emitRosterServerChange();
+  return true;
+}
+
+function maybeRecoverChannelsAfterRosterSuccess(
+  queryClient: QueryClient,
+  workspaceId: string,
+  rosterStartedAtSeq: number,
+): void {
+  const wsAuth = getWorkspaceAuthSnapshot(workspaceId);
+  const seq = wsAuth.invalidatedAtSeq;
+  if (
+    seq === 0 ||
+    wsAuth.channelsConfirmedStartedAtSeq > seq ||
+    rosterStartedAtSeq <= seq
+  ) {
+    return;
+  }
+  const wsKey = workspaceAuthKey(workspaceId);
+  let byWs = channelsRecoveredDenialByClient.get(queryClient);
+  if (!byWs) {
+    byWs = new Map<string, number>();
+    channelsRecoveredDenialByClient.set(queryClient, byWs);
+  }
+  if (seq <= (byWs.get(wsKey) ?? 0)) return;
+  byWs.set(wsKey, seq);
+  void queryClient.invalidateQueries({
+    queryKey: workspaceKeys.channels(workspaceId),
+    exact: true,
+  });
 }
 
 // This snapshot is also consumed by presence rollback and the webhook
@@ -264,8 +387,9 @@ function recordRosterDenial(workspaceId: string, error: unknown): void {
 /** Resets server-confirmed roster state on session switch or sign-out. */
 export function resetRosterServerState(): void {
   lastRosterResetSeq = nextWorkspaceAuthSeq();
-  channelsLatestStartedByWorkspace.clear();
+  inFlightChannelsByClient = new WeakMap();
   channelsAppliedDenialByClient = new WeakMap();
+  channelsRecoveredDenialByClient = new WeakMap();
   if (rosterServerByWorkspace.size > 0) {
     rosterServerByWorkspace.clear();
     emitRosterServerChange();
@@ -277,6 +401,7 @@ export function resetRosterServerState(): void {
 }
 
 export function useDirectory(workspaceId: string) {
+  const queryClient = useQueryClient();
   const query = useGuardedCachedQuery({
     queryKey: workspaceKeys.roster(workspaceId),
     // Keep a rolled-back presence edit visible during an outage. A denial
@@ -286,7 +411,16 @@ export function useDirectory(workspaceId: string) {
     queryFn: async ({signal}) => {
       const startedAtSeq = nextWorkspaceAuthSeq();
       const rows = await fetchRoster(workspaceId);
-      if (!signal.aborted) recordRosterServerSuccess(workspaceId, startedAtSeq, rows);
+      if (
+        !signal.aborted &&
+        recordRosterServerSuccess(workspaceId, startedAtSeq, rows)
+      ) {
+        maybeRecoverChannelsAfterRosterSuccess(
+          queryClient,
+          workspaceId,
+          startedAtSeq,
+        );
+      }
       return rows;
     },
     // 접속 여부(`online`)는 서버가 명부를 읽을 때 전송에서 읽어 싣는 값이라 점은 마지막 명부 읽기만큼만
@@ -308,62 +442,114 @@ export interface ChannelGroups {
 
 export function useChannels(workspaceId: string) {
   const queryClient = useQueryClient();
+  const wsKey = workspaceAuthKey(workspaceId);
   const wsAuth = useWorkspaceAuthSnapshot(workspaceId);
   const rosterServer = useRosterServerSnapshot(workspaceId);
+  const channelsFetchVersionSnapshot = useChannelsFetchVersion();
   const query = useGuardedCachedQuery({
     queryKey: workspaceKeys.channels(workspaceId),
+    structuralSharing: false,
     queryFn: async ({signal}) => {
-      const wsKey = workspaceAuthKey(workspaceId);
       const startedAtSeq = nextWorkspaceAuthSeq();
-      const prevStarted = channelsLatestStartedByWorkspace.get(wsKey) ?? 0;
-      if (startedAtSeq > prevStarted) {
-        channelsLatestStartedByWorkspace.set(wsKey, startedAtSeq);
+      addInFlightChannelsFetch(queryClient, wsKey, startedAtSeq);
+      let settledWithRows = false;
+      let cleanedUp = false;
+      const cleanupInFlight = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        removeInFlightChannelsFetch(queryClient, wsKey, startedAtSeq);
+      };
+      if (signal.aborted) {
+        cleanupInFlight();
+      } else {
+        signal.addEventListener('abort', cleanupInFlight, {once: true});
       }
-      let rows: Channel[];
       try {
-        rows = await listChannels(workspaceId);
-      } catch (error) {
-        if (!signal.aborted) recordWorkspaceAuthDenial(workspaceId, error);
-        throw error;
+        let rows: Channel[];
+        try {
+          rows = await listChannels(workspaceId);
+        } catch (error) {
+          if (!signal.aborted) recordWorkspaceAuthDenial(workspaceId, error);
+          throw error;
+        }
+        if (signal.aborted || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
+          throw new ApiError(403, 'forbidden');
+        }
+        const freshRows = [...rows];
+        confirmedChannelRows.set(freshRows, {wsKey, startedAtSeq});
+        settledWithRows = true;
+        return freshRows;
+      } finally {
+        signal.removeEventListener('abort', cleanupInFlight);
+        if (!settledWithRows) {
+          cleanupInFlight();
+        }
       }
-      if (signal.aborted || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
-        throw new ApiError(403, 'forbidden');
-      }
-      recordChannelsServerSuccess(workspaceId, startedAtSeq);
-      return rows;
     },
     // Keep the granted list through outages. A denial still clears it.
     keepPrevious: true,
   });
+  const {deny: denyChannels, isFetching: isFetchingChannels} = query;
+  const confirmedEntry =
+    query.isSuccess && query.data !== undefined
+      ? confirmedChannelRows.get(query.data)
+      : undefined;
+  const confirmedDataSeq =
+    confirmedEntry && confirmedEntry.wsKey === wsKey
+      ? confirmedEntry.startedAtSeq
+      : 0;
+  const freshDataConfirmed =
+    confirmedDataSeq > 0 &&
+    rosterServer.authDeniedAtSeq === null &&
+    confirmedDataSeq > wsAuth.invalidatedAtSeq &&
+    !isWorkspaceAuthStale(workspaceId, confirmedDataSeq);
   const channelsBlocked =
     rosterServer.authDeniedAtSeq !== null ||
     (wsAuth.invalidatedAtSeq > 0 &&
-      wsAuth.channelsConfirmedStartedAtSeq <= wsAuth.invalidatedAtSeq);
+      wsAuth.channelsConfirmedStartedAtSeq <= wsAuth.invalidatedAtSeq &&
+      !freshDataConfirmed);
+  useEffect(() => {
+    if (
+      confirmedDataSeq > 0 &&
+      !isWorkspaceAuthStale(workspaceId, confirmedDataSeq)
+    ) {
+      clearInFlightChannelsUpTo(queryClient, wsKey, confirmedDataSeq);
+      recordChannelsServerSuccess(workspaceId, confirmedDataSeq);
+    }
+  }, [queryClient, workspaceId, wsKey, confirmedDataSeq]);
   useEffect(() => {
     const seq = wsAuth.invalidatedAtSeq;
-    if (seq === 0 || wsAuth.channelsConfirmedStartedAtSeq > seq) return;
-    const wsKey = workspaceAuthKey(workspaceId);
+    if (seq === 0 || wsAuth.channelsConfirmedStartedAtSeq > seq || freshDataConfirmed) {
+      return;
+    }
+    if (!isFetchingChannels) {
+      clearInFlightChannels(queryClient, wsKey);
+    }
     let byWs = channelsAppliedDenialByClient.get(queryClient);
     if (!byWs) {
       byWs = new Map<string, number>();
       channelsAppliedDenialByClient.set(queryClient, byWs);
     }
     if (seq <= (byWs.get(wsKey) ?? 0)) return;
+    if (isFetchingChannels && hasInFlightChannelsAfter(queryClient, wsKey, seq)) return;
     byWs.set(wsKey, seq);
-    if ((channelsLatestStartedByWorkspace.get(wsKey) ?? 0) > seq) return;
     const key = workspaceKeys.channels(workspaceId);
     void queryClient.cancelQueries({queryKey: key, exact: true});
     queryClient
       .getQueryCache()
       .find({queryKey: key, exact: true})
       ?.setState({data: undefined, dataUpdatedAt: 0, isInvalidated: true});
-    query.deny(new ApiError(403, 'forbidden'), 403);
+    denyChannels(new ApiError(403, 'forbidden'), 403);
   }, [
     queryClient,
     workspaceId,
+    wsKey,
     wsAuth.invalidatedAtSeq,
     wsAuth.channelsConfirmedStartedAtSeq,
-    query.deny,
+    freshDataConfirmed,
+    isFetchingChannels,
+    channelsFetchVersionSnapshot,
+    denyChannels,
   ]);
   const data = channelsBlocked ? undefined : query.data;
   const groups = useMemo<ChannelGroups>(() => {
