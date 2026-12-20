@@ -46,8 +46,8 @@ use momo_webhook::{
 };
 use momo_webhook::{
     author_is_agent_in_tx, compute_signal_group_key, decide_signal_job_for_signal_in_tx,
-    execution_site_confirmed_for_target_in_tx, ingress_gate, insert_signal_state_in_tx,
-    is_self_outbound_reentry, outbound_delivery_exists_in_tx,
+    execution_site_confirmed_for_target_in_tx, human_eligible_for_webhook_channel, ingress_gate,
+    insert_signal_state_in_tx, is_self_outbound_reentry, outbound_delivery_exists_in_tx,
     record_signal_paused_with_inbox_in_tx, AddressGateState, IngressGate, OutboundReentryHeaders,
     RemainingChecks, SignalAddress, SignalDispatch, SignalGroupInput,
 };
@@ -516,16 +516,25 @@ pub const UNANSWERED_CHECKS: RemainingChecks = RemainingChecks {
     group_idle: false,
 };
 
-/// Populate `execution_site_confirmed` from stored admin confirmations + live agent execution site
-/// while leaving all other `UNANSWERED_CHECKS` closed until `wh-SG2 ②` wires them (#7761).
+/// Populate `assignee_person_valid` (ADR-0235 D2 · D4 · D9, #7832) and `execution_site_confirmed`
+/// (#7761) from live tenant DB state while leaving `switches_on` and `group_idle` closed via
+/// `UNANSWERED_CHECKS`.
 pub async fn remaining_checks_for_ingress_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
     target: &IngressTarget,
 ) -> Result<RemainingChecks, momo_db::DbError> {
+    let assignee_person_valid = match target.assignee_member_id {
+        Some(assignee_id) => {
+            human_eligible_for_webhook_channel(conn, workspace_id, target.channel_id, assignee_id)
+                .await?
+        }
+        None => false,
+    };
     let execution_site_confirmed =
         execution_site_confirmed_for_target_in_tx(conn, workspace_id, target).await?;
     Ok(RemainingChecks {
+        assignee_person_valid,
         execution_site_confirmed,
         ..UNANSWERED_CHECKS
     })
@@ -925,8 +934,8 @@ async fn commit_ingress(
         insert_signal_state_in_tx(conn, workspace_id, signal_id, sent.message.id).await?;
     }
 
-    // #7761: read stored execution-site confirmation while keeping `assignee_person_valid`,
-    // `switches_on`, and `group_idle` closed via `UNANSWERED_CHECKS` until `wh-SG2 ②`.
+    // #7761 · #7832: evaluate live assignee eligibility and execution-site confirmation while
+    // keeping `switches_on` and `group_idle` closed via `UNANSWERED_CHECKS`.
     let remaining = remaining_checks_for_ingress_in_tx(conn, workspace_id, target).await?;
     let _ground = signal_run_in_tx(
         conn,
