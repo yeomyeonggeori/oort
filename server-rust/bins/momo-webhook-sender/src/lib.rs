@@ -50,6 +50,7 @@
 pub mod agent_events;
 pub mod alert_gate;
 pub mod alert_probe;
+pub mod alert_sender;
 pub mod alert_status;
 pub mod config;
 pub mod delivery;
@@ -78,6 +79,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 use uuid::Uuid;
 
+pub use alert_sender::{send_installation_alert, ALERT_MAX_RETRIES};
 pub use config::SenderConfig;
 pub use delivery::{
     classify_adapter_response, DeliveryResult, DoorbellTransport, OutboundRequest, RateLimitHint,

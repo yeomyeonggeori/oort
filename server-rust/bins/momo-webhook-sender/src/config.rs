@@ -23,7 +23,7 @@ use momo_outbox::{
     DEFAULT_WEBHOOK_LEASE_SECONDS, DEFAULT_WEBHOOK_RETENTION_SECONDS, MAX_WEBHOOK_LEASE_SECONDS,
     MIN_WEBHOOK_LEASE_SECONDS,
 };
-use momo_webhook::{DisableRule, DEFAULT_DISABLE_AFTER_FAILURES};
+use momo_webhook::{DisableRule, SubscriptionFormat, DEFAULT_DISABLE_AFTER_FAILURES};
 
 /// Time allowed for the destination's DNS answer and the address check, which
 /// run before the HTTP client's own timer starts (#6746). A send is wrapped in
@@ -110,6 +110,8 @@ has** — a sender signing with a different root than the api minted with is a s
     /// #6746: `WEBHOOK_DISABLE_RULE` is a closed word.
     #[error("WEBHOOK_DISABLE_RULE must be consecutive_failures or legacy_5xx")]
     InvalidDisableRule,
+    #[error("MOMO_INSTALLATION_ALERT_FORMAT must be oort, slack, or discord")]
+    InvalidAlertFormat,
 }
 
 #[derive(Clone)]
@@ -191,6 +193,9 @@ pub struct SenderConfig {
     /// ADR-0171 증보 (#6712): maximum automatic doorbell fires per connection in
     /// any sliding 1-hour window (`MOMO_DOORBELL_HOURLY_CAP`). Never below 1.
     pub doorbell_hourly_cap: u32,
+    pub alert_enabled: bool,
+    pub alert_url: Option<String>,
+    pub alert_format: SubscriptionFormat,
 }
 
 impl std::fmt::Debug for SenderConfig {
@@ -225,6 +230,8 @@ impl std::fmt::Debug for SenderConfig {
             .field("adapter_min_interval", &self.adapter_min_interval)
             .field("doorbell_work_only", &self.doorbell_work_only)
             .field("doorbell_hourly_cap", &self.doorbell_hourly_cap)
+            .field("alert_enabled", &self.alert_enabled)
+            .field("alert_format", &self.alert_format)
             .finish_non_exhaustive()
     }
 }
@@ -267,6 +274,12 @@ impl SenderConfig {
         let disable_rule = match env("WEBHOOK_DISABLE_RULE") {
             Some(raw) => DisableRule::parse(&raw).ok_or(ConfigError::InvalidDisableRule)?,
             None => DisableRule::ConsecutiveFailures,
+        };
+        let af = match env("MOMO_INSTALLATION_ALERT_FORMAT") {
+            Some(r) => {
+                SubscriptionFormat::parse(r.trim()).ok_or(ConfigError::InvalidAlertFormat)?
+            }
+            None => SubscriptionFormat::Oort,
         };
         let retention_secs: u64 = env_number(
             "WEBHOOK_DELIVERY_RETENTION_SECONDS",
@@ -337,6 +350,9 @@ impl SenderConfig {
                 momo_webhook::DEFAULT_DOORBELL_HOURLY_CAP,
             )?
             .max(1),
+            alert_enabled: env("MOMO_INSTALLATION_ALERT_ENABLED").as_deref() == Some("true"),
+            alert_url: env("MOMO_INSTALLATION_ALERT_URL").map(|v| v.trim().into()),
+            alert_format: af,
         })
     }
 
@@ -375,6 +391,9 @@ impl SenderConfig {
             adapter_max_inline_wait: Duration::ZERO,
             doorbell_work_only: true,
             doorbell_hourly_cap: momo_webhook::DEFAULT_DOORBELL_HOURLY_CAP,
+            alert_enabled: false,
+            alert_url: None,
+            alert_format: SubscriptionFormat::Oort,
         }
     }
 
