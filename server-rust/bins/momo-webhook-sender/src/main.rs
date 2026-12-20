@@ -65,7 +65,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     let mut alerts = AlertMonitor::new(sender.pool().clone(), config.clone());
-    let alert_stop = wait_stop();
+    let alert_stop = stop_rx.clone();
     let alert_task = tokio::spawn(async move { alerts.run(alert_stop).await });
     if unfurl_config.enabled {
         let unfurl = UnfurlWorker::connect(unfurl_config).await?;

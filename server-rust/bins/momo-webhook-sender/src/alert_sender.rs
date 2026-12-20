@@ -6,8 +6,17 @@ use momo_db::InstallationAlertEvent as E;
 use momo_db::{record_installation_alert as rec, AlertSendResult as R, PgPool};
 use momo_webhook::{self as wh, HostResolver, OutboundUrl, SubscriptionFormat as F};
 use std::{future::Future, net::SocketAddr, time::Duration};
+use tokio::sync::watch;
 
 pub const ALERT_MAX_RETRIES: u32 = 2;
+
+pub(crate) fn is_stopped(stop: &watch::Receiver<bool>) -> bool {
+    *stop.borrow() || stop.has_changed().is_err()
+}
+
+pub(crate) async fn wait_stop(stop: &mut watch::Receiver<bool>) {
+    let _ = stop.wait_for(|v| *v).await;
+}
 pub type Vetted = (OutboundUrl, SocketAddr);
 pub async fn vet_alert(raw: &str, f: F, r: &impl HostResolver) -> Option<Vetted> {
     let u = wh::validated_url_for_format(raw, f, false).ok()?;
@@ -45,10 +54,20 @@ pub async fn post_alert(to: Duration, f: F, u: &OutboundUrl, p: SocketAddr, b: &
 }
 
 pub async fn send_installation_alert(c: &SenderConfig, pool: &PgPool, ev: E) -> Option<R> {
+    let (_tx, mut stop) = watch::channel(false);
+    send_installation_alert_until(c, pool, ev, &mut stop).await
+}
+
+pub async fn send_installation_alert_until(
+    c: &SenderConfig,
+    pool: &PgPool,
+    ev: E,
+    stop: &mut watch::Receiver<bool>,
+) -> Option<R> {
     let to = c.request_timeout;
     let post = |f, u: OutboundUrl, p, b: Vec<u8>| async move { post_alert(to, f, &u, p, &b).await };
     let (res, d) = (&wh::SystemHostResolver, Duration::from_secs(1));
-    send_alert(c, ev.as_str(), Some(pool), res, d, post).await
+    send_alert_until(c, ev.as_str(), Some(pool), res, d, stop, post).await
 }
 
 pub async fn send_alert<P, Fut>(
@@ -57,11 +76,53 @@ pub async fn send_alert<P, Fut>(
     pool: Option<&PgPool>,
     res: &impl HostResolver,
     d: Duration,
-    mut post: P,
+    post: P,
 ) -> Option<R>
 where
     P: FnMut(F, OutboundUrl, SocketAddr, Vec<u8>) -> Fut,
     Fut: Future<Output = D>,
+{
+    let (_tx, mut stop) = watch::channel(false);
+    send_alert_until(c, name, pool, res, d, &mut stop, post).await
+}
+
+pub async fn send_alert_until<P, Fut>(
+    c: &SenderConfig,
+    name: &str,
+    pool: Option<&PgPool>,
+    res: &impl HostResolver,
+    d: Duration,
+    stop: &mut watch::Receiver<bool>,
+    post: P,
+) -> Option<R>
+where
+    P: FnMut(F, OutboundUrl, SocketAddr, Vec<u8>) -> Fut,
+    Fut: Future<Output = D>,
+{
+    send_alert_with_record(c, name, res, d, stop, post, |ev, out| async move {
+        if let Some(p) = pool {
+            if rec(p, ev, out).await.is_err() {
+                tracing::warn!(event = name, "audit failed");
+            }
+        }
+    })
+    .await
+}
+
+pub(crate) async fn send_alert_with_record<P, Fut, Rec, RFut>(
+    c: &SenderConfig,
+    name: &str,
+    res: &impl HostResolver,
+    d: Duration,
+    stop: &mut watch::Receiver<bool>,
+    mut post: P,
+    record: Rec,
+) -> Option<R>
+where
+    P: FnMut(F, OutboundUrl, SocketAddr, Vec<u8>) -> Fut,
+    Fut: Future<Output = D>,
+    Rec: FnOnce(E, R) -> RFut,
+    RFut: Future<Output = ()>,
 {
     let ev = E::ALL.iter().copied().find(|e| e.as_str() == name)?;
     let raw = c
@@ -69,16 +130,34 @@ where
         .as_deref()
         .map(str::trim)
         .filter(|u| c.alert_enabled && !u.is_empty())?;
+    if is_stopped(stop) {
+        return None;
+    }
     let st = ["firing", "recovered"][usize::from(name.ends_with(".recovered"))];
     let v = serde_json::json!({ "kind": name, "status": st });
     let Ok(f) = crate::format::format_delivery_body(c.alert_format, &v) else {
         return Some(R::Failed);
     };
     let mut out = R::Failed;
+    let mut attempted = false;
+    let mut vet_failed = false;
     for i in 0..=ALERT_MAX_RETRIES {
-        let Some((u, pin)) = vet_alert(raw, c.alert_format, res).await else {
+        if is_stopped(stop) {
+            break;
+        }
+        let vetted = tokio::select! {
+            biased;
+            _ = wait_stop(stop) => break,
+            v = vet_alert(raw, c.alert_format, res) => v,
+        };
+        let Some((u, pin)) = vetted else {
+            vet_failed = true;
             break;
         };
+        if is_stopped(stop) {
+            break;
+        }
+        attempted = true;
         match post(c.alert_format, u, pin, f.body.clone()).await {
             D::Ok(_) | D::OkWithRateLimit { .. } => {
                 out = R::Sent;
@@ -87,16 +166,22 @@ where
             D::ServerFailure(_) | D::RateLimited { .. } | D::Transient { .. }
                 if i < ALERT_MAX_RETRIES =>
             {
-                tokio::time::sleep(d).await;
+                if is_stopped(stop) {
+                    break;
+                }
+                tokio::select! {
+                    biased;
+                    _ = wait_stop(stop) => break,
+                    _ = tokio::time::sleep(d) => {}
+                }
             }
             _ => break,
         }
     }
-    if let Some(p) = pool {
-        if rec(p, ev, out).await.is_err() {
-            tracing::warn!(event = name, "audit failed");
-        }
+    if !attempted && !vet_failed {
+        return None;
     }
+    record(ev, out).await;
     let fmt = c.alert_format.as_str();
     tracing::info!(event = name, format = fmt, result = out.as_str(), "alert");
     Some(out)
@@ -228,5 +313,204 @@ mod tests {
             let counts = (redir_s.lock().unwrap().len(), trap_s.lock().unwrap().len());
             assert_eq!((r, counts), (Some(R::Failed), (1, 0)), "{st}");
         }
+    }
+
+    #[tokio::test]
+    async fn shutdown_blocks_new_requests_and_retries_while_finishing_in_flight() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        use tokio::sync::Notify;
+
+        struct GateDns {
+            entered: Arc<Notify>,
+            release: Arc<Notify>,
+        }
+        impl HostResolver for GateDns {
+            async fn resolve(
+                &self,
+                _: &str,
+            ) -> Result<Vec<IpAddr>, momo_webhook::OutboundUrlError> {
+                self.entered.notify_one();
+                self.release.notified().await;
+                Ok(vec![PUB])
+            }
+        }
+
+        let c = cfg(true, Some(O_URL), Oort);
+        let delay = Duration::from_millis(120);
+
+        // Positive control: without shutdown, a 503 retries twice (3 attempts total).
+        let ctrl_posts = Arc::new(AtomicUsize::new(0));
+        let ctrl_rec = Arc::new(Mutex::new(Vec::new()));
+        let (_tx, mut rx) = watch::channel(false);
+        let cp = ctrl_posts.clone();
+        let cr = ctrl_rec.clone();
+        let ctrl_res = send_alert_with_record(
+            &c,
+            EV,
+            &Dns(PUB),
+            delay,
+            &mut rx,
+            move |_, _, _, _| {
+                cp.fetch_add(1, SeqCst);
+                async { D::ServerFailure(503) }
+            },
+            move |ev, res| {
+                cr.lock().unwrap().push((ev, res));
+                async {}
+            },
+        )
+        .await;
+        assert_eq!((ctrl_res, ctrl_posts.load(SeqCst)), (Some(R::Failed), 3));
+        assert_eq!(
+            *ctrl_rec.lock().unwrap(),
+            vec![(E::RelayLagging, R::Failed)]
+        );
+
+        // Shutdown during retry wait: 0 new requests from signal onward, 1st attempt recorded.
+        let posts = Arc::new(AtomicUsize::new(0));
+        let rec_log = Arc::new(Mutex::new(Vec::new()));
+        let first_done = Arc::new(Notify::new());
+        let (tx, mut rx) = watch::channel(false);
+        let (c1, p1, r1, fd1) = (
+            c.clone(),
+            posts.clone(),
+            rec_log.clone(),
+            first_done.clone(),
+        );
+        let h = tokio::spawn(async move {
+            send_alert_with_record(
+                &c1,
+                EV,
+                &Dns(PUB),
+                delay,
+                &mut rx,
+                move |_, _, _, _| {
+                    p1.fetch_add(1, SeqCst);
+                    fd1.notify_one();
+                    async { D::ServerFailure(503) }
+                },
+                move |ev, res| {
+                    r1.lock().unwrap().push((ev, res));
+                    async {}
+                },
+            )
+            .await
+        });
+        first_done.notified().await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let at_signal = posts.load(SeqCst);
+        assert_eq!(at_signal, 1);
+        let _ = tx.send(true);
+        let res = h.await.unwrap();
+        assert_eq!((res, posts.load(SeqCst)), (Some(R::Failed), at_signal));
+        assert_eq!(*rec_log.lock().unwrap(), vec![(E::RelayLagging, R::Failed)]);
+
+        // Shutdown while an in-flight request is pending: finishes and records Sent, 0 new sends.
+        let in_flight = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        let posts = Arc::new(AtomicUsize::new(0));
+        let rec_log = Arc::new(Mutex::new(Vec::new()));
+        let (tx, mut rx) = watch::channel(false);
+        let (c1, p1, r1, if1, rel1) = (
+            c.clone(),
+            posts.clone(),
+            rec_log.clone(),
+            in_flight.clone(),
+            release.clone(),
+        );
+        let h = tokio::spawn(async move {
+            send_alert_with_record(
+                &c1,
+                EV,
+                &Dns(PUB),
+                delay,
+                &mut rx,
+                move |_, _, _, _| {
+                    p1.fetch_add(1, SeqCst);
+                    let (if2, rel2) = (if1.clone(), rel1.clone());
+                    async move {
+                        if2.notify_one();
+                        rel2.notified().await;
+                        D::Ok(200)
+                    }
+                },
+                move |ev, res| {
+                    r1.lock().unwrap().push((ev, res));
+                    async {}
+                },
+            )
+            .await
+        });
+        in_flight.notified().await;
+        let at_signal = posts.load(SeqCst);
+        assert_eq!(at_signal, 1);
+        let _ = tx.send(true);
+        release.notify_one();
+        let res = h.await.unwrap();
+        assert_eq!((res, posts.load(SeqCst)), (Some(R::Sent), at_signal));
+        assert_eq!(*rec_log.lock().unwrap(), vec![(E::RelayLagging, R::Sent)]);
+
+        // Shutdown during DNS vetting (before post): 0 requests and no audit record.
+        let (dns_in, dns_rel) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+        let posts = Arc::new(AtomicUsize::new(0));
+        let rec_log = Arc::new(Mutex::new(Vec::new()));
+        let (tx, mut rx) = watch::channel(false);
+        let (c1, p1, r1, di1, dr1) = (
+            c.clone(),
+            posts.clone(),
+            rec_log.clone(),
+            dns_in.clone(),
+            dns_rel.clone(),
+        );
+        let h = tokio::spawn(async move {
+            let dns = GateDns {
+                entered: di1,
+                release: dr1,
+            };
+            send_alert_with_record(
+                &c1,
+                EV,
+                &dns,
+                delay,
+                &mut rx,
+                move |_, _, _, _| {
+                    p1.fetch_add(1, SeqCst);
+                    async { D::Ok(200) }
+                },
+                move |ev, res| {
+                    r1.lock().unwrap().push((ev, res));
+                    async {}
+                },
+            )
+            .await
+        });
+        dns_in.notified().await;
+        let at_signal = posts.load(SeqCst);
+        assert_eq!(at_signal, 0);
+        let _ = tx.send(true);
+        dns_rel.notify_one();
+        assert_eq!(h.await.unwrap(), None);
+        assert_eq!(posts.load(SeqCst), at_signal);
+        assert!(rec_log.lock().unwrap().is_empty());
+
+        // Shutdown already active before entry: 0 requests and no audit record.
+        let posts = Arc::new(AtomicUsize::new(0));
+        let (tx, mut rx) = watch::channel(true);
+        let _keep = tx;
+        let p1 = posts.clone();
+        let res = send_alert_until(
+            &c,
+            EV,
+            None,
+            &Dns(PUB),
+            delay,
+            &mut rx,
+            move |_, _, _, _| {
+                p1.fetch_add(1, SeqCst);
+                async { D::Ok(200) }
+            },
+        )
+        .await;
+        assert_eq!((res, posts.load(SeqCst)), (None, 0));
     }
 }
