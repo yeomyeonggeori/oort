@@ -2539,6 +2539,16 @@ pub fn build_app(state: AppState) -> Router {
             get(routes::model_key_limits::get_workspace_cap)
                 .put(routes::model_key_limits::put_workspace_cap),
         )
+        // #7792 (ADR-0147 389·444·538줄 · ADR-0228 281줄 · 로18-2-후속) — 불명 4건 정지·알림 조회와
+        // 권한자 확인 해제(팀 키=공간 주인·관리자, 개인 키=키 주인; 잔액 변화 0 · 재전송 0).
+        .route(
+            "/v1/workspaces/{ws}/model-key-unknown-holds",
+            get(routes::model_key_limits::list_unknown_holds),
+        )
+        .route(
+            "/v1/workspaces/{ws}/model-key-unknown-holds/{hold_id}/confirm",
+            post(routes::model_key_limits::confirm_unknown_hold),
+        )
         // #7757 (ADR-0228 D3 · 로9 구독 차례) — 팀 구독 차례 정책 · 로그인 재연결 · 관리자 알림.
         .route(
             "/v1/workspaces/{ws}/team-subscription-turns/policy",

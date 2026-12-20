@@ -5408,6 +5408,158 @@
           type: integer
           format: int64
 
+    ModelKeyUnknownHold:
+      type: object
+      description: >
+        Persisted 4-unknown confirmation hold record (#7792). Carries zero key
+        material, zero fingerprints, and zero provider response bodies.
+      additionalProperties: false
+      required:
+        - id
+        - workspaceId
+        - keyRefId
+        - keyScope
+        - triggerAttemptId
+        - heldAtMs
+        - confirmedAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        keyRefId:
+          type: string
+          format: uuid
+        keyScope:
+          type: string
+          enum: [team, personal]
+        ownerMemberId:
+          type: string
+          format: uuid
+        requesterMemberId:
+          type: string
+          format: uuid
+        triggerAttemptId:
+          type: string
+          format: uuid
+        heldAtMs:
+          type: integer
+          format: int64
+        confirmedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        confirmedBy:
+          type: string
+          format: uuid
+
+    ModelKeyUnknownAlert:
+      type: object
+      description: >
+        Deduplicated alert history record for either a 4-unknown threshold hold
+        or a first stop due to bound unknown reservation shortfall (#7792).
+      additionalProperties: false
+      required:
+        - id
+        - workspaceId
+        - keyRefId
+        - keyScope
+        - reason
+        - targetAudience
+        - periodStartMs
+        - pendingUnknownCount
+        - unknownReservedMicroUsd
+        - createdAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        keyRefId:
+          type: string
+          format: uuid
+        keyScope:
+          type: string
+          enum: [team, personal]
+        ownerMemberId:
+          type: string
+          format: uuid
+        requesterMemberId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [unknown_threshold_hold, unknown_reservation_shortfall]
+        targetAudience:
+          type: string
+          enum: [workspace_admins, key_owner]
+        holdId:
+          type: string
+          format: uuid
+        periodStartMs:
+          type: integer
+          format: int64
+          nullable: true
+        pendingUnknownCount:
+          type: integer
+          format: int32
+          minimum: 0
+        unknownReservedMicroUsd:
+          type: integer
+          format: int64
+          minimum: 0
+        createdAtMs:
+          type: integer
+          format: int64
+
+    ModelKeyUnknownHoldList:
+      type: object
+      description: >
+        Response for `GET /v1/workspaces/{workspaceId}/model-key-unknown-holds` (#7792).
+      additionalProperties: false
+      required:
+        - schema
+        - holds
+        - alerts
+      properties:
+        schema:
+          type: string
+          enum: [momo.model_key_unknown_holds.v0]
+        holds:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelKeyUnknownHold"
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelKeyUnknownAlert"
+
+    ConfirmModelKeyUnknownHoldResponse:
+      type: object
+      description: >
+        Response for `POST /v1/workspaces/{workspaceId}/model-key-unknown-holds/{holdId}/confirm` (#7792).
+      additionalProperties: false
+      required:
+        - schema
+        - outcome
+        - changed
+        - hold
+      properties:
+        schema:
+          type: string
+          enum: [momo.model_key_unknown_hold_confirm.v0]
+        outcome:
+          type: string
+          enum: [confirmed, already_confirmed]
+        changed:
+          type: boolean
+        hold:
+          $ref: "#/components/schemas/ModelKeyUnknownHold"
+
     PutTeamSubscriptionTurnPolicyRequest:
       type: object
       additionalProperties: false

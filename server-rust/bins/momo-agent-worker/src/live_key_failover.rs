@@ -35,6 +35,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Utc};
 use momo_db::sqlx::{self, Row as _};
 use momo_db::{with_tenant_tx, with_worker_key_ledger_tx, PgConnection};
 use momo_outbox::ClaimedAgentJob;
@@ -46,17 +47,19 @@ use momo_settings::{
     read_chain, read_link, read_model_key_budget_totals_in_worker_tx,
     read_model_key_period_state_in_worker_tx, read_model_key_unknown_state_in_worker_tx,
     read_model_rate_card_in_tx, read_owner_key_for_agent, read_owner_key_for_agent_for_share,
-    read_workspace_and_task_caps_in_tx, redacted_endpoint_label,
-    release_model_key_attempt_in_worker_tx, reserve_model_key_attempt_in_worker_tx,
-    settle_model_key_attempt_in_worker_tx, url_host, ActualUsageInput, AttemptCostState,
-    BillingOrg, BudgetWindowState, CandidateEvaluationInput, EntitlementAgentClass,
+    read_workspace_and_task_caps_in_tx, record_unknown_shortfall_alert_in_worker_tx,
+    redacted_endpoint_label, release_model_key_attempt_in_worker_tx,
+    reserve_model_key_attempt_in_worker_tx, settle_model_key_attempt_in_worker_tx, url_host,
+    ActualUsageInput, AttemptCostState, BillingOrg, BudgetWindowState, CandidateDecision,
+    CandidateDecisionDetail, CandidateEvaluationInput, EntitlementAgentClass,
     EntitlementExecutionSite, FailoverPriorConsent, JobFailoverContext, KeyCandidate,
     KeyCandidateSource, KeyLimitScope, KeyLimitVerdict, KeyUsageFlags, KeyUsagePurpose,
     LinkCredential, LiveCallFailure, MaxCostEstimateInput, ModelAllowance, ModelCallKind,
-    ModelEntitlementDecision, ModelEntitlementInput, ModelKeyDbCaps, PinKind, PinReadError,
-    ProviderFormat, ProviderSource, ReserveAttemptRequest, ReserveTransmitRight,
-    SelectedEntitlement, SettleAttemptRequest, StoredAgentPin, StoredChainEntry, StoredOwnerKey,
-    StoredProviderLink, TeamCostAttribution, WorkAuthorizationBinding, WorkerKeyBudgetTotals,
+    ModelEntitlementDecision, ModelEntitlementInput, ModelKeyDbCaps, ModelKeyStopReason, PinKind,
+    PinReadError, ProviderFormat, ProviderSource, RecordShortfallAlertRequest,
+    ReserveAttemptRequest, ReserveOutcome, ReserveTransmitRight, SelectedEntitlement,
+    SettleAttemptRequest, StoredAgentPin, StoredChainEntry, StoredOwnerKey, StoredProviderLink,
+    TeamCostAttribution, WorkAuthorizationBinding, WorkerKeyBudgetTotals,
 };
 use uuid::Uuid;
 
@@ -536,6 +539,68 @@ fn check_snapshot_revocation(snap: &LiveEntitlementDbSnapshot) -> Option<&'stati
     None
 }
 
+const SHORTFALL_ALERT_MAX_ATTEMPTS: usize = 3;
+const SHORTFALL_ALERT_RETRY_BASE_MS: u64 = 25;
+
+fn first_unknown_shortfall_alert_request(
+    workspace_id: Uuid,
+    requester_member_id: Option<Uuid>,
+    decisions: &[CandidateDecision],
+    eval_input: &CandidateEvaluationInput,
+    period_starts: &HashMap<Uuid, DateTime<Utc>>,
+) -> Option<RecordShortfallAlertRequest> {
+    let blocked = decisions
+        .iter()
+        .find(|d| d.detail == CandidateDecisionDetail::BlockedByUnknownReservation)?;
+    let &period_start = period_starts.get(&blocked.key_id)?;
+    let cand = eval_input
+        .candidates
+        .iter()
+        .find(|c| c.key_id == blocked.key_id)?;
+    if cand.unknown_reserved_micro_usd <= 0 {
+        return None;
+    }
+    let (key_scope, owner_member_id) = match cand.source {
+        KeyCandidateSource::LegacyPersonalAssigned { owner_member_id } => {
+            (KeyLimitScope::Personal, Some(owner_member_id))
+        }
+        _ => (KeyLimitScope::Team, None),
+    };
+    Some(RecordShortfallAlertRequest {
+        workspace_id,
+        key_ref_id: blocked.key_id,
+        key_scope,
+        owner_member_id,
+        requester_member_id,
+        period_start,
+        unknown_reserved_micro_usd: cand.unknown_reserved_micro_usd,
+    })
+}
+
+async fn record_shortfall_alert_with_retry<T, E, F, Fut>(
+    max_attempts: usize,
+    retry_base_delay: Duration,
+    mut op: F,
+) -> Result<T, E>
+where
+    F: FnMut(usize) -> Fut,
+    Fut: std::future::Future<Output = Result<T, E>>,
+{
+    let attempts = max_attempts.max(1);
+    for attempt in 1..=attempts {
+        match op(attempt).await {
+            Ok(value) => return Ok(value),
+            Err(_err) if attempt < attempts => {
+                if !retry_base_delay.is_zero() {
+                    tokio::time::sleep(retry_base_delay * (attempt as u32)).await;
+                }
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    unreachable!("attempts >= 1")
+}
+
 impl AgentWorker {
     async fn mark_attempt_unknown_if_priced(
         &self,
@@ -570,6 +635,59 @@ impl AgentWorker {
                 error = %mark_err,
                 "model key attempt mark_unknown failed after lost response"
             );
+        }
+    }
+
+    async fn record_unknown_shortfall_alert(
+        &self,
+        outbox_id: i64,
+        req: RecordShortfallAlertRequest,
+    ) {
+        let pool = self.pool.clone();
+        if let Err(err) = record_shortfall_alert_with_retry(
+            SHORTFALL_ALERT_MAX_ATTEMPTS,
+            Duration::from_millis(SHORTFALL_ALERT_RETRY_BASE_MS),
+            |_| {
+                let pool = pool.clone();
+                async move {
+                    with_worker_key_ledger_tx(&pool, req.workspace_id, move |conn| {
+                        Box::pin(async move {
+                            record_unknown_shortfall_alert_in_worker_tx(conn, &req).await
+                        })
+                    })
+                    .await
+                }
+            },
+        )
+        .await
+        {
+            tracing::error!(
+                outbox_id,
+                key_id = %req.key_ref_id,
+                attempts = SHORTFALL_ALERT_MAX_ATTEMPTS,
+                error = %err,
+                "model key unknown shortfall alert record failed after retries"
+            );
+        }
+    }
+
+    async fn record_shortfall_alert_from_decisions(
+        &self,
+        outbox_id: i64,
+        workspace_id: Uuid,
+        requester_member_id: Option<Uuid>,
+        decisions: &[CandidateDecision],
+        eval_input: &CandidateEvaluationInput,
+        period_starts: &HashMap<Uuid, DateTime<Utc>>,
+    ) {
+        if let Some(req) = first_unknown_shortfall_alert_request(
+            workspace_id,
+            requester_member_id,
+            decisions,
+            eval_input,
+            period_starts,
+        ) {
+            self.record_unknown_shortfall_alert(outbox_id, req).await;
         }
     }
     fn open_primary_for_failover(&self, stored: &StoredProviderLink) -> Option<ResolvedTransport> {
@@ -676,6 +794,7 @@ impl AgentWorker {
         run_id: Uuid,
         requester_member_id: Option<Uuid>,
         eval_input: &mut CandidateEvaluationInput,
+        period_starts: &mut HashMap<Uuid, DateTime<Utc>>,
     ) -> Result<ModelKeyDbCaps, momo_db::DbError> {
         for cand in &mut eval_input.candidates {
             let key_id = cand.key_id;
@@ -700,11 +819,13 @@ impl AgentWorker {
                     })
                 })
                 .await?;
+            period_starts.insert(key_id, state.period_start);
             cand.optional_limit_micro_usd = state.optional_limit.as_opt_micro_usd();
             cand.confirmed_spent_micro_usd = state.confirmed_spent_micro_usd;
             cand.active_reserved_micro_usd = state.active_reserved_micro_usd;
             cand.unknown_reserved_micro_usd = state.unknown_reserved_micro_usd;
             cand.unknown_count = u32::try_from(unknown_state.pending_unknown_count).unwrap_or(0);
+            cand.confirmation_hold = unknown_state.confirmation_hold;
             cand.last_unknown_at_ms = unknown_state
                 .last_unknown_at
                 .map(|ts| ts.timestamp_millis());
@@ -1289,12 +1410,14 @@ impl AgentWorker {
         };
 
         if has_db_candidates {
+            let mut unused_period_starts = HashMap::new();
             let _ = self
                 .refresh_candidate_ledger_states(
                     workspace_id,
                     run_id,
                     if is_welcome { None } else { effective_caller },
                     &mut eval_input,
+                    &mut unused_period_starts,
                 )
                 .await?;
         } else if snap.run_exists {
@@ -1524,8 +1647,15 @@ impl AgentWorker {
             candidates,
         };
         if snap.run_exists {
+            let mut unused_period_starts = HashMap::new();
             let _ = self
-                .refresh_candidate_ledger_states(ws, run, effective_caller, &mut eval_input)
+                .refresh_candidate_ledger_states(
+                    ws,
+                    run,
+                    effective_caller,
+                    &mut eval_input,
+                    &mut unused_period_starts,
+                )
                 .await
                 .map_err(|e| format!("model key ledger unavailable: {e}"))?;
         }
@@ -1825,12 +1955,14 @@ impl AgentWorker {
             candidates,
         };
 
+        let mut period_starts: HashMap<Uuid, DateTime<Utc>> = HashMap::new();
         let mut db_caps = match self
             .refresh_candidate_ledger_states(
                 workspace_id,
                 run_id,
                 ledger_requester_id,
                 &mut eval_input,
+                &mut period_starts,
             )
             .await
         {
@@ -1875,6 +2007,18 @@ impl AgentWorker {
             .then_some(initial_entitlement.selected_key_id)
             .flatten()
         else {
+            if initial_entitlement.stop_reason == Some(ModelKeyStopReason::Unknown) {
+                let initial_eval = evaluate_candidates(&eval_input);
+                self.record_shortfall_alert_from_decisions(
+                    job.id,
+                    workspace_id,
+                    ledger_requester_id,
+                    &initial_eval.decisions,
+                    &eval_input,
+                    &period_starts,
+                )
+                .await;
+            }
             tracing::warn!(
                 outbox_id = job.id,
                 run_id = %run_id,
@@ -1982,6 +2126,7 @@ impl AgentWorker {
                         run_id,
                         ledger_requester_id,
                         &mut eval_input,
+                        &mut period_starts,
                     )
                     .await
                 {
@@ -2096,6 +2241,23 @@ impl AgentWorker {
                     };
                 }
                 ReserveTransmitRight::Denied(verdict) => {
+                    if reserve_res.outcome == ReserveOutcome::StopBlockedByUnknownReservation
+                        && reserve_res.unknown_reserved_micro_usd > 0
+                    {
+                        self.record_unknown_shortfall_alert(
+                            job.id,
+                            RecordShortfallAlertRequest {
+                                workspace_id,
+                                key_ref_id: current_key_id,
+                                key_scope,
+                                owner_member_id: key_owner_member_id,
+                                requester_member_id: ledger_requester_id,
+                                period_start: reserve_res.period_start,
+                                unknown_reserved_micro_usd: reserve_res.unknown_reserved_micro_usd,
+                            },
+                        )
+                        .await;
+                    }
                     tracing::info!(
                         outbox_id = job.id,
                         run_id = %run_id,
@@ -2114,36 +2276,62 @@ impl AgentWorker {
                                 run_id,
                                 ledger_requester_id,
                                 &mut eval_input,
+                                &mut period_starts,
                             )
                             .await
                         {
                             db_caps = refreshed_caps;
-                            let next_eval = evaluate_candidates(&eval_input);
-                            if let Some(next_id) = next_eval
-                                .selected_key_id
-                                .filter(|id| !pre_send_skipped_ids.contains(id))
-                            {
-                                let next_fits = eval_input
-                                    .candidates
-                                    .iter()
-                                    .find(|c| c.key_id == next_id)
-                                    .is_some_and(|cand| {
-                                        judge_single_key_pre_call(
-                                            cand,
-                                            eval_input.estimated_max_cost_micro_usd,
-                                            eval_input.task_budget,
-                                            eval_input.workspace_monthly_cap,
-                                            eval_input.now_ms,
-                                        )
-                                        .0 == KeyLimitVerdict::Fits
-                                    });
-                                if next_fits {
-                                    current_key_id = next_id;
-                                    attempt_no += 1;
-                                    continue;
-                                }
+                        } else {
+                            return LiveCallExecution::StoppedBeforeSend {
+                                reason: "model key ledger unavailable".to_string(),
+                                endpoint: current_transport.endpoint,
+                            };
+                        }
+                        if let Some(c) = eval_input
+                            .candidates
+                            .iter_mut()
+                            .find(|c| c.key_id == current_key_id)
+                        {
+                            c.optional_limit_micro_usd = reserve_res.optional_limit_micro_usd;
+                            c.confirmed_spent_micro_usd = reserve_res.confirmed_spent_micro_usd;
+                            c.active_reserved_micro_usd = reserve_res.active_reserved_micro_usd;
+                            c.unknown_reserved_micro_usd = reserve_res.unknown_reserved_micro_usd;
+                        }
+                        period_starts.insert(current_key_id, reserve_res.period_start);
+                        let next_eval = evaluate_candidates(&eval_input);
+                        if let Some(next_id) = next_eval
+                            .selected_key_id
+                            .filter(|id| !pre_send_skipped_ids.contains(id))
+                        {
+                            let next_fits = eval_input
+                                .candidates
+                                .iter()
+                                .find(|c| c.key_id == next_id)
+                                .is_some_and(|cand| {
+                                    judge_single_key_pre_call(
+                                        cand,
+                                        eval_input.estimated_max_cost_micro_usd,
+                                        eval_input.task_budget,
+                                        eval_input.workspace_monthly_cap,
+                                        eval_input.now_ms,
+                                    )
+                                    .0 == KeyLimitVerdict::Fits
+                                });
+                            if next_fits {
+                                current_key_id = next_id;
+                                attempt_no += 1;
+                                continue;
                             }
                         }
+                        self.record_shortfall_alert_from_decisions(
+                            job.id,
+                            workspace_id,
+                            ledger_requester_id,
+                            &next_eval.decisions,
+                            &eval_input,
+                            &period_starts,
+                        )
+                        .await;
                     }
                     return LiveCallExecution::StoppedBeforeSend {
                         reason: "model key reservation declined".to_string(),
@@ -2411,6 +2599,7 @@ impl AgentWorker {
                             run_id,
                             ledger_requester_id,
                             &mut eval_input,
+                            &mut period_starts,
                         )
                         .await
                     {
@@ -2458,6 +2647,16 @@ impl AgentWorker {
                             continue;
                         }
                     }
+
+                    self.record_shortfall_alert_from_decisions(
+                        job.id,
+                        workspace_id,
+                        ledger_requester_id,
+                        &decision.decisions,
+                        &eval_input,
+                        &period_starts,
+                    )
+                    .await;
 
                     let reason = redact_secrets(
                         &scrubbed_err.to_string(),
@@ -2815,5 +3014,231 @@ mod tests {
             "epoch gate failure must stop failover execution before any DB read or outbound call"
         );
         assert_eq!(provider.calls().len(), 0);
+    }
+
+    fn test_candidate(
+        key_id: Uuid,
+        source: KeyCandidateSource,
+        org: &str,
+        limit: Option<i64>,
+        confirmed: i64,
+        unknown_reserved: i64,
+    ) -> KeyCandidate {
+        KeyCandidate {
+            key_id,
+            workspace_id: None,
+            source,
+            provider: "openai".to_string(),
+            allowed_models: momo_settings::ModelAllowance::AnyModel,
+            enabled: true,
+            revoked: false,
+            workspace_suspended: false,
+            usage_flags: momo_settings::KeyUsageFlags::default(),
+            billing_org: BillingOrg::parse(Some(org)),
+            confirmed_spent_micro_usd: confirmed,
+            optional_limit_micro_usd: limit,
+            active_reserved_micro_usd: 0,
+            unknown_reserved_micro_usd: unknown_reserved,
+            unknown_count: if unknown_reserved > 0 { 1 } else { 0 },
+            confirmation_hold: false,
+            last_unknown_at_ms: if unknown_reserved > 0 {
+                Some(1_000)
+            } else {
+                None
+            },
+        }
+    }
+
+    #[test]
+    fn shortfall_alert_request_detected_across_initial_reserve_reselect_and_post_failure_stages() {
+        let ws = Uuid::new_v4();
+        let requester = Some(Uuid::new_v4());
+        let primary_id = Uuid::new_v4();
+        let fb1_id = Uuid::new_v4();
+        let period_start = DateTime::from_timestamp(1_735_689_600, 0).expect("valid ts");
+        let period_starts = HashMap::from([(primary_id, period_start), (fb1_id, period_start)]);
+        let now_after_cooldown = 1_000 + momo_settings::UNKNOWN_COOLDOWN_MS + 1_000;
+
+        let base_input = |candidates: Vec<KeyCandidate>| CandidateEvaluationInput {
+            call_kind: ModelCallKind::LiveCall,
+            workspace_id: ws,
+            caller_member_id: requester,
+            entitlement: SelectedEntitlement::TeamCredit {
+                limit_mode: momo_settings::TeamLimitMode::Free,
+                attribution: TeamCostAttribution::HumanMember {
+                    member_id: requester.expect("requester"),
+                },
+            },
+            provider: "openai".to_string(),
+            model: "gpt-6-1-sol".to_string(),
+            purpose: KeyUsagePurpose::TeamAgentReply,
+            estimated_max_cost_micro_usd: Some(10_000),
+            workspace_monthly_cap: None,
+            task_budget: None,
+            member_quota: None,
+            now_ms: now_after_cooldown,
+            live_key_failover_enabled: true,
+            candidates,
+        };
+
+        // 1. Initial candidate selection stops directly on primary due to unknown reservation.
+        let init_in = base_input(vec![
+            test_candidate(
+                primary_id,
+                KeyCandidateSource::InstallTeamPrimary,
+                "org-a",
+                Some(1_000_000),
+                0,
+                1_000_000,
+            ),
+            test_candidate(
+                fb1_id,
+                KeyCandidateSource::InstallTeamFallback { position: 1 },
+                "org-b",
+                None,
+                0,
+                0,
+            ),
+        ]);
+        let init_eval = evaluate_candidates(&init_in);
+        assert!(init_eval.selected_key_id.is_none());
+        let req = first_unknown_shortfall_alert_request(
+            ws,
+            requester,
+            &init_eval.decisions,
+            &init_in,
+            &period_starts,
+        )
+        .expect("initial selection shortfall must emit alert request");
+        assert_eq!(req.key_ref_id, primary_id);
+        assert_eq!(req.period_start, period_start);
+        assert_eq!(req.unknown_reserved_micro_usd, 1_000_000);
+
+        // 2. Re-selection after reserve denial skips primary (confirmed limit reached) and stops on fb1.
+        let reselect_in = base_input(vec![
+            test_candidate(
+                primary_id,
+                KeyCandidateSource::InstallTeamPrimary,
+                "org-a",
+                Some(1_000_000),
+                1_000_000,
+                0,
+            ),
+            test_candidate(
+                fb1_id,
+                KeyCandidateSource::InstallTeamFallback { position: 1 },
+                "org-b",
+                Some(1_000_000),
+                0,
+                1_000_000,
+            ),
+        ]);
+        let reselect_eval = evaluate_candidates(&reselect_in);
+        assert!(reselect_eval.selected_key_id.is_none());
+        let req2 = first_unknown_shortfall_alert_request(
+            ws,
+            requester,
+            &reselect_eval.decisions,
+            &reselect_in,
+            &period_starts,
+        )
+        .expect("reserve-denial reselection shortfall on fb1 must emit alert request");
+        assert_eq!(req2.key_ref_id, fb1_id);
+        assert_eq!(req2.unknown_reserved_micro_usd, 1_000_000);
+
+        // 3. Post-provider-failure re-selection (`PreExecutionInsufficientBalance` on primary)
+        //    inspects fb1 and stops on `BlockedByUnknownReservation`.
+        let post_fail_in = base_input(vec![
+            test_candidate(
+                primary_id,
+                KeyCandidateSource::InstallTeamPrimary,
+                "org-a",
+                None,
+                0,
+                0,
+            ),
+            test_candidate(
+                fb1_id,
+                KeyCandidateSource::InstallTeamFallback { position: 1 },
+                "org-b",
+                Some(1_000_000),
+                0,
+                1_000_000,
+            ),
+        ]);
+        let job_ctx = JobFailoverContext {
+            alternate_transmissions_used: 0,
+            exhausted_billing_orgs: &[BillingOrg::parse(Some("org-a"))],
+            prior_consent: FailoverPriorConsent {
+                alternate_key_consented: true,
+                app_content_read: false,
+                consented_attribution: None,
+                consented_key_ids: Some(vec![primary_id, fb1_id]),
+            },
+        };
+        let post_dec = evaluate_after_attempt_failure(
+            &post_fail_in,
+            primary_id,
+            LiveCallFailure::PreExecutionInsufficientBalance,
+            &job_ctx,
+        );
+        assert!(post_dec.next_key_id.is_none());
+        let req3 = first_unknown_shortfall_alert_request(
+            ws,
+            requester,
+            &post_dec.decisions,
+            &post_fail_in,
+            &period_starts,
+        )
+        .expect("post-provider-failure reselection shortfall on fb1 must emit alert request");
+        assert_eq!(req3.key_ref_id, fb1_id);
+        assert_eq!(req3.period_start, period_start);
+        assert_eq!(req3.unknown_reserved_micro_usd, 1_000_000);
+    }
+
+    #[tokio::test]
+    async fn shortfall_alert_retry_recovers_after_transient_failure_and_keeps_single_alert() {
+        // Transient failures on attempts 1 and 2 succeed on attempt 3 with 1 stored alert.
+        let mut stored = 0usize;
+        let mut calls = 0usize;
+        let res = record_shortfall_alert_with_retry(3, Duration::ZERO, |attempt| {
+            calls += 1;
+            let fail = attempt < 3;
+            if !fail && stored == 0 {
+                stored = 1;
+            }
+            async move {
+                if fail {
+                    Err("transient db error")
+                } else {
+                    Ok("recorded")
+                }
+            }
+        })
+        .await;
+        assert_eq!(res, Ok("recorded"));
+        assert_eq!(calls, 3);
+        assert_eq!(stored, 1);
+
+        // If all 3 attempts fail on stop #1, nothing is suppressed; stop #2 still records 1 alert.
+        let mut stored2 = 0usize;
+        let err: Result<&str, &str> =
+            record_shortfall_alert_with_retry(3, Duration::ZERO, |_| async {
+                Err("db unavailable")
+            })
+            .await;
+        assert!(err.is_err());
+        assert_eq!(stored2, 0);
+
+        let recovered: Result<&str, &str> =
+            record_shortfall_alert_with_retry(3, Duration::ZERO, |_| {
+                if stored2 == 0 {
+                    stored2 = 1;
+                }
+                async { Ok("recorded") }
+            })
+            .await;
+        assert_eq!(recovered, Ok("recorded"));
+        assert_eq!(stored2, 1);
     }
 }
