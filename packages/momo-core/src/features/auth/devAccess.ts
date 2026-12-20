@@ -99,18 +99,47 @@ export const DEV_WORK_SCOPES = ["dev:work:read", "dev:work:write"] as const;
 
 /** All known wire scopes across the base seven and work-enabled nine selectable groups. */
 export const DEV_ALL_KNOWN_SCOPES = [...DEV_BASE_SCOPES, ...DEV_WORK_SCOPES] as const;
+export type DevBaseScope = (typeof DEV_BASE_SCOPES)[number];
+export type DevWorkScope = (typeof DEV_WORK_SCOPES)[number];
 export type DevKnownScope = (typeof DEV_ALL_KNOWN_SCOPES)[number];
 
+/** Three read scopes every read-dependent scope needs together (ADR-0216 D15). */
+export const DEV_REQUIRED_READ_SCOPES = [
+  "dev:channels:read",
+  "dev:messages:read",
+  "dev:inbox:read",
+] as const satisfies readonly DevScope[];
+
+/** Five scopes requiring all three read scopes (`dev:members:read` has no read dependency). */
+export const DEV_READ_DEPENDENT_SCOPES = [
+  "dev:messages:write",
+  "dev:search",
+  "dev:reactions:write",
+  "dev:dms:open",
+  "dev:read-state:write",
+] as const satisfies readonly DevBaseScope[];
+
+/** Scopes forbidden when a credential is limited to chosen channels (ADR-0216 D22 · D28). */
+export const DEV_UNRESTRICTED_ONLY_SCOPES = [
+  "dev:dms:open",
+  "dev:members:read",
+] as const satisfies readonly DevBaseScope[];
+
+function inList(list: readonly string[], value: string): boolean {
+  return list.includes(value);
+}
+
 export function isDevScope(value: unknown): value is DevScope {
-  return typeof value === "string" && (DEV_SCOPES as readonly string[]).includes(value);
+  return typeof value === "string" && inList(DEV_SCOPES, value);
 }
 
 export function isDevKnownScope(value: unknown): value is DevKnownScope {
-  return typeof value === "string" && (DEV_ALL_KNOWN_SCOPES as readonly string[]).includes(value);
+  return typeof value === "string" && inList(DEV_ALL_KNOWN_SCOPES, value);
 }
 
 /** The two presets a screen offers. The server only ever sees the scope list. */
 export type DevPresetId = "read" | "read_write";
+export type DevScopeSelectionId = DevPresetId | "custom";
 
 /**
  * 「읽기만」: what the server grants when `scopes` is omitted. `dev:identity` is always
@@ -128,6 +157,111 @@ export const DEV_READ_WRITE_SCOPES: readonly DevScope[] = [
   ...DEV_READ_SCOPES,
   "dev:messages:write",
 ];
+
+export type DevCustomScopeErrorReason =
+  | "empty" | "unknown_scope" | "work_unavailable"
+  | "policy_denied" | "scope_capped" | "guest_read_only"
+  | "missing_read_scopes" | "missing_work_read" | "channel_restricted_scope";
+
+export interface DevAllowedScopesOptions {
+  channelRestricted?: boolean;
+  isGuest?: boolean;
+  includeWorkScopes?: boolean;
+}
+
+export interface ValidateDevCustomScopesOptions extends DevAllowedScopesOptions {
+  policy?: DevAccessPolicy;
+}
+
+export type DevCustomScopesResult =
+  | { ok: true; scopes: DevKnownScope[] }
+  | { ok: false; reason: DevCustomScopeErrorReason; scopes: string[] };
+
+export class DevCustomScopesError extends Error {
+  readonly reason: DevCustomScopeErrorReason;
+  readonly scopes: readonly string[];
+  constructor(reason: DevCustomScopeErrorReason, scopes: readonly string[]) {
+    super(`Invalid custom developer scopes: ${reason}`);
+    this.name = "DevCustomScopesError";
+    this.reason = reason;
+    this.scopes = scopes;
+  }
+}
+
+function scopeVocabulary(includeWorkScopes: boolean | undefined): readonly DevKnownScope[] {
+  return includeWorkScopes === true ? DEV_ALL_KNOWN_SCOPES : DEV_BASE_SCOPES;
+}
+
+function isPolicyOpenForCaller(policy: DevAccessPolicy, isGuest: boolean | undefined): boolean {
+  if (!policy.canCreate || policy.policy === "off") return false;
+  return !(isGuest === true && (policy.policy !== "members" || policy.guestsAllowed !== true));
+}
+
+/** Pure projection of selectable known scopes under `getDevAccessPolicy` (ADR-0216 D15–D16 · D22 · D28–D29). */
+export function allowedDevScopesForPolicy(
+  policy: DevAccessPolicy,
+  options: DevAllowedScopesOptions = {}
+): DevKnownScope[] {
+  if (!isPolicyOpenForCaller(policy, options.isGuest)) return [];
+  const serverCap = new Set<string>(policy.allowedScopes ?? DEV_SCOPES);
+  const candidates = scopeVocabulary(options.includeWorkScopes).filter(
+    (s) =>
+      serverCap.has(s) &&
+      (options.isGuest !== true || inList(DEV_READ_SCOPES, s)) &&
+      (options.channelRestricted !== true || !inList(DEV_UNRESTRICTED_ONLY_SCOPES, s))
+  );
+  const set = new Set<DevKnownScope>(candidates);
+  const hasAllReads = DEV_REQUIRED_READ_SCOPES.every((s) => set.has(s));
+  const hasWorkRead = set.has("dev:work:read");
+  return candidates.filter(
+    (s) => (hasAllReads || !inList(DEV_READ_DEPENDENT_SCOPES, s)) && (hasWorkRead || s !== "dev:work:write")
+  );
+}
+
+/** Pure custom-scope validator beside the two presets: deduplicates, never silently adds scopes (ADR-0216 D15–D16 · D22 · D28–D29). */
+export function validateDevCustomScopes(
+  selectedScopes: readonly string[],
+  options: ValidateDevCustomScopesOptions = {}
+): DevCustomScopesResult {
+  if (selectedScopes.length === 0) return { ok: false, reason: "empty", scopes: [] };
+  const unknown: string[] = [];
+  const selected = new Set<DevKnownScope>();
+  for (const raw of selectedScopes) {
+    const scope = raw.trim().toLowerCase();
+    if (isDevKnownScope(scope)) selected.add(scope);
+    else if (!unknown.includes(scope)) unknown.push(scope);
+  }
+  if (unknown.length > 0) return { ok: false, reason: "unknown_scope", scopes: unknown };
+  if (options.includeWorkScopes !== true) {
+    const work = DEV_WORK_SCOPES.filter((s) => selected.has(s));
+    if (work.length > 0) return { ok: false, reason: "work_unavailable", scopes: work };
+  }
+  const canonical = scopeVocabulary(options.includeWorkScopes).filter((s) => selected.has(s));
+  if (DEV_READ_DEPENDENT_SCOPES.some((s) => selected.has(s))) {
+    const missing = DEV_REQUIRED_READ_SCOPES.filter((s) => !selected.has(s));
+    if (missing.length > 0) return { ok: false, reason: "missing_read_scopes", scopes: missing };
+  }
+  if (selected.has("dev:work:write") && !selected.has("dev:work:read")) {
+    return { ok: false, reason: "missing_work_read", scopes: ["dev:work:read"] };
+  }
+  if (options.channelRestricted === true) {
+    const blocked = DEV_UNRESTRICTED_ONLY_SCOPES.filter((s) => selected.has(s));
+    if (blocked.length > 0) return { ok: false, reason: "channel_restricted_scope", scopes: blocked };
+  }
+  if (options.isGuest === true) {
+    const denied = canonical.filter((s) => !inList(DEV_READ_SCOPES, s));
+    if (denied.length > 0) return { ok: false, reason: "guest_read_only", scopes: denied };
+  }
+  if (options.policy !== undefined) {
+    if (!isPolicyOpenForCaller(options.policy, options.isGuest)) {
+      return { ok: false, reason: "policy_denied", scopes: [] };
+    }
+    const allowedSet = new Set<string>(options.policy.allowedScopes ?? DEV_SCOPES);
+    const capped = canonical.filter((s) => !allowedSet.has(s));
+    if (capped.length > 0) return { ok: false, reason: "scope_capped", scopes: capped };
+  }
+  return { ok: true, scopes: canonical };
+}
 
 /** The server's default lifetime. Omitting `expiresInDays` is how a caller asks for it. */
 export const DEV_EXPIRY_DEFAULT_DAYS = 30;
@@ -179,7 +313,15 @@ export interface CreateDevCredentialInput {
   /** Trimmed before sending. Validate with the model's `validateDevName` first. */
   name: string;
   tool: DevTool;
-  preset: DevPresetId;
+  preset: DevScopeSelectionId;
+  /** Custom wire scopes used only when `preset === "custom"`. Validated before sending. */
+  scopes?: readonly string[];
+  /** Optional policy snapshot checked against custom scopes. */
+  policy?: DevAccessPolicy;
+  /** Caller is a workspace guest (ADR-0216 D29: read scopes only). */
+  isGuest?: boolean;
+  /** Allow `DEV_WORK_SCOPES` (nine selectable groups) for custom selection. Defaults to `false`. */
+  includeWorkScopes?: boolean;
   /** Empty or absent means no channel restriction. */
   channelIds?: readonly string[];
   /** Absent or the default means the server's default lifetime. */
@@ -192,7 +334,7 @@ export interface CreateDevCredentialInput {
 export interface CreateDevCredentialBody {
   name: string;
   tool: DevTool;
-  scopes?: DevScope[];
+  scopes?: DevKnownScope[];
   channelIds?: string[];
   expiresInDays?: number;
   currentPassword: string;
@@ -408,8 +550,19 @@ export function buildCreateDevCredentialBody(
     tool: input.tool,
     currentPassword: input.currentPassword,
   };
-  if (input.preset === "read_write") body.scopes = [...DEV_READ_WRITE_SCOPES];
   const channelIds = uniqueIds(input.channelIds ?? []);
+  if (input.preset === "read_write") {
+    body.scopes = [...DEV_READ_WRITE_SCOPES];
+  } else if (input.preset === "custom") {
+    const checked = validateDevCustomScopes(input.scopes ?? [], {
+      policy: input.policy,
+      channelRestricted: channelIds.length > 0,
+      isGuest: input.isGuest,
+      includeWorkScopes: input.includeWorkScopes,
+    });
+    if (!checked.ok) throw new DevCustomScopesError(checked.reason, checked.scopes);
+    body.scopes = checked.scopes;
+  }
   if (channelIds.length > 0) body.channelIds = channelIds;
   if (input.expiresInDays !== undefined && input.expiresInDays !== DEV_EXPIRY_DEFAULT_DAYS) {
     body.expiresInDays = input.expiresInDays;
