@@ -20,8 +20,10 @@ use uuid::Uuid;
 
 use crate::ingress::{
     ingress_gate, ingress_gate_for_signal, AddressGateState, IngressGate, IngressTarget,
+    SignalSeverity,
 };
-use crate::signal_limits::{signal_run_limit, SignalLimitDecision, SignalLimitHit};
+use crate::installations::{human_eligible_for_webhook_channel, load_installation_signal_limits};
+use crate::signal_limits::{signal_run_limit_with, SignalLimitDecision, SignalLimitHit};
 use crate::signal_run_counts::count_signal_runs;
 
 /// Why an accepted delivery posts without a job — the ground the signal state keeps (ADR-0235
@@ -384,6 +386,140 @@ pub async fn insert_signal_state_in_tx(
     Ok(())
 }
 
+/// Insert or advance `signal_state.status` to `'paused'` when a ceiling holds a signal job (#7786).
+pub async fn upsert_signal_state_paused_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    signal_id: Uuid,
+    message_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO signal_state (workspace_id, signal_id, message_id, status) \
+         VALUES ($1, $2, $3, 'paused') \
+         ON CONFLICT (workspace_id, message_id) \
+         DO UPDATE SET status = 'paused', updated_at = now()",
+    )
+    .bind(workspace_id)
+    .bind(signal_id)
+    .bind(message_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Single shared inbox notification path for signals needing the assigned person's attention
+/// (`paused` / `failed` / 15m unclaimed — ADR-0235 D5 · D9, #7786, shared with `wh-SG2 ②`).
+///
+/// Delivers at most one `inbox_item` row to the installation's active eligible assignee by adding
+/// their id to `message.props.mention_member_ids` (which fires `inbox_item_project_mentions_trg`
+/// and `inbox_item_publish_created_trg` in the same tx, without alerting the rest of the channel).
+/// Signals whose address severity is `info` stay silent (0 inbox items).
+pub async fn notify_signal_assignee_inbox_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    address_id: Uuid,
+    channel_id: Uuid,
+    message_id: Uuid,
+    message_seq: i64,
+) -> Result<Option<Uuid>, DbError> {
+    let row = sqlx::query(
+        "SELECT assignee_member_id, signal_severity \
+           FROM webhook_installation \
+          WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(address_id)
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let severity_raw: String = row.try_get("signal_severity")?;
+    if SignalSeverity::parse(&severity_raw) == Some(SignalSeverity::Info) {
+        return Ok(None);
+    }
+    let Some(assignee_id): Option<Uuid> = row.try_get("assignee_member_id")? else {
+        return Ok(None);
+    };
+    if !human_eligible_for_webhook_channel(conn, workspace_id, channel_id, assignee_id).await? {
+        return Ok(None);
+    }
+    let token = assignee_id.to_string().to_uppercase();
+    let updated = sqlx::query(
+        "UPDATE message \
+            SET props = jsonb_set( \
+                  COALESCE(props, '{}'::jsonb), \
+                  '{mention_member_ids}', \
+                  CASE WHEN jsonb_typeof(props->'mention_member_ids') = 'array' \
+                       THEN props->'mention_member_ids' \
+                       ELSE '[]'::jsonb END || to_jsonb($4::text), \
+                  true \
+                ) \
+          WHERE id = $1 \
+            AND workspace_id = $2 \
+            AND channel_id = $3 \
+            AND deleted_at IS NULL \
+            AND NOT COALESCE( \
+              jsonb_typeof(props->'mention_member_ids') = 'array' \
+              AND EXISTS ( \
+                SELECT 1 \
+                  FROM jsonb_array_elements_text(props->'mention_member_ids') AS e(v) \
+                 WHERE lower(e.v) = lower($4::text) \
+              ), \
+              false \
+            )",
+    )
+    .bind(message_id)
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(&token)
+    .execute(&mut *conn)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Ok(None);
+    }
+    sqlx::query(
+        "INSERT INTO read_state \
+           (workspace_id, channel_id, member_id, last_read_seq, \
+            last_read_at, mention_count, updated_at) \
+         VALUES ($1, $2, $3, 0, now(), 1, now()) \
+         ON CONFLICT (channel_id, member_id) DO UPDATE \
+            SET mention_count = read_state.mention_count \
+                  + CASE WHEN read_state.last_read_seq < $4 THEN 1 ELSE 0 END, \
+                updated_at = CASE \
+                  WHEN read_state.last_read_seq < $4 THEN now() \
+                  ELSE read_state.updated_at END",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(assignee_id)
+    .bind(message_seq)
+    .execute(&mut *conn)
+    .await?;
+    Ok(Some(assignee_id))
+}
+
+/// Mark a held signal `paused` and enqueue one inbox item for the address's assigned human
+/// through [`notify_signal_assignee_inbox_in_tx`] (#7786 · ADR-0235 D5 · D9).
+pub async fn record_signal_paused_with_inbox_in_tx(
+    conn: &mut PgConnection,
+    at: SignalAddress,
+    signal_id: Uuid,
+    message_id: Uuid,
+    message_seq: i64,
+) -> Result<Option<Uuid>, DbError> {
+    upsert_signal_state_paused_in_tx(conn, at.workspace_id, signal_id, message_id).await?;
+    notify_signal_assignee_inbox_in_tx(
+        conn,
+        at.workspace_id,
+        at.address_id,
+        at.channel_id,
+        message_id,
+        message_seq,
+    )
+    .await
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SignalDispatch {
     /// `paused` / `revoked`: the caller must not have posted (check the gate before posting).
@@ -521,8 +657,11 @@ pub async fn decide_signal_job_for_signal_in_tx(
     }
     lock(conn, format!("signal-address:{ws}:{}", at.address_id)).await?;
     lock(conn, format!("signal-agent:{ws}:{agent}")).await?;
+    let Some(limits) = load_installation_signal_limits(conn, ws, at.address_id).await? else {
+        return Ok(SignalDispatch::Reject);
+    };
     let counts = count_signal_runs(conn, ws, at.address_id, agent).await?;
-    if let SignalLimitDecision::HoldJob(hit) = signal_run_limit(counts) {
+    if let SignalLimitDecision::HoldJob(hit) = signal_run_limit_with(counts, limits) {
         return Ok(SignalDispatch::HoldJob(hit));
     }
     let row = sqlx::query(AGENT_IN_CHANNEL)

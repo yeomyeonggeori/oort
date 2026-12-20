@@ -21231,6 +21231,8 @@ paths:
         writes one audit row and one server-only channel notice (`webhook_settings_changed`).
         `prDenyPaths` sets per-address extra paths blocked from signal PRs; clearing it never
         removes server-fixed deny paths (`.github/**`, `.gitmodules`, `.git/**`).
+        `maxRunsPerHour` (1..=6), `maxRunsPerDay` (1..=30), and `maxPrsPerDay` (1..=5) lower
+        per-address limits within server ceilings (`null` resets each field to its server default).
         Admin execution-site confirmations (`confirmExternalPayload`, `confirmUnrestrictedTools`)
         are stored per assigned agent and reset whenever `assignedAgentId` changes.
       security:
@@ -21252,7 +21254,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WebhookUpdateResponse"
         "400":
-          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), ineligible assignee person (`invalid_assignee_person`), missing eligible assignee on resume (`assignee_person_required`), `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`), or execution-site confirmation without an assigned agent (`execution_site_confirmation_requires_agent`).
+          description: Empty update, unknown field, invalid setting value, signal limit outside server ceilings (`invalid_signal_limits`), ineligible assigned agent (`invalid_assigned_agent`), ineligible assignee person (`invalid_assignee_person`), missing eligible assignee on resume (`assignee_person_required`), `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`), or execution-site confirmation without an assigned agent (`execution_site_confirmation_requires_agent`).
           content:
             application/json:
               schema:
@@ -39205,6 +39207,24 @@ components:
             minLength: 1
             maxLength: 1024
           description: Admin-added repository-relative paths or globs that signal PRs may not modify. Empty array or null clears admin-added entries; server-fixed paths (`.github/**`, `.gitmodules`, `.git/**`) cannot be removed.
+        maxRunsPerHour:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 6
+          description: Per-address hourly signal run limit within the server ceiling (1..=6). `null` resets to 6.
+        maxRunsPerDay:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 30
+          description: Per-address daily signal run limit within the server ceiling (1..=30). `null` resets to 30.
+        maxPrsPerDay:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 5
+          description: Per-address daily signal PR limit within the server ceiling (1..=5). `null` resets to 5.
         confirmExternalPayload: {type: boolean}
         confirmUnrestrictedTools: {type: boolean}
 
@@ -39253,7 +39273,7 @@ components:
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, prDenyPaths, effectivePrDenyPaths, externalPayloadConfirmed, unrestrictedToolsConfirmed, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, prDenyPaths, effectivePrDenyPaths, maxRunsPerHour, maxRunsPerDay, maxPrsPerDay, externalPayloadConfirmed, unrestrictedToolsConfirmed, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -39312,6 +39332,18 @@ components:
           type: array
           readOnly: true
           items: {type: string}
+        maxRunsPerHour:
+          type: integer
+          minimum: 1
+          maximum: 6
+        maxRunsPerDay:
+          type: integer
+          minimum: 1
+          maximum: 30
+        maxPrsPerDay:
+          type: integer
+          minimum: 1
+          maximum: 5
         externalPayloadConfirmed: {type: boolean}
         unrestrictedToolsConfirmed: {type: boolean}
         externalPayloadConfirmedAtMs:
