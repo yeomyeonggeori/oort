@@ -523,9 +523,21 @@ pub enum SealPayload {
         allowed_destination: String,
         mode: String,
         plaintext: SealPlaintext,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            rename = "expectedUpdatedAtMs"
+        )]
+        expected_updated_at_ms: Option<i64>,
     },
     TeamFallbackChain {
         entries: Vec<TeamFallbackSealEntry>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            rename = "expectedUpdatedAtMs"
+        )]
+        expected_updated_at_ms: Option<i64>,
     },
     PersonalAssigned {
         #[serde(rename = "credentialRowId")]
@@ -536,6 +548,12 @@ pub enum SealPayload {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         label: Option<String>,
         plaintext: SealPlaintext,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            rename = "replaceLinkId"
+        )]
+        replace_link_id: Option<Uuid>,
     },
 }
 
@@ -554,7 +572,7 @@ impl fmt::Debug for SealPayload {
                 .field("mode", mode)
                 .field("plaintext", &"<redacted>")
                 .finish(),
-            SealPayload::TeamFallbackChain { entries } => f
+            SealPayload::TeamFallbackChain { entries, .. } => f
                 .debug_struct("TeamFallbackChain")
                 .field("entries", entries)
                 .finish(),
@@ -658,10 +676,16 @@ impl ModelVaultSealRequest {
                     allowed_destination,
                     mode,
                     plaintext,
+                    expected_updated_at_ms,
                 },
             ) => {
                 if self.workspace_id.is_some() || self.owner_member_id.is_some() {
                     return Err(SealValidationError::ScopePurposeMismatch);
+                }
+                if expected_updated_at_ms.is_some_and(|ms| ms <= 0) {
+                    return Err(SealValidationError::InvalidBinding(
+                        "expected_updated_at_ms",
+                    ));
                 }
                 if credential_row_id.is_nil() {
                     return Err(SealValidationError::InvalidBinding("credential_row_id"));
@@ -679,10 +703,18 @@ impl ModelVaultSealRequest {
             }
             (
                 ModelCredentialPurpose::InstanceTeamFallback,
-                SealPayload::TeamFallbackChain { entries },
+                SealPayload::TeamFallbackChain {
+                    entries,
+                    expected_updated_at_ms,
+                },
             ) => {
                 if self.workspace_id.is_some() || self.owner_member_id.is_some() {
                     return Err(SealValidationError::ScopePurposeMismatch);
+                }
+                if expected_updated_at_ms.is_some_and(|ms| ms <= 0) {
+                    return Err(SealValidationError::InvalidBinding(
+                        "expected_updated_at_ms",
+                    ));
                 }
                 if entries.len() > MAX_CHAIN_ENTRIES {
                     return Err(SealValidationError::InvalidChain);
@@ -717,11 +749,15 @@ impl ModelVaultSealRequest {
                     allowed_destination,
                     label,
                     plaintext,
+                    replace_link_id,
                 },
             ) => {
                 let Some(workspace_id) = self.workspace_id.filter(|id| !id.is_nil()) else {
                     return Err(SealValidationError::ScopePurposeMismatch);
                 };
+                if replace_link_id.is_some_and(|id| id.is_nil()) {
+                    return Err(SealValidationError::InvalidBinding("replace_link_id"));
+                }
                 if self.owner_member_id.filter(|id| !id.is_nil()).is_none() {
                     return Err(SealValidationError::ScopePurposeMismatch);
                 }
@@ -1197,6 +1233,7 @@ mod tests {
                 allowed_destination: "https://api.openai.com/v1".to_string(),
                 mode: "external-hermes".to_string(),
                 plaintext: SealPlaintext::new("sk-CANARY_SEAL_PLAINTEXT_6665"),
+                expected_updated_at_ms: None,
             },
         }
     }
@@ -1421,7 +1458,10 @@ mod tests {
                 actor_member_id: Uuid::from_u128(2),
                 via_token_id: None,
             },
-            payload: SealPayload::TeamFallbackChain { entries: vec![] },
+            payload: SealPayload::TeamFallbackChain {
+                entries: vec![],
+                expected_updated_at_ms: None,
+            },
         };
         assert_eq!(
             bad_fallback.validate(INST_A),
@@ -1446,6 +1486,7 @@ mod tests {
                 allowed_destination: "https://api.openai.com/v1".to_string(),
                 label: None,
                 plaintext: SealPlaintext::new("sk-personal-valid-key-1234"),
+                replace_link_id: None,
             },
         };
         assert_eq!(

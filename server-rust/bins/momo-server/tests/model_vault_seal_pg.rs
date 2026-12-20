@@ -47,6 +47,7 @@ use momo_agent_worker::config::ModelVaultSealServerConfig;
 use momo_agent_worker::provider::{ChatProvider, MockChatProvider};
 use momo_agent_worker::vault_seal_door::{
     build_vault_seal_router, fill_missing_key_masks, ProbeDoorDeps, VaultSealDoorState,
+    MODEL_VAULT_CUTOVER_LOCK_DOMAIN,
 };
 use momo_agent_worker::{AgentWorker, DrainStats, WorkerConfig};
 use momo_db::sqlx;
@@ -54,25 +55,29 @@ use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_provider_probe::{
-    GuardedProviderProbe, HostLookup, HttpModelVaultSealClient, ModelVaultSealClient,
-    SealClientError, DEFAULT_VAULT_SEAL_TIMEOUT,
+    GuardedProviderProbe, HostLookup, HttpModelVaultSealClient, ModelVaultSealClient, ProbeMethod,
+    ProbeOutcome, ProbeReport, ProbeTarget, ProviderProbe, SealClientError,
+    DEFAULT_VAULT_SEAL_TIMEOUT,
 };
 use momo_server::config::SettingsConfig;
 use momo_server::routes::provider_link::{
     MODEL_VAULT_CLOSED_CODE, MODEL_VAULT_MASK_MISSING, MODEL_VAULT_SEALER_UNAVAILABLE_CODE,
+    MODEL_VAULT_WRITE_HELD_CODE,
 };
 use momo_server::AppState;
 use momo_settings::{
-    decrypt_chain_entry_for_vault, decrypt_link_for_vault, decrypt_personal_link_for_vault,
-    generate_seal_nonce, open_bearer, read_chain, read_link, read_owner_key_for_agent,
-    redacted_endpoint_label, seal_bearer, sign_seal_request, upsert_agent_pin, EgressPolicy,
-    LinkCredential, ModelCredentialPurpose, ModelVaultConfig, ModelVaultPhotoRequest,
-    ModelVaultPhotoResponse, ModelVaultProbeRequest, ModelVaultProbeResponse,
-    ModelVaultSealRequest, ModelVaultSealResponse, PinKind, ProviderConfig, ProviderMode,
-    SealAuditContext, SealPayload, SealPlaintext, MODEL_ENVELOPE_FORMAT_LEGACY,
-    MODEL_ENVELOPE_FORMAT_V2, MODEL_VAULT_PROBE_PATH, MODEL_VAULT_SEAL_PATH, VAULT_SEAL_EXP_HEADER,
-    VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_SIG_HEADER,
-    VAULT_SEAL_TS_HEADER,
+    collect_model_vault_legacy_inventory, decrypt_chain_entry_for_vault, decrypt_link_for_vault,
+    decrypt_personal_link_for_vault, generate_seal_nonce, key_fingerprint, open_bearer, read_chain,
+    read_link, read_owner_key_for_agent, redacted_endpoint_label, replace_chain_entries,
+    seal_bearer, seal_v2, sign_seal_request, upsert_agent_pin, upsert_link_envelope,
+    ChainWriteEntry, EgressPolicy, LinkCredential, ModelCredentialPurpose, ModelCredentialScope,
+    ModelVaultBinding, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
+    ModelVaultProbeRequest, ModelVaultProbeResponse, ModelVaultSealRequest, ModelVaultSealResponse,
+    NewProviderLinkEnvelope, PinKind, ProviderConfig, ProviderMode, SealAuditContext, SealPayload,
+    SealPlaintext, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2,
+    MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_PROBE_PATH, MODEL_VAULT_SEAL_PATH,
+    PERSONAL_LINK_REVOKED_ACTION, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
+    VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
 };
 use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
@@ -122,6 +127,7 @@ async fn clear_tables(su: &PgPool) {
         "provider_link_chain",
         "provider_link",
         "personal_provider_link",
+        "model_vault_cutover_state",
     ] {
         sqlx::query(&format!("DELETE FROM {table}"))
             .execute(su)
@@ -1092,6 +1098,7 @@ async fn worker_seal_door_enforces_four_auth_negatives_and_purpose_scope_rules()
             allowed_destination: "https://auth-test-6665.example.com/v1".to_string(),
             mode: "external-hermes".to_string(),
             plaintext: SealPlaintext::new("sk-CANARY_AUTH_6665_5555"),
+            expected_updated_at_ms: None,
         },
     };
 
@@ -1207,6 +1214,7 @@ async fn worker_seal_door_enforces_four_auth_negatives_and_purpose_scope_rules()
                 allowed_destination: "https://personal-bad-scope.example.com/v1".to_string(),
                 label: None,
                 plaintext: SealPlaintext::new("sk-CANARY_AUTH_6665_5555"),
+                replace_link_id: None,
             },
         },
         ModelVaultSealRequest {
@@ -1225,6 +1233,7 @@ async fn worker_seal_door_enforces_four_auth_negatives_and_purpose_scope_rules()
                 allowed_destination: "https://personal-bad-scope.example.com/v1".to_string(),
                 label: None,
                 plaintext: SealPlaintext::new("sk-CANARY_AUTH_6665_5555"),
+                replace_link_id: None,
             },
         },
     ];
@@ -1695,6 +1704,43 @@ async fn team_key_reads_answer_from_recorded_masked_state_without_any_master() {
         tx.rollback().await.unwrap();
     }
 
+    // Saving a legacy row with no recorded masked state records it again (while all rows are still
+    // legacy format 1 and before any non-legacy envelope holds format-1 writes).
+    sqlx::query(
+        "UPDATE provider_link SET bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL",
+    )
+    .execute(&su)
+    .await
+    .unwrap();
+    assert_eq!(get("/v1/provider/link").await["bearerLast4"], Value::Null);
+    put("/v1/provider/link", primary.clone()).await;
+    assert_eq!(get("/v1/provider/link").await["bearerLast4"], json!("4321"));
+
+    // #7248: the worker's own start-up pass fills an old row nobody uses, without being asked.
+    sqlx::query(
+        "UPDATE provider_link SET bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL",
+    )
+    .execute(&su)
+    .await
+    .unwrap();
+    let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
+    let watch = async {
+        for _ in 0..100 {
+            let kind: Option<String> = sqlx::query_scalar("SELECT bearer_kind FROM provider_link")
+                .fetch_one(&su)
+                .await
+                .unwrap();
+            if kind.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let _ = stop_tx.send(());
+    };
+    tokio::join!(worker.run(async { drop(stop_rx.await) }), watch);
+    let link = get("/v1/provider/link").await;
+    assert_eq!(link["bearerLast4"], json!("4321"), "start-up pass: {link}");
+
     // An envelope format this build does not know is closed on read even with a recorded masked
     // state: no tail, nothing attemptable, never the env or a fallback hop instead.
     for table in ["provider_link", "provider_link_chain"] {
@@ -1727,34 +1773,35 @@ async fn team_key_reads_answer_from_recorded_masked_state_without_any_master() {
     }
     assert_eq!(fill().await.unwrap(), 0, "an unknown format is not filled");
 
-    // Saving the key again records its masked state.
-    put("/v1/provider/link", primary).await;
-    assert_eq!(get("/v1/provider/link").await["bearerLast4"], json!("4321"));
-
-    // #7248: the worker's own start-up pass fills an old row nobody uses, without being asked.
-    sqlx::query(
-        "UPDATE provider_link SET bearer_kind = NULL, bearer_last4 = NULL, bearer_unsafe = NULL",
-    )
-    .execute(&su)
-    .await
-    .unwrap();
-    let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
-    let watch = async {
-        for _ in 0..100 {
-            let kind: Option<String> = sqlx::query_scalar("SELECT bearer_kind FROM provider_link")
-                .fetch_one(&su)
-                .await
-                .unwrap();
-            if kind.is_some() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        let _ = stop_tx.send(());
-    };
-    tokio::join!(worker.run(async { drop(stop_rx.await) }), watch);
-    let link = get("/v1/provider/link").await;
-    assert_eq!(link["bearerLast4"], json!("4321"), "start-up pass: {link}");
+    // #7759: once a non-legacy envelope exists while new-envelope writes are disabled, saving
+    // fails closed (503 model_vault_write_held) instead of downgrading back to legacy format 1.
+    let held = http
+        .put(format!("{api_base}/v1/provider/link"))
+        .bearer_auth(&token)
+        .json(&primary)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        held.status().as_u16(),
+        503,
+        "PUT /v1/provider/link held while non-legacy envelope exists"
+    );
+    let held_body: Value = held.json().await.unwrap();
+    assert_eq!(
+        held_body["error"]["code"].as_str(),
+        Some(MODEL_VAULT_WRITE_HELD_CODE),
+        "{held_body}"
+    );
+    let fmt_after: i16 = sqlx::query_scalar("SELECT envelope_format FROM provider_link")
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(
+        fmt_after, 9,
+        "held write must not downgrade envelope_format"
+    );
+    clear_tables(&su).await;
 }
 
 /// #7436 (ADR-0228 D4 금1 ②-2 remaining slice): `POST /v1/provider/link/test` delegates envelope
@@ -2608,4 +2655,947 @@ async fn boot_master_controls_provider_calls_and_preserves_messaging() {
         .unwrap();
     assert_eq!(provider.calls().len(), usize::from(valid));
     assert_eq!(status, if valid { "succeeded" } else { "failed" });
+}
+
+/// #7759 (ADR-0228 D4 금1-3): default OFF, pre-first-write rollback, isolated switch-ON
+/// register/replace/revoke + 2 restarts (legacy + v2) + reply/probe/photo, active-generation
+/// lock revision/revocation re-check (0 late replaces after revoke), and post-v2 switch-OFF
+/// compatible rollback (writes held, revoked keys send 0).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
+    use reqwest::Method;
+    struct OkProbe;
+    #[async_trait::async_trait]
+    impl ProviderProbe for OkProbe {
+        async fn probe(&self, _: &ProbeTarget) -> ProbeReport {
+            ProbeReport {
+                outcome: ProbeOutcome::Ok,
+                reason: None,
+                method: ProbeMethod::Models,
+                http_status: Some(200),
+                latency_ms: 1,
+                model_count: Some(1),
+                model_ids: Some(vec!["gpt-4o-mini".into()]),
+                model_ids_truncated: false,
+                rate_limit: None,
+                retry_after_seconds: None,
+                credit: None,
+                account_credit: None,
+                account_credit_needs_management_key: false,
+            }
+        }
+    }
+    async fn call(
+        c: &reqwest::Client,
+        m: Method,
+        url: String,
+        tok: &str,
+        body: Option<Value>,
+    ) -> (u16, Value) {
+        let mut req = c.request(m, url).bearer_auth(tok);
+        if let Some(b) = body {
+            req = req.json(&b);
+        }
+        let res = req.send().await.unwrap();
+        (res.status().as_u16(), res.json().await.unwrap())
+    }
+    async fn wait_for_worker_advisory_waiter(su: &PgPool) {
+        for _ in 0..250 {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS( \
+                     SELECT 1 \
+                       FROM pg_locks l \
+                       JOIN pg_stat_activity a ON a.pid = l.pid \
+                      WHERE l.locktype = 'advisory' \
+                        AND NOT l.granted \
+                        AND a.usename = 'momo_worker' \
+                 )",
+            )
+            .fetch_one(su)
+            .await
+            .unwrap();
+            if waiting {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("switch-OFF worker transaction never blocked on cutover advisory lock");
+    }
+    let (su, app_pool, worker_pool) = (
+        superuser_pool().await,
+        momo_app_pool().await,
+        momo_worker_pool().await,
+    );
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    clear_tables(&su).await;
+    let fx = seed_fixture(&su, "7759").await;
+    assert!(!ModelVaultConfig::default().new_envelope_write_enabled);
+
+    // 1) Pre-first-write rollback: legacy 3 kinds + 1 revoked personal reconciled & opened via v1.
+    let (lp, lf, lk, lr) = ("val-lp-7759", "val-lf-7759", "val-lk-7759", "val-lr-7759");
+    let (lp_ct, lf_ct, lk_ct, lr_ct) = (
+        seal_bearer(lp, MASTER_KEY).unwrap(),
+        seal_bearer(lf, MASTER_KEY).unwrap(),
+        seal_bearer(lk, MASTER_KEY).unwrap(),
+        seal_bearer(lr, MASTER_KEY).unwrap(),
+    );
+    sqlx::query("INSERT INTO provider_link (id, base_url, bearer_ciphertext, mode, updated_by) VALUES (true, 'https://api.openai.com/v1', $1, 'external-hermes', $2)").bind(&lp_ct).bind(fx.owner).execute(&su).await.unwrap();
+    sqlx::query("INSERT INTO provider_link_chain (position, base_url, bearer_ciphertext, mode, enabled, updated_by) VALUES (1, 'https://api.x.ai/v1', $1, 'external-hermes', true, $2)").bind(&lf_ct).bind(fx.owner).execute(&su).await.unwrap();
+    let old_k: Uuid = sqlx::query_scalar("INSERT INTO personal_provider_link (workspace_id, owner_member_id, format, base_url, bearer_ciphertext, key_fingerprint, issued_by) VALUES ($1,$2,'openai','https://api.openai.com/v1',$3,$4,$2) RETURNING id").bind(fx.workspace).bind(fx.owner).bind(&lk_ct).bind(key_fingerprint(lk, MASTER_KEY)).fetch_one(&su).await.unwrap();
+    sqlx::query("INSERT INTO personal_provider_link (workspace_id, owner_member_id, format, base_url, bearer_ciphertext, key_fingerprint, issued_by, revoked_at, revoked_by) VALUES ($1,$2,'openai','https://api.openai.com/v1',$3,$4,$2,now(),$2)").bind(fx.workspace).bind(fx.owner).bind(&lr_ct).bind(key_fingerprint(lr, MASTER_KEY)).execute(&su).await.unwrap();
+    let inv = collect_model_vault_legacy_inventory(
+        &mut worker_pool.acquire().await.unwrap(),
+        "local",
+        false,
+        &EgressPolicy::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        (
+            inv.counts.primary,
+            inv.counts.enabled_fallback,
+            inv.counts.active_personal,
+            inv.counts.revoked,
+            inv.counts.migrated_v2
+        ),
+        (1, 1, 1, 1, 0)
+    );
+    assert!(inv.quarantine.is_empty());
+    assert_eq!(
+        (
+            open_bearer(&lp_ct, MASTER_KEY).unwrap(),
+            open_bearer(&lf_ct, MASTER_KEY).unwrap(),
+            open_bearer(&lk_ct, MASTER_KEY).unwrap()
+        ),
+        (lp.into(), lf.into(), lk.into())
+    );
+    assert_two_worker_restarts(
+        &worker_pool,
+        &fx,
+        &ModelVaultConfig::default(),
+        [lp, lf, lk],
+    )
+    .await;
+
+    // 2) Switch ON (active wrap_gen=2): register/replace/revoke, 2 restarts (legacy+v2), reply/probe/photo.
+    let v2_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INSTALLATION_ID.into()),
+        master_key_ref: "pg-model-master-v2".into(),
+        wrap_generation: 2,
+    };
+    let door_on = VaultSealDoorState::new(
+        worker_pool.clone(),
+        Some(MASTER_KEY.into()),
+        v2_cfg.clone(),
+        Some(INTERNAL_AUTH_KEY.into()),
+    )
+    .with_probe(ProbeDoorDeps::new(
+        Arc::new(OkProbe),
+        ProviderConfig::default(),
+    ));
+    let lst = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin_on = format!("http://{}", lst.local_addr().unwrap());
+    tokio::spawn(async move {
+        let _ = axum::serve(lst, build_vault_seal_router(door_on)).await;
+    });
+    let sealer_on = Arc::new(
+        HttpModelVaultSealClient::new(
+            &origin_on,
+            INSTALLATION_ID,
+            INTERNAL_AUTH_KEY,
+            DEFAULT_VAULT_SEAL_TIMEOUT,
+        )
+        .unwrap(),
+    );
+    let api = boot_api_with_sealer(
+        app_pool.clone(),
+        &fx.email,
+        v2_cfg.clone(),
+        Some(sealer_on.clone()),
+    )
+    .await;
+    let http = reqwest::Client::new();
+    let tok = login(&http, &api, fx.workspace, &fx.email).await;
+    let log_buf = Arc::new(Mutex::new(String::new()));
+    let _log = tracing::subscriber::set_default(LogCapture(Arc::clone(&log_buf)));
+
+    let (p1, p2, f2, k1, k2) = (
+        "val-p1-7759",
+        "val-p2-7759",
+        "val-f2-7759",
+        "val-k1-7759",
+        "val-k2-7759",
+    );
+    let (st_p1, r_p1) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link"),
+        &tok,
+        Some(json!({"baseUrl":"https://api.openai.com/v1","bearer":p1,"format":"openai"})),
+    )
+    .await;
+    assert_eq!(st_p1, 200);
+    let p_rev1 = r_p1["updatedAtMs"].as_i64().unwrap();
+    // Positive HTTP replacement with matching expectedUpdatedAtMs succeeds.
+    let (st_p2, r_p2) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link"),
+        &tok,
+        Some(json!({
+            "baseUrl": "https://api.openai.com/v1",
+            "bearer": p2,
+            "format": "openai",
+            "expectedUpdatedAtMs": p_rev1
+        })),
+    )
+    .await;
+    assert_eq!(st_p2, 200);
+    let p_rev2 = r_p2["updatedAtMs"].as_i64().unwrap();
+    assert_ne!(p_rev1, p_rev2);
+
+    let (st_c1, r_c1) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link/chain"),
+        &tok,
+        Some(json!({
+            "entries": [
+                {"position":1,"baseUrl":"https://api.x.ai/v1","mode":"external-hermes","enabled":true},
+                {"position":2,"baseUrl":"https://api.anthropic.com/v1","bearer":"val-f2a-7759","mode":"external-hermes","enabled":true}
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(st_c1, 200);
+    let chain_ms1 = r_c1["entries"][2]["updatedAtMs"].as_i64().unwrap();
+    // Positive HTTP chain replacement with matching expectedUpdatedAtMs succeeds.
+    let (st_c2, r_c2) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link/chain"),
+        &tok,
+        Some(json!({
+            "entries": [
+                {"position":1,"baseUrl":"https://api.x.ai/v1","mode":"external-hermes","enabled":true},
+                {"position":2,"baseUrl":"https://api.anthropic.com/v1","bearer":f2,"mode":"external-hermes","enabled":true}
+            ],
+            "expectedUpdatedAtMs": chain_ms1
+        })),
+    )
+    .await;
+    assert_eq!(st_c2, 200);
+    let chain_ms2 = r_c2["entries"][2]["updatedAtMs"].as_i64().unwrap();
+    assert!(chain_ms2 > chain_ms1);
+
+    assert_eq!(
+        call(
+            &http,
+            Method::POST,
+            format!(
+                "{api}/v1/workspaces/{}/personal-keys/{old_k}/revoke",
+                fx.workspace
+            ),
+            &tok,
+            None
+        )
+        .await
+        .0,
+        200
+    );
+    let (st_k1, r_k1) = call(
+        &http,
+        Method::POST,
+        format!("{api}/v1/workspaces/{}/personal-keys", fx.workspace),
+        &tok,
+        Some(json!({"ownerMemberId":fx.owner,"format":"openai","baseUrl":"https://api.openai.com/v1","apiKey":k1})),
+    )
+    .await;
+    assert_eq!(st_k1, 201);
+    let k1_id = r_k1["id"].as_str().unwrap().parse::<Uuid>().unwrap();
+    // Positive HTTP atomic replacement with replaceLinkId succeeds in one tx.
+    let (st_k2, r_k2) = call(
+        &http,
+        Method::POST,
+        format!("{api}/v1/workspaces/{}/personal-keys", fx.workspace),
+        &tok,
+        Some(json!({
+            "ownerMemberId": fx.owner,
+            "format": "openai",
+            "baseUrl": "https://api.openai.com/v1",
+            "apiKey": k2,
+            "replaceLinkId": k1_id
+        })),
+    )
+    .await;
+    assert_eq!(st_k2, 201);
+    let k2_id = r_k2["id"].as_str().unwrap().parse::<Uuid>().unwrap();
+    assert_ne!(k1_id, k2_id);
+    let k1_revoked_audit: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 AND action = $2 AND target_id = $3",
+    )
+    .bind(fx.workspace)
+    .bind(PERSONAL_LINK_REVOKED_ACTION)
+    .bind(k1_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(k1_revoked_audit, 1);
+
+    for q in [
+        "SELECT envelope_format, envelope_wrap_generation, envelope_master_key_ref, bearer_ciphertext IS NULL FROM provider_link WHERE id = true",
+        "SELECT envelope_format, envelope_wrap_generation, envelope_master_key_ref, bearer_ciphertext IS NULL FROM provider_link_chain WHERE position = 2",
+        "SELECT envelope_format, envelope_wrap_generation, envelope_master_key_ref, bearer_ciphertext IS NULL FROM personal_provider_link WHERE revoked_at IS NULL",
+    ] {
+        let (fmt, wg, kref, leg_null): (i16, Option<i32>, Option<String>, bool) =
+            sqlx::query_as(q).fetch_one(&su).await.unwrap();
+        assert_eq!(
+            (fmt, wg, kref.as_deref(), leg_null),
+            (MODEL_ENVELOPE_FORMAT_V2, Some(2), Some("pg-model-master-v2"), true)
+        );
+    }
+    for _ in 0..2 {
+        let rd = ModelVaultConfig {
+            new_envelope_write_enabled: false,
+            ..v2_cfg.clone()
+        };
+        assert_eq!(
+            build_worker(
+                worker_pool.clone(),
+                Arc::new(MockChatProvider::echo()),
+                rd.clone()
+            )
+            .resolve_transport()
+            .await
+            .endpoint
+            .bearer,
+            p2
+        );
+        let reader = rd.reader(MASTER_KEY).unwrap();
+        let mut conn = worker_pool.acquire().await.unwrap();
+        let ch = read_chain(&mut conn).await.unwrap();
+        assert_eq!(
+            (
+                ch[0].envelope.envelope_format,
+                ch[1].envelope.envelope_format
+            ),
+            (MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2)
+        );
+        assert_eq!(
+            (
+                decrypt_chain_entry_for_vault(&ch[0], &reader)
+                    .unwrap()
+                    .bearer,
+                decrypt_chain_entry_for_vault(&ch[1], &reader)
+                    .unwrap()
+                    .bearer
+            ),
+            (lf.into(), f2.into())
+        );
+        let pk = read_owner_key_for_agent(&mut conn, fx.workspace, fx.personal_agent)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            decrypt_personal_link_for_vault(&pk, fx.workspace, &reader)
+                .unwrap()
+                .credential
+                .presentable_bearer(),
+            k2
+        );
+    }
+    let prov = Arc::new(MockChatProvider::echo());
+    let w_on = build_worker(worker_pool.clone(), prov.clone(), v2_cfg.clone());
+    enqueue_mention(&su, &fx, fx.team_agent, "m").await;
+    enqueue_mention(&su, &fx, fx.personal_agent, "m").await;
+    assert_eq!(drain_jobs(&w_on).await.answered, 2);
+    let sent: Vec<String> = prov.calls().into_iter().map(|c| c.bearer).collect();
+    assert!(sent.contains(&p2.to_string()) && sent.contains(&k2.to_string()));
+    assert_eq!(
+        call(
+            &http,
+            Method::POST,
+            format!("{api}/v1/provider/link/test"),
+            &tok,
+            None
+        )
+        .await
+        .1["ok"],
+        json!(true)
+    );
+    assert_eq!(
+        call(
+            &http,
+            Method::GET,
+            format!(
+                "{api}/v1/workspaces/{}/expressions/photo-model",
+                fx.workspace
+            ),
+            &tok,
+            None
+        )
+        .await
+        .1["provider"],
+        json!("openai")
+    );
+
+    // 3) Lock revision + revocation re-check over real public HTTP routes:
+    //    stale revision (409 credential_revision_mismatch) & late replace after revoke (409, 0 writes).
+    let (st_bad_rev, _) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link"),
+        &tok,
+        Some(json!({
+            "baseUrl": "https://api.openai.com/v1",
+            "bearer": "val-badrev-7759",
+            "format": "openai",
+            "expectedUpdatedAtMs": 0
+        })),
+    )
+    .await;
+    assert_eq!(st_bad_rev, 400);
+    let (st_stale_p, v_stale_p) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link"),
+        &tok,
+        Some(json!({
+            "baseUrl": "https://api.openai.com/v1",
+            "bearer": "val-stale-7759",
+            "format": "openai",
+            "expectedUpdatedAtMs": p_rev1
+        })),
+    )
+    .await;
+    assert_eq!(
+        (st_stale_p, v_stale_p["error"]["code"].as_str()),
+        (409, Some("credential_revision_mismatch"))
+    );
+    assert_eq!(
+        call(
+            &http,
+            Method::DELETE,
+            format!("{api}/v1/provider/link"),
+            &tok,
+            None
+        )
+        .await
+        .0,
+        200
+    );
+    let (st_late_p, v_late_p) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link"),
+        &tok,
+        Some(json!({
+            "baseUrl": "https://api.openai.com/v1",
+            "bearer": "val-late-p-7759",
+            "format": "openai",
+            "expectedUpdatedAtMs": p_rev2
+        })),
+    )
+    .await;
+    assert_eq!(
+        (st_late_p, v_late_p["error"]["code"].as_str()),
+        (409, Some("credential_revoked"))
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM provider_link")
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+        0
+    );
+
+    let (st_stale_c, v_stale_c) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link/chain"),
+        &tok,
+        Some(json!({
+            "entries": [{"position":1,"baseUrl":"https://api.x.ai/v1","bearer":"val-stale-c-7759","mode":"external-hermes","enabled":true}],
+            "expectedUpdatedAtMs": chain_ms1
+        })),
+    )
+    .await;
+    assert_eq!(
+        (st_stale_c, v_stale_c["error"]["code"].as_str()),
+        (409, Some("credential_revision_mismatch"))
+    );
+    assert_eq!(
+        call(
+            &http,
+            Method::DELETE,
+            format!("{api}/v1/provider/link/chain"),
+            &tok,
+            None
+        )
+        .await
+        .0,
+        200
+    );
+    let (st_late_c, v_late_c) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link/chain"),
+        &tok,
+        Some(json!({
+            "entries": [{"position":1,"baseUrl":"https://api.x.ai/v1","bearer":"val-late-c-7759","mode":"external-hermes","enabled":true}],
+            "expectedUpdatedAtMs": chain_ms2
+        })),
+    )
+    .await;
+    assert_eq!(
+        (st_late_c, v_late_c["error"]["code"].as_str()),
+        (409, Some("credential_revoked"))
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM provider_link_chain")
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+        0
+    );
+
+    let (st_nil_k, _) = call(
+        &http,
+        Method::POST,
+        format!("{api}/v1/workspaces/{}/personal-keys", fx.workspace),
+        &tok,
+        Some(json!({
+            "ownerMemberId": fx.owner,
+            "format": "openai",
+            "baseUrl": "https://api.openai.com/v1",
+            "apiKey": "val-nil-k-7759",
+            "replaceLinkId": Uuid::nil()
+        })),
+    )
+    .await;
+    assert_eq!(st_nil_k, 400);
+    assert_eq!(
+        call(
+            &http,
+            Method::POST,
+            format!(
+                "{api}/v1/workspaces/{}/personal-keys/{k2_id}/revoke",
+                fx.workspace
+            ),
+            &tok,
+            None
+        )
+        .await
+        .0,
+        200
+    );
+    let (st_late_k, v_late_k) = call(
+        &http,
+        Method::POST,
+        format!("{api}/v1/workspaces/{}/personal-keys", fx.workspace),
+        &tok,
+        Some(json!({
+            "ownerMemberId": fx.owner,
+            "format": "openai",
+            "baseUrl": "https://api.openai.com/v1",
+            "apiKey": "val-late-k-7759",
+            "replaceLinkId": k2_id
+        })),
+    )
+    .await;
+    assert_eq!(
+        (st_late_k, v_late_k["error"]["code"].as_str()),
+        (409, Some("personal_key_revoked"))
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM personal_provider_link WHERE revoked_at IS NULL"
+        )
+        .fetch_one(&su)
+        .await
+        .unwrap(),
+        0
+    );
+
+    // 4) Post-v2 switch OFF compatible rollback: 3 writes held (503), active v2 reads work, revoked key sends 0.
+    assert_eq!(
+        call(
+            &http,
+            Method::PUT,
+            format!("{api}/v1/provider/link"),
+            &tok,
+            Some(json!({"baseUrl":"https://api.openai.com/v1","bearer":p2,"format":"openai"}))
+        )
+        .await
+        .0,
+        200
+    );
+    let off_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: false,
+        ..v2_cfg.clone()
+    };
+    let prov_off = Arc::new(MockChatProvider::echo());
+    let w_off = build_worker(worker_pool.clone(), prov_off.clone(), off_cfg.clone());
+    let (origin_off, door_off) = spawn_door_from_worker(&w_off).await;
+    let api_off = boot_api_with_sealer(
+        app_pool.clone(),
+        &fx.email,
+        off_cfg,
+        Some(Arc::new(
+            HttpModelVaultSealClient::new(
+                &origin_off,
+                INSTALLATION_ID,
+                INTERNAL_AUTH_KEY,
+                DEFAULT_VAULT_SEAL_TIMEOUT,
+            )
+            .unwrap(),
+        )),
+    )
+    .await;
+    let tok_off = login(&http, &api_off, fx.workspace, &fx.email).await;
+    for (m, path, body) in [
+        (
+            Method::PUT,
+            format!("{api_off}/v1/provider/link"),
+            json!({"baseUrl":"https://api.openai.com/v1","bearer":"val-held-p-7759","format":"openai"}),
+        ),
+        (
+            Method::PUT,
+            format!("{api_off}/v1/provider/link/chain"),
+            json!({"entries":[{"position":1,"baseUrl":"https://api.x.ai/v1","bearer":"val-held-c-7759","mode":"external-hermes","enabled":true}]}),
+        ),
+        (
+            Method::POST,
+            format!("{api_off}/v1/workspaces/{}/personal-keys", fx.workspace),
+            json!({"ownerMemberId":fx.owner,"format":"openai","baseUrl":"https://api.openai.com/v1","apiKey":"val-held-k-7759"}),
+        ),
+    ] {
+        let (st, v) = call(&http, m, path, &tok_off, Some(body)).await;
+        assert_eq!(
+            (st, v["error"]["code"].as_str()),
+            (503, Some(MODEL_VAULT_WRITE_HELD_CODE))
+        );
+    }
+    assert_eq!(door_off.seal_count(), 0);
+    enqueue_mention(&su, &fx, fx.team_agent, "m").await;
+    enqueue_mention(&su, &fx, fx.personal_agent, "m").await;
+    assert_eq!(drain_jobs(&w_off).await.answered, 1);
+    assert_eq!(prov_off.calls().len(), 1);
+    assert_eq!(prov_off.calls()[0].bearer, p2);
+
+    // 5) High 2a: Team-key-only v2 register -> DELETE removes all non-legacy rows across all 3
+    //    tables (0 rows left), yet turning switch OFF STILL holds writes via monotonic cutover state.
+    clear_tables(&su).await;
+    assert_eq!(
+        call(
+            &http,
+            Method::PUT,
+            format!("{api}/v1/provider/link"),
+            &tok,
+            Some(json!({"baseUrl":"https://api.openai.com/v1","bearer":"val-teamonly-p-7759","format":"openai"}))
+        )
+        .await
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &http,
+            Method::PUT,
+            format!("{api}/v1/provider/link/chain"),
+            &tok,
+            Some(json!({"entries":[{"position":1,"baseUrl":"https://api.x.ai/v1","bearer":"val-teamonly-c-7759","mode":"external-hermes","enabled":true}]}))
+        )
+        .await
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &http,
+            Method::DELETE,
+            format!("{api}/v1/provider/link"),
+            &tok,
+            None
+        )
+        .await
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &http,
+            Method::DELETE,
+            format!("{api}/v1/provider/link/chain"),
+            &tok,
+            None
+        )
+        .await
+        .0,
+        200
+    );
+    for tbl in [
+        "provider_link",
+        "provider_link_chain",
+        "personal_provider_link",
+    ] {
+        let cnt: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM {tbl}"))
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert_eq!(cnt, 0, "{tbl} must have 0 rows after team-only DELETE");
+    }
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM model_vault_cutover_state")
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+        1
+    );
+    for (m, path, body) in [
+        (
+            Method::PUT,
+            format!("{api_off}/v1/provider/link"),
+            json!({"baseUrl":"https://api.openai.com/v1","bearer":"val-held-del-p-7759","format":"openai"}),
+        ),
+        (
+            Method::PUT,
+            format!("{api_off}/v1/provider/link/chain"),
+            json!({"entries":[{"position":1,"baseUrl":"https://api.x.ai/v1","bearer":"val-held-del-c-7759","mode":"external-hermes","enabled":true}]}),
+        ),
+        (
+            Method::POST,
+            format!("{api_off}/v1/workspaces/{}/personal-keys", fx.workspace),
+            json!({"ownerMemberId":fx.owner,"format":"openai","baseUrl":"https://api.openai.com/v1","apiKey":"val-held-del-k-7759"}),
+        ),
+    ] {
+        let (st, v) = call(&http, m, path, &tok_off, Some(body)).await;
+        assert_eq!(
+            (st, v["error"]["code"].as_str()),
+            (503, Some(MODEL_VAULT_WRITE_HELD_CODE))
+        );
+    }
+    assert_eq!(door_off.seal_count(), 0);
+    for tbl in [
+        "provider_link",
+        "provider_link_chain",
+        "personal_provider_link",
+    ] {
+        let cnt: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM {tbl}"))
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert_eq!(cnt, 0, "{tbl} must remain empty while write-held");
+    }
+
+    // 6) High 2b: In-tx TOCTOU downgrade guard — switch-OFF worker passes pre-seal check before
+    //    a concurrent v2 writer commits; under the cutover advisory lock, the switch-OFF tx must
+    //    re-check and abort with 503 model_vault_write_held (0 v2 -> v1 downgrades).
+    let (toctou_p_v1, toctou_p_v2, toctou_c_v1, toctou_c_v2) = (
+        "val-toctou-p1-7759",
+        "val-toctou-p2-7759",
+        "val-toctou-c1-7759",
+        "val-toctou-c2-7759",
+    );
+    let active_v2_key = v2_cfg.active_master_key(MASTER_KEY).unwrap();
+    let v2_reader = v2_cfg.reader(MASTER_KEY).unwrap();
+
+    // 6a. Team primary TOCTOU race
+    clear_tables(&su).await;
+    sqlx::query("INSERT INTO provider_link (id, base_url, bearer_ciphertext, mode, updated_by) VALUES (true, 'https://api.openai.com/v1', $1, 'external-hermes', $2)")
+        .bind(&lp_ct)
+        .bind(fx.owner)
+        .execute(&su)
+        .await
+        .unwrap();
+    let mut race_tx_p = su.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(MODEL_VAULT_CUTOVER_LOCK_DOMAIN)
+        .execute(&mut *race_tx_p)
+        .await
+        .unwrap();
+    let http_p = http.clone();
+    let url_p = format!("{api_off}/v1/provider/link");
+    let tok_p = tok_off.clone();
+    let pending_p = tokio::spawn(async move {
+        call(
+            &http_p,
+            Method::PUT,
+            url_p,
+            &tok_p,
+            Some(json!({"baseUrl":"https://api.openai.com/v1","bearer":toctou_p_v1,"format":"openai"})),
+        )
+        .await
+    });
+    wait_for_worker_advisory_waiter(&su).await;
+    let p_row_id = Uuid::new_v4();
+    let p_v2_env = seal_v2(
+        toctou_p_v2,
+        &ModelVaultBinding {
+            installation_id: INSTALLATION_ID.into(),
+            purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+            credential_row_id: p_row_id,
+            provider: "openai".into(),
+            allowed_destination: "https://api.openai.com/v1".into(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        },
+        &active_v2_key,
+    )
+    .unwrap();
+    upsert_link_envelope(
+        &mut race_tx_p,
+        &NewProviderLinkEnvelope {
+            credential_id: p_row_id,
+            base_url: "https://api.openai.com/v1",
+            mode: "external-hermes",
+            provider_format: "openai",
+            envelope: &p_v2_env,
+            updated_by: fx.owner,
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO model_vault_cutover_state (id) VALUES (true) ON CONFLICT (id) DO NOTHING",
+    )
+    .execute(&mut *race_tx_p)
+    .await
+    .unwrap();
+    race_tx_p.commit().await.unwrap();
+    let (st_race_p, v_race_p) = pending_p.await.unwrap();
+    assert_eq!(
+        (st_race_p, v_race_p["error"]["code"].as_str()),
+        (503, Some(MODEL_VAULT_WRITE_HELD_CODE))
+    );
+    let stored_p = read_link(&mut worker_pool.acquire().await.unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored_p.envelope.envelope_format, MODEL_ENVELOPE_FORMAT_V2);
+    assert!(stored_p.bearer_ciphertext.is_empty());
+    assert_eq!(
+        decrypt_link_for_vault(&stored_p, &v2_reader)
+            .unwrap()
+            .bearer,
+        toctou_p_v2
+    );
+
+    // 6b. Team fallback chain TOCTOU race
+    clear_tables(&su).await;
+    sqlx::query("INSERT INTO provider_link_chain (position, base_url, bearer_ciphertext, mode, enabled, updated_by) VALUES (1, 'https://api.x.ai/v1', $1, 'external-hermes', true, $2)")
+        .bind(&lf_ct)
+        .bind(fx.owner)
+        .execute(&su)
+        .await
+        .unwrap();
+    let mut race_tx_c = su.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(MODEL_VAULT_CUTOVER_LOCK_DOMAIN)
+        .execute(&mut *race_tx_c)
+        .await
+        .unwrap();
+    let http_c = http.clone();
+    let url_c = format!("{api_off}/v1/provider/link/chain");
+    let tok_c = tok_off.clone();
+    let pending_c = tokio::spawn(async move {
+        call(
+            &http_c,
+            Method::PUT,
+            url_c,
+            &tok_c,
+            Some(json!({"entries":[{"position":1,"baseUrl":"https://api.x.ai/v1","bearer":toctou_c_v1,"mode":"external-hermes","enabled":true}]})),
+        )
+        .await
+    });
+    wait_for_worker_advisory_waiter(&su).await;
+    let c_row_id = Uuid::new_v4();
+    let c_v2_env = seal_v2(
+        toctou_c_v2,
+        &ModelVaultBinding {
+            installation_id: INSTALLATION_ID.into(),
+            purpose: ModelCredentialPurpose::InstanceTeamFallback,
+            credential_row_id: c_row_id,
+            provider: "openai".into(),
+            allowed_destination: "https://api.x.ai/v1".into(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        },
+        &active_v2_key,
+    )
+    .unwrap();
+    replace_chain_entries(
+        &mut race_tx_c,
+        &[ChainWriteEntry {
+            id: c_row_id,
+            position: 1,
+            base_url: "https://api.x.ai/v1".into(),
+            bearer_ciphertext: None,
+            mode: "external-hermes".into(),
+            enabled: true,
+            provider_format: Some("openai".into()),
+            envelope: c_v2_env.into_columns(),
+        }],
+        fx.owner,
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO model_vault_cutover_state (id) VALUES (true) ON CONFLICT (id) DO NOTHING",
+    )
+    .execute(&mut *race_tx_c)
+    .await
+    .unwrap();
+    race_tx_c.commit().await.unwrap();
+    let (st_race_c, v_race_c) = pending_c.await.unwrap();
+    assert_eq!(
+        (st_race_c, v_race_c["error"]["code"].as_str()),
+        (503, Some(MODEL_VAULT_WRITE_HELD_CODE))
+    );
+    let stored_c = read_chain(&mut worker_pool.acquire().await.unwrap())
+        .await
+        .unwrap();
+    assert_eq!(stored_c.len(), 1);
+    assert_eq!(
+        stored_c[0].envelope.envelope_format,
+        MODEL_ENVELOPE_FORMAT_V2
+    );
+    assert!(stored_c[0].bearer_ciphertext.is_empty());
+    assert_eq!(
+        decrypt_chain_entry_for_vault(&stored_c[0], &v2_reader)
+            .unwrap()
+            .bearer,
+        toctou_c_v2
+    );
+
+    let logs = log_buf.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    let canaries = [
+        lp,
+        lf,
+        lk,
+        lr,
+        p1,
+        p2,
+        f2,
+        k1,
+        k2,
+        toctou_p_v1,
+        toctou_p_v2,
+        toctou_c_v1,
+        toctou_c_v2,
+        MASTER_KEY,
+        INTERNAL_AUTH_KEY,
+    ];
+    for c in canaries {
+        assert!(!logs.contains(c), "log leaked {c}");
+    }
+    assert_zero_canaries_in_db_audit_and_queues(&su, &canaries).await;
+    clear_tables(&su).await;
 }

@@ -1082,6 +1082,15 @@ docker compose --env-file "$ENV_FILE" \
   `${{shared.MOMO_INSTANCE_ID}}`를 가리키게 한다
   ([`infra/railway/README.md`](../infra/railway/README.md)).
 
+### 새 봉투 쓰기 (`MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`) 켜기와 되돌리기
+
+`MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`는 기본 꺼짐(`false`)이며 격리 검증 설치에서만 켠다(ADR-0228 D4 금1-3, #7759). **옛 실행 파일이나 DB 사본만으로 되감지 않는다**: 옛 실행 파일은 `bearer_ciphertext`가 비어 있는 형식 2 행을 읽지 못하고, 과거 DB 사본만 복원하면 그 뒤의 회수·중지가 되살아날 수 있다.
+
+- **켜기 전 확인.** `api`와 `agent-worker`의 `MOMO_INSTANCE_ID` 일치, `PROVIDER_LINK_MASTER_KEY`의 워커 전용 격리, `MODEL_VAULT_INTERNAL_AUTH_KEY`의 분리, 그리고 `momo_worker` 기준 미이전 원장·회수 상태(격리 행 0건)를 먼저 확인한다.
+- **끄는 순서와 두 되돌리기 절차(자동 확인 범위: 격리 PG 안 동일 프로세스 호환성 시험 · 합성 키 · 모의 제공자 기준).**
+  1. **첫 새 쓰기 전:** 미이전 원장(기본·예비·개인)과 회수 상태를 대조해 형식 2 행이 0건임을 확인한 뒤에만 이전 읽기판으로 돌아갈 수 있다. 자동 시험(`model_vault_seal_pg::envelope_write_enable_lock_revocation_and_two_rollbacks_7759`, `model_vault_envelope_pg::switch_off_two_restarts_preserve_legacy_three_kinds_and_rollback_reads_all_three`)에서는 격리 PG에서 원장·회수 0건을 대조하고, 같은 시험 프로세스 안에서 현행 `open_bearer`와 `AgentWorker`·`ModelVaultConfig` 재구성으로 옛 키 세 종류가 같은 마스터로 열리는 호환성까지 확인했다.
+  2. **새 등록·교체·회수 뒤:** `agent-worker`에서 `MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`를 `false`로 바꾸거나 지운 뒤 재시작하되, 두 형식과 최신 회수·중지를 아는 호환판까지만 돌아간다. 자동 시험에서는 같은 프로세스 안에서 스위치를 끈 `AgentWorker`·봉인 문을 다시 구성해 전환 이력(`model_vault_cutover_state`) 기반 새 등록·갱신 보류(`503 model_vault_write_held`, 팀 키 전체 삭제 뒤 포함 봉인 0회·동시 강등 0건), 활성 옛·새 키 읽기, 회수한 키 전송 0건의 호환성을 확인했다. **실제 이전·호환 바이너리 판 전환, OS 프로세스 2회 재시작, Docker/운영 호스트 전환 실측은 이 자동 시험에 포함되지 않으며(`runtime-unverified`) 별도 운영 점검 대상이다.**
+
 ## Platforms
 
 같은 스택을 호스팅 플랫폼에 올린다. tier는 ADR-0184 D1이다. **T1**은 소유한
