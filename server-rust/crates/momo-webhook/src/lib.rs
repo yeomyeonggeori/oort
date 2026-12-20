@@ -101,11 +101,13 @@ pub use ingress::{
 pub use installations::{
     agent_eligible_for_webhook_channel, channel_accepts_installation_by, create_installation,
     list_installations, list_installations_visible_to, load_installation_channel_id,
-    load_installation_for_update, normalized_label, receive_url, revoke_installation,
-    rotate_installation_secret, update_installation_controls, update_installation_settings,
-    validated_overlap_seconds, CreatedInstallation, InstallationRow, InstallationSettingsUpdate,
+    load_installation_for_update, load_installation_pr_deny_paths, normalized_label, receive_url,
+    revoke_installation, rotate_installation_secret, update_installation_controls,
+    update_installation_settings, validated_overlap_seconds, validated_pr_deny_paths,
+    AddressPrDenyPaths, CreatedInstallation, InstallationRow, InstallationSettingsUpdate,
     NewInstallation, WebhookMode, DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS,
-    MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID, WEBHOOK_SETTINGS_NOTICE_KIND,
+    MAX_PR_DENY_PATHS, MAX_PR_DENY_PATH_BYTES, MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID,
+    SERVER_FIXED_PR_DENY_PATHS, WEBHOOK_SETTINGS_NOTICE_KIND,
 };
 pub use outbound::{
     is_denied_address, masked_subscription_url, parse_outbound_url, validated_resolved_addresses,

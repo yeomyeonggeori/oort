@@ -7400,6 +7400,8 @@ pub struct WebhookInstallationDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group_key_path: Option<Vec<String>>,
     pub automation_stage: String,
+    pub pr_deny_paths: Vec<String>,
+    pub effective_pr_deny_paths: Vec<String>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -7443,6 +7445,8 @@ pub struct UpdateWebhookRequest {
     pub group_key_path: Option<Option<Vec<String>>>,
     #[serde(default)]
     pub automation_stage: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub pr_deny_paths: Option<Option<Vec<String>>>,
 }
 
 #[derive(Debug, Serialize)]

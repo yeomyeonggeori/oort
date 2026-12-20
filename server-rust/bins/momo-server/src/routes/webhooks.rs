@@ -38,11 +38,11 @@ use momo_webhook::{
     list_installations_visible_to, load_installation_channel_id, load_installation_for_update,
     load_readable_raw_payload_in_tx, normalized_label, receive_url, revoke_installation,
     rotate_installation_secret, sanitize_plain_text, update_installation_settings,
-    validated_group_key_path, validated_overlap_seconds, AddressGateState, AutomationStage,
-    IngressGate, IngressLogRow, IngressStatus, InstallationRow, InstallationSettingsUpdate,
-    NewIngressLog, NewInstallation, ReceiptOutcome, SignalAddress, SignalSeverity, SignalType,
-    StoredRawPayload, WebhookMode, RECEIPT_LOG_LIMIT, WEBHOOK_SETTINGS_NOTICE_KIND,
-    WEBHOOK_TEST_PROPS_KEY,
+    validated_group_key_path, validated_overlap_seconds, validated_pr_deny_paths, AddressGateState,
+    AutomationStage, IngressGate, IngressLogRow, IngressStatus, InstallationRow,
+    InstallationSettingsUpdate, NewIngressLog, NewInstallation, ReceiptOutcome, SignalAddress,
+    SignalSeverity, SignalType, StoredRawPayload, WebhookMode, RECEIPT_LOG_LIMIT,
+    WEBHOOK_SETTINGS_NOTICE_KIND, WEBHOOK_TEST_PROPS_KEY,
 };
 use uuid::Uuid;
 
@@ -65,6 +65,7 @@ const ALGORITHM: &str = "HMAC-SHA256";
 const WEBHOOK_RAW_PAYLOAD_PERSON_ONLY: &str = "webhook payload requires a person's app session";
 
 fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
+    let effective_pr_deny_paths = row.effective_pr_deny_paths().effective_paths();
     WebhookInstallationDto {
         id: row.id.to_string(),
         channel_id: row.channel_id.to_string(),
@@ -79,6 +80,8 @@ fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
         signal_severity: row.signal_severity.as_db_label().to_string(),
         group_key_path: row.group_key_path,
         automation_stage: row.automation_stage.as_db_label().to_string(),
+        pr_deny_paths: row.pr_deny_paths,
+        effective_pr_deny_paths,
         created_at_ms: epoch_ms(row.created_at),
         updated_at_ms: epoch_ms(row.updated_at),
     }
@@ -450,6 +453,14 @@ pub async fn update(
             Some(parsed)
         }
     };
+    let target_pr_deny_paths = match request.pr_deny_paths {
+        None => None,
+        Some(None) => Some(Vec::new()),
+        Some(Some(raw)) => Some(
+            validated_pr_deny_paths(&raw)
+                .ok_or_else(|| ApiError::bad_request("invalid prDenyPaths"))?,
+        ),
+    };
     if target_status.is_none()
         && target_auto.is_none()
         && target_agent.is_none()
@@ -457,6 +468,7 @@ pub async fn update(
         && target_severity.is_none()
         && target_path.is_none()
         && target_stage.is_none()
+        && target_pr_deny_paths.is_none()
     {
         return Err(ApiError::bad_request(
             "at least one setting must be provided",
@@ -512,6 +524,8 @@ pub async fn update(
                     None if target_agent.is_some() => default_automation_stage(next_agent),
                     None => row.automation_stage,
                 };
+                let next_pr_deny_paths =
+                    target_pr_deny_paths.unwrap_or_else(|| row.pr_deny_paths.clone());
                 if next_status == row.ingress_status
                     && next_auto == row.automation_paused
                     && next_agent == row.assigned_agent_id
@@ -519,6 +533,7 @@ pub async fn update(
                     && next_severity == row.signal_severity
                     && next_path == row.group_key_path
                     && next_stage == row.automation_stage
+                    && next_pr_deny_paths == row.pr_deny_paths
                 {
                     return Ok(Ok(row));
                 }
@@ -534,6 +549,7 @@ pub async fn update(
                         signal_severity: next_severity,
                         group_key_path: next_path.as_deref(),
                         automation_stage: next_stage,
+                        pr_deny_paths: &next_pr_deny_paths,
                     },
                     member_id,
                     via_token,
@@ -952,6 +968,11 @@ mod tests {
             signal_severity: "normal".into(),
             group_key_path: None,
             automation_stage: "notify_only".into(),
+            pr_deny_paths: vec![],
+            effective_pr_deny_paths: momo_webhook::SERVER_FIXED_PR_DENY_PATHS
+                .iter()
+                .map(|path| (*path).to_string())
+                .collect(),
             created_at_ms: 1,
             updated_at_ms: 2,
         }
@@ -1066,7 +1087,7 @@ mod tests {
     #[test]
     fn update_request_accepts_signal_settings_and_rejects_multi_agent_or_unknown() {
         let ok: UpdateWebhookRequest = serde_json::from_str(
-            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work"}"#,
+            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work","prDenyPaths":["infra/**"]}"#,
         )
         .expect("valid settings");
         assert_eq!(ok.ingress_status.as_deref(), Some("paused"));
@@ -1079,14 +1100,21 @@ mod tests {
             Some(Some(vec!["ticket".into(), "id".into()]))
         );
         assert_eq!(ok.automation_stage.as_deref(), Some("open_work"));
+        assert_eq!(ok.pr_deny_paths, Some(Some(vec!["infra/**".into()])));
+
+        let cleared: UpdateWebhookRequest =
+            serde_json::from_str(r#"{"prDenyPaths":null}"#).expect("null clears");
+        assert_eq!(cleared.pr_deny_paths, Some(None));
 
         let absent: UpdateWebhookRequest =
             serde_json::from_str(r#"{"signalType":"alert"}"#).expect("partial");
         assert_eq!(absent.assigned_agent_id, None);
         assert_eq!(absent.group_key_path, None);
+        assert_eq!(absent.pr_deny_paths, None);
 
         for bad in [
             r#"{"ingressStatus":"paused","extra":1}"#,
+            r#"{"effectivePrDenyPaths":[]}"#,
             r#"{"assignedAgentId":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
             r#"{"assignedAgentIds":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
         ] {

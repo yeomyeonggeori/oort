@@ -20931,6 +20931,8 @@ paths:
         without an agent and `open_work` with one; `pull_request` is refused until a
         repository allowlist exists. Changing the assigned agent or raising `automationStage`
         writes one audit row and one server-only channel notice (`webhook_settings_changed`).
+        `prDenyPaths` sets per-address extra paths blocked from signal PRs; clearing it never
+        removes server-fixed deny paths (`.github/**`, `.gitmodules`, `.git/**`).
       security:
         - bearerAuth: []
       parameters:
@@ -38727,6 +38729,15 @@ components:
         automationStage:
           type: string
           enum: [notify_only, open_work, pull_request]
+        prDenyPaths:
+          type: array
+          nullable: true
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+          description: Admin-added repository-relative paths or globs that signal PRs may not modify. Empty array or null clears admin-added entries; server-fixed paths (`.github/**`, `.gitmodules`, `.git/**`) cannot be removed.
 
     WebhookUpdateResponse:
       type: object
@@ -38737,7 +38748,7 @@ components:
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, prDenyPaths, effectivePrDenyPaths, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -38774,6 +38785,13 @@ components:
         automationStage:
           type: string
           enum: [notify_only, open_work, pull_request]
+        prDenyPaths:
+          type: array
+          items: {type: string}
+        effectivePrDenyPaths:
+          type: array
+          readOnly: true
+          items: {type: string}
         createdAtMs:
           type: integer
           format: int64

@@ -7914,6 +7914,8 @@
         without an agent and `open_work` with one; `pull_request` is refused until a
         repository allowlist exists. Changing the assigned agent or raising `automationStage`
         writes one audit row and one server-only channel notice (`webhook_settings_changed`).
+        `prDenyPaths` sets per-address extra paths blocked from signal PRs; clearing it never
+        removes server-fixed deny paths (`.github/**`, `.gitmodules`, `.git/**`).
       security:
         - bearerAuth: []
       parameters:
