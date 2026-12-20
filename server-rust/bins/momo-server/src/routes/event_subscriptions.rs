@@ -42,6 +42,7 @@
 //! transaction under `active_workspace_role` — a concurrent demotion then fails
 //! closed rather than landing a row.
 
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -432,16 +433,26 @@ pub async fn list(
     }))
 }
 
+fn create_body_error(rejection: JsonRejection) -> ApiError {
+    match rejection.status() {
+        StatusCode::UNPROCESSABLE_ENTITY => {
+            ApiError::bad_request("invalid event subscription request")
+        }
+        status => ApiError::new(status, "invalid event subscription request"),
+    }
+}
+
 pub async fn create(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
     Path(workspace): Path<String>,
-    Json(request): Json<CreateEventSubscriptionRequest>,
+    body: Result<Json<CreateEventSubscriptionRequest>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     require_human(&principal, "event subscriptions require a human admin")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let member_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
+    let Json(request) = body.map_err(create_body_error)?;
 
     let client_request_id = match request.client_request_id {
         Some(key) => {
@@ -2022,5 +2033,22 @@ mod tests {
             .is_err(),
             "explicit null clientRequestId must be rejected"
         );
+    }
+
+    #[tokio::test]
+    async fn create_body_rejection_maps_explicit_null_client_request_id_to_400() {
+        use axum::extract::FromRequest;
+
+        let req = axum::http::Request::builder()
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(axum::body::Body::from(
+                r#"{"url":"https://example.com/h","eventKinds":["mention"],"clientRequestId":null}"#,
+            ))
+            .unwrap();
+        let err = Json::<CreateEventSubscriptionRequest>::from_request(req, &())
+            .await
+            .map_err(create_body_error)
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
     }
 }

@@ -451,3 +451,37 @@ where
         }
     }
 }
+
+/// Worker-scoped GitHub signal branch · PR ledger transaction (#7772 / ADR-0235 D8 · D9).
+///
+/// The agent worker connects as the BYPASSRLS `momo_worker` role (needed for
+/// cross-tenant outbox polling), which holds **zero** privileges on
+/// `github_signal_branch_pr` and `github_signal_branch_pr_request`. This guard
+/// drops the transaction to `momo_github_signal_pr_worker` (NOLOGIN,
+/// NOBYPASSRLS, `INHERIT FALSE, SET TRUE`) and binds `app.workspace_id` via
+/// `SET LOCAL`, so every read and write runs under FORCE RLS.
+pub async fn with_worker_github_signal_pr_tx<T, F>(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    body: F,
+) -> Result<T, DbError>
+where
+    T: Send,
+    F: for<'c> FnOnce(&'c mut PgConnection) -> BoxFuture<'c, Result<T, DbError>> + Send,
+{
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL ROLE momo_github_signal_pr_worker")
+        .execute(&mut *tx)
+        .await?;
+    bind_workspace_guc(&mut tx, workspace_id).await?;
+    match body(&mut tx).await {
+        Ok(value) => {
+            tx.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tx.rollback().await;
+            Err(err)
+        }
+    }
+}

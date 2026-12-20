@@ -9433,6 +9433,137 @@
           allOf:
             - {$ref: "#/components/schemas/PromotionConnections"}
 
+    TransferAgentToTeamRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        keepPersonalSubscription: {type: boolean, default: false}
+        keepPersonalKey: {type: boolean, default: false}
+        ownerPaysConfirmed: {type: boolean, default: false}
+
+    RevertAgentToPersonalRequest:
+      type: object
+      additionalProperties: false
+      properties: {}
+
+    DetachPersonalConnectionsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        detachPersonalSubscription: {type: boolean, default: false}
+        detachPersonalKey: {type: boolean, default: false}
+
+    OwnershipTransitionConnections:
+      type: object
+      required: [personalSubscription, personalKey, personalApp, ownerPaysConfirmed]
+      properties:
+        personalSubscription: {type: string, enum: [none, detached, retained]}
+        personalKey: {type: string, enum: [none, detached, retained]}
+        personalApp: {type: string, enum: [none, detached, retained_suspended, restored]}
+        ownerPaysConfirmed: {type: boolean}
+
+    DetachedTeamConnections:
+      type: object
+      required:
+        - providerPinDetached
+        - modelSourceReset
+        - executionProfileReset
+        - waitingTeamTurnsCancelled
+        - teammateCallsDisabled
+      properties:
+        providerPinDetached: {type: boolean}
+        modelSourceReset: {type: boolean}
+        executionProfileReset: {type: boolean}
+        waitingTeamTurnsCancelled: {type: integer, format: int64, minimum: 0}
+        teammateCallsDisabled: {type: boolean}
+
+    AgentOwnershipTransitionResponse:
+      type: object
+      required:
+        - schema
+        - transitionId
+        - agentId
+        - transitionKind
+        - classification
+        - coManagingOwnerId
+        - sourcePromotionProposalId
+        - connections
+        - teamMemoryAllowed
+        - remainingGrantCount
+        - notifiedRecipientCount
+        - changed
+      properties:
+        schema: {type: string, enum: [momo.agent.ownership_transition.v1]}
+        transitionId: {type: string, format: uuid}
+        agentId: {type: string, format: uuid}
+        transitionKind: {type: string, enum: [transfer_to_team, revert_to_personal]}
+        classification: {type: string, enum: [personal, team]}
+        coManagingOwnerId: {type: string, format: uuid, nullable: true}
+        sourcePromotionProposalId: {type: string, format: uuid, nullable: true}
+        connections:
+          $ref: "#/components/schemas/OwnershipTransitionConnections"
+        detachedTeamConnections:
+          $ref: "#/components/schemas/DetachedTeamConnections"
+        teamMemoryAllowed: {type: boolean}
+        remainingGrantCount: {type: integer, minimum: 0}
+        notifiedRecipientCount: {type: integer, minimum: 0}
+        changed: {type: boolean}
+
+    DetachPersonalConnectionsResponse:
+      type: object
+      required: [schema, transitionId, agentId, changed, connections]
+      properties:
+        schema: {type: string, enum: [momo.agent.personal_connections_detach.v1]}
+        transitionId: {type: string, format: uuid, nullable: true}
+        agentId: {type: string, format: uuid}
+        changed: {type: boolean}
+        connections:
+          $ref: "#/components/schemas/OwnershipTransitionConnections"
+
+    RemainingChannelGrantNotice:
+      type: object
+      required: [grantId, channelId, channelName, channelVisible, tier]
+      properties:
+        grantId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid, nullable: true}
+        channelName: {type: string, nullable: true}
+        channelVisible: {type: boolean}
+        tier: {type: string, enum: [mention_thread, since_approved, history]}
+
+    AgentOwnershipNotification:
+      type: object
+      required:
+        - id
+        - transitionId
+        - agentMemberId
+        - transitionKind
+        - teamMemoryAllowed
+        - remainingGrants
+        - summaryLine
+        - createdAtMs
+        - readAtMs
+      properties:
+        id: {type: string, format: uuid}
+        transitionId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        transitionKind: {type: string, enum: [transfer_to_team, revert_to_personal]}
+        teamMemoryAllowed: {type: boolean}
+        remainingGrants:
+          type: array
+          items: {$ref: "#/components/schemas/RemainingChannelGrantNotice"}
+        summaryLine: {type: string}
+        createdAtMs: {type: integer, format: int64}
+        readAtMs: {type: integer, format: int64, nullable: true}
+
+    AgentOwnershipNotificationListResponse:
+      type: object
+      required: [schema, notifications]
+      properties:
+        schema: {type: string, enum: [momo.agent.ownership_notifications.v1]}
+        notifications:
+          type: array
+          items: {$ref: "#/components/schemas/AgentOwnershipNotification"}
+
     CreateChannelRequest:
       type: object
       required: [kind, name]

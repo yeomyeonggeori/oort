@@ -3506,6 +3506,24 @@
             minLength: 1
             maxLength: 1024
           description: Admin-added repository-relative paths or globs that signal PRs may not modify. Empty array or null clears admin-added entries; server-fixed paths (`.github/**`, `.gitmodules`, `.git/**`) cannot be removed.
+        maxRunsPerHour:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 6
+          description: Per-address hourly signal run limit within the server ceiling (1..=6). `null` resets to 6.
+        maxRunsPerDay:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 30
+          description: Per-address daily signal run limit within the server ceiling (1..=30). `null` resets to 30.
+        maxPrsPerDay:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 5
+          description: Per-address daily signal PR limit within the server ceiling (1..=5). `null` resets to 5.
         confirmExternalPayload: {type: boolean}
         confirmUnrestrictedTools: {type: boolean}
 
@@ -3554,7 +3572,7 @@
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, prDenyPaths, effectivePrDenyPaths, externalPayloadConfirmed, unrestrictedToolsConfirmed, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, prDenyPaths, effectivePrDenyPaths, maxRunsPerHour, maxRunsPerDay, maxPrsPerDay, externalPayloadConfirmed, unrestrictedToolsConfirmed, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -3613,6 +3631,18 @@
           type: array
           readOnly: true
           items: {type: string}
+        maxRunsPerHour:
+          type: integer
+          minimum: 1
+          maximum: 6
+        maxRunsPerDay:
+          type: integer
+          minimum: 1
+          maximum: 30
+        maxPrsPerDay:
+          type: integer
+          minimum: 1
+          maximum: 5
         externalPayloadConfirmed: {type: boolean}
         unrestrictedToolsConfirmed: {type: boolean}
         externalPayloadConfirmedAtMs:
