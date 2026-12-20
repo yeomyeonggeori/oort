@@ -4,6 +4,7 @@ import { NetworkError } from "../../lib/http";
 import { nextSessionEpoch } from "../../lib/sessionStamp";
 import { WireShapeError } from "../../lib/wire";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
+import { createDeferred } from "../../testkit";
 import {
   allowedDevScopesForPolicy,
   buildCreateDevCredentialBody,
@@ -778,10 +779,6 @@ const PREVIEW_WIRE = {
   current: PREVIEW_CURRENT, proposed: PREVIEW_PROPOSED, totalConnections: 7, unchangedConnections: 2,
   partiallyBlockedConnections: 1, suspendedConnections: 1, revokedConnections: 3, revokedTokens: 5, revokedPendingLogins: 2,
 };
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  return { promise: new Promise<T>((res) => { resolve = res; }), resolve };
-}
 
 describe("developer access policy preview (#7875)", () => {
   it("sends only changed fields and validates snapshots and the four-bucket partition", async () => {
@@ -862,7 +859,7 @@ describe("developer access policy preview (#7875)", () => {
     expect(seen.map((r) => r.body)).toEqual([{ policy: "admins" }, { policy: "admins" }]);
 
     // Out-of-order 200: older response A arriving after newer B never overwrites B.
-    const d1 = deferred<Response>(), d2 = deferred<Response>(), queue = [d1.promise, d2.promise];
+    const d1 = createDeferred<Response>(), d2 = createDeferred<Response>(), queue = [d1.promise, d2.promise];
     vi.stubGlobal("fetch", vi.fn(() => queue.shift()!));
     const tracker = createDevAccessPolicyPreviewTracker();
     const p1 = tracker.preview(WS, { policy: "admins" }), p2 = tracker.preview(WS, { policy: "off" });
@@ -879,7 +876,7 @@ describe("developer access policy preview (#7875)", () => {
     expect(tracker.state().preview).toBeNull();
 
     // Revocation refusal finishes first, then earlier slow 200 arrives: preview stays null; reset invalidates in-flight.
-    const slowOk = deferred<Response>(), fastDeny = deferred<Response>(), race = [slowOk.promise, fastDeny.promise];
+    const slowOk = createDeferred<Response>(), fastDeny = createDeferred<Response>(), race = [slowOk.promise, fastDeny.promise];
     vi.stubGlobal("fetch", vi.fn(() => race.shift()!));
     const slowP = tracker.preview(WS, { guestsAllowed: false }), fastP = tracker.preview(WS, { policy: "off" });
     fastDeny.resolve(jsonResponse({ error: { message: "denied", code: "dev_route_not_allowed" } }, 403));
