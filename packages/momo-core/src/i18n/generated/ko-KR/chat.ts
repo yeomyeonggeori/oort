@@ -1236,6 +1236,12 @@ export const catalog: MessageCatalog = {
       "value": "에이전트 · 이후 대화를 봐요"
     }
   ],
+  "chat.info.mediaHint": [
+    {
+      "type": 0,
+      "value": "이 대화의 사진과 동영상을 모두 봅니다."
+    }
+  ],
   "chat.info.owner": [
     {
       "type": 1,
@@ -1485,6 +1491,12 @@ export const catalog: MessageCatalog = {
       "value": "대화 정보"
     }
   ],
+  "chat.menu.media": [
+    {
+      "type": 0,
+      "value": "사진 · 동영상"
+    }
+  ],
   "chat.menu.openDelegateHint": [
     {
       "type": 0,
@@ -1499,6 +1511,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 화면을 엽니다."
+    }
+  ],
+  "chat.menu.openMediaHint": [
+    {
+      "type": 0,
+      "value": "이 대화의 사진과 동영상 목록을 엽니다."
     }
   ],
   "chat.menu.openPinsHint": [

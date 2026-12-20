@@ -420,6 +420,144 @@ export const catalog: MessageCatalog = {
       "value": " 이미지 보기"
     }
   ],
+  "attachments.mediaList.back": [
+    {
+      "type": 0,
+      "value": "돌아가기"
+    }
+  ],
+  "attachments.mediaList.countCappedShort": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "attachments.mediaList.countShort": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "attachments.mediaList.emptyDetail": [
+    {
+      "type": 0,
+      "value": "이 대화에 사진이나 동영상을 올리면 여기에 모여요."
+    }
+  ],
+  "attachments.mediaList.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "아직 사진과 동영상이 없어요"
+    }
+  ],
+  "attachments.mediaList.errorDetail": [
+    {
+      "type": 0,
+      "value": "잠시 뒤 다시 시도해 주세요."
+    }
+  ],
+  "attachments.mediaList.errorHeadline": [
+    {
+      "type": 0,
+      "value": "사진과 동영상을 불러오지 못했어요"
+    }
+  ],
+  "attachments.mediaList.loading": [
+    {
+      "type": 0,
+      "value": "사진과 동영상을 불러오는 중이에요"
+    }
+  ],
+  "attachments.mediaList.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "더 불러오지 못했어요"
+    }
+  ],
+  "attachments.mediaList.offlineEmptyDetail": [
+    {
+      "type": 0,
+      "value": "연결되면 사진과 동영상을 불러올 수 있어요."
+    }
+  ],
+  "attachments.mediaList.offlineHeadline": [
+    {
+      "type": 0,
+      "value": "오프라인이에요"
+    }
+  ],
+  "attachments.mediaList.offlineKeptDetail": [
+    {
+      "type": 0,
+      "value": "이미 불러온 항목만 보여 드려요."
+    }
+  ],
+  "attachments.mediaList.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "attachments.mediaList.tilePhoto": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 사진"
+    }
+  ],
+  "attachments.mediaList.tileUnsupported": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "format"
+    }
+  ],
+  "attachments.mediaList.tileVideo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 동영상, "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "attachments.mediaList.tileVideoNoDuration": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 동영상"
+    }
+  ],
+  "attachments.mediaList.title": [
+    {
+      "type": 0,
+      "value": "사진 · 동영상"
+    }
+  ],
   "attachments.mediaList.totalCapped": [
     {
       "type": 2,
@@ -440,6 +578,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개"
+    }
+  ],
+  "attachments.mediaList.unsupportedDetail": [
+    {
+      "type": 0,
+      "value": "이 기기에서는 바로 볼 수 없는 형식이에요."
     }
   ],
   "attachments.menu.camera": [
@@ -1361,6 +1505,82 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "번째 사진"
+    }
+  ],
+  "attachments.viewer.fractionCaption": [
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "attachments.viewer.fractionCaptionCapped": [
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "attachments.viewer.fractionCaptionCappedLabel": [
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 이상 중 "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "번째"
+    }
+  ],
+  "attachments.viewer.fractionCaptionLabel": [
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 중 "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "번째"
     }
   ],
   "attachments.viewer.mixedCaption": [
