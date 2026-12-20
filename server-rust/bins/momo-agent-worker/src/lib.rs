@@ -100,8 +100,10 @@ pub mod github_gate;
 mod hosted_door;
 /// #6773 — the sleeping default identity's 「정해진 말」 (welcome and call paths).
 mod kometto;
-/// #7443 (아17) — live-reply team-key failover, candidate policy, and ledger reservation/settlement.
+/// #7443 (아17) · #7790 (로5) — live-reply key failover, preview/pre-send entitlement parity,
+/// candidate policy, and ledger reservation/settlement.
 mod live_key_failover;
+pub use live_key_failover::{LiveEntitlementPreviewRequest, PreSendGuardVerdict};
 pub mod oauth;
 pub mod partial;
 pub mod payload;
@@ -1266,6 +1268,7 @@ impl AgentWorker {
         // #6773: the team transport is closed because `provider_link` could not be read (not because
         // a stored key is sealed shut) — see `resolve_transport_checked`.
         let mut link_read_failed = false;
+        let mut owner_key_holder: Option<Uuid> = None;
         let mut transport = if let PinOutcome::Applied(pinned_transport, route, kind) = pin {
             cohosted_pin = matches!(kind, PinKind::OperatorEnv);
             if let Some(route) = route {
@@ -1283,16 +1286,30 @@ impl AgentWorker {
                 .await
             {
                 personal::OwnerKeyTransport::Ready(transport, holder) => {
-                    // Bind the live key to the same owner checked at claim.
-                    // A resumed tool still requires the holder's own approval.
+                    // ADR-0228 D3 · ADR-0147 증보 2026-12-02 (#7790): legacy admin-assigned
+                    // personal keys (`personal_provider_link`) are strictly owner-only — even
+                    // when teammate calling is enabled on the personal agent.
                     let permitted = match call {
-                        Call::Allowed { owner, .. } => owner == holder,
+                        Call::Allowed { owner, caller } => owner == holder && caller == holder,
                         Call::Other => {
                             payload.approved_by.or(payload.author_member_id) == Some(holder)
                         }
                         Call::Closed => false,
                     };
                     if !permitted || payload.approved_by.is_some_and(|id| id != holder) {
+                        if matches!(call, Call::Allowed { owner, caller } if owner == holder && caller != holder)
+                        {
+                            self.mark_run_failed(
+                                job.workspace_id,
+                                run_id,
+                                "legacy_personal_key_owner_only",
+                                false,
+                            )
+                            .await;
+                            self.settle_done(job.id, Some("legacy_personal_key_owner_only"))
+                                .await;
+                            return Settlement::Skipped;
+                        }
                         return self
                             .settle_personal_key_unavailable(
                                 &job,
@@ -1302,7 +1319,13 @@ impl AgentWorker {
                             )
                             .await;
                     }
+                    owner_key_holder = Some(holder);
                     *transport
+                }
+                personal::OwnerKeyTransport::Revoked(reason) => {
+                    return self
+                        .settle_personal_key_revoked_silent(&job, &payload, run_id, reason)
+                        .await;
                 }
                 personal::OwnerKeyTransport::Unavailable(reason) => {
                     return self
@@ -2019,7 +2042,16 @@ impl AgentWorker {
         let mut cap_notice_sent = false;
         let mut iteration: usize = 0;
         let mut live_key_job_state = live_key_failover::LiveKeyJobState::default();
-        let live_key_pin_ctx = if !pinned {
+        let live_key_pin_ctx = if owner_key_turn {
+            owner_key_holder
+                .zip(transport.key_ref_id)
+                .map(|(owner_member_id, key_ref_id)| {
+                    live_key_failover::LiveKeyPinContext::LegacyPersonalAssigned {
+                        owner_member_id,
+                        key_ref_id,
+                    }
+                })
+        } else if !pinned {
             Some(live_key_failover::LiveKeyPinContext::NotPinned)
         } else if !cohosted_pin {
             transport.key_ref_id.map(|key_ref_id| {
@@ -2125,6 +2157,50 @@ impl AgentWorker {
                 }
             }
 
+            // ADR-0228 D3 · 로5 (#7790) — re-verify channel archive/readability, run deadline,
+            // teammate-call revocation, and live personal/pinned key binding right before send
+            // (0 outbound sends and 0 channel writes if revoked).
+            let expected_owner_key_id = if owner_key_turn {
+                transport.key_ref_id
+            } else {
+                None
+            };
+            let expected_pinned_team_key_id = if pinned && !cohosted_pin {
+                transport.key_ref_id
+            } else {
+                None
+            };
+            match self
+                .reverify_pre_send_guard(
+                    job.workspace_id,
+                    started_address.channel_id,
+                    started_address.agent_member_id,
+                    run_id,
+                    payload.approved_by.or(payload.author_member_id),
+                    payload.is_welcome(),
+                    expected_owner_key_id,
+                    expected_pinned_team_key_id,
+                )
+                .await
+            {
+                Ok(live_key_failover::PreSendGuardVerdict::Allowed) => {}
+                Ok(live_key_failover::PreSendGuardVerdict::SilentStop(reason)) => {
+                    self.mark_run_failed(job.workspace_id, run_id, reason, false)
+                        .await;
+                    self.settle_done(job.id, Some(reason)).await;
+                    return Settlement::Skipped;
+                }
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("pre-send entitlement check: {error}"),
+                            &transport.endpoint,
+                        )
+                        .await;
+                }
+            }
+
             let no_stream = door_turn.is_some() || used_private_tool || private_tools_offered;
             let prompt_chars: usize = request
                 .messages
@@ -2132,13 +2208,11 @@ impl AgentWorker {
                 .map(|message| message.content.chars().count())
                 .sum();
 
-            // #7443 (아17): when `OORT_LIVE_KEY_FAILOVER_ENABLED=true`, route DB-backed team
-            // and pinned-team-link calls through candidate evaluation, ledger reservation,
-            // settlement/release, and confirmed pre-execution failover (max 1 alternate send).
-            // While the switch is off (default), take the legacy path below unchanged with
-            // 0 ledger reservations.
+            // #7443 (아17) · #7790 (로5): when `OORT_LIVE_KEY_FAILOVER_ENABLED=true`, route
+            // DB-backed team, pinned-team-link, and personal-assigned-key calls through shared
+            // entitlement evaluation, ledger reservation, settlement/release, and confirmed
+            // pre-execution failover (max 1 alternate send; 0 fallback for pinned/personal).
             let use_live_key_failover = self.config.live_key_failover_enabled
-                && !owner_key_turn
                 && !transport.is_oauth()
                 && transport.key_ref_id.is_some()
                 && live_key_pin_ctx.is_some();
@@ -2209,6 +2283,12 @@ impl AgentWorker {
                             .settle_terminal_failure(&job, &payload, run_id, &reason, &endpoint)
                             .await;
                     }
+                    live_key_failover::LiveCallExecution::EntitlementRevoked { reason } => {
+                        self.mark_run_failed(job.workspace_id, run_id, reason, false)
+                            .await;
+                        self.settle_done(job.id, Some(reason)).await;
+                        return Settlement::Skipped;
+                    }
                     live_key_failover::LiveCallExecution::ProviderFailed {
                         error,
                         reason,
@@ -2237,6 +2317,68 @@ impl AgentWorker {
                     }
                 }
             } else {
+                // #7790 (로5): enforce the exact same model entitlement rule set (`allowed_models`,
+                // `usage_flags`, `PerMember` reservation requirement, workspace/task caps, and
+                // locked `FOR SHARE` revocation re-verification) even when live key failover is
+                // off, with 0 ledger reservations.
+                if !transport.is_oauth() {
+                    let max_output_tokens = request
+                        .max_tokens
+                        .unwrap_or(self.config.max_output_tokens)
+                        .max(1) as u32;
+                    match self
+                        .check_non_failover_pre_send_entitlement(
+                            job.workspace_id,
+                            started_address.channel_id,
+                            started_address.agent_member_id,
+                            run_id,
+                            payload.approved_by.or(payload.author_member_id),
+                            payload.is_welcome(),
+                            &request.model,
+                            max_output_tokens,
+                            prompt_chars,
+                            &transport,
+                            live_key_pin_ctx,
+                        )
+                        .await
+                    {
+                        Ok(live_key_failover::NonFailoverEntitlementVerdict::Allowed) => {}
+                        Ok(
+                            live_key_failover::NonFailoverEntitlementVerdict::EntitlementRevoked(
+                                reason,
+                            ),
+                        ) => {
+                            self.mark_run_failed(job.workspace_id, run_id, reason, false)
+                                .await;
+                            self.settle_done(job.id, Some(reason)).await;
+                            return Settlement::Skipped;
+                        }
+                        Ok(
+                            live_key_failover::NonFailoverEntitlementVerdict::StoppedBeforeSend(
+                                reason,
+                            ),
+                        ) => {
+                            return self
+                                .settle_terminal_failure(
+                                    &job,
+                                    &payload,
+                                    run_id,
+                                    &reason,
+                                    &transport.endpoint,
+                                )
+                                .await;
+                        }
+                        Err(error) => {
+                            return self
+                                .settle_retryable(
+                                    &job,
+                                    &format!("pre-send entitlement check: {error}"),
+                                    &transport.endpoint,
+                                )
+                                .await;
+                        }
+                    }
+                }
                 let mut sink = None;
                 let mut pump = None;
                 let mut attempt = if no_stream {
@@ -5531,6 +5673,49 @@ impl AgentWorker {
             json!({"code": OWNER_ONLY_NOT_WORKER, "reason": "subscription agent"}),
         )
         .await
+    }
+
+    /// #7790 (로5) — a revoked personal key closes silently with 0 outbound sends and 0 channel
+    /// messages written (still audited as `agent.personal_key.unavailable` and run `failed`).
+    async fn settle_personal_key_revoked_silent(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        reason: &'static str,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let agent_member_id = payload.agent_member_id;
+        let audit = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                write_audit(
+                    conn,
+                    &AuditEntry::new(workspace_id, PERSONAL_KEY_UNAVAILABLE_AUDIT)
+                        .run(run_id)
+                        .about(agent_member_id)
+                        .with_schema(
+                            PERSONAL_KEY_UNAVAILABLE_AUDIT_SCHEMA,
+                            json!({"reason": reason, "run_id": run_id}),
+                        ),
+                )
+                .await?;
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = audit {
+            return self
+                .settle_retryable(
+                    job,
+                    &format!("personal key audit failed: {error}"),
+                    &personal::neutral_endpoint(),
+                )
+                .await;
+        }
+        self.mark_run_failed(workspace_id, run_id, reason, false)
+            .await;
+        self.settle_done(job.id, Some(reason)).await;
+        Settlement::Skipped
     }
 
     /// #3396 — a turn for an owner-key agent whose owner's key is not there
