@@ -75,7 +75,10 @@ use crate::provider::{
     ProviderWire,
 };
 use crate::stream;
-use crate::{now_ms, redact_secrets, success_props, AgentWorker, LinkVaultMeta, ResolvedTransport};
+use crate::{
+    now_ms, redact_secrets, success_props, AgentWorker, LinkVaultMeta, ResolvedTransport,
+    WorkspaceTeamTransport,
+};
 
 /// Pin / single-key context carried from turn resolution into live-key failover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -614,6 +617,70 @@ where
         }
     }
     unreachable!("attempts >= 1")
+}
+
+fn is_workspace_team_source(source: KeyCandidateSource) -> bool {
+    matches!(
+        source,
+        KeyCandidateSource::WorkspaceTeamPrimary | KeyCandidateSource::WorkspaceTeamFallback { .. }
+    )
+}
+
+/// Filter team candidates for read-only live entitlement preview so workspace team keys take
+/// exclusive precedence over installation keys whenever any workspace team key is registered
+/// (even if only fallback slots `1..=8` exist, matching `resolve_workspace_team_transport_for_purpose`),
+/// and non-failover installation calls never borrow fallback chain entries (#7790 · #7794).
+fn filter_preview_team_candidates(
+    workspace_id: Uuid,
+    has_workspace_keys: bool,
+    model_key_issuance_enabled: bool,
+    live_key_failover_enabled: bool,
+    candidates: Vec<KeyCandidate>,
+) -> Vec<KeyCandidate> {
+    if has_workspace_keys {
+        if !model_key_issuance_enabled {
+            Vec::new()
+        } else {
+            candidates
+                .into_iter()
+                .filter(|c| {
+                    c.workspace_id == Some(workspace_id) && is_workspace_team_source(c.source)
+                })
+                .collect()
+        }
+    } else if live_key_failover_enabled {
+        candidates
+    } else {
+        candidates
+            .into_iter()
+            .filter(|c| matches!(c.source, KeyCandidateSource::InstallTeamPrimary))
+            .collect()
+    }
+}
+
+/// Apply the ADR-0228 D4 (#7794 AC2) direct-URL pricing gate to preview decisions so preview
+/// declines direct-URL workspace keys without a known unit price identically to live pre-send.
+fn apply_preview_direct_url_pricing_gate(
+    mut decision: ModelEntitlementDecision,
+    direct_url_keys: &HashSet<Uuid>,
+    estimated_max_cost_micro_usd: Option<i64>,
+) -> ModelEntitlementDecision {
+    if decision.allowed
+        && estimated_max_cost_micro_usd.is_none()
+        && decision
+            .selected_key_id
+            .is_some_and(|key_id| direct_url_keys.contains(&key_id))
+    {
+        decision.allowed = false;
+        decision.selected_key_id = None;
+        decision.stop_reason = Some(ModelKeyStopReason::BudgetExceeded);
+        decision.cost_bearer = None;
+        decision.single_key_verdict = Some(KeyLimitVerdict::Stop {
+            reason: ModelKeyStopReason::BudgetExceeded,
+            detail: CandidateDecisionDetail::MissingUnitPriceOrMaxCost,
+        });
+    }
+    decision
 }
 
 impl AgentWorker {
@@ -1624,7 +1691,8 @@ impl AgentWorker {
             KeyUsagePurpose::TeamAgentReply
         };
 
-        let (entitlement, candidates, requested_provider) = if snap.uses_owner_key {
+        let (entitlement, candidates, requested_provider, direct_url_keys) = if snap.uses_owner_key
+        {
             let mut cands = Vec::new();
             let mut provider = String::from("openai");
             let ent = if let Some(stored) = &snap.owner_key {
@@ -1649,7 +1717,7 @@ impl AgentWorker {
                     assigned_key_id: Uuid::nil(),
                 }
             };
-            (ent, cands, provider)
+            (ent, cands, provider, HashSet::new())
         } else {
             let loaded = Box::pin(self.load_team_candidates_from_db(ws))
                 .await
@@ -1658,6 +1726,7 @@ impl AgentWorker {
             let stored_chain = loaded.stored_chain;
             let cands = loaded.candidates;
             let primary_provider = loaded.primary_provider;
+            let direct_url_keys = loaded.direct_url_keys;
             match &snap.agent_pin {
                 Err(_) => (
                     SelectedEntitlement::PinnedLink {
@@ -1668,6 +1737,7 @@ impl AgentWorker {
                     },
                     Vec::new(),
                     primary_provider.unwrap_or_else(|| "openai".to_string()),
+                    direct_url_keys,
                 ),
                 Ok(Some(pin)) if pin.kind == PinKind::TeamLink => {
                     let resolved_id =
@@ -1690,36 +1760,23 @@ impl AgentWorker {
                             Vec::new()
                         },
                         provider,
+                        direct_url_keys,
                     )
                 }
                 Ok(Some(_)) => (
                     SelectedEntitlement::ExternalSubscriptionOrSelfAuth,
                     Vec::new(),
                     primary_provider.unwrap_or_else(|| "openai".to_string()),
+                    direct_url_keys,
                 ),
                 Ok(None) => {
-                    // When workspace team keys exist and issuance is disabled, never fall back
-                    // to installation keys (#7794). When live failover is disabled, non-pinned
-                    // team calls only ever use the primary team key — never silently borrow a
-                    // fallback chain entry (#7790).
-                    let filtered = if !self.config.model_key_issuance_enabled
-                        && !loaded.stored_ws_keys.is_empty()
-                    {
-                        Vec::new()
-                    } else if self.config.live_key_failover_enabled {
-                        cands
-                    } else {
-                        cands
-                            .into_iter()
-                            .filter(|c| {
-                                matches!(
-                                    c.source,
-                                    KeyCandidateSource::InstallTeamPrimary
-                                        | KeyCandidateSource::WorkspaceTeamPrimary
-                                )
-                            })
-                            .collect()
-                    };
+                    let filtered = filter_preview_team_candidates(
+                        ws,
+                        !loaded.stored_ws_keys.is_empty(),
+                        self.config.model_key_issuance_enabled,
+                        self.config.live_key_failover_enabled,
+                        cands,
+                    );
                     (
                         SelectedEntitlement::TeamCredit {
                             limit_mode: self.config.team_limit_mode,
@@ -1727,6 +1784,7 @@ impl AgentWorker {
                         },
                         filtered,
                         primary_provider.unwrap_or_else(|| "openai".to_string()),
+                        direct_url_keys,
                     )
                 }
             }
@@ -1786,7 +1844,12 @@ impl AgentWorker {
             member_reservation_confirmed: false,
             evaluation: eval_input,
         };
-        Ok(preview_model_entitlement(&entitlement_input))
+        let decision = preview_model_entitlement(&entitlement_input);
+        Ok(apply_preview_direct_url_pricing_gate(
+            decision,
+            &direct_url_keys,
+            estimated_max_cost_micro_usd,
+        ))
     }
 
     /// Execute one live model call under the 아17 + 로5 policy, ledger reservation, and
@@ -1858,11 +1921,11 @@ impl AgentWorker {
 
         // 1-2. Load live credentials matching the turn's entitlement kind (personal vs team/pinned).
         let (
-            stored_ws_keys,
+            mut stored_ws_keys,
             mut candidates,
             mut transports,
             primary_provider,
-            direct_url_keys,
+            mut direct_url_keys,
             pin_still_valid,
         ) = match pin_ctx {
             LiveKeyPinContext::LegacyPersonalAssigned {
@@ -1953,14 +2016,44 @@ impl AgentWorker {
             });
         }
 
-        // Determine requested provider from pinned/personal key or primary key.
+        // #7794 (ADR-0228 D3·D4): once a turn enters a continuation call (`iteration > 0`) or has
+        // executed a private tool (`used_private_tool`), lock non-pinned team calls to the exact
+        // key already used (`initial_transport.key_ref_id`) so mid-job revocation or purpose
+        // disabling produces 0 additional transmissions instead of silently switching to another
+        // key (potentially another billing organization).
+        let lock_continuation =
+            (iteration > 0 || used_private_tool) && matches!(pin_ctx, LiveKeyPinContext::NotPinned);
+        let locked_continuation_key_id = if lock_continuation {
+            initial_transport.key_ref_id
+        } else {
+            None
+        };
+        if lock_continuation {
+            if let Some(locked_id) = locked_continuation_key_id {
+                candidates.retain(|cand| {
+                    cand.key_id == locked_id
+                        && (stored_ws_keys.is_empty() || is_workspace_team_source(cand.source))
+                });
+            } else {
+                candidates.clear();
+            }
+        }
+
+        // Determine requested provider from pinned/personal key, locked continuation key, or primary key.
         let requested_provider = match pin_ctx {
             LiveKeyPinContext::PinnedTeamLink { key_ref_id }
             | LiveKeyPinContext::LegacyPersonalAssigned { key_ref_id, .. } => candidates
                 .iter()
                 .find(|c| c.key_id == key_ref_id)
                 .map(|c| c.provider.clone()),
-            LiveKeyPinContext::NotPinned => primary_provider.clone(),
+            LiveKeyPinContext::NotPinned => locked_continuation_key_id
+                .and_then(|key_ref_id| {
+                    candidates
+                        .iter()
+                        .find(|c| c.key_id == key_ref_id)
+                        .map(|c| c.provider.clone())
+                })
+                .or_else(|| primary_provider.clone()),
         }
         .unwrap_or_else(|| {
             infer_provider_id(
@@ -2198,6 +2291,15 @@ impl AgentWorker {
 
         loop {
             if attempt_no > 1 {
+                // Re-verify vault restore reconciliation gate on EVERY failover / retry transition
+                // (both reservation-denied and provider-failed paths, #7793).
+                if self.check_vault_epoch_gate().await.is_err() {
+                    return LiveCallExecution::StoppedBeforeSend {
+                        reason: "model vault requires restore reconciliation before outbound calls"
+                            .to_string(),
+                        endpoint: initial_transport.endpoint.clone(),
+                    };
+                }
                 // Re-verify live entitlement with `FOR SHARE` before reserving any retry /
                 // fallback key so mid-flight channel archive, cancellation, revocation, or
                 // budget exhaustion stops with 0 reservations and 0 outbound sends (#7790).
@@ -2265,6 +2367,53 @@ impl AgentWorker {
                         };
                     }
                 }
+                if matches!(pin_ctx, LiveKeyPinContext::NotPinned) {
+                    // Reload workspace & installation team keys from DB on failover transitions so
+                    // mid-flight revocation, disablement, purpose toggle, allowed-model change, or
+                    // issuance-switch state is enforced before reserving the fallback key (#7790 · #7794).
+                    let loaded =
+                        match Box::pin(self.load_team_candidates_from_db(workspace_id)).await {
+                            Ok(loaded) => loaded,
+                            Err(reason) => {
+                                return LiveCallExecution::StoppedBeforeSend {
+                                    reason: reason.to_string(),
+                                    endpoint: initial_transport.endpoint.clone(),
+                                };
+                            }
+                        };
+                    if !self.config.model_key_issuance_enabled && !loaded.stored_ws_keys.is_empty()
+                    {
+                        return LiveCallExecution::StoppedBeforeSend {
+                            reason: "workspace team key issuance disabled".to_string(),
+                            endpoint: initial_transport.endpoint.clone(),
+                        };
+                    }
+                    stored_ws_keys = loaded.stored_ws_keys;
+                    let mut refreshed_candidates = loaded.candidates;
+                    if !stored_ws_keys.is_empty() {
+                        refreshed_candidates.retain(|cand| {
+                            cand.workspace_id == Some(workspace_id)
+                                && is_workspace_team_source(cand.source)
+                        });
+                    }
+                    if !job_state.exhausted_billing_orgs.is_empty() {
+                        refreshed_candidates.retain(|cand| {
+                            job_state.exhausted_billing_orgs.iter().all(|exhausted| {
+                                cand.billing_org.is_confirmed_different_from(exhausted)
+                            })
+                        });
+                    }
+                    if lock_continuation {
+                        if let Some(locked_id) = locked_continuation_key_id {
+                            refreshed_candidates.retain(|cand| cand.key_id == locked_id);
+                        } else {
+                            refreshed_candidates.clear();
+                        }
+                    }
+                    eval_input.candidates = refreshed_candidates;
+                    transports = loaded.transports;
+                    direct_url_keys = loaded.direct_url_keys;
+                }
                 match Box::pin(self.refresh_candidate_ledger_states(
                     workspace_id,
                     run_id,
@@ -2320,7 +2469,7 @@ impl AgentWorker {
                 };
             }
 
-            let Some(current_transport) = transports.remove(&current_key_id) else {
+            let Some(mut current_transport) = transports.remove(&current_key_id) else {
                 return LiveCallExecution::StoppedBeforeSend {
                     reason: "model key unavailable".to_string(),
                     endpoint: initial_transport.endpoint.clone(),
@@ -2547,6 +2696,62 @@ impl AgentWorker {
                         reason: "pre-send entitlement check unavailable".to_string(),
                         endpoint: current_transport.endpoint,
                     };
+                }
+            }
+
+            // Final pre-send workspace team key re-verification immediately after ledger
+            // reservation: if the selected workspace team key was revoked, disabled, had its
+            // purpose toggled off, or no longer permits the final model/pricing, release the
+            // unused reservation and stop with 0 outbound transmissions (#7790 · #7794).
+            if current_transport.endpoint.source == WORKSPACE_TEAM_KEY_SOURCE {
+                match Box::pin(self.reverify_workspace_team_key_before_send(
+                    workspace_id,
+                    Some(current_key_id),
+                    purpose,
+                    &request.model,
+                ))
+                .await
+                {
+                    WorkspaceTeamTransport::Selected(fresh_transport) => {
+                        current_transport = fresh_transport;
+                    }
+                    WorkspaceTeamTransport::Blocked(reason) => {
+                        let _ = with_worker_key_ledger_tx(&self.pool, workspace_id, move |conn| {
+                            Box::pin(async move {
+                                release_model_key_attempt_in_worker_tx(
+                                    conn,
+                                    workspace_id,
+                                    run_id,
+                                    attempt_id,
+                                )
+                                .await
+                            })
+                        })
+                        .await;
+                        return LiveCallExecution::StoppedBeforeSend {
+                            reason: reason.to_string(),
+                            endpoint: current_transport.endpoint,
+                        };
+                    }
+                    WorkspaceTeamTransport::ReadFailed(_)
+                    | WorkspaceTeamTransport::NoWorkspaceKeys => {
+                        let _ = with_worker_key_ledger_tx(&self.pool, workspace_id, move |conn| {
+                            Box::pin(async move {
+                                release_model_key_attempt_in_worker_tx(
+                                    conn,
+                                    workspace_id,
+                                    run_id,
+                                    attempt_id,
+                                )
+                                .await
+                            })
+                        })
+                        .await;
+                        return LiveCallExecution::StoppedBeforeSend {
+                            reason: "workspace team key pre-send check unavailable".to_string(),
+                            endpoint: current_transport.endpoint,
+                        };
+                    }
                 }
             }
 
@@ -3390,5 +3595,173 @@ mod tests {
             .await;
         assert_eq!(recovered, Ok("recorded"));
         assert_eq!(stored2, 1);
+    }
+
+    #[test]
+    fn preview_team_candidate_filter_and_direct_url_pricing_match_live_send() {
+        let ws = Uuid::new_v4();
+        let caller = Uuid::new_v4();
+        let run_id = Uuid::new_v4();
+        let ws_fb_id = Uuid::new_v4();
+        let install_pri_id = Uuid::new_v4();
+        let install_fb_id = Uuid::new_v4();
+
+        let make_cand = |key_id: Uuid,
+                         workspace_id: Option<Uuid>,
+                         source: KeyCandidateSource,
+                         enabled: bool| KeyCandidate {
+            key_id,
+            workspace_id,
+            source,
+            provider: "openai".to_string(),
+            allowed_models: ModelAllowance::AnyModel,
+            enabled,
+            revoked: false,
+            workspace_suspended: false,
+            usage_flags: KeyUsageFlags::default(),
+            billing_org: BillingOrg::parse(Some("org-preview")),
+            confirmed_spent_micro_usd: 0,
+            optional_limit_micro_usd: None,
+            active_reserved_micro_usd: 0,
+            unknown_reserved_micro_usd: 0,
+            unknown_count: 0,
+            confirmation_hold: false,
+            last_unknown_at_ms: None,
+        };
+
+        let make_preview_input =
+            |candidates: Vec<KeyCandidate>,
+             estimated_max_cost_micro_usd: Option<i64>,
+             live_key_failover_enabled: bool| {
+                ModelEntitlementInput {
+                    run_id,
+                    execution_site: EntitlementExecutionSite::Server,
+                    agent_class: EntitlementAgentClass::Team,
+                    agent_active: true,
+                    channel_archived: false,
+                    caller_can_read_channel: true,
+                    work_binding: WorkAuthorizationBinding {
+                        bound_workspace_id: ws,
+                        bound_run_id: run_id,
+                        bound_requester_id: Some(caller),
+                        expires_at_ms: None,
+                    },
+                    device_memory: None,
+                    member_reservation_confirmed: false,
+                    evaluation: CandidateEvaluationInput {
+                        call_kind: ModelCallKind::LiveCall,
+                        workspace_id: ws,
+                        caller_member_id: Some(caller),
+                        entitlement: SelectedEntitlement::TeamCredit {
+                            limit_mode: momo_settings::TeamLimitMode::Free,
+                            attribution: TeamCostAttribution::HumanMember { member_id: caller },
+                        },
+                        provider: "openai".to_string(),
+                        model: "gpt-6-1-sol".to_string(),
+                        purpose: KeyUsagePurpose::TeamAgentReply,
+                        estimated_max_cost_micro_usd,
+                        workspace_monthly_cap: None,
+                        task_budget: None,
+                        member_quota: None,
+                        now_ms: 1_700_000_000_000,
+                        live_key_failover_enabled,
+                        candidates,
+                    },
+                }
+            };
+
+        // 1. Workspace has ONLY fallback(1) (no primary 0) + install primary exists, failover OFF:
+        //    preview must select workspace fallback and NEVER fall back to install primary (M1).
+        let ws_only_fb_cands = vec![
+            make_cand(
+                ws_fb_id,
+                Some(ws),
+                KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+                true,
+            ),
+            make_cand(
+                install_pri_id,
+                None,
+                KeyCandidateSource::InstallTeamPrimary,
+                true,
+            ),
+        ];
+        let filtered_ws_fb =
+            filter_preview_team_candidates(ws, true, true, false, ws_only_fb_cands);
+        assert_eq!(filtered_ws_fb.len(), 1);
+        assert_eq!(filtered_ws_fb[0].key_id, ws_fb_id);
+        let dec_ws_fb = preview_model_entitlement(&make_preview_input(filtered_ws_fb, None, false));
+        assert!(dec_ws_fb.allowed);
+        assert_eq!(dec_ws_fb.selected_key_id, Some(ws_fb_id));
+
+        // 2. Workspace has ONLY a disabled fallback(1) + active install primary, failover OFF:
+        //    preview must deny (never fall back to install primary).
+        let ws_disabled_fb_cands = vec![
+            make_cand(
+                ws_fb_id,
+                Some(ws),
+                KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+                false,
+            ),
+            make_cand(
+                install_pri_id,
+                None,
+                KeyCandidateSource::InstallTeamPrimary,
+                true,
+            ),
+        ];
+        let filtered_ws_disabled =
+            filter_preview_team_candidates(ws, true, true, false, ws_disabled_fb_cands);
+        assert_eq!(filtered_ws_disabled.len(), 1);
+        assert_eq!(filtered_ws_disabled[0].key_id, ws_fb_id);
+        let dec_disabled =
+            preview_model_entitlement(&make_preview_input(filtered_ws_disabled, None, false));
+        assert!(!dec_disabled.allowed);
+        assert_eq!(dec_disabled.selected_key_id, None);
+
+        // 3. Direct-URL workspace key selected without a rate card (estimated_max_cost_micro_usd = None):
+        //    preview must deny identically to live pre-send (M1).
+        let mut direct_url_keys = HashSet::new();
+        direct_url_keys.insert(ws_fb_id);
+        let denied_direct =
+            apply_preview_direct_url_pricing_gate(dec_ws_fb, &direct_url_keys, None);
+        assert!(!denied_direct.allowed);
+        assert_eq!(denied_direct.selected_key_id, None);
+        assert_eq!(
+            denied_direct.stop_reason,
+            Some(ModelKeyStopReason::BudgetExceeded)
+        );
+        assert_eq!(
+            denied_direct.single_key_verdict,
+            Some(KeyLimitVerdict::Stop {
+                reason: ModelKeyStopReason::BudgetExceeded,
+                detail: CandidateDecisionDetail::MissingUnitPriceOrMaxCost,
+            })
+        );
+        // Once priced, the same direct-URL key is allowed.
+        let allowed_direct =
+            apply_preview_direct_url_pricing_gate(dec_ws_fb, &direct_url_keys, Some(500));
+        assert!(allowed_direct.allowed);
+        assert_eq!(allowed_direct.selected_key_id, Some(ws_fb_id));
+
+        // 4. When workspace has NO own team keys and failover is OFF, only install primary is kept
+        //    (never silently borrow an install fallback chain entry, #7790).
+        let install_only = vec![
+            make_cand(
+                install_pri_id,
+                None,
+                KeyCandidateSource::InstallTeamPrimary,
+                true,
+            ),
+            make_cand(
+                install_fb_id,
+                None,
+                KeyCandidateSource::InstallTeamFallback { position: 1 },
+                true,
+            ),
+        ];
+        let filtered_install = filter_preview_team_candidates(ws, false, true, false, install_only);
+        assert_eq!(filtered_install.len(), 1);
+        assert_eq!(filtered_install[0].key_id, install_pri_id);
     }
 }

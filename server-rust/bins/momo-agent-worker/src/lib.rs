@@ -2608,14 +2608,21 @@ impl AgentWorker {
                 && live_key_pin_ctx.is_some();
 
             // #7794 (ADR-0228 D3·D4) — re-verify workspace team key purpose, revocation,
-            // allowed models, and direct-URL pricing immediately before EVERY outbound model
-            // call when live key failover is off (default).
-            // * iteration == 0: re-resolve against the final `request.model`.
-            // * iteration > 0: re-verify the already-selected workspace key (`transport.key_ref_id`)
-            //   against the final `request.model` so disabling its purpose or revoking it mid-job
-            //   produces 0 additional transmissions (no silent switch to another key).
-            if !owner_key_turn && !pinned && !use_live_key_failover {
-                let pre_send = if iteration == 0 {
+            // allowed models, and direct-URL pricing immediately before outbound model calls:
+            // * When live key failover is off (default):
+            //   - iteration == 0: re-resolve against the final `request.model`.
+            //   - iteration > 0: re-verify the already-selected workspace key (`transport.key_ref_id`).
+            // * When live key failover is on AND this is a continuation call (`iteration > 0` or
+            //   `used_private_tool`) on a workspace team key: still re-verify the exact prior
+            //   workspace key so mid-job revocation or purpose disabling stops with 0 additional
+            //   transmissions instead of silently switching to another key.
+            let check_ws_team_pre_send = !owner_key_turn
+                && !pinned
+                && (!use_live_key_failover
+                    || ((iteration > 0 || used_private_tool)
+                        && transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE));
+            if check_ws_team_pre_send {
+                let pre_send = if iteration == 0 && !used_private_tool {
                     Box::pin(self.resolve_workspace_team_transport_for_purpose(
                         job.workspace_id,
                         turn_purpose,

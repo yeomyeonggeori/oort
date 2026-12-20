@@ -8,19 +8,21 @@
 //!   * AC4: archived channel and private channel without membership produce 0 model calls and
 //!     0 message writes even when the workspace team key and issuance switch are active.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use momo_agent::tools::{PrivateToolApprovalMode, ToolCall};
 use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
+use momo_agent_worker::config::LiveKeyFailoverMeta;
 use momo_agent_worker::private_tools::{
     PrivateToolContext, PrivateToolExecutor, PrivateToolOutcome, PrivateToolRegistry,
     PrivateToolSpec,
 };
 use momo_agent_worker::provider::{
-    ChatCompletion, ChatProvider, ChatRequest, MockChatProvider, ProviderEndpoint, ProviderError,
-    ProviderToolCall,
+    ChatCompletion, ChatProvider, ChatRequest, ChatUsage, MockChatProvider, ProviderEndpoint,
+    ProviderError, ProviderToolCall,
 };
 use momo_agent_worker::vault_seal_door::{
     build_vault_seal_router, PhotoDoorDeps, VaultSealDoorState,
@@ -70,6 +72,11 @@ fn worker_wires_issuance_switch_three_purposes_and_strict_workspace_egress() {
     assert!(worker_photo.contains("allowed_models"));
     assert!(worker_failover.contains("read_workspace_team_keys_for_worker_in_tx("));
     assert!(worker_failover.contains("with_worker_workspace_key_tx("));
+    assert!(worker_failover.contains("reverify_workspace_team_key_before_send("));
+    assert!(
+        worker_failover.matches("check_vault_epoch_gate(").count() >= 2,
+        "live_key_failover.rs must enforce check_vault_epoch_gate on initial entry and retry/failover transitions"
+    );
     assert!(worker_seal_door.contains("with_worker_workspace_key_tx("));
     assert_eq!(
         momo_agent::tools::validate_private_tool_registration(
@@ -1666,5 +1673,456 @@ async fn ac4_final_model_checked_against_allowed_models_and_direct_url_pricing_a
         photo_direct_priced.provider.as_deref(),
         Some("openai"),
         "direct-URL photo key with pricing for {openai_image_model} must succeed"
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn seed_workspace_team_key_with_org(
+    worker_pool: &PgPool,
+    ws: Uuid,
+    admin: Uuid,
+    vault_cfg: &ModelVaultConfig,
+    slot_kind: WorkspaceTeamSlotKind,
+    position: i32,
+    billing_org: &str,
+    bearer_val: &str,
+) -> Uuid {
+    let key_id = Uuid::new_v4();
+    let active_key = vault_cfg.active_master_key(MASTER_VAL).expect("master key");
+    let purpose = match slot_kind {
+        WorkspaceTeamSlotKind::Primary => ModelCredentialPurpose::WorkspaceTeamPrimary,
+        WorkspaceTeamSlotKind::Fallback => ModelCredentialPurpose::WorkspaceTeamFallback,
+    };
+    let binding = ModelVaultBinding {
+        installation_id: INST_ID.to_string(),
+        purpose,
+        credential_row_id: key_id,
+        provider: "openai".to_string(),
+        allowed_destination: "https://api.openai.com/v1".to_string(),
+        envelope_format: MODEL_ENVELOPE_VERSION_V2,
+        body_generation: 1,
+        scope: ModelCredentialScope::Workspace { workspace_id: ws },
+    };
+    let sealed = seal_v2(bearer_val, &binding, &active_key).expect("seal v2");
+    let row = NewWorkspaceTeamKeyRow {
+        id: key_id,
+        workspace_id: ws,
+        slot_kind,
+        position,
+        provider: "openai".to_string(),
+        provider_format: "openai".to_string(),
+        base_url: "https://api.openai.com/v1".to_string(),
+        is_direct_url: false,
+        billing_org: billing_org.to_string(),
+        allowed_models: vec![],
+        pricing_version: None,
+        usage_flags: KeyUsageFlags::default(),
+        envelope_format: sealed.format,
+        body_generation: sealed.body_generation as i32,
+        wrap_generation: sealed.wrap_generation as i32,
+        master_key_ref: sealed.master_key_ref,
+        sealed_envelope: sealed.bytes,
+        bearer_kind: "bearer".to_string(),
+        bearer_last4: Some("7844".to_string()),
+        bearer_unsafe: false,
+        idempotency_key: None,
+        actor_member_id: admin,
+        via_token_id: None,
+    };
+    with_worker_workspace_key_tx(worker_pool, ws, move |conn| {
+        Box::pin(async move {
+            insert_workspace_team_key_in_worker_tx(conn, &row).await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect("insert workspace team key with org");
+    key_id
+}
+
+struct FailoverMutatingProvider {
+    slot_by_bearer: HashMap<String, &'static str>,
+    calls: Arc<Mutex<Vec<&'static str>>>,
+    su: PgPool,
+    sql_on_primary: Option<(String, Uuid)>,
+}
+
+impl FailoverMutatingProvider {
+    fn new(
+        su: PgPool,
+        primary_bearer: &str,
+        fallback_bearer: &str,
+        sql_on_primary: Option<(&str, Uuid)>,
+    ) -> Self {
+        let mut slot_by_bearer = HashMap::new();
+        slot_by_bearer.insert(primary_bearer.to_string(), "primary");
+        slot_by_bearer.insert(fallback_bearer.to_string(), "fallback");
+        Self {
+            slot_by_bearer,
+            calls: Arc::new(Mutex::new(Vec::new())),
+            su,
+            sql_on_primary: sql_on_primary.map(|(sql, id)| (sql.to_string(), id)),
+        }
+    }
+
+    fn call_slots(&self) -> Vec<&'static str> {
+        self.calls.lock().expect("calls lock").clone()
+    }
+}
+
+#[async_trait]
+impl ChatProvider for FailoverMutatingProvider {
+    async fn complete(
+        &self,
+        endpoint: &ProviderEndpoint,
+        _request: &ChatRequest,
+    ) -> Result<ChatCompletion, ProviderError> {
+        let slot = self
+            .slot_by_bearer
+            .get(&endpoint.bearer)
+            .copied()
+            .unwrap_or("unknown");
+        self.calls.lock().expect("calls lock").push(slot);
+        if slot == "primary" {
+            if let Some((sql, key_id)) = &self.sql_on_primary {
+                sqlx::query(sql)
+                    .bind(*key_id)
+                    .execute(&self.su)
+                    .await
+                    .expect("mutate fallback workspace team key during attempt 1");
+            }
+            return Err(ProviderError::HttpStatus(
+                429,
+                r#"{"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"quota exhausted"}}"#
+                    .to_string(),
+            ));
+        }
+        Ok(ChatCompletion {
+            text: "ok-h1-fallback".to_string(),
+            tool_calls: Vec::new(),
+            usage: Some(ChatUsage {
+                prompt_tokens: 10,
+                completion_tokens: 6,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+            }),
+            web_search_requests: 0,
+        })
+    }
+}
+
+/// H1 regression (#7844): during `live_key_failover_enabled = true`, if a fallback workspace team
+/// key has its purpose turned off or is revoked while attempt 1 is in flight, attempt 2 MUST
+/// reload workspace team keys from DB, decline the fallback key with 0 reservations and 0 outbound
+/// transmissions.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn h1_failover_attempt_rechecks_workspace_team_key_revocation_and_purpose_before_second_send()
+{
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let worker_pool = momo_worker_pool().await;
+
+    let (ws, admin) = seed_ws_and_admin(&su, "ws-h1-failover").await;
+    let agent = seed_team_agent(&su, ws, admin, PRICED_MODEL).await;
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = 'team', classification_status = 'classified', \
+                classification_source = 'team_registration', classified_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent)
+    .execute(&su)
+    .await
+    .expect("classify team agent");
+
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INST_ID.to_string()),
+        ..ModelVaultConfig::default()
+    };
+    let primary_bearer = "oort-ws-h1-primary-7844";
+    let fallback_bearer = "oort-ws-h1-fallback-7844";
+    let key_primary = seed_workspace_team_key_with_org(
+        &worker_pool,
+        ws,
+        admin,
+        &vault_cfg,
+        WorkspaceTeamSlotKind::Primary,
+        0,
+        "org-h1-a",
+        primary_bearer,
+    )
+    .await;
+    let key_fallback = seed_workspace_team_key_with_org(
+        &worker_pool,
+        ws,
+        admin,
+        &vault_cfg,
+        WorkspaceTeamSlotKind::Fallback,
+        1,
+        "org-h1-b",
+        fallback_bearer,
+    )
+    .await;
+
+    let make_worker = |sql_on_primary: Option<(&str, Uuid)>| {
+        let mut cfg = WorkerConfig::for_target("postgres://unused");
+        cfg.provider_link_master_key = Some(MASTER_VAL.to_string());
+        cfg.model_vault = vault_cfg.clone();
+        cfg.model_key_issuance_enabled = true;
+        cfg.live_key_failover_enabled = true;
+        cfg.live_key_failover_meta
+            .insert(key_primary, LiveKeyFailoverMeta::consented("org-h1-a"));
+        cfg.live_key_failover_meta
+            .insert(key_fallback, LiveKeyFailoverMeta::consented("org-h1-b"));
+        let provider = Arc::new(FailoverMutatingProvider::new(
+            su.clone(),
+            primary_bearer,
+            fallback_bearer,
+            sql_on_primary,
+        ));
+        let worker = AgentWorker::new(
+            worker_pool.clone(),
+            provider.clone() as Arc<dyn ChatProvider>,
+            cfg,
+        );
+        (worker, provider)
+    };
+
+    let fallback_attempt_count = |su: PgPool, ws: Uuid, key_id: Uuid| async move {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM model_key_attempt \
+              WHERE workspace_id = $1 AND key_ref_id = $2",
+        )
+        .bind(ws)
+        .bind(key_id)
+        .fetch_one(&su)
+        .await
+        .expect("count fallback attempts");
+        count
+    };
+
+    // Baseline control: when fallback key remains active with purpose enabled, failover reaches it.
+    seed_channel_and_mention_job(&su, ws, admin, agent, "h1base", PRICED_MODEL).await;
+    let (worker_base, provider_base) = make_worker(None);
+    let stats_base = worker_base.drain_once().await.expect("drain h1 baseline");
+    assert_eq!(stats_base.answered, 1, "healthy fallback must succeed");
+    assert_eq!(provider_base.call_slots(), vec!["primary", "fallback"]);
+    assert_eq!(
+        fallback_attempt_count(su.clone(), ws, key_fallback).await,
+        1
+    );
+
+    // Case 1: Mid-flight during attempt 1, admin disables `use_team_agent_reply` on key_fallback.
+    // Attempt 2 must reload from DB and stop with 0 reservations and 0 outbound sends to fallback.
+    seed_channel_and_mention_job(&su, ws, admin, agent, "h1purp", PRICED_MODEL).await;
+    let (worker_purpose, provider_purpose) = make_worker(Some((
+        "UPDATE workspace_provider_link SET use_team_agent_reply = false WHERE id = $1",
+        key_fallback,
+    )));
+    let stats_purpose = worker_purpose
+        .drain_once()
+        .await
+        .expect("drain h1 purpose off");
+    assert_eq!(
+        stats_purpose.answered, 0,
+        "fallback with purpose disabled mid-flight must not answer"
+    );
+    assert_eq!(
+        provider_purpose.call_slots(),
+        vec!["primary"],
+        "attempt 2 must make 0 outbound sends when fallback purpose was disabled"
+    );
+    assert_eq!(
+        fallback_attempt_count(su.clone(), ws, key_fallback).await,
+        1,
+        "purpose-disabled fallback must create 0 new ledger reservations"
+    );
+
+    // Restore purpose on key_fallback, then test Case 2: mid-flight revocation of key_fallback.
+    sqlx::query("UPDATE workspace_provider_link SET use_team_agent_reply = true WHERE id = $1")
+        .bind(key_fallback)
+        .execute(&su)
+        .await
+        .expect("restore fallback purpose");
+
+    seed_channel_and_mention_job(&su, ws, admin, agent, "h1rev", PRICED_MODEL).await;
+    let (worker_revoke, provider_revoke) = make_worker(Some((
+        "UPDATE workspace_provider_link SET revoked_at = now(), enabled = false WHERE id = $1",
+        key_fallback,
+    )));
+    let stats_revoke = worker_revoke.drain_once().await.expect("drain h1 revoke");
+    assert_eq!(
+        stats_revoke.answered, 0,
+        "fallback revoked mid-flight must not answer"
+    );
+    assert_eq!(
+        provider_revoke.call_slots(),
+        vec!["primary"],
+        "attempt 2 must make 0 outbound sends when fallback was revoked"
+    );
+    assert_eq!(
+        fallback_attempt_count(su.clone(), ws, key_fallback).await,
+        1,
+        "revoked fallback must create 0 new ledger reservations"
+    );
+}
+
+/// H2 regression (#7844): when `live_key_failover_enabled = true` and a private tool loop
+/// (`iteration > 0`) revokes or disables the purpose of the prior workspace team key, the worker
+/// MUST NOT silently switch to an active consented fallback key — it must stop with 0 additional
+/// transmissions and 0 fallback reservations.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn h2_private_tool_loop_blocks_key_switch_when_failover_enabled_and_key_revoked_or_purpose_off(
+) {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let worker_pool = momo_worker_pool().await;
+
+    let (ws, admin) = seed_ws_and_admin(&su, "ws-h2-tool").await;
+    let agent = seed_team_agent(&su, ws, admin, PRICED_MODEL).await;
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = 'team', classification_status = 'classified', \
+                classification_source = 'team_registration', classified_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent)
+    .execute(&su)
+    .await
+    .expect("classify team agent");
+
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INST_ID.to_string()),
+        ..ModelVaultConfig::default()
+    };
+    let key_primary = seed_workspace_team_key_with_org(
+        &worker_pool,
+        ws,
+        admin,
+        &vault_cfg,
+        WorkspaceTeamSlotKind::Primary,
+        0,
+        "org-h2-a",
+        "oort-ws-h2-primary-7844",
+    )
+    .await;
+    let key_fallback = seed_workspace_team_key_with_org(
+        &worker_pool,
+        ws,
+        admin,
+        &vault_cfg,
+        WorkspaceTeamSlotKind::Fallback,
+        1,
+        "org-h2-b",
+        "oort-ws-h2-fallback-7844",
+    )
+    .await;
+
+    let make_worker = |sql_on_tool: &str, target_key: Uuid| {
+        let mut cfg = WorkerConfig::for_target("postgres://unused");
+        cfg.provider_link_master_key = Some(MASTER_VAL.to_string());
+        cfg.model_vault = vault_cfg.clone();
+        cfg.model_key_issuance_enabled = true;
+        cfg.live_key_failover_enabled = true;
+        cfg.live_key_failover_meta
+            .insert(key_primary, LiveKeyFailoverMeta::consented("org-h2-a"));
+        cfg.live_key_failover_meta
+            .insert(key_fallback, LiveKeyFailoverMeta::consented("org-h2-b"));
+        let provider = Arc::new(MockChatProvider::echo().with_tool_calls([
+            vec![ProviderToolCall {
+                id: "h2-tool-call-1".to_string(),
+                name: MID_JOB_MUTATE_TOOL.to_string(),
+                arguments: json!({}).to_string(),
+            }],
+            vec![],
+        ]));
+        let worker = AgentWorker::new(
+            worker_pool.clone(),
+            provider.clone() as Arc<dyn ChatProvider>,
+            cfg,
+        )
+        .with_private_tools(mid_job_mutator_registry(
+            su.clone(),
+            sql_on_tool,
+            target_key,
+        ));
+        (worker, provider)
+    };
+
+    // Case 1: Mid-tool-loop purpose disabled on key_primary while key_fallback stays active.
+    let _ch_1 =
+        seed_channel_and_private_tool_mention_job(&su, ws, admin, agent, "h2purp", PRICED_MODEL)
+            .await;
+    let (worker_purpose, provider_purpose) = make_worker(
+        "UPDATE workspace_provider_link SET use_team_agent_reply = false WHERE id = $1",
+        key_primary,
+    );
+    let stats_1 = worker_purpose
+        .drain_once()
+        .await
+        .expect("drain h2 purpose off");
+    assert_eq!(stats_1.answered, 0, "blocked mid-job turn must not answer");
+    assert_eq!(
+        provider_purpose.calls().len(),
+        1,
+        "failover-enabled tool loop must make 0 additional sends after purpose toggle"
+    );
+    let fb_attempts_after_purpose: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM model_key_attempt \
+          WHERE workspace_id = $1 AND key_ref_id = $2",
+    )
+    .bind(ws)
+    .bind(key_fallback)
+    .fetch_one(&su)
+    .await
+    .expect("count fallback attempts after purpose toggle");
+    assert_eq!(
+        fb_attempts_after_purpose, 0,
+        "must not switch to or reserve fallback key on iteration > 0"
+    );
+
+    // Re-enable purpose on key_primary and test Case 2: mid-tool-loop revocation.
+    sqlx::query("UPDATE workspace_provider_link SET use_team_agent_reply = true WHERE id = $1")
+        .bind(key_primary)
+        .execute(&su)
+        .await
+        .expect("restore primary purpose");
+
+    let _ch_2 =
+        seed_channel_and_private_tool_mention_job(&su, ws, admin, agent, "h2rev", PRICED_MODEL)
+            .await;
+    let (worker_revoke, provider_revoke) = make_worker(
+        "UPDATE workspace_provider_link SET revoked_at = now(), enabled = false WHERE id = $1",
+        key_primary,
+    );
+    let stats_2 = worker_revoke.drain_once().await.expect("drain h2 revoke");
+    assert_eq!(stats_2.answered, 0, "revoked mid-job turn must not answer");
+    assert_eq!(
+        provider_revoke.calls().len(),
+        1,
+        "failover-enabled tool loop must make 0 additional sends after revocation"
+    );
+    let fb_attempts_after_revoke: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM model_key_attempt \
+          WHERE workspace_id = $1 AND key_ref_id = $2",
+    )
+    .bind(ws)
+    .bind(key_fallback)
+    .fetch_one(&su)
+    .await
+    .expect("count fallback attempts after revoke");
+    assert_eq!(
+        fb_attempts_after_revoke, 0,
+        "must not switch to or reserve fallback key after mid-job revocation"
     );
 }
