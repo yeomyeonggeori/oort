@@ -34,6 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!(
         unfurl_enabled = unfurl_config.enabled,
         doorbell_enabled = config.doorbell_enabled,
+        installation_alert_enabled = config.alert_enabled,
         "momo-webhook-sender companion drains"
     );
     let doorbell_transport =

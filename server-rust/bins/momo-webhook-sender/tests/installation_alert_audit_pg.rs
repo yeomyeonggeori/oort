@@ -143,3 +143,37 @@ fn the_migration_touches_no_other_table_or_role() {
         assert!(line.contains(&format!("ON TABLE {T} TO")), "{line}");
     }
 }
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL)"]
+async fn direct_alert_records_sent_and_failed_with_zero_webhook_delivery_rows() {
+    use momo_webhook::{HostResolver, OutboundUrlError};
+    use momo_webhook_sender::{alert_sender::send_alert, DeliveryResult as D, SenderConfig};
+    use std::net::{IpAddr, Ipv4Addr};
+    struct Pub;
+    impl HostResolver for Pub {
+        async fn resolve(&self, _: &str) -> Result<Vec<IpAddr>, OutboundUrlError> {
+            Ok(vec![IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34))])
+        }
+    }
+    let (_g, _) = (test_lock().await, ensure_schema_and_roles());
+    let (su, rl) = (superuser_pool().await, momo_relay_pool().await);
+    let app = momo_app_pool().await;
+    run(&su, &[], &format!("DELETE FROM {T}")).await.unwrap();
+    let wh = "SELECT count(*) FROM public.outbox WHERE kind = 'webhook_delivery'";
+    let before = run(&su, &[], wh).await.unwrap();
+    let mut c = SenderConfig::for_target("db", "k");
+    (c.alert_enabled, c.alert_url) = (true, Some("https://alerts.example.invalid/pg-7778".into()));
+    let z = std::time::Duration::ZERO;
+    let ok = |_, _, _, _| async { D::Ok(200) };
+    let fl = |_, _, _, _| async { D::ServerFailure(503) };
+    let r1 = send_alert(&c, "system.relay.lagging", Some(&rl), &Pub, z, ok).await;
+    let r2 = send_alert(&c, "system.push.failing", Some(&rl), &Pub, z, fl).await;
+    let after = run(&su, &[], wh).await.unwrap();
+    assert_eq!((r1, r2, after), (Some(R::Sent), Some(R::Failed), before));
+    let q = format!("SELECT count(*) FROM {T} WHERE (event,result) IN (('system.relay.lagging','sent'),('system.push.failing','failed'))");
+    assert_eq!(rows(&app, &[(ADMIN, "on")]).await, Some(2));
+    assert_eq!(run(&app, &[(ADMIN, "on")], &q).await.unwrap(), Some(2));
+    let leak = format!("SELECT count(*) FROM {T} t WHERE t::text LIKE '%pg-7778%'");
+    assert_eq!(run(&su, &[], &leak).await.unwrap(), Some(0));
+}
