@@ -47,16 +47,18 @@ use axum::{Extension, Json};
 use chrono::SecondsFormat;
 use momo_agent::{
     downgrade_channel_read_grant_in_tx, insert_direct_add_channel_read_grant_in_tx,
-    judge_channel_read_grant_manager_access, judge_direct_add_grant_authority,
-    judge_tier_downgrade, load_channel_read_grant_state_in_tx, lock_live_channel_read_grant_in_tx,
+    judge_channel_read_grant_manager_access, judge_channel_read_grant_revoke_access,
+    judge_direct_add_grant_authority, judge_tier_downgrade, load_agent_current_owner_in_tx,
+    load_channel_read_grant_state_in_tx, lock_live_channel_read_grant_in_tx,
     revoke_channel_read_grant_in_tx, AgentChannelReadGrant, AgentClassification,
     AgentClassificationStatus, ChannelReadGrantAccessVerdict, ChannelReadGrantChannelKind,
-    ChannelReadTier, ChannelReadTierTransition, RegistrationCallerRole,
-    AUDIT_CHANNEL_READ_GRANT_APPROVED, AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA,
-    AUDIT_CHANNEL_READ_GRANT_DOWNGRADED, AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA,
-    CODE_CHANNEL_ACCESS_LAYER_DISABLED, CODE_CHANNEL_ARCHIVED, CODE_CLASSIFICATION_PENDING,
-    CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN, CODE_READ_GRANT_ALREADY_EXISTS,
-    CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
+    ChannelReadGrantRevokeAuthority, ChannelReadTier, ChannelReadTierTransition,
+    RegistrationCallerRole, AUDIT_CHANNEL_READ_GRANT_APPROVED,
+    AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA, AUDIT_CHANNEL_READ_GRANT_DOWNGRADED,
+    AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA, AUDIT_CHANNEL_READ_GRANT_REVOKED,
+    AUDIT_CHANNEL_READ_GRANT_REVOKED_SCHEMA, CODE_CHANNEL_ACCESS_LAYER_DISABLED,
+    CODE_CHANNEL_ARCHIVED, CODE_CLASSIFICATION_PENDING, CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN,
+    CODE_READ_GRANT_ALREADY_EXISTS, CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
 };
 use momo_auth::Principal;
 use momo_db::sqlx::{self, Row};
@@ -87,8 +89,8 @@ use crate::dto::{
     BrowseChannelsResponse, ChannelDto, ChannelIconDto, ChannelJoinResponse, ChannelMembershipDto,
     ChannelMembershipResponse, ChannelReadGrantDto, ChannelReadGrantResponse, CreateChannelRequest,
     CreateChannelResponse, DowngradeChannelReadGrantRequest, DowngradeChannelReadGrantResponse,
-    NotificationPrefResponse, UpdateChannelResponse, UpdateNotificationPrefRequest,
-    WorkspaceChannelsResponse,
+    NotificationPrefResponse, RevokeChannelReadGrantResponse, UpdateChannelResponse,
+    UpdateNotificationPrefRequest, WorkspaceChannelsResponse,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
@@ -2118,6 +2120,233 @@ pub async fn downgrade_agent_read_grant(
     Ok(Json(response))
 }
 
+/// `DELETE /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant` —
+/// directly revoke an agent's live channel read grant without inserting a
+/// replacement row (ADR-0229 D2 R28 · D3, #7758).
+///
+/// * Full human app session only (agent bearers, work hosts, and narrow/dev
+///   tokens are refused 403 before touching the database).
+/// * Authorized for either this channel's approver (R24: channel admin,
+///   in-channel workspace admin, or workspace admin fallback when zero active
+///   in-channel approvers remain) OR the target agent's current active
+///   non-guest human owner (resolved via [`load_agent_current_owner_in_tx`]:
+///   `Personal` -> `owner_human_id`, `Team` -> active co-managing owner).
+///   Ordinary members, neighbor-channel admins,
+///   guests (including guest owners), agents, former owners after transfer,
+///   and cross-workspace callers are refused with 0 writes and 0 audit rows.
+/// * Allowed on archived channels and while `channel_access_layer_enabled` is
+///   off (narrowing safety action).
+/// * Idempotent when no live grant exists (`changed: false`, 0 writes, 0 audit).
+/// * When a live grant is revoked, closes it via [`revoke_channel_read_grant_in_tx`]
+///   and writes one `channel.agent_read_grant.revoked` audit row in the same tx.
+pub async fn revoke_agent_read_grant(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, channel, agent)): Path<(String, String, String)>,
+) -> Result<Json<RevokeChannelReadGrantResponse>, ApiError> {
+    require_channel_read_grant_session(&principal, full)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let channel_id = path_uuid(&channel, "invalid channel id")?;
+    let agent_id = path_uuid(&agent, "invalid agent id")?;
+    let via_token_id = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<RevokeChannelReadGrantResponse> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                // Lock order: workspace_membership -> channel -> live grant.
+                let Some(ws_role_raw) = momo_auth::active_workspace_role_for_update(
+                    conn,
+                    workspace_id,
+                    principal.member_id,
+                )
+                .await?
+                else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                let ws_role = to_registration_caller_role(ws_role_raw);
+                if ws_role == RegistrationCallerRole::Guest {
+                    return Ok(Err(ApiError::forbidden(CHANNEL_READ_GRANT_FORBIDDEN)));
+                }
+
+                let ch_row = sqlx::query(
+                    "SELECT c.kind::text AS kind, \
+                            (c.archived_at IS NOT NULL) AS archived, \
+                            actor_ms.role::text AS actor_channel_role, \
+                            EXISTS ( \
+                              SELECT 1 \
+                                FROM membership cm \
+                                JOIN member m \
+                                  ON m.workspace_id = cm.workspace_id \
+                                 AND m.id = cm.member_id \
+                                 AND m.kind = 'human' \
+                                 AND m.status = 'active' \
+                                 AND m.deleted_at IS NULL \
+                                JOIN workspace_membership wm \
+                                  ON wm.workspace_id = m.workspace_id \
+                                 AND wm.member_id = m.id \
+                               WHERE cm.workspace_id = c.workspace_id \
+                                 AND cm.channel_id = c.id \
+                                 AND cm.left_at IS NULL \
+                                 AND wm.role <> 'guest' \
+                                 AND (cm.role IN ('owner', 'admin') OR wm.role IN ('owner', 'admin')) \
+                            ) AS channel_has_in_channel_approver, \
+                            ( \
+                              EXISTS ( \
+                                SELECT 1 \
+                                  FROM membership am \
+                                 WHERE am.workspace_id = c.workspace_id \
+                                   AND am.channel_id = c.id \
+                                   AND am.member_id = $4 \
+                                   AND am.left_at IS NULL \
+                              ) OR EXISTS ( \
+                                SELECT 1 \
+                                  FROM agent_channel_read_grant g \
+                                 WHERE g.workspace_id = c.workspace_id \
+                                   AND g.channel_id = c.id \
+                                   AND g.agent_member_id = $4 \
+                              ) \
+                            ) AS agent_known_in_channel \
+                       FROM channel c \
+                       LEFT JOIN membership actor_ms \
+                         ON actor_ms.workspace_id = c.workspace_id \
+                        AND actor_ms.channel_id = c.id \
+                        AND actor_ms.member_id = $3 \
+                        AND actor_ms.left_at IS NULL \
+                      WHERE c.workspace_id = $1 \
+                        AND c.id = $2 \
+                        AND c.kind IN ('public', 'private') \
+                      FOR UPDATE OF c",
+                )
+                .bind(workspace_id)
+                .bind(channel_id)
+                .bind(principal.member_id)
+                .bind(agent_id)
+                .fetch_optional(&mut *conn)
+                .await?;
+
+                let Some(ch_row) = ch_row else {
+                    return Ok(Err(ApiError::not_found(CHANNEL_READ_GRANT_NOT_FOUND)));
+                };
+                let kind_raw: String = ch_row.try_get("kind")?;
+                let Some(kind) = ChannelReadGrantChannelKind::parse(&kind_raw) else {
+                    return Ok(Err(ApiError::not_found(CHANNEL_READ_GRANT_NOT_FOUND)));
+                };
+                let archived: bool = ch_row.try_get("archived")?;
+                let actor_channel_role_raw: Option<String> =
+                    ch_row.try_get("actor_channel_role")?;
+                let actor_channel_role = actor_channel_role_raw
+                    .as_deref()
+                    .and_then(RegistrationCallerRole::parse);
+                let has_approver: bool = ch_row.try_get("channel_has_in_channel_approver")?;
+                let agent_known_in_channel: bool = ch_row.try_get("agent_known_in_channel")?;
+
+                let owner_lookup =
+                    load_agent_current_owner_in_tx(conn, workspace_id, agent_id).await?;
+                let actor_is_current_owner =
+                    owner_lookup.flatten() == Some(principal.member_id);
+
+                let authority = judge_channel_read_grant_revoke_access(
+                    ws_role,
+                    kind,
+                    archived,
+                    actor_channel_role,
+                    has_approver,
+                    actor_is_current_owner,
+                    agent_known_in_channel,
+                );
+                let Some(authority_label) = authority.audit_label() else {
+                    return Ok(Err(match authority {
+                        ChannelReadGrantRevokeAuthority::NotFound => {
+                            ApiError::not_found(CHANNEL_READ_GRANT_NOT_FOUND)
+                        }
+                        _ => ApiError::forbidden(CHANNEL_READ_GRANT_FORBIDDEN),
+                    }));
+                };
+                if owner_lookup.is_none() {
+                    return Ok(Err(ApiError::not_found(CHANNEL_READ_GRANT_NOT_FOUND)));
+                }
+
+                let live_grant =
+                    lock_live_channel_read_grant_in_tx(conn, workspace_id, channel_id, agent_id)
+                        .await?;
+                let Some(live) = live_grant else {
+                    let snapshot = load_channel_read_grant_state_in_tx(
+                        conn,
+                        workspace_id,
+                        channel_id,
+                        agent_id,
+                    )
+                    .await?;
+                    return Ok(Ok(RevokeChannelReadGrantResponse {
+                        channel_id: channel_id.to_string(),
+                        agent_member_id: agent_id.to_string(),
+                        previous_tier: ChannelReadTier::MentionThread.as_str().to_string(),
+                        effective_tier: ChannelReadTier::MentionThread.as_str().to_string(),
+                        changed: false,
+                        revoked_grant: None,
+                        last_revoked_at_ms: snapshot.last_revoked_at_ms,
+                    }));
+                };
+
+                let Some(revoked) = revoke_channel_read_grant_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_id,
+                    Some(principal.member_id),
+                )
+                .await?
+                else {
+                    return Ok(Err(ApiError::internal(
+                        "channels.revoke_agent_read_grant",
+                        "locked read grant vanished before revoke update",
+                    )));
+                };
+
+                momo_db::audit::write_audit(
+                    conn,
+                    &momo_db::audit::AuditEntry::new(
+                        workspace_id,
+                        AUDIT_CHANNEL_READ_GRANT_REVOKED,
+                    )
+                    .by(principal.member_id)
+                    .about(agent_id)
+                    .target("channel", channel_id)
+                    .via_token(via_token_id)
+                    .with_schema(
+                        AUDIT_CHANNEL_READ_GRANT_REVOKED_SCHEMA,
+                        serde_json::json!({
+                            "grantId": revoked.id,
+                            "channelId": channel_id,
+                            "agentMemberId": agent_id,
+                            "previousTier": live.tier.as_str(),
+                            "effectiveTier": ChannelReadTier::MentionThread.as_str(),
+                            "approvedAtMs": revoked.approved_at_ms,
+                            "revokedAtMs": revoked.revoked_at_ms,
+                            "authority": authority_label,
+                        }),
+                    ),
+                )
+                .await?;
+
+                Ok(Ok(RevokeChannelReadGrantResponse {
+                    channel_id: channel_id.to_string(),
+                    agent_member_id: agent_id.to_string(),
+                    previous_tier: live.tier.as_str().to_string(),
+                    effective_tier: ChannelReadTier::MentionThread.as_str().to_string(),
+                    changed: true,
+                    revoked_grant: Some(channel_read_grant_dto(&revoked)),
+                    last_revoked_at_ms: revoked.revoked_at_ms,
+                }))
+            })
+        })
+        .await;
+
+    let response = settle_db("channels.revoke_agent_read_grant", outcome)?;
+    Ok(Json(response))
+}
+
 /// `DELETE /v1/workspaces/{ws}/channels/{ch}/members/{member}` — the other half
 /// (Swift `ChannelRoutes.removeMember`, :318-373).
 ///
@@ -2184,6 +2413,16 @@ pub async fn remove_member(
                             workspace_id,
                             channel_id,
                             member_id,
+                        )
+                        .await?;
+                        super::webhooks::pause_webhooks_and_notify_admins_in_tx(
+                            conn,
+                            workspace_id,
+                            Some(channel_id),
+                            member_id,
+                            momo_webhook::AssigneePauseReason::ChannelLeft,
+                            principal.member_id,
+                            audit_via_token_id(&principal),
                         )
                         .await?;
                         super::work_item_handoffs::ensure_no_admin_notices_after_manager_loss_in_tx(

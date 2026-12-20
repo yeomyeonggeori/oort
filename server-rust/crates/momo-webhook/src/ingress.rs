@@ -24,13 +24,29 @@ pub struct IngressTarget {
     pub ingress_status: IngressStatus,
     pub automation_paused: bool,
     pub assigned_agent_id: Option<Uuid>,
+    pub assignee_member_id: Option<Uuid>,
     pub signal_type: SignalType,
     pub signal_severity: SignalSeverity,
     pub group_key_path: Option<Vec<String>>,
     pub automation_stage: AutomationStage,
+    pub execution_site_confirmed_agent_id: Option<Uuid>,
+    pub external_payload_confirmed: bool,
+    pub unrestricted_tools_confirmed: bool,
     /// Native only. `None` on URL-token paths (`slack_compatible`, `raw_json`),
     /// where the URL token is the credential and there is no HMAC secret.
     pub secret_ref: Option<String>,
+}
+
+impl IngressTarget {
+    /// Stored admin confirmations bound to the currently assigned agent (ADR-0235 D2 · #7761).
+    pub fn execution_site_confirmation(&self) -> crate::signal_dispatch::ExecutionSiteConfirmation {
+        crate::signal_dispatch::stored_execution_site_confirmation(
+            self.assigned_agent_id,
+            self.execution_site_confirmed_agent_id,
+            self.external_payload_confirmed,
+            self.unrestricted_tools_confirmed,
+        )
+    }
 }
 
 /// A previously committed receipt. Duplicate deliveries return this instead of
@@ -64,8 +80,12 @@ pub async fn load_native_ingress_at(
     let row = sqlx::query(
         "SELECT wi.channel_id, wi.author_member_id, wi.label, \
                 wi.ingress_status, wi.automation_paused, \
-                wi.assigned_agent_id, wi.signal_type, wi.signal_severity, \
-                wi.group_key_path, wi.automation_stage, wsk.secret_ref \
+                wi.assigned_agent_id, wi.assignee_member_id, wi.signal_type, wi.signal_severity, \
+                wi.group_key_path, wi.automation_stage, \
+                wi.execution_site_confirmed_agent_id, \
+                (wi.external_payload_confirmed_at IS NOT NULL AND wi.external_payload_confirmed_by IS NOT NULL) AS external_payload_confirmed, \
+                (wi.unrestricted_tools_confirmed_at IS NOT NULL AND wi.unrestricted_tools_confirmed_by IS NOT NULL) AS unrestricted_tools_confirmed, \
+                wsk.secret_ref \
            FROM webhook_installation wi \
            JOIN webhook_secret_key wsk \
              ON wsk.workspace_id = wi.workspace_id \
@@ -103,12 +123,16 @@ pub async fn load_native_ingress_at(
         ingress_status: IngressStatus::parse(&ingress_status_raw).unwrap_or(IngressStatus::Revoked),
         automation_paused: row.try_get("automation_paused")?,
         assigned_agent_id: row.try_get("assigned_agent_id")?,
+        assignee_member_id: row.try_get("assignee_member_id")?,
         signal_type: SignalType::parse(&signal_type_raw).unwrap_or(SignalType::Other),
         signal_severity: SignalSeverity::parse(&signal_severity_raw)
             .unwrap_or(SignalSeverity::Normal),
         group_key_path: row.try_get("group_key_path")?,
         automation_stage: AutomationStage::parse(&automation_stage_raw)
             .unwrap_or(AutomationStage::NotifyOnly),
+        execution_site_confirmed_agent_id: row.try_get("execution_site_confirmed_agent_id")?,
+        external_payload_confirmed: row.try_get("external_payload_confirmed")?,
+        unrestricted_tools_confirmed: row.try_get("unrestricted_tools_confirmed")?,
         secret_ref: Some(row.try_get("secret_ref")?),
     }))
 }
@@ -134,8 +158,11 @@ pub async fn load_url_token_ingress_at(
     let row = sqlx::query(
         "SELECT wi.id, wi.channel_id, wi.author_member_id, wi.label, wi.mode, \
                 wi.ingress_status, wi.automation_paused, \
-                wi.assigned_agent_id, wi.signal_type, wi.signal_severity, \
-                wi.group_key_path, wi.automation_stage \
+                wi.assigned_agent_id, wi.assignee_member_id, wi.signal_type, wi.signal_severity, \
+                wi.group_key_path, wi.automation_stage, \
+                wi.execution_site_confirmed_agent_id, \
+                (wi.external_payload_confirmed_at IS NOT NULL AND wi.external_payload_confirmed_by IS NOT NULL) AS external_payload_confirmed, \
+                (wi.unrestricted_tools_confirmed_at IS NOT NULL AND wi.unrestricted_tools_confirmed_by IS NOT NULL) AS unrestricted_tools_confirmed \
            FROM webhook_secret_key wsk \
            JOIN webhook_installation wi \
              ON wi.workspace_id = wsk.workspace_id \
@@ -175,12 +202,16 @@ pub async fn load_url_token_ingress_at(
         ingress_status: IngressStatus::parse(&ingress_status_raw).unwrap_or(IngressStatus::Revoked),
         automation_paused: row.try_get("automation_paused")?,
         assigned_agent_id: row.try_get("assigned_agent_id")?,
+        assignee_member_id: row.try_get("assignee_member_id")?,
         signal_type: SignalType::parse(&signal_type_raw).unwrap_or(SignalType::Other),
         signal_severity: SignalSeverity::parse(&signal_severity_raw)
             .unwrap_or(SignalSeverity::Normal),
         group_key_path: row.try_get("group_key_path")?,
         automation_stage: AutomationStage::parse(&automation_stage_raw)
             .unwrap_or(AutomationStage::NotifyOnly),
+        execution_site_confirmed_agent_id: row.try_get("execution_site_confirmed_agent_id")?,
+        external_payload_confirmed: row.try_get("external_payload_confirmed")?,
+        unrestricted_tools_confirmed: row.try_get("unrestricted_tools_confirmed")?,
         secret_ref: None,
     }))
 }

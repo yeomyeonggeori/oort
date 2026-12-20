@@ -3966,6 +3966,23 @@
             - nullable: true
               enum: [null]
 
+    RevokeChannelReadGrantResponse:
+      type: object
+      required: [channelId, agentMemberId, previousTier, effectiveTier, changed, revokedGrant, lastRevokedAtMs]
+      additionalProperties: false
+      properties:
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        previousTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        effectiveTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        changed: {type: boolean}
+        revokedGrant:
+          oneOf:
+            - $ref: "#/components/schemas/ChannelReadGrant"
+            - nullable: true
+              enum: [null]
+        lastRevokedAtMs: {type: integer, format: int64, nullable: true}
+
     CreateChannelAccessRequestBody:
       type: object
       required: [requestedTier]
@@ -4089,7 +4106,7 @@
         id: {type: string, format: uuid}
         kind:
           type: string
-          enum: [fallback_decision_needed, execution_place_moved_outside]
+          enum: [fallback_decision_needed, execution_place_moved_outside, reconfirm_90d]
         agentMemberId: {type: string, format: uuid}
         requestId: {type: string, format: uuid}
         grantId: {type: string, format: uuid}
@@ -9304,6 +9321,92 @@
         confirmations:
           type: array
           items: {$ref: "#/components/schemas/ClassificationConfirmationRecord"}
+
+    CreateAgentPromotionProposalRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        actingRole: {type: string, enum: [owner, workspace_admin]}
+        keepPersonalSubscription: {type: boolean, default: false}
+        keepPersonalKey: {type: boolean, default: false}
+        keepPersonalApp: {type: boolean, default: false}
+        ownerPaysConfirmed: {type: boolean, default: false}
+
+    DecideAgentPromotionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        actingRole: {type: string, enum: [owner, workspace_admin]}
+        decision: {type: string, enum: [approve, reject]}
+        keepPersonalSubscription: {type: boolean, default: false}
+        keepPersonalKey: {type: boolean, default: false}
+        keepPersonalApp: {type: boolean, default: false}
+        ownerPaysConfirmed: {type: boolean, default: false}
+
+    PromotionDecisionRecord:
+      type: object
+      required:
+        - role
+        - decidedByMemberId
+        - decision
+        - keepPersonalSubscription
+        - keepPersonalKey
+        - keepPersonalApp
+        - ownerPaysConfirmed
+        - decidedAtMs
+      properties:
+        role: {type: string, enum: [owner, workspace_admin]}
+        decidedByMemberId: {type: string, format: uuid}
+        decision: {type: string, enum: [approve, reject]}
+        keepPersonalSubscription: {type: boolean}
+        keepPersonalKey: {type: boolean}
+        keepPersonalApp: {type: boolean}
+        ownerPaysConfirmed: {type: boolean}
+        decidedAtMs: {type: integer, format: int64}
+
+    PromotionConnections:
+      type: object
+      required: [personalSubscription, personalKey, personalApp, ownerPaysConfirmed]
+      properties:
+        personalSubscription: {type: string, enum: [none, detached, retained]}
+        personalKey: {type: string, enum: [none, detached, retained]}
+        personalApp: {type: string, enum: [none, detached, retained_suspended]}
+        ownerPaysConfirmed: {type: boolean}
+
+    AgentPromotionProposalResponse:
+      type: object
+      required:
+        - schema
+        - proposalId
+        - agentId
+        - status
+        - classification
+        - coManagingOwnerId
+        - soleAdminSelfPromotion
+        - promoted
+        - promotedNow
+        - changed
+        - decisions
+        - connections
+      properties:
+        schema: {type: string, enum: [momo.agent.promotion.v1]}
+        proposalId: {type: string, format: uuid}
+        agentId: {type: string, format: uuid}
+        status: {type: string, enum: [pending, promoted, rejected]}
+        classification: {type: string, enum: [personal, team]}
+        coManagingOwnerId: {type: string, format: uuid, nullable: true}
+        soleAdminSelfPromotion: {type: boolean}
+        promoted: {type: boolean}
+        promotedNow: {type: boolean}
+        changed: {type: boolean}
+        decisions:
+          type: array
+          items: {$ref: "#/components/schemas/PromotionDecisionRecord"}
+        connections:
+          nullable: true
+          allOf:
+            - {$ref: "#/components/schemas/PromotionConnections"}
 
     CreateChannelRequest:
       type: object

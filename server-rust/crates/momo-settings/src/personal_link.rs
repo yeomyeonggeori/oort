@@ -530,7 +530,22 @@ pub async fn read_owner_key_for_agent(
             AND o.kind = 'human' AND o.status = 'active' AND o.deleted_at IS NULL \
           WHERE a.workspace_id = $1 AND a.member_id = $2 \
             AND a.invocation_scope = 'owner_only' AND a.uses_owner_key \
-            AND a.classification_status = 'classified' AND a.classification = 'personal'",
+            AND a.classification_status = 'classified' \
+            AND ( \
+              a.classification = 'personal' \
+              OR ( \
+                a.classification = 'team' \
+                AND EXISTS ( \
+                  SELECT 1 FROM agent_promotion_proposal app \
+                   WHERE app.workspace_id = a.workspace_id \
+                     AND app.agent_member_id = a.member_id \
+                     AND app.status = 'promoted' \
+                     AND app.personal_key_state = 'retained' \
+                     AND app.owner_pays_confirmed = true \
+                     AND app.retained_personal_link_id = l.id \
+                ) \
+              ) \
+            )",
     )
     .bind(workspace_id)
     .bind(agent_member_id)

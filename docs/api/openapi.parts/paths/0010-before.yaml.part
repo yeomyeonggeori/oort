@@ -3803,6 +3803,46 @@ paths:
         "422":
           description: Malformed JSON body or unknown key.
           content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+    delete:
+      tags: [membership]
+      operationId: revokeChannelAgentReadGrant
+      summary: Directly revoke an agent's live channel read grant (ADR-0229 D2 R28 · D3).
+      description: >
+        Closes a live channel read grant (`since_approved` or `history`) without
+        inserting a replacement row so only tier ① (`mention_thread`) remains when
+        the agent's channel seat and invocation permission are still valid, and
+        closes in-flight wide reads. Full human app session only; authorized for
+        either this channel's approver (R24) or the target agent's current active
+        non-guest human owner. Allowed on archived channels and while
+        `MOMO_CHANNEL_ACCESS_LAYER_ENABLED` is off. Idempotent (`changed: false`,
+        zero writes and zero audit rows) when no live grant exists; revoking a
+        live grant writes one audit row (`channel.agent_read_grant.revoked`).
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Target agent member id.
+      responses:
+        "200":
+          description: Revoked (or already-narrow idempotent) read-grant state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevokeChannelReadGrantResponse"
+        "400":
+          description: Invalid channel or agent id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session, guest (including guest owner), ordinary member, neighbor-channel admin, former owner, or outside workspace admin when an in-channel approver exists.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown channel/agent, DM, or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/agents/{agentId}/access-requests:
     post:
@@ -12703,6 +12743,127 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "422":
           description: Unknown field or malformed JSON payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/promotion-proposals:
+    post:
+      tags: [agents]
+      operationId: createAgentPromotionProposal
+      summary: Propose promoting a classified personal agent to team and record the first decision.
+      description: >
+        ADR-0229 D1-4 · R13~R15 · D3 · ADR-0228 D1 (#7756). Behind
+        `MOMO_AGENT_PROMOTION_ENABLED` (default off; answers 404 before DB access).
+        Requires a full human app session from the agent owner or an active
+        workspace admin. Records the proposer's decision without mutating agent
+        classification or connections until the counterparty approves the same
+        proposal. Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAgentPromotionProposalRequest"
+      responses:
+        "201":
+          description: Proposal created with proposer's first decision recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPromotionProposalResponse"
+        "400":
+          description: Invalid payload, missing actingRole for dual-role holder, or missing ownerPaysConfirmed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Agent owner or workspace admin on a full person session required, or admin tried to retain owner connections.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Promotion feature disabled or agent not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Classification pending, agent not personal, owner inactive, or open proposal already exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/promotion-proposals/{proposalId}/decisions:
+    post:
+      tags: [agents]
+      operationId: decideAgentPromotionProposal
+      summary: Record counterparty decision on a promotion proposal and promote once when both roles agree.
+      description: >
+        ADR-0229 D1-4 · R14 · R15 · D3 · ADR-0228 D1 (#7756). Behind
+        `MOMO_AGENT_PROMOTION_ENABLED` (default off). When both `owner` and
+        `workspace_admin` approve the exact same proposal (with two distinct
+        decisions required even when the sole workspace admin is also the owner),
+        atomically detaches unselected personal subscription/key/app connections,
+        preserves owner credentials/grants and channel read grants, and promotes
+        the agent in place to `team` with `coManagingOwnerId` set to the owner.
+        Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: proposalId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecideAgentPromotionRequest"
+      responses:
+        "200":
+          description: Decision recorded (pending, rejected, or promoted).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPromotionProposalResponse"
+        "400":
+          description: Invalid decision, missing actingRole, or missing ownerPaysConfirmed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Unauthorized caller, non-owner connection retention, or second workspace admin required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Promotion feature disabled, agent not found, or proposal not found for agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Proposal closed, decision already recorded, or agent state changed.
           content:
             application/json:
               schema:

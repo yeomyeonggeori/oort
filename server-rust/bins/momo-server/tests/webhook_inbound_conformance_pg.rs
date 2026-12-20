@@ -1376,6 +1376,14 @@ async fn inbound_reads_stored_signal_settings_blocks_departed_agent_and_ignores_
     let su = superuser_pool().await;
     let app = momo_app_pool().await;
     let fx = seed(&su, "inbound-sig").await;
+    let owner: Uuid = sqlx::query_scalar(
+        "SELECT member_id FROM workspace_membership WHERE workspace_id = $1 AND role = 'owner'",
+    )
+    .bind(fx.workspace)
+    .fetch_one(&su)
+    .await
+    .expect("owner");
+    sit(&su, fx.workspace, fx.channel, owner).await;
     let base = start_server(app.clone(), 60).await;
     let http = reqwest::Client::new();
     let token = login(&http, &base, fx.workspace, &fx.owner_email).await;
@@ -2453,6 +2461,7 @@ async fn webhook_test_signal_posts_marked_message_skips_runs_enforces_roles_and_
     .fetch_one(&su)
     .await
     .unwrap();
+    sit(&su, ws, ch, owner_id).await;
     let [adm, ch_adm, mem, gst, op, ag] = [(); 6].map(|_| Uuid::new_v4());
     let em = |id: Uuid| format!("{id}@webhook.test");
     let ag_tok = format!(

@@ -1,0 +1,7 @@
+# agent-promotion-lockdown (#7756; ADR-0229 D1-4 · R13~R15 · D3):
+# momo_app holds SELECT/INSERT/UPDATE on proposal & decision; momo_worker holds SELECT on proposal only.
+agent_promotion_proposal
+agent_promotion_decision
+allow agent_promotion_proposal momo_app SELECT,INSERT,UPDATE
+allow agent_promotion_proposal momo_worker SELECT
+allow agent_promotion_decision momo_app SELECT,INSERT,UPDATE

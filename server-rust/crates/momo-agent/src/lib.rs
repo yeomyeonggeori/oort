@@ -149,6 +149,7 @@ pub mod approval_sentence;
 pub mod card_suggest;
 pub mod channel_access_request;
 pub mod channel_read_grant;
+pub mod channel_read_reconfirm;
 pub mod classification;
 pub mod connector_trial;
 pub mod decider;
@@ -174,6 +175,7 @@ pub mod mention;
 pub mod origin;
 pub mod owner_key;
 pub mod personal;
+pub mod promotion;
 pub mod provisioning;
 pub mod routing;
 pub mod run;
@@ -270,19 +272,28 @@ pub use channel_read_grant::{
     agent_port_read_floor, can_agent_read_channel_message, classify_raw_channel_read_grant,
     downgrade_channel_read_grant_in_tx, insert_access_request_channel_read_grant_in_tx,
     insert_direct_add_channel_read_grant_in_tx, judge_channel_read_grant_manager_access,
-    judge_direct_add_grant_authority, judge_tier_downgrade, load_channel_read_grant_state_in_tx,
+    judge_channel_read_grant_revoke_access, judge_direct_add_grant_authority, judge_tier_downgrade,
+    load_agent_current_owner_in_tx, load_channel_read_grant_state_in_tx,
     load_raw_channel_read_grant_for_quick_add_in_tx, lock_live_channel_read_grant_in_tx,
     migrate_workspace_agent_channel_read_grants_in_tx, revoke_channel_read_grant_in_tx,
-    worker_read_floor, worker_read_floor_in_tx, AgentChannelReadGrant, AgentPortReadFloor,
-    ChannelMessageReadCandidate, ChannelReadAllowReason, ChannelReadDenyReason,
-    ChannelReadGrantAccessVerdict, ChannelReadGrantChannelKind, ChannelReadGrantSnapshot,
-    ChannelReadGrantSource, ChannelReadTier, ChannelReadTierTransition, ChannelReadVerdict,
-    EffectiveChannelReadGrant, MentionThreadContext, RawChannelReadGrantState,
-    RawLiveChannelReadGrant, AUDIT_CHANNEL_READ_GRANT_APPROVED,
-    AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA, AUDIT_CHANNEL_READ_GRANT_DOWNGRADED,
-    AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA, CODE_CHANNEL_ACCESS_LAYER_DISABLED,
-    CODE_CHANNEL_ARCHIVED, CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN,
-    CODE_READ_GRANT_ALREADY_EXISTS, CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
+    was_wider_channel_read_grant_revoked_since_in_tx, worker_read_floor, worker_read_floor_in_tx,
+    AgentChannelReadGrant, AgentPortReadFloor, ChannelMessageReadCandidate, ChannelReadAllowReason,
+    ChannelReadDenyReason, ChannelReadGrantAccessVerdict, ChannelReadGrantChannelKind,
+    ChannelReadGrantRevokeAuthority, ChannelReadGrantSnapshot, ChannelReadGrantSource,
+    ChannelReadTier, ChannelReadTierTransition, ChannelReadVerdict, EffectiveChannelReadGrant,
+    MentionThreadContext, RawChannelReadGrantState, RawLiveChannelReadGrant,
+    AUDIT_CHANNEL_READ_GRANT_APPROVED, AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA,
+    AUDIT_CHANNEL_READ_GRANT_DOWNGRADED, AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA,
+    AUDIT_CHANNEL_READ_GRANT_REVOKED, AUDIT_CHANNEL_READ_GRANT_REVOKED_SCHEMA,
+    CODE_CHANNEL_ACCESS_LAYER_DISABLED, CODE_CHANNEL_ARCHIVED, CODE_CHANNEL_READ_GRANT_REVOKED,
+    CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN, CODE_READ_GRANT_ALREADY_EXISTS,
+    CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
+};
+pub use channel_read_reconfirm::{
+    due_reconfirmation_cycle, emit_due_read_grant_reconfirm_notices_in_tx,
+    reconfirm_90d_notice_line, reconfirmation_recipients, ACCESS_NOTIF_KIND_RECONFIRM_90D,
+    AUDIT_CHANNEL_READ_GRANT_RECONFIRM_NOTIFIED,
+    AUDIT_CHANNEL_READ_GRANT_RECONFIRM_NOTIFIED_SCHEMA, RECONFIRM_INTERVAL_DAYS,
 };
 pub use classification::{
     active_co_managing_owner_in_tx, admin_can_manage_personal_agent_owner,
@@ -295,24 +306,24 @@ pub use classification::{
     is_active_co_managing_owner_in_tx, is_active_non_guest_human_in_tx,
     list_pending_classifications_in_tx, load_agent_classification_in_tx,
     load_agent_edit_subject_in_tx, load_agent_subject_any_status_in_tx, member_qualification_in_tx,
-    parse_stored_classification, pending_guard_allows, registrant_qualifies, resolve_agent_axes,
-    resolve_auth_location, resolve_caller_confirmation_role, resolve_execution_place,
-    resolve_team_co_owner_notice_in_tx, AgentAuthLocation, AgentAuthLocationInput, AgentAxisInput,
-    AgentClassification, AgentClassificationStatus, AgentEditSubject, AgentExecutionPlace,
-    AgentInvocationScope, AgentReadAxes, AgentRegistrationMetadata, AgentRegistrationPlan,
-    ClassificationConfirmRefusal, ClassificationConfirmationOutcome,
-    ClassificationConfirmationRecord, ClassificationEvidence, ClassificationPendingReason,
-    ClassificationSource, ConfirmationRole, ConfirmationState, LegacyAgentEvidence,
-    LegacyClassificationDecision, MemberQualificationFacts, PendingBlockedAction,
-    PendingClassificationAgentView, PersonalPauseDecision, QualifiedConfirmation,
-    RegistrationCallerRole, RegistrationRefusal, SettlementVerdict, TeamCoOwnerNoticeResolution,
-    AUDIT_ACTION_AGENT_CLASSIFICATION_SETTLED, AUDIT_SCHEMA_AGENT_CLASSIFICATION_SETTLED,
-    CODE_CLASSIFICATION_ALREADY_SETTLED, CODE_CLASSIFICATION_EVIDENCE_MISMATCH,
-    CODE_CLASSIFICATION_OWNER_REQUIRED, CODE_CLASSIFICATION_PENDING,
-    CODE_CLASSIFICATION_REVERT_NOT_ALLOWED, CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
-    CODE_PERSONAL_AGENT_ADMIN_PAUSED, CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY,
-    COHOSTED_HERMES_BASE_URL, EXECUTION_MODE_DEDICATED_RUNNER, EXECUTION_MODE_HOSTED_DIAL_IN,
-    EXECUTION_MODE_MEMBER_HOST,
+    parse_stored_classification, pending_guard_allows, promotion_promoted_audit_detail,
+    registrant_qualifies, resolve_agent_axes, resolve_auth_location,
+    resolve_caller_confirmation_role, resolve_execution_place, resolve_team_co_owner_notice_in_tx,
+    AgentAuthLocation, AgentAuthLocationInput, AgentAxisInput, AgentClassification,
+    AgentClassificationStatus, AgentEditSubject, AgentExecutionPlace, AgentInvocationScope,
+    AgentReadAxes, AgentRegistrationMetadata, AgentRegistrationPlan, ClassificationConfirmRefusal,
+    ClassificationConfirmationOutcome, ClassificationConfirmationRecord, ClassificationEvidence,
+    ClassificationPendingReason, ClassificationSource, ConfirmationRole, ConfirmationState,
+    LegacyAgentEvidence, LegacyClassificationDecision, MemberQualificationFacts,
+    PendingBlockedAction, PendingClassificationAgentView, PersonalPauseDecision,
+    QualifiedConfirmation, RegistrationCallerRole, RegistrationRefusal, SettlementVerdict,
+    TeamCoOwnerNoticeResolution, AUDIT_ACTION_AGENT_CLASSIFICATION_SETTLED,
+    AUDIT_SCHEMA_AGENT_CLASSIFICATION_SETTLED, CODE_CLASSIFICATION_ALREADY_SETTLED,
+    CODE_CLASSIFICATION_EVIDENCE_MISMATCH, CODE_CLASSIFICATION_OWNER_REQUIRED,
+    CODE_CLASSIFICATION_PENDING, CODE_CLASSIFICATION_REVERT_NOT_ALLOWED,
+    CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION, CODE_PERSONAL_AGENT_ADMIN_PAUSED,
+    CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY, COHOSTED_HERMES_BASE_URL,
+    EXECUTION_MODE_DEDICATED_RUNNER, EXECUTION_MODE_HOSTED_DIAL_IN, EXECUTION_MODE_MEMBER_HOST,
 };
 pub use decider::{
     action_required_role, decider_gate, gate_plan, pinned_expression_subject, pinned_target_agent,
@@ -447,6 +458,18 @@ pub use personal::{
     find_owned_personal_agent_in_tx, find_owner_personal_agent_in_tx,
     list_owner_personal_agents_in_tx, lock_personal_agent_in_tx, mark_personal_agent_in_tx,
     personal_agent_label, set_personal_agent_enabled_in_tx, MarkOutcome, PersonalAgentRow,
+};
+pub use promotion::{
+    blocks_personal_app_reads_while_team_in_tx, decide_agent_promotion_in_tx,
+    evaluate_promotion_decisions, propose_agent_promotion_in_tx, resolve_promotion_caller_role,
+    validate_promotion_retention, PromotionConnectionOutcome, PromotionDecisionKind,
+    PromotionDecisionRecord, PromotionDecisionRole, PromotionOutcome, PromotionProposalStatus,
+    PromotionRefusal, PromotionRetentionInput, PromotionVerdict, QualifiedPromotionDecision,
+    AUDIT_ACTION_AGENT_PROMOTION_DECIDED, AUDIT_ACTION_AGENT_PROMOTION_PROMOTED,
+    AUDIT_ACTION_AGENT_PROMOTION_PROPOSED, AUDIT_SCHEMA_AGENT_PROMOTION, CODE_ACTING_ROLE_REQUIRED,
+    CODE_OWNER_ONLY_CONNECTION_SELECTION, CODE_OWNER_PAYS_CONFIRMATION_REQUIRED,
+    CODE_PERSONAL_AGENT_REQUIRED, CODE_PROMOTION_DECISION_EXISTS, CODE_PROMOTION_OWNER_INACTIVE,
+    CODE_PROMOTION_PROPOSAL_CLOSED, CODE_PROMOTION_PROPOSAL_EXISTS, CODE_SECOND_ADMIN_REQUIRED,
 };
 pub use provisioning::{
     agent_owner_in_tx, create_agent_identity_in_tx, default_enabled_tools,

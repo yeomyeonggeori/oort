@@ -271,7 +271,7 @@ pub fn is_human_callable_agent_in_channel(
     true
 }
 
-fn sanitize_agent_label(agent_display_name: &str) -> String {
+pub(crate) fn sanitize_agent_label(agent_display_name: &str) -> String {
     let cleaned: String = agent_display_name
         .chars()
         .filter(|ch| !ch.is_control())
@@ -473,7 +473,7 @@ fn parse_execution_place(raw: &str) -> Option<AgentExecutionPlace> {
         .find(|place| place.as_str() == raw)
 }
 
-fn decode_notification_row(
+pub(crate) fn decode_notification_row(
     row: &sqlx::postgres::PgRow,
 ) -> Result<ChannelAccessNotification, DbError> {
     let tier_raw: Option<String> = row.try_get("requested_tier")?;

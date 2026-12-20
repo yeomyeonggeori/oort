@@ -9,6 +9,7 @@ DELETE	/v1/workspaces/{ws}/agents/{agent}/expression-grant	routes::expression_gr
 DELETE	/v1/workspaces/{ws}/agents/{agent}/model-login/{login_id}	routes::login_relay::model_cancel	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant	routes::agent_team_memory_grants::revoke	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/bans/{ban}	routes::member_lifecycle::delete_ban	auth::require_principal	-
+DELETE	/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant	routes::channels::revoke_agent_read_grant	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/channels/{ch}/closure	routes::dm_closure::delete	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/channels/{ch}/members/me	routes::member_lifecycle::leave_channel	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/channels/{ch}/members/{member}	routes::channels::remove_member	auth::require_principal	-
@@ -296,6 +297,8 @@ POST	/v1/workspaces/{ws}/agents/{agent}/gateway/jobs/{job}/lease/release	routes:
 POST	/v1/workspaces/{ws}/agents/{agent}/gateway/jobs/{job}/lease/renew	routes::agent_gateway::renew_lease	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/model-login	routes::login_relay::model_start	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/model-login/{login_id}/complete	routes::login_relay::model_complete	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agents/{agent}/promotion-proposals	routes::agent_promotion::propose	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agents/{agent}/promotion-proposals/{proposal}/decisions	routes::agent_promotion::decide	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/rest	routes::team_agent_lifecycle::rest	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/restore	routes::team_agent_lifecycle::restore	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/wake	routes::team_agent_lifecycle::wake	auth::require_principal	-
@@ -403,6 +406,7 @@ POST	/v1/workspaces/{ws}/team-subscription-turns/logins/reconnect	routes::team_s
 POST	/v1/workspaces/{ws}/teammate-forwards/{forward}/decision	routes::hosted_agent_connections::decide_teammate_forward	auth::require_principal	-
 POST	/v1/workspaces/{ws}/threads/read-all	routes::thread_follow::read_all	auth::require_principal	member_write(rate_limit::MemberWrite::ThreadReadAll)
 POST	/v1/workspaces/{ws}/webhooks	routes::webhooks::create	auth::require_principal	-
+POST	/v1/workspaces/{ws}/webhooks/{installation}/assignee-decision	routes::webhooks::decide_assignee	auth::require_principal	-
 POST	/v1/workspaces/{ws}/webhooks/{installation}/rotate	routes::webhooks::rotate	auth::require_principal	-
 POST	/v1/workspaces/{ws}/webhooks/{installation}/test	routes::webhooks::send_test	auth::require_principal	-
 POST	/v1/workspaces/{ws}/work-controls	routes::work_controls::create	auth::require_principal	-
