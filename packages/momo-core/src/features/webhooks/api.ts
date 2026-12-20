@@ -12,7 +12,7 @@
 //   PATCH  /v1/workspaces/{ws}/webhooks/{id}                updateWebhookInstallation
 //   POST   /v1/workspaces/{ws}/webhooks/{id}/assignee-decision decideWebhookAssignee
 //   POST   /v1/workspaces/{ws}/webhooks/{id}/test           sendTestWebhookSignal
-//   GET    /v1/workspaces/{ws}/webhooks/{id}/deliveries     listWebhookDeliveries
+//   GET    /v1/workspaces/{ws}/webhooks/{id}/receipts       listWebhookReceipts
 //
 // ## The secret boundary (ADR-0004 in spirit, ADR-0115 in letter)
 //
@@ -357,13 +357,16 @@ export function sendTestWebhookSignal(
 }
 
 /** Recent receive log (up to 50 items, rejections included, 0 body). */
-export function listWebhookDeliveries(
+export function listWebhookReceipts(
   workspaceId: string,
   installationId: string,
-  limit = 50
+  options?: { signal?: AbortSignal }
 ): Promise<unknown> {
-  const bounded = Math.max(1, Math.min(50, Math.floor(limit)));
   return webhookRequest(
-    `${installation(workspaceId, installationId)}/deliveries?limit=${bounded}`
+    `${installation(workspaceId, installationId)}/receipts`,
+    {
+      cache: "no-store",
+      ...(options?.signal ? { signal: options.signal } : {}),
+    }
   );
 }
