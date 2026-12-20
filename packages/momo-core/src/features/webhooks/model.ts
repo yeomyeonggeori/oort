@@ -120,13 +120,15 @@ export interface InboundWebhookDelivery {
   isTest: boolean;
 }
 
-/** Result of sending 1 test signal (ADR-0115 amendment 1, ADR-0235 D10). */
+/** Result of sending 1 test signal (`WebhookTestResponse`, ADR-0115 amendment 1, ADR-0235 D10). */
 export interface TestWebhookSignalResult {
-  signalId?: string;
-  messageId?: string;
-  testMarker: true;
-  jobsCreated: 0;
-  prsCreated: 0;
+  installationId: string;
+  channelId: string;
+  messageId: string;
+  seq: number;
+  test: true;
+  /** Distinguishes server `requestExample` without copying path, headers, or body. */
+  requestExampleSource: "server_example";
 }
 
 export const WEBHOOK_LABEL_MAX = 80;
@@ -647,26 +649,40 @@ export function parseInboundDeliveries(wire: unknown): InboundWebhookDelivery[] 
     .map(({ entry }) => entry);
 }
 
-/**
- * Parse the test-signal response. A test signal MUST produce 0 jobs and 0 PRs
- * (ADR-0115 amendment 1, ADR-0235 D10).
- */
-export function parseTestWebhookSignal(wire: unknown): TestWebhookSignalResult {
+function isValidServerRequestExample(value: unknown): boolean {
+  const ex = record(value);
+  const path = str(ex, "path");
+  const headers = record(ex?.["headers"]);
+  return (
+    ex !== null && str(ex, "method") === "POST" && Boolean(path?.trim()) &&
+    headers !== null && Object.values(headers).every((v) => typeof v === "string") &&
+    record(ex["body"]) !== null
+  );
+}
+
+/** Parse `WebhookTestResponse` (ADR-0115 amendment 1, ADR-0235 D10) without copying `requestExample` values. */
+export function parseTestWebhookSignal(
+  wire: unknown,
+  expected: { installationId: string; channelId: string }
+): TestWebhookSignalResult {
   const row = record(wire);
-  if (!row) throw new WireShapeError();
-  const jobsCreated = num(row, "jobsCreated") ?? 0;
-  const prsCreated = num(row, "prsCreated") ?? 0;
-  const testMarker = bool(row, "testMarker");
-  if (testMarker === false || jobsCreated !== 0 || prsCreated !== 0) {
+  if (!row || bool(row, "test") !== true) throw new WireShapeError();
+  const installationId = str(row, "installationId");
+  const channelId = str(row, "channelId");
+  const messageId = str(row, "messageId");
+  const seq = num(row, "seq");
+  const sameId = (a: string | undefined, b: string): a is string =>
+    Boolean(a && b) && a!.trim() === a && a!.toLowerCase() === b.toLowerCase();
+  if (
+    !sameId(installationId, expected.installationId) ||
+    !sameId(channelId, expected.channelId) ||
+    !messageId?.trim() ||
+    seq === undefined || !Number.isSafeInteger(seq) || seq < 1 ||
+    !isValidServerRequestExample(row["requestExample"])
+  ) {
     throw new WireShapeError();
   }
-  return {
-    signalId: str(row, "signalId"),
-    messageId: str(row, "messageId"),
-    testMarker: true,
-    jobsCreated: 0,
-    prsCreated: 0,
-  };
+  return { installationId, channelId, messageId, seq, test: true, requestExampleSource: "server_example" };
 }
 
 // --- authorization, channel eligibility & assignment ------------------------

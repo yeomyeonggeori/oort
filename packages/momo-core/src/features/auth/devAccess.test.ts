@@ -4,10 +4,21 @@ import { NetworkError } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
 import {
+  allowedDevScopesForPolicy,
   buildCreateDevCredentialBody,
   createDevCredential,
+  DEV_ALL_KNOWN_SCOPES,
+  DEV_BASE_SCOPES,
+  DEV_READ_SCOPES,
+  DEV_READ_DEPENDENT_SCOPES,
+  DEV_READ_WRITE_SCOPES,
+  DEV_REQUIRED_READ_SCOPES,
+  DEV_SCOPES,
+  DEV_WORK_SCOPES,
+  DevCustomScopesError,
   devAccessError,
   getDevAccessPolicy,
+  isDevScope,
   listDevCredentials,
   parseCreatedDevCredential,
   parseDevAccessPolicy,
@@ -15,7 +26,9 @@ import {
   parseDevCredentialList,
   parseRevokeDevCredential,
   revokeDevCredential,
+  validateDevCustomScopes,
   type CreateDevCredentialInput,
+  type DevAccessPolicy,
 } from "./devAccess";
 
 // #4663: developer access wire (ADR-0216 D2, D3, D6, D7). The JSON below is the shape
@@ -626,5 +639,116 @@ describe("mcp-E3 / mcp-E4 / mcp-E8 wire contract (#7456)", () => {
     ["cappedScopes with non-string", { cappedScopes: ["dev:search", 9] }],
   ])("refuses a credential row with %s", (_name, patch) => {
     expect(() => parseDevCredential({ ...CARD, ...patch })).toThrow(WireShapeError);
+  });
+});
+
+describe("custom dev scopes validation and OpenAPI policy contrast (#7874)", () => {
+  const OPEN_POLICY: DevAccessPolicy = {
+    policy: "members", allowedScopes: [...DEV_ALL_KNOWN_SCOPES], guestsAllowed: true, canCreate: true, canManageAll: false,
+  };
+  const CUSTOM_BASE: CreateDevCredentialInput = { ...BASE_INPUT, preset: "custom" };
+
+  it("refuses read-dependent scopes when any one read scope is missing, allows members:read alone, and never adds scopes", () => {
+    for (const missing of DEV_REQUIRED_READ_SCOPES) {
+      const partial = DEV_REQUIRED_READ_SCOPES.filter((s) => s !== missing);
+      for (const dep of DEV_READ_DEPENDENT_SCOPES) {
+        const input = Object.freeze([...partial, dep]);
+        expect(validateDevCustomScopes(input)).toEqual({ ok: false, reason: "missing_read_scopes", scopes: [missing] });
+        expect(() => buildCreateDevCredentialBody({ ...CUSTOM_BASE, scopes: input })).toThrow(DevCustomScopesError);
+      }
+      expect(validateDevCustomScopes([...partial, "dev:members:read"])).toEqual({ ok: true, scopes: [...partial, "dev:members:read"] });
+    }
+    for (const dep of DEV_READ_DEPENDENT_SCOPES) {
+      const wanted = new Set<string>([...DEV_REQUIRED_READ_SCOPES, dep]);
+      expect(validateDevCustomScopes([...wanted])).toEqual({ ok: true, scopes: DEV_BASE_SCOPES.filter((s) => wanted.has(s)) });
+    }
+    const membersOnly = Object.freeze(["dev:members:read"]);
+    expect(validateDevCustomScopes(membersOnly)).toEqual({ ok: true, scopes: ["dev:members:read"] });
+    expect(buildCreateDevCredentialBody({ ...CUSTOM_BASE, scopes: membersOnly }).scopes).toEqual(["dev:members:read"]);
+    expect(validateDevCustomScopes([])).toEqual({ ok: false, reason: "empty", scopes: [] });
+  });
+
+  it("blocks dms:open and members:read on restricted channels, keeps guests read-only, blocks capped/unknown scopes, and keeps fixed presets", async () => {
+    for (const restricted of ["dev:dms:open", "dev:members:read"] as const) {
+      const scopes = restricted === "dev:dms:open" ? [...DEV_REQUIRED_READ_SCOPES, restricted] : [restricted];
+      expect(validateDevCustomScopes(scopes, { channelRestricted: true })).toEqual({ ok: false, reason: "channel_restricted_scope", scopes: [restricted] });
+      expect(() => buildCreateDevCredentialBody({ ...CUSTOM_BASE, scopes, channelIds: [CHANNEL_A] })).toThrow(DevCustomScopesError);
+    }
+    const restrictedOk = [...DEV_REQUIRED_READ_SCOPES, "dev:search", "dev:reactions:write", "dev:read-state:write"];
+    expect(buildCreateDevCredentialBody({ ...CUSTOM_BASE, scopes: restrictedOk, channelIds: [CHANNEL_A] }).scopes).toEqual(restrictedOk);
+    expect(allowedDevScopesForPolicy(OPEN_POLICY, { isGuest: true })).toEqual(DEV_READ_SCOPES);
+    expect(validateDevCustomScopes([...DEV_REQUIRED_READ_SCOPES, "dev:search"], { isGuest: true, policy: OPEN_POLICY })).toEqual({
+      ok: false, reason: "guest_read_only", scopes: ["dev:search"],
+    });
+    expect(validateDevCustomScopes(DEV_REQUIRED_READ_SCOPES, { isGuest: true, policy: OPEN_POLICY })).toEqual({
+      ok: true, scopes: [...DEV_REQUIRED_READ_SCOPES],
+    });
+    installHost();
+    const seen = stubFetch(() => jsonResponse(CREATED, 201));
+    await expect(createDevCredential(WS, { ...CUSTOM_BASE, policy: { ...OPEN_POLICY, allowedScopes: [...DEV_READ_SCOPES] }, scopes: [...DEV_REQUIRED_READ_SCOPES, "dev:search"] }))
+      .rejects.toMatchObject({ name: "DevCustomScopesError", reason: "scope_capped", scopes: ["dev:search"] });
+    await expect(createDevCredential(WS, { ...CUSTOM_BASE, policy: { ...OPEN_POLICY, allowedScopes: [...DEV_BASE_SCOPES, "dev:future:write"] }, scopes: [...DEV_REQUIRED_READ_SCOPES, "dev:future:write"] }))
+      .rejects.toMatchObject({ name: "DevCustomScopesError", reason: "unknown_scope", scopes: ["dev:future:write"] });
+    await expect(createDevCredential(WS, { ...CUSTOM_BASE, policy: { ...OPEN_POLICY, allowedScopes: [] }, scopes: DEV_READ_SCOPES }))
+      .rejects.toMatchObject({ name: "DevCustomScopesError", reason: "scope_capped" });
+    expect(seen).toHaveLength(0);
+    expect("scopes" in buildCreateDevCredentialBody(BASE_INPUT)).toBe(false);
+    expect(buildCreateDevCredentialBody({ ...BASE_INPUT, preset: "read_write" }).scopes).toEqual(DEV_READ_WRITE_SCOPES);
+  });
+
+  it("separates base seven and work-enabled nine groups, rejects work:write alone, and deduplicates repeated scopes", () => {
+    expect(DEV_SCOPES).toHaveLength(5);
+    expect(DEV_BASE_SCOPES).toHaveLength(10);
+    expect(DEV_WORK_SCOPES).toEqual(["dev:work:read", "dev:work:write"]);
+    for (const s of DEV_WORK_SCOPES) expect(isDevScope(s)).toBe(false);
+    expect(allowedDevScopesForPolicy(OPEN_POLICY)).toEqual([...DEV_BASE_SCOPES]);
+    expect(allowedDevScopesForPolicy(OPEN_POLICY, { includeWorkScopes: true })).toEqual([...DEV_ALL_KNOWN_SCOPES]);
+    expect(validateDevCustomScopes(["dev:work:read"], { policy: OPEN_POLICY })).toEqual({ ok: false, reason: "work_unavailable", scopes: ["dev:work:read"] });
+    expect(validateDevCustomScopes(["dev:work:write"], { includeWorkScopes: true, policy: OPEN_POLICY })).toEqual({ ok: false, reason: "missing_work_read", scopes: ["dev:work:read"] });
+    expect(validateDevCustomScopes([...DEV_REQUIRED_READ_SCOPES, "dev:work:write"], { includeWorkScopes: true, policy: OPEN_POLICY })).toEqual({ ok: false, reason: "missing_work_read", scopes: ["dev:work:read"] });
+    expect(validateDevCustomScopes(["dev:work:read", "dev:work:write"], { includeWorkScopes: true, channelRestricted: true, policy: OPEN_POLICY })).toEqual({ ok: true, scopes: ["dev:work:read", "dev:work:write"] });
+    expect(buildCreateDevCredentialBody({
+      ...CUSTOM_BASE,
+      scopes: ["dev:search", "dev:inbox:read", "dev:channels:read", "dev:messages:read", "dev:search", "DEV:SEARCH"],
+    }).scopes).toEqual(["dev:channels:read", "dev:messages:read", "dev:inbox:read", "dev:search"]);
+  });
+
+  it("contrasts pre-revoked denials against repeated identical requests and keeps only server-allowed scopes for guest, archived, and private channels", async () => {
+    installHost();
+    const queue: Array<() => Response> = [
+      () => jsonResponse(OPEN_POLICY),
+      () => jsonResponse({ ...OPEN_POLICY, policy: "off", canCreate: false }),
+      () => jsonResponse({ error: { message: "denied", code: "dev_access_denied" } }, 403),
+      () => jsonResponse({ error: { message: "capped", code: "dev_scope_capped" } }, 400),
+      () => jsonResponse({ ...CREATED, scopes: [...DEV_READ_SCOPES, "dev:search"], channelIds: [CHANNEL_A] }, 201),
+      () => jsonResponse({ ...CREATED, scopes: [...DEV_READ_SCOPES, "dev:search"], channelIds: [CHANNEL_A] }, 201),
+      () => jsonResponse({ ...REVOKED, revokedNow: true }),
+      () => jsonResponse({ ...REVOKED, revokedNow: false }),
+      () => jsonResponse({ ...OPEN_POLICY, allowedScopes: ["dev:identity", "dev:channels:read"] }),
+      () => jsonResponse({ error: { message: "channelIds must name channels you are a member of" } }, 400),
+    ];
+    const seen = stubFetch(() => (queue.shift() ?? (() => jsonResponse({}, 500)))());
+
+    const livePolicy = await getDevAccessPolicy(WS);
+    const revokedPolicy = await getDevAccessPolicy(WS);
+    expect(validateDevCustomScopes(["dev:members:read"], { policy: revokedPolicy })).toEqual({ ok: false, reason: "policy_denied", scopes: [] });
+    const req: CreateDevCredentialInput = { ...CUSTOM_BASE, policy: livePolicy, scopes: [...DEV_REQUIRED_READ_SCOPES, "dev:search"], channelIds: [CHANNEL_A] };
+    expect(devAccessError(await caught(createDevCredential(WS, req)))).toEqual({ kind: "access_denied" });
+    expect(devAccessError(await caught(createDevCredential(WS, req)))).toEqual({ kind: "invalid" });
+
+    const first = await createDevCredential(WS, req);
+    const second = await createDevCredential(WS, req);
+    expect(seen[4]?.body).toEqual(seen[5]?.body);
+    expect(first.scopes).toEqual([...DEV_READ_SCOPES, "dev:search"]);
+    expect(second.channelIds).toEqual([CHANNEL_A]);
+    await expect(revokeDevCredential(WS, CARD_ID)).resolves.toEqual({ id: CARD_ID, kind: "card", revokedNow: true });
+    await expect(revokeDevCredential(WS, CARD_ID)).resolves.toEqual({ id: CARD_ID, kind: "card", revokedNow: false });
+
+    const narrowedGuestPolicy = await getDevAccessPolicy(WS);
+    expect(allowedDevScopesForPolicy(narrowedGuestPolicy, { isGuest: true })).toEqual(["dev:identity", "dev:channels:read"]);
+    expect(allowedDevScopesForPolicy({ ...OPEN_POLICY, guestsAllowed: false }, { isGuest: true })).toEqual([]);
+    const privateOrArchived = await caught(createDevCredential(WS, { ...CUSTOM_BASE, policy: livePolicy, scopes: DEV_REQUIRED_READ_SCOPES, channelIds: [CHANNEL_B] }));
+    expect(devAccessError(privateOrArchived)).toEqual({ kind: "invalid" });
+    expect(seen[9]?.body).toMatchObject({ channelIds: [CHANNEL_B], scopes: [...DEV_REQUIRED_READ_SCOPES] });
   });
 });

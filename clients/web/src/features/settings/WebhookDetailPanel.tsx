@@ -195,8 +195,8 @@ export function WebhookDetailPanel({
               data-testid={`webhook-test-result-${installation.id}`}
             >
               {formatMessage("inboundWebhooks.row.testSignalDone", {
-                jobs: testResult.jobsCreated,
-                prs: testResult.prsCreated,
+                jobs: 0,
+                prs: 0,
               })}
             </p>
           )}
