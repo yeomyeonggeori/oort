@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
 import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit/i18n";
@@ -8,6 +9,7 @@ import { WireShapeError } from "../../lib/wire";
 import {
   buildCreateWebhookPayload,
   buildUpdateWebhookPayload,
+  sendTestWebhookSignal,
 } from "./api";
 import {
   AUTOMATION_STAGES,
@@ -847,28 +849,64 @@ describe("parseInboundDeliveries (max 50, rejections included, 0 body) & test si
     expect(flat).not.toContain(SLACK_URL_TOKEN);
   });
 
-  it("validates test signal produces 0 jobs and 0 PRs", () => {
-    expect(
-      parseTestWebhookSignal({
-        signalId: "sig-test-1",
-        messageId: "msg-test-1",
-        testMarker: true,
-        jobsCreated: 0,
-        prsCreated: 0,
-      })
-    ).toEqual({
-      signalId: "sig-test-1",
-      messageId: "msg-test-1",
-      testMarker: true,
-      jobsCreated: 0,
-      prsCreated: 0,
+  it("validates WebhookTestResponse (201, test=true, target ids, messageId/seq) and never copies requestExample", async () => {
+    const [INST_ID, CH_ID, MSG_ID] = ["9a1", "201", "501"].map((n) => `019f9b10-0000-7000-8000-000000000${n}`);
+    const target = { installationId: INST_ID, channelId: CH_ID };
+    const ex = {
+      method: "POST", path: `/v1/webhooks/${WORKSPACE}/${INST_ID}`,
+      headers: { "Content-Type": "application/json", "X-Probe": "HDR_NO_COPY" },
+      body: { text: "Test signal from oort", event_type: "test", probe: "BODY_NO_COPY" },
+    };
+    const valid = { installationId: INST_ID, channelId: CH_ID, messageId: MSG_ID, seq: 12, test: true, requestExample: ex };
+    const parsed = parseTestWebhookSignal(valid, target);
+    expect(parsed).toEqual({
+      installationId: INST_ID, channelId: CH_ID, messageId: MSG_ID, seq: 12, test: true, requestExampleSource: "server_example",
     });
-    expect(() =>
-      parseTestWebhookSignal({ testMarker: true, jobsCreated: 1, prsCreated: 0 })
-    ).toThrow(WireShapeError);
-    expect(() =>
-      parseTestWebhookSignal({ testMarker: true, jobsCreated: 0, prsCreated: 1 })
-    ).toThrow(WireShapeError);
+    const flat = JSON.stringify(parsed);
+    expect(flat).not.toContain(ex.path);
+    expect(flat).not.toContain("HDR_NO_COPY");
+    expect(flat).not.toContain("BODY_NO_COPY");
+    expect(flat).not.toContain("jobsCreated");
+    expect(parseTestWebhookSignal({
+      ...valid,
+      requestExample: { method: "POST", path: "/hooks/<webhook-token>", headers: { "Content-Type": "application/json" }, body: { text: "Test signal from oort" } },
+    }, target).requestExampleSource).toBe("server_example");
+
+    const badPayloads = [
+      {}, { testMarker: true, jobsCreated: 0, prsCreated: 0, messageId: MSG_ID },
+      { ...valid, test: false }, { ...valid, test: undefined },
+      { ...valid, installationId: "019f9b10-0000-7000-8000-0000000009ff" }, { ...valid, channelId: "019f9b10-0000-7000-8000-0000000002ff" },
+      { ...valid, messageId: "" }, { ...valid, seq: 0 }, { ...valid, seq: 1.5 },
+      { ...valid, requestExample: undefined }, { ...valid, requestExample: { ...ex, method: "GET" } },
+    ];
+    for (const bad of badPayloads) expect(() => parseTestWebhookSignal(bad, target)).toThrow(WireShapeError);
+
+    const noop = () => {};
+    const session: SessionPort = {
+      getAccessToken: () => "bearer-1", getRefreshToken: () => null, getPersistedSession: () => null,
+      applyLogin: noop, applyRotation: noop, markAuthExpired: noop, clearSession: noop,
+    };
+    installCoreHost({ apiBase: () => BASE, absoluteApiBase: () => BASE, buildMode: () => "test", session });
+    const logSpy = vi.spyOn(console, "log").mockImplementation(noop);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(noop);
+    try {
+      const okFetch = vi.fn(async () => new Response(JSON.stringify(valid), { status: 201 }));
+      vi.stubGlobal("fetch", okFetch);
+      expect(parseTestWebhookSignal(await sendTestWebhookSignal(WORKSPACE, INST_ID), target).seq).toBe(12);
+      expect(okFetch).toHaveBeenCalledTimes(1);
+      vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(valid), { status: 200 })));
+      await expect(sendTestWebhookSignal(WORKSPACE, INST_ID)).rejects.toBeInstanceOf(WireShapeError);
+      for (const status of [403, 404, 409]) {
+        vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status })));
+        await expect(sendTestWebhookSignal(WORKSPACE, INST_ID)).rejects.toMatchObject({ status });
+      }
+      const dropFetch = vi.fn(async () => { throw new TypeError("connection lost"); });
+      vi.stubGlobal("fetch", dropFetch);
+      await expect(sendTestWebhookSignal(WORKSPACE, INST_ID)).rejects.toBeInstanceOf(NetworkError);
+      expect(dropFetch).toHaveBeenCalledTimes(1);
+      expect(logSpy).not.toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally { logSpy.mockRestore(); warnSpy.mockRestore(); vi.unstubAllGlobals(); resetCoreHost(); }
   });
 });
 

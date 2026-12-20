@@ -36,7 +36,8 @@ import type {
 
 async function webhookRequest(
   path: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  expectedStatus?: number
 ): Promise<unknown> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
@@ -53,7 +54,10 @@ async function webhookRequest(
     const code = typeof body?.error?.code === "string" ? body.error.code : undefined;
     throw new ApiError(res.status, body?.error?.message ?? `HTTP ${res.status}`, code);
   }
-  return responseRecord(res.json<unknown>());
+  if (expectedStatus !== undefined && res.status !== expectedStatus) {
+    throw new WireShapeError();
+  }
+  return responseRecord(res.jsonOrNull<unknown>());
 }
 
 function collection(workspaceId: string): string {
@@ -335,16 +339,21 @@ export function parseWebhookAssigneeDecision(
 
 /**
  * Send 1 test signal through the server (ADR-0115 amendment 1, ADR-0235 D10).
- * Posts 1 marked test message to the channel with 0 jobs and 0 PRs.
+ * Expects HTTP 201 (`WebhookTestResponse`); never retries on response loss.
  */
 export function sendTestWebhookSignal(
   workspaceId: string,
   installationId: string
 ): Promise<unknown> {
-  return webhookRequest(`${installation(workspaceId, installationId)}/test`, {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
+  return webhookRequest(
+    `${installation(workspaceId, installationId)}/test`,
+    {
+      method: "POST",
+      cache: "no-store",
+      body: JSON.stringify({}),
+    },
+    201
+  );
 }
 
 /** Recent receive log (up to 50 items, rejections included, 0 body). */

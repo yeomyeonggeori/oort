@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { ApiError, type Channel, type RosterMember } from "@momo/core/lib/api";
+import { NetworkError } from "@momo/core/lib/http";
 import {
   createWebhookInstallation,
   decideWebhookAssignee,
@@ -908,11 +909,17 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
 
   it("handles S6 details: last received, today count, body-free deliveries with rejections, test signal (0 jobs/0 PRs), separate pauses, 24h vs immediate recreate, and keeps revoked rows", async () => {
     vi.mocked(sendTestWebhookSignal).mockResolvedValue({
-      signalId: "sig-test-9",
-      messageId: "msg-test-9",
-      testMarker: true,
-      jobsCreated: 0,
-      prsCreated: 0,
+      installationId: INST_ACTIVE,
+      channelId: CH_QA,
+      messageId: "00000000-0000-7000-8000-000000000809",
+      seq: 9,
+      test: true,
+      requestExample: {
+        method: "POST",
+        path: `/v1/webhooks/${WS}/${INST_ACTIVE}`,
+        headers: { "Content-Type": "application/json", "X-Momo-Signature": "<hmac-sha256-hex>" },
+        body: { text: "Test signal from oort", event_type: "test" },
+      },
     });
     vi.mocked(updateWebhookInstallation).mockResolvedValue({
       installation: { ...defaultInstallations()[0], status: "paused" },
@@ -2085,6 +2092,118 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
       await clickId(`webhook-details-toggle-${INST_PAUSED_AUTO}`);
       await clickId(`webhook-assignee-accept-${INST_PAUSED_AUTO}`);
       expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    });
+  });
+
+  describe("test signal contract & security (#7867)", () => {
+    const testWire = (installationId: string, channelId: string, seq = 1) => ({
+      installationId, channelId, messageId: `00000000-0000-7000-8000-00000000080${seq}`, seq, test: true,
+      requestExample: {
+        method: "POST", path: `/v1/webhooks/${WS}/${installationId}`,
+        headers: { "Content-Type": "application/json", "X-Probe": "EX_HEADER_NEVER_COPY" },
+        body: { text: "Test signal from oort", probe: "EX_BODY_NEVER_COPY" },
+      },
+    });
+    const mountWithClient = async (client: QueryClient) => {
+      const locale = await koreanLocale();
+      await act(async () => {
+        root.render(
+          <LocaleProvider locale={locale}>
+            <QueryClientProvider client={client}><WebhookSection workspaceId={WS} memberId={ADMIN_ID} offline={false} /></QueryClientProvider>
+          </LocaleProvider>
+        );
+      });
+      await flush();
+    };
+    const clickTest = async (id: string) => {
+      if (!container.querySelector(`[data-testid="webhook-test-${id}"]`)) {
+        await act(async () => { container.querySelector<HTMLButtonElement>(`[data-testid="webhook-details-toggle-${id}"]`)!.click(); });
+        await flush();
+      }
+      await act(async () => { container.querySelector<HTMLButtonElement>(`[data-testid="webhook-test-${id}"]`)!.click(); });
+      await flush();
+    };
+
+    it("rejects empty, test=false, legacy jobsCreated, and wrong-target responses, and never copies requestExample", async () => {
+      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+      try {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+        await mountWithClient(client);
+        const bads = [
+          {}, { testMarker: true, jobsCreated: 0, prsCreated: 0 }, { ...testWire(INST_ACTIVE, CH_QA), test: false },
+          testWire(INST_PAUSED_AUTO, CH_QA), testWire(INST_ACTIVE, CH_PRIVATE_JOINED),
+        ];
+        for (const bad of bads) {
+          vi.mocked(sendTestWebhookSignal).mockResolvedValueOnce(bad);
+          await clickTest(INST_ACTIVE);
+          expect(container.querySelector(`[data-testid="webhook-test-result-${INST_ACTIVE}"]`)).toBeNull();
+          expect(container.querySelector('[role="alert"]')).not.toBeNull();
+        }
+        vi.mocked(sendTestWebhookSignal).mockResolvedValueOnce(testWire(INST_ACTIVE, CH_QA, 7));
+        await clickTest(INST_ACTIVE);
+        const resultEl = container.querySelector(`[data-testid="webhook-test-result-${INST_ACTIVE}"]`);
+        expect(resultEl).not.toBeNull();
+        const stored = (resultEl?.textContent ?? "") + JSON.stringify(client.getMutationCache().getAll().map((m) => m.state.data));
+        expect(stored).not.toContain(`/v1/webhooks/${WS}/${INST_ACTIVE}`);
+        expect(stored + container.textContent).not.toContain("EX_HEADER_NEVER_COPY");
+        expect(stored + container.textContent).not.toContain("EX_BODY_NEVER_COPY");
+        expect(logSpy).not.toHaveBeenCalled();
+      } finally { logSpy.mockRestore(); }
+    });
+
+    it("blocks guest, archived, confidential, outside-private, and revoked-permission (403) while allowing joined private channel", async () => {
+      await renderSection({ memberId: GUEST_ID });
+      expect(container.querySelector(`[data-testid="webhook-test-${INST_ACTIVE}"]`)).toBeNull();
+      expect(sendTestWebhookSignal).toHaveBeenCalledTimes(0);
+
+      const [PRIV_OK, PRIV_OUT, CONF] = ["911", "912", "913"].map((n) => `00000000-0000-7000-8000-000000000${n}`);
+      mockChannels = mockChannels.map((c) => (c.id === CH_QA ? { ...c, archivedAtMs: 1_754_800_000_000 } : c));
+      vi.mocked(listWebhookInstallations).mockResolvedValue({
+        installations: [
+          defaultInstallations()[0],
+          { ...defaultInstallations()[0], id: PRIV_OK, channelId: CH_PRIVATE_JOINED, label: "Joined Private" },
+          { ...defaultInstallations()[0], id: PRIV_OUT, channelId: CH_PRIVATE_OUTSIDE, label: "Outside Private" },
+          { ...defaultInstallations()[0], id: CONF, channelId: CH_CONFIDENTIAL, label: "Confidential Hook" },
+        ],
+      });
+      await renderSection({ memberId: ADMIN_ID });
+      for (const blockedId of [INST_ACTIVE, PRIV_OUT, CONF]) {
+        await clickTest(blockedId);
+        expect(container.querySelector(`[data-testid="webhook-test-result-${blockedId}"]`)).toBeNull();
+      }
+      expect(sendTestWebhookSignal).toHaveBeenCalledTimes(0);
+
+      vi.mocked(sendTestWebhookSignal).mockResolvedValueOnce(testWire(PRIV_OK, CH_PRIVATE_JOINED, 2));
+      await clickTest(PRIV_OK);
+      expect(sendTestWebhookSignal).toHaveBeenCalledTimes(1);
+      expect(container.querySelector(`[data-testid="webhook-test-result-${PRIV_OK}"]`)).not.toBeNull();
+
+      vi.mocked(sendTestWebhookSignal).mockRejectedValueOnce(new ApiError(403, "human workspace admin required"));
+      await clickTest(PRIV_OK);
+      expect(sendTestWebhookSignal).toHaveBeenCalledTimes(2);
+      expect(container.querySelector(`[data-testid="webhook-test-result-${PRIV_OK}"]`)).toBeNull();
+    });
+
+    it("sends 1 POST on rapid double click and never retries on lost response even when QueryClient retries mutations", async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: 2, retryDelay: 0 } } });
+      await mountWithClient(client);
+      let resolveFirst!: (value: unknown) => void;
+      vi.mocked(sendTestWebhookSignal).mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }));
+      await act(async () => { container.querySelector<HTMLButtonElement>(`[data-testid="webhook-details-toggle-${INST_ACTIVE}"]`)!.click(); });
+      await flush();
+      const btn = container.querySelector<HTMLButtonElement>(`[data-testid="webhook-test-${INST_ACTIVE}"]`)!;
+      await act(async () => { btn.click(); btn.click(); });
+      expect(sendTestWebhookSignal).toHaveBeenCalledTimes(1);
+      await act(async () => { resolveFirst(testWire(INST_ACTIVE, CH_QA, 3)); });
+      await flush();
+      expect(container.querySelector(`[data-testid="webhook-test-result-${INST_ACTIVE}"]`)).not.toBeNull();
+
+      vi.mocked(sendTestWebhookSignal).mockClear();
+      vi.mocked(sendTestWebhookSignal).mockRejectedValue(new NetworkError("timeout", 15_000));
+      await act(async () => { btn.click(); });
+      await flush();
+      expect(sendTestWebhookSignal).toHaveBeenCalledTimes(1);
+      expect(container.querySelector(`[data-testid="webhook-test-result-${INST_ACTIVE}"]`)).toBeNull();
     });
   });
 });
