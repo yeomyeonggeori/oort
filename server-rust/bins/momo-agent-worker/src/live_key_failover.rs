@@ -3052,7 +3052,8 @@ mod tests {
     #[test]
     fn shortfall_alert_request_detected_across_initial_reserve_reselect_and_post_failure_stages() {
         let ws = Uuid::new_v4();
-        let requester = Some(Uuid::new_v4());
+        let requester_id = Uuid::new_v4();
+        let requester = Some(requester_id);
         let primary_id = Uuid::new_v4();
         let fb1_id = Uuid::new_v4();
         let period_start = DateTime::from_timestamp(1_735_689_600, 0).expect("valid ts");
@@ -3066,7 +3067,7 @@ mod tests {
             entitlement: SelectedEntitlement::TeamCredit {
                 limit_mode: momo_settings::TeamLimitMode::Free,
                 attribution: TeamCostAttribution::HumanMember {
-                    member_id: requester.expect("requester"),
+                    member_id: requester_id,
                 },
             },
             provider: "openai".to_string(),
