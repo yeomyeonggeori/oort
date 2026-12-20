@@ -9032,6 +9032,106 @@ export async function listAgentOwnerNotifications(
   return agentOwnerNotificationsFromWire(raw, { workspaceId: ws, ...(agentMemberId === undefined ? {} : { agentMemberId }) });
 }
 
+// ---- Agent promotion proposals & decisions (ADR-0229 D1-4·R13~R15·D3, #7879) ---
+export const AGENT_PROMOTION_SCHEMA = "momo.agent.promotion.v1" as const;
+export type AgentPromotionRole = "owner" | "workspace_admin";
+export type AgentPromotionDecisionKind = "approve" | "reject";
+export type AgentPromotionStatus = "pending" | "promoted" | "rejected";
+export type AgentPromotionClassification = "personal" | "team";
+export type AgentPromotionConnectionState = "none" | "detached" | "retained";
+export type AgentPromotionAppState = "none" | "detached" | "retained_suspended";
+const PROMOTION_ROLES = new Set<string>(["owner", "workspace_admin"]);
+const PROMOTION_DECISIONS = new Set<string>(["approve", "reject"]);
+const PROMOTION_STATUSES = new Set<string>(["pending", "promoted", "rejected"]);
+const PROMOTION_CLASSES = new Set<string>(["personal", "team"]);
+const PROMOTION_CONNS = new Set<string>(["none", "detached", "retained"]);
+const PROMOTION_APPS = new Set<string>(["none", "detached", "retained_suspended"]);
+export interface AgentPromotionRetentionInput { keepPersonalSubscription?: boolean; keepPersonalKey?: boolean; keepPersonalApp?: boolean; ownerPaysConfirmed?: boolean }
+export interface CreateAgentPromotionProposalInput extends AgentPromotionRetentionInput { actingRole?: AgentPromotionRole; signal?: AbortSignal }
+export interface DecideAgentPromotionProposalInput extends AgentPromotionRetentionInput { actingRole?: AgentPromotionRole; decision: AgentPromotionDecisionKind; signal?: AbortSignal }
+export interface AgentPromotionDecisionRecord {
+  role: AgentPromotionRole; decidedByMemberId: string; decision: AgentPromotionDecisionKind;
+  keepPersonalSubscription: boolean; keepPersonalKey: boolean; keepPersonalApp: boolean; ownerPaysConfirmed: boolean; decidedAtMs: number;
+}
+export interface AgentPromotionConnections { personalSubscription: AgentPromotionConnectionState; personalKey: AgentPromotionConnectionState; personalApp: AgentPromotionAppState; ownerPaysConfirmed: boolean }
+export interface AgentPromotionProposal {
+  schema: typeof AGENT_PROMOTION_SCHEMA; proposalId: string; agentId: string; status: AgentPromotionStatus; classification: AgentPromotionClassification;
+  coManagingOwnerId: string | null; soleAdminSelfPromotion: boolean; promoted: boolean; promotedNow: boolean; changed: boolean;
+  decisions: AgentPromotionDecisionRecord[]; connections: AgentPromotionConnections | null;
+}
+export interface AgentPromotionExpectedScope { agentId?: string; proposalId?: string }
+
+function requireBoolField(source: Record<string, unknown>, key: string): boolean {
+  const value = bool(source, key);
+  if (value === undefined) throw new WireShapeError();
+  return value;
+}
+function requireBoolOpt(value: boolean | undefined, field: string): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== "boolean") throw new RangeError(`Invalid ${field}`);
+  return value;
+}
+function buildAgentPromotionBody(input: AgentPromotionRetentionInput & { actingRole?: AgentPromotionRole }, decision?: AgentPromotionDecisionKind): Record<string, unknown> {
+  if (input.actingRole !== undefined && !PROMOTION_ROLES.has(input.actingRole)) throw new RangeError("Invalid actingRole");
+  if (decision !== undefined && !PROMOTION_DECISIONS.has(decision)) throw new RangeError("Invalid decision");
+  const keepPersonalSubscription = requireBoolOpt(input.keepPersonalSubscription, "keepPersonalSubscription");
+  const keepPersonalKey = requireBoolOpt(input.keepPersonalKey, "keepPersonalKey");
+  const keepPersonalApp = requireBoolOpt(input.keepPersonalApp, "keepPersonalApp");
+  const ownerPaysConfirmed = requireBoolOpt(input.ownerPaysConfirmed, "ownerPaysConfirmed");
+  const anyKept = keepPersonalSubscription || keepPersonalKey || keepPersonalApp;
+  if (input.actingRole === "workspace_admin" && (anyKept || ownerPaysConfirmed)) throw new RangeError("Only owner may retain personal connections");
+  if (decision === "reject" && (anyKept || ownerPaysConfirmed)) throw new RangeError("Reject cannot retain personal connections");
+  if (anyKept && !ownerPaysConfirmed) throw new RangeError("ownerPaysConfirmed is required");
+  return { ...(input.actingRole !== undefined ? { actingRole: input.actingRole } : {}), ...(decision !== undefined ? { decision } : {}), keepPersonalSubscription, keepPersonalKey, keepPersonalApp, ownerPaysConfirmed };
+}
+/** Parse `AgentPromotionProposalResponse`: whitelist keys (no raw keys), enforce two-role invariants and id scope. */
+export function agentPromotionProposalFromWire(value: unknown, expected?: AgentPromotionExpectedScope): AgentPromotionProposal {
+  const s = responseRecord(value), status = str(s, "status"), classification = str(s, "classification"), rawDecisions = arrayField(s, "decisions");
+  if (str(s, "schema") !== AGENT_PROMOTION_SCHEMA || !status || !PROMOTION_STATUSES.has(status) || !classification || !PROMOTION_CLASSES.has(classification) || rawDecisions === null) throw new WireShapeError();
+  const proposalId = requiredIdField(s, "proposalId"), agentId = requiredIdField(s, "agentId");
+  if ((expected?.agentId !== undefined && !uuidEq(agentId, expected.agentId)) || (expected?.proposalId !== undefined && !uuidEq(proposalId, expected.proposalId))) throw new WireShapeError();
+  const coManagingOwnerId = s.coManagingOwnerId === null ? null : requiredIdField(s, "coManagingOwnerId");
+  const soleAdminSelfPromotion = requireBoolField(s, "soleAdminSelfPromotion"), promoted = requireBoolField(s, "promoted"), promotedNow = requireBoolField(s, "promotedNow"), changed = requireBoolField(s, "changed");
+  const seenRoles = new Set<string>(), decisions: AgentPromotionDecisionRecord[] = [];
+  for (const entry of rawDecisions) {
+    const d = record(entry), role = str(d, "role"), decision = str(d, "decision"), decidedAtMs = num(d, "decidedAtMs");
+    if (!d || !role || !PROMOTION_ROLES.has(role) || seenRoles.has(role) || !decision || !PROMOTION_DECISIONS.has(decision) || decidedAtMs === undefined || !Number.isSafeInteger(decidedAtMs)) throw new WireShapeError();
+    seenRoles.add(role);
+    decisions.push({ role: role as AgentPromotionRole, decidedByMemberId: requiredIdField(d, "decidedByMemberId"), decision: decision as AgentPromotionDecisionKind, keepPersonalSubscription: requireBoolField(d, "keepPersonalSubscription"), keepPersonalKey: requireBoolField(d, "keepPersonalKey"), keepPersonalApp: requireBoolField(d, "keepPersonalApp"), ownerPaysConfirmed: requireBoolField(d, "ownerPaysConfirmed"), decidedAtMs });
+  }
+  let connections: AgentPromotionConnections | null = null;
+  if (s.connections !== null) {
+    const c = record(s.connections), personalSubscription = str(c, "personalSubscription"), personalKey = str(c, "personalKey"), personalApp = str(c, "personalApp");
+    if (!c || !personalSubscription || !PROMOTION_CONNS.has(personalSubscription) || !personalKey || !PROMOTION_CONNS.has(personalKey) || !personalApp || !PROMOTION_APPS.has(personalApp)) throw new WireShapeError();
+    connections = { personalSubscription: personalSubscription as AgentPromotionConnectionState, personalKey: personalKey as AgentPromotionConnectionState, personalApp: personalApp as AgentPromotionAppState, ownerPaysConfirmed: requireBoolField(c, "ownerPaysConfirmed") };
+  }
+  const bothApproved = decisions.some((d) => d.role === "owner" && d.decision === "approve") && decisions.some((d) => d.role === "workspace_admin" && d.decision === "approve");
+  if (status === "promoted") {
+    if (classification !== "team" || !promoted || connections === null || !bothApproved || (promotedNow && !changed)) throw new WireShapeError();
+  } else if (classification !== "personal" || promoted || promotedNow || soleAdminSelfPromotion || coManagingOwnerId !== null || connections !== null || (status === "rejected" && !decisions.some((d) => d.decision === "reject"))) {
+    throw new WireShapeError();
+  }
+  return { schema: AGENT_PROMOTION_SCHEMA, proposalId, agentId, status: status as AgentPromotionStatus, classification: classification as AgentPromotionClassification, coManagingOwnerId, soleAdminSelfPromotion, promoted, promotedNow, changed, decisions, connections };
+}
+async function postAgentPromotion(path: string, body: Record<string, unknown>, scope: AgentPromotionExpectedScope, signal?: AbortSignal): Promise<AgentPromotionProposal> {
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { method: "POST", cache: "no-store", body: JSON.stringify(body), ...(signal ? { signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return agentPromotionProposalFromWire(raw, scope);
+}
+/** OpenAPI `createAgentPromotionProposal`: POST `/promotion-proposals` with closed body and `no-store`. */
+export async function createAgentPromotionProposal(workspaceId: string, agentId: string, input: CreateAgentPromotionProposalInput = {}): Promise<AgentPromotionProposal> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentId.trim().toLowerCase();
+  if (!ws || !agent) throw new WireShapeError();
+  return postAgentPromotion(`/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/promotion-proposals`, buildAgentPromotionBody(input), { agentId: agent }, input.signal);
+}
+/** OpenAPI `decideAgentPromotionProposal`: POST `/promotion-proposals/{proposalId}/decisions` with closed body and `no-store`. */
+export async function decideAgentPromotionProposal(workspaceId: string, agentId: string, proposalId: string, input: DecideAgentPromotionProposalInput): Promise<AgentPromotionProposal> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentId.trim().toLowerCase(), proposal = proposalId.trim().toLowerCase();
+  if (!ws || !agent || !proposal) throw new WireShapeError();
+  return postAgentPromotion(`/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/promotion-proposals/${encodeURIComponent(proposal)}/decisions`, buildAgentPromotionBody(input, input.decision), { agentId: agent, proposalId: proposal }, input.signal);
+}
+
 // ---- 전송 표면이 `routing`을 받는가 (ADR-0134 D1 멘션 tier, MOMO-625) --------
 //
 // GET 하나로 답할 수 없는 질문이다. `routing`은 `POST .../messages`의 본문 키이고
@@ -9146,4 +9246,103 @@ export function isInboxAbsent(error: unknown): boolean {
 /** ADR-0217: any human DM participant may remove a consented agent. */
 export async function removeDmAgent(workspaceId: string, channelId: string, agentId: string): Promise<void> {
   await request<unknown>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/dm-agents/${encodeURIComponent(agentId)}`, { method: "DELETE" });
+}
+
+// ---- Agent ownership transitions: transfer & revert (ADR-0229 D1-4·R16, #7880) ---
+export const AGENT_OWNERSHIP_TRANSITION_SCHEMA = "momo.agent.ownership_transition.v1" as const;
+export const AGENT_OWNERSHIP_TRANSITION_KINDS = ["transfer_to_team", "revert_to_personal"] as const;
+export type AgentOwnershipTransitionKind = (typeof AGENT_OWNERSHIP_TRANSITION_KINDS)[number];
+export type AgentOwnershipClassification = "personal" | "team";
+export type OwnershipPersonalConnectionState = "none" | "detached" | "retained";
+export type OwnershipPersonalAppState = "none" | "detached" | "retained_suspended" | "restored";
+const OWNERSHIP_CONN_STATES: ReadonlySet<string> = new Set(["none", "detached", "retained"]);
+const OWNERSHIP_APP_STATES: ReadonlySet<string> = new Set(["none", "detached", "retained_suspended", "restored"]);
+export interface OwnershipTransitionConnections { personalSubscription: OwnershipPersonalConnectionState; personalKey: OwnershipPersonalConnectionState; personalApp: OwnershipPersonalAppState; ownerPaysConfirmed: boolean }
+export interface DetachedTeamConnections { providerPinDetached: boolean; modelSourceReset: boolean; executionProfileReset: boolean; waitingTeamTurnsCancelled: number; teammateCallsDisabled: boolean }
+export interface AgentOwnershipTransitionResponse {
+  schema: typeof AGENT_OWNERSHIP_TRANSITION_SCHEMA; transitionId: string; agentId: string;
+  transitionKind: AgentOwnershipTransitionKind; classification: AgentOwnershipClassification;
+  coManagingOwnerId: string | null; sourcePromotionProposalId: string | null;
+  connections: OwnershipTransitionConnections; detachedTeamConnections?: DetachedTeamConnections;
+  teamMemoryAllowed: boolean; remainingGrantCount: number; notifiedRecipientCount: number; changed: boolean;
+}
+export interface TransferAgentToTeamBody { keepPersonalSubscription: boolean; keepPersonalKey: boolean; ownerPaysConfirmed: boolean }
+export interface TransferAgentToTeamOptions { keepPersonalSubscription?: boolean; keepPersonalKey?: boolean; ownerPaysConfirmed?: boolean; signal?: AbortSignal }
+export interface RevertAgentToPersonalOptions { signal?: AbortSignal }
+export interface AgentOwnershipTransitionScope { agentId?: string; transitionKind?: AgentOwnershipTransitionKind }
+const reqBool = (s: Record<string, unknown>, k: string): boolean => { const v = bool(s, k); if (v === undefined) throw new WireShapeError(); return v; };
+const reqNonNegInt = (s: Record<string, unknown>, k: string): number => { const v = num(s, k); if (v === undefined || !Number.isSafeInteger(v) || v < 0) throw new WireShapeError(); return v; };
+
+/** Closed 3-key body for `transferAgentToTeam` without promotion's `keepPersonalApp`. */
+export function buildTransferAgentToTeamBody(options: Omit<TransferAgentToTeamOptions, "signal"> = {}): TransferAgentToTeamBody {
+  const keepPersonalSubscription = options.keepPersonalSubscription ?? false, keepPersonalKey = options.keepPersonalKey ?? false, ownerPaysConfirmed = options.ownerPaysConfirmed ?? false;
+  if (typeof keepPersonalSubscription !== "boolean" || typeof keepPersonalKey !== "boolean" || typeof ownerPaysConfirmed !== "boolean") throw new RangeError("Invalid transfer retention flags");
+  if ((keepPersonalSubscription || keepPersonalKey) && !ownerPaysConfirmed) throw new RangeError("ownerPaysConfirmed is required when retaining personal subscription or key");
+  return { keepPersonalSubscription, keepPersonalKey, ownerPaysConfirmed };
+}
+
+/** Parse OpenAPI `AgentOwnershipTransitionResponse` with strict kind, target, and enum checks. */
+export function agentOwnershipTransitionFromWire(value: unknown, expected?: AgentOwnershipTransitionScope): AgentOwnershipTransitionResponse {
+  const src = responseRecord(value);
+  if (str(src, "schema") !== AGENT_OWNERSHIP_TRANSITION_SCHEMA) throw new WireShapeError();
+  const transitionId = requiredIdField(src, "transitionId"), agentId = requiredIdField(src, "agentId");
+  const kind = str(src, "transitionKind"), classification = str(src, "classification");
+  if ((kind !== "transfer_to_team" && kind !== "revert_to_personal") || (classification !== "personal" && classification !== "team")) throw new WireShapeError();
+  if ((expected?.agentId && !uuidEq(agentId, expected.agentId)) || (expected?.transitionKind && kind !== expected.transitionKind)) throw new WireShapeError();
+  if ((kind === "transfer_to_team" && classification !== "team") || (kind === "revert_to_personal" && classification !== "personal")) throw new WireShapeError();
+  if (src.coManagingOwnerId !== null) throw new WireShapeError();
+  const rawProp = src.sourcePromotionProposalId;
+  const sourcePromotionProposalId = rawProp === null ? null : typeof rawProp === "string" && rawProp.trim() ? rawProp.trim().toLowerCase() : undefined;
+  if (sourcePromotionProposalId === undefined || (kind === "revert_to_personal" && sourcePromotionProposalId === null)) throw new WireShapeError();
+  const conn = record(src.connections);
+  if (conn === null) throw new WireShapeError();
+  const personalSubscription = str(conn, "personalSubscription"), personalKey = str(conn, "personalKey"), personalApp = str(conn, "personalApp");
+  if (!personalSubscription || !OWNERSHIP_CONN_STATES.has(personalSubscription) || !personalKey || !OWNERSHIP_CONN_STATES.has(personalKey) || !personalApp || !OWNERSHIP_APP_STATES.has(personalApp)) throw new WireShapeError();
+  if (kind === "transfer_to_team" && (personalApp === "retained_suspended" || personalApp === "restored")) throw new WireShapeError();
+  const connections: OwnershipTransitionConnections = {
+    personalSubscription: personalSubscription as OwnershipPersonalConnectionState, personalKey: personalKey as OwnershipPersonalConnectionState,
+    personalApp: personalApp as OwnershipPersonalAppState, ownerPaysConfirmed: reqBool(conn, "ownerPaysConfirmed"),
+  };
+  let detachedTeamConnections: DetachedTeamConnections | undefined;
+  if (kind === "revert_to_personal") {
+    const dt = record(src.detachedTeamConnections);
+    if (dt === null) throw new WireShapeError();
+    detachedTeamConnections = {
+      providerPinDetached: reqBool(dt, "providerPinDetached"), modelSourceReset: reqBool(dt, "modelSourceReset"),
+      executionProfileReset: reqBool(dt, "executionProfileReset"), waitingTeamTurnsCancelled: reqNonNegInt(dt, "waitingTeamTurnsCancelled"),
+      teammateCallsDisabled: reqBool(dt, "teammateCallsDisabled"),
+    };
+  } else if (src.detachedTeamConnections !== undefined) throw new WireShapeError();
+  return {
+    schema: AGENT_OWNERSHIP_TRANSITION_SCHEMA, transitionId, agentId, transitionKind: kind, classification, coManagingOwnerId: null,
+    sourcePromotionProposalId, connections, ...(detachedTeamConnections === undefined ? {} : { detachedTeamConnections }),
+    teamMemoryAllowed: reqBool(src, "teamMemoryAllowed"), remainingGrantCount: reqNonNegInt(src, "remainingGrantCount"),
+    notifiedRecipientCount: reqNonNegInt(src, "notifiedRecipientCount"), changed: reqBool(src, "changed"),
+  };
+}
+
+async function postAgentOwnershipTransition(
+  workspaceId: string, agentId: string, transitionKind: AgentOwnershipTransitionKind, body: Record<string, unknown>, signal?: AbortSignal
+): Promise<AgentOwnershipTransitionResponse> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentId.trim().toLowerCase();
+  if (ws === "" || agent === "") throw new WireShapeError();
+  const slug = transitionKind === "transfer_to_team" ? "transfer-to-team" : "revert-to-personal";
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/${slug}`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { method: "POST", body: JSON.stringify(body), cache: "no-store", ...(signal ? { signal } : {}) });
+  if (!isCurrentSession(startedAs)) {
+    const msg = "Session changed while applying agent ownership transition.";
+    if (typeof DOMException === "function") throw new DOMException(msg, "AbortError");
+    const err = new Error(msg); err.name = "AbortError"; throw err;
+  }
+  return agentOwnershipTransitionFromWire(raw, { agentId: agent, transitionKind });
+}
+
+/** OpenAPI `transferAgentToTeam`: closed 3-key body, no `keepPersonalApp`. */
+export async function transferAgentToTeam(workspaceId: string, agentId: string, options: TransferAgentToTeamOptions = {}): Promise<AgentOwnershipTransitionResponse> {
+  return postAgentOwnershipTransition(workspaceId, agentId, "transfer_to_team", { ...buildTransferAgentToTeamBody(options) }, options.signal);
+}
+/** OpenAPI `revertAgentToPersonal`: empty JSON object body only. */
+export async function revertAgentToPersonal(workspaceId: string, agentId: string, options: RevertAgentToPersonalOptions = {}): Promise<AgentOwnershipTransitionResponse> {
+  return postAgentOwnershipTransition(workspaceId, agentId, "revert_to_personal", {}, options.signal);
 }

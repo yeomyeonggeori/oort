@@ -86,6 +86,7 @@ import {
 import {
   CREDENTIAL_MUTATION_SCOPE,
   purgeWebhookCredentials,
+  purgeWebhookReceipts,
   webhookDeliveriesQueryKey,
   webhookGithubReposQuery,
   webhookHostedConnectionsQuery,
@@ -299,6 +300,7 @@ export function WebhookSection({
   }, [revealed]);
 
   useEffect(() => () => void purgeWebhookCredentials(client), [client]);
+  useEffect(() => () => purgeWebhookReceipts(client, workspaceId), [client, workspaceId]);
 
   useEscapeGuard(revealed !== null);
 
@@ -317,6 +319,16 @@ export function WebhookSection({
 
   const operatorAllowed = canManageInboundWebhooks(callerMember);
   const viewerChannelIds = callerMember?.channelIds;
+
+  useEffect(() => {
+    if (!operatorAllowed || webhooks.isError) {
+      setExpandedRowId(null);
+      purgeWebhookReceipts(client, workspaceId);
+    } else if (expandedRowId && webhooks.data && !webhooks.data.some((row) => row.id === expandedRowId)) {
+      setExpandedRowId(null);
+      purgeWebhookReceipts(client, workspaceId, expandedRowId);
+    }
+  }, [client, workspaceId, operatorAllowed, webhooks.isError, expandedRowId, webhooks.data]);
 
   useEffect(() => {
     const prevWs = testScopeRef.current.workspaceId;

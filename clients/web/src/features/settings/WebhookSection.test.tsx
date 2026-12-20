@@ -10,8 +10,8 @@ import { NetworkError } from "@momo/core/lib/http";
 import {
   createWebhookInstallation,
   decideWebhookAssignee,
-  listWebhookDeliveries,
   listWebhookInstallations,
+  listWebhookReceipts,
   revokeWebhookInstallation,
   rotateWebhookSecret,
   sendTestWebhookSignal,
@@ -24,6 +24,7 @@ import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import { WebhookSection } from "./WebhookSection";
+import { webhookDeliveriesQuery, webhookDeliveriesQueryKey } from "./webhookCredentialScope";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -50,7 +51,7 @@ vi.mock("@momo/core/features/webhooks/api", async (importOriginal) => {
     updateWebhookInstallation: vi.fn(),
     decideWebhookAssignee: vi.fn(),
     sendTestWebhookSignal: vi.fn(),
-    listWebhookDeliveries: vi.fn(),
+    listWebhookReceipts: vi.fn(),
   };
 });
 
@@ -404,24 +405,24 @@ async function renderSection(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const element: ReactElement = (
+  const renderElement = (p: { memberId?: string; offline?: boolean } = props): ReactElement => (
     <LocaleProvider locale={locale}>
       <QueryClientProvider client={queryClient}>
-        <WebhookSection
-          workspaceId={WS}
-          memberId={props.memberId ?? ADMIN_ID}
-          offline={props.offline ?? false}
-        />
+        <WebhookSection workspaceId={WS} memberId={p.memberId ?? ADMIN_ID} offline={p.offline ?? false} />
       </QueryClientProvider>
     </LocaleProvider>
   );
+  const rerender = async (next: { memberId?: string; offline?: boolean } = props) => {
+    await act(async () => { root.render(renderElement(next)); });
+    await flush();
+  };
   await act(async () => {
     root.unmount();
     root = createRoot(container);
-    root.render(element);
+    root.render(renderElement());
   });
   await flush();
-  return { queryClient };
+  return { queryClient, rerender };
 }
 
 function setInputValue(el: HTMLInputElement, value: string) {
@@ -500,28 +501,10 @@ beforeEach(() => {
   vi.mocked(listWebhookInstallations).mockResolvedValue({
     installations: defaultInstallations(),
   });
-  vi.mocked(listWebhookDeliveries).mockResolvedValue({
-    deliveries: [
-      {
-        id: "del-1",
-        receivedAtMs: 1_754_710_000_000,
-        outcome: "accepted",
-        payloadBytes: 420,
-        redactedCount: 1,
-        signalId: "sig-101",
-        isTest: false,
-        body: "LEAKED_SECRET_BODY_DO_NOT_RENDER",
-      },
-      {
-        id: "del-2",
-        receivedAtMs: 1_754_709_000_000,
-        outcome: "rejected",
-        rejectionCode: "payload_too_large",
-        payloadBytes: 300_000,
-        redactedCount: 0,
-        isTest: false,
-        body: "ANOTHER_LEAKED_BODY",
-      },
+  vi.mocked(listWebhookReceipts).mockResolvedValue({
+    receipts: [
+      { receivedAtMs: 1_754_710_000_000, outcome: "accepted", bodyBytes: 420, redactedCount: 1, signalId: "sig-101", body: "LEAKED_BODY_DO_NOT_RENDER" },
+      { receivedAtMs: 1_754_709_000_000, outcome: "body_too_large", bodyBytes: 300_000, redactedCount: 0, body: "ANOTHER_LEAKED_BODY" },
     ],
   });
   // Exercise the real parseWorkspaceOverview wire parser (never bypass parser)
@@ -965,7 +948,7 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     expect(
       container.querySelector(`[data-testid="webhook-deliveries-${INST_ACTIVE}"]`)?.textContent
     ).toContain("크기 초과(413)");
-    expect(container.textContent).not.toContain("LEAKED_SECRET_BODY_DO_NOT_RENDER");
+    expect(container.textContent).not.toContain("LEAKED_BODY_DO_NOT_RENDER");
     expect(container.textContent).not.toContain("ANOTHER_LEAKED_BODY");
     // Admin must NOT see proxy-accept button for OWNER_HUMAN_ID
     expect(
@@ -1596,7 +1579,7 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     // Zero calls to unmounted routes or auxiliary automation queries
     expect(listHostedConnections).toHaveBeenCalledTimes(0);
     expect(fetchGithubOverview).toHaveBeenCalledTimes(0);
-    expect(listWebhookDeliveries).toHaveBeenCalledTimes(0);
+    expect(listWebhookReceipts).toHaveBeenCalledTimes(0);
 
     // 2) When automation surface is enabled, server dropping automation fields on create
     // MUST preserve the minted one-time credential AND show explicit mismatch alert
@@ -1991,6 +1974,104 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
         mode: "native",
         label: "Auto Confirm Lost",
       });
+    });
+  });
+
+  describe("webhook receipts — #7868 (OpenAPI listWebhookReceipts)", () => {
+    const clickToggle = async (id: string) => {
+      await act(async () => { container.querySelector<HTMLButtonElement>(`[data-testid="webhook-details-toggle-${id}"]`)!.click(); });
+      await flush();
+    };
+    const items = () => container.querySelectorAll('[data-testid="webhook-delivery-item"]');
+
+    it("renders same-timestamp rows without id, distinguishes accepted/test/5 rejections, replaces on repeat fetch, and strips body/url/headers", async () => {
+      const rej = ["paused", "body_too_large", "rate_limited", "duplicate", "invalid_payload"];
+      vi.mocked(listWebhookReceipts).mockResolvedValue({
+        receipts: [
+          { receivedAtMs: 1_754_710_000_000, outcome: "accepted", bodyBytes: 128, redactedCount: 2, signalId: "sig-acc", body: "CANARY_BODY", url: "https://hidden.example/h", headers: { "x-hdr": "CANARY_HDR" } },
+          { receivedAtMs: 1_754_710_000_000, outcome: "test", bodyBytes: 64, redactedCount: 0 },
+          ...rej.map((outcome, i) => ({ receivedAtMs: 1_754_709_000_000 - i * 1_000, outcome, bodyBytes: 10 + i, redactedCount: 0 })),
+        ],
+      });
+      const { queryClient } = await renderSection();
+      await clickToggle(INST_ACTIVE);
+      expect(items()).toHaveLength(7);
+      expect(items()[0].textContent).toContain("받음");
+      expect(items()[0].textContent).toContain("128B · 가린 수 2");
+      expect(items()[0].textContent).toContain("신호 sig-acc");
+      expect(items()[1].textContent).toContain("시험");
+      for (const idx of [1, 2, 3, 4, 5, 6]) expect(items()[idx].textContent).not.toContain("받음");
+      for (const bad of ["CANARY_BODY", "hidden.example", "CANARY_HDR"]) expect(container.textContent).not.toContain(bad);
+      await act(async () => { await queryClient.invalidateQueries({ queryKey: webhookDeliveriesQueryKey(WS, INST_ACTIVE) }); });
+      await flush();
+      expect(listWebhookReceipts).toHaveBeenCalledTimes(2);
+      expect(items()).toHaveLength(7);
+    });
+
+    it("wipes cached receipts on 404, leaves 0 old records on late 200 after 403/demotion, and keeps guest/archived/private scope", async () => {
+      await renderSection({ memberId: GUEST_ID });
+      expect(listWebhookReceipts).toHaveBeenCalledTimes(0);
+
+      const instPriv = { ...defaultInstallations()[0], id: "00000000-0000-7000-8000-000000000911", channelId: CH_PRIVATE_JOINED, label: "Priv Hook" };
+      const instArch = { ...defaultInstallations()[0], id: "00000000-0000-7000-8000-000000000912", channelId: "00000000-0000-7000-8000-000000000399", label: "Arch Hook" };
+      mockChannels = [...defaultChannels().channels, { id: instArch.channelId, workspaceId: WS, kind: "public", name: "archived-ch", memberIds: [], muted: false, archivedAtMs: 1_754_500_000_000 }];
+      vi.mocked(listWebhookInstallations).mockResolvedValue({ installations: [instPriv, instArch] });
+      vi.mocked(listWebhookReceipts).mockResolvedValueOnce({ receipts: [{ receivedAtMs: 1_754_710_000_000, outcome: "accepted", bodyBytes: 99, redactedCount: 0, signalId: "sig-old-priv" }] });
+      const { queryClient, rerender } = await renderSection();
+      await clickToggle(instPriv.id);
+      expect(container.textContent).toContain("sig-old-priv");
+
+      // Private-outside 404 & archived channel 404 -> 0 old records in DOM and cache
+      vi.mocked(listWebhookReceipts).mockRejectedValueOnce(new ApiError(404, "not found"));
+      await act(async () => { await queryClient.invalidateQueries({ queryKey: webhookDeliveriesQueryKey(WS, instPriv.id) }); });
+      await flush();
+      expect(items()).toHaveLength(0);
+      expect(container.textContent).not.toContain("sig-old-priv");
+      expect(queryClient.getQueryData(webhookDeliveriesQueryKey(WS, instPriv.id))).toBeUndefined();
+      vi.mocked(listWebhookReceipts).mockRejectedValueOnce(new ApiError(404, "not found"));
+      await clickToggle(instArch.id);
+      expect(items()).toHaveLength(0);
+      expect(queryClient.getQueryData(webhookDeliveriesQueryKey(WS, instArch.id))).toBeUndefined();
+
+      // Preceding sibling receipt 403 bumps receiptsEpoch while another receipt request is in-flight -> late 200 leaves 0 old records
+      let resolveOverlap!: (v: unknown) => void;
+      vi.mocked(listWebhookReceipts)
+        .mockImplementationOnce(() => new Promise((r) => { resolveOverlap = r; }))
+        .mockRejectedValueOnce(new ApiError(403, "admin required"));
+      await clickToggle(instPriv.id);
+      await expect(queryClient.fetchQuery(webhookDeliveriesQuery(WS, instArch.id, true))).rejects.toMatchObject({ status: 403 });
+      await act(async () => { resolveOverlap({ receipts: [{ receivedAtMs: 1_754_710_500_000, outcome: "accepted", bodyBytes: 66, redactedCount: 0, signalId: "sig-late-receipt-403" }] }); });
+      await flush();
+      expect(items()).toHaveLength(0);
+      expect(container.textContent).not.toContain("sig-late-receipt-403");
+      expect(queryClient.getQueryData(webhookDeliveriesQueryKey(WS, instPriv.id))).toBeUndefined();
+      await clickToggle(instPriv.id);
+
+      // Revocation 403 finishes first, then slow receipt resolves late with 200 -> 0 old records
+      let resolveSlow!: (v: unknown) => void;
+      vi.mocked(listWebhookReceipts).mockImplementationOnce(() => new Promise((r) => { resolveSlow = r; }));
+      await clickToggle(instPriv.id);
+      vi.mocked(listWebhookInstallations).mockRejectedValueOnce(new ApiError(403, "admin required"));
+      await act(async () => { await queryClient.invalidateQueries({ queryKey: ["settings", "webhooks", WS] }); });
+      await flush();
+      await act(async () => { resolveSlow({ receipts: [{ receivedAtMs: 1_754_711_000_000, outcome: "accepted", bodyBytes: 77, redactedCount: 0, signalId: "sig-late-403" }] }); });
+      await flush();
+      expect(container.textContent).not.toContain("sig-late-403");
+      expect(queryClient.getQueryData(webhookDeliveriesQueryKey(WS, instPriv.id))).toBeUndefined();
+
+      // Roster demotion while request is in-flight -> late 200 leaves 0 old records
+      vi.mocked(listWebhookInstallations).mockResolvedValue({ installations: [instPriv] });
+      await act(async () => { await queryClient.invalidateQueries({ queryKey: ["settings", "webhooks", WS] }); });
+      await flush();
+      let resolveDemoted!: (v: unknown) => void;
+      vi.mocked(listWebhookReceipts).mockImplementationOnce(() => new Promise((r) => { resolveDemoted = r; }));
+      await clickToggle(instPriv.id);
+      mockRoster = defaultRoster().map((m) => (m.id === ADMIN_ID ? { ...m, role: "member" } : m));
+      await rerender({ memberId: ADMIN_ID });
+      await act(async () => { resolveDemoted({ receipts: [{ receivedAtMs: 1_754_712_000_000, outcome: "accepted", bodyBytes: 88, redactedCount: 0, signalId: "sig-late-demote" }] }); });
+      await flush();
+      expect(container.textContent).not.toContain("sig-late-demote");
+      expect(queryClient.getQueryData(webhookDeliveriesQueryKey(WS, instPriv.id))).toBeUndefined();
     });
   });
 
