@@ -37,7 +37,12 @@ fn scopes() -> Value {
         "dev:channels:read",
         "dev:messages:read",
         "dev:messages:write",
-        "dev:inbox:read"
+        "dev:inbox:read",
+        "dev:search",
+        "dev:reactions:write",
+        "dev:dms:open",
+        "dev:read-state:write",
+        "dev:members:read",
     ])
 }
 
@@ -584,15 +589,183 @@ fn every_command_prints_its_json_document_and_no_secret() {
     assert_eq!(
         json_of(&stdout(&out)),
         json!({"schema": "oort.cli.inbox.v1", "unreadCount": 1, "items": [{
-            "id": "77777777-7777-4777-8777-777777777777",
+            "id": INBOX_ITEM,
             "kind": "mention",
             "reasons": ["mention"],
             "channel": {"id": CHANNEL, "name": "general", "kind": "public"},
-            "message": {"id": "aaaaaaaa-0000-4000-8000-000000000012", "seq": 12, "authorMemberId": OTHER_MEMBER, "preview": "안녕하세요\n두 번째 줄", "deleted": false},
+            "message": {"id": MSG_12, "seq": 12, "authorMemberId": OTHER_MEMBER, "preview": "안녕하세요\n두 번째 줄", "deleted": false},
             "actorMemberId": OTHER_MEMBER,
             "createdAt": "2026-10-28T09:31:00Z",
             "readAt": null,
         }]})
+    );
+
+    // search
+    let out = run(
+        "search",
+        &[
+            "search",
+            "검색",
+            "--channel",
+            "#general",
+            "--limit",
+            "10",
+            "--json",
+        ],
+        None,
+    );
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.search.v1",
+            "query": "검색",
+            "channelId": CHANNEL,
+            "hits": [{
+                "channelId": CHANNEL,
+                "messageId": MSG_12,
+                "seq": 12,
+                "authorMemberId": OTHER_MEMBER,
+                "createdAtMs": 1_793_179_860_000_i64,
+                "snippet": "두 번째 검색 발췌",
+                "matchOffset": 0,
+            }],
+            "nextCursor": "next-search-cursor",
+            "totalCount": 1,
+        })
+    );
+    let search_req = mock
+        .requests()
+        .into_iter()
+        .rev()
+        .find(|req| req.path.ends_with("/search/messages"))
+        .expect("search request");
+    let sq = search_req.query_map();
+    assert_eq!(sq.get("q").map(String::as_str), Some("검색"));
+    assert_eq!(sq.get("channel").map(String::as_str), Some(CHANNEL));
+    assert_eq!(sq.get("limit").map(String::as_str), Some("10"));
+
+    // react (add + remove)
+    let out = run("react add", &["react", MSG_12, "👍", "--json"], None);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.react.v1",
+            "action": "added",
+            "messageId": MSG_12.to_uppercase(),
+            "memberId": MEMBER.to_uppercase(),
+            "emoji": "👍",
+        })
+    );
+    let out = run(
+        "react remove",
+        &["react", MSG_12, "👍", "--remove", "--json"],
+        None,
+    );
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.react.v1",
+            "action": "removed",
+            "messageId": MSG_12.to_uppercase(),
+            "memberId": MEMBER.to_uppercase(),
+            "emoji": "👍",
+        })
+    );
+
+    // dm open
+    let out = run("dm open", &["dm", "open", OTHER_MEMBER, "--json"], None);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.dm.open.v1",
+            "created": true,
+            "channel": {"id": DM_CHANNEL, "kind": "dm", "muted": false},
+        })
+    );
+
+    // members
+    let out = run(
+        "members",
+        &["members", "--kind", "human", "--limit", "50", "--json"],
+        None,
+    );
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.members.v1",
+            "members": [
+                {
+                    "id": MEMBER,
+                    "kind": "human",
+                    "displayName": "이도현",
+                    "handle": "dohyeon",
+                    "role": "owner",
+                },
+                {
+                    "id": OTHER_MEMBER,
+                    "kind": "agent",
+                    "displayName": "코메토",
+                    "handle": "cometo",
+                    "role": "agent",
+                    "tagline": "팀 도우미",
+                    "roleLabel": "기본",
+                    "paused": false,
+                },
+            ],
+            "humanCount": 1,
+            "agentCount": 1,
+        })
+    );
+    let roster_req = mock
+        .requests()
+        .into_iter()
+        .rev()
+        .find(|req| req.path.ends_with("/roster"))
+        .expect("roster request");
+    let rq = roster_req.query_map();
+    assert_eq!(rq.get("kind").map(String::as_str), Some("human"));
+    assert_eq!(rq.get("limit").map(String::as_str), Some("50"));
+
+    // mark-read (channel + inbox item)
+    let out = run(
+        "mark-read channel",
+        &["mark-read", "#general", "--seq", "14", "--json"],
+        None,
+    );
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.mark-read.v1",
+            "target": "channel",
+            "channelId": CHANNEL,
+            "lastReadSeq": 14,
+            "latestSeq": 14,
+            "unreadCount": 0,
+            "mentionCount": 0,
+            "markedUnreadBeforeSeq": null,
+        })
+    );
+    let out = run(
+        "mark-read inbox",
+        &["mark-read", "--inbox", INBOX_ITEM, "--json"],
+        None,
+    );
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    assert_eq!(
+        json_of(&stdout(&out)),
+        json!({
+            "schema": "oort.cli.mark-read.v1",
+            "target": "inbox",
+            "itemId": INBOX_ITEM,
+            "readAt": "2026-10-28T09:32:00Z",
+            "unreadCount": 0,
+        })
     );
 
     // the human forms print readable lines and no secret
@@ -602,6 +775,16 @@ fn every_command_prints_its_json_document_and_no_secret() {
         ("read", vec!["read", CHANNEL]),
         ("inbox", vec!["inbox"]),
         ("post", vec!["post", CHANNEL, "사람이 읽는 출력"]),
+        ("search", vec!["search", "검색"]),
+        ("react", vec!["react", MSG_12, "👍"]),
+        ("react remove", vec!["react", MSG_12, "👍", "--remove"]),
+        ("dm open", vec!["dm", "open", OTHER_MEMBER]),
+        ("members", vec!["members"]),
+        (
+            "mark-read channel",
+            vec!["mark-read", CHANNEL, "--seq", "14"],
+        ),
+        ("mark-read inbox", vec!["mark-read", "--inbox", INBOX_ITEM]),
     ] {
         let out = run(&format!("{label} (text)"), &args, None);
         assert_eq!(code(&out), 0, "{label}: {}", stderr(&out));
@@ -945,4 +1128,75 @@ fn logout_does_not_touch_an_env_token_and_does_not_fail_with_no_login() {
         0,
         "an env card is somebody's deployment: logout never revokes it"
     );
+}
+
+#[test]
+fn new_commands_follow_the_exit_code_table_for_missing_scope_rate_limit_and_no_login() {
+    let invocations: [(&str, Vec<&str>); 7] = [
+        ("search", vec!["search", "검색"]),
+        ("react add", vec!["react", MSG_12, "👍"]),
+        ("react remove", vec!["react", MSG_12, "👍", "--remove"]),
+        ("dm open", vec!["dm", "open", OTHER_MEMBER]),
+        ("members", vec!["members"]),
+        (
+            "mark-read channel",
+            vec!["mark-read", CHANNEL, "--seq", "14"],
+        ),
+        ("mark-read inbox", vec!["mark-read", "--inbox", INBOX_ITEM]),
+    ];
+
+    // 1. No login → exit 3 (`login_required`)
+    let empty_home = Home::new();
+    for (label, args) in &invocations {
+        let mut full = args.clone();
+        full.push("--json");
+        let out = empty_home.run(&full);
+        assert_eq!(code(&out), 3, "{label} (no login): {}", stderr(&out));
+        assert!(stdout(&out).is_empty(), "{label} stdout");
+        assert_eq!(json_of(&stderr(&out))["code"], "login_required", "{label}");
+    }
+
+    // 2. Missing scope (403 `dev_scope_denied`) → exit 4
+    let scope_denied = Mock::start(|_| {
+        Response::json(
+            403,
+            &json!({"error": {"message": "missing scope", "code": "dev_scope_denied"}}),
+        )
+    });
+    // 3. Rate limited (429 + Retry-After) → exit 6
+    let rate_limited = Mock::start(|_| {
+        Response::json(429, &json!({"error": {"message": "slow down"}})).header("Retry-After", "17")
+    });
+
+    let needles = leak_needles(&card());
+    for (label, args) in &invocations {
+        for (case, mock, expected_exit, expected_code) in [
+            ("scope denied", &scope_denied, 4, "dev_scope_denied"),
+            ("rate limited", &rate_limited, 6, "rate_limited"),
+        ] {
+            let mut full = args.clone();
+            let origin = mock.origin();
+            full.extend(["--json", "--server", origin.as_str()]);
+            let out = empty_home
+                .command()
+                .env("OORT_TOKEN", card())
+                .args(&full)
+                .output()
+                .expect("run");
+            assert_eq!(
+                code(&out),
+                expected_exit,
+                "{label} ({case}): {}",
+                stderr(&out)
+            );
+            assert!(stdout(&out).is_empty(), "{label} ({case}) stdout");
+            let err = json_of(&stderr(&out));
+            assert_eq!(err["schema"], "oort.cli.error.v1", "{label} ({case})");
+            assert_eq!(err["code"], expected_code, "{label} ({case})");
+            if expected_exit == 6 {
+                assert_eq!(err["retryAfterSeconds"], 17, "{label} ({case})");
+            }
+            assert_no_leak(&format!("{label} ({case})"), &stderr(&out), &needles);
+        }
+    }
 }

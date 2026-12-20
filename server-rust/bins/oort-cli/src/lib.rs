@@ -1,7 +1,8 @@
 //! `oort` — the terminal CLI of ADR-0216 D10 (#4662).
 //!
 //! `login` (browser approval, or a card token on standard input) · `logout` · `whoami` ·
-//! `channels` · `read` · `post` · `inbox` · `token` · `mcp`. Every command takes `--json`.
+//! `channels` · `read` · `post` · `inbox` · `search` · `react` · `dm open` · `members` ·
+//! `mark-read` · `token` · `mcp`. Every command takes `--json`.
 //!
 //! This crate links no server crate and installs no logging subscriber: nothing in it can print a
 //! header, and the only thing it ever writes to standard output besides a command's own result
@@ -106,6 +107,11 @@ where
         Command::Read(args) => commands::read(&ctx, &args),
         Command::Post(args) => commands::post(&ctx, &args),
         Command::Inbox(args) => commands::inbox(&ctx, &args),
+        Command::Search(args) => commands::search(&ctx, &args),
+        Command::React(args) => commands::react(&ctx, &args),
+        Command::Dm(args) => commands::dm(&ctx, &args),
+        Command::Members(args) => commands::members(&ctx, &args),
+        Command::MarkRead(args) => commands::mark_read(&ctx, &args),
         Command::Token(args) => commands::token(&ctx, &args),
         Command::Mcp => mcp::serve(&ctx),
     };
