@@ -12,6 +12,36 @@ export const catalog: MessageCatalog = {
       "value": " チャンネルを作成しました。ワークスペースの正式メンバーなら誰でも、チャンネル一覧から見つけて参加できます。"
     }
   ],
+  "timeline.appearanceCard.accentTitle": [
+    {
+      "type": 0,
+      "value": "アクセントカラーを変更"
+    }
+  ],
+  "timeline.appearanceCard.bubbleTitle": [
+    {
+      "type": 0,
+      "value": "吹き出しを変更"
+    }
+  ],
+  "timeline.appearanceCard.buttonColorTitle": [
+    {
+      "type": 0,
+      "value": "ボタンの色を変更"
+    }
+  ],
+  "timeline.appearanceCard.buttonShapeTitle": [
+    {
+      "type": 0,
+      "value": "ボタンの形を変更"
+    }
+  ],
+  "timeline.appearanceCard.displayTitle": [
+    {
+      "type": 0,
+      "value": "会話表示を変更"
+    }
+  ],
   "timeline.appearanceCard.guideEmpty": [
     {
       "type": 0,
@@ -40,6 +70,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "デフォルトに戻す"
+    }
+  ],
+  "timeline.appearanceCard.schemeTitle": [
+    {
+      "type": 0,
+      "value": "カラーモードを変更"
+    }
+  ],
+  "timeline.appearanceCard.themeTitle": [
+    {
+      "type": 0,
+      "value": "テーマを変更"
+    }
+  ],
+  "timeline.appearanceCard.wallpaperTitle": [
+    {
+      "type": 0,
+      "value": "背景を変更"
     }
   ],
   "timeline.approval.channelAgentIn": [

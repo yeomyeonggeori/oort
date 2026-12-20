@@ -16,6 +16,36 @@ export const catalog: MessageCatalog = {
       "value": " 頻道。工作區的任何正式成員都可以在瀏覽頻道中找到並加入。"
     }
   ],
+  "timeline.appearanceCard.accentTitle": [
+    {
+      "type": 0,
+      "value": "變更強調色"
+    }
+  ],
+  "timeline.appearanceCard.bubbleTitle": [
+    {
+      "type": 0,
+      "value": "變更氣泡樣式"
+    }
+  ],
+  "timeline.appearanceCard.buttonColorTitle": [
+    {
+      "type": 0,
+      "value": "變更按鈕顏色"
+    }
+  ],
+  "timeline.appearanceCard.buttonShapeTitle": [
+    {
+      "type": 0,
+      "value": "變更按鈕形狀"
+    }
+  ],
+  "timeline.appearanceCard.displayTitle": [
+    {
+      "type": 0,
+      "value": "變更對話顯示"
+    }
+  ],
   "timeline.appearanceCard.guideEmpty": [
     {
       "type": 0,
@@ -44,6 +74,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "恢復預設"
+    }
+  ],
+  "timeline.appearanceCard.schemeTitle": [
+    {
+      "type": 0,
+      "value": "變更色彩模式"
+    }
+  ],
+  "timeline.appearanceCard.themeTitle": [
+    {
+      "type": 0,
+      "value": "變更主題"
+    }
+  ],
+  "timeline.appearanceCard.wallpaperTitle": [
+    {
+      "type": 0,
+      "value": "變更背景"
     }
   ],
   "timeline.approval.channelAgentIn": [
