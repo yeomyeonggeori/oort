@@ -1218,6 +1218,74 @@ async fn enqueue_turn_in_tx(
     routing: &MentionRouting,
     context_window: &mut Option<Vec<Value>>,
 ) -> Result<Option<QueuedMention>, DbError> {
+    // #7757 (ADR-0228 D3 · 로9 구독 차례): per-login / per-requester admission for classified
+    // team subscription agents. Personal agents and team API-key agents return `NotApplicable`.
+    let team_sub_turn = if turn.signal.is_none() {
+        match momo_agent::team_subscription::admit_team_subscription_turn_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            agent.member_id,
+            send.author_member_id,
+        )
+        .await?
+        {
+            momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::NotApplicable => None,
+            momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::Admitted {
+                login_key,
+                login_generation,
+            } => Some((login_key, login_generation)),
+            momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::Refused(refusal) => {
+                if turn.addressing == Addressing::ThreadReply {
+                    wake_audit(
+                        &mut *conn,
+                        send,
+                        trigger,
+                        agent,
+                        THREAD_WAKE_SKIPPED_ACTION,
+                        refusal.skip_reason(),
+                        None,
+                    )
+                    .await?;
+                } else {
+                    skip(
+                        &mut *conn,
+                        send,
+                        trigger,
+                        agent,
+                        turn.addressing,
+                        refusal.skip_reason(),
+                    )
+                    .await?;
+                }
+                return Ok(None);
+            }
+        }
+    } else {
+        // #7757 (ADR-0228 D3): webhook signals have a synthetic non-human author and no
+        // per-requester attribution rule yet. Fail closed for classified team subscription
+        // agents so signals never bypass owner_unavailable stops, 0 limits, or requester caps.
+        if momo_agent::team_subscription::resolve_team_subscription_target_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            agent.member_id,
+        )
+        .await?
+        .is_some()
+        {
+            skip(
+                &mut *conn,
+                send,
+                trigger,
+                agent,
+                turn.addressing,
+                momo_agent::team_subscription::SKIP_TEAM_SUBSCRIPTION_SIGNAL_UNSUPPORTED,
+            )
+            .await?;
+            return Ok(None);
+        }
+        None
+    };
+
     let idempotency_key = turn.trigger.idempotency_key();
     let mut input = mention_run_input(
         trigger,
@@ -1257,6 +1325,19 @@ async fn enqueue_turn_in_tx(
     .await?;
     if !created.created {
         return Ok(None);
+    }
+    if let Some((login_key, login_generation)) = team_sub_turn {
+        momo_agent::team_subscription::record_team_subscription_turn_in_tx(
+            &mut *conn,
+            send.workspace_id,
+            created.id,
+            agent.member_id,
+            send.channel_id,
+            send.author_member_id,
+            &login_key,
+            login_generation,
+        )
+        .await?;
     }
 
     let signal_window;

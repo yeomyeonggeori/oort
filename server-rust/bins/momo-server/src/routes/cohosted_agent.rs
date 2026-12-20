@@ -713,6 +713,16 @@ pub async fn connect(
                         )
                         .await?;
                     }
+                    let login_key = momo_agent::team_subscription::canonical_operator_env_login_key(
+                        route.as_ref().map(|r| r.provider.as_str()),
+                    );
+                    momo_agent::team_subscription::ensure_login_owner_registered_in_tx(
+                        conn,
+                        workspace_id,
+                        &login_key,
+                        actor,
+                    )
+                    .await?;
                     write_audit(
                         conn,
                         &AuditEntry::new(workspace_id, "agent.created")

@@ -506,6 +506,50 @@ pub async fn create(
                         "agent concurrent run limit reached",
                     )));
                 }
+                match momo_agent::team_subscription::admit_team_subscription_turn_in_tx(
+                    &mut *conn,
+                    workspace_id,
+                    agent_member_id,
+                    actor_member_id,
+                )
+                .await?
+                {
+                    momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::NotApplicable => {}
+                    momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::Admitted {
+                        login_key,
+                        login_generation,
+                    } => {
+                        momo_agent::team_subscription::record_team_subscription_turn_in_tx(
+                            &mut *conn,
+                            workspace_id,
+                            run.id,
+                            agent_member_id,
+                            channel_id,
+                            actor_member_id,
+                            &login_key,
+                            login_generation,
+                        )
+                        .await?;
+                    }
+                    momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::Refused(
+                        refusal,
+                    ) => {
+                        sqlx::query("ROLLBACK TO SAVEPOINT agent_run_create")
+                            .execute(&mut *conn)
+                            .await?;
+                        let status = match refusal {
+                            momo_agent::team_subscription::TeamSubscriptionRefusal::HourlyLimitReached => {
+                                StatusCode::TOO_MANY_REQUESTS
+                            }
+                            _ => StatusCode::CONFLICT,
+                        };
+                        return Ok(Err(ApiError::coded(
+                            status,
+                            refusal.skip_reason(),
+                            "team subscription turn cannot start",
+                        )));
+                    }
+                }
 
                 // The job and the wake-up both go through the ONE outbox egress
                 // (invariant #3), in this transaction: a job that outlived a

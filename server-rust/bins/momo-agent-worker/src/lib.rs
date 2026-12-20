@@ -1204,6 +1204,54 @@ impl AgentWorker {
             }
         };
 
+        // #7757 (ADR-0228 D3 · 로9 구독 차례): pre-execution recheck and concurrency slot
+        // acquisition right before executing a team subscription turn.
+        use momo_agent::team_subscription::{
+            recheck_and_acquire_team_subscription_turn_in_tx, TeamSubscriptionStartVerdict,
+        };
+        let team_sub = with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(recheck_and_acquire_team_subscription_turn_in_tx(
+                conn, ws, run_id,
+            ))
+        })
+        .await;
+        match team_sub {
+            Ok(TeamSubscriptionStartVerdict::NotApplicable)
+            | Ok(TeamSubscriptionStartVerdict::Acquired) => {}
+            Ok(TeamSubscriptionStartVerdict::Wait) => {
+                if let Err(error) = momo_outbox::requeue_for_turn_wait(&self.pool, job.id, 1).await
+                {
+                    tracing::error!(outbox_id = job.id, error = %error, "requeue_for_turn_wait failed");
+                }
+                return Settlement::Requeued;
+            }
+            Ok(TeamSubscriptionStartVerdict::Cancel(reason)) => {
+                let code = reason.as_str();
+                let cancel_err = json!({ "code": code, "reason": "team subscription pre-execution check closed" });
+                let _ = with_tenant_tx(&self.pool, ws, move |conn| {
+                    let cancel_err = cancel_err.clone();
+                    Box::pin(async move {
+                        let _ = momo_agent::cancel_run_in_tx(conn, ws, run_id, &cancel_err).await?;
+                        momo_messaging::status_reaction::on_run_terminal_in_tx(conn, ws, run_id)
+                            .await?;
+                        Ok(())
+                    })
+                })
+                .await;
+                self.settle_done(job.id, Some(code)).await;
+                return Settlement::Skipped;
+            }
+            Err(error) => {
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("team subscription check: {error}"),
+                        &personal::neutral_endpoint(),
+                    )
+                    .await;
+            }
+        }
+
         // #3396 — the owner-key door and the team door are two roads that never
         // meet: an owner-key turn resolves its owner's key here and does not
         // compute the team transport, the 「기본 AI」 row or any chain hop at

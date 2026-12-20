@@ -344,6 +344,17 @@ async fn set_status(
                                 super::hosted_agent_connections::OwnerDeparture::Suspended,
                             )
                             .await?;
+                            // ADR-0228 D3 (#7757): suspending a team subscription login steward
+                            // stops waiting & new runs and notifies workspace admins in this tx.
+                            super::team_subscription_turns::handle_member_unavailable_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                actor_id,
+                                via_token,
+                                momo_agent::team_subscription::TeamSubscriptionDepartureReason::OwnerSuspended,
+                            )
+                            .await?;
                         }
                         let notice_target = if transition == StatusTransition::Suspend {
                             Some(
@@ -484,6 +495,17 @@ pub async fn remove(
                             actor_id,
                             via_token,
                             super::hosted_agent_connections::OwnerDeparture::Removed,
+                        )
+                        .await?;
+                        // ADR-0228 D3 (#7757): removing a team subscription login steward stops
+                        // waiting & new runs and notifies workspace admins in this transaction.
+                        super::team_subscription_turns::handle_member_unavailable_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            actor_id,
+                            via_token,
+                            momo_agent::team_subscription::TeamSubscriptionDepartureReason::OwnerRemoved,
                         )
                         .await?;
                         // ADR-0208 D14 point 3: someone who is no longer here has nobody to
