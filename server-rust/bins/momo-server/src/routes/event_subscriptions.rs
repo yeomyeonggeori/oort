@@ -48,14 +48,16 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
 use momo_db::audit::{write_audit, AuditEntry};
-use momo_messaging::{send_message_in_tx, MessageType, NewMessage};
+use momo_messaging::{send_message_in_tx, validate_client_request_id, MessageType, NewMessage};
+use momo_settings::try_share_membership_state;
 use momo_webhook::{
-    active_private_channel_for_notice, create_subscription, delete_subscription,
-    list_subscriptions_visible_to, load_subscription_for_update_visible_to,
-    load_subscription_format, load_subscription_meta, lock_and_count_subscriptions,
-    masked_subscription_url, seal_subscription_url, subscription_visible_to_member,
-    update_subscription, validate_subscription_channels, validated_channel_ids, validated_kinds,
-    ChannelSelectionError, OutboundUrl, OutboundUrlError, SubscriptionDestination,
+    active_private_channel_for_notice, create_subscription_with_options, delete_subscription,
+    find_subscription_by_client_request, list_subscriptions_visible_to,
+    load_subscription_for_update_visible_to, load_subscription_format, load_subscription_meta,
+    lock_and_count_subscriptions, masked_subscription_url, seal_subscription_url,
+    subscription_create_fingerprint, subscription_visible_to_member, update_subscription,
+    validate_subscription_channels, validated_channel_ids, validated_kinds, ChannelSelectionError,
+    CreateSubscriptionOptions, OutboundUrl, OutboundUrlError, SubscriptionDestination,
     SubscriptionFormat, SubscriptionRow, SubscriptionUrlError, SystemHostResolver,
     UpdateDestination, EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND, MAX_SUBSCRIPTIONS_PER_WORKSPACE,
     MESSAGE_CREATED_EVENT_KIND,
@@ -70,6 +72,7 @@ use crate::dto::{
     RotatedEventSubscriptionResponse, UpdateEventSubscriptionRequest,
 };
 use crate::error::ApiError;
+use crate::routes::auth_routes::MEMBERSHIP_BUSY_RETRY_SECONDS;
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, epoch_ms, path_uuid, require_human, settle_db,
     workspace_scope, DbRejectable,
@@ -264,6 +267,24 @@ async fn authorize(
     })
 }
 
+/// Share the workspace membership-mutation lock before reading workspace role
+/// and channel membership inside a write transaction (#7732).
+async fn authorize_in_write_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Result<(), ApiError>, momo_db::DbError> {
+    if !try_share_membership_state(conn, workspace_id).await? {
+        return Ok(Err(ApiError::busy(MEMBERSHIP_BUSY_RETRY_SECONDS)));
+    }
+    authorize(conn, workspace_id, member_id).await
+}
+
+enum CreateOutcome {
+    Created(SubscriptionRow),
+    Replayed(SubscriptionRow),
+}
+
 /// The pre-transaction role check, so caller-controlled DNS work is never done
 /// for a caller who could not have used the result.
 async fn preauthorize(
@@ -394,6 +415,14 @@ pub async fn create(
     let member_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
 
+    let client_request_id = match request.client_request_id {
+        Some(key) => {
+            validate_client_request_id(&key)
+                .map_err(|_| ApiError::bad_request("invalid clientRequestId"))?;
+            Some(key)
+        }
+        None => None,
+    };
     let format = parse_format(request.format.as_deref())?;
     preauthorize(&state, workspace_id, member_id).await?;
     let channel_ids = parse_scope(
@@ -415,6 +444,16 @@ pub async fn create(
     let url = validate_url_for_format(&state, &request.url, format).await?;
     let include_body = request.include_body.unwrap_or(false);
     let enabled = request.enabled.unwrap_or(true);
+    let request_fingerprint = client_request_id.as_ref().map(|_| {
+        subscription_create_fingerprint(
+            format,
+            &channel_ids,
+            &url.absolute,
+            &event_kinds,
+            include_body,
+            enabled,
+        )
+    });
 
     let (secret_ref, sealed_pair) = if format.seals_url() {
         if state.webhook.outbound_master_key.trim().is_empty() {
@@ -438,14 +477,15 @@ pub async fn create(
         (Some(momo_webhook::random_reference()), None)
     };
 
-    let outcome: DbRejectable<SubscriptionRow> = {
+    let outcome: DbRejectable<CreateOutcome> = {
         let secret_ref = secret_ref.clone();
         let sealed_pair = sealed_pair.clone();
         let absolute = url.absolute.clone();
         let event_kinds = event_kinds.clone();
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                if let Err(rejection) = authorize_in_write_tx(conn, workspace_id, member_id).await?
+                {
                     return Ok(Err(rejection));
                 }
                 let private_channel_id = match validate_subscription_channels(
@@ -459,9 +499,36 @@ pub async fn create(
                     Ok(channel_id) => channel_id,
                     Err(error) => return Ok(Err(channel_selection_error(error))),
                 };
-                if lock_and_count_subscriptions(conn, workspace_id).await?
-                    >= MAX_SUBSCRIPTIONS_PER_WORKSPACE
-                {
+                let existing_count = lock_and_count_subscriptions(conn, workspace_id).await?;
+                if let (Some(key), Some(fingerprint)) = (
+                    client_request_id.as_deref(),
+                    request_fingerprint.as_deref(),
+                ) {
+                    if let Some((existing, stored_fingerprint)) =
+                        find_subscription_by_client_request(conn, workspace_id, member_id, key)
+                            .await?
+                    {
+                        if !subscription_visible_to_member(
+                            conn,
+                            workspace_id,
+                            existing.id,
+                            member_id,
+                        )
+                        .await?
+                        {
+                            return Ok(Err(not_found_subscription()));
+                        }
+                        if stored_fingerprint != fingerprint {
+                            return Ok(Err(ApiError::coded(
+                                StatusCode::CONFLICT,
+                                "event_subscription_client_request_conflict",
+                                "clientRequestId already used with different subscription parameters",
+                            )));
+                        }
+                        return Ok(Ok(CreateOutcome::Replayed(existing)));
+                    }
+                }
+                if existing_count >= MAX_SUBSCRIPTIONS_PER_WORKSPACE {
                     return Ok(Err(ApiError::coded(
                         StatusCode::CONFLICT,
                         "event_subscription_limit_reached",
@@ -480,7 +547,7 @@ pub async fn create(
                     },
                     _ => unreachable!("destination branch matches format.seals_url()"),
                 };
-                let row = create_subscription(
+                let row = create_subscription_with_options(
                     conn,
                     workspace_id,
                     destination,
@@ -489,6 +556,11 @@ pub async fn create(
                     include_body,
                     enabled,
                     member_id,
+                    CreateSubscriptionOptions {
+                        approved_private_channel_id: private_channel_id,
+                        client_request_id: client_request_id.as_deref(),
+                        client_request_fingerprint: request_fingerprint.as_deref(),
+                    },
                 )
                 .await?;
                 write_audit(
@@ -530,26 +602,33 @@ pub async fn create(
                     )
                     .await?;
                 }
-                Ok(Ok(row))
+                Ok(Ok(CreateOutcome::Created(row)))
             })
         })
         .await
     };
 
-    let row = settle_db("event_subscriptions.create", outcome)?;
-    let (secret, signature_version, algorithm) = match secret_ref.as_deref() {
-        Some(reference) => (
-            Some(momo_webhook::outbound_secret(
-                &state.webhook.outbound_master_key,
-                reference,
-            )),
-            Some(SIGNATURE_VERSION),
-            Some(ALGORITHM),
-        ),
-        None => (None, None, None),
+    let (status, row, reveal_secret) = match settle_db("event_subscriptions.create", outcome)? {
+        CreateOutcome::Created(row) => (StatusCode::CREATED, row, true),
+        CreateOutcome::Replayed(row) => (StatusCode::OK, row, false),
+    };
+    let (secret, signature_version, algorithm) = if reveal_secret {
+        match secret_ref.as_deref() {
+            Some(reference) => (
+                Some(momo_webhook::outbound_secret(
+                    &state.webhook.outbound_master_key,
+                    reference,
+                )),
+                Some(SIGNATURE_VERSION),
+                Some(ALGORITHM),
+            ),
+            None => (None, None, None),
+        }
+    } else {
+        (None, None, None)
     };
     let mut response = (
-        StatusCode::CREATED,
+        status,
         Json(CreatedEventSubscriptionResponse {
             event_subscription: subscription_dto(row),
             secret,
@@ -683,7 +762,8 @@ pub async fn update(
     let outcome: DbRejectable<SubscriptionRow> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                if let Err(rejection) = authorize_in_write_tx(conn, workspace_id, member_id).await?
+                {
                     return Ok(Err(rejection));
                 }
                 let dest_ref = updated_destination.as_ref().map(|dest| match dest {
@@ -709,17 +789,21 @@ pub async fn update(
                 if before.format != existing_format {
                     return Ok(Err(not_found_subscription()));
                 }
-                let old_private =
-                    active_private_channel_for_notice(conn, workspace_id, &before.channel_ids)
-                        .await?;
-                let new_private = if let Some(ref ids) = channel_ids_update {
+                let old_approved = before.approved_private_channel_id;
+                let old_private_notice = match old_approved {
+                    Some(channel_id) => {
+                        active_private_channel_for_notice(conn, workspace_id, &[channel_id]).await?
+                    }
+                    None => None,
+                };
+                let new_approved = if let Some(ref ids) = channel_ids_update {
                     match validate_subscription_channels(conn, workspace_id, member_id, ids).await?
                     {
                         Ok(channel_id) => channel_id,
                         Err(error) => return Ok(Err(channel_selection_error(error))),
                     }
                 } else {
-                    old_private
+                    old_approved
                 };
                 let Some((row, previous_include_body)) = update_subscription(
                     conn,
@@ -728,6 +812,7 @@ pub async fn update(
                     existing_format,
                     dest_ref,
                     channel_ids_update.as_deref(),
+                    new_approved,
                     event_kinds.as_deref(),
                     include_body,
                     enabled,
@@ -767,8 +852,8 @@ pub async fn update(
                 }
                 let old_host = before.destination_host();
                 let new_host = row.destination_host();
-                if old_private != new_private {
-                    if let Some(channel_id) = old_private {
+                if old_approved != new_approved {
+                    if let Some(channel_id) = old_private_notice {
                         write_private_channel_notice(
                             conn,
                             workspace_id,
@@ -779,7 +864,7 @@ pub async fn update(
                         )
                         .await?;
                     }
-                    if let Some(channel_id) = new_private {
+                    if let Some(channel_id) = new_approved {
                         write_private_channel_notice(
                             conn,
                             workspace_id,
@@ -790,7 +875,7 @@ pub async fn update(
                         )
                         .await?;
                     }
-                } else if let Some(channel_id) = new_private {
+                } else if let Some(channel_id) = old_private_notice {
                     if old_host != new_host {
                         write_private_channel_notice(
                             conn,
@@ -838,7 +923,8 @@ pub async fn delete(
     let outcome: DbRejectable<SubscriptionRow> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                if let Err(rejection) = authorize_in_write_tx(conn, workspace_id, member_id).await?
+                {
                     return Ok(Err(rejection));
                 }
                 let Some(before) = load_subscription_for_update_visible_to(
@@ -851,9 +937,12 @@ pub async fn delete(
                 else {
                     return Ok(Err(not_found_subscription()));
                 };
-                let private_channel_id =
-                    active_private_channel_for_notice(conn, workspace_id, &before.channel_ids)
-                        .await?;
+                let private_channel_id = match before.approved_private_channel_id {
+                    Some(channel_id) => {
+                        active_private_channel_for_notice(conn, workspace_id, &[channel_id]).await?
+                    }
+                    None => None,
+                };
                 let Some(row) = delete_subscription(conn, workspace_id, subscription_id).await?
                 else {
                     return Ok(Err(not_found_subscription()));
@@ -1040,7 +1129,7 @@ pub async fn test(
 
     let outcome: DbRejectable<i64> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
-            if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+            if let Err(rejection) = authorize_in_write_tx(conn, workspace_id, member_id).await? {
                 return Ok(Err(rejection));
             }
             // The row lock serialises the budget check per subscription across
@@ -1189,7 +1278,8 @@ pub async fn redeliver(
     let outcome: DbRejectable<DeliveryLogRow> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                if let Err(rejection) = authorize_in_write_tx(conn, workspace_id, member_id).await?
+                {
                     return Ok(Err(rejection));
                 }
                 let Some(enabled) = momo_webhook::lock_subscription_for_operation(
@@ -1367,7 +1457,8 @@ pub async fn rotate(
         let secret_ref = secret_ref.clone();
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                if let Err(rejection) = authorize_in_write_tx(conn, workspace_id, member_id).await?
+                {
                     return Ok(Err(rejection));
                 }
                 if momo_webhook::lock_subscription_for_operation(
@@ -1449,6 +1540,7 @@ mod tests {
             workspace_id: Uuid::from_u128(2),
             format: SubscriptionFormat::Oort,
             channel_ids: Vec::new(),
+            approved_private_channel_id: None,
             url: Some("https://example.com/hook".into()),
             url_masked: None,
             event_kinds: vec!["mention".into()],
@@ -1470,6 +1562,7 @@ mod tests {
             workspace_id: Uuid::from_u128(2),
             format: SubscriptionFormat::Slack,
             channel_ids: Vec::new(),
+            approved_private_channel_id: None,
             url: None,
             url_masked: Some(masked.to_string()),
             event_kinds: vec!["mention".into()],
@@ -1830,5 +1923,27 @@ mod tests {
             assert!(!api.message.is_empty());
             assert_ne!(api.message, "internal server error");
         }
+    }
+
+    #[test]
+    fn create_request_client_request_id_omits_or_parses_and_refuses_explicit_null() {
+        let omitted: CreateEventSubscriptionRequest =
+            serde_json::from_str(r#"{"url":"https://example.com/h","eventKinds":["mention"]}"#)
+                .expect("omitted clientRequestId");
+        assert!(omitted.client_request_id.is_none());
+
+        let present: CreateEventSubscriptionRequest = serde_json::from_str(
+            r#"{"url":"https://example.com/h","eventKinds":["mention"],"clientRequestId":"req_7732-a"}"#,
+        )
+        .expect("present clientRequestId");
+        assert_eq!(present.client_request_id.as_deref(), Some("req_7732-a"));
+
+        assert!(
+            serde_json::from_str::<CreateEventSubscriptionRequest>(
+                r#"{"url":"https://example.com/h","eventKinds":["mention"],"clientRequestId":null}"#,
+            )
+            .is_err(),
+            "explicit null clientRequestId must be rejected"
+        );
     }
 }

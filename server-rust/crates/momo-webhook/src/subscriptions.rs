@@ -186,6 +186,8 @@ pub struct SubscriptionRow {
     pub workspace_id: Uuid,
     pub format: SubscriptionFormat,
     pub channel_ids: Vec<Uuid>,
+    /// Single private channel explicitly approved while private (#7732).
+    pub approved_private_channel_id: Option<Uuid>,
     /// Plaintext URL for `oort` format; `None` for `slack`/`discord`.
     pub url: Option<String>,
     /// Masked host + last 4 chars for `slack`/`discord`; `None` for `oort`.
@@ -244,9 +246,9 @@ impl SubscriptionRow {
 
 /// The column list every management statement below returns, spelled once.
 /// Never selects `secret_ref` or `url_sealed`.
-const PROJECTION: &str = "id, workspace_id, format, channel_ids, url, url_masked, \
-     event_kinds, include_body, enabled, delivery_failure_count, disabled_at, disabled_reason, \
-     created_by, updated_by, created_at, updated_at";
+const PROJECTION: &str = "id, workspace_id, format, channel_ids, approved_private_channel_id, \
+     url, url_masked, event_kinds, include_body, enabled, delivery_failure_count, disabled_at, \
+     disabled_reason, created_by, updated_by, created_at, updated_at";
 
 fn decode_format(raw: &str) -> Result<SubscriptionFormat, sqlx::Error> {
     SubscriptionFormat::parse(raw).ok_or_else(|| {
@@ -264,6 +266,7 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<SubscriptionRow, sqlx::Error> {
         workspace_id: row.try_get("workspace_id")?,
         format: decode_format(&raw_format)?,
         channel_ids: row.try_get("channel_ids")?,
+        approved_private_channel_id: row.try_get("approved_private_channel_id")?,
         url: row.try_get("url")?,
         url_masked: row.try_get("url_masked")?,
         event_kinds: row.try_get("event_kinds")?,
@@ -400,6 +403,7 @@ pub async fn validate_subscription_channels(
                            AND m.member_id = $3 AND m.left_at IS NULL) \
            FROM channel c \
           WHERE c.workspace_id = $1 AND c.id = ANY($2::uuid[]) \
+          ORDER BY c.id \
           FOR SHARE OF c",
     )
     .bind(ws)
@@ -554,6 +558,95 @@ pub async fn list_subscriptions(
         .map_err(DbError::from)
 }
 
+/// Optional private-channel approval and create-idempotency metadata (#7732).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CreateSubscriptionOptions<'a> {
+    pub approved_private_channel_id: Option<Uuid>,
+    pub client_request_id: Option<&'a str>,
+    pub client_request_fingerprint: Option<&'a str>,
+}
+
+/// Canonical SHA-256 fingerprint of a create-subscription request so replayed
+/// `clientRequestId` calls can verify parameter equality without storing
+/// plaintext Slack/Discord URLs outside the sealed column (#7732).
+pub fn subscription_create_fingerprint(
+    format: SubscriptionFormat,
+    channel_ids: &[Uuid],
+    url_absolute: &str,
+    event_kinds: &[String],
+    include_body: bool,
+    enabled: bool,
+) -> String {
+    let mut channels: Vec<Uuid> = channel_ids.to_vec();
+    channels.sort();
+    channels.dedup();
+    let mut kinds: Vec<&str> = event_kinds.iter().map(String::as_str).collect();
+    kinds.sort();
+    kinds.dedup();
+    let scope = if channels.is_empty() {
+        "workspace"
+    } else {
+        "channels"
+    };
+    let mut buf = String::new();
+    buf.push_str("momo.event_subscription.create.v1\n");
+    buf.push_str(format.as_str());
+    buf.push('\n');
+    buf.push_str(scope);
+    buf.push('\n');
+    buf.push_str(&channels.len().to_string());
+    buf.push(':');
+    for (idx, id) in channels.iter().enumerate() {
+        if idx > 0 {
+            buf.push(',');
+        }
+        buf.push_str(&id.to_string());
+    }
+    buf.push('\n');
+    buf.push_str(&kinds.len().to_string());
+    buf.push(':');
+    for (idx, kind) in kinds.iter().enumerate() {
+        if idx > 0 {
+            buf.push(',');
+        }
+        buf.push_str(kind);
+    }
+    buf.push('\n');
+    buf.push_str(if include_body { "1" } else { "0" });
+    buf.push(':');
+    buf.push_str(if enabled { "1" } else { "0" });
+    buf.push('\n');
+    buf.push_str(&url_absolute.len().to_string());
+    buf.push(':');
+    buf.push_str(url_absolute);
+    crate::crypto::sha256_hex(buf.as_bytes())
+}
+
+/// Look up an existing subscription created by `actor_member_id` with
+/// `client_request_id`, returning `(row, stored_fingerprint)` if present.
+pub async fn find_subscription_by_client_request(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+    client_request_id: &str,
+) -> Result<Option<(SubscriptionRow, String)>, DbError> {
+    let row = sqlx::query(&format!(
+        "SELECT {PROJECTION}, client_request_fingerprint \
+           FROM event_subscription \
+          WHERE workspace_id = $1 AND created_by = $2 AND client_request_id = $3"
+    ))
+    .bind(workspace_id)
+    .bind(actor_member_id)
+    .bind(client_request_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else { return Ok(None) };
+    let fingerprint: String = row
+        .try_get("client_request_fingerprint")
+        .map_err(DbError::from)?;
+    Ok(Some((decode(&row).map_err(DbError::from)?, fingerprint)))
+}
+
 /// Insert one subscription.
 ///
 /// * `oort` stores plaintext `url` + non-secret `secret_ref` (NULL `url_sealed`/`url_masked`).
@@ -572,6 +665,33 @@ pub async fn create_subscription(
     include_body: bool,
     enabled: bool,
     actor_member_id: Uuid,
+) -> Result<SubscriptionRow, DbError> {
+    create_subscription_with_options(
+        conn,
+        workspace_id,
+        destination,
+        channel_ids,
+        event_kinds,
+        include_body,
+        enabled,
+        actor_member_id,
+        CreateSubscriptionOptions::default(),
+    )
+    .await
+}
+
+/// Insert one subscription with optional private-channel approval and create-idempotency fields.
+#[allow(clippy::too_many_arguments)]
+pub async fn create_subscription_with_options(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    destination: SubscriptionDestination<'_>,
+    channel_ids: &[Uuid],
+    event_kinds: &[String],
+    include_body: bool,
+    enabled: bool,
+    actor_member_id: Uuid,
+    options: CreateSubscriptionOptions<'_>,
 ) -> Result<SubscriptionRow, DbError> {
     let (format, url, url_sealed, url_masked, secret_ref) = match destination {
         SubscriptionDestination::Oort { url, secret_ref } => (
@@ -595,9 +715,12 @@ pub async fn create_subscription(
     };
     let row = sqlx::query(&format!(
         "INSERT INTO event_subscription \
-           (workspace_id, format, scope, channel_ids, url, url_sealed, url_masked, secret_ref, \
-            event_kinds, include_body, enabled, disabled_at, disabled_reason, created_by, updated_by) \
-         VALUES ($1, $2, CASE WHEN cardinality($11::uuid[]) = 0 THEN 'workspace' ELSE 'channels' END, $11, $3, $4, $5, $6, $7, $8, $9, \
+           (workspace_id, format, scope, channel_ids, approved_private_channel_id, \
+            client_request_id, client_request_fingerprint, url, url_sealed, url_masked, \
+            secret_ref, event_kinds, include_body, enabled, disabled_at, disabled_reason, \
+            created_by, updated_by) \
+         VALUES ($1, $2, CASE WHEN cardinality($11::uuid[]) = 0 THEN 'workspace' ELSE 'channels' END, \
+                 $11, $12, $13, $14, $3, $4, $5, $6, $7, $8, $9, \
                  CASE WHEN $9 THEN NULL ELSE clock_timestamp() END, \
                  CASE WHEN $9 THEN NULL ELSE 'disabled_by_admin' END, \
                  $10, $10) \
@@ -614,6 +737,9 @@ pub async fn create_subscription(
     .bind(enabled)
     .bind(actor_member_id)
     .bind(channel_ids)
+    .bind(options.approved_private_channel_id)
+    .bind(options.client_request_id)
+    .bind(options.client_request_fingerprint)
     .fetch_one(&mut *conn)
     .await?;
     decode(&row).map_err(DbError::from)
@@ -635,6 +761,7 @@ pub async fn update_subscription(
     expected_format: SubscriptionFormat,
     destination: Option<UpdateDestination<'_>>,
     channel_ids: Option<&[Uuid]>,
+    approved_private_channel_id: Option<Uuid>,
     event_kinds: Option<&[String]>,
     include_body: Option<bool>,
     enabled: Option<bool>,
@@ -670,6 +797,7 @@ pub async fn update_subscription(
         "UPDATE event_subscription \
             SET scope = CASE WHEN $11::uuid[] IS NULL THEN scope WHEN cardinality($11::uuid[]) = 0 THEN 'workspace' ELSE 'channels' END, \
                 channel_ids = COALESCE($11, channel_ids), \
+                approved_private_channel_id = CASE WHEN $11::uuid[] IS NULL THEN approved_private_channel_id ELSE $12 END, \
                 url = COALESCE($4, url), \
                 url_sealed = COALESCE($5, url_sealed), \
                 url_masked = COALESCE($6, url_masked), \
@@ -702,6 +830,7 @@ pub async fn update_subscription(
     .bind(enabled)
     .bind(actor_member_id)
     .bind(channel_ids)
+    .bind(approved_private_channel_id)
     .fetch_optional(&mut *conn)
     .await?;
     row.as_ref()
@@ -1579,6 +1708,7 @@ mod tests {
             workspace_id: Uuid::nil(),
             format: SubscriptionFormat::Oort,
             channel_ids: vec![],
+            approved_private_channel_id: None,
             url: Some("https://hooks.example.org:8443/v1/private-path?a=b".into()),
             url_masked: None,
             event_kinds: vec!["mention".into()],
@@ -1607,5 +1737,96 @@ mod tests {
             ..oort
         };
         assert_eq!(discord.destination_host(), "discord.com");
+    }
+
+    #[test]
+    fn create_fingerprint_is_order_independent_and_sensitive_to_every_field() {
+        let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        let kinds = vec!["mention".to_string(), "approval_request".to_string()];
+        let kinds_rev = vec!["approval_request".to_string(), "mention".to_string()];
+        let fp1 = subscription_create_fingerprint(
+            SubscriptionFormat::Oort,
+            &[a, b],
+            "https://example.com/hook",
+            &kinds,
+            false,
+            true,
+        );
+        let fp2 = subscription_create_fingerprint(
+            SubscriptionFormat::Oort,
+            &[b, a, a],
+            "https://example.com/hook",
+            &kinds_rev,
+            false,
+            true,
+        );
+        assert_eq!(fp1, fp2);
+        assert_eq!(fp1.len(), 64);
+        assert_ne!(
+            fp1,
+            subscription_create_fingerprint(
+                SubscriptionFormat::Slack,
+                &[a, b],
+                "https://example.com/hook",
+                &kinds,
+                false,
+                true,
+            )
+        );
+        assert_ne!(
+            fp1,
+            subscription_create_fingerprint(
+                SubscriptionFormat::Oort,
+                &[a],
+                "https://example.com/hook",
+                &kinds,
+                false,
+                true,
+            )
+        );
+        assert_ne!(
+            fp1,
+            subscription_create_fingerprint(
+                SubscriptionFormat::Oort,
+                &[a, b],
+                "https://example.com/other",
+                &kinds,
+                false,
+                true,
+            )
+        );
+        assert_ne!(
+            fp1,
+            subscription_create_fingerprint(
+                SubscriptionFormat::Oort,
+                &[a, b],
+                "https://example.com/hook",
+                &["mention".to_string()],
+                false,
+                true,
+            )
+        );
+        assert_ne!(
+            fp1,
+            subscription_create_fingerprint(
+                SubscriptionFormat::Oort,
+                &[a, b],
+                "https://example.com/hook",
+                &kinds,
+                true,
+                true,
+            )
+        );
+        assert_ne!(
+            fp1,
+            subscription_create_fingerprint(
+                SubscriptionFormat::Oort,
+                &[a, b],
+                "https://example.com/hook",
+                &kinds,
+                false,
+                false,
+            )
+        );
     }
 }

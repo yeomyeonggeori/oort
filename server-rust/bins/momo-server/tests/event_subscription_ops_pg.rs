@@ -1703,4 +1703,706 @@ async fn private_channel_membership_existence_hiding_and_notices() {
     assert_eq!(sl_props["destination_host"], "hooks.slack.com");
     assert!(!sl_props.to_string().contains(slack_tail));
     assert!(!sl_props.to_string().contains("T11111111"));
+
+    // 8. High 1 API-level: single public-channel sub stays unapproved after DB public->private
+    //    conversion until an inside-channel admin explicitly re-attaches it with a notice.
+    let (st_pub_conv, pub_conv_body) = call(
+        &http,
+        Method::POST,
+        &col,
+        &owner_jwt,
+        Some(&json!({
+            "url": "https://example.com/pub-conv",
+            "eventKinds": ["mention"],
+            "scope": "channels",
+            "channelIds": [pub1]
+        })),
+    )
+    .await;
+    assert_eq!(st_pub_conv, StatusCode::CREATED, "{pub_conv_body}");
+    let pub_conv_sub_id =
+        Uuid::parse_str(pub_conv_body["eventSubscription"]["id"].as_str().unwrap()).unwrap();
+    let approved_before: Option<Uuid> = sqlx::query_scalar(
+        "SELECT approved_private_channel_id FROM event_subscription WHERE id=$1",
+    )
+    .bind(pub_conv_sub_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(approved_before.is_none());
+
+    sqlx::query(
+        "UPDATE channel SET kind='private', browse_listed=false, is_default=false WHERE id=$1",
+    )
+    .bind(pub1)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    // Non-scope PUT must NOT silently approve the converted channel or write a notice.
+    let (st_toggle, _) = call(
+        &http,
+        Method::PUT,
+        &format!("{col}/{pub_conv_sub_id}"),
+        &owner_jwt,
+        Some(&json!({"enabled": true})),
+    )
+    .await;
+    assert_eq!(st_toggle, StatusCode::OK);
+    let approved_after_toggle: Option<Uuid> = sqlx::query_scalar(
+        "SELECT approved_private_channel_id FROM event_subscription WHERE id=$1",
+    )
+    .bind(pub_conv_sub_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(approved_after_toggle.is_none());
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM message WHERE channel_id=$1")
+            .bind(pub1)
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+        0
+    );
+
+    // Inside-channel admin explicitly re-attaches -> approved_private_channel_id set + 1 notice.
+    let (st_reattach, _) = call(
+        &http,
+        Method::PUT,
+        &format!("{col}/{pub_conv_sub_id}"),
+        &owner_jwt,
+        Some(&json!({"scope": "channels", "channelIds": [pub1]})),
+    )
+    .await;
+    assert_eq!(st_reattach, StatusCode::OK);
+    let approved_after_reattach: Option<Uuid> = sqlx::query_scalar(
+        "SELECT approved_private_channel_id FROM event_subscription WHERE id=$1",
+    )
+    .bind(pub_conv_sub_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(approved_after_reattach, Some(pub1));
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM message WHERE channel_id=$1 AND props->>'kind'=$2 AND props->>'action'='attached'",
+        )
+        .bind(pub1)
+        .bind(momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND)
+        .fetch_one(&su)
+        .await
+        .unwrap(),
+        1
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + #7732 migration"]
+async fn revocation_race_blocks_subscription_mutations_under_membership_lock() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let http = reqwest::Client::new();
+
+    // Seed an active workspace admin who is also an active member of priv1.
+    let admin_in = Uuid::new_v4();
+    let admin_in_email = format!("{admin_in}@race7732.test");
+    sqlx::query(
+        "INSERT INTO member (id,workspace_id,kind,display_name,handle) VALUES ($1,$2,'human',$3,$3)",
+    )
+    .bind(admin_in)
+    .bind(fx.workspace)
+    .bind(admin_in.to_string())
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ($1,$2,'admin')",
+    )
+    .bind(fx.workspace)
+    .bind(admin_in)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO human (member_id,workspace_id,email,email_verified,password_hash) \
+         VALUES ($1,$2,$3,true,momo_password_hash($4))",
+    )
+    .bind(admin_in)
+    .bind(fx.workspace)
+    .bind(&admin_in_email)
+    .bind(TEST_PASSWORD)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    let priv1 = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id,workspace_id,kind,name,created_by) VALUES ($1,$2,'private','priv-race',$3)",
+    )
+    .bind(priv1)
+    .bind(fx.workspace)
+    .bind(fx.owner)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO channel_seq (channel_id,workspace_id,last_seq) VALUES ($1,$2,0)")
+        .bind(priv1)
+        .bind(fx.workspace)
+        .execute(&su)
+        .await
+        .unwrap();
+    for m in [fx.owner, admin_in] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id,channel_id,member_id,role) VALUES ($1,$2,$3,'member')",
+        )
+        .bind(fx.workspace)
+        .bind(priv1)
+        .bind(m)
+        .execute(&su)
+        .await
+        .unwrap();
+    }
+
+    let state = AppState::new(app, TEST_JWT_SECRET.into(), DEFAULT_REALTIME_URL)
+        .with_webhook(WebhookSettings {
+            ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+            outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+            ..WebhookSettings::default()
+        })
+        .with_channel_subscriptions_enabled(true);
+    let base = serve_state(state).await;
+    let col = format!("{base}/v1/workspaces/{}/event-subscriptions", fx.workspace);
+    let admin_jwt = login(&http, &base, fx.workspace, &admin_in_email).await;
+
+    // Create one private subscription and one workspace subscription.
+    let (st, created_priv) = call(
+        &http,
+        Method::POST,
+        &col,
+        &admin_jwt,
+        Some(&json!({
+            "url": "https://example.com/priv-orig",
+            "eventKinds": ["mention"],
+            "scope": "channels",
+            "channelIds": [priv1]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created_priv}");
+    let priv_sub =
+        Uuid::parse_str(created_priv["eventSubscription"]["id"].as_str().unwrap()).unwrap();
+
+    let (st, created_ws) = call(
+        &http,
+        Method::POST,
+        &col,
+        &admin_jwt,
+        Some(&json!({
+            "url": "https://example.com/ws-orig",
+            "eventKinds": ["mention"]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{created_ws}");
+    let ws_sub = Uuid::parse_str(created_ws["eventSubscription"]["id"].as_str().unwrap()).unwrap();
+
+    // Seed one failed outbox delivery for priv_sub so redeliver is also exercised.
+    let failed_outbox_id: i64 = sqlx::query_scalar(
+        "INSERT INTO outbox (workspace_id,kind,method,payload,partition_key,status,attempts,processed_at,last_error) \
+         VALUES ($1,'webhook_delivery','post',$2,$3,'failed',8,now(),'500') RETURNING id",
+    )
+    .bind(fx.workspace)
+    .bind(json!({
+        "schema": "momo.webhook_delivery.v1",
+        "subscription_id": priv_sub,
+        "event": {
+            "schema": "momo.event.v0",
+            "id": Uuid::new_v4(),
+            "kind": "mention",
+            "workspace_id": fx.workspace,
+            "occurred_at": "2026-12-20T00:00:00Z",
+            "data": { "message_id": Uuid::new_v4(), "channel_id": priv1 }
+        }
+    }))
+    .bind(priv_sub)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+
+    let snapshot = |sub: Uuid| {
+        let su = su.clone();
+        let ws = fx.workspace;
+        async move {
+            let sub_state: (Option<String>, Option<String>, Option<String>, bool) = sqlx::query_as(
+                "SELECT url, secret_ref, previous_secret_ref, enabled \
+                       FROM event_subscription WHERE id=$1",
+            )
+            .bind(sub)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+            let audits: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE workspace_id=$1")
+                    .bind(ws)
+                    .fetch_one(&su)
+                    .await
+                    .unwrap();
+            let outbox_cnt: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM outbox WHERE workspace_id=$1")
+                    .bind(ws)
+                    .fetch_one(&su)
+                    .await
+                    .unwrap();
+            let notices: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM message WHERE channel_id=$1")
+                    .bind(priv1)
+                    .fetch_one(&su)
+                    .await
+                    .unwrap();
+            (sub_state, audits, outbox_cnt, notices)
+        }
+    };
+    let priv_before = snapshot(priv_sub).await;
+
+    // 1. While membership revocation holds L0 exclusively, every write op returns 503 + Retry-After: 1
+    //    and leaves subscription, secret, audit, outbox, and notices untouched.
+    let mut rev_tx = su.begin().await.unwrap();
+    momo_settings::lock_membership_mutation(&mut rev_tx, fx.workspace)
+        .await
+        .unwrap();
+
+    for (method, path, payload) in [
+        (
+            Method::POST,
+            col.clone(),
+            Some(json!({
+                "url": "https://example.com/new-during-lock",
+                "eventKinds": ["mention"],
+                "scope": "channels",
+                "channelIds": [priv1]
+            })),
+        ),
+        (
+            Method::PUT,
+            format!("{col}/{priv_sub}"),
+            Some(json!({"url": "https://example.com/mutated-during-lock"})),
+        ),
+        (
+            Method::POST,
+            format!("{col}/{priv_sub}/rotate"),
+            Some(json!({})),
+        ),
+        (Method::POST, format!("{col}/{priv_sub}/test"), None),
+        (
+            Method::POST,
+            format!("{col}/{priv_sub}/deliveries/{failed_outbox_id}/redeliver"),
+            None,
+        ),
+        (Method::DELETE, format!("{col}/{priv_sub}"), None),
+    ] {
+        let mut req = http.request(method.clone(), &path).bearer_auth(&admin_jwt);
+        if let Some(body) = payload {
+            req = req.json(&body);
+        }
+        let resp = req.send().await.unwrap();
+        assert_eq!(
+            resp.status(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "{method} {path} must fail closed with 503 while membership lock is held"
+        );
+        assert_eq!(
+            resp.headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok()),
+            Some("1")
+        );
+    }
+    assert_eq!(snapshot(priv_sub).await, priv_before);
+
+    // 2. Commit private-channel removal under the held lock -> all private-channel mutations fail 404
+    //    with 0 subscription, secret, audit, outbox, or notice changes.
+    sqlx::query(
+        "UPDATE membership SET left_at = now() \
+          WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3 AND left_at IS NULL",
+    )
+    .bind(fx.workspace)
+    .bind(priv1)
+    .bind(admin_in)
+    .execute(&mut *rev_tx)
+    .await
+    .unwrap();
+    rev_tx.commit().await.unwrap();
+
+    for (method, path, payload) in [
+        (
+            Method::POST,
+            col.clone(),
+            Some(json!({
+                "url": "https://example.com/after-remove",
+                "eventKinds": ["mention"],
+                "scope": "channels",
+                "channelIds": [priv1]
+            })),
+        ),
+        (
+            Method::PUT,
+            format!("{col}/{priv_sub}"),
+            Some(json!({"url": "https://example.com/after-remove"})),
+        ),
+        (
+            Method::POST,
+            format!("{col}/{priv_sub}/rotate"),
+            Some(json!({})),
+        ),
+        (Method::POST, format!("{col}/{priv_sub}/test"), None),
+        (
+            Method::POST,
+            format!("{col}/{priv_sub}/deliveries/{failed_outbox_id}/redeliver"),
+            None,
+        ),
+        (Method::DELETE, format!("{col}/{priv_sub}"), None),
+    ] {
+        let (st, body) = call(&http, method.clone(), &path, &admin_jwt, payload.as_ref()).await;
+        assert_eq!(
+            st,
+            StatusCode::NOT_FOUND,
+            "{method} {path} after channel removal: {body}"
+        );
+    }
+    assert_eq!(snapshot(priv_sub).await, priv_before);
+
+    // 3. Commit workspace role demotion under L0 -> all workspace subscription mutations fail 403
+    //    with 0 subscription, secret, audit, or outbox changes.
+    let ws_before = snapshot(ws_sub).await;
+    let mut demote_tx = su.begin().await.unwrap();
+    momo_settings::lock_membership_mutation(&mut demote_tx, fx.workspace)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'member' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(fx.workspace)
+    .bind(admin_in)
+    .execute(&mut *demote_tx)
+    .await
+    .unwrap();
+    demote_tx.commit().await.unwrap();
+
+    for (method, path, payload) in [
+        (
+            Method::POST,
+            col.clone(),
+            Some(json!({
+                "url": "https://example.com/after-demote",
+                "eventKinds": ["mention"]
+            })),
+        ),
+        (
+            Method::PUT,
+            format!("{col}/{ws_sub}"),
+            Some(json!({"url": "https://example.com/after-demote"})),
+        ),
+        (
+            Method::POST,
+            format!("{col}/{ws_sub}/rotate"),
+            Some(json!({})),
+        ),
+        (Method::POST, format!("{col}/{ws_sub}/test"), None),
+        (
+            Method::POST,
+            format!("{col}/{ws_sub}/deliveries/1/redeliver"),
+            None,
+        ),
+        (Method::DELETE, format!("{col}/{ws_sub}"), None),
+    ] {
+        let (st, body) = call(&http, method.clone(), &path, &admin_jwt, payload.as_ref()).await;
+        assert_eq!(
+            st,
+            StatusCode::FORBIDDEN,
+            "{method} {path} after workspace demotion: {body}"
+        );
+    }
+    assert_eq!(snapshot(ws_sub).await, ws_before);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + #7732 migration"]
+async fn create_idempotency_retry_and_concurrent_requests_emit_one_sub_notice_and_delivery() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let http = reqwest::Client::new();
+
+    let mut privs = Vec::new();
+    for name in ["priv-idem-seq", "priv-idem-conc"] {
+        let ch = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO channel (id,workspace_id,kind,name,created_by) VALUES ($1,$2,'private',$3,$4)",
+        )
+        .bind(ch)
+        .bind(fx.workspace)
+        .bind(name)
+        .bind(fx.owner)
+        .execute(&su)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO channel_seq (channel_id,workspace_id,last_seq) VALUES ($1,$2,0)")
+            .bind(ch)
+            .bind(fx.workspace)
+            .execute(&su)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO membership (workspace_id,channel_id,member_id,role) VALUES ($1,$2,$3,'member')",
+        )
+        .bind(fx.workspace)
+        .bind(ch)
+        .bind(fx.owner)
+        .execute(&su)
+        .await
+        .unwrap();
+        privs.push(ch);
+    }
+    let (priv_seq, priv_conc) = (privs[0], privs[1]);
+
+    let state = AppState::new(app, TEST_JWT_SECRET.into(), DEFAULT_REALTIME_URL)
+        .with_webhook(WebhookSettings {
+            ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+            outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+            ..WebhookSettings::default()
+        })
+        .with_channel_subscriptions_enabled(true);
+    let base = serve_state(state).await;
+    let col = format!("{base}/v1/workspaces/{}/event-subscriptions", fx.workspace);
+    let owner_jwt = login(&http, &base, fx.workspace, &fx.owner_email).await;
+
+    // 1. Invalid / explicit null clientRequestId is refused with 400.
+    for bad_body in [
+        json!({"url":"https://example.com/bad","eventKinds":["mention"],"clientRequestId":"bad key!"}),
+        json!({"url":"https://example.com/bad","eventKinds":["mention"],"clientRequestId":null}),
+    ] {
+        let (st, body) = call(&http, Method::POST, &col, &owner_jwt, Some(&bad_body)).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
+    }
+
+    // 2. Sequential POST retry with same clientRequestId -> 201 + secret once, then 200 without secret,
+    //    1 subscription, 1 notice, 1 audit, and 1 webhook_delivery per event.
+    let seq_req = json!({
+        "url": "https://example.com/idem-seq",
+        "eventKinds": ["mention"],
+        "scope": "channels",
+        "channelIds": [priv_seq],
+        "clientRequestId": "req-7732-seq-1"
+    });
+    let (st1, body1) = call(&http, Method::POST, &col, &owner_jwt, Some(&seq_req)).await;
+    assert_eq!(st1, StatusCode::CREATED, "{body1}");
+    let seq_sub_id = body1["eventSubscription"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(body1["secret"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(body1["signatureVersion"], "v1");
+    assert_eq!(body1["algorithm"], "HMAC-SHA256");
+
+    let (st2, body2) = call(&http, Method::POST, &col, &owner_jwt, Some(&seq_req)).await;
+    assert_eq!(st2, StatusCode::OK, "{body2}");
+    assert_eq!(body2["eventSubscription"]["id"], seq_sub_id);
+    assert!(
+        body2.get("secret").is_none(),
+        "replay must not re-expose secret: {body2}"
+    );
+    assert!(body2.get("signatureVersion").is_none(), "{body2}");
+    assert!(body2.get("algorithm").is_none(), "{body2}");
+
+    // Reusing the same clientRequestId with different parameters -> 409 conflict, 0 extra rows/notices.
+    let (st_conflict, body_conflict) = call(
+        &http,
+        Method::POST,
+        &col,
+        &owner_jwt,
+        Some(&json!({
+            "url": "https://example.com/idem-seq-different",
+            "eventKinds": ["mention"],
+            "scope": "channels",
+            "channelIds": [priv_seq],
+            "clientRequestId": "req-7732-seq-1"
+        })),
+    )
+    .await;
+    assert_eq!(st_conflict, StatusCode::CONFLICT, "{body_conflict}");
+    assert_eq!(
+        body_conflict["error"]["code"],
+        "event_subscription_client_request_conflict"
+    );
+    assert!(body_conflict.get("secret").is_none());
+
+    let seq_sub_uuid = Uuid::parse_str(&seq_sub_id).unwrap();
+    let seq_sub_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM event_subscription WHERE workspace_id=$1 AND $2 = ANY(channel_ids)",
+    )
+    .bind(fx.workspace)
+    .bind(priv_seq)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(seq_sub_count, 1);
+    let seq_notice_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message WHERE channel_id=$1 AND props->>'kind'=$2",
+    )
+    .bind(priv_seq)
+    .bind(momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(seq_notice_count, 1);
+    let seq_audit_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE workspace_id=$1 AND action='event_subscription.created' AND target_id=$2",
+    )
+    .bind(fx.workspace)
+    .bind(seq_sub_uuid)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(seq_audit_count, 1);
+
+    // Emit 1 mention in priv_seq -> exactly 1 webhook_delivery outbox row.
+    {
+        let mut tx = su.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+            .bind(fx.workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT set_config('app.event_subscription_channel_scope_enabled', 'true', true)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let mut msg = momo_messaging::NewMessage::text(priv_seq, fx.owner, "@agent ping seq");
+        msg.props = json!({"mention_member_ids": [fx.agent.to_string()]});
+        momo_messaging::send_message_in_tx(&mut tx, fx.workspace, msg)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let seq_deliveries: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id=$1 AND kind='webhook_delivery' AND payload->'event'->'data'->>'channel_id'=$2",
+    )
+    .bind(fx.workspace)
+    .bind(priv_seq.to_string())
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(seq_deliveries, 1);
+
+    // 3. Concurrent POST requests with the same clientRequestId -> exactly one 201 with secret,
+    //    the rest 200 without secret, all same id, 1 sub, 1 notice, 1 audit, 1 delivery per event.
+    let conc_req = json!({
+        "url": "https://example.com/idem-conc",
+        "eventKinds": ["mention"],
+        "scope": "channels",
+        "channelIds": [priv_conc],
+        "clientRequestId": "req-7732-conc-1"
+    });
+    let (r1, r2, r3) = tokio::join!(
+        call(&http, Method::POST, &col, &owner_jwt, Some(&conc_req)),
+        call(&http, Method::POST, &col, &owner_jwt, Some(&conc_req)),
+        call(&http, Method::POST, &col, &owner_jwt, Some(&conc_req)),
+    );
+    let results = [r1, r2, r3];
+    let created_count = results
+        .iter()
+        .filter(|(st, _)| *st == StatusCode::CREATED)
+        .count();
+    let replayed_count = results
+        .iter()
+        .filter(|(st, _)| *st == StatusCode::OK)
+        .count();
+    assert_eq!((created_count, replayed_count), (1, 2), "{results:?}");
+
+    let conc_sub_id = results[0].1["eventSubscription"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for (st, body) in &results {
+        assert_eq!(body["eventSubscription"]["id"], conc_sub_id);
+        if *st == StatusCode::CREATED {
+            assert!(body["secret"].as_str().is_some_and(|s| !s.is_empty()));
+            assert_eq!(body["signatureVersion"], "v1");
+            assert_eq!(body["algorithm"], "HMAC-SHA256");
+        } else {
+            assert!(
+                body.get("secret").is_none(),
+                "concurrent replay must not re-expose secret: {body}"
+            );
+            assert!(body.get("signatureVersion").is_none());
+            assert!(body.get("algorithm").is_none());
+        }
+    }
+
+    let conc_sub_uuid = Uuid::parse_str(&conc_sub_id).unwrap();
+    let conc_sub_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM event_subscription WHERE workspace_id=$1 AND $2 = ANY(channel_ids)",
+    )
+    .bind(fx.workspace)
+    .bind(priv_conc)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(conc_sub_count, 1);
+    let conc_notice_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM message WHERE channel_id=$1 AND props->>'kind'=$2",
+    )
+    .bind(priv_conc)
+    .bind(momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(conc_notice_count, 1);
+    let conc_audit_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE workspace_id=$1 AND action='event_subscription.created' AND target_id=$2",
+    )
+    .bind(fx.workspace)
+    .bind(conc_sub_uuid)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(conc_audit_count, 1);
+
+    {
+        let mut tx = su.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+            .bind(fx.workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT set_config('app.event_subscription_channel_scope_enabled', 'true', true)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let mut msg = momo_messaging::NewMessage::text(priv_conc, fx.owner, "@agent ping conc");
+        msg.props = json!({"mention_member_ids": [fx.agent.to_string()]});
+        momo_messaging::send_message_in_tx(&mut tx, fx.workspace, msg)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let conc_deliveries: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id=$1 AND kind='webhook_delivery' AND payload->'event'->'data'->>'channel_id'=$2",
+    )
+    .bind(fx.workspace)
+    .bind(priv_conc.to_string())
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(conc_deliveries, 1);
 }
