@@ -210,6 +210,20 @@ async fn non_human_or_narrow_human_sessions_are_refused_403_before_db() {
             "PATCH read-grant kind={kind:?} full={full}"
         );
 
+        let delete_err = routes::channels::revoke_agent_read_grant(
+            State(state.clone()),
+            Extension(principal(kind)),
+            full_session(full),
+            Path((ws.clone(), ch.clone(), ag.clone())),
+        )
+        .await
+        .expect_err("non-human or narrow session DELETE read-grant must fail 403");
+        assert_eq!(
+            delete_err.status,
+            StatusCode::FORBIDDEN,
+            "DELETE read-grant kind={kind:?} full={full}"
+        );
+
         let add_err = routes::channels::add_member(
             State(state.clone()),
             Extension(principal(kind)),
@@ -243,6 +257,16 @@ async fn non_human_or_narrow_human_sessions_are_refused_403_before_db() {
     .await
     .expect_err("dead pool yields 500");
     assert_eq!(ctrl_patch.status, StatusCode::INTERNAL_SERVER_ERROR);
+
+    let ctrl_delete = routes::channels::revoke_agent_read_grant(
+        State(state.clone()),
+        Extension(principal(PrincipalKind::Human)),
+        full_session(true),
+        Path((ws.clone(), ch.clone(), ag.clone())),
+    )
+    .await
+    .expect_err("dead pool yields 500");
+    assert_eq!(ctrl_delete.status, StatusCode::INTERNAL_SERVER_ERROR);
 
     let ctrl_add = routes::channels::add_member(
         State(state),
@@ -280,6 +304,16 @@ async fn foreign_workspace_bad_ids_and_unknown_tier_fail_before_db() {
     .await
     .expect_err("foreign workspace must fail 403");
     assert_eq!(foreign.status, StatusCode::FORBIDDEN);
+
+    let foreign_delete = routes::channels::revoke_agent_read_grant(
+        State(state.clone()),
+        Extension(principal(PrincipalKind::Human)),
+        full_session(true),
+        Path((OTHER_WORKSPACE.to_string(), ch.clone(), ag.clone())),
+    )
+    .await
+    .expect_err("foreign workspace DELETE read-grant must fail 403");
+    assert_eq!(foreign_delete.status, StatusCode::FORBIDDEN);
 
     let bad_tier = routes::channels::downgrade_agent_read_grant(
         State(state.clone()),
@@ -376,11 +410,14 @@ fn openapi_spec_declares_channel_read_grant_routes_and_schemas() {
         "/v1/workspaces/{workspaceId}/channels/{channelId}/agents/{agentId}/read-grant:",
         "operationId: getChannelAgentReadGrant",
         "operationId: downgradeChannelAgentReadGrant",
+        "operationId: revokeChannelAgentReadGrant",
         "ChannelReadTier:",
         "ChannelReadGrant:",
         "ChannelReadGrantResponse:",
         "DowngradeChannelReadGrantRequest:",
         "DowngradeChannelReadGrantResponse:",
+        "RevokeChannelReadGrantResponse:",
+        "reconfirm_90d",
         "readTier:",
         "readGrant:",
     ] {

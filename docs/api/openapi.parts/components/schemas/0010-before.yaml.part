@@ -3966,6 +3966,23 @@
             - nullable: true
               enum: [null]
 
+    RevokeChannelReadGrantResponse:
+      type: object
+      required: [channelId, agentMemberId, previousTier, effectiveTier, changed, revokedGrant, lastRevokedAtMs]
+      additionalProperties: false
+      properties:
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        previousTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        effectiveTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        changed: {type: boolean}
+        revokedGrant:
+          oneOf:
+            - $ref: "#/components/schemas/ChannelReadGrant"
+            - nullable: true
+              enum: [null]
+        lastRevokedAtMs: {type: integer, format: int64, nullable: true}
+
     CreateChannelAccessRequestBody:
       type: object
       required: [requestedTier]
@@ -4089,7 +4106,7 @@
         id: {type: string, format: uuid}
         kind:
           type: string
-          enum: [fallback_decision_needed, execution_place_moved_outside]
+          enum: [fallback_decision_needed, execution_place_moved_outside, reconfirm_90d]
         agentMemberId: {type: string, format: uuid}
         requestId: {type: string, format: uuid}
         grantId: {type: string, format: uuid}
