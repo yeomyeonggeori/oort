@@ -13,7 +13,8 @@ use common::{
     login, serve_state_with_connect_info, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD,
 };
 use momo_agent::{
-    load_app_tool_grants_for_agent_in_tx, shared_runner_tool_allowed,
+    load_app_tool_grants_for_agent_in_tx, load_shared_runner_workspace_policy_in_tx,
+    shared_runner_model_is_allowed, shared_runner_tool_allowed,
     teammate_call::server::{queued_call_in_tx, Call},
 };
 use momo_db::sqlx::{self, Row};
@@ -782,6 +783,42 @@ async fn slice2_read_owner_isolation_and_allowed_model_enforcement() {
     assert_eq!(update_audits, 1);
 }
 
+async fn wait_for_blocked_by_holder<T>(
+    su: &PgPool,
+    holder_pid: i32,
+    task: &tokio::task::JoinHandle<T>,
+    label: &str,
+) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        assert!(
+            !task.is_finished(),
+            "{label}: concurrent create finished before waiting on holder pid {holder_pid}"
+        );
+        let blocked: bool = sqlx::query_scalar(
+            "SELECT EXISTS ( \
+               SELECT 1 FROM pg_stat_activity \
+                WHERE datname = current_database() \
+                  AND wait_event_type = 'Lock' \
+                  AND pid <> $1 \
+                  AND $1 = ANY(pg_blocking_pids(pid)) \
+             )",
+        )
+        .bind(holder_pid)
+        .fetch_one(su)
+        .await
+        .expect("probe pg_blocking_pids");
+        if blocked {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{label}: timed out waiting for create transaction to block on holder pid {holder_pid}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs isolated PostgreSQL (DATABASE_URL) with migration 298"]
 async fn slice3_owner_only_call_zero_code_zero_app_volume_races_and_rls() {
@@ -796,19 +833,41 @@ async fn slice3_owner_only_call_zero_code_zero_app_volume_races_and_rls() {
     let (owner_a, owner_email) = seed_human(&su, ws_a, "member", "active", "Owner S3").await;
     let (teammate_a, teammate_email) =
         seed_human(&su, ws_a, "member", "active", "Teammate S3").await;
-    let (race_member, race_email) = seed_human(&su, ws_a, "member", "active", "Race S3").await;
+    let (race_revoke_member, race_revoke_email) =
+        seed_human(&su, ws_a, "member", "active", "Race Revoke S3").await;
+    let (race_guest_member, race_guest_email) =
+        seed_human(&su, ws_a, "member", "active", "Race Guest S3").await;
+    let (race_suspend_member, race_suspend_email) =
+        seed_human(&su, ws_a, "member", "active", "Race Suspend S3").await;
     let (_op, op_email) = seed_human(&su, ws_a, "member", "active", "Op S3").await;
 
-    let base = serve_state_with_connect_info(state_for(app.clone(), true, vec![], &op_email)).await;
+    // Narrow the runner to a single model (`gpt-5.6-luna`) so mention/work/queued checks
+    // contrast against both provider-catalog siblings (`gpt-5.6-sol`) and workspace-only
+    // models (`gpt-5.4`).
+    let runner_models = vec!["gpt-5.6-luna".to_string()];
+    let base = serve_state_with_connect_info(state_for(
+        app.clone(),
+        true,
+        runner_models.clone(),
+        &op_email,
+    ))
+    .await;
     let http = reqwest::Client::new();
 
     let admin_tok = login(&http, &base, ws_a, &admin_email).await;
     let owner_tok = login(&http, &base, ws_a, &owner_email).await;
     let teammate_tok = login(&http, &base, ws_a, &teammate_email).await;
-    let race_tok = login(&http, &base, ws_a, &race_email).await;
+    let race_revoke_tok = login(&http, &base, ws_a, &race_revoke_email).await;
+    let race_guest_tok = login(&http, &base, ws_a, &race_guest_email).await;
+    let race_suspend_tok = login(&http, &base, ws_a, &race_suspend_email).await;
 
-    // Designate owner_a and race_member.
-    for target in [owner_a, race_member] {
+    // Designate owner_a and all three race subjects.
+    for target in [
+        owner_a,
+        race_revoke_member,
+        race_guest_member,
+        race_suspend_member,
+    ] {
         let (st, _) = req_json(
             &http,
             Method::PUT,
@@ -849,7 +908,17 @@ async fn slice3_owner_only_call_zero_code_zero_app_volume_races_and_rls() {
         join_channel(&su, ws_a, ch, m, "member").await;
     }
 
-    // 1. AC3: Teammate call = 0 runs; Owner call = 1 run.
+    // 1. AC3: Teammate call = 0 runs; Owner call with allowed model = 1 run & 1 job;
+    //    disallowed models on mention, work run, and queued execution = 0 deliveries.
+    // Workspace lists `gpt-5.4` and `gpt-5.6-sol` alongside `gpt-5.6-luna`, while the
+    // shared runner offers only `gpt-5.6-luna` -> effective intersection is `["gpt-5.6-luna"]`.
+    sqlx::query("UPDATE workspace SET settings = $2 WHERE id = $1")
+        .bind(ws_a)
+        .bind(json!({"allowed_agent_models": ["gpt-5.6-luna", "gpt-5.4", "gpt-5.6-sol"]}))
+        .execute(&su)
+        .await
+        .expect("set workspace allowed_agent_models");
+
     let runs_url = format!("{base}/v1/workspaces/{ws_a}/channels/{ch}/agent-runs");
     let (st_tm_run, _) = req_json(
         &http,
@@ -892,6 +961,54 @@ async fn slice3_owner_only_call_zero_code_zero_app_volume_races_and_rls() {
     .expect("runs after teammate");
     assert_eq!(runs_after_teammate, 0, "teammate call must create 0 runs");
 
+    // Disallowed models via explicit mention routing (`gpt-5.4` in workspace settings,
+    // `gpt-5.6-sol` in provider catalog, neither offered by runner) -> 400, 0 runs, 0 jobs.
+    for disallowed_model in ["gpt-5.4", "gpt-5.6-sol", "hermes-agent"] {
+        let (st_bad_model, _) = req_json(
+            &http,
+            Method::POST,
+            &msg_url,
+            &owner_tok,
+            Some(json!({
+                "clientMsgId": Uuid::new_v4(),
+                "body": format!("@owner-solo try {disallowed_model}"),
+                "routing": { "model": disallowed_model }
+            })),
+        )
+        .await;
+        assert_eq!(
+            st_bad_model,
+            StatusCode::BAD_REQUEST,
+            "mention routing outside runner allow-list must fail: {disallowed_model}"
+        );
+    }
+    let runs_after_bad_routing: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws_a)
+    .bind(agent_id)
+    .fetch_one(&su)
+    .await
+    .expect("runs after bad routing");
+    let jobs_after_bad_routing: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'agent_job' AND partition_key = $2",
+    )
+    .bind(ws_a)
+    .bind(agent_id)
+    .fetch_one(&su)
+    .await
+    .expect("jobs after bad routing");
+    assert_eq!(
+        runs_after_bad_routing, 0,
+        "disallowed explicit model creates 0 runs"
+    );
+    assert_eq!(
+        jobs_after_bad_routing, 0,
+        "disallowed explicit model creates 0 agent_job rows"
+    );
+
+    // Allowed model (`gpt-5.6-luna`, in runner ∩ workspace) creates exactly 1 run and 1 job.
     let (st_owner_msg, _) = req_json(
         &http,
         Method::POST,
@@ -918,6 +1035,138 @@ async fn slice3_owner_only_call_zero_code_zero_app_volume_races_and_rls() {
         "owner call must create exactly 1 run"
     );
     let owner_run_id = owner_run_ids[0];
+    let queued_job_models: Vec<String> = sqlx::query_scalar(
+        "SELECT payload->>'model' FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'agent_job' AND partition_key = $2",
+    )
+    .bind(ws_a)
+    .bind(agent_id)
+    .fetch_all(&su)
+    .await
+    .expect("queued job models");
+    assert_eq!(queued_job_models, vec!["gpt-5.6-luna".to_string()]);
+
+    // Worker-side queued-job policy check passes while `gpt-5.6-luna` is in the intersection.
+    let ws_policy_allowed = with_tenant_tx(&app, ws_a, move |conn| {
+        Box::pin(load_shared_runner_workspace_policy_in_tx(
+            conn, ws_a, agent_id,
+        ))
+    })
+    .await
+    .expect("load policy")
+    .expect("profile policy row");
+    assert!(
+        shared_runner_model_is_allowed("gpt-5.6-luna", &runner_models, &ws_policy_allowed),
+        "allowed model passes worker policy check"
+    );
+    assert!(
+        !shared_runner_model_is_allowed("gpt-5.4", &runner_models, &ws_policy_allowed),
+        "workspace-only model outside runner list fails worker policy check"
+    );
+    assert!(
+        !shared_runner_model_is_allowed("gpt-5.6-sol", &runner_models, &ws_policy_allowed),
+        "provider-catalog sibling outside runner list fails worker policy check"
+    );
+
+    // Narrow workspace allow-list so the profile's stored model (`gpt-5.6-luna`) falls
+    // outside runner ∩ workspace: plain owner mention -> 0 new runs & 0 new jobs, work run ->
+    // 400 with 0 new runs, and queued-job worker check -> disallowed (0 deliveries).
+    sqlx::query("UPDATE workspace SET settings = $2 WHERE id = $1")
+        .bind(ws_a)
+        .bind(json!({"allowed_agent_models": ["gpt-5.6-sol"]}))
+        .execute(&su)
+        .await
+        .expect("narrow workspace allowed_agent_models");
+    let (st_narrow_msg, _) = req_json(
+        &http,
+        Method::POST,
+        &msg_url,
+        &owner_tok,
+        Some(json!({
+            "clientMsgId": Uuid::new_v4(),
+            "body": "@owner-solo after workspace narrowed model"
+        })),
+    )
+    .await;
+    assert_eq!(
+        st_narrow_msg,
+        StatusCode::CREATED,
+        "human message still lands when agent model is skipped"
+    );
+    let (st_narrow_work, body_narrow_work) = req_json(
+        &http,
+        Method::POST,
+        &runs_url,
+        &owner_tok,
+        Some(json!({
+            "agent_member_id": agent_id,
+            "client_run_id": Uuid::new_v4(),
+            "input": {
+                "type": "work",
+                "title": "narrowed model work",
+                "brief": "must refuse stored model outside intersection"
+            }
+        })),
+    )
+    .await;
+    assert_eq!(st_narrow_work, StatusCode::BAD_REQUEST);
+    assert_eq!(body_narrow_work["error"]["code"], CODE_MODEL_NOT_ALLOWED);
+
+    let runs_after_narrow: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws_a)
+    .bind(agent_id)
+    .fetch_one(&su)
+    .await
+    .expect("runs after narrow");
+    let jobs_after_narrow: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'agent_job' AND partition_key = $2",
+    )
+    .bind(ws_a)
+    .bind(agent_id)
+    .fetch_one(&su)
+    .await
+    .expect("jobs after narrow");
+    let skipped_model_audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'agent.mention.skipped' \
+            AND detail->>'reason' = 'shared_runner_model_not_allowed'",
+    )
+    .bind(ws_a)
+    .fetch_one(&su)
+    .await
+    .expect("skipped model audits");
+    assert_eq!(
+        runs_after_narrow, 1,
+        "narrowed model must enqueue 0 new runs"
+    );
+    assert_eq!(
+        jobs_after_narrow, 1,
+        "narrowed model must enqueue 0 new jobs"
+    );
+    assert_eq!(
+        skipped_model_audits, 1,
+        "narrowed implicit mention must record shared_runner_model_not_allowed skip"
+    );
+    let ws_policy_narrowed = with_tenant_tx(&app, ws_a, move |conn| {
+        Box::pin(load_shared_runner_workspace_policy_in_tx(
+            conn, ws_a, agent_id,
+        ))
+    })
+    .await
+    .expect("load narrowed policy")
+    .expect("profile narrowed policy row");
+    assert!(
+        !shared_runner_model_is_allowed("gpt-5.6-luna", &runner_models, &ws_policy_narrowed),
+        "previously queued job model fails worker check once narrowed"
+    );
+    sqlx::query("UPDATE workspace SET settings = '{}'::jsonb WHERE id = $1")
+        .bind(ws_a)
+        .execute(&su)
+        .await
+        .expect("restore workspace settings");
 
     // 2. AC3: Zero arbitrary code & zero personal app volume access.
     assert!(!shared_runner_tool_allowed("exec_code"));
@@ -945,62 +1194,222 @@ async fn slice3_owner_only_call_zero_code_zero_app_volume_races_and_rls() {
         "shared-runner profile gets 0 app grants"
     );
 
-    // 3. AC4: Revocation race (revoke finishes first -> 0 profile rows created).
-    let mut lock_tx = su.begin().await.expect("begin race lock tx");
-    sqlx::query(
-        "SELECT 1 FROM shared_runner_profile_creator \
-          WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
-    )
-    .bind(ws_a)
-    .bind(race_member)
-    .execute(&mut *lock_tx)
-    .await
-    .expect("hold creator row lock");
+    // 3. AC4: Concurrent eligibility races proved via real PostgreSQL lock waits
+    //    (`pg_blocking_pids`, no fixed sleep): revocation, guest conversion, and suspension
+    //    finishing first each leave 0 new members, 0 profiles, and 0 created audits.
+    let members_before_races: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM member WHERE workspace_id = $1")
+            .bind(ws_a)
+            .fetch_one(&su)
+            .await
+            .expect("members before races");
 
-    let http_clone = http.clone();
-    let create_url_clone = create_url.clone();
-    let race_tok_clone = race_tok.clone();
-    let create_task = tokio::spawn(async move {
-        req_json(
-            &http_clone,
-            Method::POST,
-            &create_url_clone,
-            &race_tok_clone,
-            Some(json!({
-                "displayName": "Race Runner",
-                "handle": "race-runner",
-                "instructions": "raced",
-                "model": "gpt-5.6-luna"
-            })),
+    // 3a. Revocation race (creator designation row locked FOR UPDATE).
+    {
+        let mut lock_tx = su.begin().await.expect("begin revoke race lock tx");
+        let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *lock_tx)
+            .await
+            .expect("holder pid");
+        sqlx::query(
+            "SELECT 1 FROM shared_runner_profile_creator \
+              WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
         )
+        .bind(ws_a)
+        .bind(race_revoke_member)
+        .execute(&mut *lock_tx)
         .await
-    });
-    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
-    sqlx::query(
-        "UPDATE shared_runner_profile_creator \
-            SET revoked_at = now(), revoked_by_member_id = $3 \
-          WHERE workspace_id = $1 AND member_id = $2 AND revoked_at IS NULL",
-    )
-    .bind(ws_a)
-    .bind(race_member)
-    .bind(admin_a)
-    .execute(&mut *lock_tx)
-    .await
-    .expect("revoke before commit");
-    lock_tx.commit().await.expect("commit revoke first");
+        .expect("hold creator row lock");
 
-    let (st_raced, body_raced) = create_task.await.expect("join create_task");
-    assert_eq!(st_raced, StatusCode::FORBIDDEN);
-    assert_eq!(body_raced["error"]["code"], CODE_CREATOR_REQUIRED);
-    let race_created: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM shared_runner_profile WHERE workspace_id = $1 AND owner_member_id = $2",
-    )
-    .bind(ws_a)
-    .bind(race_member)
-    .fetch_one(&su)
-    .await
-    .expect("count raced");
-    assert_eq!(race_created, 0);
+        let http_clone = http.clone();
+        let create_url_clone = create_url.clone();
+        let race_tok_clone = race_revoke_tok.clone();
+        let create_task = tokio::spawn(async move {
+            req_json(
+                &http_clone,
+                Method::POST,
+                &create_url_clone,
+                &race_tok_clone,
+                Some(json!({
+                    "displayName": "Race Revoke Runner",
+                    "handle": "race-revoke-runner",
+                    "instructions": "raced revoke",
+                    "model": "gpt-5.6-luna"
+                })),
+            )
+            .await
+        });
+        wait_for_blocked_by_holder(&su, holder_pid, &create_task, "revoke race").await;
+        sqlx::query(
+            "UPDATE shared_runner_profile_creator \
+                SET revoked_at = now(), revoked_by_member_id = $3 \
+              WHERE workspace_id = $1 AND member_id = $2 AND revoked_at IS NULL",
+        )
+        .bind(ws_a)
+        .bind(race_revoke_member)
+        .bind(admin_a)
+        .execute(&mut *lock_tx)
+        .await
+        .expect("revoke before commit");
+        lock_tx.commit().await.expect("commit revoke first");
+
+        let (st_raced, body_raced) = create_task.await.expect("join revoke create_task");
+        assert_eq!(st_raced, StatusCode::FORBIDDEN);
+        assert_eq!(body_raced["error"]["code"], CODE_CREATOR_REQUIRED);
+    }
+
+    // 3b. Guest conversion race (`workspace_membership` locked FOR UPDATE).
+    {
+        let mut lock_tx = su.begin().await.expect("begin guest race lock tx");
+        let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *lock_tx)
+            .await
+            .expect("holder pid");
+        sqlx::query(
+            "SELECT 1 FROM workspace_membership \
+              WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
+        )
+        .bind(ws_a)
+        .bind(race_guest_member)
+        .execute(&mut *lock_tx)
+        .await
+        .expect("hold workspace_membership lock");
+
+        let http_clone = http.clone();
+        let create_url_clone = create_url.clone();
+        let race_tok_clone = race_guest_tok.clone();
+        let create_task = tokio::spawn(async move {
+            req_json(
+                &http_clone,
+                Method::POST,
+                &create_url_clone,
+                &race_tok_clone,
+                Some(json!({
+                    "displayName": "Race Guest Runner",
+                    "handle": "race-guest-runner",
+                    "instructions": "raced guest",
+                    "model": "gpt-5.6-luna"
+                })),
+            )
+            .await
+        });
+        wait_for_blocked_by_holder(&su, holder_pid, &create_task, "guest conversion race").await;
+        sqlx::query(
+            "UPDATE workspace_membership \
+                SET role = 'guest', updated_at = now() \
+              WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(ws_a)
+        .bind(race_guest_member)
+        .execute(&mut *lock_tx)
+        .await
+        .expect("convert to guest before commit");
+        lock_tx
+            .commit()
+            .await
+            .expect("commit guest conversion first");
+
+        let (st_raced, body_raced) = create_task.await.expect("join guest create_task");
+        assert_eq!(st_raced, StatusCode::FORBIDDEN);
+        assert_eq!(body_raced["error"]["code"], CODE_CREATOR_REQUIRED);
+    }
+
+    // 3c. Suspension race (`member` locked FOR NO KEY UPDATE).
+    {
+        let mut lock_tx = su.begin().await.expect("begin suspend race lock tx");
+        let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *lock_tx)
+            .await
+            .expect("holder pid");
+        sqlx::query(
+            "SELECT 1 FROM member \
+              WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE",
+        )
+        .bind(ws_a)
+        .bind(race_suspend_member)
+        .execute(&mut *lock_tx)
+        .await
+        .expect("hold member lock");
+
+        let http_clone = http.clone();
+        let create_url_clone = create_url.clone();
+        let race_tok_clone = race_suspend_tok.clone();
+        let create_task = tokio::spawn(async move {
+            req_json(
+                &http_clone,
+                Method::POST,
+                &create_url_clone,
+                &race_tok_clone,
+                Some(json!({
+                    "displayName": "Race Suspend Runner",
+                    "handle": "race-suspend-runner",
+                    "instructions": "raced suspend",
+                    "model": "gpt-5.6-luna"
+                })),
+            )
+            .await
+        });
+        wait_for_blocked_by_holder(&su, holder_pid, &create_task, "suspension race").await;
+        sqlx::query(
+            "UPDATE member \
+                SET status = 'suspended', updated_at = now() \
+              WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(ws_a)
+        .bind(race_suspend_member)
+        .execute(&mut *lock_tx)
+        .await
+        .expect("suspend member before commit");
+        lock_tx.commit().await.expect("commit suspension first");
+
+        let (st_raced, body_raced) = create_task.await.expect("join suspend create_task");
+        assert_eq!(st_raced, StatusCode::FORBIDDEN);
+        assert_eq!(body_raced["error"]["code"], CODE_CREATOR_REQUIRED);
+    }
+
+    let members_after_races: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM member WHERE workspace_id = $1")
+            .bind(ws_a)
+            .fetch_one(&su)
+            .await
+            .expect("members after races");
+    assert_eq!(
+        members_after_races, members_before_races,
+        "revoke/guest/suspend races must create 0 new member rows"
+    );
+    for (label, raced_member) in [
+        ("revoke", race_revoke_member),
+        ("guest", race_guest_member),
+        ("suspend", race_suspend_member),
+    ] {
+        let race_profiles: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM shared_runner_profile \
+              WHERE workspace_id = $1 AND owner_member_id = $2",
+        )
+        .bind(ws_a)
+        .bind(raced_member)
+        .fetch_one(&su)
+        .await
+        .expect("count raced profiles");
+        let race_audits: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM audit_log \
+              WHERE workspace_id = $1 AND action = $2 AND actor_member_id = $3",
+        )
+        .bind(ws_a)
+        .bind(AUDIT_ACTION_PROFILE_CREATED)
+        .bind(raced_member)
+        .fetch_one(&su)
+        .await
+        .expect("count raced audits");
+        assert_eq!(
+            race_profiles, 0,
+            "{label} race must create 0 shared_runner_profile rows"
+        );
+        assert_eq!(
+            race_audits, 0,
+            "{label} race must create 0 profile.created audit rows"
+        );
+    }
 
     // 4. AC4: Channel archive -> queued delivery closed + new write refused.
     let call_before_archive = with_tenant_tx(&app, ws_a, move |conn| {

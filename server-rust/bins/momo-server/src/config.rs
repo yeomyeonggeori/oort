@@ -1386,21 +1386,11 @@ pub fn shared_runner_profiles_enabled_from_env() -> bool {
 /// Optional comma-separated model allow-list offered by the shared runner
 /// (#7791 · ADR-0228 D2 · 로8). Empty/unset defaults to the measured provider
 /// catalog (`momo_agent::effort::provider_catalog_models`).
-pub const SHARED_RUNNER_ALLOWED_MODELS_ENV: &str = "MOMO_SHARED_RUNNER_ALLOWED_MODELS";
+pub const SHARED_RUNNER_ALLOWED_MODELS_ENV: &str = momo_agent::SHARED_RUNNER_ALLOWED_MODELS_ENV;
 
 /// Parse `MOMO_SHARED_RUNNER_ALLOWED_MODELS` into trimmed, unique model IDs.
 pub fn parse_shared_runner_allowed_models(raw: Option<&str>) -> Vec<String> {
-    let mut out = Vec::new();
-    let Some(raw) = raw else {
-        return out;
-    };
-    for part in raw.split(',') {
-        let model = part.trim();
-        if !model.is_empty() && !out.iter().any(|existing: &String| existing == model) {
-            out.push(model.to_string());
-        }
-    }
-    out
+    momo_agent::parse_shared_runner_allowed_models(raw)
 }
 
 /// Read `MOMO_SHARED_RUNNER_ALLOWED_MODELS` at start-up.

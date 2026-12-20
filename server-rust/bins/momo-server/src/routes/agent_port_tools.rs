@@ -2393,6 +2393,7 @@ async fn message_post(
     // #3948: the operator's attestation, read once per send (an env value, not a row).
     let connector_trial = state.cohosted.config.attest();
     let context_max_messages = state.mentions.context_max_messages;
+    let shared_runner_allowed_models = state.shared_runner_allowed_models.clone();
     let message_refs_enabled = state.message_refs_enabled;
 
     // A refused picture bind is the one refusal that comes **after** the message INSERT (the bind runs
@@ -2711,6 +2712,7 @@ async fn message_post(
                             context_max_messages,
                             // An agent's send never raises the in-place card (G1).
                             inplace_grant_enabled: false,
+                            shared_runner_allowed_models: &shared_runner_allowed_models,
                             routing: None,
                         },
                     )

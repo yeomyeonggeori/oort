@@ -129,7 +129,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use a2a::{route_a2a_mentions_in_tx, A2aSend};
+use a2a::{route_a2a_mentions_with_shared_runner_in_tx, A2aSend};
 use momo_agent::approval::{
     approval_payload, approval_request_body, approval_request_props, attach_request_message_in_tx,
     create_pending_approval_in_tx, default_expires_at, login_handoff_session_id,
@@ -1205,13 +1205,16 @@ impl AgentWorker {
         };
 
         // #7791 (ADR-0228 D2 · 로8): shared-runner personal profiles permit zero
-        // arbitrary code, zero tool execution, and zero personal app volume access.
-        let is_shared_runner_profile = match with_tenant_tx(&self.pool, ws, move |conn| {
-            Box::pin(momo_agent::is_shared_runner_profile_in_tx(conn, ws, agent))
+        // arbitrary code, zero tool execution, zero personal app volume access, and
+        // execute ONLY models in `shared_runner_allowed_models(runner_models, workspace.settings)`.
+        let shared_runner_workspace_settings = match with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(momo_agent::load_shared_runner_workspace_policy_in_tx(
+                conn, ws, agent,
+            ))
         })
         .await
         {
-            Ok(flag) => flag,
+            Ok(settings) => settings,
             Err(error) => {
                 return self
                     .settle_retryable(
@@ -1222,6 +1225,24 @@ impl AgentWorker {
                     .await;
             }
         };
+        let shared_runner_allowed_models =
+            shared_runner_workspace_settings.as_ref().map(|ws_set| {
+                momo_agent::shared_runner_allowed_models(
+                    &self.config.shared_runner_allowed_models,
+                    ws_set,
+                )
+            });
+        let is_shared_runner_profile = shared_runner_allowed_models.is_some();
+        if !shared_runner_turn_model_allowed(
+            shared_runner_allowed_models.as_deref(),
+            payload.model_or(&self.config.default_model),
+        ) {
+            self.mark_run_failed(ws, run_id, "shared runner model not allowed", false)
+                .await;
+            self.settle_done(job.id, Some("shared_runner_model_not_allowed"))
+                .await;
+            return Settlement::Skipped;
+        }
 
         // #7757 (ADR-0228 D3 · 로9 구독 차례): pre-execution recheck and concurrency slot
         // acquisition right before executing a team subscription turn.
@@ -1427,6 +1448,19 @@ impl AgentWorker {
                     )
                     .await;
             }
+        }
+
+        // #7791 (ADR-0228 D2 · 로8): re-check the final effective model after pin / default-AI
+        // resolution and before marking the run running or calling any provider.
+        if !shared_runner_turn_model_allowed(
+            shared_runner_allowed_models.as_deref(),
+            payload.model_or(&self.config.default_model),
+        ) {
+            self.mark_run_failed(ws, run_id, "shared runner model not allowed", false)
+                .await;
+            self.settle_done(job.id, Some("shared_runner_model_not_allowed"))
+                .await;
+            return Settlement::Skipped;
         }
 
         // queued → running. `false` is not an error: a run being retried after a
@@ -2006,15 +2040,23 @@ impl AgentWorker {
             )
         };
 
-        let mut request = build_turn_chat_request(
+        let mut request = match build_turn_chat_request(
             &payload,
             pinned_route.map(|route| route.provider),
             &self.config.default_model,
             self.config.max_output_tokens,
             messages,
             momo_tools,
-            is_shared_runner_profile,
-        );
+            shared_runner_allowed_models.as_deref(),
+        ) {
+            Ok(request) => request,
+            Err(code) => {
+                self.mark_run_failed(ws, run_id, "shared runner model not allowed", false)
+                    .await;
+                self.settle_done(job.id, Some(code)).await;
+                return Settlement::Skipped;
+            }
+        };
 
         // ADR-0147 결정 2: a subscription OAuth link presents an access token
         // that dies on a timer. Minting it *before* the call — rather than
@@ -4029,6 +4071,7 @@ impl AgentWorker {
         let a2a_limits = self.config.a2a;
         let gateway_enabled = self.config.gateway_enabled;
         let context_max_messages = self.config.context_max_messages;
+        let shared_runner_allowed_models = self.config.shared_runner_allowed_models.clone();
         let access_layer_enabled = self.config.channel_access_layer_enabled;
         let payload_is_signal = payload.is_signal();
 
@@ -4467,7 +4510,7 @@ impl AgentWorker {
                     == momo_agent::OwnerOnlyBrain::OwnerKey;
                 let (delegated, blocked) =
                     if delegates && first_delivery && !owner_key_agent && !is_signal_commit {
-                        let routed = route_a2a_mentions_in_tx(
+                        let routed = route_a2a_mentions_with_shared_runner_in_tx(
                             conn,
                             A2aSend {
                                 workspace_id,
@@ -4483,6 +4526,7 @@ impl AgentWorker {
                                 context_max_messages,
                                 limits: a2a_limits,
                             },
+                            &shared_runner_allowed_models,
                         )
                         .await?;
                         (routed.delegated.len(), routed.blocked.len())
@@ -7843,10 +7887,27 @@ async fn close_ineligible_resume_run_in_tx(
     Ok(())
 }
 
+/// Check whether `model` is permitted for this turn when the agent is a
+/// shared-runner personal profile (`Some(allowed_models)`). Ordinary agents
+/// pass `None` and stay on their existing path.
+fn shared_runner_turn_model_allowed(allowed_models: Option<&[String]>, model: &str) -> bool {
+    match allowed_models {
+        None => true,
+        Some(allowed) => {
+            let trimmed = model.trim();
+            !trimmed.is_empty() && allowed.iter().any(|entry| entry == trimmed)
+        }
+    }
+}
+
 /// Build the provider [`ChatRequest`] for one worker turn.
 ///
 /// ADR-0235 D8 (#7755): signal runs drop all operator `tools` schemas outside the closed list and
 /// never carry non-allowed `momo_tools`.
+///
+/// ADR-0228 D2 · 로8 (#7791): when `shared_runner_allowed_models` is `Some(allowed)`, strips all
+/// tools and refuses any model outside `allowed` (`Err("shared_runner_model_not_allowed")`) so a
+/// queued job can never be dispatched outside the runner × workspace allow-list.
 fn build_turn_chat_request(
     payload: &AgentJobPayload,
     provider: Option<String>,
@@ -7854,8 +7915,13 @@ fn build_turn_chat_request(
     default_max_output_tokens: i32,
     messages: Vec<ChatMessage>,
     momo_tools: Vec<momo_agent::tools::ToolDefinition>,
-    is_shared_runner_profile: bool,
-) -> ChatRequest {
+    shared_runner_allowed_models: Option<&[String]>,
+) -> Result<ChatRequest, &'static str> {
+    let is_shared_runner_profile = shared_runner_allowed_models.is_some();
+    let effective_model = payload.model_or(default_model);
+    if !shared_runner_turn_model_allowed(shared_runner_allowed_models, effective_model) {
+        return Err("shared_runner_model_not_allowed");
+    }
     let momo_tools = if is_shared_runner_profile {
         Vec::new()
     } else if payload.is_signal() {
@@ -7868,9 +7934,9 @@ fn build_turn_chat_request(
     } else {
         payload.tool_schema_for_turn()
     };
-    ChatRequest {
+    Ok(ChatRequest {
         provider,
-        model: payload.model_or(default_model).to_string(),
+        model: effective_model.to_string(),
         messages,
         max_tokens: Some(
             payload
@@ -7880,7 +7946,7 @@ fn build_turn_chat_request(
         ),
         tools,
         momo_tools,
-    }
+    })
 }
 
 /// Layer-2 call-time check for shared-runner personal profiles (ADR-0228 D2 · 로8, #7791):
@@ -8808,8 +8874,9 @@ mod tests {
             256,
             vec![ChatMessage::user(payload.prompt.clone())],
             injected_private,
-            false,
-        );
+            None,
+        )
+        .expect("signal turn request builds");
 
         let provider = provider::MockChatProvider::echo().with_tool_calls([vec![
             provider::ProviderToolCall {
@@ -8871,6 +8938,7 @@ mod tests {
             momo_agent::tools::WORK_SESSION_SPAWN.to_string(),
             momo_agent::tools::CARD_SUGGEST.to_string(),
         ]);
+        let allowed = vec!["gpt-5.6-luna".to_string()];
         let request = build_turn_chat_request(
             &payload,
             None,
@@ -8878,8 +8946,10 @@ mod tests {
             256,
             vec![ChatMessage::user(payload.prompt.clone())],
             injected_tools,
-            true,
-        );
+            Some(&allowed),
+        )
+        .expect("allowed shared-runner model builds request");
+        assert_eq!(request.model, "gpt-5.6-luna");
         assert!(
             request.tools.is_empty(),
             "shared-runner profile must strip operator/code tools"
@@ -8888,6 +8958,40 @@ mod tests {
             request.momo_tools.is_empty(),
             "shared-runner profile must strip built-in momo tools"
         );
+        // Queued job carrying a model outside the shared runner's effective allow-list
+        // (including catalog siblings or empty/fallback default_model) must be refused
+        // with 0 provider requests built.
+        for (job_model, default_model) in [
+            ("gpt-5.6-sol", "gpt-5.6-luna"),
+            ("gpt-5.4", "gpt-5.6-luna"),
+            ("", "hermes-agent"),
+        ] {
+            let mut bad_payload = payload.clone();
+            bad_payload.model = job_model.to_string();
+            let err = build_turn_chat_request(
+                &bad_payload,
+                None,
+                default_model,
+                256,
+                vec![ChatMessage::user(bad_payload.prompt.clone())],
+                Vec::new(),
+                Some(&allowed),
+            )
+            .expect_err("disallowed shared-runner model must not build ChatRequest");
+            assert_eq!(err, "shared_runner_model_not_allowed");
+        }
+        // Empty intersection (e.g. narrowed/malformed workspace allow-list) refuses even the stored model.
+        let err_empty = build_turn_chat_request(
+            &payload,
+            None,
+            "gpt-5.6-luna",
+            256,
+            vec![ChatMessage::user(payload.prompt.clone())],
+            Vec::new(),
+            Some(&[]),
+        )
+        .expect_err("empty shared-runner allow-list must fail closed");
+        assert_eq!(err_empty, "shared_runner_model_not_allowed");
         for forbidden in [
             "exec_code",
             "personal_app_fetch",

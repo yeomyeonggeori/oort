@@ -685,6 +685,57 @@ pub async fn member_qualification_in_tx(
     }))
 }
 
+/// Lock the member's `workspace_membership` and `member` rows `FOR SHARE` in
+/// deterministic order (`workspace_membership` first, then `member`) and read
+/// their current qualification facts inside a tenant-scoped transaction.
+///
+/// The two-statement order matches `membership_lifecycle::load_target`
+/// (`FOR UPDATE OF wm FOR NO KEY UPDATE OF m`),
+/// `momo_auth::active_workspace_role_for_update`, and
+/// `terminate_workspace_membership_in_tx` (`DELETE workspace_membership` before
+/// `UPDATE member`), so concurrent guest conversions (`UPDATE workspace_membership`)
+/// and suspensions (`UPDATE member SET status = 'suspended'`) serialize cleanly
+/// with creation transactions without deadlocking. `FOR SHARE` conflicts with
+/// `FOR NO KEY UPDATE`/`FOR UPDATE` while permitting FK `FOR KEY SHARE` locks.
+pub async fn lock_member_qualification_for_share_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Option<MemberQualificationFacts>, DbError> {
+    let role_raw: Option<String> = sqlx::query_scalar(
+        "SELECT role::text \
+           FROM workspace_membership \
+          WHERE workspace_id = $1 AND member_id = $2 \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let member_row = sqlx::query(
+        "SELECT (kind = 'human') AS is_human, \
+                (status = 'active') AS is_active, \
+                (deleted_at IS NULL) AS is_not_deleted \
+           FROM member \
+          WHERE workspace_id = $1 AND id = $2 \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(member_row) = member_row else {
+        return Ok(None);
+    };
+    Ok(Some(MemberQualificationFacts {
+        is_human: member_row.try_get("is_human")?,
+        is_active: member_row.try_get("is_active")?,
+        is_not_deleted: member_row.try_get("is_not_deleted")?,
+        role: role_raw.as_deref().and_then(RegistrationCallerRole::parse),
+    }))
+}
+
 /// Returns `true` only when `member_id` is currently an active, non-deleted,
 /// non-guest human member of `workspace_id`.
 pub async fn is_active_non_guest_human_in_tx(

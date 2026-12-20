@@ -27,11 +27,11 @@ use chrono::{DateTime, Utc};
 use momo_agent::{
     create_agent_identity_in_tx, insert_shared_runner_profile_in_tx, load_agent_profile_in_tx,
     load_shared_runner_profile_by_agent_in_tx, load_shared_runner_profile_by_owner_in_tx,
-    member_qualification_in_tx, normalized_model, shared_runner_allowed_models,
-    upsert_agent_profile_in_tx, validate_agent_profile, AgentCreation, AgentRegistrationMetadata,
-    MemberQualificationFacts, ModelSource, NewAgentMember, RegistrationCallerRole,
-    SharedRunnerProfileRecord, CALLABLE_BY_EVERYONE, CALLABLE_BY_OWNER_ONLY,
-    SHARED_RUNNER_EXECUTION_MODE, SHARED_RUNNER_PLACEHOLDER_BASE_URL,
+    lock_member_qualification_for_share_in_tx, member_qualification_in_tx, normalized_model,
+    shared_runner_allowed_models, upsert_agent_profile_in_tx, validate_agent_profile,
+    AgentCreation, AgentRegistrationMetadata, MemberQualificationFacts, ModelSource,
+    NewAgentMember, RegistrationCallerRole, SharedRunnerProfileRecord, CALLABLE_BY_EVERYONE,
+    CALLABLE_BY_OWNER_ONLY, SHARED_RUNNER_EXECUTION_MODE, SHARED_RUNNER_PLACEHOLDER_BASE_URL,
 };
 use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
@@ -590,7 +590,23 @@ pub async fn create_profile(
         "shared_runner_profiles.create_profile",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                // Serialize against concurrent revoke_creator and concurrent duplicate creates.
+                // Deterministic acyclic lock order before checking eligibility or writing:
+                //   1. `workspace_membership` (`FOR SHARE`) -> `member` (`FOR SHARE`) — matches
+                //      `membership_lifecycle::load_target` and `terminate_workspace_membership_in_tx`,
+                //      serializing concurrent guest conversion (`UPDATE workspace_membership`) and
+                //      suspension (`UPDATE member SET status = 'suspended'`) with this creation tx.
+                //   2. `shared_runner_profile_creator` (`FOR UPDATE`) — serializes concurrent
+                //      `revoke_creator` and concurrent duplicate profile creates by the same member.
+                let qual =
+                    lock_member_qualification_for_share_in_tx(conn, workspace_id, actor_member_id)
+                        .await?;
+                if !target_eligible_for_creator(qual) {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::FORBIDDEN,
+                        CODE_CREATOR_REQUIRED,
+                        "active designated non-guest human required to create a shared runner profile",
+                    )));
+                }
                 let designation_row: Option<(Option<DateTime<Utc>>,)> = sqlx::query_as(
                     "SELECT revoked_at FROM shared_runner_profile_creator \
                       WHERE workspace_id = $1 AND member_id = $2 \
@@ -602,7 +618,6 @@ pub async fn create_profile(
                 .await?;
                 let active_designation =
                     designation_row.is_some_and(|(revoked_at,)| revoked_at.is_none());
-                let qual = member_qualification_in_tx(conn, workspace_id, actor_member_id).await?;
                 if !caller_can_create_profile(qual, active_designation) {
                     return Ok(Err(ApiError::coded(
                         StatusCode::FORBIDDEN,

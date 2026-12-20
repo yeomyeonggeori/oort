@@ -25,6 +25,27 @@ pub const SHARED_RUNNER_EXECUTION_MODE: &str = "shared_runner";
 /// profile; model execution always routes through the server's validated link.
 pub const SHARED_RUNNER_PLACEHOLDER_BASE_URL: &str = "https://shared-runner.invalid/v1";
 
+/// Environment variable naming the optional comma-separated model allow-list
+/// offered by the shared runner (#7791 · ADR-0228 D2 · 로8). Shared between
+/// `momo-server` and `momo-agent-worker` so save, mention, and queued-job
+/// execution apply the exact same runner list.
+pub const SHARED_RUNNER_ALLOWED_MODELS_ENV: &str = "MOMO_SHARED_RUNNER_ALLOWED_MODELS";
+
+/// Parse `MOMO_SHARED_RUNNER_ALLOWED_MODELS` into trimmed, unique model IDs.
+pub fn parse_shared_runner_allowed_models(raw: Option<&str>) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some(raw) = raw else {
+        return out;
+    };
+    for part in raw.split(',') {
+        let model = part.trim();
+        if !model.is_empty() && !out.iter().any(|existing: &String| existing == model) {
+            out.push(model.to_string());
+        }
+    }
+    out
+}
+
 /// Models offered by the shared runner itself.
 ///
 /// When `configured` is non-empty (operator-declared via
@@ -149,6 +170,29 @@ pub async fn is_shared_runner_profile_in_tx(
     .bind(workspace_id)
     .bind(agent_member_id)
     .fetch_one(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// If `agent_member_id` is registered in `shared_runner_profile`, returns the
+/// workspace's current `workspace.settings` JSON value so callers (mention/work
+/// enqueue and worker execution) evaluate [`shared_runner_allowed_models`] on
+/// the exact same basis as profile save/list. Returns `Ok(None)` for ordinary
+/// (non-shared-runner) agents.
+pub async fn load_shared_runner_workspace_policy_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<Value>, DbError> {
+    sqlx::query_scalar(
+        "SELECT w.settings \
+           FROM shared_runner_profile srp \
+           JOIN workspace w ON w.id = srp.workspace_id \
+          WHERE srp.workspace_id = $1 AND srp.agent_member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
     .await
     .map_err(DbError::from)
 }

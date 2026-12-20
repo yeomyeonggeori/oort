@@ -114,9 +114,10 @@ use momo_agent::{
     load_dm_audience_in_tx, load_mention_candidates_in_tx, load_thread_wake_target_in_tx,
     mention_diagnostic_detail, mention_job_broadcast_payload, mention_job_payload,
     mention_run_input, paused_mention_body, paused_mention_props, resolve_dm_addressing,
-    resolve_mention_routing, stamp_addressing, Addressing, DmAddressing, MentionCandidate,
-    MentionRouting, MentionTrigger, NewAgentRun, RequestedRouting, RunTrigger,
-    MENTION_JOB_METHOD_GATEWAY, MENTION_JOB_METHOD_WORKER, THREAD_REPLY_WAKE_REASON,
+    resolve_mention_routing_with_shared_runner, stamp_addressing, Addressing, DmAddressing,
+    MentionCandidate, MentionRouting, MentionTrigger, NewAgentRun, RequestedRouting,
+    RoutingInvalid, RunTrigger, MENTION_JOB_METHOD_GATEWAY, MENTION_JOB_METHOD_WORKER,
+    THREAD_REPLY_WAKE_REASON,
 };
 use momo_agent::{
     hosted_skip_notice_body_with_owner, hosted_skip_notice_key, hosted_skip_notice_props,
@@ -197,6 +198,9 @@ pub(crate) struct MentionSend<'a> {
     pub context_max_messages: i64,
     /// ADR-0162 증보 5 G5 — `MentionSettings::hosted_inplace_grant_enabled`.
     pub inplace_grant_enabled: bool,
+    /// #7791 (ADR-0228 D2 · 로8): operator-configured model allow-list offered
+    /// by the shared runner (`MOMO_SHARED_RUNNER_ALLOWED_MODELS`).
+    pub shared_runner_allowed_models: &'a [String],
     /// ADR-0134 D1's per-request tier, already shape-validated by the route
     /// before the transaction opened. `None` = the caller chose nothing and the
     /// agent's own preferences decide.
@@ -323,7 +327,29 @@ pub(crate) async fn route_agent_mentions_in_tx(
             proposed.is_channel_member = true;
             proposed.hosted_channel_approved = true;
             if dm_admission_invocable_in_tx(conn, &proposed, &send, Some(send.channel_id)).await? {
-                if let Err(invalid) = resolve_mention_routing(agent, send.routing) {
+                if let Err(invalid) = resolve_mention_routing_with_shared_runner(
+                    agent,
+                    send.routing,
+                    send.shared_runner_allowed_models,
+                ) {
+                    if agent.is_shared_runner_profile
+                        && matches!(invalid, RoutingInvalid::ModelNotAllowed)
+                        && send
+                            .routing
+                            .and_then(|requested| requested.model.as_deref())
+                            .is_none()
+                    {
+                        skip(
+                            &mut *conn,
+                            &send,
+                            &trigger,
+                            agent,
+                            *addressing,
+                            "shared_runner_model_not_allowed",
+                        )
+                        .await?;
+                        continue;
+                    }
                     return Ok(Err(ApiError::bad_request(invalid.to_string())));
                 }
                 if super::dm_agents::propose_in_tx(conn, &send, agent).await? {
@@ -554,7 +580,11 @@ pub(crate) async fn route_agent_mentions_in_tx(
                     {
                         // The sender's own routing block is judged now, exactly as
                         // on the queued path: an impossible model is their 400.
-                        if let Err(invalid) = resolve_mention_routing(agent, send.routing) {
+                        if let Err(invalid) = resolve_mention_routing_with_shared_runner(
+                            agent,
+                            send.routing,
+                            send.shared_runner_allowed_models,
+                        ) {
                             return Ok(Err(ApiError::bad_request(invalid.to_string())));
                         }
                         if in_place_grant_card(&mut *conn, &send, &trigger, agent, connection_id)
@@ -610,9 +640,36 @@ pub(crate) async fn route_agent_mentions_in_tx(
         // Eligibility first, routing second (Swift :1976-1986). Reversing the two
         // would answer "your model is not allowed" for a mention of an agent that
         // was never going to run — a true sentence about the wrong problem.
-        let routing = match resolve_mention_routing(agent, send.routing) {
+        let routing = match resolve_mention_routing_with_shared_runner(
+            agent,
+            send.routing,
+            send.shared_runner_allowed_models,
+        ) {
             Ok(routing) => routing,
-            Err(invalid) => return Ok(Err(ApiError::bad_request(invalid.to_string()))),
+            Err(invalid) => {
+                // #7791: if the caller did not request a model override and a shared-runner
+                // profile's stored model is no longer in the runner × workspace intersection,
+                // skip with an audited reason (0 runs, 0 jobs) without failing the human's post.
+                if agent.is_shared_runner_profile
+                    && matches!(invalid, RoutingInvalid::ModelNotAllowed)
+                    && send
+                        .routing
+                        .and_then(|requested| requested.model.as_deref())
+                        .is_none()
+                {
+                    skip(
+                        &mut *conn,
+                        &send,
+                        &trigger,
+                        agent,
+                        *addressing,
+                        "shared_runner_model_not_allowed",
+                    )
+                    .await?;
+                    continue;
+                }
+                return Ok(Err(ApiError::bad_request(invalid.to_string())));
+            }
         };
         // #6760 (ADR-0193 D19 증보 T3): 「확인 뒤 전달」 — no job, no inbox row, no signal;
         // one confirmation request the owner alone can act on.
@@ -1087,6 +1144,7 @@ pub(crate) async fn enqueue_signal_turn_in_tx(
         connector_trial: &connector_trial,
         context_max_messages: req.context_max_messages,
         inplace_grant_enabled: false,
+        shared_runner_allowed_models: &[],
         routing: None,
     };
     if !signal_agent_allowed(agent) {
@@ -1098,7 +1156,9 @@ pub(crate) async fn enqueue_signal_turn_in_tx(
     else {
         return Ok(None);
     };
-    let Ok(routing) = resolve_mention_routing(agent, None) else {
+    let Ok(routing) =
+        resolve_mention_routing_with_shared_runner(agent, None, send.shared_runner_allowed_models)
+    else {
         return Ok(None);
     };
     let trigger = MentionTrigger {
@@ -1745,7 +1805,11 @@ async fn wake_thread_opener_in_tx(
 
     // No request tier (see [`Turn::requested`]), so the agent's own preferences
     // decide; an unusable one is ignored-with-audit, exactly as for a mention.
-    let routing = match resolve_mention_routing(agent, None) {
+    let routing = match resolve_mention_routing_with_shared_runner(
+        agent,
+        None,
+        send.shared_runner_allowed_models,
+    ) {
         Ok(routing) => routing,
         Err(_) => {
             wake_audit(
@@ -2185,9 +2249,9 @@ pub(crate) async fn enqueue_granted_mention_job_in_tx(
     // The request tier was judged when the person sent it (a bad one was their
     // 400 then). If the workspace allow-list narrowed while the card waited, the
     // hosted runtime picks its own model anyway; the agent tier decides.
-    let routing = match resolve_mention_routing(agent, requested.as_ref()) {
+    let routing = match resolve_mention_routing_with_shared_runner(agent, requested.as_ref(), &[]) {
         Ok(routing) => routing,
-        Err(_) => match resolve_mention_routing(agent, None) {
+        Err(_) => match resolve_mention_routing_with_shared_runner(agent, None, &[]) {
             Ok(routing) => routing,
             Err(_) => return Ok(None),
         },
@@ -3068,6 +3132,7 @@ fn admission_send<'a>(
         connector_trial,
         context_max_messages: state.mentions.context_max_messages,
         inplace_grant_enabled: false,
+        shared_runner_allowed_models: &state.shared_runner_allowed_models,
         routing: None,
     }
 }
@@ -3194,8 +3259,12 @@ pub(crate) async fn enqueue_dm_admission_trigger_in_tx(
         body: &body,
         hlc_ts: send.hlc_ts,
     };
-    let routing = resolve_mention_routing(agent, requested)
-        .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
+    let routing = resolve_mention_routing_with_shared_runner(
+        agent,
+        requested,
+        send.shared_runner_allowed_models,
+    )
+    .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
     enqueue_turn_in_tx(
         conn,
         &send,
@@ -3292,7 +3361,9 @@ pub(crate) async fn enqueue_forwarded_teammate_job_in_tx(
     if hosted_connection_id != Some(request.connection_id) {
         return Ok(ForwardedJob::NotQueued);
     }
-    let Ok(routing) = resolve_mention_routing(agent, None) else {
+    let Ok(routing) =
+        resolve_mention_routing_with_shared_runner(agent, None, send.shared_runner_allowed_models)
+    else {
         return Ok(ForwardedJob::NotQueued);
     };
     let trigger = MentionTrigger {
@@ -3399,6 +3470,7 @@ mod tests {
             owner_display_name: None,
             hosted_confirmed_by_owner: false,
             personal_external: None,
+            is_shared_runner_profile: false,
             thread_reply_wake: true,
             aliases: Vec::new(),
             classification: Some(momo_agent::AgentClassification::Team),
@@ -3612,6 +3684,7 @@ mod tests {
             claude_subscription_agents_enabled: true,
             connector_trial: &NO_ATTEST,
             context_max_messages: 30,
+            shared_runner_allowed_models: &[],
             routing: None,
             // The in-place grant door (#3857) is off here: these units pin the
             // shared gate, not the card.
@@ -4267,6 +4340,7 @@ mod tests {
             connector_trial: &trial,
             context_max_messages: 20,
             inplace_grant_enabled: false,
+            shared_runner_allowed_models: &[],
             routing: None,
         };
         let allows = |agent: &MentionCandidate, author: Uuid| {
