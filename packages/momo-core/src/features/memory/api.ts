@@ -72,6 +72,11 @@ import {
   type PatchWorkspaceMemorySettingsInput,
   type WorkspaceMemorySettings,
 } from "./model";
+import {
+  followEmptyTopicPages, parseChannelMemoryTopicPage, parseWorkspaceMemoryTopicPage,
+  type ChannelMemoryTopicPage, type ChannelMemoryTopicReadResult, type ListMemoryTopicsOptions,
+  type ReadMemoryTopicsPageOptions, type WorkspaceMemoryTopicPage, type WorkspaceMemoryTopicReadResult,
+} from "./topics";
 
 async function memoryRequest(path: string, init: RequestInit = {}): Promise<unknown> {
   const headers = new Headers(init.headers);
@@ -215,6 +220,56 @@ export function patchMyMemorySettings(
     method: "PATCH",
     body: JSON.stringify({ paused }),
   }).then(parseMemberMemorySettings);
+}
+
+function topicQuerySuffix(options: ListMemoryTopicsOptions): string {
+  const query = new URLSearchParams();
+  if (options.cursor !== undefined) query.set("cursor", options.cursor);
+  if (options.limit !== undefined) query.set("limit", String(options.limit));
+  const suffix = query.toString();
+  return suffix === "" ? "" : `?${suffix}`;
+}
+
+/** Permission-checked memory topics of one channel (ADR-0196 증보 기1·기2, #7817). */
+export function listChannelMemoryTopics(
+  workspaceId: string, channelId: string, options: ListMemoryTopicsOptions = {}
+): Promise<ChannelMemoryTopicPage> {
+  return memoryRequest(
+    `${channelMemoryPath(workspaceId, channelId)}/topics${topicQuerySuffix(options)}`,
+    options.signal ? { signal: options.signal } : {}
+  ).then(parseChannelMemoryTopicPage);
+}
+
+/** Permission-checked memory topics grouped by readable channel (ADR-0196 증보 기1·기2, #7817). */
+export function listWorkspaceMemoryTopics(
+  workspaceId: string, options: ListMemoryTopicsOptions = {}
+): Promise<WorkspaceMemoryTopicPage> {
+  return memoryRequest(
+    `${workspacePath(workspaceId)}/memory/topics${topicQuerySuffix(options)}`,
+    options.signal ? { signal: options.signal } : {}
+  ).then(parseWorkspaceMemoryTopicPage);
+}
+
+/** Follow `nextCursor` past empty channel topic pages until a visible topic or the last page arrives. */
+export async function readChannelMemoryTopicsPage(
+  workspaceId: string, channelId: string, options: ReadMemoryTopicsPageOptions = {}
+): Promise<ChannelMemoryTopicReadResult> {
+  const { page, hasMore, pagesRead } = await followEmptyTopicPages(
+    (cursor) => listChannelMemoryTopics(workspaceId, channelId, { ...options, cursor }),
+    (current) => current.topics.length > 0, options
+  );
+  return { ...page, hasMore, pagesRead };
+}
+
+/** Follow `nextCursor` past empty workspace topic pages until a visible topic or the last page arrives. */
+export async function readWorkspaceMemoryTopicsPage(
+  workspaceId: string, options: ReadMemoryTopicsPageOptions = {}
+): Promise<WorkspaceMemoryTopicReadResult> {
+  const { page, hasMore, pagesRead } = await followEmptyTopicPages(
+    (cursor) => listWorkspaceMemoryTopics(workspaceId, { ...options, cursor }),
+    (current) => current.channels.some((group) => group.topics.length > 0), options
+  );
+  return { ...page, hasMore, pagesRead };
 }
 
 function itemPath(workspaceId: string, itemId: string): string {
