@@ -109,9 +109,11 @@ import {
 } from '@momo/core/features/timeline/reactions';
 import {endedStreamRunIds} from '@momo/core/features/timeline/streamStop';
 import type {UnfurlMap} from '@momo/core/features/timeline/unfurl';
+import type {OriginRefMessageShape, ResolvedMessageRef} from '@momo/core/features/timeline/originRef';
 import {isBelowHistoryFloor} from '@momo/core/features/channels/dmLeave';
 import {seedEndedRuns} from '../agents/endedRuns';
 import {useMessageUnfurls} from './useMessageUnfurls';
+import {useOriginRefs} from './OriginLine';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ChannelRail} from '../../realtime/channelRail';
 import {hapticScope, type HapticEvent} from '../../lib/haptics';
@@ -385,6 +387,8 @@ export interface UseTimelineResult {
   unfurls: UnfurlMap;
   /** 작성자가 이 메시지의 링크 미리보기를 모두에게서 지운다. **던진다** — 문장은 부른 쪽이 고른다. */
   removeUnfurls: (message: Message) => Promise<void>;
+  originRefs: ReadonlyMap<string, readonly ResolvedMessageRef[]>;
+  resolveVisibleOrigins: (visibleMessages: readonly OriginRefMessageShape[]) => void;
 }
 
 export {RECOVERY_MARKER_TTL_MS};
@@ -521,11 +525,14 @@ export function useTimeline(
   // 줄을 들이지 않으므로 `applyBatch` 의 도착 장부(`newestSeqRef` 커서·든 줄 id·복구 표지 판정)를
   // 지나지 않는다. 지나면 못 찾은 줄의 편집이 꼬리 커서를 앞세우고 「든 줄」로 등록된다. 든 줄에 대한
   // 장부는 모두 이미 되어 있다. 판정은 코어 한 곳이다.
+  const {originRefs, resolveVisible: resolveVisibleOrigins, clearMessage: clearOriginRef, reset: resetOriginRefs} =
+    useOriginRefs(workspaceId, channelId, authorMemberId);
   const applyEdited = useCallback((edited: Message) => {
     touchResync(edited.id);
+    if (edited.refs !== undefined && edited.resolvedRefs === undefined) clearOriginRef(edited.id);
     setState(s => applyEditedMessage(s, edited));
     setWindowState(w => (w === null ? null : applyEditedMessage(w, edited)));
-  }, [touchResync]);
+  }, [touchResync, clearOriginRef]);
 
   // 새 메시지가 오지 않아도 표지는 오래 남지 않는다 — 일정 시간 뒤에 스스로 걷힌다.
   const markerTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
@@ -1013,8 +1020,9 @@ export function useTimeline(
       setReactions(reactionsRef.current);
       applyPins(removePin(pinsRef.current, message.id));
       clearUnfurls(message.id);
+      clearOriginRef(message.id);
     },
-    [workspaceId, applyBatch, applyPins, clearUnfurls, touchResync],
+    [workspaceId, applyBatch, applyPins, clearUnfurls, clearOriginRef, touchResync],
   );
 
   const loadReplies = useCallback(
@@ -1160,6 +1168,7 @@ export function useTimeline(
     setReactions(reactionsRef.current);
     applyPins(emptyPins());
     resetUnfurls();
+    resetOriginRefs();
     visibleRangeRef.current = null;
 
     // 복구되지 않은 (재)구독은 REST 로 꼬리를 메운다. 머리 페이지가 이미 왔으면
@@ -1352,6 +1361,7 @@ export function useTimeline(
         // place the pin list learns about it.
         applyPins(removePin(pinsRef.current, messageId));
         clearUnfurls(messageId);
+        clearOriginRef(messageId);
       },
       onReaction: event => {
         if (cancelled) return;
@@ -1411,8 +1421,10 @@ export function useTimeline(
     updatePending,
     hydrateUnfurls,
     resetUnfurls,
+    resetOriginRefs,
     applyUnfurlFrame,
     clearUnfurls,
+    clearOriginRef,
     reloadNonce,
     authorMemberId,
     syncFailureKinds,
@@ -1638,5 +1650,7 @@ export function useTimeline(
     togglePin,
     unfurls,
     removeUnfurls,
+    originRefs,
+    resolveVisibleOrigins,
   };
 }

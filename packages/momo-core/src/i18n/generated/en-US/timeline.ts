@@ -3995,6 +3995,92 @@ export const catalog: MessageCatalog = {
       "value": "a repository"
     }
   ],
+  "timeline.origin.channelThread": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " › Thread"
+    }
+  ],
+  "timeline.origin.deleted": [
+    {
+      "type": 0,
+      "value": "Deleted message"
+    }
+  ],
+  "timeline.origin.dm": [
+    {
+      "type": 0,
+      "value": "Conversation with "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.origin.linePlain": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.lineReady": [
+    {
+      "type": 1,
+      "value": "who"
+    },
+    {
+      "type": 0,
+      "value": " · ↗ "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    }
+  ],
+  "timeline.origin.requester": [
+    {
+      "type": 0,
+      "value": "Requested by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.origin.requesterAnonymous": [
+    {
+      "type": 0,
+      "value": "Sent on request"
+    }
+  ],
+  "timeline.origin.requesterGone": [
+    {
+      "type": 0,
+      "value": "Requested by a former member"
+    }
+  ],
+  "timeline.origin.requesterSelf": [
+    {
+      "type": 0,
+      "value": "Your request"
+    }
+  ],
   "timeline.pending.me": [
     {
       "type": 0,

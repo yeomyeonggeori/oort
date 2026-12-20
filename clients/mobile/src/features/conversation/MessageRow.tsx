@@ -14,9 +14,11 @@ import {
   threadRollup,
   uuidEq,
   type AgentRunProgress,
+  type Channel,
   type Message,
   type ThreadRollup,
 } from '@momo/core/lib/api';
+import {originRefStub, resolvedOriginRef, type ResolvedMessageRef} from '@momo/core/features/timeline/originRef';
 import {messageMayHaveUnfurls, type MessageUnfurl} from '@momo/core/features/timeline/unfurl';
 import {
   applySignalControlResult,
@@ -173,6 +175,7 @@ import {
   type SendFailureKind,
 } from '@momo/core/features/connection/sendFailure';
 import {ReplyHomeLine} from './ReplyHomeLine';
+import {OriginLine, originLineCopy} from './OriginLine';
 import {replyHomeCopy} from '@momo/core/features/timeline/replyHomeCopy';
 import {replyHomeLineOf} from '@momo/core/features/timeline/threadHome';
 import {appNote} from './appVoice';
@@ -2760,6 +2763,8 @@ export interface MessageRowProps {
    * 인스턴스가 대기에서 드러남으로 이어져야 하므로 스타일·접근성 속성만 바꾼다.
    */
   standby?: boolean;
+  channels?: readonly Channel[];
+  resolvedOriginRefs?: ReadonlyMap<string, readonly ResolvedMessageRef[]>;
 }
 
 /**
@@ -2858,6 +2863,8 @@ function MessageRowInner({
   registerRowNode,
   standby,
   signalState,
+  channels,
+  resolvedOriginRefs,
 }: MessageRowProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   // 좌우 배치(#6187)는 말풍선 배치에서만이다 — 줄 보기 배치(`layout: 'row'`)에서는 모든 글이 예전처럼 왼쪽이다.
@@ -3784,6 +3791,9 @@ function MessageRowInner({
   const sideMetaHeld = sideMine ? sideMetaFor(true) : null;
   const sideMetaBelow = sideMetaHeld !== null && bodyless && mineHost === null;
   // 행의 낭독 문장(합친 행은 행이 말한다). 합치지 않는 내 글 줄은 이 문장을 본문 말풍선이 말한다(#6187 코드 High 3) — 칩 · 재시도 단추는 따로 읽힌다.
+  const originFirst = startsShape(startsGroup, shape), hasOriginStub = !deleted && originRefStub(message) !== null;
+  const originAnswer = originFirst && hasOriginStub ? resolvedOriginRef(message, resolvedOriginRefs) : null;
+  const originSpoken = originAnswer ? originLineCopy(originAnswer, {directory, channels, myMemberId: actions?.myMemberId, formatMessage}).spoken : null;
   const rowLabel = [
       rowAccessibilityLabel({
       formatMessage,
@@ -3794,6 +3804,7 @@ function MessageRowInner({
       authorLabel,
       authorIsAgent: signal === null && memberFor(directory, message.authorMemberId)?.kind === 'agent',
       signalOrigin: signalOriginSpoken,
+      origin: originSpoken,
       chips: chips.map(chip => ({...chip, emoji: spokenExpression(chip.emoji)})),
       tail,
       deleted,
@@ -3973,6 +3984,10 @@ function MessageRowInner({
           <Text style={[styles.authorTime, styles.authorTimeEnd]} testID="row-time" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {timeLabel(message.createdAtMs)}
           </Text>
+        ) : null}
+
+        {originFirst && hasOriginStub && originAnswer !== null ? (
+          <OriginLine originRef={originAnswer} directory={directory} channels={channels} myMemberId={actions?.myMemberId} end={sideMine} />
         ) : null}
 
         {/* 답글 표식 — 답글 아이콘과 함께 본문과 구분되어 바로 읽히도록 별도 줄로 둔다.
@@ -4783,6 +4798,8 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   registerRowNode: true,
   standby: true,
   signalState: true,
+  channels: true,
+  resolvedOriginRefs: true,
 };
 
 /**
@@ -4883,7 +4900,8 @@ export function sameMessageRowProps(
     // #4455 r3 H3. 대기에서 드러남으로 바뀔 때 이 행이 다시 그려져야 한다 — 빠지면 서버 사본이 투명한 채 남는다.
     a.standby === b.standby &&
     // #7468 (ADR-0235 D1). 원글은 불변이고 서버 신호 상태만 바뀔 때 해당 행을 다시 그린다.
-    a.signalState === b.signalState
+    a.signalState === b.signalState && a.channels === b.channels &&
+    a.resolvedOriginRefs?.get(a.message.id.toLowerCase()) === b.resolvedOriginRefs?.get(b.message.id.toLowerCase())
   );
 }
 
@@ -4957,6 +4975,7 @@ export function rowAccessibilityLabel({
   replyTo,
   quoted,
   signalOrigin,
+  origin,
 }: {
   /** 첨부 한 줄(`attachmentMetaLine`)을 지금 언어로 말하는 서비스(#6058). */
   formatMessage: LocaleService['formatMessage'];
@@ -4996,12 +5015,14 @@ export function rowAccessibilityLabel({
   quoted?: string | null;
   /** External/test signal provenance badges spoken BEFORE the summary body. */
   signalOrigin?: readonly string[];
+  origin?: string | null;
 }): string {
   const photos = !deleted && message.attachments?.every(showsInlinePreview) && message.attachments.length > 1;
   const parts = [
     authorIsAgent ? formatMessage('chat.row.agentAuthor', { author:authorLabel}) : authorLabel,
     timeLabel(message.createdAtMs),
     ...(signalOrigin ?? []),
+    origin ?? '',
     replyTo ?? '',
     quoted ?? '',
     deleted ? tombstoneText ?? formatMessage('chat.row.deleted') : (message.body ?? '').trim(),

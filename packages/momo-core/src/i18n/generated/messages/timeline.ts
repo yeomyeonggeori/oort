@@ -500,6 +500,15 @@ export const messageKeys = [
   "timeline.notice.unknownActor",
   "timeline.notice.unknownAgent",
   "timeline.notice.unknownRepo",
+  "timeline.origin.channelThread",
+  "timeline.origin.deleted",
+  "timeline.origin.dm",
+  "timeline.origin.linePlain",
+  "timeline.origin.lineReady",
+  "timeline.origin.requester",
+  "timeline.origin.requesterAnonymous",
+  "timeline.origin.requesterGone",
+  "timeline.origin.requesterSelf",
   "timeline.pending.me",
   "timeline.pinList.retry",
   "timeline.pins.actionPin",
@@ -1610,6 +1619,27 @@ export const argumentSpecs = {
   "timeline.notice.unknownActor": {},
   "timeline.notice.unknownAgent": {},
   "timeline.notice.unknownRepo": {},
+  "timeline.origin.channelThread": {
+    "channel": "string"
+  },
+  "timeline.origin.deleted": {},
+  "timeline.origin.dm": {
+    "name": "string"
+  },
+  "timeline.origin.linePlain": {
+    "where": "string",
+    "who": "string"
+  },
+  "timeline.origin.lineReady": {
+    "where": "string",
+    "who": "string"
+  },
+  "timeline.origin.requester": {
+    "name": "string"
+  },
+  "timeline.origin.requesterAnonymous": {},
+  "timeline.origin.requesterGone": {},
+  "timeline.origin.requesterSelf": {},
   "timeline.pending.me": {},
   "timeline.pinList.retry": {},
   "timeline.pins.actionPin": {},
@@ -2761,6 +2791,15 @@ export interface MessageArgs {
   "timeline.notice.unknownActor": Record<string, never>;
   "timeline.notice.unknownAgent": Record<string, never>;
   "timeline.notice.unknownRepo": Record<string, never>;
+  "timeline.origin.channelThread": { channel: string };
+  "timeline.origin.deleted": Record<string, never>;
+  "timeline.origin.dm": { name: string };
+  "timeline.origin.linePlain": { where: string; who: string };
+  "timeline.origin.lineReady": { where: string; who: string };
+  "timeline.origin.requester": { name: string };
+  "timeline.origin.requesterAnonymous": Record<string, never>;
+  "timeline.origin.requesterGone": Record<string, never>;
+  "timeline.origin.requesterSelf": Record<string, never>;
   "timeline.pending.me": Record<string, never>;
   "timeline.pinList.retry": Record<string, never>;
   "timeline.pins.actionPin": Record<string, never>;

@@ -142,5 +142,14 @@
   "timeline.signal.rawUnauthorized": "僅此頻道成員可查看原文。",
   "timeline.signal.rawFailed": "無法載入原文。",
   "timeline.signal.actionFailed": "無法完成訊號操作，請稍後再試。",
-  "timeline.signal.phoneRawNotice": "請在網頁端或 Mac 查看原文"
+  "timeline.signal.phoneRawNotice": "請在網頁端或 Mac 查看原文",
+  "timeline.origin.requester": "{name} 的請求",
+  "timeline.origin.requesterSelf": "我的請求",
+  "timeline.origin.requesterGone": "前成員的請求",
+  "timeline.origin.requesterAnonymous": "應請求傳送",
+  "timeline.origin.channelThread": "#{channel} › 討論串",
+  "timeline.origin.dm": "與 {name} 的對話",
+  "timeline.origin.deleted": "已刪除的訊息",
+  "timeline.origin.lineReady": "{who} · ↗ {where}",
+  "timeline.origin.linePlain": "{who} · {where}"
 }
