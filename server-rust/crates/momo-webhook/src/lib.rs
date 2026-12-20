@@ -99,13 +99,19 @@ pub use ingress::{
     SignalSeverity, SignalType, RECEIPT_LOG_LIMIT,
 };
 pub use installations::{
-    agent_eligible_for_webhook_channel, channel_accepts_installation_by, create_installation,
-    list_installations, list_installations_visible_to, load_installation_channel_id,
-    load_installation_for_update, normalized_label, receive_url, revoke_installation,
-    rotate_installation_secret, update_installation_controls, update_installation_settings,
-    validated_overlap_seconds, CreatedInstallation, InstallationRow, InstallationSettingsUpdate,
-    NewInstallation, WebhookMode, DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS,
-    MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID, WEBHOOK_SETTINGS_NOTICE_KIND,
+    agent_eligible_for_webhook_channel, apply_assignee_decision_in_tx,
+    channel_accepts_installation_by, channel_workspace_admin_member_ids,
+    check_assignee_decision_actor, create_installation, human_eligible_for_webhook_channel,
+    list_installations, list_installations_visible_to, load_agent_owner_human_id,
+    load_installation_channel_id, load_installation_for_update, normalized_label,
+    pause_webhooks_for_ineligible_member_in_tx, receive_url, resolve_assignee_update,
+    revoke_installation, rotate_installation_secret, update_installation_controls,
+    update_installation_settings, validated_overlap_seconds, AppliedAssigneeDecision,
+    AssigneeDecision, AssigneeDecisionError, AssigneePauseReason, AssigneePlan, AssigneePlanInput,
+    CreatedInstallation, InstallationRow, InstallationSettingsUpdate, NewInstallation,
+    PausedWebhookNotice, WebhookMode, DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS,
+    MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID, WEBHOOK_AUTOMATION_PAUSED_EVENT,
+    WEBHOOK_SETTINGS_NOTICE_KIND,
 };
 pub use outbound::{
     is_denied_address, masked_subscription_url, parse_outbound_url, validated_resolved_addresses,

@@ -400,6 +400,7 @@ POST	/v1/workspaces/{ws}/subscription-agents/register	routes::subscription_agent
 POST	/v1/workspaces/{ws}/teammate-forwards/{forward}/decision	routes::hosted_agent_connections::decide_teammate_forward	auth::require_principal	-
 POST	/v1/workspaces/{ws}/threads/read-all	routes::thread_follow::read_all	auth::require_principal	member_write(rate_limit::MemberWrite::ThreadReadAll)
 POST	/v1/workspaces/{ws}/webhooks	routes::webhooks::create	auth::require_principal	-
+POST	/v1/workspaces/{ws}/webhooks/{installation}/assignee-decision	routes::webhooks::decide_assignee	auth::require_principal	-
 POST	/v1/workspaces/{ws}/webhooks/{installation}/rotate	routes::webhooks::rotate	auth::require_principal	-
 POST	/v1/workspaces/{ws}/work-controls	routes::work_controls::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/work-controls/{control}/ack	routes::work_controls::acknowledge	auth::require_principal	-

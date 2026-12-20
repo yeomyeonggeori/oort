@@ -24,6 +24,7 @@ pub struct IngressTarget {
     pub ingress_status: IngressStatus,
     pub automation_paused: bool,
     pub assigned_agent_id: Option<Uuid>,
+    pub assignee_member_id: Option<Uuid>,
     pub signal_type: SignalType,
     pub signal_severity: SignalSeverity,
     pub group_key_path: Option<Vec<String>>,
@@ -64,7 +65,7 @@ pub async fn load_native_ingress_at(
     let row = sqlx::query(
         "SELECT wi.channel_id, wi.author_member_id, wi.label, \
                 wi.ingress_status, wi.automation_paused, \
-                wi.assigned_agent_id, wi.signal_type, wi.signal_severity, \
+                wi.assigned_agent_id, wi.assignee_member_id, wi.signal_type, wi.signal_severity, \
                 wi.group_key_path, wi.automation_stage, wsk.secret_ref \
            FROM webhook_installation wi \
            JOIN webhook_secret_key wsk \
@@ -103,6 +104,7 @@ pub async fn load_native_ingress_at(
         ingress_status: IngressStatus::parse(&ingress_status_raw).unwrap_or(IngressStatus::Revoked),
         automation_paused: row.try_get("automation_paused")?,
         assigned_agent_id: row.try_get("assigned_agent_id")?,
+        assignee_member_id: row.try_get("assignee_member_id")?,
         signal_type: SignalType::parse(&signal_type_raw).unwrap_or(SignalType::Other),
         signal_severity: SignalSeverity::parse(&signal_severity_raw)
             .unwrap_or(SignalSeverity::Normal),
@@ -134,7 +136,7 @@ pub async fn load_url_token_ingress_at(
     let row = sqlx::query(
         "SELECT wi.id, wi.channel_id, wi.author_member_id, wi.label, wi.mode, \
                 wi.ingress_status, wi.automation_paused, \
-                wi.assigned_agent_id, wi.signal_type, wi.signal_severity, \
+                wi.assigned_agent_id, wi.assignee_member_id, wi.signal_type, wi.signal_severity, \
                 wi.group_key_path, wi.automation_stage \
            FROM webhook_secret_key wsk \
            JOIN webhook_installation wi \
@@ -175,6 +177,7 @@ pub async fn load_url_token_ingress_at(
         ingress_status: IngressStatus::parse(&ingress_status_raw).unwrap_or(IngressStatus::Revoked),
         automation_paused: row.try_get("automation_paused")?,
         assigned_agent_id: row.try_get("assigned_agent_id")?,
+        assignee_member_id: row.try_get("assignee_member_id")?,
         signal_type: SignalType::parse(&signal_type_raw).unwrap_or(SignalType::Other),
         signal_severity: SignalSeverity::parse(&signal_severity_raw)
             .unwrap_or(SignalSeverity::Normal),
