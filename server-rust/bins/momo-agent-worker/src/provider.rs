@@ -1002,6 +1002,13 @@ pub struct WireRoutedProvider {
     /// #2852: the pre-request half of the egress guard. `None` only for
     /// injected in-process providers, which open no socket.
     guard: Option<EgressGuard>,
+    /// #7794 (ADR-0228 D4): strict public-only HTTPS guard & clients used unconditionally for
+    /// `WORKSPACE_TEAM_KEY_SOURCE` — zero exemptions for `allow_local`, `local_hosts`, or
+    /// `operator_hosts`.
+    strict_guard: Option<EgressGuard>,
+    strict_chat_completions: Option<Arc<dyn ChatProvider>>,
+    strict_responses: Option<Arc<dyn ChatProvider>>,
+    strict_anthropic: Option<Arc<dyn ChatProvider>>,
 }
 
 impl WireRoutedProvider {
@@ -1015,6 +1022,10 @@ impl WireRoutedProvider {
             responses,
             anthropic,
             guard: None,
+            strict_guard: None,
+            strict_chat_completions: None,
+            strict_responses: None,
+            strict_anthropic: None,
         }
     }
 
@@ -1025,19 +1036,69 @@ impl WireRoutedProvider {
         guard: EgressGuard,
     ) -> Result<WireRoutedProvider, reqwest::Error> {
         let client = guard.client(reqwest::Client::builder().timeout(request_timeout))?;
+        let strict_guard = guard.strict_public_only();
+        let strict_client =
+            strict_guard.client(reqwest::Client::builder().timeout(request_timeout))?;
         let mut provider = WireRoutedProvider::new(
             Arc::new(OpenAiCompatProvider::from_client(client.clone())),
             Arc::new(OpenAiResponsesProvider::from_client(client.clone())),
             Arc::new(AnthropicMessagesProvider::from_client(client)),
         );
         provider.guard = Some(guard);
+        provider.strict_guard = Some(strict_guard);
+        provider.strict_chat_completions = Some(Arc::new(OpenAiCompatProvider::from_client(
+            strict_client.clone(),
+        )));
+        provider.strict_responses = Some(Arc::new(OpenAiResponsesProvider::from_client(
+            strict_client.clone(),
+        )));
+        provider.strict_anthropic = Some(Arc::new(AnthropicMessagesProvider::from_client(
+            strict_client,
+        )));
         Ok(provider)
     }
 
+    fn is_strict_workspace_endpoint(endpoint: &ProviderEndpoint) -> bool {
+        endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE
+    }
+
     async fn precheck(&self, endpoint: &ProviderEndpoint) -> Result<(), ProviderError> {
+        if Self::is_strict_workspace_endpoint(endpoint) {
+            if !endpoint.base_url.trim().starts_with("https://") {
+                return Err(ProviderError::EgressDenied(
+                    "workspace team key destination must use public HTTPS".into(),
+                ));
+            }
+            if let Some(strict_guard) = &self.strict_guard {
+                return crate::egress::precheck_url(strict_guard, &endpoint.url()).await;
+            }
+        }
         match &self.guard {
             Some(guard) => crate::egress::precheck_url(guard, &endpoint.url()).await,
             None => Ok(()),
+        }
+    }
+
+    fn target_provider(&self, endpoint: &ProviderEndpoint) -> &Arc<dyn ChatProvider> {
+        if Self::is_strict_workspace_endpoint(endpoint) {
+            match endpoint.wire {
+                ProviderWire::ChatCompletions => self
+                    .strict_chat_completions
+                    .as_ref()
+                    .unwrap_or(&self.chat_completions),
+                ProviderWire::Responses => {
+                    self.strict_responses.as_ref().unwrap_or(&self.responses)
+                }
+                ProviderWire::AnthropicMessages => {
+                    self.strict_anthropic.as_ref().unwrap_or(&self.anthropic)
+                }
+            }
+        } else {
+            match endpoint.wire {
+                ProviderWire::ChatCompletions => &self.chat_completions,
+                ProviderWire::Responses => &self.responses,
+                ProviderWire::AnthropicMessages => &self.anthropic,
+            }
         }
     }
 }
@@ -1050,14 +1111,10 @@ impl ChatProvider for WireRoutedProvider {
         request: &ChatRequest,
     ) -> Result<ChatCompletion, ProviderError> {
         self.precheck(endpoint).await?;
-        match endpoint.wire {
-            ProviderWire::ChatCompletions => {
-                self.chat_completions.complete(endpoint, request).await
-            }
-            ProviderWire::Responses => self.responses.complete(endpoint, request).await,
-            ProviderWire::AnthropicMessages => self.anthropic.complete(endpoint, request).await,
-        }
-        .map_err(|error| error.scrub(&endpoint.bearer))
+        self.target_provider(endpoint)
+            .complete(endpoint, request)
+            .await
+            .map_err(|error| error.scrub(&endpoint.bearer))
     }
 
     /// Forwarded, not defaulted: the whole point of this router is that a real
@@ -1071,21 +1128,13 @@ impl ChatProvider for WireRoutedProvider {
         sink: &dyn DeltaSink,
     ) -> Result<ChatCompletion, ProviderError> {
         self.precheck(endpoint).await?;
+        let target = self.target_provider(endpoint);
         match endpoint.wire {
             // `/chat/completions` is sent with `stream=false` here, so there is
             // nothing to report slice by slice.
-            ProviderWire::ChatCompletions => {
-                self.chat_completions.complete(endpoint, request).await
-            }
-            ProviderWire::Responses => {
-                self.responses
-                    .complete_streaming(endpoint, request, sink)
-                    .await
-            }
-            ProviderWire::AnthropicMessages => {
-                self.anthropic
-                    .complete_streaming(endpoint, request, sink)
-                    .await
+            ProviderWire::ChatCompletions => target.complete(endpoint, request).await,
+            ProviderWire::Responses | ProviderWire::AnthropicMessages => {
+                target.complete_streaming(endpoint, request, sink).await
             }
         }
         .map_err(|error| error.scrub(&endpoint.bearer))
@@ -1103,16 +1152,10 @@ impl ChatProvider for WireRoutedProvider {
             return self.complete(endpoint, request).await;
         }
         self.precheck(endpoint).await?;
+        let target = self.target_provider(endpoint);
         match endpoint.wire {
-            ProviderWire::Responses => {
-                self.responses
-                    .complete_with_images(endpoint, request, images)
-                    .await
-            }
-            ProviderWire::AnthropicMessages => {
-                self.anthropic
-                    .complete_with_images(endpoint, request, images)
-                    .await
+            ProviderWire::Responses | ProviderWire::AnthropicMessages => {
+                target.complete_with_images(endpoint, request, images).await
             }
             ProviderWire::ChatCompletions => Err(ProviderError::InvalidResponse(
                 "this wire does not carry a picture".to_string(),

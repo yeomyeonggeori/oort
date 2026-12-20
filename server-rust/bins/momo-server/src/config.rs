@@ -1383,6 +1383,21 @@ pub fn shared_runner_profiles_enabled_from_env() -> bool {
     parse_shared_runner_profiles_enabled(env(SHARED_RUNNER_PROFILES_ENABLED_ENV).as_deref())
 }
 
+/// Optional comma-separated model allow-list offered by the shared runner
+/// (#7791 · ADR-0228 D2 · 로8). Empty/unset defaults to the measured provider
+/// catalog (`momo_agent::effort::provider_catalog_models`).
+pub const SHARED_RUNNER_ALLOWED_MODELS_ENV: &str = momo_agent::SHARED_RUNNER_ALLOWED_MODELS_ENV;
+
+/// Parse `MOMO_SHARED_RUNNER_ALLOWED_MODELS` into trimmed, unique model IDs.
+pub fn parse_shared_runner_allowed_models(raw: Option<&str>) -> Vec<String> {
+    momo_agent::parse_shared_runner_allowed_models(raw)
+}
+
+/// Read `MOMO_SHARED_RUNNER_ALLOWED_MODELS` at start-up.
+pub fn shared_runner_allowed_models_from_env() -> Vec<String> {
+    parse_shared_runner_allowed_models(env(SHARED_RUNNER_ALLOWED_MODELS_ENV).as_deref())
+}
+
 /// Environment variable controlling the three-tier channel access layer
 /// (#6646, ADR-0229 D3 「처음 값은 꺼짐」).
 pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";
