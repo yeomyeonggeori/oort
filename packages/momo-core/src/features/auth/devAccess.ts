@@ -2,6 +2,7 @@
 // tools (ADR-0216 D2, D3, D6, D7). The server is #4660, the settings screen is
 // #4663. Transport is the shared rotating client (`authedRequest` in lib/api.ts):
 // a 401 rotates once, and only a 401 that survives rotation may mean expiry.
+// `updateDevAccessPolicy` uses `authedRequestOnce` so a 401 never auto-replays PATCH.
 //
 // GET    /v1/workspaces/{ws}/dev-access
 //          { policy: "admins" | "members" | "off", allowedScopes?, guestsAllowed?,
@@ -45,7 +46,7 @@
 //     cannot describe.
 // `kind` is closed (it decides which actions exist), so an unknown kind is an error.
 
-import { ApiError, authedRequest } from "../../lib/api";
+import { ApiError, authedRequest, authedRequestOnce } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
 import {
   arrayField,
@@ -560,7 +561,7 @@ export async function updateDevAccessPolicy(
   input: UpdateDevAccessPolicyInput
 ): Promise<UpdatedDevAccessPolicy> {
   const body = buildUpdateDevAccessPolicyBody(input);
-  const res = await authedRequest(root(workspaceId), {
+  const res = await authedRequestOnce(root(workspaceId), {
     method: "PATCH",
     body: JSON.stringify(body),
     cache: "no-store",
@@ -624,7 +625,7 @@ export type DevAccessFailureKind =
   | "busy"
   /** 400: the server refused a value. It never quotes the body. */
   | "invalid"
-  /** 401 that survived rotation. */
+  /** 401 that survived rotation, or from a single-shot call. */
   | "unauthorized"
   /** Any other 403, including a refused revoke of an owner's or another admin's token. */
   | "forbidden"
@@ -643,7 +644,7 @@ export interface DevAccessFailure {
 }
 
 /**
- * Classifies an error from the four calls above. Decides on `ApiError.status` and
+ * Classifies an error from the five calls above. Decides on `ApiError.status` and
  * `.code` only, never on message text (a server may reword a message, not a code).
  * Pure.
  */

@@ -1997,6 +1997,28 @@ export async function authedRequest(
   return requireSuccessfulResponse(await authedResponse(path, init));
 }
 
+/**
+ * Single-shot `authedRequest`: keeps the same session/account binding, server
+ * origin pin, and manual-redirect refusal, but never rotates or replays on 401.
+ * Only declares `markAuthExpired()` on 401 when the session has no refresh token
+ * to present; when a refresh token exists, skipping rotation leaves session
+ * liveness undecided.
+ */
+export async function authedRequestOnce(
+  path: string,
+  init: RequestInit = {}
+): Promise<HttpResponse> {
+  const sentAs = sessionStamp();
+  const bound = bindCredential();
+  const res = await rawRequest(path, init, bound.token, bound.base, bound.pin);
+  if (res.status === 401 && !sentAs.account.getRefreshToken()) {
+    if (sentAs.account !== currentAccount() || !anotherSessionStored(sentAs)) {
+      sentAs.account.markAuthExpired();
+    }
+  }
+  return requireSuccessfulResponse(res);
+}
+
 function requireSuccessfulResponse(res: HttpResponse): HttpResponse {
   if (!res.ok) throw isRefusedOnLiveSession(res) ? new RequestRefusedError(parseError(res)) : parseError(res);
   return res;
