@@ -10,7 +10,7 @@
 //
 // Additive wh-IN2 / wh-IN3 operations for signal address management:
 //   PATCH  /v1/workspaces/{ws}/webhooks/{id}                updateWebhookInstallation
-//   POST   /v1/workspaces/{ws}/webhooks/{id}/assignee/{d}   respondWebhookAssignee
+//   POST   /v1/workspaces/{ws}/webhooks/{id}/assignee-decision decideWebhookAssignee
 //   POST   /v1/workspaces/{ws}/webhooks/{id}/test           sendTestWebhookSignal
 //   GET    /v1/workspaces/{ws}/webhooks/{id}/deliveries     listWebhookDeliveries
 //
@@ -25,7 +25,7 @@
 import { ApiError } from "../../lib/api";
 import { fetchWithDeadline } from "../../lib/http";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
-import { responseRecord } from "../../lib/wire";
+import { bool, num, record, responseRecord, str, WireShapeError } from "../../lib/wire";
 import type {
   AutomationStage,
   SignalSeverity,
@@ -49,8 +49,9 @@ async function webhookRequest(
     // copy keyed by status (`webhookFailureMessage`) instead of this string, so
     // an operator English sentence — or anything a broken server put in it —
     // never reaches the panel. It stays on the error for diagnostics.
-    const body = res.jsonOrNull<{ error?: { message?: string } }>();
-    throw new ApiError(res.status, body?.error?.message ?? `HTTP ${res.status}`);
+    const body = res.jsonOrNull<{ error?: { code?: string; message?: string } }>();
+    const code = typeof body?.error?.code === "string" ? body.error.code : undefined;
+    throw new ApiError(res.status, body?.error?.message ?? `HTTP ${res.status}`, code);
   }
   return responseRecord(res.json<unknown>());
 }
@@ -270,19 +271,66 @@ export function revokeWebhookInstallation(
   });
 }
 
-/** Nominee-only acceptance or decline of assigned-human responsibility (ADR-0235 D2). */
-export function respondWebhookAssignee(
+export type WebhookAssigneeDecision = "accept" | "decline";
+
+export interface WebhookAssigneeDecisionResult {
+  installationId: string;
+  channelId: string;
+  decision: WebhookAssigneeDecision;
+  assigneeMemberId?: string;
+  assigneeAcceptedAtMs?: number;
+  pendingAssigneeMemberId?: string;
+  pendingAssigneeNominatedAtMs?: number;
+  automationPaused: boolean;
+}
+
+/** Nominee-only acceptance or decline via `decideWebhookAssignee` (ADR-0235 D2·D9, ADR-0229 R81). */
+export function decideWebhookAssignee(
   workspaceId: string,
   installationId: string,
-  decision: "accept" | "decline"
+  decision: WebhookAssigneeDecision
 ): Promise<unknown> {
-  return webhookRequest(
-    `${installation(workspaceId, installationId)}/assignee/${decision}`,
-    {
-      method: "POST",
-      body: JSON.stringify({}),
-    }
-  );
+  return webhookRequest(`${installation(workspaceId, installationId)}/assignee-decision`, {
+    method: "POST",
+    body: JSON.stringify({ decision }),
+  });
+}
+
+/** Validate narrow `WebhookAssigneeDecisionResponse` (no `installation` wrapper required). */
+export function parseWebhookAssigneeDecision(
+  wire: unknown,
+  expected: { installationId: string; channelId?: string; decision: WebhookAssigneeDecision }
+): WebhookAssigneeDecisionResult {
+  const row = record(wire);
+  const installationId = str(row, "installationId");
+  const channelId = str(row, "channelId");
+  const decision = str(row, "decision");
+  const automationPaused = bool(row, "automationPaused");
+  if (!row || !installationId || !channelId || automationPaused === undefined) {
+    throw new WireShapeError();
+  }
+  if (decision !== expected.decision || (decision !== "accept" && decision !== "decline")) {
+    throw new WireShapeError();
+  }
+  if (installationId.toLowerCase() !== expected.installationId.toLowerCase()) {
+    throw new WireShapeError();
+  }
+  if (expected.channelId && channelId.toLowerCase() !== expected.channelId.toLowerCase()) {
+    throw new WireShapeError();
+  }
+  if (decision === "decline" && !automationPaused) throw new WireShapeError();
+  const out: WebhookAssigneeDecisionResult = { installationId, channelId, decision, automationPaused };
+  const assigneeMemberId = str(row, "assigneeMemberId");
+  if (assigneeMemberId) out.assigneeMemberId = assigneeMemberId;
+  const assigneeAcceptedAtMs = num(row, "assigneeAcceptedAtMs");
+  if (assigneeAcceptedAtMs !== undefined) out.assigneeAcceptedAtMs = assigneeAcceptedAtMs;
+  const pendingAssigneeMemberId = str(row, "pendingAssigneeMemberId");
+  if (pendingAssigneeMemberId) out.pendingAssigneeMemberId = pendingAssigneeMemberId;
+  const pendingAssigneeNominatedAtMs = num(row, "pendingAssigneeNominatedAtMs");
+  if (pendingAssigneeNominatedAtMs !== undefined) {
+    out.pendingAssigneeNominatedAtMs = pendingAssigneeNominatedAtMs;
+  }
+  return out;
 }
 
 /**
