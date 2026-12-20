@@ -17,14 +17,15 @@ use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::{Extension, Json};
 use momo_agent::{
-    decide_agent_promotion_in_tx, propose_agent_promotion_in_tx, PromotionConnectionOutcome,
-    PromotionDecisionKind, PromotionDecisionRecord, PromotionDecisionRole, PromotionOutcome,
-    PromotionRefusal, PromotionRetentionInput, AUDIT_ACTION_AGENT_PROMOTION_DECIDED,
-    AUDIT_ACTION_AGENT_PROMOTION_PROMOTED, AUDIT_ACTION_AGENT_PROMOTION_PROPOSED,
-    AUDIT_SCHEMA_AGENT_PROMOTION, CODE_ACTING_ROLE_REQUIRED, CODE_CLASSIFICATION_PENDING,
-    CODE_OWNER_ONLY_CONNECTION_SELECTION, CODE_OWNER_PAYS_CONFIRMATION_REQUIRED,
-    CODE_PERSONAL_AGENT_REQUIRED, CODE_PROMOTION_DECISION_EXISTS, CODE_PROMOTION_OWNER_INACTIVE,
-    CODE_PROMOTION_PROPOSAL_CLOSED, CODE_PROMOTION_PROPOSAL_EXISTS, CODE_SECOND_ADMIN_REQUIRED,
+    decide_agent_promotion_in_tx, promotion_promoted_audit_detail, propose_agent_promotion_in_tx,
+    PromotionConnectionOutcome, PromotionDecisionKind, PromotionDecisionRecord,
+    PromotionDecisionRole, PromotionOutcome, PromotionRefusal, PromotionRetentionInput,
+    AUDIT_ACTION_AGENT_PROMOTION_DECIDED, AUDIT_ACTION_AGENT_PROMOTION_PROMOTED,
+    AUDIT_ACTION_AGENT_PROMOTION_PROPOSED, AUDIT_SCHEMA_AGENT_PROMOTION, CODE_ACTING_ROLE_REQUIRED,
+    CODE_CLASSIFICATION_PENDING, CODE_OWNER_ONLY_CONNECTION_SELECTION,
+    CODE_OWNER_PAYS_CONFIRMATION_REQUIRED, CODE_PERSONAL_AGENT_REQUIRED,
+    CODE_PROMOTION_DECISION_EXISTS, CODE_PROMOTION_OWNER_INACTIVE, CODE_PROMOTION_PROPOSAL_CLOSED,
+    CODE_PROMOTION_PROPOSAL_EXISTS, CODE_SECOND_ADMIN_REQUIRED,
 };
 use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
@@ -181,7 +182,8 @@ pub struct AgentPromotionProposalResponse {
     pub agent_id: String,
     pub status: &'static str,
     pub classification: &'static str,
-    pub co_managing_owner_id: Option<String>,
+    #[serde(rename = "coManagingOwnerId")]
+    pub team_co_owner: Option<String>,
     pub sole_admin_self_promotion: bool,
     pub promoted: bool,
     pub promoted_now: bool,
@@ -227,7 +229,7 @@ fn response_dto(outcome: &PromotionOutcome) -> AgentPromotionProposalResponse {
         agent_id: outcome.agent_member_id.to_string(),
         status: outcome.status.as_str(),
         classification: outcome.classification.as_str(),
-        co_managing_owner_id: outcome.co_managing_owner_id.map(|id| id.to_string()),
+        team_co_owner: outcome.team_co_owner.map(|id| id.to_string()),
         sole_admin_self_promotion: outcome.sole_admin_self_promotion,
         promoted: outcome.promoted,
         promoted_now: outcome.promoted_now,
@@ -361,12 +363,12 @@ pub async fn decide(
                             .via_token(via_token_id)
                             .with_schema(
                                 AUDIT_SCHEMA_AGENT_PROMOTION,
-                                json!({
-                                    "proposal_id": outcome.proposal_id,
-                                    "co_managing_owner_id": outcome.co_managing_owner_id,
-                                    "sole_admin_self_promotion": outcome.sole_admin_self_promotion,
-                                    "connections": outcome.connections.as_ref().map(connections_dto),
-                                }),
+                                promotion_promoted_audit_detail(
+                                    outcome.proposal_id,
+                                    outcome.team_co_owner,
+                                    outcome.sole_admin_self_promotion,
+                                    json!(outcome.connections.as_ref().map(connections_dto)),
+                                ),
                             ),
                     )
                     .await?;
@@ -449,5 +451,36 @@ mod tests {
             &other.to_string()
         )
         .is_err());
+    }
+
+    #[test]
+    fn response_and_audit_preserve_wire_co_managing_owner_keys() {
+        let proposal_id = Uuid::from_u128(1);
+        let agent_id = Uuid::from_u128(2);
+        let owner_id = Uuid::from_u128(3);
+        let outcome = PromotionOutcome {
+            proposal_id,
+            agent_member_id: agent_id,
+            owner_member_id: owner_id,
+            status: momo_agent::PromotionProposalStatus::Promoted,
+            classification: momo_agent::AgentClassification::Team,
+            team_co_owner: Some(owner_id),
+            sole_admin_self_promotion: false,
+            promoted: true,
+            promoted_now: true,
+            changed: true,
+            decisions: vec![],
+            connections: None,
+        };
+        let wire = serde_json::to_value(response_dto(&outcome)).expect("serialize response");
+        assert_eq!(wire["coManagingOwnerId"], json!(owner_id.to_string()));
+
+        let audit = promotion_promoted_audit_detail(
+            outcome.proposal_id,
+            outcome.team_co_owner,
+            outcome.sole_admin_self_promotion,
+            json!(outcome.connections.as_ref().map(connections_dto)),
+        );
+        assert_eq!(audit["co_managing_owner_id"], json!(owner_id.to_string()));
     }
 }

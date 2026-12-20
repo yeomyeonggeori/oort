@@ -9,8 +9,8 @@
 //! * **Part 2 — Connection Handling & Classification Transition**: detaching unselected
 //!   personal subscription/key/app connections, recording owner-pays-confirmed retentions
 //!   without deleting owner credentials/grants, flipping `agent.classification` to `team`
-//!   with `co_managing_owner_id = owner_human_id`, and blocking personal app reads while team
-//!   ([`blocks_personal_app_reads_while_team_in_tx`]).
+//!   with the owner recorded as the team co-managing owner, and blocking personal app reads
+//!   while team ([`blocks_personal_app_reads_while_team_in_tx`]).
 
 use chrono::{DateTime, Utc};
 use momo_db::DbError;
@@ -18,8 +18,9 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::classification::{
+    active_co_managing_owner_in_tx, apply_personal_to_team_promotion_on_agent_in_tx,
     member_qualification_in_tx, parse_stored_classification, AgentClassification,
-    AgentClassificationStatus, ClassificationSource, MemberQualificationFacts,
+    AgentClassificationStatus, MemberQualificationFacts,
 };
 
 pub const AUDIT_ACTION_AGENT_PROMOTION_PROPOSED: &str = "agent.promotion.proposed";
@@ -159,7 +160,7 @@ pub struct PromotionOutcome {
     pub owner_member_id: Uuid,
     pub status: PromotionProposalStatus,
     pub classification: AgentClassification,
-    pub co_managing_owner_id: Option<Uuid>,
+    pub team_co_owner: Option<Uuid>,
     pub sole_admin_self_promotion: bool,
     pub promoted: bool,
     pub promoted_now: bool,
@@ -323,7 +324,6 @@ struct LockedPromotableAgent {
     classification: Option<AgentClassification>,
     classification_status: AgentClassificationStatus,
     owner_human_id: Option<Uuid>,
-    co_managing_owner_id: Option<Uuid>,
     has_subscription: bool,
     uses_owner_key: bool,
     has_connector_owner: bool,
@@ -336,7 +336,6 @@ async fn lock_agent_for_promotion_in_tx(
 ) -> Result<Option<LockedPromotableAgent>, DbError> {
     let Some(row) = sqlx::query(
         "SELECT a.classification, a.classification_status, a.owner_human_id, \
-                a.co_managing_owner_id, \
                 (a.subscription_harness IS NOT NULL OR a.personal_agent) AS has_subscription, \
                 a.uses_owner_key, \
                 (a.connector_owner_human_id IS NOT NULL) AS has_connector_owner \
@@ -363,7 +362,6 @@ async fn lock_agent_for_promotion_in_tx(
         classification,
         classification_status,
         owner_human_id: row.try_get("owner_human_id")?,
-        co_managing_owner_id: row.try_get("co_managing_owner_id")?,
         has_subscription: row.try_get("has_subscription")?,
         uses_owner_key: row.try_get("uses_owner_key")?,
         has_connector_owner: row.try_get("has_connector_owner")?,
@@ -584,7 +582,7 @@ pub async fn propose_agent_promotion_in_tx(
                 owner_member_id,
                 status: PromotionProposalStatus::Promoted,
                 classification: AgentClassification::Team,
-                co_managing_owner_id: Some(owner_member_id),
+                team_co_owner: Some(owner_member_id),
                 sole_admin_self_promotion,
                 promoted: true,
                 promoted_now: true,
@@ -599,7 +597,7 @@ pub async fn propose_agent_promotion_in_tx(
             owner_member_id,
             status: PromotionProposalStatus::Pending,
             classification: AgentClassification::Personal,
-            co_managing_owner_id: None,
+            team_co_owner: None,
             sole_admin_self_promotion: false,
             promoted: false,
             promoted_now: false,
@@ -672,6 +670,8 @@ pub async fn decide_agent_promotion_in_tx(
     let existing_decisions = load_proposal_decisions_in_tx(conn, workspace_id, proposal_id).await?;
 
     if status == PromotionProposalStatus::Promoted {
+        let team_co_owner =
+            active_co_managing_owner_in_tx(conn, workspace_id, agent_member_id).await?;
         let connections = Some(PromotionConnectionOutcome {
             personal_subscription: prop_row
                 .try_get::<Option<String>, _>("personal_subscription_state")?
@@ -692,7 +692,7 @@ pub async fn decide_agent_promotion_in_tx(
             owner_member_id,
             status: PromotionProposalStatus::Promoted,
             classification: AgentClassification::Team,
-            co_managing_owner_id: agent.co_managing_owner_id,
+            team_co_owner,
             sole_admin_self_promotion: prop_row.try_get("sole_admin_self_promotion")?,
             promoted: true,
             promoted_now: false,
@@ -732,7 +732,7 @@ pub async fn decide_agent_promotion_in_tx(
                 owner_member_id,
                 status: PromotionProposalStatus::Pending,
                 classification: AgentClassification::Personal,
-                co_managing_owner_id: None,
+                team_co_owner: None,
                 sole_admin_self_promotion: false,
                 promoted: false,
                 promoted_now: false,
@@ -794,7 +794,7 @@ pub async fn decide_agent_promotion_in_tx(
                 owner_member_id,
                 status: PromotionProposalStatus::Rejected,
                 classification: AgentClassification::Personal,
-                co_managing_owner_id: None,
+                team_co_owner: None,
                 sole_admin_self_promotion: false,
                 promoted: false,
                 promoted_now: false,
@@ -809,7 +809,7 @@ pub async fn decide_agent_promotion_in_tx(
             owner_member_id,
             status: PromotionProposalStatus::Pending,
             classification: AgentClassification::Personal,
-            co_managing_owner_id: None,
+            team_co_owner: None,
             sole_admin_self_promotion: false,
             promoted: false,
             promoted_now: false,
@@ -838,7 +838,7 @@ pub async fn decide_agent_promotion_in_tx(
                 owner_member_id,
                 status: PromotionProposalStatus::Promoted,
                 classification: AgentClassification::Team,
-                co_managing_owner_id: Some(owner_member_id),
+                team_co_owner: Some(owner_member_id),
                 sole_admin_self_promotion,
                 promoted: true,
                 promoted_now: true,
@@ -938,26 +938,13 @@ async fn apply_promotion_in_tx(
     // personal_provider_link rows, and owner's plugin_grant rows untouched.
     // While classified as team, connector_owner_human_id is cleared so retained personal
     // apps cannot be read on anyone's request (owner or teammate).
-    sqlx::query(
-        "UPDATE agent \
-            SET classification = 'team', \
-                classification_status = 'classified', \
-                classification_source = $3, \
-                classification_pending_reason = NULL, \
-                co_managing_owner_id = $4, \
-                classified_at = now(), \
-                connector_owner_human_id = NULL, \
-                personal_agent = CASE WHEN $5 THEN false ELSE personal_agent END, \
-                personal_disabled_at = CASE WHEN $5 THEN NULL ELSE personal_disabled_at END, \
-                subscription_device_id = CASE WHEN $5 THEN NULL ELSE subscription_device_id END \
-          WHERE workspace_id = $1 AND member_id = $2",
+    apply_personal_to_team_promotion_on_agent_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        owner_member_id,
+        detach_subscription,
     )
-    .bind(workspace_id)
-    .bind(agent_member_id)
-    .bind(ClassificationSource::PromotedFromPersonal.as_str())
-    .bind(owner_member_id)
-    .bind(detach_subscription)
-    .execute(&mut *conn)
     .await?;
 
     Ok(PromotionConnectionOutcome {

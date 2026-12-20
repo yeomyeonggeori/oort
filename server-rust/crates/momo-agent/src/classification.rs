@@ -2467,6 +2467,60 @@ pub async fn confirm_agent_classification_in_tx(
     }
 }
 
+/// Transition a classified `personal` agent in place to `team` with
+/// `co_managing_owner_id = owner_member_id` as part of personal-to-team
+/// promotion (#7756 · ADR-0229 D1-4 · ADR-0228 D1).
+///
+/// Clears `connector_owner_human_id` while classified as `team` so retained
+/// personal apps cannot be read on anyone's request (owner or teammate), and
+/// optionally detaches the personal subscription link fields.
+pub(crate) async fn apply_personal_to_team_promotion_on_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    owner_member_id: Uuid,
+    detach_subscription: bool,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = 'team', \
+                classification_status = 'classified', \
+                classification_source = $3, \
+                classification_pending_reason = NULL, \
+                co_managing_owner_id = $4, \
+                classified_at = now(), \
+                connector_owner_human_id = NULL, \
+                personal_agent = CASE WHEN $5 THEN false ELSE personal_agent END, \
+                personal_disabled_at = CASE WHEN $5 THEN NULL ELSE personal_disabled_at END, \
+                subscription_device_id = CASE WHEN $5 THEN NULL ELSE subscription_device_id END \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(ClassificationSource::PromotedFromPersonal.as_str())
+    .bind(owner_member_id)
+    .bind(detach_subscription)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Build the structured `audit_log.detail` payload written once when personal-to-team
+/// promotion settles (#7756).
+pub fn promotion_promoted_audit_detail(
+    proposal_id: Uuid,
+    team_co_owner: Option<Uuid>,
+    sole_admin_self_promotion: bool,
+    connections: serde_json::Value,
+) -> serde_json::Value {
+    serde_json::json!({
+        "proposal_id": proposal_id,
+        "co_managing_owner_id": team_co_owner,
+        "sole_admin_self_promotion": sole_admin_self_promotion,
+        "connections": connections,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
