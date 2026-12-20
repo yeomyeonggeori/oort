@@ -41,6 +41,26 @@ pub enum Behavior {
     Status(u16),
     /// Never answer.
     Hang,
+    /// `200` with one function call in place of text: the answer of an OpenAI-compatible server that hands
+    /// the request's `tools` to its model and returns the model's call to the caller (#7370).
+    CallTool { name: String, arguments: String },
+    /// The first request gets the first behaviour, every later one the second (#7370).
+    FirstThen(Box<Behavior>, Box<Behavior>),
+    /// Hand the request body on to `{base_url}/chat/completions` of a running server with this bearer and
+    /// answer with its status and body (#7370: a live Hermes behind the same capture).
+    Forward { base_url: String, bearer: String },
+}
+
+impl Behavior {
+    /// The behaviour for the `index`-th request (0-based). Every response closes its connection, so one
+    /// request is one connection.
+    fn for_request(&self, index: usize) -> Behavior {
+        match self {
+            Behavior::FirstThen(first, _) if index == 0 => (**first).clone(),
+            Behavior::FirstThen(_, rest) => (**rest).clone(),
+            other => other.clone(),
+        }
+    }
 }
 
 /// One request the fake received.
@@ -87,8 +107,8 @@ impl FakeHermes {
                     let Ok((mut socket, _)) = listener.accept().await else {
                         return;
                     };
-                    connections.fetch_add(1, Ordering::SeqCst);
-                    let behavior = behavior.clone();
+                    let index = connections.fetch_add(1, Ordering::SeqCst);
+                    let behavior = behavior.for_request(index);
                     let seen = seen.clone();
                     let su = su.clone();
                     tokio::spawn(async move {
@@ -117,11 +137,11 @@ impl FakeHermes {
                         .flatten();
                         seen.lock().unwrap().push(Seen {
                             head,
-                            body,
+                            body: body.clone(),
                             run_statuses,
                             claim_secs_left,
                         });
-                        respond(&mut socket, behavior).await;
+                        respond(&mut socket, behavior, &body).await;
                     });
                 }
             })
@@ -196,7 +216,7 @@ async fn read_request(socket: &mut tokio::net::TcpStream) -> Option<(String, Str
     Some((head, String::from_utf8_lossy(&body).into_owned()))
 }
 
-async fn respond(socket: &mut tokio::net::TcpStream, behavior: Behavior) {
+async fn respond(socket: &mut tokio::net::TcpStream, behavior: Behavior, request_body: &str) {
     let mut behavior = behavior;
     loop {
         match behavior {
@@ -223,6 +243,49 @@ async fn respond(socket: &mut tokio::net::TcpStream, behavior: Behavior) {
                     });
                 }
                 write(socket, 200, &body.to_string()).await;
+                return;
+            }
+            Behavior::CallTool { name, arguments } => {
+                let body = serde_json::json!({
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "content": null,
+                            "tool_calls": [{
+                                "id": "call_7370",
+                                "type": "function",
+                                "function": {"name": name, "arguments": arguments},
+                            }],
+                        },
+                        "finish_reason": "tool_calls",
+                    }],
+                });
+                write(socket, 200, &body.to_string()).await;
+                return;
+            }
+            Behavior::FirstThen(first, _) => {
+                behavior = *first;
+            }
+            Behavior::Forward { base_url, bearer } => {
+                let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
+                let sent = reqwest::Client::new()
+                    .post(url)
+                    .bearer_auth(bearer)
+                    .header("content-type", "application/json")
+                    .body(request_body.to_string())
+                    .timeout(Duration::from_secs(300))
+                    .send()
+                    .await;
+                match sent {
+                    Ok(response) => {
+                        let status = response.status().as_u16();
+                        let text = response.text().await.unwrap_or_default();
+                        write(socket, status, &text).await;
+                    }
+                    Err(_) => {
+                        write(socket, 502, "{\"error\":{\"message\":\"forward failed\"}}").await
+                    }
+                }
                 return;
             }
         }

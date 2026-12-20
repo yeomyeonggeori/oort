@@ -30,6 +30,12 @@ base64.workspace = true
 # CSPRNG. This crate is already present in the workspace dependency graph; using
 # it directly keeps credential generation seedless and narrowly scoped.
 getrandom = "0.2"
+# #7505 (ADR-0162 증보 17): HMAC-SHA256 / HKDF-SHA256 domain-separated signing
+# and canonical SHA-256 snapshot digest for hosted team quick-add previewToken.
+# Both crates are already workspace dependencies in Cargo.lock.
+hmac.workspace = true
+sha2.workspace = true
+chrono.workspace = true
 
 [lints]
 workspace = true

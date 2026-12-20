@@ -29,58 +29,29 @@
 //!   -- --ignored --test-threads=1 --nocapture
 //! ```
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Mutex, OnceLock};
+mod common;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use std::sync::Mutex;
+
+use common::{login, start_server, TEST_PASSWORD};
 use momo_db::sqlx;
 use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
-use momo_server::{build_app, AppState};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_pool_with_max as momo_app_pool,
+    momo_worker_password, superuser_pool_with_max, test_lock,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
-
-const TEST_JWT_SECRET: &str = "mem-browser-conformance-signing-secret";
-const TEST_PASSWORD: &str = "mem-browser-test-password";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-/// `momo_app` with `max` connections. `max = 1` makes "the same connection" provable.
-async fn momo_app_pool(max: u32) -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    let password =
-        std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string());
-    PgPoolOptions::new()
-        .max_connections(max)
-        .connect_with(options.username("momo_app").password(&password))
-        .await
-        .expect("connect as momo_app (bootstrap_roles.sql)")
+    superuser_pool_with_max(4).await
 }
 
 /// The summary worker's connection: `momo_worker` after `SET ROLE momo_memory`.
 async fn worker_pool() -> PgPool {
     let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    let password =
-        std::env::var("MOMO_WORKER_PASSWORD").unwrap_or_else(|_| "momo_worker_dev_pw".to_string());
+    let password = momo_worker_password();
     PgPoolOptions::new()
         .max_connections(2)
         .after_connect(|conn, _meta| {
@@ -92,73 +63,6 @@ async fn worker_pool() -> PgPool {
         .connect_with(options.username("momo_worker").password(&password))
         .await
         .expect("connect as momo_worker (bootstrap_roles.sql)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .env("MOMO_APP_POSTGRES_PASSWORD", "momo_app_dev_pw")
-        .env("RELAY_POSTGRES_PASSWORD", "momo_relay_dev_pw")
-        .env("WORKER_POSTGRES_PASSWORD", "momo_worker_dev_pw")
-        .env("NOTIFIER_POSTGRES_PASSWORD", "momo_notifier_dev_pw")
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-async fn start_server(pool: PgPool) -> String {
-    let app = build_app(AppState::new(
-        pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
-    ));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
 }
 
 // ---------------------------------------------------------------------------
@@ -570,20 +474,6 @@ async fn build_world(su: &PgPool, worker: &PgPool) -> World {
 // ---------------------------------------------------------------------------
 // http helpers
 // ---------------------------------------------------------------------------
-
-async fn login(http: &reqwest::Client, base: &str, workspace: Uuid, email: &str) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(
-            &json!({"email": email, "password": TEST_PASSWORD, "workspace": workspace.to_string()}),
-        )
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status(), 200, "seeded human logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"].as_str().expect("token").to_string()
-}
 
 async fn agent_bearer(su: &PgPool, ws: Uuid, agent: Uuid) -> String {
     let secret = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
@@ -1747,6 +1637,57 @@ async fn guard_cases(su: PgPool, worker: PgPool, app: PgPool, w: World) {
     ];
     // agent must read p1 for the human-check cases to reach that guard rather than the reader wall.
     join(&su, w.ws, w.p1, w.agent, "member").await;
+
+    // #7367: mem_edit_item refuses all 5 PII shapes (23514) just like credentials and never echoes
+    // matched digits in the error message.
+    for (kind_label, parts) in [
+        ("rrn", &["번호 ", "900101", "-", "1234568"][..]),
+        ("frn", &["외국인 ", "920315", "-", "5123456"][..]),
+        (
+            "card_number",
+            &["카드 ", "4532", "-", "0151", "-", "1283", "-", "0366"][..],
+        ),
+        (
+            "mobile_phone",
+            &["연락처 ", "010", "-", "2345", "-", "6789"][..],
+        ),
+        (
+            "account_number",
+            &["신한 ", "110", "-", "123", "-", "456789", " 입금"][..],
+        ),
+    ] {
+        let pii_text: String = parts.iter().copied().collect();
+        let mut tx = app.begin().await.expect("begin");
+        sqlx::query(
+            "SELECT set_config('app.workspace_id', $1, true), set_config('app.member_id', $2, true)",
+        )
+        .bind(w.ws.to_string())
+        .bind(w.bob.id.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let err = sqlx::query_scalar::<_, Uuid>("SELECT mem_edit_item($1, $2, NULL)")
+            .bind(w.a2)
+            .bind(&pii_text)
+            .fetch_one(&mut *tx)
+            .await
+            .expect_err(&format!("mem_edit_item must refuse PII {kind_label}"));
+        tx.rollback().await.ok();
+        let code = match &err {
+            sqlx::Error::Database(db) => db.code().map(|c| c.to_string()).unwrap_or_default(),
+            other => format!("non-db {other}"),
+        };
+        assert_eq!(code, "23514", "edit PII {kind_label}");
+        let msg = err.to_string();
+        for piece in parts {
+            if piece.chars().filter(char::is_ascii_digit).count() >= 4 {
+                assert!(
+                    !msg.contains(piece),
+                    "edit refusal error must not echo PII digits ({kind_label})"
+                );
+            }
+        }
+    }
 
     for case in cases {
         let refused = as_member(&app, w.ws, case.member, &case.sql).await;

@@ -9,113 +9,26 @@
 //!   cargo test -p momo-server --test ext1_read_conformance_pg -- --ignored --nocapture
 //! ```
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
+mod common;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{
     create_channel, is_channel_member, send_message, ChannelKind, NewChannel, NewMessage,
 };
-use momo_server::{build_app, AppState};
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
 const TEST_JWT_SECRET: &str = "ext1-read-conformance-signing-secret";
 const AUDIENCE: &str = "/v1/mcp/agent-port";
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
 async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(options.username("momo_app").password(&momo_app_password()))
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
+    momo_app_pool_with_max(16).await
 }
 
 async fn start_server(pool: PgPool) -> String {
-    let app = build_app(AppState::new(
-        pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
-    ));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    common::start_server_with_secret(pool, TEST_JWT_SECRET).await
 }
 
 struct Tenant {

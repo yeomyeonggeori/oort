@@ -35,6 +35,7 @@ pub mod config;
 pub mod cors;
 /// ADR-0216 (#4660): the developer-token door — limits, audit and the refresh wrapper.
 pub mod dev_access;
+mod dev_calls;
 /// ADR-0216 (#4660): the request-extension marker a developer token travels with.
 pub mod dev_credential;
 pub mod dto;
@@ -42,7 +43,10 @@ pub mod error;
 /// ADR-0203 증보 2026-10-25 (#4337): which platform this process runs on, as a closed enum.
 pub mod host_platform;
 pub mod human_control;
+pub mod inbox_wait;
 mod livekit;
+// ADR-0234 D3 (#6857): LOG_FORMAT=json — one JSON object per log line.
+pub mod log_format;
 /// ADR-0113 D6 manifest admission (port of the retired Swift validator, #3859).
 pub mod plugin_manifest;
 /// ADR-0113 P3 (#3914): the registry's four writes as domain functions. The REST
@@ -55,6 +59,7 @@ pub mod routes;
 /// ADR-0208 D5/D7 — the scheduled-message tick that lives in the api process.
 pub mod scheduler;
 mod session_end;
+pub mod status_reaction_sweep;
 pub mod work_host_auth;
 
 pub use realtime_advert::{
@@ -72,7 +77,7 @@ use momo_db::PgPool;
 use crate::config::{
     AgentGatewaySettings, AgentPortConfig, CloudBoxConfig, CorsConfig, DeviceKeySettings,
     EphemeralSettings, LiveKitConfig, MentionSettings, RateLimitConfig, RealtimeSettings,
-    SchedulerSettings, SettingsConfig, T3Settings, WebhookSettings,
+    SchedulerSettings, SettingsConfig, StatusSettings, T3Settings, WebhookSettings,
 };
 use crate::error::ApiError;
 use crate::rate_limit::SlidingWindowRateLimiter;
@@ -88,6 +93,13 @@ pub struct RateLimitState {
     /// Separate from `limiter` because that map is shared by axes with other windows and
     /// its sweep forgets whatever is older than the window of the call that triggers it.
     pub member_writes: SlidingWindowRateLimiter,
+    /// The password-guess budget's own counters (#4625, and login's since #6175 —
+    /// [`rate_limit::PasswordGuessLimiter`]): one window that never goes under a minute,
+    /// which the shared `limiter`'s sweep could not keep.
+    pub password_guesses: rate_limit::PasswordGuessLimiter,
+    /// Dedicated 1-hour and 24-hour front-end counters + 429 audit slots for
+    /// `POST …/dms/groups` (ADR-0221 D2, #5390).
+    pub group_dm: rate_limit::GroupDmCreateLimiter,
 }
 
 /// Agent Port's own bounded process-local limiter and trusted-origin config.
@@ -242,6 +254,8 @@ pub struct AppState {
     /// `agent_port.limiter` under `dev:` keys, one more set of axes on that one map.
     /// **On by default and never off** (0 and garbage keep the default).
     pub dev_access: Arc<config::DevAccessConfig>,
+    /// D25 diagnostic writes have their own hourly window, independent of admission.
+    pub dev_call_budget: Arc<rate_limit::CallTraceBudget>,
     /// Mention→run routing knobs (B5.2). The default is the shipped one, not a
     /// disabled state: routing an `@mention` to its agent is the product, so an
     /// instance that configured nothing still does it.
@@ -250,12 +264,123 @@ pub struct AppState {
     /// `enabled`; the tick itself is started by `main`, never by [`AppState::new`], so a
     /// test drives `scheduler::run_tick` explicitly).
     pub scheduler: Arc<SchedulerSettings>,
+    /// ADR-0204 증보 7 A7-4 (#6072) — the operator's switch for the lock-screen reply
+    /// (`POST …/messages/{message}/push-reply`). **On** by default, read once when the
+    /// process starts (`MOMO_PUSH_REPLY_ENABLED`); off makes the route the same 403 as
+    /// a path off the push-action list, decided before any query. The decision route
+    /// does not read it.
+    pub push_reply_enabled: bool,
+    /// ADR-0227 D9 (#6175) — the operator's switch for signing in by workspace name (slug).
+    /// **On** by default, read once when the process starts (`MOMO_LOGIN_BY_WORKSPACE_NAME`);
+    /// off, login reads the workspace box as before this switch existed: blank or a workspace
+    /// id, and anything else is a 400. The login attempt budget does not read it.
+    pub login_by_workspace_name: bool,
+    /// ADR-0151 증보 11 VD11 (#6185) — the operator's switch for a conversation's picture and video
+    /// list (`GET …/channels/{ch}/attachments`). **On** by default, read once when the process starts
+    /// (`MOMO_ATTACHMENT_LIST`); off, the route is not mounted and the path answers the same 404 as
+    /// one that does not exist. The content, poster and upload routes do not read it.
+    pub attachment_list_enabled: bool,
+    /// ADR-0226 D10 (#6366) — the operator's switch for showing structured message references
+    /// (`MOMO_MESSAGE_REFS_ENABLED`, default on). Off suppresses reference stubs and resolved
+    /// references across projections, realtime frames, history/replies reads, and batch resolve
+    /// (every requested id gets an empty list), while origin recording and audit rows continue.
+    pub message_refs_enabled: bool,
+    /// ADR-0226 증보 E2 (#7206) — the operator's switch for agent-picked references
+    /// (`MOMO_MESSAGE_REF_PICKS_ENABLED`, default on). Off, `oort_message_post.refs` is the closed
+    /// input's refusal and a body's `{{ref:N}}` text is taken as it always was.
+    pub message_ref_picks_enabled: bool,
+    /// ADR-0229 D3 (#6499) — the operator's switch for work-item departure handoff notifications
+    /// (`MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED`, **off by default**). While off, new
+    /// workspace leaves/removals dispatch 0 handoff notifications or channel notices, while any
+    /// previously created pending handoffs remain readable and reassignable.
+    pub work_item_handoff_notifications_enabled: bool,
+    /// #6772 — seat the default identity (코메토) when a workspace is born: the first owner's claim
+    /// and the operator's `POST /v1/workspaces`. `main` reads `MOMO_DEFAULT_IDENTITY_SEAT`
+    /// (**on unless an operator sets it to anything but `true`**). [`AppState::new`] leaves it off,
+    /// so a test that does not ask for it sees a workspace born exactly as before #6772.
+    pub default_identity_seat_enabled: bool,
+    /// ADR-0229 D3 · R19 (#6457) — the operator's switch for channel archive and unarchive
+    /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`, default **off**). Off answers 404 before any DB access
+    /// while preserving already-archived channels and last-member-leave auto-archive.
+    pub channel_archive_enabled: bool,
+    /// ADR-0229 D3 · R18 (#7658): team-agent archive/restore switch (`MOMO_TEAM_AGENT_ARCHIVE_ENABLED`).
+    /// Off by default; while off, new archive transitions are refused while existing archived agents
+    /// remain archived and closed across every door.
+    pub team_agent_archive_enabled: bool,
+    /// ADR-0228 D3 (#7757): installation ceilings for per-requester team subscription turn limits.
+    pub team_subscription_turn_caps: momo_agent::team_subscription::TeamSubscriptionTurnCaps,
+    /// ADR-0228 「상한과 끄는 값」 (#7702): shared-runner personal profile creation switch
+    /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, default **off**). Creator list reads stay open.
+    pub shared_runner_profiles_enabled: bool,
+    /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
+    /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
+    /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
+    /// and existing read paths stay unchanged.
+    pub channel_access_layer_enabled: bool,
+    /// ADR-0162 증보 17 OD-Q4 (#7505) — operator switch for admin channel quick-add of already
+    /// connected team hosted agents (`MOMO_HOSTED_QUICK_ADD_ENABLED`, default **off**; requires
+    /// `hosted_delivery_enabled = true` as well).
+    pub hosted_quick_add_enabled: bool,
+    /// ADR-0162 증보 17 QA2 §4 (#7505) — domain-separated 32-byte HMAC-SHA256 signing key for
+    /// quick-add `previewToken` (`HKDF-SHA256` from `MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET` or
+    /// `JWT_HMAC`). Never logged or echoed.
+    pub hosted_quick_add_preview_key: Arc<[u8; 32]>,
+    /// ADR-0204 증보 8 LA-P1 (#7520) — operator switch for Live Activity token registration
+    /// (`MOMO_LIVE_ACTIVITY_ENABLED`, default **off**).
+    pub live_activity_enabled: bool,
+    /// ADR-0204 증보 8 LA1-2 (#7520) — fixed iOS bundle ID for Live Activity APNs topic matching
+    /// (`<bundle_id>.push-type.liveactivity`).
+    pub apns_ios_bundle_id: String,
+    /// ADR-0204 증보 8 LA1-3 (#7520) — optional fixed APNs environment (`sandbox` | `production`).
+    pub apns_env: Option<String>,
+    /// ADR-0204 증보 8 LA1-3 (#7520) — per-device rate limiter for `PUT .../live-activity`.
+    pub live_activity_rate_limiter: Arc<rate_limit::SlidingWindowRateLimiter>,
+    /// ADR-0162 증보 10 D4 (#6856) — the room a waiting `oort_inbox_read` parks in. On by default
+    /// with the default bounds, but nobody parks until [`inbox_wait::listen`] has registered — so a
+    /// state nobody started a listener for answers every read at once, exactly as before #6856.
+    pub inbox_wait: Arc<inbox_wait::InboxWaitHub>,
+    /// ADR-0221 (#6454) — the operator's switch for group DM creation and rename
+    /// (`POST …/dms/groups`, `PATCH …/dms/{ch}`). **Off** by default, read once at start-up
+    /// (`MOMO_GROUP_DM_ENABLED=true` opens it); off, neither route is mounted and both answer
+    /// the same 404 as an unknown path. Stays off in production until rate limits land (server-1b).
+    pub group_dm_enabled: bool,
+    /// ADR-0196 증보 2026-12-02 「끄기와 복구」 (#6504 기1) — the operator's switch for human
+    /// memory topic reading (`GET …/channels/{ch}/memory/topics`, `GET …/memory/topics`,
+    /// `GET …/memory/topics/{id}`, `GET …/memory/topics/{id}/evidence`). **Off** by default, read
+    /// once at start-up (`MEMORY_TOPIC_READ_ENABLED=true` opens it); off, none of the four routes
+    /// are mounted and all answer the same 404 as an unknown path.
+    pub memory_topic_read_enabled: bool,
+    /// ADR-0233 (#7720) — operator switch for `message.created` outbound event subscriptions.
+    /// **Off** by default (`MOMO_EVENT_SUBSCRIPTION_MESSAGE_CREATED_ENABLED=true` opens it).
+    pub message_created_events_enabled: bool,
+    /// ADR-0233 (#7734) — operator switch for `approval.resolved` and `subscription.disabled`
+    /// outbound event subscriptions. **Off** by default
+    /// (`MOMO_EVENT_SUBSCRIPTION_LIFECYCLE_EVENTS_ENABLED=true` opens it).
+    pub lifecycle_events_enabled: bool,
+    /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
+    /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
+    /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off** by default and are read through
+    /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
+    pub memory_operator_switches: momo_agent::MemoryOperatorSwitches,
     /// Set by [`scheduler::start`] when the tick **refused** its database role (a superuser or
     /// BYPASSRLS pool). The scheduled-message routes then answer 503 `scheduler_disabled` like an
     /// operator's off switch: a server that will not send a schedule must not accept one
     /// (ADR-0208 D15). `false` on every state nobody started a tick for (tests drive
     /// `scheduler::run_tick` directly).
     pub scheduler_blocked: Arc<std::sync::atomic::AtomicBool>,
+    /// ADR-0234 D2 (#6713) — in-process scheduler tick liveness snapshot observed by
+    /// `GET /v1/status` without widening `momo_app` DB privileges.
+    pub scheduler_health: Arc<scheduler::SchedulerHealth>,
+    /// ADR-0234 D1 (#6713) — installation status endpoint (`GET /v1/status`) switch, operator
+    /// token, stale threshold, and public cache TTL. **Off by default** (`OORT_STATUS_ENABLED=true`
+    /// mounts `/v1/status`).
+    pub status: Arc<StatusSettings>,
+    /// ADR-0234 D1 · P1 (#6713) — short single-flight cache for unauthenticated `GET /v1/status`
+    /// answers (default 5s) so external uptime polling does not amplify DB load.
+    pub status_cache: Arc<routes::status::StatusCache>,
+    /// ADR-0234 D3 (#6857) — this process's request counters (route group × status class) for
+    /// `GET /metrics`. A fixed table: nothing keyed by request data.
+    pub http_metrics: Arc<routes::metrics::HttpMetrics>,
     /// #4443 (ADR-0151 증보 2 D4) — the workspaces whose attachment uploads this process has
     /// served since it started. `create_upload` fills it (from the principal's own workspace,
     /// never from a request body); the local-volume reclaim tick
@@ -264,9 +389,16 @@ pub struct AppState {
     /// state built by [`AppState::new`], so a test drives `attachment_reclaim::sweep_once`
     /// explicitly.
     pub attachment_reclaim_touched: Arc<attachment_reclaim::TouchedWorkspaces>,
+    /// ADR-0200 증보 8 L7 5 (#6067): the workspaces this process has served an authenticated
+    /// request for since it started — filled by `auth::require_principal` from the credential's own
+    /// workspace, read by the agent status eye follow-up removal ([`status_reaction_sweep`]).
+    pub status_reaction_touched: Arc<status_reaction_sweep::StatusReactionTouched>,
     /// ADR-0146 개정 2026-09-28 (#3022): the instance id signed statements echo
     /// and the (default-off) host-registration signature requirement.
     pub device_keys: Arc<DeviceKeySettings>,
+    /// ADR-0228 D4 금1 (#6456): model key vault envelope v2 write switch
+    /// (default OFF) and row-binding parameters.
+    pub model_vault: Arc<momo_settings::ModelVaultConfig>,
     /// ADR-0197 M1 (#3500): the personal cloud box API. **Closed** unless
     /// [`AppState::with_cloud_box`] opens it.
     pub cloud_box: Arc<CloudBoxConfig>,
@@ -308,6 +440,7 @@ pub struct AppState {
     /// derivation has a defined fallback and the strict URL policy is the safe
     /// end of its own axis.
     pub webhook: Arc<WebhookSettings>,
+    pub channel_subscriptions_enabled: bool,
     /// The key `ephemeral_grant`s are signed and verified with, derived once at
     /// startup from the app JWT secret (`momo_auth::ephemeral_grant_key`).
     ///
@@ -364,6 +497,9 @@ pub struct AppState {
     /// ADR-0151 증보 8 W4: the longest the route waits for the picture body after the token is spent
     /// (`routes::agent_media::BODY_DEADLINE`, 10 s). A test shortens it.
     pub agent_media_body_deadline: std::time::Duration,
+    /// ADR-0151 증보 10 (#6013): the Agent Port picture road — the operator's switch and edge setting
+    /// (read at boot), its own write slot (1 per process, P3 3), the workspace ceiling and the body deadline.
+    pub agent_uploads: Arc<routes::agent_uploads::AgentUploadsState>,
     pub unfurl_cache: Arc<momo_unfurl::ImageCache>,
     /// ADR-0170 증보 2026-11-01 D18 (#4884) — the link previews this process holds for members who
     /// are still composing: in memory only, per (workspace, member, address). Tests build one with
@@ -375,6 +511,10 @@ pub struct AppState {
     /// **default** egress policy (public addresses only); `main.rs` replaces
     /// it with the operator's policy, tests with a loopback-permitting one.
     pub provider_probe: Arc<routes::provider_link::ProviderProbeState>,
+    /// ADR-0228 D4 금1 ②-1 (#6665) — mutually-authenticated internal client
+    /// that delegates model key sealing to `momo-agent-worker`. Default `None`
+    /// (fails closed with 503 `model_vault_sealer_unavailable` and 0 DB writes).
+    pub model_vault_sealer: Option<Arc<dyn momo_provider_probe::ModelVaultSealClient>>,
     /// ADR-0203 (#3883) — the operator's declaration about a co-hosted agent
     /// (`HERMES_BASE_URL` set, tool-lock attested). Default: nothing declared,
     /// which keeps the whole feature silent and offline.
@@ -397,6 +537,12 @@ pub struct AppState {
     /// the helper cannot hand work to Hermes now. The agent-worker enforces with its own copy; the templates
     /// keep the two equal. Default: nothing declared — the screen reads `tools_not_locked` (closed).
     pub team_ai_hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations,
+    /// ADR-0218 §20 (#6071) — the size table this api stores a picture at when it encodes one from its
+    /// input bytes (`EXPRESSION_RENDITION_TABLE`). Default: the old table, so a deployment that sets
+    /// nothing stores exactly what every client reads. The operator turns on the §20 table only after the
+    /// team's apps can read it (Z2-7). The agent-worker reads this api state's value through the private
+    /// `agent-media` config door; it does not read an independent copy of the variable (#6117).
+    pub expression_rendition_table: momo_expressions::media::RenditionTable,
 }
 
 impl AppState {
@@ -406,6 +552,8 @@ impl AppState {
         realtime_ws_url: impl Into<RealtimeAdvert>,
     ) -> Self {
         let ephemeral_grant_key = momo_auth::ephemeral_grant_key(&jwt_secret);
+        let hosted_quick_add_preview_key =
+            momo_auth::derive_preview_key_hkdf_sha256(jwt_secret.as_bytes());
         AppState {
             pool,
             jwt_secret: Arc::new(jwt_secret),
@@ -418,15 +566,52 @@ impl AppState {
             rate_limit: Arc::new(RateLimitState::default()),
             agent_port: Arc::new(AgentPortState::default()),
             dev_access: Arc::new(config::DevAccessConfig::default()),
+            dev_call_budget: Arc::default(),
             mentions: Arc::new(MentionSettings::default()),
             scheduler: Arc::new(SchedulerSettings::default()),
+            push_reply_enabled: true,
+            login_by_workspace_name: true,
+            attachment_list_enabled: true,
+            message_refs_enabled: true,
+            message_ref_picks_enabled: true,
+            work_item_handoff_notifications_enabled: false,
+            default_identity_seat_enabled: false,
+            channel_archive_enabled: false,
+            team_agent_archive_enabled: false,
+            team_subscription_turn_caps:
+                momo_agent::team_subscription::TeamSubscriptionTurnCaps::default(),
+            shared_runner_profiles_enabled: false,
+            channel_access_layer_enabled: false,
+            hosted_quick_add_enabled: false,
+            hosted_quick_add_preview_key: Arc::new(hosted_quick_add_preview_key),
+            live_activity_enabled: false,
+            apns_ios_bundle_id: momo_push::DEFAULT_IOS_BUNDLE_ID.to_string(),
+            apns_env: None,
+            live_activity_rate_limiter: Arc::new(rate_limit::SlidingWindowRateLimiter::new()),
+            inbox_wait: Arc::new(inbox_wait::InboxWaitHub::new(
+                inbox_wait::InboxWaitConfig::default(),
+            )),
+            group_dm_enabled: false,
+            memory_topic_read_enabled: false,
+            message_created_events_enabled: false,
+            lifecycle_events_enabled: false,
+            memory_operator_switches: momo_agent::MemoryOperatorSwitches::default(),
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            scheduler_health: Arc::new(scheduler::SchedulerHealth::default()),
+            status: Arc::new(StatusSettings::default()),
+            status_cache: Arc::new(routes::status::StatusCache::new()),
+            http_metrics: Arc::new(routes::metrics::HttpMetrics::default()),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
+            status_reaction_touched: Arc::new(
+                status_reaction_sweep::StatusReactionTouched::default(),
+            ),
             device_keys: Arc::new(DeviceKeySettings::default()),
+            model_vault: Arc::new(momo_settings::ModelVaultConfig::default()),
             cloud_box: Arc::new(CloudBoxConfig::default()),
             cors: Arc::new(CorsConfig::default()),
             ephemeral: Arc::new(EphemeralState::default()),
             webhook: Arc::new(WebhookSettings::default()),
+            channel_subscriptions_enabled: momo_webhook::channel_subscriptions_enabled(),
             drive: Arc::new(momo_drive::UnavailableDriveArchive),
             drive_local_base: Arc::new(DriveLocalBase::Fixed(String::new())),
             livekit: None,
@@ -447,6 +632,9 @@ impl AppState {
             )),
             agent_media_daily_ceiling: momo_messaging::AGENT_PICTURES_DAILY_CEILING,
             agent_media_body_deadline: routes::agent_media::BODY_DEADLINE,
+            agent_uploads: Arc::new(routes::agent_uploads::AgentUploadsState::new(
+                config::AgentUploadsConfig::default(),
+            )),
             unfurl_cache: Arc::new(momo_unfurl::ImageCache::default()),
             unfurl_previews: Arc::new(momo_unfurl::PreviewCache::default()),
             provider_probe: Arc::new(routes::provider_link::ProviderProbeState::new(Arc::new(
@@ -455,6 +643,7 @@ impl AppState {
                     routes::provider_link::PROBE_TIMEOUT,
                 ),
             ))),
+            model_vault_sealer: None,
             github: Arc::new(routes::github_app::GithubAppState::default()),
             login_relay: Arc::new(routes::login_relay::LoginRelayState::new(
                 config::LoginRelayConfig::default(),
@@ -472,7 +661,28 @@ impl AppState {
             )),
             team_ai_caps: momo_workspace_actions::team_ai_limits::OperatorCaps::default(),
             team_ai_hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations::default(),
+            expression_rendition_table: momo_expressions::media::RenditionTable::Legacy,
         }
+    }
+
+    /// ADR-0218 §20 (#6071) — the size table pictures are stored at (`main.rs` from the env, a test
+    /// with an explicit value). Never read from the process environment here: a test must not set one.
+    pub fn with_expression_rendition_table(
+        mut self,
+        table: momo_expressions::media::RenditionTable,
+    ) -> Self {
+        self.expression_rendition_table = table;
+        self
+    }
+
+    /// ADR-0228 D4 금1 ②-1 (#6665) — attach the internal model vault seal client
+    /// talking to `momo-agent-worker`.
+    pub fn with_model_vault_sealer(
+        mut self,
+        sealer: Arc<dyn momo_provider_probe::ModelVaultSealClient>,
+    ) -> Self {
+        self.model_vault_sealer = Some(sealer);
+        self
     }
 
     /// ADR-0201 증보 v4 P8 (#5374) — attach the operator's delegation declarations (`main.rs` from the env,
@@ -588,6 +798,29 @@ impl AppState {
     /// Conformance tests: shorten the time the picture body has after the token is spent (W4).
     pub fn with_agent_media_body_deadline(mut self, deadline: std::time::Duration) -> Self {
         self.agent_media_body_deadline = deadline;
+        self
+    }
+
+    /// ADR-0151 증보 10 P8 · P3 5 (#6013): the operator's picture switch and edge setting.
+    pub fn with_agent_uploads(mut self, config: config::AgentUploadsConfig) -> Self {
+        let mut uploads = (*self.agent_uploads).clone();
+        uploads.config = config;
+        self.agent_uploads = Arc::new(uploads);
+        self
+    }
+
+    /// Conformance tests: the upload road's write slots, workspace ceiling and body deadline.
+    pub fn with_agent_uploads_limits(
+        mut self,
+        slots: usize,
+        daily_ceiling: i64,
+        body_deadline: std::time::Duration,
+    ) -> Self {
+        let mut uploads = (*self.agent_uploads).clone();
+        uploads.slots = Arc::new(tokio::sync::Semaphore::new(slots));
+        uploads.daily_ceiling = daily_ceiling;
+        uploads.body_deadline = body_deadline;
+        self.agent_uploads = Arc::new(uploads);
         self
     }
 
@@ -719,6 +952,13 @@ impl AppState {
         self
     }
 
+    /// Attach installation status settings (ADR-0234 D1 · #6713) and start a fresh public cache.
+    pub fn with_status(mut self, settings: StatusSettings) -> Self {
+        self.status = Arc::new(settings);
+        self.status_cache = Arc::new(routes::status::StatusCache::new());
+        self
+    }
+
     /// Attach the operator's MOMO-300 knobs (B4.3), and with them a **fresh**
     /// limiter — the window is per-process state, so replacing the config
     /// replaces the counters it was measured against.
@@ -727,6 +967,8 @@ impl AppState {
             config,
             limiter: SlidingWindowRateLimiter::new(),
             member_writes: SlidingWindowRateLimiter::new(),
+            password_guesses: rate_limit::PasswordGuessLimiter::default(),
+            group_dm: rate_limit::GroupDmCreateLimiter::default(),
         });
         self
     }
@@ -774,10 +1016,167 @@ impl AppState {
         self
     }
 
+    /// Set the lock-screen reply switch (ADR-0204 증보 7 A7-4). Default: on.
+    pub fn with_push_reply_enabled(mut self, enabled: bool) -> Self {
+        self.push_reply_enabled = enabled;
+        self
+    }
+
+    /// Set the sign-in-by-workspace-name switch (ADR-0227 D9). Default: on.
+    pub fn with_login_by_workspace_name(mut self, enabled: bool) -> Self {
+        self.login_by_workspace_name = enabled;
+        self
+    }
+
+    /// Set the channel picture and video list switch (ADR-0151 증보 11 VD11). Default: on.
+    pub fn with_attachment_list_enabled(mut self, enabled: bool) -> Self {
+        self.attachment_list_enabled = enabled;
+        self
+    }
+
+    /// Set the structured message reference display switch (ADR-0226 D10). Default: on.
+    pub fn with_message_refs_enabled(mut self, enabled: bool) -> Self {
+        self.message_refs_enabled = enabled;
+        self
+    }
+
+    /// Set the agent-picked reference write switch (ADR-0226 증보 E2, #7206). Default: on.
+    pub fn with_message_ref_picks_enabled(mut self, enabled: bool) -> Self {
+        self.message_ref_picks_enabled = enabled;
+        self
+    }
+
+    /// Set the work-item departure handoff notification switch (ADR-0229 D3, #6499). Default: off.
+    pub fn with_work_item_handoff_notifications_enabled(mut self, enabled: bool) -> Self {
+        self.work_item_handoff_notifications_enabled = enabled;
+        self
+    }
+
+    /// Set the default-identity seat switch (#6772). Default here: off; `main` turns it on unless
+    /// the operator declined (`MOMO_DEFAULT_IDENTITY_SEAT`).
+    pub fn with_default_identity_seat_enabled(mut self, enabled: bool) -> Self {
+        self.default_identity_seat_enabled = enabled;
+        self
+    }
+
+    /// Set the channel archive / unarchive switch (ADR-0229 D3 · R19). Default: off.
+    pub fn with_channel_archive_enabled(mut self, enabled: bool) -> Self {
+        self.channel_archive_enabled = enabled;
+        self
+    }
+
+    /// Enable or disable team-agent archive/restore transitions
+    /// (`MOMO_TEAM_AGENT_ARCHIVE_ENABLED`, ADR-0229 D3 · R18, #7658).
+    pub fn with_team_agent_archive_enabled(mut self, enabled: bool) -> Self {
+        self.team_agent_archive_enabled = enabled;
+        self
+    }
+
+    /// Override installation ceilings for team subscription turn limits (ADR-0228 D3, #7757).
+    pub fn with_team_subscription_turn_caps(
+        mut self,
+        caps: momo_agent::team_subscription::TeamSubscriptionTurnCaps,
+    ) -> Self {
+        self.team_subscription_turn_caps = caps;
+        self
+    }
+
+    /// Enable or disable shared-runner personal profile creation
+    /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, ADR-0228, #7702). Default: off.
+    pub fn with_shared_runner_profiles_enabled(mut self, enabled: bool) -> Self {
+        self.shared_runner_profiles_enabled = enabled;
+        self
+    }
+
+    /// Set the channel access layer switch (ADR-0229 D3, #6646). Default: off.
+    pub fn with_channel_access_layer_enabled(mut self, enabled: bool) -> Self {
+        self.channel_access_layer_enabled = enabled;
+        self
+    }
+
+    /// Set the hosted team channel quick-add switch (ADR-0162 증보 17 OD-Q4, #7505). Default: off.
+    pub fn with_hosted_quick_add_enabled(mut self, enabled: bool) -> Self {
+        self.hosted_quick_add_enabled = enabled;
+        self
+    }
+
+    /// Override the 32-byte HMAC-SHA256 signing key for quick-add `previewToken` (QA2 §4, #7505).
+    pub fn with_hosted_quick_add_preview_key(mut self, key: [u8; 32]) -> Self {
+        self.hosted_quick_add_preview_key = Arc::new(key);
+        self
+    }
+
+    /// Set the Live Activity registration switch (ADR-0204 증보 8, #7520). Default: off.
+    pub fn with_live_activity_enabled(mut self, enabled: bool) -> Self {
+        self.live_activity_enabled = enabled;
+        self
+    }
+
+    /// Set the allowed iOS bundle ID for Live Activity APNs topic matching (#7520).
+    pub fn with_apns_ios_bundle_id(mut self, bundle_id: impl Into<String>) -> Self {
+        self.apns_ios_bundle_id = bundle_id.into();
+        self
+    }
+
+    /// Optionally pin the server's expected APNs environment (`sandbox` | `production`, #7520).
+    pub fn with_apns_env(mut self, env: Option<String>) -> Self {
+        self.apns_env = env;
+        self
+    }
+
+    /// Attach the waiting inbox read's room (ADR-0162 증보 10 D4, #6856): `main.rs` from the env
+    /// with its listener, a test with its own room and listener.
+    pub fn with_inbox_wait(mut self, hub: Arc<inbox_wait::InboxWaitHub>) -> Self {
+        self.inbox_wait = hub;
+        self
+    }
+
+    /// Set the group DM creation and rename switch (ADR-0221, #6454). Default: off.
+    pub fn with_group_dm_enabled(mut self, enabled: bool) -> Self {
+        self.group_dm_enabled = enabled;
+        self
+    }
+
+    /// Set the human memory topic read switch (ADR-0196 증보 기1, #6504). Default: off.
+    pub fn with_memory_topic_read_enabled(mut self, enabled: bool) -> Self {
+        self.memory_topic_read_enabled = enabled;
+        self
+    }
+
+    /// Set the `message.created` outbound subscription switch (ADR-0233, #7720). Default: off.
+    pub fn with_message_created_events_enabled(mut self, enabled: bool) -> Self {
+        self.message_created_events_enabled = enabled;
+        self
+    }
+
+    /// Set the `approval.resolved` · `subscription.disabled` outbound subscription switch
+    /// (ADR-0233, #7734). Default: off.
+    pub fn with_lifecycle_events_enabled(mut self, enabled: bool) -> Self {
+        self.lifecycle_events_enabled = enabled;
+        self
+    }
+
+    /// Set the memory read-tools and off-server-delivery operator switches (ADR-0196 증보 ·
+    /// ADR-0229 D3, #7377). Default: both off.
+    pub fn with_memory_operator_switches(
+        mut self,
+        switches: momo_agent::MemoryOperatorSwitches,
+    ) -> Self {
+        self.memory_operator_switches = switches;
+        self
+    }
+
     /// Attach the device-key settings (#3022). Default: no instance id and no
     /// host-registration signature requirement.
     pub fn with_device_keys(mut self, settings: DeviceKeySettings) -> Self {
         self.device_keys = Arc::new(settings);
+        self
+    }
+
+    /// Attach the model key vault settings (ADR-0228 D4, #6456). Default: new
+    /// envelope writes OFF (`false`), legacy v1 write behavior preserved.
+    pub fn with_model_vault(mut self, config: momo_settings::ModelVaultConfig) -> Self {
+        self.model_vault = Arc::new(config);
         self
     }
 
@@ -805,6 +1204,11 @@ impl AppState {
     /// Attach the operator's webhook configuration (#1222).
     pub fn with_webhook(mut self, settings: WebhookSettings) -> Self {
         self.webhook = Arc::new(settings);
+        self
+    }
+
+    pub fn with_channel_subscriptions_enabled(mut self, enabled: bool) -> Self {
+        self.channel_subscriptions_enabled = enabled;
         self
     }
 }
@@ -878,9 +1282,12 @@ pub fn build_app(state: AppState) -> Router {
         )
         // ADR-0218 §8 (#4941): the team image model. Availability first (it reads the team key to
         // say which company a photo would go to), then the one route that sends a photo.
+        // #7223: each read asks the agent-worker's door, so it is budgeted per member ahead of the
+        // handler (`RATE_LIMIT_PHOTO_MODEL_PER_MEMBER`, default 30/60s).
         .route(
             "/v1/workspaces/{ws}/expressions/photo-model",
-            get(routes::expression_photo::availability),
+            get(routes::expression_photo::availability)
+                .route_layer(member_write(rate_limit::MemberWrite::PhotoModel)),
         )
         // The list is chained after the layers, so neither the start budget nor the body limit
         // covers it: a read is never counted (ADR-0218 §9 I1, #4992).
@@ -927,6 +1334,18 @@ pub fn build_app(state: AppState) -> Router {
                 .route_layer(member_write(rate_limit::MemberWrite::MessageSend))
                 .get(routes::messages::history),
         )
+        // #6072 (ADR-0204 증보 7) — the lock screen's reply to the notification it was woken
+        // by. Not a second write path: the handler calls the send's own write function. Its
+        // body ceiling is this route's own (16 KiB), and it spends the same member send budget
+        // as the send above, so alternating the two cannot double it (A7-4).
+        .route(
+            "/v1/workspaces/{ws}/messages/{id}/push-reply",
+            post(routes::push_reply::reply)
+                .layer(axum::extract::DefaultBodyLimit::max(
+                    routes::push_reply::PUSH_REPLY_MAX_BODY_BYTES,
+                ))
+                .route_layer(member_write(rate_limit::MemberWrite::MessageSend)),
+        )
         // B4.1 — one level of threads, the way the client already asks for them:
         // replies are read here and written through the send above with a
         // `rootId`. There is no second write path.
@@ -965,9 +1384,39 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/messages/{id}",
             patch(routes::messages::edit).delete(routes::messages::delete_message),
         )
+        // ADR-0199 증보 3 (#7508 A1) — privacy-preserving mention re-notification request.
+        // Full human app session only (absent from agent, developer-token, push-fetch,
+        // push-action, and signed-host route tables; handler checks FullPersonSession too).
+        .route(
+            "/v1/workspaces/{ws}/messages/{id}/mention-renotify",
+            post(routes::mention_renotify::request)
+                .layer(axum::extract::DefaultBodyLimit::max(8 * 1024)),
+        )
+        // ADR-0226 D5 · D10 (#6366) — batch resolve of structured message references for a
+        // person's full app session only (absent from agent, developer-token, push-fetch,
+        // push-action, and signed-host route tables; handler checks FullPersonSession too).
+        .route(
+            "/v1/workspaces/{ws}/message-refs/resolve",
+            post(routes::messages::resolve_refs)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
+                .route_layer(member_write(rate_limit::MemberWrite::MessageRefResolve)),
+        )
+        // ADR-0226 증보 E5 (#7207) — 「보낸 곳」 reverse read: same app-session-only door and the
+        // same per-member budget axis as resolve (absent from every narrow route table).
+        .route(
+            "/v1/workspaces/{ws}/message-refs/sent-places",
+            post(routes::messages::sent_places)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
+                .route_layer(member_write(rate_limit::MemberWrite::MessageRefResolve)),
+        )
         .route(
             "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",
-            put(routes::messages::add_reaction).delete(routes::messages::remove_reaction),
+            // ADR-0216 증보 L10 · L11: a developer token sends the path and nothing else.
+            put(routes::messages::add_reaction)
+                .delete(routes::messages::remove_reaction)
+                .route_layer(axum::middleware::from_fn(
+                    dev_credential::dev_path_only_gate,
+                )),
         )
         // The cold-load counterpart of history: that returns messages, this
         // returns the reactions on them. Two calls rather than one join, exactly
@@ -1002,6 +1451,13 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/messages/{id}/unfurls",
             get(routes::unfurl::list).delete(routes::unfurl::remove),
+        )
+        // #6711 — redacted raw JSON webhook payload sidecar read. Current channel
+        // member with a person's full app session only (absent from agent,
+        // developer-token, push-fetch, and push-action tables).
+        .route(
+            "/v1/workspaces/{ws}/messages/{id}/webhook-payload",
+            get(routes::webhooks::get_raw_payload),
         )
         .route(
             "/v1/workspaces/{ws}/unfurls/{id}/image",
@@ -1068,24 +1524,47 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/poster",
             get(routes::attachment_media::poster),
         )
-        // ADR-0122 / HD-1 — PostgreSQL lifecycle + transactional outbox;
-        // LiveKit is only the optional media plane and grant verifier.
+        // ADR-0231 D1 · D6 · D7 (#6648) — channel file list and channel/workspace file collection
+        // reads. Default-off behind `workspace.settings.file_collections`; full human app session
+        // only (absent from agent, developer-token, push, and work-host tables).
         .route(
-            "/v1/workspaces/{ws}/channels/{ch}/huddles",
-            post(routes::huddles::start),
+            "/v1/workspaces/{ws}/channels/{ch}/files",
+            get(routes::file_collections::list_channel_files),
         )
         .route(
-            "/v1/workspaces/{ws}/channels/{ch}/huddles/active",
-            get(routes::huddles::active),
+            "/v1/workspaces/{ws}/channels/{ch}/file-collections",
+            get(routes::file_collections::list_channel_collections),
         )
         .route(
-            "/v1/workspaces/{ws}/huddles/{huddle}/join",
-            post(routes::huddles::join),
+            "/v1/workspaces/{ws}/channels/{ch}/file-policy",
+            get(routes::file_collections::get_channel_file_policy)
+                .patch(routes::file_collections::patch_channel_file_policy),
         )
         .route(
-            "/v1/workspaces/{ws}/huddles/{huddle}/leave",
-            post(routes::huddles::leave),
+            "/v1/workspaces/{ws}/file-collections",
+            get(routes::file_collections::list_workspace_collections),
         )
+        // ADR-0231 증보 #6249 · #6702 — messageless workspace vault originals (list, read,
+        // content bytes, redacted deletion-check, and delete). Same switch and full human app
+        // session gate; absent from agent, developer-token, push, and signed work-host tables.
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals",
+            get(routes::file_collections::list_vault_originals),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}",
+            get(routes::file_collections::get_vault_original)
+                .delete(routes::file_collections::delete_vault_original),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}/content",
+            get(routes::file_collections::vault_original_content),
+        )
+        .route(
+            "/v1/workspaces/{ws}/file-vault/originals/{original}/deletion-check",
+            get(routes::file_collections::check_vault_original_deletion),
+        )
+        .merge(routes::huddles::router(&state))
         // ADR-0161 D5 — the workspace avatar media surface. The attachment three
         // re-aimed at a workspace: owner/admin sets, any member reads, the bytes
         // ride the same Drive primitive. `content` carries the rail's avatar for
@@ -1123,6 +1602,20 @@ pub fn build_app(state: AppState) -> Router {
             patch(routes::channels::update)
                 .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
         )
+        // ADR-0229 D1-8 · R19 (#6457) — archive and unarchive a public or private
+        // channel while keeping memberships, messages and approvals intact. Default-off
+        // behind `channel_archive_enabled`; full human app session only; shares the
+        // `MemberWrite::ChannelEdit` per-member budget with `PATCH …/channels/{ch}`.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/archive",
+            post(routes::channels::archive)
+                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/unarchive",
+            post(routes::channels::unarchive)
+                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
+        )
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/notification-pref",
             put(routes::channels::notification_pref),
@@ -1157,6 +1650,31 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/members/{member}/role",
             patch(routes::member_lifecycle::change_channel_role),
+        )
+        // ADR-0229 D3 · R24 (#6646) — inspect or downgrade one agent's channel read grant.
+        // Full human app session only; never on agent or developer token route tables.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant",
+            get(routes::channels::get_agent_read_grant)
+                .patch(routes::channels::downgrade_agent_read_grant),
+        )
+        // ADR-0229 R23 · R24 (#7663) — in-channel access request cards, approval/decline, and
+        // out-of-channel / execution-place-change admin notifications.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/access-requests",
+            post(routes::channel_access_requests::create_access_request),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channel-access-requests/{request}",
+            get(routes::channel_access_requests::get_access_request),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channel-access-requests/{request}/decision",
+            post(routes::channel_access_requests::decide_access_request),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channel-access-notifications",
+            get(routes::channel_access_requests::list_notifications),
         )
         // B4.1 — the roster. Not a feature: without it every message, mention
         // and sidebar row is labelled with a uuid prefix (diff matrix D-1).
@@ -1215,6 +1733,12 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/members/me/app-runtimes",
             get(routes::app_runtimes::list),
         )
+        // #7092 (ADR-0162 증보 14 EN5 · ADR-0229 R87 · R88) — may I register an external connection
+        // of my own here: one boolean. Human-only and `/me`-addressed like the read above.
+        .route(
+            "/v1/workspaces/{ws}/members/me/personal-external-registration",
+            get(routes::hosted_agent_connections::personal_registration),
+        )
         // ADR-0177 / #1932 — the caller's own sidebar organization (custom
         // sections + channel placement + stars). Human-only and member-owned:
         // `/me` is the entire addressing scheme, so no request can name another
@@ -1223,6 +1747,17 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/members/me/sidebar-prefs",
             get(routes::sidebar_prefs::get).put(routes::sidebar_prefs::put),
+        )
+        // ADR-0174 증보 2026-11-30 S1~S4 · 증보 A S9 2 (#6667) — the caller's own synced
+        // appearance document (closed values <= 16KB, optimistic baseRev CAS). Human app session
+        // only twice over: absent from agent, developer-token, work-host, and narrow-push route
+        // tables (layer 1), and every handler checks `require_human` + `FullPersonSession`
+        // (layer 2). `/members/me` is the entire path; no route names another member.
+        .route(
+            "/v1/workspaces/{ws}/members/me/appearance",
+            get(routes::member_appearance::get)
+                .put(routes::member_appearance::put)
+                .delete(routes::member_appearance::delete),
         )
         // ADR-0161 증보 (#3277) — member avatar. Write paths are `/members/me/…`
         // only (no `{member}` to name someone else); the read path serves any
@@ -1262,7 +1797,11 @@ pub fn build_app(state: AppState) -> Router {
         // must stay byte-identical to `momo_auth::dev_token::DEV_ROUTE_TABLE`.
         .route(
             "/v1/workspaces/{ws}/dev-access",
-            get(routes::dev_access::policy),
+            get(routes::dev_access::policy).patch(routes::dev_access::update_policy),
+        )
+        .route(
+            "/v1/workspaces/{ws}/dev-access/preview",
+            post(routes::dev_access::preview_policy),
         )
         .route(
             "/v1/workspaces/{ws}/dev-access/credentials",
@@ -1271,6 +1810,14 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/dev-access/credentials/{id}",
             delete(routes::dev_access::revoke),
+        )
+        .route(
+            "/v1/workspaces/{ws}/dev-access/credentials/{id}/calls",
+            get(routes::dev_access::calls),
+        )
+        .route(
+            "/v1/workspaces/{ws}/dev-access/credentials/revoke-member",
+            post(routes::dev_access::revoke_member),
         )
         .route(
             "/v1/workspaces/{ws}/dev-access/self",
@@ -1566,7 +2113,7 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/auth/push-fetch-token",
             post(routes::push_fetch::issue),
         )
-        // #3927 (ADR-0204 D6) — the lock screen's one-request token. Minted by
+        // #3927 (ADR-0204 D6, 증보 7) — the lock screen's decision-and-reply token. Minted by
         // the app from its ordinary session; neither narrow token can reach it.
         .route(
             "/v1/auth/push-action-token",
@@ -1633,7 +2180,10 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/read-state",
-            put(routes::read_state::update),
+            // ADR-0216 증보 L13: a developer token's body carries `last_read_seq` only.
+            put(routes::read_state::update).route_layer(axum::middleware::from_fn(
+                routes::read_state::dev_read_state_body_gate,
+            )),
         )
         // presence heartbeat (ADR-0204 증보 3, #4018): "I have this channel on screen".
         .route(
@@ -1671,11 +2221,17 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/inbox/{item}/read",
-            put(routes::inbox::read_item),
+            // ADR-0216 증보 L14: a developer token sends the path and nothing else.
+            put(routes::inbox::read_item).route_layer(axum::middleware::from_fn(
+                dev_credential::dev_path_only_gate,
+            )),
         )
+        // #6677 (ADR-0208 D10 증보 후속 ②): per-member message search budget ahead of query/cursor
+        // parsing and Postgres (`RATE_LIMIT_MESSAGE_SEARCH_PER_MEMBER`, default 30/60s).
         .route(
             "/v1/workspaces/{ws}/search/messages",
-            get(routes::search::messages),
+            get(routes::search::messages)
+                .route_layer(member_write(rate_limit::MemberWrite::MessageSearch)),
         )
         // APNs devices (ADR-0120 D4, P2). Workspace-scoped like every other
         // tenant-data surface: `device`/`push_token` carry a NOT NULL
@@ -1945,6 +2501,44 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/personal-keys/{key}/agent",
             post(routes::personal_links::create_agent),
         )
+        // #6484 (ADR-0228 D5 · 로3) — 역할별 금고 상태 읽기 전용 조회.
+        // 설치 운영자 · 공간 주인/관리자 · 멤버 본인이 같은 조회로 자기 권한 범위만 읽고,
+        // 조회 중 복호 · 외부 HTTP · DB 쓰기는 0회.
+        .route(
+            "/v1/workspaces/{ws}/vault/status",
+            get(routes::vault_status::get),
+        )
+        // #6510 (ADR-0147 증보 2026-12-02 D1 · 로18 ①) — 키마다 선택 금액 한도와 이 공간의
+        // 기간 쓰임 어림액. 사람 전체 앱 세션 + 해당 공간 권한만 허용(설치 운영자 자격 단독 거절).
+        .route(
+            "/v1/workspaces/{ws}/model-key-limits",
+            get(routes::model_key_limits::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/model-key-limits/{key_ref_id}",
+            put(routes::model_key_limits::put),
+        )
+        // #7737 (ADR-0147 증보 D1 · D2 「로18 · 공간 전체 월 상한」) — 공간 전체 팀 키 월 상한.
+        // 해당 공간의 활성 주인 · 관리자(사람 전체 앱 세션)만 읽고 바꾼다.
+        .route(
+            "/v1/workspaces/{ws}/model-key-monthly-cap",
+            get(routes::model_key_limits::get_workspace_cap)
+                .put(routes::model_key_limits::put_workspace_cap),
+        )
+        // #7757 (ADR-0228 D3 · 로9 구독 차례) — 팀 구독 차례 정책 · 로그인 재연결 · 관리자 알림.
+        .route(
+            "/v1/workspaces/{ws}/team-subscription-turns/policy",
+            get(routes::team_subscription_turns::get_policy)
+                .put(routes::team_subscription_turns::put_policy),
+        )
+        .route(
+            "/v1/workspaces/{ws}/team-subscription-turns/logins/reconnect",
+            post(routes::team_subscription_turns::reconnect_login),
+        )
+        .route(
+            "/v1/workspaces/{ws}/team-subscription-turns/notifications",
+            get(routes::team_subscription_turns::list_notifications),
+        )
         // #3500 (ADR-0197 M1) — 개인 클라우드 박스 수명주기. 기본 닫힘(MOMO_CLOUD_BOX_ENABLED).
         // 만들기·켜기·계속 켜 둠은 박스 주인만, 정지·삭제·전체 목록은 주인 또는 워크스페이스 관리자.
         .route(
@@ -1970,6 +2564,79 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/cloud-boxes/{box}/keep-awake",
             post(routes::cloud_boxes::keep_awake),
+        )
+        // #6066 (ADR-0222 원장-1) — 작업 원장: 번호로 부르는 작업. 사람만 만들고, 닫기·담당자 바꾸기는
+        // 앱에서는 담당자 본인과 관리자만. 개발자 연결은 목록·조회·생성·본인 닫기만 연다(ADR-0216 D19).
+        .route(
+            "/v1/workspaces/{ws}/work-items",
+            post(routes::work_items::create)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemCreate))
+                .get(routes::work_items::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}",
+            patch(routes::work_items::update)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit))
+                .merge(get(routes::work_items::get_one).route_layer(axum::middleware::from_fn(
+                    dev_credential::dev_path_only_gate,
+                ))),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/close",
+            post(routes::work_items::close),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/assignee",
+            put(routes::work_items::set_assignee),
+        )
+        // #6070 (ADR-0222 원장-2) — 작업 진행 기록 · run 원장 병합 읽기(사람 앱 세션만) · 쓰기(사람 앱 세션 또는 진행/lease 보유 에이전트).
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/events",
+            get(routes::work_item_events::list_events).post(routes::work_item_events::append_event),
+        )
+        // #7265 (ADR-0222 데이터 계약 「링크」) — 업무 링크: 읽기 · 확인은 사람 앱 세션만, 붙이기 · 떼기는 사람 앱
+        // 세션 또는 그 업무의 진행 에이전트. 상태 출처 external 은 서명된 GitHub 수신만 쓴다(테이블 트리거).
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/links",
+            get(routes::work_item_links::list).post(routes::work_item_links::attach),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/links/{link}",
+            delete(routes::work_item_links::detach),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/links/{link}/confirm",
+            post(routes::work_item_links::confirm),
+        )
+        // #7263 (ADR-0222 증보 2026-12-14 H2) — 함께하는 사람 · 에이전트 더하기 · 빼기(사람 앱 세션만, 집 채널의
+        // 활성 비게스트 사람). 에이전트를 더하면 서버가 그 사람 이름으로 부르는 틀 글을 쓴다. 에이전트 · 개발자
+        // 토큰 · 서명 호스트 표에는 줄이 없다.
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/participants",
+            // Adding an agent sends a message in the caller's name, so it spends the send budget.
+            post(routes::work_item_participants::add)
+                .route_layer(member_write(rate_limit::MemberWrite::MessageSend))
+                .get(routes::work_item_participants::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/participants/{member}",
+            delete(routes::work_item_participants::remove),
+        )
+        // #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — 담당자가 공간을 떠난 열린 일감의 인계 대기와
+        // 홈 채널 관리자 개별 알림 읽기(사람 앱 세션만, 열 때마다 홈 채널 멤버십 재확인).
+        .route(
+            "/v1/workspaces/{ws}/work-item-handoffs",
+            get(routes::work_item_handoffs::list_handoffs),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-item-handoffs/notifications",
+            get(routes::work_item_handoffs::list_notifications),
+        )
+        // #6651 (ADR-0229 D1-3 · R06) — 관리자가 남의 개인 에이전트를 멈추거나 내보낼 때
+        // 주인에게 남긴 알림 한 줄 조회(본인 수신자 고정 바인딩).
+        .route(
+            "/v1/workspaces/{ws}/agent-owner-notifications",
+            get(routes::agent_owner_notifications::list),
         )
         // #3505 (ADR-0197 M2) — 런너 등록·회전·폐기. 인스턴스 운영자만(D2 역할 분리). 런너가 쓰는
         // claim/complete/boxes 는 이 라우터가 아니라 아래 공개 라우터에 있다(런너 자격 하나만 받는다).
@@ -2014,6 +2681,11 @@ pub fn build_app(state: AppState) -> Router {
             post(routes::personal_agents::disable),
         )
         .route(
+            "/v1/workspaces/{ws}/personal-agents/{agent}/teammate-calls",
+            get(routes::personal_agents::read_teammate_calls)
+                .put(routes::personal_agents::put_teammate_calls),
+        )
+        .route(
             "/v1/workspaces/{ws}/hosted-agent-connections",
             post(routes::hosted_agent_connections::create)
                 .get(routes::hosted_agent_connections::list),
@@ -2029,6 +2701,41 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/confirm",
             post(routes::hosted_agent_connections::confirm),
+        )
+        // #6760 (ADR-0193 D19 증보 T1 · ADR-0229 R89) — a personal external connection's
+        // per-channel teammate-call value; its owner alone sets it.
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/channels/{channel}/teammate-call",
+            put(routes::hosted_agent_connections::put_teammate_call),
+        )
+        // #6760 fix2 (ADR-0193 D19 증보 T1) — the per-channel teammate-call values of the
+        // personal external connections seated in a channel, for a person who reads it now.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/teammate-calls",
+            get(routes::hosted_agent_connections::get_channel_teammate_calls),
+        )
+        // #6976 (ADR-0193 D19 증보 T1) — the owner's own view: every channel the connection is
+        // seated in and its value; anyone else gets the missing-connection answer.
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/teammate-calls",
+            get(routes::hosted_agent_connections::get_connection_teammate_calls),
+        )
+        // #6760 (ADR-0162 증보 13 PX2 · ADR-0229 R91 · R92) — the owner requests a seat; today's
+        // channel approver (a workspace admin in that channel, never the owner) decides it.
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests",
+            post(routes::hosted_agent_connections::request_seat)
+                .get(routes::hosted_agent_connections::list_own_seat_requests),
+        )
+        .route(
+            "/v1/workspaces/{ws}/hosted-seat-requests/{request}/decision",
+            post(routes::hosted_agent_connections::decide_seat_request),
+        )
+        // #6760 (ADR-0193 D19 증보 T3 · ADR-0229 R90) — the owner forwards (or not) a teammate's
+        // 「확인 뒤 전달」 request; only a forward makes the one job.
+        .route(
+            "/v1/workspaces/{ws}/teammate-forwards/{forward}/decision",
+            post(routes::hosted_agent_connections::decide_teammate_forward),
         )
         // HAP-E6 — the disconnect lifecycle. `disconnect` is the atomic start
         // (revoke + pause + suppress + `cleanup_pending` + manifest seed);
@@ -2075,6 +2782,17 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell/ring",
             post(routes::hosted_agent_doorbell::ring),
         )
+        // ADR-0162 증보 12 EV8 · EV10 (#6767): the workspace event switch and a connection's
+        // signal status. Admin only (a personal agent's signal status: its owner only, #6651);
+        // the door itself lives on the Agent Port.
+        .route(
+            "/v1/workspaces/{ws}/agent-port-events",
+            get(routes::agent_port_events::get_switch).put(routes::agent_port_events::put_switch),
+        )
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal",
+            get(routes::agent_port_events::get_signal_status),
+        )
         // B5.3a completes the pair: B5.2 could read a profile and respect
         // `paused`, but nothing could write either — an agent's behaviour was
         // fixed at birth and the only way to stop one was to remove it from
@@ -2082,6 +2800,17 @@ pub fn build_app(state: AppState) -> Router {
         // only agent read a plain member may make.
         // ADR-0186 증보 V4 — rename an agent. Human only (owner or admin); absent
         // from the agent-route allow-list, so an agent bearer cannot reach it.
+        // #7659 (ADR-0229 D1-2 · ADR-0198 증보 3 D8) — list and jointly confirm
+        // pending legacy agent classifications. Full human app session only;
+        // absent from agent, dev-token, and work-host allow-lists.
+        .route(
+            "/v1/workspaces/{ws}/agents/pending-classifications",
+            get(routes::agent_classification::list_pending),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/classification-confirmations",
+            post(routes::agent_classification::confirm),
+        )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}",
             patch(routes::agents::rename),
@@ -2093,6 +2822,25 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/pause",
             put(routes::agents::put_pause),
+        )
+        // #7658 (ADR-0229 D1-8 · R17 · R18 · D3) — team agent rest/wake/archive/restore.
+        // Full human app session only; archive & restore are behind `team_agent_archive_enabled`
+        // (`MOMO_TEAM_AGENT_ARCHIVE_ENABLED`, default off). Absent from agent and dev allow-lists.
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/rest",
+            post(routes::team_agent_lifecycle::rest),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/wake",
+            post(routes::team_agent_lifecycle::wake),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/archive",
+            post(routes::team_agent_lifecycle::archive),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/restore",
+            post(routes::team_agent_lifecycle::restore),
         )
         // #3883 (ADR-0203) — the co-hosted Hermes: status (no network), probe
         // (two fixed GETs at the operator-declared host) and the one-click connect.
@@ -2119,9 +2867,50 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/cohosted-agent/model",
             put(routes::cohosted_agent::put_model),
         )
+        // #7702 (ADR-0228 D2 · ADR-0229 R73) — workspace admin designates active non-guest
+        // humans allowed to create one personal shared-runner profile. Full human app session only.
+        .route(
+            "/v1/workspaces/{ws}/shared-runner/profile-creators",
+            get(routes::shared_runner_profiles::list_creators),
+        )
+        .route(
+            "/v1/workspaces/{ws}/shared-runner/profile-creators/{member}",
+            put(routes::shared_runner_profiles::designate_creator)
+                .delete(routes::shared_runner_profiles::revoke_creator),
+        )
         // #3873 (ADR-0147 증보 2026-10-16) — which AI link an agent is pinned to.
         // Instance operator only (both verbs); absent from the agent-route
         // allow-list, so an agent bearer cannot reach it.
+        // #6069 (ADR-0218 증보 13 §19 Y2.1) — the standing grant for an agent's own expressions. A
+        // person's full app session only (the handler's two checks); absent from the agent-route
+        // allow-list, so an agent bearer cannot reach it.
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/expression-grant",
+            get(routes::expression_grants::get)
+                .put(routes::expression_grants::put)
+                .delete(routes::expression_grants::delete),
+        )
+        .route(
+            "/v1/workspaces/{ws}/expression-grants",
+            get(routes::expression_grants::list),
+        )
+        // #6668 (ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56) — per-agent team memory
+        // read grants: admin eligible list, per-agent status read, admin grant/revoke, and owner
+        // opt-out/resume. Full person app session only; absent from agent/dev/work-host allow-lists.
+        .route(
+            "/v1/workspaces/{ws}/memory/agent-grants",
+            get(routes::agent_team_memory_grants::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant",
+            get(routes::agent_team_memory_grants::get)
+                .put(routes::agent_team_memory_grants::grant)
+                .delete(routes::agent_team_memory_grants::revoke),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out",
+            put(routes::agent_team_memory_grants::put_owner_opt_out),
+        )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/provider-pin",
             get(routes::agent_provider_pin::get).put(routes::agent_provider_pin::put),
@@ -2252,7 +3041,15 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/v1/workspaces/{ws}/webhooks/{installation}",
-            delete(routes::webhooks::revoke),
+            patch(routes::webhooks::update).delete(routes::webhooks::revoke),
+        )
+        .route(
+            "/v1/workspaces/{ws}/webhooks/{installation}/receipts",
+            get(routes::webhooks::list_receipts),
+        )
+        .route(
+            "/v1/workspaces/{ws}/webhooks/{installation}/test",
+            post(routes::webhooks::send_test),
         )
         .route(
             "/v1/workspaces/{ws}/event-subscriptions",
@@ -2319,13 +3116,148 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/event-subscriptions/{subscription}",
             put(routes::event_subscriptions::update).delete(routes::event_subscriptions::delete),
         )
+        // #6746 — the operator's half of outbound delivery. Human owner/admin
+        // only (the handlers' own gate); no agent, developer, push or work-host
+        // table names these paths.
+        .route(
+            "/v1/workspaces/{ws}/event-subscriptions/{subscription}/deliveries",
+            get(routes::event_subscriptions::deliveries),
+        )
+        .route(
+            "/v1/workspaces/{ws}/event-subscriptions/{subscription}/test",
+            post(routes::event_subscriptions::test),
+        )
+        .route(
+            "/v1/workspaces/{ws}/event-subscriptions/{subscription}/deliveries/{delivery}/redeliver",
+            post(routes::event_subscriptions::redeliver),
+        )
+        .route(
+            "/v1/workspaces/{ws}/event-subscriptions/{subscription}/rotate",
+            post(routes::event_subscriptions::rotate),
+        )
         .route(
             "/v1/workspaces/{workspace}/channels/{channel}/dm-agents/{agent}",
             axum::routing::delete(routes::dm_agents::remove),
+        );
+    // ADR-0151 증보 11 (#6185) — one conversation's pictures and videos, newest first. A person's app
+    // session only (the handler's second layer; no agent, developer, push or work-host table names
+    // the path). Mounted only while the operator's switch is on (VD11): off, the path is the same 404
+    // as one that does not exist. The per-member budget is spent before the list runs (VD10).
+    let protected = if state.attachment_list_enabled {
+        protected.route(
+            "/v1/workspaces/{ws}/channels/{ch}/attachments",
+            get(routes::attachments::list)
+                .route_layer(member_write(rate_limit::MemberWrite::AttachmentList)),
+        )
+    } else {
+        protected
+    };
+    // ADR-0221 D2 · D3 (#6454 · #5390) — group DM create and rename. Full-human-session
+    // only twice over (absent from agent, work-host, dev-token, and push-token allow-lists;
+    // `require_full_human_session` runs first inside each handler), guarded by the per-member
+    // write budgets (`GroupDmCreate` · `GroupDmRename`) plus the in-process & DB-backed caps
+    // inside `create_group`. Mounted only while `MOMO_GROUP_DM_ENABLED=true` (kept default off
+    // until server-2 and server-3 land per ADR-0221 opening gate): off, both paths are absent
+    // from the router and answer the same 404 as an unknown path.
+    let protected = if state.group_dm_enabled {
+        protected
+            .route(
+                "/v1/workspaces/{ws}/dms/groups",
+                post(routes::dms::create_group)
+                    .route_layer(member_write(rate_limit::MemberWrite::GroupDmCreate)),
+            )
+            .route(
+                "/v1/workspaces/{ws}/dms/{ch}",
+                patch(routes::dms::rename_group)
+                    .route_layer(member_write(rate_limit::MemberWrite::GroupDmRename)),
+            )
+    } else {
+        protected
+    };
+    // ADR-0196 증보 2026-12-02 기1 (#6504) — human memory topic reads (name, count, summary,
+    // evidence judged in DB first). Human-only twice over (absent from `required_agent_scope`,
+    // `work_host_auth`, and dev-token allow-lists; `require_human` runs inside each handler).
+    // Mounted only while `MEMORY_TOPIC_READ_ENABLED=true` (default off).
+    let protected = if state.memory_topic_read_enabled {
+        protected
+            .route(
+                "/v1/workspaces/{ws}/channels/{ch}/memory/topics",
+                get(routes::memory::list_channel_topics),
+            )
+            .route(
+                "/v1/workspaces/{ws}/memory/topics",
+                get(routes::memory::list_workspace_topics),
+            )
+            .route(
+                "/v1/workspaces/{ws}/memory/topics/{id}",
+                get(routes::memory::get_topic),
+            )
+            .route(
+                "/v1/workspaces/{ws}/memory/topics/{id}/evidence",
+                get(routes::memory::get_topic_evidence),
+            )
+    } else {
+        protected
+    };
+    let protected = protected.route_layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        auth::require_principal,
+    ));
+
+    // ADR-0162 증보 17 (#7505, AI-E1) — admin channel quick-add for already-connected team
+    // hosted agents. Mounted in its own sub-router so `no_store_middleware` wraps BOTH
+    // `require_principal` (401/403) and the handlers (200/400/403/404/409/500), guaranteeing
+    // `Cache-Control: no-store` on every outcome (QA-T14).
+    let hosted_team_quick_add = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/channels/{channel}/hosted-team-agents/addable",
+            get(routes::hosted_team_quick_add::list_addable),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{channel}/hosted-team-agents/{connection}/approve",
+            post(routes::hosted_team_quick_add::approve),
         )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::hosted_team_quick_add::no_store_middleware,
+        ));
+
+    // #7527 (AI-E3) — the requester withdraws one of their own still-pending personal
+    // hosted seat requests. Mounted in its own sub-router so `no_store_middleware` wraps
+    // both `require_principal` and the handler (`Cache-Control: no-store` on every outcome).
+    let hosted_seat_request_withdraw = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests/{request}/withdraw",
+            post(routes::hosted_agent_connections::withdraw_own_seat_request),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::hosted_team_quick_add::no_store_middleware,
+        ));
+
+    // ADR-0204 증보 8 (#7520, LA-E1) — per-device Live Activity token registration & status
+    // reduction. Mounted in its own sub-router so `no_store_middleware` wraps BOTH
+    // `require_principal` (401/403) and the handlers (200/201/4xx/5xx), guaranteeing
+    // `Cache-Control: no-store` on every outcome.
+    let live_activity = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/devices/{device}/live-activity",
+            put(routes::live_activity::put)
+                .get(routes::live_activity::get)
+                .delete(routes::live_activity::delete),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::live_activity::no_store_middleware,
         ));
 
     // ADR-0216 D5 / #4661 — the human MCP: a developer token's MCP door.
@@ -2354,11 +3286,31 @@ pub fn build_app(state: AppState) -> Router {
     // deployed environment cannot reach this branch via the stub (that is a
     // boot error); `local` is allowed there because the bytes survive a restart.
     let accepts_stub_uploads = state.drive.accepts_stub_uploads();
+    let status_enabled = state.status.enabled;
+    let metrics_mounted = state.status.metrics_mounted();
+    let http_metrics = Arc::clone(&state.http_metrics);
 
     let app = Router::new()
         .route("/healthz", get(routes::health::health))
         // Swift serves `/health`; every verification script polls it. Keep both.
-        .route("/health", get(routes::health::health))
+        .route("/health", get(routes::health::health));
+    // ADR-0234 D1 · 되돌리기 (#6713) — installation status endpoint. Mounted only while
+    // `OORT_STATUS_ENABLED=true` (default off): off, `GET /v1/status` and every other method
+    // answer the exact same 404 as an unknown path.
+    let app = if status_enabled {
+        app.route("/v1/status", get(routes::status::status))
+    } else {
+        app
+    };
+    // ADR-0234 D3 (#6857) — Prometheus text for the installation operator. Mounted only while
+    // `OORT_METRICS_ENABLED=true` and `OORT_STATUS_TOKEN` is set (default off): off, the path
+    // answers the same 404 as an unknown path. Every edge Caddyfile answers it 403.
+    let app = if metrics_mounted {
+        app.route(routes::metrics::METRICS_PATH, get(routes::metrics::metrics))
+    } else {
+        app
+    };
+    let app = app
         .route("/v1/auth/login", post(routes::auth_routes::login))
         .route("/v1/auth/refresh", post(routes::auth_routes::refresh))
         .route("/v1/auth/logout", post(routes::auth_routes::logout))
@@ -2382,6 +3334,13 @@ pub fn build_app(state: AppState) -> Router {
         // operator's configuration.
         .route(
             "/.well-known/oauth-protected-resource/v1/mcp/agent-port",
+            get(routes::agent_port_oauth::protected_resource),
+        )
+        // ADR-0162 증보 11 OA2: the path-less address a client tries after the path-ful one
+        // serves the same one document (the Agent Port's resource and no other), and is 404
+        // exactly when that one is.
+        .route(
+            "/.well-known/oauth-protected-resource",
             get(routes::agent_port_oauth::protected_resource),
         )
         .route(
@@ -2560,6 +3519,10 @@ pub fn build_app(state: AppState) -> Router {
         // contract (GET only, 405, one refusal) stays what it was. The budget is spent only by the
         // route's own 404, never by a 405 (the router answers that before this layer) or a 411/413.
         .route(
+            momo_expressions::media::RENDITION_TABLE_STATUS_PATH,
+            get(routes::agent_media::config),
+        )
+        .route(
             "/v1/agent-media/{ws}/{token}",
             put(routes::agent_media::write)
                 .route_layer(axum::middleware::from_fn_with_state(
@@ -2571,7 +3534,27 @@ pub fn build_app(state: AppState) -> Router {
                     rate_limit::per_ip_agent_media_ceiling,
                 )),
         )
+        // #6013 — the address an Agent Port agent uploads ONE picture for its own message to (ADR-0151
+        // 증보 10 P3). **Public by design** (the agent's own shell holds no oort credential; the one-time,
+        // hash-only, 120-second token in the path is the only authority), so no Caddyfile blocks this
+        // prefix — which is why it is not the worker's prefix above. A PUT-only route; the refusal budget is
+        // spent only by the route's own 404 (P3 5), in two layers, keyed as the edge setting says.
+        .route(
+            "/v1/agent-uploads/{ws}/{token}",
+            put(routes::agent_uploads::upload)
+                .route_layer(axum::middleware::from_fn_with_state(
+                    state.clone(),
+                    rate_limit::per_ip_agent_uploads,
+                ))
+                .route_layer(axum::middleware::from_fn_with_state(
+                    state.clone(),
+                    rate_limit::agent_uploads_ceiling,
+                )),
+        )
         .merge(protected)
+        .merge(hosted_team_quick_add)
+        .merge(hosted_seat_request_withdraw)
+        .merge(live_activity)
         .merge(human_mcp);
 
     // The stand-in for Google's resumable session URL. Public for the same
@@ -2603,6 +3586,18 @@ pub fn build_app(state: AppState) -> Router {
         app
     };
     let app = app.with_state(state);
+    // ADR-0234 D3 (#6857) — while metrics are mounted, count every answered request by its
+    // matched route template's group (`layer`, so the matched template is in the request
+    // extensions; never the request path). With metrics off the layer is not attached at all, so
+    // the default deployment's router is the same as before.
+    let app = if metrics_mounted {
+        app.layer(axum::middleware::from_fn_with_state(
+            http_metrics,
+            routes::metrics::count_http,
+        ))
+    } else {
+        app
+    };
 
     // MOMO-605 / ADR-0133 P2 — the desktop webview's cross-origin gate.
     //
@@ -2646,6 +3641,65 @@ mod tests {
             "test-secret".to_string(),
             "ws://127.0.0.1:8000/connection/websocket".to_string(),
         );
-        let _router = build_app(state);
+        assert!(
+            !state.group_dm_enabled,
+            "group DM routes must default off until server-1b rate limits land"
+        );
+        assert!(
+            !state.memory_topic_read_enabled,
+            "memory topic read routes must default off (ADR-0196 증보)"
+        );
+        assert_eq!(
+            state.memory_operator_switches,
+            momo_agent::MemoryOperatorSwitches {
+                read_tools_enabled: false,
+                off_server_delivery_enabled: false,
+            },
+            "memory read-tools and off-server-delivery switches must default off (#7377)"
+        );
+        let _router_off = build_app(state.clone());
+        let _router_on = build_app(
+            state
+                .with_group_dm_enabled(true)
+                .with_memory_topic_read_enabled(true)
+                .with_memory_operator_switches(momo_agent::MemoryOperatorSwitches {
+                    read_tools_enabled: true,
+                    off_server_delivery_enabled: true,
+                }),
+        );
+    }
+
+    /// #6117: the worker-facing answer is the api's exact runtime value. Changing the shared table or
+    /// adding a second worker-side setting must not create another source of truth.
+    #[tokio::test]
+    async fn the_private_worker_config_reports_the_apis_expression_table() {
+        let state = |table| {
+            let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+                .expect("a lazy pool never dials");
+            AppState::new(
+                pool,
+                "test-secret".to_string(),
+                "ws://127.0.0.1:8000/connection/websocket".to_string(),
+            )
+            .with_expression_rendition_table(table)
+        };
+        for table in [
+            momo_expressions::media::RenditionTable::Legacy,
+            momo_expressions::media::RenditionTable::Wide,
+        ] {
+            let (_, axum::Json(status)) =
+                routes::agent_media::config(axum::extract::State(state(table))).await;
+            assert_eq!(status.expression_rendition_table, table);
+            let expected_edges = match table {
+                momo_expressions::media::RenditionTable::Legacy => (512, 128, 512),
+                momo_expressions::media::RenditionTable::Wide => (768, 256, 768),
+            };
+            let sizes = status.expression_rendition_table.sizes();
+            assert_eq!(
+                (sizes.large_edge, sizes.thumb_edge, sizes.motion_canvas),
+                expected_edges
+            );
+        }
     }
 }

@@ -71,14 +71,20 @@ pub mod backoff;
 pub mod bulk;
 pub mod config;
 pub mod control_window_sweep;
+pub mod dev_call_retention_sweep;
 pub mod huddle_sweep;
 pub mod inbox_retention_sweep;
+pub mod live_activity;
+pub mod mention_renotify_retention_sweep;
 pub mod provider;
 pub mod push;
 pub mod push_relay;
 pub mod run_event_retention_sweep;
 pub mod run_stall_sweep;
 pub mod share_retention_sweep;
+pub mod team_memory_rollout_sweep;
+pub mod tool_message_retention_sweep;
+pub mod webhook_payload_retention_sweep;
 pub mod work_permission_sweep;
 
 use std::future::Future;
@@ -104,7 +110,7 @@ pub use config::{NotifierConfig, PushConfig, SigningPosture};
 pub use provider::{
     AdapterError, FixedAdapterResolver, ProviderAdapterResolver, RegistryAdapterResolver,
 };
-pub use push::{DrainStats, PushDrain};
+pub use push::{DrainStats, PushDrain, BADGE_SYNC_COALESCE_WINDOW_SECS};
 pub use push_relay::RelayHttpDispatcher;
 
 #[derive(Debug, thiserror::Error)]
@@ -181,6 +187,7 @@ pub struct Notifier {
     /// The ADR-0120 push drain. `None` means the drain is switched off — an
     /// explicit state announced at boot, not a loop that quietly finds nothing.
     push: Option<Arc<PushDrain>>,
+    activity: Option<Arc<push_relay::live_activity::LiveActivityRelay>>,
 }
 
 impl Notifier {
@@ -192,7 +199,7 @@ impl Notifier {
             .max_connections(config.max_connections)
             .connect(&config.database_url)
             .await?;
-        let drain = build_push_drain(&pool, &config.push)?;
+        let dispatcher = build_push_dispatcher(&config.push)?;
         // ADR-0156 D4-④: built once, from the process env, so every managed
         // substrate the operator configured is reachable and every one they did
         // not is refused by name (`provider::RegistryAdapterResolver`).
@@ -201,11 +208,17 @@ impl Notifier {
             wired_t3_providers = ?resolver.wired_provider_ids(),
             "cloud lifecycle adapter resolver ready"
         );
-        let notifier = Notifier::new(pool, config, Arc::new(resolver));
-        Ok(match drain {
-            Some(drain) => notifier.with_push(drain),
-            None => notifier,
-        })
+        let mut notifier = Notifier::new(pool, config, Arc::new(resolver));
+        if let Some(dispatcher) = dispatcher {
+            notifier.activity =
+                push_relay::live_activity::LiveActivityRelay::from_env(&dispatcher).map(Arc::new);
+            notifier.push = Some(Arc::new(PushDrain::new(
+                notifier.pool.clone(),
+                notifier.config.push.clone(),
+                Arc::new(dispatcher),
+            )));
+        }
+        Ok(notifier)
     }
 
     /// Build from an existing pool + resolver (conformance tests).
@@ -219,6 +232,7 @@ impl Notifier {
             config,
             resolver,
             push: None,
+            activity: None,
         }
     }
 
@@ -834,6 +848,11 @@ impl Notifier {
                     }
                     Ok(write_pool) => {
                         let shares = self.clone();
+                        if shares.config.tool_message_retention_days == 0 {
+                            tracing::info!(
+                                "tool message retention sweep disabled (MOMO_TOOL_MESSAGE_RETENTION_DAYS=0)"
+                            );
+                        }
                         Some(tokio::spawn(async move {
                             backoff::supervise(
                                 "share retention sweep",
@@ -855,6 +874,30 @@ impl Notifier {
                                         shares.config.claim_batch_size,
                                     )
                                     .await;
+                                    // #7508 (ADR-0199 증보 3 R5): expired mention renotify
+                                    // requests (`retain_until < now()`). Two-pool: column-SELECT
+                                    // discovery on notifier pool, RLS-bound DELETE on momo_app.
+                                    let mention_renotify = mention_renotify_retention_sweep::sweep_expired_mention_renotify_requests(
+                                        &shares.pool,
+                                        &write_pool,
+                                        shares.config.claim_batch_size,
+                                    )
+                                    .await;
+                                    if let Err(error) = &mention_renotify {
+                                        tracing::error!(
+                                            error = %error,
+                                            "mention renotify retention sweep failed"
+                                        );
+                                    }
+                                    let dev_calls = dev_call_retention_sweep::sweep_expired_calls(
+                                        &shares.pool,
+                                        &write_pool,
+                                        shares.config.claim_batch_size,
+                                    )
+                                    .await;
+                                    if let Err(error) = &dev_calls {
+                                        tracing::error!(%error, "developer call retention sweep failed");
+                                    }
                                     // ADR-0218 D2: restart-safe draft byte TTL sweep,
                                     // using this tick's existing NOBYPASSRLS pool.
                                     if let Err(error) = momo_expressions::sweep_expired(&shares.pool, &write_pool).await {
@@ -872,6 +915,54 @@ impl Notifier {
                                     if let Err(error) = &ledger {
                                         tracing::error!(error = %error, "run event retention sweep failed");
                                     }
+                                    // #6711: expired redacted raw JSON webhook payloads. Same
+                                    // two-pool shape (column-SELECT discovery on notifier pool,
+                                    // RLS-bound DELETE on momo_app write pool). The tick reads the
+                                    // stats: any per-workspace failure is an error line with the
+                                    // counts, and a tick where every workspace failed is an Err.
+                                    let raw_payloads = webhook_payload_retention_sweep::run_webhook_payload_retention_tick(
+                                        &shares.pool,
+                                        &write_pool,
+                                        shares.config.claim_batch_size,
+                                    )
+                                    .await;
+                                    if let Err(error) = &raw_payloads {
+                                        tracing::error!(error = %error, "webhook raw payload retention sweep failed");
+                                    }
+                                    // #7381 (ADR-0196 증보 「배포 날의 자동 싣기」): one-time
+                                    // rollout-day admin notice per workspace with agents. Two-pool:
+                                    // column-SELECT discovery on notifier pool, RLS-bound writes on
+                                    // momo_app write pool (zero BYPASSRLS writes).
+                                    let team_memory_rollout =
+                                        team_memory_rollout_sweep::sweep_team_memory_rollout_notices(
+                                            &shares.pool,
+                                            &write_pool,
+                                            shares.config.claim_batch_size,
+                                        )
+                                        .await;
+                                    if let Err(error) = &team_memory_rollout {
+                                        tracing::error!(
+                                            error = %error,
+                                            "team memory rollout notification sweep failed"
+                                        );
+                                    }
+                                    // #7414 (ADR-0196 증보 2026-12-14 D29 · ADR-0200): built-in
+                                    // agent tool_call / tool_result payload retention (default 30
+                                    // days; 0 disables). Two-pool: SELECT discovery on notifier
+                                    // pool, RLS-bound UPDATE on momo_app write pool.
+                                    let tool_messages = tool_message_retention_sweep::run_tool_message_retention_tick(
+                                        &shares.pool,
+                                        &write_pool,
+                                        shares.config.tool_message_retention_days,
+                                        shares.config.tool_message_retention_batch,
+                                    )
+                                    .await;
+                                    if let Err(error) = &tool_messages {
+                                        tracing::error!(
+                                            error = %error,
+                                            "tool message retention sweep failed"
+                                        );
+                                    }
                                     match (shared, inbox) {
                                         (Err(error), Err(inbox_error)) => {
                                             tracing::error!(error = %inbox_error, "inbox retention sweep failed");
@@ -879,7 +970,12 @@ impl Notifier {
                                         }
                                         (Err(error), Ok(_)) => Err(error),
                                         (Ok(_), Err(error)) => Err(error),
-                                        (Ok(_), Ok(_)) => ledger.map(|_| ()),
+                                        (Ok(_), Ok(_)) => ledger
+                                            .and(raw_payloads)
+                                            .and(tool_messages)
+                                            .and(mention_renotify)
+                                            .and(dev_calls)
+                                            .map(|_| ()),
                                     }
                                 },
                             )
@@ -1132,7 +1228,28 @@ impl Notifier {
             }
         };
 
+        let activity_task =
+            live_activity::spawn(self.pool.clone(), &self.config, self.activity.clone());
+        let heartbeat_pool = self.pool.clone();
+        let heartbeat_push_enabled = self.push.is_some();
+        let heartbeat_task = tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(momo_db::default_heartbeat_interval());
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                ticker.tick().await;
+                if let Err(error) =
+                    beat_notifier_heartbeat(&heartbeat_pool, heartbeat_push_enabled).await
+                {
+                    tracing::warn!(error = %error, "notifier heartbeat upsert failed");
+                }
+            }
+        });
+
         shutdown.await;
+        heartbeat_task.abort();
+        if let Some(task) = activity_task {
+            task.abort();
+        }
         reconcile_task.abort();
         sweep_task.abort();
         lease_task.abort();
@@ -1162,16 +1279,56 @@ impl Notifier {
         }
         tracing::info!("momo notifier stopped");
     }
+
+    /// Record one heartbeat row for `notifier` in `public.worker_heartbeat` (ADR-0234 D2 · #6713).
+    pub async fn beat_heartbeat_once(
+        &self,
+    ) -> Result<momo_db::WorkerHeartbeatUpdate, NotifierError> {
+        beat_notifier_heartbeat(&self.pool, self.push.is_some()).await
+    }
 }
 
-/// Build the push drain for this configuration, or `None` when it is off.
+async fn beat_notifier_heartbeat(
+    pool: &PgPool,
+    push_enabled: bool,
+) -> Result<momo_db::WorkerHeartbeatUpdate, NotifierError> {
+    let update = if push_enabled {
+        match momo_outbox::query_push_queue_stats(pool).await {
+            Ok(stats) => momo_db::WorkerHeartbeatUpdate::from_queue_stats(
+                momo_db::WorkerService::Notifier,
+                stats.pending,
+                stats.oldest_pending_seconds,
+                stats.recent_failures,
+                momo_db::DEFAULT_LAG_DEGRADED_SECS,
+                momo_db::HeartbeatErrorCode::PushFailed,
+            ),
+            Err(error) => {
+                tracing::warn!(error = %error, "notifier heartbeat stats query failed");
+                momo_db::WorkerHeartbeatUpdate::stats_error(momo_db::WorkerService::Notifier)
+            }
+        }
+    } else {
+        momo_db::WorkerHeartbeatUpdate {
+            service: momo_db::WorkerService::Notifier,
+            status: momo_db::HeartbeatStatus::Ok,
+            pending_count: 0,
+            oldest_pending_seconds: 0,
+            recent_failure_count: 0,
+            last_error_code: None,
+            drain_progress_age_seconds: None,
+        }
+    };
+    momo_db::upsert_worker_heartbeat(pool, &update).await?;
+    Ok(update)
+}
+
+/// Build the shared relay dispatcher for this configuration, or `None` when it is off.
 ///
 /// The signing posture is resolved here, once, at boot — a missing credential
 /// is a startup failure rather than a per-notification surprise.
-fn build_push_drain(
-    pool: &PgPool,
+fn build_push_dispatcher(
     config: &PushConfig,
-) -> Result<Option<Arc<PushDrain>>, NotifierError> {
+) -> Result<Option<RelayHttpDispatcher>, NotifierError> {
     let posture = config::resolve_signing_posture(
         config.enabled,
         config.signing_key_path.as_deref(),
@@ -1198,11 +1355,7 @@ fn build_push_drain(
 
     let dispatcher = RelayHttpDispatcher::new(&config.relay_url, &config.server_id, seed)
         .map_err(|error| NotifierError::PushConfig(error.to_string()))?;
-    Ok(Some(Arc::new(PushDrain::new(
-        pool.clone(),
-        config.clone(),
-        Arc::new(dispatcher),
-    ))))
+    Ok(Some(dispatcher))
 }
 
 /// Does an `outbox` NOTIFY payload (the new row's kind) concern the push drains? Both feeds do:

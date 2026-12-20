@@ -44,6 +44,8 @@
 //!   dispatch-log row closed `408` / [`momo_push::TEST_EXPIRED_REASON`] and the outbox row is `done`
 //!   with a note. A test asks "does it work now"; a push that arrives minutes later answers nothing.
 
+use std::collections::HashMap;
+
 use momo_db::sqlx;
 use momo_db::with_tenant_tx;
 use momo_outbox::{
@@ -58,6 +60,7 @@ use momo_push::{
 };
 use uuid::Uuid;
 
+use super::badge_sync::BadgeSyncOutcome;
 use super::{DrainStats, PushDrain, TokenFacts};
 use crate::bulk::Cause;
 
@@ -87,14 +90,46 @@ impl PushDrain {
     }
 
     /// Claim and process one batch of `push_system` rows.
+    ///
+    /// Multiple `badge_sync` rows for the same `(workspace_id, member_id)` within one batch are
+    /// collapsed to the latest row so a burst of channel reads produces one DB query and one
+    /// dispatch with the freshest `unread_badge`.
     pub async fn drain_system_once(&self, batch_size: i64) -> Result<DrainStats, sqlx::Error> {
         let claimed = claim_push_system_batch(&self.pool, batch_size).await?;
         let mut stats = DrainStats {
             claimed: claimed.len(),
             ..DrainStats::default()
         };
-        for row in claimed {
-            self.process_system_row(row, &mut stats).await;
+        let mut decoded: Vec<(
+            ClaimedPushSystem,
+            Result<PushSystemPayload, momo_outbox::PushSystemDecodeError>,
+        )> = Vec::with_capacity(claimed.len());
+        let mut latest_badge_sync_idx: HashMap<(Uuid, Uuid), usize> = HashMap::new();
+        for (idx, row) in claimed.into_iter().enumerate() {
+            let parsed = PushSystemPayload::decode(&row.payload);
+            if let Ok(ref payload) = parsed {
+                if payload.reason == PushSystemReason::BadgeSync {
+                    latest_badge_sync_idx.insert((row.workspace_id, payload.member_id), idx);
+                }
+            }
+            decoded.push((row, parsed));
+        }
+
+        for (idx, (row, parsed)) in decoded.into_iter().enumerate() {
+            if let Ok(ref payload) = parsed {
+                if payload.reason == PushSystemReason::BadgeSync
+                    && latest_badge_sync_idx.get(&(row.workspace_id, payload.member_id))
+                        != Some(&idx)
+                {
+                    self.bulk
+                        .count_for(PushSystemReason::BadgeSync.as_str(), Cause::Window);
+                    stats.held_back += 1;
+                    self.settle_outbox_done_with_note(row.id, "coalesced_in_batch")
+                        .await;
+                    continue;
+                }
+            }
+            self.process_system_row(row, parsed, &mut stats).await;
         }
         Ok(stats)
     }
@@ -116,6 +151,7 @@ impl PushDrain {
                     total.requeued += stats.requeued;
                     total.failed += stats.failed;
                     total.held_back += stats.held_back;
+                    total.deferred += stats.deferred;
                     if claimed < batch_size as usize {
                         // Tests held back (budget spent, expired) are counted with the bulk layer's.
                         self.log_bulk_changes();
@@ -130,8 +166,13 @@ impl PushDrain {
         }
     }
 
-    async fn process_system_row(&self, row: ClaimedPushSystem, stats: &mut DrainStats) {
-        let payload = match PushSystemPayload::decode(&row.payload) {
+    async fn process_system_row(
+        &self,
+        row: ClaimedPushSystem,
+        parsed: Result<PushSystemPayload, momo_outbox::PushSystemDecodeError>,
+        stats: &mut DrainStats,
+    ) {
+        let payload = match parsed {
             Ok(payload) => payload,
             Err(error) => {
                 // A payload this loop cannot read — or a reason this build does not know — will
@@ -146,11 +187,14 @@ impl PushDrain {
                 return;
             }
         };
-        // `Ok(None)`: delivered (or nothing to deliver) and finished. `Ok(Some(note))`: deliberately
-        // not sent, finished with the note. `Err`: our own database failed, retry the row.
-        let delivered: Result<Option<String>, String> = match payload.reason {
+        match payload.reason {
             PushSystemReason::TestNotification => {
-                if row.age_secs > TEST_NOTIFICATION_MAX_AGE_SECS as f64 {
+                // `Ok(None)`: delivered (or nothing to deliver) and finished. `Ok(Some(note))`:
+                // deliberately not sent, finished with the note. `Err`: our own database failed,
+                // retry the row.
+                let delivered: Result<Option<String>, String> = if row.age_secs
+                    > TEST_NOTIFICATION_MAX_AGE_SECS as f64
+                {
                     self.expire_test_notification(row.workspace_id, &payload, row.age_secs, stats)
                         .await
                         .map(Some)
@@ -158,15 +202,27 @@ impl PushDrain {
                     self.deliver_test_notification(row.workspace_id, &payload, stats)
                         .await
                         .map(|()| None)
+                };
+                match delivered {
+                    Ok(None) => self.settle_outbox_done(row.id, stats).await,
+                    Ok(Some(note)) => self.settle_outbox_done_with_note(row.id, &note).await,
+                    // Our own database failed (never the relay's answer): the row is retried, and
+                    // the claim in the dispatch log keeps a retry from sending a target twice.
+                    Err(reason) => self.requeue_row(row.id, row.attempts, &reason, stats).await,
                 }
             }
-        };
-        match delivered {
-            Ok(None) => self.settle_outbox_done(row.id, stats).await,
-            Ok(Some(note)) => self.settle_outbox_done_with_note(row.id, &note).await,
-            // Our own database failed (never the relay's answer): the row is retried, and the
-            // claim in the dispatch log keeps a retry from sending a target twice.
-            Err(reason) => self.requeue_row(row.id, row.attempts, &reason, stats).await,
+            PushSystemReason::BadgeSync => {
+                match self.process_badge_sync(&row, &payload, stats).await {
+                    Ok(BadgeSyncOutcome::Done(None)) => {
+                        self.settle_outbox_done(row.id, stats).await
+                    }
+                    Ok(BadgeSyncOutcome::Done(Some(note))) => {
+                        self.settle_outbox_done_with_note(row.id, &note).await
+                    }
+                    Ok(BadgeSyncOutcome::Deferred) => {}
+                    Err(reason) => self.requeue_row(row.id, row.attempts, &reason, stats).await,
+                }
+            }
         }
     }
 
@@ -315,6 +371,10 @@ impl PushDrain {
                 apns_status,
                 apns_reason,
             } => {
+                if apns_status == 200 {
+                    self.badge_sync
+                        .record_sent(workspace_id, member_id, token_id, badge);
+                }
                 self.settle_receipt(workspace_id, log_id, &token, apns_status, apns_reason)
                     .await;
                 stats.dispatched += 1;

@@ -3,11 +3,10 @@
 # 영역: tenant-isolation auth approval push attachment webhook (여섯 개 모두 1개 이상이어야 lint 통과)
 # 모든 타깃은 #[ignore] PG 시험이다(--ignored 로 실행). 목록은 SEC-02(#4224) claims.yaml 이
 # 착륙하면 거기서 파생하도록 바꾼다 — 그 전까지는 이 파일이 정본이다.
-# 제외: momo-agent/approval_pg — t1_5 가 track/engine 에서 이미 빨강(outbox broadcast 4 != 2, 시험이 낡음).
-#   수리 후속 이슈에서 되돌린다. 야간 전량 실행이 계속 지켜본다. 승인 영역은 아래 두 타깃이 남아 있다.
 tenant-isolation momo-db conformance_pg
 tenant-isolation momo-db tenant_catalog_pg
 tenant-isolation momo-server http_smoke_pg
+tenant-isolation momo-server scheduled_message_boot_pg
 tenant-isolation momo-server search_scope_conformance_pg
 tenant-isolation momo-server workspace_membership_pg
 tenant-isolation momo-server dm_leave_conformance_pg
@@ -15,9 +14,27 @@ tenant-isolation momo-server dm_leave_copies_pg
 tenant-isolation momo-server channel_browse_pg
 tenant-isolation momo-server channel_preview_pg
 tenant-isolation momo-server channel_rename_pg
+tenant-isolation momo-server work_item_pg
+tenant-isolation momo-server group_dm_memory_read_paths_pg
+tenant-isolation momo-server group_dm_memory_legacy_purge_pg
 tenant-isolation momo-messaging conformance_pg
+tenant-isolation momo-messaging status_reaction_pg
 tenant-isolation momo-relay relay_conformance_pg
 tenant-isolation momo-relay room_floor_routing_pg
+tenant-isolation momo-agent-worker group_dm_memory_exclusion_pg
+tenant-isolation momo-agent-worker memory_digest_audience_floor_pg
+tenant-isolation momo-agent-worker memory_team_memory_grant_serving_pg
+tenant-isolation momo-agent-worker memory_run_read_scope_pg
+tenant-isolation momo-agent-worker memory_read_tools_gate_pg
+tenant-isolation momo-agent-worker memory_run_stats_pg
+tenant-isolation momo-server agent_port_memory_gate_pg
+tenant-isolation momo-server memory_operator_switches_pg
+tenant-isolation momo-agent-worker memory_operator_switches_pg
+tenant-isolation momo-server mem_proposal_evidence_shared_pg
+tenant-isolation momo-server agent_read_origin_pg
+tenant-isolation momo-server message_ref_origin_pg
+tenant-isolation momo-agent-worker team_ai_tools_conformance_pg
+tenant-isolation momo-agent-worker worker_read_tier_pg
 auth momo-server claim_conformance_pg
 auth momo-server refresh_proof_conformance_pg
 auth momo-server login_relay_conformance_pg
@@ -35,9 +52,18 @@ auth momo-server dev_token_restrictions_conformance_pg
 auth momo-server dev_access_routes_conformance_pg
 auth momo-server dev_login_oauth_conformance_pg
 auth momo-server human_mcp_conformance_pg
+auth momo-server status_reaction_doors_pg
+approval momo-agent approval_pg
+approval momo-server sec07_gateway_pg
+approval momo-server work_control_spawn_conformance_pg
+approval momo-server remote_host_r0_conformance_pg
 approval momo-server approval_push_audience_conformance_pg
+approval momo-agent-worker approval_resume_context_pg
+approval momo-server agent_team_memory_notifications_pg
+approval momo-notifier team_memory_rollout_sweep_pg
 approval momo-server tool_grants_conformance_pg
 approval momo-server hosted_inplace_grant_conformance_pg
+approval momo-server expression_self_register_pg
 push momo-push device_conformance_pg
 push momo-notifier push_conformance_pg
 push momo-server push_action_token_conformance_pg
@@ -53,3 +79,7 @@ attachment momo-server attachment_reclaim_local_pg
 webhook momo-server webhook_admin_conformance_pg
 webhook momo-server webhook_inbound_conformance_pg
 webhook momo-webhook-sender webhook_delivery_conformance_pg
+tenant-isolation momo-workspace-actions agent_channel_open_pg
+# #7274: 표현 표본(scripts/sample_expression_contract.py)을 OpenAPI 런타임 게이트와 같은 판으로 끝까지 돌린다.
+# 사진 길 계약(문 없는 배포 = 503 model_vault_sealer_unavailable)이 바뀌면 PR 단계에서 빨강이 된다.
+attachment momo-server expressions_pg

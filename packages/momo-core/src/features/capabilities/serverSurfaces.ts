@@ -367,8 +367,8 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
     absentReason: "이 서버에서는 음성 허들을 사용하지 않습니다.",
     fallback: "채널에서 글로 이야기하세요.",
     measured:
-      "…/channels/{ch}/huddles, /active, …/huddles/{id}/join, /leave: 라우터에 없음(404). " +
-      "허들 표면은 goal B6에서 이미 조용히 접히므로 이 줄은 기록용이다.",
+      "2026-12-03 실측(#2763): …/channels/{ch}/huddles, /active, …/huddles/{id}/join, /leave 넷 다 server-rust/bins/momo-server/src/lib.rs 라우터에 있고, LiveKit이 설정되지 않은 서버는 503 「허들 미구성」으로 답한다(routes/huddles.rs). " +
+      "채널 목록은 채널마다 active_huddle을 싣는다(ADR-0122 증보 D-H6). provided는 켜기(D-H11 2) 전까지 그대로 둔다. 앞 줄의 「라우터에 없음(404)」은 오기였다.",
   },
   agentRunHistory: {
     id: "agentRunHistory",

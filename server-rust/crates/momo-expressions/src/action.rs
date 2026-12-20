@@ -302,7 +302,8 @@ pub async fn choose_in_tx(
             }
         }
     }
-    if stored.len() != 3 || !seen_large {
+    // Three renditions, or four with a moving picture's `still` (ADR-0218 §20 Z2-6).
+    if !(3..=4).contains(&stored.len()) || !seen_large {
         return Err(Error::Stale);
     }
     let meta = metadata(row)?;
@@ -658,12 +659,6 @@ pub async fn candidate_image_in_tx(
         },
         data,
     })
-}
-
-/// Is `id` a candidate draft of an open approval that `actor` may see? (The route asks this to
-/// choose between the direct-draft path and this one.)
-pub async fn is_candidate_in_tx(conn: &mut PgConnection, actor: Actor, id: Uuid) -> bool {
-    candidate_row(conn, actor, id).await.is_ok()
 }
 
 /// The approvals whose drafts a direct upload may replace (ADR-0218 증보 6 §12 L5.3 · F19, 검수 M2,

@@ -92,8 +92,8 @@ services:
       retries: 30
       start_period: 2s
 
-  # 베이스(:276-295)는 `WORKER_DATABASE_URL`·`PROVIDER_LINK_MASTER_KEY`·`LOG_LEVEL`
-  # 만 준다. 즉 프로바이더는 `ProviderConfig::from_env` 의 기본값
+  # 모델 마스터는 lane 전용 파일로 받는다. 아래 설정이 없으면 프로바이더는
+  # `ProviderConfig::from_env` 의 기본값
   # `http://localhost:8088/v1` 로 떨어지고, 그건 **컨테이너 안의** 8088 — 아무도 없다.
   # 여기서 그 세 값을 채워 목으로 향하게 한다.
   agent-worker:

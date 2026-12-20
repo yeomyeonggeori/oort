@@ -45,25 +45,97 @@ expect_red duplicate "중복 항목" "$(full_sel; echo 'auth fake good_pg')"
 expect_red unknown-domain "알 수 없는 영역" "$(full_sel; echo 'billing fake good_pg')"
 expect_red missing-domain "영역에 시험이 하나도 없어요: webhook" "$(full_sel | grep -v '^webhook')"
 expect_red extra-column "열이 3개를 넘어요" "$(full_sel; echo 'auth fake good_pg extra')"
-# ── 워크플로 배선(pr-ci.yml): 잡이 이름·이미지·단계·gate 연결을 유지하는지 ─────────────
+# ── 워크플로 배선(pr-ci.yml): 2조각 병렬·음성 대조 1회·gate 합집합 대조·원본 DB 보호·캐시 저장 차단 계약(#6389 · #6443) ──
 WF="${SECURITY_PACK_WORKFLOW:-$REPO_ROOT/.github/workflows/pr-ci.yml}"
+command -v ruby >/dev/null 2>&1 || fail "ruby 가 필요해요(워크플로 YAML 구조 검사) — ubuntu-latest와 macOS에 기본 포함돼 있어요"
+read -r -d '' PACK_ISOLATED_DB_RB <<'RUBY' || true
+require 'yaml'
+wf = YAML.load_file(ARGV[0])
+exit 1 unless wf.is_a?(Hash)
+jobs = wf['jobs']
+exit 1 unless jobs.is_a?(Hash)
+
+valid_jobs = lambda { |v| v.to_s =~ /\A([2-9]|[1-9][0-9]+)\z/ }
+valid_target_db = lambda { |v| v.to_s == '1' }
+
+check_env = lambda do |env_map|
+  return true unless env_map.is_a?(Hash)
+  return false if env_map.key?('SECURITY_PACK_JOBS') && !valid_jobs.call(env_map['SECURITY_PACK_JOBS'])
+  return false if env_map.key?('SECURITY_PACK_TARGET_DB') && !valid_target_db.call(env_map['SECURITY_PACK_TARGET_DB'])
+  true
+end
+
+exit 1 unless check_env.call(wf['env'])
+
+%w[security_pack_1 security_pack_2].each do |jname|
+  job = jobs[jname]
+  exit 1 unless job.is_a?(Hash)
+  exit 1 unless check_env.call(job['env'])
+  steps = job['steps']
+  exit 1 unless steps.is_a?(Array)
+  steps.each do |st|
+    next unless st.is_a?(Hash)
+    exit 1 unless check_env.call(st['env'])
+    run_src = st['run']
+    next unless run_src.is_a?(String)
+    run_src.each_line do |line|
+      next if line =~ /\A\s*#/
+      line.scan(/(?<![A-Za-z0-9_])(SECURITY_PACK_JOBS|SECURITY_PACK_TARGET_DB)=([^\s;#&|)]*)/) do |k, raw|
+        val = raw.sub(/\A["']/, '').sub(/["']\z/, '')
+        if k == 'SECURITY_PACK_JOBS'
+          exit 1 unless valid_jobs.call(val)
+        else
+          exit 1 unless valid_target_db.call(val)
+        end
+      end
+    end
+  end
+end
+exit 0
+RUBY
 wired() { # <workflow 파일>
-  local f="$1" job gate
-  job="$(awk '/^  security_pack:$/{on=1;print;next} on&&/^  [a-z_]+:$/{exit} on{print}' "$f")"
-  gate="$(awk '/^  gate:$/{on=1;print;next} on&&/^  [a-z_]+:$/{exit} on{print}' "$f")"
-  [ -n "$job" ] && [ -n "$gate" ] || return 1
-  grep -Fq '    name: Security pack' <<<"$job" || return 1
-  grep -Fq 'image: pgvector/pgvector:pg18' <<<"$job" || return 1
-  grep -Fq "if: needs.changes.outputs.rust == 'true'" <<<"$job" || return 1
-  grep -Fq 'scripts/security_pack.sh setup' <<<"$job" || return 1
-  grep -Fq 'scripts/security_pack.sh run' <<<"$job" || return 1
-  grep -Fq 'scripts/security_pack.sh negative' <<<"$job" || return 1
-  grep -Fq '      - security_pack' <<<"$gate" || return 1
-  grep -Fq 'SECURITY_PACK_RESULT: ${{ needs.security_pack.result }}' <<<"$gate" || return 1
-  grep -Fq '"$SECURITY_PACK_RESULT" security_pack' <<<"$gate" || return 1
+  local f="$1" j1 j2 old gate neg_cnt
+  j1="$(awk '/^  security_pack_1:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
+  j2="$(awk '/^  security_pack_2:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
+  old="$(awk '/^  security_pack:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
+  gate="$(awk '/^  gate:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
+  [ -n "$j1" ] && [ -n "$j2" ] && [ -z "$old" ] && [ -n "$gate" ] || return 1
+  grep -Fq '    name: Security pack (1/2)' <<<"$j1" || return 1
+  grep -Fq '    name: Security pack (2/2)' <<<"$j2" || return 1
+  grep -Fq 'SECURITY_PACK_SHARD=1/2 ' <<<"$j1" || return 1
+  grep -Fq 'SECURITY_PACK_SHARD=2/2 ' <<<"$j2" || return 1
+  local job
+  for job in "$j1" "$j2"; do
+    # #7275: 배포 DB 와 같은 digest 고정 이미지만(떠다니는 태그 금지). 핀이 저장소 전체에서 하나인지는
+    # scripts/tests/test_postgres_version_floor.py 가 잰다.
+    grep -Eq '^        image: pgvector/pgvector:[0-9.]+-pg18-trixie@sha256:[0-9a-f]{64}$' <<<"$job" || return 1
+    grep -Fq "if: needs.changes.outputs.rust == 'true'" <<<"$job" || return 1
+    grep -Fq '      ran: ${{ steps.run_pack.outputs.ran }}' <<<"$job" || return 1
+    grep -Fq '      expected: ${{ steps.run_pack.outputs.expected }}' <<<"$job" || return 1
+    grep -Fq 'scripts/security_pack.sh lint' <<<"$job" || return 1
+    grep -Fxq '          save-if: false' <<<"$job" || return 1
+    grep -Fq 'scripts/security_pack.sh setup' <<<"$job" || return 1
+    grep -Fq 'SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run' <<<"$job" || return 1
+    grep -Fq 'secrets.' <<<"$job" && return 1
+    grep -Eq 'continue-on-error|\|\| *true' <<<"$job" && return 1
+  done
+  # 음성 대조는 한 조각(security_pack_2)에서만 정확히 한 번 돈다(0회·2회 모두 빨강).
+  neg_cnt="$(grep -Ev '^[[:space:]]*#' <<<"$j1"$'\n'"$j2" | grep -Fc 'scripts/security_pack.sh negative' || true)"
+  [ "$neg_cnt" = 1 ] || return 1
+  grep -Ev '^[[:space:]]*#' <<<"$j2" | grep -Fq 'scripts/security_pack.sh negative' || return 1
+  grep -Fq '      - security_pack_1' <<<"$gate" || return 1
+  grep -Fq '      - security_pack_2' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_1_RESULT: ${{ needs.security_pack_1.result }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_2_RESULT: ${{ needs.security_pack_2.result }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_1_RAN: ${{ needs.security_pack_1.outputs.ran }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_2_RAN: ${{ needs.security_pack_2.outputs.ran }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_1_EXPECTED: ${{ needs.security_pack_1.outputs.expected }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_2_EXPECTED: ${{ needs.security_pack_2.outputs.expected }}' <<<"$gate" || return 1
+  grep -Fq '"$SECURITY_PACK_1_RESULT" security_pack_1' <<<"$gate" || return 1
+  grep -Fq '"$SECURITY_PACK_2_RESULT" security_pack_2' <<<"$gate" || return 1
+  grep -Fq 'verify_security_pack_union \' <<<"$gate" || return 1
   grep -Eq '^  (pull_request_target|workflow_run):' "$f" && return 1
-  grep -Fq 'secrets.' <<<"$job" && return 1
-  grep -Eq 'continue-on-error|\|\| *true' <<<"$job" && return 1
+  ruby -ryaml -e "$PACK_ISOLATED_DB_RB" -- "$f" || return 1
   return 0
 }
 wired "$WF" || fail "pr-ci.yml 의 Security pack 배선이 어긋났어요"
@@ -72,14 +144,177 @@ mut() { # <이름> <sed 식>
   cmp -s "$WF" "$TMP/wf-$1.yml" && fail "$1: 변이가 적용되지 않았어요(닻 문구가 바뀜)"
   if wired "$TMP/wf-$1.yml"; then fail "$1: 깨진 배선이 통과"; fi
 }
-mut gate-drops-pack 's/^      - security_pack$/      - rust/'
+mut gate-drops-pack-1 's/^      - security_pack_1$/      - rust/'
+mut gate-drops-pack-2 's/^      - security_pack_2$/      - rust/'
 mut no-negative 's#scripts/security_pack.sh negative#true#'
-mut wrong-image 's#pgvector/pgvector:pg18#postgres:18#'
+mut duplicate-negative $'s#echo "expected=\$expected"#echo "expected=\$expected"\\\n      - run: scripts/security_pack.sh negative#'
+mut same-shard 's#SECURITY_PACK_SHARD=2/2 #SECURITY_PACK_SHARD=1/2 #'
+mut wrong-image 's#image: pgvector/pgvector:#image: postgres:#'
+mut floating-image 's#pgvector/pgvector:[0-9.]*-pg18-trixie@sha256:[0-9a-f]*#pgvector/pgvector:pg18#'
 mut no-setup 's#scripts/security_pack.sh setup#true#'
-mut result-ignored 's#"$SECURITY_PACK_RESULT" security_pack#"$RUST_RESULT" security_pack#'
+mut result-ignored-1 's#"$SECURITY_PACK_1_RESULT" security_pack_1#"$RUST_RESULT" security_pack_1#'
+mut result-ignored-2 's#"$SECURITY_PACK_2_RESULT" security_pack_2#"$RUST_RESULT" security_pack_2#'
+mut no-union-check 's#verify_security_pack_union \\#true \\#'
 mut pack-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
 mut continue-on-error 's/timeout-minutes: 30$/continue-on-error: true/'
 mut run-or-true 's#scripts/security_pack.sh run$#scripts/security_pack.sh run || true#'
+mut pack-save-if-dispatch $'s#^          save-if: false$#          save-if: ${{ github.event_name != '\''pull_request'\'' }}#'
+mut pack-env-jobs-1 $'s#^      DATABASE_URL: postgres://momo:momo@localhost:5432/momo$#      DATABASE_URL: postgres://momo:momo@localhost:5432/momo\\\n      SECURITY_PACK_JOBS: 1#'
+mut pack-env-target-db-0 $'s#^      DATABASE_URL: postgres://momo:momo@localhost:5432/momo$#      DATABASE_URL: postgres://momo:momo@localhost:5432/momo\\\n      SECURITY_PACK_TARGET_DB: 0#'
+mut pack-step-env-target-db-0 $'s#^        id: run_pack$#        id: run_pack\\\n        env:\\\n          SECURITY_PACK_TARGET_DB: "0"#'
+mut pack-run-export-jobs-1 $'s#^          SECURITY_PACK_SHARD=2/2 #          export SECURITY_PACK_JOBS=1\\\n          SECURITY_PACK_SHARD=2/2 #'
+mut wf-env-target-db-0 $'s#^jobs:$#env:\\\n  SECURITY_PACK_TARGET_DB: 0\\\n\\\njobs:#'
+# 양성 대조: 병렬 수 >= 2 · 대상 DB = 1 을 명시한 사본은 초록이어야 한다.
+awk '/^  security_pack_2:$/{on=1} on&&/^  [a-z0-9_]+:$/&&!/^  security_pack_2:$/{on=0} {print} on&&/^      CARGO_PROFILE_TEST_DEBUG: line-tables-only$/{print "      SECURITY_PACK_JOBS: 2"; print "      SECURITY_PACK_TARGET_DB: 1"}' "$WF" >"$TMP/wf-safe-parallel-env.yml"
+cmp -s "$WF" "$TMP/wf-safe-parallel-env.yml" && fail "safe-parallel-env: 양성 대조 변이가 적용되지 않았어요"
+wired "$TMP/wf-safe-parallel-env.yml" || fail "safe-parallel-env: JOBS=2 · TARGET_DB=1 양성 대조가 빨강이에요"
+# ── 야간 워크플로 배선(security-nightly.yml): 준비·권한·실패 요약 계약(#6343 · #6382) ───
+read -r -d '' NIGHTLY_YAML_PERMS_RB <<'RUBY' || true
+require 'yaml'
+
+wf_path = ARGV[0]
+exit 1 if wf_path.nil?
+text = File.read(wf_path)
+
+def check_no_dup_keys(node)
+  case node
+  when Psych::Nodes::Mapping
+    seen = {}
+    node.children.each_slice(2) do |k, v|
+      key_str = k.respond_to?(:value) ? k.value.to_s : k.to_ruby.to_s
+      raise "duplicate YAML key: #{key_str}" if seen[key_str]
+      seen[key_str] = true
+      check_no_dup_keys(k)
+      check_no_dup_keys(v)
+    end
+  when Psych::Nodes::Document, Psych::Nodes::Sequence, Psych::Nodes::Stream
+    node.children&.each { |c| check_no_dup_keys(c) }
+  end
+end
+
+begin
+  stream = YAML.parse_stream(text)
+  exit 1 unless stream.is_a?(Psych::Nodes::Stream) && stream.children.length == 1
+  ast = stream.children.first
+  exit 1 unless ast.is_a?(Psych::Nodes::Document)
+  check_no_dup_keys(ast)
+  begin
+    doc = YAML.safe_load(text, permitted_classes: [], permitted_symbols: [], aliases: true)
+  rescue ArgumentError
+    doc = YAML.safe_load(text, [], [], true)
+  end
+rescue StandardError
+  exit 1
+end
+
+exit 1 unless doc.is_a?(Hash)
+
+# 최상위 permissions 는 contents: read 뿐(write-all · issues: write · pull-requests: write · contents: write 금지).
+top_perms = doc['permissions']
+exit 1 unless top_perms.is_a?(Hash)
+top_norm = top_perms.each_with_object({}) { |(k, v), h| h[k.to_s] = v.to_s }
+exit 1 unless top_norm == { 'contents' => 'read' }
+
+jobs = doc['jobs']
+exit 1 unless jobs.is_a?(Hash)
+
+issues_write_jobs = []
+jobs.each do |jname_raw, jdef|
+  jname = jname_raw.to_s
+  exit 1 unless jdef.is_a?(Hash)
+  next unless jdef.key?('permissions')
+  jperms = jdef['permissions']
+  if jperms.is_a?(String)
+    exit 1 if jperms.downcase.include?('write')
+  elsif jperms.is_a?(Hash)
+    jperms.each do |pk_raw, pv_raw|
+      exit 1 unless pk_raw.is_a?(String) && pv_raw.is_a?(String)
+      pk = pk_raw
+      pv = pv_raw
+      pv_down = pv.strip.downcase
+      if pv_down == 'write' || pv_down == 'write-all' || pv_down.include?('write')
+        if pk == 'issues' && pv == 'write'
+          issues_write_jobs << jname
+        else
+          exit 1
+        end
+      end
+    end
+  else
+    exit 1
+  end
+end
+
+# #6382: YAML 구조상 issues: write 를 가진 잡은 알림 잡(notify-failure) 하나뿐이어야 한다.
+exit 1 unless issues_write_jobs == ['notify-failure']
+
+notify = jobs['notify-failure']
+exit 1 unless notify.is_a?(Hash)
+# #6395: 알림 잡 수준 키는 허용 목록으로 고정하고 실행 조건(if)은 정확 일치로 고정한다.
+exit 1 unless notify.keys.all? { |k| k.is_a?(String) }
+allowed_notify_keys = %w[if name needs permissions runs-on steps timeout-minutes].sort
+exit 1 unless notify.keys.sort == allowed_notify_keys
+nperms = notify['permissions']
+exit 1 unless nperms.is_a?(Hash)
+nnorm = nperms.each_with_object({}) { |(k, v), h| h[k.to_s] = v.to_s }
+exit 1 unless nnorm == { 'contents' => 'read', 'issues' => 'write' }
+expected_notify_if = "!cancelled() && failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (needs.pg-all.result == 'failure' || needs.guard-red-proofs.result == 'failure')"
+exit 1 unless notify['if'] == expected_notify_if
+
+exit 0
+RUBY
+
+NIGHTLY_WF="${SECURITY_PACK_NIGHTLY_WORKFLOW:-$REPO_ROOT/.github/workflows/security-nightly.yml}"
+nightly_wired() { # <workflow 파일>
+  local f="$1" pg_all_job
+  [ -f "$f" ] || return 1
+  grep -Fq '  contents: read' "$f" || return 1
+  grep -Eiq 'write-all|pull-requests:[[:space:]]*write|contents:[[:space:]]*write' "$f" && return 1
+  # #6382: YAML 구조 파싱으로 파싱 실패·중복 키를 차단하고, issues: write 는 notify-failure 한 잡뿐임을 단정한다.
+  ruby -e "$NIGHTLY_YAML_PERMS_RB" -- "$f" || return 1
+  grep -Fq 'secrets.' "$f" && return 1
+  grep -Eq 'continue-on-error|\|\| *true' "$f" && return 1
+  grep -Eq '^        image: pgvector/pgvector:[0-9.]+-pg18-trixie@sha256:[0-9a-f]{64}$' "$f" || return 1
+  grep -Fq 'scripts/security_pack.sh lint' "$f" || return 1
+  grep -Fq 'scripts/security_pack.sh setup' "$f" || return 1
+  grep -Fq 'scripts/security_pack.sh nightly' "$f" || return 1
+  # #6388: pg-all 잡이 전량 빌드한 실행 파일로 PR Rust 시험 분류기 실행 기준 대조를 반드시 돌린다.
+  pg_all_job="$(awk '/^  pg-all:$/{on=1;print;next} on&&/^  [A-Za-z0-9_-]+:$/{exit} on{print}' "$f")"
+  grep -Ev '^[[:space:]]*#' <<<"$pg_all_job" | grep -Fq 'python3 scripts/rust_pr_test_targets.py --verify-runtime-list --manifest-path server-rust/Cargo.toml' || return 1
+  grep -Fq 'if: failure()' "$f" || return 1
+  grep -Fq 'GITHUB_STEP_SUMMARY' "$f" || return 1
+  return 0
+}
+nightly_wired "$NIGHTLY_WF" || fail "security-nightly.yml 의 배선·권한 계약이 어긋났어요"
+nmut() { # <이름> <sed 식>
+  sed "$2" "$NIGHTLY_WF" > "$TMP/nwf-$1.yml"
+  cmp -s "$NIGHTLY_WF" "$TMP/nwf-$1.yml" && fail "nightly $1: 변이가 적용되지 않았어요(닻 문구가 바뀜)"
+  if nightly_wired "$TMP/nwf-$1.yml"; then fail "nightly $1: 깨진 배선이 통과"; fi
+}
+nmut_append() { # <이름> <추가 YAML>
+  cp "$NIGHTLY_WF" "$TMP/nwf-$1.yml"
+  printf '\n%s\n' "$2" >> "$TMP/nwf-$1.yml"
+  cmp -s "$NIGHTLY_WF" "$TMP/nwf-$1.yml" && fail "nightly $1: 변이가 적용되지 않았어요"
+  if nightly_wired "$TMP/nwf-$1.yml"; then fail "nightly $1: 깨진 배선이 통과"; fi
+}
+nmut issues-write $'s/^  contents: read$/  contents: read\\\n  issues: write/'
+nmut no-lint 's#scripts/security_pack.sh lint#true#'
+nmut floating-image 's#pgvector/pgvector:[0-9.]*-pg18-trixie@sha256:[0-9a-f]*#pgvector/pgvector:pg18#'
+nmut no-pr-targets-runtime-verify 's#python3 scripts/rust_pr_test_targets.py --verify-runtime-list --manifest-path server-rust/Cargo.toml#true#'
+nmut no-failure-summary 's#if: failure()#if: false#'
+nmut nightly-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
+nmut_append evil-job-comment $'  evil: # x\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi'
+nmut_append evil-job-quoted $'  "evil":\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi'
+nmut_append evil-job-trailing-ws $'  evil:   \n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi'
+nmut_append dup-top-perms $'permissions:\n  issues: write'
+nmut_append invalid-yaml $'  broken: [unclosed'
+# #6395: 여러 YAML 문서 · 권한 값 대소문자 · 알림 잡 if 정확 일치 · 잡 수준 키 허용 목록 변이 증명.
+nmut_append multi-doc $'---\njobs:\n  evil:\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi'
+nmut_append multi-doc-empty '---'
+nmut_append evil-job-write-case $'  evil:\n    runs-on: ubuntu-latest\n    permissions:\n      issues: Write\n    steps:\n      - run: echo hi'
+nmut_append evil-job-write-all-case $'  evil:\n    runs-on: ubuntu-latest\n    permissions: Write-All\n    steps:\n      - run: echo hi'
+nmut notify-if-suffix-pr "s#(needs\\.pg-all\\.result == 'failure' || needs\\.guard-red-proofs\\.result == 'failure')#& || github.event_name == 'pull_request'#"
+nmut notify-container $'s/^    timeout-minutes: 5$/    timeout-minutes: 5\\\n    container: alpine:3.20/'
 # ── 야간 격리·요약(#4707) ─────────────────────────────────────────────────────────────
 # 야간이 초록이어야 그 시험이 있는 것이다. 못 고치는 시험은 이름·소유 이슈·기한이 있는 격리 목록으로만 빠진다.
 # (1) 격리 목록 lint 음성 대조 (2) report 요약의 종료 코드·내용 (3) 가짜 cargo 로 nightly 흐름 —
@@ -181,7 +416,51 @@ error: 1 target failed:
     `-p fake --test quar_pg`
 LOG
 if out="$(report_in "$rn" "$d")"; then fail "요약: 실패한 시험이 있는데 초록"; fi
-want_in "요약(실패 상세)" "$out" '`-p fake --test quar_pg`' '`red_probe_two`' 'the probe says no' '::error title=야간 PG 시험 빨강'
+want_in "요약(실패 상세)" "$out" '`-p fake --test quar_pg`' '`red_probe_two`' 'the probe says no' '::error title=야간 PG 시험 빨강' \
+  '| 타깃 | 실패 수 | 로컬 재실행 |' '| `-p fake --test quar_pg` | 1 |' '::error title=야간 실패 타깃::-p fake --test quar_pg (실패 1개)'
+# 트랙 야간 알림(#7245)이 읽는 실패 시험 이름 파일: <패키지>/<타깃>::<시험> 한 줄에 하나.
+mkdir -p "$d/out"; report_in "$rn" "$d" >/dev/null || true
+[ "$(cat "$d/out/nightly-failed.txt")" = "fake/quar_pg::red_probe_two" ] || fail "요약: 실패 시험 이름 파일이 달라요 — $(cat "$d/out/nightly-failed.txt" 2>/dev/null)"
+# 브랜치·실행 링크 표시 + psql NOTICE 로 `test ...` 와 `FAILED` 가 줄바꿈으로 갈라진 로그도 놓치지 않는다(#6343).
+d="$TMP/rp-notice-split"; mk_logs "$d"
+cat >"$d/main.log" <<'LOG'
+running 1 test
+test red_probe_two ... NOTICE:  relation "schema_migrations" already exists, skipping
+FAILED
+
+failures:
+
+---- red_probe_two stdout ----
+
+thread 'red_probe_two' (7) panicked at crates/fake/tests/quar_pg.rs:9:5:
+split by notice
+
+failures:
+    red_probe_two
+
+test result: FAILED. 1999 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+error: test failed, to rerun pass `-p fake --test quar_pg`
+LOG
+if out="$(GITHUB_REF_NAME=track/engine GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=org/repo GITHUB_RUN_ID=999 report_in "$rn" "$d")"; then
+  fail "요약(NOTICE 줄바꿈): 실패가 있는데 초록"
+fi
+want_in "요약(NOTICE 줄바꿈)" "$out" '브랜치/참조: `track/engine`' 'https://github.com/org/repo/actions/runs/999' '`red_probe_two`' 'split by notice' '::error title=야간 실패 타깃::-p fake --test quar_pg (실패 1개)'
+# prod_role_conformance_pg 실패 상세도 요약·타깃 표·주석에 올라간다(#6343).
+d="$TMP/rp-role-detail"; mk_logs "$d"
+cat >"$d/role.log" <<'LOG'
+running 1 test
+test role_probe ... FAILED
+
+---- role_probe stdout ----
+
+thread 'role_probe' (9) panicked at bins/momo-notifier/tests/prod_role_conformance_pg.rs:12:5:
+role broke
+
+test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s
+error: test failed, to rerun pass `-p momo-notifier --test prod_role_conformance_pg`
+LOG
+if out="$(report_in "$rn" "$d")"; then fail "요약(prod_role 상세): 실패인데 초록"; fi
+want_in "요약(prod_role 상세)" "$out" 'prod_role_conformance_pg` 실패 상세' '`role_probe`' 'role broke' '::error title=야간 실패 타깃::-p momo-notifier --test prod_role_conformance_pg (실패 1개)'
 # 분기마다 그 분기만 걸리는 입력 — 한 분기가 꺼져도 다른 분기가 대신 잡아 가려지지 않아야 한다.
 d="$TMP/rp-failcount"; mk_logs "$d" # 실패 개수만(타깃 목록·오류 줄 없음)
 printf 'test result: FAILED. 1999 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s\n' >"$d/main.log"
@@ -215,6 +494,9 @@ want_in "요약(격리 빨강)" "$out" '격리: **1건**(기한 지남 0건)' '|
 printf 'test red_probe_two ... ok\n' >"$d/quar.log"
 out="$(report_in "$rq" "$d")" || fail "요약: 통과한 격리가 야간을 막아요 — $out"
 want_in "요약(격리 통과)" "$out" '통과 — 목록에서 뺄 수 있어요'
+printf 'test red_probe_two ... NOTICE:  already exists\nFAILED\n---- red_probe_two stdout ----\n' >"$d/quar.log"
+out="$(report_in "$rq" "$d")" || fail "요약: NOTICE 줄바꿈 격리 빨강이 야간을 막아요 — $out"
+want_in "요약(격리 NOTICE 줄바꿈)" "$out" '| 빨강 |'
 : >"$d/quar.log"
 out="$(report_in "$rq" "$d")" || fail "요약: 안 돈 격리가 야간을 막아요 — $out"
 want_in "요약(격리 안 돎)" "$out" '| 안 돎 |'
@@ -245,6 +527,9 @@ rn="$TMP/nt"; mk_quar_tree "$rn"
 qline red_probe_two '#9001' "$SOON" "$WHY" >"$rn/infra/security-pack/nightly-quarantine.txt"
 calls="$TMP/nt-calls.txt"; : >"$calls"; mk_fake_cargo "$TMP/nt-bin" "$calls" FAILED ok
 out="$(nightly_in "$rn" "$TMP/nt-bin")" || fail "nightly: 기한 안의 격리가 빨강이어도 야간은 초록이어야 해요 — $out"
+grep -Eq -- '^build .* -p momo-expressions --bins$' "$calls" || fail "nightly: 표현 자식(--bins)을 먼저 빌드하지 않았어요 — $(cat "$calls")"
+[ "$(grep -n -- '-p momo-expressions --bins' "$calls" | head -1 | cut -d: -f1)" -lt "$(grep -n -- '--workspace' "$calls" | head -1 | cut -d: -f1)" ] \
+  || fail "nightly: 표현 자식 빌드가 --workspace 시험보다 먼저 돌지 않았어요 — $(cat "$calls")"
 grep -Eq -- '--workspace .*--skip red_probe_two' "$calls" || fail "nightly: 격리 시험이 전량 실행에서 안 빠졌어요 — $(cat "$calls")"
 grep -Eq -- '-p fake --test quar_pg .*red_probe_two$' "$calls" || fail "nightly: 격리 시험을 따로 돌리지 않았어요 — $(cat "$calls")"
 grep -Eq -- '--test quar_pg .*--skip' "$calls" && fail "nightly: 따로 도는 격리 실행이 자기 시험을 건너뛰어요 — $(cat "$calls")"
@@ -256,6 +541,20 @@ want_in "nightly 원문 접기" "$out" '::group::nightly.log 전문' '::group::n
 if out="$(NOW=2026-12-01 nightly_in "$rn" "$TMP/nt-bin")"; then fail "nightly: 기한이 지난 격리인데 초록"; fi
 mk_fake_cargo "$TMP/nt-bin-red" "$calls" ok FAILED
 if out="$(nightly_in "$rn" "$TMP/nt-bin-red")"; then fail "nightly: 전량 실행이 빨강인데 초록"; fi
+# 표현 자식 빌드가 실패하면 --workspace 시험을 돌지 않고 빨강으로 끝난다(#6343).
+mkdir -p "$TMP/nt-bin-buildfail"
+cat >"$TMP/nt-bin-buildfail/cargo" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$calls"
+case "\$*" in
+  *"--bins"*) echo 'error: could not compile momo-expressions'; exit 101 ;;
+esac
+EOF
+chmod +x "$TMP/nt-bin-buildfail/cargo"
+: >"$calls"
+if out="$(nightly_in "$rn" "$TMP/nt-bin-buildfail")"; then fail "nightly: 표현 자식 빌드가 빨강인데 초록"; fi
+want_in "nightly(표현 자식 빌드 빨강)" "$out" '빨강: 디코더 자식 빌드'
+grep -Fq -- '--workspace' "$calls" && fail "nightly: 표현 자식 빌드가 실패했는데 --workspace 시험을 돌았어요 — $(cat "$calls")"
 qline red_probe_two 9001 "$SOON" "$WHY" >"$rn/infra/security-pack/nightly-quarantine.txt"; : >"$calls"
 if out="$(nightly_in "$rn" "$TMP/nt-bin")"; then fail "nightly: 깨진 격리 목록(소유 이슈 형식)인데 초록"; fi
 [ ! -s "$calls" ] || fail "nightly: 깨진 격리 목록인데 cargo 를 불렀어요(lint 가 먼저여야 해요) — $(cat "$calls")"
@@ -336,6 +635,32 @@ rc=0; FAKE_PSQL_FAIL=1 run_runner "$d" "$d/exe" --ignored 2>/dev/null || rc=$?
 rc=0; DATABASE_URL=x "$RUNNER" "$d/exe" --ignored 2>/dev/null || rc=$?
 [ "$rc" = 2 ] || fail "실행기: 템플릿 이름이 없는데 실행했어요 — rc=$rc"
 
+# 조각(#7245): NIGHTLY_SHARD=<번호>/<전체> 이면 실행 파일 이름(해시를 뗀 것)으로 조각을 정해 제 몫만 돈다 — 조각 1..4 를 다 돌면
+# 모든 실행 파일이 정확히 한 번 돈다(빠짐·겹침 없음). 같은 이름은 해시가 달라도 같은 조각이다. 잘못된 값은 돌지 않고 2.
+rd shard no 0
+for nm in approval_pg-0123abcd conformance_pg-89ef01 tenant_catalog_pg-1a2b3c memory_eval-ffee00 momo_server-aaaa11 \
+  prod_role_conformance_pg-0f0f0f push_pg-123456 rust_out; do
+  mk_fake_exe "$d/$nm" "$d/ran-$nm.log" no 0
+done
+for k in 1 2 3 4; do
+  for nm in "$d"/approval_pg-* "$d"/conformance_pg-* "$d"/tenant_catalog_pg-* "$d"/memory_eval-* "$d"/momo_server-* \
+    "$d"/prod_role_conformance_pg-* "$d"/push_pg-* "$d"/rust_out; do
+    NIGHTLY_SHARD="$k/4" run_runner "$d" "$nm" --ignored || fail "실행기(조각): 남의 몫이거나 제 몫인 실행 파일이 빨강 — $nm"
+    [ "$(cat "$d"/ran-*.log 2>/dev/null | wc -l | tr -d ' ')" -le 8 ] || fail "실행기(조각): 한 실행 파일이 두 조각에서 돌았어요"
+  done
+done
+for nm in "$d"/ran-*.log; do [ "$(wc -l <"$nm" | tr -d ' ')" = 1 ] || fail "실행기(조각): 정확히 한 조각에서 돌아야 해요 — $nm $(wc -l <"$nm")"; done
+[ "$(find "$d" -name 'ran-*.log' | wc -l | tr -d ' ')" = 8 ] || fail "실행기(조각): 실행 파일 8개 모두 돌아야 해요"
+mk_fake_exe "$d/approval_pg-ffff0000" "$d/ran-hash2.log" no 0
+own=""; for k in 1 2 3 4; do NIGHTLY_SHARD="$k/4" run_runner "$d" "$d/approval_pg-ffff0000" --ignored; [ -s "$d/ran-hash2.log" ] && { own="$k"; break; }; done
+[ -n "$own" ] && NIGHTLY_SHARD="$own/4" run_runner "$d" "$d/approval_pg-0123abcd" --ignored && [ "$(wc -l <"$d/ran-approval_pg-0123abcd.log" | tr -d ' ')" = 2 ] \
+  || fail "실행기(조각): 같은 이름의 다른 해시가 다른 조각으로 갔어요"
+for bad in 0/4 5/4 x/4 4 1/0; do
+  rc=0; NIGHTLY_SHARD="$bad" run_runner "$d" "$d/rust_out" --ignored 2>/dev/null || rc=$?
+  [ "$rc" = 2 ] || fail "실행기(조각): 잘못된 NIGHTLY_SHARD '$bad' 가 2 가 아니에요 — rc=$rc"
+done
+[ "$(wc -l <"$d/ran-rust_out.log" | tr -d ' ')" = 1 ] || fail "실행기(조각): 잘못된 NIGHTLY_SHARD 인데 시험을 돌렸어요"
+
 # nightly 가 실행기를 거는지(가짜 rustc·psql·cargo): 템플릿을 만들고, 모든 cargo 호출에 실행기를 주고, 끝에 템플릿을 지운다.
 mk_iso_bin() { # <bin 디렉터리> <cargo 호출 기록> <psql 기록>
   mkdir -p "$1"; mk_fake_psql "$1" "$3"
@@ -360,14 +685,33 @@ want_in "nightly(격리 안내)" "$out" '시험 실행 파일마다 새 DB' 'CAR
 grep -Fq 'DROP DATABASE IF EXISTS "nt_template" WITH (FORCE)' "$ri/psql.log" || fail "nightly(격리): 옛 템플릿을 지우지 않았어요 — $(cat "$ri/psql.log")"
 grep -Fq 'CREATE DATABASE "nt_template" TEMPLATE "db" ALLOW_CONNECTIONS false' "$ri/psql.log" || fail "nightly(격리): setup 이 끝난 DB(db)에서 템플릿을 만들지 않았어요 — $(cat "$ri/psql.log")"
 [ "$(grep -c 'DROP DATABASE IF EXISTS "nt_template"' "$ri/psql.log")" = 2 ] || fail "nightly(격리): 끝에 템플릿을 지우지 않았어요 — $(cat "$ri/psql.log")"
-[ "$(grep -c 'RUNNER=.*/infra/security-pack/nightly-target-db.sh TPL=nt_template' "$ri/cargo.log")" = "$(wc -l <"$ri/cargo.log" | tr -d ' ')" ] \
-  || fail "nightly(격리): 모든 cargo 호출에 실행기를 걸지 않았어요 — $(cat "$ri/cargo.log")"
-runner_path="$(sed -n 's/.*RUNNER=\([^ ]*\) TPL=.*/\1/p' "$ri/cargo.log" | head -1)"
+grep -Eq '^build .* -p momo-expressions --bins \|' "$ri/cargo.log" || fail "nightly(격리): 표현 자식 빌드가 빠졌어요 — $(cat "$ri/cargo.log")"
+[ "$(grep -c '^test .*RUNNER=.*/infra/security-pack/nightly-target-db.sh TPL=nt_template' "$ri/cargo.log")" = "$(grep -c '^test ' "$ri/cargo.log")" ] \
+  || fail "nightly(격리): 모든 cargo test 호출에 실행기를 걸지 않았어요 — $(cat "$ri/cargo.log")"
+runner_path="$(sed -n 's/^test .*RUNNER=\([^ ]*\) TPL=.*/\1/p' "$ri/cargo.log" | head -1)"
 [ -x "$runner_path" ] || fail "nightly(격리): cargo 에 건 실행기 경로가 실행 파일이 아니에요 — '$runner_path'"
 ro="$TMP/iso-off"; mk_quar_tree "$ro"; : >"$ro/cargo.log"; : >"$ro/psql.log"; mk_iso_bin "$ro/bin" "$ro/cargo.log" "$ro/psql.log"
 out="$(SECURITY_PACK_TARGET_DB=0 iso_nightly "$ro" "$ro/bin")" || fail "nightly(격리 끔): 초록이어야 해요 — $out"
 [ ! -s "$ro/psql.log" ] || fail "nightly(격리 끔): DB 를 만졌어요"
 grep -Fq 'RUNNER=unset' "$ro/cargo.log" || fail "nightly(격리 끔): 실행기가 걸렸어요"
+# 조각으로 나눈 nightly(#7245): 전량 실행에만 NIGHTLY_SHARD 를 넘기고, prod_role 따로 실행 · 격리 실행은 조각 1 만 한다.
+for k in 1 2; do
+  rsh="$TMP/iso-shard-$k"; mk_quar_tree "$rsh"; : >"$rsh/cargo.log"; : >"$rsh/psql.log"; mk_iso_bin "$rsh/bin" "$rsh/cargo.log" "$rsh/psql.log"
+  sed -i.bak 's/TPL=[$]{NIGHTLY_DB_TEMPLATE:-unset}/& SHARD=${NIGHTLY_SHARD:-none}/' "$rsh/bin/cargo"
+  grep -Fq 'SHARD=${NIGHTLY_SHARD:-none}' "$rsh/bin/cargo" || fail "nightly(조각): 가짜 cargo 에 조각 기록을 못 넣었어요"
+  out="$(NIGHTLY_SHARD=3/4 SECURITY_PACK_SHARD="$k/4" iso_nightly "$rsh" "$rsh/bin")" || fail "nightly(조각 $k/4): 초록이어야 해요 — $out"
+  grep -Eq -- "^test .*--workspace.* SHARD=$k/4$" "$rsh/cargo.log" || fail "nightly(조각 $k/4): 전량 실행에 제 조각을 넘기지 않았어요 — $(cat "$rsh/cargo.log")"
+  want_in "nightly(조각 $k/4)" "$out" "- 조각: $k/4" '통과 하한 150'
+  if [ "$k" = 1 ]; then
+    grep -Eq -- '^test .*prod_role_conformance_pg.* SHARD=none$' "$rsh/cargo.log" || fail "nightly(조각 1/4): prod_role 을 조각 없이 따로 돌지 않았어요 — $(cat "$rsh/cargo.log")"
+  else
+    if grep -Fq 'prod_role_conformance_pg' "$rsh/cargo.log"; then fail "nightly(조각 2/4): prod_role 은 조각 1 몫이에요"; fi
+    if grep -Fq 'quar_pg' "$rsh/cargo.log"; then fail "nightly(조각 2/4): 격리 실행은 조각 1 몫이에요"; fi
+    want_in "nightly(조각 2/4)" "$out" '조각 1 몫이에요'
+  fi
+done
+out="$(SECURITY_PACK_SHARD=1/4 SECURITY_PACK_TARGET_DB=0 iso_nightly "$rsh" "$rsh/bin")" && fail "nightly(조각): 실행기 없이 나눠 돌았어요"
+want_in "nightly(조각 · 실행기 끔)" "$out" '타깃마다 새 DB 실행기가 있어야'
 # ── 대상 병렬 실행(#5495) ──────────────────────────────────────────────────────────────
 # `run` 은 선택 대상을 SECURITY_PACK_JOBS(기본 4)개씩 **동시에**, 대상마다 템플릿 복제 DB 에서 돈다. 가짜 cargo·psql·rustc 로 DB 없이:
 # (1) 정말 겹쳐 돌고 상한을 지킨다 (2) 직렬(JOBS=1)과 같은 대상·같은 시험 수가 돈다 (3) 대상 하나가 빨강·0개·결과 없음이면
@@ -434,6 +778,37 @@ grep -Fq '/infra/security-pack/shim/psql' "$rs/st/calls.log" && fail "직렬: ps
 rc2="$TMP/par2"; mk_quar_tree "$rc2"; mk_run_bin "$rc2/bin" "$rc2/st"
 out2="$(run_pack "$rc2" "$rc2/bin" "$PACK" SECURITY_PACK_JOBS=2 FAKE_CARGO_SLEEP=1)" || fail "병렬(2): 초록이어야 해요 — $out2"
 [ "$(max_conc "$rc2/st")" = 2 ] || fail "병렬(2): 동시 개수가 2 가 아니에요(최대 $(max_conc "$rc2/st"))"
+# 디코더 자식(#6145): 선택된 시험이 `momo-expression-decoder` 를 쓰면 대상을 돌기 전에 그 bin 을 한 번만 빌드한다(위 6건은 쓰지
+# 않아서 cargo 를 대상마다 한 번씩만 불렀다). 빌드가 빨강이면 대상을 돌지 않고 빨강이다. 가짜 cargo 앞에 `--bins` 호출만 가로채는
+# 껍데기를 둔다(위 가짜 cargo 는 --test 가 없는 호출을 빈 대상 이름으로 읽는다).
+wrap_build() { # <bin 디렉터리> <빌드 기록> <종료 코드>
+  mv "$1/cargo" "$1/cargo.inner"
+  cat >"$1/cargo" <<EOF
+#!/usr/bin/env bash
+case " \$* " in *" --bins "*) echo "build \$*" >>"$2"; [ "$3" = 0 ] || echo 'error: could not compile momo-expressions'; exit $3 ;; esac
+exec "$1/cargo.inner" "\$@"
+EOF
+  chmod +x "$1/cargo"
+}
+rd="$TMP/par-decoder"; mk_quar_tree "$rd"; mk_run_bin "$rd/bin" "$rd/st"; wrap_build "$rd/bin" "$rd/st/build.log" 0
+printf '// expression_children::ready("momo-expression-decoder")\n' >>"$rd/server-rust/crates/fake/tests/good_pg3.rs"
+out_d="$(run_pack "$rd" "$rd/bin" "$PACK")" || fail "디코더: 초록이어야 해요 — $out_d"
+want_in "디코더(초록)" "$out_d" '디코더 자식을 써요' 'PASS targets=6 tests=18 '
+[ "$(wc -l <"$rd/st/build.log" | tr -d ' ')" = 1 ] || fail "디코더: 빌드는 한 번이어야 해요 — $(cat "$rd/st/build.log")"
+grep -Fq -- '-p momo-expressions --bins' "$rd/st/build.log" || fail "디코더: momo-expressions 의 bin 을 빌드하지 않았어요 — $(cat "$rd/st/build.log")"
+[ "$(wc -l <"$rd/st/calls.log" | tr -d ' ')" = 6 ] || fail "디코더: 대상은 여전히 한 번씩이어야 해요 — $(cat "$rd/st/calls.log")"
+grep -Fq '디코더 자식을 써요' <<<"$out" && fail "디코더: 쓰지 않는 선택인데 빌드했어요 — $out"
+# 조립기 자식(momo-expression-assembler)만 쓰는 선택이어도 같은 길로 빌드한다(#6343).
+rda="$TMP/par-assembler"; mk_quar_tree "$rda"; mk_run_bin "$rda/bin" "$rda/st"; wrap_build "$rda/bin" "$rda/st/build.log" 0
+printf '// expression_children::ready("momo-expression-assembler")\n' >>"$rda/server-rust/crates/fake/tests/good_pg4.rs"
+out_da="$(run_pack "$rda" "$rda/bin" "$PACK")" || fail "조립기: 초록이어야 해요 — $out_da"
+[ "$(wc -l <"$rda/st/build.log" | tr -d ' ')" = 1 ] || fail "조립기: 빌드는 한 번이어야 해요 — $(cat "$rda/st/build.log")"
+grep -Fq -- '-p momo-expressions --bins' "$rda/st/build.log" || fail "조립기: momo-expressions 의 bin 을 빌드하지 않았어요 — $(cat "$rda/st/build.log")"
+rdf="$TMP/par-decoder-red"; mk_quar_tree "$rdf"; mk_run_bin "$rdf/bin" "$rdf/st"; wrap_build "$rdf/bin" "$rdf/st/build.log" 101
+printf '// momo-expression-decoder\n' >>"$rdf/server-rust/crates/fake/tests/good_pg.rs"
+if out_d="$(run_pack "$rdf" "$rdf/bin" "$PACK")"; then fail "디코더: 빌드가 빨강인데 초록 — $out_d"; fi
+want_in "디코더(빌드 빨강)" "$out_d" '빨강: 디코더 자식 빌드'
+[ ! -s "$rdf/st/calls.log" ] || fail "디코더: 빌드가 빨강인데 대상을 돌았어요 — $(cat "$rdf/st/calls.log")"
 # 대상별 DB 를 끄면 동시에 못 돈다(공용 DB 에서 겹치면 서로 깨뜨린다) — 차례로 돌고 알려 준다.
 rt="$TMP/par-nodb"; mk_quar_tree "$rt"; mk_run_bin "$rt/bin" "$rt/st"
 out_t="$(run_pack "$rt" "$rt/bin" "$PACK" SECURITY_PACK_JOBS=4 SECURITY_PACK_TARGET_DB=0 FAKE_CARGO_SLEEP=1)" || fail "병렬(TARGET_DB=0): 초록이어야 해요 — $out_t"
@@ -541,4 +916,200 @@ cp "$PACK" "$m/scripts/security_pack.sh"; cp "$RUNNER" "$m/infra/security-pack/n
 rm_="$TMP/par-control"; mk_quar_tree "$rm_"; mk_run_bin "$rm_/bin" "$rm_/st"
 out_m="$(run_pack "$rm_" "$rm_/bin" "$m/scripts/security_pack.sh")" || fail "병렬: 변이 없는 사본(대조군)이 빨강 — $out_m"
 want_in "병렬(대조군)" "$out_m" 'PASS targets=6 tests=18 '
-echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 8종 + 격리 lint 대조군 3·음성 14종 + 요약 12종 + nightly 흐름 7종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행: 동시성·상한·직렬 동치·잘못된 JOBS 4종·실패/0개/결과 없음/0 기록/선택 밖 결과 5종 + 대조군 + psql 대리인 8종)"
+# ── 조각 분할 · 새 줄 추가 가드 (#6389) ─────────────────────────────────────────────────
+# 1) 진짜 레포 선택 목록의 1/2 + 2/2 합집합 == 전체(빠진 것 0 · 겹친 것 0 · 선택 밖 0).
+check_shard_partition() { # <라벨> <선택 파일 경로> <루트 경로> <패커 경로>
+  local label="$1" sel_file="$2" root_dir="$3" packer="$4"
+  local d="$TMP/part-$label"
+  mkdir -p "$d"
+  SECURITY_PACK_ROOT="$root_dir" SECURITY_PACK_SELECTION="$sel_file" SECURITY_PACK_SHARD='' "$packer" list | LC_ALL=C sort >"$d/all"
+  SECURITY_PACK_ROOT="$root_dir" SECURITY_PACK_SELECTION="$sel_file" SECURITY_PACK_SHARD=1/2 "$packer" list | LC_ALL=C sort >"$d/s1"
+  SECURITY_PACK_ROOT="$root_dir" SECURITY_PACK_SELECTION="$sel_file" SECURITY_PACK_SHARD=2/2 "$packer" list | LC_ALL=C sort >"$d/s2"
+  [ -s "$d/s1" ] && [ -s "$d/s2" ] || { echo "$label: 한 조각이 비었어요"; return 1; }
+  local overlap missing extra
+  overlap="$(LC_ALL=C comm -12 "$d/s1" "$d/s2")"
+  [ -z "$overlap" ] || { echo "$label: 두 조각에 겹친 대상이 있어요: $overlap"; return 1; }
+  LC_ALL=C sort "$d/s1" "$d/s2" >"$d/union"
+  missing="$(LC_ALL=C comm -23 "$d/all" "$d/union")"
+  extra="$(LC_ALL=C comm -13 "$d/all" "$d/union")"
+  [ -z "$missing" ] || { echo "$label: 어느 조각에도 들지 않은 대상이 있어요: $missing"; return 1; }
+  [ -z "$extra" ] || { echo "$label: 목록에 없는 대상이 조각에 있어요: $extra"; return 1; }
+  return 0
+}
+check_shard_partition real "$REPO_ROOT/infra/security-pack/selection.txt" "$REPO_ROOT" "$PACK" \
+  || fail "조각 분할: 진짜 선택 목록의 1/2 + 2/2 분할이 어긋났어요"
+# 2) 새 줄 추가 가드(홀수/짝수 길이 모두): 새 대상이 생기면 정확히 한 조각에만 들어간다(0개·2개 금지).
+sel_add1="$TMP/real-plus-1.txt"
+cp "$REPO_ROOT/infra/security-pack/selection.txt" "$sel_add1"
+printf 'webhook momo-server brand_new_target_a_pg\n' >>"$sel_add1"
+check_shard_partition real-plus-1 "$sel_add1" "$REPO_ROOT" "$PACK" \
+  || fail "조각 분할(새 줄 +1): 새 대상이 정확히 한 조각에 들지 않았어요"
+in1="$(SECURITY_PACK_SELECTION="$sel_add1" SECURITY_PACK_SHARD=1/2 "$PACK" list | grep -Fc 'momo-server brand_new_target_a_pg' || true)"
+in2="$(SECURITY_PACK_SELECTION="$sel_add1" SECURITY_PACK_SHARD=2/2 "$PACK" list | grep -Fc 'momo-server brand_new_target_a_pg' || true)"
+[ "$((in1 + in2))" = 1 ] || fail "조각 분할(새 줄 +1): 새 줄이 in1=$in1 in2=$in2 로 배정됐어요"
+sel_add2="$TMP/real-plus-2.txt"
+cp "$sel_add1" "$sel_add2"
+printf 'auth momo-server brand_new_target_b_pg\n' >>"$sel_add2"
+check_shard_partition real-plus-2 "$sel_add2" "$REPO_ROOT" "$PACK" \
+  || fail "조각 분할(새 줄 +2): 새 대상이 정확히 한 조각에 들지 않았어요"
+in1="$(SECURITY_PACK_SELECTION="$sel_add2" SECURITY_PACK_SHARD=1/2 "$PACK" list | grep -Fc 'momo-server brand_new_target_b_pg' || true)"
+in2="$(SECURITY_PACK_SELECTION="$sel_add2" SECURITY_PACK_SHARD=2/2 "$PACK" list | grep -Fc 'momo-server brand_new_target_b_pg' || true)"
+[ "$((in1 + in2))" = 1 ] || fail "조각 분할(새 줄 +2): 두 번째 새 줄이 in1=$in1 in2=$in2 로 배정됐어요"
+# 사보타주: 조각 배정식이 마지막 줄을 떨어뜨리도록 변조한 사본에서는 위 가드가 빨강이어야 한다.
+# 고정 줄 수 대신 목록 크기에서 계산해 selection.txt 크기가 바뀌어도 마지막 새 줄만 정확히 떨어뜨린다(#6443).
+base_n="$(SECURITY_PACK_SHARD='' "$PACK" list | wc -l | tr -d ' ')"
+add1_n="$(SECURITY_PACK_SELECTION="$sel_add1" SECURITY_PACK_SHARD='' "$PACK" list | wc -l | tr -d ' ')"
+[ "$add1_n" = "$((base_n + 1))" ] || fail "조각 분할 사보타주: sel_add1 크기($add1_n)가 기본(${base_n})+1 과 달라요"
+m_shard="$TMP/mut-shard-drop"
+mkdir -p "$m_shard/scripts"
+sed "s/((NR - 1) % total) + 1 == idx/NR < ${add1_n} \&\& ((NR - 1) % total) + 1 == idx/" "$PACK" >"$m_shard/scripts/security_pack.sh"
+chmod +x "$m_shard/scripts/security_pack.sh"
+cmp -s "$PACK" "$m_shard/scripts/security_pack.sh" && fail "조각 분할 사보타주: 변이가 적용되지 않았어요"
+if out_ms="$(check_shard_partition sabotage "$sel_add1" "$REPO_ROOT" "$m_shard/scripts/security_pack.sh" 2>&1)"; then
+  fail "조각 분할 사보타주: 새 줄(${add1_n}번째)을 떨어뜨린 변이가 초록이에요"
+fi
+grep -Fq '어느 조각에도 들지 않은 대상이 있어요: momo-server brand_new_target_a_pg' <<<"$out_ms" \
+  || fail "조각 분할 사보타주: 다른 이유로 빨강이에요 — $out_ms"
+# 목록 크기가 달라져도(예: 축소 목록 + 1줄) 동적 계산이 마지막 새 줄만 정확히 떨어뜨리는지 확인한다.
+sel_short="$TMP/short-plus-1.txt"
+grep -Ev '^[[:space:]]*(#|$)' "$REPO_ROOT/infra/security-pack/selection.txt" | head -n 10 >"$sel_short"
+printf 'webhook momo-server brand_new_short_pg\n' >>"$sel_short"
+short_n="$(SECURITY_PACK_SELECTION="$sel_short" SECURITY_PACK_SHARD='' "$PACK" list | wc -l | tr -d ' ')"
+[ "$short_n" = 11 ] || fail "조각 분할 사보타주(축소 목록): 크기가 11이어야 해요 — $short_n"
+m_shard_s="$TMP/mut-shard-drop-short"
+mkdir -p "$m_shard_s/scripts"
+sed "s/((NR - 1) % total) + 1 == idx/NR < ${short_n} \&\& ((NR - 1) % total) + 1 == idx/" "$PACK" >"$m_shard_s/scripts/security_pack.sh"
+chmod +x "$m_shard_s/scripts/security_pack.sh"
+if out_mss="$(check_shard_partition sabotage-short "$sel_short" "$REPO_ROOT" "$m_shard_s/scripts/security_pack.sh" 2>&1)"; then
+  fail "조각 분할 사보타주(축소 목록): 새 줄(${short_n}번째)을 떨어뜨린 변이가 초록이에요"
+fi
+grep -Fq '어느 조각에도 들지 않은 대상이 있어요: momo-server brand_new_short_pg' <<<"$out_mss" \
+  || fail "조각 분할 사보타주(축소 목록): 다른 이유로 빨강이에요 — $out_mss"
+# 3) 잘못된 SECURITY_PACK_SHARD 거부 + 빈 조각 거부(빈 초록 방지).
+for bad_shard in '0/2' '3/2' '1/0' 'abc' '01/2' ' ' '1/2 '; do
+  if out_bs="$(SECURITY_PACK_SHARD="$bad_shard" "$PACK" list 2>&1)"; then
+    fail "조각 검증: 잘못된 SECURITY_PACK_SHARD='$bad_shard' 인데 초록"
+  fi
+  grep -Fq 'SECURITY_PACK_SHARD' <<<"$out_bs" || fail "조각 검증: '$bad_shard' 가 다른 이유로 빨강 — $out_bs"
+done
+re_empty="$TMP/par-empty-shard"; mk_quar_tree "$re_empty"; mk_run_bin "$re_empty/bin" "$re_empty/st"
+if out_es="$(run_pack "$re_empty" "$re_empty/bin" "$PACK" SECURITY_PACK_SHARD=7/10)"; then
+  fail "조각 실행: 배정된 대상이 0개인 조각(7/10)인데 초록"
+fi
+want_in "조각 실행(빈 조각)" "$out_es" '배정된 대상이 0개예요(빈 초록 방지)'
+[ ! -s "$re_empty/st/calls.log" ] || fail "조각 실행(빈 조각): cargo 를 불렀어요"
+# 4) 2조각 병렬 모의 실행: 각 조각의 RAN_FILE 합집합 == 전체(빠진 것 0 · 겹친 것 0), 표현 자식도 해당 조각만 빌드.
+rs1="$TMP/shard-run-1"; mk_quar_tree "$rs1"; mk_run_bin "$rs1/bin" "$rs1/st"; wrap_build "$rs1/bin" "$rs1/st/build.log" 0
+rs2="$TMP/shard-run-2"; mk_quar_tree "$rs2"; mk_run_bin "$rs2/bin" "$rs2/st"; wrap_build "$rs2/bin" "$rs2/st/build.log" 0
+# good_pg4 는 4번째 줄(2/2 조각) — 2/2 만 디코더 자식을 빌드하고 1/2 은 건너뛰어야 한다.
+printf '// expression_children::ready("momo-expression-decoder")\n' >>"$rs1/server-rust/crates/fake/tests/good_pg4.rs"
+printf '// expression_children::ready("momo-expression-decoder")\n' >>"$rs2/server-rust/crates/fake/tests/good_pg4.rs"
+out_s1="$(run_pack "$rs1" "$rs1/bin" "$PACK" SECURITY_PACK_SHARD=1/2 SECURITY_PACK_RAN_FILE="$rs1/ran.txt")" \
+  || fail "조각 1/2 실행: 초록이어야 해요 — $out_s1"
+out_s2="$(run_pack "$rs2" "$rs2/bin" "$PACK" SECURITY_PACK_SHARD=2/2 SECURITY_PACK_RAN_FILE="$rs2/ran.txt")" \
+  || fail "조각 2/2 실행: 초록이어야 해요 — $out_s2"
+want_in "조각 1/2" "$out_s1" '조각 1/2: 대상 3개를' 'PASS shard=1/2 targets=3 tests=9 '
+want_in "조각 2/2" "$out_s2" '조각 2/2: 대상 3개를' 'PASS shard=2/2 targets=3 tests=9 '
+[ ! -s "$rs1/st/build.log" ] || fail "조각 1/2: 디코더 자식을 안 쓰는데 빌드했어요 — $(cat "$rs1/st/build.log")"
+[ "$(wc -l <"$rs2/st/build.log" | tr -d ' ')" = 1 ] || fail "조각 2/2: 디코더 자식을 한 번 빌드해야 해요 — $(cat "$rs2/st/build.log")"
+[ -z "$(LC_ALL=C comm -12 "$rs1/ran.txt" "$rs2/ran.txt")" ] || fail "조각 실행: 두 조각의 RAN_FILE 에 겹침이 있어요"
+LC_ALL=C sort "$rs1/ran.txt" "$rs2/ran.txt" >"$TMP/shard-union.txt"
+SECURITY_PACK_ROOT="$rs1" SECURITY_PACK_SHARD='' "$PACK" list | awk '{print $1 "/" $2}' | LC_ALL=C sort >"$TMP/shard-want.txt"
+cmp -s "$TMP/shard-union.txt" "$TMP/shard-want.txt" \
+  || fail "조각 실행: 1/2 + 2/2 RAN_FILE 합집합이 전체 선택과 달라요 — $(diff -u "$TMP/shard-want.txt" "$TMP/shard-union.txt" || true)"
+# 직렬 실행에서도 SECURITY_PACK_RAN_FILE 이 정확히 기록된다.
+rss="$TMP/shard-run-ser"; mk_quar_tree "$rss"; mk_run_bin "$rss/bin" "$rss/st"
+out_ss="$(run_pack "$rss" "$rss/bin" "$PACK" SECURITY_PACK_JOBS=1 SECURITY_PACK_SHARD=1/2 SECURITY_PACK_RAN_FILE="$rss/ran.txt")" \
+  || fail "직렬 조각 1/2: 초록이어야 해요 — $out_ss"
+want_in "직렬 조각 1/2" "$out_ss" 'PASS shard=1/2 targets=3 tests=9 '
+cmp -s "$rss/ran.txt" "$rs1/ran.txt" || fail "직렬 조각 1/2: RAN_FILE 이 병렬과 달라요"
+
+# ── 음성 대조 템플릿 DB 복제 (#6389) ────────────────────────────────────────────────────
+# `negative` 는 새 DB 에 마이그레이션을 처음부터 다시 얹지 않고 setup 이 준비한 깨끗한 DB 를
+# `CREATE DATABASE ... TEMPLATE "<curdb>"` 로 복제해 쓴다. 가짜 psql·cargo·migrate.sh 로 DB 없이 검증.
+mk_neg_tree() { # <루트> <migrated t|f> <cargo_mode expected_red|green|other_red> [clone_fail 0|1]
+  local r="$1" mig="$2" cmode="$3" cfail="${4:-0}"
+  mk_quar_tree "$r"
+  mkdir -p "$r/infra/security-pack/negative" "$r/scripts" "$r/bin"
+  printf 'CREATE TABLE public.sec03_negative_unforced (id bigserial, workspace_id uuid);\n' >"$r/infra/security-pack/negative/unforced_tenant_table.sql"
+  # migrate.sh 가 호출되면 즉시 실패하도록 덫을 둔다 — 복제 방식은 migrate.sh 를 부르지 않아야 한다.
+  cat >"$r/scripts/migrate.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "BUG: migrate.sh should not be called by cmd_negative" >&2
+exit 99
+EOF
+  chmod +x "$r/scripts/migrate.sh"
+  : >"$r/psql.log"; : >"$r/cargo.log"
+  cat >"$r/bin/psql" <<EOF
+#!/usr/bin/env bash
+url="\$1"; shift
+echo "\$url | \$*" >>"$r/psql.log"
+case "\$*" in
+  *"CREATE DATABASE"*"TEMPLATE"*) [ "$cfail" = 1 ] && exit 1; exit 0 ;;
+  *"to_regclass('public.workspace')"*) echo "$mig"; exit 0 ;;
+esac
+exit 0
+EOF
+  cat >"$r/bin/cargo" <<EOF
+#!/usr/bin/env bash
+echo "DATABASE_URL=\${DATABASE_URL:-} PGDATABASE=\${PGDATABASE:-} ARGS=\$*" >>"$r/cargo.log"
+case "$cmode" in
+  expected_red)
+    echo "assertion failed: public.sec03_negative_unforced: RLS is not FORCEd"
+    echo "test result: FAILED. 37 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s"
+    exit 101 ;;
+  green)
+    echo "test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s"
+    exit 0 ;;
+  other_red)
+    echo "assertion failed: connection refused"
+    exit 101 ;;
+esac
+EOF
+  chmod +x "$r/bin/psql" "$r/bin/cargo"
+}
+run_neg() { # <루트> [DATABASE_URL]
+  local r="$1" dburl="${2:-postgres://momo:momo@localhost:5432/momo}"
+  PATH="$r/bin:$PATH" PSQL_BIN="$r/bin/psql" DATABASE_URL="$dburl" \
+    SECURITY_PACK_ROOT="$r" SECURITY_PACK_OUT="$r/out" "$PACK" negative 2>&1
+}
+# 양성 대조: 깨끗한 DB 복제 + 쿼리 옵션 보존 + migrate.sh 미호출 + 종료 시 복제 DB 삭제.
+rn_ok="$TMP/neg-ok"; mk_neg_tree "$rn_ok" t expected_red
+out_n="$(run_neg "$rn_ok" 'postgres://momo:momo@localhost:5432/momo?sslmode=disable')" \
+  || fail "음성 대조(정상 복제): 초록이어야 해요 — $out_n"
+want_in "음성 대조(정상 복제)" "$out_n" 'negative OK:' 'sec03_negative_unforced' '복제 원본: momo'
+neg_db="$(sed -n 's/.*CREATE DATABASE "\([^"]*\)" TEMPLATE "momo".*/\1/p' "$rn_ok/psql.log" | head -1)"
+[ -n "$neg_db" ] || fail "음성 대조: 템플릿 복제 SQL 이 없어요 — $(cat "$rn_ok/psql.log")"
+grep -Fq "postgres://momo:momo@localhost:5432/postgres?sslmode=disable | -qAt -v ON_ERROR_STOP=1 -c CREATE DATABASE \"$neg_db\" TEMPLATE \"momo\"" "$rn_ok/psql.log" \
+  || fail "음성 대조: postgres 관리 접속 복제·쿼리 보존이 어긋났어요 — $(cat "$rn_ok/psql.log")"
+grep -Fq "postgres://momo:momo@localhost:5432/$neg_db?sslmode=disable |" "$rn_ok/psql.log" \
+  || fail "음성 대조: 복제 DB 에 픽스처를 적용하지 않았어요 — $(cat "$rn_ok/psql.log")"
+grep -Fq "unforced_tenant_table.sql" "$rn_ok/psql.log" || fail "음성 대조: 픽스처 SQL 이 적용되지 않았어요"
+grep -Fq "bootstrap_roles.sql" "$rn_ok/psql.log" && fail "음성 대조: 복제 방식인데 bootstrap_roles.sql 을 다시 돌렸어요"
+grep -Fq "DATABASE_URL=postgres://momo:momo@localhost:5432/$neg_db?sslmode=disable PGDATABASE=$neg_db ARGS=test --locked --manifest-path $rn_ok/server-rust/Cargo.toml -p momo-db --test tenant_catalog_pg -- --ignored --test-threads=1" "$rn_ok/cargo.log" \
+  || fail "음성 대조: cargo test 인자·DB URL 이 달라졌어요 — $(cat "$rn_ok/cargo.log")"
+grep -Fq "DROP DATABASE IF EXISTS \"$neg_db\" WITH (FORCE)" "$rn_ok/psql.log" \
+  || fail "음성 대조: 종료 시 복제 DB 를 지우지 않았어요 — $(cat "$rn_ok/psql.log")"
+# 음성 대조 1: 마이그레이션 안 된 원본 DB 면 cargo 를 부르지 않고 빨강 + 복제 DB 정리.
+rn_unmig="$TMP/neg-unmig"; mk_neg_tree "$rn_unmig" f expected_red
+if out_n="$(run_neg "$rn_unmig")"; then fail "음성 대조(미마이그레이션): 초록이에요"; fi
+want_in "음성 대조(미마이그레이션)" "$out_n" '마이그레이션이 적용되지 않았어요'
+[ ! -s "$rn_unmig/cargo.log" ] || fail "음성 대조(미마이그레이션): cargo 를 불렀어요"
+grep -Fq 'DROP DATABASE IF EXISTS "sec03_negative_' "$rn_unmig/psql.log" || fail "음성 대조(미마이그레이션): 복제 DB 를 지우지 않았어요"
+# 음성 대조 2: tenant_catalog_pg 가 초록이면 실패 + 복제 DB 정리.
+rn_green="$TMP/neg-green"; mk_neg_tree "$rn_green" t green
+if out_n="$(run_neg "$rn_green")"; then fail "음성 대조(잘못된 초록): 통과했어요"; fi
+want_in "음성 대조(잘못된 초록)" "$out_n" '음성 대조 실패'
+grep -Fq 'DROP DATABASE IF EXISTS "sec03_negative_' "$rn_green/psql.log" || fail "음성 대조(잘못된 초록): 복제 DB 를 지우지 않았어요"
+# 음성 대조 3: 다른 이유로 빨강(테이블 지목 없음)이면 실패 + 복제 DB 정리.
+rn_other="$TMP/neg-other"; mk_neg_tree "$rn_other" t other_red
+if out_n="$(run_neg "$rn_other")"; then fail "음성 대조(다른 이유 빨강): 통과했어요"; fi
+want_in "음성 대조(다른 이유 빨강)" "$out_n" '다른 이유의 빨강일 수 있어요'
+grep -Fq 'DROP DATABASE IF EXISTS "sec03_negative_' "$rn_other/psql.log" || fail "음성 대조(다른 이유 빨강): 복제 DB 를 지우지 않았어요"
+# 음성 대조 4: 복제 실패 시 cargo 미호출 + 빨강.
+rn_cfail="$TMP/neg-cfail"; mk_neg_tree "$rn_cfail" t expected_red 1
+if out_n="$(run_neg "$rn_cfail")"; then fail "음성 대조(복제 실패): 초록이에요"; fi
+want_in "음성 대조(복제 실패)" "$out_n" '음성 대조용 DB 복제에 실패했어요'
+[ ! -s "$rn_cfail/cargo.log" ] || fail "음성 대조(복제 실패): cargo 를 불렀어요"
+
+echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 20종·양성 대조 1종 + 야간 워크플로 배선 변이 17종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행 + 조각 분할·새 줄 추가 가드·동적 크기 사보타주 + 음성 대조 템플릿 복제 5종 + psql 대리인 8종 + 야간 조각 실행기·nightly 조각 배선·실패 시험 이름 파일(#7245))"

@@ -62,6 +62,7 @@
 | [`docs/runbooks/t3-unsettled-usage-repair.md`](runbooks/t3-unsettled-usage-repair.md) | T3 unsettled usage 수리 |
 | [`docs/runbooks/internal-alpha-onboarding.md`](runbooks/internal-alpha-onboarding.md) | 내부 알파 온보딩 런북 |
 | [`docs/runbooks/ios-testflight.md`](runbooks/ios-testflight.md) | iOS(RN) TestFlight 내부 배포 — 아카이브·검사·업로드·1인 그룹·APNs production |
+| [`docs/runbooks/qa-thread-progress-updates.md`](runbooks/qa-thread-progress-updates.md) | QA 원래 스레드 진척·예상 시안·기기별 반영 안내 운영 절차 및 격리 모의 검증 (`#7510`) |
 | [`docs/onboarding-deeplink.md`](onboarding-deeplink.md) | `oort://join` 딥링크 |
 
 ---
@@ -71,10 +72,13 @@
 | 문서 | 역할 |
 |---|---|
 | [`docs/SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) | 그록봇 셀프호스트 플레이북 |
+| [ADR-0228 · 실행 자리와 모델 이용권](adr/0228-agent-execution-model-access-and-vault.md) | 에이전트의 실행 자리·비용 주체·서버 안 금고의 권한과 회수 (Accepted, 2026-12-03) |
 | [`docs/external-agent-provider/README.md`](external-agent-provider/README.md) | 외부 에이전트 런타임 smoke 계약 |
 | [`docs/PUSH_RELAY_RUNBOOK.md`](PUSH_RELAY_RUNBOOK.md) | PushRelay 계약(env·서명·id-only). Rust 이식 중(#1255) |
 | [`docs/INBOUND_MCP.md`](INBOUND_MCP.md) | Inbound MCP v0 skeleton |
 | [`docs/GWS_INTERNAL_CONSENT_RUNBOOK.md`](GWS_INTERNAL_CONSENT_RUNBOOK.md) | GWS Internal OAuth consent 런북 |
+| [ADR-0113 증보 4](adr/0113-connector-credential-plugin-boundary.md#agent-app-permission) · [ADR-0211 증보 1](adr/0211-personal-app-token-vault.md#personal-app-lifecycle) | 에이전트별 앱 허용·끊기와 개인 토큰의 보관·갱신·회수 (Accepted, 2026-12-03) |
+| [ADR-0135 증보](adr/0135-provider-cascade-quota-probe.md#model-key-selection) · [ADR-0147 증보](adr/0147-chat-agent-oauth-provider.md#model-key-accounting) | 모델 키를 고르는 차례와 전환 사유, 팀 키의 한도 방식(자유롭게 · 사람별 한도)·키별 예약·팀 비용 장부 (Accepted 2026-12-03) |
 
 ---
 
@@ -86,6 +90,12 @@
 | [`docs/planning/PIPELINE.md`](planning/PIPELINE.md) | 레인·모델·도구·병렬 판단·워크트리 경로의 유일 정본 |
 | [`docs/TRACKS.md`](TRACKS.md) | UXUI/엔진 트랙 파이프라인 |
 | [`docs/adr/`](adr/) | 결정 정본(전량 보존). 색인은 디렉터리 |
+| [메신저 지도 (ADR-0230, Accepted(2026-12-03))](adr/0230-messenger-map.md) | 에이전트가 명령·설정·도구 권한·화면 이름을 찾아 읽는 범위 |
+| [ADR-0231 파일 묶음](adr/0231-file-collections-and-confidential-channels.md) | 채널 묶음·공간 보관함, 기밀 채널과 에이전트의 정리 (Accepted, 2026-12-03). 증보 #6249 공간 보관함에 팀 자료 가져오기 (Accepted, 2026-12-05) |
+| [ADR-0232 받아쓰기와 음성 명령](adr/0232-dictation-and-voice-commands.md) | 팀 음성 연결과 본인 동의, 통화 뒤 내 메모와 도우미 답 다시 듣기 (Accepted, 2026-12-03) |
+| [ADR-0233 나가는 이벤트 계약](adr/0233-outbound-events-contract.md) | 봉투 v1 · 이벤트 목록 · 워크스페이스/채널 구독 범위 · 전달 · Slack/Discord 고유 어댑터 (Accepted, 2026-12-11, `#6709` · 채택 `#6821`) |
+| [ADR-0234 설치 상태와 경보](adr/0234-installation-health-metrics-alerts.md) | 상태 주소(`/v1/status`) · 워커 심장 박동 표 · 지표(`/metrics`) · outbox 독립 시스템 경보 (Accepted, 2026-12-11, `#6709` · 채택 `#6821`) |
+| [ADR-0235 신호와 자동 실행](adr/0235-signals-inbound-triage-auto-pr.md) | 들어온 신호 꼴 · 주소 설정 · 모르는 JSON · 에이전트 일감 · 믿지 않는 입력 · 서버 가지/PR 문 (Accepted, 2026-12-11, `#6709` · 채택 `#6821`) |
 | [`docs/planning/2026-09-07-first-goal-two-cases.md`](planning/2026-09-07-first-goal-two-cases.md) | 1차 목표 두 케이스 |
 | [`docs/planning/CURRENT_STATE.md`](planning/CURRENT_STATE.md) | 활성 planning owner·다음 체크포인트 |
 | [`docs/planning/JOURNAL.md`](planning/JOURNAL.md) | 기획 세션 저널 |
@@ -93,6 +103,7 @@
 | [`docs/planning/ENGINE_HANDOFF.md`](planning/ENGINE_HANDOFF.md) | 엔진→UXUI 큐 |
 | [`docs/planning/HANDOFF_TEMPLATE.md`](planning/HANDOFF_TEMPLATE.md) | 핸드오프 패킷 템플릿 |
 | [`docs/architecture/overview.md`](architecture/overview.md) | 아키텍처 정본 |
+| [`docs/architecture/migration-history.md`](architecture/migration-history.md) | migration 이력 · 새 migration 규칙(첫 줄 요약 · 발행된 바닥 · 기준 ref 확인) |
 | [`docs/ux-bible/README.md`](ux-bible/README.md) | UX 원칙 P1~P15 |
 | [`docs/design-system/README.md`](design-system/README.md) | 디자인 시스템 「오르트 구름」 |
 

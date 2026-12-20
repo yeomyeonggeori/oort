@@ -32,6 +32,11 @@ futures.workspace = true
 # with it); no second signing implementation enters the tree.
 jsonwebtoken.workspace = true
 reqwest = { workspace = true, features = ["stream"] }
+# ADR-0231 D1 (#7343): hardware-accelerated streaming SHA-256 on the local and
+# stub archives so 100 MiB uploads stay within the <10% overhead budget. Already
+# in `Cargo.lock` and this crate's own dependency tree via `reqwest`/`jsonwebtoken`;
+# no new crate enters the graph.
+ring = "0.17"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

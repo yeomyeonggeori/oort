@@ -130,7 +130,10 @@ pub(crate) fn eligible_core_sql(ttl_param: u8) -> String {
 ///   (046) — foreign keys with no cascade;
 /// * a member or workspace avatar media row that names the **same Drive object**
 ///   (`drive_file_id`) — a separate table with its own object today, so this is the
-///   "two rows, one object" case the delete would break for the other row.
+///   "two rows, one object" case the delete would break for the other row;
+/// * a `file_vault_original` row published directly into the workspace file vault
+///   (ADR-0231 증보 #6249, #6702) — messageless originals live outside the temporary
+///   draft reclaim sweep and have their own FK (`file_vault_original_attachment_fkey`).
 pub(crate) const NO_OTHER_HOLD_SQL: &str = "\
      NOT EXISTS (SELECT 1 FROM huddle_transcription_job j \
                   WHERE j.workspace_id = a.workspace_id \
@@ -141,7 +144,9 @@ pub(crate) const NO_OTHER_HOLD_SQL: &str = "\
  AND NOT EXISTS (SELECT 1 FROM member_avatar_media m \
                   WHERE m.workspace_id = a.workspace_id AND m.drive_file_id = a.drive_file_id) \
  AND NOT EXISTS (SELECT 1 FROM workspace_avatar_media w \
-                  WHERE w.workspace_id = a.workspace_id AND w.drive_file_id = a.drive_file_id)";
+                  WHERE w.workspace_id = a.workspace_id AND w.drive_file_id = a.drive_file_id) \
+ AND NOT EXISTS (SELECT 1 FROM file_vault_original v \
+                  WHERE v.workspace_id = a.workspace_id AND v.attachment_id = a.id)";
 
 /// The full definition of "may be deleted": [`eligible_core_sql`] and
 /// [`NO_OTHER_HOLD_SQL`]. The per-workspace listing, the dry-run tally and the
@@ -766,13 +771,15 @@ mod tests {
             "FROM workspace_avatar_media w",
             "m.drive_file_id = a.drive_file_id",
             "w.drive_file_id = a.drive_file_id",
+            "FROM file_vault_original v",
+            "v.attachment_id = a.id",
         ] {
             assert!(full.contains(hold), "missing `{hold}` in {full}");
         }
         assert_eq!(
             full.matches("NOT EXISTS").count(),
-            4,
-            "four reference kinds, four NOT EXISTS: {full}"
+            5,
+            "five reference kinds, five NOT EXISTS: {full}"
         );
         assert!(candidate_ids_sql().contains(&full));
         assert!(tally_sql().contains(&full));

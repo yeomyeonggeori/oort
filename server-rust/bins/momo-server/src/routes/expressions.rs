@@ -29,6 +29,12 @@ pub(crate) fn failure(error: Error) -> ApiError {
     };
     ApiError::coded(status, code, code)
 }
+/// ADR-0218 §19 Y2.5 · §20 Z2-7 (#6069): the two optional keys `proposedBy` · `selfRegistered` ride
+/// the one server setting that says the team's devices read the new list shape. Off (the old table), the
+/// answers carry neither.
+pub(crate) fn agent_keys(state: &AppState) -> bool {
+    state.expression_rendition_table == media::RenditionTable::Wide
+}
 pub(crate) fn invalid() -> ApiError {
     failure(Error::Invalid)
 }
@@ -140,7 +146,7 @@ pub async fn list(
     Query(q): Query<Since>,
 ) -> Result<Json<Value>, ApiError> {
     Ok(Json(
-        expressions::list(&state.pool, actor(&ws, &p)?, q.since)
+        expressions::list_with(&state.pool, actor(&ws, &p)?, q.since, agent_keys(&state))
             .await
             .map_err(failure)?,
     ))
@@ -173,7 +179,8 @@ async fn prepare(
     origin: Origin,
     bytes: Vec<u8>,
 ) -> Result<Response, ApiError> {
-    let (media, code, status) = match media::process(bytes).await {
+    let (media, code, status) = match media::process(bytes, state.expression_rendition_table).await
+    {
         Ok(media) => (Some(media), None, StatusCode::CREATED),
         Err(media::Rejected::Video) => (None, Some("video_processing_unavailable"), StatusCode::OK),
         Err(e) => return Err(media_error(e)),
@@ -223,7 +230,9 @@ pub async fn replace(
         return Err(failure(Error::NotFound));
     }
     let (_, bytes) = multipart(&state, request, false).await?;
-    let media = media::process(bytes).await.map_err(media_error)?;
+    let media = media::process(bytes, state.expression_rendition_table)
+        .await
+        .map_err(media_error)?;
     let replaced = match expressions::replace_draft(&state.pool, actor, id, media.clone()).await {
         // Not the caller's own direct draft: it may be a candidate of an open approval card.
         Err(Error::NotFound) => replace_candidate(&state, actor, id, media).await,
@@ -242,6 +251,7 @@ async fn replace_candidate(
     id: Uuid,
     media: media::Processed,
 ) -> Result<Value, Error> {
+    let message_refs_enabled = state.message_refs_enabled;
     expressions::transaction(&state.pool, actor, move |conn| {
         Box::pin(async move {
             let replaced =
@@ -256,8 +266,13 @@ async fn replace_candidate(
                 .bind(&replaced.card)
                 .execute(&mut *conn)
                 .await?;
-                momo_messaging::emit_message_edited_in_tx(conn, actor.workspace, message_id)
-                    .await?;
+                momo_messaging::emit_message_edited_in_tx(
+                    conn,
+                    actor.workspace,
+                    message_id,
+                    momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+                )
+                .await?;
             }
             Ok(replaced.draft)
         })
@@ -290,12 +305,13 @@ pub async fn patch(
     human(&p)?;
     let patch: Patch = json(request).await?;
     Ok(Json(
-        expressions::mutate(
+        expressions::mutate_with(
             &state.pool,
             actor(&ws, &p)?,
             id(&expression)?,
             Some(patch),
             None,
+            agent_keys(&state),
         )
         .await
         .map_err(failure)?,
@@ -308,9 +324,16 @@ pub async fn delete(
 ) -> Result<Json<Value>, ApiError> {
     human(&p)?;
     Ok(Json(
-        expressions::mutate(&state.pool, actor(&ws, &p)?, id(&expression)?, None, None)
-            .await
-            .map_err(failure)?,
+        expressions::mutate_with(
+            &state.pool,
+            actor(&ws, &p)?,
+            id(&expression)?,
+            None,
+            None,
+            agent_keys(&state),
+        )
+        .await
+        .map_err(failure)?,
     ))
 }
 pub async fn report(
@@ -322,12 +345,13 @@ pub async fn report(
     human(&p)?;
     let report: Report = json(request).await?;
     Ok(Json(
-        expressions::mutate(
+        expressions::mutate_with(
             &state.pool,
             actor(&ws, &p)?,
             id(&expression)?,
             None,
             Some(report),
+            agent_keys(&state),
         )
         .await
         .map_err(failure)?,
@@ -510,11 +534,14 @@ pub async fn import(
         let outcome = match fetch_source(&*state.unfurl_http, &source, SOURCE_DEADLINE).await {
             // A busy decoder is the server's retryable state, not the picture's: a 503 with
             // `Retry-After` and no draft, never a `source_timeout` card.
-            Ok(bytes) => match intake::picture_or_reason(bytes, None).await {
-                Ok(intake::Picture::Ready(processed)) => (Some(*processed), None),
-                Ok(intake::Picture::Manual(reason)) => (None, Some(reason)),
-                Err(intake::DecoderBusy) => return Err(ApiError::busy(2)),
-            },
+            Ok(bytes) => {
+                match intake::picture_or_reason(bytes, None, state.expression_rendition_table).await
+                {
+                    Ok(intake::Picture::Ready(processed)) => (Some(*processed), None),
+                    Ok(intake::Picture::Manual(reason)) => (None, Some(reason)),
+                    Err(intake::DecoderBusy) => return Err(ApiError::busy(2)),
+                }
+            }
             // The first hop is the address the caller named: private from the start is a
             // 400 with nothing stored, like a literal. (A refusal after a redirect is a card.)
             Err(refused) if refused.is_private_origin() => return Err(invalid()),

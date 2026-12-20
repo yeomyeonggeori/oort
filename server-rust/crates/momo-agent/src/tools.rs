@@ -312,6 +312,178 @@ pub const CATALOG: &[&str] = &[
     WORKSPACE_ACTION_PROPOSE,
 ];
 
+pub const MEMORY_SEARCH: &str = "oort_memory_search";
+pub const MEMORY_TOPICS: &str = "oort_memory_topics";
+
+/// Closed static list of built-in **private tool** names (#7379, ADR-0196 증보
+/// 2026-12-02 불변식 5).
+///
+/// A tool in this list takes the private lane in `momo-agent-worker`:
+/// - never writes `tool_call`, `tool_result`, or `approval_request` channel messages,
+/// - never emits a `toolcall` realtime frame or message outbox broadcast,
+/// - never creates an `approval` row or pauses for human approval,
+/// - records only `(tool, duration_ms, code)` in `agent_run_event` (`kind = 'tool_call'`),
+/// - never forwards raw tool output directly as a channel reply.
+///
+/// The lane is determined **strictly by code** — never by agent profile fields,
+/// tool arguments, or model output. Even a disabled tool stays on this list.
+pub const PRIVATE_TOOL_NAMES: &[&str] = &[MEMORY_SEARCH, MEMORY_TOPICS];
+
+/// Closed static reply used when a built-in private tool cannot continue into
+/// a final model answer (#7379, #7388).
+///
+/// Carries no tool name, no argument, and no tool output.
+pub const PRIVATE_TOOL_TURN_FALLBACK_REPLY: &str =
+    "비공개 도구 결과를 이어서 답할 수 없어 여기서 마쳤어요.";
+
+/// Maximum number of private read tool calls executed within a single built-in
+/// agent run (ADR-0196 증보 2026-12-02 · ADR-0229 D3, #7388).
+pub const PRIVATE_TOOL_MAX_CALLS: usize = 3;
+
+/// Maximum cumulative character budget across all private read tool results
+/// returned to the model within a single built-in agent run (ADR-0196 증보
+/// 2026-12-02 · ADR-0229 D3, #7388). Counted in Unicode scalar values.
+pub const PRIVATE_TOOL_RESULT_TOTAL_MAX_CHARS: usize = 6_000;
+
+/// Default cumulative token cap across model calls within one built-in agent
+/// private-tool loop (#7388). Configurable via `AGENT_PRIVATE_TOOL_LOOP_MAX_TOKENS`.
+pub const PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS: usize = 32_000;
+
+/// Closed refusal sentence fed back to the model when a 4th private read tool
+/// call is attempted after reaching [`PRIVATE_TOOL_MAX_CALLS`] (#7388).
+pub const PRIVATE_TOOL_CALL_CAP_NOTICE: &str =
+    "더 부를 수 없음(한 번의 실행에서 비공개 읽기 도구는 최대 3회까지예요). 지금까지 받은 결과만으로 바로 답해 주세요.";
+
+/// Closed refusal sentence fed back to the model when the cumulative result
+/// character budget ([`PRIVATE_TOOL_RESULT_TOTAL_MAX_CHARS`]) is already full
+/// (#7388).
+pub const PRIVATE_TOOL_CHARS_CAP_NOTICE: &str =
+    "더 부를 수 없음(한 번의 실행에서 비공개 읽기 도구 결과 누계 6,000자 한도에 도달했어요). 지금까지 받은 결과만으로 바로 답해 주세요.";
+
+/// Closed `agent_run_event.code` (`kind = 'tool_call'`) for a private tool call
+/// that succeeded (migration 133 `agent_run_event_tool_call_ck`).
+pub const PRIVATE_TOOL_LEDGER_CODE_OK: &str = "ok";
+
+/// Closed `agent_run_event.code` for a private tool call refused because the
+/// agent profile did not enable the tool.
+pub const PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED: &str = "not_authorized";
+
+/// Closed `agent_run_event.code` for a private tool call refused because the
+/// run's tool step cap was exhausted.
+pub const PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED: &str = "conflict";
+
+/// Closed error codes a private tool executor may record in `agent_run_event`
+/// (`kind = 'tool_call'`, migration 133 `agent_run_event_tool_call_ck`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrivateToolErrorCode {
+    InvalidArguments,
+    NotAuthorized,
+    Unavailable,
+    Conflict,
+    Internal,
+}
+
+impl PrivateToolErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PrivateToolErrorCode::InvalidArguments => "invalid_arguments",
+            PrivateToolErrorCode::NotAuthorized => "not_authorized",
+            PrivateToolErrorCode::Unavailable => "unavailable",
+            PrivateToolErrorCode::Conflict => "conflict",
+            PrivateToolErrorCode::Internal => "internal",
+        }
+    }
+}
+
+/// Whether a tool declaration demands human approval before running (#7379).
+///
+/// Approval-requiring tools are rejected at registration time from the private
+/// lane because an approval card would expose the call in the channel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrivateToolApprovalMode {
+    NoApproval,
+    RequiresApproval,
+}
+
+/// Why registering a tool into the private lane was rejected (#7379).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PrivateToolRegistrationError {
+    #[error("tool `{0}` requires approval and cannot join the private tool lane")]
+    RequiresApproval(String),
+    #[error("tool `{0}` is already in the public tool catalog")]
+    ConflictsWithPublicCatalog(String),
+    #[error("private tool name `{0}` must match ^oort_[a-z_]{{1,40}}$")]
+    InvalidLedgerName(String),
+    #[error("private tool `{0}` is already registered")]
+    DuplicateName(String),
+    #[error("private tool `{0}` is not in the closed PRIVATE_TOOL_NAMES list")]
+    NotInClosedList(String),
+}
+
+/// Exact Rust check for migration 133's `agent_run_event.tool` /
+/// `agent_run_tool_tally.tool` constraint (`^oort_[a-z_]{1,40}$`).
+pub fn is_valid_private_tool_ledger_name(name: &str) -> bool {
+    let Some(suffix) = name.strip_prefix("oort_") else {
+        return false;
+    };
+    (1..=40).contains(&suffix.len())
+        && suffix
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
+}
+
+/// Look up the canonical closed private tool name matching `tool_name`
+/// (case/whitespace/dash folded via [`normalize`]).
+pub fn canonical_private_tool_name(tool_name: &str) -> Option<&'static str> {
+    let normalized = normalize(tool_name);
+    PRIVATE_TOOL_NAMES
+        .iter()
+        .copied()
+        .find(|known| normalize(known) == normalized)
+}
+
+/// Is `tool_name` in the code-defined closed private tool list?
+///
+/// Determined solely by [`PRIVATE_TOOL_NAMES`] — never by profile settings,
+/// tool arguments, or model output.
+pub fn is_private_tool(tool_name: &str) -> bool {
+    canonical_private_tool_name(tool_name).is_some()
+}
+
+/// Validate a tool entry before registering it into the private lane (#7379).
+///
+/// Rejects:
+/// 1. any tool marked [`PrivateToolApprovalMode::RequiresApproval`],
+/// 2. any tool in [`CATALOG`] that requires approval (as `RequiresApproval`) or
+///    otherwise belongs to the public catalog (`ConflictsWithPublicCatalog`),
+/// 3. any name that does not satisfy migration 133's `^oort_[a-z_]{1,40}$`.
+pub fn validate_private_tool_registration(
+    name: &str,
+    approval_mode: PrivateToolApprovalMode,
+) -> Result<(), PrivateToolRegistrationError> {
+    if approval_mode == PrivateToolApprovalMode::RequiresApproval {
+        return Err(PrivateToolRegistrationError::RequiresApproval(
+            name.to_string(),
+        ));
+    }
+    if is_executable(name) {
+        if requires_approval(name, None) {
+            return Err(PrivateToolRegistrationError::RequiresApproval(
+                name.to_string(),
+            ));
+        }
+        return Err(PrivateToolRegistrationError::ConflictsWithPublicCatalog(
+            name.to_string(),
+        ));
+    }
+    if !is_valid_private_tool_ledger_name(name) {
+        return Err(PrivateToolRegistrationError::InvalidLedgerName(
+            name.to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// Capabilities the product already has that a **future** batch may expose as
 /// tools, kept as a list rather than as code.
 ///
@@ -445,10 +617,23 @@ pub fn catalog_definitions() -> Vec<ToolDefinition> {
         ToolDefinition {
             name: CARD_SUGGEST,
             // The model has to learn three things here: when (a person asked to
-            // connect an AI), that the card does the connecting (so it must
-            // not walk them through settings or ask for a key), and that the
-            // title is not its to write.
-            description: "Show the person who asked you a card they can act on              in place — use `ai.connect` when they ask to connect an AI              subscription or a team API key, `settings.open` (with `args.section`) when they ask where a setting is, and `work.request.open` (with `args.prompt`, and `args.harness` if they named Claude Code or Codex) when they ask you to hand coding work to their own Mac. Put your short answer in `body`;              the card itself is drawn by their app from their own settings, so              do not explain settings steps and never ask for a key, token or              password. The card's title and recipient are set by the server.",
+            // connect an AI, open a setting, hand coding work to their Mac, or
+            // customize how oort looks), that the card does the action on their
+            // own device (so it must not walk them through settings or ask for
+            // a key), and that the title is not its to write.
+            description: "Show the person who asked you a card they can act on \
+             in place — use `ai.connect` when they ask to connect an AI \
+             subscription or a team API key, `settings.open` (with `args.section`) \
+             when they ask where a setting is, `work.request.open` (with `args.prompt`, \
+             and `args.harness` if they named Claude Code or Codex) when they ask you \
+             to hand coding work to their own Mac, or a matching `appearance.*` command \
+             from the schema when they ask to customize how oort looks on their device \
+             or ask what they can customize. Pick values strictly from the schema's \
+             enums (or allowed color format), never invent colors, files, CSS, or URLs. \
+             Put your short answer in `body`; the card itself is drawn by their app \
+             from their own settings, so do not explain settings steps and never ask \
+             for a key, token or password. The card's title and recipient are set by \
+             the server.",
             parameters: card_suggest_parameters(),
         },
         ToolDefinition {
@@ -718,6 +903,36 @@ fn card_command_hint(id: &str) -> &'static str {
         crate::card_suggest::COMMAND_WORK_REQUEST_OPEN => {
             "`work.request.open` opens the person's own work-request sheet with your prompt filled in, for coding work on their own Mac (args: prompt, required; harness: claude or codex, optional). They read it and send it themselves."
         }
+        crate::card_suggest::COMMAND_APPEARANCE_THEME => {
+            "`appearance.theme` suggests a theme (args: theme, required)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_SCHEME => {
+            "`appearance.scheme` suggests a color scheme (args: scheme, required)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_ACCENT => {
+            "`appearance.accent` suggests an accent preset (args: accent, required)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_DISPLAY => {
+            "`appearance.display` suggests display options (args: at least one of fontSize, density, threadLayout)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_WALLPAPER => {
+            "`appearance.wallpaper` suggests a wallpaper id, two-stop linear gradient, or conversation image attachment:<uuid> (args: wallpaper, required)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_BUTTON_COLOR => {
+            "`appearance.buttonColor` suggests the primary button fill (args: button=primary, color, both required)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_BUTTON_SHAPE => {
+            "`appearance.buttonShape` suggests button shape or radius 0-24 (args: shape or radius, plus clamp only at 0/24)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_BUBBLE => {
+            "`appearance.bubble` suggests message bubble styling (args: at least one of bubbleMine, bubbleOther, bubbleCorner)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_RESET => {
+            "`appearance.reset` suggests reverting appearance changes (args: target, required)."
+        }
+        crate::card_suggest::COMMAND_APPEARANCE_GUIDE => {
+            "`appearance.guide` shows what can be customized on this device (args: empty)."
+        }
         _ => "",
     }
 }
@@ -754,13 +969,37 @@ fn card_suggest_parameters_of(commands: &[crate::card_suggest::SuggestableComman
 }
 
 /// What the helper's `card_suggest` tells the model. Only the commands its request offers are
-/// named (see [`card_command_hint`]); the tool's own sentence is about **when** and **what the
-/// card is**, never about how to write the title or whom it goes to — those are the server's.
-const HELPER_CARD_SUGGEST_DESCRIPTION: &str = "Give the person who asked you a card that opens their own work-request sheet, already filled in. Use it when they ask you to do coding work (fix a bug, write or change code in a repository): put what they want done in `args.prompt` in their own voice, with the details they gave you, and `args.harness` only if they named Claude Code (`claude`) or Codex (`codex`). Put one short sentence in `body`. The card runs nothing by itself: they read the prompt in the sheet and send it from their own Mac. You never read or run code, and never put a key, token or password in the prompt. The card's title and recipient are set by the server.";
+/// named (see [`card_command_hint`] and [`helper_card_suggest_description`]); the tool's own
+/// sentence is about **when** and **what the card is**, never about how to write the title or
+/// whom it goes to — those are the server's.
+const HELPER_CARD_SUGGEST_DESCRIPTION_WORK_REQUEST: &str = "Give the person who asked you a card that opens their own work-request sheet, already filled in. Use it when they ask you to do coding work (fix a bug, write or change code in a repository): put what they want done in `args.prompt` in their own voice, with the details they gave you, and `args.harness` only if they named Claude Code (`claude`) or Codex (`codex`). Put one short sentence in `body`. The card runs nothing by itself: they read the prompt in the sheet and send it from their own Mac. You never read or run code, and never put a key, token or password in the prompt. The card's title and recipient are set by the server.";
 
-/// The team AI helper's `card_suggest` (ADR-0201 증보 v3 B8 C1, #4972): the same tool, the same
-/// gate ([`crate::card_suggest::validate_suggestion_among`]), **narrowed to `command_ids`** — the
-/// commands this request's role bundles are on for
+const HELPER_CARD_SUGGEST_DESCRIPTION_APPEARANCE: &str = "Give the person who asked you a card to customize how oort looks on their own device (or to show what can be customized). Pick `commandId` and `args` strictly from this tool's schema enums and allowed value formats — never invent colors, files, CSS, or URLs. Put one short sentence in `body`. The card changes nothing on the server and nothing on their device until they tap apply themselves. The card's title and recipient are set by the server.";
+
+const HELPER_CARD_SUGGEST_DESCRIPTION_ALL: &str = "Give the person who asked you a card they can act on in their own app. For coding work (fix a bug, write or change code in a repository), use `work.request.open` with `args.prompt` in their own voice and `args.harness` only if they named Claude Code (`claude`) or Codex (`codex`) — they read the prompt in their sheet and send it from their own Mac; you never read or run code, and never put a key, token or password in the prompt. For appearance customization (or asking what can be customized), pick the matching `appearance.*` command and values strictly from this tool's schema enums and allowed value formats — never invent colors, files, CSS, or URLs; changes happen only when they tap apply on their own device. Put one short sentence in `body`. The card's title and recipient are set by the server.";
+
+fn helper_card_suggest_description(
+    commands: &[crate::card_suggest::SuggestableCommand],
+) -> &'static str {
+    let has_work_request = commands
+        .iter()
+        .any(|c| c.id == crate::card_suggest::COMMAND_WORK_REQUEST_OPEN);
+    let has_appearance = commands
+        .iter()
+        .any(|c| crate::card_suggest::APPEARANCE_SUGGESTABLE_COMMAND_IDS.contains(&c.id));
+    match (has_work_request, has_appearance) {
+        (true, true) => HELPER_CARD_SUGGEST_DESCRIPTION_ALL,
+        (true, false) => HELPER_CARD_SUGGEST_DESCRIPTION_WORK_REQUEST,
+        (false, true) => HELPER_CARD_SUGGEST_DESCRIPTION_APPEARANCE,
+        (false, false) => unreachable!(
+            "card_suggest_definition filters to TEAM_AI_SUGGESTABLE_COMMAND_IDS (work.request.open + appearance.*) and returns None when empty"
+        ),
+    }
+}
+
+/// The team AI helper's `card_suggest` (ADR-0201 증보 v3 B8 C1, #4972; ADR-0186 증보 v10 C10-5,
+/// #6653): the same tool, the same gate ([`crate::card_suggest::validate_suggestion_among`]),
+/// **narrowed to `command_ids`** — the commands this request's role bundles are on for
 /// ([`crate::team_ai_roles::TeamAiRoles::advertised_command_ids`]). `None` when nothing is on
 /// offer: a tool with no command to give is not offered at all, like the proposal tool with no
 /// `actionId` left. Ids that are not on the allow-list or not on
@@ -780,7 +1019,7 @@ pub fn card_suggest_definition(command_ids: &[&str]) -> Option<ToolDefinition> {
     }
     Some(ToolDefinition {
         name: CARD_SUGGEST,
-        description: HELPER_CARD_SUGGEST_DESCRIPTION,
+        description: helper_card_suggest_description(&commands),
         parameters: card_suggest_parameters_of(&commands),
     })
 }
@@ -882,6 +1121,289 @@ pub fn normalize(value: &str) -> String {
     value.trim().to_lowercase().replace('-', "_")
 }
 
+/// Default character cap for `tool_call` channel message `props.arguments` (#7366).
+pub const DEFAULT_TOOL_CALL_ARGS_MAX_CHARS: usize = 4_000;
+
+/// Default character cap for `tool_result` channel message `props.output` and `body` (#7366).
+pub const DEFAULT_TOOL_RESULT_MAX_CHARS: usize = 8_000;
+
+/// Upper bound on the truncation suffix length appended to a truncated value (#7366).
+///
+/// Even for `usize::MAX`, `"\n… [truncated, original length: 18446744073709551615 chars]"`
+/// is 60 Unicode scalar values, so 64 characters always covers one marker.
+pub const TOOL_TRUNCATION_MARKER_MAX_CHARS: usize = 64;
+
+/// Truncate a `tool_result` output string for storage and broadcast in the
+/// channel timeline (#7366).
+///
+/// Outputs at or below `max_chars` (counted in Unicode scalar values) are
+/// returned unchanged byte-for-byte. Longer outputs are cut on a character
+/// boundary at `max_chars` and given a trailing line naming the original
+/// character length.
+pub fn truncate_tool_result_output(output: &str, max_chars: usize) -> String {
+    if output.len() <= max_chars {
+        return output.to_string();
+    }
+    let mut chars = output.char_indices();
+    let Some((cut_byte, _)) = chars.nth(max_chars) else {
+        return output.to_string();
+    };
+    let total_chars = max_chars + 1 + chars.count();
+    format!(
+        "{}\n… [truncated, original length: {total_chars} chars]",
+        &output[..cut_byte]
+    )
+}
+
+/// Truncate a `tool_call` arguments JSON value for storage and broadcast in
+/// the channel timeline (#7366).
+///
+/// Values whose compact JSON serialization is at or below `max_chars` Unicode
+/// scalar values are returned untouched (byte-for-byte identical serialization).
+/// Larger values keep their JSON shape (an object stays an object with no new
+/// keys added) while shortening long string values and long array tails so the
+/// serialized length fits within `max_chars + TOOL_TRUNCATION_MARKER_MAX_CHARS`.
+pub fn truncate_tool_call_arguments(arguments: &Value, max_chars: usize) -> Value {
+    if json_char_len(arguments) <= max_chars {
+        return arguments.clone();
+    }
+    let hard_limit = max_chars.saturating_add(TOOL_TRUNCATION_MARKER_MAX_CHARS);
+
+    // Stage 1: shorten long string values while leaving structure and short values intact.
+    if let Some(capped) = max_string_cap_for_target(arguments, None, max_chars) {
+        return capped;
+    }
+    if let Some(capped) = max_string_cap_for_target(arguments, None, hard_limit) {
+        return capped;
+    }
+
+    // Stage 2: also trim long array tails, balancing string retention and array elements.
+    if max_array_len(arguments) > 0 {
+        for target in [max_chars, hard_limit] {
+            if let Some(capped) = fit_with_array_and_string_caps(arguments, max_chars, target) {
+                return capped;
+            }
+        }
+    }
+
+    // Stage 3: defensive fallback when key names / many scalar entries alone exceed the cap.
+    let moderate = apply_value_caps(arguments, Some(max_chars / 4), Some(16));
+    let trimmed = trim_value_to_budget(&moderate, max_chars, hard_limit);
+    if json_char_len(&trimmed) <= hard_limit {
+        return trimmed;
+    }
+    let minimal = apply_value_caps(arguments, Some(0), Some(0));
+    trim_value_to_budget(&minimal, max_chars, hard_limit)
+}
+
+fn json_char_len(value: &Value) -> usize {
+    serde_json::to_string(value)
+        .map(|s| s.chars().count())
+        .unwrap_or(0)
+}
+
+fn json_str_char_len(s: &str) -> usize {
+    serde_json::to_string(s)
+        .map(|encoded| encoded.chars().count())
+        .unwrap_or_else(|_| s.chars().count() + 2)
+}
+
+fn truncate_inline_string(s: &str, keep_chars: usize) -> String {
+    if s.len() <= keep_chars {
+        return s.to_string();
+    }
+    let mut chars = s.char_indices();
+    let Some((cut_byte, _)) = chars.nth(keep_chars) else {
+        return s.to_string();
+    };
+    let total_chars = keep_chars + 1 + chars.count();
+    format!(
+        "{}… [truncated, original length: {total_chars} chars]",
+        &s[..cut_byte]
+    )
+}
+
+fn max_string_chars(value: &Value) -> usize {
+    match value {
+        Value::String(s) => s.chars().count(),
+        Value::Array(items) => items.iter().map(max_string_chars).max().unwrap_or(0),
+        Value::Object(map) => map.values().map(max_string_chars).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn max_array_len(value: &Value) -> usize {
+    match value {
+        Value::Array(items) => items
+            .iter()
+            .map(max_array_len)
+            .max()
+            .unwrap_or(0)
+            .max(items.len()),
+        Value::Object(map) => map.values().map(max_array_len).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn apply_value_caps(value: &Value, str_cap: Option<usize>, arr_cap: Option<usize>) -> Value {
+    match value {
+        Value::String(s) => match str_cap {
+            Some(cap) => {
+                let candidate = truncate_inline_string(s, cap);
+                if json_str_char_len(&candidate) < json_str_char_len(s) {
+                    Value::String(candidate)
+                } else {
+                    Value::String(s.clone())
+                }
+            }
+            None => Value::String(s.clone()),
+        },
+        Value::Array(items) => {
+            let mapped: Vec<Value> = items
+                .iter()
+                .map(|item| apply_value_caps(item, str_cap, arr_cap))
+                .collect();
+            if let Some(cap) = arr_cap {
+                if mapped.len() > cap {
+                    let omitted = mapped.len() - cap;
+                    let mut candidate = mapped[..cap].to_vec();
+                    candidate.push(Value::String(format!(
+                        "… [truncated, {omitted} more items]"
+                    )));
+                    let candidate_value = Value::Array(candidate);
+                    let mapped_value = Value::Array(mapped);
+                    return if json_char_len(&candidate_value) < json_char_len(&mapped_value) {
+                        candidate_value
+                    } else {
+                        mapped_value
+                    };
+                }
+            }
+            Value::Array(mapped)
+        }
+        Value::Object(map) => {
+            let mut out = Map::with_capacity(map.len());
+            for (k, v) in map {
+                out.insert(k.clone(), apply_value_caps(v, str_cap, arr_cap));
+            }
+            Value::Object(out)
+        }
+        _ => value.clone(),
+    }
+}
+
+fn max_string_cap_for_target(
+    value: &Value,
+    arr_cap: Option<usize>,
+    target: usize,
+) -> Option<Value> {
+    let min_candidate = apply_value_caps(value, Some(0), arr_cap);
+    if json_char_len(&min_candidate) > target {
+        return None;
+    }
+    let mut lo = 0usize;
+    let mut hi = max_string_chars(value).min(target);
+    let mut best = min_candidate;
+    while lo < hi {
+        let mid = lo + (hi - lo).div_ceil(2);
+        let candidate = apply_value_caps(value, Some(mid), arr_cap);
+        if json_char_len(&candidate) <= target {
+            lo = mid;
+            best = candidate;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    Some(best)
+}
+
+fn max_array_cap_for_target(value: &Value, str_cap: Option<usize>, target: usize) -> Option<usize> {
+    if json_char_len(&apply_value_caps(value, str_cap, Some(0))) > target {
+        return None;
+    }
+    let mut lo = 0usize;
+    let mut hi = max_array_len(value).min(target);
+    while lo < hi {
+        let mid = lo + (hi - lo).div_ceil(2);
+        if json_char_len(&apply_value_caps(value, str_cap, Some(mid))) <= target {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    Some(lo)
+}
+
+fn fit_with_array_and_string_caps(
+    arguments: &Value,
+    max_chars: usize,
+    target: usize,
+) -> Option<Value> {
+    let str_probes = [
+        None,
+        Some(max_chars / 2),
+        Some(max_chars / 4),
+        Some(256),
+        Some(64),
+        Some(0),
+    ];
+    for str_probe in str_probes {
+        if let Some(best_arr_cap) = max_array_cap_for_target(arguments, str_probe, target) {
+            if str_probe.is_none() {
+                return Some(apply_value_caps(arguments, None, Some(best_arr_cap)));
+            }
+            if let Some(best) = max_string_cap_for_target(arguments, Some(best_arr_cap), target) {
+                return Some(best);
+            }
+            return Some(apply_value_caps(arguments, str_probe, Some(best_arr_cap)));
+        }
+    }
+    None
+}
+
+fn trim_value_to_budget(value: &Value, target: usize, hard_limit: usize) -> Value {
+    if json_char_len(value) <= hard_limit {
+        return value.clone();
+    }
+    match value {
+        Value::Object(map) => {
+            let mut out = Map::new();
+            for (k, v) in map {
+                out.insert(k.clone(), v.clone());
+                if json_char_len(&Value::Object(out.clone())) <= target {
+                    continue;
+                }
+                out.remove(k);
+                if v.is_object() {
+                    let current_len = json_char_len(&Value::Object(out.clone()));
+                    let key_overhead = json_str_char_len(k) + 2;
+                    let remaining = target.saturating_sub(current_len + key_overhead);
+                    if remaining >= 2 {
+                        let child = trim_value_to_budget(v, remaining, remaining);
+                        out.insert(k.clone(), child);
+                        if json_char_len(&Value::Object(out.clone())) > target {
+                            out.remove(k);
+                        }
+                    }
+                }
+            }
+            Value::Object(out)
+        }
+        Value::Array(items) => {
+            let mut out = Vec::new();
+            for item in items {
+                out.push(item.clone());
+                if json_char_len(&Value::Array(out.clone())) > target {
+                    out.pop();
+                    break;
+                }
+            }
+            Value::Array(out)
+        }
+        _ => value.clone(),
+    }
+}
+
 /// One tool call as the provider reported it.
 ///
 /// `arguments` is a `Value` rather than a `String` because the wire delivers it
@@ -907,6 +1429,20 @@ impl ToolCall {
         let mut props = Map::new();
         props.insert("name".into(), Value::String(self.name.clone()));
         props.insert("arguments".into(), self.arguments.clone());
+        props.insert("call_id".into(), Value::String(self.call_id.clone()));
+        Value::Object(props)
+    }
+
+    /// `message.props` for a `tool_call` channel message with `arguments`
+    /// capped for storage and broadcast (#7366). Keeps the exact
+    /// `{name, arguments, call_id}` key set with no added keys.
+    pub fn capped_message_props(&self, max_args_chars: usize) -> Value {
+        let mut props = Map::new();
+        props.insert("name".into(), Value::String(self.name.clone()));
+        props.insert(
+            "arguments".into(),
+            truncate_tool_call_arguments(&self.arguments, max_args_chars),
+        );
         props.insert("call_id".into(), Value::String(self.call_id.clone()));
         Value::Object(props)
     }
@@ -957,6 +1493,18 @@ impl ToolResult {
 
     pub fn message_body(&self) -> String {
         self.output.clone()
+    }
+
+    /// A copy of this result with `output` capped for channel storage and
+    /// broadcast (#7366). Both `message_props()["output"]` and `message_body()`
+    /// read from this capped copy while the caller retains the untouched
+    /// original for model continuation or direct turn answers.
+    pub fn capped_for_message(&self, max_output_chars: usize) -> ToolResult {
+        ToolResult {
+            call_id: self.call_id.clone(),
+            output: truncate_tool_result_output(&self.output, max_output_chars),
+            is_error: self.is_error,
+        }
     }
 }
 
@@ -1075,6 +1623,10 @@ pub enum ApprovalReason {
     /// ([`CARD_SUGGEST`], ADR-0186 증보 G1 · ADR-0114 D5 exception). Named by the
     /// tool, like [`Self::HumanIsTheAction`], because no grant authored it.
     SuggestionOnly,
+    /// Closed private read-only tool ([`PRIVATE_TOOL_NAMES`], #7379).
+    /// Runs without an approval card; profile enablement and runtime gates
+    /// guard execution instead.
+    PrivateReadOnly,
 }
 
 impl ApprovalReason {
@@ -1086,13 +1638,16 @@ impl ApprovalReason {
             ApprovalReason::ExemptReadOnly => "exempt_read_only",
             ApprovalReason::HumanIsTheAction => "human_is_the_action",
             ApprovalReason::SuggestionOnly => "suggestion_only",
+            ApprovalReason::PrivateReadOnly => "private_read_only",
         }
     }
 
     pub fn requires_approval(self) -> bool {
         !matches!(
             self,
-            ApprovalReason::ExemptReadOnly | ApprovalReason::SuggestionOnly
+            ApprovalReason::ExemptReadOnly
+                | ApprovalReason::SuggestionOnly
+                | ApprovalReason::PrivateReadOnly
         )
     }
 }
@@ -1133,6 +1688,9 @@ pub fn approval_reason(tool_name: &str, grants: Option<&[ToolGrant]>) -> Approva
         || normalize(tool_name) == normalize(WORKSPACE_ACTION_PROPOSE)
     {
         return ApprovalReason::SuggestionOnly;
+    }
+    if is_private_tool(tool_name) {
+        return ApprovalReason::PrivateReadOnly;
     }
     let Some(grants) = grants else {
         return ApprovalReason::GrantMissingOrAmbiguous;
@@ -1176,10 +1734,12 @@ pub fn approval_reason(tool_name: &str, grants: Option<&[ToolGrant]>) -> Approva
 /// `true` means "refuse this call": the tool is exempt by name and absent from
 /// `enabled`. Matching is [`normalize`], the executor's rule.
 pub fn exempt_tool_not_enabled(tool_name: &str, enabled: &[ToolDefinition]) -> bool {
-    approval_reason(tool_name, None) == ApprovalReason::SuggestionOnly
-        && !enabled
-            .iter()
-            .any(|definition| normalize(definition.name) == normalize(tool_name))
+    matches!(
+        approval_reason(tool_name, None),
+        ApprovalReason::SuggestionOnly | ApprovalReason::PrivateReadOnly
+    ) && !enabled
+        .iter()
+        .any(|definition| normalize(definition.name) == normalize(tool_name))
 }
 
 /// The `tool_result` for [`exempt_tool_not_enabled`].
@@ -1950,5 +2510,364 @@ mod tests {
         assert!(whole.contains(COMMAND_WORK_REQUEST_OPEN));
         // It is the same tool the executors and the exemption know by name.
         assert!(is_executable(CARD_SUGGEST));
+    }
+
+    #[test]
+    fn helper_card_suggest_advertises_work_request_and_ten_appearance_commands() {
+        use crate::card_suggest::{
+            APPEARANCE_SUGGESTABLE_COMMAND_IDS, COMMAND_AI_CONNECT, COMMAND_SETTINGS_OPEN,
+            COMMAND_WORK_REQUEST_OPEN,
+        };
+        use crate::team_ai_roles::TeamAiRoles;
+
+        fn enum_of(definition: &ToolDefinition) -> Vec<&str> {
+            definition.parameters["properties"]["commandId"]["enum"]
+                .as_array()
+                .expect("enum")
+                .iter()
+                .map(|v| v.as_str().expect("str"))
+                .collect()
+        }
+
+        // Default (all bundles on): work.request.open + 10 appearance commands = 11.
+        let advertised = TeamAiRoles::default().advertised_command_ids();
+        let definition = card_suggest_definition(&advertised)
+            .expect("helper offers work.request.open + 10 appearance commands");
+        let mut expected_all = vec![COMMAND_WORK_REQUEST_OPEN];
+        expected_all.extend_from_slice(&APPEARANCE_SUGGESTABLE_COMMAND_IDS);
+        assert_eq!(enum_of(&definition), expected_all);
+        for other in [
+            COMMAND_AI_CONNECT,
+            COMMAND_SETTINGS_OPEN,
+            "team_key",
+            "section",
+        ] {
+            assert!(
+                !format!("{} {}", definition.description, definition.parameters).contains(other),
+                "helper must not advertise {other}"
+            );
+        }
+
+        // All bundles explicitly turned off: only the 10 appearance commands, zero mention of
+        // `work.request.open` / `prompt` / `harness` / Claude Code / Codex.
+        let all_off_advertised = TeamAiRoles::all_off().advertised_command_ids();
+        let all_off_def = card_suggest_definition(&all_off_advertised)
+            .expect("all-bundles-off turn still offers the ten appearance commands");
+        assert_eq!(enum_of(&all_off_def), APPEARANCE_SUGGESTABLE_COMMAND_IDS);
+        let all_off_whole = format!("{} {}", all_off_def.description, all_off_def.parameters);
+        for gone in [
+            COMMAND_WORK_REQUEST_OPEN,
+            "work-request",
+            "args.prompt",
+            "args.harness",
+            "Claude Code",
+            "Codex",
+        ] {
+            assert!(
+                !all_off_whole.contains(gone),
+                "all-off tool leaked `{gone}`: {all_off_whole}"
+            );
+        }
+
+        // Unreadable settings turn: zero commands, so the tool is not offered at all.
+        let unreadable_advertised = TeamAiRoles::unreadable().advertised_command_ids();
+        assert!(unreadable_advertised.is_empty());
+        assert!(card_suggest_definition(&unreadable_advertised).is_none());
+    }
+
+    #[test]
+    #[should_panic(expected = "TEAM_AI_SUGGESTABLE_COMMAND_IDS")]
+    fn helper_card_suggest_description_unreachable_branch_panics() {
+        let _ = helper_card_suggest_description(&[]);
+    }
+
+    // ---- #7366: tool_call / tool_result storage caps -----------------------
+
+    #[test]
+    fn t7366_tool_result_output_cap_boundary_and_multibyte_char_boundary() {
+        // Exactly 8,000 chars: unchanged byte-for-byte (ASCII and Korean).
+        let exact_ascii = "a".repeat(DEFAULT_TOOL_RESULT_MAX_CHARS);
+        assert_eq!(
+            truncate_tool_result_output(&exact_ascii, DEFAULT_TOOL_RESULT_MAX_CHARS),
+            exact_ascii
+        );
+        let exact_korean = "가".repeat(DEFAULT_TOOL_RESULT_MAX_CHARS);
+        assert_eq!(
+            truncate_tool_result_output(&exact_korean, DEFAULT_TOOL_RESULT_MAX_CHARS),
+            exact_korean
+        );
+
+        // 8,001 chars: cut cleanly on character boundary at 8,000 + marker line with original length.
+        let over_korean = format!("{}끝", "가".repeat(DEFAULT_TOOL_RESULT_MAX_CHARS));
+        let capped = truncate_tool_result_output(&over_korean, DEFAULT_TOOL_RESULT_MAX_CHARS);
+        assert_eq!(
+            capped,
+            format!("{exact_korean}\n… [truncated, original length: 8001 chars]")
+        );
+        assert!(!capped.contains('끝'));
+
+        // Emoji (4-byte UTF-8) boundary check.
+        let emojis = "🚀".repeat(12);
+        let capped_emoji = truncate_tool_result_output(&emojis, 5);
+        assert_eq!(
+            capped_emoji,
+            format!(
+                "{}\n… [truncated, original length: 12 chars]",
+                "🚀".repeat(5)
+            )
+        );
+
+        // `ToolResult::capped_for_message` caps both `props.output` and `body`, preserves keys,
+        // and leaves the original `ToolResult` intact.
+        let original = ToolResult::ok("call_1", over_korean.clone());
+        let stored = original.capped_for_message(DEFAULT_TOOL_RESULT_MAX_CHARS);
+        assert_eq!(original.output, over_korean);
+        let props = stored.message_props();
+        let obj = props.as_object().expect("tool_result props object");
+        let mut keys: Vec<&str> = obj.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["call_id", "is_error", "output"]);
+        assert_eq!(obj["output"].as_str(), Some(capped.as_str()));
+        assert_eq!(stored.message_body(), capped);
+    }
+
+    #[test]
+    fn t7366_tool_call_arguments_cap_preserves_shape_and_exact_small_bytes() {
+        // Under and exactly at 4,000 serialized chars: byte-for-byte identical.
+        let prefix = r#"{"text":""#;
+        let suffix = r#""}"#;
+        let fill_len = DEFAULT_TOOL_CALL_ARGS_MAX_CHARS - prefix.len() - suffix.len();
+        let exact = json!({"text": "x".repeat(fill_len)});
+        let exact_serialized = serde_json::to_string(&exact).expect("serialize");
+        assert_eq!(
+            exact_serialized.chars().count(),
+            DEFAULT_TOOL_CALL_ARGS_MAX_CHARS
+        );
+        let kept = truncate_tool_call_arguments(&exact, DEFAULT_TOOL_CALL_ARGS_MAX_CHARS);
+        assert_eq!(serde_json::to_string(&kept).unwrap(), exact_serialized);
+
+        // Over 4,000 chars with a long string value: stays an object, no new keys, short keys untouched.
+        let big = json!({
+            "session_id": "sess-123",
+            "payload": "한".repeat(5_500),
+        });
+        let call = ToolCall {
+            call_id: "call_big".into(),
+            name: WORK_SESSION_END.into(),
+            arguments: big.clone(),
+        };
+        let props = call.capped_message_props(DEFAULT_TOOL_CALL_ARGS_MAX_CHARS);
+        let top = props.as_object().expect("top props object");
+        let mut top_keys: Vec<&str> = top.keys().map(String::as_str).collect();
+        top_keys.sort_unstable();
+        assert_eq!(top_keys, ["arguments", "call_id", "name"]);
+
+        let args_obj = top["arguments"]
+            .as_object()
+            .expect("arguments stays object");
+        let mut arg_keys: Vec<&str> = args_obj.keys().map(String::as_str).collect();
+        arg_keys.sort_unstable();
+        assert_eq!(arg_keys, ["payload", "session_id"]);
+        assert_eq!(args_obj["session_id"], json!("sess-123"));
+        let payload_str = args_obj["payload"].as_str().expect("payload stays string");
+        assert!(
+            payload_str.contains("original length: 5500 chars"),
+            "{payload_str}"
+        );
+        let serialized_len = serde_json::to_string(&top["arguments"])
+            .unwrap()
+            .chars()
+            .count();
+        assert!(
+            serialized_len <= DEFAULT_TOOL_CALL_ARGS_MAX_CHARS + TOOL_TRUNCATION_MARKER_MAX_CHARS,
+            "serialized_len={serialized_len}"
+        );
+    }
+
+    #[test]
+    fn t7366_tool_call_arguments_cap_trims_long_arrays_and_many_keys_safely() {
+        // Long array of short strings: keeps head elements and trims tail with count marker.
+        let items: Vec<Value> = (0..1_000)
+            .map(|i| Value::String(format!("item-{i:04}")))
+            .collect();
+        let arr_args = json!({"tag": "keep", "items": items});
+        let capped_arr = truncate_tool_call_arguments(&arr_args, DEFAULT_TOOL_CALL_ARGS_MAX_CHARS);
+        let arr_obj = capped_arr.as_object().expect("object");
+        assert_eq!(arr_obj["tag"], json!("keep"));
+        let kept_items = arr_obj["items"].as_array().expect("items stays array");
+        assert!(kept_items.len() < 1_000);
+        let tail = kept_items
+            .last()
+            .and_then(Value::as_str)
+            .expect("tail truncation marker");
+        assert!(tail.contains("more items"), "{tail}");
+        let serialized_len = serde_json::to_string(&capped_arr).unwrap().chars().count();
+        assert!(
+            serialized_len <= DEFAULT_TOOL_CALL_ARGS_MAX_CHARS + TOOL_TRUNCATION_MARKER_MAX_CHARS,
+            "serialized_len={serialized_len}"
+        );
+
+        // Many scalar keys without strings or arrays: still stays an object under the cap with no added keys.
+        let mut many_keys = Map::new();
+        for i in 0..800 {
+            many_keys.insert(format!("field_{i:04}"), json!(i));
+        }
+        let many_args = Value::Object(many_keys.clone());
+        let capped_many =
+            truncate_tool_call_arguments(&many_args, DEFAULT_TOOL_CALL_ARGS_MAX_CHARS);
+        let capped_many_obj = capped_many.as_object().expect("object");
+        for k in capped_many_obj.keys() {
+            assert!(many_keys.contains_key(k), "must not add synthetic key {k}");
+        }
+        let many_len = serde_json::to_string(&capped_many).unwrap().chars().count();
+        assert!(
+            many_len <= DEFAULT_TOOL_CALL_ARGS_MAX_CHARS + TOOL_TRUNCATION_MARKER_MAX_CHARS,
+            "many_len={many_len}"
+        );
+
+        // Escaped quotes/newlines are counted by serialized JSON length, not raw char length.
+        let escaped = json!({"text": "\n".repeat(3_500)});
+        let capped_escaped =
+            truncate_tool_call_arguments(&escaped, DEFAULT_TOOL_CALL_ARGS_MAX_CHARS);
+        let escaped_len = serde_json::to_string(&capped_escaped)
+            .unwrap()
+            .chars()
+            .count();
+        assert!(
+            escaped_len <= DEFAULT_TOOL_CALL_ARGS_MAX_CHARS + TOOL_TRUNCATION_MARKER_MAX_CHARS,
+            "escaped_len={escaped_len}"
+        );
+    }
+
+    #[test]
+    fn t7379_private_tool_registration_rejects_approval_tools_and_invalid_names() {
+        // Every tool in the static closed list must pass registration validation and
+        // never require approval.
+        for name in PRIVATE_TOOL_NAMES {
+            assert!(
+                validate_private_tool_registration(name, PrivateToolApprovalMode::NoApproval)
+                    .is_ok(),
+                "PRIVATE_TOOL_NAMES entry {name} must be valid"
+            );
+            assert!(
+                !requires_approval(name, None),
+                "PRIVATE_TOOL_NAMES entry {name} must not require approval"
+            );
+            assert!(is_private_tool(name));
+        }
+
+        // Approval-requiring tools are always rejected at registration time.
+        for approval_tool in [
+            WORK_SESSION_END,
+            WORK_SESSION_SPAWN,
+            WORK_SESSION_LOGIN_HANDOFF,
+        ] {
+            assert_eq!(
+                validate_private_tool_registration(
+                    approval_tool,
+                    PrivateToolApprovalMode::NoApproval
+                ),
+                Err(PrivateToolRegistrationError::RequiresApproval(
+                    approval_tool.to_string()
+                )),
+                "{approval_tool} must be rejected as RequiresApproval"
+            );
+        }
+
+        // Even a syntactically valid oort_* name marked RequiresApproval is rejected.
+        assert_eq!(
+            validate_private_tool_registration(
+                "oort_private_probe",
+                PrivateToolApprovalMode::RequiresApproval
+            ),
+            Err(PrivateToolRegistrationError::RequiresApproval(
+                "oort_private_probe".to_string()
+            ))
+        );
+
+        // Public suggestion tools cannot be silently moved into the private lane either.
+        for public_exempt in [CARD_SUGGEST, MEMORY_SUGGEST, WORKSPACE_ACTION_PROPOSE] {
+            assert_eq!(
+                validate_private_tool_registration(
+                    public_exempt,
+                    PrivateToolApprovalMode::NoApproval
+                ),
+                Err(PrivateToolRegistrationError::ConflictsWithPublicCatalog(
+                    public_exempt.to_string()
+                ))
+            );
+            assert!(
+                !is_private_tool(public_exempt),
+                "{public_exempt} must stay in the public lane"
+            );
+        }
+
+        // Invalid ledger names fail the migration-133 ^oort_[a-z_]{1,40}$ check.
+        for bad in [
+            "",
+            "oort_",
+            "memory_search",
+            "oort_Memory_Search",
+            "oort_memory-search",
+            "oort_memory.search",
+            "oort_123",
+            &format!("oort_{}", "a".repeat(41)),
+        ] {
+            assert_eq!(
+                validate_private_tool_registration(bad, PrivateToolApprovalMode::NoApproval),
+                Err(PrivateToolRegistrationError::InvalidLedgerName(
+                    bad.to_string()
+                )),
+                "bad name {bad:?} must be rejected"
+            );
+        }
+
+        // Valid oort_* names with NoApproval succeed.
+        assert_eq!(
+            validate_private_tool_registration(
+                "oort_private_probe",
+                PrivateToolApprovalMode::NoApproval
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            validate_private_tool_registration(
+                &format!("oort_{}", "a".repeat(40)),
+                PrivateToolApprovalMode::NoApproval
+            ),
+            Ok(())
+        );
+
+        // Closed ledger error codes are non-empty snake_case matching migration 133.
+        let allowed = [
+            "ok",
+            "invalid_arguments",
+            "not_authorized",
+            "unavailable",
+            "conflict",
+            "already_claimed",
+            "claim_expired",
+            "internal",
+        ];
+        for code in [
+            PRIVATE_TOOL_LEDGER_CODE_OK,
+            PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
+            PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED,
+            PrivateToolErrorCode::InvalidArguments.as_str(),
+            PrivateToolErrorCode::NotAuthorized.as_str(),
+            PrivateToolErrorCode::Unavailable.as_str(),
+            PrivateToolErrorCode::Conflict.as_str(),
+            PrivateToolErrorCode::Internal.as_str(),
+        ] {
+            assert!(
+                allowed.contains(&code),
+                "ledger code {code} not in migration 133 closed set"
+            );
+        }
+        assert!(!ApprovalReason::PrivateReadOnly.requires_approval());
+        assert_eq!(
+            ApprovalReason::PrivateReadOnly.as_str(),
+            "private_read_only"
+        );
     }
 }
