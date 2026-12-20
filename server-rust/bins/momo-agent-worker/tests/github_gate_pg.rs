@@ -24,6 +24,7 @@
 //! | `the_default_egress_policy_refuses_a_loopback_github` | build the client outside the egress guard |
 //! | `a_call_whose_audit_line_cannot_be_written_is_refused` | answer although the audit line failed |
 
+use std::collections::HashMap;
 use std::io::Write as _;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -60,6 +61,12 @@ const APP_ID: i64 = 4242;
 const FILE_BODY: &[u8] = b"# widgets\nFILE-BODY-MARKER-6853\n";
 const BASE_COMMIT_SHA: &str = "1111111111111111111111111111111111111111";
 const BASE_TREE_SHA: &str = "2222222222222222222222222222222222222222";
+const SRC_TREE_SHA: &str = "2222222222222222222222222222222222222223";
+const OLD_TREE_SHA: &str = "2222222222222222222222222222222222222224";
+const EXISTING_FIX_BLOB_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1";
+const EXISTING_DEAD_BLOB_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2";
+const EXISTING_FIX_BODY: &[u8] = b"// existing fix.rs\n";
+const EXISTING_DEAD_BODY: &[u8] = b"old unused text\n";
 const NEW_TREE_SHA: &str = "3333333333333333333333333333333333333333";
 const NEW_COMMIT_SHA: &str = "4444444444444444444444444444444444444444";
 const RAW_GITHUB_ERROR_MARKER: &str = "GITHUB-RAW-ERROR-MARKER-7753";
@@ -145,6 +152,8 @@ struct BranchPrMock {
     ref_conflict: bool,
     fail_pull_status: Option<u16>,
     pr_number: u64,
+    trees: HashMap<String, Value>,
+    blobs: HashMap<String, (String, Vec<u8>)>,
 }
 
 impl Default for BranchPrMock {
@@ -155,6 +164,67 @@ impl Default for BranchPrMock {
             ref_conflict: false,
             fail_pull_status: None,
             pr_number: 345,
+            trees: HashMap::from([
+                (
+                    BASE_TREE_SHA.to_string(),
+                    json!({
+                        "sha": BASE_TREE_SHA,
+                        "truncated": false,
+                        "tree": [
+                            {"path": "src", "mode": "040000", "type": "tree", "sha": SRC_TREE_SHA},
+                            {"path": "old", "mode": "040000", "type": "tree", "sha": OLD_TREE_SHA},
+                        ]
+                    }),
+                ),
+                (
+                    SRC_TREE_SHA.to_string(),
+                    json!({
+                        "sha": SRC_TREE_SHA,
+                        "truncated": false,
+                        "tree": [
+                            {
+                                "path": "fix.rs",
+                                "mode": "100644",
+                                "type": "blob",
+                                "sha": EXISTING_FIX_BLOB_SHA,
+                                "size": EXISTING_FIX_BODY.len()
+                            }
+                        ]
+                    }),
+                ),
+                (
+                    OLD_TREE_SHA.to_string(),
+                    json!({
+                        "sha": OLD_TREE_SHA,
+                        "truncated": false,
+                        "tree": [
+                            {
+                                "path": "dead.txt",
+                                "mode": "100644",
+                                "type": "blob",
+                                "sha": EXISTING_DEAD_BLOB_SHA,
+                                "size": EXISTING_DEAD_BODY.len()
+                            }
+                        ]
+                    }),
+                ),
+            ]),
+            blobs: HashMap::from([
+                (
+                    EXISTING_FIX_BLOB_SHA.to_string(),
+                    (
+                        "application/vnd.github.raw; charset=utf-8".into(),
+                        EXISTING_FIX_BODY.to_vec(),
+                    ),
+                ),
+                (
+                    EXISTING_DEAD_BLOB_SHA.to_string(),
+                    (
+                        "application/vnd.github.raw".into(),
+                        EXISTING_DEAD_BODY.to_vec(),
+                    ),
+                ),
+            ]),
         }
     }
 }
@@ -347,6 +417,30 @@ async fn handle(
                 axum::Json(
                     json!({"message": format!("Branch not found {RAW_GITHUB_ERROR_MARKER}")}),
                 ),
+            )
+                .into_response();
+        }
+        if let Some((_, tree_sha)) = path.split_once("/git/trees/") {
+            if let Some(tree) = state.branch_pr.trees.get(tree_sha) {
+                return axum::Json(tree.clone()).into_response();
+            }
+            return (
+                StatusCode::NOT_FOUND,
+                axum::Json(json!({"message": format!("Tree not found {RAW_GITHUB_ERROR_MARKER}")})),
+            )
+                .into_response();
+        }
+        if let Some((_, blob_sha)) = path.split_once("/git/blobs/") {
+            if let Some((content_type, bytes)) = state.branch_pr.blobs.get(blob_sha) {
+                return (
+                    [(axum::http::header::CONTENT_TYPE, content_type.clone())],
+                    bytes.clone(),
+                )
+                    .into_response();
+            }
+            return (
+                StatusCode::NOT_FOUND,
+                axum::Json(json!({"message": format!("Blob not found {RAW_GITHUB_ERROR_MARKER}")})),
             )
                 .into_response();
         }
@@ -1895,6 +1989,26 @@ async fn open_branch_pr_mints_narrowed_write_token_opens_pr_audits_and_revokes()
                     "GET".into(),
                     "/repos/acme/widgets/branches/oort%2Fsignal%2F42-01234567".into(),
                 ),
+                (
+                    "GET".into(),
+                    format!("/repos/acme/widgets/git/trees/{BASE_TREE_SHA}"),
+                ),
+                (
+                    "GET".into(),
+                    format!("/repos/acme/widgets/git/trees/{SRC_TREE_SHA}"),
+                ),
+                (
+                    "GET".into(),
+                    format!("/repos/acme/widgets/git/blobs/{EXISTING_FIX_BLOB_SHA}"),
+                ),
+                (
+                    "GET".into(),
+                    format!("/repos/acme/widgets/git/trees/{OLD_TREE_SHA}"),
+                ),
+                (
+                    "GET".into(),
+                    format!("/repos/acme/widgets/git/blobs/{EXISTING_DEAD_BLOB_SHA}"),
+                ),
                 ("POST".into(), "/repos/acme/widgets/git/trees".into()),
                 ("POST".into(), "/repos/acme/widgets/git/commits".into()),
                 ("POST".into(), "/repos/acme/widgets/git/refs".into()),
@@ -2062,7 +2176,13 @@ async fn open_branch_pr_refuses_denied_paths_limits_conflicts_wider_grants_and_r
     // 1. Denied paths, bad paths, bad modes, binary, >50 files, >512KiB -> 0 GitHub calls.
     let zero_mock = mock(MockSpec::default()).await;
     let zero_gate = gate_with_branch_pr(&zero_mock, Some(MASTER), false, true).await;
-    for denied in [".GitHub/workflows/ci.yml", ".gitmodules", "INFRA/deploy.sh"] {
+    for denied in [
+        ".GitHub/workflows/ci.yml",
+        ".gitmodules",
+        "INFRA/deploy.sh",
+        "infra",
+        "INFRA",
+    ] {
         let job = GateJob::OpenBranchPr(branch_pr_input(
             "acme/widgets",
             vec![
@@ -2074,6 +2194,26 @@ async fn open_branch_pr_refuses_denied_paths_limits_conflicts_wider_grants_and_r
             zero_gate.run(&caller, job).await.err(),
             Some(GateRefusal::DeniedPath),
             "{denied}"
+        );
+    }
+    for collision in [
+        vec![
+            text_change("src/sub", "100644", "a"),
+            text_change("src/sub/file.rs", "100644", "b"),
+        ],
+        vec![
+            text_change("src/sub/file.rs", "100644", "b"),
+            FileChange {
+                path: "SRC/SUB".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+        ],
+    ] {
+        let job = GateJob::OpenBranchPr(branch_pr_input("acme/widgets", collision));
+        assert_eq!(
+            zero_gate.run(&caller, job).await.err(),
+            Some(GateRefusal::InvalidInput)
         );
     }
     for bad in [
@@ -2224,5 +2364,296 @@ async fn open_branch_pr_refuses_denied_paths_limits_conflicts_wider_grants_and_r
                 "{place} leaked raw GitHub error text"
             );
         }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn open_branch_pr_verifies_base_tree_and_refuses_prohibited_existing_targets_with_zero_writes(
+) {
+    const NESTED_TREE_SHA: &str = "2222222222222222222222222222222222222225";
+    const DOCS_TREE_SHA: &str = "2222222222222222222222222222222222222226";
+    const VENDOR_TREE_SHA: &str = "2222222222222222222222222222222222222227";
+    const ASSETS_TREE_SHA: &str = "2222222222222222222222222222222222222228";
+    const WEIRD_TREE_SHA: &str = "2222222222222222222222222222222222222229";
+    const SYMLINK_BLOB_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3";
+    const SUBMODULE_COMMIT_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4";
+    const BINARY_BLOB_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5";
+    const JSON_WRAP_BLOB_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6";
+
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let world = seed(&su).await;
+    approve_write_grant(&su, 501).await;
+    let caller = GateCaller {
+        workspace_id: world.a,
+        run_id: Some(world.run_a),
+    };
+
+    let png_bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00];
+    let rich_branch_pr = || {
+        let mut base = BranchPrMock::default();
+        base.trees.insert(
+            BASE_TREE_SHA.to_string(),
+            json!({
+                "sha": BASE_TREE_SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": "src", "mode": "040000", "type": "tree", "sha": SRC_TREE_SHA},
+                    {"path": "old", "mode": "040000", "type": "tree", "sha": OLD_TREE_SHA},
+                    {"path": "nested", "mode": "040000", "type": "tree", "sha": NESTED_TREE_SHA},
+                    {"path": "docs", "mode": "040000", "type": "tree", "sha": DOCS_TREE_SHA},
+                    {"path": "vendor", "mode": "040000", "type": "tree", "sha": VENDOR_TREE_SHA},
+                    {"path": "assets", "mode": "040000", "type": "tree", "sha": ASSETS_TREE_SHA},
+                    {"path": "weird", "mode": "040000", "type": "tree", "sha": WEIRD_TREE_SHA},
+                ]
+            }),
+        );
+        base.trees.insert(
+            NESTED_TREE_SHA.to_string(),
+            json!({
+                "sha": NESTED_TREE_SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": ".gitmodules", "mode": "100644", "type": "blob", "sha": EXISTING_FIX_BLOB_SHA, "size": EXISTING_FIX_BODY.len()}
+                ]
+            }),
+        );
+        base.trees.insert(
+            DOCS_TREE_SHA.to_string(),
+            json!({
+                "sha": DOCS_TREE_SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": "current", "mode": "120000", "type": "blob", "sha": SYMLINK_BLOB_SHA, "size": 9}
+                ]
+            }),
+        );
+        base.trees.insert(
+            VENDOR_TREE_SHA.to_string(),
+            json!({
+                "sha": VENDOR_TREE_SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": "sub", "mode": "160000", "type": "commit", "sha": SUBMODULE_COMMIT_SHA}
+                ]
+            }),
+        );
+        base.trees.insert(
+            ASSETS_TREE_SHA.to_string(),
+            json!({
+                "sha": ASSETS_TREE_SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": "logo.png", "mode": "100644", "type": "blob", "sha": BINARY_BLOB_SHA, "size": png_bytes.len()}
+                ]
+            }),
+        );
+        base.trees.insert(
+            WEIRD_TREE_SHA.to_string(),
+            json!({
+                "sha": WEIRD_TREE_SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": "odd_mode", "mode": "100664", "type": "blob", "sha": EXISTING_FIX_BLOB_SHA, "size": EXISTING_FIX_BODY.len()},
+                    {"path": "json_blob", "mode": "100644", "type": "blob", "sha": JSON_WRAP_BLOB_SHA, "size": 21}
+                ]
+            }),
+        );
+        base.blobs.insert(
+            BINARY_BLOB_SHA.to_string(),
+            ("application/vnd.github.raw".into(), png_bytes.clone()),
+        );
+        base.blobs.insert(
+            JSON_WRAP_BLOB_SHA.to_string(),
+            (
+                "application/json; charset=utf-8".into(),
+                b"{\"encoding\":\"base64\"}".to_vec(),
+            ),
+        );
+        base
+    };
+
+    // 1. Positive control: modifying existing text + deleting existing text succeeds.
+    let ok_mock = mock(MockSpec {
+        granted: json!({"contents": "write", "pull_requests": "write", "metadata": "read"}),
+        branch_pr: rich_branch_pr(),
+        ..MockSpec::default()
+    })
+    .await;
+    let ok_gate = gate_with_branch_pr(&ok_mock, Some(MASTER), false, true).await;
+    let ok_job = GateJob::OpenBranchPr(branch_pr_input(
+        "acme/widgets",
+        vec![
+            text_change("src/fix.rs", "100644", "// updated\n"),
+            FileChange {
+                path: "old/dead.txt".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+        ],
+    ));
+    assert!(ok_gate.run(&caller, ok_job).await.is_ok());
+    assert_eq!(ok_mock.write_bodies().len(), 4);
+    assert_eq!(ok_mock.revoked_with(), vec![fixed_token()]);
+
+    // 2. Negative controls: mixing 1 prohibited existing target with a valid new text file refuses
+    //    the entire batch with 0 GitHub writes, revokes the token, and leaks 0 raw GitHub text.
+    let prohibited_cases: Vec<(&str, FileChange, GateRefusal)> = vec![
+        (
+            "replace existing directory",
+            text_change("nested", "100644", "overwrite dir"),
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "delete existing directory",
+            FileChange {
+                path: "nested".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "write child under existing regular file",
+            text_change("src/fix.rs/child.rs", "100644", "child"),
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "modify existing symlink 120000",
+            text_change("docs/current", "100644", "plain text"),
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "delete existing symlink 120000",
+            FileChange {
+                path: "docs/current".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "modify existing submodule 160000",
+            text_change("vendor/sub", "100644", "plain text"),
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "delete existing submodule 160000",
+            FileChange {
+                path: "vendor/sub".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "modify existing binary",
+            text_change("assets/logo.png", "100644", "plain text"),
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "delete existing binary",
+            FileChange {
+                path: "assets/logo.png".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "delete missing target",
+            FileChange {
+                path: "old/missing.txt".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+            GateRefusal::NotFound,
+        ),
+        (
+            "unverifiable mode entry",
+            text_change("weird/odd_mode", "100644", "plain text"),
+            GateRefusal::Upstream,
+        ),
+        (
+            "non-raw JSON blob response",
+            FileChange {
+                path: "weird/json_blob".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+            GateRefusal::Upstream,
+        ),
+    ];
+
+    for (label, bad_change, expected) in prohibited_cases {
+        let m = mock(MockSpec {
+            granted: json!({"contents": "write", "pull_requests": "write", "metadata": "read"}),
+            branch_pr: rich_branch_pr(),
+            ..MockSpec::default()
+        })
+        .await;
+        let g = gate_with_branch_pr(&m, Some(MASTER), false, true).await;
+        let (logs, _guard) = capture_logs();
+        let outcome = g
+            .run(
+                &caller,
+                GateJob::OpenBranchPr(branch_pr_input(
+                    "acme/widgets",
+                    vec![text_change("src/new_ok.rs", "100644", "ok"), bad_change],
+                )),
+            )
+            .await;
+        assert_eq!(outcome.as_ref().err(), Some(&expected), "{label}");
+        assert!(
+            m.write_bodies().is_empty(),
+            "{label}: expected 0 GitHub writes, got {:?}",
+            m.write_bodies()
+        );
+        assert_eq!(m.revoked_with(), vec![fixed_token()], "{label}");
+        assert!(
+            !logs.text().contains(RAW_GITHUB_ERROR_MARKER),
+            "{label}: leaked raw GitHub text"
+        );
+    }
+
+    // 3. Truncated or missing base tree -> Upstream, 0 writes, token revoked, 0 raw error text.
+    let mut truncated = rich_branch_pr();
+    truncated.trees.insert(
+        BASE_TREE_SHA.to_string(),
+        json!({"sha": BASE_TREE_SHA, "truncated": true, "tree": []}),
+    );
+    let mut missing = rich_branch_pr();
+    missing.trees.clear();
+    for (label, branch_pr_cfg) in [("truncated tree", truncated), ("missing tree", missing)] {
+        let m = mock(MockSpec {
+            granted: json!({"contents": "write", "pull_requests": "write", "metadata": "read"}),
+            branch_pr: branch_pr_cfg,
+            ..MockSpec::default()
+        })
+        .await;
+        let g = gate_with_branch_pr(&m, Some(MASTER), false, true).await;
+        let (logs, _guard) = capture_logs();
+        let outcome = g
+            .run(
+                &caller,
+                GateJob::OpenBranchPr(branch_pr_input(
+                    "acme/widgets",
+                    vec![text_change("src/new_ok.rs", "100644", "ok")],
+                )),
+            )
+            .await;
+        assert_eq!(
+            outcome.as_ref().err(),
+            Some(&GateRefusal::Upstream),
+            "{label}"
+        );
+        assert!(m.write_bodies().is_empty(), "{label}: expected 0 writes");
+        assert_eq!(m.revoked_with(), vec![fixed_token()], "{label}");
+        assert!(
+            !logs.text().contains(RAW_GITHUB_ERROR_MARKER),
+            "{label}: leaked raw GitHub text"
+        );
     }
 }

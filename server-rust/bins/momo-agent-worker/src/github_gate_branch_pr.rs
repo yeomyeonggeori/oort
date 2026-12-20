@@ -92,6 +92,7 @@ pub struct OpenedBranchPr {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PreparedFileChange {
     pub path: String,
+    pub segments: Vec<String>,
     pub mode: &'static str,
     pub content: Option<String>,
 }
@@ -147,7 +148,8 @@ pub(crate) fn prepare_branch_pr(
         .map(|raw| parse_deny_rule(raw))
         .collect::<Result<_, _>>()?;
 
-    let mut seen_lower = HashSet::with_capacity(input.changes.len());
+    let mut seen_paths = HashSet::with_capacity(input.changes.len());
+    let mut seen_ancestors = HashSet::new();
     let mut prepared = Vec::with_capacity(input.changes.len());
     let mut total_bytes: usize = 0;
 
@@ -162,8 +164,20 @@ pub(crate) fn prepare_branch_pr(
             return Err(GateRefusal::DeniedPath);
         }
         let lower_key = lower_segments.join("/");
-        if !seen_lower.insert(lower_key) {
+        // Reject exact duplicates and parent/child path collisions (in either order,
+        // case-insensitively) inside the same batch.
+        if seen_paths.contains(&lower_key) || seen_ancestors.contains(&lower_key) {
             return Err(GateRefusal::InvalidInput);
+        }
+        for depth in 1..lower_segments.len() {
+            let ancestor = lower_segments[..depth].join("/");
+            if seen_paths.contains(&ancestor) {
+                return Err(GateRefusal::InvalidInput);
+            }
+        }
+        seen_paths.insert(lower_key);
+        for depth in 1..lower_segments.len() {
+            seen_ancestors.insert(lower_segments[..depth].join("/"));
         }
         let mode: &'static str = match change.mode.as_str() {
             "100644" => "100644",
@@ -185,6 +199,7 @@ pub(crate) fn prepare_branch_pr(
         };
         prepared.push(PreparedFileChange {
             path: segments.join("/"),
+            segments,
             mode,
             content,
         });
@@ -263,9 +278,24 @@ fn parse_deny_rule(raw: &str) -> Result<Vec<String>, GateRefusal> {
 }
 
 fn matches_deny_rule(path_lower: &[String], rule_lower: &[String]) -> bool {
-    if !rule_lower.iter().any(|segment| segment.contains('*')) {
-        return path_lower == rule_lower || path_lower.starts_with(rule_lower);
+    let literal_prefix_len = rule_lower.iter().take_while(|s| !s.contains('*')).count();
+    let literal_prefix = &rule_lower[..literal_prefix_len];
+    // Refuse any path equal to or an ancestor directory of the rule's fixed literal prefix so a
+    // file replace/delete cannot wipe a subtree containing a denied path (e.g. `infra` or
+    // `infra/deploy` when `infra/deploy/**` or `infra/deploy/run.sh` is denied).
+    if !literal_prefix.is_empty() && literal_prefix.starts_with(path_lower) {
+        return true;
     }
+    if literal_prefix_len == rule_lower.len() {
+        return path_lower.starts_with(rule_lower);
+    }
+    // Match the full path or any ancestor prefix against wildcard rules so a path cannot nest
+    // beneath a wildcard-denied entry (e.g. `config/prod.pem/child`).
+    (1..=path_lower.len())
+        .any(|prefix_len| matches_wildcard_rule(&path_lower[..prefix_len], rule_lower))
+}
+
+fn matches_wildcard_rule(path_lower: &[String], rule_lower: &[String]) -> bool {
     let n = path_lower.len();
     let m = rule_lower.len();
     let mut dp = vec![vec![false; m + 1]; n + 1];
@@ -315,7 +345,7 @@ fn wildcard_segment_match(text: &str, pattern: &str) -> bool {
     pi == p.len()
 }
 
-fn validate_text_bytes(bytes: &[u8]) -> Result<&str, GateRefusal> {
+pub(crate) fn validate_text_bytes(bytes: &[u8]) -> Result<&str, GateRefusal> {
     if bytes
         .iter()
         .any(|&b| b == 0 || (b < 0x20 && !matches!(b, b'\t' | b'\n' | b'\r')) || b == 0x7f)
@@ -635,5 +665,111 @@ mod tests {
         let printed_change = format!("{:?}", input.changes[0]);
         assert!(!printed_input.contains(MARK), "{printed_input}");
         assert!(!printed_change.contains(MARK), "{printed_change}");
+    }
+
+    #[test]
+    fn ancestor_descendant_collisions_and_deny_rule_ancestors_are_refused() {
+        // Parent/child collisions inside the same batch are refused in either order and across
+        // case variants, for both upserts and deletes.
+        for pair in [
+            vec![text_file("src/foo", "a"), text_file("src/foo/bar.rs", "b")],
+            vec![text_file("src/foo/bar.rs", "b"), text_file("SRC/FOO", "a")],
+            vec![
+                FileChange {
+                    path: "src/foo".into(),
+                    mode: "100644".into(),
+                    content: None,
+                },
+                text_file("src/foo/bar.rs", "b"),
+            ],
+            vec![
+                text_file("src/a/b/c.rs", "c"),
+                FileChange {
+                    path: "src/a".into(),
+                    mode: "100644".into(),
+                    content: None,
+                },
+            ],
+        ] {
+            assert_eq!(
+                prepare_branch_pr(&sample_input(pair)),
+                Err(GateRefusal::InvalidInput)
+            );
+        }
+        // Sibling names that only share a string prefix (not a path segment) still pass.
+        let sibling = sample_input(vec![
+            text_file("src/foo", "a"),
+            text_file("src/foobar", "b"),
+        ]);
+        assert!(prepare_branch_pr(&sibling).is_ok());
+
+        // Ancestor directories of extra deny rules are refused with DeniedPath for both create
+        // and delete, while unrelated siblings remain allowed.
+        for (rule, denied_paths, allowed_path) in [
+            (
+                "infra/deploy/run.sh",
+                vec![
+                    "infra",
+                    "INFRA",
+                    "infra/deploy",
+                    "infra/deploy/run.sh",
+                    "infra/deploy/run.sh/child",
+                ],
+                "infra/other.txt",
+            ),
+            (
+                "infra/deploy/**",
+                vec!["infra", "infra/deploy", "infra/deploy/a.sh"],
+                "infra/readme.md",
+            ),
+            (
+                "infra/deploy/",
+                vec!["infra", "INFRA/DEPLOY", "infra/deploy/a.sh"],
+                "infra/readme.md",
+            ),
+            (
+                "config/prod/*.pem",
+                vec![
+                    "config",
+                    "config/prod",
+                    "config/prod/cert.pem",
+                    "config/prod/cert.pem/nested",
+                ],
+                "config/prod/readme.md",
+            ),
+            (
+                "**/*.pem",
+                vec!["config/Prod.PEM", "config/Prod.PEM/nested"],
+                "src/lib.rs",
+            ),
+        ] {
+            for denied in denied_paths {
+                let mut upsert =
+                    sample_input(vec![text_file("src/ok.rs", "ok"), text_file(denied, "bad")]);
+                upsert.extra_deny_paths = vec![rule.into()];
+                assert_eq!(
+                    prepare_branch_pr(&upsert),
+                    Err(GateRefusal::DeniedPath),
+                    "upsert rule={rule} path={denied}"
+                );
+                let mut delete = sample_input(vec![FileChange {
+                    path: denied.into(),
+                    mode: "100644".into(),
+                    content: None,
+                }]);
+                delete.extra_deny_paths = vec![rule.into()];
+                assert_eq!(
+                    prepare_branch_pr(&delete),
+                    Err(GateRefusal::DeniedPath),
+                    "delete rule={rule} path={denied}"
+                );
+            }
+            let mut ok = sample_input(vec![text_file(allowed_path, "ok")]);
+            ok.extra_deny_paths = vec![rule.into()];
+            assert!(
+                prepare_branch_pr(&ok).is_ok(),
+                "allowed rule={rule} path={allowed_path}"
+            );
+        }
     }
 }

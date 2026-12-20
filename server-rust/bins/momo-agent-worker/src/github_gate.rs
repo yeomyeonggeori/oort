@@ -10,12 +10,12 @@
 //! | [`GateJob::InstallationPermissions`] (작업 ④) | `GET /app/installations/{id}` | the App JWT only — no installation token is minted |
 //! | [`GateJob::RepoRead`] (작업 ①) | mint → `GET /repos/{owner}/{repo}/contents/{path}` → revoke | an installation token narrowed to **one repository · `contents: read`**, revoked right after the read on every path |
 //! | [`GateJob::BranchRules`] (작업 ③) | mint → `GET /repos/{owner}/{repo}/rules/branches/{branch}` → revoke | an installation token narrowed to **one repository · `metadata: read`**, revoked right after the read on every path |
-//! | [`GateJob::OpenBranchPr`] (작업 ②) | mint → default branch & head → branch absence check → tree → commit → create ref (`oort/signal/…`) → create PR → revoke | an installation token narrowed to **one repository · `contents: write` + `pull_requests: write`**, revoked right after on every path |
+//! | [`GateJob::OpenBranchPr`] (작업 ②) | mint → default branch & head → branch absence check → base tree & existing blob verification → tree → commit → create ref (`oort/signal/…`) → create PR → revoke | an installation token narrowed to **one repository · `contents: write` + `pull_requests: write`**, revoked right after on every path |
 //!
 //! ## What holds
 //!
 //! 1. **One host, through the egress guard, no redirects.** Every request is built from the fixed
-//!    [`GITHUB_API_BASE`] by one function ([`Endpoint`] is the closed list of eleven endpoints) on a
+//!    [`GITHUB_API_BASE`] by one function ([`Endpoint`] is the closed list of thirteen endpoints) on a
 //!    client [`momo_egress::EgressGuard::client`] built: guarded resolver, no redirect, no proxy.
 //!    [`GithubGate::for_mock_github`] exists for the loopback mock in tests; production code names
 //!    only [`GithubGate::production`] (a walk in this file's tests).
@@ -48,6 +48,7 @@ pub use branch_pr::{
     PR_CHECKLIST_HEADING, PR_ORIGIN_MARKER, SIGNAL_BRANCH_PREFIX,
 };
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
@@ -88,6 +89,8 @@ pub const MAX_REPO_FILE_BYTES: usize = 1024 * 1024;
 
 /// A JSON answer from the App endpoints (installation, access token) is a few hundred bytes.
 const MAX_API_JSON_BYTES: usize = 64 * 1024;
+/// A single-level (non-recursive) Git tree JSON listing ceiling (2 MiB).
+const MAX_TREE_JSON_BYTES: usize = 2 * 1024 * 1024;
 /// An installation token longer than this is not one.
 const MAX_TOKEN_BYTES: usize = 8 * 1024;
 const MAX_PATH_BYTES: usize = 1024;
@@ -388,6 +391,8 @@ enum Endpoint {
     BranchRules,
     Repository,
     Branch,
+    GitTree,
+    GitBlob,
     CreateTree,
     CreateCommit,
     CreateRef,
@@ -397,13 +402,15 @@ enum Endpoint {
 
 impl Endpoint {
     #[cfg(test)]
-    const ALL: [Endpoint; 11] = [
+    const ALL: [Endpoint; 13] = [
         Endpoint::Installation,
         Endpoint::AccessTokens,
         Endpoint::Contents,
         Endpoint::BranchRules,
         Endpoint::Repository,
         Endpoint::Branch,
+        Endpoint::GitTree,
+        Endpoint::GitBlob,
         Endpoint::CreateTree,
         Endpoint::CreateCommit,
         Endpoint::CreateRef,
@@ -417,7 +424,9 @@ impl Endpoint {
             | Endpoint::Contents
             | Endpoint::BranchRules
             | Endpoint::Repository
-            | Endpoint::Branch => reqwest::Method::GET,
+            | Endpoint::Branch
+            | Endpoint::GitTree
+            | Endpoint::GitBlob => reqwest::Method::GET,
             Endpoint::AccessTokens
             | Endpoint::CreateTree
             | Endpoint::CreateCommit
@@ -436,6 +445,8 @@ impl Endpoint {
             Endpoint::BranchRules => "/repos/{owner}/{repo}/rules/branches/{branch}",
             Endpoint::Repository => "/repos/{owner}/{repo}",
             Endpoint::Branch => "/repos/{owner}/{repo}/branches/{branch}",
+            Endpoint::GitTree => "/repos/{owner}/{repo}/git/trees/{tree_sha}",
+            Endpoint::GitBlob => "/repos/{owner}/{repo}/git/blobs/{blob_sha}",
             Endpoint::CreateTree => "/repos/{owner}/{repo}/git/trees",
             Endpoint::CreateCommit => "/repos/{owner}/{repo}/git/commits",
             Endpoint::CreateRef => "/repos/{owner}/{repo}/git/refs",
@@ -453,6 +464,7 @@ struct Target<'a> {
     path: &'a [String],
     branch: Option<&'a str>,
     git_ref: Option<&'a str>,
+    git_sha: Option<&'a str>,
 }
 
 impl<'a> Target<'a> {
@@ -463,6 +475,7 @@ impl<'a> Target<'a> {
             path: &[],
             branch: None,
             git_ref: None,
+            git_sha: None,
         }
     }
 
@@ -477,6 +490,22 @@ impl<'a> Target<'a> {
             path: &[],
             branch,
             git_ref: None,
+            git_sha: None,
+        }
+    }
+
+    fn repo_sha(
+        installation_id: i64,
+        repository: (&'a str, &'a str),
+        git_sha: &'a str,
+    ) -> Target<'a> {
+        Target {
+            installation_id,
+            repository: Some(repository),
+            path: &[],
+            branch: None,
+            git_ref: None,
+            git_sha: Some(git_sha),
         }
     }
 }
@@ -725,6 +754,7 @@ impl GithubGate {
                     path: &path,
                     branch: None,
                     git_ref,
+                    git_sha: None,
                 },
             )
             .await;
@@ -837,12 +867,12 @@ impl GithubGate {
         // Every path after a mint revokes — a conflict, upstream error or partial step included.
         self.revoke(&token).await;
         drop(token);
-        let pr_number = opened?;
+        let (pr_number, effective_bytes) = opened?;
         let file_count = prepared.changes.len();
         trail.branch = Some(prepared.branch.clone());
         trail.pr_number = Some(pr_number);
         trail.file_count = Some(file_count);
-        trail.bytes = Some(prepared.total_bytes);
+        trail.bytes = Some(effective_bytes);
         Ok(OpenedBranchPr {
             repository: repository.full_name,
             branch: prepared.branch,
@@ -857,7 +887,7 @@ impl GithubGate {
         installation_id: i64,
         repo: (&str, &str),
         prepared: &branch_pr::PreparedBranchPr,
-    ) -> Result<u64, GateRefusal> {
+    ) -> Result<(u64, usize), GateRefusal> {
         if !prepared.branch.starts_with(SIGNAL_BRANCH_PREFIX) || !ref_is_plain(&prepared.branch) {
             return Err(GateRefusal::InvalidInput);
         }
@@ -934,7 +964,15 @@ impl GithubGate {
             _ => return Err(GateRefusal::Upstream),
         }
 
-        // 4. Create the new tree (text files 100644/100755 create/modify, or sha=null delete).
+        // 4. Verify every target path and ancestor against the default branch's base tree before
+        //    any GitHub write: reject directory replace/delete, non-directory ancestors, special
+        //    modes (120000/160000), existing binaries, missing delete targets, and unverifiable
+        //    tree/blob responses all-or-nothing.
+        let effective_bytes = self
+            .verify_base_tree_changes(token, installation_id, repo, &base_tree_sha, prepared)
+            .await?;
+
+        // 5. Create the new tree (text files 100644/100755 create/modify, or sha=null delete).
         let tree_entries: Vec<Value> = prepared
             .changes
             .iter()
@@ -978,7 +1016,7 @@ impl GithubGate {
             .ok_or(GateRefusal::Upstream)?
             .to_string();
 
-        // 5. Create the commit parented on the default branch's current head.
+        // 6. Create the commit parented on the default branch's current head.
         let commit_body = json!({
             "message": prepared.commit_message,
             "tree": new_tree_sha,
@@ -1005,7 +1043,7 @@ impl GithubGate {
             .ok_or(GateRefusal::Upstream)?
             .to_string();
 
-        // 6. Create the new branch ref — the ONLY ref-write call site in the worker binary.
+        // 7. Create the new branch ref — the ONLY ref-write call site in the worker binary.
         let ref_body = json!({
             "ref": format!("refs/heads/{}", prepared.branch),
             "sha": new_commit_sha,
@@ -1026,7 +1064,7 @@ impl GithubGate {
             _ => return Err(GateRefusal::Upstream),
         }
 
-        // 7. Open the PR against the default branch with the server-framed title and body.
+        // 8. Open the PR against the default branch with the server-framed title and body.
         let pr_body = json!({
             "title": prepared.pr_title,
             "head": prepared.branch,
@@ -1047,11 +1085,217 @@ impl GithubGate {
             403 => return Err(GateRefusal::NotPermitted),
             _ => return Err(GateRefusal::Upstream),
         };
-        pr_json
+        let pr_number = pr_json
             .get("number")
             .and_then(Value::as_u64)
             .filter(|&n| n > 0)
-            .ok_or(GateRefusal::Upstream)
+            .ok_or(GateRefusal::Upstream)?;
+        Ok((pr_number, effective_bytes))
+    }
+
+    async fn verify_base_tree_changes(
+        &self,
+        token: &InstallationToken,
+        installation_id: i64,
+        repo: (&str, &str),
+        base_tree_sha: &str,
+        prepared: &branch_pr::PreparedBranchPr,
+    ) -> Result<usize, GateRefusal> {
+        let mut tree_cache: HashMap<String, Vec<GitTreeEntry>> = HashMap::new();
+        let mut verified_blobs: HashMap<String, usize> = HashMap::new();
+        let mut effective_total_bytes = prepared.total_bytes;
+
+        for change in &prepared.changes {
+            let mut current_tree_sha = base_tree_sha.to_string();
+            for (idx, segment) in change.segments.iter().enumerate() {
+                let is_leaf = idx + 1 == change.segments.len();
+                let seg_lower = segment.to_lowercase();
+                let entries = self
+                    .fetch_git_tree(
+                        token,
+                        installation_id,
+                        repo,
+                        &current_tree_sha,
+                        &mut tree_cache,
+                    )
+                    .await?;
+                // Reject case-colliding siblings in the same directory so a write cannot shadow
+                // an existing entry on case-insensitive checkouts.
+                if entries
+                    .iter()
+                    .any(|entry| entry.path != *segment && entry.path.to_lowercase() == seg_lower)
+                {
+                    return Err(GateRefusal::InvalidInput);
+                }
+                let matched = entries.iter().find(|entry| entry.path == *segment).cloned();
+                let Some(entry) = matched else {
+                    if change.content.is_none() {
+                        return Err(GateRefusal::NotFound);
+                    }
+                    break;
+                };
+                if !is_leaf {
+                    if entry.mode == "040000" && entry.entry_type == "tree" {
+                        let next_sha = entry
+                            .sha
+                            .as_deref()
+                            .filter(|sha| branch_pr::is_git_sha_hex(sha))
+                            .ok_or(GateRefusal::Upstream)?;
+                        current_tree_sha = next_sha.to_string();
+                        continue;
+                    }
+                    if matches!(
+                        entry.mode.as_str(),
+                        "100644" | "100755" | "120000" | "160000"
+                    ) {
+                        return Err(GateRefusal::InvalidInput);
+                    }
+                    return Err(GateRefusal::Upstream);
+                }
+                if entry.mode == "040000"
+                    || entry.entry_type == "tree"
+                    || entry.mode == "120000"
+                    || entry.mode == "160000"
+                    || entry.entry_type == "commit"
+                {
+                    return Err(GateRefusal::InvalidInput);
+                }
+                if !matches!(entry.mode.as_str(), "100644" | "100755") || entry.entry_type != "blob"
+                {
+                    return Err(GateRefusal::Upstream);
+                }
+                let blob_sha = entry
+                    .sha
+                    .as_deref()
+                    .filter(|sha| branch_pr::is_git_sha_hex(sha))
+                    .ok_or(GateRefusal::Upstream)?;
+                let existing_len = self
+                    .verify_existing_text_blob(
+                        token,
+                        installation_id,
+                        repo,
+                        blob_sha,
+                        entry.size,
+                        &mut verified_blobs,
+                    )
+                    .await?;
+                if change.content.is_none() {
+                    effective_total_bytes = effective_total_bytes
+                        .checked_add(existing_len)
+                        .ok_or(GateRefusal::TooLarge)?;
+                    if effective_total_bytes > MAX_BRANCH_PR_BYTES {
+                        return Err(GateRefusal::TooLarge);
+                    }
+                }
+            }
+        }
+        Ok(effective_total_bytes)
+    }
+
+    async fn fetch_git_tree<'a>(
+        &self,
+        token: &InstallationToken,
+        installation_id: i64,
+        repo: (&str, &str),
+        tree_sha: &str,
+        cache: &'a mut HashMap<String, Vec<GitTreeEntry>>,
+    ) -> Result<&'a [GitTreeEntry], GateRefusal> {
+        if !branch_pr::is_git_sha_hex(tree_sha) {
+            return Err(GateRefusal::Upstream);
+        }
+        if !cache.contains_key(tree_sha) {
+            let response = self
+                .send(
+                    Endpoint::GitTree,
+                    &Target::repo_sha(installation_id, repo, tree_sha),
+                    Credential::Installation(token),
+                    None,
+                    "application/vnd.github+json",
+                )
+                .await?;
+            let body = match response.status().as_u16() {
+                200 => read_json_with_limit(response, MAX_TREE_JSON_BYTES).await?,
+                403 => return Err(GateRefusal::NotPermitted),
+                _ => return Err(GateRefusal::Upstream),
+            };
+            let parsed = parse_git_tree(tree_sha, &body)?;
+            cache.insert(tree_sha.to_string(), parsed);
+        }
+        Ok(cache.get(tree_sha).map(Vec::as_slice).unwrap_or_default())
+    }
+
+    async fn verify_existing_text_blob(
+        &self,
+        token: &InstallationToken,
+        installation_id: i64,
+        repo: (&str, &str),
+        blob_sha: &str,
+        expected_size: Option<u64>,
+        verified_blobs: &mut HashMap<String, usize>,
+    ) -> Result<usize, GateRefusal> {
+        if !branch_pr::is_git_sha_hex(blob_sha) {
+            return Err(GateRefusal::Upstream);
+        }
+        if let Some(&len) = verified_blobs.get(blob_sha) {
+            return Ok(len);
+        }
+        if expected_size.is_some_and(|size| size > MAX_REPO_FILE_BYTES as u64) {
+            return Err(GateRefusal::TooLarge);
+        }
+        let mut response = self
+            .send(
+                Endpoint::GitBlob,
+                &Target::repo_sha(installation_id, repo, blob_sha),
+                Credential::Installation(token),
+                None,
+                "application/vnd.github.raw+json",
+            )
+            .await?;
+        match response.status().as_u16() {
+            200 => {}
+            403 => return Err(GateRefusal::NotPermitted),
+            _ => return Err(GateRefusal::Upstream),
+        }
+        // Require the raw GitHub media type so a JSON base64 wrapper cannot masquerade as UTF-8
+        // text for an underlying binary blob.
+        let is_raw = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(|media| media.trim().to_ascii_lowercase())
+            .is_some_and(|media| {
+                media == "application/vnd.github.raw" || media == "application/vnd.github.v3.raw"
+            });
+        if !is_raw {
+            return Err(GateRefusal::Upstream);
+        }
+        if response
+            .content_length()
+            .is_some_and(|length| length > MAX_REPO_FILE_BYTES as u64)
+        {
+            return Err(GateRefusal::TooLarge);
+        }
+        let mut bytes = Vec::new();
+        loop {
+            match response.chunk().await {
+                Ok(Some(chunk)) => {
+                    if bytes.len() + chunk.len() > MAX_REPO_FILE_BYTES {
+                        return Err(GateRefusal::TooLarge);
+                    }
+                    bytes.extend_from_slice(&chunk);
+                }
+                Ok(None) => break,
+                Err(_) => return Err(unavailable("read")),
+            }
+        }
+        if expected_size.is_some_and(|expected| bytes.len() as u64 != expected) {
+            return Err(GateRefusal::Upstream);
+        }
+        branch_pr::validate_text_bytes(&bytes)?;
+        let len = bytes.len();
+        verified_blobs.insert(blob_sha.to_string(), len);
+        Ok(len)
     }
 
     /// Close any `running` delegated jobs whose lease expired without a result.
@@ -1370,6 +1614,16 @@ impl GithubGate {
                     let branch = target.branch.unwrap_or("");
                     segments.extend(["repos", owner, name, "branches", branch]);
                 }
+                Endpoint::GitTree => {
+                    let (owner, name) = target.repository.unwrap_or(("", ""));
+                    let sha = target.git_sha.unwrap_or("");
+                    segments.extend(["repos", owner, name, "git", "trees", sha]);
+                }
+                Endpoint::GitBlob => {
+                    let (owner, name) = target.repository.unwrap_or(("", ""));
+                    let sha = target.git_sha.unwrap_or("");
+                    segments.extend(["repos", owner, name, "git", "blobs", sha]);
+                }
                 Endpoint::CreateTree => {
                     let (owner, name) = target.repository.unwrap_or(("", ""));
                     segments.extend(["repos", owner, name, "git", "trees"]);
@@ -1559,17 +1813,98 @@ fn parse_branch_rules(body: &Value) -> Result<BranchRulesSummary, GateRefusal> {
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct GitTreeEntry {
+    path: String,
+    mode: String,
+    entry_type: String,
+    sha: Option<String>,
+    size: Option<u64>,
+}
+
+/// Parse one non-recursive `GET /repos/{owner}/{repo}/git/trees/{tree_sha}` response.
+/// Fails closed on truncation, mismatched tree SHA, malformed/nested/duplicate entries.
+fn parse_git_tree(expected_sha: &str, body: &Value) -> Result<Vec<GitTreeEntry>, GateRefusal> {
+    let obj = body.as_object().ok_or(GateRefusal::Upstream)?;
+    if obj.get("sha").and_then(Value::as_str) != Some(expected_sha) {
+        return Err(GateRefusal::Upstream);
+    }
+    if obj.get("truncated").and_then(Value::as_bool) != Some(false) {
+        return Err(GateRefusal::Upstream);
+    }
+    let items = obj
+        .get("tree")
+        .and_then(Value::as_array)
+        .ok_or(GateRefusal::Upstream)?;
+    let mut seen = HashSet::with_capacity(items.len());
+    let mut entries = Vec::with_capacity(items.len());
+    for item in items {
+        let map = item.as_object().ok_or(GateRefusal::Upstream)?;
+        let path = map
+            .get("path")
+            .and_then(Value::as_str)
+            .filter(|p| !p.is_empty() && !p.contains('/') && !p.chars().any(char::is_control))
+            .ok_or(GateRefusal::Upstream)?
+            .to_string();
+        if !seen.insert(path.clone()) {
+            return Err(GateRefusal::Upstream);
+        }
+        let mode = map
+            .get("mode")
+            .and_then(Value::as_str)
+            .filter(|m| !m.is_empty())
+            .ok_or(GateRefusal::Upstream)?
+            .to_string();
+        let entry_type = map
+            .get("type")
+            .and_then(Value::as_str)
+            .filter(|t| !t.is_empty())
+            .ok_or(GateRefusal::Upstream)?
+            .to_string();
+        let sha = match map.get("sha") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(s)) => Some(s.clone()),
+            Some(_) => return Err(GateRefusal::Upstream),
+        };
+        let size = match map.get("size") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(v.as_u64().ok_or(GateRefusal::Upstream)?),
+        };
+        entries.push(GitTreeEntry {
+            path,
+            mode,
+            entry_type,
+            sha,
+            size,
+        });
+    }
+    Ok(entries)
+}
+
 fn unavailable(stage: &'static str) -> GateRefusal {
     tracing::warn!(stage, "github gate: unavailable");
     GateRefusal::Unavailable
 }
 
-async fn read_json(mut response: reqwest::Response) -> Result<Value, GateRefusal> {
+async fn read_json(response: reqwest::Response) -> Result<Value, GateRefusal> {
+    read_json_with_limit(response, MAX_API_JSON_BYTES).await
+}
+
+async fn read_json_with_limit(
+    mut response: reqwest::Response,
+    max_bytes: usize,
+) -> Result<Value, GateRefusal> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > max_bytes as u64)
+    {
+        return Err(GateRefusal::Upstream);
+    }
     let mut body = Vec::new();
     loop {
         match response.chunk().await {
             Ok(Some(chunk)) => {
-                if body.len() + chunk.len() > MAX_API_JSON_BYTES {
+                if body.len() + chunk.len() > max_bytes {
                     return Err(GateRefusal::Upstream);
                 }
                 body.extend_from_slice(&chunk);
@@ -1920,7 +2255,7 @@ mod tests {
 
     // -- the closed endpoint list and the walks --------------------------------
 
-    /// ADR-0205 증보 A3 / A4: the gate calls exactly these eleven endpoints with these methods.
+    /// ADR-0205 증보 A3 / A4: the gate calls exactly these thirteen endpoints with these methods.
     #[test]
     fn the_gate_calls_only_its_closed_endpoint_list() {
         let listed: Vec<(String, &str)> = Endpoint::ALL
@@ -1942,6 +2277,14 @@ mod tests {
                 ),
                 ("GET".to_string(), "/repos/{owner}/{repo}"),
                 ("GET".to_string(), "/repos/{owner}/{repo}/branches/{branch}"),
+                (
+                    "GET".to_string(),
+                    "/repos/{owner}/{repo}/git/trees/{tree_sha}"
+                ),
+                (
+                    "GET".to_string(),
+                    "/repos/{owner}/{repo}/git/blobs/{blob_sha}"
+                ),
                 ("POST".to_string(), "/repos/{owner}/{repo}/git/trees"),
                 ("POST".to_string(), "/repos/{owner}/{repo}/git/commits"),
                 ("POST".to_string(), "/repos/{owner}/{repo}/git/refs"),
@@ -1992,6 +2335,7 @@ mod tests {
                 path: &path,
                 branch: None,
                 git_ref: Some("release/1.0&x=y"),
+                git_sha: None,
             },
         );
         assert_eq!(url.host_str(), Some("api.github.com"));
@@ -2010,6 +2354,7 @@ mod tests {
                 path: &[],
                 branch: Some("release/1.2?x#y"),
                 git_ref: None,
+                git_sha: None,
             },
         );
         assert_eq!(rules_url.host_str(), Some("api.github.com"));
@@ -2027,6 +2372,22 @@ mod tests {
         assert_eq!(
             branch_url.path(),
             "/repos/acme/widgets/branches/oort%2Fsignal%2F42-01234567"
+        );
+        assert_eq!(
+            gate.url_for(
+                Endpoint::GitTree,
+                &Target::repo_sha(7, ("acme", "widgets"), "2222222222222222222222222222222222222222")
+            )
+            .as_str(),
+            "https://api.github.com/repos/acme/widgets/git/trees/2222222222222222222222222222222222222222"
+        );
+        assert_eq!(
+            gate.url_for(
+                Endpoint::GitBlob,
+                &Target::repo_sha(7, ("acme", "widgets"), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+            )
+            .as_str(),
+            "https://api.github.com/repos/acme/widgets/git/blobs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         );
         assert_eq!(
             gate.url_for(
@@ -2321,5 +2682,514 @@ mod tests {
             offenders.is_empty(),
             "the mock constructor is named in production code: {offenders:?}"
         );
+    }
+
+    #[test]
+    fn git_tree_parser_fails_closed_on_truncation_mismatch_or_malformed_entries() {
+        const SHA: &str = "2222222222222222222222222222222222222222";
+        const OTHER_SHA: &str = "3333333333333333333333333333333333333333";
+        let valid = parse_git_tree(
+            SHA,
+            &json!({
+                "sha": SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": "src", "mode": "040000", "type": "tree", "sha": OTHER_SHA},
+                    {"path": "README.md", "mode": "100644", "type": "blob", "sha": OTHER_SHA, "size": 12}
+                ]
+            }),
+        )
+        .expect("valid tree");
+        assert_eq!(valid.len(), 2);
+        for bad in [
+            json!({"sha": OTHER_SHA, "truncated": false, "tree": []}),
+            json!({"sha": SHA, "truncated": true, "tree": []}),
+            json!({"sha": SHA, "tree": []}),
+            json!({"sha": SHA, "truncated": false, "tree": [{"path": "a/b", "mode": "100644", "type": "blob", "sha": OTHER_SHA}]}),
+            json!({"sha": SHA, "truncated": false, "tree": [
+                {"path": "dup.rs", "mode": "100644", "type": "blob", "sha": OTHER_SHA},
+                {"path": "dup.rs", "mode": "100644", "type": "blob", "sha": OTHER_SHA}
+            ]}),
+            json!({"sha": SHA, "truncated": false, "tree": [{"path": "a", "mode": "100644", "type": "blob", "size": -1}]}),
+        ] {
+            assert_eq!(
+                parse_git_tree(SHA, &bad),
+                Err(GateRefusal::Upstream),
+                "{bad}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn base_tree_verification_allows_text_create_modify_delete_and_blocks_prohibited_targets_with_zero_writes(
+    ) {
+        use axum::extract::State;
+        use axum::http::{Method, StatusCode, Uri};
+        use axum::response::{IntoResponse, Response};
+        use std::sync::Mutex;
+
+        const BASE_COMMIT: &str = "1111111111111111111111111111111111111111";
+        const BASE_TREE: &str = "2222222222222222222222222222222222222222";
+        const SRC_TREE: &str = "2222222222222222222222222222222222222223";
+        const OLD_TREE: &str = "2222222222222222222222222222222222222224";
+        const NESTED_TREE: &str = "2222222222222222222222222222222222222225";
+        const DOCS_TREE: &str = "2222222222222222222222222222222222222226";
+        const VENDOR_TREE: &str = "2222222222222222222222222222222222222227";
+        const ASSETS_TREE: &str = "2222222222222222222222222222222222222228";
+        const WEIRD_TREE: &str = "2222222222222222222222222222222222222229";
+        const FIX_BLOB: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1";
+        const DEAD_BLOB: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2";
+        const LINK_BLOB: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3";
+        const SUB_COMMIT: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4";
+        const PNG_BLOB: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5";
+        const BIG_TEXT_BLOB: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6";
+        const JSON_WRAP_BLOB: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa7";
+        const NEW_TREE: &str = "3333333333333333333333333333333333333333";
+        const NEW_COMMIT: &str = "4444444444444444444444444444444444444444";
+
+        struct TreeMockState {
+            trees: HashMap<String, Value>,
+            blobs: HashMap<String, (String, Vec<u8>)>,
+            writes: Mutex<Vec<String>>,
+        }
+
+        async fn serve_mock(
+            State(state): State<Arc<TreeMockState>>,
+            method: Method,
+            uri: Uri,
+        ) -> Response {
+            let path = uri.path().to_string();
+            if method == Method::GET {
+                if path == "/repos/acme/widgets" {
+                    return axum::Json(json!({"default_branch": "main"})).into_response();
+                }
+                if path == "/repos/acme/widgets/branches/main" {
+                    return axum::Json(json!({
+                        "name": "main",
+                        "commit": {
+                            "sha": BASE_COMMIT,
+                            "commit": { "tree": { "sha": BASE_TREE } }
+                        }
+                    }))
+                    .into_response();
+                }
+                if path.starts_with("/repos/acme/widgets/branches/") {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                if let Some((_, sha)) = path.split_once("/git/trees/") {
+                    if let Some(tree) = state.trees.get(sha) {
+                        return axum::Json(tree.clone()).into_response();
+                    }
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                if let Some((_, sha)) = path.split_once("/git/blobs/") {
+                    if let Some((ct, bytes)) = state.blobs.get(sha) {
+                        return (
+                            [(axum::http::header::CONTENT_TYPE, ct.clone())],
+                            bytes.clone(),
+                        )
+                            .into_response();
+                    }
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+            }
+            if method == Method::POST {
+                state.writes.lock().unwrap().push(path.clone());
+                if path.ends_with("/git/trees") {
+                    return (StatusCode::CREATED, axum::Json(json!({"sha": NEW_TREE})))
+                        .into_response();
+                }
+                if path.ends_with("/git/commits") {
+                    return (StatusCode::CREATED, axum::Json(json!({"sha": NEW_COMMIT})))
+                        .into_response();
+                }
+                if path.ends_with("/git/refs") {
+                    return (
+                        StatusCode::CREATED,
+                        axum::Json(json!({"ref": "refs/heads/ok"})),
+                    )
+                        .into_response();
+                }
+                if path.ends_with("/pulls") {
+                    return (StatusCode::CREATED, axum::Json(json!({"number": 77})))
+                        .into_response();
+                }
+            }
+            StatusCode::NOT_FOUND.into_response()
+        }
+
+        let big_text = vec![b't'; MAX_BRANCH_PR_BYTES + 1];
+        let png_bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00];
+        let default_trees = || {
+            HashMap::from([
+                (
+                    BASE_TREE.to_string(),
+                    json!({
+                        "sha": BASE_TREE,
+                        "truncated": false,
+                        "tree": [
+                            {"path": "src", "mode": "040000", "type": "tree", "sha": SRC_TREE},
+                            {"path": "old", "mode": "040000", "type": "tree", "sha": OLD_TREE},
+                            {"path": "nested", "mode": "040000", "type": "tree", "sha": NESTED_TREE},
+                            {"path": "docs", "mode": "040000", "type": "tree", "sha": DOCS_TREE},
+                            {"path": "vendor", "mode": "040000", "type": "tree", "sha": VENDOR_TREE},
+                            {"path": "assets", "mode": "040000", "type": "tree", "sha": ASSETS_TREE},
+                            {"path": "weird", "mode": "040000", "type": "tree", "sha": WEIRD_TREE},
+                        ]
+                    }),
+                ),
+                (
+                    SRC_TREE.to_string(),
+                    json!({
+                        "sha": SRC_TREE,
+                        "truncated": false,
+                        "tree": [
+                            {"path": "fix.rs", "mode": "100644", "type": "blob", "sha": FIX_BLOB, "size": 15}
+                        ]
+                    }),
+                ),
+                (
+                    OLD_TREE.to_string(),
+                    json!({
+                        "sha": OLD_TREE,
+                        "truncated": false,
+                        "tree": [
+                            {"path": "dead.txt", "mode": "100644", "type": "blob", "sha": DEAD_BLOB, "size": 10},
+                            {"path": "big.txt", "mode": "100644", "type": "blob", "sha": BIG_TEXT_BLOB, "size": big_text.len()}
+                        ]
+                    }),
+                ),
+                (
+                    NESTED_TREE.to_string(),
+                    json!({
+                        "sha": NESTED_TREE,
+                        "truncated": false,
+                        "tree": [
+                            {"path": ".gitmodules", "mode": "100644", "type": "blob", "sha": FIX_BLOB, "size": 15}
+                        ]
+                    }),
+                ),
+                (
+                    DOCS_TREE.to_string(),
+                    json!({
+                        "sha": DOCS_TREE,
+                        "truncated": false,
+                        "tree": [
+                            {"path": "current", "mode": "120000", "type": "blob", "sha": LINK_BLOB, "size": 8}
+                        ]
+                    }),
+                ),
+                (
+                    VENDOR_TREE.to_string(),
+                    json!({
+                        "sha": VENDOR_TREE,
+                        "truncated": false,
+                        "tree": [
+                            {"path": "sub", "mode": "160000", "type": "commit", "sha": SUB_COMMIT}
+                        ]
+                    }),
+                ),
+                (
+                    ASSETS_TREE.to_string(),
+                    json!({
+                        "sha": ASSETS_TREE,
+                        "truncated": false,
+                        "tree": [
+                            {"path": "logo.png", "mode": "100644", "type": "blob", "sha": PNG_BLOB, "size": png_bytes.len()}
+                        ]
+                    }),
+                ),
+                (
+                    WEIRD_TREE.to_string(),
+                    json!({
+                        "sha": WEIRD_TREE,
+                        "truncated": false,
+                        "tree": [
+                            {"path": "odd_mode", "mode": "100664", "type": "blob", "sha": FIX_BLOB, "size": 15},
+                            {"path": "json_blob", "mode": "100644", "type": "blob", "sha": JSON_WRAP_BLOB, "size": 20}
+                        ]
+                    }),
+                ),
+            ])
+        };
+        let default_blobs = || {
+            HashMap::from([
+                (
+                    FIX_BLOB.to_string(),
+                    (
+                        "application/vnd.github.raw; charset=utf-8".into(),
+                        b"pub fn old() {}\n"[..15].to_vec(),
+                    ),
+                ),
+                (
+                    DEAD_BLOB.to_string(),
+                    ("application/vnd.github.raw".into(), b"obsolete!\n".to_vec()),
+                ),
+                (
+                    PNG_BLOB.to_string(),
+                    ("application/vnd.github.raw".into(), png_bytes.clone()),
+                ),
+                (
+                    BIG_TEXT_BLOB.to_string(),
+                    ("application/vnd.github.raw".into(), big_text.clone()),
+                ),
+                (
+                    JSON_WRAP_BLOB.to_string(),
+                    (
+                        "application/json; charset=utf-8".into(),
+                        b"{\"encoding\":\"base64\"}".to_vec(),
+                    ),
+                ),
+            ])
+        };
+
+        let spawn_gate = |trees: HashMap<String, Value>,
+                          blobs: HashMap<String, (String, Vec<u8>)>| async move {
+            let state = Arc::new(TreeMockState {
+                trees,
+                blobs,
+                writes: Mutex::new(Vec::new()),
+            });
+            let app = axum::Router::new()
+                .fallback(serve_mock)
+                .with_state(Arc::clone(&state));
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+            tokio::spawn(async move {
+                let _ = axum::serve(listener, app).await;
+            });
+            let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://nobody@127.0.0.1:1/none")
+                .expect("lazy pool");
+            let gate = GithubGate::for_mock_github(
+                pool,
+                GithubGateConfig::new(None, false).with_branch_pr_enabled(true),
+                &base,
+                EgressPolicy {
+                    allow_local: true,
+                    local_hosts: Vec::new(),
+                    operator_hosts: Vec::new(),
+                },
+                Arc::new(SystemLookup),
+            );
+            (gate, state)
+        };
+
+        let make_prepared = |changes: Vec<FileChange>| {
+            branch_pr::prepare_branch_pr(&OpenBranchPrInput {
+                repository: "acme/widgets".into(),
+                signal_number: 42,
+                signal_id: Uuid::parse_str("01234567-89ab-cdef-0123-456789abcdef").unwrap(),
+                signal_url: "https://oort.example/w/acme/c/qa/m/sig-42".into(),
+                responsible_person: "담당자".into(),
+                agent_name: "triage-bot".into(),
+                title: "fix".into(),
+                description: "desc".into(),
+                extra_deny_paths: vec![],
+                changes,
+            })
+            .expect("pure validation passes")
+        };
+        let token = InstallationToken("test-token".into());
+
+        // Positive control: create new text file + modify existing text + delete existing text.
+        let (gate, state) = spawn_gate(default_trees(), default_blobs()).await;
+        let ok_prepared = make_prepared(vec![
+            FileChange {
+                path: "src/fix.rs".into(),
+                mode: "100644".into(),
+                content: Some(b"pub fn new() {}\n".to_vec()),
+            },
+            FileChange {
+                path: "scripts/new.sh".into(),
+                mode: "100755".into(),
+                content: Some(b"#!/bin/sh\n".to_vec()),
+            },
+            FileChange {
+                path: "old/dead.txt".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+        ]);
+        let (pr_num, effective_bytes) = gate
+            .create_branch_and_pr(&token, 501, ("acme", "widgets"), &ok_prepared)
+            .await
+            .expect("valid text create/modify/delete passes");
+        assert_eq!(pr_num, 77);
+        assert_eq!(effective_bytes, 16 + 10 + 10);
+        assert_eq!(state.writes.lock().unwrap().len(), 4);
+
+        // Negative controls: 1 prohibited target mixed with 1 valid change -> 0 GitHub writes.
+        let valid_new = || FileChange {
+            path: "src/ok_new.rs".into(),
+            mode: "100644".into(),
+            content: Some(b"ok\n".to_vec()),
+        };
+        let cases: Vec<(&str, FileChange, GateRefusal)> = vec![
+            (
+                "replace existing directory",
+                FileChange {
+                    path: "nested".into(),
+                    mode: "100644".into(),
+                    content: Some(b"overwrite dir".to_vec()),
+                },
+                GateRefusal::InvalidInput,
+            ),
+            (
+                "delete existing directory",
+                FileChange {
+                    path: "nested".into(),
+                    mode: "100644".into(),
+                    content: None,
+                },
+                GateRefusal::InvalidInput,
+            ),
+            (
+                "write under existing file ancestor",
+                FileChange {
+                    path: "src/fix.rs/child.rs".into(),
+                    mode: "100644".into(),
+                    content: Some(b"child".to_vec()),
+                },
+                GateRefusal::InvalidInput,
+            ),
+            (
+                "write under existing symlink ancestor",
+                FileChange {
+                    path: "docs/current/child.rs".into(),
+                    mode: "100644".into(),
+                    content: Some(b"child".to_vec()),
+                },
+                GateRefusal::InvalidInput,
+            ),
+            (
+                "case-colliding directory ancestor",
+                FileChange {
+                    path: "SRC/new.rs".into(),
+                    mode: "100644".into(),
+                    content: Some(b"x".to_vec()),
+                },
+                GateRefusal::InvalidInput,
+            ),
+            (
+                "modify existing symlink 120000",
+                FileChange {
+                    path: "docs/current".into(),
+                    mode: "100644".into(),
+                    content: Some(b"text".to_vec()),
+                },
+                GateRefusal::InvalidInput,
+            ),
+            (
+                "delete existing symlink 120000",
+                FileChange {
+                    path: "docs/current".into(),
+                    mode: "100644".into(),
+                    content: None,
+                },
+                GateRefusal::InvalidInput,
+            ),
+            (
+                "modify existing submodule 160000",
+                FileChange {
+                    path: "vendor/sub".into(),
+                    mode: "100644".into(),
+                    content: Some(b"text".to_vec()),
+                },
+                GateRefusal::InvalidInput,
+            ),
+            (
+                "delete existing submodule 160000",
+                FileChange {
+                    path: "vendor/sub".into(),
+                    mode: "100644".into(),
+                    content: None,
+                },
+                GateRefusal::InvalidInput,
+            ),
+            (
+                "modify existing binary",
+                FileChange {
+                    path: "assets/logo.png".into(),
+                    mode: "100644".into(),
+                    content: Some(b"not png".to_vec()),
+                },
+                GateRefusal::InvalidInput,
+            ),
+            (
+                "delete existing binary",
+                FileChange {
+                    path: "assets/logo.png".into(),
+                    mode: "100644".into(),
+                    content: None,
+                },
+                GateRefusal::InvalidInput,
+            ),
+            (
+                "delete missing file",
+                FileChange {
+                    path: "old/missing.txt".into(),
+                    mode: "100644".into(),
+                    content: None,
+                },
+                GateRefusal::NotFound,
+            ),
+            (
+                "delete oversized text over 512KiB ceiling",
+                FileChange {
+                    path: "old/big.txt".into(),
+                    mode: "100644".into(),
+                    content: None,
+                },
+                GateRefusal::TooLarge,
+            ),
+            (
+                "unverifiable mode",
+                FileChange {
+                    path: "weird/odd_mode".into(),
+                    mode: "100644".into(),
+                    content: Some(b"text".to_vec()),
+                },
+                GateRefusal::Upstream,
+            ),
+            (
+                "non-raw JSON blob response",
+                FileChange {
+                    path: "weird/json_blob".into(),
+                    mode: "100644".into(),
+                    content: None,
+                },
+                GateRefusal::Upstream,
+            ),
+        ];
+        for (label, bad_change, expected) in cases {
+            let (gate, state) = spawn_gate(default_trees(), default_blobs()).await;
+            let prepared = make_prepared(vec![valid_new(), bad_change]);
+            let err = gate
+                .create_branch_and_pr(&token, 501, ("acme", "widgets"), &prepared)
+                .await
+                .expect_err(label);
+            assert_eq!(err, expected, "{label}");
+            assert!(
+                state.writes.lock().unwrap().is_empty(),
+                "{label}: expected 0 writes, got {:?}",
+                *state.writes.lock().unwrap()
+            );
+        }
+
+        // Truncated base tree -> Upstream, 0 writes.
+        let mut truncated_trees = default_trees();
+        truncated_trees.insert(
+            BASE_TREE.to_string(),
+            json!({"sha": BASE_TREE, "truncated": true, "tree": []}),
+        );
+        let (gate, state) = spawn_gate(truncated_trees, default_blobs()).await;
+        let prepared = make_prepared(vec![valid_new()]);
+        assert_eq!(
+            gate.create_branch_and_pr(&token, 501, ("acme", "widgets"), &prepared)
+                .await,
+            Err(GateRefusal::Upstream)
+        );
+        assert!(state.writes.lock().unwrap().is_empty());
     }
 }
