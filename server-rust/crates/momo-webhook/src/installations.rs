@@ -464,12 +464,18 @@ pub async fn create_installation(
     )
     .await?;
 
+    let creator_eligible =
+        human_eligible_for_webhook_channel(conn, workspace_id, new.channel_id, new.actor_member_id)
+            .await?;
+    let initial_assignee = creator_eligible.then_some(new.actor_member_id);
+
     let row = sqlx::query(&format!(
         "INSERT INTO webhook_installation \
            (id, workspace_id, channel_id, plugin_install_id, author_member_id, \
             mode, label, created_by, created_audit_id, \
             assignee_member_id, assignee_accepted_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $8, now()) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, \
+                 CASE WHEN $10::uuid IS NOT NULL THEN now() ELSE NULL END) \
          RETURNING {PROJECTION}"
     ))
     .bind(installation_id)
@@ -481,6 +487,7 @@ pub async fn create_installation(
     .bind(new.label)
     .bind(new.actor_member_id)
     .bind(webhook_audit_id)
+    .bind(initial_assignee)
     .fetch_one(&mut *conn)
     .await?;
 
@@ -832,9 +839,10 @@ pub struct AssigneePlan {
 /// - Self-designation (`target == actor`) accepts immediately.
 /// - Nominating another eligible person keeps `current_assignee` (interim creator or previous
 ///   assignee) untouched until the nominee accepts themselves.
-/// - Explicit clear (`Some(None)`) or agent assignment without explicit assignee nominates the
-///   eligible agent owner (requiring their acceptance if not the actor/creator) or falls back to
-///   the creating admin.
+/// - Explicit clear (`Some(None)`) never proxy-accepts another person: only `actor_member_id`
+///   (self-acceptance) or an already-accepted `current_assignee` may occupy `assignee_member_id`.
+///   Otherwise an eligible agent owner or eligible creator is placed in `pending_assignee_member_id`
+///   only and `assignee_member_id` stays `None` until self-accepted.
 pub fn resolve_assignee_update(input: AssigneePlanInput) -> AssigneePlan {
     match input.requested_assignee {
         Some(Some(target)) => {
@@ -862,28 +870,54 @@ pub fn resolve_assignee_update(input: AssigneePlanInput) -> AssigneePlan {
             }
         }
         Some(None) => {
-            let fallback = input.creator_eligible.then_some(input.created_by);
+            let creator_can_be_active = input.creator_eligible
+                && (input.created_by == input.actor_member_id
+                    || input.current_assignee == Some(input.created_by));
+            let active_fallback = creator_can_be_active.then_some(input.created_by);
             if let Some(owner) = input.eligible_agent_owner {
-                if owner == input.actor_member_id || owner == input.created_by {
+                if owner == input.actor_member_id {
                     AssigneePlan {
                         assignee_member_id: Some(owner),
                         pending_assignee_member_id: None,
                         accepted_now: input.current_assignee != Some(owner),
                         nominated_now: false,
                     }
+                } else if input.current_assignee == Some(owner) {
+                    AssigneePlan {
+                        assignee_member_id: Some(owner),
+                        pending_assignee_member_id: None,
+                        accepted_now: false,
+                        nominated_now: false,
+                    }
                 } else {
                     AssigneePlan {
-                        assignee_member_id: fallback,
+                        assignee_member_id: active_fallback,
                         pending_assignee_member_id: Some(owner),
-                        accepted_now: fallback.is_some() && input.current_assignee != fallback,
+                        accepted_now: active_fallback == Some(input.actor_member_id)
+                            && input.current_assignee != active_fallback,
                         nominated_now: input.current_pending != Some(owner),
                     }
                 }
+            } else if let Some(active) = active_fallback {
+                AssigneePlan {
+                    assignee_member_id: Some(active),
+                    pending_assignee_member_id: None,
+                    accepted_now: active == input.actor_member_id
+                        && input.current_assignee != Some(active),
+                    nominated_now: false,
+                }
+            } else if input.creator_eligible {
+                AssigneePlan {
+                    assignee_member_id: None,
+                    pending_assignee_member_id: Some(input.created_by),
+                    accepted_now: false,
+                    nominated_now: input.current_pending != Some(input.created_by),
+                }
             } else {
                 AssigneePlan {
-                    assignee_member_id: fallback,
+                    assignee_member_id: None,
                     pending_assignee_member_id: None,
-                    accepted_now: fallback.is_some() && input.current_assignee != fallback,
+                    accepted_now: false,
                     nominated_now: false,
                 }
             }
@@ -1628,7 +1662,7 @@ mod tests {
         assert_eq!(auto_owner.pending_assignee_member_id, Some(owner_d));
         assert!(auto_owner.nominated_now);
 
-        // Ineligible/absent agent owner falls back to creating admin without pending (AC-2).
+        // Ineligible/absent agent owner falls back to creating admin when creator calls (AC-2).
         let fallback_creator = resolve_assignee_update(AssigneePlanInput {
             created_by: creator,
             actor_member_id: creator,
@@ -1642,5 +1676,129 @@ mod tests {
         });
         assert_eq!(fallback_creator.assignee_member_id, Some(creator));
         assert_eq!(fallback_creator.pending_assignee_member_id, None);
+        assert!(fallback_creator.accepted_now);
+    }
+
+    #[test]
+    fn resolve_assignee_update_null_never_proxy_accepts_creator_or_agent_owner() {
+        let creator = Uuid::from_u128(1);
+        let admin_b = Uuid::from_u128(2);
+        let member_c = Uuid::from_u128(3);
+        let owner_d = Uuid::from_u128(4);
+
+        // Creator withdrew (current_assignee = None): another admin sending null must NOT
+        // proxy-accept creator; creator becomes pending only and assignee stays None.
+        let after_withdraw = resolve_assignee_update(AssigneePlanInput {
+            created_by: creator,
+            actor_member_id: admin_b,
+            current_assignee: None,
+            current_pending: None,
+            requested_assignee: Some(None),
+            assigned_agent_changed: false,
+            next_agent_present: true,
+            eligible_agent_owner: None,
+            creator_eligible: true,
+        });
+        assert_eq!(after_withdraw.assignee_member_id, None);
+        assert_eq!(after_withdraw.pending_assignee_member_id, Some(creator));
+        assert!(!after_withdraw.accepted_now);
+        assert!(after_withdraw.nominated_now);
+
+        // Creator was replaced by member_c: another admin sending null must NOT proxy-accept creator.
+        let after_replace = resolve_assignee_update(AssigneePlanInput {
+            created_by: creator,
+            actor_member_id: admin_b,
+            current_assignee: Some(member_c),
+            current_pending: None,
+            requested_assignee: Some(None),
+            assigned_agent_changed: false,
+            next_agent_present: true,
+            eligible_agent_owner: None,
+            creator_eligible: true,
+        });
+        assert_eq!(after_replace.assignee_member_id, None);
+        assert_eq!(after_replace.pending_assignee_member_id, Some(creator));
+        assert!(!after_replace.accepted_now);
+        assert!(after_replace.nominated_now);
+
+        // Agent owner IS creator, who is neither actor nor current_assignee: must nominate only.
+        let owner_is_creator_withdrawn = resolve_assignee_update(AssigneePlanInput {
+            created_by: creator,
+            actor_member_id: admin_b,
+            current_assignee: None,
+            current_pending: None,
+            requested_assignee: Some(None),
+            assigned_agent_changed: false,
+            next_agent_present: true,
+            eligible_agent_owner: Some(creator),
+            creator_eligible: true,
+        });
+        assert_eq!(owner_is_creator_withdrawn.assignee_member_id, None);
+        assert_eq!(
+            owner_is_creator_withdrawn.pending_assignee_member_id,
+            Some(creator)
+        );
+        assert!(!owner_is_creator_withdrawn.accepted_now);
+        assert!(owner_is_creator_withdrawn.nominated_now);
+
+        // Another admin sending null when agent owner is owner_d and creator is NOT current_assignee:
+        // must NOT proxy-accept creator as fallback while nominating owner_d.
+        let other_owner_after_withdraw = resolve_assignee_update(AssigneePlanInput {
+            created_by: creator,
+            actor_member_id: admin_b,
+            current_assignee: None,
+            current_pending: None,
+            requested_assignee: Some(None),
+            assigned_agent_changed: false,
+            next_agent_present: true,
+            eligible_agent_owner: Some(owner_d),
+            creator_eligible: true,
+        });
+        assert_eq!(other_owner_after_withdraw.assignee_member_id, None);
+        assert_eq!(
+            other_owner_after_withdraw.pending_assignee_member_id,
+            Some(owner_d)
+        );
+        assert!(!other_owner_after_withdraw.accepted_now);
+        assert!(other_owner_after_withdraw.nominated_now);
+
+        // When creator is ALREADY current_assignee, another admin sending null keeps creator
+        // without re-accepting (`accepted_now = false`) and nominates eligible agent owner.
+        let keep_existing_creator = resolve_assignee_update(AssigneePlanInput {
+            created_by: creator,
+            actor_member_id: admin_b,
+            current_assignee: Some(creator),
+            current_pending: None,
+            requested_assignee: Some(None),
+            assigned_agent_changed: false,
+            next_agent_present: true,
+            eligible_agent_owner: Some(owner_d),
+            creator_eligible: true,
+        });
+        assert_eq!(keep_existing_creator.assignee_member_id, Some(creator));
+        assert_eq!(
+            keep_existing_creator.pending_assignee_member_id,
+            Some(owner_d)
+        );
+        assert!(!keep_existing_creator.accepted_now);
+        assert!(keep_existing_creator.nominated_now);
+
+        // When agent owner is ALREADY current_assignee, another admin sending null keeps them
+        // with `accepted_now = false` and clears pending.
+        let keep_existing_owner = resolve_assignee_update(AssigneePlanInput {
+            created_by: creator,
+            actor_member_id: admin_b,
+            current_assignee: Some(owner_d),
+            current_pending: Some(member_c),
+            requested_assignee: Some(None),
+            assigned_agent_changed: false,
+            next_agent_present: true,
+            eligible_agent_owner: Some(owner_d),
+            creator_eligible: true,
+        });
+        assert_eq!(keep_existing_owner.assignee_member_id, Some(owner_d));
+        assert_eq!(keep_existing_owner.pending_assignee_member_id, None);
+        assert!(!keep_existing_owner.accepted_now);
+        assert!(!keep_existing_owner.nominated_now);
     }
 }

@@ -218,6 +218,7 @@ async fn webhook_assignee_designation_acceptance_proxy_refusal_and_rls() {
 
     let (owner_id, owner_email) = seed_human(&su, ws, "owner", "active").await;
     let (admin_id, admin_email) = seed_human(&su, ws, "admin", "active").await;
+    let (out_admin_id, out_admin_email) = seed_human(&su, ws, "admin", "active").await;
     let (ch_admin_id, ch_admin_email) = seed_human(&su, ws, "member", "active").await;
     let (member_id, member_email) = seed_human(&su, ws, "member", "active").await;
     let (owner_cand_id, owner_cand_email) = seed_human(&su, ws, "member", "active").await;
@@ -247,12 +248,14 @@ async fn webhook_assignee_designation_acceptance_proxy_refusal_and_rls() {
     seat(&su, ws, priv_ch, member_id, "member").await;
 
     let ag_with_eligible_owner = seed_agent(&su, ws, Some(owner_cand_id)).await;
+    let ag_owned_by_creator = seed_agent(&su, ws, Some(owner_id)).await;
     let ag_with_outside_owner = seed_agent(&su, ws, Some(outside_member_id)).await;
     let ag_with_guest_owner = seed_agent(&su, ws, Some(ws_guest_id)).await;
     let ag_with_susp_owner = seed_agent(&su, ws, Some(susp_member_id)).await;
     let ag_no_owner = seed_agent(&su, ws, None).await;
     for ag in [
         ag_with_eligible_owner,
+        ag_owned_by_creator,
         ag_with_outside_owner,
         ag_with_guest_owner,
         ag_with_susp_owner,
@@ -281,6 +284,7 @@ async fn webhook_assignee_designation_acceptance_proxy_refusal_and_rls() {
     let http = reqwest::Client::new();
     let owner_jwt = login(&http, &base, ws, &owner_email).await;
     let admin_jwt = login(&http, &base, ws, &admin_email).await;
+    let out_admin_jwt = login(&http, &base, ws, &out_admin_email).await;
     let ch_admin_jwt = login(&http, &base, ws, &ch_admin_email).await;
     let member_jwt = login(&http, &base, ws, &member_email).await;
     let owner_cand_jwt = login(&http, &base, ws, &owner_cand_email).await;
@@ -543,7 +547,149 @@ async fn webhook_assignee_designation_acceptance_proxy_refusal_and_rls() {
         (Some(member_id), None, false)
     );
 
-    // AC-6: DB CHECK/FK constraints + FORCE RLS foreign-workspace read/update = 0 rows.
+    // H-2 (part 2): workspace admin outside a public channel creates with NULL assignee and cannot
+    // open automation without an eligible accepted assignee.
+    let out_pub_created: Value = http
+        .post(&coll)
+        .bearer_auth(&out_admin_jwt)
+        .json(&json!({"channelId": pub_ch, "mode": "raw_json", "label": "out-pub"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let out_pub_id = out_pub_created["installation"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(out_pub_created["installation"]
+        .get("assigneeMemberId")
+        .is_none());
+    assert!(out_pub_created["installation"]
+        .get("assigneeAcceptedAtMs")
+        .is_none());
+    assert_eq!(
+        db_assignee_state(&su, &out_pub_id).await,
+        (None, None, false)
+    );
+    assert_eq!(
+        http.patch(format!("{coll}/{out_pub_id}"))
+            .bearer_auth(&out_admin_jwt)
+            .json(&json!({"assignedAgentId": ag_no_owner}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        400
+    );
+    assert_eq!(
+        db_assignee_state(&su, &out_pub_id).await,
+        (None, None, false)
+    );
+    let _ = out_admin_id;
+
+    // H-1: another admin sending `assigneeMemberId: null` must never proxy-accept `created_by`
+    // (neither as fallback nor as agent owner) after creator is no longer the active assignee.
+    assert_eq!(
+        http.patch(format!("{coll}/{pub_id}"))
+            .bearer_auth(&admin_jwt)
+            .json(&json!({"assigneeMemberId": null}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        400,
+        "clearing assignee to null by another admin while active automation runs must be refused"
+    );
+    assert_eq!(
+        db_assignee_state(&su, &pub_id).await,
+        (Some(member_id), None, false)
+    );
+    // Creator creates a fresh hook, assigns creator-owned agent, then withdraws -> paused & NULL.
+    let h_null_created: Value = http
+        .post(&coll)
+        .bearer_auth(&owner_jwt)
+        .json(&json!({"channelId": pub_ch, "mode": "raw_json", "label": "null-guard"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let h_null_id = h_null_created["installation"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        http.patch(format!("{coll}/{h_null_id}"))
+            .bearer_auth(&owner_jwt)
+            .json(&json!({"assignedAgentId": ag_owned_by_creator}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        http.post(format!("{coll}/{h_null_id}/assignee-decision"))
+            .bearer_auth(&owner_jwt)
+            .json(&json!({"decision": "withdraw"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(db_assignee_state(&su, &h_null_id).await, (None, None, true));
+    // Another admin tries `assigneeMemberId: null` + `automationPaused: false` -> 400, 0 change.
+    assert_eq!(
+        http.patch(format!("{coll}/{h_null_id}"))
+            .bearer_auth(&admin_jwt)
+            .json(&json!({"assigneeMemberId": null, "automationPaused": false}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        400
+    );
+    assert_eq!(db_assignee_state(&su, &h_null_id).await, (None, None, true));
+    // Another admin sending `assigneeMemberId: null` while paused only nominates creator as pending.
+    assert_eq!(
+        http.patch(format!("{coll}/{h_null_id}"))
+            .bearer_auth(&admin_jwt)
+            .json(&json!({"assigneeMemberId": null}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        db_assignee_state(&su, &h_null_id).await,
+        (None, Some(owner_id), true)
+    );
+
+    // AC-6 & H-3: DB CHECK/FK constraints (NO ACTION, not SET NULL) + FORCE RLS foreign-workspace
+    // read/update = 0 rows.
+    for fk_name in [
+        "webhook_installation_assignee_member_fk",
+        "webhook_installation_pending_assignee_fk",
+        "webhook_installation_pending_nominated_by_fk",
+    ] {
+        let confdeltype: String = sqlx::query_scalar(
+            "SELECT confdeltype::text FROM pg_constraint \
+              WHERE conrelid = 'webhook_installation'::regclass AND conname = $1",
+        )
+        .bind(fk_name)
+        .fetch_one(&su)
+        .await
+        .expect("fk constraint must exist");
+        assert_eq!(
+            confdeltype, "a",
+            "{fk_name} must be NO ACTION ('a') so it never contradicts paired CHECK constraints"
+        );
+    }
     let ck_err = sqlx::query(
         "UPDATE webhook_installation SET assignee_accepted_at = NULL WHERE id = $1::uuid",
     )
@@ -850,6 +996,74 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
             .status(),
         400
     );
+
+    // H-2 (part 1): 2-step PATCH omitting `automationPaused: false` cannot bypass assignee guard.
+    // Path A: clear agent + unpause, then re-attach agent without `automationPaused`.
+    assert_eq!(
+        http.patch(format!("{coll}/{h_main}"))
+            .bearer_auth(&owner_jwt)
+            .json(&json!({"assignedAgentId": null, "automationPaused": false}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        http.patch(format!("{coll}/{h_main}"))
+            .bearer_auth(&owner_jwt)
+            .json(&json!({"assignedAgentId": ag}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        400,
+        "attaching an agent while unpaused and assignee is NULL must be refused"
+    );
+    // Restore paused + assignedAgentId so Path B tests lowering stage + unpause -> raising stage.
+    assert_eq!(
+        http.patch(format!("{coll}/{h_main}"))
+            .bearer_auth(&owner_jwt)
+            .json(&json!({"assignedAgentId": ag, "automationPaused": true}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        http.patch(format!("{coll}/{h_main}"))
+            .bearer_auth(&owner_jwt)
+            .json(&json!({"automationStage": "notify_only", "automationPaused": false}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        http.patch(format!("{coll}/{h_main}"))
+            .bearer_auth(&owner_jwt)
+            .json(&json!({"automationStage": "open_work"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        400,
+        "raising stage to open_work while unpaused and assignee is NULL must be refused"
+    );
+    // Restore paused + open_work state for step 3 below.
+    assert_eq!(
+        http.patch(format!("{coll}/{h_main}"))
+            .bearer_auth(&owner_jwt)
+            .json(&json!({"automationStage": "open_work", "automationPaused": true}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(db_assignee_state(&su, &h_main).await, (None, None, true));
 
     // 3) Accepted assignee m2 suspended -> paused; reinstating does NOT auto-unpause (AC-4, AC-5).
     assert_eq!(

@@ -469,6 +469,16 @@ pub async fn revoke(
     }))
 }
 
+fn requires_eligible_assignee(
+    next_automation_paused: bool,
+    next_assigned_agent: Option<Uuid>,
+    next_automation_stage: AutomationStage,
+) -> bool {
+    !next_automation_paused
+        && next_assigned_agent.is_some()
+        && next_automation_stage != AutomationStage::NotifyOnly
+}
+
 pub async fn update(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -672,10 +682,7 @@ pub async fn update(
                     eligible_agent_owner,
                     creator_eligible,
                 });
-                if target_auto == Some(false)
-                    && next_agent.is_some()
-                    && next_stage != AutomationStage::NotifyOnly
-                {
+                if requires_eligible_assignee(next_auto, next_agent, next_stage) {
                     let assignee_ok = match assignee_plan.assignee_member_id {
                         Some(aid) => {
                             human_eligible_for_webhook_channel(
@@ -692,7 +699,7 @@ pub async fn update(
                         return Ok(Err(ApiError::coded(
                             StatusCode::BAD_REQUEST,
                             "assignee_person_required",
-                            "an eligible accepted assignee person is required to resume automation",
+                            "an eligible accepted assignee person is required for active automation",
                         )));
                     }
                 }
@@ -1333,5 +1340,30 @@ mod tests {
                 "decision body must refuse proxy field {bad_decision}"
             );
         }
+    }
+
+    #[test]
+    fn active_automation_always_requires_eligible_assignee_even_without_explicit_unpause() {
+        let ag = Some(Uuid::from_u128(99));
+        assert!(requires_eligible_assignee(
+            false,
+            ag,
+            AutomationStage::OpenWork
+        ));
+        assert!(!requires_eligible_assignee(
+            true,
+            ag,
+            AutomationStage::OpenWork
+        ));
+        assert!(!requires_eligible_assignee(
+            false,
+            None,
+            AutomationStage::OpenWork
+        ));
+        assert!(!requires_eligible_assignee(
+            false,
+            ag,
+            AutomationStage::NotifyOnly
+        ));
     }
 }
