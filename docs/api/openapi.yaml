@@ -33148,7 +33148,7 @@ components:
       properties:
         personalSubscription: {type: string, enum: [none, detached, retained]}
         personalKey: {type: string, enum: [none, detached, retained]}
-        personalApp: {type: string, enum: [none, detached, restored]}
+        personalApp: {type: string, enum: [none, detached, retained_suspended, restored]}
         ownerPaysConfirmed: {type: boolean}
 
     DetachedTeamConnections:

@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS agent_ownership_transition (
     personal_key_state IN ('none', 'detached', 'retained')
   ),
   CONSTRAINT agent_ownership_transition_app_state_ck CHECK (
-    personal_app_state IN ('none', 'detached', 'restored')
+    personal_app_state IN ('none', 'detached', 'retained_suspended', 'restored')
   ),
   CONSTRAINT agent_ownership_transition_kind_shape_ck CHECK (
     (
@@ -67,12 +67,13 @@ CREATE TABLE IF NOT EXISTS agent_ownership_transition (
       transition_kind = 'revert_to_personal'
       AND previous_co_owner_member_id IS NOT NULL
       AND source_promotion_proposal_id IS NOT NULL
+      AND personal_app_state IN ('none', 'detached', 'restored')
     )
     OR (
       transition_kind = 'detach_personal_connection'
       AND previous_co_owner_member_id IS NULL
       AND connection_owner_member_id IS NOT NULL
-      AND personal_app_state IN ('none', 'detached')
+      AND personal_app_state IN ('none', 'detached', 'retained_suspended')
     )
   ),
   CONSTRAINT agent_ownership_transition_owner_pays_ck CHECK (

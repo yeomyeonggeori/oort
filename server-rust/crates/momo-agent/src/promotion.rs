@@ -26,6 +26,7 @@ use crate::classification::{
     co_managing_owner_authorizes, detach_personal_subscription_on_agent_in_tx,
     member_qualification_in_tx, parse_stored_classification, AgentClassification,
     AgentClassificationStatus, ClassificationSource, MemberQualificationFacts,
+    RegistrationCallerRole,
 };
 
 pub const AUDIT_ACTION_AGENT_PROMOTION_PROPOSED: &str = "agent.promotion.proposed";
@@ -1324,6 +1325,91 @@ pub fn resolve_transfer_connections(
     }
 }
 
+/// Pure result of a selective personal-connection detach request (#7787).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DetachConnectionResolution {
+    pub detach_sub_now: bool,
+    pub detach_key_now: bool,
+    pub connections: PromotionConnectionOutcome,
+}
+
+impl DetachConnectionResolution {
+    pub const fn changed(&self) -> bool {
+        self.detach_sub_now || self.detach_key_now
+    }
+}
+
+/// Resolve post-detach personal connection states (ADR-0198 증보 3 D9 · #7787):
+/// detaches ONLY the selected retained subscription and/or personal key without
+/// touching the agent's stored personal app state (`retained_suspended` stays
+/// `retained_suspended` during co-management so a later revert can restore it;
+/// only `transfer_to_team` closes the agent's personal app allowance).
+pub fn resolve_detach_connections(
+    current: &LivePersonalConnectionState,
+    input: DetachPersonalConnectionsInput,
+) -> DetachConnectionResolution {
+    let sub_was_retained = current.personal_subscription == "retained";
+    let key_was_retained = current.personal_key == "retained";
+    let detach_sub_now = input.detach_personal_subscription && sub_was_retained;
+    let detach_key_now = input.detach_personal_key && key_was_retained;
+
+    let personal_subscription = if detach_sub_now {
+        "detached".to_string()
+    } else {
+        current.personal_subscription.clone()
+    };
+    let (personal_key, retained_personal_link_id) = if detach_key_now {
+        ("detached".to_string(), None)
+    } else {
+        (
+            current.personal_key.clone(),
+            current.retained_personal_link_id,
+        )
+    };
+    let personal_app = current.personal_app.clone();
+    let retained_app_owner_id = if personal_app == "retained_suspended" {
+        current.retained_app_owner_id
+    } else {
+        None
+    };
+    let owner_pays_confirmed = personal_subscription == "retained" || personal_key == "retained";
+
+    DetachConnectionResolution {
+        detach_sub_now,
+        detach_key_now,
+        connections: PromotionConnectionOutcome {
+            personal_subscription,
+            personal_key,
+            personal_app,
+            owner_pays_confirmed,
+            retained_personal_link_id,
+            retained_app_owner_id,
+        },
+    }
+}
+
+/// Resolve unique notification recipients for an ownership transition
+/// (ADR-0198 증보 3 D9 · ADR-0229 R16 · #7787).
+///
+/// Includes every active workspace admin and every active non-guest human
+/// channel-grant approver — including the transition actor when the actor holds
+/// either role (e.g., sole workspace admin who is also the co-managing owner).
+/// Dual-role holders (both workspace admin and grant approver) are deduplicated
+/// to one notification per recipient per transition.
+pub fn resolve_transition_notification_recipients(
+    workspace_admin_ids: &[Uuid],
+    eligible_grant_approver_ids: &[Uuid],
+) -> Vec<Uuid> {
+    let mut recipients = BTreeSet::new();
+    for &id in workspace_admin_ids {
+        recipients.insert(id);
+    }
+    for &id in eligible_grant_approver_ids {
+        recipients.insert(id);
+    }
+    recipients.into_iter().collect()
+}
+
 /// Mask any channel not currently visible to `recipient` so invisible private
 /// channel names and IDs are never stored or returned (#7787 ② · ADR-0198 D9).
 pub fn mask_remaining_grants_for_recipient(
@@ -1434,6 +1520,50 @@ struct LockedTransitionAgent {
     owner_human_id: Option<Uuid>,
     co_managing_owner_id: Option<Uuid>,
     model_source: String,
+}
+
+/// Lock the actor's `workspace_membership` and `member` rows `FOR SHARE` in the
+/// same table order as `momo_settings::membership_lifecycle` (`wm` -> `m`, before
+/// `agent`) so an overlapping suspension, removal, or guest demotion blocks this
+/// read until commit and is always observed before any transition mutates state.
+async fn lock_member_qualification_for_share_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Option<MemberQualificationFacts>, DbError> {
+    let role_raw: Option<String> = sqlx::query_scalar(
+        "SELECT wm.role::text \
+           FROM workspace_membership wm \
+          WHERE wm.workspace_id = $1 AND wm.member_id = $2 \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let Some(row) = sqlx::query(
+        "SELECT (m.kind = 'human') AS is_human, \
+                (m.status = 'active') AS is_active, \
+                (m.deleted_at IS NULL) AS is_not_deleted \
+           FROM member m \
+          WHERE m.workspace_id = $1 AND m.id = $2 \
+          FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(None);
+    };
+
+    Ok(Some(MemberQualificationFacts {
+        is_human: row.try_get("is_human")?,
+        is_active: row.try_get("is_active")?,
+        is_not_deleted: row.try_get("is_not_deleted")?,
+        role: role_raw.as_deref().and_then(RegistrationCallerRole::parse),
+    }))
 }
 
 async fn lock_agent_for_ownership_transition_in_tx(
@@ -1552,15 +1682,21 @@ async fn load_live_personal_connection_state_in_tx(
     .await?;
 
     if let Some(tr) = latest_tr {
+        let personal_app: String = tr.try_get("personal_app_state")?;
+        let retained_app_owner_id = if personal_app == "retained_suspended" {
+            prop.retained_app_owner_id
+        } else {
+            None
+        };
         return Ok(LivePersonalConnectionState {
             source_promotion_proposal_id: Some(prop.proposal_id),
             connection_owner_member_id: tr.try_get("connection_owner_member_id")?,
             personal_subscription: tr.try_get("personal_subscription_state")?,
             personal_key: tr.try_get("personal_key_state")?,
-            personal_app: tr.try_get("personal_app_state")?,
+            personal_app,
             owner_pays_confirmed: tr.try_get("owner_pays_confirmed")?,
             retained_personal_link_id: tr.try_get("retained_personal_link_id")?,
-            retained_app_owner_id: None,
+            retained_app_owner_id,
         });
     }
 
@@ -1653,11 +1789,8 @@ async fn is_team_memory_allowed_for_agent_in_tx(
 async fn resolve_transition_notification_recipients_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    actor_member_id: Uuid,
     grants: &[LiveChannelGrantFact],
 ) -> Result<Vec<Uuid>, DbError> {
-    let mut recipients = BTreeSet::new();
-
     let admin_ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT m.id \
            FROM member m \
@@ -1671,26 +1804,26 @@ async fn resolve_transition_notification_recipients_in_tx(
     .bind(workspace_id)
     .fetch_all(&mut *conn)
     .await?;
-    for id in admin_ids {
-        if id != actor_member_id {
-            recipients.insert(id);
-        }
-    }
 
+    let mut seen: BTreeSet<Uuid> = admin_ids.iter().copied().collect();
+    let mut approver_ids = Vec::new();
     for grant in grants {
         let Some(approver_id) = grant.approved_by_member_id else {
             continue;
         };
-        if approver_id == actor_member_id || recipients.contains(&approver_id) {
+        if !seen.insert(approver_id) {
             continue;
         }
         let qual = member_qualification_in_tx(conn, workspace_id, approver_id).await?;
         if qual.is_some_and(MemberQualificationFacts::is_active_non_guest_human) {
-            recipients.insert(approver_id);
+            approver_ids.push(approver_id);
         }
     }
 
-    Ok(recipients.into_iter().collect())
+    Ok(resolve_transition_notification_recipients(
+        &admin_ids,
+        &approver_ids,
+    ))
 }
 
 async fn visible_channel_ids_for_member_in_tx(
@@ -1733,18 +1866,12 @@ async fn record_ownership_transition_notifications_in_tx(
     transition_id: Uuid,
     agent_member_id: Uuid,
     agent_display_name: &str,
-    actor_member_id: Uuid,
     transition_kind: OwnershipTransitionKind,
     grants: &[LiveChannelGrantFact],
     team_memory_allowed: bool,
 ) -> Result<Vec<OwnershipTransitionNotification>, DbError> {
-    let recipients = resolve_transition_notification_recipients_in_tx(
-        conn,
-        workspace_id,
-        actor_member_id,
-        grants,
-    )
-    .await?;
+    let recipients =
+        resolve_transition_notification_recipients_in_tx(conn, workspace_id, grants).await?;
     let channel_ids: Vec<Uuid> = grants.iter().map(|g| g.channel_id).collect();
     let summary_line = ownership_transition_summary_line(
         agent_display_name,
@@ -1991,7 +2118,8 @@ pub async fn transfer_agent_to_team_in_tx(
         return Ok(Err(refusal));
     }
 
-    let actor_qual = member_qualification_in_tx(conn, workspace_id, actor_member_id).await?;
+    let actor_qual =
+        lock_member_qualification_for_share_in_tx(conn, workspace_id, actor_member_id).await?;
     let Some(agent) =
         lock_agent_for_ownership_transition_in_tx(conn, workspace_id, agent_member_id).await?
     else {
@@ -2076,7 +2204,6 @@ pub async fn transfer_agent_to_team_in_tx(
         transition_id,
         agent_member_id,
         &agent.display_name,
-        actor_member_id,
         OwnershipTransitionKind::TransferToTeam,
         &grants,
         team_memory_allowed,
@@ -2114,7 +2241,8 @@ pub async fn detach_retained_personal_connections_in_tx(
         ));
     }
 
-    let actor_qual = member_qualification_in_tx(conn, workspace_id, actor_member_id).await?;
+    let actor_qual =
+        lock_member_qualification_for_share_in_tx(conn, workspace_id, actor_member_id).await?;
     if !actor_qual.is_some_and(|q| q.is_human && q.is_active && q.is_not_deleted) {
         return Ok(Err(OwnershipTransitionRefusal::Forbidden));
     }
@@ -2139,48 +2267,17 @@ pub async fn detach_retained_personal_connections_in_tx(
         ));
     }
 
-    let sub_was_retained = live_conn.personal_subscription == "retained";
-    let key_was_retained = live_conn.personal_key == "retained";
-    let detach_sub_now = input.detach_personal_subscription && sub_was_retained;
-    let detach_key_now = input.detach_personal_key && key_was_retained;
-
-    let personal_subscription = if detach_sub_now {
-        "detached".to_string()
-    } else {
-        live_conn.personal_subscription.clone()
-    };
-    let (personal_key, retained_personal_link_id) = if detach_key_now {
-        ("detached".to_string(), None)
-    } else {
-        (
-            live_conn.personal_key.clone(),
-            live_conn.retained_personal_link_id,
-        )
-    };
-    let personal_app = if live_conn.personal_app == "retained_suspended" {
-        "detached".to_string()
-    } else {
-        live_conn.personal_app.clone()
-    };
-    let owner_pays_confirmed = personal_subscription == "retained" || personal_key == "retained";
-
-    if !detach_sub_now && !detach_key_now {
+    let resolved = resolve_detach_connections(&live_conn, input);
+    if !resolved.changed() {
         return Ok(Ok(PersonalConnectionDetachOutcome {
             transition_id: None,
             agent_member_id,
             changed: false,
-            connections: PromotionConnectionOutcome {
-                personal_subscription,
-                personal_key,
-                personal_app,
-                owner_pays_confirmed,
-                retained_personal_link_id,
-                retained_app_owner_id: None,
-            },
+            connections: resolved.connections,
         }));
     }
 
-    if detach_sub_now {
+    if resolved.detach_sub_now {
         detach_personal_subscription_on_agent_in_tx(conn, workspace_id, agent_member_id).await?;
     }
 
@@ -2199,11 +2296,11 @@ pub async fn detach_retained_personal_connections_in_tx(
     .bind(transition_seq)
     .bind(actor_member_id)
     .bind(live_conn.source_promotion_proposal_id)
-    .bind(&personal_subscription)
-    .bind(&personal_key)
-    .bind(&personal_app)
-    .bind(owner_pays_confirmed)
-    .bind(retained_personal_link_id)
+    .bind(&resolved.connections.personal_subscription)
+    .bind(&resolved.connections.personal_key)
+    .bind(&resolved.connections.personal_app)
+    .bind(resolved.connections.owner_pays_confirmed)
+    .bind(resolved.connections.retained_personal_link_id)
     .fetch_one(&mut *conn)
     .await?;
 
@@ -2211,14 +2308,7 @@ pub async fn detach_retained_personal_connections_in_tx(
         transition_id: Some(transition_id),
         agent_member_id,
         changed: true,
-        connections: PromotionConnectionOutcome {
-            personal_subscription,
-            personal_key,
-            personal_app,
-            owner_pays_confirmed,
-            retained_personal_link_id,
-            retained_app_owner_id: None,
-        },
+        connections: resolved.connections,
     }))
 }
 
@@ -2237,7 +2327,8 @@ pub async fn revert_agent_to_personal_in_tx(
     agent_member_id: Uuid,
     actor_member_id: Uuid,
 ) -> Result<Result<OwnershipTransitionOutcome, OwnershipTransitionRefusal>, DbError> {
-    let actor_qual = member_qualification_in_tx(conn, workspace_id, actor_member_id).await?;
+    let actor_qual =
+        lock_member_qualification_for_share_in_tx(conn, workspace_id, actor_member_id).await?;
     let Some(agent) =
         lock_agent_for_ownership_transition_in_tx(conn, workspace_id, agent_member_id).await?
     else {
@@ -2349,7 +2440,6 @@ pub async fn revert_agent_to_personal_in_tx(
         transition_id,
         agent_member_id,
         &agent.display_name,
-        actor_member_id,
         OwnershipTransitionKind::RevertToPersonal,
         &grants,
         team_memory_allowed,
@@ -2381,7 +2471,6 @@ pub async fn revert_agent_to_personal_in_tx(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::classification::RegistrationCallerRole;
 
     fn qual(role: RegistrationCallerRole) -> MemberQualificationFacts {
         MemberQualificationFacts {
@@ -2885,5 +2974,108 @@ mod tests {
         );
         assert!(!summary.contains("secret-finance"));
         assert!(!summary.contains("general"));
+    }
+
+    #[test]
+    fn detach_preserves_retained_suspended_personal_app_while_transfer_closes_it() {
+        let owner = Uuid::from_u128(501);
+        let link = Uuid::from_u128(502);
+        let co_managed_live = LivePersonalConnectionState {
+            source_promotion_proposal_id: Some(Uuid::from_u128(503)),
+            connection_owner_member_id: Some(owner),
+            personal_subscription: "none".into(),
+            personal_key: "retained".into(),
+            personal_app: "retained_suspended".into(),
+            owner_pays_confirmed: true,
+            retained_personal_link_id: Some(link),
+            retained_app_owner_id: Some(owner),
+        };
+
+        // 1. No-op detach during co-management (asking to detach subscription when none) keeps
+        //    both retained key and retained_suspended personal app intact.
+        let noop = resolve_detach_connections(
+            &co_managed_live,
+            DetachPersonalConnectionsInput {
+                detach_personal_subscription: true,
+                detach_personal_key: false,
+            },
+        );
+        assert!(!noop.changed());
+        assert_eq!(noop.connections.personal_subscription, "none");
+        assert_eq!(noop.connections.personal_key, "retained");
+        assert_eq!(noop.connections.personal_app, "retained_suspended");
+        assert_eq!(noop.connections.retained_personal_link_id, Some(link));
+        assert_eq!(noop.connections.retained_app_owner_id, Some(owner));
+        assert!(noop.connections.owner_pays_confirmed);
+
+        // 2. Selective key detach during co-management detaches ONLY the key and preserves
+        //    `retained_suspended` + `retained_app_owner_id` for a later revert.
+        let det_key = resolve_detach_connections(
+            &co_managed_live,
+            DetachPersonalConnectionsInput {
+                detach_personal_subscription: false,
+                detach_personal_key: true,
+            },
+        );
+        assert!(det_key.changed());
+        assert!(det_key.detach_key_now);
+        assert!(!det_key.detach_sub_now);
+        assert_eq!(det_key.connections.personal_key, "detached");
+        assert_eq!(det_key.connections.personal_app, "retained_suspended");
+        assert_eq!(det_key.connections.retained_personal_link_id, None);
+        assert_eq!(det_key.connections.retained_app_owner_id, Some(owner));
+        assert!(!det_key.connections.owner_pays_confirmed);
+
+        // 3. Transfer to team DOES close `retained_suspended` -> `detached`.
+        let after_transfer =
+            resolve_transfer_connections(&co_managed_live, TransferRetentionInput::default(), true);
+        assert_eq!(after_transfer.personal_app, "detached");
+        assert_eq!(after_transfer.retained_app_owner_id, None);
+
+        // 4. Post-transfer detach keeps `personal_app = "detached"`.
+        let post_transfer_live = LivePersonalConnectionState {
+            personal_app: "detached".into(),
+            retained_app_owner_id: None,
+            ..co_managed_live
+        };
+        let post_det = resolve_detach_connections(
+            &post_transfer_live,
+            DetachPersonalConnectionsInput {
+                detach_personal_subscription: false,
+                detach_personal_key: true,
+            },
+        );
+        assert!(post_det.changed());
+        assert_eq!(post_det.connections.personal_key, "detached");
+        assert_eq!(post_det.connections.personal_app, "detached");
+        assert_eq!(post_det.connections.retained_app_owner_id, None);
+    }
+
+    #[test]
+    fn transition_notification_recipients_include_sole_admin_actor_and_deduplicate_dual_roles() {
+        let sole_admin = Uuid::from_u128(601);
+        let ch_approver = Uuid::from_u128(602);
+        let other_admin = Uuid::from_u128(603);
+
+        // Sole workspace admin acting as co-managing owner -> receives 1 notification (not 0).
+        assert_eq!(
+            resolve_transition_notification_recipients(&[sole_admin], &[]),
+            vec![sole_admin]
+        );
+
+        // Actor who is BOTH sole workspace admin AND channel grant approver -> deduplicated to 1.
+        assert_eq!(
+            resolve_transition_notification_recipients(&[sole_admin], &[sole_admin, sole_admin]),
+            vec![sole_admin]
+        );
+
+        // Dual-role admin + separate channel approver -> sorted unique recipients.
+        assert_eq!(
+            resolve_transition_notification_recipients(
+                &[other_admin, sole_admin],
+                &[sole_admin, ch_approver, ch_approver],
+            ),
+            vec![sole_admin, ch_approver, other_admin]
+        );
     }
 }

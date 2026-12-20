@@ -4,9 +4,11 @@
 //! |---|---|---|
 //! | `bootstrap_lockdown_blocks_and_openapi_contract_stay_in_lockstep` | AC6 · AC7 (offline) | drift lockdown block or drop OpenAPI route/schema |
 //! | `transfer_to_team_reselects_personal_connections_and_allows_former_owner_detach` | AC1 | allow former owner re-transfer/revert, skip `ownerPaysConfirmed`, leak personal key after detach, or delete `personal_provider_link`/`plugin_grant` |
+//! | `co_management_detach_preserves_suspended_personal_app_for_revert_while_transfer_closes_it` | AC1 · AC2 | overwrite `retained_suspended` with `detached` on selective detach or no-op detach, or fail to restore personal app on revert / close it on transfer |
 //! | `revert_to_personal_requires_promotion_history_detaches_team_links_and_blocks_teammate_calls` | AC2 | allow reverting team-created agent, leave team pin/profile/turns active, or allow teammate call before re-enable |
 //! | `transitions_preserve_member_and_grants_mask_invisible_channels_and_rollback_on_record_failure` | AC3 · AC4 | alter `member.id` or `agent_channel_read_grant`, leak invisible private channel name/id, skip audit/notification, or commit transition when record fails |
-//! | `concurrent_transitions_and_revocation_races_enforce_single_effect_and_zero_leakage` | AC3 · AC5 | drop `FOR UPDATE`, allow both racing transitions, ignore live revocation/guest demotion, or skip archived/private guards |
+//! | `sole_admin_and_dual_role_actor_receive_deduplicated_transition_notifications` | AC4 | exclude sole workspace admin actor from transition notifications or double-notify dual-role admin+approver |
+//! | `concurrent_transitions_and_revocation_races_enforce_single_effect_and_zero_leakage` | AC3 · AC5 | drop `FOR UPDATE` or `FOR SHARE` member/role lock, allow both racing transitions, let overlapping suspend/guest-demotion commit after stale read, accept expired session token, or skip archived/private guards |
 //! | `ownership_transition_tables_enforce_cross_workspace_rls_isolation` | AC5 · AC6 | drop FORCE RLS or `ws_isolation` policy |
 
 mod common;
@@ -20,12 +22,15 @@ use momo_agent::{
     AUDIT_ACTION_AGENT_REVERTED_TO_PERSONAL, AUDIT_ACTION_AGENT_TRANSFERRED_TO_TEAM,
     AUDIT_ACTION_PERSONAL_CONNECTION_DETACHED, CODE_OWNER_PAYS_CONFIRMATION_REQUIRED,
     CODE_PERSONAL_CONNECTION_OWNER_REQUIRED, CODE_PROMOTION_HISTORY_REQUIRED,
+    OWNERSHIP_TRANSITION_NOTIFIED_EVENT,
 };
+use momo_auth::WorkspaceRole;
 use momo_db::sqlx;
 use momo_db::tenant::with_tenant_tx;
 use momo_db::with_provider_link_admin_tx;
 use momo_db::PgPool;
 use momo_server::AppState;
+use momo_settings::{change_workspace_role_in_tx, set_member_status_in_tx, StatusTransition};
 use momo_test_support::{ensure_schema_and_roles, momo_app_password, role_pool, superuser_pool};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -89,6 +94,7 @@ fn bootstrap_lockdown_blocks_and_openapi_contract_stay_in_lockstep() {
         "DetachPersonalConnectionsRequest:",
         "AgentOwnershipTransitionResponse:",
         "AgentOwnershipNotificationListResponse:",
+        "personalApp: {type: string, enum: [none, detached, retained_suspended, restored]}",
     ] {
         assert!(openapi.contains(needle), "openapi.yaml missing `{needle}`");
     }
@@ -409,6 +415,53 @@ async fn promote_agent(
     pid
 }
 
+async fn promote_agent_as_sole_admin(
+    http: &reqwest::Client,
+    base: &str,
+    ws: Uuid,
+    agent: Uuid,
+    sole_jwt: &str,
+    mut owner_body: Value,
+) -> Uuid {
+    owner_body["actingRole"] = json!("owner");
+    let (st, p) = post_json(
+        http,
+        &format!("{base}/v1/workspaces/{ws}/agents/{agent}/promotion-proposals"),
+        sole_jwt,
+        owner_body,
+    )
+    .await;
+    assert_eq!(st, 201, "sole-admin owner propose failed: {p}");
+    let pid = Uuid::parse_str(p["proposalId"].as_str().unwrap()).unwrap();
+    let (st, done) = post_json(
+        http,
+        &format!("{base}/v1/workspaces/{ws}/agents/{agent}/promotion-proposals/{pid}/decisions"),
+        sole_jwt,
+        json!({"actingRole": "workspace_admin", "decision": "approve"}),
+    )
+    .await;
+    assert_eq!(st, 200, "sole-admin workspace_admin approve failed: {done}");
+    assert_eq!(done["promoted"], json!(true));
+    pid
+}
+
+async fn count_transition_outbox_for_agent(su: &PgPool, ws: Uuid, agent: Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) \
+           FROM outbox \
+          WHERE workspace_id = $1 \
+            AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = $2 \
+            AND payload->'data'->'payload'->>'agent_member_id' = $3",
+    )
+    .bind(ws)
+    .bind(OWNERSHIP_TRANSITION_NOTIFIED_EVENT)
+    .bind(agent.to_string())
+    .fetch_one(su)
+    .await
+    .unwrap()
+}
+
 // ---------------------------------------------------------------------------
 // AC1 — Transfer to team, former-owner refusal, re-selection & personal detach
 // ---------------------------------------------------------------------------
@@ -628,6 +681,212 @@ async fn transfer_to_team_reselects_personal_connections_and_allows_former_owner
     assert_eq!(detach_audits, 1);
 
     let _ = other_member;
+}
+
+// ---------------------------------------------------------------------------
+// AC1 · AC2 — Selective detach during co-management preserves suspended app
+//             (restorable on revert) while transfer-to-team closes it
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn co_management_detach_preserves_suspended_personal_app_for_revert_while_transfer_closes_it()
+{
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = role_pool("momo_app", &momo_app_password()).await;
+    let worker = momo_test_support::momo_worker_pool().await;
+
+    let ws = seed_workspace(&su, "ac1co").await;
+    let (_admin, admin_email) = seed_human(&su, ws, "owner", "adm").await;
+    let (owner, owner_email) = seed_human(&su, ws, "member", "own").await;
+    let owner_app_grant = seed_owner_personal_app_grant(&su, ws, owner).await;
+
+    let (key_revert_agent, key_link) = seed_personal_key_agent(&su, ws, owner, true).await;
+    let sub_transfer_agent = seed_personal_sub_agent(&su, ws, owner, true).await;
+
+    let state = AppState::new(
+        app,
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_agent_promotion_enabled(true);
+    let base = serve_state_with_connect_info(state).await;
+    let http = reqwest::Client::new();
+    let admin_jwt = login(&http, &base, ws, &admin_email).await;
+    let owner_jwt = login(&http, &base, ws, &owner_email).await;
+
+    // Promote both agents retaining personal key/subscription AND suspended personal app.
+    promote_agent(
+        &http,
+        &base,
+        ws,
+        key_revert_agent,
+        &owner_jwt,
+        &admin_jwt,
+        json!({"keepPersonalKey": true, "keepPersonalApp": true, "ownerPaysConfirmed": true}),
+    )
+    .await;
+    promote_agent(
+        &http,
+        &base,
+        ws,
+        sub_transfer_agent,
+        &owner_jwt,
+        &admin_jwt,
+        json!({"keepPersonalSubscription": true, "keepPersonalApp": true, "ownerPaysConfirmed": true}),
+    )
+    .await;
+
+    // A1. No-op detach during co-management (requesting subscription detach on a key agent)
+    //     must report `changed: false` AND preserve `personalApp: "retained_suspended"`.
+    let (st, noop) = post_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws}/agents/{key_revert_agent}/personal-connections/detach"),
+        &owner_jwt,
+        json!({"detachPersonalSubscription": true}),
+    )
+    .await;
+    assert_eq!(st, 200, "{noop}");
+    assert_eq!(noop["changed"], json!(false));
+    assert_eq!(noop["transitionId"], Value::Null);
+    assert_eq!(noop["connections"]["personalKey"], json!("retained"));
+    assert_eq!(
+        noop["connections"]["personalApp"],
+        json!("retained_suspended")
+    );
+
+    // A2. Selective key detach during co-management detaches ONLY the key and keeps
+    //     `personalApp: "retained_suspended"` in both response and transition ledger.
+    let (st, det_key) = post_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws}/agents/{key_revert_agent}/personal-connections/detach"),
+        &owner_jwt,
+        json!({"detachPersonalKey": true}),
+    )
+    .await;
+    assert_eq!(st, 200, "{det_key}");
+    assert_eq!(det_key["changed"], json!(true));
+    assert_eq!(det_key["connections"]["personalKey"], json!("detached"));
+    assert_eq!(
+        det_key["connections"]["personalApp"],
+        json!("retained_suspended")
+    );
+    let stored_app_state: String = sqlx::query_scalar(
+        "SELECT personal_app_state FROM agent_ownership_transition \
+          WHERE workspace_id = $1 AND agent_member_id = $2 \
+          ORDER BY transition_seq DESC LIMIT 1",
+    )
+    .bind(ws)
+    .bind(key_revert_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(stored_app_state, "retained_suspended");
+
+    let key_after_detach = with_tenant_tx(&worker, ws, move |conn| {
+        Box::pin(async move {
+            momo_settings::read_owner_key_for_agent(conn, ws, key_revert_agent).await
+        })
+    })
+    .await
+    .unwrap();
+    assert!(key_after_detach.is_none());
+    let link_still_active: bool =
+        sqlx::query_scalar("SELECT revoked_at IS NULL FROM personal_provider_link WHERE id = $1")
+            .bind(key_link)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert!(link_still_active);
+
+    // A3. Repeating the detach is a no-op that STILL reports `personalApp: "retained_suspended"`.
+    let (st, noop2) = post_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws}/agents/{key_revert_agent}/personal-connections/detach"),
+        &owner_jwt,
+        json!({"detachPersonalKey": true}),
+    )
+    .await;
+    assert_eq!(st, 200, "{noop2}");
+    assert_eq!(noop2["changed"], json!(false));
+    assert_eq!(
+        noop2["connections"]["personalApp"],
+        json!("retained_suspended")
+    );
+
+    // A4. Reverting `key_revert_agent` back to personal MUST restore the suspended personal app!
+    let (st, rv) = post_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws}/agents/{key_revert_agent}/revert-to-personal"),
+        &owner_jwt,
+        json!({}),
+    )
+    .await;
+    assert_eq!(st, 200, "{rv}");
+    assert_eq!(rv["classification"], json!("personal"));
+    assert_eq!(rv["connections"]["personalKey"], json!("detached"));
+    assert_eq!(rv["connections"]["personalApp"], json!("restored"));
+    let restored_connector_owner: Option<Uuid> = sqlx::query_scalar(
+        "SELECT connector_owner_human_id FROM agent WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(key_revert_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        restored_connector_owner,
+        Some(owner),
+        "revert after co-management selective detach must restore connector_owner_human_id"
+    );
+
+    // B1. On `sub_transfer_agent`, co-management selective subscription detach preserves
+    //     `retained_suspended` personal app, and a subsequent `transfer-to-team` closes it.
+    let (st, det_sub) = post_json(
+        &http,
+        &format!(
+            "{base}/v1/workspaces/{ws}/agents/{sub_transfer_agent}/personal-connections/detach"
+        ),
+        &owner_jwt,
+        json!({"detachPersonalSubscription": true}),
+    )
+    .await;
+    assert_eq!(st, 200, "{det_sub}");
+    assert_eq!(det_sub["changed"], json!(true));
+    assert_eq!(
+        det_sub["connections"]["personalSubscription"],
+        json!("detached")
+    );
+    assert_eq!(
+        det_sub["connections"]["personalApp"],
+        json!("retained_suspended")
+    );
+
+    let (st, tr) = post_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws}/agents/{sub_transfer_agent}/transfer-to-team"),
+        &owner_jwt,
+        json!({}),
+    )
+    .await;
+    assert_eq!(st, 200, "{tr}");
+    assert_eq!(tr["connections"]["personalSubscription"], json!("detached"));
+    assert_eq!(
+        tr["connections"]["personalApp"],
+        json!("detached"),
+        "transfer-to-team must close retained personal app allowance"
+    );
+
+    // Owner's underlying plugin_grant remains active throughout.
+    let grant_status: String =
+        sqlx::query_scalar("SELECT status FROM plugin_grant WHERE workspace_id = $1 AND id = $2")
+            .bind(ws)
+            .bind(owner_app_grant)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(grant_status, "active");
 }
 
 // ---------------------------------------------------------------------------
@@ -1139,6 +1398,164 @@ async fn transitions_preserve_member_and_grants_mask_invisible_channels_and_roll
 }
 
 // ---------------------------------------------------------------------------
+// AC4 — Sole workspace admin / dual-role actor receives 1 deduplicated notice
+//       on BOTH transfer-to-team and revert-to-personal
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn sole_admin_and_dual_role_actor_receive_deduplicated_transition_notifications() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = role_pool("momo_app", &momo_app_password()).await;
+
+    let state = AppState::new(
+        app,
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_agent_promotion_enabled(true);
+    let base = serve_state_with_connect_info(state).await;
+    let http = reqwest::Client::new();
+
+    // Workspace 1: sole workspace admin IS the co-managing owner (0 other admins, 0 channel grants).
+    let ws1 = seed_workspace(&su, "sole1").await;
+    let (sole1, sole1_email) = seed_human(&su, ws1, "owner", "sole1").await;
+    let sole1_jwt = login(&http, &base, ws1, &sole1_email).await;
+    let agent_tr = seed_server_personal_agent(&su, ws1, sole1).await;
+    let agent_rv = seed_server_personal_agent(&su, ws1, sole1).await;
+
+    promote_agent_as_sole_admin(&http, &base, ws1, agent_tr, &sole1_jwt, json!({})).await;
+    promote_agent_as_sole_admin(&http, &base, ws1, agent_rv, &sole1_jwt, json!({})).await;
+
+    // 1a. Transfer-to-team by sole workspace admin -> 1 notification (not 0), 1 outbox, 1 audit.
+    let (st, tr1) = post_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws1}/agents/{agent_tr}/transfer-to-team"),
+        &sole1_jwt,
+        json!({}),
+    )
+    .await;
+    assert_eq!(st, 200, "{tr1}");
+    assert_eq!(tr1["notifiedRecipientCount"], json!(1));
+    assert_eq!(
+        count_transition_outbox_for_agent(&su, ws1, agent_tr).await,
+        1
+    );
+
+    // 1b. Revert-to-personal by sole workspace admin -> 1 notification (not 0), 1 outbox, 1 audit.
+    let (st, rv1) = post_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws1}/agents/{agent_rv}/revert-to-personal"),
+        &sole1_jwt,
+        json!({}),
+    )
+    .await;
+    assert_eq!(st, 200, "{rv1}");
+    assert_eq!(rv1["notifiedRecipientCount"], json!(1));
+    assert_eq!(
+        count_transition_outbox_for_agent(&su, ws1, agent_rv).await,
+        1
+    );
+
+    let (st, inbox1) = get_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws1}/agent-ownership-notifications"),
+        &sole1_jwt,
+    )
+    .await;
+    assert_eq!(st, 200, "{inbox1}");
+    let list1 = inbox1["notifications"].as_array().unwrap();
+    assert_eq!(
+        list1.len(),
+        2,
+        "sole admin must receive 1 notification for transfer and 1 for revert"
+    );
+    assert!(list1
+        .iter()
+        .any(|n| n["transitionId"] == tr1["transitionId"]
+            && n["transitionKind"] == json!("transfer_to_team")));
+    assert!(list1
+        .iter()
+        .any(|n| n["transitionId"] == rv1["transitionId"]
+            && n["transitionKind"] == json!("revert_to_personal")));
+
+    // Workspace 2: sole workspace admin IS ALSO the channel grant approver (dual role).
+    let ws2 = seed_workspace(&su, "sole2").await;
+    let (dual, dual_email) = seed_human(&su, ws2, "owner", "dual").await;
+    let dual_jwt = login(&http, &base, ws2, &dual_email).await;
+    let ch = seed_channel(&su, ws2, "public", dual, "dual-room").await;
+    join_channel(&su, ws2, ch, dual, "owner").await;
+
+    let dual_tr_agent = seed_server_personal_agent(&su, ws2, dual).await;
+    let dual_rv_agent = seed_server_personal_agent(&su, ws2, dual).await;
+    for a in [dual_tr_agent, dual_rv_agent] {
+        join_channel(&su, ws2, ch, a, "member").await;
+        sqlx::query(
+            "INSERT INTO agent_channel_read_grant \
+               (workspace_id, channel_id, agent_member_id, tier, grant_source, approved_by_member_id) \
+             VALUES ($1, $2, $3, 'since_approved', 'direct_channel_add', $4)",
+        )
+        .bind(ws2)
+        .bind(ch)
+        .bind(a)
+        .bind(dual)
+        .execute(&su)
+        .await
+        .unwrap();
+        promote_agent_as_sole_admin(&http, &base, ws2, a, &dual_jwt, json!({})).await;
+    }
+
+    // 2a. Dual-role transfer-to-team -> deduplicated to exactly 1 notification (NOT 2).
+    let (st, tr2) = post_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws2}/agents/{dual_tr_agent}/transfer-to-team"),
+        &dual_jwt,
+        json!({}),
+    )
+    .await;
+    assert_eq!(st, 200, "{tr2}");
+    assert_eq!(tr2["notifiedRecipientCount"], json!(1));
+    assert_eq!(
+        count_transition_outbox_for_agent(&su, ws2, dual_tr_agent).await,
+        1
+    );
+
+    // 2b. Dual-role revert-to-personal -> deduplicated to exactly 1 notification (NOT 2).
+    let (st, rv2) = post_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws2}/agents/{dual_rv_agent}/revert-to-personal"),
+        &dual_jwt,
+        json!({}),
+    )
+    .await;
+    assert_eq!(st, 200, "{rv2}");
+    assert_eq!(rv2["notifiedRecipientCount"], json!(1));
+    assert_eq!(
+        count_transition_outbox_for_agent(&su, ws2, dual_rv_agent).await,
+        1
+    );
+
+    let (st, inbox2) = get_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws2}/agent-ownership-notifications"),
+        &dual_jwt,
+    )
+    .await;
+    assert_eq!(st, 200, "{inbox2}");
+    let list2 = inbox2["notifications"].as_array().unwrap();
+    assert_eq!(
+        list2.len(),
+        2,
+        "dual-role admin+approver must receive exactly 1 deduplicated notice per transition"
+    );
+    for tid in [&tr2["transitionId"], &rv2["transitionId"]] {
+        let entry = list2.iter().find(|n| &n["transitionId"] == tid).unwrap();
+        assert_eq!(entry["remainingGrants"].as_array().unwrap().len(), 1);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // AC3 · AC5 — Concurrent transitions & authority / channel revocation races
 // ---------------------------------------------------------------------------
 
@@ -1178,7 +1595,7 @@ async fn concurrent_transitions_and_revocation_races_enforce_single_effect_and_z
     .unwrap();
 
     let state = AppState::new(
-        app,
+        app.clone(),
         TEST_JWT_SECRET.to_string(),
         DEFAULT_REALTIME_URL.to_string(),
     )
@@ -1266,7 +1683,365 @@ async fn concurrent_transitions_and_revocation_races_enforce_single_effect_and_z
     .unwrap();
     assert_eq!(dup_audits, 1);
 
-    // 3. Authority revocation finishes before transition (co-owner suspended) -> refused (0 writes).
+    // 3a. Overlapping authority revocation (member suspension) vs revert-to-personal:
+    //     suspension transaction runs `set_member_status_in_tx(Suspend)` and holds uncommitted
+    //     while HTTP revert enters and blocks on `workspace_membership`/`member` FOR SHARE.
+    //     When suspension commits first -> revert is refused (403) with 0 transition rows,
+    //     0 notifications, 0 outbox deliveries, and 0 audit rows.
+    let (susp_owner, susp_owner_email) = seed_human(&su, ws, "member", "susp").await;
+    let susp_owner_jwt = login(&http, &base, ws, &susp_owner_email).await;
+    let susp_agent = seed_server_personal_agent(&su, ws, susp_owner).await;
+    join_channel(&su, ws, ch, susp_agent, "member").await;
+    sqlx::query(
+        "INSERT INTO agent_channel_read_grant \
+           (workspace_id, channel_id, agent_member_id, tier, grant_source, approved_by_member_id) \
+         VALUES ($1, $2, $3, 'since_approved', 'direct_channel_add', $4)",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(susp_agent)
+    .bind(approver)
+    .execute(&su)
+    .await
+    .unwrap();
+    promote_agent(
+        &http,
+        &base,
+        ws,
+        susp_agent,
+        &susp_owner_jwt,
+        &admin_jwt,
+        json!({}),
+    )
+    .await;
+
+    let (susp_ready_tx, susp_ready_rx) = tokio::sync::oneshot::channel::<()>();
+    let (susp_commit_tx, susp_commit_rx) = tokio::sync::oneshot::channel::<()>();
+    let susp_pool = app.clone();
+    let susp_task = tokio::spawn(async move {
+        with_tenant_tx(&susp_pool, ws, move |conn| {
+            Box::pin(async move {
+                let res =
+                    set_member_status_in_tx(conn, ws, admin, susp_owner, StatusTransition::Suspend)
+                        .await?;
+                assert!(res.is_ok(), "suspend must succeed: {res:?}");
+                let _ = susp_ready_tx.send(());
+                let _ = susp_commit_rx.await;
+                Ok(())
+            })
+        })
+        .await
+    });
+    susp_ready_rx
+        .await
+        .expect("suspend tx reached uncommitted hold point");
+
+    let rv_http = http.clone();
+    let rv_susp_url = format!("{base}/v1/workspaces/{ws}/agents/{susp_agent}/revert-to-personal");
+    let rv_susp_jwt = susp_owner_jwt.clone();
+    let rv_susp_task =
+        tokio::spawn(
+            async move { post_json(&rv_http, &rv_susp_url, &rv_susp_jwt, json!({})).await },
+        );
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    assert!(
+        !rv_susp_task.is_finished(),
+        "overlapping revert-to-personal must block on member/wm FOR SHARE while suspension is uncommitted"
+    );
+
+    susp_commit_tx.send(()).expect("release suspend commit");
+    tokio::time::timeout(std::time::Duration::from_secs(10), susp_task)
+        .await
+        .expect("suspend finishes")
+        .expect("suspend join")
+        .expect("suspend committed");
+
+    let (susp_st, susp_body) =
+        tokio::time::timeout(std::time::Duration::from_secs(10), rv_susp_task)
+            .await
+            .expect("revert finishes after suspend")
+            .expect("revert join");
+    assert_eq!(
+        susp_st, 403,
+        "revert overlapping a committed suspension must be refused with 403: {susp_body}"
+    );
+    let susp_tr_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_ownership_transition WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(susp_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let susp_notif_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_ownership_transition_notification WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(susp_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let susp_audit_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = $2 AND subject_member_id = $3",
+    )
+    .bind(ws)
+    .bind(AUDIT_ACTION_AGENT_REVERTED_TO_PERSONAL)
+    .bind(susp_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        susp_tr_rows, 0,
+        "0 transition rows after overlapping suspend"
+    );
+    assert_eq!(
+        susp_notif_rows, 0,
+        "0 notification rows after overlapping suspend"
+    );
+    assert_eq!(
+        count_transition_outbox_for_agent(&su, ws, susp_agent).await,
+        0,
+        "0 outbox deliveries after overlapping suspend"
+    );
+    assert_eq!(susp_audit_rows, 0, "0 audit rows after overlapping suspend");
+
+    // 3b. Overlapping guest demotion vs transfer-to-team:
+    //     `change_workspace_role_in_tx(..., WorkspaceRole::Guest)` holds uncommitted while
+    //     HTTP transfer enters and blocks on `workspace_membership` FOR SHARE.
+    //     When guest demotion commits first -> transfer is refused (403) with 0 records & 0 deliveries.
+    let (guest_owner, guest_owner_email) = seed_human(&su, ws, "member", "gstown").await;
+    let guest_owner_jwt = login(&http, &base, ws, &guest_owner_email).await;
+    let guest_agent = seed_server_personal_agent(&su, ws, guest_owner).await;
+    join_channel(&su, ws, ch, guest_agent, "member").await;
+    sqlx::query(
+        "INSERT INTO agent_channel_read_grant \
+           (workspace_id, channel_id, agent_member_id, tier, grant_source, approved_by_member_id) \
+         VALUES ($1, $2, $3, 'since_approved', 'direct_channel_add', $4)",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(guest_agent)
+    .bind(approver)
+    .execute(&su)
+    .await
+    .unwrap();
+    promote_agent(
+        &http,
+        &base,
+        ws,
+        guest_agent,
+        &guest_owner_jwt,
+        &admin_jwt,
+        json!({}),
+    )
+    .await;
+
+    let (gst_ready_tx, gst_ready_rx) = tokio::sync::oneshot::channel::<()>();
+    let (gst_commit_tx, gst_commit_rx) = tokio::sync::oneshot::channel::<()>();
+    let gst_pool = app.clone();
+    let gst_task = tokio::spawn(async move {
+        with_tenant_tx(&gst_pool, ws, move |conn| {
+            Box::pin(async move {
+                let res =
+                    change_workspace_role_in_tx(conn, ws, admin, guest_owner, WorkspaceRole::Guest)
+                        .await?;
+                assert!(res.is_ok(), "guest demotion must succeed: {res:?}");
+                let _ = gst_ready_tx.send(());
+                let _ = gst_commit_rx.await;
+                Ok(())
+            })
+        })
+        .await
+    });
+    gst_ready_rx
+        .await
+        .expect("guest demotion tx reached uncommitted hold point");
+
+    let tr_http = http.clone();
+    let tr_gst_url = format!("{base}/v1/workspaces/{ws}/agents/{guest_agent}/transfer-to-team");
+    let tr_gst_jwt = guest_owner_jwt.clone();
+    let tr_gst_task =
+        tokio::spawn(async move { post_json(&tr_http, &tr_gst_url, &tr_gst_jwt, json!({})).await });
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    assert!(
+        !tr_gst_task.is_finished(),
+        "overlapping transfer-to-team must block on workspace_membership FOR SHARE while guest demotion is uncommitted"
+    );
+
+    gst_commit_tx
+        .send(())
+        .expect("release guest demotion commit");
+    tokio::time::timeout(std::time::Duration::from_secs(10), gst_task)
+        .await
+        .expect("guest demotion finishes")
+        .expect("guest demotion join")
+        .expect("guest demotion committed");
+
+    let (gst_st, gst_body) = tokio::time::timeout(std::time::Duration::from_secs(10), tr_gst_task)
+        .await
+        .expect("transfer finishes after guest demotion")
+        .expect("transfer join");
+    assert_eq!(
+        gst_st, 403,
+        "transfer overlapping a committed guest demotion must be refused with 403: {gst_body}"
+    );
+    let gst_tr_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_ownership_transition WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(guest_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let gst_notif_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_ownership_transition_notification WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(guest_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let gst_audit_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = $2 AND subject_member_id = $3",
+    )
+    .bind(ws)
+    .bind(AUDIT_ACTION_AGENT_TRANSFERRED_TO_TEAM)
+    .bind(guest_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        gst_tr_rows, 0,
+        "0 transition rows after overlapping guest demotion"
+    );
+    assert_eq!(
+        gst_notif_rows, 0,
+        "0 notification rows after overlapping guest demotion"
+    );
+    assert_eq!(
+        count_transition_outbox_for_agent(&su, ws, guest_agent).await,
+        0,
+        "0 outbox deliveries after overlapping guest demotion"
+    );
+    assert_eq!(
+        gst_audit_rows, 0,
+        "0 audit rows after overlapping guest demotion"
+    );
+
+    // 3c. Valid baseline + session token expiration before/after contrast (`token.expires_at`):
+    //     before expiry, an active non-guest co-managing owner succeeds (200) with records & deliveries;
+    //     after `token.expires_at` passes, reusing the exact same JWT is refused (401) across
+    //     transfer, revert, detach, and notifications list with 0 new records & 0 deliveries.
+    let (exp_owner, exp_owner_email) = seed_human(&su, ws, "member", "expown").await;
+    let exp_owner_jwt = login(&http, &base, ws, &exp_owner_email).await;
+    let exp_ok_tr_agent = seed_server_personal_agent(&su, ws, exp_owner).await;
+    let exp_ok_rv_agent = seed_server_personal_agent(&su, ws, exp_owner).await;
+    let exp_expired_agent = seed_server_personal_agent(&su, ws, exp_owner).await;
+    for a in [exp_ok_tr_agent, exp_ok_rv_agent, exp_expired_agent] {
+        promote_agent(&http, &base, ws, a, &exp_owner_jwt, &admin_jwt, json!({})).await;
+    }
+
+    // Valid (unexpired) credential succeeds on BOTH transfer-to-team and revert-to-personal, plus inbox read.
+    let (st, ok_tr) = post_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws}/agents/{exp_ok_tr_agent}/transfer-to-team"),
+        &exp_owner_jwt,
+        json!({}),
+    )
+    .await;
+    assert_eq!(
+        st, 200,
+        "valid unexpired credential must succeed on transfer: {ok_tr}"
+    );
+    assert!(count_transition_outbox_for_agent(&su, ws, exp_ok_tr_agent).await >= 1);
+    let (st, ok_rv) = post_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws}/agents/{exp_ok_rv_agent}/revert-to-personal"),
+        &exp_owner_jwt,
+        json!({}),
+    )
+    .await;
+    assert_eq!(
+        st, 200,
+        "valid unexpired credential must succeed on revert: {ok_rv}"
+    );
+    assert!(count_transition_outbox_for_agent(&su, ws, exp_ok_rv_agent).await >= 1);
+    let (st, _) = get_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws}/agent-ownership-notifications"),
+        &exp_owner_jwt,
+    )
+    .await;
+    assert_eq!(st, 200, "unexpired session can read notifications");
+
+    // Expire `exp_owner`'s session token row (`expires_at` in the past).
+    sqlx::query(
+        "UPDATE token SET expires_at = now() - interval '1 second' \
+          WHERE workspace_id = $1 AND actor_member_id = $2",
+    )
+    .bind(ws)
+    .bind(exp_owner)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    for (path, payload) in [
+        (
+            format!("{base}/v1/workspaces/{ws}/agents/{exp_expired_agent}/transfer-to-team"),
+            json!({}),
+        ),
+        (
+            format!("{base}/v1/workspaces/{ws}/agents/{exp_expired_agent}/revert-to-personal"),
+            json!({}),
+        ),
+        (
+            format!(
+                "{base}/v1/workspaces/{ws}/agents/{exp_expired_agent}/personal-connections/detach"
+            ),
+            json!({"detachPersonalKey": true}),
+        ),
+    ] {
+        let (st, body) = post_json(&http, &path, &exp_owner_jwt, payload).await;
+        assert_eq!(
+            st, 401,
+            "expired session token must be refused on {path}: {body}"
+        );
+    }
+    let (st, body) = get_json(
+        &http,
+        &format!("{base}/v1/workspaces/{ws}/agent-ownership-notifications"),
+        &exp_owner_jwt,
+    )
+    .await;
+    assert_eq!(
+        st, 401,
+        "expired session token must be refused on notifications list: {body}"
+    );
+    let exp_tr_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_ownership_transition WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(exp_expired_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let exp_notif_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_ownership_transition_notification WHERE workspace_id = $1 AND agent_member_id = $2",
+    )
+    .bind(ws)
+    .bind(exp_expired_agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(exp_tr_rows, 0, "0 transition rows after token expiry");
+    assert_eq!(exp_notif_rows, 0, "0 notification rows after token expiry");
+    assert_eq!(
+        count_transition_outbox_for_agent(&su, ws, exp_expired_agent).await,
+        0,
+        "0 outbox deliveries after token expiry"
+    );
+
+    // 3d. Post-revocation check on `rev_agent` (suspended owner refused sequentially too).
     sqlx::query("UPDATE member SET status = 'suspended' WHERE workspace_id = $1 AND id = $2")
         .bind(ws)
         .bind(owner)
