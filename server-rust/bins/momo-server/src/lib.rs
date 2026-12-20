@@ -2953,6 +2953,10 @@ pub fn build_app(state: AppState) -> Router {
             put(routes::agent_team_memory_grants::put_owner_opt_out),
         )
         .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/teammate-device-delivery",
+            put(routes::agent_team_memory_grants::put_teammate_device_delivery),
+        )
+        .route(
             "/v1/workspaces/{ws}/agents/{agent}/provider-pin",
             get(routes::agent_provider_pin::get).put(routes::agent_provider_pin::put),
         )

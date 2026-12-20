@@ -9085,6 +9085,13 @@
       properties:
         optedOut: {type: boolean}
 
+    PutTeammateDeviceDeliveryRequest:
+      type: object
+      additionalProperties: false
+      required: [allowed]
+      properties:
+        allowed: {type: boolean}
+
     AgentTeamMemoryGrantOwner:
       type: object
       required: [id, displayName]
@@ -9110,6 +9117,7 @@
         - grantState
         - adminGranted
         - ownerOptedOut
+        - teammateDeviceDeliveryAllowed
         - canReadTeamMemory
       properties:
         agentId: {type: string, format: uuid}
@@ -9156,6 +9164,7 @@
         revokedAtMs: {type: integer, format: int64}
         ownerOptedOut: {type: boolean}
         ownerOptedOutAtMs: {type: integer, format: int64}
+        teammateDeviceDeliveryAllowed: {type: boolean}
         canReadTeamMemory: {type: boolean}
 
     TeamMemoryAdminNotice:

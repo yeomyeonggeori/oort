@@ -52,6 +52,8 @@ pub enum AgentPortMemoryGateCode {
     SubrunNotAllowed,
     /// Run has no direct active human trigger author (e.g. welcome, scheduled, or agent-triggered run).
     NoHumanRequester,
+    /// Human requester no longer has active read access to the run's answer channel (#7788).
+    RequesterCannotReadChannel,
     /// Personal agent (confirmed `personal` or unconfirmed with an owner) invoked by a non-owner /
     /// teammate (ADR-0196 증보 D26 · D32 · ADR-0162 증보 13 PX5 ② — execution 0, audit row 1).
     TeammateJobClosed,
@@ -84,6 +86,7 @@ impl AgentPortMemoryGateCode {
             Self::RunNotActive => "run_not_active",
             Self::SubrunNotAllowed => "subrun_not_allowed",
             Self::NoHumanRequester => "no_human_requester",
+            Self::RequesterCannotReadChannel => "requester_cannot_read_channel",
             Self::TeammateJobClosed => "teammate_job_closed",
             Self::ClassificationPending => "classification_pending",
             Self::ConnectScopeMissing => "connect_scope_missing",
@@ -105,6 +108,7 @@ impl AgentPortMemoryGateCode {
             "run_not_active" => Self::RunNotActive,
             "subrun_not_allowed" => Self::SubrunNotAllowed,
             "no_human_requester" => Self::NoHumanRequester,
+            "requester_cannot_read_channel" => Self::RequesterCannotReadChannel,
             "teammate_job_closed" => Self::TeammateJobClosed,
             "classification_pending" => Self::ClassificationPending,
             "connect_scope_missing" => Self::ConnectScopeMissing,
@@ -212,6 +216,7 @@ mod tests {
             AgentPortMemoryGateCode::RunNotActive,
             AgentPortMemoryGateCode::SubrunNotAllowed,
             AgentPortMemoryGateCode::NoHumanRequester,
+            AgentPortMemoryGateCode::RequesterCannotReadChannel,
             AgentPortMemoryGateCode::TeammateJobClosed,
             AgentPortMemoryGateCode::ClassificationPending,
             AgentPortMemoryGateCode::ConnectScopeMissing,
