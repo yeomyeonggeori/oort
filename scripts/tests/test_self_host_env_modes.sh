@@ -25,9 +25,9 @@ printf -v DOTENV_DOLLAR '\x24'
 
 hash_file() {
   if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1"
+    shasum -a 256 "$1" | awk '{ print $1 }'
   else
-    sha256sum "$1"
+    sha256sum "$1" | awk '{ print $1 }'
   fi
 }
 
@@ -2209,6 +2209,30 @@ if grep -F -- "$pl_pre" "$whk/mv-same-file-output" >/dev/null; then
 fi
 test "$mv_same_hash" = "$(hash_file "$whk_env")" || {
   echo "same-as-master warning rewrote the env" >&2
+  exit 1
+}
+# 이전 뒤 재실행(#7751): PROVIDER_LINK_MASTER_KEY가 전용 파일에만 남은 상태에서도
+# 같은 값 경고가 다시 울리고, 공용 env와 전용 파일 모두 그대로이며 값은 찍지 않는다.
+mv_same_model_hash="$(hash_file "$whk_env.model.secrets.env")"
+run_generator "$whk" "$whk/mv-same-file-again" 49770 --ensure-managed-keys || {
+  echo "post-migration same-as-master warning failed instead of warning" >&2
+  exit 1
+}
+grep -Fq '경고: ' "$whk/mv-same-file-again" &&
+  grep -Fq 'MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다' "$whk/mv-same-file-again" || {
+  echo "post-migration same-as-master warning did not name the two keys" >&2
+  exit 1
+}
+if grep -F -- "$pl_pre" "$whk/mv-same-file-again" >/dev/null; then
+  echo "post-migration same-as-master warning printed the key value" >&2
+  exit 1
+fi
+test "$mv_same_hash" = "$(hash_file "$whk_env")" || {
+  echo "post-migration same-as-master warning rewrote the env" >&2
+  exit 1
+}
+test "$mv_same_model_hash" = "$(hash_file "$whk_env.model.secrets.env")" || {
+  echo "post-migration same-as-master warning rewrote the model env" >&2
   exit 1
 }
 echo "model vault internal auth key backfill: 독립 난수·add-only·멱등·값 비유입·동일키 거절"
