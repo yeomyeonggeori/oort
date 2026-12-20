@@ -984,24 +984,7 @@ pub async fn load_agent_current_owner_in_tx(
                       ) \
                      THEN a.owner_human_id \
                      ELSE NULL \
-                END AS active_owner_human_id, \
-                CASE WHEN a.co_managing_owner_id IS NOT NULL \
-                      AND EXISTS ( \
-                        SELECT 1 \
-                          FROM member cm \
-                          JOIN workspace_membership cwm \
-                            ON cwm.workspace_id = cm.workspace_id \
-                           AND cwm.member_id = cm.id \
-                         WHERE cm.workspace_id = a.workspace_id \
-                           AND cm.id = a.co_managing_owner_id \
-                           AND cm.kind = 'human' \
-                           AND cm.status = 'active' \
-                           AND cm.deleted_at IS NULL \
-                           AND cwm.role <> 'guest' \
-                      ) \
-                     THEN a.co_managing_owner_id \
-                     ELSE NULL \
-                END AS active_co_managing_owner_id \
+                END AS active_owner_human_id \
            FROM member m \
            JOIN agent a \
              ON a.workspace_id = m.workspace_id \
@@ -1022,13 +1005,21 @@ pub async fn load_agent_current_owner_in_tx(
     let status_raw: String = row.try_get("classification_status")?;
     let pending_reason: Option<String> = row.try_get("classification_pending_reason")?;
     let active_owner: Option<Uuid> = row.try_get("active_owner_human_id")?;
-    let active_co_owner: Option<Uuid> = row.try_get("active_co_managing_owner_id")?;
     let classification = class_raw
         .as_deref()
         .and_then(crate::classification::AgentClassification::parse);
     let classification_status =
         crate::classification::AgentClassificationStatus::parse(&status_raw)
             .unwrap_or(crate::classification::AgentClassificationStatus::Pending);
+    let active_co_owner = if classification_status
+        == crate::classification::AgentClassificationStatus::Classified
+        && classification == Some(crate::classification::AgentClassification::Team)
+    {
+        crate::classification::active_co_managing_owner_in_tx(conn, workspace_id, agent_member_id)
+            .await?
+    } else {
+        None
+    };
     let current_owner = crate::team_memory_grant::resolve_effective_team_memory_owner(
         classification_status,
         classification,
