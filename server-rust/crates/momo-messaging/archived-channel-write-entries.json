@@ -212,7 +212,7 @@
         "bins/momo-server/src/routes/messages.rs": 1,
         "bins/momo-server/src/routes/push_reply.rs": 1,
         "bins/momo-server/src/routes/webhook_ingress.rs": 1,
-        "bins/momo-server/src/routes/webhooks.rs": 1,
+        "bins/momo-server/src/routes/webhooks.rs": 2,
         "bins/momo-server/src/routes/work_controls.rs": 1,
         "bins/momo-server/src/routes/work_instructions.rs": 1,
         "bins/momo-server/src/routes/work_item_handoffs.rs": 2,
