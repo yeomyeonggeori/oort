@@ -1,4 +1,4 @@
-import {ApiError, followThread, markThreadRead, unfollowThread, uuidEq, type Message} from '@momo/core/lib/api';
+import {ApiError, followThread, markThreadRead, unfollowThread, uuidEq, type Channel, type Message} from '@momo/core/lib/api';
 import {createThreadReadSender} from '@momo/core/features/timeline/threadRead';
 import {
   createThreadFollowController,
@@ -78,6 +78,7 @@ export function ThreadPanel({
   notice,
   timeline,
   directory,
+  channels,
   myMemberId,
   nowMs,
   onClose,
@@ -138,6 +139,7 @@ export function ThreadPanel({
   notice?: {text: string; onDismiss: () => void};
   timeline: UseTimelineResult;
   directory: Directory;
+  channels?: readonly Channel[];
   myMemberId: string;
   nowMs: number;
   onClose: () => void;
@@ -609,6 +611,9 @@ export function ThreadPanel({
                 pins={timeline.pins}
                 // 링크 카드(#4883) — 채널과 **같은 지도**다. 답글에 달린 링크의 카드가 여기서도 선다.
                 unfurls={timeline.unfurls}
+                channels={channels}
+                originRefs={timeline.originRefs}
+                onVisibleMessages={timeline.resolveVisibleOrigins}
                 signalStates={signalStates}
                 myMemberId={myMemberId}
                 // A thread has no older page to fetch: `loadReplies` walks every

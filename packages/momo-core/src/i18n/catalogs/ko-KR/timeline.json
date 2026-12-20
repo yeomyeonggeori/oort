@@ -874,5 +874,14 @@
   "timeline.signal.rawUnauthorized": "이 채널의 멤버만 원문을 볼 수 있어요.",
   "timeline.signal.rawFailed": "원문을 불러오지 못했어요.",
   "timeline.signal.actionFailed": "요청을 처리하지 못했어요. 잠시 뒤에 다시 시도해 주세요.",
-  "timeline.signal.phoneRawNotice": "원문은 웹이나 맥에서 볼 수 있어요"
+  "timeline.signal.phoneRawNotice": "원문은 웹이나 맥에서 볼 수 있어요",
+  "timeline.origin.requester": "{name} 님 요청",
+  "timeline.origin.requesterSelf": "내 요청",
+  "timeline.origin.requesterGone": "나간 멤버 요청",
+  "timeline.origin.requesterAnonymous": "요청으로 보낸 글",
+  "timeline.origin.channelThread": "#{channel} › 스레드",
+  "timeline.origin.dm": "{name} 님과의 대화",
+  "timeline.origin.deleted": "지워진 글",
+  "timeline.origin.lineReady": "{who} · ↗ {where}",
+  "timeline.origin.linePlain": "{who} · {where}"
 }

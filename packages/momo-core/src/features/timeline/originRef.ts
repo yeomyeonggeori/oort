@@ -74,22 +74,27 @@ const matchOrigin = (stub: MessageRefStub, answers: readonly ResolvedMessageRef[
 
 export function resolvedOriginRef(
   message: OriginRefMessageShape,
-  resolvedByMessageId?: ReadonlyMap<string, readonly ResolvedMessageRef[]>
+  resolvedByMessageId?: ReadonlyMap<string, readonly ResolvedMessageRef[]>,
+  options?: { readonly ignoreInline?: boolean }
 ): ResolvedMessageRef | null | undefined {
   const stub = originRefStub(message);
   if (stub === null) return null;
-  const answers = message.resolvedRefs ?? resolvedByMessageId?.get(message.id.toLowerCase());
+  const fromMap = resolvedByMessageId?.get(message.id.toLowerCase());
+  const answers = fromMap !== undefined
+    ? fromMap
+    : (options?.ignoreInline ? undefined : message.resolvedRefs);
   return answers !== undefined ? matchOrigin(stub, answers) : undefined;
 }
 
 export function pendingOriginRefMessageIds(
   visibleMessages: readonly OriginRefMessageShape[],
-  resolvedByMessageId?: ReadonlyMap<string, readonly ResolvedMessageRef[]> | ReadonlySet<string>
+  resolvedByMessageId?: ReadonlyMap<string, readonly ResolvedMessageRef[]> | ReadonlySet<string>,
+  options?: { readonly ignoreInline?: boolean }
 ): string[] {
   const seen = new Set<string>(), out: string[] = [];
   for (const m of visibleMessages) {
     const stub = originRefStub(m);
-    if (!stub || (m.resolvedRefs !== undefined && matchOrigin(stub, m.resolvedRefs) !== null)) continue;
+    if (!stub || (!options?.ignoreInline && m.resolvedRefs !== undefined && matchOrigin(stub, m.resolvedRefs) !== null)) continue;
     const id = m.id.trim(), key = id.toLowerCase();
     if (!id || seen.has(key) || resolvedByMessageId?.has(key)) continue;
     seen.add(key); out.push(id);

@@ -102,4 +102,15 @@ describe("originRef — #7813 ① 코어 응답과 묶음 호출", () => {
     expect(replaced.messages[0].resolvedRefs).toBeUndefined();
     expect(pendingOriginRefMessageIds(replaced.messages)).toEqual([msgId(20)]);
   });
+
+  it("resolvedByMessageId가 inline resolvedRefs보다 우선하고, ignoreInline은 inline 값을 차단한다", () => {
+    const inlineMsg: Message = { ...payloadToMessage(livePayload(30, { refs: [ORIGIN_STUB] })), resolvedRefs: [RESOLVED_ORIGIN] };
+    const hiddenAnswer: ResolvedMessageRef = { id: ORIGIN_STUB.id, role: "origin", kind: "message", state: "hidden", onBehalfOfMemberId: REQUESTER };
+    const confirmedMap = new Map<string, readonly ResolvedMessageRef[]>([[inlineMsg.id.toLowerCase(), [hiddenAnswer]]]);
+    expect(resolvedOriginRef(inlineMsg, confirmedMap)).toEqual(hiddenAnswer);
+    expect(resolvedOriginRef(inlineMsg, new Map(), { ignoreInline: true })).toBeUndefined();
+    expect(resolvedOriginRef(inlineMsg, confirmedMap, { ignoreInline: true })).toEqual(hiddenAnswer);
+    expect(pendingOriginRefMessageIds([inlineMsg], undefined, { ignoreInline: true })).toEqual([inlineMsg.id]);
+    expect(pendingOriginRefMessageIds([inlineMsg], confirmedMap, { ignoreInline: true })).toEqual([]);
+  });
 });
