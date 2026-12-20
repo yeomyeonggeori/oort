@@ -44,6 +44,7 @@ fn scopes() -> Value {
         "dev:read-state:write",
         "dev:members:read",
         "dev:work:read",
+        "dev:work:write",
     ])
 }
 
@@ -816,6 +817,27 @@ fn every_command_prints_its_json_document_and_no_secret() {
     assert!(stdout(&missing).is_empty());
     assert_eq!(json_of(&stderr(&missing))["status"], 404);
 
+    // work create: 1-char & 200-char title, strict wire body, conflict 409
+    let (c_before, k) = (mock.count(), "conflict-key");
+    let mut a1 = vec!["work", "create", CHANNEL, "가", "--json"];
+    a1.extend(["--client-request-id", k]);
+    let c1 = run("wc1", &a1, None);
+    let item1 = work_item_detail_fixture(WORK_ITEM_2, 2, "가");
+    let want_c1 = json!({"schema": "oort.cli.work.create.v1", "workItem": item1});
+    assert!(code(&c1) == 0 && json_of(&stdout(&c1)) == want_c1);
+    let t200 = "나".repeat(200);
+    let c200_a = ["work", "create", CHANNEL, &t200, "--json"];
+    let c200 = run("wc200", &c200_a, None);
+    assert!(code(&c200) == 0 && json_of(&stdout(&c200))["workItem"]["title"] == t200);
+    let c_reqs = &mock.requests()[c_before..];
+    let want0 = json!({"title": "가", "homeChannelId": CHANNEL, "clientRequestId": k});
+    assert!(c_reqs.len() == 2 && c_reqs[0].json() == want0);
+    assert!(c_reqs[1].json()["clientRequestId"].as_str() != Some(""));
+    a1[3] = "다른";
+    let c409 = run("wc409", &a1, None);
+    let e409 = json_of(&stderr(&c409));
+    assert!(code(&c409) == 1 && stdout(&c409).is_empty() && e409["status"] == 409);
+
     // the human forms print readable lines and no secret
     for (label, args) in [
         ("whoami", vec!["whoami"]),
@@ -835,6 +857,7 @@ fn every_command_prints_its_json_document_and_no_secret() {
         ("mark-read inbox", vec!["mark-read", "--inbox", INBOX_ITEM]),
         ("work list", vec!["work", "list"]),
         ("work get", vec!["work", "get", "2"]),
+        ("work create", vec!["work", "create", CHANNEL, "업무"]),
     ] {
         let out = run(&format!("{label} (text)"), &args, None);
         assert_eq!(code(&out), 0, "{label}: {}", stderr(&out));
@@ -1048,7 +1071,23 @@ fn statuses_map_to_the_exit_codes_and_the_error_document() {
         let err = json_of(&stderr(&out));
         assert_eq!(err["schema"], "oort.cli.error.v1", "{bad}");
     }
-    assert_eq!(silent.count(), 0, "bad numbers never hit the server");
+    let t201 = "가".repeat(201);
+    let bad_c: [&[&str]; 4] = [
+        &["", "--json"],
+        &[&t201, "--json"],
+        &["t", "--client-request-id", "a/b", "--json"],
+        &["t", "--assignee", MEMBER, "--json"],
+    ];
+    for extra in bad_c {
+        let mut c = home.command();
+        c.env("OORT_TOKEN", card())
+            .args(["work", "create", CHANNEL]);
+        c.args(extra).args(["--server", &silent.origin()]);
+        let out = c.output().unwrap();
+        assert!(code(&out) == 2 && stdout(&out).is_empty(), "{extra:?}");
+        assert_eq!(json_of(&stderr(&out))["schema"], "oort.cli.error.v1");
+    }
+    assert_eq!(silent.count(), 0, "bad args never hit the server");
     // help and version succeed and say which crate this is (ADR-0216 D10 rule 3)
     let version = home.run(&["--version"]);
     assert_eq!(code(&version), 0);
@@ -1206,7 +1245,7 @@ fn logout_does_not_touch_an_env_token_and_does_not_fail_with_no_login() {
 
 #[test]
 fn new_commands_follow_the_exit_code_table_for_missing_scope_rate_limit_and_no_login() {
-    let invocations: [(&str, Vec<&str>); 9] = [
+    let invocations: [(&str, Vec<&str>); 10] = [
         ("search", vec!["search", "검색"]),
         ("react add", vec!["react", MSG_12, "👍"]),
         ("react remove", vec!["react", MSG_12, "👍", "--remove"]),
@@ -1219,6 +1258,7 @@ fn new_commands_follow_the_exit_code_table_for_missing_scope_rate_limit_and_no_l
         ("mark-read inbox", vec!["mark-read", "--inbox", INBOX_ITEM]),
         ("work list", vec!["work", "list"]),
         ("work get", vec!["work", "get", "2"]),
+        ("work create", vec!["work", "create", CHANNEL, "범위 확인"]),
     ];
 
     // 1. No login → exit 3 (`login_required`)

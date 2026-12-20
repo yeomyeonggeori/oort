@@ -5,7 +5,7 @@
 //! | test | proves | goes red if |
 //! |---|---|---|
 //! | `the_login_wire_constants_are_the_servers` | client id, the five loopback ports, callback path, resource path, the requested scopes = the scopes the closed table routes (in the server's order), the MCP era, both envelope prefixes | either side changes one without the other |
-//! | `the_routes_the_cli_calls_are_exactly_the_closed_table` | the seventeen (method, template) pairs equal `DEV_ROUTE_TABLE` minus the remaining two work-item write rows | the server renames or closes a row, or the CLI calls a route off the table |
+//! | `the_routes_the_cli_calls_are_exactly_the_closed_table` | the eighteen (method, template) pairs equal `DEV_ROUTE_TABLE` minus the remaining work-item close row | the server renames or closes a row, or the CLI calls a route off the table |
 //! | `the_envelope_grammar_is_the_servers` | what the server mints, the CLI parses; the CLI and the server's workspace readers agree on good and bad strings | the grammar differs on either side |
 
 use std::collections::BTreeSet;
@@ -36,8 +36,7 @@ fn the_login_wire_constants_are_the_servers() {
         assert!(oort_cli_redirect_uri_is_registered(uri), "{uri}");
     }
     assert_eq!(RESOURCE_PATH, momo_server::config::DEV_LOGIN_RESOURCE_PATH);
-    // The CLI asks for exactly the scopes the closed table routes today, in the server's
-    // canonical order; the ADR-0216 증보 D15 scopes join when their commands do (a later cell).
+    // The CLI asks for all 12 scopes in the server's canonical `DEV_SCOPES` order.
     let routed: BTreeSet<&str> = DEV_ROUTE_TABLE
         .iter()
         .filter(|route| !NOT_YET_A_COMMAND.contains(&(route.method, route.template)))
@@ -47,9 +46,8 @@ fn the_login_wire_constants_are_the_servers() {
         REQUESTED_SCOPES.iter().copied().collect::<BTreeSet<_>>(),
         routed
     );
-    assert_eq!(REQUESTED_SCOPES.len(), 11);
-    assert!(!REQUESTED_SCOPES.contains(&"dev:work:write"));
-    assert_eq!(REQUESTED_SCOPES[..], DEV_SCOPES[..REQUESTED_SCOPES.len()]);
+    assert_eq!(REQUESTED_SCOPES.len(), 12);
+    assert_eq!(REQUESTED_SCOPES, DEV_SCOPES);
     assert_eq!(
         oort_cli::mcp::LEGACY_VERSION,
         momo_mcp::LEGACY_PROTOCOL_VERSION
@@ -69,18 +67,16 @@ fn the_login_wire_constants_are_the_servers() {
     );
 }
 
-/// Closed-table rows the server serves (to the human MCP and REST) that no `oort` command calls
-/// yet (ADR-0216 증보 D27: the remaining two work-item write rows follow in separate issues).
+/// Closed-table row the server serves (to the human MCP and REST) that no `oort` command calls
+/// yet (ADR-0216 증보 D27: only work-item close remains for the next issue).
 /// Spelled out, so the next row added to the table without a command is still red.
-const NOT_YET_A_COMMAND: [(&str, &str); 2] = [
-    ("POST", "/v1/workspaces/{ws}/work-items"),
-    ("POST", "/v1/workspaces/{ws}/work-items/{number}/close"),
-];
+const NOT_YET_A_COMMAND: [(&str, &str); 1] =
+    [("POST", "/v1/workspaces/{ws}/work-items/{number}/close")];
 
 #[test]
 fn the_routes_the_cli_calls_are_exactly_the_closed_table() {
-    assert_eq!(Route::ALL.len(), 17);
-    assert_eq!(NOT_YET_A_COMMAND.len(), 2);
+    assert_eq!(Route::ALL.len(), 18);
+    assert_eq!(NOT_YET_A_COMMAND.len(), 1);
     let ours: BTreeSet<(&str, &str)> = Route::ALL
         .iter()
         .map(|route| (route.method(), route.template()))
