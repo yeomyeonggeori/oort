@@ -190,6 +190,8 @@ export interface RosterMember {
   authLocation?: string;
   /** Agents only: the human accountable for this agent (ADR-0131). */
   ownerHumanId?: string;
+  classification?: "personal" | "team";
+  classificationStatus?: "classified" | "pending";
   agentModel?: string;
   /**
    * AI 허브 읽기 계약(AIH-2, #3392). 에이전트 행에만 실린다. 값은 서버 문자열을 그대로 받고,
@@ -351,6 +353,14 @@ function sanitizeRosterMember(value: unknown): unknown {
   }
   if ("statusText" in row && typeof row.statusText !== "string") {
     const { statusText: _bad, ...rest } = row;
+    row = rest;
+  }
+  if ("classification" in row && row.classification !== "personal" && row.classification !== "team") {
+    const { classification: _bad, ...rest } = row;
+    row = rest;
+  }
+  if ("classificationStatus" in row && row.classificationStatus !== "classified" && row.classificationStatus !== "pending") {
+    const { classificationStatus: _bad, ...rest } = row;
     row = rest;
   }
   // v3 agent profile text, execution/auth placement (ADR-0228), and the human's email (#5780):

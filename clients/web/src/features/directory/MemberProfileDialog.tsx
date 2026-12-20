@@ -54,6 +54,7 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
+import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel";
 import { useOpenAgentProfile } from "@/features/routing/useAgentProfile";
 import { AgentTeamMemoryProfileRow } from "@/features/memory/AgentTeamMemoryProfileRow";
 import { ProfileAvatar } from "@/features/settings/shell/ProfileAvatar";
@@ -1059,7 +1060,11 @@ function ReadyProfile({
                     {mention.copied ? <Check aria-hidden="true" /> : <AtSign aria-hidden="true" />}
                     {mention.copied ? t("directory.profile.copied") : t("directory.profile.copyMention")}
                   </Button>
-                  {member.kind === "agent" && (
+                  {member.kind === "agent" &&
+                    canReadAgentPrivateSettings(
+                      { id: session.member.id, kind: session.member.kind, role: viewerRole },
+                      member
+                    ) && (
                     <Button
                       type="button"
                       variant="secondary"
