@@ -34,15 +34,15 @@ use futures::StreamExt;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_messaging::{MessageType, NewMessage};
 use momo_webhook::{
-    attach_receipt_message, canonical_signature_base, channel_accepts_installation_by,
-    deterministic_client_message_id, ingress_signature, insert_ingress_log,
-    insert_raw_json_unfurl_tombstone_in_tx, insert_raw_payload_in_tx, insert_receipt,
-    load_native_ingress, load_native_receipt, load_url_token_ingress, load_url_token_receipt,
-    parse_native, parse_raw_json, parse_slack_compatible, signatures_equal,
-    slack_dedupe_window_start, token_hash, valid_delivery_id, workspace_id_from_slack_token,
-    BodyHasher, IngressReceipt, IngressTarget, NewIngressLog, NewRawPayload, ParsedRawJson,
-    PayloadError, RawJsonError, ReceiptOutcome, RenderedMessage, WebhookMode, MAXIMUM_BODY_BYTES,
-    RAW_JSON_MAX_BODY_BYTES, RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
+    attach_receipt_message, canonical_signature_base, deterministic_client_message_id,
+    ingress_signature, insert_ingress_log, insert_raw_json_unfurl_tombstone_in_tx,
+    insert_raw_payload_in_tx, insert_receipt, load_native_ingress, load_native_receipt,
+    load_url_token_ingress, load_url_token_receipt, parse_native, parse_raw_json,
+    parse_slack_compatible, signatures_equal, slack_dedupe_window_start, token_hash,
+    valid_delivery_id, workspace_id_from_slack_token, BodyHasher, IngressReceipt, IngressTarget,
+    NewIngressLog, NewRawPayload, ParsedRawJson, PayloadError, RawJsonError, ReceiptOutcome,
+    RenderedMessage, WebhookMode, MAXIMUM_BODY_BYTES, RAW_JSON_MAX_BODY_BYTES,
+    RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
 };
 use momo_webhook::{
     author_is_agent_in_tx, compute_signal_group_key, decide_signal_job_for_signal_in_tx,
@@ -679,12 +679,12 @@ async fn commit_ingress(
     outbound_headers: &RawOutboundHeaders,
     runtime: &SignalDispatchRuntime,
 ) -> Result<Result<IngressOutcome, ApiError>, momo_db::DbError> {
-    // #7102 (R79 · ADR-0235 D2): the bound channel must still be one an address may
-    // feed — the create-time predicate, asked with the dedicated author as actor. An
-    // address bound to a DM or group DM (made before #7086) or to an archived channel
-    // writes nothing, not even a receipt, and gets the sentence an archived channel
-    // always got.
-    if !channel_accepts_installation_by(
+    // #7102 · #7826 (R79 · ADR-0235 D2 · ADR-0231 D5/D6): the bound channel must still
+    // be one an address may feed — checked under shared row locks on `channel` and
+    // `channel_file_policy` with the dedicated author as actor. An address bound to a
+    // DM, group DM, archived channel, or confidential channel writes nothing — no
+    // receipt, no message, no outbox, no job — and returns the same 404.
+    if !momo_webhook::installations::channel_accepts_new_installation_by(
         conn,
         workspace_id,
         target.channel_id,
