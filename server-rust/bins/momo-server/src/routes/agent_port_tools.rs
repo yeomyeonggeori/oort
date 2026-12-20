@@ -431,8 +431,13 @@ pub(crate) async fn execute(
     // moment the dispatcher takes the call to the moment its verdict is known.
     let started = std::time::Instant::now();
     // ADR-0162 증보 13 PX5 ② (#6760): a teammate's job's sealed handle opens the seven tools only.
-    // Judged before the tool runs, so a refused call executes nothing.
-    let gate = teammate_job_tool_gate(state, caller, &call).await;
+    // ADR-0235 D8 · ADR-0162 증보 10 (#7755): a signal job's sealed handle opens the closed signal
+    // tool list only, and signal-only tools require a signal lease handle. Both run before dispatch
+    // so a refused call executes nothing and raises zero approval cards.
+    let gate = match teammate_job_tool_gate(state, caller, &call).await {
+        Some(failure) => Some(failure),
+        None => signal_job_tool_gate(state, caller, &call).await,
+    };
     let result = match call.tool.name {
         // The refused call reaches no tool below (execution 0).
         _ if gate.is_some() => Err(gate.unwrap_or(ToolFailure::Internal)),
@@ -579,6 +584,83 @@ async fn teammate_job_tool_gate(
         Ok(true) => Some(ToolFailure::HandleRefused),
         Err(error) => Some(internal("agent_port.teammate_job_gate", error)),
     }
+}
+
+/// ADR-0235 D8 · ADR-0162 증보 10 (#7755): enforce the closed tool list for signal lease handles
+/// and require a live signal lease handle for any signal-only tool before any handler executes
+/// (zero direct execution, zero approval cards).
+async fn signal_job_tool_gate(
+    state: &AppState,
+    caller: HostedCaller,
+    call: &ToolCall,
+) -> Option<ToolFailure> {
+    let tool = call.tool.name;
+    let is_signal_only = momo_agent::signal::signal_port_only_tool(tool);
+    if !is_signal_only && momo_agent::signal::signal_port_tool_allowed(tool) {
+        return None;
+    }
+    let raw = ["leaseHandle", "handle"]
+        .into_iter()
+        .find_map(|key| call.arguments.get(key).and_then(Value::as_str));
+    let Some(raw) = raw else {
+        return is_signal_only.then_some(ToolFailure::HandleRefused);
+    };
+    if raw.len() > 512 {
+        return is_signal_only.then_some(ToolFailure::HandleRefused);
+    }
+    let Ok(handle) = decode_lease_handle(raw, state.agent_port.envelope_secret()) else {
+        return is_signal_only.then_some(ToolFailure::HandleRefused);
+    };
+    if handle.workspace_id != caller.workspace_id
+        || handle.agent_member_id != caller.agent_member_id
+    {
+        return is_signal_only.then_some(ToolFailure::HandleRefused);
+    }
+    let (job_id, run_id) = (handle.job_id, handle.run_id);
+    let verdict = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            let mut is_signal =
+                momo_agent::signal::is_signal_run_in_tx(conn, caller.workspace_id, run_id).await?;
+            if !is_signal {
+                if let Some(payload) = momo_outbox::hosted_job_payload_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    caller.agent_member_id,
+                    job_id,
+                )
+                .await
+                .map_err(DbError::from)?
+                {
+                    is_signal = momo_agent::signal::is_signal_payload(&payload);
+                }
+            }
+            Ok(momo_agent::signal::evaluate_signal_port_call(
+                is_signal, tool,
+            ))
+        })
+    })
+    .await;
+    match verdict {
+        Ok(momo_agent::signal::SignalPortToolVerdict::Allow) => None,
+        Ok(
+            momo_agent::signal::SignalPortToolVerdict::RefuseOutsideClosedList
+            | momo_agent::signal::SignalPortToolVerdict::RefuseMissingSignalLease,
+        ) => Some(ToolFailure::HandleRefused),
+        Err(error) => Some(internal("agent_port.signal_job_gate", error)),
+    }
+}
+
+/// Narrow a `gated_channel_page` response to a single signal thread (the signal message itself
+/// and its replies), dropping every other thread and every other address's signal in the channel.
+fn narrow_page_to_thread(mut page: Value, thread_root_id: Uuid) -> Value {
+    let want = thread_root_id.to_string();
+    if let Some(messages) = page.get_mut("messages").and_then(Value::as_array_mut) {
+        messages.retain(|msg| {
+            msg.get("id").and_then(Value::as_str) == Some(want.as_str())
+                || msg.get("rootId").and_then(Value::as_str) == Some(want.as_str())
+        });
+    }
+    page
 }
 
 // ---------------------------------------------------------------------------
@@ -1563,11 +1645,62 @@ async fn conversation_read(
             // PX5 ①: with a teammate's job's handle the read is the called channel ∩ what the
             // caller can read NOW, judged again on every call; outside it, the same answer a
             // missing channel gets, plus one audit row.
+            let mut signal_thread_root: Option<Uuid> = None;
             if let Some(raw) = raw_handle.as_deref() {
                 let handle = match bound_handle(&identity, caller, raw, &secret) {
                     Ok(handle) => handle,
                     Err(failure) => return Ok(Err(failure)),
                 };
+                // ADR-0235 D8 · ADR-0229 R84 (#7755): a signal lease handle reads ONLY its own
+                // signal message and thread while the lease is live, the channel is unarchived,
+                // and this agent is the active assigned agent of that signal's address.
+                if momo_agent::signal::is_signal_run_in_tx(conn, caller.workspace_id, handle.run_id)
+                    .await?
+                {
+                    let Some(run) = momo_agent::lock_gateway_run_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        handle.run_id,
+                    )
+                    .await?
+                    else {
+                        return Ok(Err(ToolFailure::Unavailable));
+                    };
+                    let lease_snapshot = momo_outbox::lock_gateway_lease_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        handle.run_id,
+                        run.agent_member_id,
+                        GatewayLeaseBinding {
+                            job_id: handle.job_id,
+                            lease_id: handle.lease_id,
+                        },
+                    )
+                    .await
+                    .map_err(DbError::from)?;
+                    if !momo_outbox::gateway_lease_authorized(
+                        lease_snapshot,
+                        handle.lease_id,
+                        false,
+                    ) || run.status.is_terminal()
+                    {
+                        return Ok(Err(ToolFailure::Conflict));
+                    }
+                    let Some(sig) = momo_agent::signal::load_signal_run_scope_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                        handle.run_id,
+                    )
+                    .await?
+                    else {
+                        return Ok(Err(ToolFailure::Unavailable));
+                    };
+                    if sig.channel_id != channel_id {
+                        return Ok(Err(ToolFailure::Unavailable));
+                    }
+                    signal_thread_root = Some(sig.thread_root_id);
+                }
                 let scope =
                     handle_job_scope_in_tx(conn, caller, handle.job_id, handle.run_id).await?;
                 if let momo_agent::teammate_call::JobScope::Teammate {
@@ -1609,7 +1742,7 @@ async fn conversation_read(
                 }
             }
             // Two independent gates, one answer: see `gated_channel_page`.
-            Ok(gated_channel_page(
+            let page = gated_channel_page(
                 conn,
                 caller,
                 &identity,
@@ -1620,7 +1753,11 @@ async fn conversation_read(
                 access_layer_enabled,
             )
             .await?
-            .ok_or(ToolFailure::Unavailable))
+            .map(|page| match signal_thread_root {
+                Some(root) => narrow_page_to_thread(page, root),
+                None => page,
+            });
+            Ok(page.ok_or(ToolFailure::Unavailable))
         })
     })
     .await
@@ -2189,8 +2326,44 @@ async fn message_post(
                 // flow). Anywhere else: refused, nothing written, one audit row. Such a post also
                 // routes no mention: what the agent writes in that work wakes no other agent.
                 let mut teammate_post = false;
+                let mut signal_post = false;
                 let mut teammate_scope = None;
                 if let Some(run) = handle_run.as_ref() {
+                    // ADR-0235 D8 · ADR-0229 R84 (#7755): a signal lease handle may post ONLY
+                    // into its own signal thread in its own unarchived channel, while this agent
+                    // remains the active assigned agent of the address. Top-level posts, other
+                    // threads, and other channels are refused, and mentions inside the reply never
+                    // wake another agent.
+                    if momo_agent::signal::is_signal_run_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        run.run_id,
+                    )
+                    .await?
+                    {
+                        if !run.lease_active {
+                            return Ok(Err(ToolFailure::Conflict));
+                        }
+                        let Some(sig) = momo_agent::signal::load_signal_run_scope_in_tx(
+                            conn,
+                            caller.workspace_id,
+                            caller.agent_member_id,
+                            run.run_id,
+                        )
+                        .await?
+                        else {
+                            return Ok(Err(ToolFailure::HandleRefused));
+                        };
+                        if !momo_agent::signal::signal_post_place_allowed(
+                            channel_id,
+                            root_id,
+                            sig.channel_id,
+                            sig.thread_root_id,
+                        ) {
+                            return Ok(Err(ToolFailure::HandleRefused));
+                        }
+                        signal_post = true;
+                    }
                     let scope =
                         handle_job_scope_in_tx(conn, caller, run.job_id, run.run_id).await?;
                     if matches!(scope, momo_agent::teammate_call::JobScope::Teammate { .. }) {
@@ -2409,7 +2582,7 @@ async fn message_post(
                 // same `author_is_agent` verdict — so an agent-authored mention is
                 // still skipped and audited rather than starting an uncapped A2A
                 // hop. Skipped entirely on a deduped retry, like REST.
-                if !sent.deduped && !teammate_post {
+                if !sent.deduped && !teammate_post && !signal_post {
                     if let Err(rejection) = route_agent_mentions_in_tx(
                         conn,
                         MentionSend {
@@ -2496,6 +2669,8 @@ async fn post_handle_run_in_tx(
     )
     .await
     .map_err(DbError::from)?;
+    let lease_active =
+        momo_outbox::gateway_lease_authorized(lease_snapshot, handle.lease_id, false);
     if !momo_outbox::gateway_lease_authorized_hosted(lease_snapshot, handle.lease_id, false) {
         return Ok(Err(ToolFailure::Conflict));
     }
@@ -2510,6 +2685,7 @@ async fn post_handle_run_in_tx(
         job_id: handle.job_id,
         channel_id: run.channel_id,
         answer_root_id: run.trigger_root_id,
+        lease_active,
     }))
 }
 
@@ -2522,6 +2698,8 @@ struct PostHandleRun {
     /// `agent_run`'s answer root (`GatewayRunSnapshot::trigger_root_id`) — the one place a
     /// teammate's job may post.
     answer_root_id: Option<Uuid>,
+    /// True only while `lease_expires_at > now()` (enforced strictly for signal runs, #7755).
+    lease_active: bool,
 }
 
 /// `oort_message_post`'s transaction error: a database failure, or a refusal that must roll the

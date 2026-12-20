@@ -729,7 +729,7 @@ impl AgentWorker {
             // bundle that is off, and — once this request has read anything (a workspace read, or
             // a search the provider ran) — minus the sensitive ids too. A tool with nothing left
             // to offer is not offered at all.
-            let tainted = read_used || trace.web_searches > 0;
+            let tainted = payload.is_signal() || read_used || trace.web_searches > 0;
             let offered = roles.advertised_action_ids(tainted);
             if tainted && !prompt_after_read {
                 messages[0] = ChatMessage::system(team_ai::system_prompt_as(

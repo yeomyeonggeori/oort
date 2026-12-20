@@ -2266,13 +2266,12 @@ impl ChannelPageReadFloor {
 /// hashes it once per statement instead of probing it per row (#6996: 200 000 rows, ② newest
 /// page 0.2 ms).
 ///
-/// ①'s thread opens only for a **valid call** (#6996 M-3): a message of this channel that names the
-/// agent in the server-written `props.mention_member_ids`, was written by a human, and is the
-/// trigger of a run of this agent. A mention that made no run (a quote, a call the mention pass
-/// refused) and another agent's call do not open a thread. A run still held for an in-place channel
-/// grant (`agent_run.input.hold = 'channel_grant'`, the marker momo-agent's `in_place_grant` clears
-/// when the grant is approved) is not a valid call either (#7085 D): waiting, rejected or expired,
-/// the call never reached the agent.
+/// ①'s thread opens only for a **valid call** (#6996 M-3) or an **assigned signal** (ADR-0229 D3 ·
+/// R84 · ADR-0235 D4, #7755): either a human's message naming the agent in server-written
+/// `props.mention_member_ids` that triggered one of its runs, OR a webhook-authored signal message
+/// (`webhook_installation.author_member_id`) that triggered one of its `wake_reason = 'signal'`
+/// runs. A mention that made no run, another agent's call/signal, or a run still held for an
+/// in-place channel grant (`input.hold = 'channel_grant'`, #7085 D) do not open a thread.
 fn agent_read_floor_predicate(
     floor: ChannelPageReadFloor,
     channel: &str,
@@ -2288,16 +2287,21 @@ fn agent_read_floor_predicate(
         "(COALESCE(m.root_id, m.id) IN ( \
             SELECT COALESCE(call_msg.root_id, call_msg.id) FROM message call_msg \
               JOIN member call_author ON call_author.id = call_msg.author_member_id \
-               AND call_author.kind = 'human' \
              WHERE call_msg.channel_id = {channel} \
-               AND jsonb_typeof(call_msg.props->'mention_member_ids') = 'array' \
-               AND jsonb_exists(call_msg.props->'mention_member_ids', {token}) \
                AND EXISTS (SELECT 1 FROM agent_run call_run \
                             WHERE call_run.workspace_id = call_msg.workspace_id \
                               AND call_run.trigger_message_id = call_msg.id \
                               AND call_run.agent_member_id = {agent} \
                               AND call_run.channel_id = call_msg.channel_id \
-                              AND call_run.input->>'hold' IS DISTINCT FROM 'channel_grant')) \
+                              AND call_run.input->>'hold' IS DISTINCT FROM 'channel_grant' \
+                              AND ((call_author.kind = 'human' \
+                                    AND jsonb_typeof(call_msg.props->'mention_member_ids') = 'array' \
+                                    AND jsonb_exists(call_msg.props->'mention_member_ids', {token})) \
+                                OR (call_run.input->>'wake_reason' = 'signal' \
+                                    AND EXISTS (SELECT 1 FROM webhook_installation sig_wi \
+                                                 WHERE sig_wi.workspace_id = call_msg.workspace_id \
+                                                   AND sig_wi.channel_id = call_msg.channel_id \
+                                                   AND sig_wi.author_member_id = call_msg.author_member_id))))) \
          {since})"
     )
 }

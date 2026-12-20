@@ -1391,6 +1391,7 @@ impl AgentWorker {
                 locked_agent_member_id: Uuid,
                 trigger_message_id: Option<Uuid>,
                 trigger_root_id: Option<Uuid>,
+                is_signal_run: bool,
             },
             Ineligible,
             Cancelled,
@@ -1479,12 +1480,15 @@ impl AgentWorker {
                     )
                     .await?;
                 }
+                let is_signal_run =
+                    momo_agent::signal::is_signal_run_in_tx(conn, job_workspace_id, run_id).await?;
                 Ok(StartGate::Proceed {
                     started,
                     locked_channel_id,
                     locked_agent_member_id,
                     trigger_message_id,
                     trigger_root_id,
+                    is_signal_run,
                 })
             })
         })
@@ -1497,8 +1501,12 @@ impl AgentWorker {
                     locked_agent_member_id,
                     trigger_message_id,
                     trigger_root_id,
+                    is_signal_run,
                 }) => {
                     tracing::debug!(run_id = %run_id, started, "run start transition");
+                    if is_signal_run && !payload.is_signal() {
+                        payload.wake_reason = Some(momo_agent::SIGNAL_WAKE_REASON.to_string());
+                    }
                     (
                         locked_channel_id,
                         locked_agent_member_id,
@@ -1598,9 +1606,12 @@ impl AgentWorker {
             }
         }
 
+        let input_taint = payload.input_taint();
+
         // ADR-0201 — the workspace's team AI takes its own short, bounded turn
         // (no history window, one tool, a 20-second cut). `None` = an ordinary agent.
-        if !owner_key_turn && !payload.is_resume() {
+        // ADR-0235 D7/D8 (#7755): signal runs never take the team-AI workspace-action path.
+        if !owner_key_turn && !payload.is_resume() && !input_taint.is_tainted() {
             if let Some(settlement) = self
                 .run_team_ai_turn(&job, &payload, run_id, &mut transport)
                 .await
@@ -1666,7 +1677,11 @@ impl AgentWorker {
         // not even a photo lookup), then the run's state, the requester and the agent's ceiling of waiting
         // cards (#4829's cheap refusals), and a refusal ends the turn without a model call.
         // Every other turn takes the `NotAPhotoTurn` arm and is untouched.
-        let door_turn = if cohosted_pin && !payload.is_welcome() && !payload.is_resume() {
+        let door_turn = if cohosted_pin
+            && !payload.is_welcome()
+            && !payload.is_resume()
+            && !input_taint.is_tainted()
+        {
             match self
                 .hosted_door_open(&job, &payload, run_id, &transport.endpoint)
                 .await
@@ -1683,44 +1698,60 @@ impl AgentWorker {
         // Resolved once: the same list rides the request as `momo_tools` and
         // decides whether the model is told the connection-request rule
         // (GC-8, #2949) — so the rule and the tool are offered together or not
-        // at all.
-        let mut momo_tools = payload.enabled_tools();
+        // at all. ADR-0235 D8 (#7755): signal runs drop all tools outside the closed list.
+        let mut momo_tools = payload.enabled_tools_for_turn();
         // #7388 + #7394 — co-hosted Hermes keeps its existing answer path untouched;
         // built-in memory read tools are assembled through the single shared
-        // `mem_run_read_tools_gate` verdict.
-        let private_tool_defs = self
-            .resolve_private_tools_for_run(
+        // `mem_run_read_tools_gate` verdict. ADR-0235 D7 5 (#7755): tainted signal runs
+        // load zero team-memory tools.
+        let private_tool_defs = if input_taint.allows_team_memory() && !payload.is_signal() {
+            self.resolve_private_tools_for_run(
                 job.workspace_id,
                 run_id,
                 &payload.enabled_tool_names(),
                 cohosted_pin,
             )
-            .await;
+            .await
+        } else {
+            Vec::new()
+        };
         let private_tools_offered = !private_tool_defs.is_empty();
         momo_tools.extend(private_tool_defs);
         // #3163 — team memory. The database decides who asked and what may ride this answer;
         // any error or timeout here yields empty counts and `None`, and the reply is built as before.
-        let served_memory = serving::serve_with_stats(
-            &self.pool,
-            &self.config.memory,
-            &self.embed,
-            self.config.utc_offset_minutes,
-            job.workspace_id,
-            run_id,
-            payload.channel_id,
-            payload
-                .recent_messages
-                .iter()
-                .filter_map(|message| message.seq)
-                .min(),
-        )
-        .await;
+        // ADR-0235 D7 5 (#7755): tainted signal runs load zero team memory (0 DB reads, 0 receipts).
+        let served_memory = if input_taint.allows_team_memory() {
+            serving::serve_with_stats(
+                &self.pool,
+                &self.config.memory,
+                &self.embed,
+                self.config.utc_offset_minutes,
+                job.workspace_id,
+                run_id,
+                payload.channel_id,
+                payload
+                    .recent_messages
+                    .iter()
+                    .filter_map(|message| message.seq)
+                    .min(),
+            )
+            .await
+        } else {
+            serving::ServedMemory {
+                block: None,
+                digest_count: 0,
+                digest_chars: 0,
+                item_count: 0,
+                item_chars: 0,
+            }
+        };
         // #4820 C2a — the co-hosted Hermes' picture tool reads its source through `image_url`, so a turn
         // whose trigger message carries the requester's own photo hands it one short-lived, single-use
         // address of that photo (nothing else, no other id). Minted here, per turn, and never stored in
         // the payload: the token must not ride the outbox. A database error is transient — the turn is
         // retried rather than run without the photo it was asked about.
-        let self_media_line = if cohosted_pin && !payload.is_welcome() {
+        let self_media_line = if cohosted_pin && !payload.is_welcome() && !input_taint.is_tainted()
+        {
             match self
                 .self_media_line(job.workspace_id, payload.agent_member_id, run_id)
                 .await
@@ -1849,7 +1880,8 @@ impl AgentWorker {
             ),
             // B5.2 has shipped `agent.tool_schema` on the payload since the
             // mention path was written; this is the batch that finally sends it.
-            tools: payload.tool_schema(),
+            // ADR-0235 D8 (#7755): signal runs drop all schemas outside the closed list.
+            tools: payload.tool_schema_for_turn(),
             // goal SRV-B3f: and the tools the profile turned on, resolved
             // against THIS build's catalog. Until this line `enabled_tools` was
             // a column nothing read — an operator could switch a tool on and the
@@ -2325,6 +2357,34 @@ impl AgentWorker {
             let Some(call) = completion.tool_calls.first().cloned() else {
                 break completion;
             };
+
+            // ADR-0235 D8 · ADR-0162 증보 10 (#7755): layer-2 defence on signal runs — even if
+            // the model emits a call to any tool outside the closed list, refuse before either the
+            // private lane or the public tool lane runs (0 executions, 0 approval cards).
+            if payload.refuses_tool_call(&call.name) {
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    tool = %call.name,
+                    "signal run refused tool call outside closed list"
+                );
+                self.record_run_stats_best_effort(
+                    job.workspace_id,
+                    run_id,
+                    &build_run_stats(memory_tool_calls),
+                )
+                .await;
+                return self
+                    .finish_tool_turn(
+                        &job,
+                        &payload,
+                        run_id,
+                        "신호 실행에서 허용되지 않은 도구 호출을 거절했어요.",
+                        loop_usage.total_usage(),
+                        read_floor_snapshot,
+                    )
+                    .await;
+            }
 
             // #7379 + #7388 + #7394: private tools take a dedicated lane BEFORE
             // the `toolcall` rail frame and BEFORE `record_tool_call` so zero
@@ -2996,12 +3056,24 @@ impl AgentWorker {
         transport: &ResolvedTransport,
         read_floor_snapshot: read_floor::ReadFloorSnapshot,
     ) -> Settlement {
+        if payload.refuses_tool_call(&call.name) {
+            return self
+                .finish_tool_turn(
+                    job,
+                    payload,
+                    run_id,
+                    "신호 실행에서 허용되지 않은 도구 호출을 거절했어요.",
+                    usage,
+                    read_floor_snapshot,
+                )
+                .await;
+        }
         let tool_call = ToolCall {
             call_id: call.id.clone(),
             name: call.name.clone(),
             arguments: call.arguments_json(),
         };
-        let reason = approval_reason(&call.name, payload.grants().as_deref());
+        let reason = approval_reason(&call.name, payload.grants_for_turn().as_deref());
 
         tracing::info!(
             outbox_id = job.id,

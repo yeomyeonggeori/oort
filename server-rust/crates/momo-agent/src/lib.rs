@@ -180,6 +180,7 @@ pub mod run;
 pub mod run_activity;
 pub mod run_event;
 pub mod run_progress;
+pub mod signal;
 pub mod status;
 pub mod subscription;
 pub mod subscription_transition;
