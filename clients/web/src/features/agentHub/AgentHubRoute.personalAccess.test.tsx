@@ -103,4 +103,46 @@ describe("개인 에이전트 역할별 노출과 읽기 차단 (#7815 ①)", ()
     expect(q("agent-profile-save")).toBeNull();
     expect(document.body.textContent).not.toContain(PRIVATE_MODEL);
   });
+  it("명부 로딩 중에는 주인 캐시가 남아 있어도 요청 0건·닫기 전용 스켈레톤으로 fail-closed 한다", async () => {
+    let resolveRoster!: (rows: RosterMember[]) => void;
+    vi.mocked(api.fetchRoster).mockImplementation(() => new Promise<RosterMember[]>((resolve) => { resolveRoster = resolve; }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // 직전 주인 세션의 캐시가 남아 있는 상황
+    client.setQueryData(["agent-profile", WS.toLowerCase(), AGENT.toLowerCase()], PROFILE);
+    client.setQueryData(["routing", "allowed-models", WS.toLowerCase(), AGENT.toLowerCase()], [PRIVATE_MODEL]);
+    mount(mkSession(ADMIN, "관리자"), client, createElement(AgentProfileDialog, { agentMemberId: AGENT, onOpenChange: () => undefined }));
+    await waitFor(() => expect(q("agent-profile-skeleton")).not.toBeNull());
+    expect([vi.mocked(api.fetchAgentProfile).mock.calls.length, vi.mocked(api.fetchAgentAllowedModels).mock.calls.length]).toEqual([0, 0]);
+    expect(q("agent-profile-save")).toBeNull();
+    expect(q("agent-profile-cancel")).not.toBeNull();
+    expect(document.body.textContent).not.toContain(PRIVATE_MODEL);
+    expect(document.body.textContent).not.toContain(PRIVATE_PROMPT);
+    await act(async () => { resolveRoster(ROSTER); });
+    await waitFor(() => expect(q("agent-profile-skeleton")).toBeNull());
+    expect([vi.mocked(api.fetchAgentProfile).mock.calls.length, vi.mocked(api.fetchAgentAllowedModels).mock.calls.length]).toEqual([0, 0]);
+    expect(q("agent-profile-save")).toBeNull();
+    expect(document.body.textContent).not.toContain(PRIVATE_MODEL);
+  });
+  it("명부 도착 뒤 주인으로 확인되면 그제야 읽기와 저장 단추를 연다", async () => {
+    let resolveRoster!: (rows: RosterMember[]) => void;
+    vi.mocked(api.fetchRoster).mockImplementation(() => new Promise<RosterMember[]>((resolve) => { resolveRoster = resolve; }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mount(mkSession(OWNER, "한지후"), client, createElement(AgentProfileDialog, { agentMemberId: AGENT, onOpenChange: () => undefined }));
+    await waitFor(() => expect(q("agent-profile-skeleton")).not.toBeNull());
+    expect([vi.mocked(api.fetchAgentProfile).mock.calls.length, vi.mocked(api.fetchAgentAllowedModels).mock.calls.length]).toEqual([0, 0]);
+    expect(q("agent-profile-save")).toBeNull();
+    await act(async () => { resolveRoster(ROSTER); });
+    await waitFor(() => expect(q("agent-profile-save")).not.toBeNull());
+    expect(api.fetchAgentProfile).toHaveBeenCalledWith(WS, AGENT);
+  });
+  it("명부에 없는 에이전트도 fail-closed로 읽기와 저장 단추를 막는다", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["roster", WS], ROSTER);
+    const missingId = "00000000-0000-7000-8000-000000000399";
+    mount(mkSession(ADMIN, "관리자"), client, createElement(AgentProfileDialog, { agentMemberId: missingId, onOpenChange: () => undefined }));
+    await waitFor(() => expect(q("agent-profile-dialog")).not.toBeNull());
+    expect([vi.mocked(api.fetchAgentProfile).mock.calls.length, vi.mocked(api.fetchAgentAllowedModels).mock.calls.length]).toEqual([0, 0]);
+    expect(q("agent-profile-save")).toBeNull();
+    expect(q("agent-profile-skeleton")).toBeNull();
+  });
 });

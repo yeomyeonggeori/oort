@@ -227,6 +227,7 @@ export function pinnableAgent(
   facts: Pick<RosterMember, "classification" | "classificationStatus" | "callableBy" | "brain" | "executionPlace">
 ): boolean {
   if (facts.callableBy === "owner_only" || facts.callableBy === "owner") return false;
+  if (facts.brain === "subscription" || facts.brain === "personal_key") return false;
   return !isPersonalAgent(facts);
 }
 

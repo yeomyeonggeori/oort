@@ -144,6 +144,10 @@ describe("agent facts and messages", () => {
     expect(pinnableAgent({ brain: "personal_key" })).toBe(false);
     expect(pinnableAgent({ callableBy: "everyone", brain: "team_key" })).toBe(true);
     expect(pinnableAgent({ classification: "personal", classificationStatus: "classified", callableBy: "everyone", brain: "team_key" })).toBe(false);
+    expect(pinnableAgent({ classification: "team", classificationStatus: "classified", callableBy: "everyone", brain: "subscription" })).toBe(false);
+    expect(pinnableAgent({ classificationStatus: "pending", callableBy: "everyone", brain: "personal_key" })).toBe(false);
+    expect(pinnableAgent({ classificationStatus: "pending", callableBy: "everyone", brain: "subscription" })).toBe(false);
+    expect(pinnableAgent({ classification: "team", classificationStatus: "classified", callableBy: "everyone", brain: "team_key" })).toBe(true);
     expect(pinnableAgent({})).toBe(true);
   });
 

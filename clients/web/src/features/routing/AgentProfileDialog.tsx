@@ -268,12 +268,13 @@ function AgentProfilePanel({
 }) {
   const formatMessage = useFormatMessage();
   const { workspaceId, session } = useSession();
-  const directory = useDirectory(workspaceId).directory;
+  const directoryQuery = useDirectory(workspaceId);
+  const directory = directoryQuery.directory;
   const member = memberFor(directory, agentMemberId);
   const viewer = session?.member
     ? { id: session.member.id, kind: session.member.kind, role: memberFor(directory, session.member.id)?.role }
     : null;
-  const canReadPrivate = !member || canReadAgentPrivateSettings(viewer, member);
+  const canReadPrivate = member != null && canReadAgentPrivateSettings(viewer, member);
   const readTargetId = canReadPrivate ? agentMemberId : null;
   const capability = useRoutingCapability();
   const allowedModels = useAllowedAgentModels(readTargetId);
@@ -390,7 +391,11 @@ function AgentProfilePanel({
     const closeOnly = (
       <DialogFooter cancelLabel={formatMessage("common.action.cancel")} onCancel={() => onOpenChange(false)} cancelTestId="agent-profile-cancel" />
     );
-    return <Frame title={title} description={description} agentMemberId={agentMemberId} footer={closeOnly} blockClose={false}>{null}</Frame>;
+    return (
+      <Frame title={title} description={description} agentMemberId={agentMemberId} footer={closeOnly} blockClose={false}>
+        {!member && directoryQuery.isPending ? <ProfileSkeleton /> : null}
+      </Frame>
+    );
   }
 
   if (handle.isPending) {

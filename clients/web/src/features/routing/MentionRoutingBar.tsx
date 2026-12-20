@@ -418,7 +418,7 @@ function OneTargetRow({
             models={modelOptions(
               table,
               inheritance?.model.value ?? inheritedModel,
-              knownAgentModels(directory.members),
+              knownAgentModels(directory.members.filter((m) => m.kind !== "agent" || canReadAgentPrivateSettings(viewer, m))),
               allowedModels
             )}
             allowedModelsReceived={allowedModels !== null}
@@ -502,8 +502,11 @@ function ManyTargetRow({
   const formatMessage = useFormatMessage();
   const [expanded, setExpanded] = useState(false);
   const [cleared, setCleared] = useState<string | null>(null);
-  const { workspaceId } = useSession();
+  const { workspaceId, session } = useSession();
   const directory = useDirectory(workspaceId).directory;
+  const viewer = session?.member
+    ? { id: session.member.id, kind: session.member.kind, role: memberFor(directory, session.member.id)?.role }
+    : null;
   const capability = useRoutingCapability();
   const sendTier = useSendRoutingCapability(channelId);
   const table = capability.table;
@@ -523,7 +526,7 @@ function ManyTargetRow({
   const { models, allowedReceived } = sharedModelOptions(
     called.agents,
     table,
-    knownAgentModels(directory.members)
+    knownAgentModels(directory.members.filter((m) => m.kind !== "agent" || canReadAgentPrivateSettings(viewer, m)))
   );
   const effortsFor = (modelOverride: string | null) =>
     sharedEfforts(table, called.agents, modelOverride);
