@@ -40,7 +40,6 @@ async fn start_server(pool: PgPool, operator_email: &str, env_url: &str) -> Stri
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(TEST_PROVIDER_MASTER_KEY.to_string()),
         env_provider: ProviderConfig {
             mode: ProviderMode::ExternalHermes,
             base_url: env_url.to_string(),
@@ -50,7 +49,7 @@ async fn start_server(pool: PgPool, operator_email: &str, env_url: &str) -> Stri
         platform_admin_emails: vec![operator_email.to_ascii_lowercase()],
         environment: "local".to_string(),
     });
-    serve_state(common::with_real_worker_sealer(state).await).await
+    serve_state(common::with_real_worker_sealer(state, Some(TEST_PROVIDER_MASTER_KEY)).await).await
 }
 
 struct Fixture {

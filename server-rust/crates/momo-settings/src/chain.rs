@@ -385,8 +385,27 @@ pub async fn read_chain(conn: &mut PgConnection) -> Result<Vec<StoredChainEntry>
     )
     .fetch_all(&mut *conn)
     .await?;
-    Ok(rows
-        .into_iter()
+    Ok(chain_from_rows(rows))
+}
+
+/// API projection. Keep the row layout without selecting either sealed column.
+pub async fn read_chain_metadata(
+    conn: &mut PgConnection,
+) -> Result<Vec<StoredChainEntry>, DbError> {
+    let rows: Vec<ChainRow> = sqlx::query_as(
+        "SELECT id, position, base_url, ''::bytea, mode, enabled, provider_format, \
+                envelope_format, envelope_body_generation, envelope_wrap_generation, \
+                envelope_master_key_ref, NULL::bytea, updated_by, \
+                floor(extract(epoch from updated_at) * 1000)::bigint \
+           FROM provider_link_chain ORDER BY position ASC",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(chain_from_rows(rows))
+}
+
+fn chain_from_rows(rows: Vec<ChainRow>) -> Vec<StoredChainEntry> {
+    rows.into_iter()
         .map(
             |(
                 id,
@@ -424,7 +443,7 @@ pub async fn read_chain(conn: &mut PgConnection) -> Result<Vec<StoredChainEntry>
                 }
             },
         )
-        .collect())
+        .collect()
 }
 
 /// Replace the entire chain with explicit row ids and envelope columns, so

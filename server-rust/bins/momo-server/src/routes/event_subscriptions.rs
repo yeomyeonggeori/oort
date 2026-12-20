@@ -59,8 +59,8 @@ use momo_webhook::{
     validate_subscription_channels, validated_channel_ids, validated_kinds, ChannelSelectionError,
     CreateSubscriptionOptions, OutboundUrl, OutboundUrlError, SubscriptionDestination,
     SubscriptionFormat, SubscriptionRow, SubscriptionUrlError, SystemHostResolver,
-    UpdateDestination, EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND, MAX_SUBSCRIPTIONS_PER_WORKSPACE,
-    MESSAGE_CREATED_EVENT_KIND,
+    UpdateDestination, APPROVAL_RESOLVED_EVENT_KIND, EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND,
+    MAX_SUBSCRIPTIONS_PER_WORKSPACE, MESSAGE_CREATED_EVENT_KIND, SUBSCRIPTION_DISABLED_EVENT_KIND,
 };
 use uuid::Uuid;
 
@@ -208,6 +208,34 @@ fn validate_message_created_selection(
             StatusCode::BAD_REQUEST,
             "event_subscription_message_created_unsupported",
             "message.created requires an oort v1 subscription",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_lifecycle_events_selection(
+    enabled_switch: bool,
+    format: SubscriptionFormat,
+    envelope_version: &str,
+    event_kinds: &[String],
+) -> Result<(), ApiError> {
+    if !event_kinds.iter().any(|kind| {
+        kind == APPROVAL_RESOLVED_EVENT_KIND || kind == SUBSCRIPTION_DISABLED_EVENT_KIND
+    }) {
+        return Ok(());
+    }
+    if !enabled_switch {
+        return Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            "event_subscription_lifecycle_events_disabled",
+            "approval.resolved and subscription.disabled subscriptions are disabled",
+        ));
+    }
+    if format != SubscriptionFormat::Oort || envelope_version != "v1" {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            "event_subscription_lifecycle_events_unsupported",
+            "approval.resolved and subscription.disabled require an oort v1 subscription",
         ));
     }
     Ok(())
@@ -432,11 +460,17 @@ pub async fn create(
     )?;
     let event_kinds = validated_kinds(&request.event_kinds).ok_or_else(|| {
         ApiError::bad_request(
-            "eventKinds must contain mention, approval_request, work.status_changed, or message.created",
+            "eventKinds must contain mention, approval_request, work.status_changed, message.created, approval.resolved, or subscription.disabled",
         )
     })?;
     validate_message_created_selection(
         state.message_created_events_enabled,
+        format,
+        "v1",
+        &event_kinds,
+    )?;
+    validate_lifecycle_events_selection(
+        state.lifecycle_events_enabled,
         format,
         "v1",
         &event_kinds,
@@ -743,11 +777,17 @@ pub async fn update(
         Some(raw) => {
             let kinds = validated_kinds(raw).ok_or_else(|| {
                 ApiError::bad_request(
-                    "eventKinds must contain mention, approval_request, work.status_changed, or message.created",
+                    "eventKinds must contain mention, approval_request, work.status_changed, message.created, approval.resolved, or subscription.disabled",
                 )
             })?;
             validate_message_created_selection(
                 state.message_created_events_enabled,
+                existing_format,
+                &existing_version,
+                &kinds,
+            )?;
+            validate_lifecycle_events_selection(
+                state.lifecycle_events_enabled,
                 existing_format,
                 &existing_version,
                 &kinds,
@@ -1905,6 +1945,43 @@ mod tests {
             &["mention".to_string()],
         )
         .is_ok());
+    }
+
+    #[test]
+    fn lifecycle_events_selection_enforces_switch_and_oort_v1() {
+        for kind in [
+            APPROVAL_RESOLVED_EVENT_KIND,
+            SUBSCRIPTION_DISABLED_EVENT_KIND,
+        ] {
+            let sel = vec![kind.to_string()];
+            let err =
+                validate_lifecycle_events_selection(false, SubscriptionFormat::Oort, "v1", &sel)
+                    .unwrap_err();
+            assert_eq!(err.status, StatusCode::CONFLICT);
+            assert_eq!(
+                err.code,
+                Some("event_subscription_lifecycle_events_disabled")
+            );
+            for (format, ver) in [
+                (SubscriptionFormat::Slack, "v1"),
+                (SubscriptionFormat::Discord, "v1"),
+                (SubscriptionFormat::Oort, "v0"),
+            ] {
+                let err = validate_lifecycle_events_selection(true, format, ver, &sel).unwrap_err();
+                assert_eq!(err.status, StatusCode::BAD_REQUEST);
+                assert_eq!(
+                    err.code,
+                    Some("event_subscription_lifecycle_events_unsupported")
+                );
+            }
+            assert!(validate_lifecycle_events_selection(
+                true,
+                SubscriptionFormat::Oort,
+                "v1",
+                &sel
+            )
+            .is_ok());
+        }
     }
 
     /// Every refusal must reach the admin as a 400 they can act on — never a

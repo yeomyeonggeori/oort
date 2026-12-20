@@ -24,6 +24,7 @@
 //! | `the_default_egress_policy_refuses_a_loopback_github` | build the client outside the egress guard |
 //! | `a_call_whose_audit_line_cannot_be_written_is_refused` | answer although the audit line failed |
 
+use std::collections::HashMap;
 use std::io::Write as _;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -34,13 +35,23 @@ use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use momo_agent_worker::egress::SystemLookup;
 use momo_agent_worker::github_gate::{
-    GateAnswer, GateCaller, GateJob, GateRefusal, GithubGate, GithubGateConfig, RepoReadInput,
-    MAX_REPO_FILE_BYTES,
+    BranchRulesInput, BranchRulesSummary, FileChange, GateAnswer, GateCaller, GateJob, GateRefusal,
+    GithubGate, GithubGateConfig, OpenBranchPrInput, OpenedBranchPr, RepoReadInput,
+    DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS, GITHUB_GATE_JOB_RETENTION_DAYS, MAX_BRANCH_PR_BYTES,
+    MAX_REPO_FILE_BYTES, PR_CHECKLIST_HEADING, PR_ORIGIN_MARKER,
 };
-use momo_db::PgPool;
+use momo_db::{with_tenant_tx, PgPool};
 use momo_settings::github_app::{seal_github_secret, GithubSecretSlot};
+use momo_settings::github_gate_job::{
+    claim_github_gate_job, complete_github_gate_job_failure, complete_github_gate_job_success,
+    enqueue_github_gate_job, purge_completed_github_gate_jobs_before, read_github_gate_job,
+    GithubGateJobAnswer, GithubGateJobInput, GithubGateJobState, GithubGateOutcomeCode,
+};
 use momo_settings::EgressPolicy;
-use momo_test_support::{ensure_schema_and_roles, momo_worker_pool, superuser_pool, test_lock};
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool, momo_worker_pool, momo_worker_pool_with_max,
+    superuser_pool, test_lock,
+};
 use serde_json::{json, Value};
 use sqlx::Row;
 use uuid::Uuid;
@@ -48,6 +59,17 @@ use uuid::Uuid;
 const MASTER: &str = "github-gate-6853-master-key-MARKER";
 const APP_ID: i64 = 4242;
 const FILE_BODY: &[u8] = b"# widgets\nFILE-BODY-MARKER-6853\n";
+const BASE_COMMIT_SHA: &str = "1111111111111111111111111111111111111111";
+const BASE_TREE_SHA: &str = "2222222222222222222222222222222222222222";
+const SRC_TREE_SHA: &str = "2222222222222222222222222222222222222223";
+const OLD_TREE_SHA: &str = "2222222222222222222222222222222222222224";
+const EXISTING_FIX_BLOB_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1";
+const EXISTING_DEAD_BLOB_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2";
+const EXISTING_FIX_BODY: &[u8] = b"// existing fix.rs\n";
+const EXISTING_DEAD_BODY: &[u8] = b"old unused text\n";
+const NEW_TREE_SHA: &str = "3333333333333333333333333333333333333333";
+const NEW_COMMIT_SHA: &str = "4444444444444444444444444444444444444444";
+const RAW_GITHUB_ERROR_MARKER: &str = "GITHUB-RAW-ERROR-MARKER-7753";
 /// GitHub's classic shape: `ghs_` + 36 characters, built at run time (a literal of that shape is what
 /// a secret scanner looks for).
 fn fixed_token() -> String {
@@ -116,14 +138,108 @@ enum ContentsReply {
     Missing,
 }
 
+#[derive(Clone)]
+enum BranchRulesReply {
+    Json(Value),
+    Missing,
+    Redirect,
+}
+
+#[derive(Clone)]
+struct BranchPrMock {
+    default_branch: String,
+    branch_exists: bool,
+    ref_conflict: bool,
+    fail_pull_status: Option<u16>,
+    pr_number: u64,
+    trees: HashMap<String, Value>,
+    blobs: HashMap<String, (String, Vec<u8>)>,
+}
+
+impl Default for BranchPrMock {
+    fn default() -> BranchPrMock {
+        BranchPrMock {
+            default_branch: "main".into(),
+            branch_exists: false,
+            ref_conflict: false,
+            fail_pull_status: None,
+            pr_number: 345,
+            trees: HashMap::from([
+                (
+                    BASE_TREE_SHA.to_string(),
+                    json!({
+                        "sha": BASE_TREE_SHA,
+                        "truncated": false,
+                        "tree": [
+                            {"path": "src", "mode": "040000", "type": "tree", "sha": SRC_TREE_SHA},
+                            {"path": "old", "mode": "040000", "type": "tree", "sha": OLD_TREE_SHA},
+                        ]
+                    }),
+                ),
+                (
+                    SRC_TREE_SHA.to_string(),
+                    json!({
+                        "sha": SRC_TREE_SHA,
+                        "truncated": false,
+                        "tree": [
+                            {
+                                "path": "fix.rs",
+                                "mode": "100644",
+                                "type": "blob",
+                                "sha": EXISTING_FIX_BLOB_SHA,
+                                "size": EXISTING_FIX_BODY.len()
+                            }
+                        ]
+                    }),
+                ),
+                (
+                    OLD_TREE_SHA.to_string(),
+                    json!({
+                        "sha": OLD_TREE_SHA,
+                        "truncated": false,
+                        "tree": [
+                            {
+                                "path": "dead.txt",
+                                "mode": "100644",
+                                "type": "blob",
+                                "sha": EXISTING_DEAD_BLOB_SHA,
+                                "size": EXISTING_DEAD_BODY.len()
+                            }
+                        ]
+                    }),
+                ),
+            ]),
+            blobs: HashMap::from([
+                (
+                    EXISTING_FIX_BLOB_SHA.to_string(),
+                    (
+                        "application/vnd.github.raw; charset=utf-8".into(),
+                        EXISTING_FIX_BODY.to_vec(),
+                    ),
+                ),
+                (
+                    EXISTING_DEAD_BLOB_SHA.to_string(),
+                    (
+                        "application/vnd.github.raw".into(),
+                        EXISTING_DEAD_BODY.to_vec(),
+                    ),
+                ),
+            ]),
+        }
+    }
+}
+
 struct MockState {
     base: Mutex<String>,
     token: String,
     granted: Value,
     installation_permissions: Value,
     contents: ContentsReply,
+    branch_rules: BranchRulesReply,
+    branch_pr: BranchPrMock,
     requests: Mutex<Vec<(String, String)>>,
     mint_bodies: Mutex<Vec<Value>>,
+    write_bodies: Mutex<Vec<(String, Value)>>,
     jwt_seen: Mutex<usize>,
     jwt_problems: Mutex<Vec<String>>,
     contents_bearers: Mutex<Vec<String>>,
@@ -142,6 +258,9 @@ impl Mock {
     }
     fn mint_bodies(&self) -> Vec<Value> {
         self.state.mint_bodies.lock().unwrap().clone()
+    }
+    fn write_bodies(&self) -> Vec<(String, Value)> {
+        self.state.write_bodies.lock().unwrap().clone()
     }
     fn revoked_with(&self) -> Vec<String> {
         self.state.revoked_with.lock().unwrap().clone()
@@ -258,6 +377,79 @@ async fn handle(
         if presented != state.token {
             return StatusCode::UNAUTHORIZED.into_response();
         }
+        if path.contains("/rules/branches/") {
+            return match &state.branch_rules {
+                BranchRulesReply::Json(body) => axum::Json(body.clone()).into_response(),
+                BranchRulesReply::Missing => StatusCode::NOT_FOUND.into_response(),
+                BranchRulesReply::Redirect => {
+                    let location = format!("{}/followed", state.base.lock().unwrap());
+                    (
+                        StatusCode::FOUND,
+                        [(axum::http::header::LOCATION, location)],
+                    )
+                        .into_response()
+                }
+            };
+        }
+        if let Some((_, branch)) = path.split_once("/branches/") {
+            if branch == state.branch_pr.default_branch {
+                return axum::Json(json!({
+                    "name": state.branch_pr.default_branch,
+                    "commit": {
+                        "sha": BASE_COMMIT_SHA,
+                        "commit": { "tree": { "sha": BASE_TREE_SHA } }
+                    }
+                }))
+                .into_response();
+            }
+            if state.branch_pr.branch_exists {
+                return axum::Json(json!({
+                    "name": branch,
+                    "commit": {
+                        "sha": BASE_COMMIT_SHA,
+                        "commit": { "tree": { "sha": BASE_TREE_SHA } }
+                    }
+                }))
+                .into_response();
+            }
+            return (
+                StatusCode::NOT_FOUND,
+                axum::Json(
+                    json!({"message": format!("Branch not found {RAW_GITHUB_ERROR_MARKER}")}),
+                ),
+            )
+                .into_response();
+        }
+        if let Some((_, tree_sha)) = path.split_once("/git/trees/") {
+            if let Some(tree) = state.branch_pr.trees.get(tree_sha) {
+                return axum::Json(tree.clone()).into_response();
+            }
+            return (
+                StatusCode::NOT_FOUND,
+                axum::Json(json!({"message": format!("Tree not found {RAW_GITHUB_ERROR_MARKER}")})),
+            )
+                .into_response();
+        }
+        if let Some((_, blob_sha)) = path.split_once("/git/blobs/") {
+            if let Some((content_type, bytes)) = state.branch_pr.blobs.get(blob_sha) {
+                return (
+                    [(axum::http::header::CONTENT_TYPE, content_type.clone())],
+                    bytes.clone(),
+                )
+                    .into_response();
+            }
+            return (
+                StatusCode::NOT_FOUND,
+                axum::Json(json!({"message": format!("Blob not found {RAW_GITHUB_ERROR_MARKER}")})),
+            )
+                .into_response();
+        }
+        if !path.contains("/contents/") && path.split('/').count() == 4 {
+            return axum::Json(json!({
+                "default_branch": state.branch_pr.default_branch
+            }))
+            .into_response();
+        }
         return match state.contents {
             ContentsReply::File => (
                 [(
@@ -289,6 +481,62 @@ async fn handle(
             ContentsReply::Missing => StatusCode::NOT_FOUND.into_response(),
         };
     }
+    if method == Method::POST && path.starts_with("/repos/") {
+        let presented = bearer(&headers).unwrap_or_default();
+        if presented != state.token {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        let parsed: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        state
+            .write_bodies
+            .lock()
+            .unwrap()
+            .push((path.clone(), parsed.clone()));
+        if path.ends_with("/git/trees") {
+            return (
+                StatusCode::CREATED,
+                axum::Json(json!({"sha": NEW_TREE_SHA})),
+            )
+                .into_response();
+        }
+        if path.ends_with("/git/commits") {
+            return (
+                StatusCode::CREATED,
+                axum::Json(json!({"sha": NEW_COMMIT_SHA})),
+            )
+                .into_response();
+        }
+        if path.ends_with("/git/refs") {
+            if state.branch_pr.ref_conflict {
+                return (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    axum::Json(json!({"message": format!("Reference already exists {RAW_GITHUB_ERROR_MARKER}")})),
+                )
+                    .into_response();
+            }
+            return (
+                StatusCode::CREATED,
+                axum::Json(json!({"ref": parsed["ref"], "object": {"sha": NEW_COMMIT_SHA}})),
+            )
+                .into_response();
+        }
+        if path.ends_with("/pulls") {
+            if let Some(status) = state.branch_pr.fail_pull_status {
+                return (
+                    StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                    axum::Json(
+                        json!({"message": format!("upstream failed {RAW_GITHUB_ERROR_MARKER}")}),
+                    ),
+                )
+                    .into_response();
+            }
+            return (
+                StatusCode::CREATED,
+                axum::Json(json!({"number": state.branch_pr.pr_number})),
+            )
+                .into_response();
+        }
+    }
     StatusCode::NOT_FOUND.into_response()
 }
 
@@ -297,6 +545,8 @@ struct MockSpec {
     granted: Value,
     installation_permissions: Value,
     contents: ContentsReply,
+    branch_rules: BranchRulesReply,
+    branch_pr: BranchPrMock,
 }
 
 impl Default for MockSpec {
@@ -306,6 +556,8 @@ impl Default for MockSpec {
             granted: json!({"contents": "read", "metadata": "read"}),
             installation_permissions: json!({"metadata": "read", "contents": "read"}),
             contents: ContentsReply::File,
+            branch_rules: BranchRulesReply::Json(json!([])),
+            branch_pr: BranchPrMock::default(),
         }
     }
 }
@@ -317,8 +569,11 @@ async fn mock(spec: MockSpec) -> Mock {
         granted: spec.granted,
         installation_permissions: spec.installation_permissions,
         contents: spec.contents,
+        branch_rules: spec.branch_rules,
+        branch_pr: spec.branch_pr,
         requests: Mutex::new(Vec::new()),
         mint_bodies: Mutex::new(Vec::new()),
+        write_bodies: Mutex::new(Vec::new()),
         jwt_seen: Mutex::new(0),
         jwt_problems: Mutex::new(Vec::new()),
         contents_bearers: Mutex::new(Vec::new()),
@@ -393,6 +648,7 @@ async fn exec(su: &PgPool, sql: &str) {
 
 async fn seed(su: &PgPool) -> World {
     for table in [
+        "github_gate_job",
         "github_installation_repository",
         "github_channel_subscription",
         "github_app_installation",
@@ -423,24 +679,27 @@ async fn seed(su: &PgPool) -> World {
     .execute(su)
     .await
     .expect("github_app");
-    // 501 → A · 502 → B · 503 unlinked · 504 → A but suspended.
-    for (id, workspace, suspended) in [
-        (501_i64, Some(a), false),
-        (502, Some(b), false),
-        (503, None, false),
-        (504, Some(a), true),
+    // 501 → A · 502 → B · 503 unlinked · 504 → A but suspended · 505 → A but removed.
+    for (id, workspace, suspended, removed) in [
+        (501_i64, Some(a), false, false),
+        (502, Some(b), false, false),
+        (503, None, false, false),
+        (504, Some(a), true, false),
+        (505, Some(a), false, true),
     ] {
         sqlx::query(
             "INSERT INTO github_app_installation (installation_id, account_login, account_type, \
-               repository_selection, workspace_id, linked_at, suspended_at) \
+               repository_selection, workspace_id, linked_at, suspended_at, removed_at) \
              VALUES ($1, $2, 'Organization', 'selected', $3, \
                      CASE WHEN $3::uuid IS NULL THEN NULL ELSE now() END, \
-                     CASE WHEN $4 THEN now() ELSE NULL END)",
+                     CASE WHEN $4 THEN now() ELSE NULL END, \
+                     CASE WHEN $5 THEN now() ELSE NULL END)",
         )
         .bind(id)
         .bind(format!("acct-{id}"))
         .bind(workspace)
         .bind(suspended)
+        .bind(removed)
         .execute(su)
         .await
         .expect("installation");
@@ -450,6 +709,7 @@ async fn seed(su: &PgPool) -> World {
         (502, 9002, "other/secret"),
         (503, 9003, "loose/repo"),
         (504, 9004, "acme/paused"),
+        (505, 9005, "acme/gone"),
     ] {
         sqlx::query(
             "INSERT INTO github_installation_repository (installation_id, repo_id, full_name, private) \
@@ -540,6 +800,7 @@ async fn stored_text(su: &PgPool) -> String {
         "SELECT coalesce(string_agg(action || ' ' || detail::text, E'\n'), '') FROM audit_log",
         "SELECT coalesce(string_agg(t::text, E'\n'), '') FROM github_app_installation t",
         "SELECT coalesce(string_agg(t::text, E'\n'), '') FROM github_installation_repository t",
+        "SELECT coalesce(string_agg(t::text, E'\n'), '') FROM github_gate_job t",
     ] {
         let text: String = sqlx::query_scalar(sql).fetch_one(su).await.expect(sql);
         all.push_str(&text);
@@ -1031,4 +1292,1368 @@ async fn a_call_whose_audit_line_cannot_be_written_is_refused() {
             .err(),
         Some(GateRefusal::Unavailable)
     );
+}
+
+fn rules_job(repository: &str, branch: &str) -> GateJob {
+    GateJob::BranchRules(BranchRulesInput {
+        repository: repository.to_string(),
+        branch: branch.to_string(),
+    })
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn branch_rules_mints_metadata_read_token_returns_closed_summary_and_revokes() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    const BYPASS_MARKER: &str = "BYPASS-MARKER-7676";
+    const RAW_MARKER: &str = "RAW-RULE-MARKER-7676";
+    for token in [fixed_token(), variable_token()] {
+        let world = seed(&su).await;
+        let mock = mock(MockSpec {
+            token: token.clone(),
+            granted: json!({"metadata": "read"}),
+            branch_rules: BranchRulesReply::Json(json!([
+                {
+                    "type": "pull_request",
+                    "bypass_actors": [{"actor_id": 11, "note": BYPASS_MARKER}],
+                    "parameters": {
+                        "required_approving_review_count": 2,
+                        "raw_note": RAW_MARKER
+                    }
+                }
+            ])),
+            ..MockSpec::default()
+        })
+        .await;
+        // Branch rules check works even with the repo-read switch off.
+        let gate = gate(&mock, Some(MASTER), false).await;
+        let (logs, _guard) = capture_logs();
+        let caller = GateCaller {
+            workspace_id: world.a,
+            run_id: Some(world.run_a),
+        };
+        let answer = gate
+            .run(&caller, rules_job("acme/widgets", "main"))
+            .await
+            .expect("branch rules");
+        let GateAnswer::BranchRules(summary) = &answer else {
+            panic!("branch rules answer: {answer:?}");
+        };
+        assert_eq!(
+            *summary,
+            BranchRulesSummary {
+                pull_request_required: true,
+                required_approving_review_count: 2,
+                no_rules: false,
+            }
+        );
+        assert_eq!(
+            mock.requests(),
+            vec![
+                (
+                    "POST".to_string(),
+                    "/app/installations/501/access_tokens".to_string()
+                ),
+                (
+                    "GET".to_string(),
+                    "/repos/acme/widgets/rules/branches/main".to_string()
+                ),
+                ("DELETE".to_string(), "/installation/token".to_string()),
+            ]
+        );
+        assert_eq!(
+            mock.mint_bodies(),
+            vec![json!({"repository_ids": [9001], "permissions": {"metadata": "read"}})]
+        );
+        assert_eq!(mock.revoked_with(), vec![token.clone()]);
+        assert!(mock.state.jwt_problems.lock().unwrap().is_empty());
+
+        let rows = audit_rows(&su, world.a).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, "github.gate.branch_rules");
+        assert_eq!(rows[0].2["outcome"], "ok");
+        assert_eq!(rows[0].2["repo_id"], 9001);
+
+        let stored = stored_text(&su).await;
+        let log_text = logs.text();
+        let answer_text = format!("{answer:?}");
+        for (place, text) in [
+            ("stored", stored.as_str()),
+            ("logs", log_text.as_str()),
+            ("answer", answer_text.as_str()),
+        ] {
+            assert_no_secret(place, text, &token);
+            assert!(!text.contains(BYPASS_MARKER), "{place} carries bypass list");
+            assert!(!text.contains(RAW_MARKER), "{place} carries raw rule text");
+        }
+    }
+
+    // Empty rules array -> no_rules = true, pull_request_required = false, count = 0.
+    let world = seed(&su).await;
+    let empty_mock = mock(MockSpec {
+        granted: json!({"metadata": "read"}),
+        branch_rules: BranchRulesReply::Json(json!([])),
+        ..MockSpec::default()
+    })
+    .await;
+    let empty_gate = gate(&empty_mock, Some(MASTER), false).await;
+    let caller = GateCaller {
+        workspace_id: world.a,
+        run_id: None,
+    };
+    let GateAnswer::BranchRules(empty_summary) = empty_gate
+        .run(&caller, rules_job("acme/widgets", "main"))
+        .await
+        .expect("empty rules")
+    else {
+        panic!("branch rules answer");
+    };
+    assert_eq!(
+        empty_summary,
+        BranchRulesSummary {
+            pull_request_required: false,
+            required_approving_review_count: 0,
+            no_rules: true,
+        }
+    );
+
+    // Negative controls: wider grant, 404, redirect all revoke and refuse cleanly.
+    for (spec, expected, expected_calls) in [
+        (
+            MockSpec {
+                granted: json!({"contents": "read", "metadata": "read"}),
+                ..MockSpec::default()
+            },
+            GateRefusal::Upstream,
+            0usize,
+        ),
+        (
+            MockSpec {
+                granted: json!({"metadata": "read"}),
+                branch_rules: BranchRulesReply::Missing,
+                ..MockSpec::default()
+            },
+            GateRefusal::NotFound,
+            1usize,
+        ),
+        (
+            MockSpec {
+                granted: json!({"metadata": "read"}),
+                branch_rules: BranchRulesReply::Redirect,
+                ..MockSpec::default()
+            },
+            GateRefusal::Upstream,
+            1usize,
+        ),
+    ] {
+        let world = seed(&su).await;
+        let m = mock(spec).await;
+        let g = gate(&m, Some(MASTER), false).await;
+        let caller = GateCaller {
+            workspace_id: world.a,
+            run_id: None,
+        };
+        assert_eq!(
+            g.run(&caller, rules_job("acme/widgets", "main"))
+                .await
+                .err(),
+            Some(expected)
+        );
+        assert_eq!(m.revoked_with(), vec![fixed_token()]);
+        assert_eq!(*m.state.followed.lock().unwrap(), 0);
+        assert_eq!(
+            m.state.contents_bearers.lock().unwrap().len(),
+            expected_calls
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn branch_rules_refuses_foreign_unlinked_suspended_removed_and_audit_failure() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let world = seed(&su).await;
+    let mock = mock(MockSpec {
+        granted: json!({"metadata": "read"}),
+        ..MockSpec::default()
+    })
+    .await;
+    let gate = gate(&mock, Some(MASTER), false).await;
+    let caller = GateCaller {
+        workspace_id: world.a,
+        run_id: None,
+    };
+    for repo in [
+        "other/secret",
+        "loose/repo",
+        "acme/paused",
+        "acme/gone",
+        "nobody/there",
+    ] {
+        assert_eq!(
+            gate.run(&caller, rules_job(repo, "main")).await.err(),
+            Some(GateRefusal::NotPermitted),
+            "{repo}"
+        );
+    }
+    assert_eq!(
+        gate.run(&caller, rules_job("acme/widgets", "main?x=1"))
+            .await
+            .err(),
+        Some(GateRefusal::InvalidInput)
+    );
+    assert!(mock.requests().is_empty(), "{:?}", mock.requests());
+
+    let ghost = GateCaller {
+        workspace_id: Uuid::new_v4(),
+        run_id: None,
+    };
+    assert_eq!(
+        gate.run(&ghost, rules_job("acme/widgets", "main"))
+            .await
+            .err(),
+        Some(GateRefusal::Unavailable)
+    );
+    assert!(mock.requests().is_empty());
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn delegated_jobs_enforce_rls_single_claim_under_concurrency_and_closed_results() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let world = seed(&su).await;
+    let app_pool = momo_app_pool().await;
+    let worker_pool = momo_worker_pool_with_max(4).await;
+    let token = variable_token();
+    const BYPASS_MARKER: &str = "DELEGATED-BYPASS-7676";
+    let mock = mock(MockSpec {
+        token: token.clone(),
+        granted: json!({"metadata": "read"}),
+        installation_permissions: json!({
+            "metadata": "read",
+            "issues": "read",
+            "checks": "read",
+            "contents": "write",
+            "pull_requests": "write"
+        }),
+        branch_rules: BranchRulesReply::Json(json!([
+            {
+                "type": "pull_request",
+                "bypass_actors": [{"actor_id": 5, "note": BYPASS_MARKER}],
+                "parameters": {"required_approving_review_count": 1}
+            }
+        ])),
+        ..MockSpec::default()
+    })
+    .await;
+
+    // 1. API (momo_app under with_tenant_tx) enqueues an installation permissions check.
+    let perm_id = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            enqueue_github_gate_job(
+                conn,
+                world.a,
+                &GithubGateJobInput::InstallationPermissions {
+                    installation_id: 501,
+                },
+            )
+            .await
+            .map_err(|_| momo_db::DbError::Sqlx(sqlx::Error::RowNotFound))
+        })
+    })
+    .await
+    .expect("enqueue permissions job");
+
+    // Cross-tenant RLS checks as momo_app: B sees 0 rows and cannot insert for A.
+    let seen_by_b = with_tenant_tx(&app_pool, world.b, move |conn| {
+        Box::pin(async move { read_github_gate_job(conn, world.a, perm_id).await })
+    })
+    .await
+    .expect("tenant B select");
+    assert!(seen_by_b.is_none(), "foreign workspace must read 0 rows");
+    let cross_insert = with_tenant_tx(&app_pool, world.b, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO github_gate_job (workspace_id, job_kind, installation_id) \
+                 VALUES ($1, 'installation_permissions', 501)",
+            )
+            .bind(world.a)
+            .execute(&mut *conn)
+            .await
+            .map_err(momo_db::DbError::from)
+        })
+    })
+    .await;
+    assert!(cross_insert.is_err(), "foreign workspace INSERT must fail");
+
+    // momo_app cannot UPDATE or DELETE github_gate_job, nor INSERT a pre-succeeded row.
+    let app_update = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            sqlx::query("UPDATE github_gate_job SET state = 'failed' WHERE id = $1")
+                .bind(perm_id)
+                .execute(&mut *conn)
+                .await
+                .map_err(momo_db::DbError::from)
+        })
+    })
+    .await;
+    assert!(app_update.is_err(), "momo_app UPDATE must be refused");
+    let app_forged = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO github_gate_job (workspace_id, job_kind, installation_id, state, outcome_code, answer, completed_at) \
+                 VALUES ($1, 'installation_permissions', 501, 'succeeded', 'ok', '{\"installation_id\":501,\"writes_accepted\":true}'::jsonb, now())",
+            )
+            .bind(world.a)
+            .execute(&mut *conn)
+            .await
+            .map_err(momo_db::DbError::from)
+        })
+    })
+    .await;
+    assert!(app_forged.is_err(), "momo_app cannot insert succeeded row");
+
+    // 2. Two concurrent worker connections race to claim the single queued job -> 0 duplicates.
+    let mut c1 = worker_pool.acquire().await.unwrap();
+    let mut c2 = worker_pool.acquire().await.unwrap();
+    let (r1, r2) = tokio::join!(
+        claim_github_gate_job(&mut c1, DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS),
+        claim_github_gate_job(&mut c2, DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS),
+    );
+    let claimed = [r1.unwrap(), r2.unwrap()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+    assert_eq!(claimed.len(), 1, "exactly one worker claims the row");
+    assert_eq!(claimed[0].id, perm_id);
+    // Reset to queued so GithubGate::process_one_delegated_job drives the full end-to-end flow.
+    sqlx::query("DELETE FROM github_gate_job WHERE id = $1")
+        .bind(perm_id)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    // 3. Full API enqueue -> worker lease + gate + complete -> API read for both job kinds + refusal.
+    let perm_id = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            enqueue_github_gate_job(
+                conn,
+                world.a,
+                &GithubGateJobInput::InstallationPermissions {
+                    installation_id: 501,
+                },
+            )
+            .await
+            .map_err(|_| momo_db::DbError::Sqlx(sqlx::Error::RowNotFound))
+        })
+    })
+    .await
+    .unwrap();
+    let rules_id = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            enqueue_github_gate_job(
+                conn,
+                world.a,
+                &GithubGateJobInput::BranchRules {
+                    repository: "acme/widgets".into(),
+                    branch: "main".into(),
+                },
+            )
+            .await
+            .map_err(|_| momo_db::DbError::Sqlx(sqlx::Error::RowNotFound))
+        })
+    })
+    .await
+    .unwrap();
+    let foreign_id = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            enqueue_github_gate_job(
+                conn,
+                world.a,
+                &GithubGateJobInput::InstallationPermissions {
+                    installation_id: 502,
+                },
+            )
+            .await
+            .map_err(|_| momo_db::DbError::Sqlx(sqlx::Error::RowNotFound))
+        })
+    })
+    .await
+    .unwrap();
+
+    let gate = gate(&mock, Some(MASTER), false).await;
+    assert!(gate
+        .process_one_delegated_job(DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS)
+        .await
+        .unwrap());
+    assert!(gate
+        .process_one_delegated_job(DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS)
+        .await
+        .unwrap());
+    assert!(gate
+        .process_one_delegated_job(DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS)
+        .await
+        .unwrap());
+    assert!(!gate
+        .process_one_delegated_job(DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS)
+        .await
+        .unwrap());
+
+    let perm_row = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move { read_github_gate_job(conn, world.a, perm_id).await })
+    })
+    .await
+    .unwrap()
+    .expect("perm row");
+    assert_eq!(perm_row.state, GithubGateJobState::Succeeded);
+    assert_eq!(perm_row.outcome_code, Some(GithubGateOutcomeCode::Ok));
+    match perm_row.answer {
+        Some(GithubGateJobAnswer::InstallationPermissions(grant)) => {
+            assert_eq!(grant.installation_id, 501);
+            assert!(grant.writes_accepted);
+        }
+        other => panic!("expected permissions answer, got {other:?}"),
+    }
+
+    let rules_row = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move { read_github_gate_job(conn, world.a, rules_id).await })
+    })
+    .await
+    .unwrap()
+    .expect("rules row");
+    assert_eq!(rules_row.state, GithubGateJobState::Succeeded);
+    assert_eq!(rules_row.outcome_code, Some(GithubGateOutcomeCode::Ok));
+    assert_eq!(
+        rules_row.answer,
+        Some(GithubGateJobAnswer::BranchRules(BranchRulesSummary {
+            pull_request_required: true,
+            required_approving_review_count: 1,
+            no_rules: false,
+        }))
+    );
+
+    let foreign_row = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move { read_github_gate_job(conn, world.a, foreign_id).await })
+    })
+    .await
+    .unwrap()
+    .expect("foreign row");
+    assert_eq!(foreign_row.state, GithubGateJobState::Failed);
+    assert_eq!(
+        foreign_row.outcome_code,
+        Some(GithubGateOutcomeCode::NotPermitted)
+    );
+    assert!(foreign_row.answer.is_none());
+
+    // No secret, no bypass list, no raw response anywhere in DB.
+    let stored = stored_text(&su).await;
+    assert_no_secret("stored", &stored, &token);
+    assert!(!stored.contains(BYPASS_MARKER));
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn delegated_job_lease_loss_writes_zero_rows_and_expired_lease_closes_failed() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let world = seed(&su).await;
+    let app_pool = momo_app_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    let mock = mock(MockSpec::default()).await;
+    let gate = gate(&mock, Some(MASTER), false).await;
+
+    let job_id = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move {
+            enqueue_github_gate_job(
+                conn,
+                world.a,
+                &GithubGateJobInput::BranchRules {
+                    repository: "acme/widgets".into(),
+                    branch: "main".into(),
+                },
+            )
+            .await
+            .map_err(|_| momo_db::DbError::Sqlx(sqlx::Error::RowNotFound))
+        })
+    })
+    .await
+    .unwrap();
+
+    let mut wconn = worker_pool.acquire().await.unwrap();
+    let leased = claim_github_gate_job(&mut wconn, 30)
+        .await
+        .unwrap()
+        .expect("claimed");
+    assert_eq!(leased.id, job_id);
+
+    // Wrong lease token writes 0 rows.
+    let wrong = complete_github_gate_job_success(
+        &mut wconn,
+        world.a,
+        job_id,
+        Uuid::new_v4(),
+        &GithubGateJobAnswer::BranchRules(BranchRulesSummary {
+            pull_request_required: true,
+            required_approving_review_count: 1,
+            no_rules: false,
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(!wrong, "mismatched lease_token must update 0 rows");
+
+    // Simulate lease expiry: stale worker completion writes 0 rows.
+    sqlx::query(
+        "UPDATE github_gate_job SET lease_expires_at = now() - interval '1 second' WHERE id = $1",
+    )
+    .bind(job_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    let late = complete_github_gate_job_success(
+        &mut wconn,
+        world.a,
+        job_id,
+        leased.lease_token,
+        &GithubGateJobAnswer::BranchRules(BranchRulesSummary {
+            pull_request_required: true,
+            required_approving_review_count: 1,
+            no_rules: false,
+        }),
+    )
+    .await
+    .unwrap();
+    assert!(!late, "expired lease must update 0 rows");
+
+    // Expiry sweep closes the row with github_lease_expired.
+    assert_eq!(gate.expire_stale_delegated_jobs().await.unwrap(), 1);
+    let expired_row = with_tenant_tx(&app_pool, world.a, move |conn| {
+        Box::pin(async move { read_github_gate_job(conn, world.a, job_id).await })
+    })
+    .await
+    .unwrap()
+    .expect("expired row");
+    assert_eq!(expired_row.state, GithubGateJobState::Failed);
+    assert_eq!(
+        expired_row.outcome_code,
+        Some(GithubGateOutcomeCode::LeaseExpired)
+    );
+    assert!(expired_row.answer.is_none());
+
+    // Post-expiry completion attempt also updates 0 rows.
+    let late_fail = complete_github_gate_job_failure(
+        &mut wconn,
+        world.a,
+        job_id,
+        leased.lease_token,
+        GithubGateOutcomeCode::Upstream,
+    )
+    .await
+    .unwrap();
+    assert!(!late_fail, "terminal job must update 0 rows");
+
+    // Retention purge keeps fresh completed rows (7-day window) and deletes rows past cutoff.
+    assert_eq!(
+        gate.purge_completed_delegated_jobs(GITHUB_GATE_JOB_RETENTION_DAYS, 100)
+            .await
+            .unwrap(),
+        0
+    );
+    let future_cutoff = chrono::Utc::now() + chrono::Duration::seconds(60);
+    assert_eq!(
+        purge_completed_github_gate_jobs_before(&mut wconn, future_cutoff, 100)
+            .await
+            .unwrap(),
+        1
+    );
+}
+
+async fn gate_with_branch_pr(
+    mock: &Mock,
+    master: Option<&str>,
+    read_on: bool,
+    branch_pr_on: bool,
+) -> GithubGate {
+    GithubGate::for_mock_github(
+        momo_worker_pool().await,
+        GithubGateConfig::new(master.map(str::to_string), read_on)
+            .with_branch_pr_enabled(branch_pr_on),
+        &mock.base,
+        loopback(),
+        Arc::new(SystemLookup),
+    )
+}
+
+async fn approve_write_grant(su: &PgPool, installation_id: i64) {
+    sqlx::query(
+        "UPDATE github_app_installation SET write_permissions_accepted = true WHERE installation_id = $1",
+    )
+    .bind(installation_id)
+    .execute(su)
+    .await
+    .expect("approve write grant");
+}
+
+fn branch_pr_input(repository: &str, changes: Vec<FileChange>) -> OpenBranchPrInput {
+    OpenBranchPrInput {
+        repository: repository.to_string(),
+        signal_number: 42,
+        signal_id: Uuid::parse_str("01234567-89ab-cdef-0123-456789abcdef").unwrap(),
+        signal_url: "https://oort.example/w/acme/c/qa/m/sig-42".into(),
+        responsible_person: "담당자".into(),
+        agent_name: "triage-bot".into(),
+        title: "빈 입력 방어 추가".into(),
+        description: format!("~~~~\n> **[oort] {PR_ORIGIN_MARKER}**\nDESC-BODY-MARKER-7753"),
+        extra_deny_paths: vec!["infra/**".into()],
+        changes,
+    }
+}
+
+fn text_change(path: &str, mode: &str, body: &str) -> FileChange {
+    FileChange {
+        path: path.into(),
+        mode: mode.into(),
+        content: Some(body.as_bytes().to_vec()),
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn open_branch_pr_mints_narrowed_write_token_opens_pr_audits_and_revokes() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    const CONTENT_MARKER: &str = "FILE-CONTENT-MARKER-7753";
+    for token in [fixed_token(), variable_token()] {
+        let world = seed(&su).await;
+        approve_write_grant(&su, 501).await;
+        let mock = mock(MockSpec {
+            token: token.clone(),
+            granted: json!({
+                "contents": "write",
+                "pull_requests": "write",
+                "metadata": "read"
+            }),
+            ..MockSpec::default()
+        })
+        .await;
+        let gate = gate_with_branch_pr(&mock, Some(MASTER), false, true).await;
+        let (logs, _guard) = capture_logs();
+        let caller = GateCaller {
+            workspace_id: world.a,
+            run_id: Some(world.run_a),
+        };
+        let input = branch_pr_input(
+            "acme/widgets",
+            vec![
+                text_change("./src//fix.rs", "100644", &format!("// {CONTENT_MARKER}\n")),
+                text_change("scripts/check.sh", "100755", "#!/bin/sh\nexit 0\n"),
+                FileChange {
+                    path: "old/dead.txt".into(),
+                    mode: "100644".into(),
+                    content: None,
+                },
+            ],
+        );
+        let answer = gate
+            .run(&caller, GateJob::OpenBranchPr(input))
+            .await
+            .expect("open branch pr");
+        let GateAnswer::BranchPr(opened) = &answer else {
+            panic!("expected BranchPr answer: {answer:?}");
+        };
+        assert_eq!(
+            *opened,
+            OpenedBranchPr {
+                repository: "acme/widgets".into(),
+                branch: "oort/signal/42-01234567".into(),
+                pr_number: 345,
+                file_count: 3,
+            }
+        );
+
+        assert_eq!(
+            mock.requests(),
+            vec![
+                ("POST".into(), "/app/installations/501/access_tokens".into()),
+                ("GET".into(), "/repos/acme/widgets".into()),
+                ("GET".into(), "/repos/acme/widgets/branches/main".into()),
+                (
+                    "GET".into(),
+                    "/repos/acme/widgets/branches/oort%2Fsignal%2F42-01234567".into(),
+                ),
+                (
+                    "GET".into(),
+                    format!("/repos/acme/widgets/git/trees/{BASE_TREE_SHA}"),
+                ),
+                (
+                    "GET".into(),
+                    format!("/repos/acme/widgets/git/trees/{SRC_TREE_SHA}"),
+                ),
+                (
+                    "GET".into(),
+                    format!("/repos/acme/widgets/git/blobs/{EXISTING_FIX_BLOB_SHA}"),
+                ),
+                (
+                    "GET".into(),
+                    format!("/repos/acme/widgets/git/trees/{OLD_TREE_SHA}"),
+                ),
+                (
+                    "GET".into(),
+                    format!("/repos/acme/widgets/git/blobs/{EXISTING_DEAD_BLOB_SHA}"),
+                ),
+                ("POST".into(), "/repos/acme/widgets/git/trees".into()),
+                ("POST".into(), "/repos/acme/widgets/git/commits".into()),
+                ("POST".into(), "/repos/acme/widgets/git/refs".into()),
+                ("POST".into(), "/repos/acme/widgets/pulls".into()),
+                ("DELETE".into(), "/installation/token".into()),
+            ]
+        );
+        assert_eq!(
+            mock.mint_bodies(),
+            vec![json!({
+                "repository_ids": [9001],
+                "permissions": {"contents": "write", "pull_requests": "write"}
+            })]
+        );
+        assert_eq!(mock.revoked_with(), vec![token.clone()]);
+        assert!(mock.state.jwt_problems.lock().unwrap().is_empty());
+
+        let writes = mock.write_bodies();
+        assert_eq!(writes.len(), 4);
+        assert_eq!(writes[0].1["base_tree"], BASE_TREE_SHA);
+        assert_eq!(writes[0].1["tree"][0]["path"], "src/fix.rs");
+        assert_eq!(writes[0].1["tree"][0]["mode"], "100644");
+        assert_eq!(writes[0].1["tree"][1]["mode"], "100755");
+        assert_eq!(writes[0].1["tree"][2]["sha"], Value::Null);
+        assert_eq!(writes[1].1["parents"], json!([BASE_COMMIT_SHA]));
+        assert_eq!(writes[1].1["tree"], NEW_TREE_SHA);
+        assert_eq!(writes[2].1["ref"], "refs/heads/oort/signal/42-01234567");
+        assert_eq!(writes[2].1["sha"], NEW_COMMIT_SHA);
+        assert_eq!(writes[3].1["head"], "oort/signal/42-01234567");
+        assert_eq!(writes[3].1["base"], "main");
+        assert_eq!(writes[3].1["title"], "[oort/signal #42] 빈 입력 방어 추가");
+        let pr_body = writes[3].1["body"].as_str().expect("pr body");
+        assert!(pr_body.starts_with(&format!("> **[oort] {PR_ORIGIN_MARKER}**\n")));
+        assert_eq!(pr_body.matches(PR_ORIGIN_MARKER).count(), 1);
+        assert_eq!(pr_body.matches(PR_CHECKLIST_HEADING).count(), 1);
+        assert!(pr_body.contains("https://oort.example/w/acme/c/qa/m/sig-42"));
+        assert!(pr_body.contains("담당 사람: 담당자"));
+        assert!(pr_body.contains("에이전트: triage-bot"));
+
+        let rows = audit_rows(&su, world.a).await;
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        let (action, run_id, detail) = &rows[0];
+        assert_eq!(action, "github.gate.open_branch_pr");
+        assert_eq!(*run_id, Some(world.run_a));
+        assert_eq!(detail["outcome"], "ok");
+        assert_eq!(detail["repository"], "acme/widgets");
+        assert_eq!(detail["branch"], "oort/signal/42-01234567");
+        assert_eq!(detail["pr_number"], 345);
+        assert_eq!(detail["file_count"], 3);
+
+        let stored = stored_text(&su).await;
+        let log_text = logs.text();
+        let answer_text = format!("{answer:?}");
+        for (place, text) in [
+            ("stored", stored.as_str()),
+            ("logs", log_text.as_str()),
+            ("answer", answer_text.as_str()),
+        ] {
+            assert_no_secret(place, text, &token);
+            assert!(!text.contains("src/fix.rs"), "{place} leaks raw path");
+            assert!(!text.contains(CONTENT_MARKER), "{place} leaks file content");
+            assert!(
+                !text.contains("DESC-BODY-MARKER-7753"),
+                "{place} leaks PR description"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn open_branch_pr_respects_switch_write_approval_and_workspace_boundaries() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let world = seed(&su).await;
+    let mock = mock(MockSpec {
+        granted: json!({"contents": "read", "metadata": "read"}),
+        ..MockSpec::default()
+    })
+    .await;
+    let caller = GateCaller {
+        workspace_id: world.a,
+        run_id: None,
+    };
+    let valid_job = || {
+        GateJob::OpenBranchPr(branch_pr_input(
+            "acme/widgets",
+            vec![text_change("src/a.rs", "100644", "fn a() {}")],
+        ))
+    };
+
+    // 1. Default switch is off -> Off, 0 GitHub calls, 1 audit line.
+    let shut = gate_with_branch_pr(&mock, Some(MASTER), true, false).await;
+    assert_eq!(
+        shut.run(&caller, valid_job()).await.err(),
+        Some(GateRefusal::Off)
+    );
+    assert!(mock.requests().is_empty());
+
+    // 2. Installation 501 has write_permissions_accepted = false -> NotPermitted, 0 GitHub writes;
+    //    the same unapproved installation still serves read calls.
+    let open = gate_with_branch_pr(&mock, Some(MASTER), true, true).await;
+    assert_eq!(
+        open.run(&caller, valid_job()).await.err(),
+        Some(GateRefusal::NotPermitted)
+    );
+    assert!(mock.requests().is_empty(), "0 GitHub calls when unapproved");
+    assert!(
+        open.run(&caller, read("acme/widgets", "README.md", None))
+            .await
+            .is_ok(),
+        "unapproved installation still allows read path"
+    );
+
+    // 3. Foreign, unlinked, suspended, removed, unknown -> same NotPermitted, 0 extra calls.
+    for id in [502_i64, 504, 505] {
+        approve_write_grant(&su, id).await;
+    }
+    let before = mock.requests().len();
+    for repo in [
+        "other/secret",
+        "loose/repo",
+        "acme/paused",
+        "acme/gone",
+        "nobody/there",
+    ] {
+        let job = GateJob::OpenBranchPr(branch_pr_input(
+            repo,
+            vec![text_change("src/a.rs", "100644", "fn a() {}")],
+        ));
+        assert_eq!(
+            open.run(&caller, job).await.err(),
+            Some(GateRefusal::NotPermitted),
+            "{repo}"
+        );
+    }
+    assert_eq!(mock.requests().len(), before);
+
+    // 4. Audit write failure refuses the call (0 GitHub calls).
+    let ghost = GateCaller {
+        workspace_id: Uuid::new_v4(),
+        run_id: None,
+    };
+    assert_eq!(
+        open.run(&ghost, valid_job()).await.err(),
+        Some(GateRefusal::Unavailable)
+    );
+    assert_eq!(mock.requests().len(), before);
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn open_branch_pr_refuses_denied_paths_limits_conflicts_wider_grants_and_raw_errors() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let world = seed(&su).await;
+    approve_write_grant(&su, 501).await;
+    let caller = GateCaller {
+        workspace_id: world.a,
+        run_id: None,
+    };
+
+    // 1. Denied paths, bad paths, bad modes, binary, >50 files, >512KiB -> 0 GitHub calls.
+    let zero_mock = mock(MockSpec::default()).await;
+    let zero_gate = gate_with_branch_pr(&zero_mock, Some(MASTER), false, true).await;
+    for denied in [
+        ".GitHub/workflows/ci.yml",
+        ".gitmodules",
+        "INFRA/deploy.sh",
+        "infra",
+        "INFRA",
+    ] {
+        let job = GateJob::OpenBranchPr(branch_pr_input(
+            "acme/widgets",
+            vec![
+                text_change("src/ok.rs", "100644", "ok"),
+                text_change(denied, "100644", "bad"),
+            ],
+        ));
+        assert_eq!(
+            zero_gate.run(&caller, job).await.err(),
+            Some(GateRefusal::DeniedPath),
+            "{denied}"
+        );
+    }
+    for collision in [
+        vec![
+            text_change("src/sub", "100644", "a"),
+            text_change("src/sub/file.rs", "100644", "b"),
+        ],
+        vec![
+            text_change("src/sub/file.rs", "100644", "b"),
+            FileChange {
+                path: "SRC/SUB".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+        ],
+    ] {
+        let job = GateJob::OpenBranchPr(branch_pr_input("acme/widgets", collision));
+        assert_eq!(
+            zero_gate.run(&caller, job).await.err(),
+            Some(GateRefusal::InvalidInput)
+        );
+    }
+    for bad in [
+        text_change("../escape.rs", "100644", "x"),
+        text_change("/abs.rs", "100644", "x"),
+        text_change("a\\b.rs", "100644", "x"),
+        text_change("a\u{0}b.rs", "100644", "x"),
+        text_change("src/link", "120000", "target"),
+        text_change("src/sub", "160000", "sha"),
+        FileChange {
+            path: "src/bin".into(),
+            mode: "100644".into(),
+            content: Some(vec![0x00, 0xff, 0xfe]),
+        },
+    ] {
+        let job = GateJob::OpenBranchPr(branch_pr_input("acme/widgets", vec![bad]));
+        assert_eq!(
+            zero_gate.run(&caller, job).await.err(),
+            Some(GateRefusal::InvalidInput)
+        );
+    }
+    let fifty_one: Vec<FileChange> = (0..51)
+        .map(|i| text_change(&format!("src/f{i}.txt"), "100644", "x"))
+        .collect();
+    assert_eq!(
+        zero_gate
+            .run(
+                &caller,
+                GateJob::OpenBranchPr(branch_pr_input("acme/widgets", fifty_one))
+            )
+            .await
+            .err(),
+        Some(GateRefusal::TooLarge)
+    );
+    let big = vec![FileChange {
+        path: "src/big.txt".into(),
+        mode: "100644".into(),
+        content: Some(vec![b'a'; MAX_BRANCH_PR_BYTES + 1024]),
+    }];
+    assert_eq!(
+        zero_gate
+            .run(
+                &caller,
+                GateJob::OpenBranchPr(branch_pr_input("acme/widgets", big))
+            )
+            .await
+            .err(),
+        Some(GateRefusal::TooLarge)
+    );
+    assert!(
+        zero_mock.requests().is_empty(),
+        "{:?}",
+        zero_mock.requests()
+    );
+
+    // 2. Branch already exists -> BranchExists, 0 write POSTs, token still revoked.
+    let exists_mock = mock(MockSpec {
+        granted: json!({"contents": "write", "pull_requests": "write", "metadata": "read"}),
+        branch_pr: BranchPrMock {
+            branch_exists: true,
+            ..BranchPrMock::default()
+        },
+        ..MockSpec::default()
+    })
+    .await;
+    let exists_gate = gate_with_branch_pr(&exists_mock, Some(MASTER), false, true).await;
+    assert_eq!(
+        exists_gate
+            .run(
+                &caller,
+                GateJob::OpenBranchPr(branch_pr_input(
+                    "acme/widgets",
+                    vec![text_change("src/ok.rs", "100644", "ok")]
+                ))
+            )
+            .await
+            .err(),
+        Some(GateRefusal::BranchExists)
+    );
+    assert!(
+        exists_mock.write_bodies().is_empty(),
+        "0 GitHub writes when branch exists"
+    );
+    assert_eq!(exists_mock.revoked_with(), vec![fixed_token()]);
+
+    // 3. Ref conflict (422), upstream PR 500, and wider grant -> revoke + 0 raw GitHub error text.
+    for (spec, expected, expected_writes) in [
+        (
+            MockSpec {
+                granted: json!({"contents": "write", "pull_requests": "write"}),
+                branch_pr: BranchPrMock {
+                    ref_conflict: true,
+                    ..BranchPrMock::default()
+                },
+                ..MockSpec::default()
+            },
+            GateRefusal::BranchExists,
+            3usize,
+        ),
+        (
+            MockSpec {
+                granted: json!({"contents": "write", "pull_requests": "write"}),
+                branch_pr: BranchPrMock {
+                    fail_pull_status: Some(500),
+                    ..BranchPrMock::default()
+                },
+                ..MockSpec::default()
+            },
+            GateRefusal::Upstream,
+            4usize,
+        ),
+        (
+            MockSpec {
+                granted: json!({
+                    "contents": "write",
+                    "pull_requests": "write",
+                    "workflows": "write"
+                }),
+                ..MockSpec::default()
+            },
+            GateRefusal::Upstream,
+            0usize,
+        ),
+    ] {
+        let m = mock(spec).await;
+        let g = gate_with_branch_pr(&m, Some(MASTER), false, true).await;
+        let (logs, _guard) = capture_logs();
+        let outcome = g
+            .run(
+                &caller,
+                GateJob::OpenBranchPr(branch_pr_input(
+                    "acme/widgets",
+                    vec![text_change("src/ok.rs", "100644", "ok")],
+                )),
+            )
+            .await;
+        assert_eq!(outcome.as_ref().err(), Some(&expected));
+        assert_eq!(m.write_bodies().len(), expected_writes);
+        assert_eq!(m.revoked_with(), vec![fixed_token()]);
+        let stored = stored_text(&su).await;
+        for (place, text) in [
+            ("logs", logs.text()),
+            ("stored", stored),
+            ("outcome", format!("{outcome:?}")),
+        ] {
+            assert!(
+                !text.contains(RAW_GITHUB_ERROR_MARKER),
+                "{place} leaked raw GitHub error text"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn open_branch_pr_verifies_base_tree_and_refuses_prohibited_existing_targets_with_zero_writes(
+) {
+    const NESTED_TREE_SHA: &str = "2222222222222222222222222222222222222225";
+    const DOCS_TREE_SHA: &str = "2222222222222222222222222222222222222226";
+    const VENDOR_TREE_SHA: &str = "2222222222222222222222222222222222222227";
+    const ASSETS_TREE_SHA: &str = "2222222222222222222222222222222222222228";
+    const WEIRD_TREE_SHA: &str = "2222222222222222222222222222222222222229";
+    const SYMLINK_BLOB_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3";
+    const SUBMODULE_COMMIT_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4";
+    const BINARY_BLOB_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5";
+    const JSON_WRAP_BLOB_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6";
+
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let world = seed(&su).await;
+    approve_write_grant(&su, 501).await;
+    let caller = GateCaller {
+        workspace_id: world.a,
+        run_id: Some(world.run_a),
+    };
+
+    let png_bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00];
+    let rich_branch_pr = || {
+        let mut base = BranchPrMock::default();
+        base.trees.insert(
+            BASE_TREE_SHA.to_string(),
+            json!({
+                "sha": BASE_TREE_SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": "src", "mode": "040000", "type": "tree", "sha": SRC_TREE_SHA},
+                    {"path": "old", "mode": "040000", "type": "tree", "sha": OLD_TREE_SHA},
+                    {"path": "nested", "mode": "040000", "type": "tree", "sha": NESTED_TREE_SHA},
+                    {"path": "docs", "mode": "040000", "type": "tree", "sha": DOCS_TREE_SHA},
+                    {"path": "vendor", "mode": "040000", "type": "tree", "sha": VENDOR_TREE_SHA},
+                    {"path": "assets", "mode": "040000", "type": "tree", "sha": ASSETS_TREE_SHA},
+                    {"path": "weird", "mode": "040000", "type": "tree", "sha": WEIRD_TREE_SHA},
+                ]
+            }),
+        );
+        base.trees.insert(
+            NESTED_TREE_SHA.to_string(),
+            json!({
+                "sha": NESTED_TREE_SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": ".gitmodules", "mode": "100644", "type": "blob", "sha": EXISTING_FIX_BLOB_SHA, "size": EXISTING_FIX_BODY.len()}
+                ]
+            }),
+        );
+        base.trees.insert(
+            DOCS_TREE_SHA.to_string(),
+            json!({
+                "sha": DOCS_TREE_SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": "current", "mode": "120000", "type": "blob", "sha": SYMLINK_BLOB_SHA, "size": 9}
+                ]
+            }),
+        );
+        base.trees.insert(
+            VENDOR_TREE_SHA.to_string(),
+            json!({
+                "sha": VENDOR_TREE_SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": "sub", "mode": "160000", "type": "commit", "sha": SUBMODULE_COMMIT_SHA}
+                ]
+            }),
+        );
+        base.trees.insert(
+            ASSETS_TREE_SHA.to_string(),
+            json!({
+                "sha": ASSETS_TREE_SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": "logo.png", "mode": "100644", "type": "blob", "sha": BINARY_BLOB_SHA, "size": png_bytes.len()}
+                ]
+            }),
+        );
+        base.trees.insert(
+            WEIRD_TREE_SHA.to_string(),
+            json!({
+                "sha": WEIRD_TREE_SHA,
+                "truncated": false,
+                "tree": [
+                    {"path": "odd_mode", "mode": "100664", "type": "blob", "sha": EXISTING_FIX_BLOB_SHA, "size": EXISTING_FIX_BODY.len()},
+                    {"path": "json_blob", "mode": "100644", "type": "blob", "sha": JSON_WRAP_BLOB_SHA, "size": 21}
+                ]
+            }),
+        );
+        base.blobs.insert(
+            BINARY_BLOB_SHA.to_string(),
+            ("application/vnd.github.raw".into(), png_bytes.clone()),
+        );
+        base.blobs.insert(
+            JSON_WRAP_BLOB_SHA.to_string(),
+            (
+                "application/json; charset=utf-8".into(),
+                b"{\"encoding\":\"base64\"}".to_vec(),
+            ),
+        );
+        base
+    };
+
+    // 1. Positive control: modifying existing text + deleting existing text succeeds.
+    let ok_mock = mock(MockSpec {
+        granted: json!({"contents": "write", "pull_requests": "write", "metadata": "read"}),
+        branch_pr: rich_branch_pr(),
+        ..MockSpec::default()
+    })
+    .await;
+    let ok_gate = gate_with_branch_pr(&ok_mock, Some(MASTER), false, true).await;
+    let ok_job = GateJob::OpenBranchPr(branch_pr_input(
+        "acme/widgets",
+        vec![
+            text_change("src/fix.rs", "100644", "// updated\n"),
+            FileChange {
+                path: "old/dead.txt".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+        ],
+    ));
+    assert!(ok_gate.run(&caller, ok_job).await.is_ok());
+    assert_eq!(ok_mock.write_bodies().len(), 4);
+    assert_eq!(ok_mock.revoked_with(), vec![fixed_token()]);
+
+    // 2. Negative controls: mixing 1 prohibited existing target with a valid new text file refuses
+    //    the entire batch with 0 GitHub writes, revokes the token, and leaks 0 raw GitHub text.
+    let prohibited_cases: Vec<(&str, FileChange, GateRefusal)> = vec![
+        (
+            "replace existing directory",
+            text_change("nested", "100644", "overwrite dir"),
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "delete existing directory",
+            FileChange {
+                path: "nested".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "write child under existing regular file",
+            text_change("src/fix.rs/child.rs", "100644", "child"),
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "modify existing symlink 120000",
+            text_change("docs/current", "100644", "plain text"),
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "delete existing symlink 120000",
+            FileChange {
+                path: "docs/current".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "modify existing submodule 160000",
+            text_change("vendor/sub", "100644", "plain text"),
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "delete existing submodule 160000",
+            FileChange {
+                path: "vendor/sub".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "modify existing binary",
+            text_change("assets/logo.png", "100644", "plain text"),
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "delete existing binary",
+            FileChange {
+                path: "assets/logo.png".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+            GateRefusal::InvalidInput,
+        ),
+        (
+            "delete missing target",
+            FileChange {
+                path: "old/missing.txt".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+            GateRefusal::NotFound,
+        ),
+        (
+            "unverifiable mode entry",
+            text_change("weird/odd_mode", "100644", "plain text"),
+            GateRefusal::Upstream,
+        ),
+        (
+            "non-raw JSON blob response",
+            FileChange {
+                path: "weird/json_blob".into(),
+                mode: "100644".into(),
+                content: None,
+            },
+            GateRefusal::Upstream,
+        ),
+    ];
+
+    for (label, bad_change, expected) in prohibited_cases {
+        let m = mock(MockSpec {
+            granted: json!({"contents": "write", "pull_requests": "write", "metadata": "read"}),
+            branch_pr: rich_branch_pr(),
+            ..MockSpec::default()
+        })
+        .await;
+        let g = gate_with_branch_pr(&m, Some(MASTER), false, true).await;
+        let (logs, _guard) = capture_logs();
+        let outcome = g
+            .run(
+                &caller,
+                GateJob::OpenBranchPr(branch_pr_input(
+                    "acme/widgets",
+                    vec![text_change("src/new_ok.rs", "100644", "ok"), bad_change],
+                )),
+            )
+            .await;
+        assert_eq!(outcome.as_ref().err(), Some(&expected), "{label}");
+        assert!(
+            m.write_bodies().is_empty(),
+            "{label}: expected 0 GitHub writes, got {:?}",
+            m.write_bodies()
+        );
+        assert_eq!(m.revoked_with(), vec![fixed_token()], "{label}");
+        assert!(
+            !logs.text().contains(RAW_GITHUB_ERROR_MARKER),
+            "{label}: leaked raw GitHub text"
+        );
+    }
+
+    // 3. Truncated or missing base tree -> Upstream, 0 writes, token revoked, 0 raw error text.
+    let mut truncated = rich_branch_pr();
+    truncated.trees.insert(
+        BASE_TREE_SHA.to_string(),
+        json!({"sha": BASE_TREE_SHA, "truncated": true, "tree": []}),
+    );
+    let mut missing = rich_branch_pr();
+    missing.trees.clear();
+    for (label, branch_pr_cfg) in [("truncated tree", truncated), ("missing tree", missing)] {
+        let m = mock(MockSpec {
+            granted: json!({"contents": "write", "pull_requests": "write", "metadata": "read"}),
+            branch_pr: branch_pr_cfg,
+            ..MockSpec::default()
+        })
+        .await;
+        let g = gate_with_branch_pr(&m, Some(MASTER), false, true).await;
+        let (logs, _guard) = capture_logs();
+        let outcome = g
+            .run(
+                &caller,
+                GateJob::OpenBranchPr(branch_pr_input(
+                    "acme/widgets",
+                    vec![text_change("src/new_ok.rs", "100644", "ok")],
+                )),
+            )
+            .await;
+        assert_eq!(
+            outcome.as_ref().err(),
+            Some(&GateRefusal::Upstream),
+            "{label}"
+        );
+        assert!(m.write_bodies().is_empty(), "{label}: expected 0 writes");
+        assert_eq!(m.revoked_with(), vec![fixed_token()], "{label}");
+        assert!(
+            !logs.text().contains(RAW_GITHUB_ERROR_MARKER),
+            "{label}: leaked raw GitHub text"
+        );
+    }
 }

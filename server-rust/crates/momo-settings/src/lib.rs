@@ -63,6 +63,7 @@ pub mod crypto;
 pub mod default_ai;
 pub mod egress;
 pub mod github_app;
+pub mod github_gate_job;
 pub mod github_ingress;
 pub mod invite;
 pub mod join;
@@ -93,10 +94,10 @@ pub use agent_pin::{
 };
 pub use chain::{
     attemptable_hops, cascade_plan, classify_probe_reason, decrypt_chain_entry,
-    decrypt_chain_entry_for_vault, delete_all_chain_entries, read_chain, replace_chain,
-    replace_chain_entries, CascadeDecision, CascadeHop, CascadeSource, ChainEntryInput,
-    ChainWriteEntry, DecryptedChainEntry, StoredChainEntry, MAX_CHAIN_ENTRIES, RATE_LIMITED_REASON,
-    UNREACHABLE_REASON,
+    decrypt_chain_entry_for_vault, delete_all_chain_entries, read_chain, read_chain_metadata,
+    replace_chain, replace_chain_entries, CascadeDecision, CascadeHop, CascadeSource,
+    ChainEntryInput, ChainWriteEntry, DecryptedChainEntry, StoredChainEntry, MAX_CHAIN_ENTRIES,
+    RATE_LIMITED_REASON, UNREACHABLE_REASON,
 };
 pub use crypto::{
     classify_sealed_box_header, masked_tail, open_bearer, open_bearer_call_count, open_domain,
@@ -142,10 +143,10 @@ pub use key_mask::{
     record_link_mask_in_tx, team_key_opens_from_mask, StoredKeyMask,
 };
 pub use link::{
-    decrypt_link, decrypt_link_for_vault, delete_link, read_link, reseal_link_credential,
-    reseal_link_envelope, resolve_link, upsert_link, upsert_link_envelope, upsert_link_with_id,
-    DecryptedProviderLink, NewProviderLinkEnvelope, ProviderSource, ResealProviderLinkEnvelope,
-    ResolvedProvider, StoredProviderLink,
+    decrypt_link, decrypt_link_for_vault, delete_link, read_link, read_link_metadata,
+    reseal_link_credential, reseal_link_envelope, resolve_link, upsert_link, upsert_link_envelope,
+    upsert_link_with_id, DecryptedProviderLink, NewProviderLinkEnvelope, ProviderSource,
+    ResealProviderLinkEnvelope, ResolvedProvider, StoredProviderLink,
 };
 pub use membership_lifecycle::{
     change_channel_role_in_tx, change_workspace_role_in_tx, create_workspace_ban_in_tx,
@@ -156,25 +157,28 @@ pub use membership_lifecycle::{
     StatusChangeApplied, StatusTransition,
 };
 pub use model_key_ledger::{
-    authorize_limit_write, build_limit_change_audit, compute_period_bounds_in_tx,
-    evaluate_pre_call_reserve, fixed_offset_month_bounds, is_valid_pg_timezone_in_tx,
-    list_model_key_limits_with_spend_in_tx, mark_unknown_model_key_attempt_in_worker_tx,
-    read_model_key_limit_in_tx, read_model_key_period_state_in_worker_tx,
-    read_model_key_unknown_state_in_worker_tx, read_model_rate_card_in_tx,
-    read_open_key_period_balance_in_tx, read_workspace_and_task_caps_in_tx,
+    authorize_limit_write, authorize_workspace_monthly_cap_access, build_limit_change_audit,
+    build_workspace_monthly_cap_audit, compute_period_bounds_in_tx, evaluate_pre_call_reserve,
+    fixed_offset_month_bounds, is_valid_pg_timezone_in_tx, list_model_key_limits_with_spend_in_tx,
+    mark_unknown_model_key_attempt_in_worker_tx, read_model_key_limit_in_tx,
+    read_model_key_period_state_in_worker_tx, read_model_key_unknown_state_in_worker_tx,
+    read_model_rate_card_in_tx, read_open_key_period_balance_in_tx,
+    read_workspace_and_task_caps_in_tx, read_workspace_monthly_cap_in_tx,
     release_model_key_attempt_in_worker_tx, reserve_model_key_attempt_in_worker_tx,
     resolve_model_key_ref_in_tx, resolve_open_period, set_model_key_limit_with_audit_in_tx,
-    settle_model_key_attempt_in_worker_tx, ActualUsageInput, AttemptCostState, AttemptStatus,
-    KeyLimitAuditSnapshot, KeyLimitInvalid, KeyLimitScope, KeyLimitWriteError, LedgerCalcError,
-    LimitWriteActor, LimitWriteDenied, MarkUnknownAttemptResult, MarkUnknownOutcome,
-    MaxCostEstimateInput, ModelKeyDbCaps, ModelKeyLimitRecord, ModelKeyLimitWithSpend,
-    ModelRateCard, MonthlyPeriodWindow, OptionalKeyLimit, PreCallReserveCheckInput,
-    ReleaseAttemptResult, ReleaseOutcome, ReserveAttemptRequest, ReserveAttemptResult,
-    ReserveOutcome, ReserveTransmitRight, ResolvedKeyRef, SetModelKeyLimitInput,
-    SetModelKeyLimitOutcome, SettleAttemptRequest, SettleAttemptResult, SettleOutcome,
-    WorkerKeyPeriodState, WorkerKeyUnknownState, WorkspaceKeyPeriodBalance,
+    set_workspace_monthly_cap_with_audit_in_tx, settle_model_key_attempt_in_worker_tx,
+    ActualUsageInput, AttemptCostState, AttemptStatus, KeyLimitAuditSnapshot, KeyLimitInvalid,
+    KeyLimitScope, KeyLimitWriteError, LedgerCalcError, LimitWriteActor, LimitWriteDenied,
+    MarkUnknownAttemptResult, MarkUnknownOutcome, MaxCostEstimateInput, ModelKeyDbCaps,
+    ModelKeyLimitRecord, ModelKeyLimitWithSpend, ModelRateCard, MonthlyPeriodWindow,
+    OptionalKeyLimit, PreCallReserveCheckInput, ReleaseAttemptResult, ReleaseOutcome,
+    ReserveAttemptRequest, ReserveAttemptResult, ReserveOutcome, ReserveTransmitRight,
+    ResolvedKeyRef, SetModelKeyLimitInput, SetModelKeyLimitOutcome, SetWorkspaceMonthlyCapOutcome,
+    SettleAttemptRequest, SettleAttemptResult, SettleOutcome, WorkerKeyPeriodState,
+    WorkerKeyUnknownState, WorkspaceKeyPeriodBalance, WorkspaceMonthlyCapRecord,
     MAX_KEY_LIMIT_MICRO_USD, MAX_KEY_LIMIT_USD, MICRO_USD_PER_USD, MODEL_KEY_LIMIT_AUDIT_ACTION,
     MODEL_KEY_LIMIT_AUDIT_SCHEMA, PICO_USD_PER_MICRO_USD, WORKSPACE_ESTIMATE_SCOPE_NOTE,
+    WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_ACTION, WORKSPACE_MODEL_KEY_MONTHLY_CAP_AUDIT_SCHEMA,
 };
 pub use model_key_policy::{
     classify_diagnostic_probe_effect, classify_live_call_failure, evaluate_after_attempt_failure,

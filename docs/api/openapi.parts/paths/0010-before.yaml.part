@@ -4600,6 +4600,81 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-monthly-cap:
+    get:
+      tags: [agents]
+      operationId: getWorkspaceModelKeyMonthlyCap
+      summary: Read the workspace-wide monthly team-key spend cap.
+      description: >
+        ADR-0147 addendum D1 / D2 / 로18 (#7737). Strictly limited to an active
+        workspace owner or admin on a human full app session in `{workspaceId}`
+        (regular members, guests, agents, foreign-workspace admins, and
+        installation-operator-only credentials are refused with 403). Returns
+        `monthlyCapMicroUsd: null` when no workspace monthly cap is configured.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Current workspace-wide monthly team-key cap.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceModelKeyMonthlyCap"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active owner or admin of this workspace on a human full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      tags: [agents]
+      operationId: putWorkspaceModelKeyMonthlyCap
+      summary: Set or clear the workspace-wide monthly team-key spend cap (with atomic audit).
+      description: >
+        ADR-0147 addendum D1 / D2 / 로18 (#7737). Strictly limited to an active
+        workspace owner or admin on a human full app session in `{workspaceId}`.
+        `monthlyCapMicroUsd` is required: `null` clears the cap (unlimited),
+        `0` sets an explicit zero cap, up to `1000000000000` (1,000,000 USD in
+        integer micro-USD). Negatives, decimals, and out-of-range values are
+        refused (400) with a closed error code and zero storage changes. Writes
+        one `workspace_model_key_monthly_cap.updated` audit entry in the same
+        tenant transaction when the stored value changes (idempotent repeat with
+        the same value performs 0 writes and 0 extra audit entries).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutWorkspaceModelKeyMonthlyCapRequest"
+      responses:
+        "200":
+          description: Workspace monthly cap saved (or unchanged on idempotent repeat).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceModelKeyMonthlyCap"
+        "400":
+          description: Missing, non-integer, negative, out-of-range `monthlyCapMicroUsd`, or unknown field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active owner or admin of this workspace on a human full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/cloud-boxes:
     post:
       tags: [cloud-box]
@@ -7065,6 +7140,113 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {description: Not this connection's owner, or a channel the owner cannot request, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "409": {description: Already seated, or the connection is not detected or active, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/seat-requests/{requestId}/withdraw:
+    post:
+      tags: [agents]
+      operationId: withdrawOwnHostedAgentSeatRequest
+      summary: The requester withdraws one of their own still-pending personal seat requests (#7527, AI-E3).
+      description: >
+        Full human session (`FullPersonSession`) only; matches workspace, connection id, current
+        active non-guest connection owner, requester id, and request id. Locks the single
+        `hosted_seat_request` row, transitions only `pending` to `withdrawn` with `decidedAt`
+        recorded and `decided_by_member_id = NULL` (never recording the requester as an approver),
+        updates that request's in-channel card in place (zero new messages, notifications, jobs, or
+        membership/permission changes), and leaves other channels' requests and already-granted
+        permissions untouched. Repeating withdraw on an already-`withdrawn` request is idempotent
+        (`200`, zero state change). If the request was already decided (`approved`, `declined`, or
+        `cancelled`), returns `409 seat_request_already_decided` without altering the settled
+        outcome. Any other person, team, or connection receives `404` (same as a missing id). Every
+        response carries `Cache-Control: no-store`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: requestId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              maxProperties: 0
+            examples:
+              emptyObject:
+                summary: Empty JSON object (or omit the body entirely)
+                value: {}
+      responses:
+        "200":
+          description: Withdrawn (or already withdrawn — idempotent, state changed at most once).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WithdrawHostedSeatRequestResponse"}
+              examples:
+                ownPendingWithdrawn:
+                  summary: Requester withdraws one of their own pending personal seat requests
+                  value:
+                    seatRequestId: "0194f000-0000-7000-8000-000000000011"
+                    channelId: "0194f000-0000-7000-8000-000000000022"
+                    status: "withdrawn"
+                    decidedAt: "2026-12-19T12:00:00.000Z"
+        "400":
+          description: Invalid UUID or disallowed body fields (batch withdraw or extra keys).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                extraBodyField:
+                  summary: Extra body fields (such as batch ids) are rejected
+                  value:
+                    error:
+                      code: "invalid_request"
+                      message: "withdraw request accepts no body fields"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not a full human session (agent, developer, or push credential) or workspace scope mismatch.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                nonFullHumanSession:
+                  summary: Developer or non-full human session is refused
+                  value:
+                    error:
+                      code: "forbidden"
+                      message: "a full human session is required"
+        "404":
+          description: Missing request, another workspace, another connection, team connection, another requester, or caller is not the connection's current active non-guest owner.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                foreignOrMismatchedRequest:
+                  summary: Another person, another connection, team connection, or missing id
+                  value:
+                    error:
+                      message: "seat request not found"
+        "409":
+          description: The request was already decided (approved, declined, or cancelled); the settled decision is preserved.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                alreadyDecided:
+                  summary: Concurrent or earlier admin decision already settled the request
+                  value:
+                    error:
+                      code: "seat_request_already_decided"
+                      message: "this seat request has already been decided"
 
   /v1/workspaces/{workspaceId}/hosted-seat-requests/{requestId}/decision:
     post:

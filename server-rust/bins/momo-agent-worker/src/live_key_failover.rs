@@ -684,6 +684,8 @@ impl AgentWorker {
             model: request.model.clone(),
             purpose,
             estimated_max_cost_micro_usd,
+            // Initial placeholder only; populated immediately below by
+            // `refresh_candidate_ledger_states` before any `evaluate_candidates` call (#7737).
             workspace_monthly_cap: None,
             task_budget: None,
             member_quota: None,
@@ -825,6 +827,10 @@ impl AgentWorker {
                             c.active_reserved_micro_usd = reserve_res.active_reserved_micro_usd;
                             c.unknown_reserved_micro_usd = reserve_res.unknown_reserved_micro_usd;
                         }
+                        eval_input.workspace_monthly_cap = build_workspace_budget_window(
+                            db_caps.workspace_monthly_cap_micro_usd,
+                            &eval_input.candidates,
+                        );
                         let next_eval = evaluate_candidates(&eval_input);
                         if let Some(next_id) = next_eval
                             .selected_key_id

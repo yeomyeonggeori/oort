@@ -207,7 +207,6 @@ fn status_token_boot_validation_rejects_short_weak_and_reused_keys() {
         outbound_master_key: "outbound-master-key-distinct-0123456789abc".to_string(),
         ..WebhookSettings::default()
     };
-    let provider_key = "provider-link-master-key-0123456789abcdef";
     let github_key = "github-app-master-key-0123456789abcdef012";
     let realtime = RealtimeSettings {
         cent_token_hmac: Some("cent-token-hmac-distinct-0123456789abcdef".to_string()),
@@ -233,7 +232,6 @@ fn status_token_boot_validation_rejects_short_weak_and_reused_keys() {
         settings.boot_error(
             jwt,
             &webhook,
-            Some(provider_key),
             Some(github_key),
             &realtime,
             &ephemeral,
@@ -290,10 +288,6 @@ fn status_token_boot_validation_rejects_short_weak_and_reused_keys() {
         (
             webhook.ingress_master_key.as_str(),
             "OORT_STATUS_TOKEN must not reuse WEBHOOK_INGRESS_MASTER_KEY",
-        ),
-        (
-            provider_key,
-            "OORT_STATUS_TOKEN must not reuse PROVIDER_LINK_MASTER_KEY",
         ),
         (
             github_key,
@@ -821,7 +815,6 @@ fn workers_declared_off_are_left_out_even_with_old_heartbeat_rows() {
                 .boot_error(
                     "jwt-signing-secret-for-status-unit-tests-0123456789",
                     &webhook,
-                    None,
                     None,
                     &realtime,
                     &ephemeral,

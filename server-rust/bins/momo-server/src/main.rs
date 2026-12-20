@@ -73,9 +73,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // neither Centrifugo secret is ever logged.
         realtime_token_issuable = config.realtime.cent_token_hmac.is_some(),
         realtime_subscribe_proxy = config.realtime.cent_proxy_secret.is_some(),
-        // B4.2: whether the two settings gates are open. A boolean and a count —
-        // never the master key, never an operator's address.
-        provider_link_configurable = config.settings.provider_link_master_key.is_some(),
         // ADR-0205 D1: whether the GitHub surface can seal. A boolean — never the key.
         github_app_configurable = config.github.master_key.is_some(),
         // ADR-0234 D1 (#6713): whether GET /v1/status is mounted and whether the operator status
@@ -418,9 +415,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // B4: connection-token issuance and the subscribe proxy stay shut unless the
         // operator supplied CENT_TOKEN_HMAC / CENT_PROXY_SECRET.
         .with_realtime(config.realtime.clone())
-        // B4.2: the AI-연결 family stays 503 unless the operator supplied
-        // PROVIDER_LINK_MASTER_KEY, and the instance-global surfaces admit only a
-        // `platform:read` token unless PLATFORM_ADMIN_EMAILS lists someone.
         .with_settings(config.settings.clone())
         // ADR-0205 D1: the GitHub surface stays 503 unless the operator supplied
         // GITHUB_APP_MASTER_KEY (an independent root; reuse of another master key refused the boot).
@@ -516,6 +510,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // and auto-archive on leave are unchanged.
         .with_channel_archive_enabled(momo_server::config::channel_archive_enabled_from_env())
         .with_team_agent_archive_enabled(momo_server::config::team_agent_archive_enabled_from_env())
+        .with_shared_runner_profiles_enabled(
+            momo_server::config::shared_runner_profiles_enabled_from_env(),
+        )
         // ADR-0221 (#6454): group DM creation and rename stay off by default until server-1b rate
         // limits land; only an exact `MOMO_GROUP_DM_ENABLED=true` mounts the two routes.
         .with_group_dm_enabled(momo_server::config::group_dm_enabled_from_env())
@@ -523,6 +520,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // an exact `MEMORY_TOPIC_READ_ENABLED=true` mounts the four topic routes.
         .with_memory_topic_read_enabled(momo_server::config::memory_topic_read_enabled_from_env())
         .with_message_created_events_enabled(momo_outbox::message_created_enabled_from_env())
+        .with_lifecycle_events_enabled(momo_outbox::lifecycle_events_enabled_from_env())
         // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): memory read-tools and off-server
         // delivery operator switches (both default off, read via the single shared reader).
         .with_memory_operator_switches(config.memory_operator_switches)

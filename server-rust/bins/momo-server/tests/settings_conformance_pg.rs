@@ -75,7 +75,6 @@ async fn start_server(pool: PgPool, operator_email: &str) -> String {
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(TEST_PROVIDER_MASTER_KEY.to_string()),
         env_provider: momo_settings::ProviderConfig::default(),
         platform_admin_emails: vec![operator_email.to_ascii_lowercase()],
         environment: "local".to_string(),
@@ -90,7 +89,7 @@ async fn start_server(pool: PgPool, operator_email: &str) -> String {
             std::time::Duration::from_secs(5),
         ),
     ));
-    serve_state(common::with_real_worker_sealer(state).await).await
+    serve_state(common::with_real_worker_sealer(state, Some(TEST_PROVIDER_MASTER_KEY)).await).await
 }
 
 /// A resolver with no answers (#2960 — see `start_server`).
@@ -797,7 +796,8 @@ async fn a_foreign_tenants_settings_rows_are_zero_under_the_callers_guc() {
     // checked on its own terms: an ORDINARY tenant transaction (no
     // `app.provider_link_admin`) sees nothing even in its own workspace, and the
     // operator transaction sees the singleton.
-    momo_db::with_provider_link_admin_tx(&app_pool, owner.workspace, {
+    let worker_pool = momo_test_support::momo_worker_pool().await;
+    momo_db::with_provider_link_admin_tx(&worker_pool, owner.workspace, {
         let member = owner.member;
         move |conn| {
             Box::pin(async move {
@@ -821,7 +821,7 @@ async fn a_foreign_tenants_settings_rows_are_zero_under_the_callers_guc() {
     momo_db::with_tenant_tx(&app_pool, owner.workspace, move |conn| {
         Box::pin(async move {
             assert!(
-                momo_settings::read_link(conn).await?.is_none(),
+                momo_settings::read_link_metadata(conn).await?.is_none(),
                 "provider_link is GUC-gated: a plain tenant transaction — even the \
                  operator's own — must see a default-deny empty view"
             );
@@ -832,6 +832,20 @@ async fn a_foreign_tenants_settings_rows_are_zero_under_the_callers_guc() {
     .expect("non-operator read");
 
     momo_db::with_provider_link_admin_tx(&app_pool, owner.workspace, move |conn| {
+        Box::pin(async move {
+            let metadata = momo_settings::read_link_metadata(conn)
+                .await?
+                .expect("operator metadata");
+            assert!(
+                metadata.bearer_ciphertext.is_empty()
+                    && metadata.envelope.sealed_envelope.is_none()
+            );
+            Ok(())
+        })
+    })
+    .await
+    .expect("operator metadata");
+    momo_db::with_provider_link_admin_tx(&worker_pool, owner.workspace, move |conn| {
         Box::pin(async move {
             let stored = momo_settings::read_link(conn)
                 .await?

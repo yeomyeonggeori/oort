@@ -151,7 +151,9 @@ tags:
       Actor kind is human, agent or service. Origin and message seq are nullable.
       Subscription filters mention, approval_request and work.status_changed map to
       mention.created, approval.requested and work.session.status_changed in v1.
-      v1 oort subscriptions may also select message.created (id-only by default; body included only when includeBody is true).
+      v1 oort subscriptions may also select message.created (id-only by default; body included only when includeBody is true),
+      approval.resolved (closed outcome only: approved, rejected, expired, or cancelled; live public channels only), and
+      subscription.disabled (disabled subscription id and reason only, sent to other workspace subscriptions on automatic disable).
 
       | Header | Value |
       |---|---|
@@ -4833,6 +4835,81 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-monthly-cap:
+    get:
+      tags: [agents]
+      operationId: getWorkspaceModelKeyMonthlyCap
+      summary: Read the workspace-wide monthly team-key spend cap.
+      description: >
+        ADR-0147 addendum D1 / D2 / 로18 (#7737). Strictly limited to an active
+        workspace owner or admin on a human full app session in `{workspaceId}`
+        (regular members, guests, agents, foreign-workspace admins, and
+        installation-operator-only credentials are refused with 403). Returns
+        `monthlyCapMicroUsd: null` when no workspace monthly cap is configured.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Current workspace-wide monthly team-key cap.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceModelKeyMonthlyCap"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active owner or admin of this workspace on a human full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      tags: [agents]
+      operationId: putWorkspaceModelKeyMonthlyCap
+      summary: Set or clear the workspace-wide monthly team-key spend cap (with atomic audit).
+      description: >
+        ADR-0147 addendum D1 / D2 / 로18 (#7737). Strictly limited to an active
+        workspace owner or admin on a human full app session in `{workspaceId}`.
+        `monthlyCapMicroUsd` is required: `null` clears the cap (unlimited),
+        `0` sets an explicit zero cap, up to `1000000000000` (1,000,000 USD in
+        integer micro-USD). Negatives, decimals, and out-of-range values are
+        refused (400) with a closed error code and zero storage changes. Writes
+        one `workspace_model_key_monthly_cap.updated` audit entry in the same
+        tenant transaction when the stored value changes (idempotent repeat with
+        the same value performs 0 writes and 0 extra audit entries).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutWorkspaceModelKeyMonthlyCapRequest"
+      responses:
+        "200":
+          description: Workspace monthly cap saved (or unchanged on idempotent repeat).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceModelKeyMonthlyCap"
+        "400":
+          description: Missing, non-integer, negative, out-of-range `monthlyCapMicroUsd`, or unknown field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active owner or admin of this workspace on a human full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/cloud-boxes:
     post:
       tags: [cloud-box]
@@ -7298,6 +7375,113 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {description: Not this connection's owner, or a channel the owner cannot request, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "409": {description: Already seated, or the connection is not detected or active, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/seat-requests/{requestId}/withdraw:
+    post:
+      tags: [agents]
+      operationId: withdrawOwnHostedAgentSeatRequest
+      summary: The requester withdraws one of their own still-pending personal seat requests (#7527, AI-E3).
+      description: >
+        Full human session (`FullPersonSession`) only; matches workspace, connection id, current
+        active non-guest connection owner, requester id, and request id. Locks the single
+        `hosted_seat_request` row, transitions only `pending` to `withdrawn` with `decidedAt`
+        recorded and `decided_by_member_id = NULL` (never recording the requester as an approver),
+        updates that request's in-channel card in place (zero new messages, notifications, jobs, or
+        membership/permission changes), and leaves other channels' requests and already-granted
+        permissions untouched. Repeating withdraw on an already-`withdrawn` request is idempotent
+        (`200`, zero state change). If the request was already decided (`approved`, `declined`, or
+        `cancelled`), returns `409 seat_request_already_decided` without altering the settled
+        outcome. Any other person, team, or connection receives `404` (same as a missing id). Every
+        response carries `Cache-Control: no-store`.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: requestId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              maxProperties: 0
+            examples:
+              emptyObject:
+                summary: Empty JSON object (or omit the body entirely)
+                value: {}
+      responses:
+        "200":
+          description: Withdrawn (or already withdrawn — idempotent, state changed at most once).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/WithdrawHostedSeatRequestResponse"}
+              examples:
+                ownPendingWithdrawn:
+                  summary: Requester withdraws one of their own pending personal seat requests
+                  value:
+                    seatRequestId: "0194f000-0000-7000-8000-000000000011"
+                    channelId: "0194f000-0000-7000-8000-000000000022"
+                    status: "withdrawn"
+                    decidedAt: "2026-12-19T12:00:00.000Z"
+        "400":
+          description: Invalid UUID or disallowed body fields (batch withdraw or extra keys).
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                extraBodyField:
+                  summary: Extra body fields (such as batch ids) are rejected
+                  value:
+                    error:
+                      code: "invalid_request"
+                      message: "withdraw request accepts no body fields"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not a full human session (agent, developer, or push credential) or workspace scope mismatch.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                nonFullHumanSession:
+                  summary: Developer or non-full human session is refused
+                  value:
+                    error:
+                      code: "forbidden"
+                      message: "a full human session is required"
+        "404":
+          description: Missing request, another workspace, another connection, team connection, another requester, or caller is not the connection's current active non-guest owner.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                foreignOrMismatchedRequest:
+                  summary: Another person, another connection, team connection, or missing id
+                  value:
+                    error:
+                      message: "seat request not found"
+        "409":
+          description: The request was already decided (approved, declined, or cancelled); the settled decision is preserved.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              examples:
+                alreadyDecided:
+                  summary: Concurrent or earlier admin decision already settled the request
+                  value:
+                    error:
+                      code: "seat_request_already_decided"
+                      message: "this seat request has already been decided"
 
   /v1/workspaces/{workspaceId}/hosted-seat-requests/{requestId}/decision:
     post:
@@ -20738,8 +20922,15 @@ paths:
     patch:
       tags: [webhooks]
       operationId: updateWebhookInstallation
-      summary: Pause or resume receiving or automation on an incoming webhook installation.
-      description: Human workspace owner/admin only (active channel member for private channels). Revoked installations return 409.
+      summary: Update controls and signal settings on an incoming webhook installation.
+      description: >
+        Human workspace owner/admin only (active channel member for private channels).
+        Revoked installations return 409. Assigning an agent requires an active workspace
+        agent in the bound channel (and an approved channel for external connections).
+        Omitting `automationStage` when changing `assignedAgentId` defaults to `notify_only`
+        without an agent and `open_work` with one; `pull_request` is refused until a
+        repository allowlist exists. Changing the assigned agent or raising `automationStage`
+        writes one audit row and one server-only channel notice (`webhook_settings_changed`).
       security:
         - bearerAuth: []
       parameters:
@@ -20759,7 +20950,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WebhookUpdateResponse"
         "400":
-          description: Empty update, unknown field, or invalid ingressStatus.
+          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), or `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`).
           content:
             application/json:
               schema:
@@ -20804,6 +20995,42 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           description: Installation not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/webhooks/{installationId}/receipts:
+    get:
+      tags: [webhooks]
+      operationId: listWebhookReceipts
+      summary: List the newest 50 receive-log entries for an incoming webhook installation.
+      description: >
+        Human workspace owner/admin only (active channel member for private channels;
+        outside admins receive 404). Returns at most 50 newest entries including
+        accepted deliveries and post-auth rejections. Metadata only: five fields
+        (`receivedAtMs`, `outcome`, `bodyBytes`, `redactedCount`, optional `signalId`);
+        never contains request body, header values, URL token, or signing secret.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/WebhookInstallationId"
+      responses:
+        "200":
+          description: At most 50 receive-log entries, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookReceiptListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Installation not found (or bound to a private channel outside the caller's membership).
           content:
             application/json:
               schema:
@@ -22084,6 +22311,66 @@ paths:
         '401': {description: Authentication required.}
         '403': {description: An active human DM participant is required.}
         '404': {description: No current consented agent seat visible to this participant.}
+
+  /v1/workspaces/{workspace}/shared-runner/profile-creators:
+    get:
+      operationId: listSharedRunnerProfileCreators
+      summary: List workspace members designated to create personal shared-runner profiles (ADR-0228 D2, ADR-0229 R73).
+      description: >
+        Workspace owner or admin full human app session only. Readable even while
+        MOMO_SHARED_RUNNER_PROFILES_ENABLED is off.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Active designated creators and creation switch state.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileCreatorListResponse'}
+        '401': {description: Authentication required.}
+        '403': {description: Workspace admin full human app session required.}
+
+  /v1/workspaces/{workspace}/shared-runner/profile-creators/{member}:
+    put:
+      operationId: designateSharedRunnerProfileCreator
+      summary: Designate an active non-guest human to create a personal shared-runner profile (ADR-0229 R73).
+      description: >
+        Workspace owner or admin full human app session only. Target must be an active
+        non-guest human of the same workspace. Idempotent: repeating an active designation
+        writes zero additional audit rows.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: member, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Member designated (or already designated).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileCreatorMutationResponse'}
+        '400': {description: Target is not an active non-guest human (invalid_shared_runner_profile_creator).}
+        '401': {description: Authentication required.}
+        '403': {description: Workspace admin full human app session required.}
+        '404': {description: Target member not found in this workspace.}
+    delete:
+      operationId: revokeSharedRunnerProfileCreator
+      summary: Revoke a member's designation to create a personal shared-runner profile (ADR-0229 R73).
+      description: >
+        Workspace owner or admin full human app session only. Idempotent: repeating a
+        revocation writes zero additional audit rows.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: member, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Designation revoked (or already absent).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileCreatorMutationResponse'}
+        '401': {description: Authentication required.}
+        '403': {description: Workspace admin full human app session required.}
 
 components:
   securitySchemes:
@@ -29659,6 +29946,16 @@ components:
         channelId: {type: string, format: uuid}
         status: {type: string, enum: [pending]}
         hasGuests: {type: boolean}
+    WithdrawHostedSeatRequestResponse:
+      type: object
+      additionalProperties: false
+      description: "#7527 (AI-E3) — closed result of withdrawing one of the requester's own pending personal seat requests. Never includes a decider or connection secret."
+      required: [seatRequestId, channelId, status, decidedAt]
+      properties:
+        seatRequestId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        status: {type: string, enum: [withdrawn]}
+        decidedAt: {type: string, format: date-time}
     ConfirmHostedAgentConnectionRequest:
       type: object
       additionalProperties: false
@@ -34475,7 +34772,7 @@ components:
 
     EventSubscriptionKind:
       type: string
-      enum: [mention, approval_request, work.status_changed, message.created]
+      enum: [mention, approval_request, work.status_changed, message.created, approval.resolved, subscription.disabled]
 
     EventSubscriptionFormat:
       type: string
@@ -34514,7 +34811,7 @@ components:
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 4
+          maxItems: 6
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         includeBody:
@@ -34541,7 +34838,7 @@ components:
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 4
+          maxItems: 6
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         includeBody: {type: boolean, default: false}
@@ -34558,7 +34855,7 @@ components:
         eventKinds:
           type: array
           minItems: 1
-          maxItems: 4
+          maxItems: 6
           uniqueItems: true
           items: {$ref: "#/components/schemas/EventSubscriptionKind"}
         includeBody: {type: boolean}
@@ -38371,6 +38668,28 @@ components:
           type: string
           enum: [active, paused]
         automationPaused: {type: boolean}
+        assignedAgentId:
+          type: string
+          format: uuid
+          nullable: true
+        signalType:
+          type: string
+          enum: [feedback, support, alert, other]
+        signalSeverity:
+          type: string
+          enum: [info, normal, urgent]
+        groupKeyPath:
+          type: array
+          nullable: true
+          minItems: 1
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+        automationStage:
+          type: string
+          enum: [notify_only, open_work, pull_request]
 
     WebhookUpdateResponse:
       type: object
@@ -38381,7 +38700,7 @@ components:
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -38403,6 +38722,21 @@ components:
           type: string
           enum: [active, paused, revoked]
         automationPaused: {type: boolean}
+        assignedAgentId:
+          type: string
+          format: uuid
+        signalType:
+          type: string
+          enum: [feedback, support, alert, other]
+        signalSeverity:
+          type: string
+          enum: [info, normal, urgent]
+        groupKeyPath:
+          type: array
+          items: {type: string}
+        automationStage:
+          type: string
+          enum: [notify_only, open_work, pull_request]
         createdAtMs:
           type: integer
           format: int64
@@ -38455,6 +38789,43 @@ components:
         installation:
           $ref: "#/components/schemas/WebhookInstallation"
         revoked: {type: boolean}
+
+    WebhookReceipt:
+      type: object
+      additionalProperties: false
+      description: >
+        Metadata-only receive-log entry for an incoming webhook (#7740).
+        Contains strictly five fields; never carries request body, headers,
+        URL token, or signing secret.
+      required: [receivedAtMs, outcome, bodyBytes, redactedCount]
+      properties:
+        receivedAtMs:
+          type: integer
+          format: int64
+        outcome:
+          type: string
+          enum: [accepted, paused, body_too_large, rate_limited, duplicate, invalid_payload]
+        bodyBytes:
+          type: integer
+          format: int32
+          minimum: 0
+        redactedCount:
+          type: integer
+          format: int32
+          minimum: 0
+        signalId:
+          type: string
+          format: uuid
+
+    WebhookReceiptListResponse:
+      type: object
+      required: [receipts]
+      properties:
+        receipts:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/WebhookReceipt"
 
     WebhookIngressResponse:
       type: object
@@ -40049,6 +40420,52 @@ components:
           items:
             $ref: "#/components/schemas/ModelKeyLimit"
 
+    PutWorkspaceModelKeyMonthlyCapRequest:
+      type: object
+      description: >
+        Request body for `PUT /v1/workspaces/{workspaceId}/model-key-monthly-cap`
+        (#7737). `monthlyCapMicroUsd` is required so omission cannot silently
+        clear a cap: `null` means no workspace monthly cap, `0` means an
+        explicit zero cap, up to `1000000000000` (1,000,000 USD in integer
+        micro-USD).
+      additionalProperties: false
+      required: [monthlyCapMicroUsd]
+      properties:
+        monthlyCapMicroUsd:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
+          maximum: 1000000000000
+
+    WorkspaceModelKeyMonthlyCap:
+      type: object
+      description: >
+        Workspace-wide monthly team-key spend cap (#7737). Carries zero key
+        material, zero fingerprints, and no provider-wide balance field.
+      additionalProperties: false
+      required:
+        - schema
+        - workspaceId
+        - monthlyCapMicroUsd
+        - updatedAtMs
+      properties:
+        schema:
+          type: string
+          enum: [momo.workspace_model_key_monthly_cap.v0]
+        workspaceId:
+          type: string
+          format: uuid
+        monthlyCapMicroUsd:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
+          maximum: 1000000000000
+        updatedAtMs:
+          type: integer
+          format: int64
+
     # ADR-0234 D1 · D2 (#6713): installation status responses.
     PublicStatusResponse:
       type: object
@@ -40400,3 +40817,36 @@ components:
         activityId: {type: string, minLength: 1, maxLength: 128}
         endReason: {type: string, enum: [stopped_by_user]}
         reason: {type: string, enum: [already_ended_or_replaced]}
+
+    SharedRunnerProfileCreatorDto:
+      type: object
+      additionalProperties: false
+      required: [memberId, displayName, handle, designatedAtMs]
+      properties:
+        memberId: {type: string, format: uuid}
+        displayName: {type: string}
+        handle: {type: string}
+        designatedByMemberId: {type: string, format: uuid, nullable: true}
+        designatedAtMs: {type: integer, format: int64}
+
+    SharedRunnerProfileCreatorListResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, creationEnabled, items]
+      properties:
+        schema: {type: string, enum: [momo.shared_runner.profile_creators.v1]}
+        creationEnabled: {type: boolean}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/SharedRunnerProfileCreatorDto'}
+
+    SharedRunnerProfileCreatorMutationResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, memberId, designated, changed]
+      properties:
+        schema: {type: string, enum: [momo.shared_runner.profile_creator.v1]}
+        memberId: {type: string, format: uuid}
+        designated: {type: boolean}
+        changed: {type: boolean}
+        designatedAtMs: {type: integer, format: int64}

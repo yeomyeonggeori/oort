@@ -90,17 +90,22 @@ pub use github::{
     GITHUB_DEFAULT_FEATURES, GITHUB_FEATURES, GITHUB_MAXIMUM_BODY_BYTES,
 };
 pub use ingress::{
-    attach_receipt_message, ingress_gate, insert_receipt, load_native_ingress, load_native_receipt,
-    load_slack_ingress, load_slack_receipt, load_url_token_ingress, load_url_token_receipt,
-    native_hmac_secret, AddressGateState, AutomationStage, IngressGate, IngressReceipt,
-    IngressStatus, IngressTarget, NewReceipt,
+    attach_receipt_message, default_automation_stage, ingress_gate, insert_ingress_log,
+    insert_receipt, list_ingress_logs, load_native_ingress, load_native_ingress_at,
+    load_native_receipt, load_slack_ingress, load_slack_receipt, load_url_token_ingress,
+    load_url_token_ingress_at, load_url_token_receipt, native_hmac_secret,
+    validated_group_key_path, AddressGateState, AutomationStage, IngressGate, IngressLogRow,
+    IngressReceipt, IngressStatus, IngressTarget, NewIngressLog, NewReceipt, ReceiptOutcome,
+    SignalSeverity, SignalType, RECEIPT_LOG_LIMIT,
 };
 pub use installations::{
-    channel_accepts_installation_by, create_installation, list_installations,
-    list_installations_visible_to, load_installation_for_update, normalized_label, receive_url,
-    revoke_installation, rotate_installation_secret, update_installation_controls,
-    validated_overlap_seconds, CreatedInstallation, InstallationRow, NewInstallation, WebhookMode,
-    DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS, MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID,
+    agent_eligible_for_webhook_channel, channel_accepts_installation_by, create_installation,
+    list_installations, list_installations_visible_to, load_installation_channel_id,
+    load_installation_for_update, normalized_label, receive_url, revoke_installation,
+    rotate_installation_secret, update_installation_controls, update_installation_settings,
+    validated_overlap_seconds, CreatedInstallation, InstallationRow, InstallationSettingsUpdate,
+    NewInstallation, WebhookMode, DEFAULT_ROTATION_OVERLAP_SECONDS, LABEL_MAX_CHARS,
+    MAX_ROTATION_OVERLAP_SECONDS, PLUGIN_ID, WEBHOOK_SETTINGS_NOTICE_KIND,
 };
 pub use outbound::{
     is_denied_address, masked_subscription_url, parse_outbound_url, validated_resolved_addresses,
@@ -113,12 +118,13 @@ pub use payload::{
     MAXIMUM_BODY_BYTES, MAXIMUM_MESSAGE_CHARACTERS,
 };
 pub use raw_json::{
-    is_secret_key, parse_raw_json, redact_string_patterns, render_raw_json_summary,
-    sanitize_plain_text, ParsedRawJson, RawJsonError, RAW_JSON_MAX_ARRAY_LEN,
-    RAW_JSON_MAX_BODY_BYTES, RAW_JSON_MAX_DEPTH, RAW_JSON_MAX_EMBEDDED_JSON_DEPTH,
-    RAW_JSON_MAX_KEYS, RAW_JSON_MAX_KEY_CHARS, RAW_JSON_MAX_STRING_CHARS,
-    RAW_JSON_REDACTED_PLACEHOLDER, RAW_JSON_SUMMARY_MAX_CHARS, RAW_JSON_SUMMARY_MAX_FIELDS,
-    RAW_JSON_SUMMARY_VALUE_MAX_CHARS, RAW_JSON_TRUNCATION_SUFFIX,
+    compute_signal_group_key, is_secret_key, parse_raw_json, redact_string_patterns,
+    render_raw_json_summary, sanitize_plain_text, ParsedRawJson, PreviousSameBody, RawJsonError,
+    SignalGroupInput, SignalGroupKey, RAW_JSON_MAX_ARRAY_LEN, RAW_JSON_MAX_BODY_BYTES,
+    RAW_JSON_MAX_DEPTH, RAW_JSON_MAX_EMBEDDED_JSON_DEPTH, RAW_JSON_MAX_KEYS,
+    RAW_JSON_MAX_KEY_CHARS, RAW_JSON_MAX_STRING_CHARS, RAW_JSON_REDACTED_PLACEHOLDER,
+    RAW_JSON_SUMMARY_MAX_CHARS, RAW_JSON_SUMMARY_MAX_FIELDS, RAW_JSON_SUMMARY_VALUE_MAX_CHARS,
+    RAW_JSON_TRUNCATION_SUFFIX,
 };
 pub use raw_payload::{
     delete_expired_raw_payloads_in_tx, insert_raw_json_unfurl_tombstone_in_tx,
@@ -127,8 +133,10 @@ pub use raw_payload::{
     RAW_PAYLOAD_RETENTION_DAYS,
 };
 pub use signal_dispatch::{
-    decide_signal_job_in_tx, post_only_reason, PostOnlyReason, RemainingChecks, SignalAddress,
-    SignalCheck, SignalDispatch,
+    author_is_agent_in_tx, decide_signal_job_for_delivery_in_tx, decide_signal_job_in_tx,
+    insert_signal_state_in_tx, is_self_outbound_reentry, is_signal_group_idle_in_tx,
+    outbound_delivery_exists_in_tx, post_only_reason, OutboundReentryHeaders, PostOnlyReason,
+    RemainingChecks, SignalAddress, SignalCheck, SignalDispatch,
 };
 pub use signal_limits::{
     signal_run_limit, SignalLimitDecision, SignalLimitHit, SignalRunCounts,
@@ -149,7 +157,8 @@ pub use subscriptions::{
     validated_channel_ids, validated_kinds, ChannelSelectionError, CreateSubscriptionOptions,
     DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget, EventKind,
     RegisteredFailure, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
-    UpdateDestination, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS,
+    UpdateDestination, APPROVAL_RESOLVED_EVENT_KIND, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS,
     EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND, MAX_SUBSCRIPTIONS_PER_WORKSPACE,
-    MAX_SUBSCRIPTION_CHANNELS, MESSAGE_CREATED_EVENT_KIND, SUBSCRIPTION_FORMATS,
+    MAX_SUBSCRIPTION_CHANNELS, MESSAGE_CREATED_EVENT_KIND, SUBSCRIPTION_DISABLED_EVENT_KIND,
+    SUBSCRIPTION_FORMATS,
 };

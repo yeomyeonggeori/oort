@@ -31,21 +31,25 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{active_workspace_role, Principal};
-use momo_messaging::begin_preview_snapshot;
+use momo_messaging::{begin_preview_snapshot, send_message_in_tx, MessageType, NewMessage};
 use momo_webhook::{
-    channel_accepts_installation_by, create_installation, list_installations_visible_to,
-    load_installation_for_update, load_readable_raw_payload_in_tx, normalized_label, receive_url,
-    revoke_installation, rotate_installation_secret, update_installation_controls,
-    validated_overlap_seconds, IngressStatus, InstallationRow, NewInstallation, StoredRawPayload,
-    WebhookMode,
+    agent_eligible_for_webhook_channel, channel_accepts_installation_by, create_installation,
+    default_automation_stage, list_ingress_logs, list_installations_visible_to,
+    load_installation_channel_id, load_installation_for_update, load_readable_raw_payload_in_tx,
+    normalized_label, receive_url, revoke_installation, rotate_installation_secret,
+    update_installation_settings, validated_group_key_path, validated_overlap_seconds,
+    AutomationStage, IngressLogRow, IngressStatus, InstallationRow, InstallationSettingsUpdate,
+    NewInstallation, SignalSeverity, SignalType, StoredRawPayload, WebhookMode, RECEIPT_LOG_LIMIT,
+    WEBHOOK_SETTINGS_NOTICE_KIND,
 };
 use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::dto::{
     CreateWebhookRequest, RotateWebhookRequest, UpdateWebhookRequest, WebhookInstallationDto,
-    WebhookInstallationListResponse, WebhookRawPayloadResponse, WebhookRevokeResponse,
-    WebhookSecretResponse, WebhookUpdateResponse,
+    WebhookInstallationListResponse, WebhookRawPayloadResponse, WebhookReceiptDto,
+    WebhookReceiptListResponse, WebhookRevokeResponse, WebhookSecretResponse,
+    WebhookUpdateResponse,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
@@ -68,6 +72,11 @@ fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
         status: row.status,
         ingress_status: row.ingress_status.as_db_label().to_string(),
         automation_paused: row.automation_paused,
+        assigned_agent_id: row.assigned_agent_id.map(|id| id.to_string()),
+        signal_type: row.signal_type.as_db_label().to_string(),
+        signal_severity: row.signal_severity.as_db_label().to_string(),
+        group_key_path: row.group_key_path,
+        automation_stage: row.automation_stage.as_db_label().to_string(),
         created_at_ms: epoch_ms(row.created_at),
         updated_at_ms: epoch_ms(row.updated_at),
     }
@@ -271,7 +280,9 @@ pub async fn rotate(
                 {
                     return Ok(Err(ApiError::not_found("webhook installation not found")));
                 }
-                let Some(mode) = WebhookMode::parse(&row.mode).filter(|_| row.is_active()) else {
+                let Some(mode) = WebhookMode::parse(&row.mode)
+                    .filter(|_| row.is_active() && row.ingress_status != IngressStatus::Revoked)
+                else {
                     // A revoked installation is a 409, not a 404: it exists, and
                     // saying so is what tells the panel to stop offering rotate.
                     return Ok(Err(ApiError::new(
@@ -393,7 +404,58 @@ pub async fn update(
         None => None,
     };
     let target_auto = request.automation_paused;
-    if target_status.is_none() && target_auto.is_none() {
+    let target_agent = match request.assigned_agent_id {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(raw)) => Some(Some(path_uuid(&raw, "invalid assignedAgentId")?)),
+    };
+    let target_type = match request.signal_type.as_deref() {
+        None => None,
+        Some(raw) => Some(SignalType::parse(raw).ok_or_else(|| {
+            ApiError::bad_request("signalType must be feedback, support, alert, or other")
+        })?),
+    };
+    let target_severity = match request.signal_severity.as_deref() {
+        None => None,
+        Some(raw) => Some(SignalSeverity::parse(raw).ok_or_else(|| {
+            ApiError::bad_request("signalSeverity must be info, normal, or urgent")
+        })?),
+    };
+    let target_path = match request.group_key_path {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(raw)) => {
+            Some(Some(validated_group_key_path(&raw).ok_or_else(|| {
+                ApiError::bad_request("invalid groupKeyPath")
+            })?))
+        }
+    };
+    let target_stage = match request.automation_stage.as_deref() {
+        None => None,
+        Some(raw) => {
+            let parsed = AutomationStage::parse(raw).ok_or_else(|| {
+                ApiError::bad_request(
+                    "automationStage must be notify_only, open_work, or pull_request",
+                )
+            })?;
+            if parsed == AutomationStage::PullRequest {
+                return Err(ApiError::coded(
+                    StatusCode::BAD_REQUEST,
+                    "pull_request_stage_requires_repo_allowlist",
+                    "pull_request stage requires a repository allowlist",
+                ));
+            }
+            Some(parsed)
+        }
+    };
+    if target_status.is_none()
+        && target_auto.is_none()
+        && target_agent.is_none()
+        && target_type.is_none()
+        && target_severity.is_none()
+        && target_path.is_none()
+        && target_stage.is_none()
+    {
         return Err(ApiError::bad_request(
             "at least one setting must be provided",
         ));
@@ -421,21 +483,91 @@ pub async fn update(
                         "webhook installation is revoked",
                     )));
                 }
+                if let Some(Some(agent_id)) = target_agent {
+                    if !agent_eligible_for_webhook_channel(
+                        conn,
+                        workspace_id,
+                        row.channel_id,
+                        agent_id,
+                    )
+                    .await?
+                    {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::BAD_REQUEST,
+                            "invalid_assigned_agent",
+                            "assigned agent is not eligible for this channel",
+                        )));
+                    }
+                }
                 let next_status = target_status.unwrap_or(row.ingress_status);
                 let next_auto = target_auto.unwrap_or(row.automation_paused);
-                if next_status == row.ingress_status && next_auto == row.automation_paused {
+                let next_agent = target_agent.unwrap_or(row.assigned_agent_id);
+                let next_type = target_type.unwrap_or(row.signal_type);
+                let next_severity = target_severity.unwrap_or(row.signal_severity);
+                let next_path = target_path.unwrap_or_else(|| row.group_key_path.clone());
+                let next_stage = match target_stage {
+                    Some(stage) => stage,
+                    None if target_agent.is_some() => default_automation_stage(next_agent),
+                    None => row.automation_stage,
+                };
+                if next_status == row.ingress_status
+                    && next_auto == row.automation_paused
+                    && next_agent == row.assigned_agent_id
+                    && next_type == row.signal_type
+                    && next_severity == row.signal_severity
+                    && next_path == row.group_key_path
+                    && next_stage == row.automation_stage
+                {
                     return Ok(Ok(row));
                 }
-                Ok(Ok(update_installation_controls(
+                let updated = update_installation_settings(
                     conn,
                     workspace_id,
                     &row,
-                    next_status,
-                    next_auto,
+                    &InstallationSettingsUpdate {
+                        ingress_status: next_status,
+                        automation_paused: next_auto,
+                        assigned_agent_id: next_agent,
+                        signal_type: next_type,
+                        signal_severity: next_severity,
+                        group_key_path: next_path.as_deref(),
+                        automation_stage: next_stage,
+                    },
                     member_id,
                     via_token,
                 )
-                .await?))
+                .await?;
+                if next_agent != row.assigned_agent_id
+                    || next_stage.rank() > row.automation_stage.rank()
+                {
+                    send_message_in_tx(
+                        conn,
+                        workspace_id,
+                        NewMessage {
+                            channel_id: row.channel_id,
+                            author_member_id: member_id,
+                            message_type: MessageType::System,
+                            body: None,
+                            props: serde_json::json!({
+                                "kind": WEBHOOK_SETTINGS_NOTICE_KIND,
+                                "installation_id": row.id.to_string(),
+                                "actor_member_id": member_id.to_string(),
+                                "from_assigned_agent_id": row.assigned_agent_id.map(|id| id.to_string()),
+                                "to_assigned_agent_id": next_agent.map(|id| id.to_string()),
+                                "from_automation_stage": row.automation_stage.as_db_label(),
+                                "to_automation_stage": next_stage.as_db_label(),
+                            }),
+                            root_id: None,
+                            reply_to_id: None,
+                            client_msg_id: None,
+                            run_id: None,
+                            hlc_ts: None,
+                            hlc_count: None,
+                        },
+                    )
+                    .await?;
+                }
+                Ok(Ok(updated))
             })
         })
         .await;
@@ -443,6 +575,62 @@ pub async fn update(
     let row = settle_db("webhooks.update", outcome)?;
     Ok(Json(WebhookUpdateResponse {
         installation: installation_dto(row),
+    }))
+}
+
+fn receipt_dto(row: IngressLogRow) -> WebhookReceiptDto {
+    WebhookReceiptDto {
+        received_at_ms: epoch_ms(row.received_at),
+        outcome: row.outcome.as_db_label().to_string(),
+        body_bytes: row.body_bytes,
+        redacted_count: row.redacted_count,
+        signal_id: row.signal_id.map(|id| id.to_string()),
+    }
+}
+
+/// `GET /v1/workspaces/{ws}/webhooks/{installation}/receipts` (#7740, ADR-0115 증보 1 · ADR-0235 D2 · D10).
+/// Newest 50 receive-log rows (accepted + post-auth rejections), five metadata fields only.
+pub async fn list_receipts(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, installation)): Path<(String, String)>,
+) -> Result<Json<WebhookReceiptListResponse>, ApiError> {
+    require_human(&principal, "human workspace admin required")?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let installation_id = path_uuid(&installation, "invalid installation id")?;
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<Vec<IngressLogRow>> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Err(rejection) = authorize(conn, workspace_id, member_id).await? {
+                    return Ok(Err(rejection));
+                }
+                let Some(channel_id) =
+                    load_installation_channel_id(conn, workspace_id, installation_id).await?
+                else {
+                    return Ok(Err(ApiError::not_found("webhook installation not found")));
+                };
+                let receipt_channel_visible =
+                    channel_accepts_installation_by(conn, workspace_id, channel_id, member_id)
+                        .await?;
+                if !receipt_channel_visible {
+                    return Ok(Err(ApiError::not_found("webhook installation not found")));
+                }
+                Ok(Ok(list_ingress_logs(
+                    conn,
+                    workspace_id,
+                    installation_id,
+                    RECEIPT_LOG_LIMIT,
+                )
+                .await?))
+            })
+        })
+        .await;
+
+    let rows = settle_db("webhooks.list_receipts", outcome)?;
+    Ok(Json(WebhookReceiptListResponse {
+        receipts: rows.into_iter().map(receipt_dto).collect(),
     }))
 }
 
@@ -581,6 +769,11 @@ mod tests {
             status: "active".into(),
             ingress_status: "active".into(),
             automation_paused: false,
+            assigned_agent_id: None,
+            signal_type: "other".into(),
+            signal_severity: "normal".into(),
+            group_key_path: None,
+            automation_stage: "notify_only".into(),
             created_at_ms: 1,
             updated_at_ms: 2,
         }
@@ -693,16 +886,98 @@ mod tests {
     }
 
     #[test]
-    fn update_request_accepts_controls_and_rejects_unknown_fields() {
-        let ok: UpdateWebhookRequest =
-            serde_json::from_str(r#"{"ingressStatus":"paused","automationPaused":true}"#)
-                .expect("valid controls");
+    fn update_request_accepts_signal_settings_and_rejects_multi_agent_or_unknown() {
+        let ok: UpdateWebhookRequest = serde_json::from_str(
+            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work"}"#,
+        )
+        .expect("valid settings");
         assert_eq!(ok.ingress_status.as_deref(), Some("paused"));
         assert_eq!(ok.automation_paused, Some(true));
-        assert!(
-            serde_json::from_str::<UpdateWebhookRequest>(r#"{"ingressStatus":"paused","extra":1}"#)
-                .is_err(),
-            "unknown fields must be rejected"
+        assert_eq!(ok.assigned_agent_id, Some(None));
+        assert_eq!(ok.signal_type.as_deref(), Some("feedback"));
+        assert_eq!(ok.signal_severity.as_deref(), Some("urgent"));
+        assert_eq!(
+            ok.group_key_path,
+            Some(Some(vec!["ticket".into(), "id".into()]))
         );
+        assert_eq!(ok.automation_stage.as_deref(), Some("open_work"));
+
+        let absent: UpdateWebhookRequest =
+            serde_json::from_str(r#"{"signalType":"alert"}"#).expect("partial");
+        assert_eq!(absent.assigned_agent_id, None);
+        assert_eq!(absent.group_key_path, None);
+
+        for bad in [
+            r#"{"ingressStatus":"paused","extra":1}"#,
+            r#"{"assignedAgentId":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
+            r#"{"assignedAgentIds":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<UpdateWebhookRequest>(bad).is_err(),
+                "must reject: {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn receipt_dto_exposes_only_five_metadata_fields_and_zero_body_or_secrets() {
+        let allowed = [
+            "receivedAtMs",
+            "outcome",
+            "bodyBytes",
+            "redactedCount",
+            "signalId",
+        ];
+        let without_signal = serde_json::to_value(WebhookReceiptListResponse {
+            receipts: vec![receipt_dto(IngressLogRow {
+                received_at: chrono::DateTime::from_timestamp_millis(1_700_000_000_123).unwrap(),
+                outcome: momo_webhook::ReceiptOutcome::Paused,
+                body_bytes: 42,
+                redacted_count: 0,
+                signal_id: None,
+            })],
+        })
+        .expect("serialize");
+        let row = without_signal["receipts"][0].as_object().expect("object");
+        assert!(row.keys().all(|k| allowed.contains(&k.as_str())), "{row:?}");
+        assert_eq!(row.len(), 4);
+        assert!(row.get("signalId").is_none());
+        for forbidden in ["body", "payload", "headers", "token", "url", "secret"] {
+            assert!(row.get(forbidden).is_none(), "forbidden {forbidden}");
+        }
+
+        let sig = Uuid::from_u128(0x7740);
+        let with_signal = serde_json::to_value(receipt_dto(IngressLogRow {
+            received_at: chrono::DateTime::from_timestamp_millis(1_700_000_000_456).unwrap(),
+            outcome: momo_webhook::ReceiptOutcome::Accepted,
+            body_bytes: 128,
+            redacted_count: 2,
+            signal_id: Some(sig),
+        }))
+        .expect("serialize");
+        let obj = with_signal.as_object().expect("object");
+        assert!(obj.keys().all(|k| allowed.contains(&k.as_str())), "{obj:?}");
+        assert_eq!(obj.len(), 5);
+        assert_eq!(obj["receivedAtMs"], 1_700_000_000_456_i64);
+        assert_eq!(obj["outcome"], "accepted");
+        assert_eq!(obj["bodyBytes"], 128);
+        assert_eq!(obj["redactedCount"], 2);
+        assert_eq!(obj["signalId"], sig.to_string());
+    }
+
+    #[test]
+    fn secret_response_debug_never_prints_credentials_in_logs() {
+        let (ws, key) = (Uuid::from_u128(1), Uuid::from_u128(9));
+        let cases = [
+            (WebhookMode::Native, Some("sample-ref"), None),
+            (WebhookMode::SlackCompatible, None, Some("momo_hook_v1.w.s")),
+            (WebhookMode::RawJson, None, Some("momo_hook_v1.w.r")),
+        ];
+        for (mode, sref, tok) in cases {
+            let resp = secret_response(JWT_SECRET, ws, dto(), key, mode, sref, tok, Some(86_400));
+            let dbg = format!("{resp:?}");
+            let shown = resp.secret.as_deref().unwrap_or(resp.url.as_str());
+            assert!(!dbg.contains(shown) && dbg.contains("<redacted>"));
+        }
     }
 }

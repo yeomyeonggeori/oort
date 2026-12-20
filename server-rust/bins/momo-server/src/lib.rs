@@ -307,6 +307,9 @@ pub struct AppState {
     /// Off by default; while off, new archive transitions are refused while existing archived agents
     /// remain archived and closed across every door.
     pub team_agent_archive_enabled: bool,
+    /// ADR-0228 「상한과 끄는 값」 (#7702): shared-runner personal profile creation switch
+    /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, default **off**). Creator list reads stay open.
+    pub shared_runner_profiles_enabled: bool,
     /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
     /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
@@ -348,6 +351,10 @@ pub struct AppState {
     /// ADR-0233 (#7720) — operator switch for `message.created` outbound event subscriptions.
     /// **Off** by default (`MOMO_EVENT_SUBSCRIPTION_MESSAGE_CREATED_ENABLED=true` opens it).
     pub message_created_events_enabled: bool,
+    /// ADR-0233 (#7734) — operator switch for `approval.resolved` and `subscription.disabled`
+    /// outbound event subscriptions. **Off** by default
+    /// (`MOMO_EVENT_SUBSCRIPTION_LIFECYCLE_EVENTS_ENABLED=true` opens it).
+    pub lifecycle_events_enabled: bool,
     /// ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377) — operator switches for memory read tools
     /// (`MEMORY_READ_TOOLS_ENABLED`) and off-server team memory delivery
     /// (`MEMORY_OFF_SERVER_DELIVERY_ENABLED`). Both ship **off** by default and are read through
@@ -569,6 +576,7 @@ impl AppState {
             default_identity_seat_enabled: false,
             channel_archive_enabled: false,
             team_agent_archive_enabled: false,
+            shared_runner_profiles_enabled: false,
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
             hosted_quick_add_preview_key: Arc::new(hosted_quick_add_preview_key),
@@ -582,6 +590,7 @@ impl AppState {
             group_dm_enabled: false,
             memory_topic_read_enabled: false,
             message_created_events_enabled: false,
+            lifecycle_events_enabled: false,
             memory_operator_switches: momo_agent::MemoryOperatorSwitches::default(),
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             scheduler_health: Arc::new(scheduler::SchedulerHealth::default()),
@@ -1059,6 +1068,13 @@ impl AppState {
         self
     }
 
+    /// Enable or disable shared-runner personal profile creation
+    /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, ADR-0228, #7702). Default: off.
+    pub fn with_shared_runner_profiles_enabled(mut self, enabled: bool) -> Self {
+        self.shared_runner_profiles_enabled = enabled;
+        self
+    }
+
     /// Set the channel access layer switch (ADR-0229 D3, #6646). Default: off.
     pub fn with_channel_access_layer_enabled(mut self, enabled: bool) -> Self {
         self.channel_access_layer_enabled = enabled;
@@ -1117,6 +1133,13 @@ impl AppState {
     /// Set the `message.created` outbound subscription switch (ADR-0233, #7720). Default: off.
     pub fn with_message_created_events_enabled(mut self, enabled: bool) -> Self {
         self.message_created_events_enabled = enabled;
+        self
+    }
+
+    /// Set the `approval.resolved` · `subscription.disabled` outbound subscription switch
+    /// (ADR-0233, #7734). Default: off.
+    pub fn with_lifecycle_events_enabled(mut self, enabled: bool) -> Self {
+        self.lifecycle_events_enabled = enabled;
         self
     }
 
@@ -2482,6 +2505,13 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/model-key-limits/{key_ref_id}",
             put(routes::model_key_limits::put),
         )
+        // #7737 (ADR-0147 증보 D1 · D2 「로18 · 공간 전체 월 상한」) — 공간 전체 팀 키 월 상한.
+        // 해당 공간의 활성 주인 · 관리자(사람 전체 앱 세션)만 읽고 바꾼다.
+        .route(
+            "/v1/workspaces/{ws}/model-key-monthly-cap",
+            get(routes::model_key_limits::get_workspace_cap)
+                .put(routes::model_key_limits::put_workspace_cap),
+        )
         // #3500 (ADR-0197 M1) — 개인 클라우드 박스 수명주기. 기본 닫힘(MOMO_CLOUD_BOX_ENABLED).
         // 만들기·켜기·계속 켜 둠은 박스 주인만, 정지·삭제·전체 목록은 주인 또는 워크스페이스 관리자.
         .route(
@@ -2810,6 +2840,17 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/cohosted-agent/model",
             put(routes::cohosted_agent::put_model),
         )
+        // #7702 (ADR-0228 D2 · ADR-0229 R73) — workspace admin designates active non-guest
+        // humans allowed to create one personal shared-runner profile. Full human app session only.
+        .route(
+            "/v1/workspaces/{ws}/shared-runner/profile-creators",
+            get(routes::shared_runner_profiles::list_creators),
+        )
+        .route(
+            "/v1/workspaces/{ws}/shared-runner/profile-creators/{member}",
+            put(routes::shared_runner_profiles::designate_creator)
+                .delete(routes::shared_runner_profiles::revoke_creator),
+        )
         // #3873 (ADR-0147 증보 2026-10-16) — which AI link an agent is pinned to.
         // Instance operator only (both verbs); absent from the agent-route
         // allow-list, so an agent bearer cannot reach it.
@@ -2976,6 +3017,10 @@ pub fn build_app(state: AppState) -> Router {
             patch(routes::webhooks::update).delete(routes::webhooks::revoke),
         )
         .route(
+            "/v1/workspaces/{ws}/webhooks/{installation}/receipts",
+            get(routes::webhooks::list_receipts),
+        )
+        .route(
             "/v1/workspaces/{ws}/event-subscriptions",
             get(routes::event_subscriptions::list).post(routes::event_subscriptions::create),
         )
@@ -3140,6 +3185,22 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/channels/{channel}/hosted-team-agents/{connection}/approve",
             post(routes::hosted_team_quick_add::approve),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_principal,
+        ))
+        .route_layer(axum::middleware::from_fn(
+            routes::hosted_team_quick_add::no_store_middleware,
+        ));
+
+    // #7527 (AI-E3) — the requester withdraws one of their own still-pending personal
+    // hosted seat requests. Mounted in its own sub-router so `no_store_middleware` wraps
+    // both `require_principal` and the handler (`Cache-Control: no-store` on every outcome).
+    let hosted_seat_request_withdraw = Router::new()
+        .route(
+            "/v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests/{request}/withdraw",
+            post(routes::hosted_agent_connections::withdraw_own_seat_request),
         )
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -3461,6 +3522,7 @@ pub fn build_app(state: AppState) -> Router {
         )
         .merge(protected)
         .merge(hosted_team_quick_add)
+        .merge(hosted_seat_request_withdraw)
         .merge(live_activity)
         .merge(human_mcp);
 

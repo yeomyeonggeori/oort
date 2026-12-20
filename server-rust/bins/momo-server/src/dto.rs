@@ -5894,11 +5894,12 @@ pub struct AgentProfileInput {
 
 /// A field that tells "absent" (`None`, via `#[serde(default)]`) from "explicitly null"
 /// (`Some(None)`).
-fn present_or_null<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
+fn present_or_null<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
 {
-    Ok(Some(Option::<String>::deserialize(deserializer)?))
+    Ok(Some(Option::<T>::deserialize(deserializer)?))
 }
 
 /// `POST /v1/workspaces/{ws}/subscription-agents/register` (#3392 AIH-2,
@@ -7392,6 +7393,13 @@ pub struct WebhookInstallationDto {
     pub ingress_status: String,
     /// `false` | `true` (ADR-0235 D2 · D9).
     pub automation_paused: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assigned_agent_id: Option<String>,
+    pub signal_type: String,
+    pub signal_severity: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_key_path: Option<Vec<String>>,
+    pub automation_stage: String,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -7425,6 +7433,16 @@ pub struct UpdateWebhookRequest {
     pub ingress_status: Option<String>,
     #[serde(default)]
     pub automation_paused: Option<bool>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub assigned_agent_id: Option<Option<String>>,
+    #[serde(default)]
+    pub signal_type: Option<String>,
+    #[serde(default)]
+    pub signal_severity: Option<String>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub group_key_path: Option<Option<Vec<String>>>,
+    #[serde(default)]
+    pub automation_stage: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -7439,7 +7457,7 @@ pub struct WebhookUpdateResponse {
 /// *inside* `url`, which is why the client treats the two identically. Every
 /// optional field is omitted rather than null, matching Swift's
 /// `encodeIfPresent`.
-#[derive(Debug, Serialize)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WebhookSecretResponse {
     pub installation: WebhookInstallationDto,
@@ -7454,6 +7472,21 @@ pub struct WebhookSecretResponse {
     pub algorithm: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overlap_seconds: Option<i64>,
+}
+
+impl std::fmt::Debug for WebhookSecretResponse {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("WebhookSecretResponse")
+            .field("installation", &self.installation)
+            .field("key_id", &self.key_id)
+            .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
+            .field("url", &"<redacted>")
+            .field("signature_version", &self.signature_version)
+            .field("algorithm", &self.algorithm)
+            .field("overlap_seconds", &self.overlap_seconds)
+            .finish()
+    }
 }
 
 /// `revoked: false` with a 200 would be a server saying it did not do the
@@ -7482,6 +7515,26 @@ pub struct WebhookRawPayloadResponse {
     pub truncated_string_count: i32,
     pub created_at_ms: i64,
     pub expires_at_ms: i64,
+}
+
+/// One inbound webhook receive-log entry (#7740, ADR-0115 증보 1 · ADR-0235 D10).
+/// Strictly five fields: timestamp, outcome, body bytes, redacted count, optional signal id.
+/// No request body, headers, URL token, or signing secret field exists on this type.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookReceiptDto {
+    pub received_at_ms: i64,
+    pub outcome: String,
+    pub body_bytes: i32,
+    pub redacted_count: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signal_id: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookReceiptListResponse {
+    pub receipts: Vec<WebhookReceiptDto>,
 }
 
 // ---------------------------------------------------------------------------

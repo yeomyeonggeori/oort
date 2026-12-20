@@ -242,8 +242,16 @@ digest 모드 claim은 `--published-image … --claim` 그다음
 정확히 `true`면 켬이고, 그 밖의 값(예: `MOMO_DEFAULT_IDENTITY_SEAT=false`)은
 끔이다. api가 시작할 때 한 번 읽는다. 이미 있는 워크스페이스는 어느 쪽이든
 바뀌지 않는다. 비밀번호 길(`MOMO_INITIAL_OWNER_PASSWORD`)로는 앉지 않는다.
-api와 agent-worker에는 같은 `HERMES_API_KEY` · `PROVIDER_LINK_MASTER_KEY`를
-둔다: api는 앉힐 때 팀 키가 풀리는지를 적어 두고, 워커는 같은 규칙으로 답한다.
+환경 제공자를 쓰면 api와 agent-worker에 같은 `HERMES_API_KEY`를 둔다.
+
+**모델 마스터 보관(ADR-0228 D4).** 새 설치는 설치기가 독립 난수 32바이트를 한 번 만들어
+`<공용 env 경로>.model.secrets.env`에 `PROVIDER_LINK_MASTER_KEY` 한 줄로 쓴다.
+설치 계정 소유, 권한 0600이다. `scripts/oort upgrade`는 기존 공용 env의 값을 그대로
+옮긴다. 값과 세대가 같아 다시 봉인하지 않는다. 두 파일의 값이 다르면 원본을 모두 보존하고 멈춘다.
+`scripts/self_host_env.sh --compose`는 전용 파일을 agent-worker에만 연결한다.
+원본은 DB 사본과 분리해 보관한다. Compose 설정 출력이나 컨테이너 검사 결과를 공유하지 않는다.
+파일이 없거나 값이 비었거나 32바이트보다 짧거나 자리표시·중복 값이면 모델 기능만 닫힌다.
+복원할 때는 같은 설치의 전용 파일을 되살리고 담당을 다시 띄운다. 새 키로 덮어쓰지 않는다.
 
 ## 4. 로그인
 
@@ -814,9 +822,8 @@ secret을 DB에 봉인한다. 이 단계는 자격증명 저장·봉인까지이
   새 설치는 생성기가 쓰고, 기존 설치는 `scripts/oort upgrade`가 백필한다(없을
   때만 추가, 이미 있는 값은 덮어쓰지 않고 출력하지 않는다). **선택**이다: 비어
   있으면 GitHub 표면만 503이고 나머지 라우트는 그대로다. `JWT_HMAC`, 웹훅
-  마스터키 두 개, `PROVIDER_LINK_MASTER_KEY`와 같은 값이면 api가 기동을
-  거부하고 `oort doctor`가 blocker로 알린다. **api에만** 전달한다 —
-  agent-worker와 Hermes에는 넘기지 않는다.
+  마스터키 두 개와 같은 값이면 api가 기동을 거부한다. 모델 마스터와 같으면
+  모델 기능을 닫는다. GitHub 키는 api와 agent-worker에만 전달한다.
 
 **앱이 요청하는 권한**(정확히 다섯 줄, ADR-0205 증보 2026-12-10): `metadata`,
 `issues`, `checks`는 **읽기**, `contents`와 `pull_requests`는 **쓰기**다 —
@@ -919,7 +926,7 @@ oort down -v
 | 로그인이 `invalid credentials` | 2단계가 알려 준 값을 쓴다(`grep MOMO_INITIAL_OWNER infra/rust/local.secrets.env`). 비밀번호를 바꾸려면 아래 회전 명령. |
 | 화면은 뜨는데 메시지가 실시간으로 안 온다 | outbox가 빠졌는지 먼저 본다(아래 질의). `broadcast \| done` 이면 서버 쪽은 끝난 것이고 브라우저 쪽을 본다(`oort logs api`). `pending`/`failed` 면 relay다(`oort logs relay`). |
 | 설정 › AI 연결이 **403** | 이 인스턴스에 등재된 운영자가 없다. `grep PLATFORM_ADMIN_EMAILS infra/rust/local.secrets.env` — 줄이 없으면 `scripts/self_host_env.sh --local-build`(또는 자신이 고른 모드)를 다시 실행하면 그 줄만 덧붙는다. 그 뒤 `oort up -d`로 api 재시작. [§5](#5-에이전트가-대답하게-하기-ai-연결). |
-| 설정 › AI 연결이 **503** | api가 `PROVIDER_LINK_MASTER_KEY` 없이 떴다. 2단계가 만든 env에는 있다 — 손으로 만든 env를 쓰고 있다면 그 줄을 채우고 `oort up -d`. |
+| 설정 › AI 연결이 **503** | agent-worker 전용 파일의 권한·원본과 내부 인증 키를 확인하고 `oort up -d`로 다시 띄운다. |
 | `MOMO_INSTANCE_ID` · `MODEL_VAULT_*` 오류로 `api`·`agent-worker`가 부팅을 멈춤 | `MOMO_INSTANCE_ID`, `MODEL_VAULT_MASTER_KEY_REF`, `MODEL_VAULT_WRAP_GENERATION` 설정값 끝의 줄바꿈(`\r`/`\n`)이나 제어 문자는 이제 기본값으로 넘어가지 않고 부팅을 멈춘다. 제어 문자를 없애고 두 서비스를 함께 재시작한다. |
 | 에이전트를 만들었는데 대답이 없다 | 키를 아직 안 넣었거나(§5), 넣은 엔드포인트가 응답하지 않는 것이다. 채널에 「응답하지 못했습니다」류 메시지가 뜨면 후자다(`oort logs agent-worker`). |
 | `--compose up` 이 다른 체크아웃이 같은 프로젝트/볼륨을 쓴다고 거절 | 그 체크아웃에서 `down`(볼륨은 남김) 하거나, 이 클론의 `COMPOSE_PROJECT_NAME` 과 `DB_VOLUME_NAME` 을 **함께** 바꾼다. [두 체크아웃](#두-체크아웃을-같이-쓸-때). |

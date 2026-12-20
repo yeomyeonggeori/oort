@@ -38,7 +38,10 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::crypto;
-use crate::ingress::IngressStatus;
+use crate::ingress::{AutomationStage, IngressStatus, SignalSeverity, SignalType};
+
+/// Server-only `message.props.kind` for channel notices on webhook agent/stage changes (ADR-0235 D2).
+pub const WEBHOOK_SETTINGS_NOTICE_KIND: &str = "webhook_settings_changed";
 
 /// The server-owned reference plugin migration 014 seeds. An installation is
 /// always an install of *this* plugin; there is no other id a caller may name.
@@ -109,6 +112,11 @@ pub struct InstallationRow {
     pub ingress_status: IngressStatus,
     /// `false` | `true` (ADR-0235 D2 · D9).
     pub automation_paused: bool,
+    pub assigned_agent_id: Option<Uuid>,
+    pub signal_type: SignalType,
+    pub signal_severity: SignalSeverity,
+    pub group_key_path: Option<Vec<String>>,
+    pub automation_stage: AutomationStage,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -120,11 +128,15 @@ impl InstallationRow {
 }
 
 const PROJECTION: &str = "id, channel_id, author_member_id, mode, label, revoked_at, \
-    ingress_status, automation_paused, created_at, updated_at";
+    ingress_status, automation_paused, assigned_agent_id, signal_type, signal_severity, \
+    group_key_path, automation_stage, created_at, updated_at";
 
 fn decode(row: &sqlx::postgres::PgRow) -> Result<InstallationRow, sqlx::Error> {
     let revoked_at: Option<DateTime<Utc>> = row.try_get("revoked_at")?;
     let ingress_status_raw: String = row.try_get("ingress_status")?;
+    let signal_type_raw: String = row.try_get("signal_type")?;
+    let signal_severity_raw: String = row.try_get("signal_severity")?;
+    let automation_stage_raw: String = row.try_get("automation_stage")?;
     let ingress_status = if revoked_at.is_some() {
         IngressStatus::Revoked
     } else {
@@ -144,6 +156,13 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<InstallationRow, sqlx::Error> {
         .to_string(),
         ingress_status,
         automation_paused: row.try_get("automation_paused")?,
+        assigned_agent_id: row.try_get("assigned_agent_id")?,
+        signal_type: SignalType::parse(&signal_type_raw).unwrap_or(SignalType::Other),
+        signal_severity: SignalSeverity::parse(&signal_severity_raw)
+            .unwrap_or(SignalSeverity::Normal),
+        group_key_path: row.try_get("group_key_path")?,
+        automation_stage: AutomationStage::parse(&automation_stage_raw)
+            .unwrap_or(AutomationStage::NotifyOnly),
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
@@ -487,6 +506,22 @@ pub async fn load_installation_for_update(
     row.as_ref().map(decode).transpose().map_err(DbError::from)
 }
 
+/// Read-only channel lookup for one installation (used by receipt log reads without a write lock).
+pub async fn load_installation_channel_id(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    installation_id: Uuid,
+) -> Result<Option<Uuid>, DbError> {
+    sqlx::query_scalar(
+        "SELECT channel_id FROM webhook_installation WHERE id = $1 AND workspace_id = $2",
+    )
+    .bind(installation_id)
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(DbError::from)
+}
+
 /// Issue a replacement credential and put an expiry on every credential that was
 /// valid until now.
 ///
@@ -623,14 +658,70 @@ pub async fn revoke_installation(
     decode(&row).map_err(DbError::from)
 }
 
-/// Update `ingress_status` (`active` | `paused`) and/or `automation_paused` on a non-revoked
-/// installation, recording one audit row with zero credential material.
-pub async fn update_installation_controls(
+/// May `agent_member_id` be assigned to an inbound address on `channel_id` (ADR-0235 D2, #7729)?
+/// Must be an active agent of this workspace, a current member of `channel_id`, and — when
+/// externally connected (`hosted_dial_in`) — hold an active, proved connection approving `channel_id`.
+pub async fn agent_eligible_for_webhook_channel(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<bool, DbError> {
+    let ok: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM member m \
+           JOIN agent a ON a.workspace_id = m.workspace_id AND a.member_id = m.id \
+           JOIN membership ms ON ms.workspace_id = m.workspace_id AND ms.channel_id = $2 \
+                             AND ms.member_id = m.id AND ms.left_at IS NULL \
+          WHERE m.workspace_id = $1 AND m.id = $3 \
+            AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
+            AND a.invocation_scope <> 'owner_only' \
+            AND NOT a.uses_owner_key \
+            AND NOT a.personal_agent \
+            AND a.connector_owner_human_id IS NULL \
+            AND a.personal_external_owner_id IS NULL \
+            AND (COALESCE(a.config->>'execution_mode', '') <> 'hosted_dial_in' \
+                 OR EXISTS ( \
+                      SELECT 1 FROM hosted_agent_connection hc \
+                        JOIN token t ON t.workspace_id = hc.workspace_id \
+                                    AND t.id = hc.active_token_id \
+                       WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
+                         AND hc.status = 'active' AND hc.proved_at IS NOT NULL \
+                         AND t.kind = 'agent_bearer' \
+                         AND t.credential_class IN ('hosted_active', 'hosted_oauth_access') \
+                         AND t.revoked_at IS NULL \
+                         AND (t.expires_at IS NULL OR t.expires_at > now()) \
+                         AND t.hosted_connection_id = hc.id \
+                         AND t.actor_member_id = hc.agent_member_id \
+                         AND t.audience = '/v1/mcp/agent-port' \
+                         AND $2 = ANY(hc.approved_channel_ids)))",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(ok.is_some())
+}
+
+/// Complete next settings snapshot written by [`update_installation_settings`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstallationSettingsUpdate<'a> {
+    pub ingress_status: IngressStatus,
+    pub automation_paused: bool,
+    pub assigned_agent_id: Option<Uuid>,
+    pub signal_type: SignalType,
+    pub signal_severity: SignalSeverity,
+    pub group_key_path: Option<&'a [String]>,
+    pub automation_stage: AutomationStage,
+}
+
+/// Update controls and signal settings on a non-revoked installation, recording one audit row
+/// with zero credential material.
+pub async fn update_installation_settings(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     installation: &InstallationRow,
-    ingress_status: IngressStatus,
-    automation_paused: bool,
+    next: &InstallationSettingsUpdate<'_>,
     actor_member_id: Uuid,
     via_token_id: Option<Uuid>,
 ) -> Result<InstallationRow, DbError> {
@@ -646,9 +737,19 @@ pub async fn update_installation_controls(
                     "channel_id": installation.channel_id.to_string(),
                     "mode": installation.mode,
                     "from_ingress_status": installation.ingress_status.as_db_label(),
-                    "to_ingress_status": ingress_status.as_db_label(),
+                    "to_ingress_status": next.ingress_status.as_db_label(),
                     "from_automation_paused": installation.automation_paused,
-                    "to_automation_paused": automation_paused,
+                    "to_automation_paused": next.automation_paused,
+                    "from_assigned_agent_id": installation.assigned_agent_id.map(|id| id.to_string()),
+                    "to_assigned_agent_id": next.assigned_agent_id.map(|id| id.to_string()),
+                    "from_signal_type": installation.signal_type.as_db_label(),
+                    "to_signal_type": next.signal_type.as_db_label(),
+                    "from_signal_severity": installation.signal_severity.as_db_label(),
+                    "to_signal_severity": next.signal_severity.as_db_label(),
+                    "from_group_key_path": installation.group_key_path,
+                    "to_group_key_path": next.group_key_path,
+                    "from_automation_stage": installation.automation_stage.as_db_label(),
+                    "to_automation_stage": next.automation_stage.as_db_label(),
                 }),
             ),
     )
@@ -656,18 +757,55 @@ pub async fn update_installation_controls(
 
     let row = sqlx::query(&format!(
         "UPDATE webhook_installation \
-            SET ingress_status = $3, automation_paused = $4, updated_at = now() \
+            SET ingress_status = $3, automation_paused = $4, assigned_agent_id = $5, \
+                signal_type = $6, signal_severity = $7, group_key_path = $8, \
+                automation_stage = $9, updated_at = now() \
           WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL \
         RETURNING {PROJECTION}"
     ))
     .bind(installation.id)
     .bind(workspace_id)
-    .bind(ingress_status.as_db_label())
-    .bind(automation_paused)
+    .bind(next.ingress_status.as_db_label())
+    .bind(next.automation_paused)
+    .bind(next.assigned_agent_id)
+    .bind(next.signal_type.as_db_label())
+    .bind(next.signal_severity.as_db_label())
+    .bind(next.group_key_path)
+    .bind(next.automation_stage.as_db_label())
     .fetch_one(&mut *conn)
     .await?;
 
     decode(&row).map_err(DbError::from)
+}
+
+/// Update `ingress_status` (`active` | `paused`) and/or `automation_paused` on a non-revoked
+/// installation, recording one audit row with zero credential material.
+pub async fn update_installation_controls(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    installation: &InstallationRow,
+    ingress_status: IngressStatus,
+    automation_paused: bool,
+    actor_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+) -> Result<InstallationRow, DbError> {
+    update_installation_settings(
+        conn,
+        workspace_id,
+        installation,
+        &InstallationSettingsUpdate {
+            ingress_status,
+            automation_paused,
+            assigned_agent_id: installation.assigned_agent_id,
+            signal_type: installation.signal_type,
+            signal_severity: installation.signal_severity,
+            group_key_path: installation.group_key_path.as_deref(),
+            automation_stage: installation.automation_stage,
+        },
+        actor_member_id,
+        via_token_id,
+    )
+    .await
 }
 
 /// The relative ingress path the one-time response reports as `url`.

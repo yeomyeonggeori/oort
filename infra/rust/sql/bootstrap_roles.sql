@@ -3280,4 +3280,144 @@ BEGIN
 END $$;
 -- END channel-file-policy-lockdown
 
+-- BEGIN shared-runner-profile-creator-lockdown (#7702, ADR-0228 D2 · ADR-0229 R73).
+DO $$
+DECLARE
+  r text;
+BEGIN
+  IF to_regclass('public.shared_runner_profile_creator') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.shared_runner_profile_creator FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN (
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin',
+    'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ) LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.shared_runner_profile_creator FROM %I', r);
+    IF r = 'momo_app' THEN
+      GRANT SELECT, INSERT, UPDATE ON TABLE public.shared_runner_profile_creator TO momo_app;
+    END IF;
+  END LOOP;
+END $$;
+-- END shared-runner-profile-creator-lockdown
+
+-- BEGIN model-vault-column-lockdown (#7662, ADR-0228 D4)
+-- Replace blanket SELECT grants after each bootstrap. The pre-migration
+-- pass may lack tables or individual columns, and a fresh DB may lack roles.
+DO $vault$
+DECLARE
+  t text;
+  r name;
+  col text;
+  rel regclass;
+  metadata text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['provider_link', 'provider_link_chain', 'personal_provider_link'] LOOP
+    rel := to_regclass('public.' || t);
+    CONTINUE WHEN rel IS NULL;
+    SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO metadata
+      FROM pg_attribute
+     WHERE attrelid = rel AND attnum > 0 AND NOT attisdropped
+       AND attname IN (
+         'vault_status_format', 'id', 'credential_id', 'position', 'enabled', 'base_url',
+         'mode', 'provider_format', 'updated_by', 'updated_at', 'created_at',
+         'bearer_kind', 'bearer_last4', 'bearer_unsafe', 'envelope_format',
+         'envelope_body_generation', 'envelope_wrap_generation', 'envelope_master_key_ref',
+         'workspace_id', 'owner_member_id', 'format', 'label', 'issued_by', 'issued_at',
+         'revoked_at', 'revoked_by'
+       );
+    EXECUTE format('REVOKE SELECT ON TABLE %s FROM PUBLIC', rel);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN
+      ('momo_app', 'momo_relay', 'momo_notifier', 'momo_worker') LOOP
+      IF r = 'momo_worker' THEN
+        EXECUTE format('GRANT SELECT ON TABLE %s TO momo_worker', rel);
+      ELSE
+        EXECUTE format('REVOKE SELECT ON TABLE %s FROM %I', rel, r);
+        IF r = 'momo_app' THEN
+          EXECUTE format('GRANT SELECT (%s) ON TABLE %s TO momo_app', metadata, rel);
+        END IF;
+      END IF;
+      FOREACH col IN ARRAY ARRAY['bearer_ciphertext', 'sealed_envelope'] LOOP
+        CONTINUE WHEN NOT EXISTS (SELECT FROM pg_attribute
+          WHERE attrelid = rel AND attname = col AND NOT attisdropped);
+        IF r <> 'momo_worker' THEN
+          EXECUTE format('REVOKE SELECT (%I) ON TABLE %s FROM %I', col, rel, r);
+        END IF;
+        IF has_column_privilege(r, rel, col, 'SELECT') IS DISTINCT FROM (r = 'momo_worker') THEN
+          RAISE EXCEPTION 'unexpected model vault SELECT for % on %.%', r, t, col;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $vault$;
+-- END model-vault-column-lockdown
+
+-- BEGIN github-gate-job-lockdown (#7676; ADR-0205 증보 2026-12-10 §2 · ADR-0211 D6).
+-- Identical in 286_github_gate_job.sql, infra/rust/sql/bootstrap_roles.sql,
+-- infra/rust/sql/bootstrap_runtime_roles.sql, and infra/rust/sql/roles/{dev,runtime}/bootstrap.sql.in.
+-- momo_app enqueues and reads own-workspace rows (SELECT/INSERT only, RLS-bound); momo_worker leases,
+-- completes, expires stale leases, and purges old completed rows (SELECT/UPDATE/DELETE). Every other
+-- role and PUBLIC hold zero privileges. Zero new BYPASSRLS roles.
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.github_gate_job') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.github_gate_job FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE r
+      WHEN 'momo_app' THEN ARRAY['SELECT', 'INSERT']
+      WHEN 'momo_worker' THEN ARRAY['SELECT', 'UPDATE', 'DELETE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.github_gate_job FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.github_gate_job TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.github_gate_job', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on github_gate_job',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END github-gate-job-lockdown
+
+-- BEGIN webhook-ingress-log-lockdown (#7740, ADR-0115 증보 1 · ADR-0235 D10).
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.webhook_ingress_log') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.webhook_ingress_log FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.webhook_ingress_log FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.webhook_ingress_log TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.webhook_ingress_log', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on webhook_ingress_log',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END webhook-ingress-log-lockdown
+
 COMMIT;

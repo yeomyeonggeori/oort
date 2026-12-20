@@ -88,7 +88,7 @@ pub struct Config {
     /// Centrifugo connection-token / subscribe-proxy settings — **fail-closed
     /// unless the operator supplies the two secrets** (B4).
     pub realtime: RealtimeSettings,
-    /// 설정 표면 settings (B4.2) — provider master key, the env provider tier,
+    /// 설정 표면 settings (B4.2) — the env provider tier,
     /// and the instance-operator allow-list. Fail-closed by default.
     pub settings: SettingsConfig,
     /// ADR-0205 D1 — the GitHub App's dedicated master key (optional: absent closes only the
@@ -1354,6 +1354,20 @@ pub fn team_agent_archive_enabled_from_env() -> bool {
     parse_team_agent_archive_enabled(env(TEAM_AGENT_ARCHIVE_ENABLED_ENV).as_deref())
 }
 
+/// Environment variable controlling shared-runner personal profile creation
+/// (#7702 · ADR-0228 「상한과 끄는 값」). Default OFF; exact `"true"` opens creation.
+pub const SHARED_RUNNER_PROFILES_ENABLED_ENV: &str = "MOMO_SHARED_RUNNER_PROFILES_ENABLED";
+
+/// Parse `MOMO_SHARED_RUNNER_PROFILES_ENABLED` (#7702, ADR-0228). Ships off (`false`).
+pub fn parse_shared_runner_profiles_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// Read `MOMO_SHARED_RUNNER_PROFILES_ENABLED` at start-up.
+pub fn shared_runner_profiles_enabled_from_env() -> bool {
+    parse_shared_runner_profiles_enabled(env(SHARED_RUNNER_PROFILES_ENABLED_ENV).as_deref())
+}
+
 /// Environment variable controlling the three-tier channel access layer
 /// (#6646, ADR-0229 D3 「처음 값은 꺼짐」).
 pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";
@@ -1471,12 +1485,7 @@ impl HostedQuickAddPreviewSecretSettings {
         }
     }
 
-    pub fn boot_error(
-        &self,
-        jwt_secret: &str,
-        webhook: &WebhookSettings,
-        provider_link_master_key: Option<&str>,
-    ) -> Option<&'static str> {
+    pub fn boot_error(&self, jwt_secret: &str, webhook: &WebhookSettings) -> Option<&'static str> {
         let secret = self.secret.as_deref()?;
         if secret.len() < momo_auth::HOSTED_QUICK_ADD_PREVIEW_SECRET_MIN_BYTES {
             return Some("MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET must be at least 32 bytes");
@@ -1492,11 +1501,6 @@ impl HostedQuickAddPreviewSecretSettings {
         if secret == webhook.ingress_master_key {
             return Some(
                 "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET must not reuse WEBHOOK_INGRESS_MASTER_KEY",
-            );
-        }
-        if provider_link_master_key.is_some_and(|key| key == secret) {
-            return Some(
-                "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET must not reuse PROVIDER_LINK_MASTER_KEY",
             );
         }
         None
@@ -3010,13 +3014,6 @@ impl RealtimeSettings {
 /// Settings-surface configuration (B4.2) — everything the 설정 표면 needs that
 /// is not already in [`Config`].
 ///
-/// Two of the three fields are *fail-closed switches*, not tuning:
-///
-/// * `provider_link_master_key` absent ⇒ the whole `/v1/provider/link[…]` family
-///   answers **503**. It is the AES-GCM key migrations 039/042 sealed every
-///   stored bearer under; without it this server can neither open a stored row
-///   nor seal a new one, and answering anything other than "not configured"
-///   would mean guessing at an operator credential.
 /// * `platform_admin_emails` empty ⇒ the listed-instance-operator path is closed
 ///   and only a `platform:read` token reaches the instance-global surfaces. That
 ///   is the MOMO-583 posture: an arbitrary workspace owner is **not** an
@@ -3027,9 +3024,6 @@ impl RealtimeSettings {
 /// never `Debug`-printed; see the manual impl below.
 #[derive(Clone)]
 pub struct SettingsConfig {
-    /// `PROVIDER_LINK_MASTER_KEY`. Held in memory only; never logged, never
-    /// echoed, never used for anything but AES-GCM key derivation.
-    pub provider_link_master_key: Option<String>,
     /// The `HERMES_*` env trio, resolved once at boot.
     pub env_provider: momo_settings::ProviderConfig,
     /// `PLATFORM_ADMIN_EMAILS`, lowercased — the same key [`T3Settings`] reads.
@@ -3044,12 +3038,8 @@ pub struct SettingsConfig {
 }
 
 impl Default for SettingsConfig {
-    /// Fail-closed: no master key (the AI-연결 family answers 503), no listed
-    /// operator, and `local` — which is the *permissive* environment label, so a
-    /// test or an embedded boot never has a strict gate silently applied to it.
     fn default() -> Self {
         SettingsConfig {
-            provider_link_master_key: None,
             env_provider: momo_settings::ProviderConfig::default(),
             platform_admin_emails: Vec::new(),
             environment: "local".to_string(),
@@ -3064,10 +3054,6 @@ impl std::fmt::Debug for SettingsConfig {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("SettingsConfig")
-            .field(
-                "provider_link_master_key_configured",
-                &self.provider_link_master_key.is_some(),
-            )
             .field("provider_mode", &self.env_provider.mode.as_str())
             .field("platform_admin_emails", &self.platform_admin_emails.len())
             .finish_non_exhaustive()
@@ -3288,40 +3274,10 @@ pub fn provider_probe_policy_from_env(settings: &SettingsConfig) -> momo_setting
 impl SettingsConfig {
     pub fn from_env() -> SettingsConfig {
         SettingsConfig {
-            provider_link_master_key: env("PROVIDER_LINK_MASTER_KEY"),
             env_provider: momo_settings::ProviderConfig::from_env(env),
             platform_admin_emails: platform_admin_emails_from_env(),
             environment: env_or("MOMO_ENV", "local"),
         }
-    }
-
-    /// Swift's `Config` refuses to boot when the provider master key REUSES
-    /// another master key (migration 039 header: never `JWT_HMAC`, never
-    /// `OUTBOUND_WEBHOOK_MASTER_KEY`).
-    ///
-    /// Reuse would make a provider-bearer leak a token-signing leak: one
-    /// compromised value would both open every stored provider credential and
-    /// mint App JWTs. **Absence** is not an error — it closes the surface with a
-    /// 503 instead, because an instance that never configured a DB provider link
-    /// is a perfectly good instance.
-    ///
-    /// #2066: the webhook keys arrive as an argument instead of being re-read
-    /// from the process environment. One reader is what makes this decidable in
-    /// a unit test, and it removes the hole the old `env(...)` call had — it
-    /// compared against the *raw* variable while [`WebhookSettings`] compared
-    /// against the resolved one.
-    pub fn boot_error(&self, jwt_secret: &str, webhook: &WebhookSettings) -> Option<&'static str> {
-        let key = self.provider_link_master_key.as_deref()?;
-        if key == jwt_secret {
-            return Some("PROVIDER_LINK_MASTER_KEY must not reuse JWT_HMAC");
-        }
-        if webhook.outbound_master_key == key {
-            return Some("PROVIDER_LINK_MASTER_KEY must not reuse OUTBOUND_WEBHOOK_MASTER_KEY");
-        }
-        if webhook.ingress_master_key == key {
-            return Some("PROVIDER_LINK_MASTER_KEY must not reuse WEBHOOK_INGRESS_MASTER_KEY");
-        }
-        None
     }
 }
 
@@ -3330,9 +3286,8 @@ impl SettingsConfig {
 /// `master_key` is `GITHUB_APP_MASTER_KEY`, an **independent** root: the App's private key and
 /// webhook secrets are sealed under `SHA256("momo.github_app.key.v1\n" || key)`.
 ///
-/// * absent ⇒ every `/v1/integrations/github/*` route answers **503** and nothing else changes
-///   (the same shape `PROVIDER_LINK_MASTER_KEY` has for the AI-연결 family);
-/// * equal to the JWT secret or to the provider-link / webhook ingress / outbound master key ⇒
+/// * absent ⇒ every `/v1/integrations/github/*` route answers **503** and nothing else changes.
+/// * equal to the JWT secret or to the webhook ingress / outbound master key ⇒
 ///   the boot is **refused**: reuse would make a leak of any of them open the App's credentials
 ///   (which, with `contents: read`, reach installed repositories' code — ADR-0205 D6), or the
 ///   reverse.
@@ -3351,15 +3306,7 @@ impl GithubAppSettings {
     }
 
     /// The reuse guard (ADR-0205 D1). **Absence is not an error** — it closes the surface.
-    /// `provider_link_master_key` is passed in (not re-read from the environment) so the
-    /// comparison is decidable in a unit test and uses the same resolved value the provider
-    /// surface does (the #2066 lesson).
-    pub fn boot_error(
-        &self,
-        jwt_secret: &str,
-        webhook: &WebhookSettings,
-        provider_link_master_key: Option<&str>,
-    ) -> Option<&'static str> {
+    pub fn boot_error(&self, jwt_secret: &str, webhook: &WebhookSettings) -> Option<&'static str> {
         let key = self.master_key.as_deref()?;
         if key == jwt_secret {
             return Some("GITHUB_APP_MASTER_KEY must not reuse JWT_HMAC");
@@ -3369,9 +3316,6 @@ impl GithubAppSettings {
         }
         if webhook.ingress_master_key == key {
             return Some("GITHUB_APP_MASTER_KEY must not reuse WEBHOOK_INGRESS_MASTER_KEY");
-        }
-        if provider_link_master_key == Some(key) {
-            return Some("GITHUB_APP_MASTER_KEY must not reuse PROVIDER_LINK_MASTER_KEY");
         }
         None
     }
@@ -3395,7 +3339,7 @@ pub struct ModelVaultSealClientConfig {
     pub origin: Option<String>,
     /// `MODEL_VAULT_INTERNAL_AUTH_KEY` — mutual HMAC secret shared strictly
     /// between `momo-server` and `momo-agent-worker`, distinct from
-    /// `PROVIDER_LINK_MASTER_KEY` and all other server root secrets. Never logged.
+    /// the worker-only model master and all other server root secrets. Never logged.
     pub internal_auth_key: Option<String>,
 }
 
@@ -3433,19 +3377,18 @@ impl ModelVaultSealClientConfig {
         Self::from_lookup_os(|name| std::env::var_os(name))
     }
 
-    /// Enforce key separation from `PROVIDER_LINK_MASTER_KEY` and every other
+    /// Enforce key separation from every other
     /// root secret held by `momo-server` (ADR-0228 D4).
     pub fn boot_error(
         &self,
         jwt_secret: &str,
         webhook: &WebhookSettings,
-        provider_link_master_key: Option<&str>,
         github_app_master_key: Option<&str>,
     ) -> Option<&'static str> {
         let key = self.internal_auth_key.as_deref()?;
         if let Err(other) = momo_settings::check_internal_auth_key_separation(
             key,
-            provider_link_master_key,
+            None,
             &[
                 ("JWT_HMAC", Some(jwt_secret)),
                 (
@@ -3492,7 +3435,6 @@ impl ModelVaultSealClientConfig {
 pub fn distinct_server_secrets<'a>(
     jwt_secret: &'a str,
     webhook: &'a WebhookSettings,
-    provider_link_master_key: Option<&'a str>,
     github_app_master_key: Option<&'a str>,
     model_vault_internal_auth_key: Option<&'a str>,
     status_token: Option<&'a str>,
@@ -3508,7 +3450,6 @@ pub fn distinct_server_secrets<'a>(
             "WEBHOOK_INGRESS_MASTER_KEY",
             Some(webhook.ingress_master_key.as_str()),
         ),
-        ("PROVIDER_LINK_MASTER_KEY", provider_link_master_key),
         ("GITHUB_APP_MASTER_KEY", github_app_master_key),
         (
             "MODEL_VAULT_INTERNAL_AUTH_KEY",
@@ -3729,7 +3670,6 @@ impl StatusSettings {
         &self,
         jwt_secret: &str,
         webhook: &WebhookSettings,
-        provider_link_master_key: Option<&str>,
         github_master_key: Option<&str>,
         realtime: &RealtimeSettings,
         ephemeral: &EphemeralSettings,
@@ -3784,11 +3724,6 @@ impl StatusSettings {
             && constant_time_eq(token, &webhook.ingress_master_key)
         {
             return Some("OORT_STATUS_TOKEN must not reuse WEBHOOK_INGRESS_MASTER_KEY");
-        }
-        if provider_link_master_key
-            .is_some_and(|key| !key.is_empty() && constant_time_eq(token, key))
-        {
-            return Some("OORT_STATUS_TOKEN must not reuse PROVIDER_LINK_MASTER_KEY");
         }
         if github_master_key.is_some_and(|key| !key.is_empty() && constant_time_eq(token, key)) {
             return Some("OORT_STATUS_TOKEN must not reuse GITHUB_APP_MASTER_KEY");
@@ -4203,24 +4138,13 @@ impl Config {
             );
         }
 
-        // B4.2: the only settings misconfiguration worth refusing a boot over.
-        // A *missing* provider master key closes the surface (503); a *reused*
-        // one silently merges two blast radii, so it is fatal here rather than
-        // discovered after a leak.
         let settings = SettingsConfig::from_env();
         let cohosted = CohostedAgentConfig::from_env();
         let login_relay = LoginRelayConfig::from_env();
-        if let Some(message) = settings.boot_error(&jwt_secret, &webhook) {
-            return Err(ConfigError::InvalidSecurity(message));
-        }
         // ADR-0205 D1 (#3947): the GitHub App key is an independent root. Absent is fine (503);
-        // a key shared with JWT / provider link / either webhook root refuses the boot.
+        // a key shared with JWT / either webhook root refuses the boot.
         let github = GithubAppSettings::from_env();
-        if let Some(message) = github.boot_error(
-            &jwt_secret,
-            &webhook,
-            settings.provider_link_master_key.as_deref(),
-        ) {
+        if let Some(message) = github.boot_error(&jwt_secret, &webhook) {
             return Err(ConfigError::InvalidSecurity(message));
         }
 
@@ -4231,7 +4155,6 @@ impl Config {
         if let Some(message) = status.boot_error(
             &jwt_secret,
             &webhook,
-            settings.provider_link_master_key.as_deref(),
             github.master_key.as_deref(),
             &realtime,
             &ephemeral,
@@ -4256,25 +4179,17 @@ impl Config {
         let model_vault = model_vault_from_env()?;
 
         // ADR-0228 D4 금1 ②-1 (#6665): parse internal seal door origin and
-        // mutual auth key strictly and refuse reuse of PROVIDER_LINK_MASTER_KEY
-        // or any other server root secret at boot.
+        // mutual auth key strictly and refuse reuse of other API secrets at boot.
         let model_vault_seal = ModelVaultSealClientConfig::from_env()?;
-        if let Some(message) = model_vault_seal.boot_error(
-            &jwt_secret,
-            &webhook,
-            settings.provider_link_master_key.as_deref(),
-            github.master_key.as_deref(),
-        ) {
+        if let Some(message) =
+            model_vault_seal.boot_error(&jwt_secret, &webhook, github.master_key.as_deref())
+        {
             return Err(ConfigError::InvalidSecurity(message));
         }
 
         // ADR-0162 증보 17 QA2 §4 (#7505): dedicated previewToken signing secret validation.
         let hosted_quick_add_preview = HostedQuickAddPreviewSecretSettings::from_env();
-        if let Some(message) = hosted_quick_add_preview.boot_error(
-            &jwt_secret,
-            &webhook,
-            settings.provider_link_master_key.as_deref(),
-        ) {
+        if let Some(message) = hosted_quick_add_preview.boot_error(&jwt_secret, &webhook) {
             return Err(ConfigError::InvalidSecurity(message));
         }
         let hosted_quick_add_preview_key = hosted_quick_add_preview.resolve_key(&jwt_secret);
@@ -4285,7 +4200,6 @@ impl Config {
         if let Some((secret, reused)) = first_reused_secret_pair(&distinct_server_secrets(
             &jwt_secret,
             &webhook,
-            settings.provider_link_master_key.as_deref(),
             github.master_key.as_deref(),
             model_vault_seal.internal_auth_key.as_deref(),
             status.token.as_deref(),
@@ -6442,66 +6356,28 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_provider_master_key_may_reuse_neither_webhook_key() {
-        let settings = |key: &str| SettingsConfig {
-            provider_link_master_key: Some(key.to_string()),
-            ..SettingsConfig::default()
-        };
-        let keys = webhook("ingress-key", "outbound-key");
-
-        assert_eq!(
-            settings("ingress-key").boot_error("jwt-secret", &keys),
-            Some("PROVIDER_LINK_MASTER_KEY must not reuse WEBHOOK_INGRESS_MASTER_KEY")
-        );
-        assert_eq!(
-            settings("outbound-key").boot_error("jwt-secret", &keys),
-            Some("PROVIDER_LINK_MASTER_KEY must not reuse OUTBOUND_WEBHOOK_MASTER_KEY")
-        );
-        assert_eq!(
-            settings("jwt-secret").boot_error("jwt-secret", &keys),
-            Some("PROVIDER_LINK_MASTER_KEY must not reuse JWT_HMAC")
-        );
-        assert_eq!(
-            settings("its-own-key").boot_error("jwt-secret", &keys),
-            None
-        );
-    }
-
-    /// ADR-0205 D1 / acceptance 8: the GitHub key may reuse none of the other four roots.
+    // Model master separation is covered by the worker startup tests (#7662).
+    /// ADR-0205 D1 / acceptance 8: the GitHub key may reuse none of the other API roots.
     #[test]
     fn the_github_app_master_key_may_reuse_no_other_root() {
         let github = |key: &str| GithubAppSettings {
             master_key: Some(key.to_string()),
         };
         let keys = webhook("ingress-key", "outbound-key");
-        let provider = Some("provider-key");
 
         assert_eq!(
-            github("jwt-secret").boot_error("jwt-secret", &keys, provider),
+            github("jwt-secret").boot_error("jwt-secret", &keys),
             Some("GITHUB_APP_MASTER_KEY must not reuse JWT_HMAC")
         );
         assert_eq!(
-            github("outbound-key").boot_error("jwt-secret", &keys, provider),
+            github("outbound-key").boot_error("jwt-secret", &keys),
             Some("GITHUB_APP_MASTER_KEY must not reuse OUTBOUND_WEBHOOK_MASTER_KEY")
         );
         assert_eq!(
-            github("ingress-key").boot_error("jwt-secret", &keys, provider),
+            github("ingress-key").boot_error("jwt-secret", &keys),
             Some("GITHUB_APP_MASTER_KEY must not reuse WEBHOOK_INGRESS_MASTER_KEY")
         );
-        assert_eq!(
-            github("provider-key").boot_error("jwt-secret", &keys, provider),
-            Some("GITHUB_APP_MASTER_KEY must not reuse PROVIDER_LINK_MASTER_KEY")
-        );
-        assert_eq!(
-            github("its-own-key").boot_error("jwt-secret", &keys, provider),
-            None
-        );
-        // No provider key configured: nothing to collide with, and the others still apply.
-        assert_eq!(
-            github("its-own-key").boot_error("jwt-secret", &keys, None),
-            None
-        );
+        assert_eq!(github("its-own-key").boot_error("jwt-secret", &keys), None);
     }
 
     /// Absence closes the GitHub surface; it never refuses a boot.
@@ -6509,7 +6385,7 @@ mod tests {
     fn an_absent_github_app_master_key_is_not_a_boot_error() {
         let keys = webhook("ingress-key", "outbound-key");
         assert_eq!(
-            GithubAppSettings::default().boot_error("jwt-secret", &keys, Some("provider-key")),
+            GithubAppSettings::default().boot_error("jwt-secret", &keys),
             None
         );
         let rendered = format!(
@@ -6919,20 +6795,19 @@ mod tests {
             .boot_error(
                 "jwt-secret-distinct-6665",
                 &webhook,
-                Some(master_key),
                 Some("github-master-distinct-6665"),
             )
             .is_none());
 
-        // Reusing PROVIDER_LINK_MASTER_KEY refuses boot without echoing the value.
+        // Reusing GITHUB_APP_MASTER_KEY refuses boot without echoing the value.
         let reused = ModelVaultSealClientConfig {
             origin: Some("http://agent-worker:8091".to_string()),
             internal_auth_key: Some(master_key.to_string()),
         };
         let err = reused
-            .boot_error("jwt-secret-distinct-6665", &webhook, Some(master_key), None)
-            .expect("reusing PROVIDER_LINK_MASTER_KEY must fail boot");
-        assert!(err.contains("PROVIDER_LINK_MASTER_KEY"));
+            .boot_error("jwt-secret-distinct-6665", &webhook, Some(master_key))
+            .expect("reusing GITHUB_APP_MASTER_KEY must fail boot");
+        assert!(err.contains("GITHUB_APP_MASTER_KEY"));
         assert!(!err.contains(master_key));
 
         // Bad origin / bad auth key refuses boot.
@@ -6963,30 +6838,28 @@ mod tests {
     }
     /// #6942 — the list is written out here by hand, **not** read from
     /// [`distinct_server_secrets`], so dropping a secret from the production list turns this red.
-    const EXPECTED_DISTINCT_SECRETS: [&str; 8] = [
+    const EXPECTED_DISTINCT_SECRETS: [&str; 7] = [
         "JWT_HMAC",
         "OUTBOUND_WEBHOOK_MASTER_KEY",
         "WEBHOOK_INGRESS_MASTER_KEY",
-        "PROVIDER_LINK_MASTER_KEY",
         "GITHUB_APP_MASTER_KEY",
         "MODEL_VAULT_INTERNAL_AUTH_KEY",
         "OORT_STATUS_TOKEN",
         "MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET",
     ];
 
-    /// Eight distinct values, in [`EXPECTED_DISTINCT_SECRETS`] order.
-    const DISTINCT_6942: [&str; 8] = [
+    /// Seven distinct values, in [`EXPECTED_DISTINCT_SECRETS`] order.
+    const DISTINCT_6942: [&str; 7] = [
         "jwt-6942-Qm4rX9sTk2vL7nB3cF6hJ1kD5zY0aE",
         "outbound-6942-Wq8eR5tY2uI9oP3aS6dF1gH4jK7",
         "ingress-6942-Zx3cV8bN1mQ6wE9rT2yU5iO7pA4s",
-        "provider-6942-Lk5jH2gF8dS3aP9oI6uY1tR4eW7q",
         "github-6942-Mn7bV4cX1zL8kJ5hG2fD9sA6pO3iU",
         "vault-6942-Tr2eW9qA6sD3fG8hJ5kL1zX4cV7bN",
         "status-6942-Yu6iO3pA9sD2fG5hJ8kL4zX1cV7bNm",
         "quickadd-7505-Kp3mN8qR2vW5yB9cD4fG7hJ1kL6",
     ];
 
-    fn secrets_6942(values: [Option<&str>; 8]) -> Vec<(&'static str, Option<String>)> {
+    fn secrets_6942(values: [Option<&str>; 7]) -> Vec<(&'static str, Option<String>)> {
         let webhook = WebhookSettings {
             outbound_master_key: values[1].unwrap_or_default().to_string(),
             ingress_master_key: values[2].unwrap_or_default().to_string(),
@@ -6999,14 +6872,13 @@ mod tests {
             values[4],
             values[5],
             values[6],
-            values[7],
         )
         .into_iter()
         .map(|(name, value)| (name, value.map(str::to_string)))
         .collect()
     }
 
-    fn reused_6942(values: [Option<&str>; 8]) -> Option<(&'static str, &'static str)> {
+    fn reused_6942(values: [Option<&str>; 7]) -> Option<(&'static str, &'static str)> {
         let owned = secrets_6942(values);
         let borrowed: Vec<(&'static str, Option<&str>)> = owned
             .iter()
@@ -7041,14 +6913,14 @@ mod tests {
         assert_eq!(reused_6942(DISTINCT_6942.map(Some)), None);
         // Every optional secret unset (the webhook pair stays required and distinct).
         let mut unset = DISTINCT_6942.map(Some);
-        for slot in [3, 4, 5, 6, 7] {
+        for slot in [3, 4, 5, 6] {
             unset[slot] = None;
         }
         assert_eq!(reused_6942(unset), None);
         // Two empty values are not a reuse.
         let mut empty = DISTINCT_6942.map(Some);
+        empty[4] = Some("");
         empty[5] = Some("");
-        empty[6] = Some("");
         assert_eq!(reused_6942(empty), None);
     }
 
@@ -7084,7 +6956,7 @@ mod tests {
     #[test]
     fn the_status_token_and_the_vault_internal_auth_key_must_differ() {
         let mut values = DISTINCT_6942.map(Some);
-        values[6] = values[5];
+        values[5] = values[4];
         assert_eq!(
             reused_6942(values),
             Some(("OORT_STATUS_TOKEN", "MODEL_VAULT_INTERNAL_AUTH_KEY"))
@@ -7097,7 +6969,7 @@ mod tests {
         };
         let status = StatusSettings {
             enabled: true,
-            token: Some(DISTINCT_6942[5].to_string()),
+            token: Some(DISTINCT_6942[4].to_string()),
             ..StatusSettings::default()
         };
         assert_eq!(
@@ -7105,7 +6977,6 @@ mod tests {
                 DISTINCT_6942[0],
                 &webhook,
                 Some(DISTINCT_6942[3]),
-                Some(DISTINCT_6942[4]),
                 &RealtimeSettings::default(),
                 &EphemeralSettings::default(),
                 &AgentGatewaySettings::default(),
@@ -7132,7 +7003,7 @@ mod tests {
 
         // Inside the window, the other secrets may still not reuse the JWT copy.
         let mut window_and_status = both_copies;
-        window_and_status[6] = Some(jwt);
+        window_and_status[5] = Some(jwt);
         assert_eq!(
             reused_6942(window_and_status),
             Some(("OORT_STATUS_TOKEN", "JWT_HMAC"))
@@ -7246,11 +7117,10 @@ mod tests {
             ingress_master_key: format!("ingress-{}", "i".repeat(40)),
             ..WebhookSettings::default()
         };
-        let provider = format!("provider-{}", "p".repeat(40));
 
         // Unset is valid and derives domain-separated key via HKDF-SHA256 from JWT_HMAC.
         let unset = HostedQuickAddPreviewSecretSettings { secret: None };
-        assert_eq!(unset.boot_error(&jwt, &webhook, Some(&provider)), None);
+        assert_eq!(unset.boot_error(&jwt, &webhook), None);
         let derived = unset.resolve_key(&jwt);
         assert_ne!(&derived[..], &jwt.as_bytes()[..32]);
 
@@ -7258,20 +7128,19 @@ mod tests {
         let short = HostedQuickAddPreviewSecretSettings {
             secret: Some("s".repeat(31)),
         };
-        assert!(short.boot_error(&jwt, &webhook, Some(&provider)).is_some());
+        assert!(short.boot_error(&jwt, &webhook).is_some());
 
-        // Equal to JWT_HMAC / webhook / provider master key refuses boot.
+        // Equal to JWT_HMAC / webhook master key refuses boot.
         for reused in [
             jwt.as_str(),
             webhook.outbound_master_key.as_str(),
             webhook.ingress_master_key.as_str(),
-            provider.as_str(),
         ] {
             let cfg = HostedQuickAddPreviewSecretSettings {
                 secret: Some(reused.to_string()),
             };
             assert!(
-                cfg.boot_error(&jwt, &webhook, Some(&provider)).is_some(),
+                cfg.boot_error(&jwt, &webhook).is_some(),
                 "reused key must refuse boot"
             );
         }
@@ -7281,7 +7150,7 @@ mod tests {
         let distinct = HostedQuickAddPreviewSecretSettings {
             secret: Some(distinct_val.clone()),
         };
-        assert_eq!(distinct.boot_error(&jwt, &webhook, Some(&provider)), None);
+        assert_eq!(distinct.boot_error(&jwt, &webhook), None);
         assert_ne!(distinct.resolve_key(&jwt), derived);
         assert!(!format!("{distinct:?}").contains(&distinct_val));
     }

@@ -24,6 +24,7 @@ mod common;
 
 use common::{login, serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
+use momo_db::sqlx::Row;
 use momo_db::PgPool;
 use momo_server::config::WebhookSettings;
 use momo_server::AppState;
@@ -1363,4 +1364,1065 @@ async fn paused_address_rejects_after_auth_before_size_and_automation_pause_post
     assert_eq!(posted.status(), 201);
     assert_eq!(channel_message_count(&su, fx.channel).await, 2);
     assert_eq!(runs(fx.workspace).await, 0);
+}
+
+/// #7729 (ADR-0235 D2 · D6 · 불변식 1 · S8): receive path reads stored agent/stage (`NextChecks`
+/// -> `Blocked(AssigneePerson)`, 0 runs), delivery body cannot mutate stored settings, and an
+/// assigned agent leaving the channel or being suspended posts only without reaching remaining checks.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn inbound_reads_stored_signal_settings_blocks_departed_agent_and_ignores_body_overrides() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su, "inbound-sig").await;
+    let base = start_server(app.clone(), 60).await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, fx.workspace, &fx.owner_email).await;
+
+    let agent = Uuid::new_v4();
+    let handle = format!("sig-ag-{}", agent.simple());
+    sqlx::query("INSERT INTO member (id, workspace_id, kind, status, display_name, handle) VALUES ($1,$2,'agent','active',$3,$3)")
+        .bind(agent).bind(fx.workspace).bind(&handle).execute(&su).await.unwrap();
+    sqlx::query("INSERT INTO agent (member_id, workspace_id, model, base_url) VALUES ($1,$2,'test-model','http://127.0.0.1:9/v1')")
+        .bind(agent).bind(fx.workspace).execute(&su).await.unwrap();
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1,$2,$3)")
+        .bind(fx.workspace)
+        .bind(fx.channel)
+        .bind(agent)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    let native = create_install(
+        &http,
+        &base,
+        &token,
+        fx.workspace,
+        fx.channel,
+        "native",
+        "sig-n",
+    )
+    .await;
+    let raw = create_install(
+        &http,
+        &base,
+        &token,
+        fx.workspace,
+        fx.channel,
+        "raw_json",
+        "sig-r",
+    )
+    .await;
+    let creds = native_creds(fx.workspace, &native);
+    let raw_id = raw["installation"]["id"].as_str().unwrap().to_string();
+    let raw_url = format!("{base}{}", raw["url"].as_str().unwrap());
+    let patch_url = |id: &str| format!("{base}/v1/workspaces/{}/webhooks/{id}", fx.workspace);
+
+    let eval_native = || {
+        let app = app.clone();
+        async move {
+            momo_db::with_tenant_tx(&app, fx.workspace, move |conn| {
+                Box::pin(async move {
+                    let target = momo_webhook::load_native_ingress(
+                        conn,
+                        fx.workspace,
+                        creds.installation,
+                        creds.key_id,
+                    )
+                    .await?
+                    .expect("native target");
+                    let gate = momo_server::routes::webhook_ingress::address_gate_state(&target);
+                    let g = momo_webhook::ingress_gate(&gate);
+                    let d = momo_webhook::decide_signal_job_in_tx(
+                        conn,
+                        momo_webhook::SignalAddress {
+                            workspace_id: fx.workspace,
+                            address_id: target.installation_id,
+                            channel_id: target.channel_id,
+                        },
+                        &gate,
+                        momo_server::routes::webhook_ingress::UNANSWERED_CHECKS,
+                    )
+                    .await?;
+                    Ok((g, d))
+                })
+            })
+            .await
+            .unwrap()
+        }
+    };
+
+    // Unassigned default: PostOnly (AC-7).
+    assert_eq!(
+        eval_native().await,
+        (
+            momo_webhook::IngressGate::PostOnly,
+            momo_webhook::SignalDispatch::PostOnly(momo_webhook::PostOnlyReason::NoAssignedAgent)
+        )
+    );
+
+    // Assign agent + settings (default stage -> open_work) on both native & raw_json.
+    for id in [creds.installation.to_string(), raw_id.clone()] {
+        let r = http.patch(patch_url(&id)).bearer_auth(&token)
+            .json(&json!({"assignedAgentId": agent, "signalType": "feedback", "signalSeverity": "urgent", "groupKeyPath": ["ticket", "id"]}))
+            .send().await.unwrap();
+        assert_eq!(r.status(), 200);
+    }
+
+    // Receive path reads stored values -> NextChecks -> Blocked(AssigneePerson), 0 runs (AC-7, AC-11).
+    assert_eq!(
+        eval_native().await,
+        (
+            momo_webhook::IngressGate::NextChecks,
+            momo_webhook::SignalDispatch::Blocked(momo_webhook::SignalCheck::AssigneePerson)
+        )
+    );
+
+    // Delivery body carrying agent/type/severity/stage -> 201, 0 runs, 0 changes to stored settings (AC-8).
+    let forged_native = json!({
+        "text": "override attempt",
+        "metadata": {
+            "assignedAgentId": Uuid::new_v4().to_string(),
+            "signalType": "alert",
+            "signalSeverity": "info",
+            "automationStage": "pull_request"
+        }
+    });
+    let forged_raw = json!({
+        "text": "override attempt",
+        "assignedAgentId": Uuid::new_v4(),
+        "signalType": "alert",
+        "signalSeverity": "info",
+        "automationStage": "pull_request",
+        "groupKeyPath": ["evil"]
+    });
+    assert_eq!(
+        post_native(
+            &http,
+            &base,
+            &creds,
+            "sig-override-1",
+            unix_now(),
+            serde_json::to_vec(&forged_native).unwrap(),
+            None
+        )
+        .await
+        .status(),
+        201
+    );
+    assert_eq!(
+        http.post(&raw_url)
+            .json(&forged_raw)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        201
+    );
+    for id in [creds.installation.to_string(), raw_id.clone()] {
+        let row = sqlx::query("SELECT assigned_agent_id, signal_type, signal_severity, group_key_path, automation_stage FROM webhook_installation WHERE id = $1::uuid")
+            .bind(&id).fetch_one(&su).await.unwrap();
+        assert_eq!(row.get::<Option<Uuid>, _>(0), Some(agent));
+        assert_eq!(row.get::<String, _>(1), "feedback");
+        assert_eq!(row.get::<String, _>(2), "urgent");
+        assert_eq!(
+            row.get::<Option<Vec<String>>, _>(3),
+            Some(vec!["ticket".into(), "id".into()])
+        );
+        assert_eq!(row.get::<String, _>(4), "open_work");
+    }
+
+    // NotifyOnly -> PostOnly even with assigned agent (AC-7).
+    assert_eq!(
+        http.patch(patch_url(&creds.installation.to_string()))
+            .bearer_auth(&token)
+            .json(&json!({"automationStage": "notify_only"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        eval_native().await,
+        (
+            momo_webhook::IngressGate::PostOnly,
+            momo_webhook::SignalDispatch::PostOnly(momo_webhook::PostOnlyReason::NotifyOnly)
+        )
+    );
+    assert_eq!(
+        http.patch(patch_url(&creds.installation.to_string()))
+            .bearer_auth(&token)
+            .json(&json!({"automationStage": "open_work"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+
+    // Agent leaves channel or is suspended -> post succeeds, does NOT reach AssigneePerson, 0 runs (AC-10).
+    for (close_sql, reopen_sql, delivery) in [
+        (
+            "UPDATE membership SET left_at = now() WHERE member_id = $1",
+            "UPDATE membership SET left_at = NULL WHERE member_id = $1",
+            "sig-left",
+        ),
+        (
+            "UPDATE member SET status = 'suspended' WHERE id = $1",
+            "UPDATE member SET status = 'active' WHERE id = $1",
+            "sig-susp",
+        ),
+    ] {
+        sqlx::query(close_sql)
+            .bind(agent)
+            .execute(&su)
+            .await
+            .unwrap();
+        assert_eq!(
+            eval_native().await.1,
+            momo_webhook::SignalDispatch::Blocked(momo_webhook::SignalCheck::AgentNotInChannel),
+            "{close_sql}"
+        );
+        assert_eq!(
+            post_native(
+                &http,
+                &base,
+                &creds,
+                delivery,
+                unix_now(),
+                br#"{"text":"still posts"}"#.to_vec(),
+                None
+            )
+            .await
+            .status(),
+            201
+        );
+        sqlx::query(reopen_sql)
+            .bind(agent)
+            .execute(&su)
+            .await
+            .unwrap();
+    }
+
+    let runs: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM agent_run WHERE workspace_id = $1")
+            .bind(fx.workspace)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(runs, 0);
+}
+
+/// #7740 (ADR-0115 증보 1 · ADR-0235 D2 · D10 · S1 · ADR-0229 R19 · R79 · R80):
+/// Receive log records accepted + post-auth rejections (paused, body_too_large, rate_limited,
+/// duplicate, invalid_payload), keeps 0 rows for unknown addresses and 60 wrong-signature probes,
+/// returns newest 50 of 51, exposes strictly five metadata fields with zero body/header/token/secret
+/// leakage, enforces human owner/admin + private-channel 404 existence hiding, and isolates tenants
+/// under FORCE RLS + momo_app SELECT/INSERT lockdown.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn webhook_receipt_log_records_rejections_enforces_limit_roles_private_404_and_rls() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let fx = seed(&su, "receipt-log").await;
+    let stranger = seed(&su, "receipt-log-other").await;
+
+    let seed_person = |ws_role: &'static str| {
+        let su = su.clone();
+        async move {
+            let id = Uuid::new_v4();
+            let email = format!("{id}@webhook.test");
+            sqlx::query(
+                "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+                 VALUES ($1,$2,'human',$3,$3)",
+            )
+            .bind(id)
+            .bind(fx.workspace)
+            .bind(id.to_string())
+            .execute(&su)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+                 VALUES ($1,$2,$3::membership_role)",
+            )
+            .bind(fx.workspace)
+            .bind(id)
+            .bind(ws_role)
+            .execute(&su)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO human (member_id, workspace_id, email, email_verified, password_hash) \
+                 VALUES ($1,$2,$3,true,momo_password_hash($4))",
+            )
+            .bind(id)
+            .bind(fx.workspace)
+            .bind(&email)
+            .bind(TEST_PASSWORD)
+            .execute(&su)
+            .await
+            .unwrap();
+            (id, email)
+        }
+    };
+    let (admin_id, admin_email) = seed_person("admin").await;
+    let (ch_admin_id, ch_admin_email) = seed_person("member").await;
+    let (_, member_email) = seed_person("member").await;
+    let (_, guest_email) = seed_person("guest").await;
+    let (_, op_email) = seed_person("member").await;
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) VALUES ($1,$2,$3,'admin')",
+    )
+    .bind(fx.workspace)
+    .bind(fx.channel)
+    .bind(ch_admin_id)
+    .execute(&su)
+    .await
+    .unwrap();
+    sit(&su, fx.workspace, fx.channel, admin_id).await;
+
+    let agent_id = Uuid::new_v4();
+    let agent_handle = format!("ag-{}", agent_id.simple());
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) VALUES ($1,$2,'agent',$3,$3)",
+    )
+    .bind(agent_id)
+    .bind(fx.workspace)
+    .bind(&agent_handle)
+    .execute(&su)
+    .await
+    .unwrap();
+    let agent_bearer = format!(
+        "momo_agent_v1.{}.{}{}",
+        fx.workspace,
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, subject_member_id, token_hash, scopes, label) \
+         VALUES ($1,'agent_bearer',$2,NULL,digest($3::text,'sha256'),ARRAY['messages:read']::text[],'ag')",
+    )
+    .bind(fx.workspace)
+    .bind(agent_id)
+    .bind(&agent_bearer)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    let state = AppState::new(
+        momo_app_pool().await,
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_settings(momo_server::config::SettingsConfig {
+        env_provider: Default::default(),
+        platform_admin_emails: vec![op_email.to_ascii_lowercase()],
+        environment: "local".to_string(),
+    })
+    .with_webhook(WebhookSettings {
+        ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+        outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+        allow_development_http: false,
+        doorbell_enabled: false,
+        per_installation_limit: 4,
+    });
+    let base = serve_state(state).await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let admin = login(&http, &base, fx.workspace, &admin_email).await;
+    let ch_admin = login(&http, &base, fx.workspace, &ch_admin_email).await;
+    let member = login(&http, &base, fx.workspace, &member_email).await;
+    let guest = login(&http, &base, fx.workspace, &guest_email).await;
+    let operator = login(&http, &base, fx.workspace, &op_email).await;
+
+    let private = seed_room(&su, &fx, "private", None).await;
+    let native = create_install(
+        &http,
+        &base,
+        &owner,
+        fx.workspace,
+        fx.channel,
+        "native",
+        "rcpt-n",
+    )
+    .await;
+    let raw = create_install(
+        &http,
+        &base,
+        &owner,
+        fx.workspace,
+        fx.channel,
+        "raw_json",
+        "rcpt-r",
+    )
+    .await;
+    let priv_wh = create_install(
+        &http,
+        &base,
+        &owner,
+        fx.workspace,
+        private,
+        "native",
+        "rcpt-p",
+    )
+    .await;
+    let creds = native_creds(fx.workspace, &native);
+    let raw_id = raw["installation"]["id"].as_str().unwrap();
+    let raw_url_path = raw["url"].as_str().unwrap();
+    let raw_url = format!("{base}{raw_url_path}");
+    let priv_id = priv_wh["installation"]["id"].as_str().unwrap();
+    let rcpt_url = |id: &str| {
+        format!(
+            "{base}/v1/workspaces/{}/webhooks/{id}/receipts",
+            fx.workspace
+        )
+    };
+    let patch_url = format!(
+        "{base}/v1/workspaces/{}/webhooks/{}",
+        fx.workspace, creds.installation
+    );
+
+    // 1) Accepted + 4 rejections + invalid_payload on native (limit=4: ok, dup, invalid, ok2 -> 5th is 429).
+    let ok_body = br#"{"text":"body-canary-7740"}"#.to_vec();
+    let now_ts = unix_now();
+    let ok_hash = momo_webhook::sha256_hex(&ok_body);
+    let ok_sig = momo_webhook::ingress_signature(
+        &creds.secret,
+        &momo_webhook::canonical_signature_base(
+            fx.workspace,
+            creds.installation,
+            &now_ts.to_string(),
+            "rcpt-1",
+            &ok_hash,
+        ),
+    );
+    let r_ok = http
+        .post(format!(
+            "{base}/v1/webhooks/{}/{}",
+            fx.workspace, creds.installation
+        ))
+        .header("content-type", "application/json")
+        .header("x-momo-signature-version", "v1")
+        .header("x-momo-key-id", creds.key_id.to_string())
+        .header("x-momo-timestamp", now_ts.to_string())
+        .header("x-momo-delivery-id", "rcpt-1")
+        .header("x-momo-signature", ok_sig)
+        .header("x-custom-canary", "hdr-canary-7740")
+        .body(ok_body.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r_ok.status(), 201);
+    assert_eq!(
+        post_native(
+            &http,
+            &base,
+            &creds,
+            "rcpt-1",
+            unix_now(),
+            ok_body.clone(),
+            None
+        )
+        .await
+        .status(),
+        200
+    );
+    assert_eq!(
+        post_native(
+            &http,
+            &base,
+            &creds,
+            "rcpt-bad",
+            unix_now(),
+            b"{not-json".to_vec(),
+            None
+        )
+        .await
+        .status(),
+        400
+    );
+    let huge = vec![b'x'; momo_webhook::MAXIMUM_BODY_BYTES + 1];
+    assert_eq!(
+        post_native(&http, &base, &creds, "rcpt-big", unix_now(), huge, None)
+            .await
+            .status(),
+        413
+    );
+    assert_eq!(
+        http.patch(&patch_url)
+            .bearer_auth(&owner)
+            .json(&json!({"ingressStatus":"paused"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        post_native(
+            &http,
+            &base,
+            &creds,
+            "rcpt-paused",
+            unix_now(),
+            ok_body.clone(),
+            None
+        )
+        .await
+        .status(),
+        404
+    );
+    assert_eq!(
+        http.patch(&patch_url)
+            .bearer_auth(&owner)
+            .json(&json!({"ingressStatus":"active"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(
+        post_native(
+            &http,
+            &base,
+            &creds,
+            "rcpt-4",
+            unix_now(),
+            ok_body.clone(),
+            None
+        )
+        .await
+        .status(),
+        201
+    );
+    assert_eq!(
+        post_native(
+            &http,
+            &base,
+            &creds,
+            "rcpt-5",
+            unix_now(),
+            ok_body.clone(),
+            None
+        )
+        .await
+        .status(),
+        429
+    );
+
+    // 2) Unknown address & 60 wrong-signature probes -> 0 rows added, existing rows preserved.
+    let before_total: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM webhook_ingress_log WHERE workspace_id = $1",
+    )
+    .bind(fx.workspace)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(before_total, 7);
+    let ghost = NativeCreds {
+        workspace: fx.workspace,
+        installation: Uuid::new_v4(),
+        key_id: creds.key_id,
+        secret: creds.secret.clone(),
+    };
+    assert_eq!(
+        post_native(
+            &http,
+            &base,
+            &ghost,
+            "ghost-1",
+            unix_now(),
+            ok_body.clone(),
+            None
+        )
+        .await
+        .status(),
+        404
+    );
+    assert_eq!(
+        http.post(format!(
+            "{base}/hooks/momo_hook_v1.{}.missing",
+            fx.workspace
+        ))
+        .json(&json!({"text":"x"}))
+        .send()
+        .await
+        .unwrap()
+        .status(),
+        404
+    );
+    for i in 0..60 {
+        let r = post_native(
+            &http,
+            &base,
+            &creds,
+            &format!("badsig-{i}"),
+            unix_now(),
+            ok_body.clone(),
+            Some("v1=00".into()),
+        )
+        .await;
+        assert_eq!(r.status(), 401);
+    }
+    let after_probes: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM webhook_ingress_log WHERE workspace_id = $1",
+    )
+    .bind(fx.workspace)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        after_probes, 7,
+        "unknown addresses and wrong-sig probes must write 0 rows"
+    );
+
+    // 3) Read native receipts: newest-first order, exact outcomes, 5-field closed schema, 0 body/header/secret.
+    let resp: Value = http
+        .get(rcpt_url(&creds.installation.to_string()))
+        .bearer_auth(&admin)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let list = resp["receipts"].as_array().expect("receipts array");
+    let outcomes: Vec<&str> = list
+        .iter()
+        .map(|r| r["outcome"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        outcomes,
+        vec![
+            "rate_limited",
+            "accepted",
+            "paused",
+            "body_too_large",
+            "invalid_payload",
+            "duplicate",
+            "accepted"
+        ]
+    );
+    assert_eq!(
+        list[3]["bodyBytes"],
+        (momo_webhook::MAXIMUM_BODY_BYTES + 1) as i64
+    );
+    assert_eq!(list[6]["bodyBytes"], ok_body.len() as i64);
+    let allowed = [
+        "receivedAtMs",
+        "outcome",
+        "bodyBytes",
+        "redactedCount",
+        "signalId",
+    ];
+    for row in list {
+        let obj = row.as_object().expect("receipt object");
+        assert!(
+            obj.keys().all(|k| allowed.contains(&k.as_str())),
+            "unexpected field: {obj:?}"
+        );
+        assert!(obj.get("signalId").is_none());
+    }
+
+    // 4) raw_json redactedCount + zero leakage in HTTP response and DB rows.
+    let raw_body = br#"{"password":"pw-canary-7740","title":"raw-canary-7740"}"#;
+    assert_eq!(
+        http.post(&raw_url)
+            .header("content-type", "application/json")
+            .body(raw_body.to_vec())
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        201
+    );
+    let raw_resp: Value = http
+        .get(rcpt_url(raw_id))
+        .bearer_auth(&owner)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(raw_resp["receipts"].as_array().unwrap().len(), 1);
+    assert_eq!(raw_resp["receipts"][0]["outcome"], "accepted");
+    assert_eq!(raw_resp["receipts"][0]["bodyBytes"], raw_body.len() as i64);
+    assert_eq!(raw_resp["receipts"][0]["redactedCount"], 1);
+    let db_dump: String = sqlx::query_scalar(
+        "SELECT COALESCE(string_agg(row_to_json(t)::text, ' '), '') FROM webhook_ingress_log t WHERE workspace_id = $1",
+    )
+    .bind(fx.workspace).fetch_one(&su).await.unwrap();
+    let combined = format!("{resp} {raw_resp} {db_dump}");
+    let raw_token = raw_url_path.trim_start_matches("/hooks/");
+    for secret_canary in [
+        "body-canary-7740",
+        "hdr-canary-7740",
+        "pw-canary-7740",
+        "raw-canary-7740",
+        creds.secret.as_str(),
+        raw_token,
+    ] {
+        assert!(!combined.contains(secret_canary), "leaked {secret_canary}");
+    }
+
+    // 5) 51 rows -> returns strictly 50, newest first.
+    let cap_wh = create_install(
+        &http,
+        &base,
+        &owner,
+        fx.workspace,
+        fx.channel,
+        "native",
+        "rcpt-51",
+    )
+    .await;
+    let cap_id: Uuid = cap_wh["installation"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    for i in 1..=51_i32 {
+        sqlx::query(
+            "INSERT INTO webhook_ingress_log (workspace_id, installation_id, received_at, outcome, body_bytes, redacted_count) \
+             VALUES ($1, $2, now() + make_interval(secs => $3), 'accepted', $4, 0)",
+        )
+        .bind(fx.workspace).bind(cap_id).bind(i as f64).bind(i)
+        .execute(&su).await.unwrap();
+    }
+    let cap_resp: Value = http
+        .get(rcpt_url(&cap_id.to_string()))
+        .bearer_auth(&owner)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let cap_rows = cap_resp["receipts"].as_array().unwrap();
+    assert_eq!(cap_rows.len(), 50);
+    assert_eq!(cap_rows[0]["bodyBytes"], 51);
+    assert_eq!(cap_rows[49]["bodyBytes"], 2);
+    assert!(cap_rows
+        .windows(2)
+        .all(|w| w[0]["receivedAtMs"].as_i64().unwrap() >= w[1]["receivedAtMs"].as_i64().unwrap()));
+
+    // 6) Roles (5 refused -> 403) + private-channel existence hiding (outside admin == missing 404).
+    for (who, tok) in [
+        ("ch_admin", &ch_admin),
+        ("member", &member),
+        ("guest", &guest),
+        ("agent", &agent_bearer),
+        ("operator", &operator),
+    ] {
+        let r = http
+            .get(rcpt_url(&creds.installation.to_string()))
+            .bearer_auth(tok)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 403, "{who}");
+    }
+    assert_eq!(
+        http.get(rcpt_url(priv_id))
+            .bearer_auth(&owner)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let outside_404 = error_of(
+        http.get(rcpt_url(priv_id))
+            .bearer_auth(&admin)
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    let missing_404 = error_of(
+        http.get(rcpt_url(&Uuid::new_v4().to_string()))
+            .bearer_auth(&admin)
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(outside_404.0, 404);
+    assert_eq!(outside_404, missing_404);
+
+    // 7) RLS isolation (foreign workspace GUC -> 0 rows) + CHECK/FK + role lockdown.
+    let app = momo_app_pool().await;
+    let foreign_rows: i64 = momo_db::with_tenant_tx(&app, stranger.workspace, move |conn| {
+        Box::pin(async move {
+            Ok(
+                sqlx::query_scalar::<_, i64>("SELECT count(*)::bigint FROM webhook_ingress_log")
+                    .fetch_one(&mut *conn)
+                    .await?,
+            )
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(foreign_rows, 0);
+    let own_rows: i64 = momo_db::with_tenant_tx(&app, fx.workspace, move |conn| {
+        Box::pin(async move {
+            Ok(
+                sqlx::query_scalar::<_, i64>("SELECT count(*)::bigint FROM webhook_ingress_log")
+                    .fetch_one(&mut *conn)
+                    .await?,
+            )
+        })
+    })
+    .await
+    .unwrap();
+    assert!(own_rows >= 59);
+    for (sql, code) in [
+        ("INSERT INTO webhook_ingress_log (workspace_id, installation_id, outcome, body_bytes) VALUES ($1,$2,'bogus',1)", "23514"),
+        ("INSERT INTO webhook_ingress_log (workspace_id, installation_id, outcome, body_bytes) VALUES ($1,$2,'accepted',-1)", "23514"),
+        ("INSERT INTO webhook_ingress_log (workspace_id, installation_id, outcome, body_bytes, redacted_count) VALUES ($1,$2,'accepted',1,-1)", "23514"),
+    ] {
+        let err = sqlx::query(sql).bind(fx.workspace).bind(cap_id).execute(&su).await.unwrap_err();
+        assert_eq!(err.as_database_error().and_then(|e| e.code()).as_deref(), Some(code), "{sql}");
+    }
+    let fk_err = sqlx::query("INSERT INTO webhook_ingress_log (workspace_id, installation_id, outcome, body_bytes) VALUES ($1,$2,'accepted',1)")
+        .bind(stranger.workspace).bind(cap_id).execute(&su).await.unwrap_err();
+    assert_eq!(
+        fk_err.as_database_error().and_then(|e| e.code()).as_deref(),
+        Some("23503")
+    );
+}
+
+/// #7741 (ADR-0235 D10 · D2 · O9 · S1 · ADR-0115 D1 · ADR-0229 R19/R79/R80):
+/// 3-dialect rotate (`no-store`, 0 leaks), pinned 24h overlap (-1s/+1s) & 0s cut, URL change on
+/// URL-secret modes, paused preservation & revoked 409, 5 refused roles + private 404, 0 cfg diff.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn rotate_three_dialects_overlap_cut_paused_roles_and_settings() {
+    use chrono::{DateTime, Duration, Utc};
+    use momo_webhook::{
+        load_native_ingress_at as load_nat, load_url_token_ingress_at as load_tok, token_hash,
+    };
+    ensure_schema_and_roles();
+    let (su, app) = (superuser_pool().await, momo_app_pool().await);
+    let fx = seed(&su, "wh-rot").await;
+    let (ws, ch) = (fx.workspace, fx.channel);
+    let [adm, ch_adm, mem, gst, op, ag] = [(); 6].map(|_| Uuid::new_v4());
+    let em = |id: Uuid| format!("{id}@webhook.test");
+    let (s1, s2) = (Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let ag_tok = format!("momo_agent_v1.{ws}.{s1}{s2}");
+    let mut ddl = String::new();
+    for (id, wr, cr) in [
+        (adm, "admin", ""),
+        (ch_adm, "member", "admin"),
+        (mem, "member", "member"),
+        (gst, "guest", "member"),
+        (op, "member", "member"),
+    ] {
+        let e = em(id);
+        ddl.push_str(&format!(
+            "INSERT INTO member (id,workspace_id,kind,display_name,handle) VALUES ('{id}','{ws}','human','{id}','{id}');
+             INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ('{ws}','{id}','{wr}'::membership_role);
+             INSERT INTO human (member_id,workspace_id,email,email_verified,password_hash) VALUES ('{id}','{ws}','{e}',true,momo_password_hash('{TEST_PASSWORD}'));"
+        ));
+        if !cr.is_empty() {
+            ddl.push_str(&format!("INSERT INTO membership (workspace_id,channel_id,member_id,role) VALUES ('{ws}','{ch}','{id}','{cr}'::membership_role);"));
+        }
+    }
+    let ag_h = format!("ag-{}", ag.simple());
+    ddl.push_str(&format!(
+        "INSERT INTO member (id,workspace_id,kind,status,display_name,handle) VALUES ('{ag}','{ws}','agent','active','{ag_h}','{ag_h}');
+         INSERT INTO agent (member_id,workspace_id,model,base_url) VALUES ('{ag}','{ws}','test-model','http://127.0.0.1:9/v1');
+         INSERT INTO membership (workspace_id,channel_id,member_id) VALUES ('{ws}','{ch}','{ag}');
+         INSERT INTO token (workspace_id,kind,actor_member_id,subject_member_id,token_hash,scopes,label) VALUES ('{ws}','agent_bearer','{ag}',NULL,digest('{ag_tok}','sha256'),ARRAY['messages:write']::text[],'a');"
+    ));
+    sqlx::raw_sql(&ddl).execute(&su).await.unwrap();
+
+    let s = AppState::new(app.clone(), TEST_JWT_SECRET.into(), DEFAULT_REALTIME_URL)
+        .with_settings(momo_server::config::SettingsConfig {
+            env_provider: Default::default(),
+            platform_admin_emails: vec![em(op).to_ascii_lowercase()],
+            environment: "local".into(),
+        })
+        .with_webhook(WebhookSettings {
+            ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+            outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+            allow_development_http: false,
+            doorbell_enabled: false,
+            per_installation_limit: 60,
+        });
+    let (base, http) = (serve_state(s).await, reqwest::Client::new());
+    let owner = login(&http, &base, ws, &fx.owner_email).await;
+    let admin = login(&http, &base, ws, &em(adm)).await;
+    let coll = format!("{base}/v1/workspaces/{ws}/webhooks");
+    let rot = |tok: &str, id: &str, ov: i64| {
+        let r = http.post(format!("{coll}/{id}/rotate")).bearer_auth(tok);
+        let r = r.json(&json!({"overlapSeconds": ov}));
+        async move { r.send().await.unwrap() }
+    };
+    let (mut revealed, mut ids) = (Vec::new(), Vec::new());
+
+    for mode in ["native", "slack_compatible", "raw_json"] {
+        let c0 = create_install(&http, &base, &owner, ws, ch, mode, mode).await;
+        let id = c0["installation"]["id"].as_str().unwrap().to_string();
+        let inst: Uuid = id.parse().unwrap();
+        let k0: Uuid = c0["keyId"].as_str().unwrap().parse().unwrap();
+        let fk = if mode == "native" { "secret" } else { "url" };
+        let cred0 = c0[fk].as_str().unwrap().to_string();
+        revealed.push(cred0.clone());
+
+        let r1 = rot(&owner, &id, 86_400).await;
+        assert_eq!(r1.status(), 200, "{mode} 24h rotate");
+        assert!(
+            r1.headers()["cache-control"] == "no-store" && r1.headers()["pragma"] == "no-cache"
+        );
+        let b1: Value = r1.json().await.unwrap();
+        let k1: Uuid = b1["keyId"].as_str().unwrap().parse().unwrap();
+        let cred1 = b1[fk].as_str().unwrap().to_string();
+        assert!(b1["overlapSeconds"] == 86_400 && k1 != k0 && cred1 != cred0);
+        if mode == "native" {
+            assert_eq!(b1["url"], c0["url"]);
+        } else {
+            let pfx = format!("/hooks/momo_hook_v1.{ws}.");
+            assert!(b1.get("secret").is_none() && cred1.starts_with(&pfx));
+        }
+        revealed.push(cred1.clone());
+
+        let q = "SELECT k.valid_until, a.created_at FROM webhook_secret_key k \
+            JOIN audit_log a ON a.workspace_id = k.workspace_id AND a.action = 'webhook.rotated' \
+             AND a.target_id = k.installation_id AND a.detail->>'key_id' = $2 WHERE k.id = $1";
+        let q = sqlx::query(q).bind(k0).bind(k1.to_string());
+        let row = q.fetch_one(&su).await.unwrap();
+        let (until, at): (DateTime<Utc>, DateTime<Utc>) = (row.get(0), row.get(1));
+        assert_eq!(until - at, Duration::seconds(86_400), "{mode}");
+        let (t_in, t_out) = (
+            Some(until - Duration::seconds(1)),
+            Some(until + Duration::seconds(1)),
+        );
+        let h0 = token_hash(cred0.trim_start_matches("/hooks/"));
+        let h1 = token_hash(cred1.trim_start_matches("/hooks/"));
+        let tx = momo_db::with_tenant_tx(&app, ws, move |c| {
+            Box::pin(async move {
+                if mode == "native" {
+                    let a = load_nat(c, ws, inst, k0, t_in).await?.is_some();
+                    let b = load_nat(c, ws, inst, k0, t_out).await?.is_some();
+                    let d = load_nat(c, ws, inst, k1, t_out).await?.is_some();
+                    Ok((a, b, d))
+                } else {
+                    let a = load_tok(c, ws, &h0, t_in).await?.is_some();
+                    let b = load_tok(c, ws, &h0, t_out).await?.is_some();
+                    let d = load_tok(c, ws, &h1, t_out).await?.is_some();
+                    Ok((a, b, d))
+                }
+            })
+        });
+        assert_eq!(tx.await.unwrap(), (true, false, true), "{mode} 24h -1s/+1s");
+
+        let send = |c: &Value, tag: &str| {
+            let (http, base, c) = (http.clone(), base.clone(), c.clone());
+            let body = format!(r#"{{"text":"{mode}-{tag}"}}"#).into_bytes();
+            let did = format!("{mode}-{tag}");
+            async move {
+                if mode == "native" {
+                    let nc = native_creds(ws, &c);
+                    post_native(&http, &base, &nc, &did, unix_now(), body, None).await
+                } else {
+                    let u = format!("{base}{}", c["url"].as_str().unwrap());
+                    let r = http.post(u).header("content-type", "application/json");
+                    r.body(body).send().await.unwrap()
+                }
+            }
+        };
+        assert_eq!(send(&c0, "ov-old").await.status(), 201);
+        assert_eq!(send(&b1, "ov-new").await.status(), 201);
+        let exp = "UPDATE webhook_secret_key SET valid_from = now() - interval '86401 seconds', \
+                   valid_until = now() - interval '1 second' WHERE id = $1";
+        sqlx::query(exp).bind(k0).execute(&su).await.unwrap();
+        let m0 = channel_message_count(&su, ch).await;
+        let e0 = error_of(send(&c0, "ov-exp").await).await;
+        assert!(e0 == (404, UNKNOWN.into()) && channel_message_count(&su, ch).await == m0);
+
+        let b2: Value = rot(&owner, &id, 0).await.json().await.unwrap();
+        assert!(b2["overlapSeconds"] == 0 && (mode == "native" || b2["url"] != b1["url"]));
+        revealed.push(b2[fk].as_str().unwrap().to_string());
+        let m1 = channel_message_count(&su, ch).await;
+        let e1 = error_of(send(&b1, "cut-old").await).await;
+        assert!(e1 == (404, UNKNOWN.into()) && channel_message_count(&su, ch).await == m1);
+        assert_eq!(send(&b2, "cut-new").await.status(), 201);
+        ids.push(id);
+    }
+
+    let tid = &ids[0];
+    let body = json!({
+        "assignedAgentId": ag, "automationStage": "open_work", "ingressStatus": "paused",
+        "automationPaused": true, "signalType": "feedback", "signalSeverity": "urgent",
+        "groupKeyPath": ["ticket", "id"],
+    });
+    let p_req = http.patch(format!("{coll}/{tid}")).bearer_auth(&owner);
+    let patched: Value = p_req
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let cfg_sql = "SELECT row_to_json(t)::text FROM (SELECT assigned_agent_id,automation_stage,ingress_status,automation_paused,signal_type,signal_severity,group_key_path FROM webhook_installation WHERE id=$1::uuid) t";
+    let q_cfg = || sqlx::query_scalar::<_, String>(cfg_sql).bind(tid);
+    let before = q_cfg().fetch_one(&su).await.unwrap();
+    let rp: Value = rot(&owner, tid, 86_400).await.json().await.unwrap();
+    let dto = &rp["installation"];
+    assert!(dto["ingressStatus"] == "paused" && dto["assignedAgentId"] == ag.to_string());
+    assert!(
+        dto["automationStage"] == "open_work" && q_cfg().fetch_one(&su).await.unwrap() == before
+    );
+    let (m2, pnc) = (channel_message_count(&su, ch).await, native_creds(ws, &rp));
+    let p_raw = br#"{"text":"no"}"#.to_vec();
+    let pe =
+        error_of(post_native(&http, &base, &pnc, "p-rot", unix_now(), p_raw, None).await).await;
+    assert!(
+        pe == (404, "webhook address is not receiving".into())
+            && channel_message_count(&su, ch).await == m2
+    );
+    revealed.push(pnc.secret);
+
+    let priv_ch = seed_room(&su, &fx, "private", None).await;
+    let priv_c = create_install(&http, &base, &owner, ws, priv_ch, "raw_json", "priv").await;
+    let priv_id = priv_c["installation"]["id"].as_str().unwrap().to_string();
+    let k_sql = "SELECT count(*)::bigint FROM webhook_secret_key WHERE workspace_id = $1";
+    let q_k = || sqlx::query_scalar::<_, i64>(k_sql).bind(ws);
+    let k0_cnt = q_k().fetch_one(&su).await.unwrap();
+    for (who, tok) in [
+        ("ch_admin", login(&http, &base, ws, &em(ch_adm)).await),
+        ("member", login(&http, &base, ws, &em(mem)).await),
+        ("guest", login(&http, &base, ws, &em(gst)).await),
+        ("agent", ag_tok),
+        ("operator", login(&http, &base, ws, &em(op)).await),
+    ] {
+        assert_eq!(rot(&tok, tid, 0).await.status(), 403, "{who}");
+    }
+    let miss = error_of(rot(&admin, &Uuid::new_v4().to_string(), 0).await).await;
+    assert!(miss.0 == 404 && error_of(rot(&admin, &priv_id, 0).await).await == miss);
+    assert_eq!(q_k().fetch_one(&su).await.unwrap(), k0_cnt);
+    assert_eq!(rot(&admin, &ids[1], 0).await.status(), 200);
+    sit(&su, ws, priv_ch, adm).await;
+    assert_eq!(rot(&admin, &priv_id, 0).await.status(), 200);
+
+    let d_req = http.delete(format!("{coll}/{tid}")).bearer_auth(&owner);
+    let rev_body: Value = d_req.send().await.unwrap().json().await.unwrap();
+    assert_eq!(rot(&owner, tid, 0).await.status(), 409);
+    let l_req = http.get(&coll).bearer_auth(&owner);
+    let listed = l_req.send().await.unwrap().text().await.unwrap();
+    let leak_sql = "SELECT detail::text FROM audit_log WHERE workspace_id=$1 UNION ALL SELECT COALESCE(secret_ref,'') || ' ' || COALESCE(token_hash,'') FROM webhook_secret_key WHERE workspace_id=$1";
+    let q_leak = sqlx::query_scalar::<_, String>(leak_sql).bind(ws);
+    let rows = q_leak.fetch_all(&su).await.unwrap();
+    let hay = format!("{listed}\n{patched}\n{rev_body}\n{}", rows.join(" "));
+    for s in &revealed {
+        let raw = s.trim_start_matches("/hooks/");
+        assert!(!hay.contains(s.as_str()) && !hay.contains(raw), "leak");
+    }
 }

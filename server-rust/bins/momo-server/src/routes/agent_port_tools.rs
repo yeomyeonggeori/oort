@@ -2695,6 +2695,12 @@ async fn jobs_claim(
             )
             .await
             .map_err(DbError::from)?;
+            crate::routes::agent_gateway::reclaim_expired_signal_jobs_and_runs_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await?;
             let claimed = momo_outbox::claim_hosted_gateway_jobs_in_tx(
                 conn,
                 caller.workspace_id,
@@ -3032,6 +3038,12 @@ async fn job_start(
                     )
                     .await
                     .map_err(DbError::from)?;
+                    crate::routes::agent_gateway::reclaim_expired_signal_jobs_and_runs_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                    )
+                    .await?;
                     let claimed = momo_outbox::claim_hosted_gateway_jobs_in_tx(
                         conn,
                         caller.workspace_id,

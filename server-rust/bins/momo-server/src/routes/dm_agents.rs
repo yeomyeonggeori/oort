@@ -618,22 +618,23 @@ pub(crate) async fn vote_in_tx(
     } else {
         "rejected"
     };
-    if status == "expired" {
-        momo_agent::mark_approval_expired_in_tx(
-            conn,
-            approval.id,
-            Utc::now(),
-            "DM consent expired",
-        )
-        .await?;
+    let now = Utc::now();
+    let transitioned = if status == "expired" {
+        momo_agent::mark_approval_expired_in_tx(conn, approval.id, now, "DM consent expired")
+            .await?
     } else {
-        momo_agent::mark_approval_decided_in_tx(
+        momo_agent::mark_approval_decided_in_tx(conn, approval.id, status, person, now, None)
+            .await?
+    };
+    if transitioned {
+        momo_outbox::enqueue_approval_resolved_in_tx(
             conn,
+            approval.workspace_id,
             approval.id,
+            approval.channel_id,
             status,
-            person,
-            Utc::now(),
-            None,
+            now,
+            state.lifecycle_events_enabled || momo_outbox::lifecycle_events_enabled_from_env(),
         )
         .await?;
     }

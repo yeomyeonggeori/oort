@@ -431,7 +431,6 @@ async fn boot_rig(hint: &str) -> Rig {
     .with_channel_archive_enabled(true)
     .with_work_item_handoff_notifications_enabled(true)
     .with_settings(SettingsConfig {
-        provider_link_master_key: Some(TEST_PROVIDER_MASTER_KEY.to_string()),
         env_provider: momo_settings::ProviderConfig {
             base_url: OPERATOR_GATEWAY_BASE.to_string(),
             ..momo_settings::ProviderConfig::default()
@@ -443,7 +442,10 @@ async fn boot_rig(hint: &str) -> Rig {
         ],
         environment: "local".to_string(),
     });
-    let base = serve_state_with_connect_info(common::with_real_worker_sealer(state).await).await;
+    let base = serve_state_with_connect_info(
+        common::with_real_worker_sealer(state, Some(TEST_PROVIDER_MASTER_KEY)).await,
+    )
+    .await;
     let http = reqwest::Client::new();
 
     let ws_admin_jwt = login(&http, &base, ws, &workspace_admin.email).await;
@@ -926,7 +928,7 @@ async fn serve_archive_variant(
         secret: R20_R21_GATEWAY_SECRET.to_string(),
         allow_legacy_secret: true,
     });
-    serve_state_with_connect_info(common::with_real_worker_sealer(state).await).await
+    serve_state_with_connect_info(common::with_real_worker_sealer(state, None).await).await
 }
 
 fn channel_ids_in_list(body: &Value) -> BTreeSet<Uuid> {
@@ -992,7 +994,7 @@ async fn r20_archived_channel_read_and_search_matrix() {
         environment: "local".to_string(),
         ..SettingsConfig::default()
     });
-    let on_app = momo_server::build_app(common::with_real_worker_sealer(on_state).await);
+    let on_app = momo_server::build_app(common::with_real_worker_sealer(on_state, None).await);
     tokio::spawn(async move {
         let _ = axum::serve(
             listener,

@@ -6687,8 +6687,57 @@ impl AgentWorker {
             self.run_embed_loop(stop_rx.clone()),
             self.run_stats_retention_loop(stop_rx.clone()),
             self.run_key_mask_fill(stop_rx.clone()),
+            self.run_github_gate_job_loop(stop_rx.clone()),
             self.run_vault_seal_door(stop_rx),
         );
+    }
+
+    /// #7676 (ADR-0205 증보 2026-12-10 §2 · ADR-0211 D6): drain API-delegated GitHub gate checks
+    /// (`installation_permissions` · `branch_rules`), close expired leases, and purge completed
+    /// rows older than [`github_gate::GITHUB_GATE_JOB_RETENTION_DAYS`] (7 days).
+    async fn run_github_gate_job_loop(&self, mut stop_rx: tokio::sync::watch::Receiver<bool>) {
+        let gate = github_gate::GithubGate::production(
+            self.pool.clone(),
+            github_gate::GithubGateConfig::from_env(),
+        );
+        let mut last_purge: Option<Instant> = None;
+        loop {
+            if let Err(error) = gate.expire_stale_delegated_jobs().await {
+                tracing::warn!(error = %error, "github gate job lease expiry pass failed");
+            }
+            loop {
+                if *stop_rx.borrow() {
+                    return;
+                }
+                match gate
+                    .process_one_delegated_job(github_gate::DEFAULT_GITHUB_GATE_JOB_LEASE_SECONDS)
+                    .await
+                {
+                    Ok(true) => continue,
+                    Ok(false) => break,
+                    Err(error) => {
+                        tracing::warn!(error = %error, "github gate delegated job step failed");
+                        break;
+                    }
+                }
+            }
+            if last_purge.is_none_or(|at| at.elapsed() >= Duration::from_secs(3_600)) {
+                last_purge = Some(Instant::now());
+                if let Err(error) = gate
+                    .purge_completed_delegated_jobs(
+                        github_gate::GITHUB_GATE_JOB_RETENTION_DAYS,
+                        500,
+                    )
+                    .await
+                {
+                    tracing::warn!(error = %error, "github gate job retention sweep failed");
+                }
+            }
+            tokio::select! {
+                _ = stop_rx.wait_for(|stopped| *stopped) => return,
+                _ = tokio::time::sleep(self.config.poll_interval) => {}
+            }
+        }
     }
 
     /// #7415 (ADR-0196 D28): best-effort per-run context/serving stats write.
@@ -7610,7 +7659,7 @@ mod tests {
     /// scrubbed; the rest of the sentence stays so support can still read what failed.
     #[test]
     fn a_photo_address_echoed_by_the_provider_loses_its_token() {
-        let token = "Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MGFiY2RlZmdoaWo";
+        let token = "sample-1";
         let url = format!(
             "https://oort.example.com/v1/self-media/01234567-89ab-cdef-0123-456789abcdef/{token}"
         );
