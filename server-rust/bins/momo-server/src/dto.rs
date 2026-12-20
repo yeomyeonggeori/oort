@@ -5239,6 +5239,12 @@ pub struct PutProviderLinkRequest {
     /// sealed as the `anthropic-key` kind, which selects the Messages wire.
     #[serde(default)]
     pub format: Option<String>,
+    /// #7759 (ADR-0228 D4): optional optimistic-concurrency revision guard
+    /// (`updatedAtMs` of the row being replaced). Checked under `FOR UPDATE`
+    /// inside the worker seal door so a stale update or late replacement after
+    /// revocation fails with `409 Conflict`.
+    #[serde(default)]
+    pub expected_updated_at_ms: Option<i64>,
 }
 
 /// The OAuth half of a `PUT /v1/provider/link`.
@@ -5316,6 +5322,12 @@ pub struct ProviderChainResponse {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PutProviderChainRequest {
     pub entries: Vec<PutProviderChainEntry>,
+    /// #7759 (ADR-0228 D4): optional optimistic-concurrency revision guard
+    /// (max `updatedAtMs` across existing chain hops). Checked under
+    /// `FOR UPDATE` inside the worker seal door so a stale update or late
+    /// replacement after revocation fails with `409 Conflict`.
+    #[serde(default)]
+    pub expected_updated_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -6126,6 +6138,12 @@ pub struct IssuePersonalKeyRequest {
     pub base_url: String,
     #[serde(default)]
     pub label: Option<String>,
+    /// #7759 (ADR-0228 D4): optional active personal key id to atomically
+    /// replace in one transaction. Checked under `FOR UPDATE` inside the worker
+    /// seal door so a late replacement after revocation fails with `409
+    /// personal_key_revoked` and writes 0 rows.
+    #[serde(default)]
+    pub replace_link_id: Option<Uuid>,
 }
 
 // The key must not survive a `{:?}` in a log line.

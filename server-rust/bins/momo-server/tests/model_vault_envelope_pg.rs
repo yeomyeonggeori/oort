@@ -146,6 +146,7 @@ async fn clear_model_vault_tables(su: &PgPool) {
         "provider_link_chain",
         "provider_link",
         "personal_provider_link",
+        "model_vault_cutover_state",
     ] {
         sqlx::query(&format!("DELETE FROM {table}"))
             .execute(su)

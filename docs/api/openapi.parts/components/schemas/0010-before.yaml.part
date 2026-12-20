@@ -4236,6 +4236,13 @@
         label:
           type: string
           maxLength: 80
+        replaceLinkId:
+          type: string
+          format: uuid
+          description: >-
+            Optional active personal key ID to atomically revoke and replace in
+            one transaction under a row lock (`409 personal_key_revoked` if
+            already revoked or absent).
     PersonalKey:
       type: object
       required: [id, ownerMemberId, format, endpointLabel, status, issuedAtMs]
@@ -7123,6 +7130,15 @@
             The complete new set of fallback hops. This is a replace-all: any
             configured position absent from the list is dropped.
           items: {$ref: "#/components/schemas/PutProviderChainEntry"}
+        expectedUpdatedAtMs:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >-
+            Optional optimistic-concurrency revision guard (max `updatedAtMs`
+            across existing chain hops). Verified under row locks inside the
+            worker seal door (`409 credential_revoked` /
+            `credential_revision_mismatch`).
 
     ProviderEffortModel:
       type: object

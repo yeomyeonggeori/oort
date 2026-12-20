@@ -133,6 +133,8 @@ pub const MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE: &str = "model_vault_install
 /// seal door is unconfigured, unreachable, or fails mutual authentication
 /// (ADR-0228 D4 금1 ②-1, #6665: fail closed, 0 API-side fallback sealing).
 pub const MODEL_VAULT_SEALER_UNAVAILABLE_CODE: &str = "model_vault_sealer_unavailable";
+/// Machine error code returned when new-envelope writes are disabled after v2 rows exist (#7759).
+pub const MODEL_VAULT_WRITE_HELD_CODE: &str = "model_vault_write_held";
 /// Diagnostic for a team key row sealed before its masked state was recorded (#7235): the read
 /// surface opens nothing, so it cannot say more than "check this key" — saving it again records it.
 pub const MODEL_VAULT_MASK_MISSING: &str = "model vault masked state not recorded";
@@ -182,6 +184,13 @@ pub(crate) fn map_seal_client_error(context: &'static str, error: SealClientErro
                     "새 모델 금고 봉투 쓰기가 켜져 있지만 MOMO_INSTANCE_ID가 설정되어 있지 않아 저장할 수 없어요.",
                 );
             }
+            if code == MODEL_VAULT_WRITE_HELD_CODE {
+                return ApiError::coded(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    MODEL_VAULT_WRITE_HELD_CODE,
+                    "새 모델 금고 봉투 쓰기가 꺼져 있어 등록과 갱신이 보류되었어요.",
+                );
+            }
             if code == KEY_REQUIRED_FOR_NEW_ORIGIN {
                 if let (Some(position), Some(from), Some(to)) = (position, from, to) {
                     return ChainKeyRefusal::OriginChanged { position, from, to }.into_api_error();
@@ -215,7 +224,16 @@ pub(crate) fn map_seal_client_error(context: &'static str, error: SealClientErro
                 return ApiError::bad_request(message);
             }
             if status == 409 {
-                return ApiError::new(StatusCode::CONFLICT, message);
+                let static_code = match code.as_str() {
+                    "credential_revoked" => Some("credential_revoked"),
+                    "credential_revision_mismatch" => Some("credential_revision_mismatch"),
+                    "personal_key_revoked" => Some("personal_key_revoked"),
+                    _ => None,
+                };
+                return match static_code {
+                    Some(c) => ApiError::coded(StatusCode::CONFLICT, c, message),
+                    None => ApiError::new(StatusCode::CONFLICT, message),
+                };
             }
             tracing::error!(
                 context,
@@ -707,6 +725,11 @@ pub async fn put(
         .ok_or_else(|| ApiError::bad_request("format must be one of openai, anthropic"))?;
     let credential = requested_credential(&request)?;
     let mode = resolved_mode(request.mode.as_deref())?;
+    if request.expected_updated_at_ms.is_some_and(|ms| ms <= 0) {
+        return Err(ApiError::bad_request(
+            "expectedUpdatedAtMs must be a positive timestamp",
+        ));
+    }
 
     let sealer = require_model_vault_sealer(&state)?;
     let installation_id = require_seal_installation_id(&state)?;
@@ -726,6 +749,7 @@ pub async fn put(
             allowed_destination: base_url,
             mode: mode.as_str().to_string(),
             plaintext: SealPlaintext::new(credential.presentable_bearer()),
+            expected_updated_at_ms: request.expected_updated_at_ms,
         },
     };
     drop(credential);
@@ -1229,6 +1253,11 @@ pub async fn put_chain(
         state.settings.env_provider.allow_local_loopback,
         &request,
     )?;
+    if request.expected_updated_at_ms.is_some_and(|ms| ms <= 0) {
+        return Err(ApiError::bad_request(
+            "expectedUpdatedAtMs must be a positive timestamp",
+        ));
+    }
 
     let sealer = require_model_vault_sealer(&state)?;
     let installation_id = require_seal_installation_id(&state)?;
@@ -1254,7 +1283,10 @@ pub async fn put_chain(
             actor_member_id: principal.member_id,
             via_token_id: audit_via_token_id(&principal),
         },
-        payload: SealPayload::TeamFallbackChain { entries },
+        payload: SealPayload::TeamFallbackChain {
+            entries,
+            expected_updated_at_ms: request.expected_updated_at_ms,
+        },
     };
 
     let sealed = sealer
@@ -1437,6 +1469,7 @@ mod tests {
                 token_endpoint: None,
             }),
             format: format.map(str::to_string),
+            expected_updated_at_ms: None,
         };
         for format in [None, Some("openai")] {
             let error = requested_credential(&request(format))
@@ -1462,6 +1495,7 @@ mod tests {
             mode: None,
             oauth: None,
             format: format.map(str::to_string),
+            expected_updated_at_ms: None,
         };
         for format in [None, Some("anthropic")] {
             for bearer in [
@@ -1496,7 +1530,10 @@ mod tests {
         validated_chain_entries(
             environment,
             allow_loopback,
-            &PutProviderChainRequest { entries },
+            &PutProviderChainRequest {
+                entries,
+                expected_updated_at_ms: None,
+            },
         )
     }
 
@@ -1879,5 +1916,76 @@ mod tests {
         let down = map_probe_client_error(SealClientError::Unreachable);
         assert_eq!(down.status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(down.code, Some(MODEL_VAULT_SEALER_UNAVAILABLE_CODE));
+    }
+
+    #[test]
+    fn concurrency_and_replace_request_fields_are_optional_and_closed_world() {
+        let link_without: PutProviderLinkRequest = serde_json::from_value(serde_json::json!({
+            "baseUrl": "https://api.openai.com/v1",
+            "bearer": "sk-live-abcdefgh"
+        }))
+        .expect("PutProviderLinkRequest without expectedUpdatedAtMs");
+        assert_eq!(link_without.expected_updated_at_ms, None);
+
+        let link_with: PutProviderLinkRequest = serde_json::from_value(serde_json::json!({
+            "baseUrl": "https://api.openai.com/v1",
+            "bearer": "sk-live-abcdefgh",
+            "expectedUpdatedAtMs": 1_700_000_000_001i64
+        }))
+        .expect("PutProviderLinkRequest with expectedUpdatedAtMs");
+        assert_eq!(link_with.expected_updated_at_ms, Some(1_700_000_000_001));
+
+        assert!(
+            serde_json::from_value::<PutProviderLinkRequest>(serde_json::json!({
+                "baseUrl": "https://api.openai.com/v1",
+                "bearer": "sk-live-abcdefgh",
+                "unexpectedField": 1
+            }))
+            .is_err()
+        );
+
+        let chain_without: PutProviderChainRequest = serde_json::from_value(serde_json::json!({
+            "entries": []
+        }))
+        .expect("PutProviderChainRequest without expectedUpdatedAtMs");
+        assert_eq!(chain_without.expected_updated_at_ms, None);
+
+        let chain_with: PutProviderChainRequest = serde_json::from_value(serde_json::json!({
+            "entries": [],
+            "expectedUpdatedAtMs": 1_700_000_000_002i64
+        }))
+        .expect("PutProviderChainRequest with expectedUpdatedAtMs");
+        assert_eq!(chain_with.expected_updated_at_ms, Some(1_700_000_000_002));
+
+        let owner = Uuid::new_v4();
+        let old_id = Uuid::new_v4();
+        let personal_without: crate::dto::IssuePersonalKeyRequest =
+            serde_json::from_value(serde_json::json!({
+                "ownerMemberId": owner,
+                "apiKey": "sk-live-abcdefgh",
+                "baseUrl": "https://api.openai.com/v1"
+            }))
+            .expect("IssuePersonalKeyRequest without replaceLinkId");
+        assert_eq!(personal_without.replace_link_id, None);
+
+        let personal_with: crate::dto::IssuePersonalKeyRequest =
+            serde_json::from_value(serde_json::json!({
+                "ownerMemberId": owner,
+                "apiKey": "sk-live-abcdefgh",
+                "baseUrl": "https://api.openai.com/v1",
+                "replaceLinkId": old_id
+            }))
+            .expect("IssuePersonalKeyRequest with replaceLinkId");
+        assert_eq!(personal_with.replace_link_id, Some(old_id));
+
+        assert!(
+            serde_json::from_value::<crate::dto::IssuePersonalKeyRequest>(serde_json::json!({
+                "ownerMemberId": owner,
+                "apiKey": "sk-live-abcdefgh",
+                "baseUrl": "https://api.openai.com/v1",
+                "unexpectedField": true
+            }))
+            .is_err()
+        );
     }
 }
