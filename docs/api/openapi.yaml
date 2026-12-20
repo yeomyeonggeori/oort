@@ -13106,6 +13106,226 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/agents/{agentId}/transfer-to-team:
+    post:
+      tags: [agents]
+      operationId: transferAgentToTeam
+      summary: Transfer a co-managed team agent to full team ownership.
+      description: >
+        ADR-0229 D1-4 · R16 · ADR-0198 증보 3 D9 · ADR-0228 위협 (#7787). Behind
+        `MOMO_AGENT_PROMOTION_ENABLED` (default off; answers 404 before DB access).
+        Requires a full human app session from the current active non-guest co-managing
+        owner. Re-evaluates live co-managing owner qualification (never reuses promotion
+        proposal decisions), detaches personal subscription and personal key by default
+        unless explicitly re-selected with `ownerPaysConfirmed: true`, always closes
+        retained personal app allowance on the agent while keeping the owner's `plugin_grant`
+        intact, clears `coManagingOwnerId`, preserves `member.id` and live channel read
+        grants, and records notifications to workspace admins and live grant approvers
+        (masking invisible private channel names and IDs) plus one audit row in the same
+        transaction. Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransferAgentToTeamRequest"
+      responses:
+        "200":
+          description: Agent transferred to full team ownership.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentOwnershipTransitionResponse"
+        "400":
+          description: Invalid payload or missing ownerPaysConfirmed when keeping personal subscription or key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active non-guest co-managing owner on a full human session required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Promotion feature disabled or agent not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Classification pending or agent is not a classified team agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/revert-to-personal:
+    post:
+      tags: [agents]
+      operationId: revertAgentToPersonal
+      summary: Revert a team agent that was promoted from personal back to personal ownership.
+      description: >
+        ADR-0229 D1-4 · R16 · ADR-0198 증보 3 D9 (#7787). Behind
+        `MOMO_AGENT_PROMOTION_ENABLED` (default off; answers 404 before DB access).
+        Requires a full human app session from the current active non-guest co-managing
+        owner AND verified promotion history (`promoted_from_personal` + matching
+        un-reverted promotion proposal). Team-created agents are refused with 409.
+        Detaches team connections (provider pin, team default AI `model_source`, team
+        execution profile preferences, waiting team subscription turns), disables
+        teammate calls until re-enabled by the owner, preserves `member.id` and live
+        channel read grants, and records notifications to workspace admins and live
+        grant approvers plus one audit row in the same transaction. Always responds
+        with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevertAgentToPersonalRequest"
+      responses:
+        "200":
+          description: Agent reverted to personal ownership.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentOwnershipTransitionResponse"
+        "400":
+          description: Invalid payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active non-guest co-managing owner on a full human session required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Promotion feature disabled or agent not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Classification pending, agent not team, or agent was not promoted from personal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agents/{agentId}/personal-connections/detach:
+    post:
+      tags: [agents]
+      operationId: detachAgentPersonalConnections
+      summary: Detach the caller's own retained personal subscription or key from a team agent.
+      description: >
+        ADR-0229 R16 · ADR-0198 증보 3 D9 · ADR-0228 위협 (#7787). Available on a full
+        human app session to the owner of a retained personal subscription or personal
+        key on a team agent (including after transfer to team). Detaches only the
+        selected connection(s) without deleting or revoking the owner's underlying
+        `personal_provider_link`. Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DetachPersonalConnectionsRequest"
+      responses:
+        "200":
+          description: Selected personal connection(s) detached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetachPersonalConnectionsResponse"
+        "400":
+          description: Invalid payload or no connection selected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not the owner of the retained personal connection on this agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Agent not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Classification pending or agent not team.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/agent-ownership-notifications:
+    get:
+      tags: [agents]
+      operationId: listAgentOwnershipNotifications
+      summary: List the caller's own agent ownership transition notifications.
+      description: >
+        ADR-0198 증보 3 D9 · ADR-0229 R16 (#7787). Caller-bound (`recipient_member_id = caller`)
+        on a full human app session. Returns remaining live channel grant places/tiers and
+        team-memory grant status; channels not currently visible to the caller have
+        `channelId` and `channelName` masked to `null` (`channelVisible: false`).
+        Always responds with `Cache-Control: no-store`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 200}}
+      responses:
+        "200":
+          description: Caller's ownership transition notifications.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentOwnershipNotificationListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Full human app session required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/huddles:
     post:
       tags: [huddles]
@@ -32901,6 +33121,137 @@ components:
           nullable: true
           allOf:
             - {$ref: "#/components/schemas/PromotionConnections"}
+
+    TransferAgentToTeamRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        keepPersonalSubscription: {type: boolean, default: false}
+        keepPersonalKey: {type: boolean, default: false}
+        ownerPaysConfirmed: {type: boolean, default: false}
+
+    RevertAgentToPersonalRequest:
+      type: object
+      additionalProperties: false
+      properties: {}
+
+    DetachPersonalConnectionsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        detachPersonalSubscription: {type: boolean, default: false}
+        detachPersonalKey: {type: boolean, default: false}
+
+    OwnershipTransitionConnections:
+      type: object
+      required: [personalSubscription, personalKey, personalApp, ownerPaysConfirmed]
+      properties:
+        personalSubscription: {type: string, enum: [none, detached, retained]}
+        personalKey: {type: string, enum: [none, detached, retained]}
+        personalApp: {type: string, enum: [none, detached, restored]}
+        ownerPaysConfirmed: {type: boolean}
+
+    DetachedTeamConnections:
+      type: object
+      required:
+        - providerPinDetached
+        - modelSourceReset
+        - executionProfileReset
+        - waitingTeamTurnsCancelled
+        - teammateCallsDisabled
+      properties:
+        providerPinDetached: {type: boolean}
+        modelSourceReset: {type: boolean}
+        executionProfileReset: {type: boolean}
+        waitingTeamTurnsCancelled: {type: integer, format: int64, minimum: 0}
+        teammateCallsDisabled: {type: boolean}
+
+    AgentOwnershipTransitionResponse:
+      type: object
+      required:
+        - schema
+        - transitionId
+        - agentId
+        - transitionKind
+        - classification
+        - coManagingOwnerId
+        - sourcePromotionProposalId
+        - connections
+        - teamMemoryAllowed
+        - remainingGrantCount
+        - notifiedRecipientCount
+        - changed
+      properties:
+        schema: {type: string, enum: [momo.agent.ownership_transition.v1]}
+        transitionId: {type: string, format: uuid}
+        agentId: {type: string, format: uuid}
+        transitionKind: {type: string, enum: [transfer_to_team, revert_to_personal]}
+        classification: {type: string, enum: [personal, team]}
+        coManagingOwnerId: {type: string, format: uuid, nullable: true}
+        sourcePromotionProposalId: {type: string, format: uuid, nullable: true}
+        connections:
+          $ref: "#/components/schemas/OwnershipTransitionConnections"
+        detachedTeamConnections:
+          $ref: "#/components/schemas/DetachedTeamConnections"
+        teamMemoryAllowed: {type: boolean}
+        remainingGrantCount: {type: integer, minimum: 0}
+        notifiedRecipientCount: {type: integer, minimum: 0}
+        changed: {type: boolean}
+
+    DetachPersonalConnectionsResponse:
+      type: object
+      required: [schema, transitionId, agentId, changed, connections]
+      properties:
+        schema: {type: string, enum: [momo.agent.personal_connections_detach.v1]}
+        transitionId: {type: string, format: uuid, nullable: true}
+        agentId: {type: string, format: uuid}
+        changed: {type: boolean}
+        connections:
+          $ref: "#/components/schemas/OwnershipTransitionConnections"
+
+    RemainingChannelGrantNotice:
+      type: object
+      required: [grantId, channelId, channelName, channelVisible, tier]
+      properties:
+        grantId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid, nullable: true}
+        channelName: {type: string, nullable: true}
+        channelVisible: {type: boolean}
+        tier: {type: string, enum: [mention_thread, since_approved, history]}
+
+    AgentOwnershipNotification:
+      type: object
+      required:
+        - id
+        - transitionId
+        - agentMemberId
+        - transitionKind
+        - teamMemoryAllowed
+        - remainingGrants
+        - summaryLine
+        - createdAtMs
+        - readAtMs
+      properties:
+        id: {type: string, format: uuid}
+        transitionId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        transitionKind: {type: string, enum: [transfer_to_team, revert_to_personal]}
+        teamMemoryAllowed: {type: boolean}
+        remainingGrants:
+          type: array
+          items: {$ref: "#/components/schemas/RemainingChannelGrantNotice"}
+        summaryLine: {type: string}
+        createdAtMs: {type: integer, format: int64}
+        readAtMs: {type: integer, format: int64, nullable: true}
+
+    AgentOwnershipNotificationListResponse:
+      type: object
+      required: [schema, notifications]
+      properties:
+        schema: {type: string, enum: [momo.agent.ownership_notifications.v1]}
+        notifications:
+          type: array
+          items: {$ref: "#/components/schemas/AgentOwnershipNotification"}
 
     CreateChannelRequest:
       type: object

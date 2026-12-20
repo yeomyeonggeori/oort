@@ -42,6 +42,7 @@ const SITES: &[Site] = &[
     ("bins/momo-notifier/src/team_memory_rollout_sweep.rs", "emit_rollout_notification_frame_in_tx", 1, &[("user", "memory.agent_grant.admin_notified")]),
     ("bins/momo-server/src/routes/agent_mentions.rs", "enqueue_turn_in_tx", 1, &[("agentwork", "agent.job")]),
     ("bins/momo-server/src/routes/agent_owner_notifications.rs", "emit_owner_notification_frame_in_tx", 1, &[("user", "agent.owner_notified")]),
+    ("bins/momo-server/src/routes/agent_promotion.rs", "emit_ownership_transition_notifications_in_tx", 1, &[("user", "agent.ownership_transition.notified")]),
     ("bins/momo-server/src/routes/agent_runs.rs", "cancel_run_and_cleanup_in_tx", 1, &[("ch", "approval.decided")]),
     ("bins/momo-server/src/routes/agent_runs.rs", "create", 1, &[("agentwork", "agent.job")]),
     ("bins/momo-server/src/routes/agent_team_memory_grants.rs", "emit_team_memory_admin_notification_frame_in_tx", 1, &[("user", "memory.agent_grant.admin_notified")]),

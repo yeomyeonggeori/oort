@@ -70,8 +70,8 @@
     "totalRows": 99,
     "roleCount": 7,
     "totalCells": 693,
-    "verifiedRows": 15,
-    "unverifiedRows": 84
+    "verifiedRows": 16,
+    "unverifiedRows": 83
   },
   "rows": [
     {
@@ -425,9 +425,12 @@
         "self_agent": "×",
         "operator": "×"
       },
-      "status": "unverified",
+      "status": "verified",
       "ledger": {
-        "ownerSlot": "승2·승3 · 승격·양도"
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r16_co_owner_transfer_and_revert_matrix"
+        ],
+        "evidence": "POST /v1/workspaces/{ws}/agents/{agent}/transfer-to-team 및 /revert-to-personal 실제 입구에서 7역할(공간 관리자·채널 관리자·일반 멤버·게스트·자신·설치 운영자[대상 공간 일반 멤버+운영자 자격 및 공간 밖 설치 운영자] × 403, 주인 ◐: 함께 관리하는 활성 주인은 양도·승격 에이전트 되돌리기 200, 양도 뒤 옛 주인의 재양도·되돌리기 403, 게스트·정지 주인 403, 팀으로 처음 등록한 에이전트의 되돌리기 409 promotion_history_required) 검증"
       }
     },
     {
