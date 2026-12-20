@@ -7914,6 +7914,8 @@
         without an agent and `open_work` with one; `pull_request` is refused until a
         repository allowlist exists. Changing the assigned agent or raising `automationStage`
         writes one audit row and one server-only channel notice (`webhook_settings_changed`).
+        Admin execution-site confirmations (`confirmExternalPayload`, `confirmUnrestrictedTools`)
+        are stored per assigned agent and reset whenever `assignedAgentId` changes.
       security:
         - bearerAuth: []
       parameters:
@@ -7933,7 +7935,7 @@
               schema:
                 $ref: "#/components/schemas/WebhookUpdateResponse"
         "400":
-          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), or `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`).
+          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`), or execution-site confirmation without an assigned agent (`execution_site_confirmation_requires_agent`).
           content:
             application/json:
               schema:

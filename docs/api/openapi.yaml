@@ -20931,6 +20931,8 @@ paths:
         without an agent and `open_work` with one; `pull_request` is refused until a
         repository allowlist exists. Changing the assigned agent or raising `automationStage`
         writes one audit row and one server-only channel notice (`webhook_settings_changed`).
+        Admin execution-site confirmations (`confirmExternalPayload`, `confirmUnrestrictedTools`)
+        are stored per assigned agent and reset whenever `assignedAgentId` changes.
       security:
         - bearerAuth: []
       parameters:
@@ -20950,7 +20952,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WebhookUpdateResponse"
         "400":
-          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), or `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`).
+          description: Empty update, unknown field, invalid setting value, ineligible assigned agent (`invalid_assigned_agent`), `pull_request` without a repository allowlist (`pull_request_stage_requires_repo_allowlist`), or execution-site confirmation without an assigned agent (`execution_site_confirmation_requires_agent`).
           content:
             application/json:
               schema:
@@ -38727,6 +38729,8 @@ components:
         automationStage:
           type: string
           enum: [notify_only, open_work, pull_request]
+        confirmExternalPayload: {type: boolean}
+        confirmUnrestrictedTools: {type: boolean}
 
     WebhookUpdateResponse:
       type: object
@@ -38737,7 +38741,7 @@ components:
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, externalPayloadConfirmed, unrestrictedToolsConfirmed, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -38774,6 +38778,14 @@ components:
         automationStage:
           type: string
           enum: [notify_only, open_work, pull_request]
+        externalPayloadConfirmed: {type: boolean}
+        unrestrictedToolsConfirmed: {type: boolean}
+        externalPayloadConfirmedAtMs:
+          type: integer
+          format: int64
+        unrestrictedToolsConfirmedAtMs:
+          type: integer
+          format: int64
         createdAtMs:
           type: integer
           format: int64

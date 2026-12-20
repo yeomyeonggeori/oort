@@ -65,6 +65,8 @@ const ALGORITHM: &str = "HMAC-SHA256";
 const WEBHOOK_RAW_PAYLOAD_PERSON_ONLY: &str = "webhook payload requires a person's app session";
 
 fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
+    let external_payload_confirmed = row.external_payload_confirmed();
+    let unrestricted_tools_confirmed = row.unrestricted_tools_confirmed();
     WebhookInstallationDto {
         id: row.id.to_string(),
         channel_id: row.channel_id.to_string(),
@@ -79,6 +81,16 @@ fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
         signal_severity: row.signal_severity.as_db_label().to_string(),
         group_key_path: row.group_key_path,
         automation_stage: row.automation_stage.as_db_label().to_string(),
+        external_payload_confirmed,
+        unrestricted_tools_confirmed,
+        external_payload_confirmed_at_ms: external_payload_confirmed
+            .then_some(row.external_payload_confirmed_at)
+            .flatten()
+            .map(epoch_ms),
+        unrestricted_tools_confirmed_at_ms: unrestricted_tools_confirmed
+            .then_some(row.unrestricted_tools_confirmed_at)
+            .flatten()
+            .map(epoch_ms),
         created_at_ms: epoch_ms(row.created_at),
         updated_at_ms: epoch_ms(row.updated_at),
     }
@@ -450,6 +462,8 @@ pub async fn update(
             Some(parsed)
         }
     };
+    let target_ext_confirm = request.confirm_external_payload;
+    let target_tools_confirm = request.confirm_unrestricted_tools;
     if target_status.is_none()
         && target_auto.is_none()
         && target_agent.is_none()
@@ -457,6 +471,8 @@ pub async fn update(
         && target_severity.is_none()
         && target_path.is_none()
         && target_stage.is_none()
+        && target_ext_confirm.is_none()
+        && target_tools_confirm.is_none()
     {
         return Err(ApiError::bad_request(
             "at least one setting must be provided",
@@ -512,6 +528,32 @@ pub async fn update(
                     None if target_agent.is_some() => default_automation_stage(next_agent),
                     None => row.automation_stage,
                 };
+                let (next_ext_confirm, next_tools_confirm) = if next_agent.is_none() {
+                    if target_ext_confirm == Some(true) || target_tools_confirm == Some(true) {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::BAD_REQUEST,
+                            "execution_site_confirmation_requires_agent",
+                            "execution site confirmation requires an assigned agent",
+                        )));
+                    }
+                    (false, false)
+                } else {
+                    let agent_changed = next_agent != row.assigned_agent_id;
+                    let base_ext = if agent_changed {
+                        false
+                    } else {
+                        row.external_payload_confirmed()
+                    };
+                    let base_tools = if agent_changed {
+                        false
+                    } else {
+                        row.unrestricted_tools_confirmed()
+                    };
+                    (
+                        target_ext_confirm.unwrap_or(base_ext),
+                        target_tools_confirm.unwrap_or(base_tools),
+                    )
+                };
                 if next_status == row.ingress_status
                     && next_auto == row.automation_paused
                     && next_agent == row.assigned_agent_id
@@ -519,6 +561,8 @@ pub async fn update(
                     && next_severity == row.signal_severity
                     && next_path == row.group_key_path
                     && next_stage == row.automation_stage
+                    && next_ext_confirm == row.external_payload_confirmed()
+                    && next_tools_confirm == row.unrestricted_tools_confirmed()
                 {
                     return Ok(Ok(row));
                 }
@@ -534,6 +578,8 @@ pub async fn update(
                         signal_severity: next_severity,
                         group_key_path: next_path.as_deref(),
                         automation_stage: next_stage,
+                        external_payload_confirmed: next_ext_confirm,
+                        unrestricted_tools_confirmed: next_tools_confirm,
                     },
                     member_id,
                     via_token,
@@ -952,6 +998,10 @@ mod tests {
             signal_severity: "normal".into(),
             group_key_path: None,
             automation_stage: "notify_only".into(),
+            external_payload_confirmed: false,
+            unrestricted_tools_confirmed: false,
+            external_payload_confirmed_at_ms: None,
+            unrestricted_tools_confirmed_at_ms: None,
             created_at_ms: 1,
             updated_at_ms: 2,
         }
@@ -1066,7 +1116,7 @@ mod tests {
     #[test]
     fn update_request_accepts_signal_settings_and_rejects_multi_agent_or_unknown() {
         let ok: UpdateWebhookRequest = serde_json::from_str(
-            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work"}"#,
+            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work","confirmExternalPayload":true,"confirmUnrestrictedTools":false}"#,
         )
         .expect("valid settings");
         assert_eq!(ok.ingress_status.as_deref(), Some("paused"));
@@ -1079,16 +1129,22 @@ mod tests {
             Some(Some(vec!["ticket".into(), "id".into()]))
         );
         assert_eq!(ok.automation_stage.as_deref(), Some("open_work"));
+        assert_eq!(ok.confirm_external_payload, Some(true));
+        assert_eq!(ok.confirm_unrestricted_tools, Some(false));
 
         let absent: UpdateWebhookRequest =
             serde_json::from_str(r#"{"signalType":"alert"}"#).expect("partial");
         assert_eq!(absent.assigned_agent_id, None);
         assert_eq!(absent.group_key_path, None);
+        assert_eq!(absent.confirm_external_payload, None);
+        assert_eq!(absent.confirm_unrestricted_tools, None);
 
         for bad in [
             r#"{"ingressStatus":"paused","extra":1}"#,
             r#"{"assignedAgentId":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
             r#"{"assignedAgentIds":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
+            r#"{"confirmExternalPayload":"true"}"#,
+            r#"{"confirmUnrestrictedTools":1}"#,
         ] {
             assert!(
                 serde_json::from_str::<UpdateWebhookRequest>(bad).is_err(),

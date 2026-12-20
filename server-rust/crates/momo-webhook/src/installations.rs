@@ -117,6 +117,11 @@ pub struct InstallationRow {
     pub signal_severity: SignalSeverity,
     pub group_key_path: Option<Vec<String>>,
     pub automation_stage: AutomationStage,
+    pub execution_site_confirmed_agent_id: Option<Uuid>,
+    pub external_payload_confirmed_at: Option<DateTime<Utc>>,
+    pub external_payload_confirmed_by: Option<Uuid>,
+    pub unrestricted_tools_confirmed_at: Option<DateTime<Utc>>,
+    pub unrestricted_tools_confirmed_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -125,11 +130,27 @@ impl InstallationRow {
     pub fn is_active(&self) -> bool {
         self.status == "active"
     }
+
+    pub fn external_payload_confirmed(&self) -> bool {
+        self.assigned_agent_id.is_some()
+            && self.assigned_agent_id == self.execution_site_confirmed_agent_id
+            && self.external_payload_confirmed_at.is_some()
+            && self.external_payload_confirmed_by.is_some()
+    }
+
+    pub fn unrestricted_tools_confirmed(&self) -> bool {
+        self.assigned_agent_id.is_some()
+            && self.assigned_agent_id == self.execution_site_confirmed_agent_id
+            && self.unrestricted_tools_confirmed_at.is_some()
+            && self.unrestricted_tools_confirmed_by.is_some()
+    }
 }
 
 const PROJECTION: &str = "id, channel_id, author_member_id, mode, label, revoked_at, \
     ingress_status, automation_paused, assigned_agent_id, signal_type, signal_severity, \
-    group_key_path, automation_stage, created_at, updated_at";
+    group_key_path, automation_stage, execution_site_confirmed_agent_id, \
+    external_payload_confirmed_at, external_payload_confirmed_by, \
+    unrestricted_tools_confirmed_at, unrestricted_tools_confirmed_by, created_at, updated_at";
 
 fn decode(row: &sqlx::postgres::PgRow) -> Result<InstallationRow, sqlx::Error> {
     let revoked_at: Option<DateTime<Utc>> = row.try_get("revoked_at")?;
@@ -163,6 +184,11 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<InstallationRow, sqlx::Error> {
         group_key_path: row.try_get("group_key_path")?,
         automation_stage: AutomationStage::parse(&automation_stage_raw)
             .unwrap_or(AutomationStage::NotifyOnly),
+        execution_site_confirmed_agent_id: row.try_get("execution_site_confirmed_agent_id")?,
+        external_payload_confirmed_at: row.try_get("external_payload_confirmed_at")?,
+        external_payload_confirmed_by: row.try_get("external_payload_confirmed_by")?,
+        unrestricted_tools_confirmed_at: row.try_get("unrestricted_tools_confirmed_at")?,
+        unrestricted_tools_confirmed_by: row.try_get("unrestricted_tools_confirmed_by")?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
@@ -713,6 +739,8 @@ pub struct InstallationSettingsUpdate<'a> {
     pub signal_severity: SignalSeverity,
     pub group_key_path: Option<&'a [String]>,
     pub automation_stage: AutomationStage,
+    pub external_payload_confirmed: bool,
+    pub unrestricted_tools_confirmed: bool,
 }
 
 /// Update controls and signal settings on a non-revoked installation, recording one audit row
@@ -725,6 +753,18 @@ pub async fn update_installation_settings(
     actor_member_id: Uuid,
     via_token_id: Option<Uuid>,
 ) -> Result<InstallationRow, DbError> {
+    let prev_ext = installation.external_payload_confirmed();
+    let prev_tools = installation.unrestricted_tools_confirmed();
+    let same_agent = next.assigned_agent_id == installation.assigned_agent_id;
+    let confirmed_agent_id = if next.external_payload_confirmed || next.unrestricted_tools_confirmed
+    {
+        next.assigned_agent_id
+    } else {
+        None
+    };
+    let preserve_ext = next.external_payload_confirmed && prev_ext && same_agent;
+    let preserve_tools = next.unrestricted_tools_confirmed && prev_tools && same_agent;
+
     write_audit(
         conn,
         &AuditEntry::new(workspace_id, "webhook.updated")
@@ -750,6 +790,10 @@ pub async fn update_installation_settings(
                     "to_group_key_path": next.group_key_path,
                     "from_automation_stage": installation.automation_stage.as_db_label(),
                     "to_automation_stage": next.automation_stage.as_db_label(),
+                    "from_external_payload_confirmed": prev_ext,
+                    "to_external_payload_confirmed": next.external_payload_confirmed,
+                    "from_unrestricted_tools_confirmed": prev_tools,
+                    "to_unrestricted_tools_confirmed": next.unrestricted_tools_confirmed,
                 }),
             ),
     )
@@ -759,7 +803,24 @@ pub async fn update_installation_settings(
         "UPDATE webhook_installation \
             SET ingress_status = $3, automation_paused = $4, assigned_agent_id = $5, \
                 signal_type = $6, signal_severity = $7, group_key_path = $8, \
-                automation_stage = $9, updated_at = now() \
+                automation_stage = $9, execution_site_confirmed_agent_id = $10, \
+                external_payload_confirmed_at = CASE \
+                  WHEN NOT $11 THEN NULL \
+                  WHEN $12 THEN external_payload_confirmed_at \
+                  ELSE now() END, \
+                external_payload_confirmed_by = CASE \
+                  WHEN NOT $11 THEN NULL \
+                  WHEN $12 THEN external_payload_confirmed_by \
+                  ELSE $15 END, \
+                unrestricted_tools_confirmed_at = CASE \
+                  WHEN NOT $13 THEN NULL \
+                  WHEN $14 THEN unrestricted_tools_confirmed_at \
+                  ELSE now() END, \
+                unrestricted_tools_confirmed_by = CASE \
+                  WHEN NOT $13 THEN NULL \
+                  WHEN $14 THEN unrestricted_tools_confirmed_by \
+                  ELSE $15 END, \
+                updated_at = now() \
           WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL \
         RETURNING {PROJECTION}"
     ))
@@ -772,6 +833,12 @@ pub async fn update_installation_settings(
     .bind(next.signal_severity.as_db_label())
     .bind(next.group_key_path)
     .bind(next.automation_stage.as_db_label())
+    .bind(confirmed_agent_id)
+    .bind(next.external_payload_confirmed)
+    .bind(preserve_ext)
+    .bind(next.unrestricted_tools_confirmed)
+    .bind(preserve_tools)
+    .bind(actor_member_id)
     .fetch_one(&mut *conn)
     .await?;
 
@@ -801,6 +868,8 @@ pub async fn update_installation_controls(
             signal_severity: installation.signal_severity,
             group_key_path: installation.group_key_path.as_deref(),
             automation_stage: installation.automation_stage,
+            external_payload_confirmed: installation.external_payload_confirmed(),
+            unrestricted_tools_confirmed: installation.unrestricted_tools_confirmed(),
         },
         actor_member_id,
         via_token_id,

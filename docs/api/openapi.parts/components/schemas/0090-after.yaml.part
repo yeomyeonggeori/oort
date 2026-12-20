@@ -3493,6 +3493,8 @@
         automationStage:
           type: string
           enum: [notify_only, open_work, pull_request]
+        confirmExternalPayload: {type: boolean}
+        confirmUnrestrictedTools: {type: boolean}
 
     WebhookUpdateResponse:
       type: object
@@ -3503,7 +3505,7 @@
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, externalPayloadConfirmed, unrestrictedToolsConfirmed, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -3540,6 +3542,14 @@
         automationStage:
           type: string
           enum: [notify_only, open_work, pull_request]
+        externalPayloadConfirmed: {type: boolean}
+        unrestrictedToolsConfirmed: {type: boolean}
+        externalPayloadConfirmedAtMs:
+          type: integer
+          format: int64
+        unrestrictedToolsConfirmedAtMs:
+          type: integer
+          format: int64
         createdAtMs:
           type: integer
           format: int64
