@@ -9125,3 +9125,69 @@ export function isInboxAbsent(error: unknown): boolean {
 export async function removeDmAgent(workspaceId: string, channelId: string, agentId: string): Promise<void> {
   await request<unknown>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/dm-agents/${encodeURIComponent(agentId)}`, { method: "DELETE" });
 }
+
+// ---- Team agent rest & wake (ADR-0229 D1-8 · R17 · D3, ADR-0228 D1, #7885) -
+export const TEAM_AGENT_LIFECYCLE_STATUSES = ["active", "resting", "archived"] as const;
+export type TeamAgentLifecycleStatus = (typeof TEAM_AGENT_LIFECYCLE_STATUSES)[number];
+const TEAM_AGENT_LIFECYCLE_STATUS_SET: ReadonlySet<string> = new Set(TEAM_AGENT_LIFECYCLE_STATUSES);
+export const TEAM_AGENT_HIGHER_STOP_ACTIVE_CODE = "team_agent_higher_stop_active" as const;
+export const TEAM_AGENT_ARCHIVED_CODE = "team_agent_archived" as const;
+export const TEAM_AGENT_REQUIRED_CODE = "team_agent_required" as const;
+export interface TeamAgentLifecycleResponse {
+  agentMemberId: string; lifecycleStatus: TeamAgentLifecycleStatus; paused: boolean;
+  pausedByAdmin: boolean; archivedAtMs: number | null; restoredAtMs: number | null; changed: boolean;
+}
+export interface TeamAgentRestWakeOptions { signal?: AbortSignal }
+export interface TeamAgentLifecycleExpectation { agentMemberId?: string; action?: "rest" | "wake" }
+
+/** True when wake was refused because a higher-level stop (`paused_by_admin` or suspension) is active. */
+export function isTeamAgentHigherStopError(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 409 && error.code === TEAM_AGENT_HIGHER_STOP_ACTIVE_CODE;
+}
+function nullableSafeIntField(source: Record<string, unknown>, key: string): number | null {
+  if (!(key in source)) throw new WireShapeError();
+  const value = source[key];
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new WireShapeError();
+  return value;
+}
+
+/** Parse OpenAPI `TeamAgentLifecycleResponse` with whitelist copy and action/state consistency checks. */
+export function teamAgentLifecycleFromWire(value: unknown, expected?: TeamAgentLifecycleExpectation): TeamAgentLifecycleResponse {
+  const source = responseRecord(value), agentMemberId = requiredIdField(source, "agentMemberId");
+  const expectedAgent = expected?.agentMemberId?.trim().toLowerCase() || undefined;
+  if (expectedAgent !== undefined && agentMemberId !== expectedAgent) throw new WireShapeError();
+  const lifecycleStatus = str(source, "lifecycleStatus"), paused = bool(source, "paused");
+  const pausedByAdmin = bool(source, "pausedByAdmin"), changed = bool(source, "changed");
+  if (!lifecycleStatus || !TEAM_AGENT_LIFECYCLE_STATUS_SET.has(lifecycleStatus) || paused === undefined || pausedByAdmin === undefined || changed === undefined) throw new WireShapeError();
+  const archivedAtMs = nullableSafeIntField(source, "archivedAtMs"), restoredAtMs = nullableSafeIntField(source, "restoredAtMs");
+  if ((!paused && pausedByAdmin) || (lifecycleStatus === "active" && (paused || archivedAtMs !== null)) ||
+    (lifecycleStatus === "resting" && (!paused || archivedAtMs !== null)) || (lifecycleStatus === "archived" && archivedAtMs === null) ||
+    (expected?.action === "rest" && lifecycleStatus !== "resting") || (expected?.action === "wake" && lifecycleStatus !== "active")) {
+    throw new WireShapeError();
+  }
+  return { agentMemberId, lifecycleStatus: lifecycleStatus as TeamAgentLifecycleStatus, paused, pausedByAdmin, archivedAtMs, restoredAtMs, changed };
+}
+
+async function postTeamAgentRestWake(
+  workspaceId: string, agentMemberId: string, action: "rest" | "wake", options: TeamAgentRestWakeOptions = {}
+): Promise<TeamAgentLifecycleResponse> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentMemberId.trim().toLowerCase();
+  if (!ws || !agent) throw new WireShapeError();
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(
+    `/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/${action}`,
+    { method: "POST", cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) }
+  );
+  if (!isCurrentSession(startedAs)) {
+    throw typeof DOMException === "function" ? new DOMException("Session changed during team agent action.", "AbortError") : Object.assign(new Error("Session changed during team agent action."), { name: "AbortError" });
+  }
+  return teamAgentLifecycleFromWire(raw, { agentMemberId: agent, action });
+}
+
+/** OpenAPI `restTeamAgent`: POST `/v1/workspaces/{ws}/agents/{agent}/rest` (separate from `putAgentPause`). */
+export const restTeamAgent = (workspaceId: string, agentMemberId: string, options?: TeamAgentRestWakeOptions): Promise<TeamAgentLifecycleResponse> =>
+  postTeamAgentRestWake(workspaceId, agentMemberId, "rest", options);
+/** OpenAPI `wakeTeamAgent`: POST `/v1/workspaces/{ws}/agents/{agent}/wake` (separate from `putAgentPause`). */
+export const wakeTeamAgent = (workspaceId: string, agentMemberId: string, options?: TeamAgentRestWakeOptions): Promise<TeamAgentLifecycleResponse> =>
+  postTeamAgentRestWake(workspaceId, agentMemberId, "wake", options);
