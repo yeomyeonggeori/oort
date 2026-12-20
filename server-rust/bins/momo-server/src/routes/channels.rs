@@ -2129,8 +2129,9 @@ pub async fn downgrade_agent_read_grant(
 /// * Authorized for either this channel's approver (R24: channel admin,
 ///   in-channel workspace admin, or workspace admin fallback when zero active
 ///   in-channel approvers remain) OR the target agent's current active
-///   non-guest human owner (`Personal` -> `owner_human_id`, `Team` ->
-///   `co_managing_owner_id`). Ordinary members, neighbor-channel admins,
+///   non-guest human owner (resolved via [`load_agent_current_owner_in_tx`]:
+///   `Personal` -> `owner_human_id`, `Team` -> active co-managing owner).
+///   Ordinary members, neighbor-channel admins,
 ///   guests (including guest owners), agents, former owners after transfer,
 ///   and cross-workspace callers are refused with 0 writes and 0 audit rows.
 /// * Allowed on archived channels and while `channel_access_layer_enabled` is
