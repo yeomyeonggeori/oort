@@ -3472,6 +3472,28 @@ mod tests {
     }
 
     #[test]
+    fn parsed_branch_rules_summary_evaluates_protection_without_raw_fields() {
+        use momo_settings::github_gate_job::SignalRepoRegistrationRefusal as R;
+        const M: &str = "RAW-BYPASS-MARKER-7834";
+        let raw = json!([{"type": "pull_request", "bypass_actors": [{"note": M}], "parameters": {"required_approving_review_count": 2, "raw": M}}]);
+        let ok = parse_branch_rules(&raw).expect("summary");
+        assert!(ok.check_default_branch_protection().is_ok() && !format!("{ok:?}").contains(M));
+        let (e, d, z) = (
+            json!([]),
+            json!([{"type": "deletion"}]),
+            json!([{"type": "pull_request", "parameters": {"required_approving_review_count": 0}}]),
+        );
+        for (v, err) in [
+            (e, R::NoBranchRules),
+            (d, R::PullRequestNotRequired),
+            (z, R::ApprovingReviewRequired),
+        ] {
+            let s = parse_branch_rules(&v).expect("summary");
+            assert_eq!(s.check_default_branch_protection(), Err(err));
+        }
+    }
+
+    #[test]
     fn secrets_in_transit_print_redacted() {
         const MARK: &str = "SECRET-MARKER-6853";
         let printed = [
