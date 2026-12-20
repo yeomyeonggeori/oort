@@ -5,6 +5,7 @@ import { WireShapeError } from "../../lib/wire";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
 import {
   buildCreateDevCredentialBody,
+  buildRevokeMemberDevCredentialsBody,
   createDevCredential,
   devAccessError,
   getDevAccessPolicy,
@@ -14,7 +15,9 @@ import {
   parseDevCredential,
   parseDevCredentialList,
   parseRevokeDevCredential,
+  parseRevokeMemberDevCredentials,
   revokeDevCredential,
+  revokeMemberDevCredentials,
   type CreateDevCredentialInput,
 } from "./devAccess";
 
@@ -626,5 +629,219 @@ describe("mcp-E3 / mcp-E4 / mcp-E8 wire contract (#7456)", () => {
     ["cappedScopes with non-string", { cappedScopes: ["dev:search", 9] }],
   ])("refuses a credential row with %s", (_name, patch) => {
     expect(() => parseDevCredential({ ...CARD, ...patch })).toThrow(WireShapeError);
+  });
+});
+
+describe("member-wide developer credential revoke (#7878, ADR-0216 D25)", () => {
+  const GUEST_ID = "019f9b10-0000-7000-8000-00000000b003";
+  const CARD_2_ID = "019f9b10-0000-7000-8000-00000000c003";
+  const CARD_3_ID = "019f9b10-0000-7000-8000-00000000c004";
+  const MEMBER_REVOKED = {
+    memberId: SEOYEON,
+    revokedTokens: 4,
+    revokedPendingLogins: 2,
+  };
+
+  it("builds a closed { memberId } body and rejects empty input before fetch", async () => {
+    installHost();
+    const seen = stubFetch(() => jsonResponse(MEMBER_REVOKED));
+    const body = buildRevokeMemberDevCredentialsBody(SEOYEON);
+    expect(body).toEqual({ memberId: SEOYEON });
+    expect(Object.keys(body)).toEqual(["memberId"]);
+    expect(buildRevokeMemberDevCredentialsBody(`  ${SEOYEON}  `)).toEqual({ memberId: SEOYEON });
+
+    expect(() => buildRevokeMemberDevCredentialsBody("")).toThrow(RangeError);
+    expect(() => buildRevokeMemberDevCredentialsBody("   ")).toThrow(RangeError);
+    expect(await caught(revokeMemberDevCredentials(WS, "   "))).toBeInstanceOf(RangeError);
+    expect(seen).toHaveLength(0);
+  });
+
+  it("sends one POST with only memberId and zero DELETE calls even for a member with three live connections", async () => {
+    installHost();
+    const threeConnections = [
+      { ...CARD, id: CARD_2_ID, memberId: SEOYEON, name: "workstation-a" },
+      { ...CARD, id: CARD_3_ID, memberId: SEOYEON, name: "workstation-b" },
+      SESSION,
+      CARD,
+    ];
+    let step = 0;
+    const seen = stubFetch(() => {
+      step += 1;
+      return step === 1 ? jsonResponse({ credentials: threeConnections }) : jsonResponse(MEMBER_REVOKED);
+    });
+
+    const listed = await listDevCredentials(WS, { all: true });
+    expect(listed.filter((row) => row.memberId === SEOYEON)).toHaveLength(3);
+
+    const result = await revokeMemberDevCredentials(WS, SEOYEON);
+    expect(result).toEqual(MEMBER_REVOKED);
+    expect(seen).toHaveLength(2);
+    expect(seen.filter((req) => req.method === "DELETE")).toHaveLength(0);
+    expect(seen[1]).toEqual({
+      url: `https://oort.test/v1/workspaces/${WS}/dev-access/credentials/revoke-member`,
+      method: "POST",
+      body: { memberId: SEOYEON },
+      cache: "no-store",
+    });
+    expect(Object.keys(seen[1]?.body as object)).toEqual(["memberId"]);
+  });
+
+  it("encodes workspaceId in the path and keeps per-credential DELETE separate", async () => {
+    installHost();
+    let step = 0;
+    const seen = stubFetch(() => {
+      step += 1;
+      return step === 1 ? jsonResponse(MEMBER_REVOKED) : jsonResponse(REVOKED);
+    });
+
+    await revokeMemberDevCredentials("ws/odd id", SEOYEON);
+    await revokeDevCredential("ws/odd id", CARD_ID);
+
+    expect(seen[0]?.url).toBe(
+      "https://oort.test/v1/workspaces/ws%2Fodd%20id/dev-access/credentials/revoke-member"
+    );
+    expect(seen[0]?.method).toBe("POST");
+    expect(seen[1]?.url).toBe(
+      `https://oort.test/v1/workspaces/ws%2Fodd%20id/dev-access/credentials/${CARD_ID}`
+    );
+    expect(seen[1]?.method).toBe("DELETE");
+  });
+
+  it("validates memberId case-insensitively, requires non-negative integer counts, and drops extra fields", () => {
+    expect(parseRevokeMemberDevCredentials(MEMBER_REVOKED, SEOYEON)).toEqual(MEMBER_REVOKED);
+    expect(
+      parseRevokeMemberDevCredentials(
+        { memberId: SEOYEON.toLowerCase(), revokedTokens: 0, revokedPendingLogins: 0, extra: "drop" },
+        SEOYEON.toUpperCase()
+      )
+    ).toEqual({ memberId: SEOYEON.toLowerCase(), revokedTokens: 0, revokedPendingLogins: 0 });
+  });
+
+  it.each([
+    ["mismatched memberId", { ...MEMBER_REVOKED, memberId: DOHYUN }],
+    ["missing memberId", omit(MEMBER_REVOKED, "memberId")],
+    ["empty memberId", { ...MEMBER_REVOKED, memberId: "" }],
+    ["missing revokedTokens", omit(MEMBER_REVOKED, "revokedTokens")],
+    ["missing revokedPendingLogins", omit(MEMBER_REVOKED, "revokedPendingLogins")],
+    ["negative revokedTokens", { ...MEMBER_REVOKED, revokedTokens: -1 }],
+    ["negative revokedPendingLogins", { ...MEMBER_REVOKED, revokedPendingLogins: -1 }],
+    ["fractional revokedTokens", { ...MEMBER_REVOKED, revokedTokens: 1.5 }],
+    ["fractional revokedPendingLogins", { ...MEMBER_REVOKED, revokedPendingLogins: 0.5 }],
+    ["string revokedTokens", { ...MEMBER_REVOKED, revokedTokens: "4" }],
+    ["boolean revokedPendingLogins", { ...MEMBER_REVOKED, revokedPendingLogins: false }],
+    ["unsafe integer revokedTokens", { ...MEMBER_REVOKED, revokedTokens: Number.MAX_SAFE_INTEGER + 1 }],
+    ["null payload", null],
+  ])("refuses member revoke response with %s", (_name, payload) => {
+    expect(() => parseRevokeMemberDevCredentials(payload, SEOYEON)).toThrow(WireShapeError);
+  });
+
+  it("returns 0 and 0 on a repeat without summing into the first result", async () => {
+    installHost();
+    const answers = [
+      MEMBER_REVOKED,
+      { memberId: SEOYEON, revokedTokens: 0, revokedPendingLogins: 0 },
+      { memberId: SEOYEON, revokedTokens: 1, revokedPendingLogins: 1 },
+    ];
+    let index = 0;
+    const seen = stubFetch(() => jsonResponse(answers[index++] ?? answers[1]));
+
+    const first = await revokeMemberDevCredentials(WS, SEOYEON);
+    const second = await revokeMemberDevCredentials(WS, SEOYEON);
+    const third = await revokeMemberDevCredentials(WS, SEOYEON);
+
+    expect(first).toEqual({ memberId: SEOYEON, revokedTokens: 4, revokedPendingLogins: 2 });
+    expect(second).toEqual({ memberId: SEOYEON, revokedTokens: 0, revokedPendingLogins: 0 });
+    expect(third).toEqual({ memberId: SEOYEON, revokedTokens: 1, revokedPendingLogins: 1 });
+    expect(seen).toHaveLength(3);
+    expect(seen.every((req) => req.method === "POST")).toBe(true);
+  });
+
+  it.each([
+    ["revoked admin permission (403)", 403, { error: { message: "workspace admin required" } }, "forbidden"],
+    ["revoked session (401)", 401, { error: { message: "invalid or expired token" } }, "unauthorized"],
+    ["developer token caller (403)", 403, { error: { message: "no", code: "dev_route_not_allowed" } }, "forbidden"],
+    ["guest caller (403)", 403, { error: { message: "workspace admin required" } }, "forbidden"],
+    [
+      "same-rank or self target (403)",
+      403,
+      { error: { message: "not permitted to revoke this member's developer credentials" } },
+      "forbidden",
+    ],
+    ["invalid body or workspace (400)", 400, { error: { message: "invalid memberId" } }, "invalid"],
+  ])("never treats %s as success and never retries", async (_label, status, body, kind) => {
+    installHost();
+    const seen = stubFetch(() => jsonResponse(body, status));
+    const error = await caught(revokeMemberDevCredentials(WS, SEOYEON));
+    expect(error).toBeInstanceOf(ApiError);
+    expect(devAccessError(error)).toEqual({ kind });
+    expect(seen).toHaveLength(1);
+  });
+
+  it("refuses a 200 response for a different member and never auto-retries on disconnect or 503", async () => {
+    installHost();
+    const wrongMemberSeen = stubFetch(() => jsonResponse({ ...MEMBER_REVOKED, memberId: DOHYUN }));
+    expect(await caught(revokeMemberDevCredentials(WS, SEOYEON))).toBeInstanceOf(WireShapeError);
+    expect(wrongMemberSeen).toHaveLength(1);
+
+    const dropFetch = vi.fn(async () => {
+      throw new TypeError("connection dropped");
+    });
+    vi.stubGlobal("fetch", dropFetch);
+    const dropError = await caught(revokeMemberDevCredentials(WS, SEOYEON));
+    expect(dropError).toBeInstanceOf(NetworkError);
+    expect(devAccessError(dropError)).toEqual({ kind: "network" });
+    expect(dropFetch).toHaveBeenCalledTimes(1);
+
+    const truncatedSeen = stubFetch(() => new Response('{"memberId":', { status: 200 }));
+    expect(await caught(revokeMemberDevCredentials(WS, SEOYEON))).toBeInstanceOf(WireShapeError);
+    expect(truncatedSeen).toHaveLength(1);
+
+    const busySeen = stubFetch(() =>
+      jsonResponse({ error: { message: "membership change in progress" } }, 503, { "Retry-After": "4" })
+    );
+    const busyError = await caught(revokeMemberDevCredentials(WS, SEOYEON));
+    expect(busyError).toBeInstanceOf(ApiError);
+    expect(devAccessError(busyError)).toEqual({ kind: "busy", retryAfterSeconds: 4 });
+    expect(busySeen).toHaveLength(1);
+  });
+
+  it("contrasts permission-revocation-first refusal against a repeat and preserves guest/channel scope boundaries", async () => {
+    installHost();
+    // Permission revocation finishes first -> 403 refusal stays a failure on both attempts (never 0/0 success).
+    const deniedSeen = stubFetch(() => jsonResponse({ error: { message: "workspace admin required" } }, 403));
+    const deniedFirst = await caught(revokeMemberDevCredentials(WS, SEOYEON));
+    const deniedSecond = await caught(revokeMemberDevCredentials(WS, SEOYEON));
+    expect(deniedFirst).toBeInstanceOf(ApiError);
+    expect(deniedSecond).toBeInstanceOf(ApiError);
+    expect(devAccessError(deniedFirst).kind).toBe("forbidden");
+    expect(devAccessError(deniedSecond).kind).toBe("forbidden");
+    expect(deniedSeen).toHaveLength(2);
+
+    // Guest read-only / restricted channel row keeps only server-permitted scopes (no archived/private channel IDs),
+    // and revoking that guest member sends only { memberId }.
+    const guestRow = {
+      ...CARD,
+      id: CARD_2_ID,
+      memberId: GUEST_ID,
+      scopes: READ_SCOPES,
+      cappedScopes: ["dev:messages:write"],
+      channelRestricted: true,
+    };
+    let step = 0;
+    const scopeSeen = stubFetch(() => {
+      step += 1;
+      if (step === 1) return jsonResponse({ credentials: [guestRow] });
+      return jsonResponse({ memberId: GUEST_ID, revokedTokens: 1, revokedPendingLogins: 1 });
+    });
+    const rows = await listDevCredentials(WS, { all: true });
+    expect(rows).toEqual([guestRow]);
+    expect("channelIds" in (rows[0] ?? {})).toBe(false);
+    expect(await revokeMemberDevCredentials(WS, GUEST_ID)).toEqual({
+      memberId: GUEST_ID,
+      revokedTokens: 1,
+      revokedPendingLogins: 1,
+    });
+    expect(scopeSeen[1]?.body).toEqual({ memberId: GUEST_ID });
+    expect(scopeSeen.filter((req) => req.method === "DELETE")).toHaveLength(0);
   });
 });
