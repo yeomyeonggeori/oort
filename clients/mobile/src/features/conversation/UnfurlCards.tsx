@@ -16,7 +16,7 @@ import {LINK_CARD_ICONS} from '../../design/icons';
 import {useStyles} from '../../design/theme';
 import {font, line, radius, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
-import {CONV} from './convDesign';
+import {bubbleStack, CONV, type BodyJoin} from './convDesign';
 import {LINK_CARD} from './linkCardDesign';
 import {useLinkPreviewPreference} from './linkPreviewPreference';
 import {openLink} from './MessageBody';
@@ -83,10 +83,10 @@ export function unfurlSpokenParts(
     title: model.title,
     domain: model.domain,
   });
-  return model.isVideo ? `${label}, ${formatMessage('timeline.unfurl.video')}` : label;
+  return model.isVideo ? formatMessage('chat.unfurl.videoLabel', { label }) : label;
 }
 
-function PlayMark({size, glyph, testID}: {size: number; glyph: number; testID: string}) {
+function PlayMark({size, glyph, testID}: {size: number; glyph: number; testID: string;}) {
   const styles = useStyles(buildStyles);
   return (
     <View
@@ -156,7 +156,9 @@ export function CardView({
   onLongPress,
   eagerIcon = false,
   endInset = 0,
+  edge,
 }: {
+  edge?: ReturnType<NonNullable<BodyJoin>['edge']>;
   unfurl: UnfurlCardSource;
   preference: Exclude<UnfurlSize, 'off'>;
   rowKey: string;
@@ -238,7 +240,7 @@ export function CardView({
       delayLongPress={LONG_PRESS_MS}
       onLongPress={onLongPress ? () => onLongPress(linkCardTarget(model)) : undefined}
       onPress={() => openLink(model.url)}
-      style={({pressed}) => [styles.card, pressed && styles.cardPressed]}
+      style={({pressed}) => [styles.card, edge, pressed && styles.cardPressed]}
       testID="unfurl-card">
       {rich ? (
         <>
@@ -322,7 +324,7 @@ export function CardView({
 }
 
 /** 카드를 기다리는 자리 — 작은 카드 한 줄만큼이라, 카드가 도착해도 줄이 크게 뛰지 않는다. */
-function PendingCard(): React.JSX.Element {
+function PendingCard({edge}: {edge?: ReturnType<NonNullable<BodyJoin>['edge']>}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   return (
@@ -330,13 +332,28 @@ function PendingCard(): React.JSX.Element {
       accessibilityLabel={formatMessage('mobile.linkCard.loading')}
       accessibilityRole="progressbar"
       accessibilityState={{busy: true}}
-      style={styles.card}
+      style={[styles.card, edge]}
       testID="unfurl-pending">
       <View style={styles.compactRow}>
         <View style={styles.thumb} />
       </View>
     </View>
   );
+}
+
+/**
+ * 이 줄에 카드 묶음(카드 · 읽는 중 자리 · 미리 비워 둔 자리)이 서는가 — `UnfurlCards` 가 무엇이든 그리는지와 같은 답이다. 남의 글의 시각은
+ * 묶음의 맨 아래 덩어리 옆에 서므로(#6188) 행이 카드가 서는지 먼저 알아야 한다. 같은 저장소 두 개를 읽을 뿐이다.
+ */
+export function useUnfurlShows(
+  unfurls: readonly MessageUnfurl[],
+  messageId: string | undefined,
+  mayHaveCard: boolean,
+): boolean {
+  const stored = useLinkPreviewPreference();
+  const reserve = useUnfurlReserve(mayHaveCard ? messageId : undefined);
+  if (stored === 'off') return false;
+  return visibleUnfurls(unfurls).length > 0 || reserve !== null;
 }
 
 export function UnfurlCards({
@@ -346,7 +363,13 @@ export function UnfurlCards({
   mayHaveCard = false,
   preference: preferenceOverride,
   onLongPressCard,
+  maxWidth,
+  trailing,
+  side = 'end',
+  bleed = 0,
+  join,
 }: {
+  join?: BodyJoin;
   unfurls: readonly MessageUnfurl[];
   /** 이 카드들이 선 목록 줄의 키 — 「줄이 한 번 보였는가」(`rowViewability.ts`)를 묻는 열쇠. */
   rowKey: string;
@@ -361,6 +384,17 @@ export function UnfurlCards({
   preference?: UnfurlSize;
   /** 카드를 길게 눌렀다. 링크 시트를 여는 것은 부른 쪽이다. */
   onLongPressCard?: (target: LinkCardTarget) => void;
+  /** 카드 폭 상한(pt) — 남의 글은 시각 칸을 비운 상한(#6188, 시안 6 덧물음 ㄷ). 안 주면 `LINK_CARD.maxWidth` 다. */
+  maxWidth?: number;
+  /**
+   * 카드 묶음의 오른쪽 아래에 세울 것 — 남의 글의 시각 칸(#6188, 시안 6 B4). 미리 비워 둔 자리 옆에도 서서, 카드가 와도 움직이지 않는다.
+   * `null` 은 「칸은 있되 지금 빈다」: 줄 모양 · 폭을 그대로 둬서 시각이 떠나도 카드가 다시 만들어지지 않는다(수리 1). 안 주면 줄 없이 예전 그대로다.
+   */
+  trailing?: React.ReactNode;
+  /** 시각 칸이 묶음의 어느 쪽에 서는가(#6365). `'start'`는 내 글 — 묶음이 줄의 오른쪽 끝에 서고 시각 칸은 그 왼쪽이다(`AttachmentList` 의 `side` 와 같다). */
+  side?: 'start' | 'end';
+  /** `'start'` 줄이 본문 칸 왼쪽 밖까지 쓸 수 있는 폭(`BubbleEdge.bleed`). */
+  bleed?: number;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const stored = useLinkPreviewPreference();
@@ -369,30 +403,48 @@ export function UnfurlCards({
   if (preference === 'off') return null;
   // 앞의 서로 다른 링크 3개까지, 불러오는 중이거나 보여 줄 것이 있는 것만(코어가 정한다).
   const visible = visibleUnfurls(unfurls);
+  const capped = maxWidth === undefined || maxWidth >= LINK_CARD.maxWidth ? null : {maxWidth};
+  const besideWidth = Math.min(LINK_CARD.maxWidth, maxWidth ?? LINK_CARD.maxWidth);
+  // 시각 칸을 옆에 세우는 줄(#6188): [카드 묶음][시각 칸]. 묶음은 줄지 않고 상한 폭을 다 쓴다(카드 폭이 「줄 폭 · 상한」이던 것과 같다).
+  const lined = (node: React.JSX.Element): React.JSX.Element =>
+    trailing === undefined ? (
+      node
+    ) : side === 'start' ? (
+      <View style={[styles.trailingLine, styles.trailingLineStart, {marginLeft: -bleed}]} testID="unfurl-trailing-line">
+        {trailing}
+        {node}
+      </View>
+    ) : (
+      <View style={styles.trailingLine} testID="unfurl-trailing-line">
+        {node}
+        {trailing}
+      </View>
+    );
   if (visible.length === 0) {
     // 아직 못 읽은 줄: 지난번에 카드 묶음이 차지한 높이만큼 비워 둔다. 읽었더니 카드가 없으면 기억이 지워져(`forgetUnfurlHeight`) 자리도 사라진다.
-    return reserve === null ? null : (
+    return reserve === null ? null : lined(
       <View
         pointerEvents="none"
-        style={[styles.group, {height: reserve}]}
+        style={[styles.group, join && styles.joined, capped, trailing !== undefined ? [styles.groupBeside, {width: besideWidth}] : null, {height: reserve}]}
         testID="unfurl-reserve"
-      />
+      />,
     );
   }
-  return (
+  return lined(
     <View
       onLayout={
         messageId === undefined
           ? undefined
           : event => rememberUnfurlHeight(messageId, event.nativeEvent.layout.height)
       }
-      style={styles.group}
+      style={[styles.group, join && styles.joined, capped, trailing !== undefined ? [styles.groupBeside, {width: besideWidth}] : null]}
       testID="unfurl-group">
-      {visible.map(unfurl =>
+      {visible.map((unfurl, i) =>
         isUnfurlPending(unfurl) ? (
-          <PendingCard key={unfurl.id} />
+          <PendingCard edge={join?.edge(i === visible.length - 1)} key={unfurl.id} />
         ) : (
           <CardView
+            edge={join?.edge(i === visible.length - 1)}
             key={unfurl.id}
             onLongPress={onLongPressCard}
             preference={preference}
@@ -407,12 +459,18 @@ export function UnfurlCards({
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
+    joined: {...bubbleStack, marginTop: 0},
     group: {
       marginTop: space.sm,
       gap: space.sm,
       width: '100%',
       maxWidth: LINK_CARD.maxWidth,
     },
+    // 남의 글의 시각 칸이 옆에 서는 줄(#6188): [카드 묶음][시각 칸], 왼쪽 맞춤 · 아래 맞춤. 묶음은 줄지 않는다.
+    trailingLine: {flexDirection: 'row', alignItems: 'flex-end', gap: space.xs},
+    // 내 글의 거울(#6365): 묶음이 줄의 오른쪽 끝에 서고 시각 칸은 그 왼쪽이다.
+    trailingLineStart: {justifyContent: 'flex-end', alignSelf: 'stretch'},
+    groupBeside: {flexShrink: 0},
     // 면은 `surface` 하나 + 머리카락 테두리 — 첨부 파일 카드(`AttachmentList`)와 같은 줄 안 카드의 문법이다.
     // 라이트 팔레트에서 `surfaceMuted` 는 바닥과 거의 같은 값이라 테두리 없는 카드가 사라진다(캡처로 확인할 것).
     card: {

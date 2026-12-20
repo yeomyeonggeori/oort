@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
-import { act, createElement } from "react";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import {
@@ -96,7 +98,7 @@ afterEach(() => {
 async function render(
   options: { role?: "member" | "guest" | "admin"; route?: string; mobile?: boolean } = {}
 ) {
-  const view = mount(createElement(MemoryBrowserRoute), {
+  const view = mount(<LocaleProvider locale={await koreanLocale()}><MemoryBrowserRoute /></LocaleProvider>, {
     role: options.role ?? "member",
     route: options.route ?? "/memory",
     mobile: options.mobile === true,
@@ -207,14 +209,15 @@ describe("기억 브라우저: 목록", () => {
     expect(document.activeElement).toBe(byTestId(host, "memory-detail-body"));
   });
 
-  it("내 일시정지가 켜져 있으면 알리고 설정으로 보낸다", async () => {
+  it("내 일시정지가 켜져 있으면 알리고 기억 설정 하위 화면으로 보낸다", async () => {
     getMemorySettings.mockResolvedValue(settings({ me: { paused: true } }));
     const { host } = await render();
     await waitUntil(has(host, "memory-browser-paused"), "paused notice");
     expect(byTestId(host, "memory-browser-paused")?.textContent).toContain(BROWSER_PAUSED_NOTICE);
     expect(
       byTestId(host, "memory-browser-paused")?.querySelector("a")?.getAttribute("href")
-    ).toBe("/settings?section=memory");
+    ).toBe("/memory/settings");
+    expect(byTestId(host, "memory-browser-settings")?.getAttribute("href")).toBe("/memory/settings");
   });
 });
 
@@ -279,7 +282,11 @@ describe("기억 브라우저: 오프라인", () => {
     // 캐시된 목록은 계속 보인다.
     expect(rows(host)).toHaveLength(1);
     expect(byTestId(host, "memory-detail-edit")).toBeNull();
-    expect(byTestId(host, "memory-detail-reason")?.textContent).toContain("You're offline, so you can't change this right now.");
+    expect(byTestId(host, "memory-detail-reason")?.textContent).toContain("오프라인이라 지금은 바꿀 수 없어요.");
+    unmount();
+    const english = mount(<MemoryBrowserRoute />, { route: `/memory?item=${ITEM}` });
+    await waitUntil(has(english.host, "memory-detail-reason"), "English offline reason");
+    expect(byTestId(english.host, "memory-detail-reason")?.textContent).toContain("You're offline, so you can't change this right now.");
     vi.restoreAllMocks();
   });
 });
@@ -506,5 +513,114 @@ describe("기억 브라우저: 잊기", () => {
     const { host } = await render({ route: `/memory?item=${AGENT}` });
     await waitUntil(has(host, "memory-detail-gone"), "gone notice");
     expect(byTestId(host, "memory-detail-gone")).not.toBeNull();
+  });
+});
+
+it.each([
+  ["empty", "/memory", "No memories yet."],
+  ["no-match", "/memory?q=query", "Clear filters"],
+  ["error", "/memory", "Couldn’t load memories."],
+  ["row", "/memory", "Edited by Unknown member"],
+])("English memory list: %s", async (state, route, expected) => {
+  listChannels.mockResolvedValue([]);
+  if (state === "error") listMemoryItems.mockRejectedValue(new Error("offline"));
+  else listMemoryItems.mockResolvedValue({
+    items: state === "row" ? [item({ body: "Notes", editedByMemberId: "missing" })] : [],
+  });
+  const locale = await koreanLocale();
+  await locale.setPreference("en-US");
+  const { host } = mount(<LocaleProvider locale={locale}><MemoryBrowserRoute /></LocaleProvider>, { route });
+  await waitUntil(has(host, `memory-browser-${state}`), state);
+  expect(host.textContent).toContain(expected);
+  expect(host.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
+});
+
+
+// #7174: the item detail in English carries no Hangul in any state it can stand in (text and attributes,
+// dialogs included). Server content is ASCII so the check sees only what the app writes. History rows are
+// plain ledger events; consolidation rows and their undo come from the core timeline model (a later pass).
+describe("English memory detail (#7174)", () => {
+  const MANY = Array.from({ length: 6 }, (_, index) => ({
+    messageId: `00000000-0000-7000-8000-00000000${String(900 + index)}`,
+    channelId: CH,
+    seq: index + 1,
+  }));
+  async function renderEn() {
+    listChannels.mockResolvedValue([{ id: CH, workspaceId: WS, kind: "public", name: "billing-dev", muted: false }]);
+    listMemoryItems.mockResolvedValue({ items: [item({ body: "Queue doubled" })] });
+    getMemoryItemEvents.mockResolvedValue([
+      { id: "e1", action: "created", detail: {}, createdAtMs: 1_800_000_000_000 },
+      { id: "e2", action: "edited", actorMemberId: "missing", detail: {}, createdAtMs: 1_800_000_050_000 },
+      { id: "e3", action: "served", detail: {}, createdAtMs: 1_800_000_060_000 },
+      { id: "e4", action: "mystery_action", detail: {}, createdAtMs: 1_800_000_100_000 },
+    ]);
+    const locale = await koreanLocale();
+    await locale.setPreference("en-US");
+    const view = mount(<LocaleProvider locale={locale}><MemoryBrowserRoute /></LocaleProvider>, {
+      route: `/memory?item=${ITEM}`,
+    });
+    for (let i = 0; i < 6; i += 1) await flush();
+    return view;
+  }
+  const noHangul = () => expect(document.body.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
+
+  it("ready, edit form and its problems, forget dialog", async () => {
+    getMemoryItem.mockResolvedValue({
+      item: item({ body: "Queue doubled", origin: "curated", editedByMemberId: "missing", editedAtMs: 1_800_000_100_000, supersedesId: OLDER }),
+      evidence: MANY,
+    });
+    const { host } = await renderEn();
+    await waitUntil(has(host, "memory-detail-edit"), "detail loaded");
+    const detail = byTestId(host, "memory-detail");
+    expect(detail?.getAttribute("aria-label")).toBe("Memory details");
+    expect(byTestId(host, "memory-detail-origin")?.textContent).toBe("Rewritten by a person");
+    expect(byTestId(host, "memory-detail-edited-by")?.textContent).toMatch(/^Edited by Unknown member · /);
+    expect(detail?.textContent).toMatch(/Recorded .+ · 2 sources/);
+    expect(byTestId(host, "memory-detail-evidence-more")?.textContent).toBe("Show 2 more sources");
+    expect(byTestId(host, "memory-detail-open-older")?.textContent).toBe("View previous version");
+    await waitUntil(has(host, "memory-detail-events"), "history rows");
+    expect([...host.querySelectorAll('[data-testid="memory-detail-event"] > span:first-child')].map((el) => el.textContent))
+      .toEqual(["Created", "Rewritten", "Included in an agent’s answer", "Recorded"]);
+    noHangul();
+    click(byTestId(host, "memory-detail-edit"));
+    typeInto(byTestId<HTMLTextAreaElement>(host, "memory-edit-field"), "   ");
+    click(byTestId(host, "memory-edit-save"));
+    await waitUntil(has(host, "memory-edit-problem"), "problem shown");
+    expect(byTestId(host, "memory-edit-problem")?.textContent).toBe("Enter some text.");
+    typeInto(byTestId<HTMLTextAreaElement>(host, "memory-edit-field"), "Queue doubled");
+    click(byTestId(host, "memory-edit-save"));
+    expect(byTestId(host, "memory-edit-problem")?.textContent).toBe("Nothing has changed.");
+    noHangul();
+    click(byTestId(host, "memory-edit-cancel"));
+    click(byTestId(host, "memory-detail-forget"));
+    await waitUntil(() => document.body.querySelector('[data-testid="memory-forget-dialog"]') !== null, "forget dialog");
+    expect(document.body.querySelector('[data-testid="memory-forget-dialog"]')?.textContent).toContain("Forget this memory?");
+    noHangul();
+  });
+
+  it("write error", async () => {
+    getMemoryItem.mockResolvedValue({ item: item({ body: "Queue doubled" }), evidence: [] });
+    editMemoryItem.mockRejectedValueOnce(new ApiError(409, "stale"));
+    const { host } = await renderEn();
+    await waitUntil(has(host, "memory-detail-edit"), "detail loaded");
+    expect(byTestId(host, "memory-detail-evidence-empty")?.textContent).toBe("No source messages are linked.");
+    click(byTestId(host, "memory-detail-edit"));
+    typeInto(byTestId<HTMLTextAreaElement>(host, "memory-edit-field"), "Queue tripled");
+    click(byTestId(host, "memory-edit-save"));
+    await waitUntil(has(host, "memory-detail-write-error"), "write error");
+    expect(byTestId(host, "memory-detail-write-error")?.textContent).toContain("A newer version was made");
+    noHangul();
+  });
+
+  it.each<[string, () => void, string]>([
+    ["memory-detail-gone", () => getMemoryItem.mockRejectedValue(new ApiError(404, "x")), "This memory doesn’t exist or you can’t access it."],
+    ["memory-detail-error", () => getMemoryItem.mockRejectedValue(new ApiError(500, "x")), "Couldn’t load memories."],
+    ["memory-detail-reason", () => getMemoryItem.mockResolvedValue({ item: item({ body: "Queue doubled", supersededById: NEWER }), evidence: [] }), "This is a previous version"],
+  ])("%s", async (testId, arrange, expected) => {
+    arrange();
+    const { host } = await renderEn();
+    await waitUntil(has(host, testId), testId);
+    expect(byTestId(host, testId)?.textContent).toContain(expected);
+    noHangul();
   });
 });

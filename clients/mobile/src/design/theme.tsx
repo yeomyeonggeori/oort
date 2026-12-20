@@ -10,12 +10,25 @@ import React, {
 import {AccessibilityInfo, Appearance, useColorScheme} from 'react-native';
 import {
   DEFAULT_APPEARANCE,
+  changeAppearance,
+  hasChosenAppearance,
   readMobileAppearance,
   serializeAppearance,
   type AppearanceV2,
   type BubbleChoice,
   type SignalChoice,
 } from '@momo/core/design/appearance';
+import {
+  resolveWorkspaceDefaultForMobile,
+  workspaceDefaultAppearanceEqual,
+  type WorkspaceDefaultAppearance,
+} from '@momo/core/design/workspaceDefaultAppearance';
+import {
+  DEFAULT_BUTTON_SHAPE,
+  normalizeButtonShape,
+  type ButtonShape,
+} from '@momo/core/design/buttonShape';
+import {sanitizePhoneBubbleChoice} from '@momo/core/design/bubble';
 import {normalizeHex, parseHex} from '@momo/core/design/color';
 import {resolveAppearance, signalKey, type SignalState} from './appearanceState';
 import {useBackgroundA11yFlags} from './background/accessibility';
@@ -160,39 +173,17 @@ export function paletteFor(scheme: ColorScheme): Palette {
 export const MOBILE_DEFAULT_APPEARANCE: MobileAppearance = {
   ...DEFAULT_APPEARANCE,
   scheme: DEFAULT_THEME_CHOICE,
+  marks: null,
 };
 
-/** core 의 읽기와 같은 기준: 키가 없거나 빈 문자열이면 저장이 없는 것이다. */
-function isUnset(raw: string | undefined): boolean {
-  return raw == null || raw === '';
-}
-
-/**
- * 저장된 외양을 읽는다.
- *
- * **「한 번도 안 고름」과 「고른 뒤」는 저장소가 구별한다.** 안 고른 폰은 두 키(새 키
- * `momo.mobile.appearance.v1`, 옛 스킴 키 `momo.mobile.theme.v1`)가 모두 비어 있다. 시스템을
- * 고른 폰은 새 키에 `{"scheme":"system"}` 레코드가 남는다 — core `serializeAppearance` 가 스킴을
- * 언제나 쓰기 때문이다. 그래서 **둘 다 비었을 때만** 폰의 기본(라이트)이고, 하나라도 있으면
- * 지금까지처럼 core `readMobileAppearance`(새 키 먼저, 없으면 옛 키에서 스킴만)가 읽는다.
- * 시스템을 고른 사람은 시스템으로 남고, 읽을 수 없는 값(깨진 JSON·모르는 옛 값)도 전과 같이
- * 시스템이다 — 사람이 남긴 흔적이 있는 폰은 이 변경이 건드리지 않는다.
- *
- * 한계: 테마·강조색·말풍선만 바꾼 폰도 레코드에 **그때의 기본 스킴**이 같이 적혀 있다
- * (`update` 가 레코드를 통째로 쓴다). 그것은 명시한 선택과 구별되지 않으므로 그대로 둔다.
- * 안전한 쪽은 이미 있는 레코드를 기본으로 되돌려 쓰지 않는 것이다.
- *
- * MMKV 는 동기라 첫 페인트 전에 답한다. 비동기 저장소였다면 한 프레임 동안 기본으로
- * 그렸다가 고른 색으로 뒤집히는 깜빡임이 있었을 것이고, 그것이 `storage/kv.ts` 가 MMKV 인
- * 이유이기도 하다.
- */
+/** 첫 페인트 전에 저장을 읽는다. 전체 초기화한 폰과 처음 쓰는 폰은 라이트로 시작한다. */
 function readStoredAppearance(): MobileAppearance {
   try {
     const store = nonSecretStore();
     const current = store.getString(NON_SECRET_KEYS.appearance);
     const legacyScheme = store.getString(NON_SECRET_KEYS.themeChoice);
-    if (isUnset(current) && isUnset(legacyScheme)) return MOBILE_DEFAULT_APPEARANCE;
     const stored = readMobileAppearance({current, legacyScheme});
+    if (!hasChosenAppearance(stored)) return MOBILE_DEFAULT_APPEARANCE;
     return {...stored, scheme: schemeForThemePick(stored.scheme, stored.theme).scheme};
   } catch {
     // 네이티브 모듈이 없는 환경(단위 테스트, 하네스의 일부)에서 색이 아예 안
@@ -207,6 +198,31 @@ function writeStoredAppearance(next: MobileAppearance): void {
   } catch {
     // 고른 것이 이번 실행에는 적용되고 다음 실행에는 잊힌다. 색 하나 때문에
     // 앱이 죽는 것보다 낫다.
+  }
+}
+
+/** 이 기기에 저장된 단추 모양. 없거나 셋 밖의 값이면 알약이다(ADR-0186 증보 v10 C10-16). */
+function readStoredButtonShape(): ButtonShape {
+  try {
+    return normalizeButtonShape(nonSecretStore().getString(NON_SECRET_KEYS.buttonShape));
+  } catch {
+    return DEFAULT_BUTTON_SHAPE;
+  }
+}
+
+function writeStoredButtonShape(next: ButtonShape): void {
+  try {
+    nonSecretStore().set(NON_SECRET_KEYS.buttonShape, next);
+  } catch {
+    // 저장소가 막혀도 이번 실행에는 적용된다.
+  }
+}
+
+function clearStoredButtonShape(): void {
+  try {
+    nonSecretStore().remove(NON_SECRET_KEYS.buttonShape);
+  } catch {
+    // 저장소가 막혀도 이번 실행에는 알약으로 돌아간다.
   }
 }
 
@@ -262,6 +278,56 @@ interface ThemeValue {
   bubble: BubbleChoice | undefined;
   /** `undefined` 면 덮어쓰기를 모두 지운다(기본으로 복귀). */
   setBubble: (next: BubbleChoice | undefined) => void;
+  /** 직접 고르지 않은 기기가 현재 워크스페이스 기본 모양을 따르는 중인가(ADR-0174 W3, #7478). */
+  followingWorkspaceDefault: boolean;
+  /** 단추 모양(#7703, 이 기기 별도 키). 기본은 알약(`pill`). */
+  buttonShape: ButtonShape;
+  setButtonShape: (next: unknown) => void;
+  /** 저장된 단추 모양 키를 지우고 알약으로 되돌린다. */
+  resetButtonShape: () => void;
+}
+
+// ---- 워크스페이스 기본 모양(메모리 전용, 개인 설정 저장소에 절대 쓰지 않는다) ----
+let mobileWorkspaceDefault: {
+  workspaceId: string;
+  value: WorkspaceDefaultAppearance;
+} | null = null;
+const workspaceDefaultListeners = new Set<() => void>();
+
+function subscribeMobileWorkspaceDefault(listener: () => void): () => void {
+  workspaceDefaultListeners.add(listener);
+  return () => {
+    workspaceDefaultListeners.delete(listener);
+  };
+}
+
+function getMobileWorkspaceDefault() {
+  return mobileWorkspaceDefault;
+}
+
+/**
+ * 로그인된 워크스페이스의 기본 모양을 프로바이더에 전달한다(ADR-0174 증보 W, #7478).
+ * 개인 설정 저장소(MMKV)에는 쓰지 않으며, 로그아웃 · 공간 전환 시 즉시 비운다.
+ */
+export function setMobileWorkspaceDefaultAppearance(
+  workspaceId: string | null,
+  value: WorkspaceDefaultAppearance | undefined,
+): void {
+  const next = workspaceId && value ? {workspaceId, value} : null;
+  if (
+    mobileWorkspaceDefault?.workspaceId === next?.workspaceId &&
+    workspaceDefaultAppearanceEqual(mobileWorkspaceDefault?.value, next?.value)
+  ) {
+    return;
+  }
+  mobileWorkspaceDefault = next;
+  for (const listener of workspaceDefaultListeners) listener();
+}
+
+export function resetMobileWorkspaceDefaultAppearanceForTest(): void {
+  if (mobileWorkspaceDefault === null) return;
+  mobileWorkspaceDefault = null;
+  for (const listener of workspaceDefaultListeners) listener();
 }
 
 /** 시스템이 지금 말하는 것. 모름(`null`)이면 이 앱이 처음부터 입고 있던 다크다. */
@@ -308,6 +374,10 @@ const DETACHED: ThemeValue = {
   backgroundFallback: null,
   bubble: undefined,
   setBubble: () => {},
+  followingWorkspaceDefault: false,
+  buttonShape: DEFAULT_BUTTON_SHAPE,
+  setButtonShape: () => {},
+  resetButtonShape: () => {},
 };
 
 const ThemeContext = createContext<ThemeValue>(DETACHED);
@@ -325,6 +395,11 @@ export function usePalette(): Palette {
 /** 말풍선 개인 덮어쓰기(#4383). 말풍선을 그리는 자리가 읽는다. 프로바이더 밖이면 `undefined`(기본). */
 export function useBubbleChoice(): BubbleChoice | undefined {
   return useContext(ThemeContext).bubble;
+}
+
+/** 단추 모양(#7703). 공용 단추 넷과 보내기 단추가 읽는다. 프로바이더 밖이면 알약(`pill`). */
+export function useButtonShape(): ButtonShape {
+  return useContext(ThemeContext).buttonShape;
 }
 
 /**
@@ -397,23 +472,47 @@ export function ThemeProvider({
   // 초기값을 lazy initializer 로 읽는다: MMKV 읽기는 싸지만 매 렌더 할 일은
   // 아니고, 무엇보다 **첫 렌더에 이미 답이 있어야** 한다.
   const [appearance, setAppearance] = useState<MobileAppearance>(readStoredAppearance);
+  const [buttonShape, setButtonShapeState] = useState<ButtonShape>(readStoredButtonShape);
   // 앱 전체에서 시스템을 구독하는 **유일한** 자리다 (파일 머리 주석).
   const system = useColorScheme();
   // 배경은 React 밖의 저장소가 들고(로그아웃이 그곳을 부른다) 프로바이더는 구독만 한다.
   const background = useSyncExternalStore(subscribeBackground, getBackground, getBackground);
+  const wsDefault = useSyncExternalStore(
+    subscribeMobileWorkspaceDefault,
+    getMobileWorkspaceDefault,
+    getMobileWorkspaceDefault,
+  );
   const {reduceTransparency, increaseContrast} = useBackgroundA11yFlags();
+
+  const resolvedDefault = useMemo(
+    () => resolveWorkspaceDefaultForMobile(appearance, background, wsDefault?.value),
+    [appearance, background, wsDefault],
+  );
+  const effectiveAppearance = resolvedDefault.appearance;
+  const effectiveBackgroundChoice = resolvedDefault.background;
+  const followingWorkspaceDefault = resolvedDefault.following;
 
   // 최신 값은 ref 에도 둔다: 한 틱에 두 번 고르면(테마, 이어서 신호) 두 번째가 첫째를
   // 덮어쓰지 않아야 하고, 저장은 상태 갱신 함수 안이 아니라 밖에서 한다.
   const latest = useRef(appearance);
-  const update = useCallback((patch: Partial<Omit<MobileAppearance, 'v'>>) => {
-    const next: MobileAppearance = {...latest.current, ...patch};
+  const latestResolved = useRef(resolvedDefault);
+  latestResolved.current = resolvedDefault;
+  const update = useCallback((patch: Partial<Omit<MobileAppearance, 'v' | 'marks'>>) => {
+    const basePatch: Partial<Omit<MobileAppearance, 'v' | 'marks'>> =
+      !hasChosenAppearance(latest.current) && latestResolved.current.following
+        ? {
+            theme: latestResolved.current.appearance.theme,
+            signal: latestResolved.current.appearance.signal,
+          }
+        : {};
+    const next = changeAppearance(latest.current, {...basePatch, ...patch}, 'self', Date.now());
     latest.current = next;
     setAppearance(next);
     writeStoredAppearance(next);
   }, []);
   const setChoice = useCallback((next: ThemeChoice) => {
-    const move = themeMoveForScheme(latest.current.theme, next);
+    const currentTheme = latestResolved.current.appearance.theme;
+    const move = themeMoveForScheme(currentTheme, next);
     update({scheme: next, ...(move ? {theme: move.to} : {})});
     if (move) AccessibilityInfo.announceForAccessibility?.(moveNotice(move));
   }, [update]);
@@ -427,50 +526,65 @@ export function ThemeProvider({
   const setSignal = useCallback((next: SignalChoice) => update({signal: next}), [update]);
 
   const setBubble = useCallback(
-    (next: BubbleChoice | undefined) => update({bubble: next}),
+    (next: BubbleChoice | undefined) => update({bubble: sanitizePhoneBubbleChoice(next)}),
     [update],
   );
 
-  const signalId = signalKey(appearance.signal);
+  const setButtonShape = useCallback((next: unknown) => {
+    const shape = normalizeButtonShape(next);
+    setButtonShapeState(shape);
+    writeStoredButtonShape(shape);
+  }, []);
+
+  const resetButtonShape = useCallback(() => {
+    setButtonShapeState(DEFAULT_BUTTON_SHAPE);
+    clearStoredButtonShape();
+  }, []);
+
+  const signalId = signalKey(effectiveAppearance.signal);
   // 값이 바뀔 때만 컨텍스트를 다시 만든다 — 저장 정규화가 같은 내용에 같은 문자열을 준다.
-  const bubbleKey = JSON.stringify(appearance.bubble ?? null);
+  const bubbleKey = JSON.stringify(effectiveAppearance.bubble ?? null);
   const value = useMemo<ThemeValue>(() => {
     // 시스템의 답을 **먼저** 이름 붙인다. 이 값은 고른 것과 무관하게 참이고,
     // `scheme` 은 그것을 고른 것으로 덮은 결과다 — 두 문장이 한 줄에 접혀 있었을 때
     // 「시스템은 지금 무엇인가」에 답할 것이 `scheme` 밖에 없었다.
     const fromSystem: ColorScheme = system === 'light' ? 'light' : 'dark';
-    const choice = appearance.scheme;
-    const scheme = effectiveScheme(choice, modesOf(appearance.theme)) ?? fromSystem;
-    const shown = effectiveBackground(background, reduceTransparency, increaseContrast);
-    const resolved = resolveAppearance(appearance.theme, scheme, appearance.signal, shown.active);
+    const choice = effectiveAppearance.scheme;
+    const scheme = effectiveScheme(choice, modesOf(effectiveAppearance.theme)) ?? fromSystem;
+    const shown = effectiveBackground(effectiveBackgroundChoice, reduceTransparency, increaseContrast);
+    const resolved = resolveAppearance(effectiveAppearance.theme, scheme, effectiveAppearance.signal, shown.active);
     return {
       choice,
       scheme,
       systemScheme: fromSystem,
       setChoice,
       palette: resolved.palette,
-      themeId: appearance.theme,
+      themeId: effectiveAppearance.theme,
       setTheme,
       restoreTheme,
-      signal: appearance.signal,
+      signal: effectiveAppearance.signal,
       signalState: resolved.signal,
       setSignal,
-      background,
+      background: effectiveBackgroundChoice,
       setBackground,
       backgroundActive: resolved.palette.backdrop === 'image',
       backgroundFallback: shown.active && resolved.palette.backdrop !== 'image' ? 'theme-contrast' : shown.fallback,
-      bubble: appearance.bubble,
+      bubble: effectiveAppearance.bubble,
       setBubble,
+      followingWorkspaceDefault,
+      buttonShape,
+      setButtonShape,
+      resetButtonShape,
     };
     // `signalId` 를 의존으로 쓰는 것은 객체 동일성이 아니라 값이 바뀔 때만 다시 풀기
-    // 위해서다. `appearance.signal` 의 내용은 그 키가 대신한다.
+    // 위해서다. `effectiveAppearance.signal` 의 내용은 그 키가 대신한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    appearance.scheme,
-    appearance.theme,
+    effectiveAppearance.scheme,
+    effectiveAppearance.theme,
     signalId,
     system,
-    background,
+    effectiveBackgroundChoice,
     reduceTransparency,
     increaseContrast,
     setChoice,
@@ -479,6 +593,10 @@ export function ThemeProvider({
     setSignal,
     bubbleKey,
     setBubble,
+    followingWorkspaceDefault,
+    buttonShape,
+    setButtonShape,
+    resetButtonShape,
   ]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -499,6 +617,7 @@ export function FixedScheme({
   signal = null,
   background = NO_BACKGROUND,
   bubble,
+  buttonShape = DEFAULT_BUTTON_SHAPE,
   children,
 }: {
   scheme: ColorScheme;
@@ -508,6 +627,8 @@ export function FixedScheme({
   background?: BackgroundChoice;
   /** 하네스가 줄 보기·말풍선 덮어쓰기를 MMKV 없이 못 박아 찍는다(#4383). */
   bubble?: BubbleChoice;
+  /** 하네스·시험이 단추 모양을 MMKV 없이 못 박아 찍는다(#7703). */
+  buttonShape?: ButtonShape;
   children: React.ReactNode;
 }): React.JSX.Element {
   // 시스템도 인자를 따른다. 하네스가 스킴을 못 박는 이유가 「같은 명령이 기기 상태에
@@ -538,9 +659,13 @@ export function FixedScheme({
       backgroundFallback: null,
       bubble,
       setBubble: () => {},
+      followingWorkspaceDefault: false,
+      buttonShape,
+      setButtonShape: () => {},
+      resetButtonShape: () => {},
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scheme, theme, key, background, bubbleKey]);
+  }, [scheme, theme, key, background, bubbleKey, buttonShape]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
@@ -564,9 +689,11 @@ export function BrandAppearance({children}: {children: React.ReactNode}): React.
       themeId: DEFAULT_THEME_ID,
       signal: null,
       signalState: resolved.signal,
-      // 온보딩은 배경도 영향 밖이다 — 사용자의 사진이 로그인 화면 뒤에 깔리지 않는다.
+      // 온보딩은 배경·단추 모양도 영향 밖이다 — 로그인 전 화면은 늘 알약 단추다(ADR-0186 증보 v10 C10-16).
       backgroundActive: false,
       backgroundFallback: null,
+      followingWorkspaceDefault: false,
+      buttonShape: DEFAULT_BUTTON_SHAPE,
     };
   }, [parent, scheme]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

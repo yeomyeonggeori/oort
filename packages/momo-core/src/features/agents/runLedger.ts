@@ -1,3 +1,4 @@
+import type { MessageService } from "../../i18n/types";
 import type {
   AgentRunLedgerEvent,
   AgentRunProgress,
@@ -74,9 +75,10 @@ const APPROVAL_DECISION_TEXT: Record<string, string> = {
  * 믿지 않고 시각으로 한 번 더 정렬한다(같은 시각은 받은 순서를 지킨다).
  */
 export function ledgerRows(
-  events: readonly AgentRunLedgerEvent[]
+  events: readonly AgentRunLedgerEvent[],
+  formatMessage: MessageService["formatMessage"]
 ): RunLedgerRow[] {
-  return foldRepeats(rawLedgerRows(events));
+  return foldRepeats(rawLedgerRows(events, formatMessage));
 }
 
 /** 바로 앞 줄과 같은 깨움·모르는 줄은 한 줄로 접고 횟수를 붙인다. 시각은 첫 줄의 것이다. */
@@ -109,7 +111,8 @@ function isLedgerLine(event: AgentRunLedgerEvent): event is LedgerLineEvent {
 }
 
 function rawLedgerRows(
-  events: readonly AgentRunLedgerEvent[]
+  events: readonly AgentRunLedgerEvent[],
+  formatMessage: MessageService["formatMessage"]
 ): RunLedgerRow[] {
   const seen = new Map<string, number>();
   return events
@@ -158,11 +161,11 @@ function rawLedgerRows(
         case "succeeded":
           return { ...common, text: "완료됐어요", tone: "end" };
         case "failed": {
-          const reason = endReasonText(event.code);
+          const reason = endReasonText(event.code, formatMessage);
           return { ...common, text: "실패했어요", tone: "end", ...(reason ? { reason } : {}) };
         }
         case "timed_out": {
-          const reason = endReasonText(event.code);
+          const reason = endReasonText(event.code, formatMessage);
           return {
             ...common,
             text: "시간이 초과됐어요",
@@ -171,7 +174,7 @@ function rawLedgerRows(
           };
         }
         case "cancelled": {
-          const reason = endReasonText(event.code);
+          const reason = endReasonText(event.code, formatMessage);
           return { ...common, text: "취소됐어요", tone: "end", ...(reason ? { reason } : {}) };
         }
         case "doorbell_rung":

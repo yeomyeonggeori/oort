@@ -18,6 +18,7 @@ import { memoryKindLabel } from "@momo/core/features/memory/browser";
 import { EvidenceLinks } from "./EvidenceLinks";
 import { MemoryReceiptInspector } from "./MemoryReceiptInspector";
 import { useMemoryReceipt } from "./useMemory";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 「기억 n개 참고」 칩 (ADR-0196 D7 영수증 · D12 V2, #3165).
@@ -63,6 +64,7 @@ export function ReceiptChipView({
   const [open, setOpen] = useState(false);
   const [inspecting, setInspecting] = useState(false);
   const chipRef = useRef<HTMLButtonElement>(null);
+  const formatMessage = useFormatMessage();
   return (
     <>
     <Popover open={open} onOpenChange={setOpen}>
@@ -122,7 +124,7 @@ export function ReceiptChipView({
           </ul>
         ) : (
           <p className="break-keep text-body text-ink-muted">
-            참고한 기억을 이 목록에서 열 수 없어요.
+            {formatMessage("memory.receipt.unavailable")}
           </p>
         )}
         <p

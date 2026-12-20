@@ -1,5 +1,8 @@
 import {MAX_ATTACHMENTS_PER_MESSAGE} from '@momo/core/features/attachments/model';
 
+import { catalog as koCatalog } from '@momo/core/i18n/generated/ko-KR';
+import { createMessageService } from '@momo/core/i18n/service';
+
 import {
   clampSelection,
   extensionOf,
@@ -16,6 +19,11 @@ import {
   type PhotoAsset,
   type PhotoFileGateway,
 } from '../src/features/attachments/photoLibrary';
+
+const formatMessage = createMessageService({
+  messageLocale: 'ko-KR',
+  catalog: koCatalog,
+}).formatMessage;
 
 // =============================================================================
 // 사진 보관함의 순수 절반 (#4181) — 권한 4상태·선택 상한·자산→파일 변환.
@@ -120,10 +128,13 @@ describe('파일 이름·MIME·형식', () => {
   });
 
   it('낭독용 날짜는 「10월 21일」이고 모르면 null 이다', () => {
-    const label = photoDateLabel(new Date(2026, 9, 21, 12).getTime());
+    const label = photoDateLabel(
+      formatMessage,
+      new Date(2026, 9, 21, 12).getTime(),
+    );
     expect(label).toBe('10월 21일');
-    expect(photoDateLabel(0)).toBeNull();
-    expect(photoDateLabel(Number.NaN)).toBeNull();
+    expect(photoDateLabel(formatMessage, 0)).toBeNull();
+    expect(photoDateLabel(formatMessage, Number.NaN)).toBeNull();
   });
 });
 
@@ -158,6 +169,7 @@ describe('자산 → PickedAttachmentFile', () => {
       mime: 'image/jpeg',
       sizeBytes: 12345,
       sizeKnown: true,
+      uploadSource: 'library',
     });
     // 기기에 있는 사진에 「iCloud에서 내려받는 중」이 서면 거짓이다.
     expect(onDownloading).not.toHaveBeenCalled();

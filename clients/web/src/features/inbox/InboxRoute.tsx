@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { useSession } from "@/app/session";
 import { useIsMobileShell } from "@/app/shellNav";
@@ -29,12 +29,29 @@ import { useSettledApproval } from "@/features/timeline/settledApprovals";
 import {
   filterMailbox,
   mailboxCounts,
-  mailboxFilterLabel,
+  mailboxFilterLabelKey,
   parseMailboxFilter,
   type MailboxEntry,
   type MailboxFilter,
 } from "@momo/core/features/inbox/mailbox";
 import { relativeLabel } from "@momo/core/features/inbox/model";
+import {
+  projectSignalInboxItems,
+  type ProjectedSignalInboxItem,
+} from "@momo/core/features/inbox/signalInbox";
+import {
+  claimSignalHandoff,
+  resumeSignalAutomation,
+} from "@momo/core/features/inbox/signalInboxApi";
+import { memberFor } from "@/features/workspace/useWorkspace";
+import { SignalInboxSection } from "./SignalInboxSection";
+import { TeamMemoryNoticesSection } from "./TeamMemoryNoticesSection";
+import {
+  canShowWebTeamMemoryNotices,
+  filterWebTeamMemoryNotices,
+} from "./teamMemoryNoticesModel";
+import type { TeamMemoryAdminNotice } from "@momo/core/features/inbox/serverInbox";
+import { revokeAgentTeamMemory } from "@momo/core/features/memory/agentGrantsApi";
 import { useFeedContext, useInvalidateApprovals, useMentionCount, useUnreadMentionChannels, useMarkRead } from "./useInbox";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
 import { useNeedsMe } from "./useNeedsMe";
@@ -48,6 +65,7 @@ import {
   webMailboxTabId,
 } from "./mailboxTab";
 import { BlockedListLine } from "@/features/common/BlockedReason";
+import type { LocaleService } from "@momo/core/i18n";
 
 // =============================================================================
 // 인박스 (#3663). 메일함·알림함처럼 **나와 관련된 것의 목록**과 오른쪽의 **맥락 패널**.
@@ -73,61 +91,59 @@ type EmptyCopy = { headline: string; detail: string };
 /** 서버 투영은 읽은 것을 30일 남기고, 구 서버는 남기지 않는다. 빈 화면이 그 사실을 말한다. */
 function emptyCopyFor(
   filter: MailboxFilter,
-  source: "server" | "composed" | "probing"
+  source: "server" | "composed" | "probing",
+  formatMessage: LocaleService["formatMessage"]
 ): EmptyCopy {
   const server = source === "server";
   switch (filter) {
     case "all":
       return {
-        headline: "인박스가 비어 있어요. 조용한 게 정상이에요.",
-        detail:
-          "DM, 나를 부른 멘션, 내 글에 단 답글, 허락이 필요한 일이 생기면 여기 모여요.",
+        headline: formatMessage("inbox.empty.allHeadline"),
+        detail: formatMessage("inbox.empty.allDetail"),
       };
     case "unread":
       return {
-        headline: "안 읽은 항목이 없어요. 조용한 게 정상이에요.",
+        headline: formatMessage("inbox.empty.unreadHeadline"),
         detail: server
-          ? "읽은 항목은 30일 동안 「전체」에서 볼 수 있어요."
-          : "읽은 DM은 「전체」에서 계속 볼 수 있어요.",
+          ? formatMessage("inbox.empty.unreadServerDetail")
+          : formatMessage("inbox.empty.unreadComposedDetail"),
       };
     case "mention":
       return server
         ? {
-            headline: "멘션이 없어요. 조용한 게 정상이에요.",
-            detail: "누군가 나를 부르면 여기 모여요. 읽은 멘션도 30일 동안 남아요.",
+            headline: formatMessage("inbox.empty.mentionServerHeadline"),
+            detail: formatMessage("inbox.empty.mentionServerDetail"),
           }
         : {
-            headline: "읽지 않은 멘션이 없어요. 조용한 게 정상이에요.",
-            detail:
-              "누군가 나를 부르면 여기 모여요. 이 서버는 읽은 멘션을 목록에 남기지 않아요.",
+            headline: formatMessage("inbox.empty.mentionComposedHeadline"),
+            detail: formatMessage("inbox.empty.mentionComposedDetail"),
           };
     case "reply":
       return {
-        headline: "내 글에 달린 답글이 없어요.",
-        detail:
-          "누군가 내 글에 답하거나 인용하면 여기 모여요. 읽은 답글도 30일 동안 남아요.",
+        headline: formatMessage("inbox.empty.replyHeadline"),
+        detail: formatMessage("inbox.empty.replyDetail"),
       };
     case "dm":
       return {
-        headline: "주고받은 DM이 없어요.",
-        detail: "사람이나 에이전트와 DM을 시작하면 여기 대화가 쌓여요.",
+        headline: formatMessage("inbox.empty.dmHeadline"),
+        detail: formatMessage("inbox.empty.dmDetail"),
       };
     case "thread":
       // 두 원천의 「스레드」는 약속이 다르다: 서버는 내가 참여한 스레드의 새 글, 구 서버는
       // 내가 쓴 글에 달린 새 답글만 안다. 빈 화면은 그 원천이 말할 수 있는 것만 말한다.
       return server
         ? {
-            headline: "새 답글이 달린 스레드가 없어요.",
-            detail: "내가 참여한 스레드에 답글이 달리면 여기 모여요.",
+            headline: formatMessage("inbox.empty.threadServerHeadline"),
+            detail: formatMessage("inbox.empty.threadServerDetail"),
           }
         : {
-            headline: "새 답글이 달린 내 글이 없어요.",
-            detail: "내가 쓴 글에 답글이 달리면 여기 모여요.",
+            headline: formatMessage("inbox.empty.threadComposedHeadline"),
+            detail: formatMessage("inbox.empty.threadComposedDetail"),
           };
     case "task":
       return {
-        headline: "지금 처리할 일이 없어요. 조용한 게 정상이에요.",
-        detail: "에이전트가 사람의 허가를 기다릴 때만 여기 쌓여요.",
+        headline: formatMessage("inbox.empty.taskHeadline"),
+        detail: formatMessage("inbox.empty.taskDetail"),
       };
   }
 }
@@ -136,10 +152,12 @@ function emptyCopyFor(
  * 결정 대기가 비었는데 이 기기의 칸이 내 결정을 기다릴 때(#2776, design-review H1).
  * 「처리할 일이 없습니다」는 위의 「응답 필요」 줄과 모순이다.
  */
-const EMPTY_WITH_LOCAL_WAITING = {
-  headline: "에이전트 승인 요청은 없어요.",
-  detail: "위의 「이 기기의 칸」이 내 결정을 기다려요. 누르면 그 칸으로 가요.",
-};
+function emptyWithLocalWaiting(formatMessage: LocaleService["formatMessage"]): EmptyCopy {
+  return {
+    headline: formatMessage("inbox.empty.localWaitingHeadline"),
+    detail: formatMessage("inbox.empty.localWaitingDetail"),
+  };
+}
 
 // 목록 칸 폭 22rem(352). 아래 목록 칸의 `w-[22rem]`과 같은 값이다.
 const INBOX_LIST_PX = 352;
@@ -173,6 +191,7 @@ function useRouteTooNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
 
 export function InboxRoute() {
   const { session } = useSession();
+  const navigate = useNavigate();
   const needs = useNeedsMe();
   const localWaiting = needs.panes;
   const [params, setParams] = useSearchParams();
@@ -204,8 +223,13 @@ export function InboxRoute() {
   const markMentionsRead = useMarkRead();
   const unreadChannels = useUnreadMentionChannels();
   const invalidateApprovals = useInvalidateApprovals();
-  const { markRead, markUnread, markAllRead: markAllServerRead } =
-    useMailboxReadActions();
+  const {
+    markRead,
+    markUnread,
+    markAllRead: markAllServerRead,
+    markTeamMemoryNoticeRead,
+    revokeTeamMemoryGrant,
+  } = useMailboxReadActions();
   const offline = useOffline();
   const [confirmingAll, setConfirmingAll] = useState(false);
   const [note, setNote] = useState<DecisionNote | null>(null);
@@ -243,7 +267,7 @@ export function InboxRoute() {
   const paneReceipt = useSettledApproval(paneApprovalId);
   const bannerYields = receiptSaidInPane(note, {
     approvalId: paneApprovalId,
-    line: paneReceipt === null ? null : settledStatusLine(paneReceipt.status),
+    line: paneReceipt === null ? null : settledStatusLine(paneReceipt.status, formatMessage),
   });
 
   const counts = useMemo(() => mailboxCounts(mailbox.entries), [mailbox.entries]);
@@ -322,11 +346,11 @@ export function InboxRoute() {
         void markRead(entry).catch(() => {
           // 서버가 거절하면 되돌려 사실대로 안 읽음으로 둔다.
           setSelected(entry);
-          setReadError("읽음으로 표시하지 못했어요. 잠시 뒤에 다시 시도하세요.");
+          setReadError(formatMessage("inbox.error.markRead"));
         });
       }
     },
-    [markRead, offline]
+    [formatMessage, markRead, offline]
   );
 
   const toggleRead = useCallback(
@@ -342,20 +366,20 @@ export function InboxRoute() {
           setSelected({ ...entry, unread: true });
         }
       } catch {
-        setReadError("읽음 상태를 바꾸지 못했어요. 잠시 뒤에 다시 시도하세요.");
+        setReadError(formatMessage("inbox.error.toggleRead"));
       } finally {
         setReadBusy(false);
       }
     },
-    [markRead, markUnread]
+    [formatMessage, markRead, markUnread]
   );
 
   const onDecided = useCallback(
     (outcome: DecisionOutcome, approvalId: string) => {
-      setNote({ ...decisionNote(outcome), approvalId });
+      setNote({ ...decisionNote(outcome, formatMessage), approvalId });
       invalidateApprovals();
     },
-    [invalidateApprovals]
+    [formatMessage, invalidateApprovals]
   );
 
   const markAllRead = useCallback(() => {
@@ -364,14 +388,14 @@ export function InboxRoute() {
       // 항목만 읽음이 된다. 채널의 읽음 위치는 움직이지 않는다.
       setReadError(null);
       void markAllServerRead(filter).catch(() => {
-        setReadError("모두 읽음으로 표시하지 못했어요. 잠시 뒤에 다시 시도하세요.");
+        setReadError(formatMessage("inbox.error.markAllRead"));
       });
       return;
     }
     for (const channel of unreadChannels) {
       void markMentionsRead(channel.channelId, channel.seq);
     }
-  }, [isServer, filter, markAllServerRead, unreadChannels, markMentionsRead]);
+  }, [filter, formatMessage, isServer, markAllServerRead, markMentionsRead, unreadChannels]);
 
   // 서버 경로는 읽어 온 쪽만 알 수 있어서 종류별 수를 지어내지 않는다. 서버가 센
   // 전체 안 읽음 수만 「전체」·「안 읽음」에 쓴다.
@@ -410,6 +434,107 @@ export function InboxRoute() {
     row?.focus({ preventScroll: true });
   }, [listHidden, showDetail]);
 
+  const viewerMember = memberFor(context.directory, session.member.id);
+  const viewerRole = viewerMember?.role;
+  const viewerMemberKind =
+    session.member.kind === "human" ? viewerMember?.kind : session.member.kind;
+  const projectedSignals = useMemo(
+    () =>
+      projectSignalInboxItems(mailbox.signalItems ?? [], {
+        viewerMemberId: session.member.id,
+        viewerRole,
+        viewerMemberKind,
+        rosterReady: context.rosterReady ?? false,
+        rosterError: context.rosterError,
+        accessibleChannels: context.channels,
+        channelsReady: context.channelsReady ?? false,
+        nowMs: Date.now(),
+      }),
+    [
+      mailbox.signalItems,
+      session.member.id,
+      viewerRole,
+      viewerMemberKind,
+      context.rosterReady,
+      context.rosterError,
+      context.channels,
+      context.channelsReady,
+    ]
+  );
+  const visibleSignals =
+    filter === "task" || filter === "all" ? projectedSignals : [];
+  const hasVisibleSignals = visibleSignals.length > 0;
+
+  const canShowTeamMemoryNotices = canShowWebTeamMemoryNotices({
+    teamMemoryProvided: isSurfaceProvided("teamMemory"),
+    directoryReady: context.rosterReady ?? false,
+    role: viewerRole,
+  });
+  const visibleTeamMemoryNotices = useMemo(
+    () =>
+      filterWebTeamMemoryNotices(
+        mailbox.teamMemoryNotices ?? [],
+        filter,
+        canShowTeamMemoryNotices
+      ),
+    [mailbox.teamMemoryNotices, filter, canShowTeamMemoryNotices]
+  );
+  const hasVisibleTeamMemoryNotices = visibleTeamMemoryNotices.length > 0;
+
+  const handleOpenTeamMemoryAllowlist = useCallback(
+    (notice: TeamMemoryAdminNotice) => {
+      void markTeamMemoryNoticeRead?.(notice);
+    },
+    [markTeamMemoryNoticeRead]
+  );
+
+  const handleRevokeTeamMemoryFromNotice = useCallback(
+    async (notice: TeamMemoryAdminNotice) => {
+      if (!notice.agentMemberId) return;
+      if (revokeTeamMemoryGrant) {
+        await revokeTeamMemoryGrant(notice.agentMemberId);
+      } else {
+        await revokeAgentTeamMemory(session.member.workspaceId, notice.agentMemberId);
+      }
+      void markTeamMemoryNoticeRead?.(notice);
+    },
+    [revokeTeamMemoryGrant, session.member.workspaceId, markTeamMemoryNoticeRead]
+  );
+
+  const openSignalConversation = useCallback(
+    (item: ProjectedSignalInboxItem) => {
+      const seqQuery = item.messageSeq > 0 ? `?seq=${item.messageSeq}` : "";
+      navigate(`/w/${session.member.workspaceId}/c/${item.channelId}${seqQuery}`);
+    },
+    [navigate, session.member.workspaceId]
+  );
+
+  const handleClaimSignal = useCallback(
+    async (item: ProjectedSignalInboxItem) => {
+      await claimSignalHandoff(session.member.workspaceId, item.signalId);
+      mailbox.refetch();
+      openSignalConversation(item);
+    },
+    [session.member.workspaceId, mailbox, openSignalConversation]
+  );
+
+  const handleOpenSignalAddress = useCallback(
+    (item: ProjectedSignalInboxItem) => {
+      if (!item.addressPolicy.canOpenAddress) return;
+      navigate(`/w/${session.member.workspaceId}/settings`);
+    },
+    [navigate, session.member.workspaceId]
+  );
+
+  const handleResumeSignalAutomation = useCallback(
+    async (item: ProjectedSignalInboxItem) => {
+      if (!item.addressPolicy.canResumeAutomation) return;
+      await resumeSignalAutomation(session.member.workspaceId, item.installationId);
+      mailbox.refetch();
+    },
+    [session.member.workspaceId, mailbox]
+  );
+
   // 옛 「에이전트」 탭 딥링크는 활동으로 보낸다(#3337). 이 이른 return 은 모든 훅 **아래**에 둔다 —
   // 위에 두면 인박스가 열린 채 그 링크로 올 때 훅 수가 달라져 화면이 죽는다(#5754 검수 2회차).
   if (params.get("filter") === "agents") {
@@ -419,12 +544,14 @@ export function InboxRoute() {
   // 로딩과 오류는 **이 탭에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 투영에 줄이
   // 있는 순간 「처리할 일」 탭이 원장의 실패·로딩을 가리고 「지금 처리할 일이 없어요」라고 말한다 —
   // 그 탭의 내용은 승인 원장 하나다(#5092).
+  const hasVisibleItems =
+    shown.length > 0 || hasVisibleSignals || hasVisibleTeamMemoryNotices;
   const state =
-    mailbox.isLoading && shown.length === 0
+    mailbox.isLoading && !hasVisibleItems
       ? "loading"
-      : mailbox.error && shown.length === 0
+      : mailbox.error && !hasVisibleItems
         ? "error"
-        : shown.length === 0
+        : !hasVisibleItems
           ? "empty"
           : "list";
 
@@ -433,13 +560,13 @@ export function InboxRoute() {
   // 「나중에」 탭은 자기 목록(`RemindersPanel`)이 자기 로딩을 말하므로 그 목록의 시각을 그대로 쓴다.
   const bandSyncedAtMs = filter === "reminders" ? reminders.dataUpdatedAt : mailbox.updatedAtMs;
   const bandListBelow = filter === "reminders" || shown.length > 0 || !(mailbox.isLoading || mailbox.error);
-  const bandRelativeTime = bandListBelow && bandSyncedAtMs > 0 ? relativeLabel(bandSyncedAtMs, Date.now()) : null;
+  const bandRelativeTime = bandListBelow && bandSyncedAtMs > 0 ? relativeLabel(formatMessage, bandSyncedAtMs, Date.now()) : null;
 
   const emptyCopy =
     filter === "task" && localWaiting > 0
-      ? EMPTY_WITH_LOCAL_WAITING
-      : emptyCopyFor(filter === "reminders" ? "all" : filter, mailbox.source);
-  const scopeLabel = mailboxFilterLabel(filter === "reminders" ? "all" : filter);
+      ? emptyWithLocalWaiting(formatMessage)
+      : emptyCopyFor(filter === "reminders" ? "all" : filter, mailbox.source, formatMessage);
+  const scopeLabel = formatMessage(mailboxFilterLabelKey(filter === "reminders" ? "all" : filter));
   const serverUnreadHere = shown.some((e) => e.itemId !== undefined && e.unread);
   const canMarkAllServer =
     filter !== "task" &&
@@ -453,12 +580,12 @@ export function InboxRoute() {
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <SidebarDrawerToggle />
-          <h1 className="text-body font-semibold">인박스</h1>
+          <h1 className="text-body font-semibold">{formatMessage("inbox.route.title")}</h1>
           {/* 헤더 수 = 「나에게 필요한 일」(레일 배지와 같은 훅). 0이면 그리지 않는다. */}
           {needs.total > 0 && (
             <span
               data-testid="inbox-needs-me-count"
-              aria-label={`나에게 필요한 일 ${needs.total}개`}
+              aria-label={formatMessage("inbox.route.needsMeCount", { count: needs.total })}
               className="sidebar-badge bg-signal text-on-signal"
             >
               {needs.total > 99 ? "99+" : needs.total}
@@ -491,7 +618,7 @@ export function InboxRoute() {
           <InlineBanner
             tone={note.tone === "error" ? "error" : "neutral"}
             message={note.text}
-            actionLabel="닫기"
+            actionLabel={formatMessage("notifications.banner.dismiss")}
             onAction={bannerYields ? undefined : () => setNote(null)}
             testId="inbox-decision-note"
           />
@@ -502,7 +629,7 @@ export function InboxRoute() {
         <InlineBanner
           tone="error"
           message={readError}
-          actionLabel="닫기"
+          actionLabel={formatMessage("notifications.banner.dismiss")}
           onAction={() => setReadError(null)}
           testId="inbox-read-error"
         />
@@ -512,6 +639,7 @@ export function InboxRoute() {
         <InlineBanner
           tone="neutral"
           message={<BlockedListLine relativeTime={bandRelativeTime} />}
+          messageId="inbox-offline-reason"
           testId="inbox-offline"
         />
       )}
@@ -548,7 +676,7 @@ export function InboxRoute() {
                   onRetry={mailbox.refetch}
                   testId="inbox-error"
                 />
-              ) : filter === "task" && mailbox.tasksAbsent ? (
+              ) : filter === "task" && mailbox.tasksAbsent && !hasVisibleSignals ? (
                 <SurfaceUnavailableSection
                   surface="approvals"
                   testId="inbox-unavailable"
@@ -563,18 +691,39 @@ export function InboxRoute() {
                     />
                   ) : (
                     <>
-                      <MailboxList
-                        entries={shown}
-                        selectedKey={active?.key ?? null}
-                        onSelect={select}
-                        directory={context.directory}
-                      />
+                      {hasVisibleTeamMemoryNotices && (
+                        <TeamMemoryNoticesSection
+                          notices={visibleTeamMemoryNotices}
+                          directory={context.directory}
+                          offline={offline}
+                          offlineReasonId="inbox-offline-reason"
+                          onOpenAllowlist={handleOpenTeamMemoryAllowlist}
+                          onRevoke={handleRevokeTeamMemoryFromNotice}
+                        />
+                      )}
+                      {hasVisibleSignals && (
+                        <SignalInboxSection
+                          items={visibleSignals}
+                          onClaim={handleClaimSignal}
+                          onOpenSignal={openSignalConversation}
+                          onOpenAddress={handleOpenSignalAddress}
+                          onResumeAutomation={handleResumeSignalAutomation}
+                        />
+                      )}
+                      {shown.length > 0 && (
+                        <MailboxList
+                          entries={shown}
+                          selectedKey={active?.key ?? null}
+                          onSelect={select}
+                          directory={context.directory}
+                        />
+                      )}
                       {mailbox.capped && (
                         <p
                           className="px-4 py-3 text-meta text-ink-muted"
                           data-testid="inbox-capped"
                         >
-                          채널이 많아 일부만 불러왔어요. 나머지는 채널에서 확인하세요.
+                          {formatMessage("inbox.mailbox.capped")}
                         </p>
                       )}
                       {isServer && mailbox.hasMore && filter !== "task" && (
@@ -587,7 +736,7 @@ export function InboxRoute() {
                             aria-busy={mailbox.isFetchingMore}
                             data-testid="inbox-load-more"
                           >
-                            {mailbox.moreError ? "다시 시도" : "더 보기"}
+                            {formatMessage(mailbox.moreError ? "common.action.retry" : "inbox.action.loadMore")}
                           </Button>
                           {mailbox.moreError && (
                             <p
@@ -628,8 +777,8 @@ export function InboxRoute() {
             >
               <p className="max-w-sm break-keep text-center text-body text-ink-muted">
                 {isServer
-                  ? "왼쪽에서 항목을 고르면 그 대화와 답장 입력이 여기에 열려요. 항목을 열면 그 항목만 읽음이 되고, 채널의 읽음 위치는 그대로예요."
-                  : "왼쪽에서 항목을 고르면 그 대화와 답장 입력이 여기에 열려요. 읽음 표시는 같은 채널의 앞선 메시지까지 함께 읽음으로 바꿔요."}
+                  ? formatMessage("inbox.detailEmpty.server")
+                  : formatMessage("inbox.detailEmpty.composed")}
               </p>
             </div>
           ) : null}
@@ -645,9 +794,9 @@ export function InboxRoute() {
         data-testid="inbox-activity-link"
         className="press-instant-fill mx-4 mb-2 mt-2 flex h-control items-center justify-between rounded-lg bg-surface-hover px-3 text-body text-ink-muted hover:bg-surface-pressed hover:text-ink focus-visible:focus-ring"
       >
-        <span>에이전트가 한 일 전체는 활동에서 봐요</span>
+        <span>{formatMessage("inbox.activity.allWork")}</span>
         <span className="flex items-center gap-1 text-ink">
-          활동 열기
+          {formatMessage("inbox.activity.open")}
           <ChevronRight className="size-4" aria-hidden="true" />
         </span>
       </Link>
@@ -657,7 +806,7 @@ export function InboxRoute() {
           confirmingAll ? (
             <>
               <span className="text-meta text-ink" role="status" data-testid="mark-all-text">
-                「{scopeLabel}」 탭의 안 읽은 항목을 모두 읽음으로 표시해요. 채널의 읽음 위치는 바뀌지 않아요.
+                {formatMessage("inbox.markAll.serverConfirm", { scope: scopeLabel })}
               </span>
               {/* 누른 버튼이 확인 줄로 바뀌므로 포커스를 확인 버튼으로 옮긴다. */}
               <Button
@@ -666,14 +815,14 @@ export function InboxRoute() {
                 autoFocus
                 data-testid="mark-all-confirm"
               >
-                읽음으로 표시
+                {formatMessage("inbox.action.markRead")}
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => setConfirmingAll(false)}
               >
-                취소
+                {formatMessage("common.action.cancel")}
               </Button>
             </>
           ) : filter === "task" || filter === "reminders" ? null : (
@@ -684,23 +833,23 @@ export function InboxRoute() {
               onClick={() => setConfirmingAll(true)}
               data-testid="mark-all-read"
             >
-              모두 읽음 처리
+              {formatMessage("inbox.markAll.all")}
             </Button>
           )
         ) : confirmingAll ? (
           <>
             <span className="text-meta text-ink">
-              멘션 {mentionCount}개를 읽음으로 표시해요. 해당 채널의 다른 안 읽은 메시지도 함께 읽음 처리되며, 되돌릴 수 없어요.
+              {formatMessage("inbox.markAll.mentionsConfirm", { count: mentionCount })}
             </span>
             <Button size="sm" onClick={markAllRead} data-testid="mark-all-confirm">
-              읽음으로 표시
+              {formatMessage("inbox.action.markRead")}
             </Button>
             <Button
               size="sm"
               variant="ghost"
               onClick={() => setConfirmingAll(false)}
             >
-              취소
+              {formatMessage("common.action.cancel")}
             </Button>
           </>
         ) : (
@@ -711,7 +860,7 @@ export function InboxRoute() {
             onClick={() => setConfirmingAll(true)}
             data-testid="mark-all-read"
           >
-            멘션 모두 읽음 처리
+            {formatMessage("inbox.markAll.mentions")}
           </Button>
         )}
         {/* Land on the 알림 규칙 panel, not the settings root: SettingsRoute reads
@@ -722,7 +871,7 @@ export function InboxRoute() {
           className="rounded-sm text-meta text-ink-muted underline underline-offset-2 hover:text-ink focus-visible:focus-ring"
           data-testid="inbox-notification-rules"
         >
-          알림 규칙 설정
+          {formatMessage("inbox.action.notificationRules")}
         </Link>
       </footer>
     </div>

@@ -14,6 +14,13 @@ import {
 import { KOMETTO_EXPRESSION_ASSETS } from "./komettoExpressions";
 import { KomettoGuide } from "./KomettoGuide";
 import { OnboardingDots } from "./OnboardingDots";
+import { OnboardingGuideGallery } from "./OnboardingGuideGallery";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+import { readComposedTokensCss } from "../../../../scripts/lib/cssSource.mjs";
+
+// 진행 점의 숨김 문장 등은 사전에서 오므로(#6064) 화면을 한국어 언어 객체 아래에서 그린다.
+const koLocale = await koreanLocale();
 
 let reducedMotion = false;
 let host: HTMLDivElement;
@@ -43,7 +50,7 @@ afterEach(() => {
 });
 
 function render(element: ReactElement) {
-  act(() => root.render(element));
+  act(() => root.render(createElement(LocaleProvider, { locale: koLocale, children: element })));
 }
 
 function guide(expression: KomettoExpression, line = "어디로 갈까요?") {
@@ -58,6 +65,21 @@ function endAnimation(el: Element | null) {
     el!.dispatchEvent(new Event("animationend", { bubbles: true }));
   });
 }
+
+it("shows the preparing sample in the gallery locale", () => {
+  act(() => root.render(createElement(OnboardingGuideGallery)));
+  act(() => (q("onboarding-guide-live-preparing") as HTMLButtonElement).click());
+  const sample = '[data-testid="kometto-guide-line"]';
+  expect(q("onboarding-guide-live")?.querySelector(sample)?.textContent).toBe(
+    "Jihu’s Claude is on the way to say hello."
+  );
+
+  render(createElement(OnboardingGuideGallery));
+  act(() => (q("onboarding-guide-live-preparing") as HTMLButtonElement).click());
+  expect(q("onboarding-guide-live")?.querySelector(sample)?.textContent).toBe(
+    "지후의 Claude가 인사하러 오고 있어요."
+  );
+});
 
 describe("KomettoGuide", () => {
   it("renders the head size with one sentence and a decorative Kometto", () => {
@@ -159,19 +181,20 @@ describe("OnboardingDots", () => {
     const states = [...host.querySelectorAll(".onboarding-dot")].map((d) =>
       d.getAttribute("data-state")
     );
-    expect(states).toEqual(["done", "current", "todo", "todo", "todo"]);
+    // claim 경로의 점 줄은 claim · S1 · AI 연결 셋이다(초대 · 팀 AI는 시작 카드로, #6840).
+    expect(states).toEqual(["done", "current", "todo"]);
     for (const dot of host.querySelectorAll(".onboarding-dot")) {
       expect(dot.getAttribute("aria-hidden")).toBe("true");
     }
     const label = q("onboarding-dots-label");
-    expect(label?.textContent).toBe("5단계 중 2단계");
+    expect(label?.textContent).toBe("3단계 중 2단계");
     expect(label?.className).toContain("sr-only");
   });
 });
 
 describe("진행 점 색은 core 표를 따른다 (#2807 M3)", () => {
   it("paints each dot state with the core role that clears 3:1 on the canvas", () => {
-    const css = readFileSync(join(process.cwd(), "src/design/tokens.css"), "utf8");
+    const css = readComposedTokensCss();
     const rule = (selector: string) => {
       const at = css.indexOf(`${selector} {`);
       expect(at, selector).toBeGreaterThan(-1);
@@ -214,10 +237,12 @@ describe("표정 에셋 매핑은 한 곳이다", () => {
       .filter((file) => /assets\/brand\/kometto/.test(readFileSync(file, "utf8")))
       .map((file) => relative(srcRoot, file))
       .sort();
-    // KomettoMark is the S0 hero logo (not an expression); the mapping is the
-    // only other door. A new importer is a second mapping.
+    // KomettoMark is the S0 hero logo and DefaultIdentityFace is the default
+    // identity's avatar badge (#6826) — neither is an expression; the mapping
+    // is the only door for expressions. A new importer is a second mapping.
     expect(importers).toEqual([
       "design/brand/KomettoMark.tsx",
+      "features/common/DefaultIdentityFace.tsx",
       "features/onboarding/guide/komettoExpressions.ts",
     ]);
   });

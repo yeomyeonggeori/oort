@@ -1,8 +1,11 @@
 import {
   decideApproval,
+  decisionErrorText,
+  decisionNoteText,
   newDecisionId,
   type DecisionOutcome,
 } from '@momo/core/features/timeline/approvalDecision';
+import type {LocaleService} from '@momo/core/i18n';
 import type {SpawnExecutionPlan} from '@momo/core/lib/executionPlan';
 import {
   decisionHostId,
@@ -14,11 +17,18 @@ import {QueryClientContext} from '@tanstack/react-query';
 import {refreshProfileAfterApproval} from '@momo/core/features/approvals/profileChange';
 import {replacePersistedMember} from '../../storage/secureSession';
 import {AccessibilityInfo, Pressable, StyleSheet, View} from 'react-native';
-import {font, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
-import {Sentence} from '../../design/atoms';
+import {font, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {
+  BUTTON_MAX_SCALE,
+  DangerButton,
+  OutlineButton,
+  PrimaryButton,
+  Sentence,
+} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
 import {dismissApprovalNotifications} from '../../push/approvalNotifications';
 import {useSession} from '../../session/useSession';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {SpawnHostChoice} from './SpawnHostChoice';
 
 // =============================================================================
@@ -35,8 +45,8 @@ import {SpawnHostChoice} from './SpawnHostChoice';
 //
 // ## 한 번 탭하면 결정된다 (#3819)
 //
-// 성재(2026-10-14): 「승인을 누르면 그냥 승인이 되게 해줘 또 확정 같은 거 누르지
-// 않아도 되게.」 이 파일이 오래 지키던 제자리 2단(첫 탭은 묻고 둘째 탭이 결정)은
+// 승인·거부는 별도 2차 확정 단계 없이 한 번 탭하면 즉시 결정이 전송된다.
+// 이 파일이 오래 지키던 제자리 2단(첫 탭은 묻고 둘째 탭이 결정)은
 // 걷혔다. 실수 방지는 탭 **전에** 카드가 보여 주는 사실 — 영향, 결정 권한, 고른
 // 호스트, 기한 — 이 지고, 탭한 뒤에는 멱등 키와 `sending` 이 같은 결정이 두 번
 // 나가는 것을 막는다. 잠금화면의 승인/거부는 Face ID 를 요구하는 별개의 통제이고
@@ -85,7 +95,7 @@ type NoticeTone = 'error' | 'quiet';
  * 승인에서 이 문장은 바로 위 「관리자만 승인할 수 있습니다」와 정면으로 부딪친다
  * (#2513 design-review H-1). 그래서 호출자가 바꾸거나 뺄 수 있다(`lead`).
  */
-export const DEFAULT_DECISION_LEAD = '실행하기 전에 허가가 필요해요.';
+export const DEFAULT_DECISION_LEAD = 'inbox.approval.phoneDefaultLead';
 
 export function ApprovalDecision({
   approvalId,
@@ -100,6 +110,10 @@ export function ApprovalDecision({
   decisionRef,
   onBusyChange,
   approveDisabled = false,
+  confirmBeforeCommit = false,
+  initialConfirm = null,
+  onConfirmOpen,
+  onConfirmCancel,
 }: {
   /** 무대는 요청 중에 장을 바꾸지 않아요. 결정 경로는 이 컴포넌트 한 곳이에요. */
   onBusyChange?: (busy: boolean) => void;
@@ -107,6 +121,17 @@ export function ApprovalDecision({
   decisionRef?: React.Ref<ApprovalDecisionHandle>;
   /** 사진이 실제로 표시되기 전에는 승인만 막는다. 거부는 계속 가능하다. */
   approveDisabled?: boolean;
+  /**
+   * 인박스 줄(전체 · 처리할 일, #7512 AC5)에서 켜면 첫 누름에 확인 1회를 거친 뒤 요청을
+   * 보낸다. 취소하면 0회. 기본값 `false`라 대화 안 카드 · 결정 무대의 기존 동작은 그대로다.
+   */
+  confirmBeforeCommit?: boolean;
+  /** 캡처 하네스 전용: 승인 확인 단계가 열린 모습을 바로 보여 줄 때만 넘긴다. */
+  initialConfirm?: Direction | null;
+  /** 인박스 목록이 확인 상자 펼침 전 스크롤 위치를 기억할 수 있게 알린다(#7512). */
+  onConfirmOpen?: () => void;
+  /** 확인 상자를 취소로 접을 때 줄어드는 높이(pt)를 알려 목록이 원래 단추를 다시 보이게 한다(#7512). */
+  onConfirmCancel?: (collapsedHeight: number) => void;
   /**
    * 버튼 모양. `pill` 은 대화 안 에이전트 카드의 행동 줄(DS2-4, 시안 A `.a-pill`:
    * 주 = 잉크, 보조 = surface2, 반경 알약)이다. 인박스·잠금화면은 `box`다 — 반경과 보조
@@ -160,11 +185,18 @@ export function ApprovalDecision({
   const pill = shape === 'pill' || shape === 'request';
   const request = shape === 'request';
   const {workspaceId} = useSession();
+  const formatMessage = useFormatMessage();
   const queryClient = useContext(QueryClientContext);
   /** 지금 서버에 나가 있는 결정의 방향. 없으면 `null`. */
   const [sending, setSending] = useState<Direction | null>(null);
+  /** 인박스 줄 1회 확인 단계에서 고른 방향(#7512). 취소하거나 응답이 오면 `null`로 돌아간다. */
+  const [pendingConfirm, setPendingConfirm] = useState<Direction | null>(
+    confirmBeforeCommit ? initialConfirm : null,
+  );
   /** 같은 틱의 두 번째 탭을 거르는 동기 문. state 는 다음 렌더에야 바뀐다. */
   const sendingRef = useRef(false);
+  const confirmHeightRef = useRef(0);
+  const buttonsHeightRef = useRef(0);
   const [errorCopy, setErrorCopy] = useState<string | null>(null);
   const [noticeTone, setNoticeTone] = useState<NoticeTone>('error');
   // (행, 방향)당 하나. 같은 결정을 다시 누르면 서버가 원래 영수증을 그대로
@@ -225,7 +257,7 @@ export function ApprovalDecision({
             return;
           }
           setNoticeTone('error');
-          const copy = outcome.errorCopy ?? '결정을 처리하지 못했어요.';
+          const copy = decisionErrorText(outcome, formatMessage) ?? formatMessage('inbox.approval.decisionFailed');
           setErrorCopy(copy);
           // 로터로 결정한 사람의 초점은 행 위에 있고, 이 줄은 그 행의 낭독 라벨에
           // 들어가지 않는다. 소리로 한 번 말하지 않으면 실패가 들리지 않는다.
@@ -248,12 +280,13 @@ export function ApprovalDecision({
         // 카드에 서는 영수증은 행의 낭독 라벨에 들어가지 않고, 로터의 「승인」·
         // 「거부」는 말없이 사라진다. 낱말은 카드 영수증과 같은 함수가 짓는다.
         if (spoken) {
-          AccessibilityInfo.announceForAccessibility(decisionReceiptCopy(outcome));
+          AccessibilityInfo.announceForAccessibility(decisionReceiptCopy(outcome, formatMessage));
         }
       } finally {
         sendingRef.current = false;
         onBusyChange?.(false);
         setSending(null);
+        setPendingConfirm(null);
       }
     },
     [
@@ -261,12 +294,43 @@ export function ApprovalDecision({
       chosenHostId,
       execution,
       forbiddenCopy,
+      formatMessage,
       canApprove,
       onSettled,
       onBusyChange,
       queryClient,
       workspaceId,
     ],
+  );
+
+  const startConfirm = useCallback(
+    (direction: Direction) => {
+      if (busy) return;
+      if (direction === 'approve' && !canApprove) return;
+      setErrorCopy(null);
+      onConfirmOpen?.();
+      setPendingConfirm(direction);
+      const prompt = deadlinePassed
+        ? formatMessage(DEADLINE_PASSED_LEAD_KEY)
+        : formatMessage(
+            direction === 'approve'
+              ? 'inbox.approval.phoneConfirmApprove'
+              : 'inbox.approval.phoneConfirmReject',
+          );
+      AccessibilityInfo.announceForAccessibility(prompt);
+    },
+    [busy, canApprove, deadlinePassed, formatMessage, onConfirmOpen],
+  );
+
+  const onActionPress = useCallback(
+    (direction: Direction) => {
+      if (confirmBeforeCommit) {
+        startConfirm(direction);
+      } else {
+        void commit(direction);
+      }
+    },
+    [commit, confirmBeforeCommit, startConfirm],
   );
 
   useImperativeHandle(
@@ -277,7 +341,11 @@ export function ApprovalDecision({
 
   // 기한이 지난 요청에 보내는 결정은 승인도 거부도 아니다 — 서버가 만료로 확정한다.
   // 탭 **전에** 그 사실을 말한다. 목적지도 붙이지 않는다: 아무 데서도 실행되지 않는다.
-  const headline = deadlinePassed ? DEADLINE_PASSED_LEAD : lead;
+  const headline = deadlinePassed
+    ? formatMessage(DEADLINE_PASSED_LEAD_KEY)
+    : lead === DEFAULT_DECISION_LEAD
+      ? formatMessage(DEFAULT_DECISION_LEAD)
+      : lead;
 
   /** 승인(자기 결정)이 서버에 나가 있다. 아래 승인 단추의 얼굴과 반대편(거부) 단추의 흐림이 읽는다. */
   const approving = sending === 'approve';
@@ -299,90 +367,181 @@ export function ApprovalDecision({
   const approveLocked = !pill && !approving && (busy || !canApprove);
   const approveInk = pill ? canApprove : !approveLocked;
 
+  const approveButton = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={subject ? formatMessage('inbox.approval.approveSubject', {subject}) : formatMessage('timeline.approval.approve')}
+      // 진짜로 할 수 없다: 자격 있는 호스트가 하나도 없으면 서버는 이 승인에
+      // 409로 답한다. 이유는 픽커 아래에 이미 서 있으므로, 꺼진 버튼이 설명
+      // 없이 서 있는 경우가 아니다.
+      accessibilityState={{
+        disabled: busy || !canApprove,
+        busy: sending === 'approve',
+      }}
+      disabled={busy || !canApprove}
+      onPress={() => onActionPress('approve')}
+      style={({pressed}) => [
+        styles.button,
+        confirmBeforeCommit && styles.inlinePillButton,
+        // 이제 이 탭이 결정이다 — 주 액션은 채움으로 선다(웹 `variant="default"`).
+        // 어떤 얼굴을 입는지는 위 `approveInk`·`approveLocked` 가 정한다.
+        approveInk
+          ? styles.buttonCommit
+          : approveLocked
+            ? styles.buttonLocked
+            : styles.buttonQuiet,
+        pill && styles.pillButton,
+        pill && (canApprove ? styles.pillCommit : styles.pillQuiet),
+        // 흐림 0.6 은 알약·요청의 잠김만 입는다. 상자의 잠김은 옅은 칸 + `textMuted` 라벨이
+        // 말하고, 그 위에 0.6 을 겹치면 라벨이 4.5:1 밑으로 내려간다.
+        pill && (sending === 'reject' || !canApprove) && styles.buttonInert,
+        // 눌림은 **채움의 눌린 값**이다. 옅은 눌림 회색(`surfacePressed`)으로
+        // 갈아 끼우면 채움의 흰 글자가 옅은 바탕에 앉는다(#3829 M4 — 라이트
+        // 1:1 근처). 그래서 잉크 채움을 지키고 살짝 흐린다(웹 `hover:opacity-90` 의
+        // 짝): 상자는 atoms `PrimaryButton` 과 같은 `PRESSED_OPACITY`(#6075 에서 0.86 → 0.6), 알약은 0.85.
+        pressed &&
+          !busy &&
+          canApprove &&
+          (pill ? styles.pillCommitPressed : styles.buttonCommitPressed),
+      ]}
+      testID={`${testIDPrefix}-approve`}>
+      <Sentence
+        maxFontSizeMultiplier={BUTTON_MAX_SCALE}
+        style={[
+          approveInk
+            ? styles.buttonCommitLabel
+            : approveLocked
+              ? styles.buttonLockedLabel
+              : styles.buttonQuietLabel,
+          pill && canApprove && styles.pillCommitLabel,
+        ]}>
+        {sending === 'approve' ? formatMessage('common.state.sending') : formatMessage('timeline.approval.approve')}
+      </Sentence>
+    </Pressable>
+  );
+
+  const rejectButton = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={subject ? formatMessage('inbox.approval.rejectSubject', {subject}) : formatMessage('timeline.approval.reject')}
+      accessibilityState={{disabled: busy, busy: sending === 'reject'}}
+      disabled={busy}
+      onPress={() => onActionPress('reject')}
+      style={({pressed}) => [
+        styles.button,
+        confirmBeforeCommit && styles.inlinePillButton,
+        styles.buttonQuiet,
+        pill && styles.pillButton,
+        pill && styles.pillQuiet,
+        request && styles.requestQuiet,
+        // 잠긴 모양은 **반대편**만 입는다. 자기 결정이 나가는 중인 버튼은 흐리지
+        // 않는다 — 「보내는 중」은 지금 읽혀야 하는 낱말이다(#3829 M4).
+        approving && styles.buttonInert,
+        pressed && !busy && styles.pressed,
+      ]}
+      testID={`${testIDPrefix}-reject`}>
+      <Sentence maxFontSizeMultiplier={BUTTON_MAX_SCALE} style={styles.buttonQuietLabel}>
+        {sending === 'reject' ? formatMessage('common.state.sending') : formatMessage('timeline.approval.reject')}
+      </Sentence>
+    </Pressable>
+  );
+
+  const confirmPrompt =
+    pendingConfirm === null
+      ? null
+      : deadlinePassed
+        ? formatMessage(DEADLINE_PASSED_LEAD_KEY)
+        : formatMessage(
+            pendingConfirm === 'approve'
+              ? 'inbox.approval.phoneConfirmApprove'
+              : 'inbox.approval.phoneConfirmReject',
+          );
+
   return (
     <View style={[styles.bar, pill && styles.pillBar]} testID={`${testIDPrefix}-actions`}>
-      {headline !== null ? <Sentence style={styles.lead}>{headline}</Sentence> : null}
+      {pendingConfirm === null && headline !== null ? (
+        <Sentence style={styles.lead}>{headline}</Sentence>
+      ) : null}
       {execution !== null ? (
         <SpawnHostChoice
           plan={execution}
           pickedHostId={chosenHostId}
           onPick={setPickedHostId}
-          locked={busy}
+          locked={busy || pendingConfirm !== null}
           testIDPrefix={testIDPrefix}
         />
       ) : null}
-      <View style={styles.buttons}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={subject ? `${subject} 거부` : '거부'}
-          accessibilityState={{disabled: busy, busy: sending === 'reject'}}
-          disabled={busy}
-          onPress={() => void commit('reject')}
-          style={({pressed}) => [
-            styles.button,
-            styles.buttonQuiet,
-            pill && styles.pillButton,
-            pill && styles.pillQuiet,
-            request && styles.requestQuiet,
-            // 잠긴 모양은 **반대편**만 입는다. 자기 결정이 나가는 중인 버튼은 흐리지
-            // 않는다 — 「보내는 중」은 지금 읽혀야 하는 낱말이다(#3829 M4).
-            approving && styles.buttonInert,
-            pressed && !busy && styles.pressed,
-          ]}
-          testID={`${testIDPrefix}-reject`}>
-          <Sentence style={styles.buttonQuietLabel}>
-            {sending === 'reject' ? '보내는 중' : '거부'}
-          </Sentence>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={subject ? `${subject} 승인` : '승인'}
-          // 진짜로 할 수 없다: 자격 있는 호스트가 하나도 없으면 서버는 이 승인에
-          // 409로 답한다. 이유는 픽커 아래에 이미 서 있으므로, 꺼진 버튼이 설명
-          // 없이 서 있는 경우가 아니다.
-          accessibilityState={{
-            disabled: busy || !canApprove,
-            busy: sending === 'approve',
+      {pendingConfirm !== null ? (
+        <View
+          onLayout={event => {
+            confirmHeightRef.current = event.nativeEvent.layout.height;
           }}
-          disabled={busy || !canApprove}
-          onPress={() => void commit('approve')}
-          style={({pressed}) => [
-            styles.button,
-            // 이제 이 탭이 결정이다 — 주 액션은 채움으로 선다(웹 `variant="default"`).
-            // 어떤 얼굴을 입는지는 위 `approveInk`·`approveLocked` 가 정한다.
-            approveInk
-              ? styles.buttonCommit
-              : approveLocked
-                ? styles.buttonLocked
-                : styles.buttonQuiet,
-            pill && styles.pillButton,
-            pill && (canApprove ? styles.pillCommit : styles.pillQuiet),
-            // 흐림 0.6 은 알약·요청의 잠김만 입는다. 상자의 잠김은 옅은 칸 + `textMuted` 라벨이
-            // 말하고, 그 위에 0.6 을 겹치면 라벨이 4.5:1 밑으로 내려간다.
-            pill && (sending === 'reject' || !canApprove) && styles.buttonInert,
-            // 눌림은 **채움의 눌린 값**이다. 옅은 눌림 회색(`surfacePressed`)으로
-            // 갈아 끼우면 채움의 흰 글자가 옅은 바탕에 앉는다(#3829 M4 — 라이트
-            // 1:1 근처). 그래서 잉크 채움을 지키고 살짝 흐린다(웹 `hover:opacity-90` 의
-            // 짝): 상자는 atoms `PrimaryButton` 과 같은 0.86, 알약은 0.85.
-            pressed &&
-              !busy &&
-              canApprove &&
-              (pill ? styles.pillCommitPressed : styles.buttonCommitPressed),
-          ]}
-          testID={`${testIDPrefix}-approve`}>
-          <Sentence
-            style={[
-              approveInk
-                ? styles.buttonCommitLabel
-                : approveLocked
-                  ? styles.buttonLockedLabel
-                  : styles.buttonQuietLabel,
-              pill && canApprove && styles.pillCommitLabel,
-            ]}>
-            {sending === 'approve' ? '보내는 중' : '승인'}
+          style={styles.confirmBox}
+          testID={`${testIDPrefix}-confirm`}>
+          <Sentence style={styles.confirmPrompt} testID={`${testIDPrefix}-confirm-prompt`}>
+            {confirmPrompt}
           </Sentence>
-        </Pressable>
-      </View>
+          <View
+            style={[styles.buttons, styles.buttonsWrap]}
+            testID={`${testIDPrefix}-confirm-buttons`}>
+            <OutlineButton
+              size="small"
+              onMuted
+              label={formatMessage('common.action.cancel')}
+              disabled={busy}
+              onPress={() => {
+                const collapsedHeight = Math.max(
+                  0,
+                  confirmHeightRef.current - buttonsHeightRef.current,
+                );
+                setPendingConfirm(null);
+                onConfirmCancel?.(collapsedHeight);
+              }}
+              testID={`${testIDPrefix}-confirm-cancel`}
+            />
+            {pendingConfirm === 'approve' ? (
+              <PrimaryButton
+                size="small"
+                label={formatMessage('inbox.approval.phoneConfirmApproveAction')}
+                busyLabel={formatMessage('common.state.sending')}
+                busy={busy}
+                disabled={busy || !canApprove}
+                onPress={() => void commit('approve')}
+                testID={`${testIDPrefix}-confirm-commit`}
+              />
+            ) : (
+              <DangerButton
+                size="small"
+                label={formatMessage('inbox.approval.phoneConfirmRejectAction')}
+                busyLabel={formatMessage('common.state.sending')}
+                busy={busy}
+                disabled={busy}
+                onPress={() => void commit('reject')}
+                testID={`${testIDPrefix}-confirm-commit`}
+              />
+            )}
+          </View>
+        </View>
+      ) : (
+        <View
+          onLayout={event => {
+            buttonsHeightRef.current = event.nativeEvent.layout.height;
+          }}
+          style={[styles.buttons, confirmBeforeCommit && styles.buttonsWrap]}
+          testID={`${testIDPrefix}-buttons`}>
+          {confirmBeforeCommit ? (
+            <>
+              {rejectButton}
+              {approveButton}
+            </>
+          ) : (
+            <>
+              {approveButton}
+              {rejectButton}
+            </>
+          )}
+        </View>
+      )}
       {errorCopy !== null ? (
         <Sentence
           // 403 뒤의 안내는 **이 자리**에 선다. 격은 `noticeTone` 이 정한다 — 같은
@@ -398,13 +557,14 @@ export function ApprovalDecision({
 }
 
 /** 기한이 지난 요청의 머리 문장. 결정하기 **전에** 말해야 하는 사실이다. */
-const DEADLINE_PASSED_LEAD =
-  '기한이 지난 요청이에요. 지금 보내면 승인도 거부도 아닌 만료로 기록돼요.';
+const DEADLINE_PASSED_LEAD_KEY =
+  'inbox.approval.phoneDeadlinePassed';
 
 const buildStyles = (color: Palette) => StyleSheet.create({
-  bar: {gap: space.sm, paddingBottom: space.md},
+  bar: {width: '100%', flexShrink: 1, minWidth: 0, gap: space.sm, paddingBottom: space.md},
   lead: {fontSize: font.meta, color: color.textMuted},
   buttons: {flexDirection: 'row', gap: space.sm},
+  buttonsWrap: {flexWrap: 'wrap'},
   button: {
     flex: 1,
     minHeight: TOUCH_TARGET,
@@ -413,12 +573,29 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     borderRadius: radius.sm,
     paddingHorizontal: space.md,
   },
+  inlinePillButton: {
+    flex: 0,
+    flexGrow: 0,
+    flexShrink: 1,
+    maxWidth: '100%',
+    paddingHorizontal: space.lg,
+  },
+  confirmBox: {
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radius.row,
+    backgroundColor: color.surfaceMuted,
+  },
+  confirmPrompt: {
+    fontSize: font.label,
+    color: color.text,
+  },
   buttonQuiet: {borderWidth: 1, borderColor: color.border},
   // 승인 = 잉크(#5134). `accent` 는 신호라 이 단추를 칠하지 않는다 — 커스텀 강조색을 골라도
   // 승인 단추는 한 색이다(알약의 `pillCommit`·셸 `PrimaryButton` 과 같은 역할).
   buttonCommit: {backgroundColor: color.primary},
   // 잉크 채움은 눌려도 잉크다 — 흐림만 낮춘다(atoms `PrimaryButton` 의 `buttonPressed` 와 같은 값).
-  buttonCommitPressed: {opacity: 0.86},
+  buttonCommitPressed: {opacity: PRESSED_OPACITY},
   // 잠긴 상자의 승인: 채움을 걷고 옅은 칸으로 두되 라벨은 `buttonLockedLabel` 이 읽히게 한다.
   buttonLocked: {backgroundColor: color.surfaceMuted},
   buttonInert: {opacity: 0.6},
@@ -459,28 +636,31 @@ const buildStyles = (color: Palette) => StyleSheet.create({
  * 기록된 방향**을 말한다 — 내가 승인을 눌렀는데 원장에 거부가 적혀 있을 수 있고,
  * 그때 "이미 결정되었습니다"만 말하면 사람은 자기가 누른 대로 됐다고 읽는다.
  */
-export function decisionReceiptCopy(outcome: DecisionOutcome): string {
+export function decisionReceiptCopy(
+  outcome: DecisionOutcome,
+  formatMessage: LocaleService['formatMessage'],
+): string {
   if (outcome.kind === 'committed' && outcome.status === 'cancelled') {
-    return '이 요청은 취소되어 있었어요.';
+    return formatMessage('inbox.approval.receiptCancelled');
   }
   if (outcome.kind === 'superseded') {
     if (outcome.status === 'approved') {
-      return '이미 승인으로 기록되어 있었어요.';
+      return formatMessage('inbox.approval.alreadyApproved');
     }
     if (outcome.status === 'rejected') {
-      return '이미 거부로 기록되어 있었어요.';
+      return formatMessage('inbox.approval.alreadyRejected');
     }
     if (outcome.status === 'expired') {
-      return '결정 전에 만료되어 만료로 기록되었어요.';
+      return formatMessage('inbox.approval.receiptExpired');
     }
     if (outcome.status === 'cancelled') {
-      return '이 요청은 취소되어 있었어요.';
+      return formatMessage('inbox.approval.receiptCancelled');
     }
-    return outcome.note ?? '이 요청은 이미 결정되어 있었어요.';
+    return decisionNoteText(outcome, formatMessage) ?? formatMessage('inbox.approval.supersededFallback');
   }
-  if (outcome.status === 'approved') return '승인을 기록했어요.';
-  if (outcome.status === 'rejected') return '거부를 기록했어요.';
+  if (outcome.status === 'approved') return formatMessage('inbox.approval.receiptApproved');
+  if (outcome.status === 'rejected') return formatMessage('inbox.approval.receiptRejected');
   // 200을 받았지만 원장이 알아볼 수 없는 상태를 답했다. 무엇으로 기록됐는지 우리가
   // 모르므로, 안다고 말하지 않는다.
-  return '결정을 보냈어요. 기록된 상태는 목록에서 확인해 주세요.';
+  return formatMessage('inbox.approval.phoneDecisionSent');
 }

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { HOSTED_CREDENTIAL_MUTATION_KEY } from "./hostedCredentialScope";
 import {
   HOSTED_DOORBELL_MUTATION_KEY,
+  HOSTED_DOORBELL_MUTATION_SCOPE,
   purgeHostedDoorbellMutations,
 } from "./doorbellScope";
 
@@ -41,9 +42,22 @@ describe("도어벨 섹션 구조", () => {
     expect(section).toContain("purgeHostedDoorbellMutations");
   });
 
-  it("시험 발화 버튼을 그리지 않는다", () => {
-    expect(section).not.toMatch(/data-testid="hosted-doorbell-test"/);
-    expect(section).toContain("시험 발화 버튼은 없다");
+  it("벨 시험 패널은 기존 다시 깨우기 경로와 60초 쿨다운 저장소를 공유한다 (#7467)", () => {
+    const panel = source("DoorbellTestPanel.tsx");
+    expect(section).toContain("<DoorbellTestPanel");
+    expect(panel).toContain("ringHostedDoorbell(");
+    expect(panel).toContain("setWakeCooldown(");
+    expect(panel).toContain("useWakeCooldownUntil(");
+    expect(panel).toContain('data-testid="hosted-doorbell-test"');
+  });
+
+  it("벨 시험 mutation 도 도어벨 스코프와 언마운트 정리를 쓰고, 부모 클로저가 secret 원문을 붙잡지 않는다 (#7467)", () => {
+    const panel = source("DoorbellTestPanel.tsx");
+    expect(panel).toContain("HOSTED_DOORBELL_MUTATION_SCOPE");
+    expect(panel).toContain("purgeHostedDoorbellMutations");
+    expect(section).not.toMatch(/doorbellSecretIssue\(\s*secret\s*\)/);
+    expect(section).toContain("doorbellSecretIssue(secretRef.current)");
+    expect(section).not.toMatch(/onGateClosed=\{\s*\(\)\s*=>/);
   });
 
   it("4상태와 게이트 닫힘을 가른다", () => {
@@ -56,10 +70,11 @@ describe("도어벨 섹션 구조", () => {
     expect(section).toContain("doorbellFailureMessage(");
   });
 
-  it("미등록·게이트 열림일 때만 사전 점검 준비물을 보이고, 점검용 쓰기는 쏘지 않는다 (#3523)", () => {
+  it("미등록·게이트 열림일 때만 사전 점검 준비물을 보이고, 점검용 쓰기는 쏘지 않는다 (#3523 · #7467)", () => {
     expect(section).toContain("hosted-doorbell-precheck");
-    expect(section).toMatch(/projection === null && \(\s*<div[^>]*data-testid="hosted-doorbell-precheck"/);
-    expect(section).toContain("DOORBELL_PRECHECK_ITEMS");
+    expect(section).toContain("settings.doorbell.precheckItem1");
+    expect(section).toContain("settings.doorbell.precheckItem2");
+    expect(section).toContain("settings.doorbell.precheckItem3");
     // 등록(register)·해제(unregister) 호출은 사용자가 제출·확인했을 때만 mutation 으로 간다.
     expect(section.match(/\bregisterHostedDoorbell\(/g)).toHaveLength(1);
     expect(section.match(/unregisterHostedDoorbell\(/g)).toHaveLength(1);
@@ -72,8 +87,32 @@ describe("도어벨 섹션 구조", () => {
     expect(scope).toContain('gcTime: 0');
   });
 
-  it("언마운트에서 도어벨 mutation 만 비운다", () => {
+  it("언마운트에서 도어벨 mutation 만 비운다", async () => {
     const client = new QueryClient();
+    expect(purgeHostedDoorbellMutations(client)).toBe(0);
+
+    const registerMutation = client.getMutationCache().build(client, {
+      ...HOSTED_DOORBELL_MUTATION_SCOPE,
+      mutationFn: async () => ({ ok: true }),
+    });
+    const ringMutation = client.getMutationCache().build(client, {
+      ...HOSTED_DOORBELL_MUTATION_SCOPE,
+      mutationFn: async () => ({ requestedAtMs: 1, nextAllowedAtMs: 60_001 }),
+    });
+    const credentialMutation = client.getMutationCache().build(client, {
+      mutationKey: HOSTED_CREDENTIAL_MUTATION_KEY,
+      mutationFn: async () => ({ credential: "keep" }),
+    });
+    await registerMutation.execute(undefined);
+    await ringMutation.execute(undefined);
+    await credentialMutation.execute(undefined);
+
+    expect(client.getMutationCache().getAll()).toHaveLength(3);
+    expect(purgeHostedDoorbellMutations(client)).toBe(2);
+
+    const remaining = client.getMutationCache().getAll();
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]?.options.mutationKey).toEqual(HOSTED_CREDENTIAL_MUTATION_KEY);
     expect(purgeHostedDoorbellMutations(client)).toBe(0);
   });
 });

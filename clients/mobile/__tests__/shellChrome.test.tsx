@@ -1,4 +1,7 @@
 import type {Member} from '@momo/core/lib/api';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+import {personalExternalRegistrationQueryKey} from '@momo/core/features/hostedAgents/api';
 import {contrast} from '@momo/core/design/color';
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -46,12 +49,11 @@ import {
 } from '../src/design/tokens';
 import {TABS, tabLabel} from '../src/nav/state';
 import AppShell from '../src/shell/AppShell';
-import {PLUS_MENU} from '../src/shell/PlusMenu';
+import {PLUS_MENU, plusMenuGeometry} from '../src/shell/PlusMenu';
 import {
   barWidthFor,
   CAPSULE_SPRING,
   PLUS_ICON,
-  PLUS_LABEL,
   SHELL,
   shellGeometry,
   tabWidthFor,
@@ -85,13 +87,14 @@ const SELF_ID = '11111111-1111-4111-8111-111111111111';
 const AGENT_ID = 'cccccccc-1111-4111-8111-cccccccccccc';
 const PERSON_ID = 'dddddddd-1111-4111-8111-dddddddddddd';
 const BASE = 'https://api.example.com';
+const registrationUrl = `${BASE}/v1/workspaces/${WS}/members/me/personal-external-registration`;
 
 const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 function rosterMember(fields: Record<string, unknown>) {
@@ -111,7 +114,7 @@ function rosterMember(fields: Record<string, unknown>) {
 }
 
 const ROSTER = [
-  rosterMember({id: SELF_ID, displayName: '곽성재', handle: 'seongjae'}),
+  rosterMember({id: SELF_ID, displayName: '한지후', handle: 'jihu'}),
   rosterMember({id: AGENT_ID, kind: 'agent', displayName: '김인턴', handle: 'kim-intern'}),
   rosterMember({id: PERSON_ID, displayName: '박세은', handle: 'seeun'}),
 ];
@@ -138,7 +141,7 @@ let personOnline: boolean | undefined;
 
 function installFetch(
   mentions = 0,
-  selfRole?: 'owner' | 'admin' | 'member',
+  selfRole?: 'owner' | 'admin' | 'member' | 'guest',
   createStatus: number | 'hang' = 201,
 ): jest.Mock {
   const roster = ROSTER.map(row => {
@@ -152,6 +155,9 @@ function installFetch(
   // 서 있다면 다시 읽기가 아니라 시트가 먼저 넣은 것이고, 추가한 사람이 「멤버」로 서면 낙관적 갱신이다.
   let createdOnce = false;
   const mock = jest.fn(async (url: string, init?: RequestInit) => {
+    if (url === registrationUrl && (init?.method ?? 'GET') === 'GET') {
+      return jsonResponse(200, {canRegister: true});
+    }
     if (url.includes('/dms') && init?.method === 'POST') {
       return jsonResponse(200, {channel: DM_CHANNEL, created: true});
     }
@@ -335,7 +341,7 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
     // + 는 행위다 — 탭 목록의 네 번째 자리가 아니다.
     const plus = screen.getByTestId('shell-plus');
     expect(plus).toHaveProp('accessibilityRole', 'button');
-    expect(plus).toHaveProp('accessibilityLabel', PLUS_LABEL);
+    expect(plus).toHaveProp('accessibilityLabel', '새로 만들기');
     expect(plus.props.accessibilityState).toEqual({expanded: false});
     // 힌트는 행을 읊지 않는다 — 행은 역할·서버 표면에 따라 달라진다(review M2).
     expect(plus).toHaveProp('accessibilityHint', '만들기 메뉴를 엽니다.');
@@ -375,17 +381,18 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
     });
   });
 
-  it('검색 탭의 X 는 입력이 있으면 입력을 지우고, 비어 있으면 홈 탭으로 돌려보낸다 — 탭바는 그대로다 (#5365)', async () => {
+  it('검색 탭에는 왼쪽 위 X 가 없고, 칸 안 지우기로 검색어만 지우며 홈으로는 하단 탭으로 돌아간다 (#7513 Q10)', async () => {
     installFetch();
     await renderReady();
     fireEvent.press(screen.getByTestId('tab-search'));
+    expect(screen.queryByTestId('search-exit')).toBeNull();
     fireEvent.changeText(screen.getByTestId('search-input'), '배포');
 
-    fireEvent.press(screen.getByTestId('search-exit'));
+    fireEvent.press(screen.getByTestId('search-clear'));
     expect(screen.getByTestId('search-input').props.value).toBe('');
     expect(screen.getByTestId('tab-search').props.accessibilityState).toEqual({selected: true});
 
-    fireEvent.press(screen.getByTestId('search-exit'));
+    fireEvent.press(screen.getByTestId('tab-home'));
     expect(screen.getByTestId('tab-home').props.accessibilityState).toEqual({selected: true});
     expect(screen.getByTestId('tab-search').props.accessibilityState).toEqual({selected: false});
   });
@@ -508,15 +515,15 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
       );
     });
 
-    it('접속 없음은 속이 빈 회색 고리다 — 채운 점과 한 점이 되지 않는다', async () => {
+    it('접속 없음은 회색으로 채운 원이다 (#6023) — 채운 초록과 색으로 갈린다', async () => {
       personOnline = false;
       installFetch();
       await openSheet();
       await waitFor(() => expect(dotOf()).toBeTruthy());
       const style = StyleSheet.flatten(dotOf()!.props.style);
-      expect([lightPalette.surface, darkPalette.surface]).toContain(style.backgroundColor);
-      // 얼굴 점의 꺼짐 고리 선은 웹과 같은 textMuted(#5786 r1 수리: textFaint 는 눌린 줄 위 3:1 미만).
-      expect([lightPalette.textMuted, darkPalette.textMuted]).toContain(style.borderColor);
+      // 채움은 웹 --ink-muted 와 같은 역할(textMuted), 고리는 없다.
+      expect([lightPalette.textMuted, darkPalette.textMuted]).toContain(style.backgroundColor);
+      expect(style.borderWidth).toBe(0);
       expect(screen.getByTestId('new-dm-person-seeun')).toHaveProp(
         'accessibilityLabel',
         '박세은, @seeun, 사람, 오프라인',
@@ -569,7 +576,7 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
     // 옛 시트의 두 문은 메뉴로 옮겼다 — 시트에는 사람만 있다.
     expect(screen.queryByTestId('new-message-agents')).toBeNull();
     // 나 자신은 목록에 없다.
-    expect(screen.queryByTestId('new-dm-person-seongjae')).toBeNull();
+    expect(screen.queryByTestId('new-dm-person-jihu')).toBeNull();
     fireEvent.changeText(screen.getByTestId('new-dm-search'), '세은');
     expect(screen.queryByTestId('new-dm-person-kim-intern')).toBeNull();
     fireEvent.press(screen.getByTestId('new-dm-person-seeun'));
@@ -648,7 +655,7 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
     expect(rosterNow?.find(row => row.id === SELF_ID)?.channelIds).toContain('ch-new');
     // 나는 고를 사람에 없고, 사람·에이전트가 선다.
     await waitFor(() => expect(screen.getByTestId('channel-member-add-person-seeun')).toBeTruthy());
-    expect(screen.queryByTestId('channel-member-add-person-seongjae')).toBeNull();
+    expect(screen.queryByTestId('channel-member-add-person-jihu')).toBeNull();
     expect(screen.getByTestId('channel-member-add-person-kim-intern')).toBeTruthy();
     // 누르면 그 사람이 채널에 추가되고, 줄은 그 자리에서 「멤버」가 된다(시트는 닫히지 않는다).
     fireEvent.press(screen.getByTestId('channel-member-add-person-seeun'));
@@ -777,7 +784,7 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
     fireEvent.press(screen.getByTestId('new-channel-create'));
     await waitFor(() =>
       expect(screen.getByTestId('new-channel-name-issue')).toHaveTextContent(
-        /같은 이름의 채널이 이미 있습니다/,
+        /같은 이름의 채널이 이미 있어요/,
       ),
     );
     expect(screen.getByTestId('new-channel-sheet')).toBeTruthy();
@@ -850,8 +857,8 @@ describe('+ 메뉴는 가벼운 팝오버다 (#2750)', () => {
 
 // ---- 기하 — 시안 A 의 숫자 그대로 --------------------------------------------
 
-describe('기하가 사양 표와 같다 — Buzz 크기, 시안 A 재질 (#2750)', () => {
-  it('띠는 창 전폭이고 알약만 흐름 안에서 가운데에 선다: 하 30 · 띠는 누름을 받지 않는다 (#3580)', async () => {
+describe('기하가 사양 표와 같다 — 12-15 확정 시안 P3-A · P3-M1 (#7514 IFS-4)', () => {
+  it('띠는 창 전폭이고 알약과 + 원이 틈 8 한 묶음으로 가운데에 선다: 하 30 · 띠는 누름을 받지 않는다 (#7514)', async () => {
     installFetch();
     await renderReady();
     const band = screen.getByTestId('shell-bottom');
@@ -864,12 +871,11 @@ describe('기하가 사양 표와 같다 — Buzz 크기, 시안 A 재질 (#2750
       flexDirection: 'row',
       justifyContent: 'center',
       alignItems: 'center',
+      gap: SHELL.plusGap,
     });
-    // 틈(`gap`)이 있으면 + 가 흐름 안에 있다는 뜻이고, 그러면 알약이 31pt 왼쪽으로 간다.
-    expect(StyleSheet.flatten(band.props.style).gap).toBeUndefined();
   });
 
-  it('탭바: 높이 54 · 반경 27 · 1px 유리 선 · 폭 212 (Buzz ≈211×53)', async () => {
+  it('탭바: 높이 54 · 반경 27 · 1px 유리 선 · 폭 212', async () => {
     installFetch();
     await renderReady();
     const bar = flat('shell-tabbar');
@@ -881,7 +887,7 @@ describe('기하가 사양 표와 같다 — Buzz 크기, 시안 A 재질 (#2750
     expect(Math.abs(barWidthFor(SHELL.tabWidth) - 211)).toBeLessThanOrEqual(2);
   });
 
-  it('탭 단추 66×46 · 반경 23 — Buzz ≈67×46, 터치 44 를 두 변 모두 넘는다', async () => {
+  it('탭 단추 66×46 · 반경 23 — 터치 44 를 두 변 모두 넘는다', async () => {
     installFetch();
     await renderReady();
     for (const tab of TABS) {
@@ -897,21 +903,21 @@ describe('기하가 사양 표와 같다 — Buzz 크기, 시안 A 재질 (#2750
     }
   });
 
-  it('+: 54 원(탭바 높이와 같다) · 잉크 채움 · 24pt 더하기 · 별도 FAB 자리가 없다', async () => {
+  it('+: 54 원(탭바 높이와 같다) · 잉크 채움 · 24pt 더하기 · 알약과 한 묶음으로 나란히 선다', async () => {
     installFetch();
     await renderReady();
     const plus = flat('shell-plus');
     expect(plus).toMatchObject({width: 54, height: 54, borderRadius: 27});
     expect(plus.width).toBe(SHELL.barHeight);
     expect(plus.width).toBeGreaterThanOrEqual(TOUCH_TARGET);
-    // 알약의 흐름 밖, 창 오른쪽 가장자리 20 에 앵커한다(Buzz `rightInset`). 아래 구석에
-    // 떠 있던 옛 FAB(`bottom` 이 있다)이 아니라 알약과 같은 선에 선다.
+    // 오른쪽 20pt 고정을 없애고 알약과 같은 flex 행 한 묶음으로 선다(#7514).
     expect([plus.position, plus.right, plus.top, plus.bottom]).toEqual([
-      'absolute',
-      SHELL.plusInset,
-      0,
+      undefined,
+      undefined,
+      undefined,
       undefined,
     ]);
+    expect('plusInset' in SHELL).toBe(false);
     expect([lightPalette.primary, darkPalette.primary]).toContain(plus.backgroundColor);
     const icon = flat('shell-plus-icon');
     expect([icon.width, icon.height]).toEqual([PLUS_ICON, PLUS_ICON]);
@@ -922,77 +928,91 @@ describe('기하가 사양 표와 같다 — Buzz 크기, 시안 A 재질 (#2750
     expect(SHELL.barHeight).toBeLessThan(64);
   });
 
-  // ---- 가운데·오른쪽 산수 (#3580) — 렌더 트리가 쓰는 식과 같은 식을 잰다 --------
+  // ---- 한 묶음 가운데 산수 (#7514) — 렌더 트리가 쓰는 식과 같은 식을 잰다 --------
 
-  it.each([320, 360, 375, 390, 393, 402, 430])(
-    '%ipt 창: 알약 중심 = 창 중심, + 오른쪽 여백 = 20, 둘은 8 이상 떨어진다',
+  it.each([240, 280, 320, 360, 375, 390, 393, 402, 430])(
+    '%ipt 창: 알약+원 묶음 중심 = 창 중심(좌우 차이 ≤ 1pt), 틈 8 · 겹침 0',
     width => {
       const g = shellGeometry(width);
-      // 알약이 정중앙 — 왼쪽 여백과 오른쪽 여백이 같다(반올림 오차 없이 정확히).
-      expect(g.barLeft).toBe(width - g.barRight);
-      expect((g.barLeft + g.barRight) / 2).toBe(width / 2);
-      // + 는 오른쪽 가장자리에서 plusInset.
-      expect(width - g.plusRight).toBe(SHELL.plusInset);
+      const leftMargin = g.barLeft;
+      const rightMargin = width - g.plusRight;
+      expect(Math.abs(leftMargin - rightMargin)).toBeLessThanOrEqual(1);
+      expect((g.barLeft + g.plusRight) / 2).toBe(width / 2);
       expect(g.plusRight - g.plusLeft).toBe(SHELL.plus);
-      // 겹치지 않고 틈이 최소를 지킨다.
-      expect(g.gap).toBeGreaterThanOrEqual(SHELL.plusGap);
-      // 알약 왼쪽 여백이 오른쪽 + 의 자리만큼은 있다(대칭 비움).
-      expect(g.barLeft).toBeGreaterThanOrEqual(SHELL.plusInset + SHELL.plus + SHELL.plusGap);
+      // 겹침 0건, 틈 8pt 유지.
+      expect(g.gap).toBe(SHELL.plusGap);
+      expect(g.plusLeft).toBeGreaterThan(g.barRight);
       expect(g.tabWidth).toBeGreaterThanOrEqual(TOUCH_TARGET);
     },
   );
 
-  it('이전 판의 결함을 재현하면 이 시험이 잡는다: 알약+ 묶음을 가운데에 두면 알약이 31pt 왼쪽이다', () => {
-    const width = 393;
-    const oldBarLeft = (width - (barWidthFor(66) + 8 + 54)) / 2;
-    expect(shellGeometry(width).barLeft - oldBarLeft).toBe(31);
-  });
-
-  it('393 은 사양 66·알약 212, 375 는 65 로 1pt 준다, 그 아래는 44 까지', () => {
-    expect(shellGeometry(393)).toMatchObject({tabWidth: 66, barWidth: 212, barLeft: 90.5});
-    expect(shellGeometry(402).tabWidth).toBe(66);
-    expect(tabWidthFor(376)).toBe(66);
-    expect(tabWidthFor(375)).toBe(65);
-    expect(tabWidthFor(320)).toBeLessThan(65);
+  it('390pt 에서 양옆은 각각 58pt, 320pt 도 탭 66 그대로이고 더 좁은 폭은 44 까지 준다', () => {
+    const g390 = shellGeometry(390);
+    expect(g390).toMatchObject({
+      tabWidth: 66,
+      barWidth: 212,
+      barLeft: 58,
+      barRight: 270,
+      plusLeft: 278,
+      plusRight: 332,
+      gap: 8,
+    });
+    expect(390 - g390.plusRight).toBe(58);
+    expect(shellGeometry(375).tabWidth).toBe(66);
+    expect(shellGeometry(320).tabWidth).toBe(66);
+    expect(tabWidthFor(280)).toBeLessThan(66);
+    expect(tabWidthFor(280)).toBeGreaterThanOrEqual(TOUCH_TARGET);
     expect(tabWidthFor(200)).toBe(TOUCH_TARGET);
   });
 
-  it('320pt 창에서 렌더된 탭이 식과 같은 폭을 든다', async () => {
+  it('280pt 좁은 창에서 렌더된 탭이 식과 같은 폭을 든다', async () => {
     const rn = jest.requireActual('react-native') as typeof import('react-native');
     const spy = jest
       .spyOn(rn, 'useWindowDimensions')
-      .mockReturnValue({width: 320, height: 568, scale: 2, fontScale: 1});
+      .mockReturnValue({width: 280, height: 568, scale: 2, fontScale: 1});
     installFetch();
     await renderReady();
-    expect(flat('tab-home').width).toBe(tabWidthFor(320));
+    expect(flat('tab-home').width).toBe(tabWidthFor(280));
     spy.mockRestore();
   });
 
-  it('+ 메뉴: 좌우 20 · 탭바 위 8 · 표면(surface) 그릇 반경 20 · 안 여백 8 · 행 최소 54 (≥44)', async () => {
+  it('+ 메뉴: 기본 폭 236 · + 위 8 · 오른쪽 끝 맞춤 · surface + 1px 선 · 패딩 6 · 줄 48 · 회색 타일 0 (#7514)', async () => {
+    const rn = jest.requireActual('react-native') as typeof import('react-native');
+    const spy = jest
+      .spyOn(rn, 'useWindowDimensions')
+      .mockReturnValue({width: 390, height: 844, scale: 3, fontScale: 1});
     installFetch();
     await renderReady();
     openMenu();
+    const frame = plusMenuGeometry(390);
+    expect(frame).toEqual({width: 236, left: 96, right: 58, bottom: 92});
     const menu = flat('plus-menu');
     expect(menu).toMatchObject({
       position: 'absolute',
-      left: 20,
-      right: 20,
+      width: 236,
+      left: 96,
       bottom: SHELL.bottom + SHELL.barHeight + 8,
-      padding: 8,
-      gap: 8,
+      padding: 6,
       borderRadius: 20,
+      borderWidth: 1,
     });
-    // 떠 있는 판은 surface 다 — 주 행동 색(primary, 다크에서 밝은 잉크)이 아니다(#5329, `menuTheme5329.test.tsx` 가 전 테마·모드를 잰다).
+    expect(menu.right).toBeUndefined();
+    expect(menu.gap).toBeUndefined();
+    // 떠 있는 판은 surface 다 — 주 행동 색(primary, 다크에서 밝은 잉크)이 아니다(#5329).
     expect([lightPalette.surface, darkPalette.surface]).toContain(menu.backgroundColor);
     expect([lightPalette.primary, darkPalette.primary]).not.toContain(menu.backgroundColor);
     for (const key of ['dm', 'ai']) {
       const row = flat(`plus-menu-${key}`);
       expect([key, row.minHeight]).toEqual([key, PLUS_MENU.rowHeight]);
+      expect(row.minHeight).toBe(48);
       expect(row.minHeight).toBeGreaterThanOrEqual(TOUCH_TARGET);
       expect(row.borderRadius).toBe(14);
+      // 회색 타일 0개: 평소 줄에는 바탕 채움이 없다.
+      expect(row.backgroundColor).toBeUndefined();
       const icon = flat(`plus-menu-${key}-icon`);
-      expect([icon.width, icon.height]).toEqual([22, 22]);
+      expect([icon.width, icon.height]).toEqual([20, 20]);
     }
+    spy.mockRestore();
   });
 
   it('층이 열리면 탭바와 + 가 층 **밑**에 있다 (review B1)', async () => {
@@ -1195,13 +1215,11 @@ describe.each(DS2_COMBOS)('%s %s — 탭바·+·메뉴 대비', (theme, mode) =>
     expect(contrast(p.onPrimary, p.primary)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('메뉴 글자·아이콘(text)이 **렌더된** 행 채움과 눌림 위에서 4.5:1', async () => {
+  it('메뉴 글자·아이콘(text)이 **렌더된** 평소(surface)와 눌림(surfacePressed) 위에서 4.5:1', async () => {
     installFetch();
     renderShell();
     await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
     fireEvent.press(screen.getByTestId('shell-plus'));
-    // 렌더된 행의 채움을 읽는다(팔레트는 시험이 고른 모드와 다를 수 있어, 채움의
-    // 알파만 가져와 이 조합의 text·surface 로 다시 합성한다).
     // 합성 `Pressable` 의 style 함수를 두 상태로 불러 읽는다.
     const pressable = screen
       .UNSAFE_getAllByProps({testID: 'plus-menu-dm'})
@@ -1210,16 +1228,11 @@ describe.each(DS2_COMBOS)('%s %s — 탭바·+·메뉴 대비', (theme, mode) =>
       StyleSheet.flatten(pressable!.props.style({pressed})).backgroundColor;
     const rest = styleFor(false);
     const down = styleFor(true);
-    expect(down).not.toBe(rest);
-    for (const [state, fill] of [
-      ['rest', rest],
-      ['pressed', down],
-    ] as const) {
-      const alpha = String(fill).slice(7, 9);
-      expect(alpha).toMatch(/^[0-9a-f]{2}$/i);
-      const bg = over(`${p.text}${alpha}`, p.surface);
-      expect([state, contrast(p.text, bg) >= 4.5]).toEqual([state, true]);
-    }
+    // 평소에는 회색 타일 없이 그릇(surface) 위, 눌릴 때만 surfacePressed 채움이 선다(#7514).
+    expect(rest).toBeUndefined();
+    expect([lightPalette.surfacePressed, darkPalette.surfacePressed]).toContain(down);
+    expect(contrast(p.text, p.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(p.text, p.surfacePressed)).toBeGreaterThanOrEqual(4.5);
   });
 });
 
@@ -1606,6 +1619,118 @@ describeCloseContract({
 });
 
 // ---- 새 DM 시트: 긴 목록은 날 `FlatList` 라 스스로 시트에 알려야 한다 (#4612) ----------------------------------
+
+describe('폰 바깥 연결 입구', () => {
+  const koFm = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+  const registrationKey = personalExternalRegistrationQueryKey(WS, SELF_ID);
+
+  it.each(['guest', 'member'] as const)('E-5a 새 DM %s 입구와 검색어 복귀', async role => {
+    const fetchMock = installFetch(0, role);
+    await renderReady();
+    openMenu();
+    fireEvent.press(await screen.findByTestId('plus-menu-dm'));
+    await screen.findByTestId('new-dm-search');
+    await waitFor(() => expect(queryClient?.getQueryData(['roster', WS])).toBeTruthy());
+    if (role === 'guest') {
+      expect(screen.queryByTestId('phone-entry')).toBeNull();
+      expect(fetchMock.mock.calls.some(([url]) => url === registrationUrl)).toBe(false);
+      return;
+    }
+    fireEvent.changeText(screen.getByTestId('new-dm-search'), 'nomatch');
+    const row = await screen.findByTestId('phone-entry');
+    expect(row).toBeEnabled();
+    expect(queryClient?.getQueryData(registrationKey)).toBe(true);
+    expect(queryClient?.getQueryData(personalExternalRegistrationQueryKey(WS, PERSON_ID))).toBeUndefined();
+    expect(queryClient?.getQueryData(personalExternalRegistrationQueryKey('other', SELF_ID))).toBeUndefined();
+    fireEvent.press(row);
+    const guide = within(screen.getByTestId('desktop-guide'));
+    expect(guide.getByText(koFm('hostedAgents.entry.guideDm'))).toBeTruthy();
+    expect(guide.queryByText(koFm('hostedAgents.entry.guideChannel'))).toBeNull();
+    fireEvent.press(screen.getByTestId('desktop-guide-close'));
+    expect(screen.getByTestId('new-dm-search').props.value).toBe('nomatch');
+  });
+
+  it('등록 허용을 읽는 동안은 후보만 보인다', async () => {
+    const fetchMock = installFetch(0, 'member');
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url === registrationUrl ? new Promise<Response>(() => {}) : original(url, init));
+    await renderReady();
+    fireEvent.press(await screen.findByTestId('sidebar-row-channel:ch-general'));
+    fireEvent.changeText(await screen.findByTestId('composer-input'), '@');
+    await screen.findByTestId('mention-list');
+    expect(queryClient?.getQueryState(registrationKey)?.fetchStatus).toBe('fetching');
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
+  });
+
+  it.each(['member', 'admin'] as const)('등록이 꺼진 %s의 입구는 까닭만 보이고 잠긴다', async role => {
+    const fetchMock = installFetch(0, role);
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url === registrationUrl ? jsonResponse(200, {canRegister: false}) : original(url, init));
+    await renderReady();
+    openMenu();
+    fireEvent.press(await screen.findByTestId('plus-menu-dm'));
+    const row = await screen.findByTestId('phone-entry');
+    expect(row).toBeDisabled();
+    expect(within(row).getByText(koFm(role === 'admin'
+      ? 'hostedAgents.entry.disabledAdmin' : 'hostedAgents.entry.disabledMember'))).toBeTruthy();
+    expect(within(row).queryByText(koFm('hostedAgents.entry.settings'))).toBeNull();
+    fireEvent.press(row);
+    expect(screen.queryByTestId('desktop-guide')).toBeNull();
+  });
+
+  it.each([
+    [403, {error: {code: 'forbidden'}}],
+    [200, {}],
+    [200, {canRegister: 'true'}],
+  ] as const)('등록 허용 다시 읽기 %i %j이면 이전에 열렸어도 숨긴다', async (status, body) => {
+    const fetchMock = installFetch(0, 'member');
+    await renderReady();
+    fireEvent.press(await screen.findByTestId('sidebar-row-channel:ch-general'));
+    fireEvent.changeText(await screen.findByTestId('composer-input'), '@');
+    expect(await screen.findByTestId('phone-entry')).toBeEnabled();
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url === registrationUrl ? jsonResponse(status, body) : original(url, init));
+    await act(async () => {
+      await queryClient?.refetchQueries({queryKey: registrationKey});
+      jest.advanceTimersByTime(0);
+    });
+    expect(queryClient?.getQueryState(registrationKey)?.status).toBe('error');
+    expect(screen.getByTestId('mention-list')).toBeTruthy();
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
+  });
+
+  it.each(['mention', 'dm'] as const)('%s 명부 다시 읽기에 실패해도 입구를 유지한다', async source => {
+    const fetchMock = installFetch(0, 'member');
+    await renderReady();
+    if (source === 'dm') {
+      openMenu();
+      fireEvent.press(await screen.findByTestId('plus-menu-dm'));
+    } else {
+      fireEvent.press(await screen.findByTestId('sidebar-row-channel:ch-general'));
+      fireEvent.changeText(await screen.findByTestId('composer-input'), '@');
+    }
+    await screen.findByTestId('phone-entry');
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url.includes('/roster') ? jsonResponse(500, {}) : original(url, init));
+    const queryKey = ['roster', WS];
+    await act(async () => {
+      await queryClient?.refetchQueries({queryKey});
+      // 캐시 갱신 뒤 화면 구독자에게 오류가 전달되는 차례까지 기다린다.
+      jest.advanceTimersByTime(0);
+    });
+    expect(queryClient?.getQueryState(queryKey)?.status).toBe('error');
+    expect(screen.getByTestId('phone-entry')).toBeEnabled();
+    expect(screen.queryByText(koFm('connection.load.membersTitle'))).toBeNull();
+    if (source === 'dm') {
+      fireEvent.changeText(screen.getByTestId('new-dm-search'), 'nomatch');
+      expect(screen.getByTestId('new-dm-empty')).toBeTruthy();
+    }
+  });
+});
 
 async function openNewDm() {
   installFetch();

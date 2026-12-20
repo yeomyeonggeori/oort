@@ -1,7 +1,7 @@
 // ADR-0201 증보 v2 H2 (#3893): 로스터의 `aliases` 칸 — 읽을 수 없으면 칸만 버리고 멤버는 남긴다.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../runtime/host";
-import { fetchRoster } from "./api";
+import { fetchRoster, getRosterMeta } from "./api";
 
 const WS = "00000000-0000-7000-8000-000000000001";
 
@@ -116,5 +116,54 @@ describe("fetchRoster include=suspended", () => {
       ["a", "active"],
       ["b", "suspended"],
     ]);
+  });
+});
+
+describe("fetchRoster agentSections · agentOverview (#7482)", () => {
+  it("서버가 내려준 다섯 갈래 · 개요 가산 필드를 getRosterMeta로 읽고 section 쿼리를 보낸다", async () => {
+    installHost();
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      urls.push(String(input instanceof Request ? input.url : input));
+      return new Response(
+        JSON.stringify({
+          members: [row("a", { kind: "agent", executionPlace: "local_machine" })],
+          agentSections: [
+            { section: "local_machine", status: "ok", count: 1, agentMemberIds: ["a"] },
+            { section: "our_space", status: "forbidden", count: 0, agentMemberIds: [] },
+          ],
+          agentOverview: {
+            totalCount: 1,
+            maxCards: 3,
+            items: [{ agentMemberId: "a", group: "mine" }],
+            groups: [{ group: "mine", count: 1, agentMemberIds: ["a"] }],
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    });
+    const roster = await fetchRoster(WS, { section: "local_machine" });
+    expect(urls).toEqual([`https://oort.test/v1/workspaces/${WS}/roster?section=local_machine`]);
+    expect(roster[0]?.executionPlace).toBe("local_machine");
+    const meta = getRosterMeta(roster);
+    expect(meta?.agentSections?.map((s) => [s.section, s.status, s.count])).toEqual([
+      ["local_machine", "ok", 1],
+      ["our_space", "forbidden", 0],
+    ]);
+    expect(meta?.agentOverview?.items).toEqual([{ agentMemberId: "a", group: "mine" }]);
+  });
+
+  it("classification · classificationStatus는 닫힌 값만 남기고 못 읽는 값은 칸만 버린다 (#7815)", async () => {
+    installHost();
+    vi.stubGlobal("fetch", async () =>
+      new Response(JSON.stringify({ members: [
+        row("a", { classification: "personal", classificationStatus: "classified" }),
+        row("b", { classification: "weird", classificationStatus: 123 }),
+      ] }), { status: 200, headers: { "content-type": "application/json" } })
+    );
+    const roster = await fetchRoster(WS);
+    expect(roster[0]).toMatchObject({ classification: "personal", classificationStatus: "classified" });
+    expect("classification" in (roster[1] ?? {})).toBe(false);
+    expect("classificationStatus" in (roster[1] ?? {})).toBe(false);
   });
 });

@@ -18,6 +18,7 @@ import { hostedListQuery } from "./hostedCredentialScope";
 import type { HostedWizardLaunch } from "./hostedWizardLaunch";
 import { useHostedAgentProbe } from "./useHostedAgentProbe";
 import { useBlockedReason } from "@/features/common/BlockedReason";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 데스크탑에서 Grok Bot 이 보이면 한 줄 초대 (T-5 / #1655).
@@ -47,6 +48,7 @@ export function GrokBotInvite({
   onLaunch: (launch: HostedWizardLaunch, opener: HTMLButtonElement) => void;
 }) {
   const { workspaceId } = useSession();
+  const formatMessage = useFormatMessage();
   const { desktop, ready, probes } = useHostedAgentProbe();
   const list = useQuery({
     ...hostedListQuery(workspaceId),
@@ -76,7 +78,7 @@ export function GrokBotInvite({
     }
     return (
       <InlineBanner
-        message={hostedFailureMessage("list", list.error)}
+        message={hostedFailureMessage(formatMessage, "list", list.error)}
         actionLabel="다시 시도"
         onAction={() => void list.refetch()}
         testId="grokbot-invite-error"

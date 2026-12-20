@@ -27,7 +27,7 @@ import {useConnection} from './ConnectionProvider';
 // 남는다. 이 훅은 렌더마다 자기 시각을 `recoveredUntil` 과 견주어, 끝난 표시는 깨움을 기다리지 않고 거둔다.
 // =============================================================================
 
-export interface ConnectionBand {
+interface ConnectionBand {
   /** 띠가 지금 그릴 것. 말할 것이 없으면 null(정상 · 끊긴 첫 1초의 침묵). */
   band: ConnectionPresentation | null;
   /**

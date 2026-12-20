@@ -10,7 +10,7 @@ import type {HarnessKey} from './model';
 // 서버도 본 적 없는 사람의 말이다.
 // =============================================================================
 
-export interface AskLast {
+interface AskLast {
   harness: HarnessKey | null;
   projectFolderId: string | null;
   /** 폴더 id → 채널 id */

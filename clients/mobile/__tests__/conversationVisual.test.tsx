@@ -1,7 +1,7 @@
 import type {Message, RosterMember} from '@momo/core/lib/api';
-import {COPY_MESSAGE_ACTION_LABEL} from '@momo/core/features/timeline/copyLabels';
+import {COPY_MESSAGE_ACTION_KEY} from '@momo/core/features/timeline/copyLabels';
 import type {QuoteBlock as QuoteBlockModel} from '@momo/core/features/timeline/quote';
-import {quoteDraftFor} from '@momo/core/features/timeline/quote';
+import {quoteDraftFor as buildQuoteDraftFor} from '@momo/core/features/timeline/quote';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
@@ -13,6 +13,7 @@ import React from 'react';
 import {color, font, SAFE_GUTTER, space} from '../src/design/tokens';
 import {bubbleFor, quoteHeadFor} from '../src/features/conversation/bubble';
 import {CONV} from '../src/features/conversation/convDesign';
+import {FixedScheme} from '../src/design/theme';
 import {ROW_FACE} from '../src/features/conversation/rowFace';
 import {MessageActionSheet, timeLabel} from '../src/features/conversation/MessageActionSheet';
 import {MessageBody} from '../src/features/conversation/MessageBody';
@@ -39,6 +40,10 @@ import {
   QuoteBlock,
   quoteAccessibilityPhrase,
 } from '../src/features/conversation/Quote';
+
+const quoteFormat = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+const quoteDraftFor = (...args: Parameters<typeof buildQuoteDraftFor> extends [unknown, ...infer Rest] ? Rest : never) =>
+  buildQuoteDraftFor(quoteFormat, ...args);
 
 // =============================================================================
 // 시각·위계 — design-review H-2·H-4·N-1·N-2 를 **값으로** 잠근다.
@@ -98,7 +103,7 @@ function member(over: Partial<RosterMember> & {id: string}): RosterMember {
 }
 
 const DIRECTORY = makeDirectory([
-  member({id: SELF, displayName: '곽성재', handle: 'seongjae'}),
+  member({id: SELF, displayName: '한지후', handle: 'jihu'}),
   member({id: OTHER, displayName: '김인턴', handle: 'intern-kim'}),
 ]);
 
@@ -290,6 +295,7 @@ describe('H-5 — 실패가 아닌 것을 실패로 말하지 않는다', () => 
     'utf8',
   );
   const code = codeOnly(SCREEN);
+  const jumpNoticeCode = codeOnly(SRC('jumpNotice.ts'));
   /** 이 기계를 타는 주어 전부. 늘어나면 여기 한 줄이고, 아래는 전부 따라온다. */
   const SUBJECTS = ['quote', 'pin', 'search', 'session'] as const;
 
@@ -356,12 +362,20 @@ describe('H-5 — 실패가 아닌 것을 실패로 말하지 않는다', () => 
     //
     // #1193 에서 인자가 하나 늘었다(주어). 문장이 **어디 사는가**는 그대로라
     // 단정도 그대로이되, 호출 형태를 통째로 베끼는 대신 네 문장이 화면에
-    // 없다는 것으로 잰다 — 그쪽이 이 검사가 실제로 지키려던 것이다.
+    // 없다는 것으로 잰다 — 이제 문장은 사전에 있으므로 화면은 키도 갖지 않고,
+    // 공용 고지 한 곳만 키를 갖는지로 같은 경계를 잰다.
     expect(code).toContain('jumpMissedNotice(reason,');
-    for (const reason of ['older', 'unknown'] as const) {
-      for (const subject of SUBJECTS) {
-        expect(code).not.toContain(jumpMissedNotice(reason, subject).headline);
-      }
+    expect(code).not.toContain('chat.jump.');
+    for (const key of [
+      'chat.jump.quoteOlder',
+      'chat.jump.quoteMissing',
+      'chat.jump.pinOlder',
+      'chat.jump.pinMissing',
+      'chat.jump.searchOlder',
+      'chat.jump.searchMissing',
+      'chat.jump.sessionMissing',
+    ]) {
+      expect(jumpNoticeCode).toContain(key);
     }
   });
 
@@ -569,17 +583,6 @@ describe('#1079 N-1 — 같은 동사에 한 이름', () => {
   // 규칙을 발명한 것이 아니라 **이미 이 앱을 지배하던 것**을 적용했다: 액션은
   // `~기` 서술형이다(답글 달기 · 인용해서 답하기 · 고치기 · 지우기 · 닫기 ·
   // 스레드 열기 · 링크 열기 · 다시 보내기 · 오류 닫기). 복사만 갈라져 있었다.
-  const FILES = ['MessageBody.tsx', 'MessageRow.tsx', 'MessageActionSheet.tsx'];
-
-  it('복사를 부르는 이름이 하나다 — 명사형이 남아 있으면 빨갛다', () => {
-    for (const name of FILES) {
-      const code = codeOnly(SRC(name));
-      // 「복사」 뒤에 「하기」도 「됨」도 안 오는 자리가 있으면 갈라진 것이다.
-      expect(code).not.toMatch(/'[^']*복사'/);
-      expect(code).not.toMatch(/"[^"]*복사"/);
-    }
-  });
-
   it('이름은 서술형, 영수증은 완료형 — 둘은 다른 종류의 문장이다', () => {
     const view = render(<MessageBody body={'```sh\necho hi\n```'} />);
     const button = view.getByTestId('code-copy');
@@ -591,9 +594,13 @@ describe('#1079 N-1 — 같은 동사에 한 이름', () => {
     // 이 둘은 마크다운 답 하나에서 **동시에** 만날 수 있는 두 문이다.
     // 식별자만 보면 상수 값이 「메시지 담기」로 바뀌는 날도 초록이다.
     const sheet = codeOnly(SRC('MessageActionSheet.tsx'));
-    expect(sheet).toContain('COPY_MESSAGE_ACTION_LABEL');
-    expect(COPY_MESSAGE_ACTION_LABEL).toBe('메시지 복사하기');
-    expect(codeOnly(SRC('MessageBody.tsx'))).toContain('복사하기');
+    const body = codeOnly(SRC('MessageBody.tsx'));
+    expect(sheet).toContain('COPY_MESSAGE_ACTION_KEY');
+    expect(FORMAT(COPY_MESSAGE_ACTION_KEY)).toBe('메시지 복사하기');
+    for (const key of ['chat.code.copy', 'chat.copy.action'] as const) {
+      expect(FORMAT(key)).toMatch(/복사하기$/);
+      expect(body).toContain(key);
+    }
   });
 });
 
@@ -737,8 +744,7 @@ describe('#1112 — 고정 표면이 하네스에 선다', () => {
 // =============================================================================
 
 describe('#3386 — 연속 행에는 시각이 없다 (Buzz, owner 2026-10-03 가 H-3 을 대체)', () => {
-  // 성재: 「시간 부분이랑 그룹화가 buzz처럼 되어야하는데, 시간이 좌측에 위치하는
-  // 이슈랑 개별로 표시되는 이슈가 있어.」 묶음 머리는 이름 뒤 한 줄에 시각 하나,
+  // Buzz 기준에 맞춰 같은 묶음의 시각은 묶음 머리의 이름 뒤 한 줄에만 두고,
   // 연속 행은 시각 칸이 없다. 개별 시각은 길게 누르기 시트 머리와 접근성 라벨에 있다.
   /** 시각은 접근성에서 숨겨져 있으므로 기본 쿼리가 건너뛴다 — 그것이 설계다. */
   const HIDDEN = {includeHiddenElements: true} as const;
@@ -754,16 +760,31 @@ describe('#3386 — 연속 행에는 시각이 없다 (Buzz, owner 2026-10-03 �
       />,
     );
   }
+  // 이름 줄 한 곳의 시각(이 절의 계약)은 이제 「줄로 보기」 배치의 것이다. 폰 말풍선 배치는 시각이 말풍선 옆으로 갔고(시안 6 —
+  // 내 글 #6187 · 남의 글 #6188), 묶음마다 하나라는 같은 계약을 `phoneSideLayout.test.tsx` 가 목록 단위로 센다.
+  function rowLayoutAt(startsGroup: boolean) {
+    return render(
+      <FixedScheme scheme="dark" bubble={{layout: 'row'}}>
+        <MessageRow
+          message={message({body: '재시작하면 seq 는 이어집니다'})}
+          startsGroup={startsGroup}
+          directory={DIRECTORY}
+          chips={[]}
+          nowMs={BASE_MS}
+        />
+      </FixedScheme>,
+    );
+  }
 
   it('연속 행은 보이는 시각을 그리지 않는다 — 숨겨진 것까지 포함해 0 개', () => {
-    const view = rowAt(false);
+    const view = rowLayoutAt(false);
     expect(view.queryAllByTestId('row-time', HIDDEN)).toHaveLength(0);
     // 시각 문자열 자체도 어디에도 없다(다른 testID 로 되살려도 잡힌다).
     expect(view.queryAllByText(/^\d\d:\d\d$/, HIDDEN)).toHaveLength(0);
   });
 
   it('묶음 머리의 시각은 이름과 **한 줄**이고 하나뿐이다', () => {
-    const view = rowAt(true);
+    const view = rowLayoutAt(true);
     const time = view.getByTestId('row-time', HIDDEN);
     expect(view.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
     const timeStyle = flatten(time.props.style);
@@ -917,6 +938,7 @@ describe('#1083 → #4455 — 보내는 중인 메아리 머리 행은 기기 �
     const mineText = mine.props.children;
     const mineStyle = flatten(mine.props.style);
     echo.unmount();
+    // 메아리는 언제나 내 글이다 — 그 서버 사본도 내 눈으로 본 내 글이다(#6187: 시각이 말풍선 왼쪽 칸에 선다).
     const copy = render(
       <MessageRow
         message={message({body: '보내는 중입니다', createdAtMs: BASE_MS})}
@@ -924,6 +946,7 @@ describe('#1083 → #4455 — 보내는 중인 메아리 머리 행은 기기 �
         directory={DIRECTORY}
         chips={[]}
         nowMs={BASE_MS}
+        actions={{myMemberId: OTHER} as never}
       />,
     );
     const theirs = copy.getByTestId('row-time', HIDDEN);
@@ -933,7 +956,8 @@ describe('#1083 → #4455 — 보내는 중인 메아리 머리 행은 기기 �
 
   it('연속 행 메아리는 시각을 그리지 않는다 (서버 사본의 연속 행과 같다)', () => {
     const view = render(
-      <PendingRow pending={pending()} startsGroup={false} directory={DIRECTORY} />,
+      // 묶음 가운데 줄 — 시각은 묶음의 마지막 줄에만 선다(#6187).
+      <PendingRow pending={pending()} startsGroup={false} endsGroup={false} directory={DIRECTORY} />,
     );
     expect(view.queryAllByTestId('row-time', HIDDEN)).toHaveLength(0);
     expect(view.queryAllByText(/^\d\d:\d\d$/, HIDDEN)).toHaveLength(0);
@@ -1088,7 +1112,7 @@ describe('#1092 D-1 — 복구 구분선의 낱말이 코어의 것이다', () =
     source => {
       // 이 단정이 잡는 것은 두 방향이다: 화면이 코어보다 더 말하거나(로컬 접합),
       // 덜 말하거나(웹의 현행). 둘 다 두 클라를 갈라놓는다.
-      const expected = dividerText(recoveryDividerSegments(4821, source));
+      const expected = dividerText(recoveryDividerSegments(FORMAT, 4821, source));
       expect(rendered(source).getByText(expected)).toBeTruthy();
     },
   );

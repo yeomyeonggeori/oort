@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useLayoutEffect,
   useState,
@@ -21,15 +22,32 @@ import {
   type FormatTrayPosition,
 } from "./composerFormatPosition";
 import { nextComposerTabStop } from "./useComposerFormat";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import type { PlainMessageKey } from "@momo/core/i18n";
 
 // Custom rather than a Radix Popover: that primitive moves focus and would
 // collapse the textarea selection this tray is formatting.
 
-export const COMPOSER_FORMAT_ITEM_CLASS =
-  "flex size-control-sm items-center justify-center rounded-sm press focus-visible:focus-ring";
+/** 서식 막대의 알약 재료와 안쪽 배치(#6505, 시안 7 D2). 줄 도구 막대(`TOOLBAR_CLASS`)와 같은 재료(`toolbar-float`)다. */
+export const COMPOSER_FORMAT_BAR_CLASS =
+  "flex items-center gap-toolbar rounded-full p-1 toolbar-float";
 
-function formatItemClass(pressed: boolean, disabled: boolean): string {
+/** 포털 트레이가 입는 한 클래스(고정 좌표 `composer-format-tray` + 위 알약 막대 + 줄 도구 막대와 같은 180ms 페이드 나타남). */
+export const COMPOSER_FORMAT_TRAY_CLASS = cn(
+  "composer-format-tray",
+  COMPOSER_FORMAT_BAR_CLASS,
+  "motion-fast-enter motion-reduce:animate-none"
+);
+
+/** 단추 32×32 원(`size-control rounded-full`, 시안 7 D2). */
+export const COMPOSER_FORMAT_ITEM_CLASS =
+  "flex size-control items-center justify-center rounded-full press focus-visible:focus-ring";
+
+/** 글자 모양 셋(굵게·기울임·인라인 코드)과 링크 사이 세로 구분선(1×16). */
+export const COMPOSER_FORMAT_DIVIDER_CLASS = "mx-1 h-4 w-px shrink-0 bg-line";
+
+export function formatItemClass(pressed: boolean, disabled: boolean): string {
   if (pressed) {
     return cn(
       COMPOSER_FORMAT_ITEM_CLASS,
@@ -48,21 +66,21 @@ function formatItemClass(pressed: boolean, disabled: boolean): string {
 
 const ACTIONS: ReadonlyArray<{
   kind: ComposerFormatKind;
-  label: string;
-  shortcut: string | null;
+  labelKey: PlainMessageKey;
+  shortcut: readonly string[] | null;
   Icon: typeof Bold;
   suffix: string;
 }> = [
-  { kind: "bold", label: "굵게", shortcut: "⌘B", Icon: Bold, suffix: "bold" },
+  { kind: "bold", labelKey: "chat.format.bold", shortcut: ["⌘", "B"], Icon: Bold, suffix: "bold" },
   {
     kind: "italic",
-    label: "기울임",
-    shortcut: "⌘I",
+    labelKey: "chat.format.italic",
+    shortcut: ["⌘", "I"],
     Icon: Italic,
     suffix: "italic",
   },
-  { kind: "code", label: "인라인 코드", shortcut: null, Icon: Code, suffix: "code" },
-  { kind: "link", label: "링크", shortcut: null, Icon: Link, suffix: "link" },
+  { kind: "code", labelKey: "chat.format.inlineCode", shortcut: null, Icon: Code, suffix: "code" },
+  { kind: "link", labelKey: "chat.format.link", shortcut: null, Icon: Link, suffix: "link" },
 ];
 
 function applyTrayVars(
@@ -83,13 +101,13 @@ function applyTrayVars(
   );
 }
 
-function itemTitle(
+function itemTooltip(
   label: string,
-  shortcut: string | null,
+  shortcut: readonly string[] | null,
   disabledReason: string | null
-): string {
-  if (disabledReason) return disabledReason;
-  return shortcut ? `${label} (${shortcut})` : label;
+): { label: string; shortcut: readonly string[] | undefined } {
+  if (disabledReason) return { label: disabledReason, shortcut: undefined };
+  return { label, shortcut: shortcut ?? undefined };
 }
 
 export function ComposerFormatTray({
@@ -111,6 +129,7 @@ export function ComposerFormatTray({
   onDismiss: () => void;
   testIdPrefix: string;
 }) {
+  const formatMessage = useFormatMessage();
   const [position, setPosition] = useState<FormatTrayPosition | null>(null);
   const [trayWidth, setTrayWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -242,36 +261,57 @@ export function ComposerFormatTray({
         if (node && position) applyTrayVars(node, position);
       }}
       role="toolbar"
-      aria-label="선택 서식"
+      aria-label={formatMessage("chat.format.selectionToolbar")}
       aria-orientation="horizontal"
       data-testid={`${testIdPrefix}-tray`}
       data-placement={position?.placement ?? "top"}
       onMouseDown={onMouseDown}
       onKeyDown={onKeyDown}
-      className="composer-format-tray flex items-center gap-px rounded-md border border-line-strong bg-surface-raised p-px shadow-lg"
+      className={COMPOSER_FORMAT_TRAY_CLASS}
     >
-      {ACTIONS.map(({ kind, label, shortcut, Icon, suffix }, index) => {
+      {ACTIONS.map(({ kind, labelKey, shortcut, Icon, suffix }, index) => {
         const item = composerFormatItemState(value, selection, kind);
-        const title = itemTitle(label, shortcut, item.disabledReason);
+        const label = formatMessage(labelKey);
+        const tip = itemTooltip(
+          label,
+          shortcut,
+          item.disabledReasonKey === null
+            ? null
+            : formatMessage(item.disabledReasonKey)
+        );
         return (
-          <Tooltip key={kind} label={title} side="top">
-            <button
-              type="button"
+          <Fragment key={kind}>
+            {kind === "link" && (
+              <div
+                className={COMPOSER_FORMAT_DIVIDER_CLASS}
+                data-format-divider=""
+                aria-hidden="true"
+              />
+            )}
+            <IconButton
+              size="md"
+              label={label}
+              tooltip={tip.label}
+              tooltipShortcut={tip.shortcut}
+              tooltipSide="top"
               data-toolbar-item=""
-              aria-label={label}
               aria-pressed={item.pressed}
               aria-disabled={item.disabled ? true : undefined}
               tabIndex={index === activeIndex ? 0 : -1}
               data-testid={`${testIdPrefix}-${suffix}`}
-              className={formatItemClass(item.pressed, item.disabled)}
+              className={cn(
+                formatItemClass(item.pressed, item.disabled),
+                item.pressed && "hover:bg-accent-soft",
+                !item.pressed && item.disabled && "hover:bg-transparent"
+              )}
               onClick={() => {
                 if (item.disabled) return;
                 onApply(kind);
               }}
             >
               <Icon className="size-4" aria-hidden="true" />
-            </button>
-          </Tooltip>
+            </IconButton>
+          </Fragment>
         );
       })}
     </div>,

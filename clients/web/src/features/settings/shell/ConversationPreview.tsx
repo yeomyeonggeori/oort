@@ -10,6 +10,7 @@ import {
   ROW_CONTINUATION_PAD_CLASS,
   ROW_GROUP_START_PAD_CLASS,
 } from "@/features/timeline/spacing";
+import { useFormatMessage } from "../../../i18n/useFormatMessage";
 
 // 대화 미리보기 (#3578 S3a, AP-2a #4189): 「미리보기」 표식이 붙은 안쪽 상자에 메시지를 가짜 데이터로 그린다.
 // **글자 크기·대화 밀도·링크 미리보기 선택에 즉시 반응한다.**
@@ -35,19 +36,13 @@ import {
 
 const SAMPLE_URL = "example.com/release-notes";
 
-/** 에이전트 답: 문단 둘과 목록 하나라서 문단 간격·목록 간격이 둘 다 보인다. */
-const AGENT_REPLY = [
-  "확인했어요. 바로 정리할게요.",
-  "바뀐 곳은 두 군데예요.",
-  "- 배포 노트 요약\n- 설정 기본값 정리",
-].join("\n\n");
-
 function LinkCard({ layout }: { layout: Exclude<LinkPreviewPreference, "off"> }) {
+  const formatMessage = useFormatMessage();
   const rich = layout === "rich";
   const address = (
     <span className="flex min-w-0 items-center gap-1 text-timestamp text-ink-muted">
       <Globe className="size-4 shrink-0" aria-hidden="true" />
-      <span className="truncate">example.com</span>
+      <span className="truncate">{formatMessage("settings.shellD.previewLinkDomain")}</span>
     </span>
   );
   return (
@@ -63,10 +58,10 @@ function LinkCard({ layout }: { layout: Exclude<LinkPreviewPreference, "off"> })
           <span className="flex min-w-0 flex-col gap-px">
             {address}
             <span className="line-clamp-2 break-keep text-body font-medium text-ink">
-              v0.1.19 릴리스 노트
+              {formatMessage("settings.shellD.previewLinkTitle")}
             </span>
             <span className="line-clamp-2 break-keep text-meta text-ink-muted">
-              이번 배포에서 바뀐 점을 정리했어요.
+              {formatMessage("settings.shellD.previewLinkDesc")}
             </span>
           </span>
           <span className={cn(UNFURL_HERO_FRAME_CLASS, "flex items-center justify-center text-icon")}>
@@ -80,8 +75,12 @@ function LinkCard({ layout }: { layout: Exclude<LinkPreviewPreference, "off"> })
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-px">
             {address}
-            <span className="truncate text-body font-medium text-ink">v0.1.19 릴리스 노트</span>
-            <span className="truncate text-meta text-ink-muted">이번 배포에서 바뀐 점을 정리했어요.</span>
+            <span className="truncate text-body font-medium text-ink">
+              {formatMessage("settings.shellD.previewLinkTitle")}
+            </span>
+            <span className="truncate text-meta text-ink-muted">
+              {formatMessage("settings.shellD.previewLinkDesc")}
+            </span>
           </span>
         </span>
       )}
@@ -127,6 +126,9 @@ function AuthorLine({ time, children }: { time: string; children: ReactNode }) {
 }
 
 export function ConversationPreview({ linkPreview }: { linkPreview: LinkPreviewPreference }) {
+  const formatMessage = useFormatMessage();
+  const authorInitial = formatMessage("settings.shellD.previewAuthorInitial");
+  const authorName = formatMessage("settings.shellD.previewAuthorName");
   return (
     <div
       aria-hidden="true"
@@ -135,7 +137,7 @@ export function ConversationPreview({ linkPreview }: { linkPreview: LinkPreviewP
     >
       <div className="flex items-center gap-1 text-timestamp text-ink-muted">
         <Eye className="size-3" aria-hidden="true" />
-        미리보기
+        {formatMessage("settings.shellD.previewBadge")}
       </div>
       <PreviewRow
         startsGroup
@@ -147,17 +149,17 @@ export function ConversationPreview({ linkPreview }: { linkPreview: LinkPreviewP
               MESSAGE_AVATAR_SIZE_CLASS
             )}
           >
-            성
+            {authorInitial}
           </span>
         }
       >
         <AuthorLine time="14:14">
-          <span className="truncate text-body font-semibold text-ink">성재</span>
+          <span className="truncate text-body font-semibold text-ink">{authorName}</span>
         </AuthorLine>
-        <MessageBody body="이번 주 배포 노트를 올렸어요." />
+        <MessageBody body={formatMessage("settings.shellD.previewMessageFirst")} />
       </PreviewRow>
       <PreviewRow startsGroup={false} avatar={null}>
-        <MessageBody body="3쪽 숫자만 같이 봐 주세요." />
+        <MessageBody body={formatMessage("settings.shellD.previewMessageSecond")} />
       </PreviewRow>
       <PreviewRow
         startsGroup
@@ -169,15 +171,19 @@ export function ConversationPreview({ linkPreview }: { linkPreview: LinkPreviewP
               MESSAGE_AVATAR_SIZE_CLASS
             )}
           >
-            김
+            {formatMessage("settings.shellD.previewAgentInitial")}
           </span>
         }
       >
         <AuthorLine time="14:15">
-          <span className="truncate text-body font-semibold text-agent">@kim</span>
-          <span className="truncate text-meta text-ink-muted">· 성재 님이 관리</span>
+          <span className="truncate text-body font-semibold text-agent">
+            {formatMessage("settings.shellD.previewAgentHandle")}
+          </span>
+          <span className="truncate text-meta text-ink-muted">
+            {formatMessage("settings.shellD.previewAgentOwner")}
+          </span>
         </AuthorLine>
-        <MessageBody body={AGENT_REPLY} />
+        <MessageBody body={formatMessage("settings.shellD.previewAgentReply")} />
       </PreviewRow>
       <PreviewRow
         startsGroup
@@ -189,16 +195,16 @@ export function ConversationPreview({ linkPreview }: { linkPreview: LinkPreviewP
               MESSAGE_AVATAR_SIZE_CLASS
             )}
           >
-            성
+            {authorInitial}
           </span>
         }
       >
         <AuthorLine time="14:16">
-          <span className="truncate text-body font-semibold text-ink">성재</span>
+          <span className="truncate text-body font-semibold text-ink">{authorName}</span>
         </AuthorLine>
         {/* 링크는 눌리면 안 되는 상자 안이라 진짜 `<a>`가 아니라 링크처럼 보이는 글자다. 글자·줄 높이는 타임라인 본문과 같은 상수다. */}
         <p className={cn("whitespace-pre-wrap", MESSAGE_BODY_CLASS)}>
-          릴리스 노트는 여기 있어요.{" "}
+          {formatMessage("settings.shellD.previewMessageLinkLead")}{" "}
           <span className="text-signal-text underline">{SAMPLE_URL}</span>
         </p>
         {linkPreview === "off" ? null : <LinkCard layout={linkPreview} />}

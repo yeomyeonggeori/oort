@@ -1,1283 +1,544 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowLeft, CircleAlert } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, uuidEq } from "@momo/core/lib/api";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  FIRST_MENTION_AGENT_BADGE,
-  firstMentionDraft,
-  previewHintedAgent,
-} from "@momo/core/features/hostedAgents/firstMention";
-import { fetchProviderLink, fetchWorkspace } from "@momo/core/features/settings/api";
-import { expressionForState, type GuideState } from "@momo/core/features/onboarding/guide";
-import { onboardingDots } from "@momo/core/features/onboarding/guide";
-import type {
-  LocalHarnessId,
-  LocalHarnessProbe,
+  AppWindow,
+  ArrowLeft,
+  Laptop,
+  Lock,
+  RefreshCw,
+  ServerOff,
+  ShieldAlert,
+  SquareTerminal,
+} from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { HostToolLogin } from "@momo/core/features/auth/callReadiness";
+import {
+  INSTALL_ONLY_TOOL_IDS,
+  LOCAL_HARNESS_IDS,
+  LOCAL_TOOL_NAME,
+  type LocalHarnessId,
+  type LocalToolProbe,
 } from "@momo/core/features/hostedAgents/detect";
 import {
-  AI_CONNECT_BACK_LABEL,
-  AI_CONNECT_BOUNDARY_NOTE,
-  AI_CONNECT_CLOSE_LABEL,
-  AI_CONNECT_CONTINUE_LABEL,
-  AI_CONNECT_DESKTOP_ONLY_NOTE,
-  AI_CONNECT_LIST_ERROR_LINE,
-  AI_CONNECT_OFFLINE_LINE,
-  GROK_LABEL,
-  AI_CONNECT_PROBING_LINE,
-  AI_CONNECT_NON_ADMIN_DETAIL,
-  AI_CONNECT_NON_ADMIN_LINE,
-  AI_CONNECT_QUESTION,
-  AI_CONNECT_QUESTION_DETAIL,
-  AI_CONNECT_REENTRY,
-  AI_CONNECT_SERVER_OFF_NOTE,
-  AI_CONNECT_SKIP_LABEL,
-  AI_CONNECT_SKIPPED_LINE,
-  GROK_NOT_INSTALLED_PILL_LABEL,
+  PERSONAL_AGENT_KEYS,
+  PERSONAL_HARNESS_WIRE,
+} from "@momo/core/features/ai/harnessCard";
+import {
+  INSTALL_ONLY_STATUS_KEYS,
+  INSTALL_ONLY_TOOL_SPECS,
+  MY_TOOLS_INSTALL_ONLY_COMMON_KEYS,
+  MY_TOOLS_RESCAN_KEYS,
+  installOnlyToolView,
+} from "@momo/core/features/ai/localTools";
+import { firstMentionDraft } from "@momo/core/features/hostedAgents/firstMention";
+import {
+  HARNESS_INSTALL_URL,
   HARNESS_LABEL,
-  JOIN_BACK_LABEL,
-  JOIN_CAP_DETAIL,
-  JOIN_CLAUDE_PAUSED_LINE,
-  PERSONAL_ENABLING_LINE,
-  PERSONAL_JOINED_HINT,
-  PERSONAL_UNAVAILABLE_DETAIL,
-  PERSONAL_UNAVAILABLE_LINE,
-  JOIN_CAP_LINE,
-  JOIN_CREATING_LINE,
-  JOIN_ERROR_LINE,
-  JOIN_JOINED_DETAIL,
-  JOIN_OFF_LINE,
-  JOIN_RECHECK_LABEL,
-  JOIN_RETRY_LABEL,
-  SUBSCRIPTION_HARNESS_WIRE,
-  aiConnectFoundLine,
-  aiConnectRows,
-  CLAUDE_PAUSED_DETAIL,
-  classifyJoinConflict,
-  isSubscriptionRow,
-  joinConnectDetail,
-  joinConnectLine,
-  joinJoinedLine,
-  joinWaitingLine,
-  primaryActionLabel,
-  subscriptionAgentIdentity,
-  subscriptionConnectPlan,
-  subscriptionRowSelectable,
-  subscriptionSurface,
-  type AiConnectRowId,
-  type SubscriptionConnectPlan,
-  type SubscriptionSurface,
 } from "@momo/core/features/onboarding/aiConnect";
-import { cn } from "@/design/lib/cn";
+import { onboardingDots } from "@momo/core/features/onboarding/guide";
+import {
+  LOCAL_AGENT_STAGE_KEYS,
+  installOnlyChipTone,
+  localAgentHarnessRow,
+  localAgentRowActionAria,
+  memberCanConnectPersonalAgent,
+  resolveLocalAgentStageView,
+  type LocalAgentStageView,
+} from "@momo/core/features/onboarding/localAgentStage";
+import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { useSession } from "@/app/session";
-import { createPersonalAgentPort, PersonalAgentError } from "@/features/aiHub/tools/personalAgentPort";
-import { PERSONAL_HARNESS_WIRE, personalAgentErrorLine } from "@momo/core/features/ai/harnessCard";
-import { Button } from "@/design/ui/button";
-import { InlineBanner, Skeleton } from "@/features/common/States";
-import { useOffline } from "@/features/common/useOffline";
-import { OnboardingSlideTransition } from "@/features/auth/OnboardingSlideTransition";
 import { titlebarDragProps } from "@/app/sidebarPane";
-import { IS_TAURI, SUBSCRIPTION_AGENTS_BUILD_FLAG } from "@/lib/env";
-import { absoluteApiBase } from "@/lib/serverBase";
-import { TruncatingName } from "@/features/hostedAgents/TruncatingName";
-import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
-import { OneTimeSecretCard } from "@/features/hostedAgents/OneTimeSecretCard";
-import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
-import { useHostedAgentProbe } from "@/features/hostedAgents/useHostedAgentProbe";
-import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
+import { Button } from "@/design/ui/button";
+import { Card } from "@/design/ui/card";
 import {
-  createHostedConnection,
-  getHostedConnection,
-  regenerateHostedPairing,
-} from "@momo/core/features/hostedAgents/api";
+  createPersonalAgentPort,
+  type PersonalAgentPort,
+} from "@/features/aiHub/tools/personalAgentPort";
 import {
-  HOSTED_AUTH_MODE,
-  hostedFailureMessage,
-  parseHostedConnection,
-  parsePairingIssuance,
-  type HostedAgentConnection,
-} from "@momo/core/features/hostedAgents/model";
-import { GROK_HOSTED_AGENT_ID } from "@momo/core/features/hostedAgents/detect";
-import {
-  agentPortEndpoint,
-  PAIRING_REVEAL_HEADLINE,
-  PAIRING_REVEAL_SCOPE_NOTE,
-  PAIRING_REVEAL_WARNING,
-} from "@momo/core/features/hostedAgents/presets";
+  useLocalToolsWatch,
+  type LocalToolsWatchFixture,
+} from "@/features/aiHub/tools/useLocalToolsWatch";
+import { OnboardingSlideTransition } from "@/features/auth/OnboardingSlideTransition";
 import { seedComposerText } from "@/features/chat/draftStore";
-import { elapsedLabel, useTickingNow } from "@/features/agents/agentWorkingSignal";
-import { Avatar } from "@/features/timeline/MessageRow";
+import { InlineBanner } from "@/features/common/States";
+import { OnboardingDots } from "@/features/onboarding/guide/OnboardingDots";
+import { OnboardingFrame } from "@/features/onboarding/guide/OnboardingFrame";
 import {
   memberFor,
   rosterQueryKey,
-  useChannels,
   useDirectory,
   workspaceIdentityKey,
 } from "@/features/workspace/useWorkspace";
-import { KomettoGuide } from "@/features/onboarding/guide/KomettoGuide";
-import { OnboardingDots } from "@/features/onboarding/guide/OnboardingDots";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { isDesktop, openExternalUrl } from "@/lib/tauri";
 import {
-  ONBOARDING_ACTION_CLASS,
-  OnboardingFrame,
-} from "@/features/onboarding/guide/OnboardingFrame";
-import { isDefaultWelcomeChannel } from "./welcomeKickoff";
-import { CohostedModelLogin } from "@/features/settings/ModelLoginPanel";
-import { AiConnectList } from "./AiConnectList";
-import { HarnessLoginDialog, type HarnessLoginFixture } from "./harnessLogin/HarnessLoginDialog";
-import { SubscriptionConnectBlock } from "./SubscriptionConnectBlock";
-import { useLocalHarnessWatch } from "./useLocalHarnessWatch";
-import {
-  AI_CONNECT_SETTINGS_HASH,
   aiConnectReturnHash,
   leaveAiConnectReentry,
   type AiConnectReentryFrom,
 } from "./aiConnectReentry";
 import {
-  DETECT_INITIAL_MS,
-  FIRST_AGENT_AI_HREF,
-  FIRST_AGENT_CHANNEL_PENDING,
-  FIRST_AGENT_ERROR_REASON_ID,
   FIRST_AGENT_HEADING_ID,
-  FIRST_AGENT_LIST_ERROR,
-  FIRST_AGENT_OFFLINE_REASON_ID,
-  FIRST_AGENT_RECHECKING,
-  FIRST_AGENT_REENTRY_HREF,
-  FIRST_AGENT_REENTRY_LABEL,
-  FIRST_AGENT_RETRY_LABEL,
-  firstAgentCaptureAgent,
-  firstAgentCaptureDetected,
-  firstAgentCaptureSecret,
-  firstAgentCaptureSubscription,
-  firstAgentCard,
-  firstAgentDetectingDetail,
-  formatDetectPollWait,
-  isHostedDetected,
-  nextDetectDelayMs,
   readFirstAgentCapturePoseFromLocation,
-  shouldAutoPass,
   type FirstAgentCapturePose,
-  type FirstAgentStep,
 } from "./firstAgent";
 import {
   markFirstAgentFocusTarget,
   setFirstAgentResumeHash,
   writeFirstAgentMarker,
-  dismissFirstAgentDeferred,
 } from "./firstAgentStore";
-import { BlockedReason } from "@/features/common/BlockedReason";
+import {
+  HarnessLoginDialog,
+  type HarnessLoginFixture,
+} from "./harnessLogin/HarnessLoginDialog";
+import {
+  useOnboardingCallReadiness,
+  useOnboardingOffline,
+} from "./useOnboardingCallReadiness";
+import { OnboardingReadinessCard } from "./OnboardingReadinessCard";
+import { useOnboardingFlowSlot } from "./onboardingFlowSlot";
+import { PersonalAgentAliasDialog } from "./PersonalAgentAliasDialog";
+import { useWelcomeChannelId, welcomeChannelHash } from "./useWelcomeChannel";
 
-// Reading this as: onboarding (D4 AI 연결, #2814) for internal team users on
-// web+Tauri, density 6/10, motion 2/10 (line-slide between steps, kometto
-// crossfade; reduced-motion off).
-
-// =============================================================================
-// D4 「누구의 AI로 생각할까요?」 (ADR-0193 D2·D4·D6·D11, 시안 D4).
+// Reading this as: onboarding (첫 실행 「내 컴퓨터의 에이전트」, #6616 · 시안 12 L1 ·
+// ADR-0228 로2) for internal team users on web+Tauri, density 6/10, motion 1/10.
 //
-// 한 화면이 네 모양을 산다: 목록 → (구독) 연결 명령 ① → 감지 대기 ② → 합류 ③.
-// 감지 계약은 #2216 그대로다: Agent Port 연결 값 발급 → 서버 status 로만 감지,
-// 2초 → 30초 백오프, 5분 상한. 구독 줄로 합류하는 연결만 `owner_only` +
-// `subscriptionHarness`를 싣는다(#2815). 연결 값은 이 컴포넌트 상태에만 산다.
-// =============================================================================
+// 팀 AI 연결(공간 주인의 `TeamAiStage`)과 완전히 분리해 운영자 · 초대받은 멤버 누구나
+// 이 컴퓨터의 도구 넷(`claude` · `codex` · `grok` · `antigravity`)을 확인하고, 앞 둘은
+// 공식 로그인 창과 별칭 등록 창을 거쳐 개인 에이전트로 연결한다.
+//
+// - 관리자 전용 API(`hosted-agent-connections` · `provider/link`) 호출 0건.
+// - 뒤 두 도구(`grok` · `antigravity`)는 설치 여부만 확인하고 로그인 명령 · 로그인 단추 0.
+// - 도구를 찾기만 해서는 멤버를 만들지 않고, 별칭 등록을 확인한 뒤에만 1 늘어난다.
+// - 브라우저 · 막아 둔 서버 · 권한 부족 · 설치 0개 네 경우를 서로 다른 표식으로 가른다.
 
-function stepFromPose(pose: FirstAgentCapturePose | null): FirstAgentStep {
-  switch (pose) {
-    case "one-time":
-      return "issuing";
-    case "detecting":
-    case "sub-waiting":
-      return "detecting";
-    case "cap-exceeded":
-    case "sub-cap":
-      return "cap-exceeded";
-    case "done":
-    case "sub-joined":
-      return "mention";
-    case "sub-connect":
-      return "connect";
-    case "skipped":
-      return "skipped";
-    default:
-      return "cards";
-  }
-}
-
-const CAPTURE_SUB_POSES = new Set<FirstAgentCapturePose>([
-  "sub-connect",
-  "sub-waiting",
-  "sub-cap",
-  "sub-joined",
-]);
-
-/** design 캡처가 세우는 감지 결과. 제품 경로는 셸을 묻는다. */
-function captureHarness(pose: FirstAgentCapturePose | null): {
-  surface: SubscriptionSurface;
-  probes: LocalHarnessProbe[] | null;
-  watch?: Partial<Record<LocalHarnessId, { polling: boolean; expired: boolean }>>;
+function captureFixture(pose: FirstAgentCapturePose | null): {
+  view?: LocalAgentStageView;
+  watch?: LocalToolsWatchFixture;
+  login?: HarnessLoginFixture | null;
 } | null {
   if (pose === null) return null;
-  const ready: LocalHarnessProbe = { id: "claude", installed: true, auth: "logged_in" };
-  const codexLogin: LocalHarnessProbe = { id: "codex", installed: true, auth: "needs_login" };
-  const claudeLogin: LocalHarnessProbe = { id: "claude", installed: true, auth: "needs_login" };
+  const twoFound: LocalToolProbe[] = [
+    { id: "claude", installed: true, auth: "needs_login" },
+    { id: "codex", installed: true, auth: "logged_in" },
+    { id: "grok", installed: false, auth: "unknown" },
+    { id: "antigravity", installed: false, auth: "unknown" },
+  ];
+  const zeroFound: LocalToolProbe[] = [
+    { id: "claude", installed: false, auth: "unknown" },
+    { id: "codex", installed: false, auth: "unknown" },
+    { id: "grok", installed: false, auth: "unknown" },
+    { id: "antigravity", installed: false, auth: "unknown" },
+  ];
   switch (pose) {
-    case "sub-probing":
-      return { surface: "rows", probes: null };
-    case "sub-install":
-      return {
-        surface: "rows",
-        probes: [
-          { id: "claude", installed: false, auth: "unknown" },
-          { id: "codex", installed: false, auth: "unknown" },
-        ],
-      };
-    case "login-waiting":
-    case "login-connected":
-    case "login-failed":
-      return { surface: "rows", probes: [claudeLogin, codexLogin] };
-    case "sub-polling":
-      return {
-        surface: "rows",
-        probes: [ready, codexLogin],
-        watch: { codex: { polling: true, expired: false } },
-      };
-    case "sub-recheck":
-      return {
-        surface: "rows",
-        probes: [ready, codexLogin],
-        watch: { codex: { polling: false, expired: true } },
-      };
-    case "server-off":
-      return { surface: "server-off", probes: [] };
     case "web":
-      return { surface: "desktop-only", probes: [] };
-    case "sub-ready":
-    case "sub-connect":
-    case "sub-waiting":
-    case "sub-cap":
-    case "sub-joined":
-    case "sub-paused":
+      return { view: "browser" };
+    case "server-off":
     case "sub-unavailable":
-      return { surface: "rows", probes: [ready, codexLogin] };
-    default:
-      return { surface: "hidden", probes: [] };
-  }
-}
-
-/** design 캡처의 로그인 모달 세 상태(#2816). 캡처는 PTY를 만들지 않는다. */
-function captureLogin(pose: FirstAgentCapturePose | null): HarnessLoginFixture | null {
-  switch (pose) {
+      return { view: "server-blocked" };
+    case "non-admin":
+      return { view: "forbidden" };
+    case "sub-install":
+      return { view: "empty", watch: { probes: zeroFound } };
+    case "sub-probing":
+      return { view: "tools", watch: { probes: null } };
     case "login-waiting":
-      return { status: { phase: "waiting" } };
+      return {
+        view: "tools",
+        watch: { probes: twoFound },
+        login: { status: { phase: "waiting" } },
+      };
     case "login-connected":
-      return { status: { phase: "connected" } };
+      return {
+        view: "tools",
+        watch: { probes: twoFound },
+        login: { status: { phase: "connected" } },
+      };
     case "login-failed":
-      return { status: { phase: "failed", reason: "timeout" } };
+      return {
+        view: "tools",
+        watch: { probes: twoFound },
+        login: { status: { phase: "failed", reason: "timeout" } },
+      };
     default:
-      return null;
+      return { view: "tools", watch: { probes: twoFound } };
   }
-}
-
-function channelHref(channelId: string): string {
-  return channelId === "" ? "/" : `/c/${channelId}`;
-}
-
-function connectionAllowsChannel(
-  connection: HostedAgentConnection,
-  channelId: string
-): boolean {
-  if (channelId === "") return false;
-  if (connection.status !== "active") return false;
-  return connection.approvedChannelIds.some((id) => uuidEq(id, channelId));
-}
-
-interface SubscriptionJoin {
-  harness: LocalHarnessId;
-  agentDisplayName: string;
-  plan: SubscriptionConnectPlan | null;
 }
 
 export function FirstAgentStage({
   onContinue,
+  onSkip,
   mode = "onboarding",
   reentryFrom = "agents",
+  port: portOverride,
 }: {
   onContinue: () => void;
+  /** 「지금은 건너뛰기」를 따로 받는 자리(#6725, 온보딩 단계 목록). 없으면 `onContinue`가 받는다. */
+  onSkip?: () => void;
   /**
-   * `reentry`(#2870): AI·에이전트 화면에서 다시 연 같은 화면.
-   * 자동 통과를 하지 않고(연결이 이미 있어도 목록이 선다), first-run 표지와
-   * 이어갈 해시를 쓰지 않고, 진행 점 대신 [뒤로]를 두고, 건너뛰기 대신 닫는다.
+   * `reentry`(#2870 · #6616): 건너뛴 뒤 ⌘K · 에이전트 화면에서 다시 연 같은 단계.
+   * first-run 표지를 쓰지 않고, 진행 점 대신 [뒤로]를 두고, 닫으면 출발지로 돌아간다.
    */
   mode?: "onboarding" | "reentry";
   reentryFrom?: AiConnectReentryFrom;
+  /** 시험이 개인 에이전트 포트를 주입하는 자리. 없으면 워크스페이스 기본 포트를 쓴다. */
+  port?: PersonalAgentPort;
 }) {
   const reentry = mode === "reentry";
+  // 들어온 뒤 온보딩 틀 안(#6816): 머리 줄 · 진행 점 · 「건너뛰기」 · 「계속」을 틀이 그린다.
+  // 이 장은 그 단추가 눌렸을 때 돌 자기 손만 틀에 맡긴다(같은 단추가 두 벌 서지 않게).
+  const flowSlot = useOnboardingFlowSlot();
+  const framed = flowSlot !== null && !reentry;
+  const formatMessage = useFormatMessage();
   const { workspaceId, session } = useSession();
   const queryClient = useQueryClient();
-  const offline = useOffline();
+  const offline = useOnboardingOffline();
+  const desktop = isDesktop();
   const pose = readFirstAgentCapturePoseFromLocation();
-  const capture = captureHarness(pose);
-  const [step, setStep] = useState<FirstAgentStep>(() => stepFromPose(pose));
-  const [selected, setSelected] = useState<AiConnectRowId | null>(
-    pose === "sub-ready" ? "claude" : null
-  );
-  const [wizardOpen, setWizardOpen] = useState(false);
-  const [launch, setLaunch] = useState<HostedWizardLaunch | null>(null);
-  const [connectionId, setConnectionId] = useState<string | null>(null);
-  const [detected, setDetected] = useState<HostedAgentConnection | null>(
-    () => firstAgentCaptureDetected(pose)
-  );
-  const [listError, setListError] = useState<string | null>(null);
-  const [detectStartedAtMs, setDetectStartedAtMs] = useState(() => Date.now());
-  const [nextPollMs, setNextPollMs] = useState(DETECT_INITIAL_MS);
-  const [recheckStatus, setRecheckStatus] = useState<string | null>(null);
-  const [join, setJoin] = useState<SubscriptionJoin | null>(() => {
-    if (pose === null || !CAPTURE_SUB_POSES.has(pose)) return null;
-    const fixture = firstAgentCaptureSubscription();
-    return {
-      harness: "claude",
-      agentDisplayName: fixture.agentDisplayName,
-      plan: subscriptionConnectPlan("claude", fixture.endpoint, fixture.credential),
-    };
-  });
-  const [joinFailure, setJoinFailure] = useState<string | null>(
-    pose === "sub-paused"
-      ? JOIN_CLAUDE_PAUSED_LINE
-      : pose === "sub-unavailable"
-        ? PERSONAL_UNAVAILABLE_LINE
-        : null
-  );
-  const [joinPending, setJoinPending] = useState(false);
+  const capture = captureFixture(pose);
+
   const [serverRefused, setServerRefused] = useState(false);
-  // 서버가 Claude 구독 에이전트만 닫아 뒀다는 것을 409 코드로 알았다(#3695, D17).
-  const [claudePaused, setClaudePaused] = useState(pose === "sub-paused");
-  // 개인 에이전트 켜기(#3713): 진행 중인 줄, 켜진 에이전트, 서버에 라우트가 없음.
-  const [personalPending, setPersonalPending] = useState<LocalHarnessId | null>(null);
-  const [personalDone, setPersonalDone] = useState<{
-    id: string;
-    handle: string;
-    displayName: string;
-  } | null>(() =>
-    pose === "sub-joined"
-      ? {
-          id: firstAgentCaptureAgent().agentMemberId,
-          handle: firstAgentCaptureSubscription().agentHandle,
-          displayName: firstAgentCaptureSubscription().agentDisplayName,
-        }
-      : null
+  const [forbiddenRefused, setForbiddenRefused] = useState(false);
+  const [loginFor, setLoginFor] = useState<LocalHarnessId | null>(() =>
+    capture?.login ? "claude" : null
   );
-  const [personalUnavailable, setPersonalUnavailable] = useState(pose === "sub-unavailable");
-  const autoPassedRef = useRef(false);
-  // CLI마다 이 화면에서 만든 연결. 다른 CLI를 거쳐 돌아와도 새 에이전트를 만들지 않는다.
-  const lastJoinRef = useRef<
-    Partial<Record<LocalHarnessId, { connectionId: string; agentDisplayName: string }>>
-  >({});
+  const [aliasFor, setAliasFor] = useState<LocalHarnessId | null>(null);
+  const [activeReadinessHarness, setActiveReadinessHarness] = useState<LocalHarnessId | null>(null);
+  const [folderWaitStartedAt, setFolderWaitStartedAt] = useState<number | null>(null);
+  const [guideOpenFailed, setGuideOpenFailed] = useState(false);
+
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const prevStepRef = useRef(step);
+  const rowRefs = useRef<Partial<Record<LocalHarnessId, HTMLLIElement | null>>>({});
+  const actionRefs = useRef<Partial<Record<LocalHarnessId, HTMLButtonElement | null>>>({});
+  const continueButtonRef = useRef<HTMLButtonElement>(null);
+  const aliasReturnRef = useRef<
+    | { kind: "opener"; harness: LocalHarnessId; element: HTMLButtonElement | null }
+    | { kind: "connected"; harness: LocalHarnessId }
+    | null
+  >(null);
 
   const { directory } = useDirectory(workspaceId);
-  // 관리자가 아닌 멤버는 연결 목록(403)을 못 읽는다(#3697). 명부에서 역할이 보이면
-  // 목록을 아예 묻지 않고 요청 안내만 세운다.
-  const selfRole = memberFor(directory, session.member.id)?.role;
-  const knownNonAdmin =
-    pose === null && selfRole !== undefined && selfRole !== "owner" && selfRole !== "admin";
-  const list = useQuery({
-    ...hostedListQuery(workspaceId),
-    enabled: pose === null && !knownNonAdmin,
-  });
-  const providerLink = useQuery({
-    queryKey: ["settings", "provider-link"],
-    queryFn: fetchProviderLink,
-    retry: false,
-    enabled: pose === null && !knownNonAdmin,
-  });
-  // 명부보다 403이 먼저 온 경우도 같은 안내다.
-  const nonAdmin =
-    pose === "non-admin" ||
-    knownNonAdmin ||
-    (pose === null && list.error instanceof ApiError && list.error.status === 403);
+  const self = memberFor(directory, session.member.id);
+  const canConnectPersonal = memberCanConnectPersonalAgent(self ?? session.member);
+  const isAdmin = self?.role === "owner" || self?.role === "admin";
+
   const workspace = useQuery({
     queryKey: workspaceIdentityKey(workspaceId),
     queryFn: () => fetchWorkspace(workspaceId),
     retry: false,
-    enabled: pose === null && SUBSCRIPTION_AGENTS_BUILD_FLAG,
+    enabled: pose === null && desktop,
   });
-  const { groups } = useChannels(workspaceId);
-  const grokProbe = useHostedAgentProbe();
 
-  const surface: SubscriptionSurface =
-    capture?.surface ??
-    (serverRefused
-      ? "server-off"
-      : subscriptionSurface({
-          isDesktop: IS_TAURI,
-          buildFlag: SUBSCRIPTION_AGENTS_BUILD_FLAG,
-          serverEnabled: workspace.data ? workspace.data.subscriptionAgentsEnabled : null,
-        }));
-  const harness = useLocalHarnessWatch({
-    enabled: surface === "rows",
-    fixture: capture ? { probes: capture.probes, watch: capture.watch } : null,
-  });
-  const rows = aiConnectRows(surface);
-  const pausedRows: Partial<Record<AiConnectRowId, string>> = personalUnavailable
-    ? { claude: PERSONAL_UNAVAILABLE_DETAIL, codex: PERSONAL_UNAVAILABLE_DETAIL }
-    : claudePaused
-      ? { claude: CLAUDE_PAUSED_DETAIL }
-      : {};
-  const rowReady = (id: AiConnectRowId) =>
-    isSubscriptionRow(id) && pausedRows[id] === undefined && subscriptionRowSelectable(harness.pill(id));
-  const loginFixture = captureLogin(pose);
-  const [loginFor, setLoginFor] = useState<LocalHarnessId | null>(() =>
-    loginFixture ? "claude" : null
+  const workspaceBlocked =
+    workspace.data !== undefined && workspace.data.subscriptionAgentsEnabled === false;
+
+  const port = useMemo(
+    () => portOverride ?? createPersonalAgentPort(workspaceId),
+    [portOverride, workspaceId]
   );
-  const closeLogin = useCallback(() => setLoginFor(null), []);
+  const personalKey = useMemo(
+    () => ["ai", "personal-agents", workspaceId] as const,
+    [workspaceId]
+  );
+  const personal = useQuery({
+    queryKey: personalKey,
+    queryFn: () => port.list(),
+    staleTime: 0,
+    refetchOnMount: "always",
+    retry: false,
+    enabled: pose === null && desktop && !workspaceBlocked && canConnectPersonal && !serverRefused,
+  });
 
-  const refreshRoster = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
-  }, [queryClient, workspaceId]);
+  const serverBlocked =
+    serverRefused || workspaceBlocked || personal.data?.state === "unavailable";
+  const personalForbidden = forbiddenRefused || personal.data?.state === "forbidden";
+  const canScanTools =
+    pose === null && desktop && !serverBlocked && canConnectPersonal && !personalForbidden;
 
-  const welcomeChannel = useMemo(() => {
-    return (
-      groups.channels.find((channel) =>
-        isDefaultWelcomeChannel({ kind: channel.kind, name: channel.name })
-      ) ?? groups.channels[0] ?? null
-    );
-  }, [groups.channels]);
-  const welcomeChannelId = welcomeChannel?.id ?? "";
+  const watch = useLocalToolsWatch({
+    enabled: canScanTools,
+    fixture: capture?.watch ?? null,
+  });
+  const forceRescanTools = watch.forceRescanAll;
 
-  // 진행 점 경로: 이 화면은 claim(소유자) 또는 초대 가입 뒤에만 선다(first-run
-  // 표지를 찍는 곳이 그 둘이다). 명부가 오기 전에는 점을 그리지 않는다(2→4 깜빡임).
-  const self = memberFor(directory, session.member.id);
+  const handleExternalRecheck = useCallback(() => {
+    void queryClient.cancelQueries({ queryKey: personalKey }, { silent: true, revert: false });
+    return Promise.all([
+      forceRescanTools(),
+      queryClient.invalidateQueries({ queryKey: personalKey }),
+    ]).then(() => undefined);
+  }, [forceRescanTools, personalKey, queryClient]);
+
+  const [pollingHosts, setPollingHosts] = useState(false);
+  const [cardHasPrimaryAction, setCardHasPrimaryAction] = useState(false);
+  const readinessState = useOnboardingCallReadiness({
+    workspaceId,
+    selfId: session.member.id,
+    desktop,
+    enabled: canScanTools,
+    isAdmin,
+    pollingHosts,
+    offline,
+    onRecheck: handleExternalRecheck,
+  });
+
+  const view: LocalAgentStageView =
+    capture?.view ??
+    resolveLocalAgentStageView({
+      isDesktop: desktop,
+      canConnectPersonal,
+      personalForbidden,
+      serverBlocked,
+      probes: watch.probes,
+      scanning: watch.scanning,
+    });
+
+  const prevViewRef = useRef(view);
+  useEffect(() => {
+    if (prevViewRef.current === view) return;
+    prevViewRef.current = view;
+    headingRef.current?.focus();
+  }, [view]);
+
+  const prevAliasForRef = useRef<LocalHarnessId | null>(aliasFor);
+  useEffect(() => {
+    const prev = prevAliasForRef.current;
+    prevAliasForRef.current = aliasFor;
+    if (prev === null || aliasFor !== null) return;
+    const intent = aliasReturnRef.current;
+    aliasReturnRef.current = null;
+    if (intent === null) return;
+    if (intent.kind === "connected") {
+      const row = rowRefs.current[intent.harness];
+      if (row?.isConnected) {
+        row.focus();
+      } else if (continueButtonRef.current) {
+        continueButtonRef.current.focus();
+      } else {
+        flowSlot?.focusPrimary();
+      }
+      return;
+    }
+    const opener = intent.element?.isConnected
+      ? intent.element
+      : actionRefs.current[intent.harness];
+    if (opener?.isConnected) {
+      opener.focus();
+    }
+  }, [aliasFor, flowSlot]);
+
+  const welcomeChannelId = useWelcomeChannelId(workspaceId);
+
   const dots =
     reentry || self == null
       ? null
       : onboardingDots(self.role === "owner" ? "claim" : "invite", "ai-connect");
 
-  const nowMs = useTickingNow(step === "detecting");
+  const closeLogin = useCallback(() => setLoginFor(null), []);
+  const closeAlias = useCallback(() => setAliasFor(null), []);
 
-  const inJoin = join !== null && (step === "connect" || step === "detecting" || step === "cap-exceeded");
-  const transitionKey = inJoin ? "join" : step;
+  const personalAgents = useMemo(
+    () => (personal.data?.state === "ok" && !personal.isError ? personal.data.agents : []),
+    [personal.data, personal.isError]
+  );
 
-  // 단계가 바뀌면 문장에 포커스를 둔다. 합류 ①·②·상한 사이는 같은 화면이라
-  // 옮기지 않는다: 방금 누른 버튼에서 키보드 위치를 뺏지 않고, 바뀐 문장은
-  // 말풍선의 aria-live가 알린다.
-  const prevKeyRef = useRef(transitionKey);
-  useEffect(() => {
-    if (prevStepRef.current === step) return;
-    prevStepRef.current = step;
-    const sameScreen = prevKeyRef.current === "join" && transitionKey === "join";
-    prevKeyRef.current = transitionKey;
-    if (!sameScreen) headingRef.current?.focus();
-  }, [step, transitionKey]);
-
-  // 첫 준비된 구독 줄을 미리 고른다(시안: Claude Code 줄이 선택된 채로 선다).
-  useEffect(() => {
-    if (selected !== null || surface !== "rows") return;
-    const first = rows.find(
-      (id) => isSubscriptionRow(id) && pausedRows[id] === undefined && subscriptionRowSelectable(harness.pill(id))
-    );
-    if (first) setSelected(first);
-  }, [selected, surface, rows, harness, claudePaused, personalUnavailable]);
-
-  useEffect(() => {
-    if (pose !== null || autoPassedRef.current || nonAdmin) return;
-    if (list.isPending || providerLink.isPending) return;
-    if (list.isError) {
-      setListError(FIRST_AGENT_LIST_ERROR);
-      return;
-    }
-    setListError(null);
-    // 재진입은 자동 통과하지 않는다: 연결이 이미 있는 사람이 구독 줄로 돌아오려고
-    // 연 화면이다(RCA 1-b). 통과시키면 이 화면은 다시 열 수 없는 화면이 된다.
-    if (reentry) return;
-    if (shouldAutoPass(list.data ?? [], providerLink.data?.configured === true)) {
-      autoPassedRef.current = true;
-      writeFirstAgentMarker(workspaceId, "done");
-      onContinue();
-    }
-  }, [
-    pose,
-    nonAdmin,
-    list.isPending,
-    list.isError,
-    list.data,
-    providerLink.isPending,
-    providerLink.data,
-    workspaceId,
-    onContinue,
-    reentry,
-  ]);
-
-  // 감지 폴링: 구독 ①(connect)에서도 돈다. 사람이 명령을 이미 쳤을 수 있다.
-  useEffect(() => {
-    if ((step !== "detecting" && step !== "connect") || connectionId === null) return;
-    if (pose !== null) return;
-    let cancelled = false;
-    let attempt = 0;
-    let timer = 0;
-
-    const poll = async () => {
-      if (cancelled) return;
-      try {
-        const connection = parseHostedConnection(
-          await getHostedConnection(workspaceId, connectionId)
-        );
-        if (cancelled) return;
-        if (isHostedDetected(connection.status)) {
-          setDetected(connection);
-          refreshRoster();
-          setStep("mention");
-          return;
-        }
-      } catch {
-        /* 다음 간격에서 다시 묻는다. 상한이 무한 폴링을 막는다. */
-      }
-      if (cancelled) return;
-      const delay = nextDetectDelayMs(Date.now() - detectStartedAtMs, attempt);
-      if (delay === "cap") {
-        setStep("cap-exceeded");
-        return;
-      }
-      setNextPollMs(delay);
-      attempt += 1;
-      timer = window.setTimeout(() => {
-        void poll();
-      }, delay);
-    };
-
-    void poll();
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [step, connectionId, workspaceId, pose, detectStartedAtMs, refreshRoster]);
-
-  const finish = (kind: "skipped" | "done") => {
-    if (!reentry) writeFirstAgentMarker(workspaceId, kind);
-    onContinue();
+  // MA9 High 4: 서버 목록에서 켜진(`enabled: true`) 별칭을 직접 확인한 경우에만 연결 별칭으로 인정한다.
+  // 별칭 생성 직후 서버가 빈 목록을 돌려주면 로컬 별칭을 살려 두지 않는다.
+  const connectedHandleFor = (harness: LocalHarnessId): string | null => {
+    if (personal.isError || personal.data?.state !== "ok") return null;
+    const wire = PERSONAL_HARNESS_WIRE[harness];
+    const fromServer = personalAgents.find((agent) => agent.harness === wire);
+    return fromServer?.enabled ? fromServer.handle : null;
   };
 
-  /** 재진입을 닫고 `hash`로 간다. first-run 표지는 건드리지 않는다. */
-  const closeReentry = (hash: string) => {
-    setWizardOpen(false);
-    leaveAiConnectReentry(hash);
-    onContinue();
+  const localToolLoginFor = (harness: LocalHarnessId): HostToolLogin => {
+    const pill = watch.pill(harness);
+    if (pill === "ready") return "logged_in";
+    if (pill === "login" || pill === "install") return "login_required";
+    return "unknown";
   };
 
-  const handleSkip = () => {
-    if (reentry) {
-      closeReentry(aiConnectReturnHash(reentryFrom));
-      return;
-    }
-    setWizardOpen(false);
-    setStep("skipped");
-  };
+  const personalPending =
+    offline || readinessState.offlineOrRechecking || personal.isFetching || personal.isPaused;
 
-  const handleOpenAi = () => {
-    if (reentry) {
-      closeReentry(AI_CONNECT_SETTINGS_HASH);
-      return;
-    }
-    const hash = `#${FIRST_AGENT_AI_HREF}`;
-    window.location.hash = hash;
-    setFirstAgentResumeHash(hash);
-    writeFirstAgentMarker(workspaceId, "deferred");
-    dismissFirstAgentDeferred();
-    onContinue();
-  };
-
-  const startSubscriptionJoin = async (id: LocalHarnessId, extraTaken: string[] = []) => {
-    setJoinFailure(null);
-    setJoinPending(true);
-    setStep("connect");
-    // 같은 CLI를 다시 고르면 새 에이전트를 만들지 않고 그 연결의 값만 다시 받는다
-    // ([다른 AI 고르기] 뒤 두 번째 「성재의 Claude」가 생기지 않게, design-review M4).
-    const previous = lastJoinRef.current[id];
-    if (previous) {
-      setJoin({ harness: id, agentDisplayName: previous.agentDisplayName, plan: null });
-      const endpointAgain = agentPortEndpoint(absoluteApiBase());
-      try {
-        if (endpointAgain === null) throw new Error("no agent port endpoint");
-        const revealed = parsePairingIssuance(
-          await regenerateHostedPairing(workspaceId, previous.connectionId),
-          { connectionId: previous.connectionId }
-        );
-        setJoin({
-          harness: id,
-          agentDisplayName: previous.agentDisplayName,
-          plan: subscriptionConnectPlan(id, endpointAgain, revealed.pairingCredential),
-        });
-        setConnectionId(previous.connectionId);
-        setDetectStartedAtMs(Date.now());
-        setNextPollMs(DETECT_INITIAL_MS);
-      } catch (error) {
-        setJoinFailure(hostedFailureMessage("regenerate", error));
-      }
-      setJoinPending(false);
-      return;
-    }
-    const taken = new Set(
-      [...directory.members.map((member) => member.handle.toLowerCase()), ...extraTaken]
-    );
-    const identity = subscriptionAgentIdentity(id, session.member, taken);
-    setJoin({ harness: id, agentDisplayName: identity.displayName, plan: null });
-    const endpoint = agentPortEndpoint(absoluteApiBase());
-    try {
-      if (endpoint === null) throw new Error("no agent port endpoint");
-      const revealed = parsePairingIssuance(
-        await createHostedConnection(workspaceId, {
-          displayName: identity.displayName,
-          handle: identity.handle,
-          authMode: HOSTED_AUTH_MODE,
-          invocationScope: "owner_only",
-          subscriptionHarness: SUBSCRIPTION_HARNESS_WIRE[id],
-        })
-      );
-      setJoin({
-        harness: id,
-        agentDisplayName: identity.displayName,
-        plan: subscriptionConnectPlan(id, endpoint, revealed.pairingCredential),
-      });
-      setConnectionId(revealed.connection.id);
-      lastJoinRef.current[id] = {
-        connectionId: revealed.connection.id,
-        agentDisplayName: identity.displayName,
-      };
-      setDetectStartedAtMs(Date.now());
-      setNextPollMs(DETECT_INITIAL_MS);
-      refreshRoster();
-      setJoinPending(false);
-    } catch (error) {
-      setJoinPending(false);
-      if (error instanceof ApiError && error.status === 409) {
-        const refusal = classifyJoinConflict(error);
-        if (refusal === "claude-paused") {
-          // 서버가 Claude 구독 에이전트만 닫아 뒀다(D17, 기본 꺼짐). 같은 요청을 다시
-          // 보내지 않는다: 줄을 「이 서버에서 꺼져 있어요」로 돌리고 목록으로 돌아간다.
-          setClaudePaused(true);
-          setJoin(null);
-          setSelected(null);
-          setStep("cards");
-          setJoinFailure(JOIN_CLAUDE_PAUSED_LINE);
-          return;
-        }
-        if (refusal === "subscription-off") {
-          // 서버가 방금 킬 스위치를 내렸다(D6). 구독 줄을 걷고 목록으로 돌아간다.
-          setServerRefused(true);
-          setJoin(null);
-          setSelected(null);
-          setStep("cards");
-          setJoinFailure(JOIN_OFF_LINE);
-          return;
-        }
-        if (refusal === "handle-taken" && extraTaken.length === 0) {
-          void startSubscriptionJoin(id, [identity.handle]);
-          return;
-        }
-      }
-      setJoinFailure(
-        endpoint === null ? hostedFailureMessage("create", new Error()) : hostedFailureMessage("create", error)
-      );
-    }
-  };
-
-  /**
-   * 「내 도구」 줄의 주 행동(#3713): 공식 CLI 로그인이 확인된 줄에서 별칭으로 개인
-   * 에이전트를 켠다(P2 API). 별칭 겹침은 한 번 다음 핸들로 다시, 이미 있으면 그 에이전트를
-   * 그대로 쓰고, 라우트가 없으면 줄을 닫고 이유를 말한다.
-   */
-  const startPersonalAgent = async (id: LocalHarnessId, extraTaken: string[] = []) => {
-    setJoinFailure(null);
-    setPersonalPending(id);
-    const taken = new Set([
-      ...directory.members.map((member) => member.handle.toLowerCase()),
-      ...extraTaken,
-    ]);
-    const identity = subscriptionAgentIdentity(id, session.member, taken);
-    const port = createPersonalAgentPort(workspaceId);
-    const enabled = (agent: { id: string; handle: string; displayName: string }) => {
-      const displayName = agent.displayName || identity.displayName;
-      setPersonalDone({ id: agent.id, handle: agent.handle, displayName });
-      setJoin({ harness: id, agentDisplayName: displayName, plan: null });
-      refreshRoster();
-      setPersonalPending(null);
-      setStep("mention");
-    };
-    try {
-      enabled(await port.enable(PERSONAL_HARNESS_WIRE[id], identity.handle));
-    } catch (error) {
-      const code = error instanceof PersonalAgentError ? error.code : null;
-      const status = error instanceof PersonalAgentError ? error.status : 0;
-      if (code === "personal_agent_alias_taken" && extraTaken.length === 0) {
-        setPersonalPending(null);
-        void startPersonalAgent(id, [identity.handle]);
-        return;
-      }
-      if (code === "personal_agent_exists") {
-        // 이 도구에는 이미 내 개인 에이전트가 있다: 그것을 그대로 쓴다.
-        const listed = await port.list();
-        const existing =
-          listed.state === "ok"
-            ? listed.agents.find(
-                (agent) => agent.harness === PERSONAL_HARNESS_WIRE[id] && agent.enabled
-              )
-            : undefined;
-        if (existing) {
-          enabled(existing);
-          return;
-        }
-      }
-      setPersonalPending(null);
-      // 코드 없는 404/405만 「라우트 없음」이다(앱이 이름 붙인 404는 다른 이야기).
-      if ((status === 404 || status === 405) && code === null) {
-        setPersonalUnavailable(true);
-        setSelected(null);
-        setJoinFailure(PERSONAL_UNAVAILABLE_LINE);
-        return;
-      }
-      setJoinFailure(personalAgentErrorLine(code));
-    }
-  };
-
-  const handlePick = (id: AiConnectRowId) => {
-    if (offline || listError) return;
-    setSelected(id);
-    // 다른 길(팀 에이전트)로 갈라지면 방금 켠 개인 에이전트의 표지를 남기지 않는다.
-    if (!isSubscriptionRow(id)) setPersonalDone(null);
-    if (isSubscriptionRow(id)) {
-      if (!rowReady(id) || personalPending !== null) return;
-      void startPersonalAgent(id);
-      return;
-    }
-    if (id === "api-key") {
-      handleOpenAi();
-      return;
-    }
-    const card = firstAgentCard("grok");
-    setJoin(null);
-    setLaunch({
-      presetId: "grok",
-      displayName: card.displayName,
-      handle: card.handle,
-      autoAdvance: "create",
+  const readinessForHarness = (harness: LocalHarnessId) => {
+    const base = readinessState.readinessFor(harness, {
+      localToolLogin: localToolLoginFor(harness),
     });
-    setStep("issuing");
-    setWizardOpen(true);
+    if (!personalPending || !base.progress.ready) return base;
+    return {
+      readiness: { ...base.readiness, ready: false },
+      progress: {
+        ...base.progress,
+        ready: false,
+        remainingCount: Math.max(1, base.progress.remainingCount),
+      },
+    };
   };
 
-  const handleRecheck = async () => {
-    if (offline || connectionId === null) return;
-    setRecheckStatus(FIRST_AGENT_RECHECKING);
-    setDetectStartedAtMs(Date.now());
-    try {
-      const connection = parseHostedConnection(
-        await getHostedConnection(workspaceId, connectionId)
-      );
-      if (isHostedDetected(connection.status)) {
-        setDetected(connection);
-        refreshRoster();
-        setRecheckStatus(null);
-        setStep("mention");
-        return;
-      }
-    } catch {
-      /* 아래에서 감지 대기로 돌아간다. */
+  const handleAliasConnected = useCallback(
+    (harness: LocalHarnessId) => {
+      aliasReturnRef.current = { kind: "connected", harness };
+      setActiveReadinessHarness(harness);
+      void queryClient.invalidateQueries({ queryKey: personalKey });
+      void queryClient.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
+      void readinessState.recheckAll();
+    },
+    [personalKey, queryClient, readinessState, workspaceId]
+  );
+
+  const handleOpenGuide = useCallback(async (url: string) => {
+    setGuideOpenFailed(false);
+    const opened = await openExternalUrl(url);
+    if (!opened) setGuideOpenFailed(true);
+  }, []);
+
+  const closeReentry = useCallback(() => {
+    leaveAiConnectReentry(aiConnectReturnHash(reentryFrom));
+    onContinue();
+  }, [onContinue, reentryFrom]);
+
+  const handleSkip = useCallback(() => {
+    if (reentry) {
+      closeReentry();
+      return;
     }
-    setRecheckStatus(null);
-    setNextPollMs(DETECT_INITIAL_MS);
-    setStep("detecting");
-  };
+    setFirstAgentResumeHash(welcomeChannelHash(welcomeChannelId));
+    writeFirstAgentMarker(workspaceId, "skipped");
+    (onSkip ?? onContinue)();
+  }, [closeReentry, onContinue, onSkip, reentry, welcomeChannelId, workspaceId]);
 
-  const handleBackToList = () => {
-    setPersonalDone(null);
-    setJoin(null);
-    setConnectionId(null);
-    setJoinFailure(null);
-    setStep("cards");
-  };
-
-  const hintedAgentMemberId =
-    personalDone?.id ??
-    detected?.agentMemberId ??
-    (pose === "done" || pose === "sub-joined" ? firstAgentCaptureAgent().agentMemberId : null);
-
-  const handleMentionHandoff = () => {
-    const agent = mentionAgent;
-    if (welcomeChannelId !== "" && agent && agent.handle !== "") {
-      seedComposerText(workspaceId, welcomeChannelId, firstMentionDraft(agent.handle));
+  const serverSeedHandle = useMemo(() => {
+    if (activeReadinessHarness !== null) {
+      const wire = PERSONAL_HARNESS_WIRE[activeReadinessHarness];
+      const active = personalAgents.find((agent) => agent.harness === wire && agent.enabled);
+      if (active && active.handle !== "") return active.handle;
     }
-    const href = `#${channelHref(welcomeChannelId)}`;
-    if (!reentry) setFirstAgentResumeHash(href);
-    markFirstAgentFocusTarget();
-    window.location.hash = href;
-    finish("done");
-  };
-  const mentionAgent =
-    previewHintedAgent(directory.members, hintedAgentMemberId) ??
-    (personalDone
-      ? {
-          connectionId: "",
-          agentMemberId: personalDone.id,
-          displayName: personalDone.displayName,
-          handle: personalDone.handle,
-        }
-      : null);
-  // 개인 에이전트는 채널 승인이 필요 없다(호스티드 연결이 없다).
-  const mentionApproved =
-    personalDone !== null ||
-    (detected !== null && connectionAllowsChannel(detected, welcomeChannelId));
-  const rosterMember =
-    mentionAgent === null ? null : (memberFor(directory, mentionAgent.agentMemberId) ?? null);
-  // 캡처 `sub-joined`만: 픽스처 명부의 이름 대신 합류한 이름을 아바타에도 쓴다.
-  const rosterAgent =
-    pose === "sub-joined" && rosterMember && join
-      ? { ...rosterMember, displayName: join.agentDisplayName }
-      : rosterMember;
+    const anyEnabled = personalAgents.find((agent) => agent.enabled && agent.handle !== "");
+    return anyEnabled?.handle ?? null;
+  }, [activeReadinessHarness, personalAgents]);
 
-  const autoPassing =
-    !reentry &&
-    !nonAdmin &&
-    pose === null &&
-    !list.isPending &&
-    !providerLink.isPending &&
-    !list.isError &&
-    shouldAutoPass(list.data ?? [], providerLink.data?.configured === true);
-  const showLoading =
-    pose === "loading" ||
-    (pose === null &&
-      !nonAdmin &&
-      (list.isPending || providerLink.isPending || autoPassing));
-  const showOffline = pose === "offline" || offline;
-  const showError = pose === "error" || (Boolean(listError) && !nonAdmin);
-  const listLocked = showOffline || showError;
+  const handleContinue = useCallback(() => {
+    if (reentry) {
+      closeReentry();
+      return;
+    }
+    if (welcomeChannelId !== "" && serverSeedHandle !== null) {
+      seedComposerText(workspaceId, welcomeChannelId, firstMentionDraft(serverSeedHandle));
+      markFirstAgentFocusTarget();
+    }
+    setFirstAgentResumeHash(welcomeChannelHash(welcomeChannelId));
+    writeFirstAgentMarker(workspaceId, "done");
+    onContinue();
+  }, [closeReentry, onContinue, reentry, serverSeedHandle, welcomeChannelId, workspaceId]);
 
-  const grokPill =
-    grokProbe.desktop &&
-    grokProbe.ready &&
-    !grokProbe.probes.some((probe) => probe.id === GROK_HOSTED_AGENT_ID && (probe.bundlePresent || probe.processRunning))
-      ? GROK_NOT_INSTALLED_PILL_LABEL
+  // 틀 안이면 틀의 「계속」 · 「지금은 건너뛰기」가 이 장의 손을 부른다(#6816).
+  useEffect(() => {
+    if (!framed || flowSlot === null) return;
+    flowSlot.setStepActions({ primary: handleContinue, skip: handleSkip });
+    return () => flowSlot.setStepActions(null);
+  }, [flowSlot, framed, handleContinue, handleSkip]);
+
+  // 끝 장의 「연결됨 · @이름」 칩은 남은 걸음이 0개(ready === true)이고 도구 로그인이 유효한
+  // 개인 에이전트만 보고하며, 준비가 풀리면 즉시 null을 알려 끝 장에서도 내린다(D24 · #7463 MA9).
+  const activeReadinessHandle =
+    activeReadinessHarness !== null ? connectedHandleFor(activeReadinessHarness) : null;
+  const activeReadinessData =
+    activeReadinessHarness !== null && activeReadinessHandle !== null
+      ? readinessForHarness(activeReadinessHarness)
       : null;
 
-  // ---- 코메토 한 문장 (D11: 상태와 표정 1:1, 문장이 함께 간다) ----------------
-  const harnessLabel = join ? HARNESS_LABEL[join.harness] : GROK_LABEL;
-  const joinedName =
-    join?.agentDisplayName ||
-    (mentionAgent && mentionAgent.displayName !== "" ? mentionAgent.displayName : "에이전트");
-  const guide = ((): { state: GuideState; line: string; detail?: string } => {
-    switch (step) {
-      case "skipped":
-        return { state: "skipped", line: AI_CONNECT_SKIPPED_LINE };
-      case "connect":
-        if (joinFailure) return { state: "trouble", line: JOIN_ERROR_LINE };
-        if (joinPending || !join?.plan) return { state: "checking", line: JOIN_CREATING_LINE };
-        return {
-          state: "awaiting",
-          line: joinConnectLine(join.harness),
-          detail: joinConnectDetail(join.harness),
-        };
-      case "issuing":
-        return { state: "awaiting", line: AI_CONNECT_QUESTION };
-      case "detecting":
-        return { state: "checking", line: joinWaitingLine(harnessLabel) };
-      case "cap-exceeded":
-        return { state: "trouble", line: JOIN_CAP_LINE, detail: JOIN_CAP_DETAIL };
-      case "mention":
-      case "done":
-        return {
-          state: "success",
-          line: joinJoinedLine(joinedName),
-          detail: personalDone
-            ? `${JOIN_JOINED_DETAIL} ${PERSONAL_JOINED_HINT}`
-            : join
-              ? JOIN_JOINED_DETAIL
-              : undefined,
-        };
-      default: {
-        if (personalPending !== null) {
-          return { state: "checking", line: PERSONAL_ENABLING_LINE };
-        }
-        if (nonAdmin) {
-          return {
-            state: "awaiting",
-            line: AI_CONNECT_NON_ADMIN_LINE,
-            detail: AI_CONNECT_NON_ADMIN_DETAIL,
-          };
-        }
-        if (joinFailure) return { state: "trouble", line: joinFailure };
-        if (showError) return { state: "trouble", line: AI_CONNECT_LIST_ERROR_LINE };
-        if (showOffline) return { state: "trouble", line: AI_CONNECT_OFFLINE_LINE };
-        if (surface === "rows") {
-          if (harness.probes === null) {
-            return { state: "checking", line: AI_CONNECT_PROBING_LINE };
-          }
-          const ready = rows.find((id) => rowReady(id));
-          if (ready && isSubscriptionRow(ready)) {
-            return {
-              state: "success",
-              line: aiConnectFoundLine(ready),
-              detail: AI_CONNECT_QUESTION_DETAIL,
-            };
-          }
-        }
-        return { state: "awaiting", line: AI_CONNECT_QUESTION, detail: AI_CONNECT_QUESTION_DETAIL };
+  const shouldPollHosts =
+    activeReadinessData !== null &&
+    !activeReadinessData.progress.ready &&
+    (activeReadinessData.progress.currentStep === "no_question_folder" ||
+      activeReadinessData.progress.currentStep === "host_offline");
+  useEffect(() => {
+    setPollingHosts(shouldPollHosts);
+  }, [shouldPollHosts]);
+
+  // 걸음 카드가 닫혀 있으면 카드 주 단추는 없다.
+  const effectiveCardHasPrimary =
+    activeReadinessData !== null && cardHasPrimaryAction;
+  useEffect(() => {
+    if (!framed || flowSlot === null) return;
+    flowSlot.setPrimaryDeemphasized?.(effectiveCardHasPrimary);
+    return () => flowSlot.setPrimaryDeemphasized?.(false);
+  }, [effectiveCardHasPrimary, flowSlot, framed]);
+
+  const readyConnectedForFlow: { handle: string; harness: LocalHarnessId } | null = (() => {
+    if (personalPending || personal.isError || personal.data?.state !== "ok") return null;
+    for (const id of LOCAL_HARNESS_IDS) {
+      const pill = watch.pill(id);
+      if (id === "codex") {
+        if (pill === "checking" || pill === "install") continue;
+      } else if (pill !== "ready") {
+        continue;
       }
+      const handle = connectedHandleFor(id);
+      if (handle && readinessForHarness(id).progress.ready) return { handle, harness: id };
     }
+    return null;
   })();
-
-  // 「나중에 AI에서…」는 온보딩의 약속이다. 그 자리에서 다시 연
-  // 화면에는 필요 없다.
-  const reentryLine = reentry ? null : (
-    <p className="onboarding-reentry" data-testid="first-agent-reentry-line">
-      {AI_CONNECT_REENTRY}
-    </p>
-  );
-
-  const skipButton = (
-    <Button
-      type="button"
-      variant="ghost"
-      className="ai-connect-skip"
-      onClick={handleSkip}
-      data-testid="first-agent-skip"
-    >
-      {reentry ? AI_CONNECT_CLOSE_LABEL : AI_CONNECT_SKIP_LABEL}
-    </Button>
-  );
-
-  const body = (() => {
-    if (step === "skipped") {
-      return (
-        <div className="flex flex-col gap-3" data-testid="first-agent-skipped">
-          <Button
-            type="button"
-            className={ONBOARDING_ACTION_CLASS}
-            onClick={() => {
-              // 건너뛰면 AI 허브가 아니라 첫 대화 채널(#general)에 내린다(#3697).
-              // 빈 채널 소개의 「에이전트 연결」이 이어 가는 길이다.
-              setFirstAgentResumeHash(`#${channelHref(welcomeChannelId)}`);
-              finish("skipped");
-            }}
-            data-testid="first-agent-skipped-continue"
-          >
-            {AI_CONNECT_CONTINUE_LABEL}
-          </Button>
-        </div>
-      );
-    }
-
-    if (pose === "one-time") {
-      return (
-        <div className="flex min-w-0 flex-col items-stretch gap-3">
-          <OneTimeSecretCard
-            headline={PAIRING_REVEAL_HEADLINE}
-            warning={PAIRING_REVEAL_WARNING}
-            notes={[PAIRING_REVEAL_SCOPE_NOTE]}
-            secretLabel="연결 값"
-            secret={firstAgentCaptureSecret()}
-            copyLabel="연결 값 복사"
-            onDone={() => undefined}
-            testId="hosted-pairing-card"
-          />
-          {reentryLine}
-        </div>
-      );
-    }
-
-    if (step === "issuing") return null;
-
-    // 합류 ①·②·상한은 한 몸이다: 연결 명령 블록이 같은 자리에 남아 복사 상태와
-    // 「터미널을 열지 못했습니다」 문장이 단계가 바뀌어도 살아 있다(design-review H3).
-    if (step === "connect" || step === "detecting" || step === "cap-exceeded") {
-      const testId =
-        step === "connect"
-          ? "first-agent-connect"
-          : step === "detecting"
-            ? "first-agent-detecting"
-            : "first-agent-cap-exceeded";
-      const blockSlot = join ? (
-        joinFailure ? (
-          <InlineBanner
-            message={joinFailure}
-            actionLabel={JOIN_RETRY_LABEL}
-            onAction={() => {
-              void startSubscriptionJoin(join.harness);
-            }}
-            testId="first-agent-connect-error"
-          />
-        ) : join.plan ? (
-          <SubscriptionConnectBlock
-            harness={join.harness}
-            plan={join.plan}
-            openAsPrimary={step === "connect"}
-            onHandedOff={() => {
-              if (step === "connect") setStep("detecting");
-            }}
-          />
-        ) : (
-          <div role="status" className="w-full" data-testid="first-agent-connect-pending">
-            <Skeleton ready={false} rows={1} className="p-0" />
-          </div>
-        )
-      ) : null;
-      return (
-        <div className="flex min-w-0 flex-col gap-3" data-testid={testId}>
-          {blockSlot}
-          {step === "detecting" && (
-            <div role="status" className="flex min-w-0 flex-col gap-1">
-              <p
-                className="flex min-w-0 flex-wrap items-baseline gap-2 text-meta text-ink-muted"
-                data-testid="first-agent-elapsed"
-              >
-                <span data-numeric>{elapsedLabel(detectStartedAtMs, nowMs)}</span>
-                <span>{formatDetectPollWait(nextPollMs)}</span>
-              </p>
-              {!join && (
-                <p className="break-keep text-body text-ink-muted">
-                  {firstAgentDetectingDetail("grok")}
-                </p>
-              )}
-            </div>
-          )}
-          {step === "cap-exceeded" && (
-            <p
-              role="status"
-              className="break-keep text-meta text-ink-muted"
-              data-testid="first-agent-recheck-status"
-            >
-              {recheckStatus ?? ""}
-            </p>
-          )}
-          <div className="ai-connect-actions">
-            {step === "cap-exceeded" && (
-              <Button
-                type="button"
-                className={cn(ONBOARDING_ACTION_CLASS, "flex-1")}
-                onClick={() => {
-                  void handleRecheck();
-                }}
-                data-testid="first-agent-recheck"
-              >
-                {JOIN_RECHECK_LABEL}
-              </Button>
-            )}
-            {join && step === "connect" && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="ai-connect-skip"
-                onClick={handleBackToList}
-                data-testid="first-agent-back"
-              >
-                {JOIN_BACK_LABEL}
-              </Button>
-            )}
-            {skipButton}
-          </div>
-          {reentryLine}
-        </div>
-      );
-    }
-
-    if (step === "mention" || step === "done") {
-      const channelName = welcomeChannel?.name ?? "";
-      const actionHref = channelHref(welcomeChannelId);
-      return (
-        <div className="flex w-full min-w-0 flex-col items-stretch gap-3" data-testid="first-agent-mention">
-          {mentionAgent && mentionAgent.displayName !== "" && (
-            <div className="ai-connect-joined">
-              <div className="shrink-0">
-                <Avatar member={rosterAgent} />
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-px" data-testid="first-agent-mention-column">
-                <div className="flex min-w-0 items-baseline gap-2">
-                  <TruncatingName
-                    name={join?.agentDisplayName || mentionAgent.displayName}
-                    className="min-w-0 truncate text-body font-semibold text-agent"
-                    testId="first-agent-mention-name"
-                  />
-                  <span className="shrink-0 rounded-sm bg-agent-soft px-1 text-timestamp text-agent">
-                    {FIRST_MENTION_AGENT_BADGE}
-                  </span>
-                </div>
-                <TruncatingName
-                  name={`@${pose === "sub-joined" ? firstAgentCaptureSubscription().agentHandle : mentionAgent.handle}`}
-                  className="min-w-0 truncate text-meta text-ink-muted"
-                  testId="first-agent-mention-handle"
-                />
-              </div>
-            </div>
-          )}
-          {mentionApproved && channelName !== "" ? null : (
-            <p className="break-keep text-meta text-ink-muted" data-testid="first-agent-channel-pending">
-              {FIRST_AGENT_CHANNEL_PENDING}{" "}
-              <Link
-                to={FIRST_AGENT_REENTRY_HREF}
-                className="tap-target press inline-flex items-center whitespace-nowrap rounded-sm text-meta text-ink-muted underline underline-offset-2 hover:text-ink focus-visible:focus-ring"
-                onClick={() => {
-                  if (!reentry) setFirstAgentResumeHash(`#${FIRST_AGENT_REENTRY_HREF}`);
-                  finish("skipped");
-                }}
-                data-testid="first-agent-reentry"
-              >
-                {FIRST_AGENT_REENTRY_LABEL}
-              </Link>
-            </p>
-          )}
-          <Button
-            type="button"
-            className={ONBOARDING_ACTION_CLASS}
-            onClick={handleMentionHandoff}
-            data-testid="first-agent-mention-action"
-            data-href={`#${actionHref}`}
-          >
-            {AI_CONNECT_CONTINUE_LABEL}
-          </Button>
-        </div>
-      );
-    }
-
-    if (nonAdmin) {
-      return (
-        <div className="flex w-full min-w-0 flex-col items-stretch gap-3" data-testid="first-agent-non-admin">
-          <Button
-            type="button"
-            className={ONBOARDING_ACTION_CLASS}
-            onClick={() => {
-              if (reentry) {
-                handleSkip();
-                return;
-              }
-              setFirstAgentResumeHash(`#${channelHref(welcomeChannelId)}`);
-              finish("skipped");
-            }}
-            data-testid="first-agent-non-admin-continue"
-          >
-            {reentry ? AI_CONNECT_CLOSE_LABEL : AI_CONNECT_CONTINUE_LABEL}
-          </Button>
-        </div>
-      );
-    }
-
-    const primaryLocked = selected === null || listLocked || personalPending !== null;
-    return (
-      <div className="flex w-full min-w-0 flex-col items-stretch gap-3" data-testid="first-agent-cards">
-        {showOffline && (
-          <InlineBanner
-            tone="neutral"
-            message={<BlockedReason frame="keepListIssueLater" />}
-            messageId={FIRST_AGENT_OFFLINE_REASON_ID}
-            testId="first-agent-offline"
-          />
-        )}
-        {showError && (
-          <InlineBanner
-            message={listError ?? FIRST_AGENT_LIST_ERROR}
-            messageId={FIRST_AGENT_ERROR_REASON_ID}
-            actionLabel={FIRST_AGENT_RETRY_LABEL}
-            onAction={() => {
-              setListError(null);
-              void list.refetch();
-            }}
-            testId="first-agent-error"
-          />
-        )}
-        {showLoading ? (
-          <div role="status" className="flex w-full min-w-0 flex-col gap-3" data-testid="first-agent-loading">
-            <p className="break-keep text-body text-ink-muted">연결 목록을 불러옵니다.</p>
-            <div className="w-full min-w-0">
-              <Skeleton ready={false} rows={3} className="p-0" />
-            </div>
-          </div>
-        ) : (
-          <>
-            {surface === "desktop-only" && (
-              <p className="ai-connect-note" data-testid="first-agent-desktop-only">
-                <NoteIcon />
-                <span>{AI_CONNECT_DESKTOP_ONLY_NOTE}</span>
-              </p>
-            )}
-            {surface === "server-off" && (
-              <p className="ai-connect-note" data-testid="first-agent-server-off">
-                <NoteIcon />
-                <span>{AI_CONNECT_SERVER_OFF_NOTE}</span>
-              </p>
-            )}
-            <AiConnectList
-              rows={rows}
-              selected={selected}
-              onSelect={setSelected}
-              pill={harness.pill}
-              disabledRows={pausedRows}
-              onLoginOpen={setLoginFor}
-              onRecheck={harness.recheck}
-              grokPill={grokPill}
-              locked={listLocked}
-              probed={harness.probes !== null}
-              describedBy={
-                showOffline
-                  ? FIRST_AGENT_OFFLINE_REASON_ID
-                  : showError
-                    ? FIRST_AGENT_ERROR_REASON_ID
-                    : undefined
-              }
-            />
-            {surface === "rows" && (
-              <p className="ai-connect-note" data-testid="first-agent-boundary-note">
-                <NoteIcon />
-                <span>{AI_CONNECT_BOUNDARY_NOTE}</span>
-              </p>
-            )}
-            <CohostedModelLogin workspaceId={workspaceId} offline={showOffline} />
-            <div className="ai-connect-actions">
-              <Button
-                type="button"
-                className={cn(
-                  ONBOARDING_ACTION_CLASS,
-                  "flex-1",
-                  primaryLocked &&
-                    "pointer-events-none cursor-default opacity-50 hover:opacity-50 aria-disabled:active:transform-none"
-                )}
-                aria-disabled={primaryLocked || undefined}
-                onClick={() => {
-                  if (primaryLocked || selected === null) return;
-                  handlePick(selected);
-                }}
-                data-testid="first-agent-continue"
-              >
-                {primaryActionLabel(selected)}
-              </Button>
-              {skipButton}
-            </div>
-          </>
-        )}
-        {reentryLine}
-      </div>
+  useEffect(() => {
+    if (!framed || flowSlot === null) return;
+    flowSlot.reportConnected(
+      readyConnectedForFlow?.handle ?? null,
+      readyConnectedForFlow
+        ? { harness: readyConnectedForFlow.harness, isAdmin, port }
+        : undefined
     );
-  })();
+  }, [readyConnectedForFlow, flowSlot, framed, isAdmin, port]);
+
+  const HeaderIcon = view === "browser" ? AppWindow : Laptop;
+
+  const emptyStateCopy =
+    view === "browser"
+      ? {
+          testId: "local-agent-state-browser",
+          titleKey: LOCAL_AGENT_STAGE_KEYS.browserTitle,
+          detailKey: LOCAL_AGENT_STAGE_KEYS.browserDetail,
+          icon: <Laptop className="size-4" aria-hidden="true" />,
+          agentTile: true,
+        }
+      : view === "server-blocked"
+        ? {
+            testId: "local-agent-state-server-blocked",
+            titleKey: LOCAL_AGENT_STAGE_KEYS.serverBlockedTitle,
+            detailKey: LOCAL_AGENT_STAGE_KEYS.serverBlockedDetail,
+            icon: <ServerOff className="size-4" aria-hidden="true" />,
+            agentTile: false,
+          }
+        : view === "forbidden"
+          ? {
+              testId: "local-agent-state-forbidden",
+              titleKey: LOCAL_AGENT_STAGE_KEYS.forbiddenTitle,
+              detailKey: LOCAL_AGENT_STAGE_KEYS.forbiddenDetail,
+              icon: <ShieldAlert className="size-4" aria-hidden="true" />,
+              agentTile: false,
+            }
+          : null;
+
+  const StageShell = framed ? FlowStageShell : OnboardingFrame;
 
   return (
-    <OnboardingFrame
+    <StageShell
       top={
         <header
           className="onboarding-step-chrome"
           data-testid="onboarding-step-chrome"
-          {...titlebarDragProps(IS_TAURI)}
+          {...titlebarDragProps(desktop)}
         >
           {reentry ? (
             <Button
               type="button"
               variant="ghost"
+              size="sm"
+              className="tap-target"
               data-testid="ai-connect-reentry-back"
               onPointerDown={(event) => event.stopPropagation()}
-              onClick={() => {
-                // 합류 중간 단계에서는 한 단계(목록)로, 목록에서는 출발지로 (design-review M1).
-                if (step !== "cards" && step !== "skipped") {
-                  handleBackToList();
-                  return;
-                }
-                closeReentry(aiConnectReturnHash(reentryFrom));
-              }}
+              onClick={closeReentry}
             >
               <ArrowLeft aria-hidden="true" />
-              {AI_CONNECT_BACK_LABEL}
+              {formatMessage(LOCAL_AGENT_STAGE_KEYS.back)}
             </Button>
           ) : (
             <span />
@@ -1287,58 +548,409 @@ export function FirstAgentStage({
         </header>
       }
     >
-      <OnboardingSlideTransition transitionKey={transitionKey} className="flex w-full justify-center">
-        <div
-          className="onboarding-frame-col ai-connect-col"
+      <OnboardingSlideTransition transitionKey={view} className="flex w-full justify-center">
+        <section
+          className="local-agent-stage"
           data-testid="first-agent-stage"
-          data-step={step}
-          role="region"
+          data-view={view}
+          data-mode={mode}
           aria-labelledby={FIRST_AGENT_HEADING_ID}
         >
-          <KomettoGuide
-            as="h1"
-            expression={expressionForState(guide.state)}
-            line={guide.line}
-            detail={guide.detail}
-            lineRef={headingRef}
-            lineTestId={FIRST_AGENT_HEADING_ID}
-            lineId={FIRST_AGENT_HEADING_ID}
-          />
-          {body}
-        </div>
+          <div className="local-agent-head">
+            <p className="local-agent-eyebrow" data-testid="local-agent-eyebrow">
+              {formatMessage(
+                reentry ? LOCAL_AGENT_STAGE_KEYS.reentryEyebrow : LOCAL_AGENT_STAGE_KEYS.eyebrow
+              )}
+            </p>
+            <div className="local-agent-title-row">
+              <HeaderIcon className="local-agent-title-icon" aria-hidden="true" />
+              <h1
+                id={FIRST_AGENT_HEADING_ID}
+                ref={headingRef}
+                tabIndex={-1}
+                className="local-agent-title"
+                data-testid={FIRST_AGENT_HEADING_ID}
+              >
+                {formatMessage(LOCAL_AGENT_STAGE_KEYS.title)}
+              </h1>
+            </div>
+          </div>
+
+          <div className="local-agent-body">
+            {emptyStateCopy !== null ? (
+              <Card data-testid={emptyStateCopy.testId}>
+                <div className="local-agent-empty">
+                  <span
+                    className={
+                      emptyStateCopy.agentTile
+                        ? "local-agent-tile local-agent-tile-agent"
+                        : "local-agent-tile"
+                    }
+                    aria-hidden="true"
+                  >
+                    {emptyStateCopy.icon}
+                  </span>
+                  <p className="local-agent-empty-title">
+                    {formatMessage(emptyStateCopy.titleKey)}
+                  </p>
+                  <p className="local-agent-empty-detail">
+                    {formatMessage(emptyStateCopy.detailKey)}
+                  </p>
+                  {!framed && (
+                    <Button
+                      ref={continueButtonRef}
+                      type="button"
+                      variant={effectiveCardHasPrimary ? "secondary" : "default"}
+                      size="sm"
+                      className="tap-target"
+                      onClick={handleContinue}
+                      data-testid="first-agent-continue"
+                    >
+                      {formatMessage(LOCAL_AGENT_STAGE_KEYS.continue)}
+                    </Button>
+                  )}
+                </div>
+              </Card>
+            ) : (
+              <div
+                className="flex min-w-0 flex-col gap-4"
+                data-testid={
+                  view === "empty" ? "local-agent-state-empty" : "local-agent-state-tools"
+                }
+              >
+                <div className="local-agent-hero">
+                  <span
+                    className="local-agent-tile local-agent-tile-agent"
+                    aria-hidden="true"
+                  >
+                    <Laptop className="size-4" aria-hidden="true" />
+                  </span>
+                  <div className="local-agent-hero-text">
+                    <p className="local-agent-hero-title">
+                      {formatMessage(LOCAL_AGENT_STAGE_KEYS.heroTitle)}
+                    </p>
+                    <p className="local-agent-sub">
+                      {formatMessage(LOCAL_AGENT_STAGE_KEYS.heroDetail)}
+                    </p>
+                  </div>
+                </div>
+
+                {offline && (
+                  <InlineBanner
+                    tone="neutral"
+                    message={formatMessage(LOCAL_AGENT_STAGE_KEYS.offlineNote)}
+                    testId="local-agent-offline"
+                  />
+                )}
+
+                {readinessState.signatureRequired === false && (
+                  <InlineBanner
+                    tone="neutral"
+                    message={formatMessage(LOCAL_AGENT_STAGE_KEYS.serverNotAcceptingBanner)}
+                    testId="local-agent-server-not-accepting"
+                  />
+                )}
+
+                {personal.data?.state === "error" && !offline && (
+                  <InlineBanner
+                    message={formatMessage(PERSONAL_AGENT_KEYS.loadFailed)}
+                    actionLabel={formatMessage(PERSONAL_AGENT_KEYS.retry)}
+                    onAction={() => {
+                      void personal.refetch();
+                    }}
+                    testId="local-agent-personal-error"
+                  />
+                )}
+
+                <div className="local-agent-section-head">
+                  <h2 className="local-agent-section-title">
+                    {formatMessage(LOCAL_AGENT_STAGE_KEYS.toolsHeading)}
+                  </h2>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    busy={watch.scanning}
+                    onClick={watch.rescanAll}
+                    data-testid="local-agent-rescan"
+                  >
+                    {!watch.scanning && (
+                      <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
+                    )}
+                    {formatMessage(
+                      watch.scanning ? MY_TOOLS_RESCAN_KEYS.scanning : MY_TOOLS_RESCAN_KEYS.button
+                    )}
+                  </Button>
+                </div>
+
+                <Card className="overflow-hidden p-0" data-testid="local-agent-tool-list">
+                  <ul
+                    className="divide-y divide-line"
+                    aria-label={formatMessage(LOCAL_AGENT_STAGE_KEYS.toolsHeading)}
+                  >
+                    {LOCAL_HARNESS_IDS.map((id) => {
+                      const handle = connectedHandleFor(id);
+                      const rowReadiness =
+                        handle !== null ? readinessForHarness(id).progress : null;
+                      const row = localAgentHarnessRow({
+                        pill: watch.pill(id),
+                        connectedHandle: handle,
+                        readiness: rowReadiness,
+                        hostReportedLogin: id === "codex",
+                      });
+                      const statusText =
+                        "values" in row.status && row.status.values !== undefined
+                          ? formatMessage(row.status.key, row.status.values)
+                          : formatMessage(row.status.key);
+                      const actionLabel =
+                        row.actionKey !== null ? formatMessage(row.actionKey) : null;
+                      const actionAria =
+                        actionLabel !== null
+                          ? localAgentRowActionAria(HARNESS_LABEL[id], actionLabel)
+                          : null;
+                      return (
+                        <li
+                          key={id}
+                          ref={(node) => {
+                            rowRefs.current[id] = node;
+                          }}
+                          tabIndex={-1}
+                          className="local-agent-row focus-visible:focus-ring"
+                          data-testid={`local-agent-tool-${id}`}
+                          data-row-state={row.state}
+                        >
+                          <span className="local-agent-tile" aria-hidden="true">
+                            <SquareTerminal className="size-4" aria-hidden="true" />
+                          </span>
+                          <div className="local-agent-row-main">
+                            <span className="local-agent-row-name">{HARNESS_LABEL[id]}</span>
+                            <span
+                              className="local-agent-chip"
+                              data-tone={row.tone}
+                              data-testid={`local-agent-chip-${id}`}
+                            >
+                              {statusText}
+                            </span>
+                          </div>
+                          {row.action !== null &&
+                            !(row.action === "resume" && activeReadinessHarness === id) &&
+                            actionLabel !== null &&
+                            actionAria !== null && (
+                            <div className="local-agent-row-action">
+                              <Button
+                                ref={(node) => {
+                                  actionRefs.current[id] = node;
+                                }}
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={row.action === "connect" && offline}
+                                aria-label={formatMessage(actionAria.key, actionAria.values)}
+                                onClick={(event) => {
+                                  if (row.action === "install") {
+                                    void handleOpenGuide(HARNESS_INSTALL_URL[id]);
+                                  } else if (row.action === "login") {
+                                    setLoginFor(id);
+                                  } else if (row.action === "recheck") {
+                                    watch.recheck(id);
+                                  } else if (row.action === "connect") {
+                                    aliasReturnRef.current = {
+                                      kind: "opener",
+                                      harness: id,
+                                      element: event.currentTarget,
+                                    };
+                                    setAliasFor(id);
+                                  } else if (row.action === "resume") {
+                                    setActiveReadinessHarness(id);
+                                    void readinessState.recheckAll();
+                                  }
+                                }}
+                                data-testid={`local-agent-action-${id}`}
+                                data-action={row.action}
+                                data-guide-url={
+                                  row.action === "install" ? HARNESS_INSTALL_URL[id] : undefined
+                                }
+                              >
+                                {actionLabel}
+                              </Button>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+
+                    {INSTALL_ONLY_TOOL_IDS.map((id) => {
+                      const spec = INSTALL_ONLY_TOOL_SPECS[id];
+                      const installView = installOnlyToolView(watch.probeOf(id), watch.scanning);
+                      const toolName = LOCAL_TOOL_NAME[id];
+                      const guideLabel = formatMessage(spec.guideLabelKey);
+                      const guideAria = localAgentRowActionAria(toolName, guideLabel);
+                      return (
+                        <li
+                          key={id}
+                          className="local-agent-row"
+                          data-testid={`local-agent-tool-${id}`}
+                          data-install={installView}
+                        >
+                          <span className="local-agent-tile" aria-hidden="true">
+                            <SquareTerminal className="size-4" aria-hidden="true" />
+                          </span>
+                          <div className="local-agent-row-main">
+                            <span className="local-agent-row-name">{toolName}</span>
+                            <span
+                              className="local-agent-chip"
+                              data-tone={installOnlyChipTone(installView)}
+                              data-testid={`local-agent-chip-${id}`}
+                            >
+                              {formatMessage(INSTALL_ONLY_STATUS_KEYS[installView])}
+                            </span>
+                            <p
+                              className="local-agent-row-detail"
+                              data-testid={`local-agent-detail-${id}`}
+                            >
+                              {formatMessage(spec.detailKey)}
+                            </p>
+                          </div>
+                          <div className="local-agent-row-action">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              aria-label={formatMessage(guideAria.key, guideAria.values)}
+                              onClick={() => void handleOpenGuide(spec.guideUrl)}
+                              data-testid={`local-agent-guide-${id}`}
+                              data-guide-url={spec.guideUrl}
+                            >
+                              {guideLabel}
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Card>
+
+                {activeReadinessHarness !== null &&
+                  activeReadinessHandle !== null &&
+                  activeReadinessData !== null && (
+                    <OnboardingReadinessCard
+                      harness={activeReadinessHarness}
+                      handle={activeReadinessHandle}
+                      workspaceId={workspaceId}
+                      memberId={session.member.id}
+                      offline={offline}
+                      readiness={activeReadinessData.readiness}
+                      progress={activeReadinessData.progress}
+                      signingState={readinessState.signingState}
+                      deviceLocal={readinessState.deviceLocal}
+                      deviceKeys={readinessState.deviceKeys}
+                      localHost={readinessState.localHost}
+                      folderWaitStartedAt={folderWaitStartedAt}
+                      onHostRegistered={() => setFolderWaitStartedAt(Date.now())}
+                      onSettleHost={readinessState.settleHost}
+                      onRecheck={readinessState.recheckAll}
+                      onLater={() => setActiveReadinessHarness(null)}
+                      canCheckToolProfile={isAdmin}
+                      onOpenToolLogin={
+                        activeReadinessHarness === "claude"
+                          ? () => setLoginFor("claude")
+                          : undefined
+                      }
+                      onPrimaryActionChange={setCardHasPrimaryAction}
+                    />
+                  )}
+
+                {view === "empty" && (
+                  <p className="local-agent-sub" data-testid="local-agent-empty-hint">
+                    {formatMessage(LOCAL_AGENT_STAGE_KEYS.emptyHint)}
+                  </p>
+                )}
+
+                {guideOpenFailed && (
+                  <p
+                    className="break-keep text-meta text-danger"
+                    role="alert"
+                    data-testid="local-agent-guide-open-failed"
+                  >
+                    {formatMessage(MY_TOOLS_INSTALL_ONLY_COMMON_KEYS.openFailed)}
+                  </p>
+                )}
+
+                <div className="local-agent-note" data-testid="local-agent-privacy-note">
+                  <Lock className="local-agent-note-icon" aria-hidden="true" />
+                  <p className="local-agent-note-text">
+                    {formatMessage(LOCAL_AGENT_STAGE_KEYS.privacyNote)}
+                  </p>
+                </div>
+
+                <p className="local-agent-sub" data-testid="local-agent-login-help">
+                  {formatMessage(LOCAL_AGENT_STAGE_KEYS.loginHelp)}
+                </p>
+
+                {!framed && (
+                  <div className="local-agent-foot">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="tap-target"
+                      onClick={handleSkip}
+                      data-testid="first-agent-skip"
+                    >
+                      {formatMessage(
+                        reentry ? LOCAL_AGENT_STAGE_KEYS.close : LOCAL_AGENT_STAGE_KEYS.skip
+                      )}
+                    </Button>
+                    <Button
+                      ref={continueButtonRef}
+                      type="button"
+                      variant={effectiveCardHasPrimary ? "secondary" : "default"}
+                      size="sm"
+                      className="tap-target"
+                      onClick={handleContinue}
+                      data-testid="first-agent-continue"
+                    >
+                      {formatMessage(LOCAL_AGENT_STAGE_KEYS.continue)}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
       </OnboardingSlideTransition>
-      <HostedAgentWizard
-        open={wizardOpen && pose === null}
-        onOpenChange={(open) => {
-          setWizardOpen(open);
-          if (!open && step === "issuing" && connectionId === null) {
-            setStep("cards");
-            setLaunch(null);
-          }
-        }}
-        opener={null}
-        launch={launch}
-        entry="settings"
-        onPairingSaved={(id) => {
-          setConnectionId(id);
-          setWizardOpen(false);
-          setDetectStartedAtMs(Date.now());
-          setNextPollMs(DETECT_INITIAL_MS);
-          refreshRoster();
-          setStep("detecting");
-        }}
-      />
+
       <HarnessLoginDialog
         harness={loginFor}
         onClose={closeLogin}
-        onConnected={harness.recheck}
-        onFallbackStarted={harness.startLoginWatch}
-        fixture={loginFixture}
+        onConnected={watch.recheck}
+        onFallbackStarted={watch.startLoginWatch}
+        fixture={capture?.login ?? null}
       />
-    </OnboardingFrame>
+
+      <PersonalAgentAliasDialog
+        harness={aliasFor}
+        memberHandle={session.member.handle}
+        port={port}
+        offline={offline}
+        onClose={closeAlias}
+        onConnected={() => {
+          if (aliasFor !== null) handleAliasConnected(aliasFor);
+        }}
+        onServerBlocked={() => {
+          aliasReturnRef.current = null;
+          setServerRefused(true);
+        }}
+        onForbidden={() => {
+          aliasReturnRef.current = null;
+          setForbiddenRefused(true);
+        }}
+      />
+    </StageShell>
   );
 }
 
-function NoteIcon() {
-  return <CircleAlert className="ai-connect-note-icon" aria-hidden="true" strokeWidth={2} />;
+/** 틀 안의 장(#6816): 바닥 · 머리 줄은 틀이 그리므로 내용만 세운다. */
+function FlowStageShell({ children }: { top?: ReactNode; children: ReactNode }) {
+  return <>{children}</>;
 }

@@ -11,11 +11,9 @@ import type { RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { MessageActionAvailability } from "@momo/core/features/timeline/model";
 import type { ReactionChip } from "@momo/core/features/timeline/reactions";
-import {
-  REACTION_ADD_HINT,
-  REACTION_REMOVE_HINT,
-  REACTION_SELF_LABEL,
-} from "@momo/core/features/timeline/reactionNames";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+import type { AppLocale } from "@/i18n/localeStore";
 import { resetEmojiFrequencyForTests } from "@/features/emoji/frequencyStore";
 import {
   MessageHoverToolbar,
@@ -29,9 +27,12 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 };
 let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
+// 이 파일은 한국어 문구를 단정한다(#6044): 공급자 밖의 화면은 번들된 영어로 그리므로 한국어 언어 객체로 감싼다.
+let ko: AppLocale;
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  ko = await koreanLocale();
 });
 
 afterEach(() => {
@@ -75,7 +76,7 @@ function mount(node: ReactElement): HTMLElement {
   document.body.append(host);
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(node);
+    mountedRoot?.render(createElement(LocaleProvider, { locale: ko, children: node }));
   });
   return host;
 }
@@ -118,7 +119,7 @@ describe("ReactionChips", () => {
     expect(chip).not.toBeNull();
     if (!chip) throw new Error("missing chip");
 
-    const names = `${REACTION_SELF_LABEL}(${REACTION_REMOVE_HINT}), 김민준`;
+    const names = "나(내 반응 취소), 김민준";
     expect(chip.getAttribute("title")).toBe(names);
     expect(chip.getAttribute("aria-label")).toBe(`👍 반응 2개, ${names}`);
     expect(chip.getAttribute("data-row-action")).toBe("");
@@ -167,7 +168,7 @@ describe("ReactionChips", () => {
     const chip = root.querySelector("[data-testid='reaction-chip']");
     expect(chip?.getAttribute("title")).toBe("김민준, 이서연");
     expect(chip?.getAttribute("aria-label")).toBe(
-      `🎉 반응 2개, 김민준, 이서연, ${REACTION_ADD_HINT}`
+      "🎉 반응 2개, 김민준, 이서연, 나도 반응하기"
     );
     expect(chip?.getAttribute("aria-pressed")).toBe("false");
   });
@@ -225,6 +226,7 @@ function mountChipRow() {
 }
 
 const numberOf = (chip: Element) => chip.querySelector("[data-numeric]");
+const borderTokens = (tokens: string[]) => tokens.filter((token) => token === "border" || /^border-/.test(token));
 const emojiOf = (chip: Element) => chip.firstElementChild;
 
 /** 두 클래스 목록이 서로 다른 토큰 전부(대칭차). */
@@ -238,13 +240,11 @@ function differingTokens(a: string[], b: string[]): Set<string> {
 }
 
 describe("ReactionChips: Buzz 기준 모양 (#4879)", () => {
-  it("내가 단 칩: 강조 바탕 + 1px 강조 테두리 + 강조색 글자(숫자), aria-pressed=true", () => {
+it("내가 단 칩: 강조 바탕 + 강조색 글자(숫자) + 테두리 없음(2판 R-4), aria-pressed=true", () => {
     const { mine } = mountChipRow();
     const own = classesOf(mine);
-    expect(own).toContain("border");
-    expect(own).toContain("border-accent");
+    expect(borderTokens(own)).toEqual([]);
     expect(own).toContain("bg-accent-soft");
-    expect(own).not.toContain("border-transparent");
     expect(own).not.toContain("bg-surface-muted");
     // 숫자 색은 칩(버튼)의 글자색이고 숫자 칸은 그것을 물려받는다(자기 색 클래스가 없다).
     expect(own).toContain("text-signal-text");
@@ -260,9 +260,8 @@ describe("ReactionChips: Buzz 기준 모양 (#4879)", () => {
   it("안 단 칩: 흐린 바탕 + 테두리 없음 + ink-muted 글자(숫자), aria-pressed=false", () => {
     const { other } = mountChipRow();
     const own = classesOf(other);
-    // 「테두리 없음」은 투명 1px이다: 보이는 테두리 색이 하나도 없다.
-    expect(own).toContain("border-transparent");
-    expect(own.filter((token) => /^border-(accent|line)/.test(token))).toEqual([]);
+    // 「테두리 없음」(2판 R-4): 테두리 클래스가 하나도 없다.
+    expect(borderTokens(own)).toEqual([]);
     expect(own).toContain("bg-surface-muted");
     expect(own).not.toContain("bg-accent-soft");
     expect(own).toContain("text-ink-muted");
@@ -273,17 +272,15 @@ describe("ReactionChips: Buzz 기준 모양 (#4879)", () => {
     expect(other.getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("두 상태의 상자는 같다: 갈리는 클래스는 색 여덟 개뿐이라 눌러 바꿔도 이웃이 밀리지 않는다", () => {
+  it("두 상태의 상자는 같다: 갈리는 클래스는 색 여섯 개뿐이라 눌러 바꿔도 이웃이 밀리지 않는다", () => {
     const { mine, other } = mountChipRow();
     expect(
       differingTokens(classesOf(mine), classesOf(other))
     ).toEqual(
       new Set([
-        "border-accent",
         "bg-accent-soft",
         "text-signal-text",
         "active:bg-surface-pressed",
-        "border-transparent",
         "bg-surface-muted",
         "text-ink-muted",
         "hover:bg-surface-hover",
@@ -298,14 +295,14 @@ describe("ReactionChips: Buzz 기준 모양 (#4879)", () => {
     ).toEqual(new Set());
   });
 
-  it("알약 · 28 높이 · 이모지 16 역할 · 숫자 13 굵게 · 누르는 영역 tap-target", () => {
+  it("알약 · 26 높이(2판 R-4) · 이모지 16 역할 · 숫자 13 굵게 · 누르는 영역 tap-target", () => {
     const { mine, other } = mountChipRow();
     for (const chip of [mine, other]) {
       const own = classesOf(chip);
       expect(own).toEqual(
         expect.arrayContaining([
           "rounded-full",
-          "h-control-sm",
+          "reaction-chip",
           "tap-target",
           "press",
         ])
@@ -318,12 +315,12 @@ describe("ReactionChips: Buzz 기준 모양 (#4879)", () => {
     }
   });
 
-  it("더하기 버튼: 칩과 같은 높이 토큰의 원, 흐린 바탕, 테두리 없음, tap-target", () => {
+  it("더하기 버튼: 칩과 같은 높이 토큰의 공용 단추 모서리(기본은 원), 흐린 바탕, 테두리 없음, tap-target", () => {
     const { add } = mountChipRow();
     const own = classesOf(add);
     expect(own).toEqual(
       expect.arrayContaining([
-        "rounded-full",
+        "rounded-button",
         "size-control-sm",
         "bg-surface-muted",
         "tap-target",
@@ -334,6 +331,10 @@ describe("ReactionChips: Buzz 기준 모양 (#4879)", () => {
       []
     );
     expect(own).not.toContain("rounded-sm");
+    // 2판 R-4 메모: 줄 보기의 더하기 단추는 올렸을 때(또는 행 안 초점)만 보인다(#6986).
+    expect(own).toEqual(expect.arrayContaining(["opacity-0", "group-hover:opacity-100", "group-focus-within:opacity-100"]));
+    // 숨은 동안은 눌리지도 않는다(터치에서 보이지 않는 단추가 눌리지 않게).
+    expect(own).toEqual(expect.arrayContaining(["pointer-events-none", "group-hover:pointer-events-auto", "group-focus-within:pointer-events-auto"]));
   });
 });
 
@@ -393,7 +394,7 @@ function roleFontPx(name: string): number {
   return Number(match[1]) * 16;
 }
 
-describe("ReactionChips: 클래스가 실제 규칙이 되고 값이 28 · 16 · 13 · 44다 (#4879)", () => {
+describe("ReactionChips: 클래스가 실제 규칙이 되고 값이 26 · 16 · 13 · 44다 (#4879)", () => {
   it("쓴 클래스는 전부 규칙이 있고, 칩이 읽는 토큰이 목표 값이다", async () => {
     const { mine, other, add } = mountChipRow();
     const used = new Set<string>();
@@ -412,10 +413,8 @@ describe("ReactionChips: 클래스가 실제 규칙이 되고 값이 28 · 16 ·
     // 오타·없는 토큰은 규칙이 0개다 — jsdom은 그것을 모른다.
     expect([...used].filter((token) => !hasRule(css, token))).toEqual([]);
 
-    // 보이는 높이: 칩은 `h-control-sm`, 더하기는 `size-control-sm` — 같은 토큰을 읽고 그 값이 26~28이다.
-    expect(declarationsOf(css, "h-control-sm")).toBe(
-      "height: var(--spacing-control-sm);"
-    );
+    // 보이는 높이: 칩은 `reaction-chip` 26(2판 R-4, #6986), 더하기는 `size-control-sm`(26~28).
+    expect(declarationsOf(css, "reaction-chip")).toBe("height: 26px;");
     expect(declarationsOf(css, "size-control-sm")).toBe(
       "width: var(--spacing-control-sm); height: var(--spacing-control-sm);"
     );
@@ -437,10 +436,8 @@ describe("ReactionChips: 클래스가 실제 규칙이 되고 값이 28 · 16 ·
     );
     expect(css).toContain("--font-weight-semibold: 600;");
 
-    // 테두리: 1px, 내 칩은 강조색, 안 단 칩은 투명.
-    expect(declarationsOf(css, "border")).toContain("border-width: 1px;");
-    expect(declarationsOf(css, "border-accent")).toBe("border-color: var(--accent);");
-    expect(declarationsOf(css, "border-transparent")).toBe("border-color: transparent;");
+    // 테두리: 2판(R-4)은 두 상태 모두 없다 — 칩 줄이 쓰는 클래스에 테두리가 하나도 없다.
+    expect(borderTokens([...used])).toEqual([]);
     expect(declarationsOf(css, "rounded-full")).toContain("border-radius: calc(infinity * 1px);");
   });
 
@@ -541,5 +538,139 @@ describe("빠른 반응: 내가 단 이모지는 색을 칠하지 않는다 (#48
     });
     expect(onReact).toHaveBeenCalledTimes(1);
     expect(onReact).toHaveBeenCalledWith(first);
+  });
+});
+
+// -----------------------------------------------------------------------------
+// 2판(ADR-0189 증보 8, #6974): 수는 2부터, 말풍선 꼴은 닻 아래 모서리의 알약(R-1 · R-6 · R-7).
+// -----------------------------------------------------------------------------
+
+const ONE: ReactionChip = { emoji: "🙏", count: 1, mine: false, memberIds: [MINJUN] };
+
+/** 말풍선 닻(줄 · 닻 · 말풍선)을 흉내 내고 그 안에 알약 줄을 세운다. 말풍선 폭은 재는 값을 바꿔 준다. */
+function mountPills(chips: ReactionChip[], side: "mine" | "other", width?: number, foldWidth: number | ((fold: HTMLElement) => number) = 0, keepMeasure = false) {
+  // 폭은 레이아웃 폭(`offsetWidth`)으로 잰다(#6974 검수 L-1: 변형에 흔들리지 않게). 「+N」 · 「접기」 단추도 같은 자로 잰다(L-3).
+  const measure = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+    if (this.classList.contains("bubble-shape")) return width ?? 0;
+    if (this.getAttribute("data-testid") !== "reaction-fold") return 0;
+    return typeof foldWidth === "function" ? foldWidth(this) : foldWidth;
+  });
+  const root = mount(
+    createElement("div", { className: "bubble-line" },
+      createElement("div", { className: "bubble-anchor" },
+        createElement("div", { className: "bubble-shape" }),
+        // 앱처럼 반응할 수 있는 행(더하기 길이 있음)으로 세운다: 그래도 알약 줄에는 더하기가 없다(시안 R-1).
+        createElement(ReactionChips, { chips, directory: DIRECTORY, myMemberId: ME, onToggle: () => undefined, onOpenPicker: () => undefined, bubble: { side, emojiOnly: false } })))
+  );
+  if (!keepMeasure) measure.mockRestore();
+  const rx = root.querySelector<HTMLElement>("[data-testid='reaction-chips']");
+  if (!rx) throw new Error("알약 줄이 없다");
+  return { root, rx, line: root.querySelector<HTMLElement>(".bubble-line")!, measure };
+}
+
+describe("ReactionChips 2판: 수는 2부터 · 말풍선 꼴 알약 (#6974)", () => {
+  it("줄 꼴(R-4)도 수는 2부터: 하나뿐인 반응은 숫자 칸이 없다", () => {
+    const root = mount(createElement(ReactionChips, { chips: [ONE, MINE_CHIP], directory: DIRECTORY, myMemberId: ME, onToggle: () => undefined }));
+    const [one, two] = Array.from(root.querySelectorAll("[data-testid='reaction-chip']"));
+    expect(numberOf(one)).toBeNull();
+    expect(numberOf(two)?.textContent).toBe("2");
+    // 숫자가 없어도 낭독 이름은 수를 말한다.
+    expect(one.getAttribute("aria-label")).toContain("1개");
+  });
+
+  it("알약: 면 클래스 · 수에 따른 면 폭 25 / 33 / 41 · 받은 말풍선 면과 옅은 강조 면 · 테두리와 44 유틸 없음", () => {
+    const { rx } = mountPills([ONE, MINE_CHIP, OTHER_CHIP], "other");
+    expect(rx.classList.contains("bubble-rx")).toBe(true);
+    const chips = Array.from(rx.querySelectorAll<HTMLElement>("[data-testid='reaction-chip']"));
+    expect(chips.map((chip) => chip.getAttribute("data-pill-w"))).toEqual(["25", "33", "41"]);
+    for (const chip of chips) {
+      expect(classesOf(chip)).toContain("reaction-pill");
+      expect(classesOf(chip)).not.toContain("tap-target");
+      expect(borderTokens(classesOf(chip))).toEqual([]);
+    }
+    expect(classesOf(chips[1])).toContain("bg-accent-soft");
+    expect(classesOf(chips[2])).toContain("bg-surface-pressed");
+    expect(classesOf(numberOf(chips[2]))).toContain("text-timestamp");
+  });
+
+  it.each([
+    // 말풍선 폭 · 쪽 · 첫 면까지(R-1 · R-6 ①②) — 시안 장면 값
+    [200, "other", "7px"],
+    [200, "mine", "10px"],
+    [52, "other", "13.5px"],
+  ] as const)("잰 말풍선 폭 %i · %s: 첫 면 자리 %s, 다음 글까지의 자리는 줄이 잡는다", (width, side, edge) => {
+    const { rx, line } = mountPills([ONE], side, width);
+    expect(rx.style.getPropertyValue("--rx-edge")).toBe(edge);
+    expect(line.style.getPropertyValue("--rx-hang")).toBe("16px");
+    expect(line.style.getPropertyValue("--rx-lift")).toBe("0px");
+  });
+
+  it("R-6 ③: 알약 줄이 말풍선보다 넓으면 보낸 쪽 끝에서 자라고 시각 · 보내기 표시를 10 올린다", () => {
+    const three = [ONE, { ...ONE, emoji: "👀" }, { ...ONE, emoji: "🔥" }];
+    const { rx, line } = mountPills(three, "mine", 45);
+    expect(rx.style.getPropertyValue("--rx-edge")).toBe("2px");
+    expect(line.style.getPropertyValue("--rx-lift")).toBe("10px");
+  });
+
+  it("R-7: 세 줄을 넘으면 「+N」(사전 문장 · 낭독 이름), 누르면 그 자리에서 펼쳐지고 「접기」 — 알약 줄에는 더하기 단추가 없다", () => {
+    const many: ReactionChip[] = Array.from({ length: 30 }, (_, i) => ({ emoji: String.fromCodePoint(0x1f600 + i), count: 2, mine: false, memberIds: [MINJUN, SEOYEON] }));
+    const { rx } = mountPills(many, "other", 200);
+    const fold = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']");
+    if (!fold) throw new Error("「+N」이 없다");
+    const shown = rx.querySelectorAll("[data-testid='reaction-chip']").length;
+    const hidden = 30 - shown;
+    expect(hidden).toBeGreaterThan(0);
+    expect(rx.querySelectorAll(".bubble-rx-row")).toHaveLength(3);
+    expect(fold.textContent).toBe(`+${hidden}`);
+    expect(fold.getAttribute("aria-label")).toBe(`반응 ${hidden}개 더 보기`);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(rx.querySelector("[data-testid='reaction-add']")).toBeNull();
+    act(() => fold.click());
+    expect(rx.querySelectorAll("[data-testid='reaction-chip']")).toHaveLength(30);
+    const collapse = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']");
+    expect(collapse?.textContent).toBe("접기");
+    expect(collapse?.getAttribute("aria-label")).toBe("반응 접기");
+  });
+
+  it("(#6974 검수 L-3) 「+N」 면 폭은 잰 값으로 자리를 잡는다: 잰 폭이 코어 계산에 들어간다(31 → 11개, 150 → 17개, 코어 `reactionLayout` 값)", () => {
+    const many: ReactionChip[] = Array.from({ length: 30 }, (_, i) => ({ emoji: String.fromCodePoint(0x1f600 + i), count: 2, mine: false, memberIds: [MINJUN, SEOYEON] }));
+    const shownWith = (foldWidth: number) => {
+      const { rx, root } = mountPills(many, "other", 200, foldWidth);
+      const shown = rx.querySelectorAll("[data-testid='reaction-chip']").length;
+      act(() => root.remove());
+      return shown;
+    };
+    expect([shownWith(31), shownWith(150)]).toEqual([11, 17]);
+  });
+
+  it("(#6974 검수 M-3) 「+N」 · 「접기」를 누른 뒤 초점이 줄을 옮겨 새로 그려진 맞은편 단추에 남는다", () => {
+    const many: ReactionChip[] = Array.from({ length: 30 }, (_, i) => ({ emoji: String.fromCodePoint(0x1f600 + i), count: 2, mine: false, memberIds: [MINJUN, SEOYEON] }));
+    const { rx } = mountPills(many, "other", 200);
+    const fold = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']")!;
+    act(() => fold.focus());
+    act(() => fold.click());
+    const collapse = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']")!;
+    // 단추가 셋째 줄에서 마지막 줄로 옮겨 새 노드가 된다: 같은 노드였다면 이 시험은 아무것도 재지 않는다.
+    expect(collapse).not.toBe(fold);
+    expect(document.activeElement).toBe(collapse);
+    act(() => collapse.click());
+    const more = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']")!;
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("(M-3) 펼친 뒤 「접기」가 더 넓게 재져 자리를 다시 잡아도 초점은 마지막에 선 단추에 남는다", () => {
+    const many: ReactionChip[] = Array.from({ length: 30 }, (_, i) => ({ emoji: String.fromCodePoint(0x1f600 + i), count: 2, mine: false, memberIds: [MINJUN, SEOYEON] }));
+    const { rx, measure } = mountPills(many, "other", 200, (fold) => (fold.getAttribute("aria-expanded") === "true" ? 150 : 31), true);
+    try {
+      const fold = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']")!;
+      act(() => fold.focus());
+      act(() => fold.click());
+      const collapse = rx.querySelector<HTMLButtonElement>("[data-testid='reaction-fold']")!;
+      expect(collapse.getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).toBe(collapse);
+    } finally {
+      measure.mockRestore();
+    }
   });
 });

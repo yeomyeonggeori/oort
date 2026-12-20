@@ -40,8 +40,8 @@ import {useKeyboard} from '../src/lib/useKeyboard';
 //
 // ## 4 and 5 exist because measuring only the destination hid a real defect
 //
-// 성재 on an iPhone 17 reported both of them: "키보드보다 늦게 올라오는 딜레이가
-// 있어" and "내가 친 채팅이 채팅창 아래로 떠서 스크롤을 해야 나와". Claim 3 was
+// Two real-device defects motivated these gates: composer lift lagging behind the keyboard,
+// and newly sent messages landing below the composer out of view. Claim 3 was
 // already being measured and was PASSING at 0px — because 0px is where the
 // composer ends up, and the defect was in how it got there. A number that can
 // only be right is not a measurement.
@@ -146,7 +146,7 @@ const UNREAD_COUNT = INITIAL_COUNT - 151;
 
 // ---- goal RN-U1: the SHORT conversation ------------------------------------
 //
-// 성재: "스레드에서도 뭔가 채팅을 하면 위에 숨겨져 있어서 채팅 닫아야 보이더라."
+// Short threads with the keyboard open must not push messages above the header out of view.
 //
 // Everything above this line measures a channel carrying 200 rows, and that is
 // the wrong fixture for this claim: with 200 rows the content is always taller
@@ -295,7 +295,7 @@ function burnJs(forMs: number): number {
 
 // =============================================================================
 // Measuring an animation that deliberately no longer touches the JS thread
-// (goal RN-P2, 성재 두 번째 보고: "1 여전히 느려")
+// (goal RN-P2 — eliminating residual JS-thread lag during keyboard lift)
 //
 // The composer now travels on a native-driven `transform`. That is the fix, and
 // it breaks the instrument that measured the old one — which is worth stating
@@ -1143,7 +1143,7 @@ function Harness(): React.JSX.Element {
       // ---- 4. the same journey, three ways, read off the animation ----------
       // See the note above `Travel`. This is the instrument that survives the
       // move to the native driver, and the third run is the one that answers
-      // the question 성재's second report actually asks: does a busy JS thread
+      // the question owner's second report actually asks: does a busy JS thread
       // still make the composer late.
       // Put the keyboard back down FIRST, and wait for iOS to finish doing it.
       // Step 3 above left it up (that is how it measured the gap), and a "raise"
@@ -1167,7 +1167,7 @@ function Harness(): React.JSX.Element {
       );
 
       // ---- 5. putting the keyboard away costs the reader nothing (RN-U1 1) --
-      // 성재: "채팅창은 여는 건 성공했는데, 그냥 다시 닫을 때는 어떻게 해야 해?"
+      // Dismissing an open keyboard from the message list must require no hidden gesture.
       //
       // The fix for that is a dismiss GESTURE (`keyboardDismissMode="on-drag"`
       // and the tap rule in `MessageRow`), and neither can be driven here — a
@@ -1227,8 +1227,8 @@ function Harness(): React.JSX.Element {
       );
 
       // ---- 6. a short thread, with the keyboard up (RN-U1 결함 4) -----------
-      // 성재: "스레드에서도 뭔가 채팅을 하면 위에 숨겨져 있어서 채팅 닫아야
-      // 보이더라."
+      // Short threads must stay anchored at the bottom so the keyboard lift
+      // does not push recent replies above the header.
       //
       // Every case above ran against 200 rows, and 200 rows is the one fixture in
       // which this cannot reproduce: taller than the viewport means the list
@@ -1825,7 +1825,7 @@ function ms(value: number | null): string {
  *
  * The verdict is deliberately BOTH times: a run that starts on time and arrives
  * late is the stutter, and a run that arrives on time having started late is the
- * lateness 성재 reported. `midFlight` is printed beside them because a zero
+ * lateness owner reported. `midFlight` is printed beside them because a zero
  * there means the animation never glided at all — it snapped — and no pair of
  * times can tell you that.
  */

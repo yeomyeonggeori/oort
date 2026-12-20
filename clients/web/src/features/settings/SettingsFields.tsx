@@ -13,6 +13,7 @@ import { ListboxSelect } from "@/design/ui/listbox-select";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { cn } from "@/design/lib/cn";
 import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { choiceRadiosHintId } from "./fieldIds";
 
 // =============================================================================
@@ -470,9 +471,6 @@ export interface SelectChoice {
   disabled?: boolean;
 }
 
-// 값은 늘 선택지 안이라 보이지 않는다. 칸이 이름 없는 빈 단추가 되지 않게만 둔다.
-const SELECT_FIELD_PLACEHOLDER = "선택하세요";
-
 /**
  * Label above a full-width select.
  *
@@ -482,7 +480,7 @@ const SELECT_FIELD_PLACEHOLDER = "선택하세요";
  * day. Width belongs to the panel, the value does not.
  *
  * App-drawn `ListboxSelect` (#4126): the native popup is painted by the OS and
- * reads as a different product next to the app's own menus (성재 0.1.32 실기).
+ * reads as a different product next to the app's own menus (owner 0.1.32 실기).
  * The visible label names both the field and its list (`aria-labelledby`); an
  * explicit `ariaLabel` replaces it when the visible label repeats across scopes.
  */
@@ -522,6 +520,7 @@ export function SelectField({
   busy?: boolean;
   testId?: string;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label id={`${id}-label`} htmlFor={id} className="text-meta text-ink-muted">
@@ -537,7 +536,7 @@ export function SelectField({
         aria-describedby={hint ? `${id}-hint` : undefined}
         aria-busy={busy || undefined}
         data-testid={testId}
-        placeholder={SELECT_FIELD_PLACEHOLDER}
+        placeholder={formatMessage("common.listboxGallery.placeholder")}
         options={choices.map((choice) => ({
           value: choice.id,
           label: choice.label,
@@ -597,7 +596,7 @@ export function SelectField({
  */
 export function SaveButton({
   label,
-  busyLabel = "저장 중",
+  busyLabel,
   canSave,
   busy,
   onSave,
@@ -617,6 +616,8 @@ export function SaveButton({
    */
   size?: "sm" | "default";
 }) {
+  const formatMessage = useFormatMessage();
+  const resolvedBusyLabel = busyLabel ?? formatMessage("common.state.saving");
   return (
     <Button
       type="submit"
@@ -630,7 +631,7 @@ export function SaveButton({
       }}
       data-testid={testId}
     >
-      {busy ? busyLabel : label}
+      {busy ? resolvedBusyLabel : label}
     </Button>
   );
 }
@@ -641,12 +642,14 @@ export function SaveButton({
  */
 export function CopyButton({
   value,
-  label = "복사",
+  label,
   subject,
   testId,
   size = "sm",
   className,
   variant = "outline",
+  words,
+  failedTestId,
 }: {
   value: string;
   label?: string;
@@ -658,7 +661,7 @@ export function CopyButton({
    *
    * It has to be something that is actually unique per row: a display name is
    * not, because the work host registry writes a NEW row on every pairing and
-   * the live workspace holds three rows called "성재 iMac, 집 작업실". Callers
+   * the live workspace holds three rows called "지후 iMac, 집 작업실". Callers
    * pass the discriminator with the name (see `workHostIdTail`).
    */
   subject?: string;
@@ -676,26 +679,53 @@ export function CopyButton({
   className?: string;
   /** 한 화면의 주 행동일 때만 `default`(잉크 채움)로 올린다. 나머지 복사는 outline이다. */
   variant?: "outline" | "default";
+  /**
+   * 지금 언어의 낱말(#6082 r1 H4). 주면 보이는 글 · 접근 이름이 이 값이고(`label` · `subject`의 한국어 조합 대신), 클립보드가
+   * 막히면 단추 뒤에 `failed` 한 줄(`role="alert"`)을 세운다. 안 주면 예전 그대로다.
+   */
+  words?: { label: string; copiedLabel: string; name: string; copiedName: string; failed: string };
+  /** `words`의 실패 한 줄의 testid. */
+  failedTestId?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const { copied, copy } = useClipboardCopy(value);
+  const [failed, setFailed] = useState(false);
 
   // The visible text carries the result, so the accessible name has to move
   // with it: a fixed aria-label would leave a screen reader on "복사" after the
   // copy already happened.
-  const text = copied ? `${label}됨` : label;
+  const resolvedLabel = label ?? formatMessage("settings.fieldsD.copy");
+  const text = words
+    ? copied
+      ? words.copiedLabel
+      : words.label
+    : copied
+      ? formatMessage("settings.fieldsD.copiedWithLabel", { label: resolvedLabel })
+      : resolvedLabel;
+  const name = words ? (copied ? words.copiedName : words.name) : subject ? `${subject} ${text}` : undefined;
 
   return (
-    <Button
-      type="button"
-      variant={variant}
-      size={size}
-      onClick={() => void copy()}
-      aria-label={subject ? `${subject} ${text}` : undefined}
-      data-testid={testId}
-      className={className}
-    >
-      {text}
-    </Button>
+    <>
+      <Button
+        type="button"
+        variant={variant}
+        size={size}
+        onClick={() => {
+          setFailed(false);
+          void copy().then((ok) => setFailed(!ok));
+        }}
+        aria-label={name}
+        data-testid={testId}
+        className={className}
+      >
+        {text}
+      </Button>
+      {words && failed && (
+        <p role="alert" className="text-meta text-danger" data-testid={failedTestId}>
+          {words.failed}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -755,7 +785,7 @@ export function ConfirmButton({
   confirmLabel,
   confirmDestructive = true,
   busy,
-  busyLabel = "저장 중",
+  busyLabel,
   onConfirm,
   onAskingChange,
   disabled,
@@ -846,6 +876,7 @@ export function ConfirmButton({
   disabled?: boolean;
   testId?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const [asking, setAsking] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const groupRef = useRef<HTMLDivElement | null>(null);
@@ -880,8 +911,9 @@ export function ConfirmButton({
   // `confirmLabel`: the row keeps its identity through the write and the verb is
   // the only thing that changes, so a list mid-save still says WHICH row is
   // saving without a second string having to be kept in step by hand.
-  const triggerText = busy ? busyLabel : label;
-  const confirmText = busy ? busyLabel : confirmLabel;
+  const resolvedBusyLabel = busyLabel ?? formatMessage("common.state.saving");
+  const triggerText = busy ? resolvedBusyLabel : label;
+  const confirmText = busy ? resolvedBusyLabel : confirmLabel;
   // `ariaLabel` is the one name that cannot follow: it is a whole sentence for
   // the STOPPED action, written once by the caller. Leaving it up during the
   // write would put "삭제" in the accessible name of a button reading 「저장 중」
@@ -896,7 +928,7 @@ export function ConfirmButton({
       <Button
         ref={triggerRef}
         type="button"
-        variant="outline"
+        variant="secondary"
         size="sm"
         // aria-disabled, not native `disabled`: a gated trigger that leaves the
         // tab order takes its `describedBy` (the blocked reason) out of reach,
@@ -924,6 +956,7 @@ export function ConfirmButton({
     );
   }
 
+  const cancelLabel = formatMessage("common.action.cancel");
   // The question names the group, so two rows mid-confirmation stay two
   // distinct groups instead of four anonymous 빼기/취소 stops. With a `subject`
   // they stay distinct even when the question itself is one shared sentence.
@@ -965,10 +998,10 @@ export function ConfirmButton({
         type="button"
         variant="ghost"
         size="sm"
-        aria-label={subject ? `${subject} ${confirmLabel} 취소` : undefined}
+        aria-label={subject ? `${subject} ${confirmLabel} ${cancelLabel}` : undefined}
         onClick={close}
       >
-        취소
+        {cancelLabel}
       </Button>
     </div>
   );

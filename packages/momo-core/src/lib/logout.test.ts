@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installCoreHost, type SessionPort } from "../runtime/host";
+import { createDeferred } from "../testkit";
 import { logout, refreshSessionOutcome } from "./api";
 
 // #2677 — 로그아웃에는 「세션을 한 번 더 써야 하는」 정리가 있다.
@@ -146,19 +147,6 @@ describe("logout — beforeRevoke 는 로컬 삭제와 서버 폐기 사이에�
 // 초록이었다(리뷰 SP1). 훅이 풀리기 전에는 서버 폐기가 없어야 한다.
 // =============================================================================
 
-interface Deferred<T> {
-  promise: Promise<T>;
-  resolve: (value: T) => void;
-}
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((settle) => {
-    resolve = settle;
-  });
-  return { promise, resolve };
-}
-
 interface WireCall {
   path: string;
   authorization: string | null;
@@ -219,7 +207,7 @@ function rotatingHarness(start: { access: string | null; refresh: string }) {
     session: port,
   } as never);
 
-  const rotationAnswer = deferred<() => Response>();
+  const rotationAnswer = createDeferred<() => Response>();
   // The single flight is module state: a test that fails before answering must
   // not leave the next test joining its rotation (the afterEach above answers it).
   answerOutstandingRotation = () =>
@@ -324,7 +312,7 @@ describe("logout — 진행 중인 회전에 합류한다 (#2677 리뷰 M1)", ()
 describe("logout — 훅을 기다린다 (#2677 리뷰 L4)", () => {
   it("훅이 풀리기 전에는 POST /v1/auth/logout 이 없다", async () => {
     const { seen } = harness();
-    const gate = deferred<void>();
+    const gate = createDeferred<void>();
     const hook = vi.fn(() => gate.promise);
 
     const leaving = logout({ beforeRevoke: hook });

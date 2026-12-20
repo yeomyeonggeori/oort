@@ -58,9 +58,9 @@ pub const COMMAND_SETTINGS_OPEN: &str = "settings.open";
 
 /// `settings.open` `args.section` — settings section ids as the web settings
 /// page resolves them (`?section=<id>`), **not paths** (`/ai/external/apps` is
-/// never a value). Eleven are the nav rows of
+/// never a value). Twelve are the nav rows of
 /// `clients/web/src/features/settings/settingsNav.ts` (`SettingsSectionId`);
-/// the twelfth, `plugins`, is the legacy id that
+/// the thirteenth, `plugins`, is the legacy id that
 /// `packages/momo-core/src/features/ai/aiHubModel.ts` (`AI_EXTERNAL_ROWS`
 /// `fromSettings`) resolves to the AI hub's 「앱」 page — it is how ADR-0201
 /// v2:284 (「`settings.open`(앱 섹션) 카드」) is expressible at all, because the
@@ -77,12 +77,13 @@ pub const COMMAND_SETTINGS_OPEN: &str = "settings.open";
 /// *suggestion*: the receiving client decides reachability and falls back to the
 /// body text (U-S6). The order is the settings nav's, and the label table below
 /// has exactly one row per entry.
-pub const SETTINGS_OPEN_SECTIONS: [&str; 12] = [
+pub const SETTINGS_OPEN_SECTIONS: [&str; 13] = [
     "profile",
     "appearance",
     "notifications",
     "shortcuts",
     "devices",
+    "security",
     "workspace",
     "members",
     "memory",
@@ -661,6 +662,7 @@ fn settings_open_label(args: &Value) -> &'static str {
         Some("notifications") => "알림 설정 열기",
         Some("shortcuts") => "단축키 설정 열기",
         Some("devices") => "기기 설정 열기",
+        Some("security") => "보안 설정 열기",
         Some("workspace") => "워크스페이스 설정 열기",
         Some("members") => "멤버와 초대 열기",
         Some("memory") => "기억 설정 열기",
@@ -741,7 +743,7 @@ fn normalize_work_request_prompt(raw: &str) -> Result<String, SuggestionRefusal>
 }
 
 /// The derivation table for `work.request.open` — keyed by `harness` only, never by the prompt
-/// and never an agent string. The owner's own wording (「내 맥의 Claude Code·Codex에 맡기기」),
+/// and never an agent string. Uses the canonical label (「내 맥의 Claude Code·Codex에 맡기기」),
 /// narrowed to the tool the card names.
 fn work_request_open_label(args: &Value) -> &'static str {
     match args.get("harness").and_then(Value::as_str) {
@@ -1691,14 +1693,14 @@ mod tests {
         assert!(!output.contains('`'), "{output}");
         assert!(output.contains("「Claude 구독 연결」"));
         assert_eq!(
-            suggestion_tool_output("곽성재", "내 AI 계정 연결", "ai.connect"),
-            "곽성재님에게 「내 AI 계정 연결」 카드를 보냈어요. 연결은 그 사람이 카드에서 직접 해요."
+            suggestion_tool_output("멤버 A", "내 AI 계정 연결", "ai.connect"),
+            "멤버 A님에게 「내 AI 계정 연결」 카드를 보냈어요. 연결은 그 사람이 카드에서 직접 해요."
         );
         // A settings card connects nothing — its sentence does not say so.
-        let opened = suggestion_tool_output("곽성재", "알림 설정 열기", "settings.open");
+        let opened = suggestion_tool_output("멤버 A", "알림 설정 열기", "settings.open");
         assert_eq!(
             opened,
-            "곽성재님에게 「알림 설정 열기」 카드를 보냈어요. 열지는 그 사람이 카드에서 직접 정해요."
+            "멤버 A님에게 「알림 설정 열기」 카드를 보냈어요. 열지는 그 사람이 카드에서 직접 정해요."
         );
         assert!(!opened.contains("연결"), "{opened}");
     }
@@ -1810,12 +1812,13 @@ mod tests {
     /// The enum is pinned here as a literal, **independent of the constant**: a
     /// test that iterated the constant would stay green when a value is deleted
     /// from it (the red proof this ticket owes).
-    const PINNED_SECTIONS: [&str; 12] = [
+    const PINNED_SECTIONS: [&str; 13] = [
         "profile",
         "appearance",
         "notifications",
         "shortcuts",
         "devices",
+        "security",
         "workspace",
         "members",
         "memory",

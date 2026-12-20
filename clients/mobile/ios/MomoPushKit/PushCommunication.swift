@@ -37,7 +37,7 @@ public enum PushPresentationCopy {
     public static let hiddenBody = "새 메시지"
     /// A channel's name is shown as `#name`, the way the app writes it.
     ///
-    /// A reply in a thread carries no mark of its own any more (#5660, owner 2026-11-11: 「스레드 가운데점 앞에 붙는 거」 빼기):
+    /// A reply in a thread carries no prefix mark of its own any more (#5660 — drop leading thread bullet prefix):
     /// its notification reads like any message of its room — the sender, the room's `#name` as the group, the text. Opening
     /// it still lands in the thread (the envelope keeps `threadRootID`, `isThreadReply` below).
     public static let channelPrefix = "#"

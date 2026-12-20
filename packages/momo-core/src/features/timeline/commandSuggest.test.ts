@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
 import type { Message, RosterMember } from "../../lib/api";
 import { makeDirectory } from "../workspace/directory";
 import { agentCardModel } from "./agentCardModel";
@@ -6,18 +8,22 @@ import {
   COMMAND_SUGGEST_PROP_KEY,
   aiConnectFocus,
   commandSuggestCard,
+  externalConnectSuggestion,
   commandSuggestHead,
   commandSuggestOneLine,
   commandSuggestViewer,
   operatorMentionDraft,
   SETTINGS_OPEN_SECTIONS,
-  settingsOpenLabel,
+  settingsOpenLabelKey,
   settingsOpenSection,
   WORK_REQUEST_OPEN_HARNESSES,
   WORK_REQUEST_PROMPT_MAX_BYTES,
   workRequestOpenArgs,
-  workRequestOpenLabel,
+  workRequestOpenLabelKey,
 } from "./commandSuggest";
+// 문장은 사전(`timeline.json`)에 있다(#6044). 시험은 제품과 같은 한국어 생성물로 키를 풀어 한국어 그대로 단정한다.
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
 
 const HUMAN = "019f9a01-0000-7000-8000-000000000101";
 const OTHER = "019f9a01-0000-7000-8000-000000000102";
@@ -71,6 +77,21 @@ function suggestMessage(envelope: unknown, over: Partial<Message> = {}): Message
   } as unknown as Message;
 }
 
+it("E-4d 바깥 연결을 아는 판독기만 빈 인자의 제안을 읽는다", () => {
+  const card = { v: 1, command_id: "agent.external.connect", args: {}, for_member_id: HUMAN };
+  expect(commandSuggestCard(suggestMessage(card), directory)).toBeNull();
+  expect(externalConnectSuggestion(suggestMessage(card), directory)).toMatchObject({
+    commandId: card.command_id, forMemberId: HUMAN,
+  });
+  for (const change of [
+    { command_id: "unknown" }, { args: { channelId: "c" } }, { args: [] }, { args: undefined },
+    { for_member_id: AGENT }, { v: 2 }, { extra: true },
+  ]) {
+    expect(externalConnectSuggestion(suggestMessage({ ...card, ...change }), directory)).toBeNull();
+  }
+  expect(externalConnectSuggestion(suggestMessage(card, { authorMemberId: HUMAN }), directory)).toBeNull();
+});
+
 describe("command_suggest(ai.connect) 파서 (ADR-0186 G3·G4, #2948)", () => {
   it("G3 샘플을 읽는다: 대상·에이전트 이름·펼칠 줄", () => {
     const card = commandSuggestCard(suggestMessage(G3), directory);
@@ -82,8 +103,8 @@ describe("command_suggest(ai.connect) 파서 (ADR-0186 G3·G4, #2948)", () => {
       forMemberId: HUMAN,
       agentName: "hermes",
     });
-    expect(commandSuggestHead(card!)).toBe("hermes가 제안했어요");
-    expect(commandSuggestOneLine(card!)).toBe("구민수에게 AI 계정 연결을 제안했어요");
+    expect(commandSuggestHead(ko, card!)).toBe("hermes가 제안했어요");
+    expect(commandSuggestOneLine(ko, card!)).toBe("구민수에게 AI 계정 연결을 제안했어요");
   });
 
   it("평범한 에이전트 문장처럼 턴 카드를 만들지 않는다(본문은 그대로 남는다)", () => {
@@ -192,7 +213,7 @@ describe("command_suggest(ai.connect) 파서 (ADR-0186 G3·G4, #2948)", () => {
       member(AGENT, "agent", "김인턴", "kim"),
     ]);
     const card = commandSuggestCard(suggestMessage(G3), dir)!;
-    expect(commandSuggestHead(card)).toBe("김인턴이 제안했어요");
+    expect(commandSuggestHead(ko, card)).toBe("김인턴이 제안했어요");
   });
 
   it("운영자에게 부탁하기: owner·admin 사람만, 나는 빼고 멘션만", () => {
@@ -209,20 +230,21 @@ describe("command_suggest(ai.connect) 파서 (ADR-0186 G3·G4, #2948)", () => {
 });
 
 // =============================================================================
-// settings.open {section} (#3939 E-S6 → #3940 U-S6). 서버 골든 벡터 12 케이스가 한 벌이다.
+// settings.open {section} (#3939 E-S6 → #3940 U-S6). 서버 골든 벡터 13 케이스가 한 벌이다.
 // =============================================================================
 
 describe("command_suggest(settings.open) (U-S6)", () => {
   const goldenMessage = (envelope: Record<string, unknown>) =>
     suggestMessage({ ...envelope, for_member_id: HUMAN });
 
-  it("12 section 전부가 ok 카드로 서고 라벨이 서버 표와 같은 글자다", () => {
+  it("13 section 전부가 ok 카드로 서고 라벨이 서버 표와 같은 글자다", () => {
     const labels: Record<string, string> = {
       profile: "프로필 설정 열기",
       appearance: "모양 설정 열기",
       notifications: "알림 설정 열기",
       shortcuts: "단축키 설정 열기",
       devices: "기기 설정 열기",
+      security: "보안 설정 열기",
       workspace: "워크스페이스 설정 열기",
       members: "멤버와 초대 열기",
       memory: "기억 설정 열기",
@@ -239,7 +261,7 @@ describe("command_suggest(settings.open) (U-S6)", () => {
       );
       expect(card?.shape, section).toBe("ok");
       expect(card?.section, section).toBe(section);
-      expect(settingsOpenLabel(section), section).toBe(labels[section]);
+      expect(ko(settingsOpenLabelKey(section)), section).toBe(labels[section]);
     }
   });
 
@@ -289,8 +311,8 @@ describe("command_suggest(settings.open) (U-S6)", () => {
       }),
       directory
     )!;
-    expect(commandSuggestOneLine(card)).not.toContain("비밀번호");
-    expect(commandSuggestOneLine(card)).toBe("구민수에게 「알림 설정 열기」 카드를 제안했어요");
+    expect(commandSuggestOneLine(ko, card)).not.toContain("비밀번호");
+    expect(commandSuggestOneLine(ko, card)).toBe("구민수에게 「알림 설정 열기」 카드를 제안했어요");
   });
 
   it("section 파서는 서버 normalize와 같다", () => {
@@ -422,11 +444,11 @@ describe("command_suggest(work.request.open) (#4972 S9)", () => {
   });
 
   it("라벨 표는 harness로만 갈리고 서버 표와 같은 글자다(40자 안)", () => {
-    expect(workRequestOpenLabel(null)).toBe("내 맥에 작업 맡기기");
-    expect(workRequestOpenLabel("claude")).toBe("내 맥의 Claude Code에 맡기기");
-    expect(workRequestOpenLabel("codex")).toBe("내 맥의 Codex에 맡기기");
+    expect(ko(workRequestOpenLabelKey(null))).toBe("내 맥에 작업 맡기기");
+    expect(ko(workRequestOpenLabelKey("claude"))).toBe("내 맥의 Claude Code에 맡기기");
+    expect(ko(workRequestOpenLabelKey("codex"))).toBe("내 맥의 Codex에 맡기기");
     for (const harness of [null, ...WORK_REQUEST_OPEN_HARNESSES]) {
-      expect([...workRequestOpenLabel(harness)].length).toBeLessThanOrEqual(40);
+      expect([...ko(workRequestOpenLabelKey(harness))].length).toBeLessThanOrEqual(40);
     }
   });
 
@@ -440,13 +462,13 @@ describe("command_suggest(work.request.open) (#4972 S9)", () => {
       ),
       directory
     )!;
-    const line = commandSuggestOneLine(card);
+    const line = commandSuggestOneLine(ko, card);
     expect(line).toBe("구민수에게 「내 맥의 Claude Code에 맡기기」 카드를 제안했어요");
     expect(line).not.toContain("비밀번호");
     expect(line).not.toContain("evil");
     // 깨진 제안은 어느 도구인지도 말하지 않고 기본 라벨만 말한다.
     const broken = commandSuggestCard(suggestMessage(envelope({})), directory)!;
-    expect(commandSuggestOneLine(broken)).toBe("구민수에게 「내 맥에 작업 맡기기」 카드를 제안했어요");
+    expect(commandSuggestOneLine(ko, broken)).toBe("구민수에게 「내 맥에 작업 맡기기」 카드를 제안했어요");
   });
 
   it("args 파서는 서버 normalize와 같다", () => {

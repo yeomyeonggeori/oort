@@ -1,10 +1,12 @@
 import { Download } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/design/lib/cn";
+import { IconButton } from "@/design/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { Tooltip } from "@/design/ui/tooltip";
 import { IS_TAURI } from "@/lib/env";
 import { DownloadPanel } from "./DownloadPanel";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { DOWNLOAD_COPY, downloadButtonLabel, finishedAnnouncement } from "./downloadsCopy";
 import { buttonView, type DownloadItem, type DownloadList, type RowAction } from "./downloadsModel";
 import {
@@ -26,10 +28,16 @@ import {
 //     tokens.css). 문구는 접근성 이름과 같은 한 문자열이다.//   · 패널은 포털로 뜨는 `Popover`라 띠의 글자 역할 묶음 밖에서 기본 역할로 그려진다.
 
 /** 한 행의 행동 결과를 그 행 아래의 한 줄 문장으로. 성공과 「지워짐」은 문장이 없다(행이 말한다). */
-function rowNotice(action: RowAction, result: RowActionResult): string | null {
+function rowNotice(
+  formatMessage: ReturnType<typeof useFormatMessage>,
+  action: RowAction,
+  result: RowActionResult
+): string | null {
   if (result === "ok" || result === "missing") return null;
-  if (result === "not-openable") return DOWNLOAD_COPY.notOpenable;
-  return action === "open" ? DOWNLOAD_COPY.openFailed : DOWNLOAD_COPY.revealFailed;
+  if (result === "not-openable") return formatMessage(DOWNLOAD_COPY.notOpenable);
+  return formatMessage(
+    action === "open" ? DOWNLOAD_COPY.openFailed : DOWNLOAD_COPY.revealFailed
+  );
 }
 
 /**
@@ -41,6 +49,7 @@ export function DownloadButton({ store = downloads }: { store?: DownloadsStore }
 }
 
 function DownloadControl({ store }: { store: DownloadsStore }) {
+  const formatMessage = useFormatMessage();
   const items = useDownloadList(store);
   const view = useMemo(() => buttonView(items), [items]);
   const [open, setOpen] = useState(false);
@@ -51,10 +60,10 @@ function DownloadControl({ store }: { store: DownloadsStore }) {
 
   // 막 끝난 건을 낭독한다: 점은 색이라 이 줄이 없으면 보조기술은 끝난 줄을 모른다.
   useEffect(() => {
-    const said = finishedAnnouncement(previous.current, items);
+    const said = finishedAnnouncement(formatMessage, previous.current, items);
     previous.current = items;
     if (said !== null) setAnnouncement(said);
-  }, [items]);
+  }, [formatMessage, items]);
 
   // 열린 동안 끝난 건은 곧바로 본 것이다(열려 있는데 점이 켜지면 안 된다).
   useEffect(() => {
@@ -81,7 +90,7 @@ function DownloadControl({ store }: { store: DownloadsStore }) {
       return;
     }
     void (action === "open" ? store.open(item.id) : store.reveal(item.id)).then((result) => {
-      const notice = rowNotice(action, result);
+      const notice = rowNotice(formatMessage, action, result);
       if (notice !== null) setNotices((current) => ({ ...current, [item.id]: notice }));
     });
   };
@@ -89,11 +98,11 @@ function DownloadControl({ store }: { store: DownloadsStore }) {
   const onOpenFolder = () => {
     setFolderNotice(null);
     void store.openFolder().then((ok) => {
-      if (!ok) setFolderNotice(DOWNLOAD_COPY.folderFailed);
+      if (!ok) setFolderNotice(formatMessage(DOWNLOAD_COPY.folderFailed));
     });
   };
 
-  const label = downloadButtonLabel(view);
+  const label = downloadButtonLabel(formatMessage, view);
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
@@ -102,14 +111,15 @@ function DownloadControl({ store }: { store: DownloadsStore }) {
             방향은 아래, 이 단추는 창의 오른쪽 끝이라 알약의 오른쪽 끝을 단추에 맞춘다(`align="end"`). 네이티브 `title`은 없다. */}
         <Tooltip label={label} side="bottom" align="end">
           <PopoverTrigger asChild>
-            <button
-              type="button"
-              aria-label={label}
+            <IconButton
+              size="sm"
+              label={label}
+              tooltip={false}
               data-testid="download-button"
               data-activity={view.activity}
               data-badge={view.badge}
               className={cn(
-                "relative flex size-control-sm shrink-0 items-center justify-center rounded-md press hover:bg-surface-hover focus-visible:focus-ring",
+                "relative rounded-md",
                 view.activity === "progress" ? "text-ink" : "text-ink-muted",
                 open && "bg-surface-hover"
               )}
@@ -131,11 +141,11 @@ function DownloadControl({ store }: { store: DownloadsStore }) {
                   className="download-dot"
                 />
               )}
-            </button>
+            </IconButton>
           </PopoverTrigger>
         </Tooltip>
         {/* 대화상자의 이름은 패널 제목과 같다(design-review M5): 안쪽 section 이름만으로는 대화상자 자체가 이름 없는 그룹으로 읽혔다. */}
-        <PopoverContent align="end" side="bottom" aria-label={DOWNLOAD_COPY.title}>
+        <PopoverContent align="end" side="bottom" aria-label={formatMessage(DOWNLOAD_COPY.title)}>
           <DownloadPanel
             items={items}
             notices={notices}

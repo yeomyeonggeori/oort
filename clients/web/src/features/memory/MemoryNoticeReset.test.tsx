@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { createElement } from "react";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
@@ -14,7 +15,7 @@ import {
   MEMORY_RESET_CONFIRM_WORD,
 } from "@momo/core/features/memory/presentation";
 import { MemorySettingsSection } from "./MemorySettingsSection";
-import { WS, byTestId, click, flush, mount, settings, type, unmount } from "./memoryTestKit";
+import { WS, byTestId, click, flush, mount, settings, type, unmount, waitUntil } from "./memoryTestKit";
 
 const getMemorySettings = vi.hoisted(() => vi.fn());
 const patchWorkspaceMemorySettings = vi.hoisted(() => vi.fn());
@@ -78,7 +79,12 @@ beforeEach(() => {
 afterEach(unmount);
 
 async function render(role: "owner" | "admin" | "member" | "guest", offline = false) {
-  const view = mount(createElement(MemorySettingsSection, { workspaceId: WS, offline }), { role });
+  const view = mount(
+    <LocaleProvider locale={await koreanLocale()}>
+      <MemorySettingsSection workspaceId={WS} offline={offline} />
+    </LocaleProvider>,
+    { role }
+  );
   for (let i = 0; i < 6; i += 1) await flush();
   return view;
 }
@@ -369,4 +375,63 @@ describe("기억 초기화", () => {
     await flush();
     expect(byTestId(host, "memory-reset-confirm")).toBeNull();
   });
+});
+
+async function renderEnglishSettings() {
+  const locale = await koreanLocale();
+  await locale.setPreference("en-US");
+  return mount(
+    <LocaleProvider locale={locale}>
+      <MemorySettingsSection workspaceId={WS} offline={false} />
+    </LocaleProvider>,
+    { role: "admin" }
+  );
+}
+
+it("English memory settings: notice, enable confirmation, reset and counts", async () => {
+  getMemorySettings.mockResolvedValue(settings({ workspace: { enabled: false, paused: false, resetEpoch: 2 } }));
+  getMemoryNotice.mockResolvedValue(notice({ enabled: false, sending: false }));
+  const { host } = await renderEnglishSettings();
+  await waitUntil(() => !!byTestId(host, "memory-notice-body"), "notice");
+  expect(host.textContent).toContain("My memory");
+  expect(host.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
+  click(byTestId(host, "memory-workspace-enabled"));
+  expect(text(host, "memory-enable-ask")).toContain("Confirm and turn on");
+  expect(host.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
+  click(byTestId(host, "memory-enable-cancel"));
+  await openReset(host);
+  expect(text(host, "memory-reset-confirm")).toContain("Type “RESET” to confirm");
+  expect(host.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
+  await typeWord(host, "reset");
+  expect(byTestId(host, "memory-reset-submit")?.getAttribute("aria-disabled")).toBe("true");
+  resetWorkspaceMemory.mockRejectedValueOnce(new ApiError(503, "busy"));
+  await typeWord(host, "RESET");
+  await submit(host);
+  await waitUntil(() => !!byTestId(host, "memory-reset-error"), "busy");
+  expect(text(host, "memory-reset-error")).toContain("Nothing was deleted.");
+  expect(host.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
+  await submit(host);
+  await waitUntil(() => !!byTestId(host, "memory-reset-done"), "reset");
+  expect(text(host, "memory-reset-done")).toContain("12 summaries, 8 memory items, 3 topics, 1 memory suggestion, and 5 receipts");
+  expect(host.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
+});
+
+it.each(["settings", "notice"])("English memory settings: %s error", async (scope) => {
+  (scope === "settings" ? getMemorySettings : getMemoryNotice).mockRejectedValue(new Error("offline"));
+  const { host } = await renderEnglishSettings();
+  const id = `memory-${scope}-load`;
+  await waitUntil(() => !!byTestId(host, id), id);
+  expect(byTestId(host, id)?.querySelector("button")?.textContent).toBe("Try again");
+  expect(host.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
+});
+
+it("한국어 초기화 횟수와 삭제 건수는 네 자리여도 쉼표 없이 보여요", async () => {
+  resetWorkspaceMemory.mockResolvedValue({ epoch: 1000, deleted: { ...COUNTS, digests: 1234 } });
+  const { host } = await render("admin");
+  await openReset(host);
+  await typeWord(host);
+  await submit(host);
+  await waitUntil(() => !!byTestId(host, "memory-reset-done"), "reset");
+  expect(text(host, "memory-reset-done")).toContain("1000번째 초기화예요");
+  expect(text(host, "memory-reset-done")).toContain("요약 1234개, 기억 항목 8개, 주제 3개, 기억 제안 1개, 영수증 5개를 지웠어요.");
 });

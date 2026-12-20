@@ -1,32 +1,50 @@
 import { useEffect, useRef, useState } from "react";
+import { Clock, ExternalLink, KeyRound, ShieldCheck, Tag, Wrench } from "lucide-react";
 import type { FilterTabsSpec } from "@momo/core/features/common/filterTabs";
 import { formatDay } from "@momo/core/features/settings/model";
 import type { CreatedDevCredential, DevTool } from "@momo/core/features/auth/devAccess";
 import {
+  codingToolsDocUrl,
+  DEV_REVEAL_TOOLS,
+  devGuideForTool,
+  isDevGuideTool,
+  type DevToolGuide,
+} from "@momo/core/features/auth/devAccessGuide";
+import {
   commandTabsFor,
-  DEV_COMMANDS_UNAVAILABLE_TEXT,
+  DEV_COMMANDS_UNAVAILABLE_KEY,
   DEV_ONE_TIME_COPY,
-  DEV_TOOL_CHOICES,
+  DEV_TERMINAL_LABEL_KEY,
   devExpiry,
   devScopeDetail,
   devScopeKind,
-  devScopeLabel,
-  devToolLabel,
+  devScopeLabelKey,
+  devToolLabelKey,
+  OORT_CLI_VERIFIED,
   type DevCommandOption,
   type DevCommandStep,
 } from "@momo/core/features/auth/devAccessModel";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFacts,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { FilterTabs } from "@/features/common/FilterTabs";
-import { OneTimeSecretCard } from "@/features/hostedAgents/OneTimeSecretCard";
 import { holdGlobalShortcuts } from "@/app/globalShortcutHold";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { absoluteApiBase } from "@/lib/serverBase";
-import { CopyButton, KeyValueRows } from "./SettingsFields";
+import {
+  CopyButton,
+  SETTINGS_COLLAPSIBLE_CARD_CLASS,
+  SETTINGS_COLLAPSIBLE_SUMMARY_CLASS,
+} from "./SettingsFields";
 
 // Reading this as: settings for internal team users on web+Tauri,
 // density 6/10, motion 2/10.
@@ -56,10 +74,8 @@ import { CopyButton, KeyValueRows } from "./SettingsFields";
 // 만들지 않는다: 프로세스 목록과 셸 기록에 값이 남는다(ADR-0190 D3-h).
 // =============================================================================
 
-const COMMAND_TABS: FilterTabsSpec<DevTool> = {
-  label: "도구별 연결 방법",
-  values: DEV_TOOL_CHOICES,
-  labelFor: devToolLabel,
+const COMMAND_TABS_BASE: Omit<FilterTabsSpec<DevTool>, "label" | "labelFor"> = {
+  values: DEV_REVEAL_TOOLS,
   tabId: (tool) => `dev-command-tab-${tool}`,
   panelId: (tool) => `dev-command-panel-${tool}`,
   testId: (tool) => `dev-command-tab-${tool}`,
@@ -67,7 +83,7 @@ const COMMAND_TABS: FilterTabsSpec<DevTool> = {
 
 /** 만든 사람이 고른 도구의 탭에서 시작한다. 고르지 않는 값(기타)이면 직접 명령이다. */
 function initialTool(tool: DevTool): DevTool {
-  return DEV_TOOL_CHOICES.includes(tool) ? tool : "cli";
+  return DEV_REVEAL_TOOLS.includes(tool) ? tool : "cli";
 }
 
 export function DevAccessReveal({
@@ -75,32 +91,53 @@ export function DevAccessReveal({
   workspaceId,
   opener,
   onDone,
+  cliVerified = OORT_CLI_VERIFIED,
 }: {
   created: CreatedDevCredential;
   workspaceId: string;
   /** 닫힐 때 초점을 돌려줄 곳(「연결 만들기」 버튼). */
   opener: DialogFocusTarget | null;
   onDone: () => void;
+  /** 배포 후 안내 순서를 검증하기 위한 선택적 주입. 기본값은 코어의 `OORT_CLI_VERIFIED`. */
+  cliVerified?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
+  const localeService = useLocaleService();
+  const commandTabs: FilterTabsSpec<DevTool> = {
+    ...COMMAND_TABS_BASE,
+    label: formatMessage("settings.devAccess.commandTabsLabel"),
+    labelFor: (value) => formatMessage(devToolLabelKey(value)),
+  };
   const [tool, setTool] = useState<DevTool>(() => initialTool(created.tool));
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const options = commandTabsFor(tool, {
-    serverOrigin: absoluteApiBase(),
-    workspaceId,
-  });
+  const secretCardRef = useRef<HTMLDivElement | null>(null);
+  const serverOrigin = absoluteApiBase();
+  const guideTool = isDevGuideTool(tool) ? tool : null;
+  const toolGuide =
+    guideTool !== null ? devGuideForTool(guideTool, serverOrigin, { cliVerified }) : null;
+  const directOptions =
+    guideTool === null
+      ? commandTabsFor(tool, { serverOrigin, workspaceId }, { cliVerified })
+      : [];
+  const docUrl = codingToolsDocUrl(localeService.context.messageLocale);
 
   // 값이 떠 있는 동안 창의 이동 단축키(⌘⇧A·⌘K·⌘⇧K·⌥↑↓)를 멈춘다: 모달은 창의 keydown 을 막지 않아서, 키 한 번이
   // 설정 라우트를 내리고 다시 볼 수 없는 값이 사라졌다(`globalShortcutHold`). 풀리는 때는 이 화면이 사라질 때다.
   useEffect(() => holdGlobalShortcuts(), []);
 
   useEffect(() => {
+    const node = secretCardRef.current;
+    if (!node) return;
+    node.focus({ preventScroll: true });
+    node.scrollIntoView({ block: "nearest" });
+  }, []);
+
+  useEffect(() => {
     function pullBack(event: FocusEvent) {
       const content = contentRef.current;
       const target = event.target;
       if (content === null || !(target instanceof Node) || content.contains(target)) return;
-      content
-        .querySelector<HTMLElement>('[data-testid="dev-access-secret"]')
-        ?.focus({ preventScroll: true });
+      secretCardRef.current?.focus({ preventScroll: true });
     }
     document.addEventListener("focusin", pullBack);
     return () => document.removeEventListener("focusin", pullBack);
@@ -108,16 +145,27 @@ export function DevAccessReveal({
 
   const restricted = created.channelIds !== undefined;
   const expiry = devExpiry(created.expiresAtMs, Date.now());
+  const scopeLabel = formatMessage(devScopeLabelKey(created.scopes, restricted));
   const scope =
     devScopeKind(created.scopes) === "custom"
-      ? `${devScopeLabel(created.scopes, restricted)} (${devScopeDetail(created.scopes)})`
-      : devScopeLabel(created.scopes, restricted);
+      ? formatMessage("auth.devAccessReveal.scopeWithDetail", {
+          label: scopeLabel,
+          detail: devScopeDetail(formatMessage, created.scopes),
+        })
+      : scopeLabel;
+  const secretValueLabel = formatMessage("settings.devAccess.secretValueLabel");
 
   return (
     <Dialog open onOpenChange={() => undefined}>
       <DialogContent
         ref={contentRef}
         opener={opener}
+        onOpenAutoFocus={(event) => {
+          if (secretCardRef.current) {
+            event.preventDefault();
+            secretCardRef.current.focus({ preventScroll: true });
+          }
+        }}
         onEscapeKeyDown={(event) => {
           // 다시 만들 수 없는 값 앞에서 Esc의 올바른 뜻은 무반응이다.
           event.preventDefault();
@@ -127,42 +175,83 @@ export function DevAccessReveal({
         }}
         data-testid="dev-access-reveal"
       >
-        <div className="flex min-w-0 flex-col gap-1 border-b border-line p-4">
-          <DialogTitle>연결을 만들었어요</DialogTitle>
-          <DialogDescription className="break-keep">
-            방금 만든 연결의 값이에요. 도구에 넣는 방법도 아래에 있어요.
-          </DialogDescription>
-        </div>
+        <DialogHeader
+          icon={<KeyRound aria-hidden="true" />}
+          title={formatMessage("settings.devAccess.revealTitle")}
+          description={formatMessage("settings.devAccess.revealDescription")}
+        />
 
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
-          <KeyValueRows
-            rows={[
+        <DialogBody>
+          <DialogFacts
+            data-testid="dev-access-reveal-facts"
+            items={[
               {
-                key: "이름",
-                value: <span className="break-words">{created.name}</span>,
-                prose: true,
+                key: "name",
+                icon: <Tag aria-hidden="true" />,
+                label: formatMessage("settings.devAccess.fieldName"),
+                value: created.name,
               },
-              { key: "쓰는 도구", value: devToolLabel(created.tool), prose: true },
-              { key: "범위", value: scope, prose: true },
               {
-                key: "만료",
-                value: `${expiry.label} (${formatDay(created.expiresAtMs)})`,
-                prose: true,
+                key: "tool",
+                icon: <Wrench aria-hidden="true" />,
+                label: formatMessage("settings.devAccess.fieldTool"),
+                value: formatMessage(devToolLabelKey(created.tool)),
+              },
+              {
+                key: "scope",
+                icon: <ShieldCheck aria-hidden="true" />,
+                label: formatMessage("settings.devAccess.fieldScope"),
+                value: scope,
+              },
+              {
+                key: "expiry",
+                icon: <Clock aria-hidden="true" />,
+                label: formatMessage("settings.devAccess.fieldExpiry"),
+                value: formatMessage("auth.devAccessReveal.expiryWithDate", {
+                  expiry: formatMessage(expiry.message.key, expiry.message.values as never),
+                  date: formatDay(created.expiresAtMs),
+                }),
               },
             ]}
           />
 
-          <OneTimeSecretCard
-            headline="연결 값"
-            warning={DEV_ONE_TIME_COPY.warning}
-            notes={[DEV_ONE_TIME_COPY.caution]}
-            secretLabel="연결 값"
-            secret={created.token}
-            copyLabel="복사"
-            onDone={onDone}
-            doneLabel={DEV_ONE_TIME_COPY.confirmLabel}
-            testId="dev-access-secret"
-          />
+          <div
+            ref={secretCardRef}
+            tabIndex={-1}
+            role="group"
+            aria-label={secretValueLabel}
+            className="flex min-w-0 flex-col gap-3 rounded-lg focus-visible:focus-ring"
+            data-testid="dev-access-secret"
+          >
+            <DialogGroup
+              title={secretValueLabel}
+              divided={false}
+              wellClassName="flex flex-col gap-3 p-3"
+            >
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <code
+                  className="min-w-0 flex-1 select-all break-all font-mono text-code text-ink"
+                  data-numeric=""
+                  data-testid="dev-access-secret-value"
+                >
+                  {created.token}
+                </code>
+                <CopyButton
+                  value={created.token}
+                  label={formatMessage("settings.devAccess.copy")}
+                  subject={secretValueLabel}
+                  testId="hosted-secret-copy"
+                  className="shrink-0"
+                />
+              </div>
+            </DialogGroup>
+            <DialogNote kind="wait">
+              {formatMessage(DEV_ONE_TIME_COPY.warningKey)}
+            </DialogNote>
+            <DialogNote kind="scope">
+              {formatMessage(DEV_ONE_TIME_COPY.cautionKey)}
+            </DialogNote>
+          </div>
 
           <section
             className="flex min-w-0 flex-col gap-3"
@@ -170,51 +259,262 @@ export function DevAccessReveal({
             data-testid="dev-access-commands"
           >
             <h3 id="dev-command-heading" className="text-body font-semibold text-ink">
-              도구에 넣는 방법
+              {formatMessage("settings.devAccess.howToAddHeading")}
             </h3>
-            <FilterTabs spec={COMMAND_TABS} value={tool} onChange={setTool} />
+            <FilterTabs spec={commandTabs} value={tool} onChange={setTool} />
             <div
               role="tabpanel"
-              id={COMMAND_TABS.panelId(tool)}
-              aria-labelledby={COMMAND_TABS.tabId(tool)}
+              id={commandTabs.panelId(tool)}
+              aria-labelledby={commandTabs.tabId(tool)}
               className="flex min-w-0 flex-col gap-4"
               data-testid="dev-command-panel"
               data-tool={tool}
             >
-              {options.length === 0 ? (
-                <p className="break-keep text-body text-ink-muted" data-testid="dev-command-unavailable">
-                  {DEV_COMMANDS_UNAVAILABLE_TEXT}
+              {toolGuide !== null ? (
+                toolGuide.status === "invalid_origin" ? (
+                  <p
+                    className="break-keep text-body text-ink-muted"
+                    data-testid="dev-command-unavailable"
+                  >
+                    {formatMessage(DEV_COMMANDS_UNAVAILABLE_KEY)}
+                  </p>
+                ) : toolGuide.status === "unverified" ? (
+                  <div
+                    className="flex min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-hover p-3"
+                    data-testid="dev-command-unverified"
+                  >
+                    <p className="break-keep text-body font-medium text-ink">
+                      {formatMessage("auth.devAccessGuide.unverifiedTitle")}
+                    </p>
+                    <p className="break-keep text-body text-ink-muted">
+                      {formatMessage(toolGuide.reasonKey)}
+                    </p>
+                    <a
+                      href={docUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="press inline-flex w-fit items-center gap-1.5 rounded-sm break-keep text-body font-medium text-signal-text underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
+                      data-testid="dev-command-docs-link"
+                    >
+                      <span>{formatMessage("auth.devAccessGuide.openDocs")}</span>
+                      <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    </a>
+                  </div>
+                ) : (
+                  <RevealToolGuide guide={toolGuide} docUrl={docUrl} />
+                )
+              ) : directOptions.length === 0 ? (
+                <p
+                  className="break-keep text-body text-ink-muted"
+                  data-testid="dev-command-unavailable"
+                >
+                  {formatMessage(DEV_COMMANDS_UNAVAILABLE_KEY)}
                 </p>
               ) : (
-                options.map((option) => <CommandOption key={option.id} option={option} />)
+                directOptions.map((option) => <CommandOption key={option.id} option={option} />)
               )}
             </div>
           </section>
-        </div>
+        </DialogBody>
+
+        <DialogFooter
+          primaryLabel={formatMessage(DEV_ONE_TIME_COPY.confirmKey)}
+          onPrimary={onDone}
+          primaryTestId="hosted-secret-done"
+        />
       </DialogContent>
     </Dialog>
   );
 }
 
+function RevealToolGuide({
+  guide,
+  docUrl,
+}: {
+  guide: Extract<DevToolGuide, { status: "verified" }>;
+  docUrl: string;
+}) {
+  const formatMessage = useFormatMessage();
+  const hasBothMethods = guide.cliGuide !== null && guide.envGuide !== null;
+  const cliTitle = formatMessage("auth.devAccessGuide.cliSectionTitle");
+  const envTitle = formatMessage("auth.devAccessGuide.envSummary");
+  const promptLabel = formatMessage("auth.devAccessGuide.promptLabel");
+
+  const envBlocks =
+    guide.envGuide === null ? null : (
+      <div className="flex min-w-0 flex-col gap-3" data-testid="dev-command-env-body">
+        <RevealCodeBlock
+          label={formatMessage("auth.devAccessGuide.envTokenLabel")}
+          text={guide.envGuide.tokenEnvCommand}
+        />
+        <RevealCodeBlock
+          label={formatMessage("auth.devAccessGuide.envAddLabel")}
+          text={guide.envGuide.addCommand}
+        />
+        <RevealCodeBlock
+          label={formatMessage("auth.devAccessGuide.envConfigLabel", {
+            path: guide.envGuide.configPath,
+          })}
+          text={guide.envGuide.configContent}
+        />
+        <RevealCodeBlock
+          label={promptLabel}
+          subject={hasBothMethods ? `${envTitle} · ${promptLabel}` : promptLabel}
+          text={formatMessage(guide.envGuide.prompt.key, guide.envGuide.prompt.values as never)}
+        />
+      </div>
+    );
+
+  return (
+    <>
+      {guide.cliGuide !== null && (
+        <div className="flex min-w-0 flex-col gap-3" data-testid="dev-command-option-stdio">
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="break-keep text-body font-medium text-ink">{cliTitle}</p>
+            <p className="break-keep text-body text-ink-muted">
+              {formatMessage("auth.devAccessGuide.cliSectionDescription")}
+            </p>
+            <p className="break-keep text-meta text-ink-muted">
+              {formatMessage("auth.devAccessGuide.cliListHint", {
+                listCommand: guide.cliGuide.listCommand,
+              })}
+            </p>
+          </div>
+
+          {guide.cliGuide.warningKey !== undefined && (
+            <p
+              role="note"
+              className="break-keep rounded-md border border-line bg-surface-hover p-3 text-meta text-ink"
+              data-testid="dev-command-cli-warning"
+            >
+              {formatMessage(guide.cliGuide.warningKey)}
+            </p>
+          )}
+
+          <RevealCodeBlock
+            label={formatMessage("auth.devAccessGuide.cliLoginLabel")}
+            text={guide.cliGuide.loginCommand}
+          />
+          <RevealCodeBlock
+            label={formatMessage("auth.devAccessGuide.cliAddLabel")}
+            text={guide.cliGuide.addCommand}
+          />
+          <RevealCodeBlock
+            label={promptLabel}
+            subject={hasBothMethods ? `${cliTitle} · ${promptLabel}` : promptLabel}
+            text={formatMessage(guide.cliGuide.prompt.key, guide.cliGuide.prompt.values as never)}
+          />
+        </div>
+      )}
+
+      {guide.envGuide !== null && (
+        <div className="flex min-w-0 flex-col gap-2" data-testid="dev-command-option-env">
+          <div
+            role="note"
+            className="flex min-w-0 flex-col gap-1.5 rounded-md border border-line bg-surface-hover p-3 text-meta text-ink"
+            data-testid="dev-command-env-warning"
+          >
+            {guide.envGuide.warningKeys.map((key) => (
+              <p key={key} className="break-keep">
+                {formatMessage(key)}
+              </p>
+            ))}
+          </div>
+
+          {guide.cliGuide !== null ? (
+            <details
+              key={guide.tool}
+              className={SETTINGS_COLLAPSIBLE_CARD_CLASS}
+              data-testid="dev-command-env-details"
+            >
+              <summary
+                className={SETTINGS_COLLAPSIBLE_SUMMARY_CLASS}
+                data-testid="dev-command-env-summary"
+              >
+                {envTitle}
+              </summary>
+              <div className="border-t border-line p-3">{envBlocks}</div>
+            </details>
+          ) : (
+            <>
+              <p className="break-keep text-body font-medium text-ink">{envTitle}</p>
+              {envBlocks}
+            </>
+          )}
+        </div>
+      )}
+
+      <a
+        href={docUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="press inline-flex w-fit items-center gap-1.5 rounded-sm break-keep text-meta font-medium text-signal-text underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
+        data-testid="dev-command-docs-link"
+      >
+        <span>{formatMessage("auth.devAccessGuide.openDocs")}</span>
+        <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      </a>
+    </>
+  );
+}
+
+function RevealCodeBlock({
+  label,
+  text,
+  subject = label,
+}: {
+  label: string;
+  text: string;
+  subject?: string;
+}) {
+  const formatMessage = useFormatMessage();
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-testid="dev-command-code">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 break-keep text-meta text-ink-muted">{label}</p>
+        <CopyButton
+          value={text}
+          label={formatMessage("settings.devAccess.copy")}
+          subject={subject}
+          className="shrink-0"
+        />
+      </div>
+      <pre
+        tabIndex={0}
+        className="max-h-pane overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-hover p-3 font-mono text-code text-ink focus-visible:focus-ring"
+      >
+        {text}
+      </pre>
+    </div>
+  );
+}
+
 function CommandOption({ option }: { option: DevCommandOption }) {
+  const formatMessage = useFormatMessage();
   let codeIndex = 0;
   return (
     <div
       className="flex min-w-0 flex-col gap-2"
       data-testid={`dev-command-option-${option.id}`}
     >
-      <p className="break-keep text-body font-medium text-ink">{option.title}</p>
+      <p className="break-keep text-body font-medium text-ink">{formatMessage(option.titleKey)}</p>
       {option.steps.map((step, index) => {
         if (step.kind === "prose") {
           return (
             <p key={index} className="break-keep text-body text-ink-muted">
-              {step.text}
+              {formatMessage(step.message.key, step.message.values as never)}
             </p>
           );
         }
         codeIndex += 1;
+        const labelText =
+          step.label === undefined
+            ? formatMessage("settings.devAccess.commandLabel")
+            : step.label.kind === "terminal"
+              ? formatMessage(DEV_TERMINAL_LABEL_KEY)
+              : step.label.path;
         return (
-          <CodeStep key={index} step={step} subject={`${step.label ?? "명령"} ${codeIndex}`} />
+          <CodeStep key={index} step={step} labelText={labelText} subject={`${labelText} ${codeIndex}`} />
         );
       })}
     </div>
@@ -227,12 +527,21 @@ function CommandOption({ option }: { option: DevCommandOption }) {
  * 접힌 모양이 아니라 원문이다. 세로로 넘치면 상자 안에서 스크롤하고, 그 상자는 키보드가 닿도록 초점을
  * 받는다.
  */
-function CodeStep({ step, subject }: { step: DevCommandStep; subject: string }) {
+function CodeStep({
+  step,
+  labelText,
+  subject,
+}: {
+  step: Extract<DevCommandStep, { kind: "code" }>;
+  labelText: string;
+  subject: string;
+}) {
+  const formatMessage = useFormatMessage();
   return (
     <div className="flex min-w-0 flex-col gap-1" data-testid="dev-command-code">
       <div className="flex min-w-0 items-center justify-between gap-2">
-        <p className="min-w-0 break-keep text-meta text-ink-muted">{step.label ?? "명령"}</p>
-        <CopyButton value={step.text} label="복사" subject={subject} />
+        <p className="min-w-0 break-keep text-meta text-ink-muted">{labelText}</p>
+        <CopyButton value={step.text} label={formatMessage("settings.devAccess.copy")} subject={subject} />
       </div>
       <pre
         tabIndex={0}

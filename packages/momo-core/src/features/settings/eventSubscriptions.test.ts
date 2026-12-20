@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError } from "../../lib/api";
+import { NetworkError } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
 import {
   DESTINATION_MAX_LENGTH,
@@ -271,24 +275,27 @@ describe("event kinds", () => {
 });
 
 describe("failure copy", () => {
+  const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+  const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+
   it("names the action and the next move for every status", () => {
-    expect(eventSubscriptionErrorMessage("load", new ApiError(403, "nope"))).toContain(
+    expect(eventSubscriptionErrorMessage(ko, "load", new ApiError(403, "nope"))).toContain(
       "소유자나 관리자"
     );
-    expect(eventSubscriptionErrorMessage("delete", new ApiError(404, "gone"))).toBe(
+    expect(eventSubscriptionErrorMessage(ko, "delete", new ApiError(404, "gone"))).toBe(
       "구독을 지우지 못했어요. 이 구독은 이미 바뀌었거나 지워졌어요. 목록을 다시 불러오세요."
     );
-    expect(eventSubscriptionErrorMessage("create", new ApiError(400, "bad"))).toContain(
+    expect(eventSubscriptionErrorMessage(ko, "create", new ApiError(400, "bad"))).toContain(
       "공개 https"
     );
-    expect(eventSubscriptionErrorMessage("enable", new ApiError(429, "slow"))).toContain(
+    expect(eventSubscriptionErrorMessage(ko, "enable", new ApiError(429, "slow"))).toContain(
       "잠시 뒤에"
     );
   });
 
   it("never leaks the wire message from a mapped status", () => {
     const wire = "event subscriptions require a human admin";
-    expect(eventSubscriptionErrorMessage("create", new ApiError(403, wire))).not.toContain(
+    expect(eventSubscriptionErrorMessage(ko, "create", new ApiError(403, wire))).not.toContain(
       wire
     );
   });
@@ -299,20 +306,36 @@ describe("failure copy", () => {
    * good, so the sentence has to say to reconcile the list first.
    */
   it("treats an unverifiable create as its own outcome", () => {
-    expect(eventSubscriptionErrorMessage("create", new WireShapeError())).toBe(
+    expect(eventSubscriptionErrorMessage(ko, "create", new WireShapeError())).toBe(
       UNVERIFIED_CREATE_MESSAGE
     );
-    expect(eventSubscriptionErrorMessage("create", new WireShapeError())).toContain(
+    expect(eventSubscriptionErrorMessage(ko, "create", new WireShapeError())).toContain(
       "다시 받을 수 없으니"
     );
     // Every other action keeps the plain reload instruction.
-    expect(eventSubscriptionErrorMessage("load", new WireShapeError())).toContain(
+    expect(eventSubscriptionErrorMessage(ko, "load", new WireShapeError())).toContain(
       "목록을 다시 불러오세요"
     );
   });
 
-  it("passes a network failure's own Korean copy through", () => {
-    const network = new Error("서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도하세요.");
-    expect(eventSubscriptionErrorMessage("load", network)).toContain("닿지 못했어요");
+  it("resolves NetworkError through the active dictionary instead of leaking diagnostic English", () => {
+    const unreachable = new NetworkError("unreachable", 15_000);
+    expect(eventSubscriptionErrorMessage(ko, "load", unreachable)).toBe(
+      "구독 목록을 불러오지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    );
+    expect(eventSubscriptionErrorMessage(en, "load", unreachable)).toContain(
+      "We couldn't reach the server."
+    );
+    expect(eventSubscriptionErrorMessage(ko, "load", unreachable)).not.toContain(
+      "Network unreachable"
+    );
+
+    const timeout = new NetworkError("timeout", 15_000);
+    expect(eventSubscriptionErrorMessage(ko, "create", timeout)).toBe(
+      "구독을 만들지 못했어요. 서버가 15초 안에 응답하지 않았어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    );
+    expect(eventSubscriptionErrorMessage(ko, "create", timeout)).not.toContain(
+      "Network timeout"
+    );
   });
 });

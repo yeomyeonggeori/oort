@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import type {Message, MessageAttachment, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {
@@ -438,3 +439,6 @@ describe('「대화에도 보내기」는 입력칸에 없다 (#5324)', () => {
     expect(onSend).toHaveBeenCalledWith('스레드에서 보내요');
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

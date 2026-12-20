@@ -76,6 +76,8 @@ export interface Options {
   signal?: SignalChoice;
   system?: "light" | "dark";
   catalog?: Record<string, GlassSources>;
+  /** 원천 조회를 갈아 끼운다(외양 한 벌 전체를 받는다: 사이드바 띠처럼 `overrides`를 읽는 실제 조회를 연결할 때). */
+  resolve?: (appearance: AppearanceState) => GlassSources | null;
   /** 시작할 때 이미 켜져 있는 접근성 질의(`REDUCED_TRANSPARENCY_QUERIES`의 하나). */
   reduced?: (typeof REDUCED_TRANSPARENCY_QUERIES)[number];
   /** 네이티브 켜기·끄기의 응답. 기본은 즉시 성공이다. */
@@ -136,7 +138,11 @@ export function makeEnv(options: Options = {}) {
       return () => sysListeners.delete(listener);
     },
     sources: (ref, signal) =>
-      isThemeId(ref) ? firstPartyGlassSources(ref, signal) : (options.catalog?.[ref] ?? null),
+      options.resolve
+        ? options.resolve(appearance)
+        : isThemeId(ref)
+          ? firstPartyGlassSources(ref, signal)
+          : (options.catalog?.[ref] ?? null),
   };
 
   function set(patch: Partial<AppearanceState>): void {

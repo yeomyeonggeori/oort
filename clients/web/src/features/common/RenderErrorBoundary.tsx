@@ -97,7 +97,7 @@ export class RenderErrorBoundary extends Component<{
       >
         <h2 className="text-title font-semibold text-ink">{this.props.title}</h2>
         <p className="text-body text-ink-muted">{this.props.message}</p>
-        <Button variant="outline" size="sm" onClick={this.retry}>
+        <Button variant="secondary" size="sm" onClick={this.retry}>
           {this.props.retryLabel}
         </Button>
       </section>

@@ -3,6 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { JUST_COMPOSED_WINDOW_MS } from "@momo/core/features/chat/composerKeys";
 import { MessageEditor } from "./MessageEditor";
 
 // =============================================================================
@@ -29,6 +30,7 @@ afterEach(() => {
   mountedRoot = null;
   host?.remove();
   host = null;
+  vi.useRealTimers();
 });
 
 function mountEditor(initialBody = "회의 시간은 3시예요") {
@@ -160,6 +162,28 @@ describe("고치기 입력칸의 키", () => {
     compositionEnd(input);
     key(input, { key: "a" });
     key(input, { key: "Enter" });
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it("조합이 키 입력 없이 끝난 뒤 직후(창 안) Enter 는 저장하지 않고, 짧은 창이 지나면 첫 Enter 로 저장한다 (#6474)", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-07T00:00:00Z"));
+
+    const { input, onSave } = mountEditor();
+    edit(input, "다른 글");
+
+    // 창 안(직후): WebKit 조합 확정 Enter 는 저장하지 않는다.
+    compositionStart(input);
+    compositionEnd(input);
+    vi.advanceTimersByTime(JUST_COMPOSED_WINDOW_MS - 1);
+    key(input, { key: "Enter", isComposing: false });
+    expect(onSave).not.toHaveBeenCalled();
+
+    // 창 밖(시간 경과, keyup 없음): 다음 진짜 Enter 가 첫 번에 저장한다.
+    compositionStart(input);
+    compositionEnd(input);
+    vi.advanceTimersByTime(JUST_COMPOSED_WINDOW_MS);
+    key(input, { key: "Enter", isComposing: false });
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 

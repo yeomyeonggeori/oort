@@ -2,6 +2,7 @@ import {
   showsInlinePreview,
   type MessageAttachment,
 } from "@momo/core/features/attachments/model";
+import type { LocaleService } from "@momo/core/i18n";
 
 export type ImageLightboxViewState =
   | "empty"
@@ -60,31 +61,24 @@ export function updateAttachmentIdSet(
   return next;
 }
 
-const SENT_SAME_YEAR = new Intl.DateTimeFormat("ko-KR", {
-  month: "long",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-const SENT_OTHER_YEAR = new Intl.DateTimeFormat("ko-KR", {
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
 /**
  * 위 왼쪽 칩의 둘째 줄: 보낸 날짜·시각(「10월 29일 오후 2:43」). 올해가 아니면 연도가 앞에 붙는다.
  * 시각을 모르면(아직 서버 시각이 없는 echo 행) `null`이고, 칩은 그 줄을 그리지 않는다. 시각을 지어내지 않는다.
  */
 export function lightboxSentAtLabel(
+  locale: LocaleService,
   atMs: number | null | undefined,
   nowMs: number = Date.now()
 ): string | null {
   if (atMs === null || atMs === undefined || !Number.isFinite(atMs)) return null;
   const sameYear = new Date(atMs).getFullYear() === new Date(nowMs).getFullYear();
-  return (sameYear ? SENT_SAME_YEAR : SENT_OTHER_YEAR).format(new Date(atMs));
+  const date = locale.formatDate(atMs, {
+    ...(sameYear ? {} : { year: "numeric" as const }),
+    month: "long",
+    day: "numeric",
+  });
+  const time = locale.formatTime(atMs, { hour: "numeric", minute: "2-digit" });
+  return locale.formatMessage("attachments.lightbox.sentAt", { date, time });
 }
 
 /**
@@ -96,23 +90,29 @@ export function lightboxInfoLines({
   sentAtMs,
   fileName,
   nowMs,
+  locale,
 }: {
   senderName?: string | null | undefined;
   sentAtMs?: number | null | undefined;
   fileName: string;
   nowMs?: number;
+  locale: LocaleService;
 }): { primary: string; secondary: string | null; fileName: string } {
   const sender = senderName?.trim() ?? "";
   return {
     primary: sender === "" ? fileName : sender,
-    secondary: lightboxSentAtLabel(sentAtMs, nowMs),
+    secondary: lightboxSentAtLabel(locale, sentAtMs, nowMs),
     fileName,
   };
 }
 
 /** 아래 가운데 캡션. 두 장 이상일 때만 선다: 「3장 중 2번」. */
-export function lightboxPositionLabel(index: number, count: number): string {
-  return `${count}장 중 ${index + 1}번`;
+export function lightboxPositionLabel(
+  formatMessage: LocaleService["formatMessage"],
+  index: number,
+  count: number
+): string {
+  return formatMessage("attachments.lightbox.position", { count, current: index + 1 });
 }
 
 // =============================================================================
@@ -205,8 +205,12 @@ export function lightboxActualSizeZoom(fitScale: number | null): number {
 }
 
 /** 칩의 글자. 맞춤이면 「맞춤」, 아니면 자연 크기 대비 비율(「150%」). 자연 크기를 모르면 맞춤 대비로 읽는다. */
-export function lightboxZoomLabel(zoom: number, fitScale: number | null): string {
-  if (isLightboxFit(zoom)) return "맞춤";
+export function lightboxZoomLabel(
+  formatMessage: LocaleService["formatMessage"],
+  zoom: number,
+  fitScale: number | null
+): string {
+  if (isLightboxFit(zoom)) return formatMessage("attachments.lightbox.fit");
   const scale = fitScale !== null && fitScale > 0 ? fitScale : 1;
   return `${Math.round(zoom * scale * 100)}%`;
 }

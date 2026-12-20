@@ -38,6 +38,7 @@ vi.mock("./huddleRuntimeLoader", () => ({
 }));
 
 import { useHuddle, type HuddleController } from "./useHuddle";
+import { HuddleSessionProvider } from "./huddleSession";
 import {
   HUDDLE_MIC_STORAGE_KEY,
   resetHuddleMicDeviceForTests,
@@ -96,6 +97,7 @@ beforeEach(() => {
   });
   leaveHuddle.mockResolvedValue({ huddle, ended: false });
   connectHuddleAudio.mockResolvedValue({
+    microphonePublished: true,
     disconnect: disconnectAudio,
     setMicrophoneMuted,
     setMicrophoneDeviceId,
@@ -167,7 +169,13 @@ async function mountProbe(): Promise<HTMLElement> {
   document.body.append(host);
   mountedRoot = createRoot(host);
   await act(async () => {
-    mountedRoot?.render(createElement(Probe, { onReady: () => undefined }));
+    mountedRoot?.render(
+      createElement(
+        HuddleSessionProvider,
+        { workspaceId, realtime: null },
+        createElement(Probe, { onReady: () => undefined })
+      )
+    );
   });
   await act(async () => {
     await Promise.resolve();

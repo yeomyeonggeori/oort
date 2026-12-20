@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { AgentRunProgress, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { activityRail, type ActivityRail } from "@momo/core/features/agents/activityRail";
@@ -87,7 +89,7 @@ interface Scenario {
 }
 
 function scenario(name: string, turns: ReturnType<typeof turn>[], live = true): Scenario {
-  return { name, rail: activityRail(turns, nameFor, T + 12 * MIN), live };
+  return { name, rail: activityRail(turns, nameFor, T + 12 * MIN, { formatMessage: koreanFormatMessage }), live };
 }
 
 const SCENARIOS: Scenario[] = [
@@ -108,6 +110,11 @@ const SCENARIOS: Scenario[] = [
 /** 이름이 긴 에이전트의 끊긴 레일. 다른 시험이 훑는 `SCENARIOS`에 넣지 않고 양보 계약 시험만 쓴다. */
 const LONG_NAME_OFFLINE = scenario("연결이 끊김, 긴 이름", [turn("r1", D, { latestStage: "설계 문서 읽는 중" })], false);
 
+let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
+beforeAll(async () => {
+  koLocale = await koreanLocale();
+});
+
 /** 레일을 실제로 한 번 그려 마크업을 얻는다(시험이 적은 사본이 아니라 컴포넌트가 낸 것). */
 function markupOf(s: Scenario): string {
   const host = document.createElement("div");
@@ -116,7 +123,10 @@ function markupOf(s: Scenario): string {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   act(() =>
     root.render(
-      createElement(ActivityRailView, { rail: s.rail, live: s.live, directory, channelId: CH })
+      createElement(LocaleProvider, {
+        locale: koLocale,
+        children: createElement(ActivityRailView, { rail: s.rail, live: s.live, directory, channelId: CH }),
+      })
     )
   );
   const html = host.innerHTML;

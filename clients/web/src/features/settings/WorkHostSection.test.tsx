@@ -7,6 +7,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { chooseListbox, listboxChoices, listboxValue } from "@/design/ui/listboxTestKit";
 import type { WorkHost, WorkTierPolicy } from "@momo/core/features/settings/api";
 
@@ -58,9 +61,11 @@ function policy(over: Partial<WorkTierPolicy> = {}): WorkTierPolicy {
 
 let root: Root;
 let container: HTMLDivElement;
+let ko: AppLocale;
 
-beforeAll(() => {
+beforeAll(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  ko = await koreanLocale();
 });
 
 beforeEach(() => {
@@ -81,11 +86,14 @@ async function render(offline = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => {
     root.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(WorkHostSection, { workspaceId: WS, memberId: ME, offline })
-      )
+      createElement(LocaleProvider, {
+        locale: ko,
+        children: createElement(
+          QueryClientProvider,
+          { client },
+          createElement(WorkHostSection, { workspaceId: WS, memberId: ME, offline })
+        ),
+      })
     );
   });
   await act(async () => {

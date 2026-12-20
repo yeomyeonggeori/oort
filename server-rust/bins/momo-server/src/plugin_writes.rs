@@ -7,8 +7,7 @@
 //! revoke_grant   the member, for self    DELETE …/plugins/{plugin}/grants/{scope}
 //! ```
 //!
-//! 결재 원문: 2026-10-15 「이월 풀고 읽기부터 (추천)」(쓰기는 P3 다음 단계로 미룸) ·
-//! 2026-10-16 「미뤄둔 후속도 같이 작업해줘.」
+//! 읽기 경로를 먼저 구현하고 쓰기(설치·권한·제거) 후속까지 이어서 완결한다.
 //!
 //! The semantics are the retired Swift `PluginRoutes.swift` (`8f4a23cac^`); the
 //! wire is what the deployed core parser reads (`pluginMutationFromWire`). What

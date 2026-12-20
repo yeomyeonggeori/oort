@@ -1,4 +1,6 @@
-import { elapsedSpan, runPhaseLabel } from "./runPhase";
+import type { PlainMessageKey } from "../../i18n/keys";
+import type { MessageService } from "../../i18n/types";
+import { elapsedSpan, REQUEST_WORD, RUN_PHASE_PAUSED } from "./runPhase";
 import {
   RUN_STATUS_CLAIMED,
   RUN_STATUS_WORKING,
@@ -8,7 +10,7 @@ import { isUncollected, type RoutineHint } from "./runWaiting";
 import {
   agentLabel,
   turnHubSentence,
-  UNKNOWN_AGENT_NAME,
+  unknownAgentName,
   type AgentNameLookup,
   type AgentNameParts,
 } from "./turnCopy";
@@ -54,9 +56,21 @@ export const RAIL_WORD_RECEIVED = "받음";
 /** 깨우는 신호가 닿았다(아직 아무도 가져가지 않음). */
 export const RAIL_WORD_WOKEN = "깨움";
 
-/** `runPhaseLabel`의 낱말을 phase만으로 얻는다: 승인 대기·일시 정지의 정본은 그쪽이다. */
-function phaseWord(phase: "awaiting_approval" | "paused"): string {
-  return runPhaseLabel({ phase, leaseState: "none", queuedAtMs: 0 });
+export const RAIL_WORD_KEYS: Readonly<Record<RailPhase, PlainMessageKey>> = {
+  received: "timeline.memberPanel.phaseReceived",
+  woken: "timeline.memberPanel.phaseWoken",
+  claimed: "sidebar.now.claimed",
+  working: "sidebar.now.working",
+  approval: "sidebar.now.awaitingApproval",
+  paused: "timeline.memberPanel.phasePaused",
+};
+
+/** 레일 국면의 한 낱말. */
+export function railWord(
+  phase: RailPhase,
+  formatMessage: MessageService["formatMessage"]
+): string {
+  return formatMessage(RAIL_WORD_KEYS[phase]);
 }
 
 export const RAIL_WORD: Readonly<Record<RailPhase, string>> = {
@@ -64,8 +78,8 @@ export const RAIL_WORD: Readonly<Record<RailPhase, string>> = {
   woken: RAIL_WORD_WOKEN,
   claimed: RUN_STATUS_CLAIMED,
   working: RUN_STATUS_WORKING,
-  approval: phaseWord("awaiting_approval"),
-  paused: phaseWord("paused"),
+  approval: REQUEST_WORD.approval,
+  paused: RUN_PHASE_PAUSED,
 };
 
 /** 줄을 이끄는 순서(작을수록 앞): 사람을 기다리는 쪽이 먼저, 그다음 일이 진행된 쪽. */
@@ -127,6 +141,8 @@ export interface ActivityRailOptions {
   routineFor?: (memberId: string) => RoutineHint | undefined;
   /** run별 깨우는 신호 사실(원장). 모르면 undefined: 그 run은 「받음」으로 말한다. */
   doorbellFor?: (runId: string) => DoorbellFact | null | undefined;
+  /** 레일 낱말·접근성 이름 문장을 사전으로 말한다. */
+  formatMessage: MessageService["formatMessage"];
 }
 
 /**
@@ -193,7 +209,7 @@ function railAgentOf(
   options: ActivityRailOptions
 ): RailAgent {
   const raw = nameFor(turn.memberId);
-  const name = raw.name.trim() === "" ? { name: UNKNOWN_AGENT_NAME } : raw;
+  const name = raw.name.trim() === "" ? { name: unknownAgentName(options.formatMessage) } : raw;
   const doorbell =
     turn.runId === undefined ? undefined : options.doorbellFor?.(turn.runId);
   const phase = railPhaseOf(turn, doorbell);
@@ -206,7 +222,7 @@ function railAgentOf(
     name,
     state: turn.state,
     phase,
-    word: RAIL_WORD[phase],
+    word: railWord(phase, options.formatMessage),
     ...(phase === "working" && headline !== "" ? { stage: headline } : {}),
     active: phase === "working" || (phase === "claimed" && !stale),
     needsHuman: phase === "approval",
@@ -228,7 +244,7 @@ export function activityRail(
   turns: readonly AgentWorkingSignal[],
   nameFor: AgentNameLookup,
   nowMs: number,
-  options: ActivityRailOptions = {}
+  options: ActivityRailOptions
 ): ActivityRail | null {
   const entries: { agent: RailAgent; order: number }[] = [];
   for (const turn of turns) {
@@ -280,7 +296,7 @@ export function activityRail(
     needsHuman: agents.some((agent) => agent.needsHuman),
     label: agents
       .map((agent) =>
-        turnHubSentence(agentLabel(agent.name), agent.state, agent.server)
+        turnHubSentence(agentLabel(agent.name), agent.state, agent.server, options.formatMessage)
       )
       .join(" "),
   };

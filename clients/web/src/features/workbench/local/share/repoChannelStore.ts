@@ -1,3 +1,5 @@
+import { currentAccountClaim, type ErasedAccount } from "@/lib/session";
+
 // 저장소별 「마지막으로 공유한 채널」(ADR-0190 D4-b 집 채널, Q4). **이 기기에만** 둔다
 // (ADR-0174): 서버는 저장소 → 채널 대응을 저장하지 않는다. 워크스페이스마다 따로이고,
 // 키는 저장소 표시 이름(마지막 경로 요소)이다. 경로·원격 URL은 받지도 저장하지도 않는다.
@@ -11,12 +13,23 @@ export interface RepoChannelStorage {
   setItem(key: string, value: string): void;
 }
 
-function defaultStorage(): RepoChannelStorage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
+/** Capture the account before a share waits for the host. */
+export function accountChannelStorage(workspaceId: string): RepoChannelStorage | null {
+  const account = currentAccountClaim();
+  if (!account || account.workspaceId.toLowerCase() !== workspaceId.toLowerCase()) return null;
+  const suffix = ":" + account.generation;
+  const current = () => currentAccountClaim()?.generation === account.generation;
+  return {
+    getItem: key => current() ? localStorage.getItem(key + suffix) : null,
+    setItem: (key, value) => { if (current()) localStorage.setItem(key + suffix, value); },
+  };
+}
+
+export function forgetChannelChoices({ workspaceId, generation }: ErasedAccount): void {
+  if (!workspaceId) return;
+  const key = KEY_PREFIX + workspaceId.toLowerCase();
+  localStorage.removeItem(key + ":" + generation);
+  localStorage.removeItem(key);
 }
 
 function read(storage: RepoChannelStorage | null, workspaceId: string): Record<string, string> {
@@ -40,7 +53,7 @@ function read(storage: RepoChannelStorage | null, workspaceId: string): Record<s
 export function lastChannelFor(
   workspaceId: string,
   repoLabel: string | null,
-  storage: RepoChannelStorage | null = defaultStorage()
+  storage: RepoChannelStorage | null = accountChannelStorage(workspaceId)
 ): string | null {
   if (!repoLabel) return null;
   return read(storage, workspaceId)[repoLabel] ?? null;
@@ -51,7 +64,7 @@ export function rememberChannelFor(
   workspaceId: string,
   repoLabel: string | null,
   channelId: string,
-  storage: RepoChannelStorage | null = defaultStorage()
+  storage: RepoChannelStorage | null = accountChannelStorage(workspaceId)
 ): void {
   if (!repoLabel || !storage) return;
   try {

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 import type { Browser, Page } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { waitForRectSettle } from "@/testing/waitForSettle";
 
 // =============================================================================
 // 이모티콘 창이 작은 창에서 화면 안에 서는가 (#5527, 검수 7c B1)
@@ -19,6 +20,8 @@ import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestK
 // 엔진은 `ENGINES`(설치된 WebKit·Chromium 전부)다. 하나도 없으면 건너뛴다(다른 브라우저 시험과 같은 규약).
 // =============================================================================
 
+const HARNESS_ENTRY = "measure/emojiPickerFit.harness.tsx";
+
 type Rig = { engine: EngineName; browser: Browser; origin: string };
 const rigs: Rig[] = [];
 let server: ViteDevServer | null = null;
@@ -29,6 +32,8 @@ beforeAll(async () => {
   cacheDir = mkdtempSync(join(tmpdir(), "oort-emoji-picker-fit-vite-"));
   server = await createServer({
     cacheDir,
+    // 앱 전체 대신 이 하네스가 쓰는 의존성만 미리 묶는다(#7648).
+    optimizeDeps: { entries: [HARNESS_ENTRY] },
     server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false },
     plugins: [{ name: "emoji-picker-fit-fixture", configureServer(vite) {
       vite.middlewares.use("/__emoji-picker-fit", async (_req, res) => {
@@ -39,7 +44,7 @@ beforeAll(async () => {
           #picker-opener{position:fixed;left:40px;width:32px;height:32px}
           body[data-at="bottom"] #picker-opener{bottom:12px}
           body[data-at="middle"] #picker-opener{top:240px}
-          </style></head><body><div id="root"></div><script type="module">import {mountEmojiPickerFitHarness} from '/measure/emojiPickerFit.harness.tsx';mountEmojiPickerFitHarness();</script></body></html>`));
+          </style></head><body><div id="root"></div><script type="module">import {mountEmojiPickerFitHarness} from '/${HARNESS_ENTRY}';mountEmojiPickerFitHarness();</script></body></html>`));
       });
     } }],
   });
@@ -49,6 +54,21 @@ beforeAll(async () => {
   if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
   const playwright = await import("playwright");
   for (const engine of ENGINES) rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }), origin: `http://127.0.0.1:${address.port}` });
+
+  // 첫 시험의 10초 이동 시한에 Vite 의존성 묶기와 모듈 변환이 들지 않도록 공유 서버를 실제 화면으로 한 번 데운다(#7648).
+  const rig = rigs[0]!;
+  const warm = await rig.browser.newContext({ serviceWorkers: "block" });
+  try {
+    const page = await warm.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("**/v1/**", (route) => route.fulfill({ json: [] }));
+    await page.goto(`${rig.origin}/__emoji-picker-fit?at=bottom&purpose=insert`, { waitUntil: "domcontentloaded", timeout: 150_000 });
+    await page.locator('[data-testid="picker"] [data-testid="expression-grid"]').waitFor({ state: "visible", timeout: 150_000 });
+    expect(errors).toEqual([]);
+  } finally {
+    await warm.close();
+  }
 }, 180_000);
 
 afterAll(async () => {
@@ -66,7 +86,7 @@ type Layout = {
   maxHeightPx: number; availablePx: number;
 };
 
-/** 고르개를 연 채로(`?at`·`?purpose`) 새 컨텍스트·창 크기에서 잰다. 열림 동작(240ms)과 Radix의 첫 자리 계산이 끝나도록 기다린다. */
+/** 고르개를 연 채로(`?at`·`?purpose`) 새 컨텍스트·창 크기에서 잰다. 격자가 서고 Radix의 자리 계산이 멈출 때까지 기다린다. */
 async function open(rig: Rig, size: { width: number; height: number }, query: string): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
   const context = await rig.browser.newContext({ viewport: size, locale: "ko-KR", reducedMotion: "reduce" });
   const page = await context.newPage();
@@ -77,15 +97,23 @@ async function open(rig: Rig, size: { width: number; height: number }, query: st
   await page.goto(`${rig.origin}/__emoji-picker-fit?${query}`);
   await page.locator('[data-testid="picker"]').waitFor();
   await page.locator('[data-testid="picker"] [role="group"] button').first().waitFor();
-  await page.waitForTimeout(700);
+  await page.locator('[data-testid="picker"] [data-testid="expression-grid"], [data-testid="picker"] .emoji-grid').first().waitFor();
+  await page.waitForFunction(() => {
+    const pop = document.querySelector<HTMLElement>('[data-testid="picker"]');
+    return pop !== null && Number.isFinite(parseFloat(getComputedStyle(pop).getPropertyValue("--radix-popover-content-available-height")));
+  });
+  await waitForRectSettle(page, '[data-testid="picker"]');
   return { page, errors, close: () => context.close() };
 }
 
 /** `oldCap`이면 고르개의 높이 상한을 옛 값(pane-md 512 고정)으로 되돌린 같은 장면을 잰다: 결함을 이 하네스가 실제로 재현하는지 보는 대조다. */
 async function measure(page: Page, oldCap = false): Promise<Layout> {
   if (oldCap) {
-    await page.evaluate(() => { document.querySelector<HTMLElement>('[data-testid="picker"]')!.style.setProperty("max-block-size", "512px"); });
-    await page.waitForTimeout(500);
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      document.querySelector<HTMLElement>('[data-testid="picker"]')!.style.setProperty("max-block-size", "512px");
+      requestAnimationFrame(() => resolve());
+    }));
+    await waitForRectSettle(page, '[data-testid="picker"]');
   }
   return page.evaluate(() => {
     const box = (el: Element | null | undefined) => {

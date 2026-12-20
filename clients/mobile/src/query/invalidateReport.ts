@@ -19,12 +19,12 @@ import type {QueryClient, QueryKey} from '@tanstack/react-query';
 // 않은 오류면 실패로 읽는다 — 화면이 「모두 실패」일 때만 오류로 말하는 피드(부분 실패는 알려진 상태)보다 엄격하다.
 // =============================================================================
 
-export interface InvalidateReport {
+interface InvalidateReport {
   status: 'success' | 'error';
   isError: boolean;
 }
 
-export interface InvalidateReportOptions {
+interface InvalidateReportOptions {
   /** 참이면 그 오류는 실패로 세지 않는다. */
   ignoreError?: (error: unknown) => boolean;
 }

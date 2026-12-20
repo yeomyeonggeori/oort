@@ -91,7 +91,7 @@ const CONTENT_PAD_BOTTOM = 48;
 const ROW_GAP = 16;
 
 /** 코어의 로그인 실패 문장(`signInFailureCopy`) — 401 과, 아무것도 답하지 않은 요청. */
-const UNAUTHORIZED = '이메일 또는 비밀번호가 맞지 않습니다.';
+const UNAUTHORIZED = '이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.';
 const UNREACHABLE = '서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요.';
 
 interface Span {
@@ -511,12 +511,14 @@ afterEach(() => {
 const TRAVEL_MS = 383;
 
 /**
- * M0 → M-b (#2819 OB2-13). The form is one tap behind the welcome screen; the
- * form itself (rows, KAV, the one scroll view) is the one these tables measured.
+ * P1a → 한 칸 입력 → M-b (#2819 · #6728). The form itself (rows, KAV, the one
+ * scroll view) is the one these tables measured.
  */
-function renderSignInForm(): void {
+function renderSignInForm(server = 'http://127.0.0.1:18586'): void {
   render(<ConnectScreen />);
   fireEvent.press(screen.getByTestId('welcome-address'));
+  fireEvent.changeText(screen.getByTestId('entry-input'), server);
+  fireEvent.press(screen.getByTestId('entry-continue'));
 }
 
 /**
@@ -682,6 +684,7 @@ describe('연결 화면 — 포커스한 칸과 주 버튼이 키보드 위에 �
 
   it('주소를 적는 동안 힌트가 서며 아래 행이 내려가도, 로그인 버튼은 키보드 위에 남는다', async () => {
     renderSignInForm();
+    fireEvent.changeText(screen.getByTestId('server-url-input'), '');
     const native = new KeyboardDouble(LARGE_EMPTY);
     await native.mount();
     await focus('server-url-input');
@@ -727,7 +730,7 @@ describe('연결 화면 — 포커스한 칸과 주 버튼이 키보드 위에 �
 });
 
 describe('키보드를 둔 채 로그인이 실패하면, 그 문장(과 다시 시도)이 창 안에 서고 한 번 낭독된다 (#2678 R1 B-1)', () => {
-  it('375pt 기본 크기 · 401: 「이메일 또는 비밀번호가 맞지 않습니다.」', async () => {
+  it('375pt 기본 크기 · 401: 「이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.」', async () => {
     expect(await failWithKeyboardUp(LARGE, 'unauthorized')).toEqual({
       text: UNAUTHORIZED,
       bannerTopAboveFloor: true,

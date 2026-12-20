@@ -9,6 +9,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
   waitFor,
 } from '@testing-library/react-native';
 import React from 'react';
@@ -67,7 +68,7 @@ function rosterMember(over: Partial<RosterMember> & {id: string}): RosterMember 
 }
 function directoryOf(selfRole: RosterMember['role']) {
   return makeDirectory([
-    rosterMember({id: SELF, displayName: '곽성재', handle: 'seongjae', role: selfRole}),
+    rosterMember({id: SELF, displayName: '한지후', handle: 'jihu', role: selfRole}),
     rosterMember({id: BOB, displayName: '밥', handle: 'bob'}),
     rosterMember({id: AGENT, kind: 'agent', displayName: '김인턴', handle: 'intern'}),
   ]);
@@ -184,6 +185,14 @@ describe('제안 카드 — 화면', () => {
     expect(mockFetchMessages).toHaveBeenCalledWith(WS, CH, {after: 40, limit: 1});
     expect(control('button', copy('PROPOSAL_ACCEPT_A11Y'))).toBeTruthy();
     expect(control('button', copy('PROPOSAL_REJECT_A11Y'))).toBeTruthy();
+    expect(
+      within(screen.getByTestId('memory-proposal'))
+        .getAllByRole('button')
+        .map(button => button.props.testID)
+        .filter(testID =>
+          ['memory-proposal-accept', 'memory-proposal-reject'].includes(testID),
+        ),
+    ).toEqual(['memory-proposal-accept', 'memory-proposal-reject']);
     expect(screen.queryByTestId('memory-proposal-self-warning')).toBeNull();
   });
 

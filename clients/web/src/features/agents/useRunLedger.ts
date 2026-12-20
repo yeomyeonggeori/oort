@@ -23,6 +23,7 @@ import {
   type DoorbellFact,
 } from "@momo/core/features/agents/runStatusLine";
 import { useSession } from "@/app/session";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { subscribeRunLedgerFrames } from "./agentRunProgressStore";
 
 // =============================================================================
@@ -122,6 +123,7 @@ export function useRunLedger(
   facts: ServerRunFacts | null
 ): RunLedgerView {
   const { workspaceId } = useSession();
+  const { formatMessage, context } = useLocaleService();
   // 서버가 모르는 run(관리형·BYOA·옛 서버)의 원장은 비어 있다. 물어볼 이유가 없다.
   const enabled = runId !== null && facts !== null;
   const open = facts !== null && isOpenRunPhase(facts.phase);
@@ -144,8 +146,10 @@ export function useRunLedger(
   }, [fingerprint, enabled]);
 
   const rows = useMemo(
-    () => (query.data === undefined ? [] : ledgerRows(query.data.events)),
-    [query.data]
+    () => (query.data === undefined ? [] : ledgerRows(query.data.events, formatMessage)),
+    // The formatter keeps its identity when the locale service replaces its context.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [query.data, formatMessage, context]
   );
   const doorbell = useMemo(() => doorbellFactOf(query.data?.events), [query.data]);
   const tools = useMemo(

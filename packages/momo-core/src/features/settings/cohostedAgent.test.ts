@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import enAiHubCatalog from "../../i18n/catalogs/en-US/aiHub.json";
+import esAiHubCatalog from "../../i18n/catalogs/es-419/aiHub.json";
+import frAiHubCatalog from "../../i18n/catalogs/fr-FR/aiHub.json";
+import jaAiHubCatalog from "../../i18n/catalogs/ja-JP/aiHub.json";
+import koAiHubCatalog from "../../i18n/catalogs/ko-KR/aiHub.json";
+import zhHansAiHubCatalog from "../../i18n/catalogs/zh-Hans/aiHub.json";
+import zhHantAiHubCatalog from "../../i18n/catalogs/zh-Hant/aiHub.json";
 import { ApiError } from "../../lib/api";
+import { findLegacyTerms } from "../ai/aiHubModel";
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock("./api", async (importOriginal) => ({
@@ -9,6 +17,7 @@ vi.mock("./api", async (importOriginal) => ({
 
 import {
   COHOSTED_COPY,
+  COHOSTED_PROMPT_LATER_NOTE_KEY,
   connectCohosted,
   connectErrorMessage,
   fetchCohostedStatus,
@@ -214,5 +223,25 @@ describe("honest labels", () => {
     expect(COHOSTED_COPY.attestNote).toContain("운영자님이 서버에 직접 선언한 값");
     expect(COHOSTED_COPY.attestNote).toContain("확인한 것이 아니에요");
     expect(COHOSTED_COPY.checklistLead).not.toContain("연결할까요");
+  });
+
+  it("places the later-connect guidance on Overview and Models and keys in all 7 locales (#6554)", () => {
+    const catalogs: Readonly<Record<string, Record<string, string>>> = {
+      "ko-KR": koAiHubCatalog,
+      "en-US": enAiHubCatalog,
+      "ja-JP": jaAiHubCatalog,
+      "zh-Hans": zhHansAiHubCatalog,
+      "zh-Hant": zhHantAiHubCatalog,
+      "es-419": esAiHubCatalog,
+      "fr-FR": frAiHubCatalog,
+    };
+    for (const [locale, catalog] of Object.entries(catalogs)) {
+      expect(catalog[COHOSTED_PROMPT_LATER_NOTE_KEY]?.trim(), locale).toBeTruthy();
+    }
+    const koNote = catalogs["ko-KR"]![COHOSTED_PROMPT_LATER_NOTE_KEY]!;
+    expect(koNote).toContain("개요");
+    expect(koNote).toContain("모델과 키");
+    expect(koNote).not.toContain("맨 위에서");
+    expect(findLegacyTerms(koNote)).toEqual([]);
   });
 });

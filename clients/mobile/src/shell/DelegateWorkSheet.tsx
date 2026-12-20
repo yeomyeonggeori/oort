@@ -67,6 +67,7 @@ import {
 } from '../features/work/delegate/session';
 import {teamBoardKey} from '../features/work/teamBoard/useTeamBoard';
 import {useHostedConnections} from '../features/hostedAgents/queries';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useChannels, useDirectory} from '../features/workspace/queries';
 import {haptics} from '../lib/haptics';
 import {useSession} from '../session/useSession';
@@ -205,6 +206,7 @@ function SheetBody({
   onClose: () => void;
   onSubmitted: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const {member, workspaceId} = useSession();
   const client = useQueryClient();
@@ -711,6 +713,7 @@ function SheetBody({
             <Sentence style={styles.destinationValue}>
               {selected !== null && resolvedChannel !== null
                 ? destinationLine(
+                    formatMessage,
                     selected.member.displayName,
                     resolvedChannel,
                     directory,

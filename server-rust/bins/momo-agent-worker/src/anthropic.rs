@@ -954,8 +954,8 @@ mod tests {
                     role: "assistant".into(),
                     content: "이전 답".into(),
                 },
-                ChatMessage::user("[성재] 첫째"),
-                ChatMessage::user("[성재] @hermes 둘째"),
+                ChatMessage::user("[멤버 A] 첫째"),
+                ChatMessage::user("[멤버 A] @hermes 둘째"),
             ],
             max_tokens: Some(512),
             tools: vec![
@@ -973,7 +973,7 @@ mod tests {
             json!([
                 {"role":"user","content":"(이전 대화)"},
                 {"role":"assistant","content":"이전 답"},
-                {"role":"user","content":"[성재] 첫째\n\n[성재] @hermes 둘째"},
+                {"role":"user","content":"[멤버 A] 첫째\n\n[멤버 A] @hermes 둘째"},
             ]),
             "system lifted out, same-role turns merged, user first"
         );

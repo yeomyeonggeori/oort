@@ -18,8 +18,8 @@ import {
 import {runStateWord} from '@momo/core/features/agents/runWaiting';
 import {
   agentLabel,
-  TURN_STALE_SENTENCE,
-  UNKNOWN_AGENT_NAME,
+  turnStaleSentence,
+  unknownAgentName,
 } from '@momo/core/features/agents/turnCopy';
 import {nextRunDeadlineMs} from '@momo/core/features/agents/runDeadline';
 import {workToolRecord} from '@momo/core/features/agents/workTimeline';
@@ -43,6 +43,7 @@ import {
   type Palette,
 } from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {RunLedgerLiveActivitySection} from '../../liveActivity/LiveActivityControls';
 import {useRealtime} from '../../realtime/RealtimeProvider';
 import {useSession} from '../../session/useSession';
 import {useRunRow} from './agentRunProgressStore';
@@ -87,18 +88,24 @@ const NO_EVENTS: readonly AgentRunLedgerEvent[] = [];
 //   빼고 개수만 남긴다. 끝난 run은 더 바뀌지 않으므로 그 줄이 없다.
 // ==============================================================================
 
-export const RUN_LEDGER_SHEET_TITLE = '작업 기록';
+const RUN_LEDGER_SHEET_TITLE = '작업 기록';
 const RUN_LEDGER_CLOSE_LABEL = `${RUN_LEDGER_SHEET_TITLE} 닫기`;
 
 export function RunLedgerSheet({
   progress,
   directory,
   onClose,
+  requesterId,
+  isMine,
 }: {
   /** 연 순간의 run. 스토어가 더 새 답을 갖고 있으면 그것을 쓴다. */
   progress: AgentRunProgress;
   directory: Directory;
   onClose: () => void;
+  /** 트리거 메시지 작성자(알고 있을 때). 내 작업 따라보기 스위치 노출 판정에 쓴다. */
+  requesterId?: string;
+  /** 명시적 내 작업 판정(알고 있을 때). */
+  isMine?: boolean;
 }): React.JSX.Element {
   return (
     <PageSheet
@@ -106,7 +113,13 @@ export function RunLedgerSheet({
       accessibilityLabel={RUN_LEDGER_SHEET_TITLE}
       scrimLabel={RUN_LEDGER_CLOSE_LABEL}
       testID="run-ledger-sheet">
-      <SheetBody progress={progress} directory={directory} onClose={onClose} />
+      <SheetBody
+        progress={progress}
+        directory={directory}
+        onClose={onClose}
+        requesterId={requesterId}
+        isMine={isMine}
+      />
     </PageSheet>
   );
 }
@@ -115,10 +128,14 @@ export function SheetBody({
   progress: opened,
   directory,
   onClose,
+  requesterId,
+  isMine,
 }: {
   progress: AgentRunProgress;
   directory: Directory;
   onClose: () => void;
+  requesterId?: string;
+  isMine?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -142,8 +159,8 @@ export function SheetBody({
   const data = query.data;
   const events = data?.events ?? NO_EVENTS;
   const rows = useMemo(
-    () => (data === undefined ? [] : ledgerRows(data.events)),
-    [data],
+    () => (data === undefined ? [] : ledgerRows(data.events, formatMessage)),
+    [data, formatMessage],
   );
   // 「에이전트 보고」·「oort 기록」 칸의 재료. 아직 읽은 원장이 없으면 null(칸이 서지 않는다).
   const activity = useMemo(
@@ -156,7 +173,7 @@ export function SheetBody({
   const nowMs = Date.now();
   useRerenderAt(open ? nextRunDeadlineMs({facts, events, nowMs, live: connected}) : null);
   // 시트는 1분 단위로만 말한다(`minutesOnly`): 초를 말하려면 초마다 다시 그려야 한다.
-  const detail = runPhaseDetail(facts, nowMs, {minutesOnly: true});
+  const detail = runPhaseDetail(facts, nowMs, formatMessage, {minutesOnly: true});
   // 건강 줄(#4657): 서버가 적어 둔 사실만으로 말한다. 시간 신호는 연결이 살아 있을 때만 센다. 말할 신호가 없으면 줄이 서지 않는다.
   // 머리의 근거 글이 이미 「마지막 보고 n분 전」을 말하므로 이 줄은 그 시간을 되풀이하지 않는다.
   const healthLine = workHealthLine(
@@ -165,7 +182,7 @@ export function SheetBody({
     {lastReportShownElsewhere: true},
   );
   const name = agentLabel(
-    memberNameParts(directory, progress.agentMemberId, UNKNOWN_AGENT_NAME),
+    memberNameParts(directory, progress.agentMemberId, unknownAgentName(formatMessage)),
   );
   const summary = progress.triggerSummary?.trim();
   const empty = runEmptyState(progress);
@@ -186,7 +203,7 @@ export function SheetBody({
             style={styles.stale}
             lineBreakStrategyIOS="hangul-word"
             testID="run-ledger-stale">
-            {TURN_STALE_SENTENCE}
+            {turnStaleSentence(formatMessage)}
           </Text>
         ) : null}
         <GroupCard>
@@ -218,7 +235,7 @@ export function SheetBody({
                   ]}
                   testID="run-ledger-phase">
                   {/* 홈 카드·웹 패널 머리 칩과 같은 낱말 고르기(`runStateWord`, design-review #4285 r1 H5). */}
-                  {runStateWord(facts, nowMs)}
+                  {runStateWord(facts, nowMs, undefined, formatMessage)}
                 </Text>
               </View>
               {detail !== undefined ? (
@@ -246,6 +263,18 @@ export function SheetBody({
             ) : null}
           </View>
         </GroupCard>
+
+        <RunLedgerLiveActivitySection
+          workspaceId={workspaceId}
+          channelId={progress.channelId}
+          runId={progress.id}
+          agentMemberId={progress.agentMemberId}
+          agentName={name}
+          phase={progress.phase}
+          requesterId={requesterId}
+          isMine={isMine}
+          systemRun={progress.system}
+        />
 
         <View style={styles.section} testID="run-ledger-record">
           <GroupLabel>기록</GroupLabel>

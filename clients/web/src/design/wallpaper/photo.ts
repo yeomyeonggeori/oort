@@ -26,8 +26,8 @@ import type { DecodedPhoto, EncodedPhoto, PhotoPorts } from "@momo/core/design/w
 // 이 모듈에는 `fetch`·`XMLHttpRequest`·업로드 경로가 없다(시험이 소스를 읽어 단정한다). 사진은 이 기기를 떠나지 않는다.
 // =============================================================================
 
-export type PhotoSource = Blob;
-export type PhotoBytes = Blob;
+type PhotoSource = Blob;
+type PhotoBytes = Blob;
 
 async function decodeBitmap(file: Blob): Promise<ImageBitmap | null> {
   try {

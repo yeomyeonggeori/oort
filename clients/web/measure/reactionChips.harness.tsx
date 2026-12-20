@@ -1,9 +1,12 @@
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { createRoot } from "react-dom/client";
 import { FIXTURE_EXPRESSIONS, FIXTURE_LIST, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
 import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
 import type { Expression, ExpressionImage as Picture, ExpressionList } from "@momo/core/features/expressions/types";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { ExpressionStore } from "@/features/expressions/ExpressionStore";
+import { ExpressionImage } from "@/features/expressions/ExpressionImage";
 import type { ExpressionTransport } from "@/features/expressions/transport";
 import { ExpressionsContext } from "@/features/expressions/context";
 import { ReactionChips } from "@/features/timeline/ReactionChips";
@@ -88,14 +91,18 @@ export async function mountReactionChipsHarness() {
 
   const directory = makeDirectory([]);
   const rowChips = items.map((item) => ({ emoji: `:${item.name}:`, count: 1, mine: false, memberIds: [] as string[] }));
+  const locale = await koreanLocale();
   createRoot(document.getElementById("root")!).render(
-    <ExpressionsContext.Provider value={store}>
-      {query.get("spacer") === "1" && <div id="spacer" />}
-      {Array.from({ length: rows }, (_, row) => (
-        <div key={row} data-testid="message-row">
-          <ReactionChips chips={rowChips} directory={directory} myMemberId={undefined} onToggle={() => {}} />
-        </div>
-      ))}
-    </ExpressionsContext.Provider>,
+    <LocaleProvider locale={locale}>
+      <ExpressionsContext.Provider value={store}>
+        {query.get("spacer") === "1" && <div id="spacer" />}
+        {query.has("large") && <ExpressionImage item={items[0]} size="large" />}
+        {Array.from({ length: rows }, (_, row) => (
+          <div key={row} data-testid="message-row">
+            <ReactionChips chips={rowChips} directory={directory} myMemberId={undefined} onToggle={() => {}} />
+          </div>
+        ))}
+      </ExpressionsContext.Provider>
+    </LocaleProvider>,
   );
 }

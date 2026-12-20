@@ -3,12 +3,24 @@
 // 어떤 낱말이 서도 같은 크기, 머리 줄이 이미 있는 행에만 서고 줄바꿈이 없다, 성공으로 끝나면 칩이 없고(#5382) 칩 자리가 비어도
 // 머리 줄의 모양이 그대로다.
 
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageCopy} from '@momo/core/testkit/i18n';
 import {
   TRIGGER_CHIP_FACES,
-  triggerChip,
+  triggerChip as rawTriggerChip,
   type TriggerChip,
+  type TriggerChipContext,
 } from '@momo/core/features/agents/triggerChip';
+import type {AgentNameLookup} from '@momo/core/features/agents/turnCopy';
 import type {AgentRunProgress, Message, RosterMember, ThreadRollup} from '@momo/core/lib/api';
+
+const ko = createMessageCopy({messageLocale: 'ko-KR', catalog: koCatalog});
+const triggerChip = (
+  runs: readonly AgentRunProgress[],
+  nameFor: AgentNameLookup,
+  nowMs: number,
+  context: Omit<TriggerChipContext, 'formatMessage'> = {},
+) => rawTriggerChip(runs, nameFor, nowMs, {formatMessage: ko, ...context});
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {cleanup, render, screen} from '@testing-library/react-native';
 import React from 'react';
@@ -24,6 +36,9 @@ const NOW = 1_760_000_000_000;
 const SELF = '11111111-1111-4111-8111-111111111111';
 const BOT = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const MSG = '22222222-2222-4222-8222-222222222222';
+// 머리 줄의 칩은 **남이** 에이전트를 부른 글의 모양이다(#6187 — 내 글은 이름 줄이 없어 칩이 말풍선 왼쪽 칸에 선다, `phoneSideLayout.test.tsx`).
+// 그래서 머리 줄을 재는 시험은 글쓴이가 아닌 사람의 눈으로 본다.
+const VIEWER = '33333333-3333-4333-8333-333333333333';
 const DIRECTORY = makeDirectory(
   [
     {id: SELF, kind: 'human', displayName: '이도현', handle: 'dohyun'},
@@ -132,14 +147,17 @@ describe('성공으로 끝나면 칩이 없다 (#5382)', () => {
         nowMs={NOW}
         requestChip={chip}
         runStatus={runs}
-        actions={{myMemberId: SELF, onOpenThread: jest.fn()} as unknown as MessageRowActions}
+        actions={{myMemberId: VIEWER, onOpenThread: jest.fn()} as unknown as MessageRowActions}
       />,
     );
   const succeeded = () => run({status: 'succeeded', phase: 'succeeded'});
   const failed = () => run({id: 'run-2', status: 'failed', phase: 'failed'});
-  /** 시각에서 올라가며 처음 만나는 「줄바꿈을 정하는」 상자 = 머리 줄의 모양. */
+  /**
+   * 이름에서 올라가며 처음 만나는 「줄바꿈을 정하는」 상자 = 머리 줄의 모양. 예전에는 시각에서 올라갔다 — 폰 말풍선 배치에서 남의 글의
+   * 시각은 이름 줄이 아니라 말풍선 옆이라(#6188) 머리 줄을 이름이 짚는다.
+   */
   const headShape = () => {
-    let node: ReturnType<typeof screen.getByTestId> | null = screen.getByTestId('row-time', HIDDEN).parent;
+    let node: ReturnType<typeof screen.getByTestId> | null = screen.getByText('이도현').parent;
     while (node !== null) {
       const style = StyleSheet.flatten(node.props.style) as {flexWrap?: string; alignItems?: string} | undefined;
       if (style?.flexWrap !== undefined) return {flexWrap: style.flexWrap, alignItems: style.alignItems};
@@ -189,7 +207,14 @@ describe('성공으로 끝나면 칩이 없다 (#5382)', () => {
   it('이어지는 행에는 성공 뒤에도 칩도 머리 줄도 서지 않는다', () => {
     mount([succeeded()], triggerChip([succeeded()], nameFor, NOW), false);
     expect(screen.queryByTestId('request-status-chip')).toBeNull();
-    expect(screen.queryByTestId('row-time', HIDDEN)).toBeNull();
+    // 머리 줄(이름)이 없다. 이 행 혼자 묶음의 맨 아래 덩어리라 시각은 서지만(#6188) 이름 줄이 아니라 말풍선 옆 칸이다.
+    expect(screen.queryByText('이도현')).toBeNull();
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    for (const time of screen.queryAllByTestId('row-time', HIDDEN)) {
+      let node: typeof time | null = time;
+      while (node !== null && node.props.testID !== 'row-side-meta') node = node.parent;
+      expect(node).not.toBeNull();
+    }
   });
 });
 
@@ -205,7 +230,7 @@ describe('칩이 서는 머리 줄 (#4620 B)', () => {
         nowMs={NOW}
         requestChip={chip}
         runStatus={[]}
-        actions={{myMemberId: SELF} as unknown as MessageRowActions}
+        actions={{myMemberId: VIEWER} as unknown as MessageRowActions}
       />,
     );
     // 칩에서 올라가며 처음 만나는 「줄바꿈을 정하는」 상자가 머리 줄이다.
@@ -226,7 +251,7 @@ describe('칩이 서는 머리 줄 (#4620 B)', () => {
         nowMs={NOW}
         requestChip={chip}
         runStatus={[]}
-        actions={{myMemberId: SELF} as unknown as MessageRowActions}
+        actions={{myMemberId: VIEWER} as unknown as MessageRowActions}
       />,
     );
     expect(screen.queryByTestId('request-status-chip')).toBeNull();

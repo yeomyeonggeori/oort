@@ -57,33 +57,33 @@ name: 00-login
       id: "qr-connect-button"
     timeout: 180000
 
-# M0 환영 (#2819): QR is the lead; the address form is one tap behind
-# 「주소로 로그인」. Asserting the question pins the new first screen.
-- assertVisible: "데스크탑의 QR을 찍어 연결해요."
-# Debug LogBox strip first (subflows/dismiss-dev-logbox.yaml): 「주소로 로그인」 sits
+# P1a 시작 (#2819 · #6728): QR is the lead; the single-field address/invite
+# entry sits behind 「주소 · 초대 링크로 들어가기」. Asserting the heading pins P1a.
+- assertVisible: "oort 시작하기"
+# Debug LogBox strip first (subflows/dismiss-dev-logbox.yaml): the link sits
 # on the same bottom band, and a tap made while the strip is up is swallowed — the
-# tap reports COMPLETED, `server-url-input` never shows, and this flow dies on the
+# tap reports COMPLETED, `entry-input` never shows, and this flow dies on the
 # 10s wait below (11-01 verification, 3 of 3 cold runs).
 - runFlow: subflows/dismiss-dev-logbox.yaml
 - tapOn:
     id: "welcome-address"
 - extendedWaitUntil:
     visible:
+      id: "entry-input"
+    timeout: 10000
+- tapOn:
+    id: "entry-input"
+- inputText: ${SERVER_URL}
+- tapOn:
+    id: "entry-continue"
+- extendedWaitUntil:
+    visible:
       id: "server-url-input"
     timeout: 10000
 
-# The server address is TYPED rather than deep-linked. `oort://join?server=…`
-# is the supported prefill and it parses correctly, but it cannot be used here —
-# see the "deep link" note in the MAESTRO-1 PR body: a warm link never reaches
-# JS on this build, and a cold one relaunches the app WITHOUT the RCT_jsLocation
-# argument above, so the app comes up on a red "No script URL provided" box.
-- tapOn:
-    id: "server-url-input"
-- inputText: ${SERVER_URL}
-
-# The hint is the screen's own echo of what it will actually call. Asserting the
-# resolved URL (not just "some hint appeared") is what makes this step evidence
-# that the app is pointed at THIS lane's stack and not a leftover address.
+# The server address is already filled from `entry-input` above, and the hint
+# echoes the resolved URL so this step proves the app points at THIS lane's
+# stack and not a leftover address.
 - assertVisible:
     id: "server-url-hint"
 - assertVisible: "요청 주소: ${SERVER_URL}/v1/…"

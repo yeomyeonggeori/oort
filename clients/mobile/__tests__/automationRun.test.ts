@@ -263,8 +263,8 @@ describe('Maestro 흐름 — launchApp 마다 -momoAutomation 이 실려 있다'
         if (!carriesAutomationArgument(block)) offenders.push(`${path.relative(MAESTRO_DIR, file)} #${index + 1}`);
       });
     }
-    // 이 시험이 아무것도 안 세고 통과하지 못하게: 지금 흐름은 launchApp 이 스무 개 넘게 있다.
-    expect(counted).toBeGreaterThanOrEqual(20);
+    // 이 시험이 아무것도 안 세고 통과하지 못하게: 레인이 부르는 흐름만 남긴 뒤(#6293) launchApp 은 아홉 개다.
+    expect(counted).toBeGreaterThanOrEqual(9);
     expect(offenders).toEqual([]);
   });
 

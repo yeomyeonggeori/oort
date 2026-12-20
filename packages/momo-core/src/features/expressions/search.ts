@@ -1,11 +1,11 @@
+import koreanSearch from "./koreanSearch.json";
 import type { Expression } from "./types";
 import type { ExpressionUsage } from "./usage";
 
-const INITIALS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
 export function koreanInitials(value: string): string {
   return Array.from(value.normalize("NFC"), (char) => {
     const code = char.codePointAt(0)! - 0xac00;
-    return code >= 0 && code <= 11171 ? INITIALS[Math.floor(code / 588)] : char;
+    return code >= 0 && code <= 11171 ? koreanSearch.initials[Math.floor(code / 588)] : char;
   }).join("");
 }
 

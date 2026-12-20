@@ -1,3 +1,5 @@
+import { contrast } from '@momo/core/design/color';
+import { blend } from '@momo/core/design/scrim';
 import type {
   Member,
   Message,
@@ -12,11 +14,13 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react-native';
 import React from 'react';
-import { AccessibilityInfo, Linking, Share } from 'react-native';
+import { AccessibilityInfo, Linking, Share, StyleSheet } from 'react-native';
 
-import { TOUCH_TARGET } from '../src/design/tokens';
+import { FixedScheme } from '../src/design/theme';
+import { rgbaToHex8, TOUCH_TARGET } from '../src/design/tokens';
 import { AttachmentList } from '../src/features/attachments/AttachmentList';
 import { resetAttachmentContentForTest } from '../src/features/attachments/content';
 import { SAVE_RECEIPT_MS } from '../src/features/attachments/useSaveAttachment';
@@ -258,12 +262,12 @@ describe('미리보기와 내려받기는 상태를 숨기지 않는다', () => 
     expect(screen.getByTestId('attachment-item')).toBeTruthy();
   });
 
-  it('idle → 진행률 → 실패 → 재시도 → iOS 공유시트를 실측한다', async () => {
+  it('idle → 진행률 → 실패(장면 ④) → 다시 → 받았어요(장면 ③) → 공유 시트를 실측한다', async () => {
     fileSystem.__state.failure = new Error('network');
     fileSystem.__state.progress = [{ bytesWritten: 1, totalBytes: 4 }];
     render(<AttachmentList channelId="ch" attachments={[attachment()]} />);
     const item = screen.getByTestId('attachment-item');
-    expect(screen.getByTestId('attachment-download-idle')).toBeTruthy();
+    expect(screen.getByTestId('attachment-download-idle').props.children).toBe('내려받기');
     expect(flatten(item.props.style).minHeight).toBe(TOUCH_TARGET);
 
     fireEvent.press(item);
@@ -273,9 +277,16 @@ describe('미리보기와 내려받기는 상태를 숨기지 않는다', () => 
     await waitFor(() =>
       expect(screen.getByTestId('attachment-download-failed')).toBeTruthy(),
     );
+    expect(screen.getByTestId('attachment-download-retry')).toBeTruthy();
 
     fileSystem.__state.failure = null;
-    fireEvent.press(item);
+    fireEvent.press(screen.getByTestId('attachment-download-retry'));
+    await waitFor(() =>
+      expect(screen.getByTestId('attachment-download-ready')).toBeTruthy(),
+    );
+    expect(Share.share).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByTestId('attachment-card-share'));
     await waitFor(() => expect(Share.share).toHaveBeenCalledTimes(1));
     expect(Share.share).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -283,8 +294,9 @@ describe('미리보기와 내려받기는 상태를 숨기지 않는다', () => 
         url: expect.stringMatching(/^file:/),
       }),
     );
+    // #6675: 공유 시트를 닫아도 카드는 「받았어요」 상태를 지킨다.
     await waitFor(() =>
-      expect(screen.getByTestId('attachment-download-idle')).toBeTruthy(),
+      expect(screen.getByTestId('attachment-download-ready')).toBeTruthy(),
     );
   });
 });
@@ -304,7 +316,7 @@ describe('첨부 탭과 메시지 롱프레스는 서로의 행동을 훔치지 
     );
     const item = screen.getByTestId('attachment-item');
     fireEvent.press(item);
-    await waitFor(() => expect(Share.share).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('attachment-download-ready')).toBeTruthy());
     expect(onOpenThread).not.toHaveBeenCalled();
 
     fireEvent(screen.getByTestId('message-row'), 'touchStart', {
@@ -312,9 +324,9 @@ describe('첨부 탭과 메시지 롱프레스는 서로의 행동을 훔치지 
     });
     fireEvent(item, 'longPress');
     expect(screen.getByTestId('message-action-sheet')).toBeTruthy();
-    // 손을 뗄 때 따라오는 탭은 다운로드를 한 번 더 시작하지 않는다.
+    // 손을 뗄 때 따라오는 탭은 열기·공유를 시작하지 않는다.
     await act(async () => fireEvent.press(item));
-    expect(Share.share).toHaveBeenCalledTimes(1);
+    expect(Share.share).not.toHaveBeenCalled();
   });
 });
 
@@ -358,6 +370,57 @@ describe('Buzz 식 첨부 (#3820)', () => {
     expect(screen.queryByTestId('attachment-viewer')).toBeNull();
   });
 
+  function photoGrid(length: number) {
+    return <AttachmentList channelId="ch" shape={{mine: true, conversation: 'dm', cornerPosition: 'single',
+      shapePosition: 'single', showName: false, avatarSize: 0,
+      corners: {topLeft: 18, topRight: 18, bottomLeft: 18, bottomRight: 18}}}
+      attachments={Array.from({length}, (_, i) =>
+        attachment({id: String(i), name: 'p.png', mime: 'image/png', sizeBytes: 4096}))} />;
+  }
+
+  describe.each(['light', 'dark'] as const)('A-2 사진 격자 (%s)', scheme => {
+    it.each([
+      {length: 6, label: null},
+      {length: 7, label: '+1'},
+      {length: 8, label: '+2'},
+    ])('$length장일 때 여섯째 칸의 남은 장수와 흰 사진 위 대비를 확인해요', async ({length, label}) => {
+      render(<FixedScheme scheme={scheme}>{photoGrid(length)}</FixedScheme>);
+      const tiles = screen.getAllByTestId('attachment-preview');
+      expect(tiles).toHaveLength(6);
+      await waitFor(() => expect(screen.getAllByTestId('attachment-preview-image')).toHaveLength(6));
+      const grid = within(screen.getByTestId('attachment-image-group'));
+      expect(grid.queryAllByText(/.+/)).toHaveLength(label === null ? 0 : 1);
+      if (label === null) return;
+
+      const count = within(tiles[5]).getByText(label);
+      const ink = StyleSheet.flatten(count.props.style);
+      // Text를 감싼 React 컴포넌트를 건너뛰고 바로 뒤에 그려진 덮개를 읽어요.
+      let parent = count.parent;
+      while (parent && typeof parent.type !== 'string') parent = parent.parent;
+      const cover = StyleSheet.flatten(parent?.props.style);
+      const rgba = rgbaToHex8(cover.backgroundColor);
+      const alpha = parseInt(rgba.slice(7), 16) / 255;
+      // blend는 앞 여섯 자리만 읽으므로 글자색의 알파를 놓치지 않게 해요.
+      expect(ink.color).toMatch(/^#[0-9a-f]{6}$/i);
+      const onWhite = (opacity: number) => {
+        const background = blend(rgba.slice(0, 7), '#ffffff', opacity * (cover.opacity ?? 1));
+        const text = blend(ink.color, background, ink.opacity ?? 1);
+        return contrast(text, background);
+      };
+      expect(onWhite(alpha)).toBeGreaterThanOrEqual(4.5);
+      expect(onWhite(0)).toBeLessThan(4.5);
+    });
+  });
+
+  it('A-2: 여덟 장 중 여섯째 +2를 열어도 보기에는 여덟 장이 남아요', async () => {
+    render(photoGrid(8));
+    const items = screen.getAllByTestId('attachment-item');
+    expect(items).toHaveLength(6);
+    expect(flatten(screen.getByText('+2').props.style).fontSize).toBe(18);
+    fireEvent.press(screen.getByText('+2'));
+    expect((await screen.findByTestId('attachment-viewer-position')).props.children).toBe('8장 중 6번');
+  });
+
   it('여러 장은 한 묶음 격자이고 누른 장에서 시작한다', async () => {
     render(
       <AttachmentList
@@ -374,8 +437,8 @@ describe('Buzz 식 첨부 (#3820)', () => {
   });
 });
 
-// ---- 파일 카드의 「저장」 (#5209) ------------------------------------------------------------------------------------------
-describe('파일 카드의 ↓ 는 「저장」이다 — 카드 탭(공유)과 따로 눌린다', () => {
+// ---- 파일 카드의 받은 뒤 동작 (#5209 · #6675) ------------------------------------------------------------------------------
+describe('파일 카드는 받은 뒤 「열기」 · 「공유」 · 「파일에 저장」을 갈라 보인다', () => {
   interface PickMock {
     __files: Set<string>;
     __state: {
@@ -387,19 +450,27 @@ describe('파일 카드의 ↓ 는 「저장」이다 — 카드 탭(공유)과 
   }
   const fs = fileSystem as unknown as PickMock;
   const save = () => screen.getByTestId('attachment-card-save');
+  const shareBtn = () => screen.getByTestId('attachment-card-share');
   const line = () => screen.queryByTestId('attachment-save-status')?.props.children;
   // 8 MB 를 넘는 래스터 이미지는 인라인 그림이 아니라 파일 카드로 서지만 **사진 갈래**다(보관함이 받는다). 영상(mp4·mov)은 #5208 이후 재생 카드이고
   // ↓ 가 없다 — 영상의 저장은 뷰어 [저장]이다(`attachmentVideoSave.test.tsx`).
   const BIG_PHOTO = attachment({ id: 'b1', name: '큰사진.jpg', mime: 'image/jpeg', sizeBytes: 9 * 1024 * 1024 });
   const SVG = attachment({ id: 's1', name: '로고.svg', mime: 'image/svg+xml', sizeBytes: 1024 });
 
-  it('PDF: ↓ 는 파일 앱에서 위치를 고르게 하고 첨부 이름으로 복사한다 — 공유 시트는 열리지 않는다', async () => {
+  async function downloadFirst(): Promise<void> {
+    fireEvent.press(screen.getByTestId('attachment-item'));
+    await screen.findByTestId('attachment-ready-actions');
+  }
+
+  it('PDF: 받은 뒤 「파일에 저장」은 파일 앱에서 위치를 고르게 하고 첨부 이름으로 복사한다 — 다시 받지 않고 공유 시트도 열리지 않는다', async () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     render(<AttachmentList channelId="ch" attachments={[attachment()]} />);
-    expect(save().props.accessibilityLabel).toBe('파일에 저장');
+    await downloadFirst();
+    expect(save().props.accessibilityLabel).toBe('배포-결과.pdf 파일에 저장');
     expect(save().props.accessibilityRole).toBe('button');
     fireEvent.press(save());
     await waitFor(() => expect(line()).toBe('파일에 저장했어요'));
+    expect(fs.__state.downloads).toHaveLength(1);
     expect(fs.__state.pickCalls).toBe(1);
     // 사람의 폴더에는 캐시 이름(첨부 id 가 앞에 붙는다)이 아니라 사람이 보던 이름으로 선다.
     const target = new fs.File(new fs.File('file:///picked'), '배포-결과.pdf');
@@ -407,30 +478,34 @@ describe('파일 카드의 ↓ 는 「저장」이다 — 카드 탭(공유)과 
     expect(Share.share).not.toHaveBeenCalled();
     expect(mediaLibrary.saveToLibraryAsync).not.toHaveBeenCalled();
     expect(announce).toHaveBeenCalledWith('파일에 저장했어요');
-    // 영수증은 걷힌 뒤 원래 줄(「첨부파일 내려받기」)로 돌아온다 — 실제 걷힘은 훅 시험이 시계로 잰다.
   });
 
-  it('카드 탭은 지금처럼 공유 시트다 — ↓ 와 서로의 일을 하지 않는다', async () => {
+  it('받은 뒤 「공유」는 공유 시트다 — 저장과 서로의 일을 하지 않고 다시 받지 않는다', async () => {
     render(<AttachmentList channelId="ch" attachments={[attachment()]} />);
-    fireEvent.press(screen.getByTestId('attachment-item'));
+    await downloadFirst();
+    fireEvent.press(shareBtn());
     await waitFor(() => expect(Share.share).toHaveBeenCalledTimes(1));
+    expect(fs.__state.downloads).toHaveLength(1);
     expect(fs.__state.pickCalls).toBe(0);
     expect(mediaLibrary.saveToLibraryAsync).not.toHaveBeenCalled();
   });
 
-  it('폴더 선택 창을 닫으면 실패가 아니다 — 줄은 그대로다', async () => {
+  it('폴더 선택 창을 닫으면 실패가 아니다 — 카드는 「받았어요」 상태를 지킨다', async () => {
     fs.__state.pick.cancel = true;
     render(<AttachmentList channelId="ch" attachments={[attachment()]} />);
+    await downloadFirst();
     fireEvent.press(save());
     await waitFor(() => expect(fs.__state.pickCalls).toBe(1));
     await act(async () => {});
     expect(line()).toBeUndefined();
-    expect(screen.getByTestId('attachment-download-idle')).toBeTruthy();
+    expect(screen.getByTestId('attachment-download-ready')).toBeTruthy();
+    expect(screen.getByTestId('attachment-ready-actions')).toBeTruthy();
   });
 
-  it('큰 사진(파일 카드): ↓ 는 사진 보관함에 더한다 — 처음 한 번 추가 전용으로 묻고, 파일 앱 창은 열지 않는다', async () => {
+  it('큰 사진(파일 카드): 받은 뒤 「사진에 저장」은 사진 보관함에 더한다 — 처음 한 번 추가 전용으로 묻고, 파일 앱 창은 열지 않는다', async () => {
     render(<AttachmentList channelId="ch" attachments={[BIG_PHOTO]} />);
-    expect(save().props.accessibilityLabel).toBe('사진에 저장');
+    await downloadFirst();
+    expect(save().props.accessibilityLabel).toBe('큰사진.jpg 사진에 저장');
     fireEvent.press(save());
     await waitFor(() => expect(line()).toBe('사진에 저장했어요'));
     expect(mediaLibrary.requestPermissionsAsync.mock.calls).toEqual([[true]]);
@@ -441,55 +516,45 @@ describe('파일 카드의 ↓ 는 「저장」이다 — 카드 탭(공유)과 
 
   it('SVG 는 보관함이 읽지 못한다 — 처음부터 파일 갈래다', async () => {
     render(<AttachmentList channelId="ch" attachments={[SVG]} />);
-    expect(save().props.accessibilityLabel).toBe('파일에 저장');
+    await downloadFirst();
+    expect(save().props.accessibilityLabel).toBe('로고.svg 파일에 저장');
     fireEvent.press(save());
     await waitFor(() => expect(line()).toBe('파일에 저장했어요'));
     expect(mediaLibrary.saveToLibraryAsync).not.toHaveBeenCalled();
     expect(mediaLibrary.requestPermissionsAsync).not.toHaveBeenCalled();
   });
 
-  it('거부: 내려받지 않고 「설정 열기」 줄이 서서 남고, 누르면 설정 앱으로 간다', async () => {
+  it('거부: 사진 보관함에 쓰지 않고 「설정 열기」 단추가 서서 남고, 누르면 설정 앱으로 간다', async () => {
     mediaLibrary.__state.addAnswer = { status: 'denied', accessPrivileges: 'none', granted: false, canAskAgain: false };
     const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
     render(<AttachmentList channelId="ch" attachments={[BIG_PHOTO]} />);
+    await downloadFirst();
     fireEvent.press(save());
-    await waitFor(() => expect(line()).toBe('사진 접근이 꺼져 있어요 · 설정 열기'));
-    expect(fs.__state.downloads).toHaveLength(0);
+    await waitFor(() => expect(line()).toBe('사진 접근이 꺼져 있어요'));
     expect(mediaLibrary.saveToLibraryAsync).not.toHaveBeenCalled();
     fireEvent.press(screen.getByTestId('attachment-save-settings'));
     expect(open).toHaveBeenCalledTimes(1);
   });
 
-  it('실패: 줄이 말하고 ↓ 를 다시 누르면 다시 시도한다', async () => {
+  it('실패: 까닭과 「다시」 단추가 서고, 「다시」를 누르면 저장을 다시 시도한다 — 공유 시트가 열리지 않는다', async () => {
     mediaLibrary.__state.addPermission = { status: 'granted' };
     mediaLibrary.__state.saveFailure = new Error('boom');
     render(<AttachmentList channelId="ch" attachments={[BIG_PHOTO]} />);
+    await downloadFirst();
     fireEvent.press(save());
-    await waitFor(() => expect(line()).toBe('저장하지 못했어요 · 다시 시도'));
-    mediaLibrary.__state.saveFailure = null;
-    fireEvent.press(save());
-    await waitFor(() => expect(line()).toBe('사진에 저장했어요'));
-  });
-
-  it('실패 줄의 「다시 시도」를 누르면 저장을 다시 한다 — 카드가 쥔 탭(공유 시트)이 열리지 않는다 (#5273, 검수 4회차 M1)', async () => {
-    mediaLibrary.__state.addPermission = { status: 'granted' };
-    mediaLibrary.__state.saveFailure = new Error('boom');
-    render(<AttachmentList channelId="ch" attachments={[BIG_PHOTO]} />);
-    fireEvent.press(save());
-    await waitFor(() => expect(line()).toBe('저장하지 못했어요 · 다시 시도'));
+    await waitFor(() => expect(screen.getByTestId('attachment-action-error').props.children).toBe('사진에 저장하지 못했어요'));
     expect(mediaLibrary.saveToLibraryAsync).toHaveBeenCalledTimes(1);
-    const role = screen.queryByTestId('attachment-save-retry')?.props.accessibilityRole;
-    mediaLibrary.__state.saveFailure = null;
+    const retry = screen.getByTestId('attachment-action-retry');
+    expect(retry.props.accessibilityRole).toBe('button');
 
-    // 줄의 글자를 누른다. 예전에는 이 탭이 카드의 것이라 저장을 다시 하려던 사람 앞에 공유 시트가 열렸다.
-    fireEvent.press(screen.getByTestId('attachment-save-status'));
+    mediaLibrary.__state.saveFailure = null;
+    fireEvent.press(retry);
     await waitFor(() => expect(line()).toBe('사진에 저장했어요'));
     expect(mediaLibrary.saveToLibraryAsync).toHaveBeenCalledTimes(2);
     expect(Share.share).not.toHaveBeenCalled();
-    expect(role).toBe('button');
   });
 
-  it('실패 줄은 ↓ 와 같은 길게 누르기 배선을 쥔다 — 롱프레스는 메시지 메뉴이고 따라오는 탭은 저장을 시작하지 않는다 (#5273)', async () => {
+  it('단추 위의 롱프레스는 메시지 메뉴를 열고 따라오는 탭은 동작을 시작하지 않는다 (#5273 · #6675)', async () => {
     mediaLibrary.__state.addPermission = { status: 'granted' };
     mediaLibrary.__state.saveFailure = new Error('boom');
     render(
@@ -502,90 +567,67 @@ describe('파일 카드의 ↓ 는 「저장」이다 — 카드 탭(공유)과 
         actions={actions()}
       />,
     );
+    await downloadFirst();
     fireEvent.press(save());
-    await waitFor(() => expect(line()).toBe('저장하지 못했어요 · 다시 시도'));
+    await waitFor(() => expect(screen.getByTestId('attachment-action-retry')).toBeTruthy());
     mediaLibrary.__state.saveFailure = null;
     mediaLibrary.saveToLibraryAsync.mockClear();
 
-    // 안쪽 `Pressable` 은 닿음을 통째로 쥔다 — 길게 누르기를 넘기지 않으면 이 줄은 행에서 롱프레스가 먹지 않는 구멍이 된다. RNTL 의 이벤트는
-    // 조상으로 번져 구멍을 못 보므로, ↓ 와 같은 한 쌍(칠하기 지연 + 길게 누르기)과 같은 핸들러를 쥐었는지를 속성으로 잰다.
     const pressable = (testID: string) => screen.UNSAFE_getAllByProps({ testID })[0];
-    const arrow = pressable('attachment-card-save');
-    const retry = pressable('attachment-save-retry');
-    expect(typeof retry?.props.onLongPress).toBe('function');
-    expect(retry?.props.onLongPress).toBe(arrow?.props.onLongPress);
-    expect(retry?.props.delayLongPress).toBe(arrow?.props.delayLongPress);
-    expect(retry?.props.unstable_pressDelay).toBe(arrow?.props.unstable_pressDelay);
+    const saveControl = pressable('attachment-card-save');
+    const retryControl = pressable('attachment-action-retry');
+    expect(typeof retryControl?.props.onLongPress).toBe('function');
+    expect(retryControl?.props.onLongPress).toBe(saveControl?.props.onLongPress);
+    expect(retryControl?.props.delayLongPress).toBe(saveControl?.props.delayLongPress);
+    expect(retryControl?.props.unstable_pressDelay).toBe(saveControl?.props.unstable_pressDelay);
 
-    const text = screen.getByTestId('attachment-save-status');
     fireEvent(screen.getByTestId('message-row'), 'touchStart', {
       nativeEvent: { pageX: 10, pageY: 10 },
     });
-    fireEvent(text, 'longPress');
+    fireEvent(screen.getByTestId('attachment-action-retry'), 'longPress');
     expect(screen.getByTestId('message-action-sheet')).toBeTruthy();
-    await act(async () => fireEvent.press(text));
+    await act(async () => fireEvent.press(screen.getByTestId('attachment-action-retry')));
     expect(mediaLibrary.saveToLibraryAsync).not.toHaveBeenCalled();
   });
 
-  it('저장의 영수증이 걷히면 줄은 원래 말로 돌아온다 — 앞서 공유가 남긴 실패가 되살아나지 않는다', async () => {
+  it('저장의 영수증이 걷히면 카드는 「받았어요」(장면 ③)를 지킨다 — 처음 모습으로 돌아가지 않는다', async () => {
     jest.useFakeTimers();
     try {
-      fileSystem.__state.failure = new Error('network');
       render(<AttachmentList channelId="ch" attachments={[attachment()]} />);
-      // 공유가 실패했다 — 「내려받기 실패 · 다시 시도」가 서 있다.
-      fireEvent.press(screen.getByTestId('attachment-item'));
-      await waitFor(() => expect(screen.getByTestId('attachment-download-failed')).toBeTruthy());
-      // ↓ 로 저장한다 — 저장이 줄을 가져가고, 걷힌 뒤에는 공유의 묵은 실패가 아니라 원래 말이다.
-      fileSystem.__state.failure = null;
+      await downloadFirst();
       fireEvent.press(save());
       await waitFor(() => expect(line()).toBe('파일에 저장했어요'));
       act(() => {
         jest.advanceTimersByTime(SAVE_RECEIPT_MS);
       });
       expect(line()).toBeUndefined();
-      expect(screen.queryByTestId('attachment-download-failed')).toBeNull();
-      expect(screen.getByTestId('attachment-download-idle')).toBeTruthy();
+      expect(screen.queryByTestId('attachment-download-idle')).toBeNull();
+      expect(screen.getByTestId('attachment-download-ready')).toBeTruthy();
+      expect(screen.getByTestId('attachment-ready-actions')).toBeTruthy();
     } finally {
       jest.useRealTimers();
     }
   });
 
-  it('VoiceOver 는 카드 하나로 읽으므로 저장은 로터의 동작이다 — 같은 저장이다', async () => {
+  it('VoiceOver 는 장면 ③ 의 열기 · 공유 · 파일에 저장을 각각 독립 단추로 읽는다', async () => {
     render(<AttachmentList channelId="ch" attachments={[attachment()]} />);
-    const card = screen.getByTestId('attachment-item');
-    expect(card.props.accessibilityActions).toEqual([{ name: 'save', label: '파일에 저장' }]);
-    await act(async () => {
-      card.props.onAccessibilityAction({ nativeEvent: { actionName: 'save' } });
-    });
-    await waitFor(() => expect(line()).toBe('파일에 저장했어요'));
-    expect(fs.__state.pickCalls).toBe(1);
+    await downloadFirst();
+    expect(screen.getByTestId('attachment-card-open').props.accessibilityRole).toBe('button');
+    expect(screen.getByTestId('attachment-card-open').props.accessibilityLabel).toBe('배포-결과.pdf 열기');
+    expect(screen.getByTestId('attachment-card-share').props.accessibilityRole).toBe('button');
+    expect(screen.getByTestId('attachment-card-share').props.accessibilityLabel).toBe('배포-결과.pdf 공유');
+    expect(save().props.accessibilityRole).toBe('button');
+    expect(save().props.accessibilityLabel).toBe('배포-결과.pdf 파일에 저장');
   });
 
-  it('누르는 면은 44 다 — 높이는 상자가, 가로는 hitSlop 이 채운다', () => {
+  it('장면 ③ 의 세 단추는 누르는 면이 44 이상이다(높이 38 + 위아래 hitSlop)', async () => {
     render(<AttachmentList channelId="ch" attachments={[attachment()]} />);
-    const style = flatten(save().props.style);
-    const slop = save().props.hitSlop as { left: number; right: number };
-    expect(style.height).toBe(TOUCH_TARGET);
-    expect((style.width as number) + slop.left + slop.right).toBeGreaterThanOrEqual(TOUCH_TARGET);
-  });
-
-  it('↓ 위의 롱프레스는 메시지 액션시트를 열고, 따라오는 탭은 저장을 시작하지 않는다', async () => {
-    render(
-      <MessageRow
-        message={message({ attachments: [attachment()] })}
-        startsGroup
-        directory={DIRECTORY}
-        chips={[]}
-        nowMs={BASE_MS}
-        actions={actions()}
-      />,
-    );
-    fireEvent(screen.getByTestId('message-row'), 'touchStart', {
-      nativeEvent: { pageX: 10, pageY: 10 },
-    });
-    fireEvent(save(), 'longPress');
-    expect(screen.getByTestId('message-action-sheet')).toBeTruthy();
-    await act(async () => fireEvent.press(save()));
-    expect(fs.__state.pickCalls).toBe(0);
+    await downloadFirst();
+    for (const id of ['attachment-card-open', 'attachment-card-share', 'attachment-card-save'] as const) {
+      const node = screen.getByTestId(id);
+      const style = flatten(node.props.style);
+      const slop = node.props.hitSlop as { top: number; bottom: number };
+      expect((style.minHeight as number) + slop.top + slop.bottom).toBeGreaterThanOrEqual(TOUCH_TARGET);
+    }
   });
 });

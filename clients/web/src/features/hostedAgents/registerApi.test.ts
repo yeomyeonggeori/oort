@@ -6,6 +6,7 @@ import { classifyRegisterFailure } from "@momo/core/features/onboarding/subscrip
 
 vi.mock("@momo/core/runtime/host", () => ({
   apiBase: () => "https://oort.example.test",
+  coreHost: () => ({ absoluteApiBase: () => "https://oort.example.test" }),
   coreSession: () => ({ getAccessToken: () => "access-token" }),
 }));
 

@@ -1,21 +1,36 @@
 import { useRef, useState, type ComponentType, type ReactNode } from "react";
-import { Hash, Loader2, Lock, MoreHorizontal } from "lucide-react";
+import {
+  Check,
+  Clock,
+  Copy,
+  Eye,
+  Hash,
+  Loader2,
+  Lock,
+  MoreHorizontal,
+  Pencil,
+  RotateCcw,
+  Send,
+  Trash2,
+} from "lucide-react";
 import { SCHEDULED_COPY, failureLines } from "@momo/core/features/scheduled/copy";
 import type { ScheduledErrorLine } from "@momo/core/features/scheduled/errors";
 import { isScheduledStub } from "@momo/core/features/scheduled/events";
 import {
-  actionLabel,
-  attachmentChipLine,
+  actionLabelKey,
+  attachmentChipRef,
   rowActions,
   rowAriaName,
   rowMenuAriaName,
-  rowWhenLine,
+  rowWhenRef,
   scheduledPreview,
   type ScheduledActionId,
 } from "@momo/core/features/scheduled/model";
 import type { ScheduledMessage } from "@momo/core/features/scheduled/types";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
+import { Tooltip } from "@/design/ui/tooltip";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -31,6 +46,7 @@ import {
 import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import type { ScheduledPlaceInfo } from "./useScheduled";
 
 // =============================================================================
@@ -68,6 +84,34 @@ const DropdownItem = DropdownMenuItem as RowMenuItem;
 const ContextItem = ContextMenuItem as RowMenuItem;
 
 /**
+ * 목록 `⋯` · 우클릭 메뉴의 줄마다 서는 아이콘(시안 7 D6 답 가, #6586).
+ * 앱의 정본 아이콘 묶음(lucide-react)에서만 고르고 크기는 16(`size-4`)으로 맞춘다.
+ */
+function actionIcon(action: ScheduledActionId, copied: boolean, dim: boolean) {
+  const className = cn("size-4 shrink-0", dim && "opacity-50");
+  switch (action) {
+    case "sendNow":
+      return <Send className={className} aria-hidden="true" />;
+    case "change":
+      return <Clock className={className} aria-hidden="true" />;
+    case "rearm":
+      return <RotateCcw className={className} aria-hidden="true" />;
+    case "review":
+      return <Eye className={className} aria-hidden="true" />;
+    case "edit":
+      return <Pencil className={className} aria-hidden="true" />;
+    case "copy":
+      return copied ? (
+        <Check className={className} aria-hidden="true" />
+      ) : (
+        <Copy className={className} aria-hidden="true" />
+      );
+    case "delete":
+      return <Trash2 className={className} aria-hidden="true" />;
+  }
+}
+
+/**
  * 행 앞머리. DM은 상대의 아바타(명세 1.7: 「{이름}과의 대화」와 아바타)이고, 나머지는 채널 종류 아이콘이다. 앞머리 칸은 **모든
  * 행이 24px 한 칸**이다(아바타가 24px이고 아이콘은 그 칸에 가운데로 선다): 칸이 행마다 다르면 DM 행의 이름만 8px 오른쪽에서
  * 시작해 목록의 왼쪽 선이 흔들린다. 상대를 못 읽는 행(나간 멤버)도 `MemberAvatar`가 자리를 지킨다(글자를 지어내지 않는다).
@@ -91,6 +135,8 @@ export interface ScheduledRowProps {
 }
 
 export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction }: ScheduledRowProps) {
+  const locale = useLocaleService();
+  const { formatMessage } = locale;
   const actions = rowActions(row, nowMs);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const chosen = useRef<ScheduledActionId | null>(null);
@@ -104,10 +150,14 @@ export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction
     void copyBody.copy().then((ok) => setCopyFailed(!ok));
   };
   const preview = scheduledPreview(row);
-  const attachments = attachmentChipLine(row);
+  const attachmentsRef = attachmentChipRef(row);
+  const attachments =
+    attachmentsRef === null ? null : formatMessage(attachmentsRef.key, attachmentsRef.values as never);
   const failed = row.status === "failed";
   const lines = failed ? failureLines(row.failureReason, place.errorWord) : null;
-  const name = rowAriaName(row, place.label, nowMs, place.errorWord);
+  const name = rowAriaName(locale, row, place.label, nowMs, place.errorWord);
+  const whenRef = rowWhenRef(locale, row, nowMs);
+  const menuName = rowMenuAriaName(locale, row, place.label, nowMs);
 
   // 본문이 아직 없는 행(이벤트로만 안 행)은 복사할 것이 없다.
   const unavailable = (action: ScheduledActionId): boolean =>
@@ -140,10 +190,10 @@ export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction
       >
         {sending && <Loader2 aria-hidden="true" className="spinner-busy" />}
         {sending
-          ? SCHEDULED_COPY.list.sending
+          ? formatMessage(SCHEDULED_COPY.list.sending)
           : action === "copy" && copyBody.copied
-            ? "복사됨"
-            : actionLabel(action)}
+            ? formatMessage("scheduled.action.copied")
+            : formatMessage(actionLabelKey(action))}
       </Button>
     );
   };
@@ -183,12 +233,19 @@ export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction
             chosen.current = action;
           }}
         >
-          {/* 흐린 것은 **낱말**뿐이다. 항목을 통째로 흐리면 둘째 줄(왜 흐린가)이 한 번 더 흐려져 읽히지 않는다
+          {/* 흐린 것은 **아이콘과 낱말**뿐이다. 항목을 통째로 흐리면 둘째 줄(왜 흐린가)이 한 번 더 흐려져 읽히지 않는다
               (`ink-muted`의 50%는 라이트 2.2:1, design-review #4215 M2): 그 줄은 이 항목이 왜 흐린지를 말하는 유일한 문장이다. */}
-          <span className={cn(dim && "opacity-50")}>
-            {action === "copy" && copyBody.copied ? "복사됨" : actionLabel(action)}
-          </span>
-          {lockedReason && <span className="text-meta text-ink-muted">{SCHEDULED_COPY.lock.reason}</span>}
+          <div className="flex items-center gap-2">
+            {actionIcon(action, copyBody.copied, dim)}
+            <span className={cn(dim && "opacity-50")}>
+              {action === "copy" && copyBody.copied
+                ? formatMessage("scheduled.action.copied")
+                : formatMessage(actionLabelKey(action))}
+            </span>
+          </div>
+          {lockedReason && (
+            <span className="pl-6 text-meta text-ink-muted">{formatMessage(SCHEDULED_COPY.lock.reason)}</span>
+          )}
         </Item>
       );
     });
@@ -244,23 +301,27 @@ export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction
               )}
               {lines === null ? (
                 <p className="text-meta text-ink-muted" data-numeric data-testid="scheduled-row-when">
-                  {rowWhenLine(row, nowMs)}
+                  {whenRef === null ? "" : formatMessage(whenRef.key, whenRef.values as never)}
                 </p>
               ) : (
                 <>
                   <p className="break-keep text-meta text-danger" data-testid="scheduled-row-reason">
-                    {lines.reason}
+                    {formatMessage(lines.reason.key, lines.reason.values as never)}
                   </p>
                   <p className="break-keep text-meta text-ink-muted" data-testid="scheduled-row-next">
-                    {lines.next}
+                    {formatMessage(lines.next.key, lines.next.values as never)}
                   </p>
                 </>
               )}
               {error !== null && (
                 <div className="flex flex-col gap-1" role="alert" data-testid="scheduled-row-error">
-                  <p className="break-keep text-meta text-danger">{error.text}</p>
+                  <p className="break-keep text-meta text-danger">
+                    {formatMessage(error.text.key, error.text.values as never)}
+                  </p>
                   {error.next !== undefined && (
-                    <p className="break-keep text-meta text-ink-muted">{error.next}</p>
+                    <p className="break-keep text-meta text-ink-muted">
+                      {formatMessage(error.next.key, error.next.values as never)}
+                    </p>
                   )}
                 </div>
               )}
@@ -272,24 +333,27 @@ export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction
               {/* 실패 줄은 단추 **아래**에 선다: 위에 서면 방금 누른 단추가 44px 밀려 포인터 밑에서 움직인다(design-review 재확인 Nitpick). */}
               {copyFailed && (
                 <div className="flex flex-col gap-1" role="alert" data-testid="scheduled-row-copy-error">
-                  <p className="break-keep text-meta text-danger">{SCHEDULED_COPY.list.copyFailed.reason}</p>
-                  <p className="break-keep text-meta text-ink-muted">{SCHEDULED_COPY.list.copyFailed.next}</p>
+                  <p className="break-keep text-meta text-danger">{formatMessage(SCHEDULED_COPY.list.copyFailed.reason)}</p>
+                  <p className="break-keep text-meta text-ink-muted">{formatMessage(SCHEDULED_COPY.list.copyFailed.next)}</p>
                 </div>
               )}
             </div>
             <div className="shrink-0">
               <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    ref={triggerRef}
-                    type="button"
-                    aria-label={rowMenuAriaName(row, place.label, nowMs)}
-                    data-testid="scheduled-row-menu"
-                    className="tap-target flex size-control items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring data-[state=open]:bg-surface-hover data-[state=open]:text-ink"
-                  >
-                    <MoreHorizontal className="size-4" aria-hidden="true" />
-                  </button>
-                </DropdownMenuTrigger>
+                <Tooltip label={menuName} side="bottom">
+                  <DropdownMenuTrigger asChild>
+                    <IconButton
+                      ref={triggerRef}
+                      size="md"
+                      label={menuName}
+                      tooltip={false}
+                      data-testid="scheduled-row-menu"
+                      className="tap-target rounded-md text-ink-muted hover:text-ink data-[state=open]:bg-surface-hover data-[state=open]:text-ink"
+                    >
+                      <MoreHorizontal className="size-4" aria-hidden="true" />
+                    </IconButton>
+                  </DropdownMenuTrigger>
+                </Tooltip>
                 <DropdownMenuContent
                   align="end"
                   data-testid="scheduled-row-menu-panel"
@@ -304,7 +368,7 @@ export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction
       </ContextMenuTrigger>
       <ContextMenuContent
         data-testid="scheduled-row-context-panel"
-        aria-label={rowMenuAriaName(row, place.label, nowMs)}
+        aria-label={menuName}
         onCloseAutoFocus={onMenuClosed}
       >
         {renderMenuItems(ContextItem, "scheduled-row-context")}

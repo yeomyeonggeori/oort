@@ -2,8 +2,10 @@ import { uuidEq, type Message, type WorkSession } from "../../lib/api";
 import { payloadToMessage, type MessageNewEvent } from "../../lib/realtimeEvents";
 import { attachmentPreviewLine } from "../attachments/model";
 import { mentionsMember } from "../inbox/model";
-import { agentCardModel } from "../timeline/agentCardModel";
+import { agentCardModel, type ApprovalTitleKey } from "../timeline/agentCardModel";
+import { approvalCardTitle } from "../timeline/agentInitiative";
 import { parseWorkSessionEvent } from "../work/workSessionModel";
+import { isSilentSignalSeverity, parseSignalMessage } from "../timeline/signal";
 
 // =============================================================================
 // Desktop notification decision (MOMO-607, ADR-0133 P2). Pure: no DOM, no Tauri,
@@ -121,6 +123,20 @@ export type NotifyDecision =
 
 // ---- copy ------------------------------------------------------------------
 
+/** Dictionary copy a banner can show in the caller's current language. */
+export type NotifyCopyKey =
+  | "notifications.banner.code"
+  | "notifications.banner.secret"
+  | "notifications.banner.approvalTitle"
+  | "attachments.preview.photos"
+  | "attachments.preview.files"
+  | "attachments.preview.photosAndFiles"
+  | ApprovalTitleKey;
+export type NotifyFormat = (
+  key: NotifyCopyKey,
+  values?: { actor: string } | { count: number } | { photos: string; files: string }
+) => string;
+
 /** Body budget. Longer than a macOS banner renders anyway. */
 export const BODY_MAX = 80;
 
@@ -152,18 +168,18 @@ const INLINE_CODE = /`[^`\n]*`/g;
  * line is dropped for the same reason the line is truncated: the notification
  * is a pointer to the message, not a copy of it.
  */
-export function notificationBody(raw: string | undefined): string | undefined {
+export function notificationBody(raw: string | undefined, formatMessage: NotifyFormat): string | undefined {
   if (raw === undefined) return undefined;
-  let text = raw.replace(FENCED_CODE, "\n").replace(INLINE_CODE, " 코드 ");
+  let text = raw.replace(FENCED_CODE, "\n").replace(INLINE_CODE, ` ${formatMessage("notifications.banner.code")} `);
   const hadCode = text !== raw;
   for (const pattern of SECRET_PATTERNS) {
-    text = text.replace(pattern, "비공개 값");
+    text = text.replace(pattern, formatMessage("notifications.banner.secret"));
   }
   const line = text
     .split("\n")
     .map((candidate) => candidate.replace(/\s+/g, " ").trim())
     .find((candidate) => candidate.length > 0);
-  if (line === undefined || line === "") return hadCode ? "코드" : undefined;
+  if (line === undefined || line === "") return hadCode ? formatMessage("notifications.banner.code") : undefined;
   if (line.length <= BODY_MAX) return line;
   return `${line.slice(0, BODY_MAX - 1).trimEnd()}…`;
 }
@@ -356,6 +372,8 @@ export interface NotifyContext {
    * 이 모듈은 사전도 언어도 모른다. 함수인 이유는 그런 메시지가 올 때만 읽기 위해서다.
    */
   inviteLinkSentence: () => string;
+  /** The banner's own words (`NotifyCopyKey`), read by the caller in the current language like `inviteLinkSentence`. */
+  formatMessage: NotifyFormat;
   nowMs: number;
   maxAgeMs?: number;
   /**
@@ -377,6 +395,11 @@ export function notifyDecision(
   if (event.type !== "message.new") return { show: false, skip: "edited" };
 
   const message = payloadToMessage(event.payload);
+  // ADR-0235 D3 · D5 (#7468): 알림(info/notice) 신호는 무음이며 원문 메타는 푸시·배너에 싣지 않는다.
+  const signal = parseSignalMessage(message);
+  if (signal !== null && isSilentSignalSeverity(signal.severity)) {
+    return { show: false, skip: "not-notifiable" };
+  }
   // 맥 작업 세션의 권한 요청(#5595): 세션 원장을 줄 수 있는 표면에서만 승인 갈래다(카드를 열 수 있는 곳).
   const work = context.workSession === undefined ? null : workPermissionRequestOf(message);
   if (work !== null) return workPermissionDecision(message, work, context);
@@ -424,12 +447,16 @@ export function notifyDecision(
     title: context.actorFor(message.authorMemberId),
   };
   // 「무엇이 일어났나 + 어디서」 순서(#3339 시안): 승인은 종류 이름이 먼저다.
-  if (kind === "approval") notification.title = `승인 필요 · ${notification.title}`;
+  if (kind === "approval") {
+    notification.title = context.formatMessage("notifications.banner.approvalTitle", { actor: notification.title });
+  }
   const body =
-    notificationBody(notificationSource(message, kind, context.inviteLinkSentence)) ??
+    notificationBody(notificationSource(message, kind, context), context.formatMessage) ??
     // 글 없이 사진·파일만 보낸 DM·멘션(#4294): 제목만 있는 배너가 되지 않게 개수로 말한다.
     // 본문이 있으면 본문이 이긴다(위 식이 이미 답했다). 승인 카드에는 첨부가 없다.
-    (kind === "approval" ? undefined : (attachmentPreviewLine(message.attachments) ?? undefined));
+    (kind === "approval"
+      ? undefined
+      : (attachmentPreviewLine(context.formatMessage, message.attachments) ?? undefined));
   if (body !== undefined) notification.body = body;
   return { show: true, notification };
 }
@@ -488,7 +515,7 @@ function workPermissionDecision(
     bannerGroup: "waiting",
   };
   const body = context.workPermissionSentence?.(subject);
-  if (body !== undefined && body !== "") notification.body = notificationBody(body) ?? body;
+  if (body !== undefined && body !== "") notification.body = notificationBody(body, context.formatMessage) ?? body;
   return { show: true, notification };
 }
 
@@ -533,11 +560,11 @@ export function inviteLinkNotificationText(
 function notificationSource(
   message: Message,
   kind: NotifyKind,
-  inviteLinkSentence: () => string
+  context: Pick<NotifyContext, "inviteLinkSentence" | "formatMessage">
 ): string | undefined {
   return (
-    inviteLinkNotificationText(message.props, inviteLinkSentence) ??
-    approvalTitle(message, kind) ??
+    inviteLinkNotificationText(message.props, context.inviteLinkSentence) ??
+    approvalTitle(message, kind, context.formatMessage) ??
     message.body
   );
 }
@@ -561,10 +588,10 @@ function onScreen(
  * being asked for. The raw body of that message is the same sentence at best
  * and internal vocabulary at worst, so the card copy wins when there is one.
  */
-function approvalTitle(message: Message, kind: NotifyKind): string | undefined {
+function approvalTitle(message: Message, kind: NotifyKind, formatMessage: NotifyFormat): string | undefined {
   if (kind !== "approval") return undefined;
   const card = agentCardModel(message);
-  return card?.kind === "approval" ? card.title : undefined;
+  return card?.kind === "approval" ? approvalCardTitle(formatMessage, card) : undefined;
 }
 
 // ---- duplicate ledger ------------------------------------------------------
@@ -737,7 +764,7 @@ export function openTarget(
   return `/c/${armed.channelId}`;
 }
 
-// ---- 메뉴 막대 점·독 배지에 더하는 DM 몫 (#5660, owner 2026-11-11 「켜줘」) ------------------------------
+// ---- 메뉴 막대 점·독 배지에 더하는 DM 몫 (#5660) ---------------------------------------------------------
 
 /**
  * 안 읽은 DM은 맥의 메뉴 막대 점·독 배지도 켠다(owner 11-11). 배지의 규칙은 다른 몫(승인·응답 필요 칸·멘션)과 같다: ADR-0124 D2·D4-A
@@ -773,7 +800,7 @@ export function dmUnreadForBadge(input: DmBadgeInput): number {
   return total;
 }
 
-// ---- 메뉴 막대 점·독 배지에 더하는 따라가는 스레드의 답글 몫 (#5660, owner 2026-11-11 「켜줘」) ----------------
+// ---- 메뉴 막대 점·독 배지에 더하는 따라가는 스레드의 답글 몫 (#5660) --------------------------------------
 
 /**
  * 따라가는 스레드에 남이 단 답글도 맥의 메뉴 막대 점·독 배지를 켠다(owner 11-11, 폰은 이 답글에 울린다: 푸시 `thread_reply`). 규칙은 DM 몫과

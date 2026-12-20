@@ -37,34 +37,28 @@ export function initialOnboarding(input: {
 }
 
 /**
- * Post-claim zero-base stages (ADR-0185 D-A (3), SH-12b-w / SH-12c).
+ * Post-claim zero-base stages inside 「들어오기」 (ADR-0185 D-A (3), SH-12b-w / SH-12c).
  *
- * Order is the table. Counter text is derived from it, so S1 is `1/3`, S2 is
- * `2/3` and the team-AI stage `3/3` while this list has three slots. Claim
- * password is not a step. Inserting a stage means adding it here; S2 does not
- * fork. The third slot (#4945, ADR-0201 증보 v3 B3·B10) is skippable: a team
- * AI key, the helper's name and its roles; no key means 「나중에」 and the helper
- * stays off.
+ * Order is the table. Counter text is derived from it. Claim password is not a
+ * step. Inserting a stage means adding it here.
+ *
+ * 2026-12-10 증보(ADR-0185 · ADR-0193 D20 · D26, #6840): 초대(S2)와 팀 AI 단계는 화면 전체로
+ * 서지 않고 첫 대화의 「시작 카드」로 내려갔다. 들어오기 안의 첫 주인 단계는 워크스페이스 · 내 이름
+ * 하나다. 카드가 여는 화면은 지금의 초대 만들기(설정 › 멤버와 초대)와 AI 화면 그대로다.
  */
-export const OWNER_ONBOARDING_STAGES = [
-  "workspace-profile",
-  "invite",
-  "team-ai",
-] as const;
+export const OWNER_ONBOARDING_STAGES = ["workspace-profile"] as const;
 
 export type OwnerOnboardingStage = (typeof OWNER_ONBOARDING_STAGES)[number];
 
-/** Stages this checkout actually mounts. Claim → S1 (required) → S2 (skip) → team AI (skip). */
+/** Stages this checkout actually mounts. Claim → S1 (required, skippable this load). */
 export const OWNER_ONBOARDING_MOUNTED: readonly OwnerOnboardingStage[] = [
   "workspace-profile",
-  "invite",
-  "team-ai",
 ];
 
 export function isOwnerOnboardingStage(
   value: string | null | undefined
 ): value is OwnerOnboardingStage {
-  return value === "workspace-profile" || value === "invite" || value === "team-ai";
+  return value === "workspace-profile";
 }
 
 export function ownerOnboardingTotalSteps(): number {
@@ -87,7 +81,7 @@ export function resolveOwnerOnboardingStage(
   ) {
     return pending;
   }
-  return OWNER_ONBOARDING_MOUNTED[0] ?? "invite";
+  return OWNER_ONBOARDING_MOUNTED[0] ?? "workspace-profile";
 }
 
 export function nextOwnerOnboardingStage(

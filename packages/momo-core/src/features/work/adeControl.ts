@@ -1,11 +1,11 @@
-import { REQUEST_WORD } from "../agents/runPhase";
+import type { MessageService } from "../../i18n/types";
+import { requestWord, runPhaseLabel } from "../agents/runPhase";
 import { uuidEq, type WorkHost, type WorkSession } from "../../lib/api";
 import {
   agentLabel,
-  UNKNOWN_AGENT_NAME,
+  unknownAgentName,
   type AgentNameLookup,
 } from "../agents/turnCopy";
-import { runPhaseLabel } from "../agents/runPhase";
 import type { AgentWorkingSignal } from "../agents/workingSignal";
 import { sessionHandoffVerb, type HandoffVerb } from "./sessionHandoff";
 import { workSessionStatus } from "./workSessionModel";
@@ -13,8 +13,8 @@ import { workSessionStatus } from "./workSessionModel";
 // =============================================================================
 // ADE 관제 모델 (ADR-0154 D1+D2, #1135) — **집계와 문구만**. 화면은 없다.
 //
-// 성재의 D2 수정이 이 파일의 형태를 정했다: "대화 공간에는 '실행 중인 작업 1개…'
-// 같은 summary로 보이고 클릭하면 drawer 형태." 그래서 3층이다.
+// ADR-0154 D2 계약에 따라 대화 공간에는 실행 중 작업 요약 한 줄을 두고,
+// 클릭하면 상세 서랍(drawer)이 열리는 3층 구조로 나눈다.
 //
 //   대화 공간  summary 한 줄        <- `adeSummarySegments` (이 파일)
 //   drawer     세션 카드 관제       <- `adeItems` / `adeCounts` (이 파일)
@@ -378,7 +378,8 @@ export function adeItemsFromSessions(
  */
 export function adeItemsFromTurns(
   turns: readonly AgentWorkingSignal[],
-  nameFor: AgentNameLookup
+  nameFor: AgentNameLookup,
+  formatMessage: MessageService["formatMessage"]
 ): AdeItem[] {
   const out: AdeItem[] = [];
   for (const turn of turns) {
@@ -393,17 +394,17 @@ export function adeItemsFromTurns(
       // 「기기를 꺼도 계속됩니다」라고 말할 근거도 없으므로 모른다고 말한다.
       durability: "unknown",
       channelId: turn.channelId,
-      title: parts.name.trim() === "" ? UNKNOWN_AGENT_NAME : agentLabel(parts),
+      title: parts.name.trim() === "" ? unknownAgentName(formatMessage) : agentLabel(parts),
       detail:
         headline ??
         (state === "blocked"
-          ? REQUEST_WORD.approval
+          ? requestWord("approval", formatMessage)
           : // 아직 시작하지 않은 run(ADR-0200)은 칩이 어떻든 「작업 중」이라고 쓰지 않는다.
             turn.state === "queued"
             ? turn.server === undefined
-              ? "대기 중"
-              : runPhaseLabel(turn.server)
-            : "작업 중"),
+              ? formatMessage("sidebar.now.queued")
+              : runPhaseLabel(turn.server, formatMessage)
+            : formatMessage("sidebar.now.working")),
     };
     if (turn.startedAtMs !== undefined) item.startedAtMs = turn.startedAtMs;
     if (turn.runId !== undefined) item.runId = turn.runId;
@@ -418,11 +419,12 @@ export function adeItems(
   sessions: readonly WorkSession[],
   hosts: readonly WorkHost[] | undefined,
   turns: readonly AgentWorkingSignal[],
-  nameFor: AgentNameLookup
+  nameFor: AgentNameLookup,
+  formatMessage: MessageService["formatMessage"]
 ): AdeItem[] {
   return [
     ...adeItemsFromSessions(sessions, hosts),
-    ...adeItemsFromTurns(turns, nameFor),
+    ...adeItemsFromTurns(turns, nameFor, formatMessage),
   ].sort(byAdePriority);
 }
 

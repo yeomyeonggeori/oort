@@ -3,17 +3,23 @@ import {cleanup, fireEvent, render, screen} from '@testing-library/react-native'
 import React from 'react';
 import {Text} from 'react-native';
 
-import {quoteDraftFor, type QuoteDraft} from '@momo/core/features/timeline/quote';
+import {quoteDraftFor as buildQuoteDraftFor, type QuoteDraft} from '@momo/core/features/timeline/quote';
 
 import {Composer} from '../src/features/conversation/Composer';
 import {Sentence} from '../src/design/atoms';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+
+const quoteFormat = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+const quoteDraftFor = (...args: Parameters<typeof buildQuoteDraftFor> extends [unknown, ...infer Rest] ? Rest : never) =>
+  buildQuoteDraftFor(quoteFormat, ...args);
 
 // =============================================================================
 // 컴포저가 새로 낸 두 개의 이음매 — 그리고 **한글이 아직 조합되는가**.
 //
 // 이 파일이 지키는 것은 기능이 아니라 **순서**다. `Composer.tsx` 머리말이 이
 // 클라이언트에서 가장 비싸게 산 사실을 적어 두었다: 값 쓰기가 한 틱이라도 늦으면
-// iOS 의 조합 세션이 끊기고 「안녕하세요」가 「ㅇㅏㄴㄴㅕㅇ…」이 된다. 성재의
+// iOS 의 조합 세션이 끊기고 「안녕하세요」가 「ㅇㅏㄴㄴㅕㅇ…」이 된다. owner의
 // 아이폰에서 실측된 것이고, 고쳐서 아는 것이 아니라 겪어서 아는 것이다.
 //
 // 「작성 중」은 **키스트로크마다** 도는 신호다 — 즉 그 결함을 되살리기에 가장 좋은
@@ -162,7 +168,7 @@ describe('인용 초안 — 나가는 길이 없으면 들어오는 길도 없�
   });
 
   it('무를 방법이 없으면 초안을 그리지 않는다', () => {
-    // ADR-0148 미결 3 · 성재 "채팅창 닫는 UX가 미흡". 취소 없는 인용은 사람을
+    // ADR-0148 미결 3 — 취소 수단이 없는 인용 상태는 사용자를 가두므로,
     // 가둔다 — 그럴 바에는 걸리지 않은 것으로 보이는 편이 정직하다.
     composer({quote: QUOTE});
     expect(screen.queryByTestId('quote-draft')).toBeNull();

@@ -16,6 +16,8 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { Timeline } from "./Timeline";
 import { unreadDividerIndexOf } from "./navigation";
 import { buildTimelineItems } from "@momo/core/features/timeline/model";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 const FIRST = 1_000_000;
 
@@ -138,6 +140,7 @@ function message(seq: number, authorMemberId: string = OTHER): Message {
 }
 
 const DIRECTORY = makeDirectory([]);
+const koLocale = await koreanLocale();
 
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -203,19 +206,22 @@ function mountTimeline(
   const messages = over.messages ?? [1, 2, 3, 4, 5, 6, 7, 8].map((seq) => message(seq));
   act(() => {
     mountedRoot?.render(
-      createElement(Timeline, {
-        messages,
-        directory: DIRECTORY,
-        status: "ready",
-        lastReadSeq: over.lastReadSeq ?? 3,
-        unreadCount: over.unreadCount ?? 5,
-        actions: {
-          myMemberId: over.myMemberId ?? ME,
-          onToggleReaction: () => undefined,
-          onTogglePin: () => undefined,
-          onEditMessage: async () => undefined,
-          onDeleteMessage: async () => undefined,
-        },
+      createElement(LocaleProvider, {
+        locale: koLocale,
+        children: createElement(Timeline, {
+          messages,
+          directory: DIRECTORY,
+          status: "ready",
+          lastReadSeq: over.lastReadSeq ?? 3,
+          unreadCount: over.unreadCount ?? 5,
+          actions: {
+            myMemberId: over.myMemberId ?? ME,
+            onToggleReaction: () => undefined,
+            onTogglePin: () => undefined,
+            onEditMessage: async () => undefined,
+            onDeleteMessage: async () => undefined,
+          },
+        }),
       })
     );
   });
@@ -267,7 +273,8 @@ describe("Timeline unread jump pill", () => {
     reportObserved("above");
     const pill = root.querySelector("[data-testid='jump-unread']");
     expect(pill).not.toBeNull();
-    expect(pill?.textContent).toBe("새 메시지 5개 보기");
+    expect(pill?.querySelector("span")?.textContent).toBe("새 메시지");
+    expect(pill?.querySelector("[data-unread-pill-badge]")?.textContent).toBe("5");
     expect(pill?.getAttribute("aria-label")).toBe("위쪽의 새 메시지 5개 보기");
 
     reportObserved("in");
@@ -480,7 +487,8 @@ describe("Timeline unread jump pill", () => {
     reportRange(divider + 2, divider + 8);
     reportObserved("above");
     const pill = root.querySelector("[data-testid='jump-unread']");
-    expect(pill?.textContent).toBe("새 메시지 5개 보기");
+    expect(pill?.querySelector("span")?.textContent).toBe("새 메시지");
+    expect(pill?.querySelector("[data-unread-pill-badge]")?.textContent).toBe("5");
     expect(pill?.getAttribute("aria-label")).toBe("위쪽의 새 메시지 5개 보기");
     expect(pill?.getAttribute("data-new-count")).toBe("5");
   });
@@ -634,5 +642,36 @@ describe("Timeline unread jump pill", () => {
     });
     const landed = root.querySelector("[data-testid='timeline-message'][data-seq='8']");
     expect(document.activeElement).toBe(landed);
+  });
+
+  it("바닥에 닿으면 사라짐(UNREAD_PILL_EXIT_MS) 상태로 접히고, 동작 줄이기에서는 즉시 걷힌다 (#6505)", async () => {
+    const root = mountTimeline({ lastReadSeq: null, unreadCount: 0 });
+    await leaveBottom();
+    expect(root.querySelector("[data-testid='jump-latest']")?.getAttribute("data-state")).toBe("open");
+
+    act(() => {
+      virtuoso.atBottomStateChange?.(true);
+    });
+    expect(root.querySelector("[data-testid='jump-latest']")).toBeNull();
+    const leaving = root.querySelector("[data-pill-leaving='jump-latest']");
+    expect(leaving).not.toBeNull();
+    expect(leaving?.getAttribute("data-state")).toBe("closed");
+
+    await waitReal(160);
+    expect(root.querySelector("[data-pill-leaving='jump-latest']")).toBeNull();
+
+    // 동작 줄이기에서는 사라짐 노드를 남기지 않고 즉시 걷는다.
+    reducedMotion = true;
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    host?.remove();
+    const reducedRoot = mountTimeline({ lastReadSeq: null, unreadCount: 0 });
+    await leaveBottom();
+    expect(reducedRoot.querySelector("[data-testid='jump-latest']")).not.toBeNull();
+    act(() => {
+      virtuoso.atBottomStateChange?.(true);
+    });
+    expect(reducedRoot.querySelector("[data-testid='jump-latest']")).toBeNull();
+    expect(reducedRoot.querySelector("[data-pill-leaving='jump-latest']")).toBeNull();
   });
 });

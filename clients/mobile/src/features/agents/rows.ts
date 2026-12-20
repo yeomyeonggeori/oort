@@ -1,4 +1,5 @@
 import type {Channel, RosterMember, WorkSession} from '@momo/core/lib/api';
+import type {MessageService} from '@momo/core/i18n/types';
 import {
   agentStateLabel,
   PROFILE_UNREAD,
@@ -100,6 +101,7 @@ export function buildAgentRows({
   channels,
   dms,
   sessions,
+  formatMessage,
 }: {
   members: readonly RosterMember[];
   channels: readonly Channel[];
@@ -110,6 +112,7 @@ export function buildAgentRows({
    * the request has not landed.
    */
   sessions: readonly WorkSession[] | undefined;
+  formatMessage: MessageService['formatMessage'];
 }): AgentRow[] {
   // `agentMembers` is the web hub's own filter and sort (kind === "agent",
   // then localeCompare in ko). Rewriting it here is how two lists start
@@ -125,7 +128,7 @@ export function buildAgentRows({
       // 않으므로 `PROFILE_UNREAD`를 넘기고, 명부가 `paused`를 싣지 않는 구
       // 서버에서만 상태를 볼 수 없음으로 떨어진다 — 모르는 것을 "활성"으로
       // 채우지 않는다.
-      stateLabel: agentStateLabel(member, PROFILE_UNREAD),
+      stateLabel: agentStateLabel(member, PROFILE_UNREAD, formatMessage),
       paused: rosterPaused(member),
       runningCount: owned.filter(session => session.status === 'running').length,
       sessionCount: owned.length,

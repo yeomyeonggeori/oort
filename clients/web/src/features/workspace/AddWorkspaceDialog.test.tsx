@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -9,12 +12,15 @@ import type { RosterMember } from "@momo/core/lib/api";
 import { parseJoinFromPageUrl } from "@momo/core/features/auth/deepLink";
 import { LocaleContext } from "@/i18n/localeContext";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { ApiError } from "@momo/core/lib/api";
+import { NetworkError } from "@momo/core/lib/http";
 import {
-  NEW_WORKSPACE_ENTRY_GUIDE,
-  NEW_WORKSPACE_ID_ONCE_NOTICE,
-} from "@/features/auth/loginWorkspaceEntry";
-import { AddWorkspaceDialog, type WorkspaceDraft } from "./AddWorkspaceDialog";
+  AddWorkspaceDialog,
+  AddWorkspaceProvider,
+  type WorkspaceDraft,
+} from "./AddWorkspaceDialog";
+import type { JoinTarget } from "./joinHandoff";
 
 // 레일 「+」 완료 패널의 막다른 길 (#4198, 멀티 조직 P0-A).
 //
@@ -33,6 +39,36 @@ const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
 const NEW_WS_ID = "019FA000-1111-7222-8333-444455556666";
 
 const createWorkspaceMock = vi.hoisted(() => vi.fn());
+// 계정 더하기(#6849): 대화상자가 부르는 두 길과 「칸이 다 찼나」 판정. 지금 칸 · 구독은 진짜를 쓴다.
+const addAccountMock = vi.hoisted(() => vi.fn());
+const addAccountByInviteMock = vi.hoisted(() => vi.fn());
+const slots = vi.hoisted(() => ({ full: false }));
+// 새 칸이 채택된 알림(#6874). 진짜 더하기는 칸을 바꾼 뒤 이 알림을 낸다: 시험의 더하기도 성공할 때만 낸다.
+type AddedEvent = { slot: number; memberId: string; session: unknown };
+const addedListeners = vi.hoisted(() => new Set<(event: AddedEvent) => void>());
+vi.mock("@/lib/session", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/session")>();
+  return {
+    ...actual,
+    addAccount: (...args: unknown[]) => addAccountMock(...args) as Promise<unknown>,
+    addAccountByInvite: (...args: unknown[]) => addAccountByInviteMock(...args) as Promise<unknown>,
+    accountSlotsFull: () => slots.full,
+    subscribeAccountAdded: (listener: (event: AddedEvent) => void) => {
+      addedListeners.add(listener);
+      return () => {
+        addedListeners.delete(listener);
+      };
+    },
+  };
+});
+const recordFreshMock = vi.hoisted(() => vi.fn());
+const recordLoginMock = vi.hoisted(() => vi.fn());
+vi.mock("@/features/welcome/freshSignupFirstRun", () => ({
+  recordFreshSignupFirstRun: (...args: unknown[]) => recordFreshMock(...args) as unknown,
+  recordLoginFirstRun: (...args: unknown[]) => recordLoginMock(...args) as unknown,
+}));
+const net = vi.hoisted(() => ({ offline: false }));
+vi.mock("@/features/common/useOffline", () => ({ useOffline: () => net.offline }));
 const fetchRosterMock = vi.hoisted(() => vi.fn());
 const logoutMock = vi.hoisted(() => vi.fn());
 
@@ -99,6 +135,7 @@ function selfRow(role: RosterMember["role"]): RosterMember {
     capabilities: [],
     createdAtMs: 0,
     updatedAtMs: 0,
+    email: "dohyeon@example.test",
   };
 }
 
@@ -114,6 +151,14 @@ beforeEach(() => {
   fetchRosterMock.mockReset();
   fetchRosterMock.mockResolvedValue([selfRow("owner")]);
   logoutMock.mockReset();
+  addAccountMock.mockReset();
+  addAccountMock.mockResolvedValue({ kind: "added", slot: 2 });
+  addAccountByInviteMock.mockReset();
+  addAccountByInviteMock.mockResolvedValue({ kind: "added", slot: 2 });
+  slots.full = false;
+  recordFreshMock.mockReset();
+  recordLoginMock.mockReset();
+  net.offline = false;
   shell.tauri = false;
   probeMock.mockReset();
   probeMock.mockResolvedValue(true);
@@ -171,19 +216,26 @@ function sessionValue(): SessionContextValue {
  * 초안은 호출자(AddWorkspaceProvider)가 들고 있다. 같은 모양으로 상태를 들고 선다. `open`은 늘 참이라
  * 닫으려는 시도는 `onOpenChange(false)` 호출로만 보인다.
  */
-function Harness({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+function Harness({
+  onOpenChange,
+  initialLink = null,
+}: {
+  onOpenChange: (open: boolean) => void;
+  initialLink?: JoinTarget | null;
+}) {
   const [draft, setDraft] = useState<WorkspaceDraft>({ name: "", slug: "" });
   return createElement(AddWorkspaceDialog, {
     open: true,
     onOpenChange,
     draft,
     setDraft,
+    initialLink,
   });
 }
 
 const onOpenChange = vi.fn();
 
-function mount() {
+function mount(locale = korean, initialLink: JoinTarget | null = null, provider = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -201,8 +253,10 @@ function mount() {
           { value: sessionValue() },
           createElement(
             LocaleContext.Provider,
-            { value: korean },
-            createElement(Harness, { onOpenChange })
+            { value: locale },
+            provider
+              ? createElement(AddWorkspaceProvider, null, null)
+              : createElement(Harness, { onOpenChange, initialLink })
           )
         )
       )
@@ -247,8 +301,8 @@ async function openCreateForm() {
   });
 }
 
-async function createThroughTheDialog() {
-  mount();
+async function createThroughTheDialog(locale?: AppLocale) {
+  mount(locale);
   await openCreateForm();
   act(() => setInputValue(q("add-workspace-name") as HTMLInputElement, "디자인팀"));
   act(() => setInputValue(q("add-workspace-slug") as HTMLInputElement, "design-team"));
@@ -261,83 +315,46 @@ async function createThroughTheDialog() {
 }
 
 describe("워크스페이스 추가 완료 패널 (#4198)", () => {
-  it("응답의 워크스페이스 ID가 패널 글자에 그대로 들어 있다(줄을 지우면 빨개진다)", async () => {
+  it("shows the created panel in English: name, server and the one-password sign-in guide (X8)", async () => {
+    const locale = await createAppLocale({
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["ko-KR"] }),
+    }, { applyLang: () => undefined });
+    await createThroughTheDialog(locale);
+
+    expect(q("add-workspace-created-notice")?.textContent).toBe(
+      "Others join with an invite link. “Sign in” asks for your password once."
+    );
+    expect(text("add-workspace-enter")).toBe("Sign in");
+    expect(text("add-workspace-done")).toBe("Sign in later");
+    // 영어 화면에 한글 0(사람이 지은 워크스페이스 이름 「디자인팀」은 빼고 잰다).
+    expect(text("add-workspace-dialog").replaceAll("디자인팀", "")).not.toMatch(/[\uAC00-\uD7A3]/);
+  });
+
+  it("완료 패널은 영문 이름 · 서버를 보이고, 날 ID · 「로그아웃한 뒤」 안내 · 「레일에 타일이 생겼어요」를 두지 않는다(X8)", async () => {
     await createThroughTheDialog();
     expect(createWorkspaceMock).toHaveBeenCalledWith("design-team", "디자인팀");
-
-    const panel = q("add-workspace-created");
-    // 서버가 준 모양 그대로(대문자) 보여 준다: 다시 쓰거나 줄이면 붙여 넣는 값이 달라진다.
-    expect(panel?.textContent).toContain(NEW_WS_ID);
-    expect(q("add-workspace-created-id")?.textContent).toBe(NEW_WS_ID);
-    // 슬러그는 이름표로 남는다. 로그인 값이 아니라는 것은 아래 안내가 말한다.
-    expect(panel?.textContent).toContain("design-team");
-  });
-
-  it("「복사」 단추가 그 ID를 클립보드에 쓰고 「복사됨」으로 바뀐다", async () => {
-    await createThroughTheDialog();
-    const copy = q("add-workspace-created-copy") as HTMLButtonElement | null;
-    expect(copy).not.toBeNull();
-    expect(copy?.textContent).toBe("복사");
-    // 보이는 글자는 짧고, 접근 이름은 무엇을 복사하는지 말한다(보이는 글자를 포함한다).
-    expect(copy?.getAttribute("aria-label")).toBe("워크스페이스 ID 복사");
-
-    await act(async () => {
-      copy?.click();
-    });
-    expect(writeText).toHaveBeenCalledTimes(1);
-    expect(writeText).toHaveBeenCalledWith(NEW_WS_ID);
-    await vi.waitFor(() => {
-      expect(copy?.textContent).toBe("복사됨");
-    });
-    expect(copy?.getAttribute("aria-label")).toBe("워크스페이스 ID 복사됨");
-  });
-
-  it("안내는 로그인 화면이 실제로 받는 길을 이름으로 말하고, 슬러그로 들어간다고 하지 않는다", async () => {
-    await createThroughTheDialog();
-    // 대화상자 전체: 경고는 머리의 설명이고 방법은 완료 묶음 안이다.
-    const text = q("add-workspace-dialog")?.textContent ?? "";
-
-    expect(q("add-workspace-created-guide")?.textContent).toBe(NEW_WORKSPACE_ENTRY_GUIDE);
-    // 두 낱말은 로그인 화면(ConnectPage)의 접힘 단추·칸 이름이다. ConnectPage.test.tsx가 그쪽 글자를
-    // 따로 고정하므로 어느 한쪽만 바뀌면 둘 중 하나가 빨개진다.
-    expect(text).toContain("로그아웃한 뒤");
-    expect(text).toContain("「다른 워크스페이스로 로그인」");
-    expect(text).toContain("워크스페이스 ID 칸");
-    // 슬러그 로그인(P1-A)이 서버에 들어오기 전까지 슬러그는 로그인 값이 아니다.
-    expect(text).not.toContain("그 슬러그로 다시 로그인");
-    expect(text).not.toMatch(/슬러그로/);
+    expect(text("add-workspace-created-slug")).toBe("design-team");
+    expect(text("add-workspace-created-server")).toBe(window.location.host);
+    const dialog = text("add-workspace-dialog");
+    expect(dialog).not.toContain(NEW_WS_ID);
+    expect(dialog).not.toContain("로그아웃한 뒤");
+    expect(dialog).not.toContain("타일이 생겼어요");
+    expect(q("add-workspace-created-notice")?.textContent).toBe(
+      "다른 사람은 초대 링크로 들어와요. 「들어가기」를 누르면 비밀번호를 한 번 확인해요."
+    );
     // 설정 화면의 합쇼체 금지와 같은 문체 규칙: 해요체.
-    expect(text).not.toMatch(/(습니다|됩니다|십시오)/);
+    expect(dialog).not.toMatch(/(습니다|됩니다|십시오)/);
   });
 
-  it("한 번만 보인다는 사실을 말한다: 이 화면을 벗어나면 ID를 다시 볼 수 없다", async () => {
-    await createThroughTheDialog();
-    const notice = q("add-workspace-created-notice");
-    expect(notice?.textContent).toBe(NEW_WORKSPACE_ID_ONCE_NOTICE);
-    // 문장이 바뀌어도 사실과 행동(벗어나기 전에 복사)은 남아야 한다.
-    expect(notice?.textContent).toContain("다시 볼 수 없");
-    expect(notice?.textContent).toContain("복사해 두세요");
-    // 폼 설명(「새 워크스페이스를 만들거나 …」)은 만든 뒤에 쓸모가 없어서 그 자리를 경고가 쓴다.
-    expect(q("add-workspace-dialog")?.textContent).not.toContain("만든 사람이 소유자가 되고");
-  });
-
-  it("경고는 값보다 앞에 서고 스크롤 상자 밖 고정 머리에 있다(낮은 창에서도 보인다), 방법은 값 뒤다", async () => {
+  it("안내는 스크롤 상자 밖 고정 머리에 있고, 초점이 묶음에 들어올 때 이름 다음에 읽힌다", async () => {
     await createThroughTheDialog();
     const group = q("add-workspace-created");
     const notice = q("add-workspace-created-notice");
-    const id = q("add-workspace-created-id");
-    const guide = q("add-workspace-created-guide");
-    expect(notice && id && guide).toBeTruthy();
-    // 한 번만 보이는 값의 집 모양: 경고가 값보다 앞이다(OneTimeSecretCard·웹훅 발급 카드). 경고가 값
-    // 뒤에 서면 낮은 창에서 접힌 아래로 사라져 Esc가 왜 안 닫히는지의 이유가 보이지 않는다
-    // (design-review 3차 H1, 실측).
-    expect(notice!.compareDocumentPosition(id!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(id!.compareDocumentPosition(guide!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // 경고는 스크롤 상자 밖이다: 내용이 스크롤돼도 늘 화면에 있다.
     const scroller = group?.closest(".overflow-y-auto") ?? null;
     expect(scroller).not.toBeNull();
     expect(scroller?.contains(notice ?? null)).toBe(false);
-    // 초점이 묶음에 도착할 때 경고가 이름 다음에 낭독된다.
     expect(group?.getAttribute("aria-describedby")).toBe(notice?.id);
   });
 
@@ -362,8 +379,12 @@ describe("워크스페이스 추가 완료 패널 (#4198)", () => {
     const scroller = group?.closest(".overflow-y-auto") ?? null;
     expect(scroller).not.toBeNull();
     expect(scroller?.contains(done ?? null)).toBe(false);
-    // 폼 분기와 같은 모양: 출구는 위에 선 한 줄 선(border-t) 바닥 줄에 있다.
-    expect(done?.parentElement?.className).toContain("border-t");
+    // 공용 DialogFooter(D7 #7492): 출구는 스크롤 상자 밖 바닥에 있고 고정 border-t 대신
+    // DialogBody(dialog-scroll-edge)가 넘칠 때만 가려진 쪽 선을 보인다.
+    const footer = done?.closest("[data-dialog-footer]") ?? null;
+    expect(footer).not.toBeNull();
+    expect(footer?.className).not.toContain("border-t");
+    expect(q("add-workspace-dialog")?.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
   });
 
   it("만드는 중에도 Esc와 바깥 클릭으로는 닫히지 않는다", async () => {
@@ -403,7 +424,7 @@ describe("워크스페이스 추가 완료 패널 (#4198)", () => {
       });
     });
     await vi.waitFor(() => {
-      expect(q("add-workspace-created")?.textContent).toContain(NEW_WS_ID);
+      expect(text("add-workspace-created-slug")).toBe("design-team");
     });
   });
 
@@ -493,18 +514,26 @@ async function submitJoin(value: string) {
 }
 
 describe("워크스페이스 추가: 두 카드 (#5785)", () => {
-  it("첫 화면은 큰 제목 + 한 줄 설명 아래 두 카드이고, 폼은 아직 없다", async () => {
+  it("첫 화면은 큰 제목 + 한 줄 설명 아래 길 셋(초대로 참여 · 이미 계정이 있어요 · 새로 만들기)이고, 폼은 아직 없다", async () => {
     mount();
     await waitForRoster();
     expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("choose");
     expect(text("add-workspace-dialog")).toContain("워크스페이스 추가");
+    const cards = Array.from(
+      q("add-workspace-choices")?.querySelectorAll<HTMLButtonElement>("button") ?? []
+    ).map((card) => card.getAttribute("data-testid"));
+    expect(cards).toEqual([
+      "add-workspace-choose-join",
+      "add-workspace-choose-sign-in",
+      "add-workspace-choose-create",
+    ]);
+    expect(text("add-workspace-choose-join")).toContain("초대로 참여");
+    expect(text("add-workspace-choose-sign-in")).toContain("이미 계정이 있어요");
     expect(text("add-workspace-choose-create")).toContain("새 워크스페이스 만들기");
-    expect(text("add-workspace-choose-join")).toContain("이미 있는 곳에 참여");
     expect(q("add-workspace-name")).toBeNull();
-    // 참여 카드는 지금 하는 일을 숨기지 않는다: 로그아웃한 뒤 로그인 화면에서 이어 간다.
-    expect(text("add-workspace-choose-join")).toContain("로그아웃한 뒤 로그인 화면");
-    // 웹은 다른 서버를 새 탭으로 연다(#5785 r3 L2).
-    expect(text("add-workspace-choose-join")).toContain("다른 서버는 새 탭에서 열고");
+    // 참여 카드: 이 서버의 초대는 지금 워크스페이스를 두고 창 안에서, 웹의 다른 서버는 새 탭(#5785 r3 L2).
+    expect(text("add-workspace-choose-join")).toContain("지금 워크스페이스를 그대로 두고");
+    expect(text("add-workspace-choose-join")).toContain("다른 서버는 새 탭에서 열어요");
   });
 
   it("데스크탑의 참여 카드는 새 탭을 말하지 않는다(로그아웃 뒤 로그인 화면만)", async () => {
@@ -515,25 +544,28 @@ describe("워크스페이스 추가: 두 카드 (#5785)", () => {
     expect(text("add-workspace-choose-join")).not.toContain("새 탭");
   });
 
-  it("두 카드는 Tab 순서의 단추이고 ↑/↓로 오간다(끝에서 감는다)", async () => {
+  it("세 카드는 Tab 순서의 단추이고 ↑/↓로 오간다(끝에서 감는다)", async () => {
     mount();
     await waitForRoster();
-    const create = q("add-workspace-choose-create")!;
     const join = q("add-workspace-choose-join")!;
-    for (const card of [create, join]) {
+    const signIn = q("add-workspace-choose-sign-in")!;
+    const create = q("add-workspace-choose-create")!;
+    for (const card of [join, signIn, create]) {
       expect(card.tagName).toBe("BUTTON");
       expect(card.getAttribute("tabindex")).toBeNull();
     }
-    act(() => create.focus());
+    act(() => join.focus());
     press("ArrowDown");
-    expect(document.activeElement).toBe(join);
+    expect(document.activeElement).toBe(signIn);
     press("ArrowDown");
     expect(document.activeElement).toBe(create);
-    press("ArrowUp");
+    press("ArrowDown");
     expect(document.activeElement).toBe(join);
+    press("ArrowUp");
+    expect(document.activeElement).toBe(create);
     // 카드의 접근 이름은 제목이고 설명은 한 문장이다(아이콘·화살표는 읽지 않는다).
     const name = document.getElementById(join.getAttribute("aria-labelledby") ?? "");
-    expect(name?.textContent).toBe("이미 있는 곳에 참여");
+    expect(name?.textContent).toBe("초대로 참여");
   });
 
   it("소유자에게 만들기 카드는 「서버 운영자만」을 말하고 누르면 폼, 초점은 이름 칸", async () => {
@@ -545,6 +577,7 @@ describe("워크스페이스 추가: 두 카드 (#5785)", () => {
     await act(async () => card.click());
     await vi.waitFor(() => expect(document.activeElement).toBe(q("add-workspace-name")));
     expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("create");
+    expect(text("add-workspace-submit")).toBe("워크스페이스 만들기");
   });
 
   it("명부가 멤버로 확정되면 만들기 카드는 「이 계정으로는 만들 수 없어요」이고 폼으로 가지 않는다", async () => {
@@ -660,24 +693,24 @@ describe("워크스페이스 추가: 이미 있는 곳에 참여 (#5785)", () =>
     expect(logoutMock).not.toHaveBeenCalled();
   });
 
-  it("이 서버의 초대(코드만 · 이 서버 주소의 링크)는 그 자리에서 넘긴다: 코드를 얹은 뒤 로그아웃", async () => {
+  it("이 서버의 초대(코드만 · 이 서버 주소의 링크)는 로그아웃 없이 창 안의 참여 칸으로 간다(주소창에 코드를 얹지 않는다)", async () => {
     const before = window.location.href;
     for (const entry of [INVITE, `${window.location.origin}/?code=${INVITE}`]) {
       logoutMock.mockReset();
       mount();
       await openJoin();
       await submitJoin(entry);
-      await vi.waitFor(() => expect(q("add-workspace-join-logout")).not.toBeNull());
+      await vi.waitFor(() =>
+        expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("join-account")
+      );
+      await vi.waitFor(() => expect(document.activeElement).toBe(q("add-workspace-email")));
+      expect(q("add-workspace-join-logout")).toBeNull();
       expect(q("add-workspace-join-signout")).toBeNull();
-      expect(text("add-workspace-dialog")).toContain("로그아웃하고 넘어갈까요?");
-      let hrefAtLogout = "";
-      logoutMock.mockImplementation(() => {
-        hrefAtLogout = window.location.href;
-      });
-      await act(async () => q("add-workspace-join-logout")?.click());
-      expect(logoutMock).toHaveBeenCalledTimes(1);
-      expect(parseJoinFromPageUrl(hrefAtLogout)?.inviteCode).toBe(INVITE);
-      window.history.replaceState(null, "", before);
+      expect(text("add-workspace-dialog")).not.toContain("로그아웃하고 넘어갈까요?");
+      expect(text("add-workspace-dialog")).toContain("지금 워크스페이스는 로그인한 채로 그대로 있어요.");
+      expect(logoutMock).not.toHaveBeenCalled();
+      expect(addAccountByInviteMock).not.toHaveBeenCalled();
+      expect(window.location.href).toBe(before);
       act(() => mountedRoot?.unmount());
       mountedRoot = null;
       mountedHost?.remove();
@@ -825,3 +858,588 @@ describe("워크스페이스 추가: 웹에서 다른 서버로 참여 (#5785 �
   });
 });
 
+
+// =============================================================================
+// #6849 (ADR-0227 D8 · I-8 · I-9 · O-3): 로그아웃 없이 더하기 — 이미 계정이 있어요 · 들어가기 · 창 안의 참여 ·
+// 아홉 칸 · 받은 링크의 확인 걸음.
+// =============================================================================
+
+function type(id: string, value: string) {
+  act(() => setInputValue(q(id) as HTMLInputElement, value));
+}
+
+async function submitAccount() {
+  await act(async () => {
+    q("add-workspace-account-submit")?.click();
+  });
+}
+
+async function openSignIn() {
+  await vi.waitFor(() => expect(q("add-workspace-choose-sign-in")).not.toBeNull());
+  await act(async () => {
+    q("add-workspace-choose-sign-in")?.click();
+  });
+  await vi.waitFor(() => expect(q("add-workspace-sign-in-workspace")).not.toBeNull());
+}
+
+describe("#6849 이미 계정이 있어요: 창 안에서 로그인해 더한다", () => {
+  it("장이 바뀌면 초점이 첫 칸(워크스페이스)으로, 서버 주소는 칸이 아니라 지금 서버로 고정이다", async () => {
+    mount();
+    await openSignIn();
+    await vi.waitFor(() => expect(document.activeElement).toBe(q("add-workspace-sign-in-workspace")));
+    expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("sign-in");
+    const inputs = Array.from(q("add-workspace-account-form")?.querySelectorAll("input") ?? []).map((i) => i.name);
+    expect(inputs).toEqual(["workspace", "email", "password"]);
+    expect(text("add-workspace-dialog")).toContain(window.location.host + " · 지금 워크스페이스는 로그인한 채로 그대로 있어요.");
+  });
+
+  it("빈 이메일 · 빈 비밀번호는 그 칸에서 말하고 더하지 않는다", async () => {
+    mount();
+    await openSignIn();
+    await submitAccount();
+    expect(text("add-workspace-email-error")).toBe("이메일을 넣으세요.");
+    await vi.waitFor(() => expect(document.activeElement).toBe(q("add-workspace-email")));
+    type("add-workspace-email", "dohyeon@example.test");
+    await submitAccount();
+    expect(text("add-workspace-password-error")).toBe("비밀번호를 넣으세요.");
+    expect(addAccountMock).not.toHaveBeenCalled();
+  });
+
+  it("이름 · 이메일 · 비밀번호를 그대로 더하기로 보내고(서버는 싣지 않음), 성공하면 창이 닫힌다", async () => {
+    mount();
+    await openSignIn();
+    type("add-workspace-sign-in-workspace", " design-team ");
+    type("add-workspace-email", "dohyeon@example.test");
+    type("add-workspace-password", "pw-1");
+    await submitAccount();
+    expect(addAccountMock).toHaveBeenCalledTimes(1);
+    expect(addAccountMock).toHaveBeenCalledWith({
+      email: "dohyeon@example.test",
+      password: "pw-1",
+      workspace: "design-team",
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(logoutMock).not.toHaveBeenCalled();
+  });
+
+  it("틀린 비밀번호(401): 창 안에서 까닭을 말하고 비밀번호를 비우며 닫히지 않는다", async () => {
+    addAccountMock.mockRejectedValue(new ApiError(401, "invalid credentials"));
+    mount();
+    await openSignIn();
+    type("add-workspace-email", "dohyeon@example.test");
+    type("add-workspace-password", "wrong");
+    await submitAccount();
+    await vi.waitFor(() =>
+      expect(text("add-workspace-account-error")).toBe("이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.")
+    );
+    expect((q("add-workspace-password") as HTMLInputElement).value).toBe("");
+    await vi.waitFor(() => expect(document.activeElement).toBe(q("add-workspace-password")));
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("sign-in");
+  });
+
+  it("시도 제한(429) · 서버 응답 없음은 그 까닭을 말하고, 응답 없음은 비밀번호를 지우지 않는다", async () => {
+    addAccountMock.mockRejectedValueOnce(new ApiError(429, "too many"));
+    addAccountMock.mockRejectedValueOnce(new NetworkError("unreachable", 15_000));
+    mount();
+    await openSignIn();
+    type("add-workspace-email", "dohyeon@example.test");
+    type("add-workspace-password", "pw");
+    await submitAccount();
+    await vi.waitFor(() => expect(text("add-workspace-account-error")).toBe("시도가 너무 많아요. 잠시 뒤에 다시 해 보세요."));
+    await submitAccount();
+    await vi.waitFor(() => expect(text("add-workspace-account-error")).not.toContain("시도가 너무 많아요"));
+    expect(text("add-workspace-account-error")).not.toBe("");
+    expect((q("add-workspace-password") as HTMLInputElement).value).toBe("pw");
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("오프라인이면 까닭을 말하고 더하기 단추가 잠긴다", async () => {
+    net.offline = true;
+    mount();
+    await openSignIn();
+    expect(q("add-workspace-account-offline")).not.toBeNull();
+    expect(q("add-workspace-account-submit")?.hasAttribute("disabled")).toBe(true);
+    type("add-workspace-email", "dohyeon@example.test");
+    type("add-workspace-password", "pw");
+    await submitAccount();
+    expect(addAccountMock).not.toHaveBeenCalled();
+  });
+
+  it("칸이 다 찼다는 답 · 지금 보고 있는 그 계정이라는 답", async () => {
+    addAccountMock.mockResolvedValueOnce({ kind: "full" });
+    mount();
+    await openSignIn();
+    type("add-workspace-email", "dohyeon@example.test");
+    type("add-workspace-password", "pw");
+    await submitAccount();
+    await vi.waitFor(() =>
+      expect(text("add-workspace-account-error")).toBe("이 기기에는 최대 9개의 워크스페이스만 로그인할 수 있어요.")
+    );
+    expect(onOpenChange).not.toHaveBeenCalled();
+    // 지금 칸(1)과 같은 계정이면 늘지도 바뀌지도 않고 창만 닫힌다.
+    addAccountMock.mockResolvedValueOnce({ kind: "existing", slot: 1 });
+    type("add-workspace-password", "pw");
+    await submitAccount();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("#6849 새로 만들기 → 「들어가기」: 채운 로그인 한 장, 비밀번호는 한 번", () => {
+  it("서버 · 영문 이름 · 이메일은 채운 줄이고 비밀번호 칸만 비어 초점을 받는다. 보내는 워크스페이스는 받은 ID 그대로다", async () => {
+    await createThroughTheDialog();
+    await act(async () => {
+      q("add-workspace-enter")?.click();
+    });
+    await vi.waitFor(() => expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("enter"));
+    expect(text("add-workspace-dialog")).toContain("디자인팀에 들어가기");
+    expect(text("add-workspace-enter-slug")).toBe("design-team");
+    expect(text("add-workspace-enter-server")).toBe(window.location.host);
+    expect(text("add-workspace-enter-email")).toBe("dohyeon@example.test");
+    // 채워 둔 값에 비밀번호는 0: 칸은 비어 있고 다른 입력 칸은 없다.
+    const inputs = Array.from(q("add-workspace-account-form")?.querySelectorAll("input") ?? []);
+    expect(inputs.map((i) => i.name)).toEqual(["password"]);
+    expect((inputs[0] as HTMLInputElement).value).toBe("");
+    await vi.waitFor(() => expect(document.activeElement).toBe(q("add-workspace-password")));
+    expect(document.getElementById("add-workspace-password-hint")?.textContent).toContain("같은 비밀번호로 만들어졌어요");
+    expect(addAccountMock).not.toHaveBeenCalled();
+
+    type("add-workspace-password", "pw-same");
+    await submitAccount();
+    expect(addAccountMock).toHaveBeenCalledWith({
+      email: "dohyeon@example.test",
+      password: "pw-same",
+      workspace: NEW_WS_ID,
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("명부에 이메일이 없으면 이메일은 빈 칸으로 서고 그 칸이 초점을 받는다", async () => {
+    fetchRosterMock.mockResolvedValue([{ ...selfRow("owner"), email: undefined }]);
+    await createThroughTheDialog();
+    await waitForRoster();
+    await act(async () => {
+      q("add-workspace-enter")?.click();
+    });
+    await vi.waitFor(() => expect(document.activeElement).toBe(q("add-workspace-email")));
+    expect((q("add-workspace-email") as HTMLInputElement).value).toBe("");
+  });
+
+  it("「뒤로」는 완료 패널로 돌아가고 입력한 비밀번호를 남기지 않는다", async () => {
+    await createThroughTheDialog();
+    await act(async () => {
+      q("add-workspace-enter")?.click();
+    });
+    type("add-workspace-password", "secret");
+    await act(async () => {
+      q("add-workspace-account-back")?.click();
+    });
+    expect(q("add-workspace-created")).not.toBeNull();
+    await act(async () => {
+      q("add-workspace-enter")?.click();
+    });
+    expect((q("add-workspace-password") as HTMLInputElement).value).toBe("");
+  });
+});
+
+describe("#6849 초대로 참여: 이 서버의 초대는 창 안에서 참여까지", () => {
+  const INVITE = "Q".repeat(24);
+
+  it("이메일 · 비밀번호 · 팀에서 보일 이름으로 초대를 쓴다(서버는 싣지 않음), 로그아웃 0", async () => {
+    mount();
+    await openJoin();
+    await submitJoin(INVITE);
+    await vi.waitFor(() => expect(q("add-workspace-email")).not.toBeNull());
+    type("add-workspace-email", "new@example.test");
+    type("add-workspace-password", "pw-new-1");
+    type("add-workspace-display-name", "새사람");
+    await submitAccount();
+    expect(addAccountByInviteMock).toHaveBeenCalledWith({
+      code: INVITE,
+      email: "new@example.test",
+      password: "pw-new-1",
+      displayName: "새사람",
+    });
+    expect(addAccountMock).not.toHaveBeenCalled();
+    expect(logoutMock).not.toHaveBeenCalled();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("이미 쓴 초대(409)는 창 안에서 까닭을 말한다", async () => {
+    addAccountByInviteMock.mockRejectedValue(new ApiError(409, "invite already redeemed"));
+    mount();
+    await openJoin();
+    await submitJoin(INVITE);
+    await vi.waitFor(() => expect(q("add-workspace-email")).not.toBeNull());
+    type("add-workspace-email", "new@example.test");
+    type("add-workspace-password", "pw-new-1");
+    await submitAccount();
+    await vi.waitFor(() =>
+      expect(text("add-workspace-account-error")).toBe("이미 이 초대로 가입한 계정입니다. 로그인하세요.")
+    );
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("#6849 아홉 칸이 다 찼을 때", () => {
+  it("「이미 계정이 있어요」는 숨기지 않고 까닭과 함께 잠기며 눌러도 가지 않는다(만들기는 칸을 쓰지 않는다)", async () => {
+    slots.full = true;
+    mount();
+    await waitForRoster();
+    expect(text("add-workspace-full")).toBe("이 기기에는 최대 9개의 워크스페이스만 로그인할 수 있어요.");
+    for (const id of ["add-workspace-choose-sign-in"]) {
+      const card = q(id)!;
+      expect(card.getAttribute("aria-disabled")).toBe("true");
+      expect(card.getAttribute("tabindex")).toBeNull();
+      expect(card.textContent).toContain("최대 9개");
+      await act(async () => card.click());
+      expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("choose");
+    }
+    expect(q("add-workspace-choose-create")?.getAttribute("aria-disabled")).toBeNull();
+    expect(addAccountMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("#6849 로그인한 채 받은 참여 링크: 확인 장부터, 저절로 더하거나 바꾸지 않는다(I-9)", () => {
+  const INVITE = "Q".repeat(24);
+
+  it("이 서버의 초대 링크: 확인 장이 서고 초점은 묶음, 「계속」 전에는 더하기 · 로그아웃 0", async () => {
+    mount(korean, { kind: "invite", serverUrl: "", inviteCode: INVITE });
+    await vi.waitFor(() => expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("link"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(q("add-workspace-link-confirm")));
+    expect(text("add-workspace-dialog")).toContain("이 워크스페이스에 참여할까요?");
+    expect(text("add-workspace-link-target")).toBe(window.location.host + " 서버의 초대 링크예요.");
+    // Enter 한 번(초점 묶음)도, 시간이 흘러도 아무 일이 없다.
+    press("Enter");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(addAccountMock).not.toHaveBeenCalled();
+    expect(addAccountByInviteMock).not.toHaveBeenCalled();
+    expect(logoutMock).not.toHaveBeenCalled();
+    expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("link");
+
+    await act(async () => {
+      q("add-workspace-link-continue")?.click();
+    });
+    await vi.waitFor(() => expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("join-account"));
+    expect(addAccountByInviteMock).not.toHaveBeenCalled();
+    // 뒤로는 확인 장으로.
+    await act(async () => {
+      q("add-workspace-account-back")?.click();
+    });
+    expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("link");
+  });
+
+  it("「취소」는 창을 닫을 뿐 아무것도 하지 않는다", async () => {
+    mount(korean, { kind: "invite", serverUrl: "", inviteCode: INVITE });
+    await vi.waitFor(() => expect(q("add-workspace-link-cancel")).not.toBeNull());
+    await act(async () => {
+      q("add-workspace-link-cancel")?.click();
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(addAccountByInviteMock).not.toHaveBeenCalled();
+    expect(logoutMock).not.toHaveBeenCalled();
+  });
+
+  it("다른 서버의 링크는 「계속」 뒤 지금 동작 그대로(웹은 새 탭 확인)", async () => {
+    mount(korean, { kind: "invite", serverUrl: "https://team.example.com", inviteCode: INVITE });
+    await vi.waitFor(() => expect(q("add-workspace-link-continue")).not.toBeNull());
+    expect(text("add-workspace-link-target")).toBe("team.example.com 서버의 초대 링크예요.");
+    await act(async () => {
+      q("add-workspace-link-continue")?.click();
+    });
+    await vi.waitFor(() => expect(q("add-workspace-join-open")).not.toBeNull());
+    expect(new URL(q("add-workspace-join-open")!.getAttribute("href")!).searchParams.get("code")).toBe(INVITE);
+    expect(logoutMock).not.toHaveBeenCalled();
+  });
+
+  it("셸에 든 공급자: 페이지 주소의 초대 코드는 확인 장으로 열리고, 주소창에서 지워지며, 더하기는 0이다", async () => {
+    const before = window.location.href;
+    window.history.replaceState(null, "", "/?code=" + INVITE + "#/");
+    try {
+      mount(korean, null, true);
+      await vi.waitFor(() => expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("link"));
+      expect(window.location.href).not.toContain(INVITE);
+      expect(addAccountMock).not.toHaveBeenCalled();
+      expect(addAccountByInviteMock).not.toHaveBeenCalled();
+      expect(logoutMock).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(null, "", before);
+    }
+  });
+
+  it("셸에 든 공급자: 참여 링크가 없으면 창은 열리지 않는다", async () => {
+    mount(korean, null, true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(q("add-workspace-dialog")).toBeNull();
+  });
+});
+
+// #6874: 아홉 칸일 때 「초대로 참여」는 열려 있고, 창 안에서 더한 계정은 로그인 화면과 같은 첫 실행 표지를 받는다.
+const ADDED_MEMBER = "019FA000-2222-7333-8444-000000000909";
+const addedSession = (createdMember?: boolean) => ({
+  ...sessionValue().session,
+  member: { ...sessionValue().session.member, id: ADDED_MEMBER, workspaceId: NEW_WS_ID },
+  ...(createdMember === undefined ? {} : { createdMember }),
+});
+/** 진짜 더하기처럼: 칸을 바꾼 뒤 채택 알림을 내고 「더함」으로 답한다. */
+const addsSlot = (session: unknown) => () => {
+  for (const listener of [...addedListeners]) listener({ slot: 2, memberId: ADDED_MEMBER, session });
+  return Promise.resolve({ kind: "added", slot: 2 });
+};
+async function joinWithInvite(code: string) {
+  mount();
+  await openJoin();
+  await submitJoin(code);
+  await vi.waitFor(() => expect(q("add-workspace-email")).not.toBeNull());
+  type("add-workspace-email", "new@example.test");
+  type("add-workspace-password", "pw-new-1");
+  await submitAccount();
+}
+
+describe("#6874 아홉 칸: 「초대로 참여」는 열리고, 칸을 쓰는 이 서버의 초대만 보내기 전에 멈춘다", () => {
+  const INVITE = "Q".repeat(24);
+
+  it("카드는 잠기지 않고, 다른 서버의 초대는 옛 길(웹은 새 탭)이 그대로 열린다", async () => {
+    slots.full = true;
+    mount();
+    await waitForRoster();
+    expect(q("add-workspace-choose-join")?.getAttribute("aria-disabled")).toBeNull();
+    expect(text("add-workspace-choose-join")).not.toContain("최대 9개");
+    await openJoin();
+    await submitJoin(`https://team.example.com/?code=${INVITE}`);
+    await vi.waitFor(() => expect(q("add-workspace-join-open")).not.toBeNull());
+    expect(new URL(q("add-workspace-join-open")!.getAttribute("href")!).searchParams.get("code")).toBe(INVITE);
+  });
+
+  it("이 서버의 초대: 요청 0건으로 그 칸에서 멈추고 까닭을 말한다", async () => {
+    slots.full = true;
+    mount();
+    await openJoin();
+    await submitJoin(INVITE);
+    await vi.waitFor(() => expect(text("add-workspace-join-link-error")).toContain("최대 9개"));
+    expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("join");
+    expect(addAccountByInviteMock).not.toHaveBeenCalled();
+    expect(probeMock).not.toHaveBeenCalled();
+    expect(logoutMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("#6874 창 안에서 더한 계정의 첫 실행 표지", () => {
+  const INVITE = "Q".repeat(24);
+
+  it.each([
+    ["초대가 새 멤버를 만들었으면 참여와 같은 표지", true, recordFreshMock, recordLoginMock],
+    ["초대로 이미 있던 멤버면 로그인과 같은 판정", false, recordLoginMock, recordFreshMock],
+  ])("%s를 한 번 찍는다", async (_name, created, called, notCalled) => {
+    const session = addedSession(created);
+    addAccountByInviteMock.mockImplementation(addsSlot(session));
+    await joinWithInvite(INVITE);
+    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(called).toHaveBeenCalledTimes(1);
+    expect(called).toHaveBeenCalledWith(session);
+    expect(notCalled).not.toHaveBeenCalled();
+  });
+
+  it("「이미 계정이 있어요」로 더했으면 로그인과 같은 판정이다", async () => {
+    const session = addedSession();
+    addAccountMock.mockImplementation(addsSlot(session));
+    mount();
+    await openSignIn();
+    type("add-workspace-email", "dohyeon@example.test");
+    type("add-workspace-password", "pw-1");
+    await submitAccount();
+    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(recordLoginMock).toHaveBeenCalledTimes(1);
+    expect(recordLoginMock).toHaveBeenCalledWith(session);
+    expect(recordFreshMock).not.toHaveBeenCalled();
+  });
+
+  it("실패 · 칸 없음이면 표지 0이고, 끝난 뒤 늦게 온 알림도 찍지 않는다", async () => {
+    addAccountByInviteMock.mockRejectedValueOnce(new ApiError(409, "invite already redeemed"));
+    await joinWithInvite(INVITE);
+    await vi.waitFor(() => expect(text("add-workspace-account-error")).not.toBe(""));
+    addAccountByInviteMock.mockResolvedValueOnce({ kind: "full" });
+    await submitAccount();
+    await vi.waitFor(() => expect(text("add-workspace-account-error")).toContain("최대 9개"));
+    for (const listener of [...addedListeners]) listener({ slot: 3, memberId: ADDED_MEMBER, session: addedSession(true) });
+    expect(recordFreshMock).not.toHaveBeenCalled();
+    expect(recordLoginMock).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("#7492 워크스페이스 추가 창 공용 부품과 D7 정적 가드", () => {
+  function assertDialogChrome(
+    expectedStep: string,
+    expectedFooterTestIds: readonly string[]
+  ) {
+    const dialog = q("add-workspace-dialog");
+    expect(dialog).not.toBeNull();
+    expect(dialog?.getAttribute("data-step")).toBe(expectedStep);
+    const header = dialog?.querySelector("[data-dialog-header]") ?? null;
+    const body = dialog?.querySelector("[data-dialog-body]") ?? null;
+    const footer = dialog?.querySelector("[data-dialog-footer]") ?? null;
+    expect(header).not.toBeNull();
+    expect(body).not.toBeNull();
+    expect(footer).not.toBeNull();
+    // 기존 ChoiceCard 정체 타일과 중복해 머리에 타일을 그리지 않는다.
+    expect(header?.querySelector("[data-dialog-header-tile]")).toBeNull();
+    expect(header?.querySelector("[data-dialog-close]")).toBeNull();
+    expect(header?.className).not.toContain("border-b");
+    expect(footer?.className).not.toContain("border-t");
+    expect(body?.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+
+    const footerControls = Array.from(
+      footer?.querySelectorAll<HTMLElement>("button, a[href]") ?? []
+    );
+    expect(footerControls.map((control) => control.getAttribute("data-testid"))).toEqual(
+      expectedFooterTestIds
+    );
+    for (const testId of expectedFooterTestIds) {
+      const control = q(testId);
+      expect(control, `${expectedStep}: ${testId} missing`).not.toBeNull();
+      expect(footer?.contains(control), `${expectedStep}: ${testId} in footer`).toBe(true);
+      expect(body?.contains(control), `${expectedStep}: ${testId} outside body`).toBe(false);
+      expect((control as HTMLElement).hidden, `${expectedStep}: ${testId} not hidden`).toBe(false);
+      expect(control?.getAttribute("aria-hidden"), `${expectedStep}: ${testId} aria-hidden`).not.toBe("true");
+      expect(control?.textContent?.trim().length ?? 0, `${expectedStep}: ${testId} label`).toBeGreaterThan(0);
+    }
+  }
+
+  it("단계 7곳 모두 공용 머리·몸·발을 쓰고 고정 선 0곳 · 중복 정체 타일 0곳이며 모든 발 단추가 발 안에 선다", async () => {
+    // 1) choose — 발에는 취소 1개, 선택 카드 3개는 몸 안에 선다.
+    mount();
+    assertDialogChrome("choose", ["add-workspace-cancel"]);
+    const body = q("add-workspace-dialog")?.querySelector("[data-dialog-body]") ?? null;
+    for (const choiceId of [
+      "add-workspace-choose-join",
+      "add-workspace-choose-sign-in",
+      "add-workspace-choose-create",
+    ]) {
+      expect(body?.contains(q(choiceId)), choiceId).toBe(true);
+    }
+
+    // 2) join — 이전 + 계속 두 단추 모두 발 안에 선다.
+    await act(async () => q("add-workspace-choose-join")?.click());
+    assertDialogChrome("join", ["add-workspace-back", "add-workspace-join-next"]);
+
+    // 3) confirm (웹, 다른 서버 초대 링크) — 뒤로 + 새 탭에서 열기 링크 단추 모두 발 안에 선다.
+    type("add-workspace-join-link", "https://other.example.test/join/ABCDEFGHIJKLMNOPQRSTUVWX");
+    await act(async () => q("add-workspace-join-next")?.click());
+    await vi.waitFor(() => expect(q("add-workspace-join-confirm")).not.toBeNull());
+    assertDialogChrome("confirm", ["add-workspace-confirm-back", "add-workspace-join-open"]);
+
+    // 4) join-account (같은 서버 초대 코드) — 뒤로 + 참여하기 두 단추 모두 발 안에 선다.
+    await act(async () => q("add-workspace-confirm-back")?.click());
+    type("add-workspace-join-link", "ABCDEFGHIJKLMNOPQRSTUVWX");
+    await act(async () => q("add-workspace-join-next")?.click());
+    await vi.waitFor(() =>
+      expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("join-account")
+    );
+    assertDialogChrome("join-account", [
+      "add-workspace-account-back",
+      "add-workspace-account-submit",
+    ]);
+
+    // 5) sign-in (account step) — 뒤로 + 로그인 두 단추 모두 발 안에 선다.
+    await act(async () => q("add-workspace-account-back")?.click());
+    await act(async () => q("add-workspace-back")?.click());
+    await act(async () => q("add-workspace-choose-sign-in")?.click());
+    assertDialogChrome("sign-in", [
+      "add-workspace-account-back",
+      "add-workspace-account-submit",
+    ]);
+
+    // 6) create -> created -> enter — 각 단계의 모든 발 단추가 발 안에 선다.
+    await act(async () => q("add-workspace-account-back")?.click());
+    await act(async () => q("add-workspace-choose-create")?.click());
+    assertDialogChrome("create", ["add-workspace-back", "add-workspace-submit"]);
+
+    createWorkspaceMock.mockResolvedValueOnce({
+      schema: "momo.workspace.created.v1",
+      workspaceId: "019fa000-1111-7222-8333-444455556666",
+      slug: "design-team",
+      name: "디자인팀",
+    });
+    type("add-workspace-name", "디자인팀");
+    type("add-workspace-slug", "design-team");
+    await act(async () => {
+      q("add-workspace-submit")?.closest("dialog, [role=dialog]")
+        ?.querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await vi.waitFor(() => expect(q("add-workspace-created")).not.toBeNull());
+    assertDialogChrome("create", ["add-workspace-done", "add-workspace-enter"]);
+
+    await act(async () => q("add-workspace-enter")?.click());
+    await vi.waitFor(() =>
+      expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("enter")
+    );
+    assertDialogChrome("enter", [
+      "add-workspace-account-back",
+      "add-workspace-account-submit",
+    ]);
+  });
+
+  it("link 단계(7번째 단계)도 모든 발 단추가 발 안에 선다", () => {
+    mount(korean, { kind: "invite", serverUrl: "", inviteCode: "Q".repeat(24) });
+    assertDialogChrome("link", ["add-workspace-link-cancel", "add-workspace-link-continue"]);
+  });
+
+  it("Tauri confirm 분기도 뒤로·로그아웃 두 단추가 모두 발 안에 서고 복사 단추는 몸 안에 선다", async () => {
+    shell.tauri = true;
+    mount();
+    await act(async () => q("add-workspace-choose-join")?.click());
+    type("add-workspace-join-link", "https://other.example.test/join/ABCDEFGHIJKLMNOPQRSTUVWX");
+    await act(async () => q("add-workspace-join-next")?.click());
+    await vi.waitFor(() => expect(q("add-workspace-join-signout")).not.toBeNull());
+    assertDialogChrome("confirm", ["add-workspace-confirm-back", "add-workspace-join-signout"]);
+    expect(
+      q("add-workspace-dialog")
+        ?.querySelector("[data-dialog-body]")
+        ?.contains(q("add-workspace-join-paste-copy"))
+    ).toBe(true);
+  });
+
+  it("create 운영자 거절(403) 분기도 뒤로·닫기 두 단추가 모두 발 안에 선다", async () => {
+    mount();
+    await act(async () => q("add-workspace-choose-create")?.click());
+    createWorkspaceMock.mockRejectedValueOnce(new ApiError(403, "operator only"));
+    type("add-workspace-name", "디자인팀");
+    type("add-workspace-slug", "design-team");
+    await act(async () => {
+      q("add-workspace-submit")?.closest("dialog, [role=dialog]")
+        ?.querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await vi.waitFor(() => expect(q("add-workspace-close")).not.toBeNull());
+    assertDialogChrome("create", ["add-workspace-back", "add-workspace-close"]);
+  });
+
+  it("D7 대상 세 파일에 모달 고정 머리/발 선 · 회색 안내 상자 · 직접 alertdialog가 0곳이다", () => {
+    const webSrc = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const files = [
+      "features/plugins/PluginSection.tsx",
+      "features/settings/DevAccessReveal.tsx",
+      "features/workspace/AddWorkspaceDialog.tsx",
+    ];
+    for (const rel of files) {
+      const src = readFileSync(join(webSrc, rel), "utf8");
+      // 모달 머리/발의 고정 선 패턴이 없어야 한다.
+      expect(src, `${rel} fixed header border-b`).not.toMatch(/border-b border-line p-4/);
+      expect(src, `${rel} fixed footer border-t`).not.toMatch(/border-t border-line p-4/);
+      // 직접 role="alertdialog" 0곳.
+      expect(src, `${rel} direct alertdialog`).not.toContain('role="alertdialog"');
+      // 안내 문단을 감싼 rounded-md/lg + bg-surface-muted 조합 0곳 (ChoiceCard 정체 타일 size-control-lg 제외).
+      for (const line of src.split("\n")) {
+        if (line.includes("bg-surface-muted") && /rounded-(md|lg)/.test(line)) {
+          expect(line, `${rel} gray info box`).toContain("size-control-lg");
+        }
+      }
+    }
+  });
+});

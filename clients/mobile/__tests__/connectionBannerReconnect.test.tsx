@@ -4,6 +4,7 @@ import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-libr
 import type {LocalePreferencePort} from '@momo/core/i18n';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {FixedScheme} from '../src/design/theme';
+import {OortLoader} from '../src/design/brand/OortLoader';
 import {TOUCH_TARGET} from '../src/design/tokens';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
 import {createMobileLocaleController} from '../src/i18n/controller';
@@ -105,11 +106,12 @@ describe('끊김 띠', () => {
     expect(onReconnect).toHaveBeenCalledTimes(1);
   });
 
-  it('기기 오프라인은 단추가 없다: 곧바로 서고, 마크는 멈춰 있고, 눌러도 아무 일이 없다', () => {
+  it('기기 오프라인은 대화 머리에서 회전 로더와 「연결 중…」으로 보이고 단추가 없다 (#6027)', () => {
     const onReconnect = jest.fn();
     render(header(offlineScene(), onReconnect));
     const banner = screen.getByTestId('connection-banner');
-    expect(banner).toHaveTextContent('오프라인이에요');
+    expect(banner).toHaveTextContent('연결 중…');
+    expect(within(banner).UNSAFE_getByType(OortLoader).props.still).toBe(false);
     expect(banner.props.accessibilityRole).toBe('text');
     expect(within(banner).queryByTestId('connection-banner-action')).toBeNull();
     expect(screen.getByTestId('connection-banner-layer').props.pointerEvents).toBe('none');
@@ -191,7 +193,7 @@ describe('이름은 사전(ko·en)에서 온다', () => {
   });
 
   it.each([
-    ['오프라인', offlineScene, "You're offline"],
+    ['오프라인', offlineScene, 'Connecting…'],
     ['서버에 닿지 못함', serverUnreachableScene, "Can't reach the server"],
     ['실시간만 끊김', realtimeDownScene, 'Live connection lost'],
     ['돌아옴', recoveredScene, 'Reconnected'],

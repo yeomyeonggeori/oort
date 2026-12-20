@@ -3,7 +3,6 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   fetchWorkJobs,
   type SharedWorkSession,
-  type WorkJobsMode,
 } from "@momo/core/lib/api";
 import {
   WORK_FILTER_STORAGE_KEY,
@@ -15,8 +14,7 @@ import { railCoversItems, teamBoardKey } from "@/features/workTab/teamBoard/useT
 // =============================================================================
 // 「작업」 화면의 읽기 (ADR-0202 D4, U1 #3842).
 //
-// 같은 보드 경로를 읽는다(새 목록 경로를 만들지 않는다). 새 서버면 `include=runs,jobs`·`who`,
-// 옛 서버면 `include=runs` 한 벌로 물러선다(판정은 코어 `fetchWorkJobs`가 한 번 하고 기억한다).
+// 같은 보드 경로를 읽는다(새 목록 경로를 만들지 않는다). `include=runs,jobs`·`who`로 묻는다.
 // 질의 열쇠는 팀 보드 열쇠 밑에 둔다: 보드의 실시간 재읽기(`useTeamBoardRail`)가 무효화하는
 // 열쇠가 그대로 이 목록도 다시 읽게 한다(새 프레임 이름 없음, D4).
 //
@@ -62,25 +60,42 @@ export function useWorkJobsList(workspaceId: string, filter: WorkFilter, live = 
     () => query.data?.pages.flatMap((page) => page.sessions ?? []) ?? [],
     [query.data]
   );
-  // 쪽마다 같은 판정이다(한 번 옛 서버면 이번 실행 동안 계속). 첫 쪽이 대표한다.
-  const mode: WorkJobsMode = query.data?.pages[0]?.mode ?? "jobs";
-  return { ...query, items, mode };
+  return { ...query, items };
 }
 
-export function readRememberedWorkFilter(): string | null {
+const WORK_VIEW_STORAGE_KEY = "oort.work.view";
+export type WorkView = "table" | "grid";
+
+function readPreference(key: string): string | null {
   try {
-    return window.localStorage.getItem(WORK_FILTER_STORAGE_KEY);
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-export function rememberWorkFilter(filter: WorkFilter): void {
+function rememberPreference(key: string, value: string): void {
   try {
-    window.localStorage.setItem(WORK_FILTER_STORAGE_KEY, filter);
+    window.localStorage.setItem(key, value);
   } catch {
     // 기기 기억은 편의다(ADR-0202 D2). 저장소가 막혀도 화면은 그대로 선다.
   }
+}
+
+export function currentWorkView(): WorkView {
+  return readPreference(WORK_VIEW_STORAGE_KEY) === "grid" ? "grid" : "table";
+}
+
+export function rememberWorkView(view: WorkView): void {
+  rememberPreference(WORK_VIEW_STORAGE_KEY, view);
+}
+
+export function rememberWorkFilter(filter: WorkFilter): void {
+  rememberPreference(WORK_FILTER_STORAGE_KEY, filter);
+}
+
+export function readRememberedWorkFilter(): string | null {
+  return readPreference(WORK_FILTER_STORAGE_KEY);
 }
 
 /** 처음 값은 주소 → 기기 기억 → 「내 것」(ADR-0202 D2). 주소가 정본이라 상태를 따로 두지 않는다. */

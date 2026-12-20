@@ -1,3 +1,4 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
 import type {Channel, ReadState, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {
@@ -40,7 +41,7 @@ function member(overrides: Partial<RosterMember> & {id: string}): RosterMember {
   };
 }
 
-const SELF = member({id: SELF_ID, displayName: '곽성재', handle: 'seongjae'});
+const SELF = member({id: SELF_ID, displayName: '한지후', handle: 'jihu'});
 const HUMAN_KIM = member({
   id: 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb',
   displayName: '김인턴',
@@ -98,6 +99,7 @@ const READS = new Map<string, ReadState>([
 
 function input(overrides: Partial<SidebarInput> = {}): SidebarInput {
   return {
+    formatMessage: koFormat,
     groups: {
       channels: [QUIET, NEWS, PING, HUSH, HUSH_PING, HUSH_QUIET, SECRET],
       dms: [DM_HUMAN],

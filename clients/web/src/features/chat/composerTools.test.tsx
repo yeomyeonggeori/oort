@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { JUST_COMPOSED_WINDOW_MS } from "@momo/core/features/chat/composerKeys";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import type { QuoteDraft } from "@momo/core/features/timeline/quote";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
@@ -46,6 +47,8 @@ import { resetAttachmentDraftsForTest } from "@/features/attachments/draftStore"
 import { resetSchedulerDisabledForTest } from "@/features/scheduled/useScheduled";
 import { clearDraft } from "@/features/chat/draftStore";
 import { Composer } from "./Composer";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";
@@ -57,6 +60,7 @@ let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
 const sends: Array<{ body: string }> = [];
 const realMatchMedia = window.matchMedia;
+const koLocale = await koreanLocale();
 
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -82,6 +86,7 @@ afterEach(() => {
   host = null;
   document.body.innerHTML = "";
   window.matchMedia = realMatchMedia;
+  vi.useRealTimers();
 });
 
 function session(): SessionContextValue {
@@ -122,7 +127,7 @@ async function mount(
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await act(async () => {
     mountedRoot?.render(
-      createElement(
+      createElement(LocaleProvider, { locale: koLocale, children: createElement(
         QueryClientProvider,
         { client },
         createElement(
@@ -151,7 +156,7 @@ async function mount(
             )
           )
         )
-      )
+      ) })
     );
   });
   await act(async () => {
@@ -261,6 +266,9 @@ describe("서식 단추", () => {
   it("글이 비었으면 흐리고(aria-disabled) 눌러도 트레이가 열리지 않는다", async () => {
     const root = await mount();
     const button = root.querySelector('[data-testid="composer-format-trigger"]') as HTMLButtonElement;
+    expect(button.getAttribute("aria-label")).toBe("서식");
+    expect(button.querySelector("svg.lucide-case-sensitive")).not.toBeNull();
+    expect(button.querySelector("svg.lucide-bold")).toBeNull();
     expect(button.getAttribute("aria-disabled")).toBe("true");
     await act(async () => button.click());
     expect(document.querySelector('[data-testid="composer-format-tray"]')).toBeNull();
@@ -349,5 +357,37 @@ describe("보내면 한 줄 높이로 돌아온다", () => {
       if (desc) Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", desc);
       else delete (HTMLTextAreaElement.prototype as unknown as Record<string, unknown>).scrollHeight;
     }
+  });
+});
+
+describe("컴포저 방금 조합 끝냄 짧은 창 (#6474)", () => {
+  it("조합이 키 입력 없이 끝난 뒤 직후(창 안) Enter 는 보내지 않고, 짧은 창이 지나면 첫 Enter 로 보낸다", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-07T00:00:00Z"));
+    const root = await mount();
+    const box = textarea(root);
+    await type(root, "안녕");
+
+    // 창 안(직후): WebKit 조합 확정 Enter 는 보내지 않는다.
+    act(() => {
+      box.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      box.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "녕" }));
+    });
+    vi.advanceTimersByTime(JUST_COMPOSED_WINDOW_MS - 1);
+    act(() => {
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: false, bubbles: true, cancelable: true }));
+    });
+    expect(sends).toEqual([]);
+
+    // 창 밖(시간 경과, keyup 없음): 다음 진짜 Enter 가 첫 번에 보낸다.
+    act(() => {
+      box.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      box.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "녕" }));
+    });
+    vi.advanceTimersByTime(JUST_COMPOSED_WINDOW_MS);
+    act(() => {
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: false, bubbles: true, cancelable: true }));
+    });
+    expect(sends).toEqual([{ body: "안녕" }]);
   });
 });

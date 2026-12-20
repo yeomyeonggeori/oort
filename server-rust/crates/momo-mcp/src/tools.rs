@@ -227,7 +227,7 @@ pub const TOOL_INBOX_READ: &str = "oort_inbox_read";
 pub const TOOL_CONVERSATION_READ: &str = "oort_conversation_read";
 pub const TOOL_MESSAGE_POST: &str = "oort_message_post";
 pub const TOOL_JOBS_CLAIM: &str = "oort_jobs_claim";
-/// ADR-0162 증보 4 (#3831, 성재 결재 「둘 다 (추천)」 2026-10-14) — claim one job, send the
+/// ADR-0162 증보 4 (#3831, 시작 보고와 최근 대화 읽기를 수령 호출에 통합) — claim one job, send the
 /// start report and read the recent conversation in ONE call. Opened by `agent:jobs:read`
 /// like the claim; the start report additionally needs `agent:runs:callback` and the
 /// conversation additionally needs `messages:read` (both re-proved inside the call).
@@ -254,7 +254,7 @@ pub const TOOL_ACTION_INITIATE: &str = "oort_action_initiate";
 /// who asked. Opened by `messages:write`: it writes one message in the run's
 /// own channel and grants nothing more (G5).
 pub const TOOL_CARD_SUGGEST: &str = "oort_card_suggest";
-/// ADR-0200 D4-5 (#3742, 성재 결재 2026-10-13) — "I am alive", and nothing else.
+/// ADR-0200 D4-5 (#3742) — liveness heartbeat only, reporting reachability and nothing else.
 /// It rides the existing `agent:inbox:read` scope (no new scope) and writes one
 /// column pair on the caller's own connection, throttled to one write per 30 s.
 /// It proves the runtime is up, never that it takes work: the derived liveness
@@ -1564,12 +1564,13 @@ const AI_CONNECT_SCOPES: [&str; 2] = ["mine", "team"];
 // against `momo_agent::card_suggest::SETTINGS_OPEN_SECTIONS`. The domain
 // normaliser makes `section` required for this command (this schema cannot
 // express "required when commandId is settings.open").
-const SETTINGS_OPEN_SECTIONS: [&str; 12] = [
+const SETTINGS_OPEN_SECTIONS: [&str; 13] = [
     "profile",
     "appearance",
     "notifications",
     "shortcuts",
     "devices",
+    "security",
     "workspace",
     "members",
     "memory",
@@ -2470,8 +2471,8 @@ fn has_scope(scopes: &[String], required: &str) -> bool {
 /// per-cause code: which rule a call broke is not something an unauthorized
 /// caller should be able to enumerate.
 ///
-/// **One exception, by decision (ADR-0162 증보 5 C3, 결재 「정해진 칸으로 보고
-/// (추천)」 2026-10-15):** a fault inside `oort_run_complete.artifacts` answers
+/// **One exception, by decision (ADR-0162 증보 5 C3, structured field-error
+/// reporting):** a fault inside `oort_run_complete.artifacts` answers
 /// [`ToolFailure::InvalidArtifacts`], which names the field and the closed rule
 /// (never the value) so the agent can fix exactly that field and send again.
 /// It reveals nothing the published `inputSchema` does not already state, and it

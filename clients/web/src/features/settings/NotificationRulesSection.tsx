@@ -14,9 +14,9 @@ import {
   type NotificationRulesPatch,
 } from "@momo/core/features/settings/notificationRules";
 import {
-  PAUSE_ACTIVE_NOTE,
-  PAUSE_UNTIL_CHANGE_ACTION,
-  PAUSE_UNTIL_NONE_ACTION_LABEL,
+  PAUSE_ACTIVE_NOTE_KEY,
+  PAUSE_UNTIL_CHANGE_ACTION_KEY,
+  PAUSE_UNTIL_NONE_ACTION_LABEL_KEY,
   pauseUntilLabel,
 } from "@momo/core/features/presence/pauseUntil";
 import { InlineBanner, Skeleton } from "@/features/common/States";
@@ -35,6 +35,7 @@ import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReason";
 
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 // Design Read: settings for internal team users on web+Tauri, density 6/10,
 // motion 2/10.
 //
@@ -67,25 +68,17 @@ import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReaso
 // 걸고, 서버가 이 규칙을 묶어 켠다(그래서 그 쓰기 뒤 이 질의가 무효화된다).
 // =============================================================================
 
-const CHANNEL_NOTE =
-  "채널 하나만 조용히 하려면 그 채널 이름을 눌러 알림 끄기를 고르세요. 이 화면은 워크스페이스 전체에 걸리는 규칙만 다뤄요.";
-
 const OFFLINE_REASON: BlockedFrame = "changeRules";
 
 // 서버는 「활성 사람 멤버」만 이 규칙을 읽고 쓰게 한다(notification_rules.rs). 403은 운영자 권한이
 // 아니라 에이전트 계정이거나 멤버가 아니라는 뜻이라 「서버 운영자에게 문의」가 아니라 그 사실을 말한다.
-const FORBIDDEN_COPY =
-  "사람 멤버만 알림 규칙을 정할 수 있어요. 에이전트 계정이거나 이 워크스페이스의 멤버가 아니면 쓸 수 없어요. 멤버라면 워크스페이스에 다시 참여한 뒤 열어 보세요.";
-
 // 403은 실패가 아니라 이 계정에 닫힌 상태라 안내 문장을 그대로 말하고, 그 밖의 실패는 원인을 말하는 한 줄과 다시 시도다(#5242).
-function loadFailureCopy(error: unknown): { message: string; retry: false } | { retry: true } {
-  if (error instanceof ApiError && error.status === 403) {
-    return { message: FORBIDDEN_COPY, retry: false };
-  }
-  return { retry: true };
+function isForbiddenLoad(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403;
 }
 
 export function NotificationRulesSection({ offline }: { offline: boolean }) {
+  const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const client = useQueryClient();
   const queryKey = notificationRulesQueryKey(workspaceId);
@@ -119,7 +112,7 @@ export function NotificationRulesSection({ offline }: { offline: boolean }) {
       // 기한을 골라 거는 쓰기가 실패하면 다이얼로그가 그 이유를 말한다. 이 배너는 모달 뒤에
       // 가려 있어서 거기서 말하면 사람이 못 읽는다.
       if (patch.dndUntilMs === undefined) {
-        setIssue("규칙을 저장하지 못했어요. 잠시 후 다시 시도하세요.");
+        setIssue(formatMessage("settings.notifRules.saveFailed"));
       }
     },
     onSuccess: (saved) => client.setQueryData(queryKey, saved),
@@ -138,14 +131,15 @@ export function NotificationRulesSection({ offline }: { offline: boolean }) {
     setPauseOpen(true);
   };
   const disabled = offline || save.isPending;
-  const failure = rules.isError ? loadFailureCopy(rules.error) : null;
+  const loadFailed = rules.isError;
+  const loadForbidden = loadFailed && isForbiddenLoad(rules.error);
   const describedBy = (descId: string) =>
     offline ? `${descId} ${offlineReasonId}` : descId;
 
   return (
     <div className="flex min-w-0 flex-col gap-8" data-testid="notifications-page">
       <SettingsSection
-        title="내 알림 규칙"
+        title={formatMessage("settings.notifRules.title")}
         description={NOTIFICATION_RULES_SERVER_NOTE}
         testId="notification-rules-section"
       >
@@ -153,9 +147,9 @@ export function NotificationRulesSection({ offline }: { offline: boolean }) {
           <CardBody>
             <Skeleton ready={false} rows={2} />
           </CardBody>
-        ) : failure ? (
+        ) : loadFailed ? (
           <CardBody>
-            {failure.retry ? (
+            {!loadForbidden ? (
             <LoadFailureNote
               titleKey={CONNECTION_KEYS.loadNotificationRulesTitle}
               cause={loadCauseOf(rules.error)}
@@ -171,7 +165,7 @@ export function NotificationRulesSection({ offline }: { offline: boolean }) {
                 role="status"
                 data-testid="notification-rules-error"
               >
-                {failure.message}
+                {formatMessage("settings.notifRules.forbidden")}
               </p>
             )}
           </CardBody>
@@ -220,18 +214,18 @@ export function NotificationRulesSection({ offline }: { offline: boolean }) {
                 <SettingsRow
                   label={
                     current.dndUntilMs !== undefined
-                      ? pauseUntilLabel(current.dndUntilMs, Date.now())
-                      : PAUSE_ACTIVE_NOTE
+                      ? pauseUntilLabel(formatMessage, current.dndUntilMs, Date.now())
+                      : formatMessage(PAUSE_ACTIVE_NOTE_KEY)
                   }
                   description={
-                    current.dndUntilMs !== undefined ? PAUSE_ACTIVE_NOTE : undefined
+                    current.dndUntilMs !== undefined ? formatMessage(PAUSE_ACTIVE_NOTE_KEY) : undefined
                   }
                   plain={current.dndUntilMs === undefined}
                   testId="notification-rules-until"
                 >
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     size="sm"
                     className="tap-target"
                     disabled={disabled}
@@ -239,13 +233,13 @@ export function NotificationRulesSection({ offline }: { offline: boolean }) {
                     onClick={(event) => openPauseDialog(event.currentTarget)}
                   >
                     {current.dndUntilMs !== undefined
-                      ? PAUSE_UNTIL_CHANGE_ACTION
-                      : PAUSE_UNTIL_NONE_ACTION_LABEL}
+                      ? formatMessage(PAUSE_UNTIL_CHANGE_ACTION_KEY)
+                      : formatMessage(PAUSE_UNTIL_NONE_ACTION_LABEL_KEY)}
                   </Button>
                 </SettingsRow>
               ) : null}
               <SettingsRow
-                label="알림을 끈 채널에서도 멘션은 받기"
+                label={formatMessage("settings.notifRules.mentionOverridesMuteLabel")}
                 description={MENTION_OVERRIDES_MUTE_DESCRIPTION}
                 labelId={mentionIds.label}
                 descriptionId={mentionIds.desc}
@@ -285,8 +279,11 @@ export function NotificationRulesSection({ offline }: { offline: boolean }) {
 
       <DesktopNotificationGroup />
 
-      <SettingsSection title="채널 하나만 조용히">
-        <SettingsRow label="채널 이름 메뉴에서 정해요" description={CHANNEL_NOTE} />
+      <SettingsSection title={formatMessage("settings.notifRules.muteChannelTitle")}>
+        <SettingsRow
+          label={formatMessage("settings.notifRules.muteChannelLabel")}
+          description={formatMessage("settings.notifRules.channelNote")}
+        />
       </SettingsSection>
 
       <PauseUntilDialog
@@ -297,7 +294,7 @@ export function NotificationRulesSection({ offline }: { offline: boolean }) {
         running={current.dnd}
         currentUntilMs={current.dnd ? current.dndUntilMs : undefined}
         pending={save.isPending}
-        failure={pauseSaveFailed ? PAUSE_SAVE_FAILED : null}
+        failure={pauseSaveFailed ? formatMessage("settings.notifRules.pauseSaveFailed") : null}
         offline={offline}
         onConfirm={(dndUntilMs) =>
           save.mutate(
@@ -309,8 +306,6 @@ export function NotificationRulesSection({ offline }: { offline: boolean }) {
     </div>
   );
 }
-
-const PAUSE_SAVE_FAILED = "알림 일시 중지를 걸지 못했어요. 잠시 후 다시 시도하세요.";
 
 /**
  * 낙관 갱신: 쓰기가 닿기 전에 스위치와 기한 줄이 먼저 움직이게 한다. 기한은 켜져 있을 때만

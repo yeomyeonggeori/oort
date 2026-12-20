@@ -103,7 +103,7 @@ export type ChannelHandlers = Parameters<
 
 export type AgentHandlers = Parameters<RealtimeHandle['subscribeAgent']>[3];
 
-export type TypingHandlers = Parameters<
+type TypingHandlers = Parameters<
   RealtimeHandle['subscribeTyping']
 >[2];
 
