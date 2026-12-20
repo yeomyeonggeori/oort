@@ -63,12 +63,13 @@ use momo_mcp::{
     ToolView,
 };
 use momo_messaging::{
-    clamp_history_limit, is_channel_member, list_channel_page, list_channel_page_within_floor,
-    list_hosted_inbox_within_floors_in_tx, list_message_origins_in_tx,
-    list_message_ref_stubs_in_tx, message_ids_within_floor_in_tx, send_thread_notice_in_tx,
-    validate_quote_target_in_tx, validate_thread_root_in_tx, ChannelPageReadFloor, HistoryCursor,
-    MessageOrigin, MessageRefKind, MessageRefRole, MessageRefStub, MessageType, NewMessage,
-    SendExtras, HOSTED_INBOX_LIMIT_DEFAULT,
+    clamp_history_limit, is_channel_member, list_channel_page, list_channel_page_for_thread,
+    list_channel_page_within_floor, list_hosted_inbox_within_floors_in_tx,
+    list_message_origins_in_tx, list_message_ref_stubs_in_tx, message_ids_in_thread_in_tx,
+    message_ids_within_floor_in_tx, send_thread_notice_in_tx, validate_quote_target_in_tx,
+    validate_thread_root_in_tx, ChannelPageReadFloor, HistoryCursor, MessageOrigin, MessageRefKind,
+    MessageRefRole, MessageRefStub, MessageType, NewMessage, SendExtras,
+    HOSTED_INBOX_LIMIT_DEFAULT,
 };
 use momo_outbox::GatewayLeaseBinding;
 use serde_json::{json, Map, Value};
@@ -650,17 +651,113 @@ async fn signal_job_tool_gate(
     }
 }
 
-/// Narrow a `gated_channel_page` response to a single signal thread (the signal message itself
-/// and its replies), dropping every other thread and every other address's signal in the channel.
-fn narrow_page_to_thread(mut page: Value, thread_root_id: Uuid) -> Value {
-    let want = thread_root_id.to_string();
-    if let Some(messages) = page.get_mut("messages").and_then(Value::as_array_mut) {
-        messages.retain(|msg| {
-            msg.get("id").and_then(Value::as_str) == Some(want.as_str())
-                || msg.get("rootId").and_then(Value::as_str) == Some(want.as_str())
-        });
+/// Check whether `(run_id, job_id)` represents a signal run (checking both `agent_run.input` and
+/// the outbox payload so neither can hide a signal job).
+async fn is_signal_run_or_job_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    run_id: Uuid,
+    job_id: i64,
+) -> Result<bool, DbError> {
+    if momo_agent::signal::is_signal_run_in_tx(conn, workspace_id, run_id).await? {
+        return Ok(true);
     }
-    page
+    if let Some(payload) =
+        momo_outbox::hosted_job_payload_in_tx(conn, workspace_id, agent_member_id, job_id)
+            .await
+            .map_err(DbError::from)?
+    {
+        return Ok(momo_agent::signal::is_signal_payload(&payload));
+    }
+    Ok(false)
+}
+
+/// ADR-0235 D8 · ADR-0229 R84 (#7755): if `handle` names a signal run, enforce BOTH a live
+/// non-expired lease (`gateway_lease_authorized(..., false)`) and the active signal scope
+/// (`load_signal_run_scope_in_tx`: assigned active agent, active non-revoked address, unarchived
+/// channel, live signal message, matching channel). Returns `Ok(Ok(None))` for non-signal runs.
+async fn verify_live_signal_lease_and_scope_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    handle: &LeaseHandle,
+) -> Result<Result<Option<momo_agent::signal::SignalRunScope>, ToolFailure>, DbError> {
+    if !is_signal_run_or_job_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        handle.run_id,
+        handle.job_id,
+    )
+    .await?
+    {
+        return Ok(Ok(None));
+    }
+    let Some(run) =
+        momo_agent::lock_gateway_run_in_tx(conn, caller.workspace_id, handle.run_id).await?
+    else {
+        return Ok(Err(ToolFailure::Conflict));
+    };
+    let lease_snapshot = momo_outbox::lock_gateway_lease_in_tx(
+        conn,
+        caller.workspace_id,
+        handle.run_id,
+        run.agent_member_id,
+        GatewayLeaseBinding {
+            job_id: handle.job_id,
+            lease_id: handle.lease_id,
+        },
+    )
+    .await
+    .map_err(DbError::from)?;
+    if !momo_outbox::gateway_lease_authorized(lease_snapshot, handle.lease_id, false)
+        || run.status.is_terminal()
+    {
+        return Ok(Err(ToolFailure::Conflict));
+    }
+    let Some(sig) = momo_agent::signal::load_signal_run_scope_in_tx(
+        conn,
+        caller.workspace_id,
+        caller.agent_member_id,
+        handle.run_id,
+    )
+    .await?
+    else {
+        return Ok(Err(ToolFailure::HandleRefused));
+    };
+    if sig.channel_id != handle.channel_id {
+        return Ok(Err(ToolFailure::HandleRefused));
+    }
+    Ok(Ok(Some(sig)))
+}
+
+/// Narrow a handed-out signal job's `work.recentMessages` strictly to `thread_root_id` (the signal
+/// message itself and its replies), dropping every other thread and every other address's signal
+/// regardless of read tier or access-layer setting.
+async fn narrow_work_snapshot_to_thread_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    thread_root_id: Uuid,
+    work: &mut Value,
+) -> Result<(), DbError> {
+    let Some(snapshot) = work.get("recentMessages").and_then(Value::as_array) else {
+        return Ok(());
+    };
+    let entry_id = |entry: &Value| {
+        entry
+            .get("message_id")
+            .and_then(Value::as_str)
+            .and_then(|raw| Uuid::parse_str(raw).ok())
+    };
+    let ids: Vec<Uuid> = snapshot.iter().filter_map(entry_id).collect();
+    let allowed = message_ids_in_thread_in_tx(conn, channel_id, thread_root_id, &ids).await?;
+    let kept: Vec<Value> = snapshot
+        .iter()
+        .filter(|entry| entry_id(entry).is_some_and(|id| allowed.contains(&id)))
+        .cloned()
+        .collect();
+    work["recentMessages"] = Value::Array(kept);
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -1751,12 +1848,9 @@ async fn conversation_read(
                 limit,
                 message_refs_enabled,
                 access_layer_enabled,
+                signal_thread_root,
             )
-            .await?
-            .map(|page| match signal_thread_root {
-                Some(root) => narrow_page_to_thread(page, root),
-                None => page,
-            });
+            .await?;
             Ok(page.ok_or(ToolFailure::Unavailable))
         })
     })
@@ -1793,18 +1887,27 @@ async fn gated_channel_page(
     limit: i64,
     message_refs_enabled: bool,
     access_layer_enabled: bool,
+    signal_thread_root: Option<Uuid>,
 ) -> Result<Option<Value>, DbError> {
     if !identity.approved_channel_ids.contains(&channel_id)
         || !is_channel_member(conn, channel_id, caller.agent_member_id).await?
     {
         return Ok(None);
     }
-    let floor = agent_port_read_floor_in_tx(conn, caller, channel_id, access_layer_enabled).await?;
-    let page = match floor {
-        Some(floor) => {
-            list_channel_page_within_floor(conn, channel_id, cursor, limit, floor).await?
+    let page = match signal_thread_root {
+        Some(thread_root_id) => {
+            list_channel_page_for_thread(conn, channel_id, thread_root_id, cursor, limit).await?
         }
-        None => list_channel_page(conn, channel_id, cursor, limit).await?,
+        None => {
+            let floor =
+                agent_port_read_floor_in_tx(conn, caller, channel_id, access_layer_enabled).await?;
+            match floor {
+                Some(floor) => {
+                    list_channel_page_within_floor(conn, channel_id, cursor, limit, floor).await?
+                }
+                None => list_channel_page(conn, channel_id, cursor, limit).await?,
+            }
+        }
     };
     // The **picture** files attached to these messages (ADR-0186 증보 v3
     // V3-2a, X8-1): an agent can only propose a workspace file as an avatar
@@ -2003,6 +2106,7 @@ impl ReadFloorCache {
 /// `messages:read` scope on both halves — the scope `oort_conversation_read`
 /// requires, nothing looser. Never an error: a composite whose conversation is
 /// withheld still delivers its job.
+#[allow(clippy::too_many_arguments)]
 async fn job_conversation(
     conn: &mut PgConnection,
     caller: HostedCaller,
@@ -2010,6 +2114,7 @@ async fn job_conversation(
     channel_id: Uuid,
     message_refs_enabled: bool,
     access_layer_enabled: bool,
+    signal_thread_root: Option<Uuid>,
 ) -> Result<Option<Value>, DbError> {
     if !has_scope(identity, momo_auth::SCOPE_MESSAGES_READ) {
         return Ok(None);
@@ -2023,6 +2128,7 @@ async fn job_conversation(
         JOB_CONVERSATION_ROWS,
         message_refs_enabled,
         access_layer_enabled,
+        signal_thread_root,
     )
     .await?;
     if let Some(messages) = page
@@ -2981,27 +3087,60 @@ async fn jobs_claim(
                     momo_mcp::TOOL_JOBS_CLAIM,
                 )
                 .await?;
+                // ADR-0235 D8 · ADR-0229 R84 (#7755): signal jobs narrow both `work.recentMessages`
+                // and `conversation` strictly to the signal's own thread (or strip both fail-closed
+                // if the signal scope is absent), regardless of read tier or access-layer setting.
+                let is_signal_job = momo_agent::signal::is_signal_payload(&job.payload)
+                    || momo_agent::signal::is_signal_run_in_tx(conn, caller.workspace_id, run_id)
+                        .await?;
+                let signal_scope = if is_signal_job {
+                    momo_agent::signal::load_signal_run_scope_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                        run_id,
+                    )
+                    .await?
+                } else {
+                    None
+                };
                 // #7030 (ADR-0162 증보 16): the queued snapshot is message content — it leaves only
                 // with `messages:read`, the scope the live conversation already requires.
-                if !content_allowed || !snapshot_scope_held(&identity) {
+                if !content_allowed
+                    || !snapshot_scope_held(&identity)
+                    || (is_signal_job && signal_scope.is_none())
+                {
                     strip_job_content(&mut entry);
                 } else if let Some(work) = entry.get_mut("work") {
-                    hold_job_snapshot_to_read_floor(
-                        conn,
-                        caller,
-                        job_channel_id_value,
-                        work,
-                        access_layer_enabled,
-                        &mut floors,
-                    )
-                    .await?;
+                    if let Some(sig) = signal_scope {
+                        narrow_work_snapshot_to_thread_in_tx(
+                            conn,
+                            sig.channel_id,
+                            sig.thread_root_id,
+                            work,
+                        )
+                        .await?;
+                    } else {
+                        hold_job_snapshot_to_read_floor(
+                            conn,
+                            caller,
+                            job_channel_id_value,
+                            work,
+                            access_layer_enabled,
+                            &mut floors,
+                        )
+                        .await?;
+                    }
                 }
                 // #3831 (ADR-0162 증보 4): the live latest-messages page of the
                 // job's channel, under exactly `oort_conversation_read`'s gate
                 // (`job_conversation`). Bounded: one page per job, for the first
                 // few jobs of the call. `work.recentMessages` stays what it was —
                 // the snapshot taken when the job was queued.
-                if content_allowed && jobs.len() < CLAIM_CONVERSATION_JOBS {
+                if content_allowed
+                    && (!is_signal_job || signal_scope.is_some())
+                    && jobs.len() < CLAIM_CONVERSATION_JOBS
+                {
                     if let Some(conversation) = job_conversation(
                         conn,
                         caller,
@@ -3009,6 +3148,7 @@ async fn jobs_claim(
                         job_channel_id_value,
                         message_refs_enabled,
                         access_layer_enabled,
+                        signal_scope.map(|sig| sig.thread_root_id),
                     )
                     .await?
                     {
@@ -3103,12 +3243,23 @@ async fn job_start(
                 return Ok(Err(ToolFailure::NotAuthorized));
             }
             let resumed = raw_handle.is_some();
+            let mut resumed_signal_scope: Option<momo_agent::signal::SignalRunScope> = None;
             let job = match raw_handle.as_deref() {
                 Some(raw) => {
                     let handle = match bound_handle(&identity, caller, raw, &secret) {
                         Ok(handle) => handle,
                         Err(failure) => return Ok(Err(failure)),
                     };
+                    // ADR-0235 D8 · ADR-0229 R84 (#7755): signal handle re-entry requires a live
+                    // non-expired lease and an active assigned-agent address/channel/message scope
+                    // before returning any job payload, conversation, or `running` event.
+                    resumed_signal_scope =
+                        match verify_live_signal_lease_and_scope_in_tx(conn, caller, &handle)
+                            .await?
+                        {
+                            Ok(scope) => scope,
+                            Err(failure) => return Ok(Err(failure)),
+                        };
                     // ADR-0229 R22 (#6666): a handle held from before its channel was
                     // archived does not bring the work or the conversation back. The
                     // answer is decided here, never by falling through: a run still open
@@ -3294,6 +3445,23 @@ async fn job_start(
                 )
                 .await?;
             }
+            let is_signal_job = resumed_signal_scope.is_some()
+                || momo_agent::signal::is_signal_payload(&job.payload)
+                || momo_agent::signal::is_signal_run_in_tx(conn, caller.workspace_id, run_id)
+                    .await?;
+            let signal_scope = match resumed_signal_scope {
+                Some(sig) => Some(sig),
+                None if is_signal_job => {
+                    momo_agent::signal::load_signal_run_scope_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                        run_id,
+                    )
+                    .await?
+                }
+                None => None,
+            };
             // The start report: `oort_run_event`'s own transaction body. Keyed on
             // the lease, so it is one report per lease however often this is
             // called. A refusal (a parked or settled run) does not take the job
@@ -3312,7 +3480,7 @@ async fn job_start(
                     event_id: Uuid::new_v5(&job.lease_id, b"oort_job_start"),
                     actor_member_id: Some(caller.agent_member_id),
                     via_token_id: Some(caller.token_id),
-                    hosted_lease: true,
+                    hosted_lease: !is_signal_job,
                 },
             )
             .await?
@@ -3335,7 +3503,7 @@ async fn job_start(
                 momo_mcp::TOOL_JOB_START,
             )
             .await?;
-            let conversation = if content_allowed {
+            let conversation = if content_allowed && (!is_signal_job || signal_scope.is_some()) {
                 job_conversation(
                     conn,
                     caller,
@@ -3343,6 +3511,7 @@ async fn job_start(
                     job_channel,
                     message_refs_enabled,
                     access_layer_enabled,
+                    signal_scope.map(|sig| sig.thread_root_id),
                 )
                 .await?
             } else {
@@ -3359,20 +3528,33 @@ async fn job_start(
                 "resumed": resumed,
             });
             // #7030: the snapshot needs `messages:read` here too (same rule as the claim).
-            if !content_allowed || !snapshot_scope_held(&identity) {
+            if !content_allowed
+                || !snapshot_scope_held(&identity)
+                || (is_signal_job && signal_scope.is_none())
+            {
                 if let Some(job) = answer.get_mut("job") {
                     strip_job_content(job);
                 }
             } else if let Some(work) = answer.pointer_mut("/job/work") {
-                hold_job_snapshot_to_read_floor(
-                    conn,
-                    caller,
-                    job_channel,
-                    work,
-                    access_layer_enabled,
-                    &mut ReadFloorCache::default(),
-                )
-                .await?;
+                if let Some(sig) = signal_scope {
+                    narrow_work_snapshot_to_thread_in_tx(
+                        conn,
+                        sig.channel_id,
+                        sig.thread_root_id,
+                        work,
+                    )
+                    .await?;
+                } else {
+                    hold_job_snapshot_to_read_floor(
+                        conn,
+                        caller,
+                        job_channel,
+                        work,
+                        access_layer_enabled,
+                        &mut ReadFloorCache::default(),
+                    )
+                    .await?;
+                }
             }
             if let Some(conversation) = conversation {
                 answer["conversation"] = conversation;
@@ -3450,6 +3632,13 @@ async fn job_lease(
             };
             match verb {
                 LeaseVerb::Renew => {
+                    // ADR-0235 D8 · ADR-0229 R84 (#7755): signal lease renewal refuses expired
+                    // leases and lost address/assignment/channel/message scope before extending.
+                    if let Err(failure) =
+                        verify_live_signal_lease_and_scope_in_tx(conn, caller, &handle).await?
+                    {
+                        return Ok(Err(failure));
+                    }
                     let expires = momo_outbox::renew_hosted_gateway_lease_in_tx(
                         conn,
                         caller.workspace_id,
@@ -3812,6 +4001,13 @@ async fn run_complete(
                 Ok(handle) => handle,
                 Err(failure) => return Ok(Err(failure)),
             };
+            // ADR-0235 D8 · ADR-0229 R84 (#7755): signal run completion refuses expired leases and
+            // lost address/assignment/channel/message scope before any audit, post, or settlement.
+            let is_signal_run =
+                match verify_live_signal_lease_and_scope_in_tx(conn, caller, &handle).await? {
+                    Ok(scope) => scope.is_some(),
+                    Err(failure) => return Ok(Err(failure)),
+                };
             // D12 — a malformed `artifacts` (or, ADR-0162 증보 5 C1, a broken
             // result-contract cross rule) refuses the WHOLE completion before
             // anything is written; the audit row is the only trace, and the lease
@@ -3832,7 +4028,7 @@ async fn run_complete(
                         handle.run_id,
                         caller.agent_member_id,
                         lease,
-                        true,
+                        !is_signal_run,
                     )
                     .await?;
                     if standing == ReportStanding::Live {
@@ -3879,7 +4075,7 @@ async fn run_complete(
                     via_token_id: Some(caller.token_id),
                     subscription_agents_enabled,
                     claude_subscription_agents_enabled,
-                    hosted_lease: true,
+                    hosted_lease: !is_signal_run,
                 },
             )
             .await?;
