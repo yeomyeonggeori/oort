@@ -1638,12 +1638,14 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/channels/{ch}/members/{member}/role",
             patch(routes::member_lifecycle::change_channel_role),
         )
-        // ADR-0229 D3 · R24 (#6646) — inspect or downgrade one agent's channel read grant.
-        // Full human app session only; never on agent or developer token route tables.
+        // ADR-0229 D3 · R24 · R28 (#6646 · #7758) — inspect, downgrade, or directly revoke
+        // one agent's channel read grant. Full human app session only; never on agent or
+        // developer token route tables.
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant",
             get(routes::channels::get_agent_read_grant)
-                .patch(routes::channels::downgrade_agent_read_grant),
+                .patch(routes::channels::downgrade_agent_read_grant)
+                .delete(routes::channels::revoke_agent_read_grant),
         )
         // ADR-0229 R23 · R24 (#7663) — in-channel access request cards, approval/decline, and
         // out-of-channel / execution-place-change admin notifications.

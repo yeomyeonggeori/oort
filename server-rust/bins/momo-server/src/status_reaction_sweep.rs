@@ -26,9 +26,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use momo_db::{DbError, PgPool};
+use chrono::{DateTime, Utc};
+use momo_db::{DbError, PgConnection, PgPool};
 use momo_messaging::avatar_reclaim::ensure_write_pool_rls_bound;
+use momo_messaging::read_state_channel;
 use momo_messaging::status_reaction::sweep_settled_eyes_in_tx;
+use momo_outbox::{emit_outbox, OutboxKind};
 use tokio::sync::watch;
 use uuid::Uuid;
 
@@ -44,12 +47,55 @@ pub const BATCH_PER_WORKSPACE: i64 = 200;
 /// Workspaces looked at per pass. A set larger than this is walked window by window.
 pub const WORKSPACES_PER_PASS: usize = 500;
 
+/// Emit any due 90-day channel read-grant reconfirmation notifications for
+/// `workspace_id` at `now` and enqueue one thin realtime broadcast frame per
+/// newly created notification inside the caller's tenant transaction
+/// (ADR-0229 D2 R29 · D3, #7758).
+pub async fn sweep_workspace_channel_read_reconfirm_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<usize, DbError> {
+    let notices =
+        momo_agent::emit_due_read_grant_reconfirm_notices_in_tx(conn, workspace_id, now).await?;
+    for notice in &notices {
+        let payload = momo_agent::channel_access_notification_realtime_payload(
+            read_state_channel(notice.recipient_member_id),
+            notice,
+        );
+        emit_outbox(
+            &mut *conn,
+            workspace_id,
+            OutboxKind::Broadcast,
+            "publish",
+            &payload,
+            Some(notice.recipient_member_id),
+        )
+        .await
+        .map_err(DbError::from)?;
+    }
+    Ok(notices.len())
+}
+
 /// One pass over (up to [`WORKSPACES_PER_PASS`] of) the touched workspaces. Returns the eyes
 /// removed. A workspace whose transaction fails is skipped; the next pass retries it.
 pub async fn sweep_once(
     touched: &TouchedWorkspaces,
     pool: &PgPool,
     cursor: &mut Option<Uuid>,
+) -> u64 {
+    sweep_once_with_options(touched, pool, cursor, false, Utc::now()).await
+}
+
+/// Same pass as [`sweep_once`], also running 90-day channel read-grant
+/// reconfirmation notifications at `now` when `channel_access_layer_enabled`
+/// is `true` (ADR-0229 D2 R29 · D3 「처음 값은 꺼짐」, #7758).
+pub async fn sweep_once_with_options(
+    touched: &TouchedWorkspaces,
+    pool: &PgPool,
+    cursor: &mut Option<Uuid>,
+    channel_access_layer_enabled: bool,
+    now: DateTime<Utc>,
 ) -> u64 {
     let batch = touched.next_batch(*cursor, WORKSPACES_PER_PASS);
     let mut removed = 0;
@@ -85,6 +131,28 @@ pub async fn sweep_once(
                 tracing::warn!("teammate forward expiry: one workspace failed (database error)")
             }
         }
+        if channel_access_layer_enabled {
+            let reconfirmed = momo_db::with_tenant_tx(pool, workspace_id, move |conn| {
+                Box::pin(async move {
+                    sweep_workspace_channel_read_reconfirm_in_tx(conn, workspace_id, now).await
+                })
+            })
+            .await;
+            match reconfirmed {
+                Ok(count) if count > 0 => {
+                    tracing::info!(
+                        notified = count,
+                        "90-day channel read-grant reconfirmation notifications emitted"
+                    )
+                }
+                Ok(_) => {}
+                Err(_) => {
+                    tracing::warn!(
+                        "90-day channel read-grant reconfirmation: one workspace failed (database error)"
+                    )
+                }
+            }
+        }
     }
     *cursor = batch.last().copied();
     removed
@@ -97,6 +165,18 @@ pub async fn start(
     pool: PgPool,
     stop: watch::Receiver<bool>,
 ) -> Option<tokio::task::JoinHandle<()>> {
+    start_with_options(touched, pool, false, stop).await
+}
+
+/// Same as [`start`], forwarding `channel_access_layer_enabled` so 90-day
+/// channel read-grant reconfirmation notifications run only when the access
+/// layer switch is on (ADR-0229 D3 「처음 값은 꺼짐」, #7758).
+pub async fn start_with_options(
+    touched: Arc<TouchedWorkspaces>,
+    pool: PgPool,
+    channel_access_layer_enabled: bool,
+    stop: watch::Receiver<bool>,
+) -> Option<tokio::task::JoinHandle<()>> {
     if let Err(error) = ensure_write_pool_rls_bound(&pool).await {
         let error: DbError = error;
         tracing::error!(
@@ -106,10 +186,20 @@ pub async fn start(
         );
         return None;
     }
-    Some(tokio::spawn(run_loop(touched, pool, stop)))
+    Some(tokio::spawn(run_loop(
+        touched,
+        pool,
+        channel_access_layer_enabled,
+        stop,
+    )))
 }
 
-async fn run_loop(touched: Arc<TouchedWorkspaces>, pool: PgPool, mut stop: watch::Receiver<bool>) {
+async fn run_loop(
+    touched: Arc<TouchedWorkspaces>,
+    pool: PgPool,
+    channel_access_layer_enabled: bool,
+    mut stop: watch::Receiver<bool>,
+) {
     let mut cursor: Option<Uuid> = None;
     loop {
         tokio::select! {
@@ -123,7 +213,14 @@ async fn run_loop(touched: Arc<TouchedWorkspaces>, pool: PgPool, mut stop: watch
         if *stop.borrow() {
             break;
         }
-        let removed = sweep_once(&touched, &pool, &mut cursor).await;
+        let removed = sweep_once_with_options(
+            &touched,
+            &pool,
+            &mut cursor,
+            channel_access_layer_enabled,
+            Utc::now(),
+        )
+        .await;
         if removed > 0 {
             tracing::info!(removed, "agent status eye follow-up removal");
         }

@@ -34,6 +34,12 @@ pub const AUDIT_CHANNEL_READ_GRANT_DOWNGRADED: &str = "channel.agent_read_grant.
 pub const AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA: &str =
     "momo.channel.agent_read_grant.downgraded.v1";
 
+/// Audit action when an authorized channel approver or the target agent's current
+/// owner directly revokes a channel read grant (ADR-0229 D2 R28, #7758).
+pub const AUDIT_CHANNEL_READ_GRANT_REVOKED: &str = "channel.agent_read_grant.revoked";
+pub const AUDIT_CHANNEL_READ_GRANT_REVOKED_SCHEMA: &str =
+    "momo.channel.agent_read_grant.revoked.v1";
+
 /// Machine error codes for channel read grant refusals.
 pub const CODE_CHANNEL_ACCESS_LAYER_DISABLED: &str = "channel_access_layer_disabled";
 pub const CODE_CHANNEL_ARCHIVED: &str = "channel_archived";
@@ -41,6 +47,7 @@ pub const CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN: &str =
     "personal_agent_direct_grant_forbidden";
 pub const CODE_READ_GRANT_ALREADY_EXISTS: &str = "read_grant_already_exists";
 pub const CODE_READ_TIER_UPGRADE_NOT_ALLOWED: &str = "read_tier_upgrade_not_allowed";
+pub const CODE_CHANNEL_READ_GRANT_REVOKED: &str = "channel_read_grant_revoked";
 
 // ---------------------------------------------------------------------------
 // Closed vocabulary: tiers and grant sources (ADR-0229 D3 · R25~R27 · R30 · R31)
@@ -420,6 +427,96 @@ pub fn judge_channel_read_grant_manager_access(
     }
 }
 
+/// R28: Direct channel read-grant revocation authority verdict (#7758).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelReadGrantRevokeAuthority {
+    /// Authorized via R24 channel approval authority (this channel's admin,
+    /// an in-channel workspace admin, or a workspace admin fallback when no
+    /// active in-channel approver remains).
+    ChannelApprover,
+    /// Authorized as the target agent's current active non-guest human owner.
+    AgentOwner,
+    Forbidden,
+    NotFound,
+}
+
+impl ChannelReadGrantRevokeAuthority {
+    pub const fn audit_label(self) -> Option<&'static str> {
+        match self {
+            Self::ChannelApprover => Some("channel_approver"),
+            Self::AgentOwner => Some("agent_owner"),
+            Self::Forbidden | Self::NotFound => None,
+        }
+    }
+}
+
+/// R28: Decide whether an active human member may directly revoke an agent's
+/// channel read grant without inserting a replacement row (#7758).
+///
+/// * DMs are `NotFound`.
+/// * Guests are always `Forbidden`, even if they own a personal agent (R28 ×, R05).
+/// * Channel approvers follow R24 ([`judge_channel_read_grant_manager_access`]);
+///   in addition, an active workspace admin may revoke a grant on an archived
+///   private channel whose last human approver left (ADR-0229 「채널 보관」)
+///   when the agent is seated or holds a grant there.
+/// * The target agent's current active non-guest human owner may revoke their
+///   agent's grant on a public channel, on any private channel they are seated
+///   in, or on a private channel where their agent is seated or holds a grant;
+///   unrelated private channels return `NotFound` to prevent existence leaks.
+#[allow(clippy::too_many_arguments)]
+pub fn judge_channel_read_grant_revoke_access(
+    workspace_role: RegistrationCallerRole,
+    channel_kind: ChannelReadGrantChannelKind,
+    channel_archived: bool,
+    actor_channel_role: Option<RegistrationCallerRole>,
+    channel_has_in_channel_approver: bool,
+    actor_is_current_agent_owner: bool,
+    agent_known_in_channel: bool,
+) -> ChannelReadGrantRevokeAuthority {
+    if channel_kind == ChannelReadGrantChannelKind::Dm {
+        return ChannelReadGrantRevokeAuthority::NotFound;
+    }
+    if workspace_role == RegistrationCallerRole::Guest {
+        return ChannelReadGrantRevokeAuthority::Forbidden;
+    }
+    let manager_verdict = judge_channel_read_grant_manager_access(
+        workspace_role,
+        channel_kind,
+        actor_channel_role,
+        channel_has_in_channel_approver,
+    );
+    if manager_verdict == ChannelReadGrantAccessVerdict::Allowed {
+        return ChannelReadGrantRevokeAuthority::ChannelApprover;
+    }
+    if channel_kind == ChannelReadGrantChannelKind::Private
+        && channel_archived
+        && !channel_has_in_channel_approver
+        && workspace_role.is_admin()
+        && agent_known_in_channel
+    {
+        return ChannelReadGrantRevokeAuthority::ChannelApprover;
+    }
+    if actor_is_current_agent_owner {
+        match channel_kind {
+            ChannelReadGrantChannelKind::Public => {
+                return ChannelReadGrantRevokeAuthority::AgentOwner;
+            }
+            ChannelReadGrantChannelKind::Private => {
+                if actor_channel_role.is_some() || agent_known_in_channel {
+                    return ChannelReadGrantRevokeAuthority::AgentOwner;
+                }
+                return ChannelReadGrantRevokeAuthority::NotFound;
+            }
+            ChannelReadGrantChannelKind::Dm => return ChannelReadGrantRevokeAuthority::NotFound,
+        }
+    }
+    match manager_verdict {
+        ChannelReadGrantAccessVerdict::Allowed => ChannelReadGrantRevokeAuthority::ChannelApprover,
+        ChannelReadGrantAccessVerdict::Forbidden => ChannelReadGrantRevokeAuthority::Forbidden,
+        ChannelReadGrantAccessVerdict::NotFound => ChannelReadGrantRevokeAuthority::NotFound,
+    }
+}
+
 /// Verdict for a downgrade request comparing `current` and `requested` tiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChannelReadTierTransition {
@@ -782,9 +879,9 @@ pub async fn downgrade_channel_read_grant_in_tx(
 /// Revoke the live read grant (if any) for `(channel_id, agent_member_id)` inside
 /// the caller's tenant transaction (ADR-0229 D3 · R28, #7437).
 ///
-/// Called when an agent leaves or is removed from a channel so re-adding the
-/// agent later never revives an earlier tier without a fresh approval and
-/// direct-add with a chosen tier is not blocked by a stale live row.
+/// Called when an agent leaves or is removed from a channel, when a wider grant
+/// supersedes an earlier tier, or when an authorized channel approver or agent
+/// owner directly revokes the grant (#7758).
 /// `GREATEST(clock_timestamp(), approved_at)` preserves the table's
 /// `revoked_at >= approved_at` check constraint even within the same microsecond.
 pub async fn revoke_channel_read_grant_in_tx(
@@ -813,6 +910,133 @@ pub async fn revoke_channel_read_grant_in_tx(
     .fetch_optional(&mut *conn)
     .await?;
     row.as_ref().map(decode_grant_row).transpose()
+}
+
+/// Returns `true` when a wider (`since_approved` or `history`) channel read
+/// grant for `(channel_id, agent_member_id)` on a public or private channel was
+/// revoked strictly after `since` (typically `agent_run.created_at`).
+///
+/// Used right before publishing a gateway or Agent Port reply (#7758 · R28) so
+/// an in-flight run that started under a wider tier cannot post after the grant
+/// is revoked, while a fresh run started after revocation keeps tier ①.
+pub async fn was_wider_channel_read_grant_revoked_since_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    since: DateTime<Utc>,
+) -> Result<bool, DbError> {
+    let revoked: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 \
+             FROM agent_channel_read_grant g \
+             JOIN channel c \
+               ON c.workspace_id = g.workspace_id \
+              AND c.id = g.channel_id \
+              AND c.kind IN ('public', 'private') \
+            WHERE g.workspace_id = $1 \
+              AND g.channel_id = $2 \
+              AND g.agent_member_id = $3 \
+              AND g.tier IN ('since_approved', 'history') \
+              AND g.revoked_at IS NOT NULL \
+              AND g.revoked_at > $4 \
+         )",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(agent_member_id)
+    .bind(since)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(revoked)
+}
+
+/// Resolve whether `agent_member_id` exists in `workspace_id` and, if so, who
+/// its current active non-guest human owner is (ADR-0229 R28 · R29, #7758).
+///
+/// * `None` — no agent row with that id exists in `workspace_id`.
+/// * `Some(owner)` — agent exists; `owner` is `Some(member_id)` when an active,
+///   non-deleted, non-guest human currently owns (`Personal` / `Pending`) or
+///   co-manages (`Team`) the agent, and `None` otherwise (e.g. team-only after
+///   transfer, `owner_mismatch`, guest/suspended/departed owner).
+pub async fn load_agent_current_owner_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<Option<Option<Uuid>>, DbError> {
+    let row = sqlx::query(
+        "SELECT a.classification, \
+                a.classification_status, \
+                a.classification_pending_reason, \
+                CASE WHEN a.owner_human_id IS NOT NULL \
+                      AND EXISTS ( \
+                        SELECT 1 \
+                          FROM member om \
+                          JOIN workspace_membership owm \
+                            ON owm.workspace_id = om.workspace_id \
+                           AND owm.member_id = om.id \
+                         WHERE om.workspace_id = a.workspace_id \
+                           AND om.id = a.owner_human_id \
+                           AND om.kind = 'human' \
+                           AND om.status = 'active' \
+                           AND om.deleted_at IS NULL \
+                           AND owm.role <> 'guest' \
+                      ) \
+                     THEN a.owner_human_id \
+                     ELSE NULL \
+                END AS active_owner_human_id, \
+                CASE WHEN a.co_managing_owner_id IS NOT NULL \
+                      AND EXISTS ( \
+                        SELECT 1 \
+                          FROM member cm \
+                          JOIN workspace_membership cwm \
+                            ON cwm.workspace_id = cm.workspace_id \
+                           AND cwm.member_id = cm.id \
+                         WHERE cm.workspace_id = a.workspace_id \
+                           AND cm.id = a.co_managing_owner_id \
+                           AND cm.kind = 'human' \
+                           AND cm.status = 'active' \
+                           AND cm.deleted_at IS NULL \
+                           AND cwm.role <> 'guest' \
+                      ) \
+                     THEN a.co_managing_owner_id \
+                     ELSE NULL \
+                END AS active_co_managing_owner_id \
+           FROM member m \
+           JOIN agent a \
+             ON a.workspace_id = m.workspace_id \
+            AND a.member_id = m.id \
+          WHERE m.workspace_id = $1 \
+            AND m.id = $2 \
+            AND m.kind = 'agent'",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let class_raw: Option<String> = row.try_get("classification")?;
+    let status_raw: String = row.try_get("classification_status")?;
+    let pending_reason: Option<String> = row.try_get("classification_pending_reason")?;
+    let active_owner: Option<Uuid> = row.try_get("active_owner_human_id")?;
+    let active_co_owner: Option<Uuid> = row.try_get("active_co_managing_owner_id")?;
+    let classification = class_raw
+        .as_deref()
+        .and_then(crate::classification::AgentClassification::parse);
+    let classification_status =
+        crate::classification::AgentClassificationStatus::parse(&status_raw)
+            .unwrap_or(crate::classification::AgentClassificationStatus::Pending);
+    let current_owner = crate::team_memory_grant::resolve_effective_team_memory_owner(
+        classification_status,
+        classification,
+        pending_reason.as_deref(),
+        active_owner,
+        active_co_owner,
+    );
+    Ok(Some(current_owner))
 }
 
 // ---------------------------------------------------------------------------
@@ -1486,6 +1710,105 @@ mod tests {
         assert_eq!(
             classify_raw_channel_read_grant(None, false),
             RawChannelReadGrantState::NeverTiered
+        );
+    }
+
+    #[test]
+    fn r28_revoke_authority_allows_channel_approver_and_current_owner_and_blocks_others() {
+        use ChannelReadGrantChannelKind::*;
+        use ChannelReadGrantRevokeAuthority::*;
+        use RegistrationCallerRole::*;
+
+        // Channel approvers: this channel's admin and in-channel workspace admin.
+        assert_eq!(
+            judge_channel_read_grant_revoke_access(
+                Member,
+                Public,
+                false,
+                Some(Admin),
+                true,
+                false,
+                true
+            ),
+            ChannelApprover
+        );
+        assert_eq!(
+            judge_channel_read_grant_revoke_access(
+                Admin,
+                Private,
+                false,
+                Some(Member),
+                true,
+                false,
+                true
+            ),
+            ChannelApprover
+        );
+        // Out-of-channel workspace admin fallback when zero in-channel approvers on public channel.
+        assert_eq!(
+            judge_channel_read_grant_revoke_access(Admin, Public, false, None, false, false, true),
+            ChannelApprover
+        );
+        // Out-of-channel workspace admin on auto-archived private channel with 0 approvers.
+        assert_eq!(
+            judge_channel_read_grant_revoke_access(Admin, Private, true, None, false, false, true),
+            ChannelApprover
+        );
+        // Live private channel outside workspace admin stays NotFound (no existence leak).
+        assert_eq!(
+            judge_channel_read_grant_revoke_access(Admin, Private, false, None, false, false, true),
+            NotFound
+        );
+
+        // Current active non-guest agent owner: allowed in public, in-channel private, or
+        // private channel where their agent is seated / holds a grant.
+        assert_eq!(
+            judge_channel_read_grant_revoke_access(Member, Public, false, None, true, true, true),
+            AgentOwner
+        );
+        assert_eq!(
+            judge_channel_read_grant_revoke_access(Member, Private, false, None, true, true, true),
+            AgentOwner
+        );
+        // Owner probing an unrelated private channel where neither owner nor agent is present.
+        assert_eq!(
+            judge_channel_read_grant_revoke_access(Member, Private, false, None, true, true, false),
+            NotFound
+        );
+
+        // Negative controls: ordinary member, neighbor-channel admin, guest (even owner),
+        // out-of-channel ws admin while in-channel approver exists, and DM.
+        assert_eq!(
+            judge_channel_read_grant_revoke_access(
+                Member,
+                Public,
+                false,
+                Some(Member),
+                true,
+                false,
+                true
+            ),
+            Forbidden
+        );
+        assert_eq!(
+            judge_channel_read_grant_revoke_access(Admin, Public, false, None, true, false, true),
+            Forbidden
+        );
+        assert_eq!(
+            judge_channel_read_grant_revoke_access(
+                Guest,
+                Public,
+                false,
+                Some(Admin),
+                true,
+                true,
+                true
+            ),
+            Forbidden
+        );
+        assert_eq!(
+            judge_channel_read_grant_revoke_access(Owner, Dm, false, Some(Owner), true, true, true),
+            NotFound
         );
     }
 }

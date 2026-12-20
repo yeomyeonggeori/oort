@@ -2505,6 +2505,23 @@ async fn post_handle_run_in_tx(
     if run.status.is_approval_held() || run.status.is_terminal() {
         return Ok(Err(ToolFailure::Conflict));
     }
+    // ADR-0229 D2 R28 (#7758): refuse posting through a run handle started before
+    // a wider channel read grant (②/③) on this channel was revoked.
+    if momo_messaging::team_ai_alias::read_team_ai_member_in_tx(conn, caller.workspace_id)
+        .await?
+        .member_id
+        != Some(run.agent_member_id)
+        && momo_agent::was_wider_channel_read_grant_revoked_since_in_tx(
+            conn,
+            caller.workspace_id,
+            run.channel_id,
+            run.agent_member_id,
+            run.created_at,
+        )
+        .await?
+    {
+        return Ok(Err(ToolFailure::HandleRefused));
+    }
     Ok(Ok(PostHandleRun {
         run_id: handle.run_id,
         job_id: handle.job_id,

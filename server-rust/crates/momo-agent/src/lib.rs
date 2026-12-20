@@ -149,6 +149,7 @@ pub mod approval_sentence;
 pub mod card_suggest;
 pub mod channel_access_request;
 pub mod channel_read_grant;
+pub mod channel_read_reconfirm;
 pub mod classification;
 pub mod connector_trial;
 pub mod decider;
@@ -268,19 +269,28 @@ pub use channel_read_grant::{
     agent_port_read_floor, can_agent_read_channel_message, classify_raw_channel_read_grant,
     downgrade_channel_read_grant_in_tx, insert_access_request_channel_read_grant_in_tx,
     insert_direct_add_channel_read_grant_in_tx, judge_channel_read_grant_manager_access,
-    judge_direct_add_grant_authority, judge_tier_downgrade, load_channel_read_grant_state_in_tx,
+    judge_channel_read_grant_revoke_access, judge_direct_add_grant_authority, judge_tier_downgrade,
+    load_agent_current_owner_in_tx, load_channel_read_grant_state_in_tx,
     load_raw_channel_read_grant_for_quick_add_in_tx, lock_live_channel_read_grant_in_tx,
     migrate_workspace_agent_channel_read_grants_in_tx, revoke_channel_read_grant_in_tx,
-    worker_read_floor, worker_read_floor_in_tx, AgentChannelReadGrant, AgentPortReadFloor,
-    ChannelMessageReadCandidate, ChannelReadAllowReason, ChannelReadDenyReason,
-    ChannelReadGrantAccessVerdict, ChannelReadGrantChannelKind, ChannelReadGrantSnapshot,
-    ChannelReadGrantSource, ChannelReadTier, ChannelReadTierTransition, ChannelReadVerdict,
-    EffectiveChannelReadGrant, MentionThreadContext, RawChannelReadGrantState,
-    RawLiveChannelReadGrant, AUDIT_CHANNEL_READ_GRANT_APPROVED,
-    AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA, AUDIT_CHANNEL_READ_GRANT_DOWNGRADED,
-    AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA, CODE_CHANNEL_ACCESS_LAYER_DISABLED,
-    CODE_CHANNEL_ARCHIVED, CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN,
-    CODE_READ_GRANT_ALREADY_EXISTS, CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
+    was_wider_channel_read_grant_revoked_since_in_tx, worker_read_floor, worker_read_floor_in_tx,
+    AgentChannelReadGrant, AgentPortReadFloor, ChannelMessageReadCandidate, ChannelReadAllowReason,
+    ChannelReadDenyReason, ChannelReadGrantAccessVerdict, ChannelReadGrantChannelKind,
+    ChannelReadGrantRevokeAuthority, ChannelReadGrantSnapshot, ChannelReadGrantSource,
+    ChannelReadTier, ChannelReadTierTransition, ChannelReadVerdict, EffectiveChannelReadGrant,
+    MentionThreadContext, RawChannelReadGrantState, RawLiveChannelReadGrant,
+    AUDIT_CHANNEL_READ_GRANT_APPROVED, AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA,
+    AUDIT_CHANNEL_READ_GRANT_DOWNGRADED, AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA,
+    AUDIT_CHANNEL_READ_GRANT_REVOKED, AUDIT_CHANNEL_READ_GRANT_REVOKED_SCHEMA,
+    CODE_CHANNEL_ACCESS_LAYER_DISABLED, CODE_CHANNEL_ARCHIVED, CODE_CHANNEL_READ_GRANT_REVOKED,
+    CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN, CODE_READ_GRANT_ALREADY_EXISTS,
+    CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
+};
+pub use channel_read_reconfirm::{
+    due_reconfirmation_cycle, emit_due_read_grant_reconfirm_notices_in_tx,
+    reconfirm_90d_notice_line, reconfirmation_recipients, ACCESS_NOTIF_KIND_RECONFIRM_90D,
+    AUDIT_CHANNEL_READ_GRANT_RECONFIRM_NOTIFIED,
+    AUDIT_CHANNEL_READ_GRANT_RECONFIRM_NOTIFIED_SCHEMA, RECONFIRM_INTERVAL_DAYS,
 };
 pub use classification::{
     active_co_managing_owner_in_tx, admin_can_manage_personal_agent_owner,

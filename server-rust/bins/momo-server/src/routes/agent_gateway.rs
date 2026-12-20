@@ -258,6 +258,31 @@ async fn personal_call_closed(
     Ok(queued_call_in_tx(conn, ws, agent, run).await? == Call::Closed)
 }
 
+/// ADR-0229 D2 R28 · D1-5 (#7758): returns `true` when a wider channel read
+/// grant (②/③) for `run`'s seat was revoked strictly after `run.created_at`
+/// (excluding the workspace's team AI helper, D3 helper exception).
+async fn channel_read_grant_revoked_for_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run: &GatewayRunSnapshot,
+) -> Result<bool, momo_db::DbError> {
+    if momo_messaging::team_ai_alias::read_team_ai_member_in_tx(conn, workspace_id)
+        .await?
+        .member_id
+        == Some(run.agent_member_id)
+    {
+        return Ok(false);
+    }
+    momo_agent::was_wider_channel_read_grant_revoked_since_in_tx(
+        conn,
+        workspace_id,
+        run.channel_id,
+        run.agent_member_id,
+        run.created_at,
+    )
+    .await
+}
+
 /// #7014 (ADR-0229 D3): a gateway job's queued snapshot (`payload.recent_messages`) goes out held
 /// to the agent's stored read floor in the job's channel — the same judgment the Agent Port's
 /// page and snapshot use ([`crate::routes::agent_port_tools::snapshot_within_read_floor_in_tx`]).
@@ -563,6 +588,19 @@ pub(crate) async fn record_gateway_event_in_tx(
         && personal_call_closed(conn, workspace_id, run.agent_member_id, Some(run_id)).await?
     {
         return Ok(Err(lease_rejected()));
+    }
+
+    // ADR-0229 D2 R28 · D1-5 (#7758): if a wider channel read grant (②/③) was
+    // revoked after this run started, withhold publishing an event built from
+    // pre-revocation wide context. Fresh runs started after revocation keep ①.
+    if !run.status.is_terminal()
+        && channel_read_grant_revoked_for_run_in_tx(conn, workspace_id, &run).await?
+    {
+        return Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            momo_agent::CODE_CHANNEL_READ_GRANT_REVOKED,
+            "channel read grant was revoked after this run started",
+        )));
     }
 
     if run_event_recorded(conn, workspace_id, run_id, EVENT_AUDIT_ACTION, event_id).await? {
@@ -971,6 +1009,17 @@ pub(crate) async fn complete_gateway_run_in_tx(
         && personal_call_closed(conn, workspace_id, run.agent_member_id, Some(run_id)).await?
     {
         return Ok(Err(lease_rejected()));
+    }
+
+    // ADR-0229 D2 R28 · D1-5 (#7758): if a wider channel read grant (②/③) was
+    // revoked after this run started, withhold publishing an answer built from
+    // pre-revocation wide context. Fresh runs started after revocation keep ①.
+    if !terminal && channel_read_grant_revoked_for_run_in_tx(conn, workspace_id, &run).await? {
+        return Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            momo_agent::CODE_CHANNEL_READ_GRANT_REVOKED,
+            "channel read grant was revoked after this run started",
+        )));
     }
 
     // A terminal run either replays the message it already produced,
@@ -2482,6 +2531,7 @@ mod tests {
             model: "hermes-agent".to_string(),
             requested_effort: None,
             profile_effort_pref: None,
+            created_at: chrono::Utc::now(),
             started_at: None,
             observed_at: chrono::Utc::now(),
         }

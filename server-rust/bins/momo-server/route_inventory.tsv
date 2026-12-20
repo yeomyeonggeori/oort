@@ -9,6 +9,7 @@ DELETE	/v1/workspaces/{ws}/agents/{agent}/expression-grant	routes::expression_gr
 DELETE	/v1/workspaces/{ws}/agents/{agent}/model-login/{login_id}	routes::login_relay::model_cancel	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant	routes::agent_team_memory_grants::revoke	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/bans/{ban}	routes::member_lifecycle::delete_ban	auth::require_principal	-
+DELETE	/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant	routes::channels::revoke_agent_read_grant	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/channels/{ch}/closure	routes::dm_closure::delete	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/channels/{ch}/members/me	routes::member_lifecycle::leave_channel	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/channels/{ch}/members/{member}	routes::channels::remove_member	auth::require_principal	-

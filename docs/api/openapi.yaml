@@ -4038,6 +4038,46 @@ paths:
         "422":
           description: Malformed JSON body or unknown key.
           content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+    delete:
+      tags: [membership]
+      operationId: revokeChannelAgentReadGrant
+      summary: Directly revoke an agent's live channel read grant (ADR-0229 D2 R28 · D3).
+      description: >
+        Closes a live channel read grant (`since_approved` or `history`) without
+        inserting a replacement row so only tier ① (`mention_thread`) remains when
+        the agent's channel seat and invocation permission are still valid, and
+        closes in-flight wide reads. Full human app session only; authorized for
+        either this channel's approver (R24) or the target agent's current active
+        non-guest human owner. Allowed on archived channels and while
+        `MOMO_CHANNEL_ACCESS_LAYER_ENABLED` is off. Idempotent (`changed: false`,
+        zero writes and zero audit rows) when no live grant exists; revoking a
+        live grant writes one audit row (`channel.agent_read_grant.revoked`).
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: agentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+          description: Target agent member id.
+      responses:
+        "200":
+          description: Revoked (or already-narrow idempotent) read-grant state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevokeChannelReadGrantResponse"
+        "400":
+          description: Invalid channel or agent id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Non-human/narrow session, guest (including guest owner), ordinary member, neighbor-channel admin, former owner, or outside workspace admin when an in-channel approver exists.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Unknown channel/agent, DM, or private channel outside caller visibility.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/agents/{agentId}/access-requests:
     post:
@@ -27045,6 +27085,23 @@ components:
             - nullable: true
               enum: [null]
 
+    RevokeChannelReadGrantResponse:
+      type: object
+      required: [channelId, agentMemberId, previousTier, effectiveTier, changed, revokedGrant, lastRevokedAtMs]
+      additionalProperties: false
+      properties:
+        channelId: {type: string, format: uuid}
+        agentMemberId: {type: string, format: uuid}
+        previousTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        effectiveTier: {$ref: "#/components/schemas/ChannelReadTier"}
+        changed: {type: boolean}
+        revokedGrant:
+          oneOf:
+            - $ref: "#/components/schemas/ChannelReadGrant"
+            - nullable: true
+              enum: [null]
+        lastRevokedAtMs: {type: integer, format: int64, nullable: true}
+
     CreateChannelAccessRequestBody:
       type: object
       required: [requestedTier]
@@ -27168,7 +27225,7 @@ components:
         id: {type: string, format: uuid}
         kind:
           type: string
-          enum: [fallback_decision_needed, execution_place_moved_outside]
+          enum: [fallback_decision_needed, execution_place_moved_outside, reconfirm_90d]
         agentMemberId: {type: string, format: uuid}
         requestId: {type: string, format: uuid}
         grantId: {type: string, format: uuid}
