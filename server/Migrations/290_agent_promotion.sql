@@ -1,7 +1,7 @@
 -- 개인 에이전트 → 팀 승격 제안과 두 자격 동의 기록 표 (#7756 · 승2, ADR-0229 D1-4 · R13~R15 · D3, ADR-0228 D1, ADR-0198 증보 3 D9)
 -- =============================================================================
 -- 불변식:
---   * `schema_v0.sql`과 기존 migration 001..287은 수정하지 않는다.
+--   * `schema_v0.sql`과 기존 migration 001..289는 수정하지 않는다.
 --   * 쓰기 경로 BYPASSRLS 없음, SECURITY DEFINER 없음, 새 BYPASSRLS 역할 0개.
 --   * 모든 신규 테넌트 표는 workspace_id NOT NULL + (workspace_id, id) 복합 FK +
 --     ENABLE/FORCE RLS + ws_isolation 정책을 가진다.
@@ -310,7 +310,7 @@ CREATE POLICY ws_isolation ON agent_promotion_decision
   WITH CHECK (workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid);
 
 -- BEGIN agent-promotion-lockdown (#7756; ADR-0229 D1-4 · R13~R15 · D3). Identical in
--- 288_agent_promotion.sql, infra/rust/sql/bootstrap_roles.sql, and
+-- 290_agent_promotion.sql, infra/rust/sql/bootstrap_roles.sql, and
 -- infra/rust/sql/bootstrap_runtime_roles.sql. Only momo_app writes proposals and decisions
 -- (no DELETE); momo_worker reads agent_promotion_proposal to check retained personal key/app
 -- boundaries. All other runtime roles and PUBLIC hold zero privileges.

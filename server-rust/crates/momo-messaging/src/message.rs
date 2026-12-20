@@ -2266,13 +2266,12 @@ impl ChannelPageReadFloor {
 /// hashes it once per statement instead of probing it per row (#6996: 200 000 rows, ② newest
 /// page 0.2 ms).
 ///
-/// ①'s thread opens only for a **valid call** (#6996 M-3): a message of this channel that names the
-/// agent in the server-written `props.mention_member_ids`, was written by a human, and is the
-/// trigger of a run of this agent. A mention that made no run (a quote, a call the mention pass
-/// refused) and another agent's call do not open a thread. A run still held for an in-place channel
-/// grant (`agent_run.input.hold = 'channel_grant'`, the marker momo-agent's `in_place_grant` clears
-/// when the grant is approved) is not a valid call either (#7085 D): waiting, rejected or expired,
-/// the call never reached the agent.
+/// ①'s thread opens only for a **valid call** (#6996 M-3) or an **assigned signal** (ADR-0229 D3 ·
+/// R84 · ADR-0235 D4, #7755): either a human's message naming the agent in server-written
+/// `props.mention_member_ids` that triggered one of its runs, OR a webhook-authored signal message
+/// (`webhook_installation.author_member_id`) that triggered one of its `wake_reason = 'signal'`
+/// runs. A mention that made no run, another agent's call/signal, or a run still held for an
+/// in-place channel grant (`input.hold = 'channel_grant'`, #7085 D) do not open a thread.
 fn agent_read_floor_predicate(
     floor: ChannelPageReadFloor,
     channel: &str,
@@ -2288,16 +2287,21 @@ fn agent_read_floor_predicate(
         "(COALESCE(m.root_id, m.id) IN ( \
             SELECT COALESCE(call_msg.root_id, call_msg.id) FROM message call_msg \
               JOIN member call_author ON call_author.id = call_msg.author_member_id \
-               AND call_author.kind = 'human' \
              WHERE call_msg.channel_id = {channel} \
-               AND jsonb_typeof(call_msg.props->'mention_member_ids') = 'array' \
-               AND jsonb_exists(call_msg.props->'mention_member_ids', {token}) \
                AND EXISTS (SELECT 1 FROM agent_run call_run \
                             WHERE call_run.workspace_id = call_msg.workspace_id \
                               AND call_run.trigger_message_id = call_msg.id \
                               AND call_run.agent_member_id = {agent} \
                               AND call_run.channel_id = call_msg.channel_id \
-                              AND call_run.input->>'hold' IS DISTINCT FROM 'channel_grant')) \
+                              AND call_run.input->>'hold' IS DISTINCT FROM 'channel_grant' \
+                              AND ((call_author.kind = 'human' \
+                                    AND jsonb_typeof(call_msg.props->'mention_member_ids') = 'array' \
+                                    AND jsonb_exists(call_msg.props->'mention_member_ids', {token})) \
+                                OR (call_run.input->>'wake_reason' = 'signal' \
+                                    AND EXISTS (SELECT 1 FROM webhook_installation sig_wi \
+                                                 WHERE sig_wi.workspace_id = call_msg.workspace_id \
+                                                   AND sig_wi.channel_id = call_msg.channel_id \
+                                                   AND sig_wi.author_member_id = call_msg.author_member_id))))) \
          {since})"
     )
 }
@@ -2384,6 +2388,79 @@ pub async fn list_channel_page_within_floor(
         .map(decode_paged)
         .collect::<Result<_, _>>()
         .map_err(DbError::from)
+}
+
+/// [`channel_page_sql`] narrowed in SQL to a single signal thread (`m.id = $3 OR m.root_id = $3`,
+/// ADR-0235 D8 · ADR-0229 R84 · #7755). Filtering inside the SQL `WHERE` clause before `LIMIT`
+/// ensures the page fills with signal-thread rows and `nextBefore` never leaks sequence numbers
+/// of hidden messages outside the thread.
+fn channel_page_for_thread_sql(cursor: HistoryCursor) -> String {
+    let (predicate, order) = match cursor {
+        HistoryCursor::Newest => ("", "DESC"),
+        HistoryCursor::Before(_) => ("AND m.seq < $4 ", "DESC"),
+        HistoryCursor::After(_) => ("AND m.seq > $4 ", "ASC"),
+    };
+    let cols = paged_cols_with_attachments();
+    format!(
+        "SELECT {cols} FROM message m {PAGED_THREAD_JOIN} {PAGED_QUOTE_JOIN} \
+         {PAGED_ATTACHMENT_JOIN} \
+          WHERE m.channel_id = $1 \
+            AND (m.id = $3 OR m.root_id = $3) \
+            {predicate}\
+          ORDER BY m.seq {order} \
+          LIMIT $2"
+    )
+}
+
+/// [`list_channel_page`] narrowed in SQL to one thread (`thread_root_id` itself and its replies).
+pub async fn list_channel_page_for_thread(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    thread_root_id: Uuid,
+    cursor: HistoryCursor,
+    limit: i64,
+) -> Result<Vec<PagedMessage>, DbError> {
+    let sql = channel_page_for_thread_sql(cursor);
+    let mut query = sqlx::query(&sql)
+        .bind(channel_id)
+        .bind(limit)
+        .bind(thread_root_id);
+    match cursor {
+        HistoryCursor::Newest => {}
+        HistoryCursor::Before(seq) | HistoryCursor::After(seq) => query = query.bind(seq),
+    }
+    let rows = query.fetch_all(&mut *conn).await?;
+    rows.iter()
+        .map(decode_paged)
+        .collect::<Result<_, _>>()
+        .map_err(DbError::from)
+}
+
+/// The members of `message_ids` (all of `channel_id`) that belong to `thread_root_id`
+/// (`m.id = thread_root_id OR m.root_id = thread_root_id`). Explicitly scoped to the transaction's
+/// `app.workspace_id` so `BYPASSRLS` callers (`momo-agent-worker`) cannot cross workspaces.
+pub async fn message_ids_in_thread_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    thread_root_id: Uuid,
+    message_ids: &[Uuid],
+) -> Result<std::collections::HashSet<Uuid>, DbError> {
+    if message_ids.is_empty() {
+        return Ok(std::collections::HashSet::new());
+    }
+    let rows = sqlx::query_scalar::<_, Uuid>(
+        "SELECT m.id FROM message m \
+          WHERE m.channel_id = $1 \
+            AND m.id = ANY($2) \
+            AND (m.id = $3 OR m.root_id = $3) \
+            AND m.workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid",
+    )
+    .bind(channel_id)
+    .bind(message_ids)
+    .bind(thread_root_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 /// [`thread_replies_sql`] plus a [`ChannelPageReadFloor`] (#7437, ADR-0229 D3).
@@ -3009,6 +3086,85 @@ pub async fn agent_context_window_for_member_in_tx(
             continue;
         }
         seen.push(id);
+        let seq: i64 = row.try_get("seq").map_err(DbError::from)?;
+        let message_type: String = row.try_get("message_type").map_err(DbError::from)?;
+        let body: Option<String> = row.try_get("body").map_err(DbError::from)?;
+        let props: Value = row.try_get("props").map_err(DbError::from)?;
+        let author_member_id: Uuid = row.try_get("author_member_id").map_err(DbError::from)?;
+        let author_kind: String = row.try_get("author_kind").map_err(DbError::from)?;
+        let author_display: String = row.try_get("display_name").map_err(DbError::from)?;
+        ordered.push((
+            seq,
+            json!({
+                "message_id": id.to_string().to_uppercase(),
+                "channel_id": channel_id.to_string().to_uppercase(),
+                "seq": seq,
+                "author_member_id": author_member_id.to_string().to_uppercase(),
+                "author_kind": author_kind,
+                "author_display": author_display,
+                "type": message_type,
+                "body": context_message_body(&message_type, body.as_deref(), &props),
+                "source_id": format!("msg_{}", id.to_string().to_uppercase()),
+            }),
+        ));
+    }
+    ordered.sort_by_key(|(seq, _)| *seq);
+    Ok(ordered.into_iter().map(|(_, value)| value).collect())
+}
+
+/// Signal-only context window (ADR-0235 D8 · ADR-0229 R84 · #7755): returns ONLY the signal
+/// trigger message and replies inside its own thread (`COALESCE(trigger.root_id, trigger.id)`),
+/// never filling remaining slots with other threads or other addresses' signals in the channel.
+pub async fn agent_signal_thread_context_window_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    trigger_message_id: Uuid,
+    max_messages: i64,
+) -> Result<Vec<Value>, DbError> {
+    if max_messages <= 0 {
+        return Ok(Vec::new());
+    }
+    const CONTEXT_WORKSPACE_FILTER: &str =
+        "m.workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid";
+    const CONTEXT_COLS: &str = "m.seq, m.id, m.author_member_id, mem.kind::text AS author_kind, \
+         mem.display_name, m.type::text AS message_type, m.body, m.props";
+    const CONTEXT_FILTER: &str = "m.type <> 'system' AND m.state <> 'deleted' \
+         AND m.deleted_at IS NULL";
+
+    let thread_root: Option<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT COALESCE(m.root_id, m.id) \
+           FROM message m \
+          WHERE m.id = $1 \
+            AND m.channel_id = $2 \
+            AND {CONTEXT_WORKSPACE_FILTER} \
+            AND m.deleted_at IS NULL \
+          LIMIT 1"
+    ))
+    .bind(trigger_message_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(thread_root_id) = thread_root else {
+        return Ok(Vec::new());
+    };
+    let sql = format!(
+        "SELECT {CONTEXT_COLS} FROM message m \
+           JOIN member mem ON mem.id = m.author_member_id AND mem.workspace_id = m.workspace_id \
+          WHERE m.channel_id = $1 \
+            AND (m.id = $2 OR m.root_id = $2) \
+            AND {CONTEXT_WORKSPACE_FILTER} \
+            AND {CONTEXT_FILTER} \
+          ORDER BY m.seq DESC LIMIT $3"
+    );
+    let rows = sqlx::query(&sql)
+        .bind(channel_id)
+        .bind(thread_root_id)
+        .bind(max_messages)
+        .fetch_all(&mut *conn)
+        .await?;
+    let mut ordered: Vec<(i64, Value)> = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let id: Uuid = row.try_get("id").map_err(DbError::from)?;
         let seq: i64 = row.try_get("seq").map_err(DbError::from)?;
         let message_type: String = row.try_get("message_type").map_err(DbError::from)?;
         let body: Option<String> = row.try_get("body").map_err(DbError::from)?;
@@ -4129,5 +4285,36 @@ mod tests {
             Some("일반 대화는 그대로"),
             "ordinary messages stay untouched"
         );
+    }
+
+    #[test]
+    fn signal_thread_page_sql_filters_thread_before_limit_for_every_cursor() {
+        for (cursor, expected_cursor_clause, expected_order) in [
+            (HistoryCursor::Newest, None, "ORDER BY m.seq DESC"),
+            (
+                HistoryCursor::Before(10),
+                Some("AND m.seq < $4"),
+                "ORDER BY m.seq DESC",
+            ),
+            (
+                HistoryCursor::After(10),
+                Some("AND m.seq > $4"),
+                "ORDER BY m.seq ASC",
+            ),
+        ] {
+            let sql = channel_page_for_thread_sql(cursor);
+            let thread_pos = sql
+                .find("AND (m.id = $3 OR m.root_id = $3)")
+                .expect("thread predicate in WHERE");
+            let limit_pos = sql.find("LIMIT $2").expect("LIMIT clause");
+            assert!(
+                thread_pos < limit_pos,
+                "thread filter must precede LIMIT: {sql}"
+            );
+            assert!(sql.contains(expected_order), "{sql}");
+            if let Some(clause) = expected_cursor_clause {
+                assert!(sql.contains(clause), "{sql}");
+            }
+        }
     }
 }

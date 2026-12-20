@@ -45,7 +45,7 @@ use momo_webhook::{
     RAW_JSON_MAX_BODY_BYTES, RAW_PAYLOAD_RETENTION_DAYS, REPLAY_WINDOW_SECONDS,
 };
 use momo_webhook::{
-    author_is_agent_in_tx, compute_signal_group_key, decide_signal_job_for_delivery_in_tx,
+    author_is_agent_in_tx, compute_signal_group_key, decide_signal_job_for_signal_in_tx,
     ingress_gate, insert_signal_state_in_tx, is_self_outbound_reentry,
     outbound_delivery_exists_in_tx, AddressGateState, IngressGate, OutboundReentryHeaders,
     RemainingChecks, SignalAddress, SignalDispatch, SignalGroupInput,
@@ -554,7 +554,20 @@ pub async fn signal_run_in_tx(
     remaining: RemainingChecks,
     runtime: &SignalDispatchRuntime,
 ) -> Result<SignalDispatch, momo_db::DbError> {
-    let dispatch = decide_signal_job_for_delivery_in_tx(
+    signal_run_for_signal_in_tx(conn, at, msg, state, remaining, runtime, false).await
+}
+
+/// Same as [`signal_run_in_tx`] with server-owned `is_test` (#7754): test signals never create runs.
+pub async fn signal_run_for_signal_in_tx(
+    conn: &mut momo_db::PgConnection,
+    at: SignalAddress,
+    msg: SignalMessageContext<'_>,
+    state: &AddressGateState,
+    remaining: RemainingChecks,
+    runtime: &SignalDispatchRuntime,
+    is_test: bool,
+) -> Result<SignalDispatch, momo_db::DbError> {
+    let dispatch = decide_signal_job_for_signal_in_tx(
         conn,
         at,
         state,
@@ -562,6 +575,7 @@ pub async fn signal_run_in_tx(
         Some(msg.group_key),
         Some(msg.author_member_id),
         msg.self_reentry,
+        is_test,
     )
     .await?;
     if let SignalDispatch::CreateRun {
@@ -1502,6 +1516,7 @@ mod tests {
             "webhook_has_raw_payload",
             "webhook_redacted_count",
             "webhook_truncated_string_count",
+            "webhook_test",
             "signal",
         ];
         let mut client = BTreeMap::new();

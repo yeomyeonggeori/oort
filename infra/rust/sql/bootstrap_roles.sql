@@ -3421,7 +3421,7 @@ END $$;
 -- END webhook-ingress-log-lockdown
 
 -- BEGIN agent-promotion-lockdown (#7756; ADR-0229 D1-4 · R13~R15 · D3). Identical in
--- 288_agent_promotion.sql, infra/rust/sql/bootstrap_roles.sql, and
+-- 290_agent_promotion.sql, infra/rust/sql/bootstrap_roles.sql, and
 -- infra/rust/sql/bootstrap_runtime_roles.sql. Only momo_app writes proposals and decisions
 -- (no DELETE); momo_worker reads agent_promotion_proposal to check retained personal key/app
 -- boundaries. All other runtime roles and PUBLIC hold zero privileges.
