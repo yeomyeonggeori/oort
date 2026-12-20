@@ -176,17 +176,14 @@ impl World {
         }
     }
 
-    /// A developer card with every scope, issued through the domain function the route uses.
-    async fn card(&self) -> String {
+    /// A developer card issued through the domain function the route uses.
+    async fn card_with(&self, scopes: &[&str], channel_ids: Option<Vec<Uuid>>) -> String {
         let (ws, member) = (self.ws, self.person);
         let card = NewDevCard {
             label: "달무리 시험 CLI".to_string(),
             tool: DevTool::Cli,
-            scopes: DEV_SCOPES
-                .iter()
-                .map(|scope| (*scope).to_string())
-                .collect(),
-            channel_ids: None,
+            scopes: scopes.iter().map(|scope| (*scope).to_string()).collect(),
+            channel_ids,
             expires_in_days: 30,
         };
         with_tenant_tx(&self.app, ws, move |conn| {
@@ -200,6 +197,21 @@ impl World {
         .expect("the card transaction")
         .expect("an owner may hold a card")
         .secret
+    }
+
+    /// A developer card with every scope, issued through the domain function the route uses.
+    async fn card(&self) -> String {
+        self.card_with(&DEV_SCOPES, None).await
+    }
+
+    async fn seed_work_item(&self, ch: Uuid, title: &str) -> i64 {
+        let url = format!("{}/v1/workspaces/{}/work-items", self.origin, self.ws);
+        let body = json!({"title": title, "homeChannelId": ch});
+        let req = self.http.post(url).bearer_auth(&self.jwt).json(&body);
+        let r = req.send().await.expect("seed");
+        assert_eq!(r.status().as_u16(), 201);
+        let v: Value = r.json().await.expect("json");
+        v["workItem"]["number"].as_i64().expect("num")
     }
 
     /// A message written by the peer (with a mention of the person, so the inbox has a row).
@@ -537,6 +549,49 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
     assert_eq!(ch_read["lastReadSeq"], latest_seq);
     assert_eq!(ch_read["unreadCount"], 0);
 
+    // work list (L15): pagination, limit/cursor errors, and channel restriction
+    let other_ch = seed_channel(&w.su, w.ws, "public", &[w.person, w.peer]).await;
+    let n1 = w.seed_work_item(w.general, "일반 업무 1").await;
+    let n2 = w.seed_work_item(other_ch, "다른 채널 업무").await;
+    let n3 = w.seed_work_item(w.general, "일반 업무 2").await;
+    let nums = |v: &Value| -> Vec<i64> {
+        let a = v["workItems"].as_array().unwrap();
+        a.iter().filter_map(|i| i["number"].as_i64()).collect()
+    };
+    let a1 = ["work", "list", "--limit", "1", "--json"];
+    let p1 = ok_json("work p1", &oort(&home, &a1, None).await);
+    assert_eq!(p1["schema"], "oort.cli.work.list.v1");
+    assert_eq!(p1["counts"]["open"], 3);
+    assert_eq!(nums(&p1), [n3]);
+    let cur = p1["nextCursor"].as_str().expect("nextCursor");
+    let a2 = ["work", "list", "--limit", "100", "--cursor", cur, "--json"];
+    let p2 = ok_json("work p2", &oort(&home, &a2, None).await);
+    assert_eq!(nums(&p2), [n2, n1]);
+    assert!(p2.get("nextCursor").is_none());
+    for lim in ["0", "101"] {
+        let al = ["work", "list", "--limit", lim, "--json"];
+        assert_eq!(code(&oort(&home, &al, None).await), 2);
+    }
+    let bad = oort(&home, &["work", "list", "--cursor", "bad", "--json"], None).await;
+    assert_eq!(code(&bad), 1);
+    assert_eq!(json_of(&stderr(&bad))["status"], 400);
+    let wr = ["dev:identity", "dev:work:read"];
+    let scoped = w.card_with(&wr, Some(vec![w.general])).await;
+    let (h2, o2, sc) = (home.clone(), origin.clone(), scoped.clone());
+    let sc_out = tokio::task::spawn_blocking(move || {
+        let a = ["work", "list", "--limit", "100", "--server", &o2, "--json"];
+        h2.command().env("OORT_TOKEN", sc).args(a).output().unwrap()
+    })
+    .await
+    .unwrap();
+    let sc_doc = ok_json("work scoped", &sc_out);
+    assert!(!stdout(&sc_out).contains(&scoped));
+    let other_s = other_ch.to_string();
+    let sc_items = sc_doc["workItems"].as_array().unwrap();
+    assert!(!sc_items.iter().any(|i| i["homeChannelId"] == other_s));
+    assert_eq!(sc_doc["counts"]["open"], 2);
+    assert_eq!(nums(&sc_doc), [n3, n1]);
+
     // text forms
     for args in [
         vec!["whoami"],
@@ -546,6 +601,7 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
         vec!["search", "서연의"],
         vec!["members"],
         vec!["dm", "open", &peer_str],
+        vec!["work", "list"],
     ] {
         let out = oort(&home, &args, None).await;
         assert_eq!(code(&out), 0, "{args:?}: {}", stderr(&out));
@@ -569,6 +625,8 @@ async fn a_card_token_logs_in_and_every_command_runs_against_the_real_routes() {
         .expect("request");
     assert_eq!(after.status().as_u16(), 401);
     let out = oort(&home, &["whoami", "--json"], None).await;
+    assert_eq!(code(&out), 3);
+    let out = oort(&home, &["work", "list", "--json"], None).await;
     assert_eq!(code(&out), 3);
 }
 
@@ -930,6 +988,9 @@ async fn a_browser_approval_logs_in_and_the_session_rotates_and_survives_nothing
         json_of(&stderr(&members_denied))["code"],
         "dev_scope_denied"
     );
+    let work_denied = oort(&home, &["work", "list", "--json"], None).await;
+    assert_eq!(code(&work_denied), 4, "{}", stderr(&work_denied));
+    assert_eq!(json_of(&stderr(&work_denied))["code"], "dev_scope_denied");
     ok_json(
         "read works",
         &oort(&home, &["read", "#general", "--json"], None).await,
@@ -942,6 +1003,8 @@ async fn a_browser_approval_logs_in_and_the_session_rotates_and_survives_nothing
     w.visit(&callback).await;
     let login = ok_json("browser login (all)", &pending.finish().await);
     assert_eq!(login["scopes"], json!(REQUESTED_SCOPES));
+    let w_out = oort(&home, &["work", "list", "--json"], None).await;
+    ok_json("work list after approval", &w_out);
     let posted = ok_json(
         "post",
         &oort(

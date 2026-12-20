@@ -65,6 +65,8 @@ pub enum Command {
     Members(MembersArgs),
     /// 채널 하나 또는 받은함 한 건을 읽음 처리해요
     MarkRead(MarkReadArgs),
+    /// 업무를 봐요
+    Work(WorkArgs),
     /// 지금 쓸 토큰을 표준출력으로 내보내요
     Token(TokenArgs),
     /// Claude Code·Codex 같은 도구에 붙일 stdio MCP 서버
@@ -239,6 +241,28 @@ pub struct MarkReadArgs {
 }
 
 #[derive(Args, Debug)]
+pub struct WorkArgs {
+    #[command(subcommand)]
+    pub command: WorkCommand,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum WorkCommand {
+    /// 볼 수 있는 업무 목록을 읽어요
+    List(WorkListArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct WorkListArgs {
+    /// 한 번에 가져올 개수 (1~100)
+    #[arg(long, value_name = "N")]
+    pub limit: Option<u32>,
+    /// 다음 쪽 커서
+    #[arg(long, value_name = "커서")]
+    pub cursor: Option<String>,
+}
+
+#[derive(Args, Debug)]
 pub struct TokenArgs {
     /// 헤더 도우미용 JSON (`{"Authorization":"Bearer …"}`)
     #[arg(long)]
@@ -283,6 +307,7 @@ mod tests {
             "dm",
             "members",
             "mark-read",
+            "work",
             "token",
             "mcp",
         ] {
