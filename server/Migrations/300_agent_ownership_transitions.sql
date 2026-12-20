@@ -286,7 +286,7 @@ CREATE POLICY ws_isolation ON agent_ownership_transition_notification
   WITH CHECK (workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid);
 
 -- BEGIN agent-ownership-transition-lockdown (#7787; ADR-0229 D1-4 · R16 · ADR-0198 증보 3 D9). Identical in
--- 298_agent_ownership_transitions.sql, infra/rust/sql/bootstrap_roles.sql, and
+-- 300_agent_ownership_transitions.sql, infra/rust/sql/bootstrap_roles.sql, and
 -- infra/rust/sql/bootstrap_runtime_roles.sql. Only momo_app writes append-only transitions and
 -- notifications (no DELETE); momo_worker reads agent_ownership_transition to enforce detached
 -- personal keys and reverted team provider pins. All other runtime roles and PUBLIC hold zero privileges.

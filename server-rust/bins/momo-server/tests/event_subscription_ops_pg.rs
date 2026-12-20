@@ -2489,3 +2489,481 @@ async fn lifecycle_events_switch_format_and_selection() {
         "event_subscription_lifecycle_events_unsupported"
     );
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pgvector/pg18 DB"]
+async fn orphan_subscription_notices_and_private_zero_admin_auto_pause() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed(&su).await;
+    let fx_other = seed(&su).await;
+    let http = reqwest::Client::new();
+
+    // Seed three additional humans in fx.workspace: creator_admin, in_ch_admin, out_admin;
+    // fx.member becomes channel admin of priv_ch (not a workspace admin).
+    let mut extra = Vec::new();
+    for (tag, role) in [
+        ("creator", "admin"),
+        ("inadm", "admin"),
+        ("outadm", "admin"),
+    ] {
+        let id = Uuid::new_v4();
+        let email = format!("{tag}-{id}@evtsub-ops.test");
+        sqlx::query("INSERT INTO member (id,workspace_id,kind,display_name,handle) VALUES ($1,$2,'human',$3,$3)")
+            .bind(id).bind(fx.workspace).bind(format!("{tag}-{}", &id.simple().to_string()[..6])).execute(&su).await.unwrap();
+        sqlx::query("INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ($1,$2,$3::membership_role)")
+            .bind(fx.workspace).bind(id).bind(role).execute(&su).await.unwrap();
+        sqlx::query("INSERT INTO human (member_id,workspace_id,email,email_verified,password_hash) VALUES ($1,$2,$3,true,momo_password_hash($4))")
+            .bind(id).bind(fx.workspace).bind(&email).bind(TEST_PASSWORD).execute(&su).await.unwrap();
+        extra.push((id, email));
+    }
+    let ((creator, creator_email), (in_adm, in_adm_email), (out_adm, out_adm_email)) =
+        (extra[0].clone(), extra[1].clone(), extra[2].clone());
+    let ch_admin: Uuid =
+        sqlx::query_scalar("SELECT member_id FROM human WHERE workspace_id=$1 AND email=$2")
+            .bind(fx.workspace)
+            .bind(&fx.member_email)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+
+    // Channels: pub_ch (public) and priv_ch (private, named "secret-room-7733").
+    let pub_ch = Uuid::new_v4();
+    let priv_ch = Uuid::new_v4();
+    for (id, kind, name) in [
+        (pub_ch, "public", "pub-7733"),
+        (priv_ch, "private", "secret-room-7733"),
+    ] {
+        sqlx::query("INSERT INTO channel (id,workspace_id,kind,name,created_by) VALUES ($1,$2,$3::channel_kind,$4,$5)")
+            .bind(id).bind(fx.workspace).bind(kind).bind(name).bind(creator).execute(&su).await.unwrap();
+        sqlx::query("INSERT INTO channel_seq (channel_id,workspace_id,last_seq) VALUES ($1,$2,0)")
+            .bind(id)
+            .bind(fx.workspace)
+            .execute(&su)
+            .await
+            .unwrap();
+    }
+    for (m, role) in [(creator, "member"), (in_adm, "member"), (ch_admin, "admin")] {
+        sqlx::query("INSERT INTO membership (workspace_id,channel_id,member_id,role) VALUES ($1,$2,$3,$4::membership_role)")
+            .bind(fx.workspace).bind(priv_ch).bind(m).bind(role).execute(&su).await.unwrap();
+    }
+
+    let state = AppState::new(app.clone(), TEST_JWT_SECRET.into(), DEFAULT_REALTIME_URL)
+        .with_webhook(WebhookSettings {
+            ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+            outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+            ..WebhookSettings::default()
+        })
+        .with_channel_subscriptions_enabled(true);
+    let base = serve_state(state).await;
+    let col = format!("{base}/v1/workspaces/{}/event-subscriptions", fx.workspace);
+    let inbox_url = format!("{base}/v1/workspaces/{}/inbox", fx.workspace);
+    let owner_jwt = login(&http, &base, fx.workspace, &fx.owner_email).await;
+    let creator_jwt = login(&http, &base, fx.workspace, &creator_email).await;
+    let in_adm_jwt = login(&http, &base, fx.workspace, &in_adm_email).await;
+    let out_adm_jwt = login(&http, &base, fx.workspace, &out_adm_email).await;
+    let ch_adm_jwt = login(&http, &base, fx.workspace, &fx.member_email).await;
+    let other_jwt = login(&http, &base, fx_other.workspace, &fx_other.owner_email).await;
+
+    let notices_of = |body: &Value| -> Vec<Value> {
+        body.get("eventSubscriptionNotices")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+
+    // Create ws, public-channel (slack), and private-channel subscriptions as creator_admin.
+    let (st, ws_res) = call(
+        &http,
+        Method::POST,
+        &col,
+        &creator_jwt,
+        Some(&json!({"url":"https://example.com/ws-path-7733","eventKinds":["mention"]})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{ws_res}");
+    let ws_sub = ws_res["eventSubscription"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let ws_sig = ws_res["secret"].as_str().unwrap().to_string();
+
+    let (st, pub_res) = call(&http, Method::POST, &col, &creator_jwt,
+        Some(&json!({"url":"https://hooks.slack.com/services/T11111111/B22222222/tail-7733","format":"slack","eventKinds":["mention"],"scope":"channels","channelIds":[pub_ch]}))).await;
+    assert_eq!(st, StatusCode::CREATED, "{pub_res}");
+    let pub_sub = pub_res["eventSubscription"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let (st, priv_res) = call(&http, Method::POST, &col, &creator_jwt,
+        Some(&json!({"url":"https://example.com/priv-path-7733","eventKinds":["mention"],"scope":"channels","channelIds":[priv_ch]}))).await;
+    assert_eq!(st, StatusCode::CREATED, "{priv_res}");
+    let priv_sub_str = priv_res["eventSubscription"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let priv_sub = Uuid::parse_str(&priv_sub_str).unwrap();
+    let priv_sig = priv_res["secret"].as_str().unwrap().to_string();
+
+    // 1. creator leaves priv_ch while in_adm remains -> ONLY in_adm gets 1 orphaned notice;
+    //    outside admins (owner, out_adm) & channel admin (ch_admin) get 0; priv_sub stays enabled.
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!(
+            "{base}/v1/workspaces/{}/channels/{priv_ch}/members/me",
+            fx.workspace
+        ),
+        &creator_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let in_notices = notices_of(
+        &call(&http, Method::GET, &inbox_url, &in_adm_jwt, None)
+            .await
+            .1,
+    );
+    assert_eq!(in_notices.len(), 1, "{in_notices:?}");
+    assert_eq!(in_notices[0]["kind"], "orphaned");
+    assert_eq!(in_notices[0]["subscriptionId"], priv_sub_str);
+    let priv_orphan_notice_id = in_notices[0]["id"].as_str().unwrap().to_string();
+    for jwt in [&owner_jwt, &out_adm_jwt, &ch_adm_jwt] {
+        assert!(notices_of(&call(&http, Method::GET, &inbox_url, jwt, None).await.1).is_empty());
+    }
+    let persisted_recipients: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT recipient_member_id FROM event_subscription_notice \
+          WHERE workspace_id=$1 AND subscription_id=$2 AND kind='orphaned' \
+          ORDER BY recipient_member_id",
+    )
+    .bind(fx.workspace)
+    .bind(priv_sub)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        persisted_recipients,
+        vec![in_adm],
+        "private-channel orphan notice must only be persisted for in-channel admins"
+    );
+    let priv_enabled: bool =
+        sqlx::query_scalar("SELECT enabled FROM event_subscription WHERE id=$1")
+            .bind(priv_sub)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert!(priv_enabled);
+
+    // 2. owner demotes creator -> ws_sub & pub_sub stay enabled and notify each workspace admin once;
+    //    subsequent removal of creator does NOT duplicate notices.
+    let (st, _) = call(
+        &http,
+        Method::PATCH,
+        &format!(
+            "{base}/v1/workspaces/{}/members/{creator}/role",
+            fx.workspace
+        ),
+        &owner_jwt,
+        Some(&json!({"role":"member"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    for (jwt, expected_count) in [
+        (&owner_jwt, 2usize),
+        (&out_adm_jwt, 2),
+        (&in_adm_jwt, 3),
+        (&ch_adm_jwt, 0),
+    ] {
+        let list = notices_of(&call(&http, Method::GET, &inbox_url, jwt, None).await.1);
+        assert_eq!(list.len(), expected_count, "{list:?}");
+    }
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{}/members/{creator}", fx.workspace),
+        &owner_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        notices_of(
+            &call(&http, Method::GET, &inbox_url, &owner_jwt, None)
+                .await
+                .1
+        )
+        .len(),
+        2
+    );
+    for sub in [&ws_sub, &pub_sub] {
+        let on: bool = sqlx::query_scalar("SELECT enabled FROM event_subscription WHERE id=$1")
+            .bind(Uuid::parse_str(sub).unwrap())
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert!(on, "public/ws sub must stay enabled on orphan");
+    }
+
+    // 3. in_adm leaves priv_ch -> 0 active workspace admins remain (ch_admin does not count) ->
+    //    priv_sub immediately pauses with no_channel_admin, 0 new deliveries, channel-free notice.
+    let (st, _) = call(
+        &http,
+        Method::DELETE,
+        &format!(
+            "{base}/v1/workspaces/{}/channels/{priv_ch}/members/me",
+            fx.workspace
+        ),
+        &in_adm_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (enabled, reason): (bool, Option<String>) =
+        sqlx::query_as("SELECT enabled, disabled_reason FROM event_subscription WHERE id=$1")
+            .bind(priv_sub)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert!(!enabled);
+    assert_eq!(
+        reason.as_deref(),
+        Some(momo_webhook::DISABLED_REASON_NO_CHANNEL_ADMIN)
+    );
+
+    // New mention in priv_ch produces 0 new outbox rows for paused priv_sub.
+    {
+        let mut tx = su.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+            .bind(fx.workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT set_config('app.event_subscription_channel_scope_enabled', 'true', true)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let mut msg = momo_messaging::NewMessage::text(priv_ch, ch_admin, "msg-body-7733");
+        msg.props = json!({"mention_member_ids": [fx.agent.to_string()]});
+        momo_messaging::send_message_in_tx(&mut tx, fx.workspace, msg)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    assert!(outbox_for(&su, priv_sub).await.is_empty());
+
+    // Leaving priv_ch immediately hides the prior private-channel orphaned notice from in_adm
+    // on both GET /inbox and PUT /inbox/{id}/read (read-time membership re-check).
+    let (st_in_inbox, in_inbox_after_leave) =
+        call(&http, Method::GET, &inbox_url, &in_adm_jwt, None).await;
+    assert_eq!(st_in_inbox, StatusCode::OK, "{in_inbox_after_leave}");
+    let in_notices_after_leave = notices_of(&in_inbox_after_leave);
+    assert_eq!(
+        in_notices_after_leave.len(),
+        3,
+        "in_adm should see ws_sub + pub_sub orphaned + auto_paused notices only: {in_notices_after_leave:?}"
+    );
+    assert!(
+        !in_notices_after_leave.iter().any(|n| {
+            n["id"] == priv_orphan_notice_id || n.get("subscriptionId") == Some(&json!(priv_sub_str))
+        }),
+        "leaving priv_ch must immediately hide the private-channel orphaned notice: {in_notices_after_leave:?}"
+    );
+    assert_eq!(in_inbox_after_leave["unreadCount"], 3);
+    let (st_hidden_read, _) = call(
+        &http,
+        Method::PUT,
+        &format!("{inbox_url}/{priv_orphan_notice_id}/read"),
+        &in_adm_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(
+        st_hidden_read,
+        StatusCode::NOT_FOUND,
+        "hidden private-channel notice must not be markable as read after leaving priv_ch"
+    );
+
+    // Workspace admins get 1 auto_paused_no_channel_admin notice with 0 channel name/id/url/secret/body.
+    let (st_owner_inbox, owner_inbox) =
+        call(&http, Method::GET, &inbox_url, &owner_jwt, None).await;
+    assert_eq!(st_owner_inbox, StatusCode::OK, "{owner_inbox}");
+    let owner_notices = notices_of(&owner_inbox);
+    assert_eq!(owner_notices.len(), 3, "{owner_notices:?}");
+    assert_eq!(owner_inbox["unreadCount"], 3);
+    let paused_notice = owner_notices
+        .iter()
+        .find(|n| n["kind"] == "auto_paused_no_channel_admin")
+        .expect("paused notice");
+    assert!(paused_notice.get("subscriptionId").is_none());
+    let paused_notice_id = paused_notice["id"].as_str().unwrap().to_string();
+
+    // Mark one notice read via PUT /inbox/{id}/read and remaining notices via POST /inbox/read-all.
+    let (st_read_one, read_one_body) = call(
+        &http,
+        Method::PUT,
+        &format!("{inbox_url}/{paused_notice_id}/read"),
+        &owner_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st_read_one, StatusCode::OK, "{read_one_body}");
+    assert_eq!(read_one_body["id"], paused_notice_id);
+    assert!(read_one_body["readAt"].is_string(), "{read_one_body}");
+    assert_eq!(read_one_body["unreadCount"], 2);
+    let (st_owner_after_one, owner_inbox_after_one) =
+        call(&http, Method::GET, &inbox_url, &owner_jwt, None).await;
+    assert_eq!(
+        st_owner_after_one,
+        StatusCode::OK,
+        "{owner_inbox_after_one}"
+    );
+    assert_eq!(owner_inbox_after_one["unreadCount"], 2);
+    let paused_after_one = notices_of(&owner_inbox_after_one)
+        .into_iter()
+        .find(|n| n["id"] == paused_notice_id)
+        .expect("paused notice after read");
+    assert!(paused_after_one["readAt"].is_string(), "{paused_after_one}");
+    let (st_read_all, read_all_body) = call(
+        &http,
+        Method::POST,
+        &format!("{inbox_url}/read-all"),
+        &owner_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st_read_all, StatusCode::OK, "{read_all_body}");
+    assert_eq!(read_all_body["marked"], 2);
+    assert_eq!(read_all_body["unreadCount"], 0);
+
+    let mut audit_blob = String::new();
+    for (action, expected_rows) in [
+        ("event_subscription.orphaned", 3usize),
+        ("event_subscription.auto_disabled", 1usize),
+    ] {
+        let rows = audits(&su, fx.workspace, action).await;
+        assert!(
+            !rows.is_empty(),
+            "expected at least one audit row for {action}"
+        );
+        assert_eq!(
+            rows.len(),
+            expected_rows,
+            "unexpected audit row count for {action}: {rows:?}"
+        );
+        for detail in rows {
+            audit_blob.push_str(&detail.to_string());
+        }
+    }
+    let notice_blob = serde_json::to_string(&owner_notices).unwrap();
+    for forbidden in [
+        "secret-room-7733",
+        &priv_ch.to_string(),
+        "ws-path-7733",
+        "priv-path-7733",
+        "tail-7733",
+        &ws_sig,
+        &priv_sig,
+        "msg-body-7733",
+    ] {
+        assert!(
+            !notice_blob.contains(forbidden),
+            "notice leaked {forbidden}: {notice_blob}"
+        );
+        assert!(
+            !audit_blob.contains(forbidden),
+            "audit leaked {forbidden}: {audit_blob}"
+        );
+    }
+
+    // 4. Adding out_adm to priv_ch does NOT auto-resume priv_sub; out_adm must re-enable manually.
+    let (st, add_body) = call(
+        &http,
+        Method::POST,
+        &format!(
+            "{base}/v1/workspaces/{}/channels/{priv_ch}/members",
+            fx.workspace
+        ),
+        &owner_jwt,
+        Some(&json!({"memberId": out_adm})),
+    )
+    .await;
+    assert!(st.is_success(), "add out_adm to priv_ch: {st} {add_body}");
+    let out_adm_notices = notices_of(
+        &call(&http, Method::GET, &inbox_url, &out_adm_jwt, None)
+            .await
+            .1,
+    );
+    assert!(
+        !out_adm_notices
+            .iter()
+            .any(|n| n["kind"] == "orphaned" && n["subscriptionId"] == priv_sub_str),
+        "outside admin must not inherit a prior private-channel orphan notice on join: {out_adm_notices:?}"
+    );
+    let still_off: bool = sqlx::query_scalar("SELECT enabled FROM event_subscription WHERE id=$1")
+        .bind(priv_sub)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert!(!still_off, "paused subscription must not auto-resume");
+    let (st, resumed) = call(
+        &http,
+        Method::PUT,
+        &format!("{col}/{priv_sub}"),
+        &out_adm_jwt,
+        Some(&json!({"enabled": true})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{resumed}");
+    assert_eq!(resumed["eventSubscription"]["enabled"], true);
+    assert!(resumed["eventSubscription"]["disabledReason"].is_null());
+    {
+        let mut tx = su.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+            .bind(fx.workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT set_config('app.event_subscription_channel_scope_enabled', 'true', true)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let mut msg = momo_messaging::NewMessage::text(priv_ch, ch_admin, "resumed-mention-7733");
+        msg.props = json!({"mention_member_ids": [fx.agent.to_string()]});
+        momo_messaging::send_message_in_tx(&mut tx, fx.workspace, msg)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    assert_eq!(
+        outbox_for(&su, priv_sub).await.len(),
+        1,
+        "manually re-enabled subscription must resume queueing new mentions"
+    );
+
+    // 5. Cross-workspace session reads 0 notices & 0 subscriptions (HTTP + RLS).
+    let (st_x_inbox, _) = call(&http, Method::GET, &inbox_url, &other_jwt, None).await;
+    assert_eq!(st_x_inbox, StatusCode::FORBIDDEN);
+    let (st_x_sub, _) = call(&http, Method::GET, &col, &other_jwt, None).await;
+    assert_eq!(st_x_sub, StatusCode::FORBIDDEN);
+    let (other_notices, other_subs): (i64, i64) =
+        momo_db::with_tenant_tx(&app, fx_other.workspace, |conn| {
+            Box::pin(async move {
+                let n: i64 = sqlx::query_scalar("SELECT count(*) FROM event_subscription_notice")
+                    .fetch_one(&mut *conn)
+                    .await?;
+                let s: i64 = sqlx::query_scalar("SELECT count(*) FROM event_subscription")
+                    .fetch_one(&mut *conn)
+                    .await?;
+                Ok((n, s))
+            })
+        })
+        .await
+        .unwrap();
+    assert_eq!((other_notices, other_subs), (0, 0));
+}

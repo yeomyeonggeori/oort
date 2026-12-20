@@ -65,6 +65,7 @@ pub mod egress;
 pub mod github_app;
 pub mod github_gate_job;
 pub mod github_ingress;
+pub mod github_signal_pr;
 pub mod invite;
 pub mod join;
 pub mod key_budget;
