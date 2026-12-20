@@ -63,12 +63,19 @@ pub const AUDIT_AGENT_TEAM_MEMORY_REVOKED: &str = "memory.agent_grant.revoked";
 pub const AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT: &str = "memory.agent_grant.owner_opted_out";
 /// Audit action when the agent's owner resumes team memory reading under a live admin grant (R56).
 pub const AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED: &str = "memory.agent_grant.owner_resumed";
+/// Audit action when a workspace admin toggles teammate-invoked team-memory delivery to an owner's device (#7788).
+pub const AUDIT_AGENT_TEAM_MEMORY_TEAMMATE_DEVICE_DELIVERY: &str =
+    "memory.agent_grant.teammate_device_delivery_updated";
 /// Versioned audit `detail.schema` for all four grant/opt-out events (no memory content).
 pub const AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT: &str = "momo.memory.agent_grant.v1";
 
 /// Closed 409 error code when an agent owner attempts to resume team memory
 /// reading without a currently live workspace administrator grant (ADR-0229 R56).
 pub const CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED: &str = "team_memory_admin_grant_required";
+/// Closed 409 error code when separate teammate device delivery is requested on an agent that does
+/// not run on the owner's device (`local_machine`, ADR-0228 로5 · #7788).
+pub const CODE_TEAM_MEMORY_DEVICE_DELIVERY_NOT_LOCAL_MACHINE: &str =
+    "team_memory_device_delivery_not_local_machine";
 
 /// Admin notification kind: first-time rollout notice per workspace when
 /// per-agent team memory gating is active (#7381, ADR-0196 증보 「배포 날의 자동 싣기」).
@@ -477,6 +484,9 @@ pub struct AgentTeamMemoryGrant {
     pub owner_opted_out: bool,
     pub owner_opted_out_by: Option<Uuid>,
     pub owner_opted_out_at: Option<DateTime<Utc>>,
+    pub teammate_device_delivery_allowed: bool,
+    pub teammate_device_delivery_by: Option<Uuid>,
+    pub teammate_device_delivery_at: Option<DateTime<Utc>>,
 }
 
 impl AgentTeamMemoryGrant {
@@ -579,6 +589,8 @@ pub enum TeamMemoryGrantRefusal {
     StatusReadNotAllowed,
     /// R56 resume (`opted_out = false`) requires a currently live admin grant.
     AdminGrantRequiredForOwnerResume,
+    /// Separate teammate device delivery applies only to a confirmed personal `local_machine` agent.
+    DeviceDeliveryRequiresLocalPersonalAgent,
     /// The target agent does not exist (or is deleted) in this workspace.
     AgentNotFound,
 }
@@ -771,6 +783,44 @@ pub fn decide_owner_opt_out_change(
     Ok(OwnerOptOutTransition::ClearOptedOut)
 }
 
+/// Pure transition for separate teammate-invoked team-memory delivery to an owner's device (#7788).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeammateDeviceDeliveryTransition {
+    NoOp,
+    Allow,
+    Revoke,
+}
+
+/// Decide the R55/R57 teammate-device-delivery transition from current grant state.
+///
+/// Enabling requires a confirmed personal `local_machine` agent AND a currently live workspace
+/// admin grant. Disabling (`requested_allowed = false`) is idempotent and clears any live flag.
+pub fn decide_teammate_device_delivery_change(
+    is_local_personal: bool,
+    current: Option<&AgentTeamMemoryGrant>,
+    requested_allowed: bool,
+) -> Result<TeammateDeviceDeliveryTransition, TeamMemoryGrantRefusal> {
+    if !is_local_personal {
+        return Err(TeamMemoryGrantRefusal::DeviceDeliveryRequiresLocalPersonalAgent);
+    }
+    let currently_allowed = current.is_some_and(|g| g.teammate_device_delivery_allowed);
+    if !requested_allowed {
+        return Ok(if currently_allowed {
+            TeammateDeviceDeliveryTransition::Revoke
+        } else {
+            TeammateDeviceDeliveryTransition::NoOp
+        });
+    }
+    if !current.is_some_and(AgentTeamMemoryGrant::is_admin_grant_live) {
+        return Err(TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume);
+    }
+    Ok(if currently_allowed {
+        TeammateDeviceDeliveryTransition::NoOp
+    } else {
+        TeammateDeviceDeliveryTransition::Allow
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Read/write views and tenant-transaction DB operations (runtime sqlx)
 // ---------------------------------------------------------------------------
@@ -807,6 +857,7 @@ pub enum TeamMemoryGrantAuditKind {
     Revoked,
     OwnerOptedOut,
     OwnerResumed,
+    TeammateDeviceDeliveryUpdated,
 }
 
 impl TeamMemoryGrantAuditKind {
@@ -816,6 +867,7 @@ impl TeamMemoryGrantAuditKind {
             Self::Revoked => AUDIT_AGENT_TEAM_MEMORY_REVOKED,
             Self::OwnerOptedOut => AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT,
             Self::OwnerResumed => AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED,
+            Self::TeammateDeviceDeliveryUpdated => AUDIT_AGENT_TEAM_MEMORY_TEAMMATE_DEVICE_DELIVERY,
         }
     }
 
@@ -825,6 +877,7 @@ impl TeamMemoryGrantAuditKind {
             Self::Revoked => "revoked",
             Self::OwnerOptedOut => "owner_opted_out",
             Self::OwnerResumed => "owner_resumed",
+            Self::TeammateDeviceDeliveryUpdated => "teammate_device_delivery_updated",
         }
     }
 }
@@ -866,6 +919,19 @@ fn grant_from_joined_row(
             .unwrap_or(false),
         owner_opted_out_by: row.try_get("g_owner_opted_out_by")?,
         owner_opted_out_at: row.try_get("g_owner_opted_out_at")?,
+        teammate_device_delivery_allowed: row
+            .try_get::<Option<bool>, _>("g_teammate_device_delivery_allowed")
+            .ok()
+            .flatten()
+            .unwrap_or(false),
+        teammate_device_delivery_by: row
+            .try_get::<Option<Uuid>, _>("g_teammate_device_delivery_by")
+            .ok()
+            .flatten(),
+        teammate_device_delivery_at: row
+            .try_get::<Option<DateTime<Utc>>, _>("g_teammate_device_delivery_at")
+            .ok()
+            .flatten(),
     }))
 }
 
@@ -880,6 +946,9 @@ fn grant_from_table_row(row: &sqlx::postgres::PgRow) -> Result<AgentTeamMemoryGr
         owner_opted_out: row.try_get("owner_opted_out")?,
         owner_opted_out_by: row.try_get("owner_opted_out_by")?,
         owner_opted_out_at: row.try_get("owner_opted_out_at")?,
+        teammate_device_delivery_allowed: row.try_get("teammate_device_delivery_allowed")?,
+        teammate_device_delivery_by: row.try_get("teammate_device_delivery_by")?,
+        teammate_device_delivery_at: row.try_get("teammate_device_delivery_at")?,
     })
 }
 
@@ -962,7 +1031,9 @@ pub async fn load_team_memory_grant_in_tx(
     let row = sqlx::query(
         "SELECT workspace_id, agent_member_id, granted_by_member_id, granted_at, \
                 revoked_by_member_id, revoked_at, owner_opted_out, \
-                owner_opted_out_by, owner_opted_out_at \
+                owner_opted_out_by, owner_opted_out_at, \
+                teammate_device_delivery_allowed, teammate_device_delivery_by, \
+                teammate_device_delivery_at \
            FROM agent_team_memory_grant \
           WHERE workspace_id = $1 AND agent_member_id = $2",
     )
@@ -1150,7 +1221,10 @@ async fn load_views_with_policy_in_tx(
                 g.revoked_at AS g_revoked_at, \
                 g.owner_opted_out AS g_owner_opted_out, \
                 g.owner_opted_out_by AS g_owner_opted_out_by, \
-                g.owner_opted_out_at AS g_owner_opted_out_at \
+                g.owner_opted_out_at AS g_owner_opted_out_at, \
+                g.teammate_device_delivery_allowed AS g_teammate_device_delivery_allowed, \
+                g.teammate_device_delivery_by AS g_teammate_device_delivery_by, \
+                g.teammate_device_delivery_at AS g_teammate_device_delivery_at \
            FROM member m \
            JOIN agent a \
              ON a.workspace_id = m.workspace_id \
@@ -1487,6 +1561,101 @@ pub async fn apply_admin_team_memory_grant_in_tx(
             .execute(&mut *conn)
             .await?;
             Some(TeamMemoryGrantAuditKind::Revoked)
+        }
+    };
+
+    let Some(view) = get_agent_team_memory_grant_view_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        admin_member_id,
+        true,
+    )
+    .await?
+    else {
+        return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
+    };
+
+    Ok(Ok(TeamMemoryGrantMutationOutcome { view, audit_kind }))
+}
+
+/// Apply an already-authorized R55/R57 workspace-admin update to separate teammate-invoked
+/// team-memory delivery for a confirmed personal `local_machine` agent (#7788).
+///
+/// Locks the target `agent` row first (`FOR UPDATE OF a`) so concurrent calls serialize cleanly
+/// and duplicate requests are idempotent no-ops (`audit_kind = None`).
+pub async fn apply_admin_teammate_device_delivery_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    admin_member_id: Uuid,
+    allowed: bool,
+) -> Result<Result<TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal>, DbError> {
+    let Some(_locked) = lock_team_memory_agent_in_tx(conn, workspace_id, agent_member_id).await?
+    else {
+        return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
+    };
+
+    let is_local_personal: bool = sqlx::query_scalar(
+        "SELECT (a.classification_status = 'classified' AND a.classification = 'personal' \
+                 AND (a.personal_agent OR a.subscription_device_id IS NOT NULL \
+                      OR COALESCE(a.config ->> 'execution_mode', '') = 'member_host')) \
+           FROM agent a \
+          WHERE a.workspace_id = $1 AND a.member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .unwrap_or(false);
+
+    let current = load_team_memory_grant_in_tx(conn, workspace_id, agent_member_id).await?;
+    let transition = match decide_teammate_device_delivery_change(
+        is_local_personal,
+        current.as_ref(),
+        allowed,
+    ) {
+        Ok(transition) => transition,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
+
+    let audit_kind = match transition {
+        TeammateDeviceDeliveryTransition::NoOp => None,
+        TeammateDeviceDeliveryTransition::Allow => {
+            sqlx::query(
+                "UPDATE agent_team_memory_grant \
+                    SET teammate_device_delivery_allowed = true, \
+                        teammate_device_delivery_by = $3, \
+                        teammate_device_delivery_at = clock_timestamp(), \
+                        updated_at = clock_timestamp() \
+                  WHERE workspace_id = $1 \
+                    AND agent_member_id = $2 \
+                    AND granted_at IS NOT NULL \
+                    AND revoked_at IS NULL",
+            )
+            .bind(workspace_id)
+            .bind(agent_member_id)
+            .bind(admin_member_id)
+            .execute(&mut *conn)
+            .await?;
+            Some(TeamMemoryGrantAuditKind::TeammateDeviceDeliveryUpdated)
+        }
+        TeammateDeviceDeliveryTransition::Revoke => {
+            sqlx::query(
+                "UPDATE agent_team_memory_grant \
+                    SET teammate_device_delivery_allowed = false, \
+                        teammate_device_delivery_by = NULL, \
+                        teammate_device_delivery_at = NULL, \
+                        updated_at = clock_timestamp() \
+                  WHERE workspace_id = $1 \
+                    AND agent_member_id = $2 \
+                    AND teammate_device_delivery_allowed = true",
+            )
+            .bind(workspace_id)
+            .bind(agent_member_id)
+            .execute(&mut *conn)
+            .await?;
+            Some(TeamMemoryGrantAuditKind::TeammateDeviceDeliveryUpdated)
         }
     };
 
@@ -2078,6 +2247,9 @@ mod tests {
             owner_opted_out: false,
             owner_opted_out_by: None,
             owner_opted_out_at: None,
+            teammate_device_delivery_allowed: false,
+            teammate_device_delivery_by: None,
+            teammate_device_delivery_at: None,
         }
     }
 
@@ -2157,6 +2329,9 @@ mod tests {
             owner_opted_out: true,
             owner_opted_out_by: Some(OWNER),
             owner_opted_out_at: Some(Utc::now()),
+            teammate_device_delivery_allowed: false,
+            teammate_device_delivery_by: None,
+            teammate_device_delivery_at: None,
         };
         assert_eq!(
             evaluate_team_memory_read(WS_A, AGENT_1, true, Some(&opted_out_only)),
@@ -2347,6 +2522,36 @@ mod tests {
             decide_owner_opt_out_change(Some(&revoked_not_opted_out), false),
             Err(TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume),
             "owner resume after revoke must fail even when owner_opted_out was false"
+        );
+    }
+
+    #[test]
+    fn r57_teammate_device_delivery_requires_local_personal_agent_and_live_grant() {
+        let mut live = live_grant(WS_A, AGENT_1);
+        assert_eq!(
+            decide_teammate_device_delivery_change(false, Some(&live), true),
+            Err(TeamMemoryGrantRefusal::DeviceDeliveryRequiresLocalPersonalAgent)
+        );
+        assert_eq!(
+            decide_teammate_device_delivery_change(true, None, true),
+            Err(TeamMemoryGrantRefusal::AdminGrantRequiredForOwnerResume)
+        );
+        assert_eq!(
+            decide_teammate_device_delivery_change(true, Some(&live), true),
+            Ok(TeammateDeviceDeliveryTransition::Allow)
+        );
+        assert_eq!(
+            decide_teammate_device_delivery_change(true, Some(&live), false),
+            Ok(TeammateDeviceDeliveryTransition::NoOp)
+        );
+        live.teammate_device_delivery_allowed = true;
+        assert_eq!(
+            decide_teammate_device_delivery_change(true, Some(&live), true),
+            Ok(TeammateDeviceDeliveryTransition::NoOp)
+        );
+        assert_eq!(
+            decide_teammate_device_delivery_change(true, Some(&live), false),
+            Ok(TeammateDeviceDeliveryTransition::Revoke)
         );
     }
 
@@ -2584,6 +2789,9 @@ mod tests {
             owner_opted_out: true,
             owner_opted_out_by: Some(OWNER),
             owner_opted_out_at: Some(Utc::now()),
+            teammate_device_delivery_allowed: false,
+            teammate_device_delivery_by: None,
+            teammate_device_delivery_at: None,
         };
         assert_eq!(
             resolve_grant_state(Some(&preemptive_off)),

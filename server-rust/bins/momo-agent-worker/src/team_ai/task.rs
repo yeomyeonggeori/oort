@@ -390,6 +390,7 @@ impl AgentWorker {
                 )
                 .await;
         };
+        trace.requester_member_id = Some(requester.member_id);
         // The switch is off: the member is paused and a straggler closes without a word.
         if !gathered.state.enabled {
             return self
@@ -694,6 +695,22 @@ impl AgentWorker {
                 {
                     Ok((outcome, channels)) => {
                         trace.reads.record(&outcome, &channels);
+                        if !channels.is_empty() {
+                            if let Err(error) = self
+                                .snapshot_helper_read_floors(
+                                    workspace_id,
+                                    agent,
+                                    &channels,
+                                    &mut trace.read_floors,
+                                )
+                                .await
+                            {
+                                retry = Some(format!(
+                                    "team ai task read floor snapshot failed: {error}"
+                                ));
+                                break;
+                            }
+                        }
                         trace.tools.push(name.clone());
                         trace.tool_codes.push(outcome.code());
                         results.push(outcome.render(&name));

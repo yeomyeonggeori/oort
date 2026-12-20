@@ -238,6 +238,10 @@ struct TurnTrace {
     /// `None` (the default, and every request of an instance that did not open the delegation) adds
     /// nothing to the audit row.
     hermes: Option<HermesTrace>,
+    /// #7788: verified human requester and per-channel read-floor snapshots captured at helper
+    /// read-tool time for pre-publish revocation recheck (not written to audit JSON).
+    requester_member_id: Option<Uuid>,
+    read_floors: Vec<(Uuid, crate::read_floor::ReadFloorSnapshot)>,
 }
 
 impl TurnTrace {
@@ -647,6 +651,7 @@ impl AgentWorker {
         let mut trace = TurnTrace {
             model: model.clone(),
             wire: wire.as_str(),
+            requester_member_id: Some(requester.member_id),
             ..TurnTrace::default()
         };
         // ADR-0201 증보 v3 B3: the workspace's role bundles, as this request read them. What the
@@ -1095,6 +1100,26 @@ impl AgentWorker {
                 let outcome = match read {
                     Ok((outcome, channels)) => {
                         trace.reads.record(&outcome, &channels);
+                        if !channels.is_empty() {
+                            if let Err(error) = self
+                                .snapshot_helper_read_floors(
+                                    workspace_id,
+                                    agent,
+                                    &channels,
+                                    &mut trace.read_floors,
+                                )
+                                .await
+                            {
+                                return Some(
+                                    self.settle_retryable(
+                                        job,
+                                        &format!("team ai read floor snapshot failed: {error}"),
+                                        &transport.endpoint,
+                                    )
+                                    .await,
+                                );
+                            }
+                        }
                         outcome
                     }
                     Err(error) => {
@@ -1490,6 +1515,47 @@ impl AgentWorker {
                 }),
             )
             .await
+    }
+
+    /// Capture each read channel's stored grant floor (`momo_worker` definer) right after a
+    /// helper read tool returns content, so `team_ai_finish` can withhold the answer if approval
+    /// is revoked or narrowed before publishing (#7788).
+    async fn snapshot_helper_read_floors(
+        &self,
+        workspace_id: Uuid,
+        helper: Uuid,
+        channels: &[Uuid],
+        floors: &mut Vec<(Uuid, crate::read_floor::ReadFloorSnapshot)>,
+    ) -> Result<(), DbError> {
+        let missing: Vec<Uuid> = channels
+            .iter()
+            .copied()
+            .filter(|ch| !floors.iter().any(|(seen, _)| seen == ch))
+            .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let captured = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            let missing = missing.clone();
+            Box::pin(async move {
+                let mut out = Vec::with_capacity(missing.len());
+                for ch in missing {
+                    let snap = crate::read_floor::seat_read_floor_snapshot_in_tx(
+                        conn,
+                        workspace_id,
+                        ch,
+                        helper,
+                        true,
+                    )
+                    .await?;
+                    out.push((ch, snap));
+                }
+                Ok(out)
+            })
+        })
+        .await?;
+        floors.extend(captured);
+        Ok(())
     }
 
     /// A reply that says no to the card the model proposed: the run succeeds with the sentence
@@ -1897,6 +1963,15 @@ impl AgentWorker {
         let task_progress = trace
             .as_ref()
             .and_then(|trace| trace.task_step.map(|step| (step, task::step_counts(trace))));
+        let read_channels: Vec<Uuid> = trace
+            .as_ref()
+            .map(|t| t.reads.channels().to_vec())
+            .unwrap_or_default();
+        let read_floors: Vec<(Uuid, crate::read_floor::ReadFloorSnapshot)> = trace
+            .as_ref()
+            .map(|t| t.read_floors.clone())
+            .unwrap_or_default();
+        let trace_requester_id: Option<Uuid> = trace.as_ref().and_then(|t| t.requester_member_id);
         let result = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             let label = label.clone();
             let mut audit_detail = audit_detail.clone();
@@ -1908,6 +1983,8 @@ impl AgentWorker {
             let ledger = ledger.clone();
             let model = model.clone();
             let delegate_settle = delegate_settle.clone();
+            let read_channels = read_channels.clone();
+            let read_floors = read_floors.clone();
             Box::pin(async move {
                 let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
                 else {
@@ -2011,6 +2088,58 @@ impl AgentWorker {
                         )
                     }
                     None => (body, props, succeeded, error_code, task_end_reason),
+                };
+                // #7788 (ADR-0229 D1-5 · D2 R22 · R32 · D3): re-verify right before publishing that
+                // the reply channel is still live and every channel read by helper tools still
+                // passes both audience/membership/liveness checks and stored channel read approval.
+                let mut publish_revoked =
+                    momo_messaging::channel_archived_in_tx(conn, channel_id).await?;
+                if !publish_revoked && body.is_some() && !read_channels.is_empty() {
+                    let requester_ok = match trace_requester_id {
+                        Some(req) => {
+                            team_ai_tools::verify_read_channels_still_allowed_in_tx(
+                                conn,
+                                workspace_id,
+                                agent,
+                                req,
+                                channel_id,
+                                &read_channels,
+                            )
+                            .await?
+                        }
+                        None => false,
+                    };
+                    if !requester_ok {
+                        publish_revoked = true;
+                    } else {
+                        for &(ch, initial) in &read_floors {
+                            let current = crate::read_floor::seat_read_floor_snapshot_in_tx(
+                                conn,
+                                workspace_id,
+                                ch,
+                                agent,
+                                true,
+                            )
+                            .await?;
+                            if crate::read_floor::floor_narrowed(initial, current) {
+                                publish_revoked = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                let (body, succeeded, error_code, task_end_reason) = if publish_revoked {
+                    if let Some(detail) = audit_detail.as_mut() {
+                        detail["outcome"] = json!("read_scope_revoked");
+                    }
+                    (
+                        None,
+                        false,
+                        Some("read_scope_revoked"),
+                        "read_scope_revoked",
+                    )
+                } else {
+                    (body, succeeded, error_code, task_end_reason)
                 };
                 let mut message_id: Option<Uuid> = None;
                 // `false` only when the run's picture was written and binding it was refused (the answer then
@@ -2754,6 +2883,8 @@ mod audit_row_size_tests_5873 {
                 results: vec!["invalid_arguments"; 8],
                 settle: None,
             }),
+            requester_member_id: None,
+            read_floors: Vec::new(),
         };
         let spend = Spend {
             usage: ChatUsage {
@@ -2801,6 +2932,8 @@ mod suggested_card_gate_tests_6570 {
             task_step: None,
             suggested_command: Some(command_id),
             hermes: None,
+            requester_member_id: None,
+            read_floors: Vec::new(),
         }
     }
 

@@ -451,6 +451,7 @@ PUT	/v1/workspaces/{ws}/agents/{agent}/provider-pin	routes::agent_provider_pin::
 PUT	/v1/workspaces/{ws}/agents/{agent}/subscription-fee	routes::usage::put_subscription_fee	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant	routes::agent_team_memory_grants::grant	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out	routes::agent_team_memory_grants::put_owner_opt_out	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/teammate-device-delivery	routes::agent_team_memory_grants::put_teammate_device_delivery	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/media	routes::attachment_media::set_media	auth::require_principal	member_write(rate_limit::MemberWrite::MediaWrite)
 PUT	/v1/workspaces/{ws}/channels/{ch}/closure	routes::dm_closure::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/dm-leave	routes::dm_leave::put	auth::require_principal	-

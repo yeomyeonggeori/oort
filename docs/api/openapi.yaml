@@ -12866,6 +12866,63 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant/teammate-device-delivery:
+    put:
+      tags: [memory]
+      operationId: putAgentTeamMemoryTeammateDeviceDelivery
+      summary: Allow or revoke teammate-invoked team memory delivery to an owner's device (workspace admin only, R55/R57).
+      description: >
+        ADR-0228 로5 · ADR-0229 R55/R57 (#7788). Only an active human workspace
+        owner or admin on a full person session may call this route. Enabling
+        requires a confirmed personal `local_machine` agent with a live
+        workspace admin team memory grant.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: agentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutTeammateDeviceDeliveryRequest"
+      responses:
+        "200":
+          description: Updated team memory grant state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTeamMemoryGrantMutationResponse"
+        "400":
+          description: Invalid workspace id, agent id, or request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Workspace admin required on a full person session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Agent is not a confirmed personal local_machine agent or lacks a live admin grant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unknown field or malformed JSON payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/agents/pending-classifications:
     get:
       tags: [agents]
@@ -32563,6 +32620,13 @@ components:
       properties:
         optedOut: {type: boolean}
 
+    PutTeammateDeviceDeliveryRequest:
+      type: object
+      additionalProperties: false
+      required: [allowed]
+      properties:
+        allowed: {type: boolean}
+
     AgentTeamMemoryGrantOwner:
       type: object
       required: [id, displayName]
@@ -32588,6 +32652,7 @@ components:
         - grantState
         - adminGranted
         - ownerOptedOut
+        - teammateDeviceDeliveryAllowed
         - canReadTeamMemory
       properties:
         agentId: {type: string, format: uuid}
@@ -32634,6 +32699,7 @@ components:
         revokedAtMs: {type: integer, format: int64}
         ownerOptedOut: {type: boolean}
         ownerOptedOutAtMs: {type: integer, format: int64}
+        teammateDeviceDeliveryAllowed: {type: boolean}
         canReadTeamMemory: {type: boolean}
 
     TeamMemoryAdminNotice:
