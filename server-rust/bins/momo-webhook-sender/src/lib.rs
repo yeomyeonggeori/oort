@@ -49,6 +49,7 @@
 
 pub mod agent_events;
 pub mod alert_gate;
+pub mod alert_monitor;
 pub mod alert_probe;
 pub mod alert_sender;
 pub mod alert_status;
@@ -79,6 +80,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 use uuid::Uuid;
 
+pub use alert_monitor::AlertMonitor;
 pub use alert_sender::{send_installation_alert, ALERT_MAX_RETRIES};
 pub use config::SenderConfig;
 pub use delivery::{

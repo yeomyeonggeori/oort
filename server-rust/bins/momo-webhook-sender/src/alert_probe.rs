@@ -4,6 +4,7 @@
 //! (`queue_lagging` hides a failure code). A lost beat is abnormal only for the sender itself
 //! (D4 「박동이 끊기거나」); a failed read is unknown, never normal; privileges stay as they are.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use momo_db::{HeartbeatErrorCode, PgPool, WorkerHeartbeatRow as Row, WorkerService};
@@ -65,10 +66,24 @@ pub fn judge(
     expected_migrations: Result<i64, ProbeFailure>,
     applied_migrations: Result<i64, ProbeFailure>,
 ) -> Vec<Probe> {
-    let workers = WORKER_KINDS.iter().map(|&(kind, service)| Probe {
-        kind,
-        reading: heartbeats.and_then(|rows| worker_reading(service, rows)),
-    });
+    let none = BTreeSet::new();
+    judge_with_disabled(heartbeats, expected_migrations, applied_migrations, &none)
+}
+
+/// Judge one pass excluding `OORT_STATUS_DISABLED_WORKERS` (ADR-0234 증보 #7068 · #7789).
+pub fn judge_with_disabled(
+    heartbeats: Result<&[Row], ProbeFailure>,
+    expected_migrations: Result<i64, ProbeFailure>,
+    applied_migrations: Result<i64, ProbeFailure>,
+    disabled: &BTreeSet<WorkerService>,
+) -> Vec<Probe> {
+    let workers = WORKER_KINDS
+        .iter()
+        .filter(|&&(_, s)| !disabled.contains(&s))
+        .map(|&(kind, service)| Probe {
+            kind,
+            reading: heartbeats.and_then(|rows| worker_reading(service, rows)),
+        });
     let migrations = Probe {
         kind: AlertKind::MigrationMismatch,
         reading: expected_migrations.and_then(|expected| Ok(expected != applied_migrations?)),
@@ -79,10 +94,7 @@ pub fn judge(
 fn worker_reading(service: WorkerService, rows: &[Row]) -> Result<bool, ProbeFailure> {
     let fresh = rows.iter().find(|row| row.service == service);
     let Some(row) = fresh.filter(|row| row.last_seen_seconds <= STALE_SECS) else {
-        return match service {
-            WorkerService::WebhookSender => Ok(true),
-            _ => Err(ProbeFailure::NoFreshBeat),
-        };
+        return Ok(true);
     };
     if row.last_error_code == Some(HeartbeatErrorCode::DbError) {
         return Err(ProbeFailure::WorkerStatsFailed);
@@ -105,10 +117,19 @@ pub fn count_migration_files(dir: &Path) -> Result<i64, ProbeFailure> {
 
 /// Read heartbeats and the migration ledger with the pool's own role, then [`judge`].
 pub async fn observe(pool: &PgPool, expected: Result<i64, ProbeFailure>) -> Vec<Probe> {
-    let heartbeats = momo_db::list_worker_heartbeats(pool).await.map_err(failure);
+    observe_with_disabled(pool, expected, &BTreeSet::new()).await
+}
+
+/// Read heartbeats and the migration ledger while excluding `disabled` workers.
+pub async fn observe_with_disabled(
+    pool: &PgPool,
+    expected: Result<i64, ProbeFailure>,
+    disabled: &BTreeSet<WorkerService>,
+) -> Vec<Probe> {
+    let hb = momo_db::list_worker_heartbeats(pool).await.map_err(failure);
     let ledger = momo_db::sqlx::query_scalar("SELECT count(*)::bigint FROM schema_migrations");
     let applied = ledger.fetch_one(pool).await.map_err(failure);
-    judge(heartbeats.as_deref().map_err(|&f| f), expected, applied)
+    judge_with_disabled(hb.as_deref().map_err(|&f| f), expected, applied, disabled)
 }
 
 fn failure(error: momo_db::sqlx::Error) -> ProbeFailure {
@@ -172,13 +193,19 @@ mod tests {
     }
 
     #[test]
-    fn a_lost_beat_alerts_only_for_the_sender_itself() {
+    fn missing_or_stale_beats_alert_all_enabled_workers_and_skip_disabled() {
         let mut stale = healthy();
         stale.iter_mut().for_each(|row| row.last_seen_seconds = 91);
-        let unknown = Err(NoFreshBeat);
-        let want = vec![unknown, Ok(true), unknown, unknown, Ok(false)];
-        assert_eq!(readings(&stale, 7, 7), want);
-        assert_eq!(readings(&[], 7, 7), want);
+        let want = vec![Ok(true), Ok(true), Ok(true), Ok(true), Ok(false)];
+        assert_eq!(
+            (readings(&stale, 7, 7), readings(&[], 7, 7)),
+            (want.clone(), want)
+        );
+        let off = BTreeSet::from([WorkerService::Notifier]);
+        let got = judge_with_disabled(Ok(&[]), Ok(7), Ok(7), &off);
+        assert!(!got.iter().any(|p| p.kind == AlertKind::PushFailing));
+        let rs: Readings = got.iter().map(|p| p.reading).collect();
+        assert_eq!(rs, vec![Ok(true), Ok(true), Ok(true), Ok(false)]);
     }
 
     #[test]

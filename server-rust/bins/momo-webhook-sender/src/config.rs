@@ -17,13 +17,21 @@
 //! and that matters most where no compose `:?` catches the omission first
 //! (Railway injects variables per service; see `infra/railway/railway.json`).
 
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use momo_db::WorkerService;
 use momo_outbox::{
     DEFAULT_WEBHOOK_LEASE_SECONDS, DEFAULT_WEBHOOK_RETENTION_SECONDS, MAX_WEBHOOK_LEASE_SECONDS,
     MIN_WEBHOOK_LEASE_SECONDS,
 };
 use momo_webhook::{DisableRule, SubscriptionFormat, DEFAULT_DISABLE_AFTER_FAILURES};
+
+/// Default HTTP timeout for polling the private `GET /v1/status` endpoint (ADR-0234 D4 · #7789).
+pub const DEFAULT_ALERT_STATUS_TIMEOUT_MS: u64 = 5_000;
+/// Default installation alert monitor cadence in seconds (matches heartbeat cadence).
+pub const DEFAULT_ALERT_POLL_INTERVAL_SECS: u64 = 30;
 
 /// Time allowed for the destination's DNS answer and the address check, which
 /// run before the HTTP client's own timer starts (#6746). A send is wrapped in
@@ -112,6 +120,8 @@ has** — a sender signing with a different root than the api minted with is a s
     InvalidDisableRule,
     #[error("MOMO_INSTALLATION_ALERT_FORMAT must be oort, slack, or discord")]
     InvalidAlertFormat,
+    #[error("OORT_STATUS_DISABLED_WORKERS accepts only webhook-sender, notifier, agent-worker")]
+    InvalidDisabledWorker,
 }
 
 #[derive(Clone)]
@@ -196,6 +206,14 @@ pub struct SenderConfig {
     pub alert_enabled: bool,
     pub alert_url: Option<String>,
     pub alert_format: SubscriptionFormat,
+    pub alert_disabled_workers: BTreeSet<WorkerService>,
+    /// Private-network `GET /v1/status` URL. Never logged or printed in `Debug`.
+    pub alert_status_url: Option<String>,
+    /// Read-only status token sent on `X-Oort-Status-Token`. Never logged or printed in `Debug`.
+    pub alert_status_token: Option<String>,
+    pub alert_status_timeout: Duration,
+    pub alert_poll_interval: Duration,
+    pub alert_migrations_dir: PathBuf,
 }
 
 impl std::fmt::Debug for SenderConfig {
@@ -232,6 +250,9 @@ impl std::fmt::Debug for SenderConfig {
             .field("doorbell_hourly_cap", &self.doorbell_hourly_cap)
             .field("alert_enabled", &self.alert_enabled)
             .field("alert_format", &self.alert_format)
+            .field("alert_disabled_workers", &self.alert_disabled_workers)
+            .field("alert_status_timeout", &self.alert_status_timeout)
+            .field("alert_poll_interval", &self.alert_poll_interval)
             .finish_non_exhaustive()
     }
 }
@@ -255,6 +276,29 @@ fn env_number<T: std::str::FromStr>(key: &'static str, fallback: T) -> Result<T,
 /// unset, blank, or exact `"true"` (after trim) = on; any other value = off.
 pub fn doorbell_work_only_from_value(value: Option<&str>) -> bool {
     matches!(value.map(str::trim), None | Some("") | Some("true"))
+}
+
+pub fn parse_disabled_workers(raw: Option<&str>) -> Result<BTreeSet<WorkerService>, ConfigError> {
+    let mut out = BTreeSet::new();
+    for s in raw.unwrap_or_default().split(',').map(str::trim) {
+        if !s.is_empty() {
+            let w = WorkerService::parse(s).filter(|&w| w != WorkerService::Relay);
+            out.insert(w.ok_or(ConfigError::InvalidDisabledWorker)?);
+        }
+    }
+    Ok(out)
+}
+
+pub fn default_alert_migrations_dir() -> PathBuf {
+    if let Some(dir) = env("MOMO_MIGRATIONS_DIR") {
+        return PathBuf::from(dir);
+    }
+    let baked = Path::new("/opt/momo/migrations");
+    if baked.is_dir() {
+        baked.into()
+    } else {
+        momo_db::migrate::default_migrations_dir()
+    }
 }
 
 impl SenderConfig {
@@ -281,6 +325,9 @@ impl SenderConfig {
             }
             None => SubscriptionFormat::Oort,
         };
+        let ad = parse_disabled_workers(env("OORT_STATUS_DISABLED_WORKERS").as_deref())?;
+        let at = env_number("MOMO_INSTALLATION_ALERT_STATUS_TIMEOUT_MS", 5_000u64)?;
+        let ap = env_number("MOMO_INSTALLATION_ALERT_POLL_INTERVAL_SECONDS", 30u64)?;
         let retention_secs: u64 = env_number(
             "WEBHOOK_DELIVERY_RETENTION_SECONDS",
             DEFAULT_WEBHOOK_RETENTION_SECONDS as u64,
@@ -353,6 +400,13 @@ impl SenderConfig {
             alert_enabled: env("MOMO_INSTALLATION_ALERT_ENABLED").as_deref() == Some("true"),
             alert_url: env("MOMO_INSTALLATION_ALERT_URL").map(|v| v.trim().into()),
             alert_format: af,
+            alert_disabled_workers: ad,
+            alert_status_url: env("MOMO_INSTALLATION_ALERT_STATUS_URL").map(|v| v.trim().into()),
+            alert_status_token: env("MOMO_INSTALLATION_ALERT_STATUS_TOKEN")
+                .map(|v| v.trim().into()),
+            alert_status_timeout: Duration::from_millis(at.max(1)),
+            alert_poll_interval: Duration::from_secs(ap.max(1)),
+            alert_migrations_dir: default_alert_migrations_dir(),
         })
     }
 
@@ -394,6 +448,12 @@ impl SenderConfig {
             alert_enabled: false,
             alert_url: None,
             alert_format: SubscriptionFormat::Oort,
+            alert_disabled_workers: BTreeSet::new(),
+            alert_status_url: None,
+            alert_status_token: None,
+            alert_status_timeout: Duration::from_millis(DEFAULT_ALERT_STATUS_TIMEOUT_MS),
+            alert_poll_interval: Duration::from_secs(DEFAULT_ALERT_POLL_INTERVAL_SECS),
+            alert_migrations_dir: default_alert_migrations_dir(),
         }
     }
 
