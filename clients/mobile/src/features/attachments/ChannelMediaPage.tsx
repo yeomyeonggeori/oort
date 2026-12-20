@@ -284,16 +284,19 @@ function MediaSkeletonGrid({
   );
 }
 
-export function ChannelMediaPage(props: ChannelMediaPageProps): React.JSX.Element {
+export function ChannelMediaPage({
+  onClose,
+  ...rest
+}: ChannelMediaPageProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
     <EdgeSwipeBack
       accessibilityViewIsModal
       style={styles.overlay}
-      onBack={props.onClose}
+      onBack={onClose}
       enter="push"
       testID="channel-media-pane">
-      <ChannelMediaBody {...props} />
+      <ChannelMediaBody onClose={onClose} {...rest} />
     </EdgeSwipeBack>
   );
 }
