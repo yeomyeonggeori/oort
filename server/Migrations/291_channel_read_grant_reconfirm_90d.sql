@@ -1,10 +1,7 @@
--- =============================================================================
--- channel_read_grant_reconfirm_90d — #7758 (ADR-0229 D2 R29 · D3 「읽는 단계」)
+-- agent_channel_access_notification에 90일 다시 확인 알림 종류('reconfirm_90d')를 추가해요 (#7758, ADR-0229 D2 R29 · D3 「읽는 단계」)
 --
--- agent_channel_access_notification에 90일 다시 확인 알림 종류('reconfirm_90d')를
--- 추가한다. 기존 표의 RLS FORCE, ws_isolation, dedup 유니크 색인, momo_app 전용
+-- 기존 표의 RLS FORCE, ws_isolation, dedup 유니크 색인, momo_app 전용
 -- 역할 잠금은 그대로 유지한다.
--- =============================================================================
 
 ALTER TABLE agent_channel_access_notification
   DROP CONSTRAINT agent_channel_access_notification_kind_ck;
