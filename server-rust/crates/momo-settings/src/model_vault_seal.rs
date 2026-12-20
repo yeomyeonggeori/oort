@@ -25,13 +25,23 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::chain::MAX_CHAIN_ENTRIES;
+use crate::egress::EgressPolicy;
 use crate::model_vault::{validate_destination, validate_installation_id, ModelCredentialPurpose};
 use crate::oauth::LinkCredential;
 use crate::presets::ProviderFormat;
 use crate::provider::ProviderMode;
+use crate::workspace_team_key::{
+    normalize_allowed_models, normalize_billing_org, normalize_idempotency_key,
+    normalize_pricing_version, validate_workspace_team_destination, validate_workspace_team_slot,
+    WorkspaceTeamProviderId, WorkspaceTeamSlotKind,
+};
 
 /// Fixed internal HTTP route mounted on `momo-agent-worker` only.
 pub const MODEL_VAULT_SEAL_PATH: &str = "/internal/v1/model-vault/seal";
+/// Fixed internal HTTP route mounted on `momo-agent-worker` for revoking/deleting
+/// stored model keys while advancing the DB-external change epoch & revocation ledger
+/// (ADR-0228 D4 / #7793).
+pub const MODEL_VAULT_REVOKE_PATH: &str = "/internal/v1/model-vault/revoke";
 
 /// Private origin `momo-server` dials to reach `momo-agent-worker`'s internal seal door.
 pub const MODEL_VAULT_SEAL_ORIGIN_ENV: &str = "MODEL_VAULT_SEAL_ORIGIN";
@@ -62,6 +72,10 @@ pub const MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS: i64 = 30;
 pub const MODEL_VAULT_SEAL_MAX_BODY_BYTES: usize = 64 * 1024;
 /// Hard ceiling on internal seal HTTP response body size (bytes).
 pub const MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES: usize = 256 * 1024;
+/// Hard ceiling on internal revoke HTTP request body size (bytes).
+pub const MODEL_VAULT_REVOKE_MAX_BODY_BYTES: usize = 16 * 1024;
+/// Hard ceiling on internal revoke HTTP response body size (bytes).
+pub const MODEL_VAULT_REVOKE_MAX_RESPONSE_BYTES: usize = 64 * 1024;
 
 /// Request authentication headers (API → worker).
 pub const VAULT_SEAL_TS_HEADER: &str = "x-oort-vault-timestamp";
@@ -555,6 +569,43 @@ pub enum SealPayload {
         )]
         replace_link_id: Option<Uuid>,
     },
+    WorkspaceTeam {
+        #[serde(rename = "credentialRowId")]
+        credential_row_id: Uuid,
+        #[serde(rename = "slotKind")]
+        slot_kind: WorkspaceTeamSlotKind,
+        position: i32,
+        provider: String,
+        #[serde(rename = "providerFormat")]
+        provider_format: String,
+        #[serde(rename = "allowedDestination")]
+        allowed_destination: String,
+        #[serde(rename = "isDirectUrl")]
+        is_direct_url: bool,
+        #[serde(rename = "billingOrg")]
+        billing_org: String,
+        #[serde(default, rename = "allowedModels")]
+        allowed_models: Vec<String>,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            rename = "pricingVersion"
+        )]
+        pricing_version: Option<String>,
+        #[serde(rename = "useTeamAgentReply")]
+        use_team_agent_reply: bool,
+        #[serde(rename = "useAutomatedWork")]
+        use_automated_work: bool,
+        #[serde(rename = "useVoiceTranscription")]
+        use_voice_transcription: bool,
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            rename = "idempotencyKey"
+        )]
+        idempotency_key: Option<String>,
+        plaintext: SealPlaintext,
+    },
 }
 
 impl fmt::Debug for SealPayload {
@@ -586,6 +637,22 @@ impl fmt::Debug for SealPayload {
                 .field("credential_row_id", credential_row_id)
                 .field("provider", provider)
                 .field("has_label", &label.is_some())
+                .field("plaintext", &"<redacted>")
+                .finish(),
+            SealPayload::WorkspaceTeam {
+                credential_row_id,
+                slot_kind,
+                position,
+                provider,
+                is_direct_url,
+                ..
+            } => f
+                .debug_struct("WorkspaceTeam")
+                .field("credential_row_id", credential_row_id)
+                .field("slot_kind", slot_kind)
+                .field("position", position)
+                .field("provider", provider)
+                .field("is_direct_url", is_direct_url)
                 .field("plaintext", &"<redacted>")
                 .finish(),
         }
@@ -784,6 +851,63 @@ impl ModelVaultSealRequest {
                 validate_raw_api_key(plaintext.expose()?, true)?;
                 Ok(())
             }
+            (
+                ModelCredentialPurpose::WorkspaceTeamPrimary
+                | ModelCredentialPurpose::WorkspaceTeamFallback,
+                SealPayload::WorkspaceTeam {
+                    credential_row_id,
+                    slot_kind,
+                    position,
+                    provider,
+                    provider_format,
+                    allowed_destination,
+                    billing_org,
+                    allowed_models,
+                    pricing_version,
+                    idempotency_key,
+                    plaintext,
+                    ..
+                },
+            ) => {
+                let Some(workspace_id) = self.workspace_id.filter(|id| !id.is_nil()) else {
+                    return Err(SealValidationError::ScopePurposeMismatch);
+                };
+                if self.owner_member_id.is_some() {
+                    return Err(SealValidationError::ScopePurposeMismatch);
+                }
+                if self.audit.audit_workspace_id != workspace_id {
+                    return Err(SealValidationError::ScopePurposeMismatch);
+                }
+                if slot_kind.vault_purpose() != self.purpose {
+                    return Err(SealValidationError::ScopePurposeMismatch);
+                }
+                if credential_row_id.is_nil() {
+                    return Err(SealValidationError::InvalidBinding("credential_row_id"));
+                }
+                validate_workspace_team_slot(*slot_kind, Some(*position))
+                    .map_err(|_| SealValidationError::InvalidBinding("position"))?;
+                let provider_id = WorkspaceTeamProviderId::parse(provider)
+                    .ok_or(SealValidationError::InvalidBinding("provider"))?;
+                if ProviderFormat::from_label(Some(provider_format)).is_none() {
+                    return Err(SealValidationError::InvalidBinding("provider_format"));
+                }
+                validate_workspace_team_destination(
+                    allowed_destination,
+                    provider_id,
+                    &EgressPolicy::default(),
+                )
+                .map_err(|_| SealValidationError::InvalidBinding("allowed_destination"))?;
+                normalize_billing_org(billing_org)
+                    .map_err(|_| SealValidationError::InvalidBinding("billing_org"))?;
+                normalize_allowed_models(allowed_models)
+                    .map_err(|_| SealValidationError::InvalidBinding("allowed_models"))?;
+                normalize_pricing_version(pricing_version.as_deref())
+                    .map_err(|_| SealValidationError::InvalidBinding("pricing_version"))?;
+                normalize_idempotency_key(idempotency_key.as_deref())
+                    .map_err(|_| SealValidationError::InvalidBinding("idempotency_key"))?;
+                validate_raw_api_key(plaintext.expose()?, true)?;
+                Ok(())
+            }
             _ => Err(SealValidationError::ScopePurposeMismatch),
         }
     }
@@ -914,6 +1038,40 @@ pub struct SealedPersonalAssignedResult {
     pub bearer_last4: Option<String>,
 }
 
+/// Masked result of sealing and persisting one workspace team key (#7794 발1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SealedWorkspaceTeamResult {
+    pub reference: SealedCredentialRef,
+    pub workspace_id: Uuid,
+    pub slot_kind: WorkspaceTeamSlotKind,
+    pub position: i32,
+    pub provider: String,
+    pub provider_format: String,
+    pub endpoint_label: String,
+    pub host: String,
+    pub is_direct_url: bool,
+    pub billing_org: String,
+    pub allowed_models: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pricing_version: Option<String>,
+    pub key_source: String,
+    pub use_team_agent_reply: bool,
+    pub use_automated_work: bool,
+    pub use_voice_transcription: bool,
+    pub enabled: bool,
+    pub bearer_configured: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bearer_last4: Option<String>,
+    pub revision: i32,
+    pub status: String,
+    pub created: bool,
+    pub created_at_ms: i64,
+    pub updated_at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revoked_at_ms: Option<i64>,
+}
+
 /// Closed response body from `POST /internal/v1/model-vault/seal`.
 /// Carries ONLY references and masked state — never plaintext, ciphertext,
 /// sealed envelope bytes, fingerprints, or master key material.
@@ -923,6 +1081,95 @@ pub enum ModelVaultSealResponse {
     TeamPrimary(SealedTeamPrimaryResult),
     TeamFallbackChain(SealedTeamChainResult),
     PersonalAssigned(SealedPersonalAssignedResult),
+    WorkspaceTeam(SealedWorkspaceTeamResult),
+}
+
+/// Target credential scope for `POST /internal/v1/model-vault/revoke`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RevokeTarget {
+    TeamPrimary,
+    TeamFallbackChain,
+    PersonalAssigned {
+        #[serde(rename = "workspaceId")]
+        workspace_id: Uuid,
+        #[serde(rename = "linkId")]
+        link_id: Uuid,
+    },
+}
+
+/// Closed request body for `POST /internal/v1/model-vault/revoke` (API → worker).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelVaultRevokeRequest {
+    pub installation_id: String,
+    pub audit: SealAuditContext,
+    pub target: RevokeTarget,
+}
+
+impl ModelVaultRevokeRequest {
+    pub fn validate(&self, expected_installation_id: &str) -> Result<(), SealValidationError> {
+        validate_installation_id(&self.installation_id)
+            .map_err(|_| SealValidationError::InvalidBinding("installation_id"))?;
+        if self.installation_id != expected_installation_id {
+            return Err(SealValidationError::InstallationMismatch);
+        }
+        if self.audit.audit_workspace_id.is_nil() {
+            return Err(SealValidationError::InvalidBinding("audit_workspace_id"));
+        }
+        if self.audit.actor_member_id.is_nil() {
+            return Err(SealValidationError::InvalidBinding("actor_member_id"));
+        }
+        match &self.target {
+            RevokeTarget::TeamPrimary | RevokeTarget::TeamFallbackChain => Ok(()),
+            RevokeTarget::PersonalAssigned {
+                workspace_id,
+                link_id,
+            } => {
+                if workspace_id.is_nil() || link_id.is_nil() {
+                    return Err(SealValidationError::InvalidBinding(
+                        "personal_revoke_target",
+                    ));
+                }
+                if self.audit.audit_workspace_id != *workspace_id {
+                    return Err(SealValidationError::ScopePurposeMismatch);
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Non-secret metadata returned by the worker after revoking a personal assigned key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RevokedPersonalAssignedResult {
+    pub link_id: Uuid,
+    pub owner_member_id: Uuid,
+    pub format: String,
+    pub base_url: String,
+    pub endpoint_label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issued_by: Option<Uuid>,
+    pub issued_at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revoked_at_ms: Option<i64>,
+}
+
+/// Closed response body from `POST /internal/v1/model-vault/revoke`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ModelVaultRevokeResponse {
+    TeamPrimary {
+        deleted: bool,
+    },
+    TeamFallbackChain {
+        #[serde(rename = "deletedCount")]
+        deleted_count: u64,
+    },
+    PersonalAssigned(RevokedPersonalAssignedResult),
 }
 
 /// Symbolic error payload returned by the worker seal door on 4xx/5xx.
@@ -1571,5 +1818,79 @@ mod tests {
 
         assert!(check_internal_auth_key_separation(AUTH_KEY, Some(AUTH_KEY), &[]).is_err());
         assert!(check_internal_auth_key_separation(AUTH_KEY, Some(OTHER_KEY), &[]).is_ok());
+    }
+
+    #[test]
+    fn revoke_request_validates_installation_scope_and_roundtrips_json() {
+        let ws = Uuid::new_v4();
+        let actor = Uuid::new_v4();
+        let link = Uuid::new_v4();
+        let valid_team = ModelVaultRevokeRequest {
+            installation_id: INST_A.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: ws,
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::TeamPrimary,
+        };
+        assert_eq!(valid_team.validate(INST_A), Ok(()));
+        assert_eq!(
+            valid_team.validate(INST_B),
+            Err(SealValidationError::InstallationMismatch)
+        );
+
+        let valid_personal = ModelVaultRevokeRequest {
+            installation_id: INST_A.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: ws,
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::PersonalAssigned {
+                workspace_id: ws,
+                link_id: link,
+            },
+        };
+        assert_eq!(valid_personal.validate(INST_A), Ok(()));
+        let bytes = serde_json::to_vec(&valid_personal).expect("serialize");
+        let parsed: ModelVaultRevokeRequest = serde_json::from_slice(&bytes).expect("deserialize");
+        assert_eq!(parsed, valid_personal);
+
+        let cross_ws = ModelVaultRevokeRequest {
+            installation_id: INST_A.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: Uuid::new_v4(),
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::PersonalAssigned {
+                workspace_id: ws,
+                link_id: link,
+            },
+        };
+        assert_eq!(
+            cross_ws.validate(INST_A),
+            Err(SealValidationError::ScopePurposeMismatch)
+        );
+
+        let nil_link = ModelVaultRevokeRequest {
+            installation_id: INST_A.to_string(),
+            audit: SealAuditContext {
+                audit_workspace_id: ws,
+                actor_member_id: actor,
+                via_token_id: None,
+            },
+            target: RevokeTarget::PersonalAssigned {
+                workspace_id: ws,
+                link_id: Uuid::nil(),
+            },
+        };
+        assert_eq!(
+            nil_link.validate(INST_A),
+            Err(SealValidationError::InvalidBinding(
+                "personal_revoke_target"
+            ))
+        );
     }
 }

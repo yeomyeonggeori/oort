@@ -2198,20 +2198,21 @@ const LOCKDOWN_TABLE_PRIVS: [&str; 7] = [
 const LOCKDOWN_COL_PRIVS: [&str; 4] = ["SELECT", "INSERT", "UPDATE", "REFERENCES"];
 
 /// Roles that must always exist in a provisioned `ProdDb` (never silently skipped).
-const LOCKDOWN_REQUIRED_ROLES: [&str; 6] = [
+const LOCKDOWN_REQUIRED_ROLES: [&str; 7] = [
     "momo_app",
     "momo_relay",
     "momo_worker",
     "momo_notifier",
     "momo_helper_read",
     "momo_memory",
+    "momo_workspace_key_worker",
 ];
 
 /// Roles checked whenever present in `pg_roles` on the cluster.
 const LOCKDOWN_OPTIONAL_ROLES: [&str; 1] = ["momo_platform_admin"];
 
 /// Every role name accepted inside a `lockdown_tables.d/<block>.txt` directive.
-const LOCKDOWN_KNOWN_ROLES: [&str; 8] = [
+const LOCKDOWN_KNOWN_ROLES: [&str; 9] = [
     "momo_app",
     "momo_relay",
     "momo_worker",
@@ -2219,6 +2220,7 @@ const LOCKDOWN_KNOWN_ROLES: [&str; 8] = [
     "momo_platform_admin",
     "momo_helper_read",
     "momo_memory",
+    "momo_workspace_key_worker",
     "public",
 ];
 

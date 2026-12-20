@@ -4950,6 +4950,89 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-unknown-holds:
+    get:
+      tags: [agents]
+      operationId: listModelKeyUnknownHolds
+      summary: List persisted 4-unknown confirmation holds and deduplicated alerts visible to the caller.
+      description: >
+        ADR-0147 lines 389, 444, 538 and ADR-0228 line 281 (#7792). Requires a
+        human full app session in `{workspaceId}`. An active workspace owner or
+        admin sees team-key holds/alerts plus their own personal-key holds/alerts;
+        an active regular member sees only their own personal-key holds/alerts.
+        Guests, agents, foreign-workspace callers, and installation-operator-only
+        credentials are refused (403). Carries zero key material, zero
+        fingerprints, and zero provider response bodies.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Visible persisted holds and deduplicated alerts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelKeyUnknownHoldList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active non-guest human on a full app session in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-unknown-holds/{holdId}/confirm:
+    post:
+      tags: [agents]
+      operationId: confirmModelKeyUnknownHold
+      summary: Confirm and clear one persisted 4-unknown confirmation hold once pending unknowns are below 4.
+      description: >
+        ADR-0147 lines 389, 444, 538, ADR-0228 line 281, and ADR-0229 R77
+        (#7792). Team-key holds may be confirmed only by an active human owner
+        or admin of `{workspaceId}`; personal-key holds may be confirmed only by
+        the active non-guest human owner of that personal key. Missing,
+        cross-workspace, and inaccessible holds return an identical 404 response.
+        Confirmation changes 0 period balances and never replays previously
+        stopped or queued requests. Concurrent or repeated confirmations apply
+        at most once (`already_confirmed`, `changed: false`, 0 extra audits).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: holdId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Hold confirmed once (or already confirmed on idempotent repeat).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmModelKeyUnknownHoldResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active non-guest human on a full app session in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Hold not found in this workspace or caller is not permitted to confirm it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Hold cannot be cleared while 4 or more unknown attempts remain unresolved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/team-subscription-turns/policy:
     get:
       tags: [workspaces]
@@ -13382,6 +13465,179 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{ws}/team-keys:
+    get:
+      summary: List workspace-scoped team provider keys
+      description: >-
+        Active human workspace owners and admins read non-secret metadata for team keys
+        registered in this workspace (ADR-0228 D3/D4, ADR-0229 R36, #7794). Never returns
+        secret key material, ciphertext, or installation-global keys.
+      operationId: listWorkspaceTeamKeys
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Workspace-scoped team key list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active human workspace owner or admin required (installation operator alone is refused).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Register a workspace-scoped team provider key
+      description: >-
+        Active human workspace owners and admins register a workspace-owned primary or fallback
+        team key (ADR-0228 D3/D4, ADR-0229 R36, #7794). Direct custom destinations require public
+        HTTPS with zero local/operator host exemptions. Sealing runs solely on the worker vault door.
+      operationId: createWorkspaceTeamKey
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWorkspaceTeamKeyRequest"
+      responses:
+        "200":
+          description: Idempotent replay of an already-registered workspace team key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyDto"
+        "201":
+          description: Workspace team key registered and sealed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyDto"
+        "400":
+          description: Invalid provider, slot, billingOrg, public HTTPS destination, or apiKey.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active human workspace owner or admin required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Registration rejected (uniform conflict without leaking other workspaces).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Model vault sealer unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{ws}/team-keys/{keyId}:
+    patch:
+      summary: Update workspace team key usage flags, order, models, or rate card version
+      description: >-
+        Active human workspace owners and admins toggle per-key usage flags (teamAgentReply,
+        automatedWork, voiceTranscription), reorder fallback position, or update billingOrg,
+        allowedModels, pricingVersion, and enabled without changing destination or secret (#7794).
+      operationId: updateWorkspaceTeamKey
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: keyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchWorkspaceTeamKeyRequest"
+      responses:
+        "200":
+          description: Updated workspace team key metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyDto"
+        "400":
+          description: Invalid field value.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active human workspace owner or admin required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace team key not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Revoked key, revision mismatch, or slot conflict.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/workspaces/{ws}/team-keys/{keyId}/revoke:
+    post:
+      summary: Monotonically revoke a workspace-scoped team provider key
+      description: >-
+        Active human workspace owners and admins revoke a workspace team key. Idempotent:
+        repeated calls return the revoked key state with zero extra audit rows (#7794).
+      operationId: revokeWorkspaceTeamKey
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: keyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Revoked workspace team key metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceTeamKeyDto"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Active human workspace owner or admin required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Workspace team key not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/huddles:
     post:
@@ -23049,6 +23305,87 @@ paths:
               schema: {$ref: '#/components/schemas/SharedRunnerProfileCreatorMutationResponse'}
         '401': {description: Authentication required.}
         '403': {description: Workspace admin full human app session required.}
+
+  /v1/workspaces/{workspace}/shared-runner/profiles:
+    post:
+      operationId: createSharedRunnerProfile
+      summary: Create (or idempotently return) the caller's own personal profile on the shared runner (ADR-0228 D2, 로8).
+      description: >
+        Active designated non-guest human full app session only, while
+        MOMO_SHARED_RUNNER_PROFILES_ENABLED is on. Self-creation only (no proxy owner).
+        Idempotent on repeat/concurrent identical requests: creates at most one personal
+        agent member and writes one audit row. Models outside the shared runner allow-list
+        are refused with 400.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateSharedRunnerProfileRequest'}
+      responses:
+        '201':
+          description: Personal shared-runner profile created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileResponse'}
+        '200':
+          description: Identical request replayed; existing personal profile returned with created=false.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileResponse'}
+        '400': {description: Invalid request or model not offered by the shared runner (shared_runner_model_not_allowed).}
+        '401': {description: Authentication required.}
+        '403': {description: Active designated non-guest human full app session required (shared_runner_profile_creator_required).}
+        '409': {description: Creation switch off (shared_runner_profiles_disabled), profile already exists (shared_runner_profile_exists), or handle/name conflict.}
+
+  /v1/workspaces/{workspace}/shared-runner/profiles/{agent}:
+    get:
+      operationId: getSharedRunnerProfile
+      summary: Read the caller's own personal shared-runner profile including instructions and allowed models (ADR-0228 D2, ADR-0229 R04).
+      description: >
+        Owner-only full human app session. Non-owner workspace admins, channel admins,
+        teammates, guests, agents, and pure operators are refused with 403/404 and zero
+        instructions or model disclosure.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: agent, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Owner's shared-runner personal profile.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileResponse'}
+        '401': {description: Authentication required.}
+        '403': {description: Active profile owner full human app session required.}
+        '404': {description: Profile not found or not visible.}
+    patch:
+      operationId: updateSharedRunnerProfile
+      summary: Update the caller's own personal shared-runner profile instructions or allowed model (ADR-0228 D2, ADR-0229 R04).
+      description: >
+        Owner-only full human app session. Models outside the shared runner allow-list are
+        refused with 400 and zero writes.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: workspace, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: agent, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateSharedRunnerProfileRequest'}
+      responses:
+        '200':
+          description: Updated shared-runner personal profile.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SharedRunnerProfileResponse'}
+        '400': {description: Invalid input or model not offered by the shared runner (shared_runner_model_not_allowed).}
+        '401': {description: Authentication required.}
+        '403': {description: Active profile owner full human app session required.}
+        '404': {description: Profile not found.}
 
 components:
   securitySchemes:
@@ -41016,11 +41353,13 @@ components:
     VaultEnvelopeFormatsValue:
       type: object
       additionalProperties: false
-      required: [totalSealed, legacyV1, unknownFormat]
+      required: [totalSealed, legacyV1, envelopeV2, unknownFormat]
       properties:
         totalSealed:
           type: integer
         legacyV1:
+          type: integer
+        envelopeV2:
           type: integer
         unknownFormat:
           type: integer
@@ -41539,6 +41878,158 @@ components:
         updatedAtMs:
           type: integer
           format: int64
+
+    ModelKeyUnknownHold:
+      type: object
+      description: >
+        Persisted 4-unknown confirmation hold record (#7792). Carries zero key
+        material, zero fingerprints, and zero provider response bodies.
+      additionalProperties: false
+      required:
+        - id
+        - workspaceId
+        - keyRefId
+        - keyScope
+        - triggerAttemptId
+        - heldAtMs
+        - confirmedAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        keyRefId:
+          type: string
+          format: uuid
+        keyScope:
+          type: string
+          enum: [team, personal]
+        ownerMemberId:
+          type: string
+          format: uuid
+        requesterMemberId:
+          type: string
+          format: uuid
+        triggerAttemptId:
+          type: string
+          format: uuid
+        heldAtMs:
+          type: integer
+          format: int64
+        confirmedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        confirmedBy:
+          type: string
+          format: uuid
+
+    ModelKeyUnknownAlert:
+      type: object
+      description: >
+        Deduplicated alert history record for either a 4-unknown threshold hold
+        or a first stop due to bound unknown reservation shortfall (#7792).
+      additionalProperties: false
+      required:
+        - id
+        - workspaceId
+        - keyRefId
+        - keyScope
+        - reason
+        - targetAudience
+        - periodStartMs
+        - pendingUnknownCount
+        - unknownReservedMicroUsd
+        - createdAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        keyRefId:
+          type: string
+          format: uuid
+        keyScope:
+          type: string
+          enum: [team, personal]
+        ownerMemberId:
+          type: string
+          format: uuid
+        requesterMemberId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [unknown_threshold_hold, unknown_reservation_shortfall]
+        targetAudience:
+          type: string
+          enum: [workspace_admins, key_owner]
+        holdId:
+          type: string
+          format: uuid
+        periodStartMs:
+          type: integer
+          format: int64
+          nullable: true
+        pendingUnknownCount:
+          type: integer
+          format: int32
+          minimum: 0
+        unknownReservedMicroUsd:
+          type: integer
+          format: int64
+          minimum: 0
+        createdAtMs:
+          type: integer
+          format: int64
+
+    ModelKeyUnknownHoldList:
+      type: object
+      description: >
+        Response for `GET /v1/workspaces/{workspaceId}/model-key-unknown-holds` (#7792).
+      additionalProperties: false
+      required:
+        - schema
+        - holds
+        - alerts
+      properties:
+        schema:
+          type: string
+          enum: [momo.model_key_unknown_holds.v0]
+        holds:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelKeyUnknownHold"
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelKeyUnknownAlert"
+
+    ConfirmModelKeyUnknownHoldResponse:
+      type: object
+      description: >
+        Response for `POST /v1/workspaces/{workspaceId}/model-key-unknown-holds/{holdId}/confirm` (#7792).
+      additionalProperties: false
+      required:
+        - schema
+        - outcome
+        - changed
+        - hold
+      properties:
+        schema:
+          type: string
+          enum: [momo.model_key_unknown_hold_confirm.v0]
+        outcome:
+          type: string
+          enum: [confirmed, already_confirmed]
+        changed:
+          type: boolean
+        hold:
+          $ref: "#/components/schemas/ModelKeyUnknownHold"
 
     PutTeamSubscriptionTurnPolicyRequest:
       type: object
@@ -42075,3 +42566,194 @@ components:
         designated: {type: boolean}
         changed: {type: boolean}
         designatedAtMs: {type: integer, format: int64}
+
+    CreateSharedRunnerProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [displayName, handle, model]
+      properties:
+        displayName: {type: string, minLength: 1, maxLength: 80}
+        handle: {type: string, minLength: 1, maxLength: 64}
+        instructions: {type: string, maxLength: 8192}
+        model: {type: string, minLength: 1, maxLength: 200}
+        idempotencyKey: {type: string, minLength: 1, maxLength: 128}
+
+    UpdateSharedRunnerProfileRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        instructions: {type: string, maxLength: 8192}
+        model: {type: string, minLength: 1, maxLength: 200}
+
+    SharedRunnerProfileDto:
+      type: object
+      additionalProperties: false
+      required:
+        - agentMemberId
+        - workspaceId
+        - ownerMemberId
+        - displayName
+        - handle
+        - instructions
+        - model
+        - allowedModels
+        - classification
+        - invocationScope
+        - executionPlace
+        - enabledTools
+        - createdAtMs
+      properties:
+        agentMemberId: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        ownerMemberId: {type: string, format: uuid}
+        displayName: {type: string}
+        handle: {type: string}
+        instructions: {type: string}
+        model: {type: string}
+        allowedModels:
+          type: array
+          items: {type: string}
+        classification: {type: string, enum: [personal]}
+        invocationScope: {type: string, enum: [owner_only, everyone]}
+        executionPlace: {type: string, enum: [shared_runner]}
+        enabledTools:
+          type: array
+          items: {type: string}
+        createdAtMs: {type: integer, format: int64}
+
+    SharedRunnerProfileResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, profile]
+      properties:
+        schema: {type: string, enum: [momo.shared_runner.profile.v1]}
+        created: {type: boolean}
+        profile: {$ref: '#/components/schemas/SharedRunnerProfileDto'}
+
+    WorkspaceTeamKeyUsageFlagsDto:
+      type: object
+      additionalProperties: false
+      required: [teamAgentReply, automatedWork, voiceTranscription]
+      properties:
+        teamAgentReply: {type: boolean}
+        automatedWork: {type: boolean}
+        voiceTranscription: {type: boolean}
+
+    PatchWorkspaceTeamKeyUsageFlagsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        teamAgentReply: {type: boolean}
+        automatedWork: {type: boolean}
+        voiceTranscription: {type: boolean}
+
+    CreateWorkspaceTeamKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [slotKind, provider, baseUrl, billingOrg, apiKey]
+      properties:
+        slotKind: {type: string, enum: [primary, fallback]}
+        position: {type: integer, minimum: 0, maximum: 8}
+        provider: {type: string, enum: [openai, anthropic, xai, google, openrouter, custom]}
+        providerFormat: {type: string, enum: [openai, anthropic]}
+        baseUrl: {type: string, format: uri}
+        billingOrg: {type: string, minLength: 1, maxLength: 120}
+        apiKey: {type: string, format: password, writeOnly: true, minLength: 8, maxLength: 512}
+        allowedModels:
+          type: array
+          maxItems: 128
+          items: {type: string, minLength: 1, maxLength: 128}
+        pricingVersion: {type: string, nullable: true, minLength: 1, maxLength: 64}
+        usageFlags: {$ref: '#/components/schemas/PatchWorkspaceTeamKeyUsageFlagsRequest'}
+        idempotencyKey: {type: string, minLength: 1, maxLength: 128}
+
+    PatchWorkspaceTeamKeyRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        position: {type: integer, minimum: 0, maximum: 8}
+        billingOrg: {type: string, minLength: 1, maxLength: 120}
+        allowedModels:
+          type: array
+          maxItems: 128
+          items: {type: string, minLength: 1, maxLength: 128}
+        pricingVersion: {type: string, nullable: true, minLength: 1, maxLength: 64}
+        usageFlags: {$ref: '#/components/schemas/PatchWorkspaceTeamKeyUsageFlagsRequest'}
+        enabled: {type: boolean}
+        expectedRevision: {type: integer, minimum: 1}
+
+    WorkspaceTeamKeyVaultRefDto:
+      type: object
+      additionalProperties: false
+      required: [credentialRowId, envelopeFormat]
+      properties:
+        credentialRowId: {type: string, format: uuid}
+        envelopeFormat: {type: integer}
+        bodyGeneration: {type: integer}
+        wrapGeneration: {type: integer}
+        keyRefLabel: {type: string}
+
+    WorkspaceTeamKeyDto:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - id
+        - workspaceId
+        - slotKind
+        - position
+        - provider
+        - providerFormat
+        - endpointLabel
+        - host
+        - isDirectUrl
+        - billingOrg
+        - allowedModels
+        - pricingVersion
+        - keySource
+        - usageFlags
+        - enabled
+        - bearerConfigured
+        - vaultRef
+        - revision
+        - status
+        - createdAtMs
+        - updatedAtMs
+      properties:
+        schema: {type: string, enum: [momo.workspace_team_key.v0]}
+        id: {type: string, format: uuid}
+        workspaceId: {type: string, format: uuid}
+        slotKind: {type: string, enum: [primary, fallback]}
+        position: {type: integer, minimum: 0, maximum: 8}
+        provider: {type: string, enum: [openai, anthropic, xai, google, openrouter, custom]}
+        providerFormat: {type: string, enum: [openai, anthropic]}
+        endpointLabel: {type: string}
+        host: {type: string}
+        isDirectUrl: {type: boolean}
+        billingOrg: {type: string}
+        allowedModels:
+          type: array
+          items: {type: string}
+        pricingVersion: {type: string, nullable: true}
+        keySource: {type: string, enum: [workspace_team]}
+        usageFlags: {$ref: '#/components/schemas/WorkspaceTeamKeyUsageFlagsDto'}
+        enabled: {type: boolean}
+        bearerConfigured: {type: boolean}
+        bearerLast4: {type: string, minLength: 1, maxLength: 4}
+        vaultRef: {$ref: '#/components/schemas/WorkspaceTeamKeyVaultRefDto'}
+        revision: {type: integer, minimum: 1}
+        status: {type: string, enum: [active, revoked]}
+        createdAtMs: {type: integer, format: int64}
+        updatedAtMs: {type: integer, format: int64}
+        revokedAtMs: {type: integer, format: int64}
+
+    WorkspaceTeamKeyListResponse:
+      type: object
+      additionalProperties: false
+      required: [schema, workspaceId, keys]
+      properties:
+        schema: {type: string, enum: [momo.workspace_team_keys.v0]}
+        workspaceId: {type: string, format: uuid}
+        keys:
+          type: array
+          items: {$ref: '#/components/schemas/WorkspaceTeamKeyDto'}
