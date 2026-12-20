@@ -1199,7 +1199,7 @@ impl AgentWorker {
             let Ok(Some(pin)) = snap.agent_pin.as_ref() else {
                 return Ok(PreSendGuardVerdict::SilentStop("pinned_link_revoked"));
             };
-            let Ok(loaded) = self.load_team_candidates_from_db(workspace_id).await else {
+            let Ok(loaded) = Box::pin(self.load_team_candidates_from_db(workspace_id)).await else {
                 return Ok(PreSendGuardVerdict::SilentStop(
                     "model_key_store_unavailable",
                 ));
@@ -1323,7 +1323,8 @@ impl AgentWorker {
                 )
             }
             Some(LiveKeyPinContext::PinnedTeamLink { key_ref_id }) => {
-                let Ok(loaded) = self.load_team_candidates_from_db(workspace_id).await else {
+                let Ok(loaded) = Box::pin(self.load_team_candidates_from_db(workspace_id)).await
+                else {
                     return Ok(NonFailoverEntitlementVerdict::StoppedBeforeSend(
                         "model key store unavailable".to_string(),
                     ));
@@ -1365,7 +1366,9 @@ impl AgentWorker {
             }
             Some(LiveKeyPinContext::NotPinned) => {
                 if let Some(target_key_id) = initial_transport.key_ref_id {
-                    let Ok(loaded) = self.load_team_candidates_from_db(workspace_id).await else {
+                    let Ok(loaded) =
+                        Box::pin(self.load_team_candidates_from_db(workspace_id)).await
+                    else {
                         return Ok(NonFailoverEntitlementVerdict::StoppedBeforeSend(
                             "model key store unavailable".to_string(),
                         ));
@@ -1502,15 +1505,14 @@ impl AgentWorker {
 
         if has_db_candidates {
             let mut unused_period_starts = HashMap::new();
-            let _ = self
-                .refresh_candidate_ledger_states(
-                    workspace_id,
-                    run_id,
-                    if is_welcome { None } else { effective_caller },
-                    &mut eval_input,
-                    &mut unused_period_starts,
-                )
-                .await?;
+            let _ = Box::pin(self.refresh_candidate_ledger_states(
+                workspace_id,
+                run_id,
+                if is_welcome { None } else { effective_caller },
+                &mut eval_input,
+                &mut unused_period_starts,
+            ))
+            .await?;
         } else if snap.run_exists {
             let totals = with_worker_key_ledger_tx(&self.pool, workspace_id, move |conn| {
                 Box::pin(async move {
@@ -1649,8 +1651,7 @@ impl AgentWorker {
             };
             (ent, cands, provider)
         } else {
-            let loaded = self
-                .load_team_candidates_from_db(ws)
+            let loaded = Box::pin(self.load_team_candidates_from_db(ws))
                 .await
                 .map_err(str::to_string)?;
             let stored_primary = loaded.stored_primary;
@@ -1749,16 +1750,15 @@ impl AgentWorker {
         };
         if snap.run_exists {
             let mut unused_period_starts = HashMap::new();
-            let _ = self
-                .refresh_candidate_ledger_states(
-                    ws,
-                    run,
-                    effective_caller,
-                    &mut eval_input,
-                    &mut unused_period_starts,
-                )
-                .await
-                .map_err(|e| format!("model key ledger unavailable: {e}"))?;
+            let _ = Box::pin(self.refresh_candidate_ledger_states(
+                ws,
+                run,
+                effective_caller,
+                &mut eval_input,
+                &mut unused_period_starts,
+            ))
+            .await
+            .map_err(|e| format!("model key ledger unavailable: {e}"))?;
         }
 
         let expires_at_ms = match (snap.run_deadline_ms, req.expires_at_ms) {
@@ -1885,7 +1885,7 @@ impl AgentWorker {
                 (Vec::new(), cands, map, prov, HashSet::new(), true)
             }
             LiveKeyPinContext::PinnedTeamLink { key_ref_id } => {
-                let loaded = match self.load_team_candidates_from_db(workspace_id).await {
+                let loaded = match Box::pin(self.load_team_candidates_from_db(workspace_id)).await {
                     Ok(loaded) => loaded,
                     Err(reason) => {
                         return LiveCallExecution::StoppedBeforeSend {
@@ -1916,7 +1916,7 @@ impl AgentWorker {
                 )
             }
             LiveKeyPinContext::NotPinned => {
-                let loaded = match self.load_team_candidates_from_db(workspace_id).await {
+                let loaded = match Box::pin(self.load_team_candidates_from_db(workspace_id)).await {
                     Ok(loaded) => loaded,
                     Err(reason) => {
                         return LiveCallExecution::StoppedBeforeSend {
@@ -2085,15 +2085,14 @@ impl AgentWorker {
         };
 
         let mut period_starts: HashMap<Uuid, DateTime<Utc>> = HashMap::new();
-        let mut db_caps = match self
-            .refresh_candidate_ledger_states(
-                workspace_id,
-                run_id,
-                ledger_requester_id,
-                &mut eval_input,
-                &mut period_starts,
-            )
-            .await
+        let mut db_caps = match Box::pin(self.refresh_candidate_ledger_states(
+            workspace_id,
+            run_id,
+            ledger_requester_id,
+            &mut eval_input,
+            &mut period_starts,
+        ))
+        .await
         {
             Ok(caps) => caps,
             Err(_) => {
@@ -2144,14 +2143,14 @@ impl AgentWorker {
         else {
             if initial_entitlement.stop_reason == Some(ModelKeyStopReason::Unknown) {
                 let initial_eval = evaluate_candidates(&eval_input);
-                self.record_shortfall_alert_from_decisions(
+                Box::pin(self.record_shortfall_alert_from_decisions(
                     job.id,
                     workspace_id,
                     ledger_requester_id,
                     &initial_eval.decisions,
                     &eval_input,
                     &period_starts,
-                )
+                ))
                 .await;
             }
             tracing::warn!(
@@ -2247,7 +2246,9 @@ impl AgentWorker {
                             reason: "pinned_link_revoked",
                         };
                     };
-                    let Ok(loaded) = self.load_team_candidates_from_db(workspace_id).await else {
+                    let Ok(loaded) =
+                        Box::pin(self.load_team_candidates_from_db(workspace_id)).await
+                    else {
                         return LiveCallExecution::StoppedBeforeSend {
                             reason: "model key store unavailable".to_string(),
                             endpoint: initial_transport.endpoint.clone(),
@@ -2264,15 +2265,14 @@ impl AgentWorker {
                         };
                     }
                 }
-                match self
-                    .refresh_candidate_ledger_states(
-                        workspace_id,
-                        run_id,
-                        ledger_requester_id,
-                        &mut eval_input,
-                        &mut period_starts,
-                    )
-                    .await
+                match Box::pin(self.refresh_candidate_ledger_states(
+                    workspace_id,
+                    run_id,
+                    ledger_requester_id,
+                    &mut eval_input,
+                    &mut period_starts,
+                ))
+                .await
                 {
                     Ok(caps) => db_caps = caps,
                     Err(_) => {
@@ -2421,15 +2421,14 @@ impl AgentWorker {
                         && !sent_any_outbound
                         && pre_send_skipped_ids.insert(current_key_id)
                     {
-                        if let Ok(refreshed_caps) = self
-                            .refresh_candidate_ledger_states(
-                                workspace_id,
-                                run_id,
-                                ledger_requester_id,
-                                &mut eval_input,
-                                &mut period_starts,
-                            )
-                            .await
+                        if let Ok(refreshed_caps) = Box::pin(self.refresh_candidate_ledger_states(
+                            workspace_id,
+                            run_id,
+                            ledger_requester_id,
+                            &mut eval_input,
+                            &mut period_starts,
+                        ))
+                        .await
                         {
                             db_caps = refreshed_caps;
                         } else {
@@ -2474,14 +2473,14 @@ impl AgentWorker {
                                 continue;
                             }
                         }
-                        self.record_shortfall_alert_from_decisions(
+                        Box::pin(self.record_shortfall_alert_from_decisions(
                             job.id,
                             workspace_id,
                             ledger_requester_id,
                             &next_eval.decisions,
                             &eval_input,
                             &period_starts,
-                        )
+                        ))
                         .await;
                     }
                     return LiveCallExecution::StoppedBeforeSend {
@@ -2744,15 +2743,14 @@ impl AgentWorker {
                         }
                     }
 
-                    if let Ok(refreshed_caps) = self
-                        .refresh_candidate_ledger_states(
-                            workspace_id,
-                            run_id,
-                            ledger_requester_id,
-                            &mut eval_input,
-                            &mut period_starts,
-                        )
-                        .await
+                    if let Ok(refreshed_caps) = Box::pin(self.refresh_candidate_ledger_states(
+                        workspace_id,
+                        run_id,
+                        ledger_requester_id,
+                        &mut eval_input,
+                        &mut period_starts,
+                    ))
+                    .await
                     {
                         db_caps = refreshed_caps;
                     } else {
@@ -2799,14 +2797,14 @@ impl AgentWorker {
                         }
                     }
 
-                    self.record_shortfall_alert_from_decisions(
+                    Box::pin(self.record_shortfall_alert_from_decisions(
                         job.id,
                         workspace_id,
                         ledger_requester_id,
                         &decision.decisions,
                         &eval_input,
                         &period_starts,
-                    )
+                    ))
                     .await;
 
                     let reason = redact_secrets(

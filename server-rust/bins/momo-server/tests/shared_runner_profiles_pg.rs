@@ -19,7 +19,9 @@ use momo_agent::{
 };
 use momo_db::sqlx::{self, Row};
 use momo_db::{with_tenant_tx, PgPool};
-use momo_server::config::{AgentPortConfig, RateLimitConfig, SettingsConfig};
+use momo_server::config::{
+    AgentGatewayMode, AgentGatewaySettings, AgentPortConfig, RateLimitConfig, SettingsConfig,
+};
 use momo_server::routes::shared_runner_profiles::{
     AUDIT_ACTION_PROFILE_CREATED, AUDIT_ACTION_PROFILE_UPDATED, CODE_CREATOR_REQUIRED,
     CODE_MODEL_NOT_ALLOWED, CODE_PERSONAL_APPS_FORBIDDEN, CODE_PROFILES_DISABLED,
@@ -239,6 +241,11 @@ fn state_for(app: PgPool, enabled: bool, runner_models: Vec<String>, op_email: &
     )
     .with_shared_runner_profiles_enabled(enabled)
     .with_shared_runner_allowed_models(runner_models)
+    .with_agent_gateway(AgentGatewaySettings {
+        mode: AgentGatewayMode::Gateway,
+        secret: "shared-runner-profiles-gw-val".to_string(),
+        allow_legacy_secret: false,
+    })
     .with_agent_port(AgentPortConfig {
         hosted_delivery_enabled: true,
         ..AgentPortConfig::default()

@@ -728,18 +728,22 @@ pub async fn read_workspace_team_keys_for_worker_in_tx(
 }
 
 /// Worker-only: atomically re-verify actor's active human workspace `Owner`/`Admin` role under
-/// `FOR SHARE` (serializes against concurrent demotion/suspension while requiring only narrow
-/// column-level `SELECT`), check idempotency key under an advisory lock, insert the v2-sealed row,
-/// and write `audit_log` in the same RLS-bound transaction (#7794 AC1/AC4).
+/// the shared membership advisory lock (`lock_membership_state_shared`, which serializes against
+/// concurrent demotion/suspension taking `lock_membership_mutation` while requiring only narrow
+/// column-level `SELECT` and zero `UPDATE` privilege), check idempotency key under an advisory
+/// lock, insert the v2-sealed row, and write `audit_log` in the same RLS-bound transaction
+/// (#7794 AC1/AC4).
 ///
 /// Must run inside [`momo_db::with_worker_workspace_key_tx`].
 pub async fn insert_workspace_team_key_in_worker_tx(
     conn: &mut PgConnection,
     input: &NewWorkspaceTeamKeyRow,
 ) -> Result<WorkspaceTeamKeyCreateOutcome, DbError> {
-    // 1. Lock actor's workspace membership and member rows `FOR SHARE` so concurrent demotion,
-    //    suspension, or deletion (`FOR NO KEY UPDATE` / `FOR UPDATE`) serializes against this
-    //    insert without granting `UPDATE` privileges to `momo_workspace_key_worker`.
+    // 1. Take L0 shared membership lock before reading `workspace_membership` / `member`.
+    //    Every membership lifecycle mutation (demotion, suspension, removal, self-leave) takes
+    //    `lock_membership_mutation` exclusively as its first statement. PostgreSQL `FOR SHARE`
+    //    requires `UPDATE` privilege, which `momo_workspace_key_worker` deliberately does not hold.
+    crate::workspace::lock_membership_state_shared(conn, input.workspace_id).await?;
     let role_and_human: Option<(String, bool)> = sqlx::query_as(
         "SELECT wm.role::text, (m.kind = 'human') AS is_human \
            FROM workspace_membership wm \
@@ -750,9 +754,7 @@ pub async fn insert_workspace_team_key_in_worker_tx(
             AND wm.member_id = $2 \
             AND m.status = 'active' \
             AND m.deleted_at IS NULL \
-          LIMIT 1 \
-          FOR SHARE OF wm \
-          FOR SHARE OF m",
+          LIMIT 1",
     )
     .bind(input.workspace_id)
     .bind(input.actor_member_id)

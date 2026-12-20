@@ -663,6 +663,87 @@ pub struct AgentWorker {
 /// #6773 — a clock, as a seam (see [`AgentWorker::with_scripted_clock`]).
 pub type ScriptedClock = Arc<dyn Fn() -> chrono::DateTime<chrono::Utc> + Send + Sync>;
 
+struct PreparedTurn {
+    job: ClaimedAgentJob,
+    payload: AgentJobPayload,
+    run_id: Uuid,
+    read_floor_snapshot: read_floor::ReadFloorSnapshot,
+    owner_key_turn: bool,
+    pinned: bool,
+    shared_runner_allowed_models: Option<Vec<String>>,
+    is_shared_runner_profile: bool,
+    pinned_route: Option<PinModelRoute>,
+    cohosted_pin: bool,
+    owner_key_holder: Option<Uuid>,
+    turn_purpose: momo_settings::KeyUsagePurpose,
+    transport: ResolvedTransport,
+    quoted_message_id: Option<Uuid>,
+    answer_root_id: Option<Uuid>,
+    started_address: momo_agent::AgentRunAddress,
+    input_taint: momo_agent::signal::RunInputTaint,
+}
+
+#[derive(Clone, Copy)]
+struct TurnStatsBase {
+    window_message_count: usize,
+    dropped_turn_count: usize,
+    context_chars: usize,
+    digest_count: usize,
+    digest_chars: usize,
+    item_count: usize,
+    item_chars: usize,
+}
+
+impl TurnStatsBase {
+    fn build(&self, memory_tool_call_count: usize) -> momo_agent::memory::RunContextStats {
+        momo_agent::memory::RunContextStats::from_counts(
+            self.window_message_count,
+            self.dropped_turn_count,
+            self.context_chars,
+            self.digest_count,
+            self.digest_chars,
+            self.item_count,
+            self.item_chars,
+            memory_tool_call_count,
+        )
+    }
+}
+
+struct AssembledTurn {
+    job: ClaimedAgentJob,
+    payload: AgentJobPayload,
+    run_id: Uuid,
+    read_floor_snapshot: read_floor::ReadFloorSnapshot,
+    owner_key_turn: bool,
+    pinned: bool,
+    is_shared_runner_profile: bool,
+    cohosted_pin: bool,
+    owner_key_holder: Option<Uuid>,
+    turn_purpose: momo_settings::KeyUsagePurpose,
+    transport: ResolvedTransport,
+    quoted_message_id: Option<Uuid>,
+    answer_root_id: Option<Uuid>,
+    started_address: momo_agent::AgentRunAddress,
+    door_turn: Option<hosted_door::DoorTurn>,
+    private_tools_offered: bool,
+    self_media_line: Option<String>,
+    stats_base: TurnStatsBase,
+    request: provider::ChatRequest,
+    refreshed_this_turn: bool,
+}
+
+struct CompletedTurn {
+    job: ClaimedAgentJob,
+    payload: AgentJobPayload,
+    run_id: Uuid,
+    transport: ResolvedTransport,
+    read_floor_snapshot: read_floor::ReadFloorSnapshot,
+    door_turn: Option<hosted_door::DoorTurn>,
+    self_media_line: Option<String>,
+    usage: Option<provider::ChatUsage>,
+    completion: provider::ChatCompletion,
+}
+
 impl AgentWorker {
     /// Build a worker with its own pool. The connection string must be the
     /// BYPASSRLS `momo_worker` role: the worker drains every tenant, which is
@@ -975,7 +1056,7 @@ impl AgentWorker {
             ..DrainStats::default()
         };
         for job in claimed {
-            match self.process(job).await {
+            match Box::pin(self.process(job)).await {
                 Settlement::Answered { delegated, blocked } => {
                     stats.answered += 1;
                     stats.delegated += delegated;
@@ -1016,10 +1097,52 @@ impl AgentWorker {
     }
 
     // -----------------------------------------------------------------------
-    // one job
+    // one job (split into sequential phases so debug async frames never
+    // stack-overflow the default 2 MiB tokio/libtest thread stack)
     // -----------------------------------------------------------------------
 
     async fn process(&self, job: ClaimedAgentJob) -> Settlement {
+        let mut prepared = None;
+        let early = Box::pin(self.prepare_job_turn(job, &mut prepared)).await;
+        let Some(mut prepared) = prepared else {
+            return early;
+        };
+        // ADR-0201 — the workspace's team AI takes its own short, bounded turn
+        // (no history window, one tool, a 20-second cut). `None` = an ordinary agent.
+        // ADR-0235 D7/D8 (#7755): signal runs never take the team-AI workspace-action path.
+        if !prepared.owner_key_turn
+            && !prepared.payload.is_resume()
+            && !prepared.input_taint.is_tainted()
+        {
+            if let Some(settlement) = Box::pin(self.run_team_ai_turn(
+                &prepared.job,
+                &prepared.payload,
+                prepared.run_id,
+                &mut prepared.transport,
+            ))
+            .await
+            {
+                return settlement;
+            }
+        }
+        let mut assembled = None;
+        let early = Box::pin(self.assemble_prepared_turn(*prepared, &mut assembled)).await;
+        let Some(assembled) = assembled else {
+            return early;
+        };
+        let mut completed = None;
+        let early = Box::pin(self.run_assembled_turn_loop(*assembled, &mut completed)).await;
+        let Some(completed) = completed else {
+            return early;
+        };
+        Box::pin(self.finalize_completed_turn(*completed)).await
+    }
+
+    async fn prepare_job_turn(
+        &self,
+        job: ClaimedAgentJob,
+        next: &mut Option<Box<PreparedTurn>>,
+    ) -> Settlement {
         let mut payload: AgentJobPayload = match serde_json::from_str(&job.payload) {
             Ok(payload) => payload,
             Err(error) => {
@@ -1100,7 +1223,7 @@ impl AgentWorker {
         // snapshot is held to the agent's stored read tier as it stands now, before anything reads
         // it (memory serving, the context window). The captured floor snapshot is re-checked right
         // before publishing the reply. A failed read is retried, never run on the wide snapshot.
-        let mut read_floor_snapshot = match read_floor::hold_recent_messages_to_read_floor(
+        let read_floor_snapshot = match read_floor::hold_recent_messages_to_read_floor(
             &self.pool,
             job.workspace_id,
             &mut payload,
@@ -1465,7 +1588,7 @@ impl AgentWorker {
                         .await;
                 }
                 WorkspaceTeamTransport::NoWorkspaceKeys => {
-                    let checked = self.resolve_transport_checked().await;
+                    let checked = Box::pin(self.resolve_transport_checked()).await;
                     link_read_failed = checked.read_failed;
                     checked.transport
                 }
@@ -1882,17 +2005,55 @@ impl AgentWorker {
 
         let input_taint = payload.input_taint();
 
-        // ADR-0201 — the workspace's team AI takes its own short, bounded turn
-        // (no history window, one tool, a 20-second cut). `None` = an ordinary agent.
-        // ADR-0235 D7/D8 (#7755): signal runs never take the team-AI workspace-action path.
-        if !owner_key_turn && !payload.is_resume() && !input_taint.is_tainted() {
-            if let Some(settlement) = self
-                .run_team_ai_turn(&job, &payload, run_id, &mut transport)
-                .await
-            {
-                return settlement;
-            }
-        }
+        *next = Some(Box::new(PreparedTurn {
+            job,
+            payload,
+            run_id,
+            read_floor_snapshot,
+            owner_key_turn,
+            pinned,
+            shared_runner_allowed_models,
+            is_shared_runner_profile,
+            pinned_route,
+            cohosted_pin,
+            owner_key_holder,
+            turn_purpose,
+            transport,
+            quoted_message_id,
+            answer_root_id,
+            started_address,
+            input_taint,
+        }));
+        Settlement::Skipped
+    }
+
+    async fn assemble_prepared_turn(
+        &self,
+        turn: PreparedTurn,
+        next: &mut Option<Box<AssembledTurn>>,
+    ) -> Settlement {
+        let PreparedTurn {
+            job,
+            mut payload,
+            run_id,
+            mut read_floor_snapshot,
+            owner_key_turn,
+            pinned,
+            shared_runner_allowed_models,
+            is_shared_runner_profile,
+            pinned_route,
+            cohosted_pin,
+            owner_key_holder,
+            turn_purpose,
+            mut transport,
+            quoted_message_id,
+            answer_root_id,
+            started_address,
+            input_taint,
+        } = turn;
+        let ws = job.workspace_id;
+        let locked_channel_id = started_address.channel_id;
+        let locked_agent_member_id = started_address.agent_member_id;
 
         // goal B8 L7: the model is told what day it is, every turn, from this
         // process's clock plus the workspace offset. Computed here rather than
@@ -2136,20 +2297,17 @@ impl AgentWorker {
         } else {
             assembled.context_chars
         };
-        let build_run_stats = |memory_tool_call_count: usize| {
-            momo_agent::memory::RunContextStats::from_counts(
-                window_message_count,
-                dropped_turn_count,
-                context_chars,
-                served_memory.digest_count,
-                served_memory.digest_chars,
-                served_memory.item_count,
-                served_memory.item_chars,
-                memory_tool_call_count,
-            )
+        let stats_base = TurnStatsBase {
+            window_message_count,
+            dropped_turn_count,
+            context_chars,
+            digest_count: served_memory.digest_count,
+            digest_chars: served_memory.digest_chars,
+            item_count: served_memory.item_count,
+            item_chars: served_memory.item_chars,
         };
 
-        let mut request = match build_turn_chat_request(
+        let request = match build_turn_chat_request(
             &payload,
             pinned_route.map(|route| route.provider),
             &self.config.default_model,
@@ -2180,6 +2338,61 @@ impl AgentWorker {
             }
             refreshed_this_turn = true;
         }
+
+        *next = Some(Box::new(AssembledTurn {
+            job,
+            payload,
+            run_id,
+            read_floor_snapshot,
+            owner_key_turn,
+            pinned,
+            is_shared_runner_profile,
+            cohosted_pin,
+            owner_key_holder,
+            turn_purpose,
+            transport,
+            quoted_message_id,
+            answer_root_id,
+            started_address,
+            door_turn,
+            private_tools_offered,
+            self_media_line,
+            stats_base,
+            request,
+            refreshed_this_turn,
+        }));
+        Settlement::Skipped
+    }
+
+    async fn run_assembled_turn_loop(
+        &self,
+        turn: AssembledTurn,
+        next: &mut Option<Box<CompletedTurn>>,
+    ) -> Settlement {
+        let AssembledTurn {
+            job,
+            payload,
+            run_id,
+            read_floor_snapshot,
+            owner_key_turn,
+            pinned,
+            is_shared_runner_profile,
+            cohosted_pin,
+            owner_key_holder,
+            turn_purpose,
+            mut transport,
+            quoted_message_id,
+            answer_root_id,
+            started_address,
+            door_turn,
+            private_tools_offered,
+            self_media_line,
+            stats_base,
+            mut request,
+            mut refreshed_this_turn,
+        } = turn;
+        let build_run_stats =
+            |memory_tool_call_count: usize| stats_base.build(memory_tool_call_count);
 
         // #7388 — built-in agent private-tool loop (ADR-0196 증보 2026-12-02 ·
         // ADR-0229 D3). Only private-lane tool calls loop within this run;
@@ -2325,18 +2538,17 @@ impl AgentWorker {
             } else {
                 None
             };
-            match self
-                .reverify_pre_send_guard(
-                    job.workspace_id,
-                    started_address.channel_id,
-                    started_address.agent_member_id,
-                    run_id,
-                    payload.approved_by.or(payload.author_member_id),
-                    payload.is_welcome(),
-                    expected_owner_key_id,
-                    expected_pinned_team_key_id,
-                )
-                .await
+            match Box::pin(self.reverify_pre_send_guard(
+                job.workspace_id,
+                started_address.channel_id,
+                started_address.agent_member_id,
+                run_id,
+                payload.approved_by.or(payload.author_member_id),
+                payload.is_welcome(),
+                expected_owner_key_id,
+                expected_pinned_team_key_id,
+            ))
+            .await
             {
                 Ok(live_key_failover::PreSendGuardVerdict::Allowed) => {}
                 Ok(live_key_failover::PreSendGuardVerdict::SilentStop(reason)) => {
@@ -2404,19 +2616,19 @@ impl AgentWorker {
             //   produces 0 additional transmissions (no silent switch to another key).
             if !owner_key_turn && !pinned && !use_live_key_failover {
                 let pre_send = if iteration == 0 {
-                    self.resolve_workspace_team_transport_for_purpose(
+                    Box::pin(self.resolve_workspace_team_transport_for_purpose(
                         job.workspace_id,
                         turn_purpose,
                         Some(&request.model),
-                    )
+                    ))
                     .await
                 } else if transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE {
-                    self.reverify_workspace_team_key_before_send(
+                    Box::pin(self.reverify_workspace_team_key_before_send(
                         job.workspace_id,
                         transport.key_ref_id,
                         turn_purpose,
                         &request.model,
-                    )
+                    ))
                     .await
                 } else {
                     WorkspaceTeamTransport::NoWorkspaceKeys
@@ -2466,28 +2678,27 @@ impl AgentWorker {
             let completion = if use_live_key_failover {
                 let pin_ctx = live_key_pin_ctx.expect("checked above");
                 let call_seq = i32::try_from(iteration + 1).unwrap_or(i32::MAX);
-                match self
-                    .execute_live_call_with_failover(
-                        &job,
-                        &payload,
-                        run_id,
-                        call_seq,
-                        &transport,
-                        &request,
-                        prompt_chars,
-                        no_stream,
-                        started_address,
-                        quoted_message_id,
-                        answer_root_id,
-                        turn_started,
-                        turn_deadline,
-                        iteration,
-                        pin_ctx,
-                        used_private_tool,
-                        &mut live_key_job_state,
-                        read_floor_snapshot,
-                    )
-                    .await
+                match Box::pin(self.execute_live_call_with_failover(
+                    &job,
+                    &payload,
+                    run_id,
+                    call_seq,
+                    &transport,
+                    &request,
+                    prompt_chars,
+                    no_stream,
+                    started_address,
+                    quoted_message_id,
+                    answer_root_id,
+                    turn_started,
+                    turn_deadline,
+                    iteration,
+                    pin_ctx,
+                    used_private_tool,
+                    &mut live_key_job_state,
+                    read_floor_snapshot,
+                ))
+                .await
                 {
                     live_key_failover::LiveCallExecution::Succeeded {
                         completion,
@@ -2572,21 +2783,20 @@ impl AgentWorker {
                         .max_tokens
                         .unwrap_or(self.config.max_output_tokens)
                         .max(1) as u32;
-                    match self
-                        .check_non_failover_pre_send_entitlement(
-                            job.workspace_id,
-                            started_address.channel_id,
-                            started_address.agent_member_id,
-                            run_id,
-                            payload.approved_by.or(payload.author_member_id),
-                            payload.is_welcome(),
-                            &request.model,
-                            max_output_tokens,
-                            prompt_chars,
-                            &transport,
-                            live_key_pin_ctx,
-                        )
-                        .await
+                    match Box::pin(self.check_non_failover_pre_send_entitlement(
+                        job.workspace_id,
+                        started_address.channel_id,
+                        started_address.agent_member_id,
+                        run_id,
+                        payload.approved_by.or(payload.author_member_id),
+                        payload.is_welcome(),
+                        &request.model,
+                        max_output_tokens,
+                        prompt_chars,
+                        &transport,
+                        live_key_pin_ctx,
+                    ))
+                    .await
                     {
                         Ok(live_key_failover::NonFailoverEntitlementVerdict::Allowed) => {}
                         Ok(
@@ -3284,18 +3494,17 @@ impl AgentWorker {
                 &build_run_stats(memory_tool_calls),
             )
             .await;
-            return self
-                .handle_tool_call(
-                    &job,
-                    &payload,
-                    run_id,
-                    call,
-                    loop_usage.total_usage(),
-                    &transport,
-                    read_floor_snapshot,
-                    is_shared_runner_profile,
-                )
-                .await;
+            return Box::pin(self.handle_tool_call(
+                &job,
+                &payload,
+                run_id,
+                call,
+                loop_usage.total_usage(),
+                &transport,
+                read_floor_snapshot,
+                is_shared_runner_profile,
+            ))
+            .await;
         };
 
         self.record_run_stats_best_effort(
@@ -3305,7 +3514,32 @@ impl AgentWorker {
         )
         .await;
 
-        let usage = loop_usage.total_usage();
+        *next = Some(Box::new(CompletedTurn {
+            job,
+            payload,
+            run_id,
+            transport,
+            read_floor_snapshot,
+            door_turn,
+            self_media_line,
+            usage: loop_usage.total_usage(),
+            completion,
+        }));
+        Settlement::Skipped
+    }
+
+    async fn finalize_completed_turn(&self, turn: CompletedTurn) -> Settlement {
+        let CompletedTurn {
+            job,
+            payload,
+            run_id,
+            transport,
+            read_floor_snapshot,
+            door_turn,
+            self_media_line,
+            usage,
+            completion,
+        } = turn;
         let props = success_props(&payload, run_id);
 
         // #4820 C2b 2부 — a door turn's answer is taken apart here: a valid request block becomes a card
@@ -3318,17 +3552,16 @@ impl AgentWorker {
         // cannot be ordered before it; the message write (`insert_message_in_tx`, `message.body`) has no
         // limit of its own — so the cut is before the only write that could carry the picture.
         let answer_text = if door_turn.is_some() {
-            match self
-                .hosted_door_land(
-                    &job,
-                    &payload,
-                    run_id,
-                    &completion.text,
-                    usage,
-                    self_media_line.is_some(),
-                    &transport.endpoint,
-                )
-                .await
+            match Box::pin(self.hosted_door_land(
+                &job,
+                &payload,
+                run_id,
+                &completion.text,
+                usage,
+                self_media_line.is_some(),
+                &transport.endpoint,
+            ))
+            .await
             {
                 hosted_door::Landed::Settled(settlement) => return settlement,
                 hosted_door::Landed::Answer(text) if text.trim().is_empty() => {
@@ -3451,20 +3684,19 @@ impl AgentWorker {
         // not at all: a `succeeded` run whose answer rolled back would be a lie
         // the user can see, and a ledger row without a run would be an unbilled
         // charge.
-        let outcome = self
-            .commit_turn(
-                &job,
-                &payload,
-                run_id,
-                body,
-                props,
-                usage,
-                TurnOutcome::Succeeded,
-                None,
-                report,
-                read_floor_snapshot,
-            )
-            .await;
+        let outcome = Box::pin(self.commit_turn(
+            &job,
+            &payload,
+            run_id,
+            body,
+            props,
+            usage,
+            TurnOutcome::Succeeded,
+            None,
+            report,
+            read_floor_snapshot,
+        ))
+        .await;
         match outcome {
             Ok(TurnCommit::Committed { delegated, blocked }) => {
                 tracing::info!(
@@ -10017,6 +10249,59 @@ mod tests {
         assert!(
             !transport_is_configured(&ws_oauth, &unconfigured_env),
             "workspace team key path must never accept subscription OAuth credentials"
+        );
+    }
+
+    #[tokio::test]
+    async fn drain_once_and_process_future_sizes_stay_bounded() {
+        let pool = PgPool::connect_lazy("postgres://unused/momo").expect("lazy pool");
+        let worker = AgentWorker::new(
+            pool,
+            Arc::new(crate::provider::MockChatProvider::echo()),
+            WorkerConfig::for_target("postgres://unused/momo"),
+        );
+        let now = chrono::Utc::now();
+        let dummy_job = ClaimedAgentJob {
+            id: 1,
+            workspace_id: Uuid::nil(),
+            attempts: 1,
+            method: "publish".to_string(),
+            payload: "{}".to_string(),
+            partition_key: None,
+            lease_id: Uuid::nil(),
+            lease_expires_at: now,
+            created_at: now,
+        };
+        let preview_req = LiveEntitlementPreviewRequest {
+            workspace_id: Uuid::nil(),
+            channel_id: Uuid::nil(),
+            agent_member_id: Uuid::nil(),
+            run_id: Uuid::nil(),
+            caller_member_id: None,
+            model: "gpt-4o-mini".to_string(),
+            max_output_tokens: 128,
+            prompt_chars: 16,
+            is_welcome: false,
+            expires_at_ms: None,
+        };
+        let drain_size = std::mem::size_of_val(&worker.drain_once());
+        let process_size = std::mem::size_of_val(&worker.process(dummy_job));
+        let preview_size =
+            std::mem::size_of_val(&worker.preview_live_model_entitlement(&preview_req));
+        eprintln!(
+            "future sizes: drain_once={drain_size}B, process={process_size}B, preview={preview_size}B"
+        );
+        assert!(
+            drain_size < 16 * 1024,
+            "drain_once future too large for debug tokio stacks: {drain_size} bytes"
+        );
+        assert!(
+            process_size < 128 * 1024,
+            "process future too large for debug tokio stacks: {process_size} bytes"
+        );
+        assert!(
+            preview_size < 64 * 1024,
+            "preview_live_model_entitlement future too large: {preview_size} bytes"
         );
     }
 }

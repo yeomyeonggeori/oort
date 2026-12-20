@@ -494,6 +494,33 @@ pub async fn create(
                         .await?;
                     return Ok(Err(ApiError::new(StatusCode::CONFLICT, "agent is paused")));
                 }
+                // #7791 (ADR-0228 D2 · 로8): shared-runner personal profiles enforce
+                // the same runner × workspace allowed-model intersection on work runs
+                // as on profile save/list and mentions. Check before concurrency and
+                // subscription-turn capacity so a disallowed model always returns 400
+                // even while an earlier run for the same agent is still queued.
+                if let Some(ws_settings) = momo_agent::load_shared_runner_workspace_policy_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                )
+                .await?
+                {
+                    if !momo_agent::shared_runner_model_is_allowed(
+                        &agent.model,
+                        &shared_runner_allowed_models,
+                        &ws_settings,
+                    ) {
+                        sqlx::query("ROLLBACK TO SAVEPOINT agent_run_create")
+                            .execute(&mut *conn)
+                            .await?;
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::BAD_REQUEST,
+                            crate::routes::shared_runner_profiles::CODE_MODEL_NOT_ALLOWED,
+                            "model is not offered by the shared runner",
+                        )));
+                    }
+                }
                 let live =
                     momo_agent::live_run_count_in_tx(conn, workspace_id, agent_member_id).await?;
                 // The run just inserted is itself live, so the cap compares the
@@ -548,32 +575,6 @@ pub async fn create(
                             status,
                             refusal.skip_reason(),
                             "team subscription turn cannot start",
-                        )));
-                    }
-                }
-
-                // #7791 (ADR-0228 D2 · 로8): shared-runner personal profiles enforce
-                // the same runner × workspace allowed-model intersection on work runs
-                // as on profile save/list and mentions.
-                if let Some(ws_settings) = momo_agent::load_shared_runner_workspace_policy_in_tx(
-                    conn,
-                    workspace_id,
-                    agent_member_id,
-                )
-                .await?
-                {
-                    if !momo_agent::shared_runner_model_is_allowed(
-                        &agent.model,
-                        &shared_runner_allowed_models,
-                        &ws_settings,
-                    ) {
-                        sqlx::query("ROLLBACK TO SAVEPOINT agent_run_create")
-                            .execute(&mut *conn)
-                            .await?;
-                        return Ok(Err(ApiError::coded(
-                            StatusCode::BAD_REQUEST,
-                            crate::routes::shared_runner_profiles::CODE_MODEL_NOT_ALLOWED,
-                            "model is not offered by the shared runner",
                         )));
                     }
                 }

@@ -71,6 +71,14 @@ fn worker_wires_issuance_switch_three_purposes_and_strict_workspace_egress() {
     assert!(worker_failover.contains("read_workspace_team_keys_for_worker_in_tx("));
     assert!(worker_failover.contains("with_worker_workspace_key_tx("));
     assert!(worker_seal_door.contains("with_worker_workspace_key_tx("));
+    assert_eq!(
+        momo_agent::tools::validate_private_tool_registration(
+            MID_JOB_MUTATE_TOOL,
+            PrivateToolApprovalMode::NoApproval,
+        ),
+        Ok(()),
+        "mid-job probe tool name must satisfy migration 133 ^oort_[a-z_]{{1,40}}$ constraint"
+    );
 }
 
 struct CountingProvider {
@@ -974,7 +982,7 @@ async fn ac4_archived_and_private_channel_blocks_workspace_team_key_execution() 
     );
 }
 
-const MID_JOB_MUTATE_TOOL: &str = "momo_probe_mid_job_mutate_7794";
+const MID_JOB_MUTATE_TOOL: &str = "oort_probe_mid_job_mutate";
 
 struct MidJobSqlMutatorTool {
     su: PgPool,
