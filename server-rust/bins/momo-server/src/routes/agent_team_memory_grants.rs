@@ -213,10 +213,7 @@ fn grant_dto(view: &AgentTeamMemoryGrantView) -> AgentTeamMemoryGrantDto {
         .as_ref()
         .and_then(|g| g.owner_opted_out_at)
         .map(epoch_ms);
-    let teammate_device_delivery_allowed = view
-        .grant
-        .as_ref()
-        .is_some_and(|g| g.teammate_device_delivery_allowed);
+    let teammate_device_delivery_allowed = view.teammate_device_delivery_effective;
 
     let (model_name, model_unknown_reason) = view.model.to_wire_fields();
 
@@ -770,10 +767,18 @@ mod tests {
                 owner_opted_out: false,
                 owner_opted_out_by: None,
                 owner_opted_out_at: None,
+                approved_execution_place: Some("local_machine".to_string()),
+                approved_connection_id: None,
+                approved_device_id: Some("member_host".to_string()),
+                approved_model_fingerprint: Some("member-host".to_string()),
                 teammate_device_delivery_allowed: false,
                 teammate_device_delivery_by: None,
                 teammate_device_delivery_at: None,
+                teammate_device_delivery_device_id: None,
+                teammate_device_delivery_model: None,
+                teammate_device_delivery_connection_id: None,
             }),
+            teammate_device_delivery_effective: false,
             can_read_team_memory: true,
         };
 

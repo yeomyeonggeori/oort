@@ -1,6 +1,7 @@
 //! #7788 (접4 · 조각 ③) — Helper cross-channel exception scope (`load_scope_in_tx`),
-//! zero exception for ordinary & external agents, and pre-publish approval/archive/private
-//! revocation recheck (0 citations on revocation vs 1 allowed read on live approval).
+//! zero exception for ordinary & external agents, atomic read+floor capture, audit-truncation
+//! (>32 channels) full-list pre-publish verification, and fixed-order revocation/private/archive
+//! races (1 real allowed helper read vs 0 citations on revocation).
 //!
 //! ```text
 //! DATABASE_URL=postgres://momo:momo@127.0.0.1:<port>/momo \
@@ -27,8 +28,10 @@ use momo_test_support::{database_url, ensure_schema_and_roles, momo_worker_pool,
 use momo_workspace_actions::team_ai;
 use momo_workspace_actions::team_ai_tools::{
     enter_helper_read_role, execute_read_tool_in_tx, load_scope_in_tx, Audience, ToolOutcome,
+    AUDIT_READ_CHANNELS_MAX,
 };
 use serde_json::{json, Value};
+use tokio::sync::oneshot;
 use uuid::Uuid;
 
 const MASTER_ENV: &str = "fixture-master-7788";
@@ -36,22 +39,42 @@ const HEAD_URL: &str = "https://team-gw.example/v1";
 const HEAD_CRED: &str = "fixture-bearer-7788";
 const APPROVED_MARKER: &str = "MARKER-APPROVED-7788";
 const PRIVATE_MARKER: &str = "MARKER-PRIVATE-7788";
+const TRUNC_TARGET_MARKER: &str = "TRUNC7788-TARGET-34";
 
 type HookFn = Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
 
+/// Scripted model provider that inspects the ACTUAL tool result message sent back by the worker
+/// (`request.messages.last()`), records every observed tool result, optionally synchronizes with
+/// a concurrent DB mutation task on `hook_on_call`, and dynamically echoes `echo_marker` ONLY
+/// when the observed tool results actually contained it (never hardcoding a canned marker).
 struct HookedScript {
-    replies: Mutex<VecDeque<ChatCompletion>>,
-    before_second: Mutex<Option<HookFn>>,
+    tool_turns: Mutex<VecDeque<ChatCompletion>>,
+    echo_marker: String,
+    hook_on_call: usize,
+    hook: Mutex<Option<HookFn>>,
     calls: Mutex<usize>,
+    observed_tool_results: Mutex<Vec<String>>,
 }
 
 impl HookedScript {
-    fn new(replies: Vec<ChatCompletion>, before_second: Option<HookFn>) -> Arc<Self> {
+    fn new(
+        tool_turns: Vec<ChatCompletion>,
+        echo_marker: &str,
+        hook_on_call: usize,
+        hook: Option<HookFn>,
+    ) -> Arc<Self> {
         Arc::new(Self {
-            replies: Mutex::new(replies.into()),
-            before_second: Mutex::new(before_second),
+            tool_turns: Mutex::new(tool_turns.into()),
+            echo_marker: echo_marker.to_string(),
+            hook_on_call,
+            hook: Mutex::new(hook),
             calls: Mutex::new(0),
+            observed_tool_results: Mutex::new(Vec::new()),
         })
+    }
+
+    fn observed(&self) -> Vec<String> {
+        self.observed_tool_results.lock().unwrap().clone()
     }
 }
 
@@ -60,42 +83,55 @@ impl ChatProvider for HookedScript {
     async fn complete(
         &self,
         _endpoint: &ProviderEndpoint,
-        _request: &ChatRequest,
+        request: &ChatRequest,
     ) -> Result<ChatCompletion, ProviderError> {
         let idx = {
             let mut n = self.calls.lock().unwrap();
             *n += 1;
             *n
         };
-        if idx == 2 {
-            let hook = self.before_second.lock().unwrap().take();
+        if idx >= 2 {
+            if let Some(last) = request.messages.last() {
+                self.observed_tool_results
+                    .lock()
+                    .unwrap()
+                    .push(last.content.clone());
+            }
+        }
+        if idx == self.hook_on_call {
+            let hook = self.hook.lock().unwrap().take();
             if let Some(f) = hook {
                 f().await;
             }
         }
-        Ok(self
-            .replies
+        if let Some(next_tool) = self.tool_turns.lock().unwrap().pop_front() {
+            return Ok(next_tool);
+        }
+        let saw_marker = self
+            .observed_tool_results
             .lock()
             .unwrap()
-            .pop_front()
-            .unwrap_or_else(|| text_reply("완료")))
+            .iter()
+            .any(|t| t.contains(&self.echo_marker));
+        let body = if saw_marker {
+            format!("읽은 내용 확인: {}", self.echo_marker)
+        } else {
+            "도구 결과 없음".to_string()
+        };
+        Ok(ChatCompletion {
+            text: body,
+            usage: Some(ChatUsage {
+                prompt_tokens: 10,
+                completion_tokens: 5,
+                ..ChatUsage::default()
+            }),
+            tool_calls: Vec::new(),
+            web_search_requests: 0,
+        })
     }
 }
 
-fn text_reply(body: &str) -> ChatCompletion {
-    ChatCompletion {
-        text: body.to_string(),
-        usage: Some(ChatUsage {
-            prompt_tokens: 10,
-            completion_tokens: 5,
-            ..ChatUsage::default()
-        }),
-        tool_calls: Vec::new(),
-        web_search_requests: 0,
-    }
-}
-
-fn tool_reply(name: &str, args: Value) -> ChatCompletion {
+fn tool_reply(id: &str, name: &str, args: Value) -> ChatCompletion {
     ChatCompletion {
         text: String::new(),
         usage: Some(ChatUsage {
@@ -104,7 +140,7 @@ fn tool_reply(name: &str, args: Value) -> ChatCompletion {
             ..ChatUsage::default()
         }),
         tool_calls: vec![ProviderToolCall {
-            id: "c1".into(),
+            id: id.into(),
             name: name.into(),
             arguments: args.to_string(),
         }],
@@ -143,13 +179,16 @@ async fn seed_member(su: &PgPool, ws: Uuid, kind: &str, role: &str, name: &str) 
     .execute(su)
     .await
     .expect("member");
-    sqlx::query("INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1, $2, $3::membership_role)")
-        .bind(ws)
-        .bind(id)
-        .bind(role)
-        .execute(su)
-        .await
-        .expect("wm");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, $3::membership_role)",
+    )
+    .bind(ws)
+    .bind(id)
+    .bind(role)
+    .execute(su)
+    .await
+    .expect("wm");
     id
 }
 
@@ -192,19 +231,51 @@ async fn seed_channel(su: &PgPool, ws: Uuid, kind: &str, name: &str, members: &[
     id
 }
 
-async fn grant_channel_tier3(su: &PgPool, ws: Uuid, ch: Uuid, agent: Uuid, approver: Uuid) {
-    sqlx::query(
-        "INSERT INTO agent_channel_read_grant \
-           (workspace_id, channel_id, agent_member_id, tier, grant_source, approved_by_member_id, approved_at) \
-         VALUES ($1, $2, $3, 'history', 'direct_channel_add', $4, clock_timestamp())",
+async fn ensure_live_tier3_grant(su: &PgPool, ws: Uuid, ch: Uuid, agent: Uuid, approver: Uuid) {
+    let live: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM agent_channel_read_grant \
+            WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 \
+              AND revoked_at IS NULL)",
     )
     .bind(ws)
     .bind(ch)
     .bind(agent)
-    .bind(approver)
+    .fetch_one(su)
+    .await
+    .expect("check grant");
+    if !live {
+        sqlx::query(
+            "INSERT INTO agent_channel_read_grant \
+               (workspace_id, channel_id, agent_member_id, tier, grant_source, approved_by_member_id, approved_at) \
+             VALUES ($1, $2, $3, 'history', 'direct_channel_add', $4, clock_timestamp())",
+        )
+        .bind(ws)
+        .bind(ch)
+        .bind(agent)
+        .bind(approver)
+        .execute(su)
+        .await
+        .expect("grant tier3");
+    }
+}
+
+async fn restore_allowed_channel_state(
+    su: &PgPool,
+    ws: Uuid,
+    ch: Uuid,
+    agent: Uuid,
+    approver: Uuid,
+) {
+    sqlx::query(
+        "UPDATE channel SET kind = 'public'::channel_kind, browse_listed = true, archived_at = NULL \
+          WHERE id = $1",
+    )
+    .bind(ch)
     .execute(su)
     .await
-    .expect("grant tier3");
+    .expect("restore channel");
+    ensure_live_tier3_grant(su, ws, ch, agent, approver).await;
 }
 
 async fn enqueue_helper(pool: &PgPool, ws: Uuid, helper: Uuid, ch: Uuid, author: Uuid) -> Uuid {
@@ -268,6 +339,53 @@ async fn drain_all(worker: &AgentWorker) {
             break;
         }
     }
+}
+
+/// Run a helper turn concurrently with a separate DB mutation task whose completion order is
+/// fixed via `oneshot` channels: helper executes tool read first -> signals `read_done` ->
+/// concurrent task commits its DB mutation -> signals `mutation_done` -> helper runs `team_ai_finish`.
+#[allow(clippy::too_many_arguments)]
+async fn run_with_ordered_pre_publish_mutation<F, Fut>(
+    wp: &PgPool,
+    ws: Uuid,
+    helper: Uuid,
+    reply_ch: Uuid,
+    requester: Uuid,
+    tool_turns: Vec<ChatCompletion>,
+    echo_marker: &str,
+    mutation: F,
+) -> (Uuid, Vec<String>)
+where
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: Future<Output = ()> + Send + 'static,
+{
+    let hook_on_call = tool_turns.len() + 1;
+    let (read_done_tx, read_done_rx) = oneshot::channel::<()>();
+    let (mut_done_tx, mut_done_rx) = oneshot::channel::<()>();
+    let mut_task = tokio::spawn(async move {
+        read_done_rx.await.expect("read step reached");
+        mutation().await;
+        let _ = mut_done_tx.send(());
+    });
+    let script = HookedScript::new(
+        tool_turns,
+        echo_marker,
+        hook_on_call,
+        Some(Box::new(move || {
+            Box::pin(async move {
+                let _ = read_done_tx.send(());
+                mut_done_rx.await.expect("mutation committed before finish");
+            })
+        })),
+    );
+    let mut cfg = WorkerConfig::for_target(database_url());
+    cfg.claim_batch_size = 4;
+    cfg.provider_link_master_key = Some(MASTER_ENV.into());
+    let worker = AgentWorker::new(wp.clone(), script.clone(), cfg);
+    let run_id = enqueue_helper(wp, ws, helper, reply_ch, requester).await;
+    drain_all(&worker).await;
+    mut_task.await.expect("mutation task joined");
+    (run_id, script.observed())
 }
 
 #[tokio::test]
@@ -489,25 +607,31 @@ async fn slice3_pre_post_approval_revocation_archive_private_and_race_yield_zero
     })
     .await
     .expect("seed src");
-    grant_channel_tier3(&su, ws, ch_src, helper, owner).await;
+    ensure_live_tier3_grant(&su, ws, ch_src, helper, owner).await;
 
-    let build_worker = |provider: Arc<dyn ChatProvider>| {
-        let mut cfg = WorkerConfig::for_target(database_url());
-        cfg.claim_batch_size = 4;
-        cfg.provider_link_master_key = Some(MASTER_ENV.into());
-        AgentWorker::new(wp.clone(), provider, cfg)
-    };
-
-    // 1) Positive control: approval stays live -> 1 allowed helper read + 1 posted citation.
+    // 1) Positive control: live approval -> 1 real tool result containing APPROVED_MARKER + 1 posted citation.
     let ok_script = HookedScript::new(
-        vec![
-            tool_reply("read_channel", json!({"channel": "#src-7788"})),
-            text_reply(&format!("확인: {APPROVED_MARKER}")),
-        ],
+        vec![tool_reply(
+            "c1",
+            "read_channel",
+            json!({"channel": "#src-7788"}),
+        )],
+        APPROVED_MARKER,
+        0,
         None,
     );
+    let mut cfg = WorkerConfig::for_target(database_url());
+    cfg.claim_batch_size = 4;
+    cfg.provider_link_master_key = Some(MASTER_ENV.into());
     let ok_run = enqueue_helper(&wp, ws, helper, ch_reply, member).await;
-    drain_all(&build_worker(ok_script)).await;
+    drain_all(&AgentWorker::new(wp.clone(), ok_script.clone(), cfg)).await;
+    let ok_tools = ok_script.observed();
+    assert_eq!(ok_tools.len(), 1, "positive control must run 1 read tool");
+    assert!(
+        ok_tools[0].contains(APPROVED_MARKER),
+        "positive control tool result must deliver APPROVED_MARKER, got: {}",
+        ok_tools[0]
+    );
     let posted_ok: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM message WHERE workspace_id = $1 AND run_id = $2 AND body LIKE $3",
     )
@@ -522,32 +646,40 @@ async fn slice3_pre_post_approval_revocation_archive_private_and_race_yield_zero
         "live approval positive control must post 1 allowed helper citation"
     );
 
-    // 2) Revoke channel read approval right after search/read and before publish -> 0 citations.
+    // 2) Concurrent revocation race (starts from live approval; revocation commits BEFORE publish -> 0 citations).
     let su_rev = su.clone();
-    let rev_script = HookedScript::new(
-        vec![
-            tool_reply("read_channel", json!({"channel": "#src-7788"})),
-            text_reply(&format!("인용: {APPROVED_MARKER}")),
-        ],
-        Some(Box::new(move || {
-            Box::pin(async move {
-                sqlx::query(
-                    "UPDATE agent_channel_read_grant \
-                        SET revoked_by_member_id = $4, revoked_at = clock_timestamp() \
-                      WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 AND revoked_at IS NULL",
-                )
-                .bind(ws)
-                .bind(ch_src)
-                .bind(helper)
-                .bind(owner)
-                .execute(&su_rev)
-                .await
-                .expect("revoke grant");
-            })
-        })),
+    let (rev_run, rev_tools) = run_with_ordered_pre_publish_mutation(
+        &wp,
+        ws,
+        helper,
+        ch_reply,
+        member,
+        vec![tool_reply(
+            "c1",
+            "read_channel",
+            json!({"channel": "#src-7788"}),
+        )],
+        APPROVED_MARKER,
+        move || async move {
+            sqlx::query(
+                "UPDATE agent_channel_read_grant \
+                    SET revoked_by_member_id = $4, revoked_at = clock_timestamp() \
+                  WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 AND revoked_at IS NULL",
+            )
+            .bind(ws)
+            .bind(ch_src)
+            .bind(helper)
+            .bind(owner)
+            .execute(&su_rev)
+            .await
+            .expect("revoke grant");
+        },
+    )
+    .await;
+    assert!(
+        rev_tools.len() == 1 && rev_tools[0].contains(APPROVED_MARKER),
+        "revocation race must prove 1 real tool read before revocation"
     );
-    let rev_run = enqueue_helper(&wp, ws, helper, ch_reply, member).await;
-    drain_all(&build_worker(rev_script)).await;
     let posted_rev: i64 =
         sqlx::query_scalar("SELECT count(*) FROM message WHERE workspace_id = $1 AND run_id = $2")
             .bind(ws)
@@ -559,26 +691,41 @@ async fn slice3_pre_post_approval_revocation_archive_private_and_race_yield_zero
         posted_rev, 0,
         "revoking approval before post must yield 0 messages and 0 citations"
     );
+    let rev_err: Option<String> =
+        sqlx::query_scalar("SELECT error ->> 'code' FROM agent_run WHERE id = $1")
+            .bind(rev_run)
+            .fetch_one(&su)
+            .await
+            .expect("rev err");
+    assert_eq!(rev_err.as_deref(), Some("read_scope_revoked"));
 
-    // 3) Turn public source channel private right before post -> 0 citations.
+    // 3) Private transition (starts from FRESH live approval -> 1 real tool read -> private commits -> 0 citations).
+    restore_allowed_channel_state(&su, ws, ch_src, helper, owner).await;
     let su_priv = su.clone();
-    let priv_script = HookedScript::new(
-        vec![
-            tool_reply("read_channel", json!({"channel": "#src-7788"})),
-            text_reply(&format!("인용: {APPROVED_MARKER}")),
-        ],
-        Some(Box::new(move || {
-            Box::pin(async move {
-                sqlx::query("UPDATE channel SET kind = 'private'::channel_kind, browse_listed = false WHERE id = $1")
-                    .bind(ch_src)
-                    .execute(&su_priv)
-                    .await
-                    .expect("make private");
-            })
-        })),
-    );
-    let priv_run = enqueue_helper(&wp, ws, helper, ch_reply, member).await;
-    drain_all(&build_worker(priv_script)).await;
+    let (priv_run, priv_tools) = run_with_ordered_pre_publish_mutation(
+        &wp,
+        ws,
+        helper,
+        ch_reply,
+        member,
+        vec![tool_reply(
+            "c1",
+            "read_channel",
+            json!({"channel": "#src-7788"}),
+        )],
+        APPROVED_MARKER,
+        move || async move {
+            sqlx::query(
+                "UPDATE channel SET kind = 'private'::channel_kind, browse_listed = false WHERE id = $1",
+            )
+            .bind(ch_src)
+            .execute(&su_priv)
+            .await
+            .expect("make private");
+        },
+    )
+    .await;
+    assert!(priv_tools.len() == 1 && priv_tools[0].contains(APPROVED_MARKER));
     let posted_priv: i64 =
         sqlx::query_scalar("SELECT count(*) FROM message WHERE workspace_id = $1 AND run_id = $2")
             .bind(ws)
@@ -591,41 +738,196 @@ async fn slice3_pre_post_approval_revocation_archive_private_and_race_yield_zero
         "making source channel private before post must yield 0 citations"
     );
 
-    // 4) Archive reply channel right before post -> 0 writes.
-    sqlx::query(
-        "UPDATE channel SET kind = 'public'::channel_kind, browse_listed = true WHERE id = $1",
+    // 4a) Source channel archive (starts from FRESH live approval -> 0 citations).
+    restore_allowed_channel_state(&su, ws, ch_src, helper, owner).await;
+    let su_arch_src = su.clone();
+    let (arch_src_run, arch_src_tools) = run_with_ordered_pre_publish_mutation(
+        &wp,
+        ws,
+        helper,
+        ch_reply,
+        member,
+        vec![tool_reply(
+            "c1",
+            "read_channel",
+            json!({"channel": "#src-7788"}),
+        )],
+        APPROVED_MARKER,
+        move || async move {
+            sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+                .bind(ch_src)
+                .execute(&su_arch_src)
+                .await
+                .expect("archive src");
+        },
     )
-    .bind(ch_src)
-    .execute(&su)
-    .await
-    .expect("restore public");
-    let su_arch = su.clone();
-    let arch_script = HookedScript::new(
-        vec![
-            tool_reply("read_channel", json!({"channel": "#src-7788"})),
-            text_reply(&format!("인용: {APPROVED_MARKER}")),
-        ],
-        Some(Box::new(move || {
-            Box::pin(async move {
-                sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
-                    .bind(ch_reply)
-                    .execute(&su_arch)
-                    .await
-                    .expect("archive reply");
-            })
-        })),
-    );
-    let arch_run = enqueue_helper(&wp, ws, helper, ch_reply, member).await;
-    drain_all(&build_worker(arch_script)).await;
-    let posted_arch: i64 =
+    .await;
+    assert!(arch_src_tools.len() == 1 && arch_src_tools[0].contains(APPROVED_MARKER));
+    let posted_arch_src: i64 =
         sqlx::query_scalar("SELECT count(*) FROM message WHERE workspace_id = $1 AND run_id = $2")
             .bind(ws)
-            .bind(arch_run)
+            .bind(arch_src_run)
             .fetch_one(&su)
             .await
-            .expect("arch count");
+            .expect("arch src count");
     assert_eq!(
-        posted_arch, 0,
+        posted_arch_src, 0,
+        "archiving read source channel before post must yield 0 writes"
+    );
+
+    // 4b) Reply channel archive (starts from FRESH live approval -> 0 writes).
+    restore_allowed_channel_state(&su, ws, ch_src, helper, owner).await;
+    let su_arch_reply = su.clone();
+    let (arch_reply_run, arch_reply_tools) = run_with_ordered_pre_publish_mutation(
+        &wp,
+        ws,
+        helper,
+        ch_reply,
+        member,
+        vec![tool_reply(
+            "c1",
+            "read_channel",
+            json!({"channel": "#src-7788"}),
+        )],
+        APPROVED_MARKER,
+        move || async move {
+            sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+                .bind(ch_reply)
+                .execute(&su_arch_reply)
+                .await
+                .expect("archive reply");
+        },
+    )
+    .await;
+    assert!(arch_reply_tools.len() == 1 && arch_reply_tools[0].contains(APPROVED_MARKER));
+    let posted_arch_reply: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM message WHERE workspace_id = $1 AND run_id = $2")
+            .bind(ws)
+            .bind(arch_reply_run)
+            .fetch_one(&su)
+            .await
+            .expect("arch reply count");
+    assert_eq!(
+        posted_arch_reply, 0,
         "archiving reply channel before post must yield 0 writes"
+    );
+
+    // 5) Audit truncation (> AUDIT_READ_CHANNELS_MAX = 32 channels read in one turn):
+    //    Calls 1+2 fill the 32-item audit cap (`search_messages` across 20 + 13 = 33 channels),
+    //    then Call 3 reads channel #34 (`#tr-33-7788`), which is guaranteed to be omitted from
+    //    `reads.channels`. Turning channel #34 private before publish MUST STILL yield 0 posts.
+    let ch_reply_trunc = seed_channel(
+        &su,
+        ws,
+        "public",
+        "ask-trunc-7788",
+        &[owner, member, helper],
+    )
+    .await;
+    let total_trunc = AUDIT_READ_CHANNELS_MAX + 2; // 34 distinct public channels
+    let mut trunc_channels = Vec::with_capacity(total_trunc);
+    for i in 0..total_trunc {
+        let ch = seed_channel(
+            &su,
+            ws,
+            "public",
+            &format!("tr-{i:02}-7788"),
+            &[owner, member, helper],
+        )
+        .await;
+        let msg_body = if i < 20 {
+            format!("TRUNC7788A item-{i:02}")
+        } else if i + 1 < total_trunc {
+            format!("TRUNC7788B item-{i:02}")
+        } else {
+            format!("FINAL-ONLY {TRUNC_TARGET_MARKER}")
+        };
+        with_tenant_tx(&wp, ws, move |conn| {
+            let msg_body = msg_body.clone();
+            Box::pin(async move {
+                send_message_in_tx(conn, ws, NewMessage::text(ch, owner, &msg_body)).await?;
+                Ok(())
+            })
+        })
+        .await
+        .expect("seed trunc msg");
+        trunc_channels.push(ch);
+    }
+    let truncated_ch_id = *trunc_channels.last().unwrap();
+    let su_trunc = su.clone();
+    let (trunc_run, trunc_tools) = run_with_ordered_pre_publish_mutation(
+        &wp,
+        ws,
+        helper,
+        ch_reply_trunc,
+        member,
+        vec![
+            tool_reply(
+                "c1",
+                "search_messages",
+                json!({"query": "TRUNC7788A", "limit": 20}),
+            ),
+            tool_reply(
+                "c2",
+                "search_messages",
+                json!({"query": "TRUNC7788B", "limit": 20}),
+            ),
+            tool_reply(
+                "c3",
+                "read_channel",
+                json!({"channel": format!("#tr-{:02}-7788", total_trunc - 1)}),
+            ),
+        ],
+        TRUNC_TARGET_MARKER,
+        move || async move {
+            sqlx::query(
+                "UPDATE channel SET kind = 'private'::channel_kind, browse_listed = false WHERE id = $1",
+            )
+            .bind(truncated_ch_id)
+            .execute(&su_trunc)
+            .await
+            .expect("make 34th channel private");
+        },
+    )
+    .await;
+    assert_eq!(trunc_tools.len(), 3, "expected 3 read tool results");
+    assert!(
+        trunc_tools[2].contains(TRUNC_TARGET_MARKER),
+        "third read tool must have actually read the 34th channel"
+    );
+    let posted_trunc: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM message WHERE workspace_id = $1 AND run_id = $2")
+            .bind(ws)
+            .bind(trunc_run)
+            .fetch_one(&su)
+            .await
+            .expect("trunc count");
+    assert_eq!(
+        posted_trunc, 0,
+        "34th channel truncated from audit row must STILL be verified before publish"
+    );
+    let audit_detail: Value = sqlx::query_scalar(
+        "SELECT detail FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'team_ai.turn' AND run_id = $2 \
+          ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(ws)
+    .bind(trunc_run)
+    .fetch_one(&su)
+    .await
+    .expect("trunc audit row");
+    assert_eq!(audit_detail["outcome"], "read_scope_revoked");
+    assert_eq!(audit_detail["reads"]["truncated"], true);
+    assert_eq!(
+        audit_detail["reads"]["channels"].as_array().unwrap().len(),
+        AUDIT_READ_CHANNELS_MAX
+    );
+    assert!(
+        !audit_detail["reads"]["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str() == Some(&truncated_ch_id.to_string())),
+        "34th channel should be outside the 32-item audit cap while still enforced pre-publish"
     );
 }

@@ -272,7 +272,12 @@ pub const AUDIT_READ_CHANNELS_MAX: usize = 32;
 /// not see must never leave its id in the row. No text, no query, no argument, no channel name.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReadAudit {
+    /// Capped at [`AUDIT_READ_CHANNELS_MAX`] for the audit JSON row (#5873).
     channels: Vec<Uuid>,
+    /// Full, untruncated set of channels whose content was returned during this turn (#7788),
+    /// used by pre-publish audience/membership/archive/approval rechecks so truncation of the
+    /// audit row can never drop a channel from verification.
+    all_channels: Vec<Uuid>,
     truncated: bool,
     not_found: u32,
     not_visible_here: u32,
@@ -289,9 +294,10 @@ impl ReadAudit {
             }
             ToolOutcome::Data(_) | ToolOutcome::Document { .. } => {
                 for id in channels {
-                    if self.channels.contains(id) {
+                    if self.all_channels.contains(id) {
                         continue;
                     }
+                    self.all_channels.push(*id);
                     if self.channels.len() >= AUDIT_READ_CHANNELS_MAX {
                         self.truncated = true;
                     } else {
@@ -303,9 +309,10 @@ impl ReadAudit {
         }
     }
 
-    /// Channels whose content was returned during this turn (ids only, deduplicated).
-    pub fn channels(&self) -> &[Uuid] {
-        &self.channels
+    /// Full, untruncated list of channels whose content was returned during this turn
+    /// (ids only, deduplicated, in reading order). Never capped at [`AUDIT_READ_CHANNELS_MAX`].
+    pub fn all_channels(&self) -> &[Uuid] {
+        &self.all_channels
     }
 
     /// The audit row's `reads` value.
@@ -1784,6 +1791,9 @@ mod read_audit_tests {
             AUDIT_READ_CHANNELS_MAX
         );
         assert_eq!(json["truncated"], serde_json::json!(true));
+        // #7788: full channel list for pre-publish recheck is NEVER truncated by the audit cap.
+        assert_eq!(audit.all_channels().len(), AUDIT_READ_CHANNELS_MAX + 10);
+        assert_eq!(audit.all_channels(), many.as_slice());
         // the largest this value can be: 32 uuids (38 bytes each with quotes and comma) + fixed keys
         let bytes = json.to_string().len();
         assert!(bytes <= 1_400, "reads value is {bytes} bytes");

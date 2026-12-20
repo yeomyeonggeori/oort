@@ -1,38 +1,54 @@
 //! #7788 (접4) — Execution-site memory scope parity (server · owner device · external),
-//! separate owner-device teammate delivery grant, lease/channel rechecks, and revocation races.
+//! separate owner-device teammate delivery grant + device/model/connection binding re-approval,
+//! lease/channel rechecks, and fixed-order revocation races.
+//!
+//! Note on off-server delivery simulation (D26 · ADR-0196:312,434-440):
+//! Live Agent Port MCP memory tools and signed owner-device memory delivery are deferred behind
+//! D26's execution-site prerequisites. For owner-device (`dev`) and external (`ext`) runs, this
+//! suite evaluates the real API entry gate (`evaluate_agent_port_memory_gate_in_tx`, verifying
+//! 2-key zero-body verdict JSON) and then runs a **simulated off-server delivery** (`sim_deliver`)
+//! over the real PostgreSQL serving & tool-candidate functions (`mem_serve_candidates` +
+//! `mem_tool_candidates`) to measure final auto-served content and tool bodies separately on the
+//! exact same data.
 //!
 //! ```text
 //! DATABASE_URL=postgres://momo:momo@127.0.0.1:<port>/momo \
 //!   cargo test -p momo-server --test memory_execution_site_scope_pg -- --ignored --test-threads=1
 //! ```
 
+use std::sync::Arc;
+
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use momo_agent::{
     AgentPortMemoryGateCode, AgentPortMemoryGateVerdict, MemoryOperatorSwitches,
+    AUDIT_AGENT_TEAM_MEMORY_TEAMMATE_DEVICE_DELIVERY,
     CODE_TEAM_MEMORY_DEVICE_DELIVERY_NOT_LOCAL_MACHINE,
 };
 use momo_auth::{Principal, PrincipalKind};
-use momo_db::sqlx::{self, postgres::PgConnectOptions, postgres::PgPoolOptions, Row};
+use momo_db::sqlx::{self, Row};
 use momo_db::PgPool;
 use momo_mcp::{encode_lease_handle, LeaseHandle};
 use momo_server::auth::FullPersonSession;
 use momo_server::routes::agent_port_memory_gate::evaluate_agent_port_memory_gate_in_tx;
 use momo_server::routes::agent_team_memory_grants::{
-    put_teammate_device_delivery, PutTeammateDeviceDeliveryRequest,
+    grant as put_admin_team_memory_grant, put_teammate_device_delivery,
+    PutTeammateDeviceDeliveryRequest,
 };
 use momo_server::AppState;
 use momo_test_support::{
-    database_url, ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool_with_max,
-    test_lock,
+    ensure_schema_and_roles, momo_app_pool_with_max, momo_worker_pool_with_max,
+    superuser_pool_with_max, test_lock,
 };
 use serde_json::{json, Value};
+use tokio::sync::{oneshot, Barrier};
 use uuid::Uuid;
 
 const AUDIENCE: &str = "/v1/mcp/agent-port";
 const SEAL_ENV: &str = "fixture-envelope-7788";
 const SHARED_MARKER: &str = "MARKER-SHARED-7788";
+const TEAMMATE_ONLY_MARKER: &str = "MARKER-TEAMMATE-ONLY-7788";
 const OWNER_ONLY_MARKER: &str = "MARKER-OWNER-ONLY-7788";
 const FULL_SCOPES: &[&str] = &[
     "agent:port:connect",
@@ -47,19 +63,19 @@ const BOTH_ON: MemoryOperatorSwitches = MemoryOperatorSwitches {
     off_server_delivery_enabled: true,
 };
 
+#[derive(Clone)]
 struct HostedSite {
     agent: Uuid,
     conn: Uuid,
     token: Uuid,
 }
 
-async fn worker_pool() -> PgPool {
-    let opts: PgConnectOptions = database_url().parse().expect("database url");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(opts.username("momo_worker").password("momo_worker_dev_pw"))
-        .await
-        .expect("connect momo_worker")
+/// Result of a simulated off-server delivery (owner device or external connection):
+/// gate verdict (verified 2-key zero-body JSON) + auto-served bodies + tool search bodies.
+struct SimDelivery {
+    verdict: AgentPortMemoryGateVerdict,
+    auto_bodies: Vec<String>,
+    tool_bodies: Vec<String>,
 }
 
 async fn seed_ws(su: &PgPool) -> Uuid {
@@ -99,6 +115,21 @@ async fn seed_human(su: &PgPool, ws: Uuid, role: &str, name: &str) -> Uuid {
     id
 }
 
+async fn join_channel(su: &PgPool, ws: Uuid, ch: Uuid, member: Uuid, role: &str) {
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         VALUES ($1, $2, $3, $4::membership_role) \
+         ON CONFLICT (channel_id, member_id) DO UPDATE SET left_at = NULL, role = EXCLUDED.role",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(member)
+    .bind(role)
+    .execute(su)
+    .await
+    .expect("membership");
+}
+
 async fn seed_channel(su: &PgPool, ws: Uuid, kind: &str, name: &str, members: &[Uuid]) -> Uuid {
     let ch = Uuid::new_v4();
     let dm_key = (kind == "dm").then(|| {
@@ -128,21 +159,6 @@ async fn seed_channel(su: &PgPool, ws: Uuid, kind: &str, name: &str, members: &[
         join_channel(su, ws, ch, m, "member").await;
     }
     ch
-}
-
-async fn join_channel(su: &PgPool, ws: Uuid, ch: Uuid, member: Uuid, role: &str) {
-    sqlx::query(
-        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
-         VALUES ($1, $2, $3, $4::membership_role) \
-         ON CONFLICT (channel_id, member_id) DO UPDATE SET left_at = NULL, role = EXCLUDED.role",
-    )
-    .bind(ws)
-    .bind(ch)
-    .bind(member)
-    .bind(role)
-    .execute(su)
-    .await
-    .expect("membership");
 }
 
 async fn seed_msg(su: &PgPool, ws: Uuid, ch: Uuid, author: Uuid, body: &str) -> (Uuid, i64) {
@@ -221,6 +237,63 @@ async fn seed_memory(su: &PgPool, ws: Uuid, ch: Uuid, author: Uuid, marker: &str
     .execute(su)
     .await
     .expect("item evidence");
+}
+
+async fn attach_hosted_connection(
+    su: &PgPool,
+    ws: Uuid,
+    agent: Uuid,
+    owner: Uuid,
+    channels: &[Uuid],
+) -> (Uuid, Uuid) {
+    let conn = Uuid::new_v4();
+    let scopes: Vec<String> = FULL_SCOPES.iter().map(|s| (*s).to_string()).collect();
+    sqlx::query(
+        "INSERT INTO hosted_agent_connection ( \
+           id, workspace_id, agent_member_id, status, pairing_consumed_at, detected_at, \
+           detected_by, confirmed_by, confirmed_at, approved_channel_ids, approved_scopes, created_by \
+         ) VALUES ($1, $2, $3, 'detected', now(), now(), $4, $4, now(), $5, $6, $4)",
+    )
+    .bind(conn)
+    .bind(ws)
+    .bind(agent)
+    .bind(owner)
+    .bind(channels)
+    .bind(&scopes)
+    .execute(su)
+    .await
+    .expect("hosted connection");
+    let token = Uuid::new_v4();
+    let raw_secret = format!("momo_agent_v1.{}.{}", ws.simple(), token.simple());
+    sqlx::query(
+        "INSERT INTO token (id, workspace_id, kind, token_hash, actor_member_id, scopes, label, \
+                            audience, credential_class, hosted_connection_id, created_by) \
+         VALUES ($1, $2, 'agent_bearer', digest($3::text, 'sha256'), $4, $5, 'hosted-7788', \
+                 $6, 'hosted_active', $7, $8)",
+    )
+    .bind(token)
+    .bind(ws)
+    .bind(&raw_secret)
+    .bind(agent)
+    .bind(&scopes)
+    .bind(AUDIENCE)
+    .bind(conn)
+    .bind(owner)
+    .execute(su)
+    .await
+    .expect("token");
+    sqlx::query(
+        "UPDATE hosted_agent_connection \
+            SET status = 'active', active_token_id = $2, proved_at = now(), proved_by = $3 \
+          WHERE id = $1",
+    )
+    .bind(conn)
+    .bind(token)
+    .bind(agent)
+    .execute(su)
+    .await
+    .expect("activate conn");
+    (conn, token)
 }
 
 async fn seed_server_agent(su: &PgPool, ws: Uuid, owner: Uuid, channels: &[Uuid]) -> Uuid {
@@ -309,11 +382,9 @@ async fn seed_hosted_site(
     } else {
         "self_registration"
     };
-    // ADR-0198 D2 (migration 125 `hosted_agent_connection_closed_guard`): `personal_agent = true`
-    // is the member-host alias and cannot hold a live `hosted_agent_connection`. An owner-device
-    // hosted subscription agent (`subscription_agents.rs`, migration 116) sets
-    // `personal_agent = false` with `invocation_scope = 'owner_only'`, `subscription_harness`, and
-    // `subscription_device_id`.
+    // ADR-0198 D2 (migration 125): owner-device hosted subscription agent sets
+    // `personal_agent = false` with `invocation_scope = 'owner_only'`, `subscription_harness`,
+    // and `subscription_device_id`.
     sqlx::query(
         "INSERT INTO agent (member_id, workspace_id, model, base_url, owner_human_id, \
                             invocation_scope, subscription_harness, \
@@ -358,53 +429,7 @@ async fn seed_hosted_site(
     for &ch in channels {
         join_channel(su, ws, ch, agent, "member").await;
     }
-    let conn = Uuid::new_v4();
-    let scopes: Vec<String> = FULL_SCOPES.iter().map(|s| (*s).to_string()).collect();
-    sqlx::query(
-        "INSERT INTO hosted_agent_connection ( \
-           id, workspace_id, agent_member_id, status, pairing_consumed_at, detected_at, \
-           detected_by, confirmed_by, confirmed_at, approved_channel_ids, approved_scopes, created_by \
-         ) VALUES ($1, $2, $3, 'detected', now(), now(), $4, $4, now(), $5, $6, $4)",
-    )
-    .bind(conn)
-    .bind(ws)
-    .bind(agent)
-    .bind(owner)
-    .bind(channels)
-    .bind(&scopes)
-    .execute(su)
-    .await
-    .expect("hosted connection");
-    let token = Uuid::new_v4();
-    let raw_secret = format!("momo_agent_v1.{}.{}", ws.simple(), token.simple());
-    sqlx::query(
-        "INSERT INTO token (id, workspace_id, kind, token_hash, actor_member_id, scopes, label, \
-                            audience, credential_class, hosted_connection_id, created_by) \
-         VALUES ($1, $2, 'agent_bearer', digest($3::text, 'sha256'), $4, $5, 'hosted-7788', \
-                 $6, 'hosted_active', $7, $8)",
-    )
-    .bind(token)
-    .bind(ws)
-    .bind(&raw_secret)
-    .bind(agent)
-    .bind(&scopes)
-    .bind(AUDIENCE)
-    .bind(conn)
-    .bind(owner)
-    .execute(su)
-    .await
-    .expect("token");
-    sqlx::query(
-        "UPDATE hosted_agent_connection \
-            SET status = 'active', active_token_id = $2, proved_at = now(), proved_by = $3 \
-          WHERE id = $1",
-    )
-    .bind(conn)
-    .bind(token)
-    .bind(agent)
-    .execute(su)
-    .await
-    .expect("activate conn");
+    let (conn, token) = attach_hosted_connection(su, ws, agent, owner, channels).await;
     HostedSite { agent, conn, token }
 }
 
@@ -578,21 +603,45 @@ async fn eval_port_gate(
     v
 }
 
-async fn set_grant(su: &PgPool, ws: Uuid, agent: Uuid, admin: Uuid) {
-    sqlx::query(
-        "INSERT INTO agent_team_memory_grant (workspace_id, agent_member_id, granted_by_member_id, granted_at) \
-         VALUES ($1, $2, $3, now()) \
-         ON CONFLICT (workspace_id, agent_member_id) DO UPDATE \
-           SET granted_by_member_id = EXCLUDED.granted_by_member_id, \
-               granted_at = now(), revoked_by_member_id = NULL, revoked_at = NULL, \
-               owner_opted_out = false, owner_opted_out_by = NULL, owner_opted_out_at = NULL",
-    )
-    .bind(ws)
-    .bind(agent)
-    .bind(admin)
-    .execute(su)
-    .await
-    .expect("grant");
+/// Simulated off-server delivery (owner device / external connection — D26 deferred live channel):
+/// runs the real API gate first (asserting 2-key zero-body verdict), and ONLY if allowed queries
+/// both auto-serve (`mem_serve_candidates`) and tool search (`mem_tool_candidates`) on the run.
+#[allow(clippy::too_many_arguments)]
+async fn sim_deliver(
+    app: &PgPool,
+    wp: &PgPool,
+    ws: Uuid,
+    site: &HostedSite,
+    handle: &str,
+    run_id: Uuid,
+    answer_ch: Uuid,
+    query: &str,
+) -> SimDelivery {
+    let verdict = eval_port_gate(app, ws, site, handle).await;
+    if !verdict.allowed {
+        return SimDelivery {
+            verdict,
+            auto_bodies: Vec::new(),
+            tool_bodies: Vec::new(),
+        };
+    }
+    let auto_bodies = auto_serve_bodies(wp, ws, run_id).await;
+    let tool_bodies = tool_search_bodies(wp, ws, run_id, answer_ch, site.agent, query).await;
+    SimDelivery {
+        verdict,
+        auto_bodies,
+        tool_bodies,
+    }
+}
+
+fn human_principal(ws: Uuid, member_id: Uuid) -> Principal {
+    Principal {
+        kind: PrincipalKind::Human,
+        member_id,
+        workspace_id: ws,
+        token_id: None,
+        scopes: vec![],
+    }
 }
 
 #[tokio::test]
@@ -602,7 +651,7 @@ async fn slice1_three_execution_sites_common_refusal_on_same_data() {
     ensure_schema_and_roles();
     let su = superuser_pool_with_max(4).await;
     let app = momo_app_pool_with_max(4).await;
-    let wp = worker_pool().await;
+    let wp = momo_worker_pool_with_max(4).await;
 
     let ws = seed_ws(&su).await;
     let admin = seed_human(&su, ws, "admin", "Admin").await;
@@ -640,25 +689,46 @@ async fn slice1_three_execution_sites_common_refusal_on_same_data() {
     )
     .await;
 
-    // 1) Admin ungranted: 0 auto content & 0 tool body across all 3 sites.
-    for run in [srv_run, dev_run, ext_run] {
-        assert!(auto_serve_bodies(&wp, ws, run).await.is_empty());
-    }
-    assert!(tool_search_bodies(&wp, ws, srv_run, ch, srv, "SHARED")
-        .await
-        .is_empty());
-    assert_eq!(
-        eval_port_gate(&app, ws, &dev, &dev_h).await,
-        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeamMemoryNotGranted)
+    let state = AppState::new(
+        app.clone(),
+        "state-7788-s1".into(),
+        "ws://127.0.0.1:8000/ws",
     );
-    assert_eq!(
-        eval_port_gate(&app, ws, &ext, &ext_h).await,
-        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeamMemoryNotGranted)
-    );
+    let admin_p = human_principal(ws, admin);
 
-    // Positive control: admin grants all 3 -> server delivers marker, device & external allowed (0 body in verdict).
+    // 1) Admin ungranted: 0 auto content & 0 tool body across ALL THREE sites (server + simulated device & external).
+    for (run, ag) in [(srv_run, srv), (dev_run, dev.agent), (ext_run, ext.agent)] {
+        assert!(auto_serve_bodies(&wp, ws, run).await.is_empty());
+        assert!(tool_search_bodies(&wp, ws, run, ch, ag, "SHARED")
+            .await
+            .is_empty());
+    }
+    let dev_ungranted = sim_deliver(&app, &wp, ws, &dev, &dev_h, dev_run, ch, "SHARED").await;
+    assert_eq!(
+        dev_ungranted.verdict,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeamMemoryNotGranted)
+    );
+    assert!(dev_ungranted.auto_bodies.is_empty() && dev_ungranted.tool_bodies.is_empty());
+    let ext_ungranted = sim_deliver(&app, &wp, ws, &ext, &ext_h, ext_run, ch, "SHARED").await;
+    assert_eq!(
+        ext_ungranted.verdict,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeamMemoryNotGranted)
+    );
+    assert!(ext_ungranted.auto_bodies.is_empty() && ext_ungranted.tool_bodies.is_empty());
+
+    // Positive control: admin grants all 3 via API -> server + simulated device & external deliver
+    // SHARED_MARKER in BOTH auto delivery AND tool search (while port-gate verdict stays 2-key 0-body).
     for ag in [srv, dev.agent, ext.agent] {
-        set_grant(&su, ws, ag, admin).await;
+        let res = put_admin_team_memory_grant(
+            State(state.clone()),
+            Extension(admin_p.clone()),
+            Some(Extension(FullPersonSession)),
+            Path((ws.to_string(), ag.to_string())),
+        )
+        .await
+        .expect("grant")
+        .0;
+        assert!(res.changed && res.grant.can_read_team_memory);
     }
     assert!(auto_serve_bodies(&wp, ws, srv_run)
         .await
@@ -668,10 +738,16 @@ async fn slice1_three_execution_sites_common_refusal_on_same_data() {
         .await
         .iter()
         .any(|b| b.contains(SHARED_MARKER)));
-    assert!(eval_port_gate(&app, ws, &dev, &dev_h).await.allowed);
-    assert!(eval_port_gate(&app, ws, &ext, &ext_h).await.allowed);
+    let dev_ok = sim_deliver(&app, &wp, ws, &dev, &dev_h, dev_run, ch, "SHARED").await;
+    assert!(dev_ok.verdict.allowed);
+    assert!(dev_ok.auto_bodies.iter().any(|b| b.contains(SHARED_MARKER)));
+    assert!(dev_ok.tool_bodies.iter().any(|b| b.contains(SHARED_MARKER)));
+    let ext_ok = sim_deliver(&app, &wp, ws, &ext, &ext_h, ext_run, ch, "SHARED").await;
+    assert!(ext_ok.verdict.allowed);
+    assert!(ext_ok.auto_bodies.iter().any(|b| b.contains(SHARED_MARKER)));
+    assert!(ext_ok.tool_bodies.iter().any(|b| b.contains(SHARED_MARKER)));
 
-    // 2) Owner opt-out: 0 auto content & 0 tool body across all 3 sites.
+    // 2) Owner opt-out: 0 auto content & 0 tool body across ALL THREE sites.
     for ag in [srv, dev.agent, ext.agent] {
         sqlx::query(
             "UPDATE agent_team_memory_grant \
@@ -685,22 +761,26 @@ async fn slice1_three_execution_sites_common_refusal_on_same_data() {
         .await
         .expect("opt out");
     }
-    for run in [srv_run, dev_run, ext_run] {
+    for (run, ag) in [(srv_run, srv), (dev_run, dev.agent), (ext_run, ext.agent)] {
         assert!(auto_serve_bodies(&wp, ws, run).await.is_empty());
+        assert!(tool_search_bodies(&wp, ws, run, ch, ag, "SHARED")
+            .await
+            .is_empty());
     }
-    assert!(tool_search_bodies(&wp, ws, srv_run, ch, srv, "SHARED")
-        .await
-        .is_empty());
+    let dev_optout = sim_deliver(&app, &wp, ws, &dev, &dev_h, dev_run, ch, "SHARED").await;
     assert_eq!(
-        eval_port_gate(&app, ws, &dev, &dev_h).await,
+        dev_optout.verdict,
         AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeamMemoryNotGranted)
     );
+    assert!(dev_optout.auto_bodies.is_empty() && dev_optout.tool_bodies.is_empty());
+    let ext_optout = sim_deliver(&app, &wp, ws, &ext, &ext_h, ext_run, ch, "SHARED").await;
     assert_eq!(
-        eval_port_gate(&app, ws, &ext, &ext_h).await,
+        ext_optout.verdict,
         AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeamMemoryNotGranted)
     );
+    assert!(ext_optout.auto_bodies.is_empty() && ext_optout.tool_bodies.is_empty());
 
-    // Clear opt-out, then 3) Caller loses channel read access: 0 auto content & 0 tool body across all 3 sites.
+    // 3) Caller loses channel read access: 0 auto content & 0 tool body across ALL THREE sites.
     for ag in [srv, dev.agent, ext.agent] {
         sqlx::query(
             "UPDATE agent_team_memory_grant \
@@ -720,20 +800,166 @@ async fn slice1_three_execution_sites_common_refusal_on_same_data() {
         .execute(&su)
         .await
         .expect("leave");
-    for run in [srv_run, dev_run, ext_run] {
+    for (run, ag) in [(srv_run, srv), (dev_run, dev.agent), (ext_run, ext.agent)] {
         assert!(auto_serve_bodies(&wp, ws, run).await.is_empty());
+        assert!(tool_search_bodies(&wp, ws, run, ch, ag, "SHARED")
+            .await
+            .is_empty());
     }
-    assert!(tool_search_bodies(&wp, ws, srv_run, ch, srv, "SHARED")
+    let dev_left = sim_deliver(&app, &wp, ws, &dev, &dev_h, dev_run, ch, "SHARED").await;
+    assert_eq!(
+        dev_left.verdict,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::RequesterCannotReadChannel)
+    );
+    assert!(dev_left.auto_bodies.is_empty() && dev_left.tool_bodies.is_empty());
+    let ext_left = sim_deliver(&app, &wp, ws, &ext, &ext_h, ext_run, ch, "SHARED").await;
+    assert_eq!(
+        ext_left.verdict,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::RequesterCannotReadChannel)
+    );
+    assert!(ext_left.auto_bodies.is_empty() && ext_left.tool_bodies.is_empty());
+
+    // 4) R57 · ADR-0196:262 re-approval contrast:
+    //    (a) New external connection replaces previous connection -> 0 auto & 0 tool until admin re-approves.
+    join_channel(&su, ws, ch, owner, "member").await;
+    sqlx::query("UPDATE hosted_agent_connection SET status = 'disconnected', active_token_id = NULL WHERE id = $1")
+        .bind(ext.conn)
+        .execute(&su)
         .await
-        .is_empty());
+        .expect("disconnect old ext");
+    let (ext_conn2, ext_tok2) = attach_hosted_connection(&su, ws, ext.agent, owner, &[ch]).await;
+    let ext2 = HostedSite {
+        agent: ext.agent,
+        conn: ext_conn2,
+        token: ext_tok2,
+    };
+    let (ext_run2, _, ext_h2) = seed_run_with_lease(
+        &su,
+        ws,
+        ext2.agent,
+        Some(ext2.conn),
+        ch,
+        owner,
+        ch,
+        1800,
+        None,
+    )
+    .await;
+    let ext_new_conn_before =
+        sim_deliver(&app, &wp, ws, &ext2, &ext_h2, ext_run2, ch, "SHARED").await;
     assert_eq!(
-        eval_port_gate(&app, ws, &dev, &dev_h).await,
-        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::RequesterCannotReadChannel)
+        ext_new_conn_before.verdict,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeamMemoryNotGranted)
     );
+    assert!(auto_serve_bodies(&wp, ws, ext_run2).await.is_empty());
+    assert!(
+        tool_search_bodies(&wp, ws, ext_run2, ch, ext2.agent, "SHARED")
+            .await
+            .is_empty()
+    );
+    let reapproved_ext = put_admin_team_memory_grant(
+        State(state.clone()),
+        Extension(admin_p.clone()),
+        Some(Extension(FullPersonSession)),
+        Path((ws.to_string(), ext2.agent.to_string())),
+    )
+    .await
+    .expect("reapprove ext")
+    .0;
+    assert!(reapproved_ext.changed && reapproved_ext.grant.can_read_team_memory);
+    let ext_new_conn_after =
+        sim_deliver(&app, &wp, ws, &ext2, &ext_h2, ext_run2, ch, "SHARED").await;
+    assert!(ext_new_conn_after.verdict.allowed);
+    assert!(ext_new_conn_after
+        .auto_bodies
+        .iter()
+        .any(|b| b.contains(SHARED_MARKER)));
+    assert!(ext_new_conn_after
+        .tool_bodies
+        .iter()
+        .any(|b| b.contains(SHARED_MARKER)));
+
+    //    (b) Server-approved agent moves off-server (external connection attached) -> 0 auto & 0 tool until re-approved.
+    sqlx::query(
+        "UPDATE agent \
+            SET model = 'hosted-agent', base_url = 'https://hosted-agent.invalid/disabled', \
+                config = '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(srv)
+    .execute(&su)
+    .await
+    .expect("move srv off-server");
+    let (srv_conn, srv_tok) = attach_hosted_connection(&su, ws, srv, owner, &[ch]).await;
+    let srv_ext = HostedSite {
+        agent: srv,
+        conn: srv_conn,
+        token: srv_tok,
+    };
+    let (srv_ext_run, _, srv_ext_h) = seed_run_with_lease(
+        &su,
+        ws,
+        srv_ext.agent,
+        Some(srv_ext.conn),
+        ch,
+        owner,
+        ch,
+        1800,
+        None,
+    )
+    .await;
+    let srv_moved_before = sim_deliver(
+        &app,
+        &wp,
+        ws,
+        &srv_ext,
+        &srv_ext_h,
+        srv_ext_run,
+        ch,
+        "SHARED",
+    )
+    .await;
     assert_eq!(
-        eval_port_gate(&app, ws, &ext, &ext_h).await,
-        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::RequesterCannotReadChannel)
+        srv_moved_before.verdict,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeamMemoryNotGranted)
     );
+    assert!(auto_serve_bodies(&wp, ws, srv_ext_run).await.is_empty());
+    assert!(
+        tool_search_bodies(&wp, ws, srv_ext_run, ch, srv_ext.agent, "SHARED")
+            .await
+            .is_empty()
+    );
+    let reapproved_srv = put_admin_team_memory_grant(
+        State(state),
+        Extension(admin_p),
+        Some(Extension(FullPersonSession)),
+        Path((ws.to_string(), srv_ext.agent.to_string())),
+    )
+    .await
+    .expect("reapprove moved srv")
+    .0;
+    assert!(reapproved_srv.changed);
+    let srv_moved_after = sim_deliver(
+        &app,
+        &wp,
+        ws,
+        &srv_ext,
+        &srv_ext_h,
+        srv_ext_run,
+        ch,
+        "SHARED",
+    )
+    .await;
+    assert!(srv_moved_after.verdict.allowed);
+    assert!(srv_moved_after
+        .auto_bodies
+        .iter()
+        .any(|b| b.contains(SHARED_MARKER)));
+    assert!(srv_moved_after
+        .tool_bodies
+        .iter()
+        .any(|b| b.contains(SHARED_MARKER)));
 }
 
 #[tokio::test]
@@ -743,7 +969,7 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
     ensure_schema_and_roles();
     let su = superuser_pool_with_max(6).await;
     let app = momo_app_pool_with_max(6).await;
-    let wp = worker_pool().await;
+    let wp = momo_worker_pool_with_max(6).await;
 
     let ws = seed_ws(&su).await;
     let ws_other = seed_ws(&su).await;
@@ -763,9 +989,13 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
     )
     .await;
     join_channel(&su, ws, ch_shared, ch_admin, "admin").await;
+    // Teammate-only private channel (owner is NOT a member — ADR-0196:312 contrast).
+    let ch_teammate_only =
+        seed_channel(&su, ws, "private", "tm-only-7788", &[admin, teammate]).await;
     let ch_owner_only = seed_channel(&su, ws, "private", "owner-only-7788", &[owner]).await;
     let ch_other = seed_channel(&su, ws, "public", "other-7788", &[admin, owner, teammate]).await;
     seed_memory(&su, ws, ch_shared, teammate, SHARED_MARKER).await;
+    seed_memory(&su, ws, ch_teammate_only, teammate, TEAMMATE_ONLY_MARKER).await;
     seed_memory(&su, ws, ch_owner_only, owner, OWNER_ONLY_MARKER).await;
 
     let dev = seed_hosted_site(&su, ws, owner, "personal", true, &[ch_shared, ch_other]).await;
@@ -780,8 +1010,25 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
     .expect("approve dm");
     let ext_personal =
         seed_hosted_site(&su, ws, owner, "personal", false, &[ch_shared, ch_other]).await;
-    set_grant(&su, ws, dev.agent, admin).await;
-    set_grant(&su, ws, ext_personal.agent, admin).await;
+
+    let state = AppState::new(
+        app.clone(),
+        "state-7788-s2".into(),
+        "ws://127.0.0.1:8000/ws",
+    );
+    let admin_p = human_principal(ws, admin);
+    for ag in [dev.agent, ext_personal.agent] {
+        let granted = put_admin_team_memory_grant(
+            State(state.clone()),
+            Extension(admin_p.clone()),
+            Some(Extension(FullPersonSession)),
+            Path((ws.to_string(), ag.to_string())),
+        )
+        .await
+        .expect("main grant")
+        .0;
+        assert!(granted.changed && granted.grant.can_read_team_memory);
+    }
 
     let (tm_dm_run, _, tm_dm_h) = seed_run_with_lease(
         &su,
@@ -795,7 +1042,7 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
         Some("teammate"),
     )
     .await;
-    let (_, _, ext_tm_h) = seed_run_with_lease(
+    let (ext_tm_run, _, ext_tm_h) = seed_run_with_lease(
         &su,
         ws,
         ext_personal.agent,
@@ -808,16 +1055,31 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
     )
     .await;
 
-    // Before separate device-delivery grant: teammate gets 0 auto content & TeammateJobClosed.
+    // Before separate device-delivery grant: teammate gets 0 auto content & 0 tool body & TeammateJobClosed.
     assert!(auto_serve_bodies(&wp, ws, tm_dm_run).await.is_empty());
+    assert!(
+        tool_search_bodies(&wp, ws, tm_dm_run, dm_teammate_dev, dev.agent, "7788")
+            .await
+            .is_empty()
+    );
+    let before_dev = sim_deliver(
+        &app,
+        &wp,
+        ws,
+        &dev,
+        &tm_dm_h,
+        tm_dm_run,
+        dm_teammate_dev,
+        "7788",
+    )
+    .await;
     assert_eq!(
-        eval_port_gate(&app, ws, &dev, &tm_dm_h).await,
+        before_dev.verdict,
         AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
     );
+    assert!(before_dev.auto_bodies.is_empty() && before_dev.tool_bodies.is_empty());
 
-    // Real permission-matrix refusals on PUT .../teammate-device-delivery (non-admin owner, channel admin,
-    // member, guest, agent, foreign-ws admin -> 403; non-local external agent -> 409).
-    let state = AppState::new(app.clone(), "state-7788".into(), "ws://127.0.0.1:8000/ws");
+    // Permission-matrix refusals on PUT .../teammate-device-delivery (6 non-admin roles -> 403; non-local -> 409).
     for (p_ws, member, kind) in [
         (ws, owner, PrincipalKind::Human),
         (ws, ch_admin, PrincipalKind::Human),
@@ -844,13 +1106,6 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
         .expect_err("non-admin must be 403");
         assert_eq!(err.status, StatusCode::FORBIDDEN);
     }
-    let admin_p = Principal {
-        kind: PrincipalKind::Human,
-        member_id: admin,
-        workspace_id: ws,
-        token_id: None,
-        scopes: vec![],
-    };
     let non_local_err = put_teammate_device_delivery(
         State(state.clone()),
         Extension(admin_p.clone()),
@@ -866,7 +1121,7 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
         Some(CODE_TEAM_MEMORY_DEVICE_DELIVERY_NOT_LOCAL_MACHINE)
     );
 
-    // Concurrent duplicate PUT requests -> effect applied ONCE (1 changed=true, 1 changed=false, 1 audit row).
+    // Concurrent duplicate PUT requests -> effect applied ONCE (1 changed=true, 1 audit row).
     let (r1, r2) = tokio::join!(
         put_teammate_device_delivery(
             State(state.clone()),
@@ -890,20 +1145,205 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
         "concurrent duplicate must apply once"
     );
     assert!(j1.grant.teammate_device_delivery_allowed && j2.grant.teammate_device_delivery_allowed);
+    let dup_audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = $2 AND target_id = $3",
+    )
+    .bind(ws)
+    .bind(AUDIT_AGENT_TEAM_MEMORY_TEAMMATE_DEVICE_DELIVERY)
+    .bind(dev.agent)
+    .fetch_one(&su)
+    .await
+    .expect("audit count");
+    assert_eq!(dup_audits, 1, "concurrent duplicate must write 1 audit row");
 
-    // After separate grant: teammate narrows to caller-readable only (owner-only 0), port gate allowed (0 body),
-    // while pure external personal agent STILL refuses teammate.
-    let served = auto_serve_bodies(&wp, ws, tm_dm_run).await;
-    assert!(served.iter().any(|b| b.contains(SHARED_MARKER)));
-    assert!(!served.iter().any(|b| b.contains(OWNER_ONLY_MARKER)));
-    assert!(eval_port_gate(&app, ws, &dev, &tm_dm_h).await.allowed);
+    // After separate grant: BOTH simulated auto delivery AND simulated tool search deliver
+    // SHARED_MARKER + TEAMMATE_ONLY_MARKER (owner cannot read!) and ZERO OWNER_ONLY_MARKER;
+    // pure external personal agent STILL refuses teammate (0 auto & 0 tool).
+    let after_dev = sim_deliver(
+        &app,
+        &wp,
+        ws,
+        &dev,
+        &tm_dm_h,
+        tm_dm_run,
+        dm_teammate_dev,
+        "7788",
+    )
+    .await;
+    assert!(after_dev.verdict.allowed);
+    for (kind, bodies) in [
+        ("auto", &after_dev.auto_bodies),
+        ("tool", &after_dev.tool_bodies),
+    ] {
+        assert!(
+            bodies.iter().any(|b| b.contains(SHARED_MARKER)),
+            "{kind} must include shared marker"
+        );
+        assert!(
+            bodies.iter().any(|b| b.contains(TEAMMATE_ONLY_MARKER)),
+            "{kind} must include teammate-only marker"
+        );
+        assert!(
+            !bodies.iter().any(|b| b.contains(OWNER_ONLY_MARKER)),
+            "{kind} must exclude owner-only marker"
+        );
+    }
+    let ext_tm_res = sim_deliver(
+        &app,
+        &wp,
+        ws,
+        &ext_personal,
+        &ext_tm_h,
+        ext_tm_run,
+        ch_shared,
+        "7788",
+    )
+    .await;
     assert_eq!(
-        eval_port_gate(&app, ws, &ext_personal, &ext_tm_h).await,
+        ext_tm_res.verdict,
         AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
     );
+    assert!(
+        tool_search_bodies(&wp, ws, ext_tm_run, ch_shared, ext_personal.agent, "7788")
+            .await
+            .is_empty()
+    );
 
-    // Other-channel lease & expired lease & archived channel & private-without-caller refusals.
-    let (_, _, wrong_ch_h) = seed_run_with_lease(
+    // R57 · ADR-0196:262-263 binding contrast:
+    // (a) Changing device id invalidates approval (0 auto, 0 tool, TeammateJobClosed) until main + device re-approved.
+    sqlx::query(
+        "UPDATE agent SET subscription_device_id = 'dev7788-newdev' \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(dev.agent)
+    .execute(&su)
+    .await
+    .expect("swap device id");
+    let dev_changed = sim_deliver(
+        &app,
+        &wp,
+        ws,
+        &dev,
+        &tm_dm_h,
+        tm_dm_run,
+        dm_teammate_dev,
+        "7788",
+    )
+    .await;
+    assert_eq!(
+        dev_changed.verdict,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
+    );
+    assert!(auto_serve_bodies(&wp, ws, tm_dm_run).await.is_empty());
+    assert!(
+        tool_search_bodies(&wp, ws, tm_dm_run, dm_teammate_dev, dev.agent, "7788")
+            .await
+            .is_empty()
+    );
+    let re_main_1 = put_admin_team_memory_grant(
+        State(state.clone()),
+        Extension(admin_p.clone()),
+        Some(Extension(FullPersonSession)),
+        Path((ws.to_string(), dev.agent.to_string())),
+    )
+    .await
+    .expect("reapprove main after device swap")
+    .0;
+    assert!(re_main_1.changed && !re_main_1.grant.teammate_device_delivery_allowed);
+    assert_eq!(
+        eval_port_gate(&app, ws, &dev, &tm_dm_h).await,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
+    );
+    let re_dev_1 = put_teammate_device_delivery(
+        State(state.clone()),
+        Extension(admin_p.clone()),
+        Some(Extension(FullPersonSession)),
+        Path((ws.to_string(), dev.agent.to_string())),
+        Json(PutTeammateDeviceDeliveryRequest { allowed: true }),
+    )
+    .await
+    .expect("reapprove device delivery")
+    .0;
+    assert!(re_dev_1.changed && re_dev_1.grant.teammate_device_delivery_allowed);
+    let dev_restored_1 = sim_deliver(
+        &app,
+        &wp,
+        ws,
+        &dev,
+        &tm_dm_h,
+        tm_dm_run,
+        dm_teammate_dev,
+        "7788",
+    )
+    .await;
+    assert!(
+        dev_restored_1.verdict.allowed
+            && dev_restored_1
+                .tool_bodies
+                .iter()
+                .any(|b| b.contains(TEAMMATE_ONLY_MARKER))
+    );
+
+    // (b) Changing harness/model (`claude_code` -> `codex`) invalidates approval until re-approved.
+    sqlx::query(
+        "UPDATE agent SET subscription_harness = 'codex' \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(dev.agent)
+    .execute(&su)
+    .await
+    .expect("swap harness");
+    let model_changed = sim_deliver(
+        &app,
+        &wp,
+        ws,
+        &dev,
+        &tm_dm_h,
+        tm_dm_run,
+        dm_teammate_dev,
+        "7788",
+    )
+    .await;
+    assert_eq!(
+        model_changed.verdict,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
+    );
+    assert!(auto_serve_bodies(&wp, ws, tm_dm_run).await.is_empty());
+    assert!(
+        tool_search_bodies(&wp, ws, tm_dm_run, dm_teammate_dev, dev.agent, "7788")
+            .await
+            .is_empty()
+    );
+    assert!(
+        put_admin_team_memory_grant(
+            State(state.clone()),
+            Extension(admin_p.clone()),
+            Some(Extension(FullPersonSession)),
+            Path((ws.to_string(), dev.agent.to_string())),
+        )
+        .await
+        .expect("reapprove main after model swap")
+        .0
+        .changed
+    );
+    assert!(
+        put_teammate_device_delivery(
+            State(state.clone()),
+            Extension(admin_p.clone()),
+            Some(Extension(FullPersonSession)),
+            Path((ws.to_string(), dev.agent.to_string())),
+            Json(PutTeammateDeviceDeliveryRequest { allowed: true }),
+        )
+        .await
+        .expect("reapprove device after model swap")
+        .0
+        .changed
+    );
+
+    // Other-channel lease, expired lease, and archived channel refusals (0 auto & 0 tool).
+    let (wrong_ch_run, _, wrong_ch_h) = seed_run_with_lease(
         &su,
         ws,
         dev.agent,
@@ -915,11 +1355,24 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
         Some("teammate"),
     )
     .await;
+    let wrong_ch_res = sim_deliver(
+        &app,
+        &wp,
+        ws,
+        &dev,
+        &wrong_ch_h,
+        wrong_ch_run,
+        ch_shared,
+        "7788",
+    )
+    .await;
     assert_eq!(
-        eval_port_gate(&app, ws, &dev, &wrong_ch_h).await,
+        wrong_ch_res.verdict,
         AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::RunNotOwnedByConnection)
     );
-    let (_, _, expired_h) = seed_run_with_lease(
+    assert!(wrong_ch_res.auto_bodies.is_empty() && wrong_ch_res.tool_bodies.is_empty());
+
+    let (expired_run, _, expired_h) = seed_run_with_lease(
         &su,
         ws,
         dev.agent,
@@ -931,10 +1384,23 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
         Some("teammate"),
     )
     .await;
+    let expired_res = sim_deliver(
+        &app,
+        &wp,
+        ws,
+        &dev,
+        &expired_h,
+        expired_run,
+        ch_shared,
+        "7788",
+    )
+    .await;
     assert_eq!(
-        eval_port_gate(&app, ws, &dev, &expired_h).await,
+        expired_res.verdict,
         AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::RunNotActive)
     );
+    assert!(expired_res.auto_bodies.is_empty() && expired_res.tool_bodies.is_empty());
+
     let ch_arch = seed_channel(
         &su,
         ws,
@@ -943,9 +1409,15 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
         &[admin, owner, teammate, dev.agent],
     )
     .await;
-    sqlx::query("UPDATE hosted_agent_connection SET approved_channel_ids = array_append(approved_channel_ids, $2) WHERE id = $1")
-        .bind(dev.conn).bind(ch_arch).execute(&su).await.expect("approve arch");
-    let (_, _, arch_h) = seed_run_with_lease(
+    sqlx::query(
+        "UPDATE hosted_agent_connection SET approved_channel_ids = array_append(approved_channel_ids, $2) WHERE id = $1",
+    )
+    .bind(dev.conn)
+    .bind(ch_arch)
+    .execute(&su)
+    .await
+    .expect("approve arch");
+    let (arch_run, _, arch_h) = seed_run_with_lease(
         &su,
         ws,
         dev.agent,
@@ -962,27 +1434,75 @@ async fn slice2_device_teammate_delivery_lease_recheck_and_concurrency_races() {
         .execute(&su)
         .await
         .expect("archive");
+    let arch_res = sim_deliver(&app, &wp, ws, &dev, &arch_h, arch_run, ch_arch, "7788").await;
     assert_eq!(
-        eval_port_gate(&app, ws, &dev, &arch_h).await,
+        arch_res.verdict,
         AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::ChannelNotApproved)
     );
+    assert!(arch_res.auto_bodies.is_empty() && arch_res.tool_bodies.is_empty());
 
-    // Concurrent revocation race: revoke device delivery concurrently with gate evaluation;
-    // after revoke finishes, gate & auto-serve MUST both be closed (0 content, 0 writes).
-    let (rev_res, _race_v) = tokio::join!(
-        put_teammate_device_delivery(
-            State(state.clone()),
+    // Fixed-order concurrent revocation race (revocation commits FIRST while delivery task is live):
+    // assert DIRECTLY on the in-flight delivery task's own verdict, auto bodies, and tool bodies.
+    let start_barrier = Arc::new(Barrier::new(2));
+    let (revoked_tx, revoked_rx) = oneshot::channel::<()>();
+    let rev_barrier = start_barrier.clone();
+    let rev_state = state.clone();
+    let rev_agent = dev.agent;
+    let revoke_task = tokio::spawn(async move {
+        rev_barrier.wait().await;
+        let out = put_teammate_device_delivery(
+            State(rev_state),
             Extension(admin_p),
             Some(Extension(FullPersonSession)),
-            Path((ws.to_string(), dev.agent.to_string())),
+            Path((ws.to_string(), rev_agent.to_string())),
             Json(PutTeammateDeviceDeliveryRequest { allowed: false }),
-        ),
-        eval_port_gate(&app, ws, &dev, &tm_dm_h),
-    );
-    assert!(rev_res.expect("revoke").0.changed);
-    assert!(auto_serve_bodies(&wp, ws, tm_dm_run).await.is_empty());
+        )
+        .await
+        .expect("concurrent revoke")
+        .0;
+        let _ = revoked_tx.send(());
+        out
+    });
+    let deliver_barrier = start_barrier;
+    let deliver_app = app.clone();
+    let deliver_wp = wp.clone();
+    let deliver_dev = dev.clone();
+    let deliver_handle = tm_dm_h.clone();
+    let deliver_task = tokio::spawn(async move {
+        deliver_barrier.wait().await;
+        revoked_rx.await.expect("revocation completed first");
+        let sim = sim_deliver(
+            &deliver_app,
+            &deliver_wp,
+            ws,
+            &deliver_dev,
+            &deliver_handle,
+            tm_dm_run,
+            dm_teammate_dev,
+            "7788",
+        )
+        .await;
+        let direct_auto = auto_serve_bodies(&deliver_wp, ws, tm_dm_run).await;
+        let direct_tool = tool_search_bodies(
+            &deliver_wp,
+            ws,
+            tm_dm_run,
+            dm_teammate_dev,
+            deliver_dev.agent,
+            "7788",
+        )
+        .await;
+        (sim, direct_auto, direct_tool)
+    });
+
+    let rev_out = revoke_task.await.expect("revoke join");
+    let (race_sim, race_direct_auto, race_direct_tool) = deliver_task.await.expect("deliver join");
+    assert!(rev_out.changed && !rev_out.grant.teammate_device_delivery_allowed);
     assert_eq!(
-        eval_port_gate(&app, ws, &dev, &tm_dm_h).await,
-        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed)
+        race_sim.verdict,
+        AgentPortMemoryGateVerdict::refused(AgentPortMemoryGateCode::TeammateJobClosed),
+        "in-flight delivery after committed revocation must be refused directly"
     );
+    assert!(race_sim.auto_bodies.is_empty() && race_sim.tool_bodies.is_empty());
+    assert!(race_direct_auto.is_empty() && race_direct_tool.is_empty());
 }

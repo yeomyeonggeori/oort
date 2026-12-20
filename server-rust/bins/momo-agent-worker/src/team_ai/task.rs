@@ -693,24 +693,8 @@ impl AgentWorker {
                     )
                     .await
                 {
-                    Ok((outcome, channels)) => {
-                        trace.reads.record(&outcome, &channels);
-                        if !channels.is_empty() {
-                            if let Err(error) = self
-                                .snapshot_helper_read_floors(
-                                    workspace_id,
-                                    agent,
-                                    &channels,
-                                    &mut trace.read_floors,
-                                )
-                                .await
-                            {
-                                retry = Some(format!(
-                                    "team ai task read floor snapshot failed: {error}"
-                                ));
-                                break;
-                            }
-                        }
+                    Ok((outcome, channels, floors)) => {
+                        trace.record_read_tool_result(&outcome, &channels, floors);
                         trace.tools.push(name.clone());
                         trace.tool_codes.push(outcome.code());
                         results.push(outcome.render(&name));
