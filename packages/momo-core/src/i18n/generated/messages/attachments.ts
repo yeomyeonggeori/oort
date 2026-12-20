@@ -51,8 +51,27 @@ export const messageKeys = [
   "attachments.lightbox.previous",
   "attachments.lightbox.sentAt",
   "attachments.lightbox.thumbnail",
+  "attachments.mediaList.back",
+  "attachments.mediaList.countCappedShort",
+  "attachments.mediaList.countShort",
+  "attachments.mediaList.emptyDetail",
+  "attachments.mediaList.emptyHeadline",
+  "attachments.mediaList.errorDetail",
+  "attachments.mediaList.errorHeadline",
+  "attachments.mediaList.loading",
+  "attachments.mediaList.loadMoreFailed",
+  "attachments.mediaList.offlineEmptyDetail",
+  "attachments.mediaList.offlineHeadline",
+  "attachments.mediaList.offlineKeptDetail",
+  "attachments.mediaList.retry",
+  "attachments.mediaList.tilePhoto",
+  "attachments.mediaList.tileUnsupported",
+  "attachments.mediaList.tileVideo",
+  "attachments.mediaList.tileVideoNoDuration",
+  "attachments.mediaList.title",
   "attachments.mediaList.totalCapped",
   "attachments.mediaList.totalCount",
+  "attachments.mediaList.unsupportedDetail",
   "attachments.menu.camera",
   "attachments.menu.cameraHint",
   "attachments.menu.file",
@@ -165,6 +184,10 @@ export const messageKeys = [
   "attachments.viewer.back",
   "attachments.viewer.caption",
   "attachments.viewer.captionLabel",
+  "attachments.viewer.fractionCaption",
+  "attachments.viewer.fractionCaptionCapped",
+  "attachments.viewer.fractionCaptionCappedLabel",
+  "attachments.viewer.fractionCaptionLabel",
   "attachments.viewer.mixedCaption",
   "attachments.viewer.mixedCaptionLabel",
   "attachments.viewer.photoThumbHint",
@@ -262,12 +285,45 @@ export const argumentSpecs = {
   "attachments.lightbox.thumbnail": {
     "position": "string"
   },
+  "attachments.mediaList.back": {},
+  "attachments.mediaList.countCappedShort": {
+    "count": "number"
+  },
+  "attachments.mediaList.countShort": {
+    "count": "number"
+  },
+  "attachments.mediaList.emptyDetail": {},
+  "attachments.mediaList.emptyHeadline": {},
+  "attachments.mediaList.errorDetail": {},
+  "attachments.mediaList.errorHeadline": {},
+  "attachments.mediaList.loading": {},
+  "attachments.mediaList.loadMoreFailed": {},
+  "attachments.mediaList.offlineEmptyDetail": {},
+  "attachments.mediaList.offlineHeadline": {},
+  "attachments.mediaList.offlineKeptDetail": {},
+  "attachments.mediaList.retry": {},
+  "attachments.mediaList.tilePhoto": {
+    "name": "string"
+  },
+  "attachments.mediaList.tileUnsupported": {
+    "format": "string",
+    "name": "string"
+  },
+  "attachments.mediaList.tileVideo": {
+    "duration": "string",
+    "name": "string"
+  },
+  "attachments.mediaList.tileVideoNoDuration": {
+    "name": "string"
+  },
+  "attachments.mediaList.title": {},
   "attachments.mediaList.totalCapped": {
     "count": "number"
   },
   "attachments.mediaList.totalCount": {
     "count": "number"
   },
+  "attachments.mediaList.unsupportedDetail": {},
   "attachments.menu.camera": {},
   "attachments.menu.cameraHint": {},
   "attachments.menu.file": {},
@@ -455,6 +511,22 @@ export const argumentSpecs = {
     "position": "number",
     "total": "number"
   },
+  "attachments.viewer.fractionCaption": {
+    "position": "number",
+    "total": "number"
+  },
+  "attachments.viewer.fractionCaptionCapped": {
+    "position": "number",
+    "total": "number"
+  },
+  "attachments.viewer.fractionCaptionCappedLabel": {
+    "position": "number",
+    "total": "number"
+  },
+  "attachments.viewer.fractionCaptionLabel": {
+    "position": "number",
+    "total": "number"
+  },
   "attachments.viewer.mixedCaption": {
     "position": "number",
     "total": "number"
@@ -523,8 +595,27 @@ export interface MessageArgs {
   "attachments.lightbox.previous": Record<string, never>;
   "attachments.lightbox.sentAt": { date: string; time: string };
   "attachments.lightbox.thumbnail": { position: string };
+  "attachments.mediaList.back": Record<string, never>;
+  "attachments.mediaList.countCappedShort": { count: number };
+  "attachments.mediaList.countShort": { count: number };
+  "attachments.mediaList.emptyDetail": Record<string, never>;
+  "attachments.mediaList.emptyHeadline": Record<string, never>;
+  "attachments.mediaList.errorDetail": Record<string, never>;
+  "attachments.mediaList.errorHeadline": Record<string, never>;
+  "attachments.mediaList.loading": Record<string, never>;
+  "attachments.mediaList.loadMoreFailed": Record<string, never>;
+  "attachments.mediaList.offlineEmptyDetail": Record<string, never>;
+  "attachments.mediaList.offlineHeadline": Record<string, never>;
+  "attachments.mediaList.offlineKeptDetail": Record<string, never>;
+  "attachments.mediaList.retry": Record<string, never>;
+  "attachments.mediaList.tilePhoto": { name: string };
+  "attachments.mediaList.tileUnsupported": { format: string; name: string };
+  "attachments.mediaList.tileVideo": { duration: string; name: string };
+  "attachments.mediaList.tileVideoNoDuration": { name: string };
+  "attachments.mediaList.title": Record<string, never>;
   "attachments.mediaList.totalCapped": { count: number };
   "attachments.mediaList.totalCount": { count: number };
+  "attachments.mediaList.unsupportedDetail": Record<string, never>;
   "attachments.menu.camera": Record<string, never>;
   "attachments.menu.cameraHint": Record<string, never>;
   "attachments.menu.file": Record<string, never>;
@@ -637,6 +728,10 @@ export interface MessageArgs {
   "attachments.viewer.back": Record<string, never>;
   "attachments.viewer.caption": { position: number; total: number };
   "attachments.viewer.captionLabel": { position: number; total: number };
+  "attachments.viewer.fractionCaption": { position: number; total: number };
+  "attachments.viewer.fractionCaptionCapped": { position: number; total: number };
+  "attachments.viewer.fractionCaptionCappedLabel": { position: number; total: number };
+  "attachments.viewer.fractionCaptionLabel": { position: number; total: number };
   "attachments.viewer.mixedCaption": { position: number; total: number };
   "attachments.viewer.mixedCaptionLabel": { position: number; total: number };
   "attachments.viewer.photoThumbHint": Record<string, never>;

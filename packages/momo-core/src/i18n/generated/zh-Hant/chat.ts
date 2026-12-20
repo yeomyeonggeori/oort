@@ -2,6 +2,24 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "chat.info.mediaHint": [
+    {
+      "type": 0,
+      "value": "查看此對話的所有照片與影片。"
+    }
+  ],
+  "chat.menu.media": [
+    {
+      "type": 0,
+      "value": "照片與影片"
+    }
+  ],
+  "chat.menu.openMediaHint": [
+    {
+      "type": 0,
+      "value": "開啟此對話的照片與影片列表。"
+    }
+  ],
   "chat.personalCall.destination": [
     {
       "type": 0,

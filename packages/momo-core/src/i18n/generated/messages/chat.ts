@@ -155,6 +155,7 @@ export const messageKeys = [
   "chat.info.agentKind",
   "chat.info.back",
   "chat.info.dmAgents",
+  "chat.info.mediaHint",
   "chat.info.owner",
   "chat.info.ownerUnknown",
   "chat.info.privateChannel",
@@ -186,8 +187,10 @@ export const messageKeys = [
   "chat.menu.dismiss",
   "chat.menu.infoChannel",
   "chat.menu.infoConversation",
+  "chat.menu.media",
   "chat.menu.openDelegateHint",
   "chat.menu.openInfoHint",
+  "chat.menu.openMediaHint",
   "chat.menu.openPinsHint",
   "chat.pending.sending",
   "chat.personalAgent.received",
@@ -532,6 +535,7 @@ export const argumentSpecs = {
   "chat.info.agentKind": {},
   "chat.info.back": {},
   "chat.info.dmAgents": {},
+  "chat.info.mediaHint": {},
   "chat.info.owner": {
     "name": "string"
   },
@@ -581,10 +585,12 @@ export const argumentSpecs = {
   "chat.menu.dismiss": {},
   "chat.menu.infoChannel": {},
   "chat.menu.infoConversation": {},
+  "chat.menu.media": {},
   "chat.menu.openDelegateHint": {},
   "chat.menu.openInfoHint": {
     "label": "string"
   },
+  "chat.menu.openMediaHint": {},
   "chat.menu.openPinsHint": {},
   "chat.pending.sending": {},
   "chat.personalAgent.received": {},
@@ -909,6 +915,7 @@ export interface MessageArgs {
   "chat.info.agentKind": Record<string, never>;
   "chat.info.back": Record<string, never>;
   "chat.info.dmAgents": Record<string, never>;
+  "chat.info.mediaHint": Record<string, never>;
   "chat.info.owner": { name: string };
   "chat.info.ownerUnknown": Record<string, never>;
   "chat.info.privateChannel": Record<string, never>;
@@ -940,8 +947,10 @@ export interface MessageArgs {
   "chat.menu.dismiss": Record<string, never>;
   "chat.menu.infoChannel": Record<string, never>;
   "chat.menu.infoConversation": Record<string, never>;
+  "chat.menu.media": Record<string, never>;
   "chat.menu.openDelegateHint": Record<string, never>;
   "chat.menu.openInfoHint": { label: string };
+  "chat.menu.openMediaHint": Record<string, never>;
   "chat.menu.openPinsHint": Record<string, never>;
   "chat.pending.sending": Record<string, never>;
   "chat.personalAgent.received": Record<string, never>;

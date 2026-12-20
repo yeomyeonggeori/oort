@@ -474,6 +474,144 @@ export const catalog: MessageCatalog = {
       "value": "position"
     }
   ],
+  "attachments.mediaList.back": [
+    {
+      "type": 0,
+      "value": "Back"
+    }
+  ],
+  "attachments.mediaList.countCappedShort": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "attachments.mediaList.countShort": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "attachments.mediaList.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Photos and videos shared in this conversation will appear here."
+    }
+  ],
+  "attachments.mediaList.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No photos or videos yet"
+    }
+  ],
+  "attachments.mediaList.errorDetail": [
+    {
+      "type": 0,
+      "value": "Please try again in a moment."
+    }
+  ],
+  "attachments.mediaList.errorHeadline": [
+    {
+      "type": 0,
+      "value": "Couldn't load photos and videos"
+    }
+  ],
+  "attachments.mediaList.loading": [
+    {
+      "type": 0,
+      "value": "Loading photos and videos"
+    }
+  ],
+  "attachments.mediaList.loadMoreFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load more items"
+    }
+  ],
+  "attachments.mediaList.offlineEmptyDetail": [
+    {
+      "type": 0,
+      "value": "Reconnect to load photos and videos."
+    }
+  ],
+  "attachments.mediaList.offlineHeadline": [
+    {
+      "type": 0,
+      "value": "You're offline"
+    }
+  ],
+  "attachments.mediaList.offlineKeptDetail": [
+    {
+      "type": 0,
+      "value": "Showing items already loaded."
+    }
+  ],
+  "attachments.mediaList.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "attachments.mediaList.tilePhoto": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", photo"
+    }
+  ],
+  "attachments.mediaList.tileUnsupported": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "format"
+    }
+  ],
+  "attachments.mediaList.tileVideo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", video, "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "attachments.mediaList.tileVideoNoDuration": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", video"
+    }
+  ],
+  "attachments.mediaList.title": [
+    {
+      "type": 0,
+      "value": "Photos & videos"
+    }
+  ],
   "attachments.mediaList.totalCapped": [
     {
       "type": 2,
@@ -515,6 +653,12 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "attachments.mediaList.unsupportedDetail": [
+    {
+      "type": 0,
+      "value": "This format can't be viewed directly on this device."
     }
   ],
   "attachments.menu.camera": [
@@ -1606,6 +1750,86 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Photo "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "attachments.viewer.fractionCaption": [
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
+  "attachments.viewer.fractionCaptionCapped": [
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "attachments.viewer.fractionCaptionCappedLabel": [
+    {
+      "type": 0,
+      "value": "Item "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "attachments.viewer.fractionCaptionLabel": [
+    {
+      "type": 0,
+      "value": "Item "
     },
     {
       "type": 2,
