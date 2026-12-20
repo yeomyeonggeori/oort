@@ -7,6 +7,7 @@
 //! | `the_login_wire_constants_are_the_servers` | client id, the five loopback ports, callback path, resource path, the requested scopes = the scopes the closed table routes (in the server's order), the MCP era, both envelope prefixes | either side changes one without the other |
 //! | `the_routes_the_cli_calls_are_exactly_the_closed_table` | the eighteen (method, template) pairs equal `DEV_ROUTE_TABLE` minus the remaining work-item close row | the server renames or closes a row, or the CLI calls a route off the table |
 //! | `the_envelope_grammar_is_the_servers` | what the server mints, the CLI parses; the CLI and the server's workspace readers agree on good and bad strings | the grammar differs on either side |
+//! | `the_screen_contract_doc_matches_the_closed_table_and_stays_secret_free` | `docs/api/dev-access-screen-contract.md` preserves the #7450 baseline, matches `DEV_ROUTE_TABLE`/`DEV_SCOPES`/`Route::ALL`/`NOT_YET_A_COMMAND`/`REQUESTED_SCOPES`, keeps relative links valid, and carries zero credential examples | either side drifts from the doc, a doc link breaks, or a credential envelope appears in the doc |
 
 use std::collections::BTreeSet;
 
@@ -142,5 +143,113 @@ fn the_envelope_grammar_is_the_servers() {
                 assert_eq!(server_refresh, None, "{sample:?}");
             }
         }
+    }
+}
+
+#[test]
+fn the_screen_contract_doc_matches_the_closed_table_and_stays_secret_free() {
+    let doc_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api");
+    let doc = std::fs::read_to_string(doc_dir.join("dev-access-screen-contract.md"))
+        .expect("read docs/api/dev-access-screen-contract.md");
+    let (preserved, current) = doc
+        .split_once("## 업무 읽기 이후 현행 기준 대조 (#7873")
+        .expect("separate #7873 section");
+
+    for anchor in [
+        "adbc536dcde040172d600250f50cf34af2c70ddb",
+        "465a4ad69e31741a03d35e36e8670d778d33308d",
+        "## 장면별 대기 조건",
+        "| S15 멤버 보기 |",
+    ] {
+        assert!(preserved.contains(anchor), "missing preserved #{anchor}");
+    }
+
+    let (_, table_section) = current
+        .split_once("### 경로별 대조표 (L1~L19)")
+        .expect("route comparison table");
+    let table_body = table_section
+        .split_once("\n### ")
+        .map_or(table_section, |(head, _)| head);
+
+    let mut rows = Vec::new();
+    let mut pr7846_pending = BTreeSet::new();
+    let mut engine_pending = BTreeSet::new();
+    for line in table_body.lines() {
+        if !line.starts_with("| L") {
+            continue;
+        }
+        let cols: Vec<&str> = line.split('|').map(str::trim).collect();
+        assert!(cols.len() >= 7, "malformed table row: {line}");
+        let route_cell = cols[2].trim_matches('`');
+        let (method, template) = route_cell.split_once(' ').expect("method and template");
+        let scope = cols[3].trim_matches('`');
+        rows.push((method, template, scope));
+        if cols[4].contains("NOT_YET_A_COMMAND") {
+            pr7846_pending.insert((method, template));
+        }
+        if cols[5].contains("NOT_YET_A_COMMAND") {
+            engine_pending.insert((method, template));
+        }
+    }
+
+    let server_rows: Vec<(&str, &str, &str)> = DEV_ROUTE_TABLE
+        .iter()
+        .map(|route| (route.method, route.template, route.scope))
+        .collect();
+    assert_eq!(rows, server_rows);
+    assert_eq!(
+        pr7846_pending,
+        BTreeSet::from([
+            ("POST", "/v1/workspaces/{ws}/work-items"),
+            ("POST", "/v1/workspaces/{ws}/work-items/{number}/close"),
+        ])
+    );
+    assert_eq!(engine_pending, NOT_YET_A_COMMAND.into_iter().collect());
+    assert_eq!(rows.len() - engine_pending.len(), Route::ALL.len());
+    for scope in DEV_SCOPES {
+        assert!(current.contains(scope), "missing scope {scope}");
+    }
+    assert!(current.contains(&format!(
+        "| {} | {} | {} | {} (",
+        DEV_ROUTE_TABLE.len(),
+        DEV_SCOPES.len(),
+        Route::ALL.len(),
+        NOT_YET_A_COMMAND.len(),
+    )));
+    assert!(current.contains(&format!(
+        "| {} (`DEV_SCOPES` 전부) |",
+        REQUESTED_SCOPES.len()
+    )));
+
+    // Relative Markdown links in the appended section must resolve to real files.
+    let mut rest = current;
+    while let Some((_, after_open)) = rest.split_once("](") {
+        let (target, tail) = after_open.split_once(')').expect("closing link paren");
+        rest = tail;
+        if target.starts_with("http://")
+            || target.starts_with("https://")
+            || target.starts_with('#')
+        {
+            continue;
+        }
+        let path_part = target.split('#').next().unwrap_or(target);
+        assert!(
+            doc_dir.join(path_part).is_file(),
+            "broken relative doc link: {target}"
+        );
+    }
+
+    // Zero live-credential examples anywhere in the contract document.
+    for forbidden in [
+        format!("{DEV_TOKEN_PREFIX}."),
+        format!("{DEV_REFRESH_PREFIX}."),
+        "momo_agent_v1.".to_string(),
+        "momo_pair_v1.".to_string(),
+        "Authorization: Bearer ".to_string(),
+    ] {
+        assert!(
+            !doc.contains(&forbidden),
+            "credential pattern found in doc: {forbidden}"
+        );
     }
 }
