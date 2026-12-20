@@ -3750,4 +3750,117 @@ BEGIN
 END $$;
 -- END model-vault-cutover-state-lockdown
 
+-- BEGIN github-signal-branch-pr-lockdown (#7772; ADR-0235 D8 · D9).
+-- Identical in 299_github_signal_branch_pr.sql, infra/rust/sql/bootstrap_roles.sql,
+-- infra/rust/sql/bootstrap_runtime_roles.sql, and infra/rust/sql/roles/{dev,runtime}/bootstrap.sql.in.
+-- Both tables are sealed from every BYPASSRLS role (including momo_worker). The worker writes only
+-- via `SET LOCAL ROLE momo_github_signal_pr_worker` (NOLOGIN, NOSUPERUSER, NOBYPASSRLS, INHERIT
+-- FALSE, SET TRUE from momo_worker), so FORCE RLS + ws_isolation apply to every worker statement.
+-- momo_app holds RLS-bound SELECT only; every other role and PUBLIC hold zero privileges.
+-- Zero new BYPASSRLS roles.
+DO $$
+DECLARE
+  r text;
+  p text;
+  t text;
+  allowed text[];
+  checked_roles text[] := ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
+    'momo_platform_admin', 'momo_helper_read', 'momo_memory',
+    'momo_key_ledger_worker', 'momo_github_signal_pr_worker'
+  ];
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_github_signal_pr_worker') THEN
+    GRANT USAGE ON SCHEMA public TO momo_github_signal_pr_worker;
+    REVOKE CREATE ON SCHEMA public FROM momo_github_signal_pr_worker;
+    IF has_schema_privilege('momo_github_signal_pr_worker', 'public', 'CREATE') THEN
+      RAISE EXCEPTION 'momo_github_signal_pr_worker must not hold CREATE on schema public';
+    END IF;
+    IF (SELECT rolsuper OR rolbypassrls OR rolcanlogin FROM pg_roles WHERE rolname = 'momo_github_signal_pr_worker') THEN
+      RAISE EXCEPTION 'momo_github_signal_pr_worker must be NOLOGIN NOSUPERUSER NOBYPASSRLS';
+    END IF;
+    FOREACH r IN ARRAY checked_roles LOOP
+      CONTINUE WHEN r IN ('momo_worker', 'momo_github_signal_pr_worker') OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      IF pg_has_role(r, 'momo_github_signal_pr_worker', 'MEMBER') THEN
+        EXECUTE format('REVOKE momo_github_signal_pr_worker FROM %I', r);
+      END IF;
+      IF pg_has_role(r, 'momo_github_signal_pr_worker', 'MEMBER') THEN
+        RAISE EXCEPTION 'role % must not be a member of momo_github_signal_pr_worker', r;
+      END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_worker') THEN
+      GRANT momo_github_signal_pr_worker TO momo_worker WITH INHERIT FALSE, SET TRUE;
+      IF pg_has_role('momo_worker', 'momo_github_signal_pr_worker', 'USAGE') THEN
+        RAISE EXCEPTION 'momo_worker must hold momo_github_signal_pr_worker with INHERIT FALSE (SET only)';
+      END IF;
+      IF NOT pg_has_role('momo_worker', 'momo_github_signal_pr_worker', 'SET') THEN
+        RAISE EXCEPTION 'momo_worker must be able to SET ROLE momo_github_signal_pr_worker';
+      END IF;
+    END IF;
+  END IF;
+
+  FOREACH t IN ARRAY ARRAY['github_signal_branch_pr', 'github_signal_branch_pr_request'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege('public', 'public.' || t, p) THEN
+        RAISE EXCEPTION 'PUBLIC must not hold % on %', p, t;
+      END IF;
+    END LOOP;
+    FOREACH r IN ARRAY checked_roles LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT']
+        WHEN r = 'momo_github_signal_pr_worker' AND t = 'github_signal_branch_pr'
+          THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+        WHEN r = 'momo_github_signal_pr_worker' AND t = 'github_signal_branch_pr_request'
+          THEN ARRAY['SELECT', 'INSERT']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END github-signal-branch-pr-lockdown
+
+-- BEGIN event-subscription-notice-lockdown (#7733, ADR-0233 D4).
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.event_subscription_notice') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.event_subscription_notice FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.event_subscription_notice FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.event_subscription_notice TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.event_subscription_notice', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on event_subscription_notice',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END event-subscription-notice-lockdown
+
 COMMIT;

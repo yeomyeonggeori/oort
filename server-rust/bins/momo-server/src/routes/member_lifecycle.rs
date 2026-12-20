@@ -156,6 +156,15 @@ pub async fn change_workspace_role(
                             )
                             .await?;
                         }
+                        if applied.old_role.is_admin() && !applied.new_role.is_admin() {
+                            momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                None,
+                            )
+                            .await?;
+                        }
                         let lost_manager_standing = (applied.old_role.is_admin()
                             && !applied.new_role.is_admin())
                             || (applied.old_role != WorkspaceRole::Guest
@@ -448,6 +457,13 @@ async fn set_status(
                             .await?;
                         }
                         if transition == StatusTransition::Suspend {
+                            momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                None,
+                            )
+                            .await?;
                             ensure_no_admin_notices_after_manager_loss_in_tx(
                                 conn,
                                 workspace_id,
@@ -607,6 +623,13 @@ pub async fn remove(
                             OwnerNoticeAction::Removed,
                             departure_id,
                             &notice_target,
+                        )
+                        .await?;
+                        momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
+                            conn,
+                            workspace_id,
+                            target_id,
+                            None,
                         )
                         .await?;
                         // ADR-0222 증보 F1 · ADR-0229 R62 (#6499): record one pending handoff per
@@ -1080,6 +1103,15 @@ pub async fn leave_channel(
                                 ),
                         )
                         .await?;
+                        if applied.kind == "private" {
+                            momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
+                                conn,
+                                workspace_id,
+                                member_id,
+                                Some(channel_id),
+                            )
+                            .await?;
+                        }
                         // #6564 Acceptance #2: if the leaving member was notified on a pending
                         // handoff in `channel_id` and no eligible manager remains (and the channel
                         // was not auto-archived), post the single title-free no-admin notice.
