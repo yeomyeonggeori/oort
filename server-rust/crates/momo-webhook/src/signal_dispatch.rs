@@ -20,8 +20,10 @@ use uuid::Uuid;
 
 use crate::ingress::{
     ingress_gate, ingress_gate_for_signal, AddressGateState, IngressGate, IngressTarget,
+    SignalSeverity,
 };
-use crate::signal_limits::{signal_run_limit, SignalLimitDecision, SignalLimitHit};
+use crate::installations::{human_eligible_for_webhook_channel, load_installation_signal_limits};
+use crate::signal_limits::{signal_run_limit_with, SignalLimitDecision, SignalLimitHit};
 use crate::signal_run_counts::count_signal_runs;
 
 /// Why an accepted delivery posts without a job — the ground the signal state keeps (ADR-0235
@@ -384,6 +386,155 @@ pub async fn insert_signal_state_in_tx(
     Ok(())
 }
 
+/// Insert or advance `signal_state.status` to `'paused'` when a ceiling holds a signal job (#7786).
+pub async fn upsert_signal_state_paused_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    signal_id: Uuid,
+    message_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO signal_state (workspace_id, signal_id, message_id, status) \
+         VALUES ($1, $2, $3, 'paused') \
+         ON CONFLICT (workspace_id, message_id) \
+         DO UPDATE SET status = 'paused', updated_at = now()",
+    )
+    .bind(workspace_id)
+    .bind(signal_id)
+    .bind(message_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Single shared inbox notification path for signals needing the assigned person's attention
+/// (`paused` / `failed` / 15m unclaimed — ADR-0235 D1 · D5 · D9, #7786, shared with `wh-SG2 ②`).
+///
+/// Inserts at most one `inbox_item` row directly for the installation's active eligible assignee
+/// (firing `inbox_item_guard_insert_trg` and `inbox_item_publish_created_trg` in the same tx,
+/// without mutating the immutable signal `message` or bumping `read_state.mention_count`, and
+/// without alerting the rest of the channel). Signals whose address severity is `info` stay
+/// silent (0 inbox items). Replays are idempotent via `ON CONFLICT (member_id, message_id) DO NOTHING`.
+pub async fn notify_signal_assignee_inbox_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    address_id: Uuid,
+    channel_id: Uuid,
+    message_id: Uuid,
+    message_seq: i64,
+) -> Result<Option<Uuid>, DbError> {
+    let row = sqlx::query(
+        "SELECT assignee_member_id, signal_severity \
+           FROM webhook_installation \
+          WHERE id = $1 AND workspace_id = $2 AND channel_id = $3 AND revoked_at IS NULL",
+    )
+    .bind(address_id)
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let severity_raw: String = row.try_get("signal_severity")?;
+    if SignalSeverity::parse(&severity_raw) == Some(SignalSeverity::Info) {
+        return Ok(None);
+    }
+    let Some(assignee_id): Option<Uuid> = row.try_get("assignee_member_id")? else {
+        return Ok(None);
+    };
+    if !human_eligible_for_webhook_channel(conn, workspace_id, channel_id, assignee_id).await? {
+        return Ok(None);
+    }
+    let inserted = sqlx::query(
+        "INSERT INTO inbox_item \
+           (workspace_id, member_id, kind, reasons, channel_id, message_id, seq, \
+            actor_member_id, created_at, read_at) \
+         SELECT m.workspace_id, \
+                $4, \
+                'mention', \
+                ARRAY['mention']::text[], \
+                m.channel_id, \
+                m.id, \
+                m.seq, \
+                m.author_member_id, \
+                m.created_at, \
+                CASE WHEN EXISTS ( \
+                       SELECT 1 FROM read_state rs \
+                        WHERE rs.workspace_id = m.workspace_id \
+                          AND rs.channel_id = m.channel_id \
+                          AND rs.member_id = $4 \
+                          AND rs.last_read_seq >= m.seq \
+                     ) \
+                     THEN GREATEST(now(), m.created_at) END \
+           FROM message m \
+           JOIN membership ms \
+             ON ms.workspace_id = m.workspace_id \
+            AND ms.channel_id = m.channel_id \
+            AND ms.member_id = $4 \
+            AND ms.left_at IS NULL \
+           JOIN member rcpt \
+             ON rcpt.workspace_id = m.workspace_id \
+            AND rcpt.id = $4 \
+            AND rcpt.kind = 'human'::member_kind \
+            AND rcpt.status = 'active'::member_status \
+            AND rcpt.deleted_at IS NULL \
+          WHERE m.id = $1 \
+            AND m.workspace_id = $2 \
+            AND m.channel_id = $3 \
+            AND m.seq = $5 \
+            AND m.type IN ('text'::message_type, 'artifact'::message_type) \
+            AND m.deleted_at IS NULL \
+            AND m.author_member_id <> $4 \
+            AND EXISTS ( \
+              SELECT 1 FROM signal_state ss \
+               WHERE ss.workspace_id = m.workspace_id \
+                 AND ss.message_id = m.id \
+                 AND ss.status IN ('received', 'paused', 'failed') \
+            ) \
+            AND EXISTS ( \
+              SELECT 1 FROM webhook_receipt wr \
+               WHERE wr.workspace_id = m.workspace_id \
+                 AND wr.installation_id = $6 \
+                 AND wr.message_id = m.id \
+            ) \
+         ON CONFLICT (member_id, message_id) DO NOTHING",
+    )
+    .bind(message_id)
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(assignee_id)
+    .bind(message_seq)
+    .bind(address_id)
+    .execute(&mut *conn)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Ok(None);
+    }
+    Ok(Some(assignee_id))
+}
+
+/// Mark a held signal `paused` and enqueue one inbox item for the address's assigned human
+/// through [`notify_signal_assignee_inbox_in_tx`] (#7786 · ADR-0235 D5 · D9).
+pub async fn record_signal_paused_with_inbox_in_tx(
+    conn: &mut PgConnection,
+    at: SignalAddress,
+    signal_id: Uuid,
+    message_id: Uuid,
+    message_seq: i64,
+) -> Result<Option<Uuid>, DbError> {
+    upsert_signal_state_paused_in_tx(conn, at.workspace_id, signal_id, message_id).await?;
+    notify_signal_assignee_inbox_in_tx(
+        conn,
+        at.workspace_id,
+        at.address_id,
+        at.channel_id,
+        message_id,
+        message_seq,
+    )
+    .await
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SignalDispatch {
     /// `paused` / `revoked`: the caller must not have posted (check the gate before posting).
@@ -521,8 +672,11 @@ pub async fn decide_signal_job_for_signal_in_tx(
     }
     lock(conn, format!("signal-address:{ws}:{}", at.address_id)).await?;
     lock(conn, format!("signal-agent:{ws}:{agent}")).await?;
+    let Some(limits) = load_installation_signal_limits(conn, ws, at.address_id).await? else {
+        return Ok(SignalDispatch::Reject);
+    };
     let counts = count_signal_runs(conn, ws, at.address_id, agent).await?;
-    if let SignalLimitDecision::HoldJob(hit) = signal_run_limit(counts) {
+    if let SignalLimitDecision::HoldJob(hit) = signal_run_limit_with(counts, limits) {
         return Ok(SignalDispatch::HoldJob(hit));
     }
     let row = sqlx::query(AGENT_IN_CHANNEL)

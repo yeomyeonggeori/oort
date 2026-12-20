@@ -3543,7 +3543,7 @@ END $$;
 -- END model-vault-cutover-state-lockdown
 
 -- BEGIN github-signal-branch-pr-lockdown (#7772; ADR-0235 D8 · D9).
--- Identical in 297_github_signal_branch_pr.sql, infra/rust/sql/bootstrap_roles.sql,
+-- Identical in 299_github_signal_branch_pr.sql, infra/rust/sql/bootstrap_roles.sql,
 -- infra/rust/sql/bootstrap_runtime_roles.sql, and infra/rust/sql/roles/{dev,runtime}/bootstrap.sql.in.
 -- Both tables are sealed from every BYPASSRLS role (including momo_worker). The worker writes only
 -- via `SET LOCAL ROLE momo_github_signal_pr_worker` (NOLOGIN, NOSUPERUSER, NOBYPASSRLS, INHERIT
