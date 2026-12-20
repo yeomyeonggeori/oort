@@ -1856,6 +1856,13 @@ async fn connection_check_runs_through_worker_door_without_api_master_and_enforc
             self.probe_calls.fetch_add(1, Ordering::SeqCst);
             self.inner.probe(request).await
         }
+
+        async fn revoke(
+            &self,
+            request: &momo_settings::ModelVaultRevokeRequest,
+        ) -> Result<momo_settings::ModelVaultRevokeResponse, SealClientError> {
+            self.inner.revoke(request).await
+        }
     }
 
     let _guard = test_lock().await;

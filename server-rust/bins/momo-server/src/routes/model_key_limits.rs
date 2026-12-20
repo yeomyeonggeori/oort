@@ -2,10 +2,12 @@
 //! (ADR-0147 증보 2026-12-02 D1 · 로18 ①, #6510).
 //!
 //! ```text
-//! GET /v1/workspaces/{ws}/model-key-limits
-//! PUT /v1/workspaces/{ws}/model-key-limits/{keyRefId}
-//! GET /v1/workspaces/{ws}/model-key-monthly-cap
-//! PUT /v1/workspaces/{ws}/model-key-monthly-cap
+//! GET  /v1/workspaces/{ws}/model-key-limits
+//! PUT  /v1/workspaces/{ws}/model-key-limits/{keyRefId}
+//! GET  /v1/workspaces/{ws}/model-key-monthly-cap
+//! PUT  /v1/workspaces/{ws}/model-key-monthly-cap
+//! GET  /v1/workspaces/{ws}/model-key-unknown-holds
+//! POST /v1/workspaces/{ws}/model-key-unknown-holds/{holdId}/confirm
 //! ```
 //!
 //! ## Authorization & atomicity contract
@@ -40,11 +42,14 @@ use momo_auth::{
 };
 use momo_db::{with_tenant_tx, with_tenant_tx_prelude, DbError};
 use momo_settings::{
-    authorize_workspace_monthly_cap_access, list_model_key_limits_with_spend_in_tx,
+    authorize_workspace_monthly_cap_access, confirm_model_key_unknown_hold_with_audit_in_tx,
+    list_model_key_limits_with_spend_in_tx, list_model_key_unknown_holds_and_alerts_in_tx,
     read_workspace_monthly_cap_in_tx, set_model_key_limit_with_audit_in_tx,
-    set_workspace_monthly_cap_with_audit_in_tx, KeyLimitInvalid, KeyLimitScope, KeyLimitWriteError,
-    LimitWriteActor, LimitWriteDenied, ModelKeyLimitRecord, ModelKeyLimitWithSpend,
-    OptionalKeyLimit, SetModelKeyLimitInput, WorkspaceKeyPeriodBalance, WorkspaceMonthlyCapRecord,
+    set_workspace_monthly_cap_with_audit_in_tx, ConfirmUnknownHoldError, KeyLimitInvalid,
+    KeyLimitScope, KeyLimitWriteError, LimitWriteActor, LimitWriteDenied, ModelKeyLimitRecord,
+    ModelKeyLimitWithSpend, ModelKeyUnknownAlertRecord, ModelKeyUnknownHoldRecord,
+    ModelKeyUnknownHoldsAndAlerts, OptionalKeyLimit, SetModelKeyLimitInput,
+    WorkspaceKeyPeriodBalance, WorkspaceMonthlyCapRecord,
 };
 use serde::{Deserialize, Serialize};
 
@@ -59,6 +64,8 @@ use crate::AppState;
 pub const MODEL_KEY_LIMIT_SCHEMA: &str = "momo.model_key_limit.v0";
 pub const MODEL_KEY_LIMITS_SCHEMA: &str = "momo.model_key_limits.v0";
 pub const WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA: &str = "momo.workspace_model_key_monthly_cap.v0";
+pub const MODEL_KEY_UNKNOWN_HOLDS_SCHEMA: &str = "momo.model_key_unknown_holds.v0";
+pub const MODEL_KEY_UNKNOWN_HOLD_CONFIRM_SCHEMA: &str = "momo.model_key_unknown_hold_confirm.v0";
 pub const WORKSPACE_SPEND_SCOPE_NOTE: &str = "workspace_recorded_estimate_only";
 
 /// Required nullable integer field: omitting `optionalLimitMicroUsd` from JSON is rejected
@@ -556,6 +563,242 @@ pub async fn put_workspace_cap(
 
     let record = settle_db("model_key_monthly_cap.put", outcome)?;
     Ok(Json(workspace_cap_dto_from_record(&record)))
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelKeyUnknownHoldDto {
+    pub id: String,
+    pub workspace_id: String,
+    pub key_ref_id: String,
+    pub key_scope: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requester_member_id: Option<String>,
+    pub trigger_attempt_id: String,
+    pub held_at_ms: i64,
+    pub confirmed_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confirmed_by: Option<String>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelKeyUnknownAlertDto {
+    pub id: String,
+    pub workspace_id: String,
+    pub key_ref_id: String,
+    pub key_scope: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requester_member_id: Option<String>,
+    pub reason: &'static str,
+    pub target_audience: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hold_id: Option<String>,
+    pub period_start_ms: Option<i64>,
+    pub pending_unknown_count: i32,
+    pub unknown_reserved_micro_usd: i64,
+    pub created_at_ms: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelKeyUnknownHoldListResponse {
+    pub schema: &'static str,
+    pub holds: Vec<ModelKeyUnknownHoldDto>,
+    pub alerts: Vec<ModelKeyUnknownAlertDto>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfirmModelKeyUnknownHoldResponse {
+    pub schema: &'static str,
+    pub outcome: &'static str,
+    pub changed: bool,
+    pub hold: ModelKeyUnknownHoldDto,
+}
+
+pub fn unknown_hold_dto_from_record(rec: &ModelKeyUnknownHoldRecord) -> ModelKeyUnknownHoldDto {
+    ModelKeyUnknownHoldDto {
+        id: rec.id.to_string(),
+        workspace_id: rec.workspace_id.to_string(),
+        key_ref_id: rec.key_ref_id.to_string(),
+        key_scope: rec.key_scope.as_str(),
+        owner_member_id: rec.owner_member_id.map(|id| id.to_string()),
+        requester_member_id: rec.requester_member_id.map(|id| id.to_string()),
+        trigger_attempt_id: rec.trigger_attempt_id.to_string(),
+        held_at_ms: rec.held_at.timestamp_millis(),
+        confirmed_at_ms: rec.confirmed_at.map(|ts| ts.timestamp_millis()),
+        confirmed_by: rec.confirmed_by.map(|id| id.to_string()),
+    }
+}
+
+pub fn unknown_alert_dto_from_record(rec: &ModelKeyUnknownAlertRecord) -> ModelKeyUnknownAlertDto {
+    ModelKeyUnknownAlertDto {
+        id: rec.id.to_string(),
+        workspace_id: rec.workspace_id.to_string(),
+        key_ref_id: rec.key_ref_id.to_string(),
+        key_scope: rec.key_scope.as_str(),
+        owner_member_id: rec.owner_member_id.map(|id| id.to_string()),
+        requester_member_id: rec.requester_member_id.map(|id| id.to_string()),
+        reason: rec.reason.as_str(),
+        target_audience: rec.target_audience.as_str(),
+        hold_id: rec.hold_id.map(|id| id.to_string()),
+        period_start_ms: rec.period_start.map(|ts| ts.timestamp_millis()),
+        pending_unknown_count: rec.pending_unknown_count,
+        unknown_reserved_micro_usd: rec.unknown_reserved_micro_usd,
+        created_at_ms: rec.created_at.timestamp_millis(),
+    }
+}
+
+pub(crate) fn map_confirm_hold_error(error: ConfirmUnknownHoldError) -> ApiError {
+    match error {
+        ConfirmUnknownHoldError::Denied(LimitWriteDenied::KeyNotAccessible) => ApiError::coded(
+            StatusCode::NOT_FOUND,
+            "model_key_unknown_hold_not_found",
+            "model key unknown hold not found",
+        ),
+        ConfirmUnknownHoldError::Denied(denied) => map_denied(denied),
+        ConfirmUnknownHoldError::PendingUnresolved { .. } => ApiError::coded(
+            StatusCode::CONFLICT,
+            "model_key_unknown_hold_pending_unresolved",
+            error.to_string(),
+        ),
+        ConfirmUnknownHoldError::Db(db_error) => {
+            ApiError::internal("model_key_unknown_holds.confirm", db_error)
+        }
+    }
+}
+
+/// `GET /v1/workspaces/{ws}/model-key-unknown-holds`
+///
+/// Lists persisted 4-unknown confirmation holds and deduplicated alerts visible to the caller in
+/// `{ws}` (#7792): workspace owners/admins see team keys + their own personal keys; active
+/// regular members see only their own personal keys; guests, agents, non-full sessions, and
+/// installation-operator-only callers are refused (403).
+pub async fn list_unknown_holds(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+) -> Result<Json<ModelKeyUnknownHoldListResponse>, ApiError> {
+    require_human(&principal, "model key unknown holds require a human bearer")?;
+    if full_person_session.is_none() {
+        return Err(map_denied(LimitWriteDenied::HumanFullSessionRequired));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<ModelKeyUnknownHoldsAndAlerts> =
+        with_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let role = active_workspace_role(conn, workspace_id, member_id)
+                    .await
+                    .map_err(DbError::from)?;
+                let include_team_keys = match role {
+                    Some(WorkspaceRole::Owner | WorkspaceRole::Admin) => true,
+                    Some(WorkspaceRole::Member) => false,
+                    Some(WorkspaceRole::Guest) | None => {
+                        return Ok(Err(map_denied(LimitWriteDenied::ActiveMemberRequired)));
+                    }
+                };
+                let rows = list_model_key_unknown_holds_and_alerts_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    include_team_keys,
+                )
+                .await?;
+                Ok(Ok(rows))
+            })
+        })
+        .await;
+
+    let data = settle_db("model_key_unknown_holds.list", outcome)?;
+    Ok(Json(ModelKeyUnknownHoldListResponse {
+        schema: MODEL_KEY_UNKNOWN_HOLDS_SCHEMA,
+        holds: data
+            .holds
+            .iter()
+            .map(unknown_hold_dto_from_record)
+            .collect(),
+        alerts: data
+            .alerts
+            .iter()
+            .map(unknown_alert_dto_from_record)
+            .collect(),
+    }))
+}
+
+/// `POST /v1/workspaces/{ws}/model-key-unknown-holds/{holdId}/confirm`
+///
+/// Confirms (clears) one persisted 4-unknown confirmation hold once pending unknown attempts are
+/// below 4 (#7792, ADR-0147 389·444·538줄, ADR-0228 281줄, R77). Team keys require an active
+/// workspace owner/admin; personal keys require the active human key owner. Touches 0 balances
+/// and replays 0 stopped/queued runs; concurrent repeats confirm once and return `already_confirmed`.
+pub async fn confirm_unknown_hold(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path((workspace, raw_hold_id)): Path<(String, String)>,
+) -> Result<Json<ConfirmModelKeyUnknownHoldResponse>, ApiError> {
+    require_human(
+        &principal,
+        "confirming a model key unknown hold requires a human bearer",
+    )?;
+    if full_person_session.is_none() {
+        return Err(map_denied(LimitWriteDenied::HumanFullSessionRequired));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let hold_id = path_uuid(&raw_hold_id, "invalid holdId")?;
+
+    let principal_workspace_id = principal.workspace_id;
+    let actor_member_id = principal.member_id;
+    let is_installation_operator = has_platform_read_scope(&principal);
+    let via_token = audit_via_token_id(&principal);
+
+    let result = with_tenant_tx_prelude(
+        &state.pool,
+        workspace_id,
+        |_conn| Box::pin(async move { Ok(()) }),
+        |_conn| Box::pin(async move { Ok(()) }),
+        move |conn| {
+            Box::pin(async move {
+                let workspace_role =
+                    active_workspace_role_for_update(conn, workspace_id, actor_member_id)
+                        .await
+                        .map_err(DbError::from)?;
+                let actor = LimitWriteActor {
+                    is_human: true,
+                    has_full_person_session: true,
+                    principal_workspace_id,
+                    actor_member_id,
+                    workspace_role,
+                    is_installation_operator,
+                };
+                confirm_model_key_unknown_hold_with_audit_in_tx(
+                    conn,
+                    workspace_id,
+                    &actor,
+                    via_token,
+                    hold_id,
+                )
+                .await
+            })
+        },
+    )
+    .await
+    .map_err(map_confirm_hold_error)?;
+
+    Ok(Json(ConfirmModelKeyUnknownHoldResponse {
+        schema: MODEL_KEY_UNKNOWN_HOLD_CONFIRM_SCHEMA,
+        outcome: result.outcome.as_str(),
+        changed: result.changed,
+        hold: unknown_hold_dto_from_record(&result.hold),
+    }))
 }
 
 #[cfg(test)]
