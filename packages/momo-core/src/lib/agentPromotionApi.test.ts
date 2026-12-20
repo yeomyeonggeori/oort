@@ -123,4 +123,59 @@ describe("agent promotion proposal and decisions (#7879)", () => {
     await expect(createAgentPromotionProposal(WS_A, AGENT_1, { actingRole: "owner" })).rejects.toMatchObject({ status: 409, code: "promotion_proposal_exists" });
     expect(fetchMock).toHaveBeenCalledTimes(5);
   });
+
+  it("locks already in-flight newer 200 after earlier 403 denial while allowing a post-denial retry to succeed", async () => {
+    setupHost();
+    const releases: Array<(r: Response) => void> = [];
+    let call = 0;
+    vi.stubGlobal("fetch", vi.fn(() => {
+      call += 1;
+      if (call <= 2) return new Promise<Response>((r) => { releases.push(r); });
+      return Promise.resolve(jsonRes(promotedWire(), 200));
+    }));
+    const tracker = createAgentPromotionTracker(WS_A, AGENT_1);
+    const earlyDeny = tracker.decide(PROP_1, { actingRole: "owner", decision: "approve" });
+    const inflightPromote = tracker.decide(PROP_1, { actingRole: "workspace_admin", decision: "approve" });
+    releases[0](errRes(403, "forbidden", "agent owner or workspace admin required"));
+    const denied = await earlyDeny;
+    expect(denied).toMatchObject({ applied: true, state: { phase: "denied", isTeam: false, promotionCount: 0 } });
+    expect(denied.error).toBeInstanceOf(ApiError);
+    releases[1](jsonRes(promotedWire(), 200));
+    expect(await inflightPromote).toMatchObject({ applied: false, discardReason: "denied_lock" });
+    expect(tracker.getState()).toMatchObject({ phase: "denied", isTeam: false, promotionCount: 0 });
+    expect(await tracker.decide(PROP_1, { actingRole: "workspace_admin", decision: "approve" })).toMatchObject({
+      applied: true,
+      state: { phase: "promoted", classification: "team", isTeam: true, promotionCount: 1 },
+    });
+    expect(tracker.getState()).toMatchObject({ phase: "promoted", classification: "team", isTeam: true, promotionCount: 1 });
+  });
+
+  it("ignores stale 403 after propose() switches to a new proposal or after a newer 200 settles on the same proposal", async () => {
+    setupHost();
+    let releaseOldDecide!: (r: Response) => void;
+    let call = 0;
+    vi.stubGlobal("fetch", vi.fn(() => (++call === 1 ? new Promise<Response>((r) => { releaseOldDecide = r; }) : Promise.resolve(jsonRes(proposalWire({ proposalId: PROP_2 }), 201)))));
+    const proposeRaceTracker = createAgentPromotionTracker(WS_A, AGENT_1);
+    const staleDecide = proposeRaceTracker.decide(PROP_1, { actingRole: "owner", decision: "approve" });
+    expect(await proposeRaceTracker.propose({ actingRole: "owner" })).toMatchObject({
+      applied: true,
+      state: { phase: "pending", proposalId: PROP_2, isTeam: false, promotionCount: 0 },
+    });
+    releaseOldDecide(errRes(403, "forbidden", "stale role revocation on PROP_1"));
+    expect(await staleDecide).toMatchObject({ applied: false, discardReason: "proposal_changed" });
+    expect(proposeRaceTracker.getState()).toMatchObject({ phase: "pending", proposalId: PROP_2, isTeam: false, promotionCount: 0 });
+
+    let releaseSlowDeny!: (r: Response) => void;
+    let sameCall = 0;
+    vi.stubGlobal("fetch", vi.fn(() => (++sameCall === 1 ? new Promise<Response>((r) => { releaseSlowDeny = r; }) : Promise.resolve(jsonRes(promotedWire(), 200)))));
+    const sameProposalTracker = createAgentPromotionTracker(WS_A, AGENT_1);
+    const slowDeny = sameProposalTracker.decide(PROP_1, { actingRole: "owner", decision: "approve" });
+    expect(await sameProposalTracker.decide(PROP_1, { actingRole: "workspace_admin", decision: "approve" })).toMatchObject({
+      applied: true,
+      state: { phase: "promoted", proposalId: PROP_1, isTeam: true, promotionCount: 1 },
+    });
+    releaseSlowDeny(errRes(403, "forbidden", "stale 403 after newer 200"));
+    expect(await slowDeny).toMatchObject({ applied: false, discardReason: "proposal_changed" });
+    expect(sameProposalTracker.getState()).toMatchObject({ phase: "promoted", proposalId: PROP_1, isTeam: true, promotionCount: 1 });
+  });
 });
