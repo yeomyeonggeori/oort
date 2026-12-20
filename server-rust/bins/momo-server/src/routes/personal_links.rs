@@ -187,6 +187,11 @@ pub async fn issue(
         ));
     }
     let label = requested_label(request.label.as_deref())?;
+    if request.replace_link_id.is_some_and(|id| id.is_nil()) {
+        return Err(ApiError::bad_request(
+            "replaceLinkId must be a non-nil UUID",
+        ));
+    }
 
     let sealer = require_model_vault_sealer(&state)?;
     let installation_id = require_seal_installation_id(&state)?;
@@ -206,7 +211,7 @@ pub async fn issue(
             allowed_destination: base_url,
             label,
             plaintext: SealPlaintext::new(credential.presentable_bearer()),
-            replace_link_id: None,
+            replace_link_id: request.replace_link_id,
         },
     };
     drop(credential);

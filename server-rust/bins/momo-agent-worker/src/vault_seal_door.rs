@@ -46,16 +46,17 @@ use momo_settings::{
     ModelVaultPhotoRequest, ModelVaultPhotoResponse, ModelVaultProbeRequest, ModelVaultSealRequest,
     ModelVaultSealResponse, NewPersonalLink, NewPersonalLinkEnvelope, NewProviderLinkEnvelope,
     PersonalLinkInfo, PhotoDoorOp, ProbeValidationError, ProviderConfig, ProviderFormat,
-    ProviderMode, SealAuthError, SealErrorBody, SealPayload, SealRequestAuthHeaders,
+    ProviderMode, RevokeOutcome, SealAuthError, SealErrorBody, SealPayload, SealRequestAuthHeaders,
     SealValidationError, SealedCredentialRef, SealedModelEnvelope, SealedPersonalAssignedResult,
     SealedTeamChainEntryProjection, SealedTeamChainResult, SealedTeamHeadProjection,
-    SealedTeamPrimaryResult, StoredKeyMask, MODEL_ENVELOPE_VERSION_V2,
-    MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH, MODEL_VAULT_PROBE_MAX_BODY_BYTES,
-    MODEL_VAULT_PROBE_PATH, MODEL_VAULT_SEAL_MAX_BODY_BYTES, MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS,
-    MODEL_VAULT_SEAL_PATH, PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION,
-    VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER,
-    VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER, VAULT_SEAL_RES_SIG_HEADER,
-    VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
+    SealedTeamPrimaryResult, StoredKeyMask, MODEL_ENVELOPE_FORMAT_LEGACY,
+    MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH,
+    MODEL_VAULT_PROBE_MAX_BODY_BYTES, MODEL_VAULT_PROBE_PATH, MODEL_VAULT_SEAL_MAX_BODY_BYTES,
+    MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH, PERSONAL_LINK_AUDIT_SCHEMA,
+    PERSONAL_LINK_ISSUED_ACTION, PERSONAL_LINK_REVOKED_ACTION, VAULT_SEAL_EXP_HEADER,
+    VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER,
+    VAULT_SEAL_RES_NONCE_HEADER, VAULT_SEAL_RES_SIG_HEADER, VAULT_SEAL_RES_TS_HEADER,
+    VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
 };
 use serde_json::json;
 use tokio::net::TcpListener;
@@ -66,6 +67,11 @@ pub use crate::probe_keys::{ProbeDoorDeps, DEFAULT_PROBE_CACHE_TTL, DEFAULT_PROB
 use uuid::Uuid;
 
 const MAX_REPLAY_ENTRIES: usize = 4096;
+
+/// Advisory-lock domain serializing model vault cutover checks against v2 writes so a
+/// concurrent switch-OFF worker cannot pass a pre-seal check and downgrade a newly
+/// committed v2 row back to legacy format 1 (ADR-0228 D4 / #7759).
+pub const MODEL_VAULT_CUTOVER_LOCK_DOMAIN: &str = "model-vault-cutover";
 
 /// What the replay table says about a nonce.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1011,22 +1017,72 @@ fn ref_from_columns(
     }
 }
 
-/// Once any non-legacy envelope exists, turning the write switch OFF holds new registrations
-/// and updates instead of downgrading back to format 1 (ADR-0228 D4 / #7759).
+fn write_held_error() -> (StatusCode, SealErrorBody) {
+    err_response(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "model_vault_write_held",
+        "new envelope writes are disabled; registrations and updates are held",
+    )
+}
+
+async fn has_v2_or_cutover_recorded<'e, E>(executor: E) -> Result<bool, momo_db::sqlx::Error>
+where
+    E: momo_db::sqlx::Executor<'e, Database = momo_db::sqlx::Postgres>,
+{
+    momo_db::sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM model_vault_cutover_state) \
+             OR EXISTS(SELECT 1 FROM provider_link WHERE envelope_format <> 1) \
+             OR EXISTS(SELECT 1 FROM provider_link_chain WHERE envelope_format <> 1) \
+             OR EXISTS(SELECT 1 FROM personal_provider_link WHERE envelope_format <> 1)",
+    )
+    .fetch_one(executor)
+    .await
+}
+
+async fn acquire_cutover_lock_in_tx(
+    tx: &mut momo_db::sqlx::Transaction<'_, momo_db::sqlx::Postgres>,
+) -> Result<(), (StatusCode, SealErrorBody)> {
+    momo_db::sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(MODEL_VAULT_CUTOVER_LOCK_DOMAIN)
+        .execute(&mut **tx)
+        .await
+        .map_err(|_| {
+            tracing::error!("model vault seal failed to acquire cutover advisory lock");
+            err_response(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "lock failed")
+        })?;
+    Ok(())
+}
+
+/// Record monotonically that this installation has written at least one non-legacy
+/// envelope, so deleting all team keys later still keeps switch-OFF writes held.
+async fn record_v2_cutover_in_tx(
+    tx: &mut momo_db::sqlx::Transaction<'_, momo_db::sqlx::Postgres>,
+) -> Result<(), (StatusCode, SealErrorBody)> {
+    momo_db::sqlx::query(
+        "INSERT INTO model_vault_cutover_state (id) VALUES (true) ON CONFLICT (id) DO NOTHING",
+    )
+    .execute(&mut **tx)
+    .await
+    .map_err(|_| {
+        tracing::error!("model vault seal failed to record monotonic v2 cutover state");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "failed to record vault cutover state",
+        )
+    })?;
+    Ok(())
+}
+
+/// Fast-fail pre-seal guard: once cutover has been recorded or any non-legacy envelope
+/// exists, turning the write switch OFF holds registrations and updates with 0 seals.
 async fn check_write_allowed(
     state: &VaultSealDoorState,
 ) -> Result<(), (StatusCode, SealErrorBody)> {
     if state.model_vault.new_envelope_write_enabled {
         return Ok(());
     }
-    let has_v2: bool = momo_db::sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM provider_link WHERE envelope_format <> 1) \
-             OR EXISTS(SELECT 1 FROM provider_link_chain WHERE envelope_format <> 1) \
-             OR EXISTS(SELECT 1 FROM personal_provider_link WHERE envelope_format <> 1)",
-    )
-    .fetch_one(&state.pool)
-    .await
-    .map_err(|_| {
+    let has_v2 = has_v2_or_cutover_recorded(&state.pool).await.map_err(|_| {
         tracing::error!("model vault seal failed to check existing envelope formats");
         err_response(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -1035,11 +1091,30 @@ async fn check_write_allowed(
         )
     })?;
     if has_v2 {
-        return Err(err_response(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "model_vault_write_held",
-            "new envelope writes are disabled; registrations and updates are held",
-        ));
+        return Err(write_held_error());
+    }
+    Ok(())
+}
+
+/// Transaction-scoped guard run after acquiring the cutover advisory lock and row locks
+/// so concurrent switch-ON writes cannot race a switch-OFF worker into downgrading v2 -> v1.
+async fn check_write_allowed_in_tx(
+    state: &VaultSealDoorState,
+    tx: &mut momo_db::sqlx::Transaction<'_, momo_db::sqlx::Postgres>,
+) -> Result<(), (StatusCode, SealErrorBody)> {
+    if state.model_vault.new_envelope_write_enabled {
+        return Ok(());
+    }
+    let has_v2 = has_v2_or_cutover_recorded(&mut **tx).await.map_err(|_| {
+        tracing::error!("model vault seal failed to re-check envelope formats in tx");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "database check failed",
+        )
+    })?;
+    if has_v2 {
+        return Err(write_held_error());
     }
     Ok(())
 }
@@ -1172,14 +1247,21 @@ async fn execute_team_primary(
             "database transaction failed",
         )
     })?;
-    let locked_ms: Option<i64> = momo_db::sqlx::query_scalar(
-        "SELECT floor(extract(epoch from updated_at) * 1000)::bigint \
+    acquire_cutover_lock_in_tx(&mut tx).await?;
+    let locked: Option<(i64, i16)> = momo_db::sqlx::query_as(
+        "SELECT floor(extract(epoch from updated_at) * 1000)::bigint, envelope_format \
            FROM provider_link WHERE id = true FOR UPDATE",
     )
     .fetch_optional(&mut *tx)
     .await
     .map_err(|_| err_response(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "lock failed"))?;
-    check_expected_revision(locked_ms, expected_updated_at_ms)?;
+    check_write_allowed_in_tx(state, &mut tx).await?;
+    if !state.model_vault.new_envelope_write_enabled
+        && locked.is_some_and(|(_, fmt)| fmt != MODEL_ENVELOPE_FORMAT_LEGACY)
+    {
+        return Err(write_held_error());
+    }
+    check_expected_revision(locked.map(|(ms, _)| ms), expected_updated_at_ms)?;
 
     let saved = match sealed {
         PrimarySealed::Legacy(ct) => {
@@ -1194,6 +1276,7 @@ async fn execute_team_primary(
             .await
         }
         PrimarySealed::EnvelopeV2(envelope) => {
+            record_v2_cutover_in_tx(&mut tx).await?;
             upsert_link_envelope(
                 &mut tx,
                 &NewProviderLinkEnvelope {
@@ -1436,6 +1519,7 @@ async fn execute_team_fallback_chain(
         )
     })?;
 
+    acquire_cutover_lock_in_tx(&mut tx).await?;
     momo_db::sqlx::query("SELECT id FROM provider_link_chain ORDER BY position ASC FOR UPDATE")
         .fetch_all(&mut *tx)
         .await
@@ -1448,6 +1532,14 @@ async fn execute_team_fallback_chain(
             "failed to read chain",
         )
     })?;
+    check_write_allowed_in_tx(state, &mut tx).await?;
+    if !state.model_vault.new_envelope_write_enabled
+        && existing
+            .iter()
+            .any(|row| row.envelope.envelope_format != MODEL_ENVELOPE_FORMAT_LEGACY)
+    {
+        return Err(write_held_error());
+    }
     check_expected_revision(
         existing.iter().map(|row| row.updated_at_ms).max(),
         expected_updated_at_ms,
@@ -1551,6 +1643,13 @@ async fn execute_team_fallback_chain(
             }
         };
         rows.push(write_entry);
+    }
+
+    if rows
+        .iter()
+        .any(|row| row.envelope.envelope_format != MODEL_ENVELOPE_FORMAT_LEGACY)
+    {
+        record_v2_cutover_in_tx(&mut tx).await?;
     }
 
     let saved = replace_chain_entries(&mut tx, &rows, audit.actor_member_id)
@@ -2040,6 +2139,7 @@ async fn execute_personal_assigned(
         )
     })?;
 
+    acquire_cutover_lock_in_tx(&mut tx).await?;
     momo_db::sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
         .bind(workspace_id.to_string())
         .execute(&mut *tx)
@@ -2052,6 +2152,7 @@ async fn execute_personal_assigned(
                 "failed to bind workspace",
             )
         })?;
+    check_write_allowed_in_tx(state, &mut tx).await?;
 
     if let Some(old_link_id) = replace_link_id {
         let target_revoked: Option<bool> = momo_db::sqlx::query_scalar(
@@ -2071,7 +2172,7 @@ async fn execute_personal_assigned(
                 "personal key was revoked before replacement",
             ));
         }
-        revoke_personal_link_in_tx(&mut tx, workspace_id, old_link_id, audit.actor_member_id)
+        match revoke_personal_link_in_tx(&mut tx, workspace_id, old_link_id, audit.actor_member_id)
             .await
             .map_err(|_| {
                 err_response(
@@ -2079,7 +2180,47 @@ async fn execute_personal_assigned(
                     "db_error",
                     "failed to revoke prior personal key",
                 )
-            })?;
+            })? {
+            RevokeOutcome::Revoked(revoked_info) => {
+                write_audit(
+                    &mut tx,
+                    &AuditEntry::new(workspace_id, PERSONAL_LINK_REVOKED_ACTION)
+                        .by(audit.actor_member_id)
+                        .about(revoked_info.owner_member_id)
+                        .target("personal_provider_link", revoked_info.id)
+                        .via_token(audit.via_token_id)
+                        .with_schema(
+                            PERSONAL_LINK_AUDIT_SCHEMA,
+                            json!({
+                                "link_id": revoked_info.id.to_string(),
+                                "owner_member_id": revoked_info.owner_member_id.to_string(),
+                                "format": revoked_info.format,
+                                "endpoint_label": redacted_endpoint_label(&revoked_info.base_url),
+                                "has_label": revoked_info.label.is_some(),
+                                "replaced_by_link_id": credential_row_id.to_string(),
+                            }),
+                        ),
+                )
+                .await
+                .map_err(|_| {
+                    tracing::error!(
+                        "model vault seal failed to write personal key revocation audit row"
+                    );
+                    err_response(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "audit_error",
+                        "failed to record audit row",
+                    )
+                })?;
+            }
+            RevokeOutcome::NotFound | RevokeOutcome::AlreadyRevoked(_) => {
+                return Err(err_response(
+                    StatusCode::CONFLICT,
+                    "personal_key_revoked",
+                    "personal key was revoked before replacement",
+                ));
+            }
+        }
     }
 
     let previous_base_url = last_revoked_base_url_in_tx(&mut tx, workspace_id, owner_member_id)
@@ -2112,6 +2253,7 @@ async fn execute_personal_assigned(
             .await
         }
         PersonalSealed::EnvelopeV2(envelope) => {
+            record_v2_cutover_in_tx(&mut tx).await?;
             issue_personal_link_envelope_in_tx(
                 &mut tx,
                 workspace_id,

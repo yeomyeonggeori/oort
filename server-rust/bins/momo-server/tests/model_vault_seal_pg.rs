@@ -47,6 +47,7 @@ use momo_agent_worker::config::ModelVaultSealServerConfig;
 use momo_agent_worker::provider::{ChatProvider, MockChatProvider};
 use momo_agent_worker::vault_seal_door::{
     build_vault_seal_router, fill_missing_key_masks, ProbeDoorDeps, VaultSealDoorState,
+    MODEL_VAULT_CUTOVER_LOCK_DOMAIN,
 };
 use momo_agent_worker::{AgentWorker, DrainStats, WorkerConfig};
 use momo_db::sqlx;
@@ -67,15 +68,16 @@ use momo_server::AppState;
 use momo_settings::{
     collect_model_vault_legacy_inventory, decrypt_chain_entry_for_vault, decrypt_link_for_vault,
     decrypt_personal_link_for_vault, generate_seal_nonce, key_fingerprint, open_bearer, read_chain,
-    read_link, read_owner_key_for_agent, redacted_endpoint_label, seal_bearer, sign_seal_request,
-    upsert_agent_pin, EgressPolicy, LinkCredential, ModelCredentialPurpose, ModelVaultConfig,
-    ModelVaultPhotoRequest, ModelVaultPhotoResponse, ModelVaultProbeRequest,
-    ModelVaultProbeResponse, ModelVaultSealRequest, ModelVaultSealResponse, PinKind,
-    ProviderConfig, ProviderMode, SealAuditContext, SealPayload, SealPlaintext,
-    TeamFallbackSealEntry, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2,
-    MODEL_VAULT_PROBE_PATH, MODEL_VAULT_SEAL_PATH, VAULT_SEAL_EXP_HEADER,
-    VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_SIG_HEADER,
-    VAULT_SEAL_TS_HEADER,
+    read_link, read_owner_key_for_agent, redacted_endpoint_label, replace_chain_entries,
+    seal_bearer, seal_v2, sign_seal_request, upsert_agent_pin, upsert_link_envelope,
+    ChainWriteEntry, EgressPolicy, LinkCredential, ModelCredentialPurpose, ModelCredentialScope,
+    ModelVaultBinding, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
+    ModelVaultProbeRequest, ModelVaultProbeResponse, ModelVaultSealRequest, ModelVaultSealResponse,
+    NewProviderLinkEnvelope, PinKind, ProviderConfig, ProviderMode, SealAuditContext, SealPayload,
+    SealPlaintext, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2,
+    MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_PROBE_PATH, MODEL_VAULT_SEAL_PATH,
+    PERSONAL_LINK_REVOKED_ACTION, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
+    VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
 };
 use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
@@ -125,6 +127,7 @@ async fn clear_tables(su: &PgPool) {
         "provider_link_chain",
         "provider_link",
         "personal_provider_link",
+        "model_vault_cutover_state",
     ] {
         sqlx::query(&format!("DELETE FROM {table}"))
             .execute(su)
@@ -2697,18 +2700,28 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
         let res = req.send().await.unwrap();
         (res.status().as_u16(), res.json().await.unwrap())
     }
-    let mk_req = |fx: &Fixture, purpose, ws, owner, payload| ModelVaultSealRequest {
-        installation_id: INSTALLATION_ID.into(),
-        purpose,
-        workspace_id: ws,
-        owner_member_id: owner,
-        audit: SealAuditContext {
-            audit_workspace_id: fx.workspace,
-            actor_member_id: fx.owner,
-            via_token_id: None,
-        },
-        payload,
-    };
+    async fn wait_for_worker_advisory_waiter(su: &PgPool) {
+        for _ in 0..250 {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS( \
+                     SELECT 1 \
+                       FROM pg_locks l \
+                       JOIN pg_stat_activity a ON a.pid = l.pid \
+                      WHERE l.locktype = 'advisory' \
+                        AND NOT l.granted \
+                        AND a.usename = 'momo_worker' \
+                 )",
+            )
+            .fetch_one(su)
+            .await
+            .unwrap();
+            if waiting {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("switch-OFF worker transaction never blocked on cutover advisory lock");
+    }
     let (su, app_pool, worker_pool) = (
         superuser_pool().await,
         momo_app_pool().await,
@@ -2817,7 +2830,7 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
         "val-k1-7759",
         "val-k2-7759",
     );
-    let (_, r_p1) = call(
+    let (st_p1, r_p1) = call(
         &http,
         Method::PUT,
         format!("{api}/v1/provider/link"),
@@ -2825,22 +2838,60 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
         Some(json!({"baseUrl":"https://api.openai.com/v1","bearer":p1,"format":"openai"})),
     )
     .await;
-    let (_, r_p2) = call(
+    assert_eq!(st_p1, 200);
+    let p_rev1 = r_p1["updatedAtMs"].as_i64().unwrap();
+    // Positive HTTP replacement with matching expectedUpdatedAtMs succeeds.
+    let (st_p2, r_p2) = call(
         &http,
         Method::PUT,
         format!("{api}/v1/provider/link"),
         &tok,
-        Some(json!({"baseUrl":"https://api.openai.com/v1","bearer":p2,"format":"openai"})),
+        Some(json!({
+            "baseUrl": "https://api.openai.com/v1",
+            "bearer": p2,
+            "format": "openai",
+            "expectedUpdatedAtMs": p_rev1
+        })),
     )
     .await;
-    let (p_rev1, p_rev2) = (
-        r_p1["updatedAtMs"].as_i64().unwrap(),
-        r_p2["updatedAtMs"].as_i64().unwrap(),
-    );
+    assert_eq!(st_p2, 200);
+    let p_rev2 = r_p2["updatedAtMs"].as_i64().unwrap();
     assert_ne!(p_rev1, p_rev2);
-    let (_, _) = call(&http, Method::PUT, format!("{api}/v1/provider/link/chain"), &tok, Some(json!({"entries":[{"position":1,"baseUrl":"https://api.x.ai/v1","mode":"external-hermes","enabled":true},{"position":2,"baseUrl":"https://api.anthropic.com/v1","bearer":"val-f2a-7759","mode":"external-hermes","enabled":true}]}))).await;
-    let (_, r_c) = call(&http, Method::PUT, format!("{api}/v1/provider/link/chain"), &tok, Some(json!({"entries":[{"position":1,"baseUrl":"https://api.x.ai/v1","mode":"external-hermes","enabled":true},{"position":2,"baseUrl":"https://api.anthropic.com/v1","bearer":f2,"mode":"external-hermes","enabled":true}]}))).await;
-    let chain_ms = r_c["entries"][2]["updatedAtMs"].as_i64().unwrap();
+
+    let (st_c1, r_c1) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link/chain"),
+        &tok,
+        Some(json!({
+            "entries": [
+                {"position":1,"baseUrl":"https://api.x.ai/v1","mode":"external-hermes","enabled":true},
+                {"position":2,"baseUrl":"https://api.anthropic.com/v1","bearer":"val-f2a-7759","mode":"external-hermes","enabled":true}
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(st_c1, 200);
+    let chain_ms1 = r_c1["entries"][2]["updatedAtMs"].as_i64().unwrap();
+    // Positive HTTP chain replacement with matching expectedUpdatedAtMs succeeds.
+    let (st_c2, r_c2) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link/chain"),
+        &tok,
+        Some(json!({
+            "entries": [
+                {"position":1,"baseUrl":"https://api.x.ai/v1","mode":"external-hermes","enabled":true},
+                {"position":2,"baseUrl":"https://api.anthropic.com/v1","bearer":f2,"mode":"external-hermes","enabled":true}
+            ],
+            "expectedUpdatedAtMs": chain_ms1
+        })),
+    )
+    .await;
+    assert_eq!(st_c2, 200);
+    let chain_ms2 = r_c2["entries"][2]["updatedAtMs"].as_i64().unwrap();
+    assert!(chain_ms2 > chain_ms1);
+
     assert_eq!(
         call(
             &http,
@@ -2856,29 +2907,45 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
         .0,
         200
     );
-    let (st_k1, r_k1) = call(&http, Method::POST, format!("{api}/v1/workspaces/{}/personal-keys", fx.workspace), &tok, Some(json!({"ownerMemberId":fx.owner,"format":"openai","baseUrl":"https://api.openai.com/v1","apiKey":k1}))).await;
+    let (st_k1, r_k1) = call(
+        &http,
+        Method::POST,
+        format!("{api}/v1/workspaces/{}/personal-keys", fx.workspace),
+        &tok,
+        Some(json!({"ownerMemberId":fx.owner,"format":"openai","baseUrl":"https://api.openai.com/v1","apiKey":k1})),
+    )
+    .await;
     assert_eq!(st_k1, 201);
-    let (k1_id, k2_id) = (
-        r_k1["id"].as_str().unwrap().parse::<Uuid>().unwrap(),
-        Uuid::new_v4(),
-    );
-    sealer_on
-        .seal(&mk_req(
-            &fx,
-            ModelCredentialPurpose::LegacyPersonalAssigned,
-            Some(fx.workspace),
-            Some(fx.owner),
-            SealPayload::PersonalAssigned {
-                credential_row_id: k2_id,
-                provider: "openai".into(),
-                allowed_destination: "https://api.openai.com/v1".into(),
-                label: None,
-                plaintext: SealPlaintext::new(k2),
-                replace_link_id: Some(k1_id),
-            },
-        ))
-        .await
-        .expect("atomic personal replace");
+    let k1_id = r_k1["id"].as_str().unwrap().parse::<Uuid>().unwrap();
+    // Positive HTTP atomic replacement with replaceLinkId succeeds in one tx.
+    let (st_k2, r_k2) = call(
+        &http,
+        Method::POST,
+        format!("{api}/v1/workspaces/{}/personal-keys", fx.workspace),
+        &tok,
+        Some(json!({
+            "ownerMemberId": fx.owner,
+            "format": "openai",
+            "baseUrl": "https://api.openai.com/v1",
+            "apiKey": k2,
+            "replaceLinkId": k1_id
+        })),
+    )
+    .await;
+    assert_eq!(st_k2, 201);
+    let k2_id = r_k2["id"].as_str().unwrap().parse::<Uuid>().unwrap();
+    assert_ne!(k1_id, k2_id);
+    let k1_revoked_audit: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log \
+          WHERE workspace_id = $1 AND action = $2 AND target_id = $3",
+    )
+    .bind(fx.workspace)
+    .bind(PERSONAL_LINK_REVOKED_ACTION)
+    .bind(k1_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(k1_revoked_audit, 1);
 
     for q in [
         "SELECT envelope_format, envelope_wrap_generation, envelope_master_key_ref, bearer_ciphertext IS NULL FROM provider_link WHERE id = true",
@@ -2977,17 +3044,38 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
         json!("openai")
     );
 
-    // 3) Lock revision + revocation re-check: stale rev & late replace after revoke => 0 writes.
-    let p_payload = |v: &str, rev| SealPayload::TeamPrimary {
-        credential_row_id: Uuid::new_v4(),
-        provider: "openai".into(),
-        allowed_destination: "https://api.openai.com/v1".into(),
-        mode: "external-hermes".into(),
-        plaintext: SealPlaintext::new(v),
-        expected_updated_at_ms: Some(rev),
-    };
-    assert!(
-        matches!(sealer_on.seal(&mk_req(&fx, ModelCredentialPurpose::InstanceTeamPrimary, None, None, p_payload("val-stale-7759", p_rev1))).await, Err(SealClientError::WorkerRefused { status: 409, code, .. }) if code == "credential_revision_mismatch")
+    // 3) Lock revision + revocation re-check over real public HTTP routes:
+    //    stale revision (409 credential_revision_mismatch) & late replace after revoke (409, 0 writes).
+    let (st_bad_rev, _) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link"),
+        &tok,
+        Some(json!({
+            "baseUrl": "https://api.openai.com/v1",
+            "bearer": "val-badrev-7759",
+            "format": "openai",
+            "expectedUpdatedAtMs": 0
+        })),
+    )
+    .await;
+    assert_eq!(st_bad_rev, 400);
+    let (st_stale_p, v_stale_p) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link"),
+        &tok,
+        Some(json!({
+            "baseUrl": "https://api.openai.com/v1",
+            "bearer": "val-stale-7759",
+            "format": "openai",
+            "expectedUpdatedAtMs": p_rev1
+        })),
+    )
+    .await;
+    assert_eq!(
+        (st_stale_p, v_stale_p["error"]["code"].as_str()),
+        (409, Some("credential_revision_mismatch"))
     );
     assert_eq!(
         call(
@@ -3001,8 +3089,22 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
         .0,
         200
     );
-    assert!(
-        matches!(sealer_on.seal(&mk_req(&fx, ModelCredentialPurpose::InstanceTeamPrimary, None, None, p_payload("val-late-p-7759", p_rev2))).await, Err(SealClientError::WorkerRefused { status: 409, code, .. }) if code == "credential_revoked")
+    let (st_late_p, v_late_p) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link"),
+        &tok,
+        Some(json!({
+            "baseUrl": "https://api.openai.com/v1",
+            "bearer": "val-late-p-7759",
+            "format": "openai",
+            "expectedUpdatedAtMs": p_rev2
+        })),
+    )
+    .await;
+    assert_eq!(
+        (st_late_p, v_late_p["error"]["code"].as_str()),
+        (409, Some("credential_revoked"))
     );
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM provider_link")
@@ -3010,6 +3112,22 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
             .await
             .unwrap(),
         0
+    );
+
+    let (st_stale_c, v_stale_c) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link/chain"),
+        &tok,
+        Some(json!({
+            "entries": [{"position":1,"baseUrl":"https://api.x.ai/v1","bearer":"val-stale-c-7759","mode":"external-hermes","enabled":true}],
+            "expectedUpdatedAtMs": chain_ms1
+        })),
+    )
+    .await;
+    assert_eq!(
+        (st_stale_c, v_stale_c["error"]["code"].as_str()),
+        (409, Some("credential_revision_mismatch"))
     );
     assert_eq!(
         call(
@@ -3023,20 +3141,20 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
         .0,
         200
     );
-    let c_late = SealPayload::TeamFallbackChain {
-        entries: vec![TeamFallbackSealEntry {
-            credential_row_id: Uuid::new_v4(),
-            position: 1,
-            provider: "openai".into(),
-            allowed_destination: "https://api.x.ai/v1".into(),
-            mode: "external-hermes".into(),
-            enabled: true,
-            plaintext: Some(SealPlaintext::new("val-late-c-7759")),
-        }],
-        expected_updated_at_ms: Some(chain_ms),
-    };
-    assert!(
-        matches!(sealer_on.seal(&mk_req(&fx, ModelCredentialPurpose::InstanceTeamFallback, None, None, c_late)).await, Err(SealClientError::WorkerRefused { status: 409, code, .. }) if code == "credential_revoked")
+    let (st_late_c, v_late_c) = call(
+        &http,
+        Method::PUT,
+        format!("{api}/v1/provider/link/chain"),
+        &tok,
+        Some(json!({
+            "entries": [{"position":1,"baseUrl":"https://api.x.ai/v1","bearer":"val-late-c-7759","mode":"external-hermes","enabled":true}],
+            "expectedUpdatedAtMs": chain_ms2
+        })),
+    )
+    .await;
+    assert_eq!(
+        (st_late_c, v_late_c["error"]["code"].as_str()),
+        (409, Some("credential_revoked"))
     );
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM provider_link_chain")
@@ -3045,6 +3163,22 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
             .unwrap(),
         0
     );
+
+    let (st_nil_k, _) = call(
+        &http,
+        Method::POST,
+        format!("{api}/v1/workspaces/{}/personal-keys", fx.workspace),
+        &tok,
+        Some(json!({
+            "ownerMemberId": fx.owner,
+            "format": "openai",
+            "baseUrl": "https://api.openai.com/v1",
+            "apiKey": "val-nil-k-7759",
+            "replaceLinkId": Uuid::nil()
+        })),
+    )
+    .await;
+    assert_eq!(st_nil_k, 400);
     assert_eq!(
         call(
             &http,
@@ -3060,16 +3194,23 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
         .0,
         200
     );
-    let k_late = SealPayload::PersonalAssigned {
-        credential_row_id: Uuid::new_v4(),
-        provider: "openai".into(),
-        allowed_destination: "https://api.openai.com/v1".into(),
-        label: None,
-        plaintext: SealPlaintext::new("val-late-k-7759"),
-        replace_link_id: Some(k2_id),
-    };
-    assert!(
-        matches!(sealer_on.seal(&mk_req(&fx, ModelCredentialPurpose::LegacyPersonalAssigned, Some(fx.workspace), Some(fx.owner), k_late)).await, Err(SealClientError::WorkerRefused { status: 409, code, .. }) if code == "personal_key_revoked")
+    let (st_late_k, v_late_k) = call(
+        &http,
+        Method::POST,
+        format!("{api}/v1/workspaces/{}/personal-keys", fx.workspace),
+        &tok,
+        Some(json!({
+            "ownerMemberId": fx.owner,
+            "format": "openai",
+            "baseUrl": "https://api.openai.com/v1",
+            "apiKey": "val-late-k-7759",
+            "replaceLinkId": k2_id
+        })),
+    )
+    .await;
+    assert_eq!(
+        (st_late_k, v_late_k["error"]["code"].as_str()),
+        (409, Some("personal_key_revoked"))
     );
     assert_eq!(
         sqlx::query_scalar::<_, i64>(
@@ -3096,7 +3237,7 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
     );
     let off_cfg = ModelVaultConfig {
         new_envelope_write_enabled: false,
-        ..v2_cfg
+        ..v2_cfg.clone()
     };
     let prov_off = Arc::new(MockChatProvider::echo());
     let w_off = build_worker(worker_pool.clone(), prov_off.clone(), off_cfg.clone());
@@ -3146,6 +3287,294 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
     assert_eq!(drain_jobs(&w_off).await.answered, 1);
     assert_eq!(prov_off.calls().len(), 1);
     assert_eq!(prov_off.calls()[0].bearer, p2);
+
+    // 5) High 2a: Team-key-only v2 register -> DELETE removes all non-legacy rows across all 3
+    //    tables (0 rows left), yet turning switch OFF STILL holds writes via monotonic cutover state.
+    clear_tables(&su).await;
+    assert_eq!(
+        call(
+            &http,
+            Method::PUT,
+            format!("{api}/v1/provider/link"),
+            &tok,
+            Some(json!({"baseUrl":"https://api.openai.com/v1","bearer":"val-teamonly-p-7759","format":"openai"}))
+        )
+        .await
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &http,
+            Method::PUT,
+            format!("{api}/v1/provider/link/chain"),
+            &tok,
+            Some(json!({"entries":[{"position":1,"baseUrl":"https://api.x.ai/v1","bearer":"val-teamonly-c-7759","mode":"external-hermes","enabled":true}]}))
+        )
+        .await
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &http,
+            Method::DELETE,
+            format!("{api}/v1/provider/link"),
+            &tok,
+            None
+        )
+        .await
+        .0,
+        200
+    );
+    assert_eq!(
+        call(
+            &http,
+            Method::DELETE,
+            format!("{api}/v1/provider/link/chain"),
+            &tok,
+            None
+        )
+        .await
+        .0,
+        200
+    );
+    for tbl in [
+        "provider_link",
+        "provider_link_chain",
+        "personal_provider_link",
+    ] {
+        let cnt: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM {tbl}"))
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert_eq!(cnt, 0, "{tbl} must have 0 rows after team-only DELETE");
+    }
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM model_vault_cutover_state")
+            .fetch_one(&su)
+            .await
+            .unwrap(),
+        1
+    );
+    for (m, path, body) in [
+        (
+            Method::PUT,
+            format!("{api_off}/v1/provider/link"),
+            json!({"baseUrl":"https://api.openai.com/v1","bearer":"val-held-del-p-7759","format":"openai"}),
+        ),
+        (
+            Method::PUT,
+            format!("{api_off}/v1/provider/link/chain"),
+            json!({"entries":[{"position":1,"baseUrl":"https://api.x.ai/v1","bearer":"val-held-del-c-7759","mode":"external-hermes","enabled":true}]}),
+        ),
+        (
+            Method::POST,
+            format!("{api_off}/v1/workspaces/{}/personal-keys", fx.workspace),
+            json!({"ownerMemberId":fx.owner,"format":"openai","baseUrl":"https://api.openai.com/v1","apiKey":"val-held-del-k-7759"}),
+        ),
+    ] {
+        let (st, v) = call(&http, m, path, &tok_off, Some(body)).await;
+        assert_eq!(
+            (st, v["error"]["code"].as_str()),
+            (503, Some(MODEL_VAULT_WRITE_HELD_CODE))
+        );
+    }
+    assert_eq!(door_off.seal_count(), 0);
+    for tbl in [
+        "provider_link",
+        "provider_link_chain",
+        "personal_provider_link",
+    ] {
+        let cnt: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM {tbl}"))
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert_eq!(cnt, 0, "{tbl} must remain empty while write-held");
+    }
+
+    // 6) High 2b: In-tx TOCTOU downgrade guard — switch-OFF worker passes pre-seal check before
+    //    a concurrent v2 writer commits; under the cutover advisory lock, the switch-OFF tx must
+    //    re-check and abort with 503 model_vault_write_held (0 v2 -> v1 downgrades).
+    let (toctou_p_v1, toctou_p_v2, toctou_c_v1, toctou_c_v2) = (
+        "val-toctou-p1-7759",
+        "val-toctou-p2-7759",
+        "val-toctou-c1-7759",
+        "val-toctou-c2-7759",
+    );
+    let active_v2_key = v2_cfg.active_master_key(MASTER_KEY).unwrap();
+    let v2_reader = v2_cfg.reader(MASTER_KEY).unwrap();
+
+    // 6a. Team primary TOCTOU race
+    clear_tables(&su).await;
+    sqlx::query("INSERT INTO provider_link (id, base_url, bearer_ciphertext, mode, updated_by) VALUES (true, 'https://api.openai.com/v1', $1, 'external-hermes', $2)")
+        .bind(&lp_ct)
+        .bind(fx.owner)
+        .execute(&su)
+        .await
+        .unwrap();
+    let mut race_tx_p = su.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(MODEL_VAULT_CUTOVER_LOCK_DOMAIN)
+        .execute(&mut *race_tx_p)
+        .await
+        .unwrap();
+    let http_p = http.clone();
+    let url_p = format!("{api_off}/v1/provider/link");
+    let tok_p = tok_off.clone();
+    let pending_p = tokio::spawn(async move {
+        call(
+            &http_p,
+            Method::PUT,
+            url_p,
+            &tok_p,
+            Some(json!({"baseUrl":"https://api.openai.com/v1","bearer":toctou_p_v1,"format":"openai"})),
+        )
+        .await
+    });
+    wait_for_worker_advisory_waiter(&su).await;
+    let p_row_id = Uuid::new_v4();
+    let p_v2_env = seal_v2(
+        toctou_p_v2,
+        &ModelVaultBinding {
+            installation_id: INSTALLATION_ID.into(),
+            purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+            credential_row_id: p_row_id,
+            provider: "openai".into(),
+            allowed_destination: "https://api.openai.com/v1".into(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        },
+        &active_v2_key,
+    )
+    .unwrap();
+    upsert_link_envelope(
+        &mut race_tx_p,
+        &NewProviderLinkEnvelope {
+            credential_id: p_row_id,
+            base_url: "https://api.openai.com/v1",
+            mode: "external-hermes",
+            provider_format: "openai",
+            envelope: &p_v2_env,
+            updated_by: fx.owner,
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO model_vault_cutover_state (id) VALUES (true) ON CONFLICT (id) DO NOTHING",
+    )
+    .execute(&mut *race_tx_p)
+    .await
+    .unwrap();
+    race_tx_p.commit().await.unwrap();
+    let (st_race_p, v_race_p) = pending_p.await.unwrap();
+    assert_eq!(
+        (st_race_p, v_race_p["error"]["code"].as_str()),
+        (503, Some(MODEL_VAULT_WRITE_HELD_CODE))
+    );
+    let stored_p = read_link(&mut worker_pool.acquire().await.unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored_p.envelope.envelope_format, MODEL_ENVELOPE_FORMAT_V2);
+    assert!(stored_p.bearer_ciphertext.is_empty());
+    assert_eq!(
+        decrypt_link_for_vault(&stored_p, &v2_reader)
+            .unwrap()
+            .bearer,
+        toctou_p_v2
+    );
+
+    // 6b. Team fallback chain TOCTOU race
+    clear_tables(&su).await;
+    sqlx::query("INSERT INTO provider_link_chain (position, base_url, bearer_ciphertext, mode, enabled, updated_by) VALUES (1, 'https://api.x.ai/v1', $1, 'external-hermes', true, $2)")
+        .bind(&lf_ct)
+        .bind(fx.owner)
+        .execute(&su)
+        .await
+        .unwrap();
+    let mut race_tx_c = su.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(MODEL_VAULT_CUTOVER_LOCK_DOMAIN)
+        .execute(&mut *race_tx_c)
+        .await
+        .unwrap();
+    let http_c = http.clone();
+    let url_c = format!("{api_off}/v1/provider/link/chain");
+    let tok_c = tok_off.clone();
+    let pending_c = tokio::spawn(async move {
+        call(
+            &http_c,
+            Method::PUT,
+            url_c,
+            &tok_c,
+            Some(json!({"entries":[{"position":1,"baseUrl":"https://api.x.ai/v1","bearer":toctou_c_v1,"mode":"external-hermes","enabled":true}]})),
+        )
+        .await
+    });
+    wait_for_worker_advisory_waiter(&su).await;
+    let c_row_id = Uuid::new_v4();
+    let c_v2_env = seal_v2(
+        toctou_c_v2,
+        &ModelVaultBinding {
+            installation_id: INSTALLATION_ID.into(),
+            purpose: ModelCredentialPurpose::InstanceTeamFallback,
+            credential_row_id: c_row_id,
+            provider: "openai".into(),
+            allowed_destination: "https://api.x.ai/v1".into(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        },
+        &active_v2_key,
+    )
+    .unwrap();
+    replace_chain_entries(
+        &mut race_tx_c,
+        &[ChainWriteEntry {
+            id: c_row_id,
+            position: 1,
+            base_url: "https://api.x.ai/v1".into(),
+            bearer_ciphertext: None,
+            mode: "external-hermes".into(),
+            enabled: true,
+            provider_format: Some("openai".into()),
+            envelope: c_v2_env.into_columns(),
+        }],
+        fx.owner,
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO model_vault_cutover_state (id) VALUES (true) ON CONFLICT (id) DO NOTHING",
+    )
+    .execute(&mut *race_tx_c)
+    .await
+    .unwrap();
+    race_tx_c.commit().await.unwrap();
+    let (st_race_c, v_race_c) = pending_c.await.unwrap();
+    assert_eq!(
+        (st_race_c, v_race_c["error"]["code"].as_str()),
+        (503, Some(MODEL_VAULT_WRITE_HELD_CODE))
+    );
+    let stored_c = read_chain(&mut worker_pool.acquire().await.unwrap())
+        .await
+        .unwrap();
+    assert_eq!(stored_c.len(), 1);
+    assert_eq!(
+        stored_c[0].envelope.envelope_format,
+        MODEL_ENVELOPE_FORMAT_V2
+    );
+    assert!(stored_c[0].bearer_ciphertext.is_empty());
+    assert_eq!(
+        decrypt_chain_entry_for_vault(&stored_c[0], &v2_reader)
+            .unwrap()
+            .bearer,
+        toctou_c_v2
+    );
+
     let logs = log_buf.lock().unwrap_or_else(|p| p.into_inner()).clone();
     let canaries = [
         lp,
@@ -3157,6 +3586,10 @@ async fn envelope_write_enable_lock_revocation_and_two_rollbacks_7759() {
         f2,
         k1,
         k2,
+        toctou_p_v1,
+        toctou_p_v2,
+        toctou_c_v1,
+        toctou_c_v2,
         MASTER_KEY,
         INTERNAL_AUTH_KEY,
     ];

@@ -3420,4 +3420,40 @@ BEGIN
 END $$;
 -- END webhook-ingress-log-lockdown
 
+-- BEGIN model-vault-cutover-state-lockdown (#7759, ADR-0228 D4).
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.model_vault_cutover_state') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.model_vault_cutover_state FROM PUBLIC;
+  FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+    IF has_table_privilege('public', 'public.model_vault_cutover_state', p) THEN
+      RAISE EXCEPTION 'PUBLIC must not hold % on model_vault_cutover_state', p;
+    END IF;
+  END LOOP;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_worker' THEN ARRAY['SELECT', 'INSERT']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.model_vault_cutover_state FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.model_vault_cutover_state TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.model_vault_cutover_state', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on model_vault_cutover_state',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END model-vault-cutover-state-lockdown
+
 COMMIT;
