@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { mergeResolvedMessageRefs, pendingOriginRefMessageIds, type ResolvedMessageRef } from "@momo/core/features/timeline/originRef";
 import { channelLabel, channelLabelParts, memberNameParts } from "@momo/core/features/workspace/directory";
-import { resolveVisibleOriginRefs, uuidEq, type Channel, type Message } from "@momo/core/lib/api";
+import { resolveVisibleOriginRefs, uuidEq, type Channel, type Message, type RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { Tooltip } from "@/design/ui/tooltip";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
@@ -9,6 +9,42 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // ADR-0226 D5·D7·D10 (#7841): 글쓴이 아래 본문 위 출처 한 줄과 보이는 미해결 글 묶음 풀기(메모리 전용, 영속·색인 0).
 const EMPTY_MAP = new Map<string, readonly ResolvedMessageRef[]>(), EMPTY_SET = new Set<string>();
+
+// eslint-disable-next-line react-refresh/only-export-components -- 출처 줄과 같은 모듈에서 현재 대화의 참여 여부를 판정한다.
+export function isActiveOriginRefParticipant(opts: {
+  workspaceId: string | null | undefined;
+  channel: Pick<Channel, "id" | "workspaceId" | "kind" | "archivedAtMs" | "memberIds"> | null;
+  activeChannels: readonly Pick<Channel, "id">[];
+  activeDms: readonly Pick<Channel, "id">[];
+  viewerMember: Pick<RosterMember, "id" | "workspaceId" | "kind" | "status" | "channelIds"> | null;
+  sessionMember: { id: string; workspaceId: string; kind: "human" | "agent" } | null;
+  directoryPending?: boolean;
+}): boolean {
+  const { workspaceId, channel, activeChannels, activeDms, viewerMember, sessionMember, directoryPending = false } = opts;
+  if (!workspaceId || !channel || directoryPending || !viewerMember || !sessionMember) return false;
+  if (channel.archivedAtMs !== undefined) return false;
+  if (
+    !uuidEq(channel.workspaceId, workspaceId) ||
+    !uuidEq(viewerMember.workspaceId, workspaceId) ||
+    !uuidEq(sessionMember.workspaceId, workspaceId) ||
+    !uuidEq(sessionMember.id, viewerMember.id)
+  ) {
+    return false;
+  }
+  if (viewerMember.kind !== "human" || sessionMember.kind !== "human" || viewerMember.status !== "active") {
+    return false;
+  }
+  if (channel.kind === "dm") {
+    if (!activeDms.some((c) => uuidEq(c.id, channel.id))) return false;
+    return channel.memberIds !== undefined
+      ? channel.memberIds.some((id) => uuidEq(id, viewerMember.id))
+      : viewerMember.channelIds.some((id) => uuidEq(id, channel.id));
+  }
+  return (
+    activeChannels.some((c) => uuidEq(c.id, channel.id)) &&
+    viewerMember.channelIds.some((id) => uuidEq(id, channel.id))
+  );
+}
 
 // eslint-disable-next-line react-refresh/only-export-components -- 출처 줄과 같은 모듈에서 보이는 글 풀기를 관리한다.
 export function useVisibleOriginRefs({ workspaceId, messages, viewerMemberId, viewerRole, channels, active = true }: {

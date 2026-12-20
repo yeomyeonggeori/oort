@@ -349,6 +349,7 @@ export function Timeline({
   channelName,
   channelTopic,
   isChannelActiveMember,
+  canResolveOriginRefs,
   signalHandlers,
   signalStates,
   onVisibleSeqRange,
@@ -379,6 +380,8 @@ export function Timeline({
   channelTopic?: string;
   /** Host-verified active membership in this channel (ADR-0235 D3, #7468). */
   isChannelActiveMember?: boolean;
+  /** Host-verified active participation in the current conversation (channels and DMs) for origin-ref resolution (ADR-0226 D5, #7841). */
+  canResolveOriginRefs?: boolean;
   /** Optional host-verified signal control/raw callbacks (closed when absent, ADR-0235 D5). */
   signalHandlers?: HostSignalHandlers;
   /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1). */
@@ -898,7 +901,7 @@ export function Timeline({
     [items, renderedRange]
   );
   const originViewerId = actions?.myMemberId ?? sessionCtx?.session.member.id ?? null;
-  const originRefs = useVisibleOriginRefs({ workspaceId: sessionCtx?.workspaceId, messages: visibleOriginMessages, viewerMemberId: originViewerId, viewerRole: originViewerId ? memberFor(directory, originViewerId)?.role : undefined, channels, active: isChannelActiveMember !== false });
+  const originRefs = useVisibleOriginRefs({ workspaceId: sessionCtx?.workspaceId, messages: visibleOriginMessages, viewerMemberId: originViewerId, viewerRole: originViewerId ? memberFor(directory, originViewerId)?.role : undefined, channels, active: (canResolveOriginRefs ?? isChannelActiveMember) !== false });
 
   const dividerRelation = reconcileDividerRelation({
     dividerIndex: unreadDividerIndex,

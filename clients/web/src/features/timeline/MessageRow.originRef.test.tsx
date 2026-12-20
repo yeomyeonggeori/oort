@@ -15,7 +15,7 @@ import { LocaleContext } from "@/i18n/localeContext";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { MessageRow } from "./MessageRow";
-import { useVisibleOriginRefs } from "./OriginRefLine";
+import { isActiveOriginRefParticipant, useVisibleOriginRefs } from "./OriginRefLine";
 vi.mock("@/features/reminders/RemindDialog", () => ({ RemindDialog: () => null }));
 vi.mock("@/features/emoji/EmojiPickerDialog", () => ({ EmojiPickerDialog: () => null }));
 const WS = "00000000-0000-7000-8000-000000000001", CH = "00000000-0000-7000-8000-000000000002", CH_PUB = "00000000-0000-7000-8000-000000000003", CH_PRIV = "00000000-0000-7000-8000-000000000004";
@@ -109,5 +109,25 @@ describe("OriginRefLine (#7841)", () => {
     await act(async () => { await Promise.resolve(); });
     expect(originLine(host!)?.getAttribute("data-state")).toBe("error");
     expect(localStorage.length + sessionStorage.length).toBe(0);
+  });
+  it("isActiveOriginRefParticipant는 참여 중인 DM·채널은 열고 참여 종료·정지·에이전트·다른 공간은 닫는다", () => {
+    const dmChan = ch(CH_DM, "", { kind: "dm", memberIds: [ME, PEER] });
+    const pubChan = ch(CH_PUB, "배포");
+    const me = rm(ME, "박서연", "seoyeon", { channelIds: [CH_PUB] });
+    const sessionMember = { id: ME, workspaceId: WS, kind: "human" as const };
+    // 참여 중인 DM은 roster.channelIds 갱신 전에도 memberIds + activeDms로 허용된다
+    expect(isActiveOriginRefParticipant({ workspaceId: WS, channel: dmChan, activeChannels: [pubChan], activeDms: [dmChan], viewerMember: me, sessionMember })).toBe(true);
+    // 일반 채널은 activeChannels + roster.channelIds 모두 있어야 허용된다
+    expect(isActiveOriginRefParticipant({ workspaceId: WS, channel: pubChan, activeChannels: [pubChan], activeDms: [dmChan], viewerMember: me, sessionMember })).toBe(true);
+    // 참여가 끝난 DM(목록 이탈 · memberIds 이탈 · channel null)은 닫힌다
+    expect(isActiveOriginRefParticipant({ workspaceId: WS, channel: dmChan, activeChannels: [pubChan], activeDms: [], viewerMember: me, sessionMember })).toBe(false);
+    expect(isActiveOriginRefParticipant({ workspaceId: WS, channel: { ...dmChan, memberIds: [PEER] }, activeChannels: [pubChan], activeDms: [dmChan], viewerMember: me, sessionMember })).toBe(false);
+    expect(isActiveOriginRefParticipant({ workspaceId: WS, channel: null, activeChannels: [pubChan], activeDms: [dmChan], viewerMember: me, sessionMember })).toBe(false);
+    // 정지 · 에이전트 · 명부 로딩 중 · 보관 · 다른 워크스페이스는 닫힌다
+    expect(isActiveOriginRefParticipant({ workspaceId: WS, channel: dmChan, activeChannels: [pubChan], activeDms: [dmChan], viewerMember: { ...me, status: "suspended" }, sessionMember })).toBe(false);
+    expect(isActiveOriginRefParticipant({ workspaceId: WS, channel: dmChan, activeChannels: [pubChan], activeDms: [dmChan], viewerMember: { ...me, kind: "agent" }, sessionMember: { ...sessionMember, kind: "agent" } })).toBe(false);
+    expect(isActiveOriginRefParticipant({ workspaceId: WS, channel: dmChan, activeChannels: [pubChan], activeDms: [dmChan], viewerMember: me, sessionMember, directoryPending: true })).toBe(false);
+    expect(isActiveOriginRefParticipant({ workspaceId: WS, channel: { ...dmChan, archivedAtMs: 1 }, activeChannels: [pubChan], activeDms: [dmChan], viewerMember: me, sessionMember })).toBe(false);
+    expect(isActiveOriginRefParticipant({ workspaceId: WS, channel: { ...dmChan, workspaceId: "00000000-0000-7000-8000-000000000099" }, activeChannels: [pubChan], activeDms: [dmChan], viewerMember: me, sessionMember })).toBe(false);
   });
 });

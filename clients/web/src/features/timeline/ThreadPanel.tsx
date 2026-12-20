@@ -99,6 +99,8 @@ type ThreadPanelProps = {
   onJumpToMessage?: (messageId: string, seq: number | null) => void;
   /** Host-verified active membership in this channel (ADR-0235 D3, #7468). */
   isChannelActiveMember?: boolean;
+  /** Host-verified active participation in the current conversation (channels and DMs) for origin-ref resolution (ADR-0226 D5, #7841). */
+  canResolveOriginRefs?: boolean;
   /** Optional host-verified signal control/raw callbacks (closed when absent, ADR-0235 D5). */
   signalHandlers?: HostSignalHandlers;
   /** Optional external server `signal_state` snapshots keyed by signalId or messageId (ADR-0235 D1). */
@@ -175,6 +177,7 @@ function ThreadPanelFrame({
   onOpenWorkSession,
   onJumpToMessage,
   isChannelActiveMember,
+  canResolveOriginRefs,
   signalHandlers,
   signalStates,
   onClose: closePanel,
@@ -419,7 +422,7 @@ function ThreadPanelFrame({
   const replies = presentableRows(allReplies);
   const visibleOriginMessages = useMemo(() => [root, ...replies.filter((r, i) => startsAuthorGroup(replies[i - 1], r))], [root, replies]);
   const resolvedOriginChannels = originChannels ?? channels;
-  const originRefs = useVisibleOriginRefs({ workspaceId, messages: visibleOriginMessages, viewerMemberId: actions?.myMemberId ?? null, viewerRole: actions?.myMemberId ? memberFor(directory, actions.myMemberId)?.role : undefined, channels: resolvedOriginChannels, active: isChannelActiveMember !== false });
+  const originRefs = useVisibleOriginRefs({ workspaceId, messages: visibleOriginMessages, viewerMemberId: actions?.myMemberId ?? null, viewerRole: actions?.myMemberId ? memberFor(directory, actions.myMemberId)?.role : undefined, channels: resolvedOriginChannels, active: (canResolveOriginRefs ?? isChannelActiveMember) !== false });
   const askedIds = useMemo(
     () =>
       replies.some((r) => directory.byId.get(r.authorMemberId)?.kind === "agent")
