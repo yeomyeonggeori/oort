@@ -6,13 +6,21 @@
 // GET    /v1/workspaces/{ws}/dev-access
 //          { policy: "admins" | "members" | "off", allowedScopes?, guestsAllowed?,
 //            canCreate, canManageAll }
+// POST   /v1/workspaces/{ws}/dev-access/preview
+//          { current, proposed, totalConnections, unchangedConnections, partiallyBlockedConnections,
+//            suspendedConnections, revokedConnections, revokedTokens, revokedPendingLogins }
 // POST   /v1/workspaces/{ws}/dev-access/credentials
 //          201 { id, kind: "card", name, tool, scopes, channelIds?, createdAtMs,
 //                expiresAtMs, token }
 // GET    /v1/workspaces/{ws}/dev-access/credentials[?scope=all]
 //          { credentials: DevCredential[] }   (live ones only, newest first)
+// GET    /v1/workspaces/{ws}/dev-access/credentials/{credentialId}/calls
+//          { calls: DevCredentialCall[] }     (latest 20, newest first, on demand)
 // DELETE /v1/workspaces/{ws}/dev-access/credentials/{id}
 //          { id, kind, revokedNow }           (idempotent, a repeat is 200)
+// POST   /v1/workspaces/{ws}/dev-access/credentials/revoke-member
+//          { memberId } -> { memberId, revokedTokens, revokedPendingLogins }
+//          (idempotent, a repeat is 200 with 0 and 0; ADR-0216 D25)
 //
 // Not here: GET and DELETE `.../dev-access/self`. A developer token calls those
 // (`oort whoami`, `oort logout`), the app never does.
@@ -42,8 +50,10 @@
 //     cannot describe.
 // `kind` is closed (it decides which actions exist), so an unknown kind is an error.
 
-import { ApiError, authedRequest } from "../../lib/api";
+import { ApiError, authedRequest, uuidEq } from "../../lib/api";
+import { createGuardedQuery, type GuardedQueryOptions, type GuardedQuerySettleResult, type GuardedQueryState } from "../../lib/guardedQuery";
 import { NetworkError } from "../../lib/http";
+import { isCurrentSession, sessionStamp } from "../../lib/sessionStamp";
 import {
   arrayField,
   bool,
@@ -99,18 +109,47 @@ export const DEV_WORK_SCOPES = ["dev:work:read", "dev:work:write"] as const;
 
 /** All known wire scopes across the base seven and work-enabled nine selectable groups. */
 export const DEV_ALL_KNOWN_SCOPES = [...DEV_BASE_SCOPES, ...DEV_WORK_SCOPES] as const;
+export type DevBaseScope = (typeof DEV_BASE_SCOPES)[number];
+export type DevWorkScope = (typeof DEV_WORK_SCOPES)[number];
 export type DevKnownScope = (typeof DEV_ALL_KNOWN_SCOPES)[number];
 
+/** Three read scopes every read-dependent scope needs together (ADR-0216 D15). */
+export const DEV_REQUIRED_READ_SCOPES = [
+  "dev:channels:read",
+  "dev:messages:read",
+  "dev:inbox:read",
+] as const satisfies readonly DevScope[];
+
+/** Five scopes requiring all three read scopes (`dev:members:read` has no read dependency). */
+export const DEV_READ_DEPENDENT_SCOPES = [
+  "dev:messages:write",
+  "dev:search",
+  "dev:reactions:write",
+  "dev:dms:open",
+  "dev:read-state:write",
+] as const satisfies readonly DevBaseScope[];
+
+/** Scopes forbidden when a credential is limited to chosen channels (ADR-0216 D22 · D28). */
+export const DEV_UNRESTRICTED_ONLY_SCOPES = [
+  "dev:dms:open",
+  "dev:members:read",
+] as const satisfies readonly DevBaseScope[];
+
+function inList(list: readonly string[], value: string): boolean {
+  return list.includes(value);
+}
+
 export function isDevScope(value: unknown): value is DevScope {
-  return typeof value === "string" && (DEV_SCOPES as readonly string[]).includes(value);
+  return typeof value === "string" && inList(DEV_SCOPES, value);
 }
 
 export function isDevKnownScope(value: unknown): value is DevKnownScope {
-  return typeof value === "string" && (DEV_ALL_KNOWN_SCOPES as readonly string[]).includes(value);
+  return typeof value === "string" && inList(DEV_ALL_KNOWN_SCOPES, value);
 }
 
 /** The two presets a screen offers. The server only ever sees the scope list. */
 export type DevPresetId = "read" | "read_write";
+export type DevScopeSelectionId = DevPresetId | "custom";
 
 /**
  * 「읽기만」: what the server grants when `scopes` is omitted. `dev:identity` is always
@@ -128,6 +167,111 @@ export const DEV_READ_WRITE_SCOPES: readonly DevScope[] = [
   ...DEV_READ_SCOPES,
   "dev:messages:write",
 ];
+
+export type DevCustomScopeErrorReason =
+  | "empty" | "unknown_scope" | "work_unavailable"
+  | "policy_denied" | "scope_capped" | "guest_read_only"
+  | "missing_read_scopes" | "missing_work_read" | "channel_restricted_scope";
+
+export interface DevAllowedScopesOptions {
+  channelRestricted?: boolean;
+  isGuest?: boolean;
+  includeWorkScopes?: boolean;
+}
+
+export interface ValidateDevCustomScopesOptions extends DevAllowedScopesOptions {
+  policy?: DevAccessPolicy;
+}
+
+export type DevCustomScopesResult =
+  | { ok: true; scopes: DevKnownScope[] }
+  | { ok: false; reason: DevCustomScopeErrorReason; scopes: string[] };
+
+export class DevCustomScopesError extends Error {
+  readonly reason: DevCustomScopeErrorReason;
+  readonly scopes: readonly string[];
+  constructor(reason: DevCustomScopeErrorReason, scopes: readonly string[]) {
+    super(`Invalid custom developer scopes: ${reason}`);
+    this.name = "DevCustomScopesError";
+    this.reason = reason;
+    this.scopes = scopes;
+  }
+}
+
+function scopeVocabulary(includeWorkScopes: boolean | undefined): readonly DevKnownScope[] {
+  return includeWorkScopes === true ? DEV_ALL_KNOWN_SCOPES : DEV_BASE_SCOPES;
+}
+
+function isPolicyOpenForCaller(policy: DevAccessPolicy, isGuest: boolean | undefined): boolean {
+  if (!policy.canCreate || policy.policy === "off") return false;
+  return !(isGuest === true && (policy.policy !== "members" || policy.guestsAllowed !== true));
+}
+
+/** Pure projection of selectable known scopes under `getDevAccessPolicy` (ADR-0216 D15–D16 · D22 · D28–D29). */
+export function allowedDevScopesForPolicy(
+  policy: DevAccessPolicy,
+  options: DevAllowedScopesOptions = {}
+): DevKnownScope[] {
+  if (!isPolicyOpenForCaller(policy, options.isGuest)) return [];
+  const serverCap = new Set<string>(policy.allowedScopes ?? DEV_SCOPES);
+  const candidates = scopeVocabulary(options.includeWorkScopes).filter(
+    (s) =>
+      serverCap.has(s) &&
+      (options.isGuest !== true || inList(DEV_READ_SCOPES, s)) &&
+      (options.channelRestricted !== true || !inList(DEV_UNRESTRICTED_ONLY_SCOPES, s))
+  );
+  const set = new Set<DevKnownScope>(candidates);
+  const hasAllReads = DEV_REQUIRED_READ_SCOPES.every((s) => set.has(s));
+  const hasWorkRead = set.has("dev:work:read");
+  return candidates.filter(
+    (s) => (hasAllReads || !inList(DEV_READ_DEPENDENT_SCOPES, s)) && (hasWorkRead || s !== "dev:work:write")
+  );
+}
+
+/** Pure custom-scope validator beside the two presets: deduplicates, never silently adds scopes (ADR-0216 D15–D16 · D22 · D28–D29). */
+export function validateDevCustomScopes(
+  selectedScopes: readonly string[],
+  options: ValidateDevCustomScopesOptions = {}
+): DevCustomScopesResult {
+  if (selectedScopes.length === 0) return { ok: false, reason: "empty", scopes: [] };
+  const unknown: string[] = [];
+  const selected = new Set<DevKnownScope>();
+  for (const raw of selectedScopes) {
+    const scope = raw.trim().toLowerCase();
+    if (isDevKnownScope(scope)) selected.add(scope);
+    else if (!unknown.includes(scope)) unknown.push(scope);
+  }
+  if (unknown.length > 0) return { ok: false, reason: "unknown_scope", scopes: unknown };
+  if (options.includeWorkScopes !== true) {
+    const work = DEV_WORK_SCOPES.filter((s) => selected.has(s));
+    if (work.length > 0) return { ok: false, reason: "work_unavailable", scopes: work };
+  }
+  const canonical = scopeVocabulary(options.includeWorkScopes).filter((s) => selected.has(s));
+  if (DEV_READ_DEPENDENT_SCOPES.some((s) => selected.has(s))) {
+    const missing = DEV_REQUIRED_READ_SCOPES.filter((s) => !selected.has(s));
+    if (missing.length > 0) return { ok: false, reason: "missing_read_scopes", scopes: missing };
+  }
+  if (selected.has("dev:work:write") && !selected.has("dev:work:read")) {
+    return { ok: false, reason: "missing_work_read", scopes: ["dev:work:read"] };
+  }
+  if (options.channelRestricted === true) {
+    const blocked = DEV_UNRESTRICTED_ONLY_SCOPES.filter((s) => selected.has(s));
+    if (blocked.length > 0) return { ok: false, reason: "channel_restricted_scope", scopes: blocked };
+  }
+  if (options.isGuest === true) {
+    const denied = canonical.filter((s) => !inList(DEV_READ_SCOPES, s));
+    if (denied.length > 0) return { ok: false, reason: "guest_read_only", scopes: denied };
+  }
+  if (options.policy !== undefined) {
+    if (!isPolicyOpenForCaller(options.policy, options.isGuest)) {
+      return { ok: false, reason: "policy_denied", scopes: [] };
+    }
+    const allowedSet = new Set<string>(options.policy.allowedScopes ?? DEV_SCOPES);
+    const capped = canonical.filter((s) => !allowedSet.has(s));
+    if (capped.length > 0) return { ok: false, reason: "scope_capped", scopes: capped };
+  }
+  return { ok: true, scopes: canonical };
+}
 
 /** The server's default lifetime. Omitting `expiresInDays` is how a caller asks for it. */
 export const DEV_EXPIRY_DEFAULT_DAYS = 30;
@@ -147,6 +291,40 @@ export interface DevAccessPolicy {
   canCreate: boolean;
   /** The caller is an owner or admin: may list everyone's tokens (`?scope=all`). */
   canManageAll: boolean;
+}
+
+export interface DevAccessPolicySnapshot {
+  policy: DevAccessPolicyValue;
+  allowedScopes: string[];
+  guestsAllowed: boolean;
+}
+/** Read-only impact summary for `POST .../dev-access/preview` (ADR-0216 D16 · D29). */
+export interface DevAccessPolicyPreview {
+  current: DevAccessPolicySnapshot;
+  proposed: DevAccessPolicySnapshot;
+  totalConnections: number;
+  unchangedConnections: number;
+  partiallyBlockedConnections: number;
+  suspendedConnections: number;
+  revokedConnections: number;
+  revokedTokens: number;
+  revokedPendingLogins: number;
+}
+export interface DevAccessPolicyPreviewInput {
+  policy?: DevAccessPolicyValue;
+  allowedScopes?: readonly string[];
+  guestsAllowed?: boolean;
+}
+export type DevAccessPolicyPreviewBody = Partial<DevAccessPolicySnapshot>;
+export interface PreviewDevAccessPolicyOptions { current?: Partial<DevAccessPolicySnapshot>; signal?: AbortSignal; }
+export type DevAccessPolicyPreviewState =
+  | { status: "idle" | "loading"; preview: null; failure: null }
+  | { status: "ready"; preview: DevAccessPolicyPreview; failure: null }
+  | { status: "error"; preview: null; failure: DevAccessFailure };
+export interface DevAccessPolicyPreviewTracker {
+  state(): DevAccessPolicyPreviewState;
+  preview(workspaceId: string, input: DevAccessPolicyPreviewInput, options?: PreviewDevAccessPolicyOptions): Promise<{ applied: boolean; state: DevAccessPolicyPreviewState }>;
+  reset(): DevAccessPolicyPreviewState;
 }
 
 export type DevCredentialKind = "card" | "session";
@@ -179,7 +357,15 @@ export interface CreateDevCredentialInput {
   /** Trimmed before sending. Validate with the model's `validateDevName` first. */
   name: string;
   tool: DevTool;
-  preset: DevPresetId;
+  preset: DevScopeSelectionId;
+  /** Custom wire scopes used only when `preset === "custom"`. Validated before sending. */
+  scopes?: readonly string[];
+  /** Optional policy snapshot checked against custom scopes. */
+  policy?: DevAccessPolicy;
+  /** Caller is a workspace guest (ADR-0216 D29: read scopes only). */
+  isGuest?: boolean;
+  /** Allow `DEV_WORK_SCOPES` (nine selectable groups) for custom selection. Defaults to `false`. */
+  includeWorkScopes?: boolean;
   /** Empty or absent means no channel restriction. */
   channelIds?: readonly string[];
   /** Absent or the default means the server's default lifetime. */
@@ -192,7 +378,7 @@ export interface CreateDevCredentialInput {
 export interface CreateDevCredentialBody {
   name: string;
   tool: DevTool;
-  scopes?: DevScope[];
+  scopes?: DevKnownScope[];
   channelIds?: string[];
   expiresInDays?: number;
   currentPassword: string;
@@ -219,6 +405,45 @@ export interface RevokeDevCredentialResult {
   revokedNow: boolean;
 }
 
+/** Server cap on recent call history rows per connection (ADR-0216 D25, OpenAPI `maxItems: 20`). */
+export const DEV_CREDENTIAL_CALLS_MAX = 20;
+/** Closed wire vocabulary for a recorded call result (OpenAPI `DevCredentialCall.result`). */
+export const DEV_CREDENTIAL_CALL_RESULTS = [
+  "success", "scope_denied", "scope_capped", "role_denied", "rate_limited",
+] as const;
+export type DevCredentialCallResult = (typeof DEV_CREDENTIAL_CALL_RESULTS)[number];
+export function isDevCredentialCallResult(value: unknown): value is DevCredentialCallResult {
+  return typeof value === "string" && (DEV_CREDENTIAL_CALL_RESULTS as readonly string[]).includes(value);
+}
+
+/** One diagnostic call entry for a developer connection (no args, resolved paths, or secrets). */
+export interface DevCredentialCall { name: string; result: DevCredentialCallResult; calledAtMs: number }
+export interface ListDevCredentialCallsOptions { signal?: AbortSignal }
+/** Distinguishes a revoked connection's past history from an empty 200 call log (ADR-0216 D25). */
+export type DevCredentialCallsStateKind = "empty" | "active_history" | "revoked_history";
+
+export function devCredentialCallsKind(
+  calls: readonly DevCredentialCall[],
+  options: { revoked?: boolean } = {}
+): DevCredentialCallsStateKind {
+  if (calls.length === 0) return "empty";
+  return options.revoked === true ? "revoked_history" : "active_history";
+}
+
+/** Closed JSON body of `POST .../dev-access/credentials/revoke-member` (ADR-0216 D25). */
+export interface RevokeMemberDevCredentialsBody {
+  memberId: string;
+}
+
+/** Counts ended by one member-wide revoke call (0 and 0 on an idempotent repeat). */
+export interface RevokeMemberDevCredentialsResult {
+  memberId: string;
+  /** Developer token rows ended now (a card is one, a login session two). */
+  revokedTokens: number;
+  /** Approved browser-login codes burned before their exchange. */
+  revokedPendingLogins: number;
+}
+
 // ---- parsers -------------------------------------------------------------------
 
 function required(source: unknown, key: string): string {
@@ -230,6 +455,14 @@ function required(source: unknown, key: string): string {
 function requiredNumber(source: unknown, key: string): number {
   const value = num(source, key);
   if (value === undefined) throw new WireShapeError();
+  return value;
+}
+
+function requiredNonNegativeInt(source: unknown, key: string): number {
+  const value = num(source, key);
+  if (value === undefined || !Number.isSafeInteger(value) || value < 0) {
+    throw new WireShapeError();
+  }
   return value;
 }
 
@@ -292,6 +525,44 @@ export function parseDevAccessPolicy(value: unknown): DevAccessPolicy {
   }
   if ("guestsAllowed" in source) result.guestsAllowed = requiredBool(source, "guestsAllowed");
   return result;
+}
+
+function isPolicyValue(value: unknown): value is DevAccessPolicyValue {
+  return value === "admins" || value === "members" || value === "off";
+}
+function requiredCount(source: unknown, key: string): number {
+  const value = num(source, key);
+  if (value === undefined || !Number.isSafeInteger(value) || value < 0) throw new WireShapeError();
+  return value;
+}
+function parseDevAccessPolicySnapshot(value: unknown): DevAccessPolicySnapshot {
+  const source = record(value);
+  const policy = str(source, "policy");
+  const allowedScopes = stringArrayField(source, "allowedScopes");
+  if (!source || !isPolicyValue(policy) || !allowedScopes || allowedScopes.some((s) => s === "")) {
+    throw new WireShapeError();
+  }
+  return { policy, allowedScopes: [...allowedScopes], guestsAllowed: requiredBool(source, "guestsAllowed") };
+}
+/** Parses `DevAccessPolicyPreviewResponse` into aggregate counts only (no ids; 4 buckets === total). */
+export function parseDevAccessPolicyPreview(value: unknown): DevAccessPolicyPreview {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const preview: DevAccessPolicyPreview = {
+    current: parseDevAccessPolicySnapshot(source["current"]),
+    proposed: parseDevAccessPolicySnapshot(source["proposed"]),
+    totalConnections: requiredCount(source, "totalConnections"),
+    unchangedConnections: requiredCount(source, "unchangedConnections"),
+    partiallyBlockedConnections: requiredCount(source, "partiallyBlockedConnections"),
+    suspendedConnections: requiredCount(source, "suspendedConnections"),
+    revokedConnections: requiredCount(source, "revokedConnections"),
+    revokedTokens: requiredCount(source, "revokedTokens"),
+    revokedPendingLogins: requiredCount(source, "revokedPendingLogins"),
+  };
+  const bucketSum = preview.unchangedConnections + preview.partiallyBlockedConnections
+    + preview.suspendedConnections + preview.revokedConnections;
+  if (bucketSum !== preview.totalConnections) throw new WireShapeError();
+  return preview;
 }
 
 function optionalStringArray(source: unknown, key: string): string[] | undefined {
@@ -385,6 +656,45 @@ export function parseRevokeDevCredential(value: unknown): RevokeDevCredentialRes
   };
 }
 
+const CALL_NAME_FORBIDDEN =
+  /[?\r\n]|momo_dev_v\d+\.|bearer\s+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/** Keeps only `{ name, result, calledAtMs }` and fails closed on query strings, resolved UUID paths, or secret markers. */
+export function parseDevCredentialCall(value: unknown): DevCredentialCall {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const name = required(source, "name"), result = str(source, "result"), calledAtMs = requiredNumber(source, "calledAtMs");
+  if (name.trim() === "" || CALL_NAME_FORBIDDEN.test(name) || !isDevCredentialCallResult(result) || !Number.isSafeInteger(calledAtMs) || calledAtMs < 0) {
+    throw new WireShapeError();
+  }
+  return { name, result, calledAtMs };
+}
+
+/** Preserves server order and same-millisecond distinct calls; enforces OpenAPI `maxItems: 20`. */
+export function parseDevCredentialCallList(value: unknown): DevCredentialCall[] {
+  const source = record(value);
+  const rows = source === null ? null : arrayField(source, "calls");
+  if (rows === null || rows.length > DEV_CREDENTIAL_CALLS_MAX) throw new WireShapeError();
+  return rows.map(parseDevCredentialCall);
+}
+
+export function parseRevokeMemberDevCredentials(
+  value: unknown,
+  expectedMemberId?: string
+): RevokeMemberDevCredentialsResult {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const memberId = required(source, "memberId");
+  if (expectedMemberId !== undefined && !uuidEq(memberId, expectedMemberId)) {
+    throw new WireShapeError();
+  }
+  return {
+    memberId,
+    revokedTokens: requiredNonNegativeInt(source, "revokedTokens"),
+    revokedPendingLogins: requiredNonNegativeInt(source, "revokedPendingLogins"),
+  };
+}
+
 // ---- request body ----------------------------------------------------------------
 
 /**
@@ -408,13 +718,33 @@ export function buildCreateDevCredentialBody(
     tool: input.tool,
     currentPassword: input.currentPassword,
   };
-  if (input.preset === "read_write") body.scopes = [...DEV_READ_WRITE_SCOPES];
   const channelIds = uniqueIds(input.channelIds ?? []);
+  if (input.preset === "read_write") {
+    body.scopes = [...DEV_READ_WRITE_SCOPES];
+  } else if (input.preset === "custom") {
+    const checked = validateDevCustomScopes(input.scopes ?? [], {
+      policy: input.policy,
+      channelRestricted: channelIds.length > 0,
+      isGuest: input.isGuest,
+      includeWorkScopes: input.includeWorkScopes,
+    });
+    if (!checked.ok) throw new DevCustomScopesError(checked.reason, checked.scopes);
+    body.scopes = checked.scopes;
+  }
   if (channelIds.length > 0) body.channelIds = channelIds;
   if (input.expiresInDays !== undefined && input.expiresInDays !== DEV_EXPIRY_DEFAULT_DAYS) {
     body.expiresInDays = input.expiresInDays;
   }
   return body;
+}
+
+/** Closed request body for member-wide revoke: `{ memberId }` only (ADR-0216 D25). */
+export function buildRevokeMemberDevCredentialsBody(
+  memberId: string
+): RevokeMemberDevCredentialsBody {
+  const trimmed = typeof memberId === "string" ? memberId.trim() : "";
+  if (trimmed === "") throw new RangeError("memberId is required");
+  return { memberId: trimmed };
 }
 
 /** Ids cross the wire in mixed case. A repeat counts against the server's 50, so drop it. */
@@ -430,6 +760,36 @@ function uniqueIds(ids: readonly string[]): string[] {
   return out;
 }
 
+function sameScopeSet(a: readonly string[], b: readonly string[]): boolean {
+  const setA = new Set(a), setB = new Set(b);
+  return setA.size === setB.size && [...setA].every((scope) => setB.has(scope));
+}
+/** Closed partial body for `POST .../dev-access/preview`: changed fields only, never null/empty. */
+export function buildDevAccessPolicyPreviewBody(
+  input: DevAccessPolicyPreviewInput,
+  current?: Partial<DevAccessPolicySnapshot>
+): DevAccessPolicyPreviewBody {
+  const body: DevAccessPolicyPreviewBody = {};
+  if (input.policy !== undefined) {
+    if (!isPolicyValue(input.policy)) throw new RangeError("Invalid policy value");
+    if (current?.policy === undefined || input.policy !== current.policy) body.policy = input.policy;
+  }
+  if (input.allowedScopes !== undefined) {
+    if (!Array.isArray(input.allowedScopes) || input.allowedScopes.some((s) => typeof s !== "string" || s === "")) {
+      throw new RangeError("Invalid allowedScopes");
+    }
+    const scopes = Array.from(new Set(input.allowedScopes));
+    if (!scopes.includes("dev:identity")) throw new RangeError("allowedScopes must include dev:identity");
+    if (current?.allowedScopes === undefined || !sameScopeSet(scopes, current.allowedScopes)) body.allowedScopes = scopes;
+  }
+  if (input.guestsAllowed !== undefined) {
+    if (typeof input.guestsAllowed !== "boolean") throw new RangeError("Invalid guestsAllowed");
+    if (current?.guestsAllowed === undefined || input.guestsAllowed !== current.guestsAllowed) body.guestsAllowed = input.guestsAllowed;
+  }
+  if (Object.keys(body).length === 0) throw new RangeError("At least one policy field must change");
+  return body;
+}
+
 // ---- client ------------------------------------------------------------------------
 //
 // A body that is empty or not JSON reads as `null` here, and every parser refuses `null`
@@ -442,6 +802,42 @@ function root(workspaceId: string): string {
 export async function getDevAccessPolicy(workspaceId: string): Promise<DevAccessPolicy> {
   const res = await authedRequest(root(workspaceId), { cache: "no-store" });
   return parseDevAccessPolicy(res.jsonOrNull<unknown>());
+}
+
+/** Read-only impact preview for a proposed policy update; never mutates or calls PATCH. */
+export async function previewDevAccessPolicy(
+  workspaceId: string,
+  input: DevAccessPolicyPreviewInput,
+  options: PreviewDevAccessPolicyOptions = {}
+): Promise<DevAccessPolicyPreview> {
+  const body = buildDevAccessPolicyPreviewBody(input, options.current);
+  const init: RequestInit = { method: "POST", body: JSON.stringify(body), cache: "no-store" };
+  if (options.signal !== undefined) init.signal = options.signal;
+  return parseDevAccessPolicyPreview((await authedRequest(`${root(workspaceId)}/preview`, init)).jsonOrNull<unknown>());
+}
+/** Tracks preview requests so out-of-order answers and 403 failures never reuse stale counts. */
+export function createDevAccessPolicyPreviewTracker(
+  fetcher: typeof previewDevAccessPolicy = previewDevAccessPolicy
+): DevAccessPolicyPreviewTracker {
+  const idle: DevAccessPolicyPreviewState = { status: "idle", preview: null, failure: null };
+  let latestSeq = 0, current: DevAccessPolicyPreviewState = idle;
+  return {
+    state: () => current,
+    reset: () => { latestSeq += 1; return (current = idle); },
+    async preview(workspaceId, input, options) {
+      const seq = ++latestSeq;
+      current = { status: "loading", preview: null, failure: null };
+      try {
+        const preview = await fetcher(workspaceId, input, options);
+        if (seq !== latestSeq) return { applied: false, state: current };
+        current = { status: "ready", preview, failure: null };
+      } catch (error) {
+        if (seq !== latestSeq) return { applied: false, state: current };
+        current = { status: "error", preview: null, failure: devAccessError(error) };
+      }
+      return { applied: true, state: current };
+    },
+  };
 }
 
 /** The caller's own tokens, or with `all` every member's (owner and admin only). */
@@ -481,6 +877,76 @@ export async function revokeDevCredential(
     { method: "DELETE" }
   );
   return parseRevokeDevCredential(res.jsonOrNull<unknown>());
+}
+
+function callsSessionAbortError(): Error {
+  return typeof DOMException === "function"
+    ? new DOMException("dev_credential_calls_aborted", "AbortError")
+    : Object.assign(new Error("dev_credential_calls_aborted"), { name: "AbortError" });
+}
+
+/** Latest 20 calls for one connection (ADR-0216 D25–D26), separate from `listDevCredentials`. */
+export async function listDevCredentialCalls(
+  workspaceId: string,
+  credentialId: string,
+  options: ListDevCredentialCallsOptions = {}
+): Promise<DevCredentialCall[]> {
+  if (workspaceId.trim() === "" || credentialId.trim() === "") throw new WireShapeError();
+  const startedAs = sessionStamp();
+  const res = await authedRequest(
+    `${root(workspaceId)}/credentials/${encodeURIComponent(credentialId)}/calls`,
+    { cache: "no-store", ...(options.signal === undefined ? {} : { signal: options.signal }) }
+  );
+  if (!isCurrentSession(startedAs)) throw callsSessionAbortError();
+  return parseDevCredentialCallList(res.jsonOrNull<unknown>());
+}
+
+/** Scope key isolating call-history reads per workspace and connection (case-insensitive UUIDs). */
+export function devCredentialCallsScopeKey(workspaceId: string, credentialId: string): string {
+  return `dev-credential-calls:${workspaceId.trim().toLowerCase()}:${credentialId.trim().toLowerCase()}`;
+}
+
+export interface DevCredentialCallsReader {
+  getState(): GuardedQueryState<DevCredentialCall[]>;
+  calls(): DevCredentialCall[];
+  subscribe(listener: (state: GuardedQueryState<DevCredentialCall[]>) => void): () => void;
+  read(workspaceId: string, credentialId: string): Promise<GuardedQuerySettleResult<DevCredentialCall[]>>;
+  purgeScope(nextScopeKey?: string): void;
+  syncSession(): GuardedQueryState<DevCredentialCall[]>;
+}
+
+/** Guarded reader blocking stale 200s after connection switch, permission denial, duplicate race, or session change. */
+export function createDevCredentialCallsReader(options: GuardedQueryOptions = {}): DevCredentialCallsReader {
+  const query = createGuardedQuery<DevCredentialCall[]>(options);
+  return {
+    getState: () => query.getState(),
+    calls: () => { const s = query.getState(); return s.status === "granted" ? s.data : []; },
+    subscribe: (listener) => query.subscribe(listener),
+    read: (workspaceId, credentialId) =>
+      query.run(({ signal }) => listDevCredentialCalls(workspaceId, credentialId, { signal }), {
+        scopeKey: devCredentialCallsScopeKey(workspaceId, credentialId),
+      }),
+    purgeScope: (nextScopeKey) => { query.purgeScope(nextScopeKey); },
+    syncSession: () => query.syncSession(),
+  };
+}
+
+/**
+ * Ends every developer connection and approved pending login of one member in one
+ * request (ADR-0216 D25). Kept separate from per-credential DELETE (`revokeDevCredential`):
+ * never loops over credentials, never auto-retries, and never sums counts across calls.
+ */
+export async function revokeMemberDevCredentials(
+  workspaceId: string,
+  memberId: string
+): Promise<RevokeMemberDevCredentialsResult> {
+  const body = buildRevokeMemberDevCredentialsBody(memberId);
+  const res = await authedRequest(`${root(workspaceId)}/credentials/revoke-member`, {
+    method: "POST",
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  return parseRevokeMemberDevCredentials(res.jsonOrNull<unknown>(), body.memberId);
 }
 
 // ---- failures ------------------------------------------------------------------------

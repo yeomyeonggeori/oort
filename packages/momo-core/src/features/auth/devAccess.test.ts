@@ -1,21 +1,52 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
+import { nextSessionEpoch } from "../../lib/sessionStamp";
 import { WireShapeError } from "../../lib/wire";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
+import { createDeferred } from "../../testkit";
 import {
+  allowedDevScopesForPolicy,
   buildCreateDevCredentialBody,
+  buildDevAccessPolicyPreviewBody,
+  buildRevokeMemberDevCredentialsBody,
+  createDevAccessPolicyPreviewTracker,
   createDevCredential,
+  createDevCredentialCallsReader,
+  DEV_ALL_KNOWN_SCOPES,
+  DEV_BASE_SCOPES,
+  DEV_CREDENTIAL_CALL_RESULTS,
+  DEV_CREDENTIAL_CALLS_MAX,
+  DEV_READ_SCOPES,
+  DEV_READ_DEPENDENT_SCOPES,
+  DEV_READ_WRITE_SCOPES,
+  DEV_REQUIRED_READ_SCOPES,
+  DEV_SCOPES,
+  DEV_WORK_SCOPES,
+  DevCustomScopesError,
   devAccessError,
+  devCredentialCallsKind,
+  devCredentialCallsScopeKey,
   getDevAccessPolicy,
+  isDevScope,
+  listDevCredentialCalls,
   listDevCredentials,
   parseCreatedDevCredential,
   parseDevAccessPolicy,
+  parseDevAccessPolicyPreview,
   parseDevCredential,
+  parseDevCredentialCall,
+  parseDevCredentialCallList,
   parseDevCredentialList,
   parseRevokeDevCredential,
+  parseRevokeMemberDevCredentials,
+  previewDevAccessPolicy,
   revokeDevCredential,
+  revokeMemberDevCredentials,
+  validateDevCustomScopes,
   type CreateDevCredentialInput,
+  type DevAccessPolicy,
+  type DevCredentialCall,
 } from "./devAccess";
 
 // #4663: developer access wire (ADR-0216 D2, D3, D6, D7). The JSON below is the shape
@@ -626,5 +657,644 @@ describe("mcp-E3 / mcp-E4 / mcp-E8 wire contract (#7456)", () => {
     ["cappedScopes with non-string", { cappedScopes: ["dev:search", 9] }],
   ])("refuses a credential row with %s", (_name, patch) => {
     expect(() => parseDevCredential({ ...CARD, ...patch })).toThrow(WireShapeError);
+  });
+});
+
+describe("custom dev scopes validation and OpenAPI policy contrast (#7874)", () => {
+  const OPEN_POLICY: DevAccessPolicy = {
+    policy: "members", allowedScopes: [...DEV_ALL_KNOWN_SCOPES], guestsAllowed: true, canCreate: true, canManageAll: false,
+  };
+  const CUSTOM_BASE: CreateDevCredentialInput = { ...BASE_INPUT, preset: "custom" };
+
+  it("refuses read-dependent scopes when any one read scope is missing, allows members:read alone, and never adds scopes", () => {
+    for (const missing of DEV_REQUIRED_READ_SCOPES) {
+      const partial = DEV_REQUIRED_READ_SCOPES.filter((s) => s !== missing);
+      for (const dep of DEV_READ_DEPENDENT_SCOPES) {
+        const input = Object.freeze([...partial, dep]);
+        expect(validateDevCustomScopes(input)).toEqual({ ok: false, reason: "missing_read_scopes", scopes: [missing] });
+        expect(() => buildCreateDevCredentialBody({ ...CUSTOM_BASE, scopes: input })).toThrow(DevCustomScopesError);
+      }
+      expect(validateDevCustomScopes([...partial, "dev:members:read"])).toEqual({ ok: true, scopes: [...partial, "dev:members:read"] });
+    }
+    for (const dep of DEV_READ_DEPENDENT_SCOPES) {
+      const wanted = new Set<string>([...DEV_REQUIRED_READ_SCOPES, dep]);
+      expect(validateDevCustomScopes([...wanted])).toEqual({ ok: true, scopes: DEV_BASE_SCOPES.filter((s) => wanted.has(s)) });
+    }
+    const membersOnly = Object.freeze(["dev:members:read"]);
+    expect(validateDevCustomScopes(membersOnly)).toEqual({ ok: true, scopes: ["dev:members:read"] });
+    expect(buildCreateDevCredentialBody({ ...CUSTOM_BASE, scopes: membersOnly }).scopes).toEqual(["dev:members:read"]);
+    expect(validateDevCustomScopes([])).toEqual({ ok: false, reason: "empty", scopes: [] });
+  });
+
+  it("blocks dms:open and members:read on restricted channels, keeps guests read-only, blocks capped/unknown scopes, and keeps fixed presets", async () => {
+    for (const restricted of ["dev:dms:open", "dev:members:read"] as const) {
+      const scopes = restricted === "dev:dms:open" ? [...DEV_REQUIRED_READ_SCOPES, restricted] : [restricted];
+      expect(validateDevCustomScopes(scopes, { channelRestricted: true })).toEqual({ ok: false, reason: "channel_restricted_scope", scopes: [restricted] });
+      expect(() => buildCreateDevCredentialBody({ ...CUSTOM_BASE, scopes, channelIds: [CHANNEL_A] })).toThrow(DevCustomScopesError);
+    }
+    const restrictedOk = [...DEV_REQUIRED_READ_SCOPES, "dev:search", "dev:reactions:write", "dev:read-state:write"];
+    expect(buildCreateDevCredentialBody({ ...CUSTOM_BASE, scopes: restrictedOk, channelIds: [CHANNEL_A] }).scopes).toEqual(restrictedOk);
+    expect(allowedDevScopesForPolicy(OPEN_POLICY, { isGuest: true })).toEqual(DEV_READ_SCOPES);
+    expect(validateDevCustomScopes([...DEV_REQUIRED_READ_SCOPES, "dev:search"], { isGuest: true, policy: OPEN_POLICY })).toEqual({
+      ok: false, reason: "guest_read_only", scopes: ["dev:search"],
+    });
+    expect(validateDevCustomScopes(DEV_REQUIRED_READ_SCOPES, { isGuest: true, policy: OPEN_POLICY })).toEqual({
+      ok: true, scopes: [...DEV_REQUIRED_READ_SCOPES],
+    });
+    installHost();
+    const seen = stubFetch(() => jsonResponse(CREATED, 201));
+    await expect(createDevCredential(WS, { ...CUSTOM_BASE, policy: { ...OPEN_POLICY, allowedScopes: [...DEV_READ_SCOPES] }, scopes: [...DEV_REQUIRED_READ_SCOPES, "dev:search"] }))
+      .rejects.toMatchObject({ name: "DevCustomScopesError", reason: "scope_capped", scopes: ["dev:search"] });
+    await expect(createDevCredential(WS, { ...CUSTOM_BASE, policy: { ...OPEN_POLICY, allowedScopes: [...DEV_BASE_SCOPES, "dev:future:write"] }, scopes: [...DEV_REQUIRED_READ_SCOPES, "dev:future:write"] }))
+      .rejects.toMatchObject({ name: "DevCustomScopesError", reason: "unknown_scope", scopes: ["dev:future:write"] });
+    await expect(createDevCredential(WS, { ...CUSTOM_BASE, policy: { ...OPEN_POLICY, allowedScopes: [] }, scopes: DEV_READ_SCOPES }))
+      .rejects.toMatchObject({ name: "DevCustomScopesError", reason: "scope_capped" });
+    expect(seen).toHaveLength(0);
+    expect("scopes" in buildCreateDevCredentialBody(BASE_INPUT)).toBe(false);
+    expect(buildCreateDevCredentialBody({ ...BASE_INPUT, preset: "read_write" }).scopes).toEqual(DEV_READ_WRITE_SCOPES);
+  });
+
+  it("separates base seven and work-enabled nine groups, rejects work:write alone, and deduplicates repeated scopes", () => {
+    expect(DEV_SCOPES).toHaveLength(5);
+    expect(DEV_BASE_SCOPES).toHaveLength(10);
+    expect(DEV_WORK_SCOPES).toEqual(["dev:work:read", "dev:work:write"]);
+    for (const s of DEV_WORK_SCOPES) expect(isDevScope(s)).toBe(false);
+    expect(allowedDevScopesForPolicy(OPEN_POLICY)).toEqual([...DEV_BASE_SCOPES]);
+    expect(allowedDevScopesForPolicy(OPEN_POLICY, { includeWorkScopes: true })).toEqual([...DEV_ALL_KNOWN_SCOPES]);
+    expect(validateDevCustomScopes(["dev:work:read"], { policy: OPEN_POLICY })).toEqual({ ok: false, reason: "work_unavailable", scopes: ["dev:work:read"] });
+    expect(validateDevCustomScopes(["dev:work:write"], { includeWorkScopes: true, policy: OPEN_POLICY })).toEqual({ ok: false, reason: "missing_work_read", scopes: ["dev:work:read"] });
+    expect(validateDevCustomScopes([...DEV_REQUIRED_READ_SCOPES, "dev:work:write"], { includeWorkScopes: true, policy: OPEN_POLICY })).toEqual({ ok: false, reason: "missing_work_read", scopes: ["dev:work:read"] });
+    expect(validateDevCustomScopes(["dev:work:read", "dev:work:write"], { includeWorkScopes: true, channelRestricted: true, policy: OPEN_POLICY })).toEqual({ ok: true, scopes: ["dev:work:read", "dev:work:write"] });
+    expect(buildCreateDevCredentialBody({
+      ...CUSTOM_BASE,
+      scopes: ["dev:search", "dev:inbox:read", "dev:channels:read", "dev:messages:read", "dev:search", "DEV:SEARCH"],
+    }).scopes).toEqual(["dev:channels:read", "dev:messages:read", "dev:inbox:read", "dev:search"]);
+  });
+
+  it("contrasts pre-revoked denials against repeated identical requests and keeps only server-allowed scopes for guest, archived, and private channels", async () => {
+    installHost();
+    const queue: Array<() => Response> = [
+      () => jsonResponse(OPEN_POLICY),
+      () => jsonResponse({ ...OPEN_POLICY, policy: "off", canCreate: false }),
+      () => jsonResponse({ error: { message: "denied", code: "dev_access_denied" } }, 403),
+      () => jsonResponse({ error: { message: "capped", code: "dev_scope_capped" } }, 400),
+      () => jsonResponse({ ...CREATED, scopes: [...DEV_READ_SCOPES, "dev:search"], channelIds: [CHANNEL_A] }, 201),
+      () => jsonResponse({ ...CREATED, scopes: [...DEV_READ_SCOPES, "dev:search"], channelIds: [CHANNEL_A] }, 201),
+      () => jsonResponse({ ...REVOKED, revokedNow: true }),
+      () => jsonResponse({ ...REVOKED, revokedNow: false }),
+      () => jsonResponse({ ...OPEN_POLICY, allowedScopes: ["dev:identity", "dev:channels:read"] }),
+      () => jsonResponse({ error: { message: "channelIds must name channels you are a member of" } }, 400),
+    ];
+    const seen = stubFetch(() => (queue.shift() ?? (() => jsonResponse({}, 500)))());
+
+    const livePolicy = await getDevAccessPolicy(WS);
+    const revokedPolicy = await getDevAccessPolicy(WS);
+    expect(validateDevCustomScopes(["dev:members:read"], { policy: revokedPolicy })).toEqual({ ok: false, reason: "policy_denied", scopes: [] });
+    const req: CreateDevCredentialInput = { ...CUSTOM_BASE, policy: livePolicy, scopes: [...DEV_REQUIRED_READ_SCOPES, "dev:search"], channelIds: [CHANNEL_A] };
+    expect(devAccessError(await caught(createDevCredential(WS, req)))).toEqual({ kind: "access_denied" });
+    expect(devAccessError(await caught(createDevCredential(WS, req)))).toEqual({ kind: "invalid" });
+
+    const first = await createDevCredential(WS, req);
+    const second = await createDevCredential(WS, req);
+    expect(seen[4]?.body).toEqual(seen[5]?.body);
+    expect(first.scopes).toEqual([...DEV_READ_SCOPES, "dev:search"]);
+    expect(second.channelIds).toEqual([CHANNEL_A]);
+    await expect(revokeDevCredential(WS, CARD_ID)).resolves.toEqual({ id: CARD_ID, kind: "card", revokedNow: true });
+    await expect(revokeDevCredential(WS, CARD_ID)).resolves.toEqual({ id: CARD_ID, kind: "card", revokedNow: false });
+
+    const narrowedGuestPolicy = await getDevAccessPolicy(WS);
+    expect(allowedDevScopesForPolicy(narrowedGuestPolicy, { isGuest: true })).toEqual(["dev:identity", "dev:channels:read"]);
+    expect(allowedDevScopesForPolicy({ ...OPEN_POLICY, guestsAllowed: false }, { isGuest: true })).toEqual([]);
+    const privateOrArchived = await caught(createDevCredential(WS, { ...CUSTOM_BASE, policy: livePolicy, scopes: DEV_REQUIRED_READ_SCOPES, channelIds: [CHANNEL_B] }));
+    expect(devAccessError(privateOrArchived)).toEqual({ kind: "invalid" });
+    expect(seen[9]?.body).toMatchObject({ channelIds: [CHANNEL_B], scopes: [...DEV_REQUIRED_READ_SCOPES] });
+  });
+});
+
+// #7875 (mcp-U2-2): POST /v1/workspaces/{ws}/dev-access/preview (ADR-0216 D15·D16·D22·D28·D29,
+// engine docs/api/openapi.yaml DevAccessPolicyPreviewResponse).
+const PREVIEW_CURRENT = { policy: "members" as const, allowedScopes: [...READ_SCOPES, "dev:messages:write", "dev:search"], guestsAllowed: true };
+const PREVIEW_PROPOSED = { policy: "admins" as const, allowedScopes: [...READ_SCOPES], guestsAllowed: false };
+const PREVIEW_WIRE = {
+  current: PREVIEW_CURRENT, proposed: PREVIEW_PROPOSED, totalConnections: 7, unchangedConnections: 2,
+  partiallyBlockedConnections: 1, suspendedConnections: 1, revokedConnections: 3, revokedTokens: 5, revokedPendingLogins: 2,
+};
+
+describe("developer access policy preview (#7875)", () => {
+  it("sends only changed fields and validates snapshots and the four-bucket partition", async () => {
+    expect(buildDevAccessPolicyPreviewBody({ policy: "admins" })).toEqual({ policy: "admins" });
+    expect(buildDevAccessPolicyPreviewBody(
+      { policy: "members", allowedScopes: ["dev:identity", ...READ_SCOPES, "dev:messages:write", "dev:search"], guestsAllowed: false }, PREVIEW_CURRENT
+    )).toEqual({ guestsAllowed: false });
+    expect(buildDevAccessPolicyPreviewBody(
+      { allowedScopes: ["dev:identity", "dev:channels:read", "dev:channels:read"] }, PREVIEW_CURRENT
+    )).toEqual({ allowedScopes: ["dev:identity", "dev:channels:read"] });
+
+    installHost();
+    const seen = stubFetch(() => jsonResponse(PREVIEW_WIRE));
+    for (const bad of [
+      () => previewDevAccessPolicy(WS, {}),
+      () => previewDevAccessPolicy(WS, { policy: "members", guestsAllowed: true }, { current: PREVIEW_CURRENT }),
+      () => previewDevAccessPolicy(WS, { allowedScopes: ["dev:channels:read"] }),
+      () => previewDevAccessPolicy(WS, { policy: null as unknown as "off" }),
+      () => previewDevAccessPolicy(WS, { guestsAllowed: null as unknown as false }),
+    ]) expect(await caught(bad())).toBeInstanceOf(RangeError);
+    expect(seen).toHaveLength(0);
+
+    const parsed = parseDevAccessPolicyPreview(PREVIEW_WIRE);
+    expect(parsed).toEqual(PREVIEW_WIRE);
+    expect(parsed.unchangedConnections + parsed.partiallyBlockedConnections + parsed.suspendedConnections + parsed.revokedConnections).toBe(parsed.totalConnections);
+    expect(parseDevAccessPolicyPreview({
+      ...PREVIEW_WIRE, totalConnections: 0, unchangedConnections: 0, partiallyBlockedConnections: 0,
+      suspendedConnections: 0, revokedConnections: 0, revokedTokens: 0, revokedPendingLogins: 0,
+    }).totalConnections).toBe(0);
+  });
+
+  it("keeps revokedTokens and revokedPendingLogins separate, refuses broken counts, and strips identifiers", () => {
+    const parsed = parseDevAccessPolicyPreview({
+      ...PREVIEW_WIRE, id: CARD_ID, credentialIds: [CARD_ID], memberIds: [DOHYUN],
+      channelIds: [CHANNEL_A], archivedChannelIds: [CHANNEL_B], privateChannelIds: [CHANNEL_A], credentials: [CARD],
+      current: { ...PREVIEW_CURRENT, channelIds: [CHANNEL_A] }, proposed: { ...PREVIEW_PROPOSED, memberIds: [SEOYEON] },
+    });
+    expect(Object.keys(parsed).sort()).toEqual([
+      "current", "partiallyBlockedConnections", "proposed", "revokedConnections",
+      "revokedPendingLogins", "revokedTokens", "suspendedConnections", "totalConnections", "unchangedConnections",
+    ]);
+    expect(Object.keys(parsed.current).sort()).toEqual(["allowedScopes", "guestsAllowed", "policy"]);
+    expect(Object.keys(parsed.proposed).sort()).toEqual(["allowedScopes", "guestsAllowed", "policy"]);
+    for (const key of ["id", "credentialIds", "memberIds", "channelIds", "archivedChannelIds", "privateChannelIds", "credentials"]) {
+      expect(key in parsed).toBe(false);
+    }
+
+    const broken: Array<[string, Record<string, unknown>]> = [
+      ["revokedTokens in total", { ...PREVIEW_WIRE, totalConnections: 12, revokedTokens: 5, revokedPendingLogins: 0 }],
+      ["revokedPendingLogins in total", { ...PREVIEW_WIRE, totalConnections: 9, revokedPendingLogins: 2 }],
+      ["bucket sum mismatch", { ...PREVIEW_WIRE, totalConnections: 8 }],
+      ["negative count", { ...PREVIEW_WIRE, unchangedConnections: -1, totalConnections: 4 }],
+      ["negative revokedTokens", { ...PREVIEW_WIRE, revokedTokens: -1 }],
+      ["negative revokedPendingLogins", { ...PREVIEW_WIRE, revokedPendingLogins: -1 }],
+      ["fractional count", { ...PREVIEW_WIRE, suspendedConnections: 1.5, totalConnections: 7.5 }],
+      ["missing totalConnections", omit(PREVIEW_WIRE, "totalConnections")],
+      ["missing suspendedConnections", omit(PREVIEW_WIRE, "suspendedConnections")],
+      ["missing revokedTokens", omit(PREVIEW_WIRE, "revokedTokens")],
+      ["missing revokedPendingLogins", omit(PREVIEW_WIRE, "revokedPendingLogins")],
+      ["null revokedConnections", { ...PREVIEW_WIRE, revokedConnections: null }],
+      ["missing current", omit(PREVIEW_WIRE, "current")],
+      ["missing proposed", omit(PREVIEW_WIRE, "proposed")],
+      ["bad snapshot policy", { ...PREVIEW_WIRE, proposed: { ...PREVIEW_PROPOSED, policy: "owners" } }],
+      ["empty scope in snapshot", { ...PREVIEW_WIRE, proposed: { ...PREVIEW_PROPOSED, allowedScopes: [""] } }],
+    ];
+    for (const [label, wire] of broken) expect(() => parseDevAccessPolicyPreview(wire), label).toThrow(WireShapeError);
+  });
+
+  it("never calls PATCH on repeated proposals and never reuses stale previews on out-of-order or 403 answers", async () => {
+    installHost();
+    const seen = stubFetch(() => jsonResponse(PREVIEW_WIRE));
+    expect(await previewDevAccessPolicy(WS, { policy: "admins" }, { current: PREVIEW_CURRENT })).toEqual(PREVIEW_WIRE);
+    expect(await previewDevAccessPolicy(WS, { policy: "admins" }, { current: PREVIEW_CURRENT })).toEqual(PREVIEW_WIRE);
+    expect(seen).toHaveLength(2);
+    expect(seen.every((r) => r.method === "POST" && r.cache === "no-store")).toBe(true);
+    expect(seen.filter((r) => r.method === "PATCH")).toHaveLength(0);
+    expect(seen[0]?.url).toBe(`https://oort.test/v1/workspaces/${WS}/dev-access/preview`);
+    expect(seen.map((r) => r.body)).toEqual([{ policy: "admins" }, { policy: "admins" }]);
+
+    // Out-of-order 200: older response A arriving after newer B never overwrites B.
+    const d1 = createDeferred<Response>(), d2 = createDeferred<Response>(), queue = [d1.promise, d2.promise];
+    vi.stubGlobal("fetch", vi.fn(() => queue.shift()!));
+    const tracker = createDevAccessPolicyPreviewTracker();
+    const p1 = tracker.preview(WS, { policy: "admins" }), p2 = tracker.preview(WS, { policy: "off" });
+    const previewB = { ...PREVIEW_WIRE, proposed: { ...PREVIEW_PROPOSED, policy: "off" as const }, totalConnections: 4, unchangedConnections: 0, partiallyBlockedConnections: 0, suspendedConnections: 0, revokedConnections: 4 };
+    d2.resolve(jsonResponse(previewB));
+    expect(await p2).toEqual({ applied: true, state: { status: "ready", preview: previewB, failure: null } });
+    d1.resolve(jsonResponse(PREVIEW_WIRE));
+    expect((await p1).applied).toBe(false);
+    expect(tracker.state()).toEqual({ status: "ready", preview: previewB, failure: null });
+
+    // Admin revoked -> 403 clears prior preview instead of reusing it.
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ error: { message: "workspace admin required" } }, 403)));
+    expect(await tracker.preview(WS, { guestsAllowed: false })).toEqual({ applied: true, state: { status: "error", preview: null, failure: { kind: "forbidden" } } });
+    expect(tracker.state().preview).toBeNull();
+
+    // Revocation refusal finishes first, then earlier slow 200 arrives: preview stays null; reset invalidates in-flight.
+    const slowOk = createDeferred<Response>(), fastDeny = createDeferred<Response>(), race = [slowOk.promise, fastDeny.promise];
+    vi.stubGlobal("fetch", vi.fn(() => race.shift()!));
+    const slowP = tracker.preview(WS, { guestsAllowed: false }), fastP = tracker.preview(WS, { policy: "off" });
+    fastDeny.resolve(jsonResponse({ error: { message: "denied", code: "dev_route_not_allowed" } }, 403));
+    expect((await fastP).state).toEqual({ status: "error", preview: null, failure: { kind: "forbidden" } });
+    slowOk.resolve(jsonResponse(PREVIEW_WIRE));
+    expect((await slowP).applied).toBe(false);
+    expect(tracker.state()).toEqual({ status: "error", preview: null, failure: { kind: "forbidden" } });
+    expect(tracker.reset()).toEqual({ status: "idle", preview: null, failure: null });
+  });
+
+  it("keeps guest suspension and server-allowed scope bounds intact without leaking channel scopes", async () => {
+    installHost();
+    const guestPauseWire = {
+      current: { policy: "members", allowedScopes: [...READ_SCOPES], guestsAllowed: true },
+      proposed: { policy: "members", allowedScopes: ["dev:identity"], guestsAllowed: false },
+      totalConnections: 2, unchangedConnections: 0, partiallyBlockedConnections: 1,
+      suspendedConnections: 1, revokedConnections: 0, revokedTokens: 0, revokedPendingLogins: 0,
+    };
+    const seen = stubFetch(() => jsonResponse(guestPauseWire));
+    const res = await previewDevAccessPolicy(WS, { allowedScopes: ["dev:identity"], guestsAllowed: false });
+    expect(res.proposed).toEqual({ policy: "members", allowedScopes: ["dev:identity"], guestsAllowed: false });
+    expect([res.suspendedConnections, res.revokedConnections, res.revokedTokens]).toEqual([1, 0, 0]);
+    expect(seen[0]?.body).toEqual({ allowedScopes: ["dev:identity"], guestsAllowed: false });
+
+    const cardBody = buildCreateDevCredentialBody({ ...BASE_INPUT, channelIds: [CHANNEL_A, CHANNEL_B] });
+    expect(cardBody.channelIds).toEqual([CHANNEL_A, CHANNEL_B]);
+    expect("scopes" in cardBody).toBe(false);
+  });
+});
+
+describe("developer credential recent calls (#7877, ADR-0216 D25-D26/D29)", () => {
+  const WS_B = "019f9b10-0000-7000-8000-00000000a002";
+  const CALL_ROW = (overrides: Record<string, unknown> = {}) => ({
+    name: "GET /v1/workspaces/{ws}/dev-access/self", result: "success" as const, calledAtMs: 1_800_000_000_000, ...overrides,
+  });
+
+  it("reads 0, 1, and 20 calls in server order on demand and keeps listDevCredentials separate", async () => {
+    installHost();
+    const twenty = Array.from({ length: DEV_CREDENTIAL_CALLS_MAX }, (_, i) => CALL_ROW({
+      name: i % 2 === 0 ? "oort_me_read" : "GET /v1/workspaces/{ws}/channels/{ch}/messages",
+      result: DEV_CREDENTIAL_CALL_RESULTS[i % DEV_CREDENTIAL_CALL_RESULTS.length],
+      calledAtMs: 1_800_000_020_000 - i * 1000,
+    }));
+    const queue = [{ credentials: [CARD] }, { calls: [] }, { calls: [twenty[0]] }, { calls: twenty }];
+    const seen = stubFetch(() => jsonResponse(queue.shift()!));
+    await listDevCredentials(WS);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.url).toBe(`https://oort.test/v1/workspaces/${WS}/dev-access/credentials`);
+    await expect(listDevCredentialCalls(WS, CARD_ID)).resolves.toEqual([]);
+    await expect(listDevCredentialCalls(WS, CARD_ID)).resolves.toEqual([twenty[0]]);
+    const full = await listDevCredentialCalls(WS, CARD_ID);
+    expect(full).toEqual(twenty);
+    for (const req of seen.slice(1)) {
+      expect(req).toEqual({
+        url: `https://oort.test/v1/workspaces/${WS}/dev-access/credentials/${CARD_ID}/calls`,
+        method: "GET", body: undefined, cache: "no-store",
+      });
+    }
+    const encoded = stubFetch(() => jsonResponse({ calls: [] }));
+    await listDevCredentialCalls("ws/odd id", "card/../id");
+    expect(encoded[0]?.url).toBe("https://oort.test/v1/workspaces/ws%2Fodd%20id/dev-access/credentials/card%2F..%2Fid/calls");
+    await expect(listDevCredentialCalls(" ", CARD_ID)).rejects.toBeInstanceOf(WireShapeError);
+    await expect(listDevCredentialCalls(WS, "")).rejects.toBeInstanceOf(WireShapeError);
+  });
+
+  it("keeps only name, calledAtMs, and the five result values with zero args, paths, or secrets", () => {
+    const parsed = parseDevCredentialCall({
+      ...CALL_ROW({ name: "oort_me_send", result: "scope_capped" }),
+      args: { query: "private" }, path: `/v1/workspaces/${WS}/channels/${CHANNEL_A}/messages`,
+      channelId: CHANNEL_A, archived: true, secret: "x", authorization: "Bearer x",
+    });
+    expect(parsed).toEqual({ name: "oort_me_send", result: "scope_capped", calledAtMs: 1_800_000_000_000 });
+    expect(Object.keys(parsed).sort()).toEqual(["calledAtMs", "name", "result"]);
+    for (const result of DEV_CREDENTIAL_CALL_RESULTS) expect(parseDevCredentialCall(CALL_ROW({ result })).result).toBe(result);
+    const badRows: unknown[] = [
+      null, omit(CALL_ROW(), "name"), CALL_ROW({ name: "   " }),
+      CALL_ROW({ name: "GET /v1/workspaces/{ws}/channels?limit=5" }), CALL_ROW({ name: `GET /v1/workspaces/${WS}/channels` }),
+      CALL_ROW({ name: "oort_me_read momo_dev_v1.ws.ab" }), CALL_ROW({ name: "Bearer ab" }),
+      CALL_ROW({ result: "denied" }), CALL_ROW({ result: "error" }),
+      CALL_ROW({ calledAtMs: 1_800_000_000_000.5 }), CALL_ROW({ calledAtMs: -1 }), CALL_ROW({ calledAtMs: "1800000000000" }),
+    ];
+    for (const bad of badRows) expect(() => parseDevCredentialCall(bad)).toThrow(WireShapeError);
+    expect(() => parseDevCredentialCallList({})).toThrow(WireShapeError);
+    expect(() => parseDevCredentialCallList({ calls: "none" })).toThrow(WireShapeError);
+    const over = Array.from({ length: DEV_CREDENTIAL_CALLS_MAX + 1 }, (_, i) => CALL_ROW({ calledAtMs: 1_800_000_000_000 + i }));
+    expect(() => parseDevCredentialCallList({ calls: over })).toThrow(WireShapeError);
+  });
+
+  it("preserves two distinct calls at the exact same calledAtMs in server order", () => {
+    const sameMs = 1_800_000_000_123;
+    const rows: DevCredentialCall[] = [
+      { name: "oort_me_send", result: "scope_denied", calledAtMs: sameMs },
+      { name: "oort_me_read", result: "success", calledAtMs: sameMs },
+    ];
+    const sameTool: DevCredentialCall[] = [
+      { name: "oort_me_read", result: "rate_limited", calledAtMs: sameMs },
+      { name: "oort_me_read", result: "success", calledAtMs: sameMs },
+    ];
+    expect(parseDevCredentialCallList({ calls: rows })).toEqual(rows);
+    expect(parseDevCredentialCallList({ calls: sameTool })).toEqual(sameTool);
+  });
+
+  it("reads self/subordinate/guest-own calls, propagates peer-admin 404/403/503, and separates revoked history from empty", async () => {
+    installHost();
+    const guestRows: DevCredentialCall[] = [
+      { name: "POST /v1/workspaces/{ws}/channels/{ch}/messages", result: "role_denied", calledAtMs: 1_800_000_000_200 },
+      { name: "GET /v1/workspaces/{ws}/channels/{ch}/messages", result: "success", calledAtMs: 1_800_000_000_100 },
+    ];
+    stubFetch(() => jsonResponse({ calls: guestRows }));
+    const reader = createDevCredentialCallsReader();
+    expect(await reader.read(WS, CARD_ID)).toMatchObject({ applied: true, state: { status: "granted", data: guestRows } });
+    expect(devCredentialCallsKind(reader.calls(), { revoked: false })).toBe("active_history");
+
+    stubFetch(() => jsonResponse(REVOKED));
+    await expect(revokeDevCredential(WS, CARD_ID)).resolves.toEqual(REVOKED);
+    stubFetch(() => jsonResponse({ calls: [guestRows[1]] }));
+    await reader.read(WS, CARD_ID);
+    expect(reader.calls()).toEqual([guestRows[1]]);
+    expect(devCredentialCallsKind(reader.calls(), { revoked: true })).toBe("revoked_history");
+
+    stubFetch(() => jsonResponse({ calls: [] }));
+    await reader.read(WS, SESSION_ID);
+    expect(reader.getState().status).toBe("granted");
+    expect(reader.calls()).toEqual([]);
+    expect(devCredentialCallsKind([], { revoked: false })).toBe("empty");
+    expect(devCredentialCallsKind([], { revoked: true })).toBe("empty");
+
+    stubFetch(() => jsonResponse({ error: { message: "not found" } }, 404));
+    const peerDenied = await reader.read(WS, CARD_ID);
+    expect(peerDenied.state).toMatchObject({ status: "denied", deniedStatus: 404 });
+    expect(devAccessError(peerDenied.state.error)).toEqual({ kind: "not_found" });
+    expect(reader.calls()).toEqual([]);
+
+    stubFetch(() => jsonResponse({ error: { message: "no", code: "dev_route_not_allowed" } }, 403));
+    expect(devAccessError(await caught(listDevCredentialCalls(WS, CARD_ID)))).toEqual({ kind: "forbidden" });
+    stubFetch(() => jsonResponse({ error: { message: "busy" } }, 503, { "Retry-After": "4" }));
+    expect(devAccessError(await caught(listDevCredentialCalls(WS, CARD_ID)))).toEqual({ kind: "busy", retryAfterSeconds: 4 });
+    stubFetch(() => new Response("<html>gateway</html>", { status: 200 }));
+    expect(await caught(listDevCredentialCalls(WS, CARD_ID))).toBeInstanceOf(WireShapeError);
+  });
+
+  it("blocks stale 200s across connection switch, permission revocation, duplicate requests, and session change", async () => {
+    installHost();
+    expect(devCredentialCallsScopeKey(WS.toUpperCase(), CARD_ID.toUpperCase())).toBe(devCredentialCallsScopeKey(WS, CARD_ID));
+    let release!: (res: Response) => void;
+    const stallFirst = (secondRes: Response, onAbort?: () => void) => {
+      let step = 0;
+      vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+        if (++step === 1) {
+          if (onAbort) init?.signal?.addEventListener("abort", onAbort);
+          return new Promise<Response>((r) => { release = r; });
+        }
+        return Promise.resolve(secondRes);
+      }));
+    };
+
+    stallFirst(jsonResponse({ error: { message: "not found" } }, 404));
+    const revokeReader = createDevCredentialCallsReader();
+    const slowBeforeRevoke = revokeReader.read(WS, CARD_ID);
+    expect((await revokeReader.read(WS, CARD_ID)).state).toMatchObject({ status: "denied", deniedStatus: 404 });
+    release(jsonResponse({ calls: [CALL_ROW()] }));
+    expect(await slowBeforeRevoke).toMatchObject({ applied: false, discardReason: "denied_lock" });
+    expect(revokeReader.calls()).toEqual([]);
+
+    const oldCall = CALL_ROW({ name: "oort_me_read", calledAtMs: 1_800_000_000_001 });
+    const freshCall = CALL_ROW({ name: "oort_me_send", calledAtMs: 1_800_000_000_002 });
+    const newerCall = CALL_ROW({ name: "oort_me_channels", calledAtMs: 1_800_000_000_003 });
+    stallFirst(jsonResponse({ calls: [freshCall] }));
+    const dupReader = createDevCredentialCallsReader();
+    const first = dupReader.read(WS, CARD_ID);
+    expect(await dupReader.read(WS, CARD_ID)).toMatchObject({ applied: true, state: { status: "granted", data: [freshCall] } });
+    release(jsonResponse({ calls: [oldCall] }));
+    expect(await first).toMatchObject({ applied: false, discardReason: "stale_seq" });
+    expect(dupReader.calls()).toEqual([freshCall]);
+    stubFetch(() => jsonResponse({ calls: [newerCall] }));
+    expect(await dupReader.read(WS, CARD_ID)).toMatchObject({ applied: true, state: { data: [newerCall] } });
+
+    let aborted = false;
+    stallFirst(jsonResponse({ calls: [] }), () => { aborted = true; });
+    const switchReader = createDevCredentialCallsReader();
+    const pendingCardA = switchReader.read(WS, CARD_ID);
+    await switchReader.read(WS, SESSION_ID);
+    expect(aborted).toBe(true);
+    release(jsonResponse({ calls: [CALL_ROW()] }));
+    expect(await pendingCardA).toMatchObject({ applied: false, discardReason: "scope_mismatch" });
+    expect(switchReader.calls()).toEqual([]);
+
+    stallFirst(jsonResponse({ calls: [] }));
+    const pendingWsA = switchReader.read(WS, CARD_ID);
+    await switchReader.read(WS_B, CARD_ID);
+    release(jsonResponse({ calls: [CALL_ROW()] }));
+    expect(await pendingWsA).toMatchObject({ applied: false, discardReason: "scope_mismatch" });
+
+    const releases: Array<(res: Response) => void> = [];
+    stubFetch(() => jsonResponse({ calls: [CALL_ROW()] }));
+    await switchReader.read(WS, CARD_ID);
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((r) => { releases.push(r); })));
+    const pendingDirect = listDevCredentialCalls(WS, CARD_ID);
+    const pendingSession = switchReader.read(WS, CARD_ID);
+    nextSessionEpoch();
+    expect(switchReader.calls()).toEqual([]);
+    for (const r of releases) r(jsonResponse({ calls: [CALL_ROW()] }));
+    await expect(pendingDirect).rejects.toMatchObject({ name: "AbortError" });
+    expect(await pendingSession).toMatchObject({ applied: false, discardReason: "session_mismatch" });
+    expect(switchReader.calls()).toEqual([]);
+  });
+});
+
+describe("member-wide developer credential revoke (#7878, ADR-0216 D25)", () => {
+  const GUEST_ID = "019f9b10-0000-7000-8000-00000000b003";
+  const CARD_2_ID = "019f9b10-0000-7000-8000-00000000c003";
+  const CARD_3_ID = "019f9b10-0000-7000-8000-00000000c004";
+  const MEMBER_REVOKED = {
+    memberId: SEOYEON,
+    revokedTokens: 4,
+    revokedPendingLogins: 2,
+  };
+
+  it("builds a closed { memberId } body and rejects empty input before fetch", async () => {
+    installHost();
+    const seen = stubFetch(() => jsonResponse(MEMBER_REVOKED));
+    const body = buildRevokeMemberDevCredentialsBody(SEOYEON);
+    expect(body).toEqual({ memberId: SEOYEON });
+    expect(Object.keys(body)).toEqual(["memberId"]);
+    expect(buildRevokeMemberDevCredentialsBody(`  ${SEOYEON}  `)).toEqual({ memberId: SEOYEON });
+
+    expect(() => buildRevokeMemberDevCredentialsBody("")).toThrow(RangeError);
+    expect(() => buildRevokeMemberDevCredentialsBody("   ")).toThrow(RangeError);
+    expect(await caught(revokeMemberDevCredentials(WS, "   "))).toBeInstanceOf(RangeError);
+    expect(seen).toHaveLength(0);
+  });
+
+  it("sends one POST with only memberId and zero DELETE calls even for a member with three live connections", async () => {
+    installHost();
+    const threeConnections = [
+      { ...CARD, id: CARD_2_ID, memberId: SEOYEON, name: "workstation-a" },
+      { ...CARD, id: CARD_3_ID, memberId: SEOYEON, name: "workstation-b" },
+      SESSION,
+      CARD,
+    ];
+    let step = 0;
+    const seen = stubFetch(() => {
+      step += 1;
+      return step === 1 ? jsonResponse({ credentials: threeConnections }) : jsonResponse(MEMBER_REVOKED);
+    });
+
+    const listed = await listDevCredentials(WS, { all: true });
+    expect(listed.filter((row) => row.memberId === SEOYEON)).toHaveLength(3);
+
+    const result = await revokeMemberDevCredentials(WS, SEOYEON);
+    expect(result).toEqual(MEMBER_REVOKED);
+    expect(seen).toHaveLength(2);
+    expect(seen.filter((req) => req.method === "DELETE")).toHaveLength(0);
+    expect(seen[1]).toEqual({
+      url: `https://oort.test/v1/workspaces/${WS}/dev-access/credentials/revoke-member`,
+      method: "POST",
+      body: { memberId: SEOYEON },
+      cache: "no-store",
+    });
+    expect(Object.keys(seen[1]?.body as object)).toEqual(["memberId"]);
+  });
+
+  it("encodes workspaceId in the path and keeps per-credential DELETE separate", async () => {
+    installHost();
+    let step = 0;
+    const seen = stubFetch(() => {
+      step += 1;
+      return step === 1 ? jsonResponse(MEMBER_REVOKED) : jsonResponse(REVOKED);
+    });
+
+    await revokeMemberDevCredentials("ws/odd id", SEOYEON);
+    await revokeDevCredential("ws/odd id", CARD_ID);
+
+    expect(seen[0]?.url).toBe(
+      "https://oort.test/v1/workspaces/ws%2Fodd%20id/dev-access/credentials/revoke-member"
+    );
+    expect(seen[0]?.method).toBe("POST");
+    expect(seen[1]?.url).toBe(
+      `https://oort.test/v1/workspaces/ws%2Fodd%20id/dev-access/credentials/${CARD_ID}`
+    );
+    expect(seen[1]?.method).toBe("DELETE");
+  });
+
+  it("validates memberId case-insensitively, requires non-negative integer counts, and drops extra fields", () => {
+    expect(parseRevokeMemberDevCredentials(MEMBER_REVOKED, SEOYEON)).toEqual(MEMBER_REVOKED);
+    expect(
+      parseRevokeMemberDevCredentials(
+        { memberId: SEOYEON.toLowerCase(), revokedTokens: 0, revokedPendingLogins: 0, extra: "drop" },
+        SEOYEON.toUpperCase()
+      )
+    ).toEqual({ memberId: SEOYEON.toLowerCase(), revokedTokens: 0, revokedPendingLogins: 0 });
+  });
+
+  it.each([
+    ["mismatched memberId", { ...MEMBER_REVOKED, memberId: DOHYUN }],
+    ["missing memberId", omit(MEMBER_REVOKED, "memberId")],
+    ["empty memberId", { ...MEMBER_REVOKED, memberId: "" }],
+    ["missing revokedTokens", omit(MEMBER_REVOKED, "revokedTokens")],
+    ["missing revokedPendingLogins", omit(MEMBER_REVOKED, "revokedPendingLogins")],
+    ["negative revokedTokens", { ...MEMBER_REVOKED, revokedTokens: -1 }],
+    ["negative revokedPendingLogins", { ...MEMBER_REVOKED, revokedPendingLogins: -1 }],
+    ["fractional revokedTokens", { ...MEMBER_REVOKED, revokedTokens: 1.5 }],
+    ["fractional revokedPendingLogins", { ...MEMBER_REVOKED, revokedPendingLogins: 0.5 }],
+    ["string revokedTokens", { ...MEMBER_REVOKED, revokedTokens: "4" }],
+    ["boolean revokedPendingLogins", { ...MEMBER_REVOKED, revokedPendingLogins: false }],
+    ["unsafe integer revokedTokens", { ...MEMBER_REVOKED, revokedTokens: Number.MAX_SAFE_INTEGER + 1 }],
+    ["null payload", null],
+  ])("refuses member revoke response with %s", (_name, payload) => {
+    expect(() => parseRevokeMemberDevCredentials(payload, SEOYEON)).toThrow(WireShapeError);
+  });
+
+  it("returns 0 and 0 on a repeat without summing into the first result", async () => {
+    installHost();
+    const answers = [
+      MEMBER_REVOKED,
+      { memberId: SEOYEON, revokedTokens: 0, revokedPendingLogins: 0 },
+      { memberId: SEOYEON, revokedTokens: 1, revokedPendingLogins: 1 },
+    ];
+    let index = 0;
+    const seen = stubFetch(() => jsonResponse(answers[index++] ?? answers[1]));
+
+    const first = await revokeMemberDevCredentials(WS, SEOYEON);
+    const second = await revokeMemberDevCredentials(WS, SEOYEON);
+    const third = await revokeMemberDevCredentials(WS, SEOYEON);
+
+    expect(first).toEqual({ memberId: SEOYEON, revokedTokens: 4, revokedPendingLogins: 2 });
+    expect(second).toEqual({ memberId: SEOYEON, revokedTokens: 0, revokedPendingLogins: 0 });
+    expect(third).toEqual({ memberId: SEOYEON, revokedTokens: 1, revokedPendingLogins: 1 });
+    expect(seen).toHaveLength(3);
+    expect(seen.every((req) => req.method === "POST")).toBe(true);
+  });
+
+  it.each([
+    ["revoked admin permission (403)", 403, { error: { message: "workspace admin required" } }, "forbidden"],
+    ["revoked session (401)", 401, { error: { message: "invalid or expired token" } }, "unauthorized"],
+    ["developer token caller (403)", 403, { error: { message: "no", code: "dev_route_not_allowed" } }, "forbidden"],
+    ["guest caller (403)", 403, { error: { message: "workspace admin required" } }, "forbidden"],
+    [
+      "same-rank or self target (403)",
+      403,
+      { error: { message: "not permitted to revoke this member's developer credentials" } },
+      "forbidden",
+    ],
+    ["invalid body or workspace (400)", 400, { error: { message: "invalid memberId" } }, "invalid"],
+  ])("never treats %s as success and never retries", async (_label, status, body, kind) => {
+    installHost();
+    const seen = stubFetch(() => jsonResponse(body, status));
+    const error = await caught(revokeMemberDevCredentials(WS, SEOYEON));
+    expect(error).toBeInstanceOf(ApiError);
+    expect(devAccessError(error)).toEqual({ kind });
+    expect(seen).toHaveLength(1);
+  });
+
+  it("refuses a 200 response for a different member and never auto-retries on disconnect or 503", async () => {
+    installHost();
+    const wrongMemberSeen = stubFetch(() => jsonResponse({ ...MEMBER_REVOKED, memberId: DOHYUN }));
+    expect(await caught(revokeMemberDevCredentials(WS, SEOYEON))).toBeInstanceOf(WireShapeError);
+    expect(wrongMemberSeen).toHaveLength(1);
+
+    const dropFetch = vi.fn(async () => {
+      throw new TypeError("connection dropped");
+    });
+    vi.stubGlobal("fetch", dropFetch);
+    const dropError = await caught(revokeMemberDevCredentials(WS, SEOYEON));
+    expect(dropError).toBeInstanceOf(NetworkError);
+    expect(devAccessError(dropError)).toEqual({ kind: "network" });
+    expect(dropFetch).toHaveBeenCalledTimes(1);
+
+    const truncatedSeen = stubFetch(() => new Response('{"memberId":', { status: 200 }));
+    expect(await caught(revokeMemberDevCredentials(WS, SEOYEON))).toBeInstanceOf(WireShapeError);
+    expect(truncatedSeen).toHaveLength(1);
+
+    const busySeen = stubFetch(() =>
+      jsonResponse({ error: { message: "membership change in progress" } }, 503, { "Retry-After": "4" })
+    );
+    const busyError = await caught(revokeMemberDevCredentials(WS, SEOYEON));
+    expect(busyError).toBeInstanceOf(ApiError);
+    expect(devAccessError(busyError)).toEqual({ kind: "busy", retryAfterSeconds: 4 });
+    expect(busySeen).toHaveLength(1);
+  });
+
+  it("contrasts permission-revocation-first refusal against a repeat and preserves guest/channel scope boundaries", async () => {
+    installHost();
+    // Permission revocation finishes first -> 403 refusal stays a failure on both attempts (never 0/0 success).
+    const deniedSeen = stubFetch(() => jsonResponse({ error: { message: "workspace admin required" } }, 403));
+    const deniedFirst = await caught(revokeMemberDevCredentials(WS, SEOYEON));
+    const deniedSecond = await caught(revokeMemberDevCredentials(WS, SEOYEON));
+    expect(deniedFirst).toBeInstanceOf(ApiError);
+    expect(deniedSecond).toBeInstanceOf(ApiError);
+    expect(devAccessError(deniedFirst).kind).toBe("forbidden");
+    expect(devAccessError(deniedSecond).kind).toBe("forbidden");
+    expect(deniedSeen).toHaveLength(2);
+
+    // Guest read-only / restricted channel row keeps only server-permitted scopes (no archived/private channel IDs),
+    // and revoking that guest member sends only { memberId }.
+    const guestRow = {
+      ...CARD,
+      id: CARD_2_ID,
+      memberId: GUEST_ID,
+      scopes: READ_SCOPES,
+      cappedScopes: ["dev:messages:write"],
+      channelRestricted: true,
+    };
+    let step = 0;
+    const scopeSeen = stubFetch(() => {
+      step += 1;
+      if (step === 1) return jsonResponse({ credentials: [guestRow] });
+      return jsonResponse({ memberId: GUEST_ID, revokedTokens: 1, revokedPendingLogins: 1 });
+    });
+    const rows = await listDevCredentials(WS, { all: true });
+    expect(rows).toEqual([guestRow]);
+    expect("channelIds" in (rows[0] ?? {})).toBe(false);
+    expect(await revokeMemberDevCredentials(WS, GUEST_ID)).toEqual({
+      memberId: GUEST_ID,
+      revokedTokens: 1,
+      revokedPendingLogins: 1,
+    });
+    expect(scopeSeen[1]?.body).toEqual({ memberId: GUEST_ID });
+    expect(scopeSeen.filter((req) => req.method === "DELETE")).toHaveLength(0);
   });
 });

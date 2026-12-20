@@ -9,9 +9,10 @@ import { ApiError, type Channel, type RosterMember } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
 import {
   createWebhookInstallation,
+  decideWebhookAssignee,
   listWebhookDeliveries,
   listWebhookInstallations,
-  respondWebhookAssignee,
+  revokeWebhookInstallation,
   rotateWebhookSecret,
   sendTestWebhookSignal,
   updateWebhookInstallation,
@@ -47,7 +48,7 @@ vi.mock("@momo/core/features/webhooks/api", async (importOriginal) => {
     rotateWebhookSecret: vi.fn(),
     revokeWebhookInstallation: vi.fn(),
     updateWebhookInstallation: vi.fn(),
-    respondWebhookAssignee: vi.fn(),
+    decideWebhookAssignee: vi.fn(),
     sendTestWebhookSignal: vi.fn(),
     listWebhookDeliveries: vi.fn(),
   };
@@ -1040,8 +1041,13 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
     mockRoster = defaultRoster().map((m) =>
       m.id === OWNER_HUMAN_ID ? { ...m, role: "admin" } : m
     );
-    vi.mocked(respondWebhookAssignee).mockResolvedValue({
-      installation: { ...defaultInstallations()[0], assignedHumanStatus: "accepted" },
+    vi.mocked(decideWebhookAssignee).mockResolvedValue({
+      installationId: INST_ACTIVE,
+      channelId: CH_QA,
+      decision: "accept",
+      assigneeMemberId: OWNER_HUMAN_ID,
+      assigneeAcceptedAtMs: 1_754_800_000_000,
+      automationPaused: false,
     });
 
     await renderSection({ memberId: OWNER_HUMAN_ID });
@@ -1062,7 +1068,8 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
       acceptBtn!.click();
     });
     await flush();
-    expect(respondWebhookAssignee).toHaveBeenCalledWith(WS, INST_ACTIVE, "accept");
+    expect(decideWebhookAssignee).toHaveBeenCalledTimes(1);
+    expect(decideWebhookAssignee).toHaveBeenCalledWith(WS, INST_ACTIVE, "accept");
   });
 
   it("renders zero Korean characters across the English (en-US) screen", async () => {
@@ -1984,6 +1991,107 @@ describe("WebhookSection — #7469 (S5~S7)", () => {
         mode: "native",
         label: "Auto Confirm Lost",
       });
+    });
+  });
+
+  describe("decideWebhookAssignee contract & security (#7866)", () => {
+    const promoteNominee = (channelIds = [CH_QA]) => {
+      mockRoster = defaultRoster().map((m) => (m.id === OWNER_HUMAN_ID ? { ...m, role: "admin", channelIds } : m));
+    };
+    const clickId = async (testId: string) => {
+      await act(async () => { container.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)!.click(); });
+      await flush();
+    };
+    const openDetail = async (memberId = OWNER_HUMAN_ID, id = INST_ACTIVE) => {
+      await renderSection({ memberId });
+      await clickId(`webhook-details-toggle-${id}`);
+    };
+
+    it("decline sends 1 request, validates narrow OpenAPI response, reloads list only, and keeps ingress open", async () => {
+      promoteNominee();
+      vi.mocked(decideWebhookAssignee).mockResolvedValueOnce({
+        installationId: INST_ACTIVE, channelId: CH_QA, decision: "decline", assigneeMemberId: ADMIN_ID, automationPaused: true,
+      });
+      await openDetail();
+      const before = vi.mocked(listWebhookInstallations).mock.calls.length;
+      await clickId(`webhook-assignee-decline-${INST_ACTIVE}`);
+      expect(decideWebhookAssignee).toHaveBeenCalledTimes(1);
+      expect(decideWebhookAssignee).toHaveBeenCalledWith(WS, INST_ACTIVE, "decline");
+      expect(vi.mocked(listWebhookInstallations).mock.calls.length).toBe(before + 1);
+      expect(updateWebhookInstallation).not.toHaveBeenCalled();
+      expect(revokeWebhookInstallation).not.toHaveBeenCalled();
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it("rejects mismatched installationId and 403/404 refusals (proxy, candidate, ineligible, revoked-before-decline) with 0 retries/success", async () => {
+      promoteNominee();
+      const cases: Array<{ btn: "accept" | "decline"; mock: () => void }> = [
+        { btn: "accept", mock: () => void vi.mocked(decideWebhookAssignee).mockResolvedValueOnce({ installationId: INST_PAUSED_AUTO, channelId: CH_QA, decision: "accept", automationPaused: false }) },
+        { btn: "accept", mock: () => void vi.mocked(decideWebhookAssignee).mockRejectedValueOnce(new ApiError(403, "proxy", "assignee_self_decision_required")) },
+        { btn: "accept", mock: () => void vi.mocked(decideWebhookAssignee).mockRejectedValueOnce(new ApiError(403, "ineligible", "assignee_not_eligible")) },
+        { btn: "decline", mock: () => void vi.mocked(decideWebhookAssignee).mockRejectedValueOnce(new ApiError(403, "revoked before decline", "assignee_self_decision_required")) },
+        { btn: "decline", mock: () => void vi.mocked(decideWebhookAssignee).mockRejectedValueOnce(new ApiError(404, "private hidden after removal")) },
+      ];
+      for (const c of cases) {
+        vi.mocked(decideWebhookAssignee).mockClear();
+        c.mock();
+        await openDetail();
+        const before = vi.mocked(listWebhookInstallations).mock.calls.length;
+        await clickId(`webhook-assignee-${c.btn}-${INST_ACTIVE}`);
+        expect(decideWebhookAssignee).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(listWebhookInstallations).mock.calls.length).toBe(before);
+        expect(updateWebhookInstallation).not.toHaveBeenCalled();
+        expect(container.querySelector('[role="alert"]')).not.toBeNull();
+      }
+    });
+
+    it("deduplicates same click in-flight (1 call) and handles repeat after completion (403, 0 retry)", async () => {
+      promoteNominee();
+      let resolveFirst!: (v: unknown) => void;
+      vi.mocked(decideWebhookAssignee)
+        .mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }))
+        .mockRejectedValueOnce(new ApiError(403, "already decided", "assignee_self_decision_required"));
+      await openDetail();
+      const btn = container.querySelector<HTMLButtonElement>(`[data-testid="webhook-assignee-accept-${INST_ACTIVE}"]`)!;
+      await act(async () => { btn.click(); btn.click(); });
+      expect(decideWebhookAssignee).toHaveBeenCalledTimes(1);
+      const before = vi.mocked(listWebhookInstallations).mock.calls.length;
+      await act(async () => {
+        resolveFirst({ installationId: INST_ACTIVE, channelId: CH_QA, decision: "accept", assigneeMemberId: OWNER_HUMAN_ID, automationPaused: false });
+      });
+      await flush();
+      expect(vi.mocked(listWebhookInstallations).mock.calls.length).toBe(before + 1);
+      const beforeSecond = vi.mocked(listWebhookInstallations).mock.calls.length;
+      await clickId(`webhook-assignee-accept-${INST_ACTIVE}`);
+      expect(decideWebhookAssignee).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(listWebhookInstallations).mock.calls.length).toBe(beforeSecond);
+      expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    });
+
+    it("keeps server scope for guest, admin proxy, archived, and private channels", async () => {
+      await renderSection({ memberId: GUEST_ID });
+      expect(container.querySelector(`[data-testid="webhook-assignee-accept-${INST_ACTIVE}"]`)).toBeNull();
+      expect(decideWebhookAssignee).not.toHaveBeenCalled();
+      await openDetail(ADMIN_ID);
+      expect(container.querySelector(`[data-testid="webhook-assignee-accept-${INST_ACTIVE}"]`)).toBeNull();
+      expect(container.querySelector(`[data-testid="webhook-assignee-decline-${INST_ACTIVE}"]`)).toBeNull();
+      promoteNominee([CH_QA, CH_PRIVATE_JOINED]);
+      mockChannels = defaultChannels().channels.map((c) => (c.id === CH_QA ? { ...c, archivedAtMs: 1_754_000_000_000 } : c));
+      vi.mocked(listWebhookInstallations).mockResolvedValue({
+        installations: [
+          { ...defaultInstallations()[0], id: INST_ACTIVE, channelId: CH_PRIVATE_JOINED },
+          { ...defaultInstallations()[0], id: INST_PAUSED_AUTO, channelId: CH_QA, assignedHumanId: OWNER_HUMAN_ID, assignedHumanStatus: "pending" },
+        ],
+      });
+      vi.mocked(decideWebhookAssignee)
+        .mockResolvedValueOnce({ installationId: INST_ACTIVE, channelId: CH_PRIVATE_JOINED, decision: "accept", assigneeMemberId: OWNER_HUMAN_ID, automationPaused: false })
+        .mockRejectedValueOnce(new ApiError(403, "archived", "assignee_not_eligible"));
+      await openDetail(OWNER_HUMAN_ID, INST_ACTIVE);
+      await clickId(`webhook-assignee-accept-${INST_ACTIVE}`);
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+      await clickId(`webhook-details-toggle-${INST_PAUSED_AUTO}`);
+      await clickId(`webhook-assignee-accept-${INST_PAUSED_AUTO}`);
+      expect(container.querySelector('[role="alert"]')).not.toBeNull();
     });
   });
 
