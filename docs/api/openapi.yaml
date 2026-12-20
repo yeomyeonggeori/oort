@@ -4950,6 +4950,89 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-unknown-holds:
+    get:
+      tags: [agents]
+      operationId: listModelKeyUnknownHolds
+      summary: List persisted 4-unknown confirmation holds and deduplicated alerts visible to the caller.
+      description: >
+        ADR-0147 lines 389, 444, 538 and ADR-0228 line 281 (#7792). Requires a
+        human full app session in `{workspaceId}`. An active workspace owner or
+        admin sees team-key holds/alerts plus their own personal-key holds/alerts;
+        an active regular member sees only their own personal-key holds/alerts.
+        Guests, agents, foreign-workspace callers, and installation-operator-only
+        credentials are refused (403). Carries zero key material, zero
+        fingerprints, and zero provider response bodies.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Visible persisted holds and deduplicated alerts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelKeyUnknownHoldList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active non-guest human on a full app session in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/model-key-unknown-holds/{holdId}/confirm:
+    post:
+      tags: [agents]
+      operationId: confirmModelKeyUnknownHold
+      summary: Confirm and clear one persisted 4-unknown confirmation hold once pending unknowns are below 4.
+      description: >
+        ADR-0147 lines 389, 444, 538, ADR-0228 line 281, and ADR-0229 R77
+        (#7792). Team-key holds may be confirmed only by an active human owner
+        or admin of `{workspaceId}`; personal-key holds may be confirmed only by
+        the active non-guest human owner of that personal key. Missing,
+        cross-workspace, and inaccessible holds return an identical 404 response.
+        Confirmation changes 0 period balances and never replays previously
+        stopped or queued requests. Concurrent or repeated confirmations apply
+        at most once (`already_confirmed`, `changed: false`, 0 extra audits).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: holdId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Hold confirmed once (or already confirmed on idempotent repeat).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmModelKeyUnknownHoldResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active non-guest human on a full app session in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Hold not found in this workspace or caller is not permitted to confirm it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Hold cannot be cleared while 4 or more unknown attempts remain unresolved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/team-subscription-turns/policy:
     get:
       tags: [workspaces]
@@ -41122,6 +41205,158 @@ components:
         updatedAtMs:
           type: integer
           format: int64
+
+    ModelKeyUnknownHold:
+      type: object
+      description: >
+        Persisted 4-unknown confirmation hold record (#7792). Carries zero key
+        material, zero fingerprints, and zero provider response bodies.
+      additionalProperties: false
+      required:
+        - id
+        - workspaceId
+        - keyRefId
+        - keyScope
+        - triggerAttemptId
+        - heldAtMs
+        - confirmedAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        keyRefId:
+          type: string
+          format: uuid
+        keyScope:
+          type: string
+          enum: [team, personal]
+        ownerMemberId:
+          type: string
+          format: uuid
+        requesterMemberId:
+          type: string
+          format: uuid
+        triggerAttemptId:
+          type: string
+          format: uuid
+        heldAtMs:
+          type: integer
+          format: int64
+        confirmedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        confirmedBy:
+          type: string
+          format: uuid
+
+    ModelKeyUnknownAlert:
+      type: object
+      description: >
+        Deduplicated alert history record for either a 4-unknown threshold hold
+        or a first stop due to bound unknown reservation shortfall (#7792).
+      additionalProperties: false
+      required:
+        - id
+        - workspaceId
+        - keyRefId
+        - keyScope
+        - reason
+        - targetAudience
+        - periodStartMs
+        - pendingUnknownCount
+        - unknownReservedMicroUsd
+        - createdAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        keyRefId:
+          type: string
+          format: uuid
+        keyScope:
+          type: string
+          enum: [team, personal]
+        ownerMemberId:
+          type: string
+          format: uuid
+        requesterMemberId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [unknown_threshold_hold, unknown_reservation_shortfall]
+        targetAudience:
+          type: string
+          enum: [workspace_admins, key_owner]
+        holdId:
+          type: string
+          format: uuid
+        periodStartMs:
+          type: integer
+          format: int64
+          nullable: true
+        pendingUnknownCount:
+          type: integer
+          format: int32
+          minimum: 0
+        unknownReservedMicroUsd:
+          type: integer
+          format: int64
+          minimum: 0
+        createdAtMs:
+          type: integer
+          format: int64
+
+    ModelKeyUnknownHoldList:
+      type: object
+      description: >
+        Response for `GET /v1/workspaces/{workspaceId}/model-key-unknown-holds` (#7792).
+      additionalProperties: false
+      required:
+        - schema
+        - holds
+        - alerts
+      properties:
+        schema:
+          type: string
+          enum: [momo.model_key_unknown_holds.v0]
+        holds:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelKeyUnknownHold"
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelKeyUnknownAlert"
+
+    ConfirmModelKeyUnknownHoldResponse:
+      type: object
+      description: >
+        Response for `POST /v1/workspaces/{workspaceId}/model-key-unknown-holds/{holdId}/confirm` (#7792).
+      additionalProperties: false
+      required:
+        - schema
+        - outcome
+        - changed
+        - hold
+      properties:
+        schema:
+          type: string
+          enum: [momo.model_key_unknown_hold_confirm.v0]
+        outcome:
+          type: string
+          enum: [confirmed, already_confirmed]
+        changed:
+          type: boolean
+        hold:
+          $ref: "#/components/schemas/ModelKeyUnknownHold"
 
     PutTeamSubscriptionTurnPolicyRequest:
       type: object

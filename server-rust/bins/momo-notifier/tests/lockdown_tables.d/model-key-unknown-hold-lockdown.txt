@@ -1,0 +1,9 @@
+# model-key-unknown-hold-lockdown (#7792; ADR-0147 증보 D2 5·6 · ADR-0228 D3 로18-2-후속):
+# both new unknown-hold and alert tables stay sealed from every BYPASSRLS role and PUBLIC.
+# momo_app holds SELECT/UPDATE on model_key_unknown_hold (guarded by trigger) and SELECT only on
+# model_key_unknown_alert (no INSERT/DELETE); the worker reaches them only through worker-only
+# SECURITY DEFINER functions owned by momo_key_ledger_definer.
+model_key_unknown_hold
+model_key_unknown_alert
+allow model_key_unknown_hold momo_app SELECT,UPDATE
+allow model_key_unknown_alert momo_app SELECT

@@ -14,13 +14,16 @@
 
 use chrono::{TimeZone, Utc};
 use momo_server::routes::model_key_limits::{
-    dto_from_parts, workspace_cap_dto_from_record, ModelKeyLimitListResponse,
-    MODEL_KEY_LIMITS_SCHEMA, MODEL_KEY_LIMIT_SCHEMA, WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA,
-    WORKSPACE_SPEND_SCOPE_NOTE,
+    dto_from_parts, unknown_alert_dto_from_record, unknown_hold_dto_from_record,
+    workspace_cap_dto_from_record, ConfirmModelKeyUnknownHoldResponse, ModelKeyLimitListResponse,
+    ModelKeyUnknownHoldListResponse, MODEL_KEY_LIMITS_SCHEMA, MODEL_KEY_LIMIT_SCHEMA,
+    MODEL_KEY_UNKNOWN_HOLDS_SCHEMA, MODEL_KEY_UNKNOWN_HOLD_CONFIRM_SCHEMA,
+    WORKSPACE_MODEL_KEY_MONTHLY_CAP_SCHEMA, WORKSPACE_SPEND_SCOPE_NOTE,
 };
 use momo_settings::{
-    KeyLimitScope, ModelKeyLimitRecord, OptionalKeyLimit, WorkspaceKeyPeriodBalance,
-    WorkspaceMonthlyCapRecord,
+    KeyLimitScope, ModelKeyLimitRecord, ModelKeyUnknownAlertAudience, ModelKeyUnknownAlertReason,
+    ModelKeyUnknownAlertRecord, ModelKeyUnknownHoldRecord, OptionalKeyLimit,
+    WorkspaceKeyPeriodBalance, WorkspaceMonthlyCapRecord,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -349,4 +352,141 @@ fn bootstrap_roles_and_runtime_roles_have_identical_model_key_ledger_lockdown_bl
     assert!(dev_block.contains("public.model_key_team_ref_exists(uuid, boolean)"));
     assert!(dev_block
         .contains("GRANT momo_key_ledger_worker TO momo_worker WITH INHERIT FALSE, SET TRUE"));
+}
+
+#[test]
+fn openapi_schemas_match_unknown_hold_wire_dtos_and_lockdown_block_matches_migration() {
+    let yaml = spec();
+    let ws = Uuid::from_u128(0x1111);
+    let key = Uuid::from_u128(0x2222);
+    let owner = Uuid::from_u128(0x3333);
+    let req = Uuid::from_u128(0x4444);
+    let hold_id = Uuid::from_u128(0x5555);
+    let att_id = Uuid::from_u128(0x6666);
+    let alert_id = Uuid::from_u128(0x7777);
+    let ts = Utc.with_ymd_and_hms(2026, 12, 20, 6, 0, 0).unwrap();
+
+    let hold_dto = unknown_hold_dto_from_record(&ModelKeyUnknownHoldRecord {
+        id: hold_id,
+        workspace_id: ws,
+        key_ref_id: key,
+        key_scope: KeyLimitScope::Personal,
+        owner_member_id: Some(owner),
+        requester_member_id: Some(req),
+        trigger_attempt_id: att_id,
+        held_at: ts,
+        confirmed_at: Some(ts),
+        confirmed_by: Some(owner),
+    });
+    let alert_dto = unknown_alert_dto_from_record(&ModelKeyUnknownAlertRecord {
+        id: alert_id,
+        workspace_id: ws,
+        key_ref_id: key,
+        key_scope: KeyLimitScope::Personal,
+        owner_member_id: Some(owner),
+        requester_member_id: Some(req),
+        reason: ModelKeyUnknownAlertReason::UnknownThresholdHold,
+        target_audience: ModelKeyUnknownAlertAudience::KeyOwner,
+        hold_id: Some(hold_id),
+        period_start: Some(ts),
+        pending_unknown_count: 4,
+        unknown_reserved_micro_usd: 2_000_000,
+        created_at: ts,
+    });
+    let hold_json = serde_json::to_value(&hold_dto).expect("serialize hold dto");
+    let alert_json = serde_json::to_value(&alert_dto).expect("serialize alert dto");
+    let list_json = serde_json::to_value(ModelKeyUnknownHoldListResponse {
+        schema: MODEL_KEY_UNKNOWN_HOLDS_SCHEMA,
+        holds: vec![hold_dto],
+        alerts: vec![alert_dto],
+    })
+    .expect("serialize hold list");
+    let confirm_json = serde_json::to_value(ConfirmModelKeyUnknownHoldResponse {
+        schema: MODEL_KEY_UNKNOWN_HOLD_CONFIRM_SCHEMA,
+        outcome: "confirmed",
+        changed: true,
+        hold: unknown_hold_dto_from_record(&ModelKeyUnknownHoldRecord {
+            id: hold_id,
+            workspace_id: ws,
+            key_ref_id: key,
+            key_scope: KeyLimitScope::Team,
+            owner_member_id: None,
+            requester_member_id: Some(req),
+            trigger_attempt_id: att_id,
+            held_at: ts,
+            confirmed_at: None,
+            confirmed_by: None,
+        }),
+    })
+    .expect("serialize confirm response");
+
+    assert_eq!(
+        keys(&hold_json),
+        property_names(&yaml, "ModelKeyUnknownHold")
+    );
+    assert_eq!(
+        keys(&alert_json),
+        property_names(&yaml, "ModelKeyUnknownAlert")
+    );
+    assert_eq!(
+        keys(&list_json),
+        property_names(&yaml, "ModelKeyUnknownHoldList")
+    );
+    assert_eq!(
+        keys(&confirm_json),
+        property_names(&yaml, "ConfirmModelKeyUnknownHoldResponse")
+    );
+    for schema_name in [
+        "ModelKeyUnknownHold",
+        "ModelKeyUnknownAlert",
+        "ModelKeyUnknownHoldList",
+        "ConfirmModelKeyUnknownHoldResponse",
+    ] {
+        let block = schema_block(&yaml, schema_name);
+        assert!(block.contains("additionalProperties: false"));
+        for prop in property_names(&yaml, schema_name) {
+            let lower = prop.to_ascii_lowercase();
+            for forbidden in ["apikey", "bearer", "ciphertext", "fingerprint", "balance"] {
+                assert!(
+                    !lower.contains(forbidden),
+                    "OpenAPI `{schema_name}` property `{prop}` must not expose `{forbidden}`"
+                );
+            }
+        }
+    }
+    assert!(yaml.contains("\n  /v1/workspaces/{workspaceId}/model-key-unknown-holds:\n"));
+    assert!(yaml
+        .contains("\n  /v1/workspaces/{workspaceId}/model-key-unknown-holds/{holdId}/confirm:\n"));
+
+    const BEGIN: &str = "-- BEGIN model-key-unknown-hold-lockdown";
+    const END: &str = "-- END model-key-unknown-hold-lockdown";
+    let extract = |sql: &str, path: &str| {
+        let start = sql
+            .find(BEGIN)
+            .unwrap_or_else(|| panic!("{path}: missing `{BEGIN}`"));
+        let end_rel = sql[start..]
+            .find(END)
+            .unwrap_or_else(|| panic!("{path}: missing `{END}`"));
+        sql[start..start + end_rel + END.len()].to_string()
+    };
+    let mig = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../server/Migrations/298_model_key_unknown_hold.sql"
+    ))
+    .expect("read 298 migration");
+    let dev = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../infra/rust/sql/bootstrap_roles.sql"
+    ))
+    .expect("read bootstrap_roles.sql");
+    let rt = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../infra/rust/sql/bootstrap_runtime_roles.sql"
+    ))
+    .expect("read bootstrap_runtime_roles.sql");
+    assert_eq!(extract(&mig, "298"), extract(&dev, "bootstrap_roles.sql"));
+    assert_eq!(
+        extract(&dev, "bootstrap_roles.sql"),
+        extract(&rt, "bootstrap_runtime_roles.sql")
+    );
 }

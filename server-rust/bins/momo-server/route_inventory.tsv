@@ -180,6 +180,7 @@ GET	/v1/workspaces/{ws}/messages/{id}/unfurls	routes::unfurl::list	auth::require
 GET	/v1/workspaces/{ws}/messages/{id}/webhook-payload	routes::webhooks::get_raw_payload	auth::require_principal	-
 GET	/v1/workspaces/{ws}/model-key-limits	routes::model_key_limits::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/model-key-monthly-cap	routes::model_key_limits::get_workspace_cap	auth::require_principal	-
+GET	/v1/workspaces/{ws}/model-key-unknown-holds	routes::model_key_limits::list_unknown_holds	auth::require_principal	-
 GET	/v1/workspaces/{ws}/notification-diagnostics	routes::notification_diagnostics::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/notification-prefs	routes::notification_prefs::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/notification-rules	routes::notification_rules::get	auth::require_principal	-
@@ -389,6 +390,7 @@ POST	/v1/workspaces/{ws}/message-refs/resolve	routes::messages::resolve_refs	aut
 POST	/v1/workspaces/{ws}/message-refs/sent-places	routes::messages::sent_places	auth::require_principal	member_write(rate_limit::MemberWrite::MessageRefResolve)
 POST	/v1/workspaces/{ws}/messages/{id}/mention-renotify	routes::mention_renotify::request	auth::require_principal	-
 POST	/v1/workspaces/{ws}/messages/{id}/push-reply	routes::push_reply::reply	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
+POST	/v1/workspaces/{ws}/model-key-unknown-holds/{hold_id}/confirm	routes::model_key_limits::confirm_unknown_hold	auth::require_principal	-
 POST	/v1/workspaces/{ws}/notification-diagnostics/test	routes::notification_diagnostics::test	auth::require_principal	-
 POST	/v1/workspaces/{ws}/oauth/authorization-requests/approve	routes::agent_port_oauth::approve	auth::require_principal	-
 POST	/v1/workspaces/{ws}/oauth/authorization-requests/deny	routes::agent_port_oauth::deny	auth::require_principal	-
