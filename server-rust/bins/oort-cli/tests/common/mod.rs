@@ -566,6 +566,12 @@ pub fn work_item_fixture(id: &str, number: i64, title: &str) -> Value {
     })
 }
 
+pub fn work_item_detail_fixture(id: &str, number: i64, title: &str) -> Value {
+    let mut item = work_item_fixture(id, number, title);
+    item.as_object_mut().expect("object").remove("activity");
+    item
+}
+
 /// The routes of ADR-0216 D4 L1–L7 for the token `expected`, with fixed answers.
 pub fn dev_api(expected: String) -> impl Fn(&Request) -> Response + Send + Sync + 'static {
     move |request: &Request| {
@@ -820,6 +826,18 @@ pub fn dev_api(expected: String) -> impl Fn(&Request) -> Response + Send + Sync 
                         Response::json(400, &json!({"error": {"message": "invalid cursor"}}))
                     }
                 }
+            }
+            ("GET", p) if p == format!("{base}/work-items/2") => {
+                if !request.query.is_empty() || !request.body.is_empty() {
+                    return Response::json(400, &json!({"error": {"message": "path only"}}));
+                }
+                let mut item = work_item_detail_fixture(WORK_ITEM_2, 2, "업무 둘");
+                item["closedVia"] = Value::Null;
+                Response::json(200, &json!({"workItem": item}))
+            }
+            ("GET", p) if p == format!("{base}/work-items/1") => {
+                let item = work_item_detail_fixture(WORK_ITEM_1, 1, "업무 하나");
+                Response::json(200, &json!({"workItem": item}))
             }
             _ => Response::json(404, &json!({"error": {"message": "not found"}})),
         }

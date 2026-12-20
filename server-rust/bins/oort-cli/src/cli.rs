@@ -250,6 +250,8 @@ pub struct WorkArgs {
 pub enum WorkCommand {
     /// 볼 수 있는 업무 목록을 읽어요
     List(WorkListArgs),
+    /// 번호로 업무 한 건을 읽어요
+    Get(WorkGetArgs),
 }
 
 #[derive(Args, Debug)]
@@ -260,6 +262,12 @@ pub struct WorkListArgs {
     /// 다음 쪽 커서
     #[arg(long, value_name = "커서")]
     pub cursor: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct WorkGetArgs {
+    /// 읽을 업무 번호 (1 이상의 자연수)
+    pub number: String,
 }
 
 #[derive(Args, Debug)]
@@ -393,5 +401,13 @@ mod tests {
             .map(|arg| arg.get_id().as_str())
             .collect();
         assert_eq!(ids, ["member"]);
+
+        let work = command.find_subcommand("work").expect("work");
+        let get = work.find_subcommand("get").expect("work get");
+        let get_ids: Vec<&str> = get
+            .get_arguments()
+            .map(|arg| arg.get_id().as_str())
+            .collect();
+        assert_eq!(get_ids, ["number"]);
     }
 }
