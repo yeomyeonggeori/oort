@@ -568,6 +568,36 @@ export const catalog: MessageCatalog = {
       "value": "Working agents"
     }
   ],
+  "timeline.appearanceCard.accentTitle": [
+    {
+      "type": 0,
+      "value": "Change accent color"
+    }
+  ],
+  "timeline.appearanceCard.bubbleTitle": [
+    {
+      "type": 0,
+      "value": "Change message bubbles"
+    }
+  ],
+  "timeline.appearanceCard.buttonColorTitle": [
+    {
+      "type": 0,
+      "value": "Change button color"
+    }
+  ],
+  "timeline.appearanceCard.buttonShapeTitle": [
+    {
+      "type": 0,
+      "value": "Change button shape"
+    }
+  ],
+  "timeline.appearanceCard.displayTitle": [
+    {
+      "type": 0,
+      "value": "Change conversation display"
+    }
+  ],
   "timeline.appearanceCard.guideEmpty": [
     {
       "type": 0,
@@ -596,6 +626,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reset to default"
+    }
+  ],
+  "timeline.appearanceCard.schemeTitle": [
+    {
+      "type": 0,
+      "value": "Change color mode"
+    }
+  ],
+  "timeline.appearanceCard.themeTitle": [
+    {
+      "type": 0,
+      "value": "Change theme"
+    }
+  ],
+  "timeline.appearanceCard.wallpaperTitle": [
+    {
+      "type": 0,
+      "value": "Change wallpaper"
     }
   ],
   "timeline.appNotice.egressKnown": [

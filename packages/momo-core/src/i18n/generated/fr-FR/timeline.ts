@@ -12,6 +12,36 @@ export const catalog: MessageCatalog = {
       "value": " a été créé. Tout membre à part entière de l'espace de travail peut le trouver dans le navigateur de canaux et le rejoindre."
     }
   ],
+  "timeline.appearanceCard.accentTitle": [
+    {
+      "type": 0,
+      "value": "Changer de couleur d’accentuation"
+    }
+  ],
+  "timeline.appearanceCard.bubbleTitle": [
+    {
+      "type": 0,
+      "value": "Changer les bulles"
+    }
+  ],
+  "timeline.appearanceCard.buttonColorTitle": [
+    {
+      "type": 0,
+      "value": "Changer la couleur du bouton"
+    }
+  ],
+  "timeline.appearanceCard.buttonShapeTitle": [
+    {
+      "type": 0,
+      "value": "Changer la forme du bouton"
+    }
+  ],
+  "timeline.appearanceCard.displayTitle": [
+    {
+      "type": 0,
+      "value": "Changer l’affichage des conversations"
+    }
+  ],
   "timeline.appearanceCard.guideEmpty": [
     {
       "type": 0,
@@ -40,6 +70,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Rétablir les valeurs par défaut"
+    }
+  ],
+  "timeline.appearanceCard.schemeTitle": [
+    {
+      "type": 0,
+      "value": "Changer de mode de couleur"
+    }
+  ],
+  "timeline.appearanceCard.themeTitle": [
+    {
+      "type": 0,
+      "value": "Changer de thème"
+    }
+  ],
+  "timeline.appearanceCard.wallpaperTitle": [
+    {
+      "type": 0,
+      "value": "Changer d’arrière-plan"
     }
   ],
   "timeline.approval.channelAgentIn": [

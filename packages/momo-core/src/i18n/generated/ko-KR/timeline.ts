@@ -544,6 +544,36 @@ export const catalog: MessageCatalog = {
       "value": "일하는 에이전트"
     }
   ],
+  "timeline.appearanceCard.accentTitle": [
+    {
+      "type": 0,
+      "value": "강조색 바꾸기"
+    }
+  ],
+  "timeline.appearanceCard.bubbleTitle": [
+    {
+      "type": 0,
+      "value": "말풍선 바꾸기"
+    }
+  ],
+  "timeline.appearanceCard.buttonColorTitle": [
+    {
+      "type": 0,
+      "value": "단추 색 바꾸기"
+    }
+  ],
+  "timeline.appearanceCard.buttonShapeTitle": [
+    {
+      "type": 0,
+      "value": "단추 모양 바꾸기"
+    }
+  ],
+  "timeline.appearanceCard.displayTitle": [
+    {
+      "type": 0,
+      "value": "대화 표시 바꾸기"
+    }
+  ],
   "timeline.appearanceCard.guideEmpty": [
     {
       "type": 0,
@@ -572,6 +602,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "기본으로 되돌리기"
+    }
+  ],
+  "timeline.appearanceCard.schemeTitle": [
+    {
+      "type": 0,
+      "value": "색 모드 바꾸기"
+    }
+  ],
+  "timeline.appearanceCard.themeTitle": [
+    {
+      "type": 0,
+      "value": "테마 바꾸기"
+    }
+  ],
+  "timeline.appearanceCard.wallpaperTitle": [
+    {
+      "type": 0,
+      "value": "배경화면 바꾸기"
     }
   ],
   "timeline.appNotice.egressKnown": [
