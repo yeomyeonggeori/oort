@@ -11,6 +11,7 @@ import {
   useChannels,
   useDirectory,
 } from "@/features/workspace/useWorkspace";
+import { ApiError } from "@momo/core/lib/api";
 import { resolveServerBaseUrl } from "@momo/core/features/settings/api";
 import { formatDay } from "@momo/core/features/settings/model";
 import {
@@ -284,6 +285,8 @@ export function WebhookSection({
   const revealRef = useRef<HTMLDivElement | null>(null);
   const labelRef = useRef<HTMLInputElement | null>(null);
   const confirmSubmittingRef = useRef(false);
+  const testSubmittingRef = useRef(false);
+  const testScopeRef = useRef({ workspaceId, operatorAllowed: true });
   const automationSupported = isInboundWebhookAutomationProvided();
 
   useEffect(() => {
@@ -312,6 +315,12 @@ export function WebhookSection({
 
   const operatorAllowed = canManageInboundWebhooks(callerMember);
   const viewerChannelIds = callerMember?.channelIds;
+
+  useEffect(() => {
+    const prevWs = testScopeRef.current.workspaceId;
+    testScopeRef.current = { workspaceId, operatorAllowed };
+    if (!operatorAllowed || prevWs !== workspaceId) setTestResults({});
+  }, [workspaceId, operatorAllowed]);
 
   const hostedConnectionsQuery = useQuery(
     webhookHostedConnectionsQuery(
@@ -583,27 +592,55 @@ export function WebhookSection({
     },
   });
 
+  function clearTestResult(id: string) {
+    setTestResults((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }
+
   const testSignal = useMutation({
     ...CREDENTIAL_MUTATION_SCOPE,
+    retry: false,
     mutationFn: async (installation: WebhookInstallation) => ({
+      workspaceId,
       id: installation.id,
-      result: parseTestWebhookSignal(
-        await sendTestWebhookSignal(workspaceId, installation.id)
-      ),
+      result: parseTestWebhookSignal(await sendTestWebhookSignal(workspaceId, installation.id), {
+        installationId: installation.id, channelId: installation.channelId,
+      }),
     }),
-    onSuccess: ({ id, result }) => {
+    onSuccess: ({ workspaceId: targetWs, id, result }) => {
+      if (!testScopeRef.current.operatorAllowed || testScopeRef.current.workspaceId !== targetWs) return;
       setRowError(null);
       setTestResults((prev) => ({ ...prev, [id]: result }));
-      void client.invalidateQueries({
-        queryKey: webhookDeliveriesQueryKey(workspaceId, id),
-      });
-      void client.invalidateQueries({
-        queryKey: webhookListQueryKey(workspaceId),
-      });
+      void client.invalidateQueries({ queryKey: webhookDeliveriesQueryKey(targetWs, id) });
+      void client.invalidateQueries({ queryKey: webhookListQueryKey(targetWs) });
     },
-    onError: (error) =>
-      setRowError(formatWebhookFailureMessage(formatMessage, "test", error)),
+    onError: (error, installation) => {
+      clearTestResult(installation.id);
+      setRowError(formatWebhookFailureMessage(formatMessage, "test", error));
+    },
+    onSettled: () => { testSubmittingRef.current = false; },
   });
+
+  function handleSendTest(installation: WebhookInstallation) {
+    if (testSubmittingRef.current || testSignal.isPending || offline || busy) return;
+    const knownChannel = groups.channels.find((c) => c.id === installation.channelId);
+    const blockedChannel =
+      groups.dms.some((c) => c.id === installation.channelId) ||
+      (knownChannel !== undefined && !isSelectableWebhookChannel(knownChannel, memberId, { workspaceId, viewerChannelIds }));
+    if (!operatorAllowed || blockedChannel) {
+      clearTestResult(installation.id);
+      const err = new ApiError(!operatorAllowed ? 403 : 404, !operatorAllowed ? "test_operator_denied" : "test_channel_ineligible");
+      setRowError(formatWebhookFailureMessage(formatMessage, "test", err));
+      return;
+    }
+    clearTestResult(installation.id);
+    testSubmittingRef.current = true;
+    testSignal.mutate(installation);
+  }
 
   const assigneeDecision = useMutation({
     ...CREDENTIAL_MUTATION_SCOPE,
@@ -1446,7 +1483,7 @@ export function WebhookSection({
                       },
                     })
                   }
-                  onSendTest={() => testSignal.mutate(installation)}
+                  onSendTest={() => handleSendTest(installation)}
                   onAcceptAssignee={() =>
                     assigneeDecision.mutate({
                       id: installation.id,
