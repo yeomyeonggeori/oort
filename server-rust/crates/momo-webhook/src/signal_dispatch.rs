@@ -343,12 +343,16 @@ pub async fn author_is_agent_in_tx(
 }
 
 /// True when no non-terminal signal run for `(workspace_id, address_id, group_key)` is in flight.
+/// Fails closed when `group_key` is empty or whitespace-only so a missing key never passes.
 pub async fn is_signal_group_idle_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     address_id: Uuid,
     group_key: &str,
 ) -> Result<bool, DbError> {
+    if group_key.trim().is_empty() {
+        return Ok(false);
+    }
     sqlx::query_scalar(
         "SELECT NOT EXISTS ( \
            SELECT 1 FROM agent_run r \
