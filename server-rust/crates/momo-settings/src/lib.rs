@@ -77,6 +77,7 @@ pub mod model_key_policy;
 pub mod model_vault;
 pub mod model_vault_photo;
 pub mod model_vault_probe;
+pub mod model_vault_reseal;
 pub mod model_vault_seal;
 pub mod oauth;
 pub mod personal_link;
@@ -95,10 +96,11 @@ pub use agent_pin::{
 };
 pub use chain::{
     attemptable_hops, cascade_plan, classify_probe_reason, decrypt_chain_entry,
-    decrypt_chain_entry_for_vault, delete_all_chain_entries, read_chain, read_chain_metadata,
-    replace_chain, replace_chain_entries, CascadeDecision, CascadeHop, CascadeSource,
-    ChainEntryInput, ChainWriteEntry, DecryptedChainEntry, StoredChainEntry, MAX_CHAIN_ENTRIES,
-    RATE_LIMITED_REASON, UNREACHABLE_REASON,
+    decrypt_chain_entry_for_vault, delete_all_chain_entries,
+    delete_all_chain_entries_returning_ids, read_chain, read_chain_metadata, replace_chain,
+    replace_chain_entries, CascadeDecision, CascadeHop, CascadeSource, ChainEntryInput,
+    ChainWriteEntry, DecryptedChainEntry, StoredChainEntry, MAX_CHAIN_ENTRIES, RATE_LIMITED_REASON,
+    UNREACHABLE_REASON,
 };
 pub use crypto::{
     classify_sealed_box_header, masked_tail, open_bearer, open_bearer_call_count, open_domain,
@@ -144,10 +146,10 @@ pub use key_mask::{
     record_link_mask_in_tx, team_key_opens_from_mask, StoredKeyMask,
 };
 pub use link::{
-    decrypt_link, decrypt_link_for_vault, delete_link, read_link, read_link_metadata,
-    reseal_link_credential, reseal_link_envelope, resolve_link, upsert_link, upsert_link_envelope,
-    upsert_link_with_id, DecryptedProviderLink, NewProviderLinkEnvelope, ProviderSource,
-    ResealProviderLinkEnvelope, ResolvedProvider, StoredProviderLink,
+    decrypt_link, decrypt_link_for_vault, delete_link, delete_link_returning_id, read_link,
+    read_link_metadata, reseal_link_credential, reseal_link_envelope, resolve_link, upsert_link,
+    upsert_link_envelope, upsert_link_with_id, DecryptedProviderLink, NewProviderLinkEnvelope,
+    ProviderSource, ResealProviderLinkEnvelope, ResolvedProvider, StoredProviderLink,
 };
 pub use membership_lifecycle::{
     change_channel_role_in_tx, change_workspace_role_in_tx, create_workspace_ban_in_tx,
@@ -199,18 +201,21 @@ pub use model_key_policy::{
     UNKNOWN_CONFIRMATION_HOLD_THRESHOLD, UNKNOWN_COOLDOWN_MS,
 };
 pub use model_vault::{
-    build_body_aad, build_wrap_aad, check_absent_master_key, collect_model_vault_legacy_inventory,
-    inventory_model_vault_rows, open_stored_model_secret, open_v2, parse_installation_id,
+    build_body_aad, build_wrap_aad, check_absent_master_key, check_absent_master_key_with_policy,
+    collect_model_vault_legacy_inventory, inventory_model_vault_rows, open_stored_model_secret,
+    open_v2, parse_epoch_ledger_path, parse_installation_id, parse_legacy_read_enabled,
     parse_v2_header, rewrap_v2_with_rng, seal_v2, seal_v2_with_rng, validate_inventory_role,
-    EntropySource, LegacyInventoryCounts, LegacyInventoryRow, LegacyOwnerScope, LegacyRowCategory,
-    LegacyRowTable, ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns,
-    ModelEnvelopeV2Header, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
-    ModelVaultConfigError, ModelVaultKeyRing, ModelVaultLegacyInventory, ModelVaultMasterKey,
-    ModelVaultReader, OpenedModelSecret, OsEntropy, QuarantineReason, QuarantinedLegacyRow,
-    SealedModelEnvelope, StoredRowBindingInput, VaultError, DEFAULT_MODEL_VAULT_MASTER_KEY_REF,
-    DEFAULT_MODEL_VAULT_WRAP_GENERATION, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2,
-    MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_INVENTORY_ROLE, MODEL_VAULT_MASTER_KEY_REF_ENV,
-    MODEL_VAULT_NEW_ENVELOPE_WRITE_ENV, MODEL_VAULT_WRAP_GENERATION_ENV, MOMO_INSTANCE_ID_ENV,
+    EntropySource, LegacyCutoffBlocked, LegacyInventoryCounts, LegacyInventoryRow,
+    LegacyOwnerScope, LegacyRowCategory, LegacyRowTable, ModelCredentialPurpose,
+    ModelCredentialScope, ModelEnvelopeColumns, ModelEnvelopeV2Header, ModelOpenError,
+    ModelVaultBinding, ModelVaultConfig, ModelVaultConfigError, ModelVaultKeyRing,
+    ModelVaultLegacyInventory, ModelVaultMasterKey, ModelVaultReader, OpenedModelSecret, OsEntropy,
+    QuarantineReason, QuarantinedLegacyRow, SealedModelEnvelope, StoredRowBindingInput, VaultError,
+    DEFAULT_MODEL_VAULT_MASTER_KEY_REF, DEFAULT_MODEL_VAULT_WRAP_GENERATION,
+    MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2,
+    MODEL_VAULT_EPOCH_LEDGER_PATH_ENV, MODEL_VAULT_INVENTORY_ROLE, MODEL_VAULT_LEGACY_READ_ENV,
+    MODEL_VAULT_MASTER_KEY_REF_ENV, MODEL_VAULT_NEW_ENVELOPE_WRITE_ENV,
+    MODEL_VAULT_WRAP_GENERATION_ENV, MOMO_INSTANCE_ID_ENV,
 };
 pub use model_vault_photo::{
     ModelVaultPhotoRequest, ModelVaultPhotoResponse, PhotoDoorOp, MODEL_VAULT_PHOTO_MAX_BODY_BYTES,
@@ -222,19 +227,33 @@ pub use model_vault_probe::{
     ProbeDoorRateLimit, ProbeDoorRateLimitSource, ProbeValidationError,
     MODEL_VAULT_PROBE_MAX_BODY_BYTES, MODEL_VAULT_PROBE_MAX_RESPONSE_BYTES, MODEL_VAULT_PROBE_PATH,
 };
+pub use model_vault_reseal::{
+    acquire_vault_epoch_lock, check_personal_issue_fingerprints_in_tx,
+    check_personal_issue_fingerprints_precomputed_in_tx, collect_candidate_fingerprints,
+    initialize_epoch_ledger_in_pg, prepare_vault_epoch_in_tx, reconcile_restored_vault_in_pg,
+    record_vault_revocation_epoch_in_pg, reseal_chain_row_in_pg, reseal_model_vault_in_pg,
+    reseal_personal_row_in_pg, reseal_primary_row_in_pg, verify_vault_epoch_gate_in_pg,
+    EpochLedgerError, ExternalVaultEpochLedger, FingerprintReconcileBlocked, PreparedVaultEpoch,
+    ResealConfig, ResealError, ResealReport, ResealRowOutcome, ResealRowResult,
+    RestoreReconcileReport, StagedVaultEpoch, VaultEpochBlocked, VaultEpochLockGuard,
+    VaultEpochStatus, VaultRevocationEvent, EXTERNAL_EPOCH_LEDGER_SCHEMA,
+    MODEL_VAULT_EPOCH_LOCK_DOMAIN,
+};
 pub use model_vault_seal::{
     check_internal_auth_key_separation, generate_seal_nonce, parse_internal_auth_key,
     parse_internal_auth_key_os, parse_seal_host, parse_seal_host_os, parse_seal_origin,
     parse_seal_origin_os, parse_seal_port, parse_seal_port_os, sign_seal_request,
-    sign_seal_response, verify_seal_request, verify_seal_response, ModelVaultSealRequest,
-    ModelVaultSealResponse, SealAuditContext, SealAuthConfigError, SealAuthError, SealErrorBody,
-    SealPayload, SealPlaintext, SealRequestAuthHeaders, SealResponseAuthHeaders,
+    sign_seal_response, verify_seal_request, verify_seal_response, ModelVaultRevokeRequest,
+    ModelVaultRevokeResponse, ModelVaultSealRequest, ModelVaultSealResponse, RevokeTarget,
+    RevokedPersonalAssignedResult, SealAuditContext, SealAuthConfigError, SealAuthError,
+    SealErrorBody, SealPayload, SealPlaintext, SealRequestAuthHeaders, SealResponseAuthHeaders,
     SealValidationError, SealedCredentialRef, SealedPersonalAssignedResult,
     SealedTeamChainEntryProjection, SealedTeamChainResult, SealedTeamHeadProjection,
     SealedTeamPrimaryResult, TeamFallbackSealEntry, DEFAULT_MODEL_VAULT_SEAL_HOST,
     DEFAULT_MODEL_VAULT_SEAL_PORT, MODEL_VAULT_INTERNAL_AUTH_KEY_ENV,
     MODEL_VAULT_INTERNAL_AUTH_KEY_MAX_LEN, MODEL_VAULT_INTERNAL_AUTH_KEY_MIN_LEN,
-    MODEL_VAULT_SEAL_DEFAULT_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_HOST_ENV,
+    MODEL_VAULT_REVOKE_MAX_BODY_BYTES, MODEL_VAULT_REVOKE_MAX_RESPONSE_BYTES,
+    MODEL_VAULT_REVOKE_PATH, MODEL_VAULT_SEAL_DEFAULT_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_HOST_ENV,
     MODEL_VAULT_SEAL_MAX_BODY_BYTES, MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS,
     MODEL_VAULT_SEAL_MAX_REQUEST_TTL_SECS, MODEL_VAULT_SEAL_MAX_RESPONSE_BYTES,
     MODEL_VAULT_SEAL_ORIGIN_ENV, MODEL_VAULT_SEAL_PATH, MODEL_VAULT_SEAL_PORT_ENV,

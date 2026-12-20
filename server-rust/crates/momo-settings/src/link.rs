@@ -509,11 +509,17 @@ pub async fn reseal_link_envelope(
 /// which is what decides whether an audit row is written — a DELETE that removed
 /// nothing changed nothing.
 pub async fn delete_link(conn: &mut PgConnection) -> Result<bool, DbError> {
-    let removed: Option<bool> =
-        sqlx::query_scalar("DELETE FROM provider_link WHERE id = true RETURNING true")
+    let removed = delete_link_returning_id(conn).await?;
+    Ok(removed.is_some())
+}
+
+/// Delete the singleton team primary link and return its `credential_id` when a row existed.
+pub async fn delete_link_returning_id(conn: &mut PgConnection) -> Result<Option<Uuid>, DbError> {
+    let removed: Option<Uuid> =
+        sqlx::query_scalar("DELETE FROM provider_link WHERE id = true RETURNING credential_id")
             .fetch_optional(&mut *conn)
             .await?;
-    Ok(removed.unwrap_or(false))
+    Ok(removed)
 }
 
 #[cfg(test)]

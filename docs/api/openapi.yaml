@@ -41016,11 +41016,13 @@ components:
     VaultEnvelopeFormatsValue:
       type: object
       additionalProperties: false
-      required: [totalSealed, legacyV1, unknownFormat]
+      required: [totalSealed, legacyV1, envelopeV2, unknownFormat]
       properties:
         totalSealed:
           type: integer
         legacyV1:
+          type: integer
+        envelopeV2:
           type: integer
         unknownFormat:
           type: integer
