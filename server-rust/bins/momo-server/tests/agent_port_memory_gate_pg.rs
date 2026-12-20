@@ -2103,6 +2103,17 @@ async fn ac9_removing_each_negative_guard_breaks_its_negative_sample() {
             c.label
         );
         let mut sabotaged_def = orig_def.replace(c.needle, c.replacement);
+        if c.label == "no_human_requester" {
+            // mem_member_can_read(channel, NULL) also fails closed with
+            // requester_cannot_read_channel (#7788), so remove that downstream guard too.
+            let read_ch_needle =
+                "RETURN QUERY SELECT false, 'requester_cannot_read_channel'::text;\n    RETURN;";
+            assert!(
+                orig_def.contains(read_ch_needle),
+                "requester_cannot_read_channel needle missing"
+            );
+            sabotaged_def = sabotaged_def.replace(read_ch_needle, "NULL;");
+        }
         if c.label == "connect_scope_missing" {
             // The connection-side connect scope cannot be cleared without also clearing
             // messages:read (hosted_agent_connection_scopes_ck), so the next guard is removed too.

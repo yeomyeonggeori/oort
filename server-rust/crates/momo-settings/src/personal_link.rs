@@ -536,13 +536,35 @@ pub async fn read_owner_key_for_agent(
               OR ( \
                 a.classification = 'team' \
                 AND EXISTS ( \
-                  SELECT 1 FROM agent_promotion_proposal app \
-                   WHERE app.workspace_id = a.workspace_id \
-                     AND app.agent_member_id = a.member_id \
-                     AND app.status = 'promoted' \
-                     AND app.personal_key_state = 'retained' \
-                     AND app.owner_pays_confirmed = true \
-                     AND app.retained_personal_link_id = l.id \
+                  SELECT 1 \
+                    FROM ( \
+                      SELECT id, personal_key_state, owner_pays_confirmed, retained_personal_link_id \
+                        FROM agent_promotion_proposal \
+                       WHERE workspace_id = a.workspace_id \
+                         AND agent_member_id = a.member_id \
+                         AND status = 'promoted' \
+                       ORDER BY settled_at DESC, id DESC \
+                       LIMIT 1 \
+                    ) prop \
+                    LEFT JOIN LATERAL ( \
+                      SELECT t.personal_key_state, t.owner_pays_confirmed, t.retained_personal_link_id \
+                        FROM agent_ownership_transition t \
+                       WHERE t.workspace_id = a.workspace_id \
+                         AND t.agent_member_id = a.member_id \
+                         AND t.source_promotion_proposal_id = prop.id \
+                       ORDER BY t.transition_seq DESC \
+                       LIMIT 1 \
+                    ) tr ON true \
+                   WHERE CASE \
+                           WHEN tr.personal_key_state IS NOT NULL THEN \
+                             tr.personal_key_state = 'retained' \
+                             AND tr.owner_pays_confirmed = true \
+                             AND tr.retained_personal_link_id = l.id \
+                           ELSE \
+                             prop.personal_key_state = 'retained' \
+                             AND prop.owner_pays_confirmed = true \
+                             AND prop.retained_personal_link_id = l.id \
+                         END \
                 ) \
               ) \
             )",
