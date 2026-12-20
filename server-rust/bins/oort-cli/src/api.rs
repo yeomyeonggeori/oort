@@ -24,7 +24,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 
-/// The routes this CLI calls: ADR-0216 D4 L1–L8 and 증보 D17 L9–L14 · L19, the closed REST rows
+/// The routes this CLI calls: ADR-0216 D4 L1–L8 and 증보 D17 L9–L15 · L19, the closed REST rows
 /// this binary reaches. The templates are the router's own, character for character, so
 /// `tests/wire_constants.rs` can hold them against `momo_auth::DEV_ROUTE_TABLE` and a route the
 /// server renames or closes fails there instead of at a person's terminal.
@@ -60,10 +60,12 @@ pub enum Route {
     InboxItemRead,
     /// L19 `members`
     Roster,
+    /// L15 `work list`
+    WorkItems,
 }
 
 impl Route {
-    pub const ALL: [Route; 15] = [
+    pub const ALL: [Route; 16] = [
         Route::SelfInfo,
         Route::SelfEnd,
         Route::Channels,
@@ -79,6 +81,7 @@ impl Route {
         Route::ChannelReadState,
         Route::InboxItemRead,
         Route::Roster,
+        Route::WorkItems,
     ];
 
     pub fn method(self) -> &'static str {
@@ -106,6 +109,7 @@ impl Route {
             Route::ChannelReadState => "/v1/workspaces/{ws}/channels/{ch}/read-state",
             Route::InboxItemRead => "/v1/workspaces/{ws}/inbox/{item}/read",
             Route::Roster => "/v1/workspaces/{ws}/roster",
+            Route::WorkItems => "/v1/workspaces/{ws}/work-items",
         }
     }
 
@@ -628,6 +632,56 @@ pub struct InboxItemRead {
     pub id: String,
     pub read_at: String,
     pub unread_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItem {
+    pub id: String,
+    pub number: i64,
+    pub title: String,
+    pub home_channel_id: String,
+    pub state: String,
+    pub assignee_member_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doer_member_id: Option<String>,
+    pub requested_by_member_id: String,
+    pub on_behalf_of_member_id: String,
+    pub created_by_member_id: String,
+    pub created_at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_by_member_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_via: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_via: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemCounts {
+    pub open: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemListPage {
+    pub work_items: Vec<WorkItem>,
+    pub counts: WorkItemCounts,
+    #[serde(default)]
+    pub next_cursor: Option<String>,
 }
 
 /// `POST /v1/oauth/token` (code exchange and refresh).
