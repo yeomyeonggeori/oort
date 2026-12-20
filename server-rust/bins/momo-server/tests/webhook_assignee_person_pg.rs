@@ -1397,7 +1397,7 @@ async fn webhook_ingress_assignee_recheck_race_and_dedupe() {
     ) -> (RemainingChecks, SignalDispatch) {
         momo_db::with_tenant_tx(app, ws, move |conn| {
             Box::pin(async move {
-                let c = remaining_checks_for_ingress_in_tx(conn, ws, &t).await?;
+                let c = remaining_checks_for_ingress_in_tx(conn, ws, &t, None).await?;
                 let mut g = address_gate_state(&t);
                 g.automation_paused &= !unpause;
                 let at = SignalAddress {
