@@ -3420,4 +3420,41 @@ BEGIN
 END $$;
 -- END webhook-ingress-log-lockdown
 
+-- BEGIN github-signal-branch-pr-lockdown (#7772; ADR-0235 D8 · D9).
+-- Identical in 290_github_signal_branch_pr.sql, infra/rust/sql/bootstrap_roles.sql,
+-- infra/rust/sql/bootstrap_runtime_roles.sql, and infra/rust/sql/roles/{dev,runtime}/bootstrap.sql.in.
+-- momo_worker records, updates, checks limits and rolls back failed reservations
+-- (SELECT/INSERT/UPDATE/DELETE); momo_app holds RLS-bound SELECT only. Every other role and PUBLIC
+-- hold zero privileges. Zero new BYPASSRLS roles.
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.github_signal_branch_pr') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.github_signal_branch_pr FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE r
+      WHEN 'momo_app' THEN ARRAY['SELECT']
+      WHEN 'momo_worker' THEN ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.github_signal_branch_pr FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.github_signal_branch_pr TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.github_signal_branch_pr', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on github_signal_branch_pr',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END github-signal-branch-pr-lockdown
+
 COMMIT;

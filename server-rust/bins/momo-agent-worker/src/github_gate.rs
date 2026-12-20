@@ -11,6 +11,7 @@
 //! | [`GateJob::RepoRead`] (작업 ①) | mint → `GET /repos/{owner}/{repo}/contents/{path}` → revoke | an installation token narrowed to **one repository · `contents: read`**, revoked right after the read on every path |
 //! | [`GateJob::BranchRules`] (작업 ③) | mint → `GET /repos/{owner}/{repo}/rules/branches/{branch}` → revoke | an installation token narrowed to **one repository · `metadata: read`**, revoked right after the read on every path |
 //! | [`GateJob::OpenBranchPr`] (작업 ②) | mint → default branch & head → branch absence check → base tree & existing blob verification → tree → commit → create ref (`oort/signal/…`) → create PR → revoke | an installation token narrowed to **one repository · `contents: write` + `pull_requests: write`**, revoked right after on every path |
+//! | [`GateJob::AppendBranchCommit`] (작업 ②-b) | mint → recorded branch head check → base tree & existing blob verification → tree → commit → update ref (`oort/signal/…`, `force: false`) → revoke | an installation token narrowed to **one repository · `contents: write` + `pull_requests: write`**, revoked right after on every path |
 //!
 //! ## What holds
 //!
@@ -44,8 +45,9 @@
 mod branch_pr;
 
 pub use branch_pr::{
-    FileChange, OpenBranchPrInput, OpenedBranchPr, MAX_BRANCH_PR_BYTES, MAX_BRANCH_PR_FILES,
-    PR_CHECKLIST_HEADING, PR_ORIGIN_MARKER, SIGNAL_BRANCH_PREFIX,
+    AppendBranchCommitInput, AppendedBranchCommit, FileChange, OpenBranchPrInput, OpenedBranchPr,
+    MAX_BRANCH_PR_BYTES, MAX_BRANCH_PR_FILES, PR_CHECKLIST_HEADING, PR_ORIGIN_MARKER,
+    SIGNAL_BRANCH_PREFIX,
 };
 
 use std::collections::{HashMap, HashSet};
@@ -70,7 +72,15 @@ use momo_settings::github_ingress::{
     find_installation, find_repository, list_workspace_installations, InstallationRecord,
     RepositoryRecord,
 };
+use momo_settings::github_signal_pr::{
+    claim_follow_up_commit_in_tx, commit_follow_up_in_tx, finalize_signal_branch_pr_in_tx,
+    read_signal_branch_pr_in_tx, release_follow_up_claim_in_tx,
+    release_signal_branch_pr_reservation_in_tx, reserve_signal_branch_pr_in_tx,
+    ClaimFollowUpOutcome, ReserveOpenOutcome, ReserveOpenRequest,
+    SIGNAL_BRANCH_PR_IN_FLIGHT_SECONDS,
+};
 use momo_settings::EgressPolicy;
+use momo_webhook::signal_limits::{signal_pr_limit, SignalPrCounts, SignalPrLimitDecision};
 use serde::Serialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -187,6 +197,9 @@ pub enum GateJob {
     /// 작업 ②: create one server-named `oort/signal/…` branch and open one PR (`contents: write`
     /// + `pull_requests: write`, narrowed to one repository and revoked immediately after).
     OpenBranchPr(OpenBranchPrInput),
+    /// 작업 ②-b: append one fast-forward (`force: false`) commit to a recorded open `oort/signal/…`
+    /// branch owned by the same `(workspace_id, signal_id, repo_id)` within cumulative PR ceilings.
+    AppendBranchCommit(AppendBranchCommitInput),
 }
 
 impl GateJob {
@@ -196,17 +209,19 @@ impl GateJob {
             GateJob::RepoRead(_) => "repo_read",
             GateJob::BranchRules(_) => "branch_rules",
             GateJob::OpenBranchPr(_) => "open_branch_pr",
+            GateJob::AppendBranchCommit(_) => "append_branch_commit",
         }
     }
 
-    /// Does the job need the installation's write grant? Only [`GateJob::OpenBranchPr`] does;
-    /// [`admit`] refuses a write job on an installation whose stored grant is 「아직」.
+    /// Does the job need the installation's write grant? Only [`GateJob::OpenBranchPr`] and
+    /// [`GateJob::AppendBranchCommit`] do; [`admit`] refuses write jobs on an installation whose
+    /// stored grant is 「아직」.
     fn needs_write(&self) -> bool {
         match self {
             GateJob::InstallationPermissions { .. }
             | GateJob::RepoRead(_)
             | GateJob::BranchRules(_) => false,
-            GateJob::OpenBranchPr(_) => true,
+            GateJob::OpenBranchPr(_) | GateJob::AppendBranchCommit(_) => true,
         }
     }
 }
@@ -246,6 +261,7 @@ pub enum GateAnswer {
     File(RepoFile),
     BranchRules(BranchRulesSummary),
     BranchPr(OpenedBranchPr),
+    BranchCommit(AppendedBranchCommit),
 }
 
 /// One file's bytes. `Debug` prints the repository and the length, never the content.
@@ -280,6 +296,14 @@ pub enum GateRefusal {
     DeniedPath,
     /// The server-generated `oort/signal/…` branch already exists on GitHub.
     BranchExists,
+    /// Same idempotency key sent with a different request payload.
+    IdempotencyConflict,
+    /// Address daily (5) or repository open (10) signal PR ceiling reached.
+    PrLimitReached,
+    /// The recorded signal PR is no longer open.
+    PrClosed,
+    /// The branch's current head SHA differs from the recorded expected SHA (or concurrent update).
+    HeadMismatch,
     /// No file or branch rules at that target (a directory is not a file).
     NotFound,
     /// Over [`MAX_REPO_FILE_BYTES`], [`MAX_BRANCH_PR_FILES`] or [`MAX_BRANCH_PR_BYTES`].
@@ -295,6 +319,10 @@ impl GateRefusal {
         match self {
             GateRefusal::DeniedPath => "github_denied_path",
             GateRefusal::BranchExists => "github_branch_exists",
+            GateRefusal::IdempotencyConflict => "github_idempotency_conflict",
+            GateRefusal::PrLimitReached => "github_pr_limit_reached",
+            GateRefusal::PrClosed => "github_pr_closed",
+            GateRefusal::HeadMismatch => "github_head_mismatch",
             other => other.to_outcome_code().as_str(),
         }
     }
@@ -304,15 +332,17 @@ impl GateRefusal {
             GateRefusal::Off => GithubGateOutcomeCode::GateOff,
             GateRefusal::NotConfigured => GithubGateOutcomeCode::NotConfigured,
             GateRefusal::NotPermitted => GithubGateOutcomeCode::NotPermitted,
-            GateRefusal::InvalidInput | GateRefusal::DeniedPath => {
-                GithubGateOutcomeCode::InvalidInput
-            }
+            GateRefusal::InvalidInput
+            | GateRefusal::DeniedPath
+            | GateRefusal::IdempotencyConflict => GithubGateOutcomeCode::InvalidInput,
             GateRefusal::NotFound => GithubGateOutcomeCode::NotFound,
             GateRefusal::TooLarge => GithubGateOutcomeCode::TooLarge,
             GateRefusal::Upstream => GithubGateOutcomeCode::Upstream,
-            GateRefusal::BranchExists | GateRefusal::Unavailable => {
-                GithubGateOutcomeCode::Unavailable
-            }
+            GateRefusal::BranchExists
+            | GateRefusal::PrLimitReached
+            | GateRefusal::PrClosed
+            | GateRefusal::HeadMismatch
+            | GateRefusal::Unavailable => GithubGateOutcomeCode::Unavailable,
         }
     }
 }
@@ -396,13 +426,14 @@ enum Endpoint {
     CreateTree,
     CreateCommit,
     CreateRef,
+    UpdateRef,
     CreatePull,
     RevokeToken,
 }
 
 impl Endpoint {
     #[cfg(test)]
-    const ALL: [Endpoint; 13] = [
+    const ALL: [Endpoint; 14] = [
         Endpoint::Installation,
         Endpoint::AccessTokens,
         Endpoint::Contents,
@@ -414,6 +445,7 @@ impl Endpoint {
         Endpoint::CreateTree,
         Endpoint::CreateCommit,
         Endpoint::CreateRef,
+        Endpoint::UpdateRef,
         Endpoint::CreatePull,
         Endpoint::RevokeToken,
     ];
@@ -432,6 +464,7 @@ impl Endpoint {
             | Endpoint::CreateCommit
             | Endpoint::CreateRef
             | Endpoint::CreatePull => reqwest::Method::POST,
+            Endpoint::UpdateRef => reqwest::Method::PATCH,
             Endpoint::RevokeToken => reqwest::Method::DELETE,
         }
     }
@@ -450,6 +483,7 @@ impl Endpoint {
             Endpoint::CreateTree => "/repos/{owner}/{repo}/git/trees",
             Endpoint::CreateCommit => "/repos/{owner}/{repo}/git/commits",
             Endpoint::CreateRef => "/repos/{owner}/{repo}/git/refs",
+            Endpoint::UpdateRef => "/repos/{owner}/{repo}/git/refs/heads/oort/signal/{branch}",
             Endpoint::CreatePull => "/repos/{owner}/{repo}/pulls",
             Endpoint::RevokeToken => "/installation/token",
         }
@@ -641,6 +675,10 @@ impl GithubGate {
                 .open_branch_pr(caller, &input, needs_write, &mut trail)
                 .await
                 .map(GateAnswer::BranchPr),
+            GateJob::AppendBranchCommit(input) => self
+                .append_branch_commit(caller, &input, needs_write, &mut trail)
+                .await
+                .map(GateAnswer::BranchCommit),
         };
         let code = match &outcome {
             Ok(_) => "ok",
@@ -844,31 +882,137 @@ impl GithubGate {
             return Err(GateRefusal::InvalidInput);
         };
 
-        let key = self.app_key().await?;
-        let jwt = key.sign_jwt(chrono::Utc::now().timestamp())?;
-        drop(key);
-        let token = self
-            .mint_token(
-                installation.installation_id,
-                repository.repo_id,
-                TokenScope::BranchPrWrite,
-                &jwt,
-            )
-            .await?;
-        drop(jwt);
+        // Reserve the single (workspace, signal, repo) record, deduplicate idempotent requests
+        // and enforce address-daily / repo-open PR ceilings before minting any GitHub token.
+        let ws = caller.workspace_id;
+        let signal_id = input.signal_id;
+        let repo_id = repository.repo_id;
+        let address_id = input.address_id;
+        let branch_for_tx = prepared.branch.clone();
+        let key_for_tx = input.idempotency_key.clone();
+        let digest_for_tx = prepared.request_digest.clone();
+        let reserved = with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(async move {
+                let req = ReserveOpenRequest {
+                    workspace_id: ws,
+                    signal_id,
+                    repo_id,
+                    address_id,
+                    branch_name: &branch_for_tx,
+                    idempotency_key: &key_for_tx,
+                    request_digest: &digest_for_tx,
+                    in_flight_seconds: SIGNAL_BRANCH_PR_IN_FLIGHT_SECONDS,
+                };
+                reserve_signal_branch_pr_in_tx(conn, &req, |address_last_day, repo_open| {
+                    matches!(
+                        signal_pr_limit(SignalPrCounts {
+                            address_last_day,
+                            repo_open,
+                        }),
+                        SignalPrLimitDecision::WithinLimits
+                    )
+                })
+                .await
+            })
+        })
+        .await
+        .map_err(|_| unavailable("db"))?;
+
+        match reserved {
+            ReserveOpenOutcome::AlreadyOpened(rec) => {
+                let pr_number = rec.pr_number.ok_or_else(|| unavailable("db"))?;
+                trail.branch = Some(rec.branch_name.clone());
+                trail.pr_number = Some(pr_number);
+                trail.file_count = Some(rec.cumulative_files);
+                trail.bytes = Some(rec.cumulative_bytes);
+                return Ok(OpenedBranchPr {
+                    repository: repository.full_name,
+                    branch: rec.branch_name,
+                    pr_number,
+                    file_count: rec.cumulative_files,
+                });
+            }
+            ReserveOpenOutcome::InFlight => {
+                let rec = self
+                    .wait_for_in_flight_open(
+                        ws,
+                        signal_id,
+                        repo_id,
+                        &input.idempotency_key,
+                        &prepared.request_digest,
+                    )
+                    .await?;
+                let pr_number = rec.pr_number.ok_or_else(|| unavailable("db"))?;
+                trail.branch = Some(rec.branch_name.clone());
+                trail.pr_number = Some(pr_number);
+                trail.file_count = Some(rec.cumulative_files);
+                trail.bytes = Some(rec.cumulative_bytes);
+                return Ok(OpenedBranchPr {
+                    repository: repository.full_name,
+                    branch: rec.branch_name,
+                    pr_number,
+                    file_count: rec.cumulative_files,
+                });
+            }
+            ReserveOpenOutcome::IdempotencyConflict => {
+                return Err(GateRefusal::IdempotencyConflict);
+            }
+            ReserveOpenOutcome::BranchExists => return Err(GateRefusal::BranchExists),
+            ReserveOpenOutcome::PrLimitReached => return Err(GateRefusal::PrLimitReached),
+            ReserveOpenOutcome::Reserved => {}
+        }
+
         let opened = self
-            .create_branch_and_pr(
-                &token,
+            .execute_open_branch_pr(
                 installation.installation_id,
+                repo_id,
                 (owner, name),
                 &prepared,
             )
             .await;
-        // Every path after a mint revokes — a conflict, upstream error or partial step included.
-        self.revoke(&token).await;
-        drop(token);
-        let (pr_number, effective_bytes) = opened?;
+
+        let (pr_number, new_commit_sha, effective_bytes) = match opened {
+            Ok(done) => done,
+            Err(refusal) => {
+                let key = input.idempotency_key.clone();
+                let _ = with_tenant_tx(&self.pool, ws, move |conn| {
+                    Box::pin(async move {
+                        release_signal_branch_pr_reservation_in_tx(
+                            conn, ws, signal_id, repo_id, &key,
+                        )
+                        .await
+                    })
+                })
+                .await;
+                return Err(refusal);
+            }
+        };
+
         let file_count = prepared.changes.len();
+        let key = input.idempotency_key.clone();
+        let sha_for_tx = new_commit_sha.clone();
+        let finalized = with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(async move {
+                finalize_signal_branch_pr_in_tx(
+                    conn,
+                    ws,
+                    signal_id,
+                    repo_id,
+                    &key,
+                    pr_number,
+                    &sha_for_tx,
+                    file_count,
+                    effective_bytes,
+                )
+                .await
+            })
+        })
+        .await
+        .map_err(|_| unavailable("db"))?;
+        if !finalized {
+            return Err(unavailable("db"));
+        }
+
         trail.branch = Some(prepared.branch.clone());
         trail.pr_number = Some(pr_number);
         trail.file_count = Some(file_count);
@@ -881,13 +1025,433 @@ impl GithubGate {
         })
     }
 
+    async fn execute_open_branch_pr(
+        &self,
+        installation_id: i64,
+        repo_id: i64,
+        repo: (&str, &str),
+        prepared: &branch_pr::PreparedBranchPr,
+    ) -> Result<(u64, String, usize), GateRefusal> {
+        let key = self.app_key().await?;
+        let jwt = key.sign_jwt(chrono::Utc::now().timestamp())?;
+        drop(key);
+        let token = self
+            .mint_token(installation_id, repo_id, TokenScope::BranchPrWrite, &jwt)
+            .await?;
+        drop(jwt);
+        let opened = self
+            .create_branch_and_pr(&token, installation_id, repo, prepared)
+            .await;
+        // Every path after a mint revokes — a conflict, upstream error or partial step included.
+        self.revoke(&token).await;
+        drop(token);
+        opened
+    }
+
+    async fn wait_for_in_flight_open(
+        &self,
+        workspace_id: Uuid,
+        signal_id: Uuid,
+        repo_id: i64,
+        idempotency_key: &str,
+        request_digest: &str,
+    ) -> Result<momo_settings::github_signal_pr::SignalBranchPrRecord, GateRefusal> {
+        let deadline = tokio::time::Instant::now() + self.timeout;
+        loop {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+            let row = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+                Box::pin(async move {
+                    read_signal_branch_pr_in_tx(conn, workspace_id, signal_id, repo_id).await
+                })
+            })
+            .await
+            .map_err(|_| unavailable("db"))?;
+            let Some(rec) = row else {
+                return Err(GateRefusal::Unavailable);
+            };
+            if rec.idempotency_key != idempotency_key {
+                return Err(GateRefusal::BranchExists);
+            }
+            if rec.request_digest != request_digest {
+                return Err(GateRefusal::IdempotencyConflict);
+            }
+            if rec.pr_number.is_some() {
+                return Ok(rec);
+            }
+            if !rec.in_flight_active || tokio::time::Instant::now() >= deadline {
+                return Err(GateRefusal::Unavailable);
+            }
+        }
+    }
+
+    async fn append_branch_commit(
+        &self,
+        caller: &GateCaller,
+        input: &AppendBranchCommitInput,
+        needs_write: bool,
+        trail: &mut Trail,
+    ) -> Result<AppendedBranchCommit, GateRefusal> {
+        if !self.config.branch_pr_enabled {
+            return Err(GateRefusal::Off);
+        }
+        if !repository_name_is_plain(&input.repository) {
+            return Err(GateRefusal::InvalidInput);
+        }
+        let prepared = branch_pr::prepare_branch_commit(input)?;
+        let (installation, repository) = self
+            .locate_repository(caller.workspace_id, &input.repository)
+            .await?;
+        admit(Some(&installation), caller.workspace_id, needs_write)?;
+        trail.installation_id = Some(installation.installation_id);
+        trail.repo_id = Some(repository.repo_id);
+        trail.repository = Some(repository.full_name.clone());
+        trail.branch = Some(prepared.branch.clone());
+        let Some((owner, name)) = repository.full_name.split_once('/') else {
+            return Err(GateRefusal::InvalidInput);
+        };
+
+        let ws = caller.workspace_id;
+        let signal_id = input.signal_id;
+        let repo_id = repository.repo_id;
+        let branch_for_tx = prepared.branch.clone();
+        let key_for_tx = input.idempotency_key.clone();
+        let digest_for_tx = prepared.request_digest.clone();
+        let added_files = prepared.changes.len();
+        let min_added_bytes = prepared.total_bytes;
+
+        let claimed = with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(async move {
+                claim_follow_up_commit_in_tx(
+                    conn,
+                    ws,
+                    signal_id,
+                    repo_id,
+                    &branch_for_tx,
+                    &key_for_tx,
+                    &digest_for_tx,
+                    added_files,
+                    min_added_bytes,
+                    SIGNAL_BRANCH_PR_IN_FLIGHT_SECONDS,
+                )
+                .await
+            })
+        })
+        .await
+        .map_err(|_| unavailable("db"))?;
+
+        let record = match claimed {
+            ClaimFollowUpOutcome::NotOwned => return Err(GateRefusal::NotPermitted),
+            ClaimFollowUpOutcome::PrClosed => return Err(GateRefusal::PrClosed),
+            ClaimFollowUpOutcome::IdempotencyConflict => {
+                return Err(GateRefusal::IdempotencyConflict);
+            }
+            ClaimFollowUpOutcome::TooLarge => return Err(GateRefusal::TooLarge),
+            ClaimFollowUpOutcome::InFlightConflict => return Err(GateRefusal::HeadMismatch),
+            ClaimFollowUpOutcome::AlreadyApplied(rec) => {
+                let pr_number = rec.pr_number.ok_or_else(|| unavailable("db"))?;
+                let commit_sha = rec.expected_head_sha.ok_or_else(|| unavailable("db"))?;
+                trail.pr_number = Some(pr_number);
+                trail.file_count = Some(added_files);
+                trail.bytes = Some(rec.cumulative_bytes);
+                return Ok(AppendedBranchCommit {
+                    repository: repository.full_name,
+                    branch: rec.branch_name,
+                    pr_number,
+                    commit_sha,
+                    file_count: added_files,
+                    cumulative_files: rec.cumulative_files,
+                    cumulative_bytes: rec.cumulative_bytes,
+                });
+            }
+            ClaimFollowUpOutcome::Claimed(rec) => rec,
+        };
+
+        let expected_old_sha = record
+            .expected_head_sha
+            .clone()
+            .ok_or_else(|| unavailable("db"))?;
+        let pr_number = record.pr_number.ok_or_else(|| unavailable("db"))?;
+        let outcome = self
+            .execute_follow_up_commit(
+                installation.installation_id,
+                repo_id,
+                (owner, name),
+                &prepared,
+                &expected_old_sha,
+                record.cumulative_files,
+                record.cumulative_bytes,
+            )
+            .await;
+
+        let (new_commit_sha, effective_bytes) = match outcome {
+            Ok(done) => done,
+            Err(refusal) => {
+                let old_sha = expected_old_sha.clone();
+                let _ = with_tenant_tx(&self.pool, ws, move |conn| {
+                    Box::pin(async move {
+                        release_follow_up_claim_in_tx(conn, ws, signal_id, repo_id, &old_sha).await
+                    })
+                })
+                .await;
+                return Err(refusal);
+            }
+        };
+
+        let new_cumulative_files = record
+            .cumulative_files
+            .checked_add(added_files)
+            .ok_or(GateRefusal::TooLarge)?;
+        let new_cumulative_bytes = record
+            .cumulative_bytes
+            .checked_add(effective_bytes)
+            .ok_or(GateRefusal::TooLarge)?;
+
+        let old_sha = expected_old_sha.clone();
+        let new_sha = new_commit_sha.clone();
+        let key = input.idempotency_key.clone();
+        let digest = prepared.request_digest.clone();
+        let committed = with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(async move {
+                commit_follow_up_in_tx(
+                    conn,
+                    ws,
+                    signal_id,
+                    repo_id,
+                    &old_sha,
+                    &new_sha,
+                    new_cumulative_files,
+                    new_cumulative_bytes,
+                    &key,
+                    &digest,
+                )
+                .await
+            })
+        })
+        .await
+        .map_err(|_| unavailable("db"))?;
+        if !committed {
+            return Err(unavailable("db"));
+        }
+
+        trail.pr_number = Some(pr_number);
+        trail.file_count = Some(added_files);
+        trail.bytes = Some(effective_bytes);
+        Ok(AppendedBranchCommit {
+            repository: repository.full_name,
+            branch: prepared.branch,
+            pr_number,
+            commit_sha: new_commit_sha,
+            file_count: added_files,
+            cumulative_files: new_cumulative_files,
+            cumulative_bytes: new_cumulative_bytes,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn execute_follow_up_commit(
+        &self,
+        installation_id: i64,
+        repo_id: i64,
+        repo: (&str, &str),
+        prepared: &branch_pr::PreparedBranchCommit,
+        expected_head_sha: &str,
+        prior_files: usize,
+        prior_bytes: usize,
+    ) -> Result<(String, usize), GateRefusal> {
+        let key = self.app_key().await?;
+        let jwt = key.sign_jwt(chrono::Utc::now().timestamp())?;
+        drop(key);
+        let token = self
+            .mint_token(installation_id, repo_id, TokenScope::BranchPrWrite, &jwt)
+            .await?;
+        drop(jwt);
+        let appended = self
+            .append_commit_to_branch(
+                &token,
+                installation_id,
+                repo,
+                prepared,
+                expected_head_sha,
+                prior_files,
+                prior_bytes,
+            )
+            .await;
+        self.revoke(&token).await;
+        drop(token);
+        appended
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn append_commit_to_branch(
+        &self,
+        token: &InstallationToken,
+        installation_id: i64,
+        repo: (&str, &str),
+        prepared: &branch_pr::PreparedBranchCommit,
+        expected_head_sha: &str,
+        prior_files: usize,
+        prior_bytes: usize,
+    ) -> Result<(String, usize), GateRefusal> {
+        if !prepared.branch.starts_with(SIGNAL_BRANCH_PREFIX) || !ref_is_plain(&prepared.branch) {
+            return Err(GateRefusal::InvalidInput);
+        }
+        // 1. Read the recorded signal branch's current head and tree; refuse with 0 writes if
+        //    the current head drifted from the recorded expected SHA.
+        let branch_resp = self
+            .send(
+                Endpoint::Branch,
+                &Target::repo(installation_id, repo, Some(&prepared.branch)),
+                Credential::Installation(token),
+                None,
+                "application/vnd.github+json",
+            )
+            .await?;
+        let branch_json = match branch_resp.status().as_u16() {
+            200 => read_json(branch_resp).await?,
+            403 => return Err(GateRefusal::NotPermitted),
+            404 => return Err(GateRefusal::NotFound),
+            _ => return Err(GateRefusal::Upstream),
+        };
+        let current_head_sha = branch_json
+            .pointer("/commit/sha")
+            .and_then(Value::as_str)
+            .filter(|sha| branch_pr::is_git_sha_hex(sha))
+            .ok_or(GateRefusal::Upstream)?
+            .to_ascii_lowercase();
+        if current_head_sha != expected_head_sha {
+            return Err(GateRefusal::HeadMismatch);
+        }
+        let base_tree_sha = branch_json
+            .pointer("/commit/commit/tree/sha")
+            .and_then(Value::as_str)
+            .filter(|sha| branch_pr::is_git_sha_hex(sha))
+            .ok_or(GateRefusal::Upstream)?
+            .to_string();
+
+        // 2. Verify target paths against the branch's current tree and enforce cumulative PR
+        //    file/byte ceilings before any GitHub write.
+        let effective_bytes = self
+            .verify_base_tree_changes(
+                token,
+                installation_id,
+                repo,
+                &base_tree_sha,
+                &prepared.changes,
+                prepared.total_bytes,
+            )
+            .await?;
+        let total_files = prior_files
+            .checked_add(prepared.changes.len())
+            .ok_or(GateRefusal::TooLarge)?;
+        let total_bytes = prior_bytes
+            .checked_add(effective_bytes)
+            .ok_or(GateRefusal::TooLarge)?;
+        if total_files > MAX_BRANCH_PR_FILES || total_bytes > MAX_BRANCH_PR_BYTES {
+            return Err(GateRefusal::TooLarge);
+        }
+
+        // 3. Create tree and commit parented on the verified head SHA.
+        let repo_target = Target::repo(installation_id, repo, None);
+        let tree_entries: Vec<Value> = prepared
+            .changes
+            .iter()
+            .map(|change| match &change.content {
+                Some(text) => json!({
+                    "path": change.path,
+                    "mode": change.mode,
+                    "type": "blob",
+                    "content": text,
+                }),
+                None => json!({
+                    "path": change.path,
+                    "mode": change.mode,
+                    "type": "blob",
+                    "sha": Value::Null,
+                }),
+            })
+            .collect();
+        let tree_body = json!({
+            "base_tree": base_tree_sha,
+            "tree": tree_entries,
+        });
+        let tree_resp = self
+            .send(
+                Endpoint::CreateTree,
+                &repo_target,
+                Credential::Installation(token),
+                Some(&tree_body),
+                "application/vnd.github+json",
+            )
+            .await?;
+        let tree_json = match tree_resp.status().as_u16() {
+            201 => read_json(tree_resp).await?,
+            403 => return Err(GateRefusal::NotPermitted),
+            _ => return Err(GateRefusal::Upstream),
+        };
+        let new_tree_sha = tree_json
+            .get("sha")
+            .and_then(Value::as_str)
+            .filter(|sha| branch_pr::is_git_sha_hex(sha))
+            .ok_or(GateRefusal::Upstream)?
+            .to_string();
+
+        let commit_body = json!({
+            "message": prepared.commit_message,
+            "tree": new_tree_sha,
+            "parents": [current_head_sha],
+        });
+        let commit_resp = self
+            .send(
+                Endpoint::CreateCommit,
+                &repo_target,
+                Credential::Installation(token),
+                Some(&commit_body),
+                "application/vnd.github+json",
+            )
+            .await?;
+        let commit_json = match commit_resp.status().as_u16() {
+            201 => read_json(commit_resp).await?,
+            403 => return Err(GateRefusal::NotPermitted),
+            _ => return Err(GateRefusal::Upstream),
+        };
+        let new_commit_sha = commit_json
+            .get("sha")
+            .and_then(Value::as_str)
+            .filter(|sha| branch_pr::is_git_sha_hex(sha))
+            .ok_or(GateRefusal::Upstream)?
+            .to_ascii_lowercase();
+
+        // 4. Advance the recorded `oort/signal/…` ref — the ONLY ref-update call site in the
+        //    worker binary, always fast-forward (`force: false`).
+        let update_body = json!({
+            "sha": new_commit_sha,
+            "force": false,
+        });
+        let update_resp = self
+            .send(
+                Endpoint::UpdateRef,
+                &Target::repo(installation_id, repo, Some(&prepared.branch_suffix)),
+                Credential::Installation(token),
+                Some(&update_body),
+                "application/vnd.github+json",
+            )
+            .await?;
+        match update_resp.status().as_u16() {
+            200 => Ok((new_commit_sha, effective_bytes)),
+            422 => Err(GateRefusal::HeadMismatch),
+            403 => Err(GateRefusal::NotPermitted),
+            404 => Err(GateRefusal::NotFound),
+            _ => Err(GateRefusal::Upstream),
+        }
+    }
+
     async fn create_branch_and_pr(
         &self,
         token: &InstallationToken,
         installation_id: i64,
         repo: (&str, &str),
         prepared: &branch_pr::PreparedBranchPr,
-    ) -> Result<(u64, usize), GateRefusal> {
+    ) -> Result<(u64, String, usize), GateRefusal> {
         if !prepared.branch.starts_with(SIGNAL_BRANCH_PREFIX) || !ref_is_plain(&prepared.branch) {
             return Err(GateRefusal::InvalidInput);
         }
@@ -969,7 +1533,14 @@ impl GithubGate {
         //    modes (120000/160000), existing binaries, missing delete targets, and unverifiable
         //    tree/blob responses all-or-nothing.
         let effective_bytes = self
-            .verify_base_tree_changes(token, installation_id, repo, &base_tree_sha, prepared)
+            .verify_base_tree_changes(
+                token,
+                installation_id,
+                repo,
+                &base_tree_sha,
+                &prepared.changes,
+                prepared.total_bytes,
+            )
             .await?;
 
         // 5. Create the new tree (text files 100644/100755 create/modify, or sha=null delete).
@@ -1041,7 +1612,7 @@ impl GithubGate {
             .and_then(Value::as_str)
             .filter(|sha| branch_pr::is_git_sha_hex(sha))
             .ok_or(GateRefusal::Upstream)?
-            .to_string();
+            .to_ascii_lowercase();
 
         // 7. Create the new branch ref — the ONLY ref-write call site in the worker binary.
         let ref_body = json!({
@@ -1090,7 +1661,7 @@ impl GithubGate {
             .and_then(Value::as_u64)
             .filter(|&n| n > 0)
             .ok_or(GateRefusal::Upstream)?;
-        Ok((pr_number, effective_bytes))
+        Ok((pr_number, new_commit_sha, effective_bytes))
     }
 
     async fn verify_base_tree_changes(
@@ -1099,13 +1670,14 @@ impl GithubGate {
         installation_id: i64,
         repo: (&str, &str),
         base_tree_sha: &str,
-        prepared: &branch_pr::PreparedBranchPr,
+        changes: &[branch_pr::PreparedFileChange],
+        initial_bytes: usize,
     ) -> Result<usize, GateRefusal> {
         let mut tree_cache: HashMap<String, Vec<GitTreeEntry>> = HashMap::new();
         let mut verified_blobs: HashMap<String, usize> = HashMap::new();
-        let mut effective_total_bytes = prepared.total_bytes;
+        let mut effective_total_bytes = initial_bytes;
 
-        for change in &prepared.changes {
+        for change in changes {
             let mut current_tree_sha = base_tree_sha.to_string();
             for (idx, segment) in change.segments.iter().enumerate() {
                 let is_leaf = idx + 1 == change.segments.len();
@@ -1359,7 +1931,7 @@ impl GithubGate {
                 )
                 .await?;
             }
-            Ok(GateAnswer::File(_) | GateAnswer::BranchPr(_)) => {
+            Ok(GateAnswer::File(_) | GateAnswer::BranchPr(_) | GateAnswer::BranchCommit(_)) => {
                 let _ = complete_github_gate_job_failure(
                     &mut conn,
                     leased.workspace_id,
@@ -1635,6 +2207,13 @@ impl GithubGate {
                 Endpoint::CreateRef => {
                     let (owner, name) = target.repository.unwrap_or(("", ""));
                     segments.extend(["repos", owner, name, "git", "refs"]);
+                }
+                Endpoint::UpdateRef => {
+                    let (owner, name) = target.repository.unwrap_or(("", ""));
+                    let suffix = target.branch.unwrap_or("");
+                    segments.extend([
+                        "repos", owner, name, "git", "refs", "heads", "oort", "signal", suffix,
+                    ]);
                 }
                 Endpoint::CreatePull => {
                     let (owner, name) = target.repository.unwrap_or(("", ""));
@@ -2060,6 +2639,8 @@ mod tests {
         .needs_write());
         assert!(GateJob::OpenBranchPr(OpenBranchPrInput {
             repository: "a/b".into(),
+            address_id: Uuid::new_v4(),
+            idempotency_key: "k-1".into(),
             signal_number: 1,
             signal_id: Uuid::new_v4(),
             signal_url: "https://oort.example/s/1".into(),
@@ -2067,6 +2648,16 @@ mod tests {
             agent_name: "bot".into(),
             title: "fix".into(),
             description: "desc".into(),
+            extra_deny_paths: vec![],
+            changes: vec![],
+        })
+        .needs_write());
+        assert!(GateJob::AppendBranchCommit(AppendBranchCommitInput {
+            repository: "a/b".into(),
+            signal_id: Uuid::new_v4(),
+            branch: "oort/signal/1-01234567".into(),
+            idempotency_key: "k-2".into(),
+            commit_message: "follow-up".into(),
             extra_deny_paths: vec![],
             changes: vec![],
         })
@@ -2288,6 +2879,10 @@ mod tests {
                 ("POST".to_string(), "/repos/{owner}/{repo}/git/trees"),
                 ("POST".to_string(), "/repos/{owner}/{repo}/git/commits"),
                 ("POST".to_string(), "/repos/{owner}/{repo}/git/refs"),
+                (
+                    "PATCH".to_string(),
+                    "/repos/{owner}/{repo}/git/refs/heads/oort/signal/{branch}"
+                ),
                 ("POST".to_string(), "/repos/{owner}/{repo}/pulls"),
                 ("DELETE".to_string(), "/installation/token"),
             ]
@@ -2399,6 +2994,14 @@ mod tests {
         );
         assert_eq!(
             gate.url_for(
+                Endpoint::UpdateRef,
+                &Target::repo(7, ("acme", "widgets"), Some("42-01234567"))
+            )
+            .as_str(),
+            "https://api.github.com/repos/acme/widgets/git/refs/heads/oort/signal/42-01234567"
+        );
+        assert_eq!(
+            gate.url_for(
                 Endpoint::CreatePull,
                 &Target::repo(7, ("acme", "widgets"), None)
             )
@@ -2447,7 +3050,6 @@ mod tests {
 
     const ALWAYS_FORBIDDEN_FRAGMENTS: &[&str] = &[
         "/merge",
-        "/git/refs/",
         "/git/tags",
         "/tags",
         "/reviews",
@@ -2474,23 +3076,61 @@ mod tests {
                     offenders.push(format!("{fragment}: {line}"));
                 }
             }
-            if !is_gate && (line.contains("/git/refs") || line.contains("\"git\", \"refs\"")) {
+            let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+            if compact.contains("\"force\":true") {
+                offenders.push(format!("force: true is forbidden: {line}"));
+            }
+            if !is_gate
+                && (line.contains("/git/refs")
+                    || line.contains("/git/refs/")
+                    || line.contains("\"git\", \"refs\""))
+            {
                 offenders.push(format!("/git/refs outside gate: {line}"));
             }
         }
         if is_gate {
-            let joined = code_lines(production).join("\n");
-            // Exactly one `/git/refs` template (Endpoint::CreateRef) and one segment builder.
-            if joined.matches("/git/refs").count() != 1 {
+            let lines = code_lines(production);
+            let joined = lines.join("\n");
+            // Exactly two `/git/refs` templates: CreateRef and UpdateRef (`heads/oort/signal/...`).
+            if joined.matches("/git/refs").count() != 2 {
                 offenders.push(format!(
-                    "expected exactly 1 /git/refs template in gate, found {}",
+                    "expected exactly 2 /git/refs templates in gate, found {}",
                     joined.matches("/git/refs").count()
                 ));
             }
-            if joined.matches("\"git\", \"refs\"").count() != 1 {
+            let ref_update_lines: Vec<&&str> = lines
+                .iter()
+                .filter(|line| line.contains("/git/refs/"))
+                .collect();
+            if ref_update_lines.len() != 1
+                || !ref_update_lines[0].contains("/git/refs/heads/oort/signal/")
+            {
                 offenders.push(format!(
-                    "expected exactly 1 create-ref segment builder in gate, found {}",
+                    "expected exactly 1 /git/refs/heads/oort/signal/ template in gate, found {ref_update_lines:?}"
+                ));
+            }
+            // Exactly two ref segment builders: CreateRef and UpdateRef (pinned to heads/oort/signal).
+            if joined.matches("\"git\", \"refs\"").count() != 2 {
+                offenders.push(format!(
+                    "expected exactly 2 ref segment builders in gate, found {}",
                     joined.matches("\"git\", \"refs\"").count()
+                ));
+            }
+            if joined
+                .matches("\"git\", \"refs\", \"heads\", \"oort\", \"signal\"")
+                .count()
+                != 1
+            {
+                offenders.push(
+                    "expected exactly 1 heads/oort/signal ref-update segment builder in gate"
+                        .into(),
+                );
+            }
+            // Exactly one `PATCH` method in the gate (UpdateRef only, never default branch).
+            if joined.matches("Method::PATCH").count() != 1 {
+                offenders.push(format!(
+                    "expected exactly 1 Method::PATCH in gate, found {}",
+                    joined.matches("Method::PATCH").count()
                 ));
             }
             // Exactly one `DELETE` method in the gate (RevokeToken only — never delete a ref).
@@ -2527,7 +3167,6 @@ mod tests {
             }
             for verb in [
                 "Method::PUT",
-                "Method::PATCH",
                 ".put(",
                 ".patch(",
                 ".post(",
@@ -2548,9 +3187,10 @@ mod tests {
 
     /// ADR-0205 증보 invariant 3 / A3, ADR-0235 D8: no merge, default-branch or foreign ref write,
     /// branch deletion, tag, review (submit · approve · dismiss), branch protection or settings,
-    /// secret, workflow, repository dispatch or release call in the worker — nor in the api's one
-    /// GitHub crate. `/git/refs` is allowed solely at the single `Endpoint::CreateRef` (POST) site
-    /// in `github_gate.rs`.
+    /// secret, workflow, repository dispatch, release or `force: true` call in the worker — nor in
+    /// the api's one GitHub crate. `/git/refs` is allowed solely at `Endpoint::CreateRef` (POST)
+    /// and `Endpoint::UpdateRef` (PATCH, pinned to `heads/oort/signal/`, `force: false`) in
+    /// `github_gate.rs`.
     #[test]
     fn no_forbidden_github_call_in_the_worker() {
         let root = server_rust_root();
@@ -2574,14 +3214,18 @@ mod tests {
             offenders.is_empty(),
             "forbidden GitHub endpoint named in the worker: {offenders:#?}"
         );
-        // The single `Endpoint::CreateRef` send call site in production code, always POST.
+        // The single `Endpoint::CreateRef` (POST) and `Endpoint::UpdateRef` (PATCH) send sites.
         assert_eq!(Endpoint::CreateRef.method(), reqwest::Method::POST);
+        assert_eq!(Endpoint::UpdateRef.method(), reqwest::Method::PATCH);
         let text = std::fs::read_to_string(&gate).expect("read the gate");
         let production = code_lines(production_half(&text)).join("\n");
         assert!(
             production.contains("pub const GITHUB_API_BASE: &str = \"https://api.github.com\";")
         );
-        // Exactly one `self.send` call invokes `Endpoint::CreateRef`.
+        assert!(
+            production.contains("\"force\": false"),
+            "UpdateRef must explicitly send force: false"
+        );
         let create_ref_sends = production
             .lines()
             .filter(|line| line.trim() == "Endpoint::CreateRef,")
@@ -2589,6 +3233,14 @@ mod tests {
         assert_eq!(
             create_ref_sends, 2,
             "Endpoint::CreateRef appears only in Endpoint::ALL and the single send() call"
+        );
+        let update_ref_sends = production
+            .lines()
+            .filter(|line| line.trim() == "Endpoint::UpdateRef,")
+            .count();
+        assert_eq!(
+            update_ref_sends, 2,
+            "Endpoint::UpdateRef appears only in Endpoint::ALL and the single send() call"
         );
     }
 
@@ -2605,24 +3257,48 @@ mod tests {
             !scan_forbidden_github_calls("let p = \"/repos/a/b/git/refs\";", false).is_empty(),
             "must catch /git/refs outside gate"
         );
-        let two_ref_calls = "Endpoint::CreateRef => \"/git/refs\";\n\
-                             segments.extend([\"git\", \"refs\"]);\n\
-                             segments.extend([\"git\", \"refs\"]);\n\
-                             Method::DELETE\n.request(m, u)";
         assert!(
-            !scan_forbidden_github_calls(two_ref_calls, true).is_empty(),
-            "must catch a second create-ref builder in gate"
+            !scan_forbidden_github_calls("let p = \"/repos/a/b/git/refs/heads/main\";", false)
+                .is_empty(),
+            "must catch /git/refs/ outside gate"
         );
-        let with_patch = "Endpoint::CreateRef => \"/git/refs\";\n\
+        let valid_gate = "Endpoint::CreateRef => \"/git/refs\";\n\
+                          Endpoint::UpdateRef => \"/git/refs/heads/oort/signal/{branch}\";\n\
                           segments.extend([\"git\", \"refs\"]);\n\
-                          Method::DELETE\nMethod::PATCH\n.request(m, u)";
+                          segments.extend([\"git\", \"refs\", \"heads\", \"oort\", \"signal\"]);\n\
+                          Method::PATCH\nMethod::DELETE\n.request(m, u)\n\"force\": false";
         assert!(
-            !scan_forbidden_github_calls(with_patch, true).is_empty(),
-            "must catch Method::PATCH in gate"
+            scan_forbidden_github_calls(valid_gate, true).is_empty(),
+            "valid gate baseline must pass: {:?}",
+            scan_forbidden_github_calls(valid_gate, true)
+        );
+        let with_force_true = format!("{valid_gate}\n\"force\": true");
+        assert!(
+            !scan_forbidden_github_calls(&with_force_true, true).is_empty(),
+            "must catch force: true"
+        );
+        let default_branch_update = valid_gate.replace(
+            "/git/refs/heads/oort/signal/{branch}",
+            "/git/refs/heads/main",
+        );
+        assert!(
+            !scan_forbidden_github_calls(&default_branch_update, true).is_empty(),
+            "must catch default-branch ref update"
+        );
+        let two_patches = format!("{valid_gate}\nMethod::PATCH");
+        assert!(
+            !scan_forbidden_github_calls(&two_patches, true).is_empty(),
+            "must catch a second Method::PATCH in gate"
+        );
+        let two_deletes = format!("{valid_gate}\nMethod::DELETE");
+        assert!(
+            !scan_forbidden_github_calls(&two_deletes, true).is_empty(),
+            "must catch branch deletion (second Method::DELETE)"
         );
     }
 
-    /// AC-12 (#7753): in this slice, no production module outside the gate calls `OpenBranchPr`.
+    /// AC-12 (#7753) / #7772: no production module outside the gate calls `OpenBranchPr` or
+    /// `AppendBranchCommit` yet (signal-run wiring belongs to the third slice).
     #[test]
     fn open_branch_pr_has_zero_production_call_sites_outside_the_gate() {
         let root = server_rust_root();
@@ -2631,7 +3307,10 @@ mod tests {
         rust_sources(&root.join("bins/momo-server/src"), &mut files);
         let gate = root.join("bins/momo-agent-worker/src/github_gate.rs");
         let helper = root.join("bins/momo-agent-worker/src/github_gate_branch_pr.rs");
-        let needle = ["OpenBranch", "Pr"].concat();
+        let needles = [
+            ["OpenBranch", "Pr"].concat(),
+            ["AppendBranch", "Commit"].concat(),
+        ];
         let mut offenders = Vec::new();
         for path in &files {
             if *path == gate || *path == helper {
@@ -2641,14 +3320,14 @@ mod tests {
                 continue;
             };
             for line in code_lines(production_half(&text)) {
-                if line.contains(&needle) {
+                if needles.iter().any(|needle| line.contains(needle)) {
                     offenders.push(format!("{}: {line}", path.display()));
                 }
             }
         }
         assert!(
             offenders.is_empty(),
-            "OpenBranchPr must only be called by tests in this slice: {offenders:#?}"
+            "OpenBranchPr / AppendBranchCommit must only be called by tests in this slice: {offenders:#?}"
         );
     }
 
@@ -2978,6 +3657,8 @@ mod tests {
         let make_prepared = |changes: Vec<FileChange>| {
             branch_pr::prepare_branch_pr(&OpenBranchPrInput {
                 repository: "acme/widgets".into(),
+                address_id: Uuid::parse_str("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee").unwrap(),
+                idempotency_key: "tree-test-1".into(),
                 signal_number: 42,
                 signal_id: Uuid::parse_str("01234567-89ab-cdef-0123-456789abcdef").unwrap(),
                 signal_url: "https://oort.example/w/acme/c/qa/m/sig-42".into(),
@@ -3011,11 +3692,12 @@ mod tests {
                 content: None,
             },
         ]);
-        let (pr_num, effective_bytes) = gate
+        let (pr_num, commit_sha, effective_bytes) = gate
             .create_branch_and_pr(&token, 501, ("acme", "widgets"), &ok_prepared)
             .await
             .expect("valid text create/modify/delete passes");
         assert_eq!(pr_num, 77);
+        assert_eq!(commit_sha, NEW_COMMIT);
         assert_eq!(effective_bytes, 16 + 10 + 10);
         assert_eq!(state.writes.lock().unwrap().len(), 4);
 

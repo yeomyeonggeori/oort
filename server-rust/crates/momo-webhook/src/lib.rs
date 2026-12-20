@@ -140,8 +140,10 @@ pub use signal_dispatch::{
     SignalCheck, SignalDispatch,
 };
 pub use signal_limits::{
-    signal_run_limit, SignalLimitDecision, SignalLimitHit, SignalRunCounts,
-    SIGNAL_RUNS_PER_ADDRESS_DAILY, SIGNAL_RUNS_PER_ADDRESS_HOURLY, SIGNAL_RUNS_PER_AGENT_DAILY,
+    signal_pr_limit, signal_run_limit, SignalLimitDecision, SignalLimitHit, SignalPrCounts,
+    SignalPrLimitDecision, SignalPrLimitHit, SignalRunCounts, SIGNAL_OPEN_PRS_PER_REPO,
+    SIGNAL_PRS_PER_ADDRESS_DAILY, SIGNAL_RUNS_PER_ADDRESS_DAILY, SIGNAL_RUNS_PER_ADDRESS_HOURLY,
+    SIGNAL_RUNS_PER_AGENT_DAILY,
 };
 pub use signal_run_counts::{
     count_signal_runs, count_signal_runs_as_of, signal_job_step, SignalJobStep,

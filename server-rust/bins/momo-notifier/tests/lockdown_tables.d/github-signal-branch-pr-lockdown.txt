@@ -1,0 +1,5 @@
+# github-signal-branch-pr-lockdown (#7772; ADR-0235 D8 · D9):
+# momo_worker records, updates, checks limits and rolls back failed reservations (SELECT/INSERT/UPDATE/DELETE); momo_app holds RLS-bound SELECT only; every other role holds nothing.
+github_signal_branch_pr
+allow github_signal_branch_pr momo_app SELECT
+allow github_signal_branch_pr momo_worker SELECT,INSERT,UPDATE,DELETE
