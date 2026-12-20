@@ -32,6 +32,250 @@ export const catalog: MessageCatalog = {
       "value": "存储到“照片”"
     }
   ],
+  "mobile.convSearch.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "mobile.convSearch.chipDate": [
+    {
+      "type": 0,
+      "value": "日期"
+    }
+  ],
+  "mobile.convSearch.chipPerson": [
+    {
+      "type": 0,
+      "value": "发送人"
+    }
+  ],
+  "mobile.convSearch.clearFilter": [
+    {
+      "type": 0,
+      "value": "清除"
+    },
+    {
+      "type": 1,
+      "value": "label"
+    }
+  ],
+  "mobile.convSearch.clearFilters": [
+    {
+      "type": 0,
+      "value": "清除条件"
+    }
+  ],
+  "mobile.convSearch.continueSearch": [
+    {
+      "type": 0,
+      "value": "继续搜索"
+    }
+  ],
+  "mobile.convSearch.datePickerClear": [
+    {
+      "type": 0,
+      "value": "清除日期"
+    }
+  ],
+  "mobile.convSearch.datePickerClose": [
+    {
+      "type": 0,
+      "value": "关闭日期选择"
+    }
+  ],
+  "mobile.convSearch.datePickerNextMonth": [
+    {
+      "type": 0,
+      "value": "下个月"
+    }
+  ],
+  "mobile.convSearch.datePickerPrevMonth": [
+    {
+      "type": 0,
+      "value": "上个月"
+    }
+  ],
+  "mobile.convSearch.datePickerTitle": [
+    {
+      "type": 0,
+      "value": "按日期筛选"
+    }
+  ],
+  "mobile.convSearch.datePickerToday": [
+    {
+      "type": 0,
+      "value": "今天"
+    }
+  ],
+  "mobile.convSearch.datePresetLast30Days": [
+    {
+      "type": 0,
+      "value": "过去30天"
+    }
+  ],
+  "mobile.convSearch.datePresetLast7Days": [
+    {
+      "type": 0,
+      "value": "过去7天"
+    }
+  ],
+  "mobile.convSearch.datePresetToday": [
+    {
+      "type": 0,
+      "value": "今天"
+    }
+  ],
+  "mobile.convSearch.datePresetYesterday": [
+    {
+      "type": 0,
+      "value": "昨天"
+    }
+  ],
+  "mobile.convSearch.dateRangeEndHint": [
+    {
+      "type": 0,
+      "value": "请选择结束日期"
+    }
+  ],
+  "mobile.convSearch.dateRangeStartHint": [
+    {
+      "type": 0,
+      "value": "请选择开始日期"
+    }
+  ],
+  "mobile.convSearch.dateRangeToggle": [
+    {
+      "type": 0,
+      "value": "选择范围"
+    }
+  ],
+  "mobile.convSearch.emptyFilterGuide": [
+    {
+      "type": 0,
+      "value": "没有符合条件（"
+    },
+    {
+      "type": 1,
+      "value": "filters"
+    },
+    {
+      "type": 0,
+      "value": "）的结果。"
+    }
+  ],
+  "mobile.convSearch.emptyQueryGuide": [
+    {
+      "type": 0,
+      "value": "试试其他关键词。"
+    }
+  ],
+  "mobile.convSearch.filterDate": [
+    {
+      "type": 0,
+      "value": "按日期筛选"
+    }
+  ],
+  "mobile.convSearch.filterDateActive": [
+    {
+      "type": 0,
+      "value": "日期："
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "mobile.convSearch.filterPerson": [
+    {
+      "type": 0,
+      "value": "按发送者筛选"
+    }
+  ],
+  "mobile.convSearch.filterPersonActive": [
+    {
+      "type": 0,
+      "value": "发送者："
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.convSearch.noMatches": [
+    {
+      "type": 0,
+      "value": "无结果"
+    }
+  ],
+  "mobile.convSearch.personPickerAll": [
+    {
+      "type": 0,
+      "value": "所有人"
+    }
+  ],
+  "mobile.convSearch.personPickerClose": [
+    {
+      "type": 0,
+      "value": "关闭发送者选择"
+    }
+  ],
+  "mobile.convSearch.personPickerPlaceholder": [
+    {
+      "type": 0,
+      "value": "按名称查找"
+    }
+  ],
+  "mobile.convSearch.personPickerTitle": [
+    {
+      "type": 0,
+      "value": "按发送者筛选"
+    }
+  ],
+  "mobile.convSearch.position": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "mobile.convSearch.positionMore": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "mobile.convSearch.retryShort": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "mobile.convSearch.tooShortShort": [
+    {
+      "type": 0,
+      "value": "至少2字"
+    }
+  ],
   "mobile.fileCard.announceDownloaded": [
     {
       "type": 0,

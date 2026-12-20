@@ -140,12 +140,16 @@
 
 pub mod a2a;
 pub mod actions;
+pub mod agent_port_memory_gate;
 pub mod app_notice;
 pub mod app_tool_grants;
 pub mod approval;
 pub mod approval_outcome;
 pub mod approval_sentence;
 pub mod card_suggest;
+pub mod channel_access_request;
+pub mod channel_read_grant;
+pub mod classification;
 pub mod connector_trial;
 pub mod decider;
 pub mod dm;
@@ -161,8 +165,13 @@ pub mod korean;
 pub mod memory;
 pub mod memory_cons;
 pub mod memory_items;
+pub mod memory_read_tools_gate;
+mod memory_sensitive;
 pub mod memory_suggest;
+pub mod memory_switches;
+pub mod memory_tools;
 pub mod mention;
+pub mod origin;
 pub mod owner_key;
 pub mod personal;
 pub mod provisioning;
@@ -171,11 +180,16 @@ pub mod run;
 pub mod run_activity;
 pub mod run_event;
 pub mod run_progress;
+pub mod signal;
 pub mod status;
 pub mod subscription;
 pub mod subscription_transition;
 pub mod team_ai_roles;
 pub mod team_ai_task;
+pub mod team_lifecycle;
+pub mod team_memory_grant;
+pub mod team_subscription;
+pub mod teammate_call;
 pub mod thread_wake;
 pub mod tools;
 pub mod usage;
@@ -204,6 +218,10 @@ pub use actions::{
     LAST_ATTEMPT_PROPS_KEY, MAX_PENDING_WORKSPACE_ACTIONS, REF_TYPE_INVITE, ROLE_REQUIRED,
     SECRET_ONCE_INVITE_LINK,
 };
+pub use agent_port_memory_gate::{
+    call_mem_agent_port_gate_in_tx, AgentPortMemoryGateCode, AgentPortMemoryGateVerdict,
+    MEM_AGENT_PORT_GATE_CATALOG_SIGNATURE, MEM_AGENT_PORT_GATE_SIGNATURE,
+};
 pub use approval::{
     approval_payload, approval_request_body, approval_request_props, attach_request_message_in_tx,
     cancel_pending_approvals_for_run_in_tx, count_pending_workspace_actions_in_tx,
@@ -221,19 +239,145 @@ pub use approval::{
     DEFAULT_TTL_SECONDS, LISTABLE_STATUSES, RESUME_MODEL, RUN_CANCELLED_DECISION_REASON,
 };
 pub use card_suggest::{
-    command_suggest_props, suggestable_command, suggestable_command_ids,
-    suggestion_requester_in_tx, validate_suggestion, SuggestableCommand, SuggestionRefusal,
-    SuggestionRequester, ValidatedSuggestion, COMMAND_AI_CONNECT, COMMAND_SUGGEST_PROPS_KEY,
-    SUGGESTABLE_COMMANDS,
+    suggestable_command, suggestable_command_ids, suggestion_requester_in_tx, validate_suggestion,
+    SuggestableCommand, SuggestionRefusal, SuggestionRequester, ValidatedSuggestion,
+    COMMAND_AI_CONNECT, SUGGESTABLE_COMMANDS,
+};
+pub use channel_access_request::{
+    attach_access_request_card_message_in_tx, channel_access_notification_realtime_payload,
+    channel_access_request_card_props, execution_place_moved_outside_notice_line,
+    fallback_decision_notice_line, find_latest_access_request_in_tx,
+    find_pending_access_request_in_tx, insert_access_request_in_tx, is_blocked_by_decline_cooldown,
+    is_human_callable_agent_in_channel, judge_access_request_decider,
+    list_channel_access_notification_agent_ids_in_tx, list_channel_access_notifications_in_tx,
+    load_access_request_in_tx, load_agent_execution_place_in_tx,
+    load_channel_access_card_facts_in_tx, lock_access_request_for_update_in_tx,
+    lock_access_request_slot_in_tx, notify_approvers_on_execution_place_moved_outside_in_tx,
+    notify_fallback_workspace_admins_in_tx, parse_requestable_read_tier,
+    settle_access_request_in_tx, should_notify_approver_on_execution_place_change,
+    AccessRequestDecisionAuthority, AccessRequestRequesterKind, AccessRequestStatus,
+    AgentChannelAccessRequest, ChannelAccessCardFacts, ChannelAccessNotification,
+    ACCESS_NOTIF_KIND_EXECUTION_MOVED_OUTSIDE, ACCESS_NOTIF_KIND_FALLBACK_DECISION,
+    AUDIT_CHANNEL_ACCESS_REQUEST_APPROVED, AUDIT_CHANNEL_ACCESS_REQUEST_CREATED,
+    AUDIT_CHANNEL_ACCESS_REQUEST_CREATED_SCHEMA, AUDIT_CHANNEL_ACCESS_REQUEST_DECISION_SCHEMA,
+    AUDIT_CHANNEL_ACCESS_REQUEST_DECLINED, AUDIT_CHANNEL_READ_GRANT_EXECUTION_MOVED_OUTSIDE,
+    AUDIT_CHANNEL_READ_GRANT_EXECUTION_MOVED_OUTSIDE_SCHEMA, CHANNEL_ACCESS_ADMIN_NOTIFIED_EVENT,
+    CHANNEL_ACCESS_REQUEST_CARD_SOURCE, CODE_ACCESS_REQUEST_ALREADY_DECIDED,
+    CODE_ACCESS_REQUEST_DECLINED_REQUIRES_HUMAN, CODE_AGENT_NOT_CALLABLE_IN_CHANNEL,
+    CODE_AGENT_NOT_IN_CHANNEL, CODE_AGENT_RUN_REQUIRED, CODE_READ_TIER_ALREADY_SATISFIED,
+};
+pub use channel_read_grant::{
+    agent_port_read_floor, can_agent_read_channel_message, classify_raw_channel_read_grant,
+    downgrade_channel_read_grant_in_tx, insert_access_request_channel_read_grant_in_tx,
+    insert_direct_add_channel_read_grant_in_tx, judge_channel_read_grant_manager_access,
+    judge_direct_add_grant_authority, judge_tier_downgrade, load_channel_read_grant_state_in_tx,
+    load_raw_channel_read_grant_for_quick_add_in_tx, lock_live_channel_read_grant_in_tx,
+    migrate_workspace_agent_channel_read_grants_in_tx, revoke_channel_read_grant_in_tx,
+    worker_read_floor, worker_read_floor_in_tx, AgentChannelReadGrant, AgentPortReadFloor,
+    ChannelMessageReadCandidate, ChannelReadAllowReason, ChannelReadDenyReason,
+    ChannelReadGrantAccessVerdict, ChannelReadGrantChannelKind, ChannelReadGrantSnapshot,
+    ChannelReadGrantSource, ChannelReadTier, ChannelReadTierTransition, ChannelReadVerdict,
+    EffectiveChannelReadGrant, MentionThreadContext, RawChannelReadGrantState,
+    RawLiveChannelReadGrant, AUDIT_CHANNEL_READ_GRANT_APPROVED,
+    AUDIT_CHANNEL_READ_GRANT_APPROVED_SCHEMA, AUDIT_CHANNEL_READ_GRANT_DOWNGRADED,
+    AUDIT_CHANNEL_READ_GRANT_DOWNGRADED_SCHEMA, CODE_CHANNEL_ACCESS_LAYER_DISABLED,
+    CODE_CHANNEL_ARCHIVED, CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN,
+    CODE_READ_GRANT_ALREADY_EXISTS, CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
+};
+pub use classification::{
+    active_co_managing_owner_in_tx, admin_can_manage_personal_agent_owner,
+    agent_connection_manager_authorizes, agent_editor_allows_in_tx, agent_editor_authorizes,
+    authorize_agent_registration, authorize_pending_list_viewer,
+    classification_settlement_audit_detail, classify_legacy_agent_row,
+    co_managing_owner_authorizes, confirm_agent_classification_in_tx, decide_personal_agent_pause,
+    decide_team_co_owner_notice_recipient, evaluate_classification_settlement,
+    invocation_widening_blocked_for_connection_in_tx, invocation_widening_blocked_in_tx,
+    is_active_co_managing_owner_in_tx, is_active_non_guest_human_in_tx,
+    list_pending_classifications_in_tx, load_agent_classification_in_tx,
+    load_agent_edit_subject_in_tx, load_agent_subject_any_status_in_tx, member_qualification_in_tx,
+    parse_stored_classification, pending_guard_allows, registrant_qualifies, resolve_agent_axes,
+    resolve_auth_location, resolve_caller_confirmation_role, resolve_execution_place,
+    resolve_team_co_owner_notice_in_tx, AgentAuthLocation, AgentAuthLocationInput, AgentAxisInput,
+    AgentClassification, AgentClassificationStatus, AgentEditSubject, AgentExecutionPlace,
+    AgentInvocationScope, AgentReadAxes, AgentRegistrationMetadata, AgentRegistrationPlan,
+    ClassificationConfirmRefusal, ClassificationConfirmationOutcome,
+    ClassificationConfirmationRecord, ClassificationEvidence, ClassificationPendingReason,
+    ClassificationSource, ConfirmationRole, ConfirmationState, LegacyAgentEvidence,
+    LegacyClassificationDecision, MemberQualificationFacts, PendingBlockedAction,
+    PendingClassificationAgentView, PersonalPauseDecision, QualifiedConfirmation,
+    RegistrationCallerRole, RegistrationRefusal, SettlementVerdict, TeamCoOwnerNoticeResolution,
+    AUDIT_ACTION_AGENT_CLASSIFICATION_SETTLED, AUDIT_SCHEMA_AGENT_CLASSIFICATION_SETTLED,
+    CODE_CLASSIFICATION_ALREADY_SETTLED, CODE_CLASSIFICATION_EVIDENCE_MISMATCH,
+    CODE_CLASSIFICATION_OWNER_REQUIRED, CODE_CLASSIFICATION_PENDING,
+    CODE_CLASSIFICATION_REVERT_NOT_ALLOWED, CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
+    CODE_PERSONAL_AGENT_ADMIN_PAUSED, CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY,
+    COHOSTED_HERMES_BASE_URL, EXECUTION_MODE_DEDICATED_RUNNER, EXECUTION_MODE_HOSTED_DIAL_IN,
+    EXECUTION_MODE_MEMBER_HOST,
 };
 pub use decider::{
     action_required_role, decider_gate, gate_plan, pinned_expression_subject, pinned_target_agent,
-    pinned_target_member, GatePlan,
+    pinned_target_member, GatePlan, ACTION_TYPE_QUESTION,
+};
+pub use memory_read_tools_gate::{
+    call_mem_run_read_tools_gate_in_tx, evaluate_memory_read_tools_gate, extract_target_channel_id,
+    InvalidTargetChannel, MemoryReadToolVerdict, MemoryReadToolVerdictCode,
+    MEM_RUN_READ_TOOLS_GATE_BOOTSTRAP_SIGNATURE, MEM_RUN_READ_TOOLS_GATE_SIGNATURE,
+};
+pub use memory_switches::{
+    MemoryOperatorSwitchError, MemoryOperatorSwitches, MEMORY_OFF_SERVER_DELIVERY_ENV,
+    MEMORY_READ_TOOLS_ENV,
+};
+pub use team_lifecycle::{
+    apply_team_agent_archive_in_tx, apply_team_agent_restore_in_tx, decide_team_agent_lifecycle,
+    is_agent_archived_in_tx, lock_team_agent_lifecycle_in_tx,
+    retire_pending_runs_for_archived_agent_in_tx, sync_team_agent_rest_lifecycle_in_tx,
+    LockedTeamAgentLifecycle, TeamAgentLifecycleAction, TeamAgentLifecycleDecision,
+    TeamAgentLifecycleRow, TeamAgentLifecycleSnapshot, TeamAgentLifecycleStatus,
+    CODE_TEAM_AGENT_ARCHIVED, CODE_TEAM_AGENT_HIGHER_STOP_ACTIVE, CODE_TEAM_AGENT_REQUIRED,
+    TEAM_AGENT_ARCHIVED_RUN_CODE,
+};
+pub use team_memory_grant::{
+    apply_admin_team_memory_grant_in_tx, apply_owner_team_memory_opt_out_in_tx,
+    authorize_team_memory_admin, authorize_team_memory_owner, authorize_team_memory_status_read,
+    can_agent_read_team_memory, can_agent_read_team_memory_in_tx, decide_admin_grant_change,
+    decide_owner_opt_out_change, decide_teammate_call_grant_notice,
+    emit_team_memory_rollout_notices_in_tx, evaluate_agent_team_memory_read_in_tx,
+    evaluate_team_memory_read, get_agent_team_memory_grant_view_in_tx,
+    get_agent_team_memory_grant_view_with_policy_in_tx, is_placeholder_model_name,
+    list_agent_team_memory_grants_in_tx, list_agent_team_memory_grants_with_policy_in_tx,
+    list_team_memory_admin_notices_in_tx, load_team_memory_grant_in_tx,
+    lock_team_memory_agent_in_tx, mark_all_team_memory_admin_notices_read_in_tx,
+    mark_team_memory_admin_notice_read_in_tx, notify_granter_on_teammate_call_enabled_in_tx,
+    read_workspace_admin_team_agent_default_model_in_tx, resolve_callable_by,
+    resolve_effective_team_memory_owner, resolve_grant_state, resolve_model_license_owner,
+    resolve_team_memory_grant_model, resolve_team_memory_grant_model_with_policy,
+    rollout_admin_notice_line, team_memory_admin_notification_broadcast_payload,
+    teammate_call_enabled_admin_notice_line, unread_team_memory_admin_notice_count_in_tx,
+    workspaces_pending_team_memory_rollout, AdminGrantTransition, AgentTeamMemoryGrant,
+    AgentTeamMemoryGrantView, LockedTeamMemoryAgent, ModelLicenseOwner, OwnerOptOutTransition,
+    TeamMemoryAdminCaller, TeamMemoryAdminNotice, TeamMemoryCallableBy, TeamMemoryGrantAuditKind,
+    TeamMemoryGrantModel, TeamMemoryGrantModelInput, TeamMemoryGrantModelPolicy,
+    TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal, TeamMemoryGrantState,
+    TeamMemoryModelUnknownReason, TeamMemoryOwnerCaller, TeamMemoryReadDenyReason,
+    TeamMemoryReadVerdict, AUDIT_AGENT_TEAM_MEMORY_GRANTED,
+    AUDIT_AGENT_TEAM_MEMORY_OWNER_OPTED_OUT, AUDIT_AGENT_TEAM_MEMORY_OWNER_RESUMED,
+    AUDIT_AGENT_TEAM_MEMORY_REVOKED, AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT,
+    CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED, PLACEHOLDER_MODEL_NAMES,
+    TEAM_MEMORY_ADMIN_NOTIFIED_EVENT, TEAM_MEMORY_NOTIF_KIND_ROLLOUT,
+    TEAM_MEMORY_NOTIF_KIND_TEAMMATE_CALL, TEAM_MEMORY_ROLLOUT_DEDUP_KEY,
 };
 pub use tools::{
-    approval_reason, is_executable, requires_approval, ApprovalReason, ToolCall, ToolGrant,
-    ToolResult, ACTION_TYPE_TOOL_CALL, AUDIT_APPROVAL_REQUESTED, AUDIT_TOOL_EXECUTED,
-    AUDIT_TOOL_FAILED, CATALOG, DECLARED_NOT_EXECUTABLE, TOOL_AUDIT_SCHEMA, WORK_SESSION_END,
+    approval_reason, canonical_private_tool_name, is_executable, is_private_tool,
+    is_valid_private_tool_ledger_name, requires_approval, truncate_tool_call_arguments,
+    truncate_tool_result_output, validate_private_tool_registration, ApprovalReason,
+    PrivateToolApprovalMode, PrivateToolErrorCode, PrivateToolRegistrationError, ToolCall,
+    ToolGrant, ToolResult, ACTION_TYPE_TOOL_CALL, AUDIT_APPROVAL_REQUESTED, AUDIT_TOOL_EXECUTED,
+    AUDIT_TOOL_FAILED, CATALOG, DECLARED_NOT_EXECUTABLE, DEFAULT_TOOL_CALL_ARGS_MAX_CHARS,
+    DEFAULT_TOOL_RESULT_MAX_CHARS, PRIVATE_TOOL_CALL_CAP_NOTICE, PRIVATE_TOOL_CHARS_CAP_NOTICE,
+    PRIVATE_TOOL_DEFAULT_LOOP_MAX_TOKENS, PRIVATE_TOOL_LEDGER_CODE_NOT_ENABLED,
+    PRIVATE_TOOL_LEDGER_CODE_OK, PRIVATE_TOOL_LEDGER_CODE_STEP_EXHAUSTED, PRIVATE_TOOL_MAX_CALLS,
+    PRIVATE_TOOL_NAMES, PRIVATE_TOOL_RESULT_TOTAL_MAX_CHARS, PRIVATE_TOOL_TURN_FALLBACK_REPLY,
+    TOOL_AUDIT_SCHEMA, TOOL_TRUNCATION_MARKER_MAX_CHARS, WORK_SESSION_END,
 };
 
 pub use a2a::{
@@ -250,12 +394,13 @@ pub use app_notice::{
     SERVER_OWNED_APP_PROPS_KEYS, SUMMARY_ONLY_INSTRUCTION,
 };
 pub use app_tool_grants::{
-    attach_tool_grants, granted_apps_from_payload, host_app_tools, load_app_tool_grants_in_tx,
-    AppToolGrant, TOOL_GRANTS_KEY,
+    attach_tool_grants, granted_apps_from_payload, host_app_tools,
+    load_app_tool_grants_for_agent_in_tx, load_app_tool_grants_in_tx, AppToolGrant,
+    TOOL_GRANTS_KEY,
 };
 pub use dm::{
     load_dm_audience_in_tx, resolve_dm_addressing, stamp_addressing, Addressing,
-    ChannelParticipant, DmAddressing, DmAudience,
+    ChannelParticipant, DmAddressing, DmAudience, SIGNAL_WAKE_REASON,
 };
 pub use effort::{
     known_level, ledger_effort, supported_efforts, supports, EFFORT_LEVELS, FALLBACK_EFFORTS,
@@ -289,12 +434,13 @@ pub use hosted_notice::{
 pub use korean::{attach_particle, has_final_consonant, particle_for, ParticlePair};
 pub use mention::{
     agent_display_name_in_tx, allowed_agent_models, context_window_size, effective_system_prompt,
-    load_mention_candidates_in_tx, max_output_tokens, mention_diagnostic_detail,
-    mention_job_broadcast_payload, mention_job_payload, mention_run_input, message_source,
-    paused_mention_body, paused_mention_props, resolve_mention_routing, MentionCandidate,
-    MentionRouting, MentionTrigger, AGENT_CONVERSATION_PREAMBLE, AGENT_INTERACTION_SAFETY_PREAMBLE,
-    AGENT_PROFILE_POLICY_PREAMBLE, MENTION_JOB_CREATED_FROM, MENTION_JOB_METHOD_GATEWAY,
-    MENTION_JOB_METHOD_WORKER, MENTION_RUN_INPUT_SCHEMA,
+    load_agent_resume_context_in_tx, load_mention_candidates_in_tx, max_output_tokens,
+    mention_diagnostic_detail, mention_job_broadcast_payload, mention_job_payload,
+    mention_run_input, message_source, paused_mention_body, paused_mention_props,
+    resolve_agent_model, resolve_mention_routing, AgentResumeContext, MentionCandidate,
+    MentionRouting, MentionTrigger, ResolvedAgentModel, AGENT_CONVERSATION_PREAMBLE,
+    AGENT_INTERACTION_SAFETY_PREAMBLE, AGENT_PROFILE_POLICY_PREAMBLE, MENTION_JOB_CREATED_FROM,
+    MENTION_JOB_METHOD_GATEWAY, MENTION_JOB_METHOD_WORKER, MENTION_RUN_INPUT_SCHEMA,
 };
 pub use owner_key::{agent_owner_only_brain_in_tx, mark_agent_owner_key_in_tx, OwnerOnlyBrain};
 pub use personal::{
@@ -304,11 +450,13 @@ pub use personal::{
 };
 pub use provisioning::{
     agent_owner_in_tx, create_agent_identity_in_tx, default_enabled_tools,
-    load_agent_model_policy_in_tx, load_agent_profile_in_tx, normalized_model,
-    normalized_system_prompt, reject_credential_shaped_fields, set_agent_model_source_in_tx,
-    set_agent_paused_in_tx, set_agent_thread_reply_wake_in_tx, upsert_agent_profile_in_tx,
-    validate_agent_profile, validated_config, AgentCreation, AgentMember, AgentProfile,
-    AgentProfileSpec, AgentSpecInvalid, ModelSource, NewAgentMember, DEFAULT_ENABLED_TOOLS,
+    is_agent_admin_paused_in_tx, load_agent_model_policy_in_tx, load_agent_profile_in_tx,
+    lock_agent_pause_state_in_tx, normalized_model, normalized_system_prompt,
+    reject_credential_shaped_fields, set_agent_model_source_in_tx, set_agent_paused_in_tx,
+    set_agent_paused_with_admin_flag_in_tx, set_agent_thread_reply_wake_in_tx,
+    upsert_agent_profile_in_tx, validate_agent_profile, validated_config, AgentCreation,
+    AgentMember, AgentPauseMutation, AgentPauseState, AgentProfile, AgentProfileSpec,
+    AgentSpecInvalid, ModelSource, NewAgentMember, DEFAULT_ENABLED_TOOLS,
 };
 pub use routing::{
     validate_request_routing, RequestedRouting, RoutingInvalid, MAX_ROUTING_MODEL_LENGTH,
@@ -375,18 +523,20 @@ pub use subscription::{
     agent_claude_subscription_blocked_in_tx, agent_connector_owner_in_tx,
     agent_is_owner_only_in_tx, callable_by, claude_subscription_blocked,
     connector_owner_notice_body, count_owner_subscription_agents_in_tx, default_name_candidates,
-    derive_brain, device_slug, find_subscription_agent_by_device_in_tx, harness_name_suffix,
-    load_agent_read_facts_in_tx, load_invocation_scopes_in_tx, load_member_naming_in_tx,
-    lock_and_find_recent_notice_in_tx, lock_and_find_recent_server_notice_in_tx,
-    lock_subscription_registration_in_tx, mark_agent_owner_only_in_tx, notice_root,
-    notice_thread_key, owner_only_gate, release_subscription_device_in_tx,
-    set_connector_owner_in_tx, set_subscription_device_in_tx, subscription_notice_body,
-    subscription_notice_key, subscription_notice_props, valid_device_id, AgentBrain,
-    AgentReadFacts, ConnectorOwner, ConnectorOwnerChange, OwnerOnlyScope, PersonalAgentFacts,
-    RecentNotice, SubscriptionHarness, SubscriptionNoticeKind, CALLABLE_BY_EVERYONE,
-    CALLABLE_BY_OWNER_ONLY, CLAUDE_SUBSCRIPTION_AGENT_PAUSED, HOSTED_RECENTLY_SEEN_SQL,
-    INVOCATION_SCOPE_OWNER_ONLY, INVOCATION_SCOPE_WORKSPACE, SKIP_CONNECTOR_OWNER_NON_OWNER,
-    SKIP_OWNER_ONLY_NON_OWNER, SKIP_PERSONAL_AGENT_CLIENT_SIGNS, SKIP_SUBSCRIPTION_AGENTS_DISABLED,
+    derive_brain, device_slug, find_subscription_agent_by_device_in_tx,
+    guest_subscription_notice_body, harness_name_suffix, load_agent_read_facts_in_tx,
+    load_invocation_scopes_in_tx, load_member_naming_in_tx, lock_and_find_recent_notice_in_tx,
+    lock_and_find_recent_server_notice_in_tx, lock_subscription_registration_in_tx,
+    mark_agent_owner_only_in_tx, non_owner_notice_body, notice_root, notice_thread_key,
+    owner_only_gate, release_subscription_device_in_tx, set_connector_owner_in_tx,
+    set_subscription_device_in_tx, subscription_notice_body, subscription_notice_key,
+    subscription_notice_props, valid_device_id, AgentBrain, AgentReadFacts, ConnectorOwner,
+    ConnectorOwnerChange, OwnerOnlyScope, PersonalAgentFacts, RecentNotice, SubscriptionHarness,
+    SubscriptionNoticeKind, CALLABLE_BY_EVERYONE, CALLABLE_BY_OWNER_ONLY,
+    CLAUDE_SUBSCRIPTION_AGENT_PAUSED, GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY,
+    GUEST_NON_OWNER_NOTICE_BODY, HOSTED_RECENTLY_SEEN_SQL, INVOCATION_SCOPE_OWNER_ONLY,
+    INVOCATION_SCOPE_WORKSPACE, SKIP_CONNECTOR_OWNER_NON_OWNER, SKIP_OWNER_ONLY_NON_OWNER,
+    SKIP_PERSONAL_AGENT_CLIENT_SIGNS, SKIP_SUBSCRIPTION_AGENTS_DISABLED,
     SUBSCRIPTION_AGENTS_PER_HARNESS_LIMIT, SUBSCRIPTION_AGENT_ONLINE_WINDOW_SECONDS,
     SUBSCRIPTION_NOTICE_AUDIT_SCHEMA, SUBSCRIPTION_NOTICE_POSTED_ACTION,
     SUBSCRIPTION_NOTICE_SOURCE, SUBSCRIPTION_NOTICE_THROTTLED_ACTION,

@@ -236,6 +236,130 @@ export const catalog: MessageCatalog = {
       "value": "作業中"
     }
   ],
+  "timeline.notice.outboundPrivateStarted": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": "さんがこの非公開チャンネルの外部通知を開始しました · 送信先ホスト: "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    }
+  ],
+  "timeline.notice.outboundPrivateStartedUnknownHost": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": "さんがこの非公開チャンネルの外部通知を開始しました"
+    }
+  ],
+  "timeline.notice.outboundPrivateStopped": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": "さんがこの非公開チャンネルの外部通知を解除しました"
+    }
+  ],
+  "timeline.notice.signalAssigneeChanged": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": "さんがシグナル担当を"
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "（"
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    },
+    {
+      "type": 0,
+      "value": "）に変更しました"
+    }
+  ],
+  "timeline.notice.signalRepoAdded": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": "さんがシグナル許可リポジトリに"
+    },
+    {
+      "type": 1,
+      "value": "repo"
+    },
+    {
+      "type": 0,
+      "value": "を追加しました"
+    }
+  ],
+  "timeline.notice.signalStagePromotedPr": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": "さんがシグナルの自動段階をPR作成まで引き上げました"
+    }
+  ],
+  "timeline.notice.stageNotifyOnly": [
+    {
+      "type": 0,
+      "value": "通知のみ"
+    }
+  ],
+  "timeline.notice.stagePullRequest": [
+    {
+      "type": 0,
+      "value": "PR作成まで"
+    }
+  ],
+  "timeline.notice.stageTriageAndWork": [
+    {
+      "type": 0,
+      "value": "分類とタスク作成まで"
+    }
+  ],
+  "timeline.notice.unknownActor": [
+    {
+      "type": 0,
+      "value": "管理者"
+    }
+  ],
+  "timeline.notice.unknownAgent": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "timeline.notice.unknownRepo": [
+    {
+      "type": 0,
+      "value": "リポジトリ"
+    }
+  ],
   "timeline.requestWord.cancelled": [
     {
       "type": 0,
@@ -541,6 +665,281 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "コマンドライン・AIツール接続から送信されたメッセージです"
+    }
+  ],
+  "timeline.signal.actionCloseRaw": [
+    {
+      "type": 0,
+      "value": "閉じる"
+    }
+  ],
+  "timeline.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "シグナル操作を完了できませんでした。もう一度お試しください。"
+    }
+  ],
+  "timeline.signal.actionOpenEarlierSignal": [
+    {
+      "type": 0,
+      "value": "前の信号へ移動"
+    }
+  ],
+  "timeline.signal.actionPause": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "timeline.signal.actionRevertDecision": [
+    {
+      "type": 0,
+      "value": "元に戻す"
+    }
+  ],
+  "timeline.signal.actionTakeOver": [
+    {
+      "type": 0,
+      "value": "自分で引き取る"
+    }
+  ],
+  "timeline.signal.actionViewRaw": [
+    {
+      "type": 0,
+      "value": "原文を表示"
+    }
+  ],
+  "timeline.signal.agentReportTag": [
+    {
+      "type": 0,
+      "value": "エージェント報告"
+    }
+  ],
+  "timeline.signal.externalBadge": [
+    {
+      "type": 0,
+      "value": "外部からのメッセージ"
+    }
+  ],
+  "timeline.signal.fallbackSummary": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "から信号が届きました"
+    }
+  ],
+  "timeline.signal.phoneRawNotice": [
+    {
+      "type": 0,
+      "value": "原文はWebまたはMacで確認できます"
+    }
+  ],
+  "timeline.signal.rawExpired30d": [
+    {
+      "type": 0,
+      "value": "30日経過したため原文は削除されました。要約メッセージは残っています。"
+    }
+  ],
+  "timeline.signal.rawFailed": [
+    {
+      "type": 0,
+      "value": "原文を読み込めませんでした。"
+    }
+  ],
+  "timeline.signal.rawLoading": [
+    {
+      "type": 0,
+      "value": "マスク済み原文を読み込み中…"
+    }
+  ],
+  "timeline.signal.rawMaskedCount": [
+    {
+      "type": 0,
+      "value": "秘密情報とみられる値 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 件をマスクしました"
+    }
+  ],
+  "timeline.signal.rawMaskedNone": [
+    {
+      "type": 0,
+      "value": "マスクされた値はありません"
+    }
+  ],
+  "timeline.signal.rawSourceUrlLabel": [
+    {
+      "type": 0,
+      "value": "参照URL"
+    }
+  ],
+  "timeline.signal.rawTitle": [
+    {
+      "type": 0,
+      "value": "マスク済み原文"
+    }
+  ],
+  "timeline.signal.rawTruncated16k": [
+    {
+      "type": 0,
+      "value": "16KiBを超える文字列は切り詰めて保管しました"
+    }
+  ],
+  "timeline.signal.rawUnauthorized": [
+    {
+      "type": 0,
+      "value": "このチャンネルのメンバーのみ原文を表示できます。"
+    }
+  ],
+  "timeline.signal.statusAwaitingMerge": [
+    {
+      "type": 1,
+      "value": "assignee"
+    },
+    {
+      "type": 0,
+      "value": "の確認待ちです"
+    }
+  ],
+  "timeline.signal.statusDismissedDuplicate": [
+    {
+      "type": 0,
+      "value": "重複 → 前の信号"
+    }
+  ],
+  "timeline.signal.statusDismissedNotTask": [
+    {
+      "type": 0,
+      "value": "対応不要・"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "timeline.signal.statusFailed": [
+    {
+      "type": 0,
+      "value": "失敗・"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "timeline.signal.statusHandedOff": [
+    {
+      "type": 0,
+      "value": "担当者へ引き継ぎ・"
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    }
+  ],
+  "timeline.signal.statusPausedAutomation": [
+    {
+      "type": 0,
+      "value": "自動実行が停止中です"
+    }
+  ],
+  "timeline.signal.statusPausedLimit": [
+    {
+      "type": 0,
+      "value": "上限に達して待機中"
+    }
+  ],
+  "timeline.signal.statusPrOpened": [
+    {
+      "type": 0,
+      "value": "PR #"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "を作成"
+    }
+  ],
+  "timeline.signal.statusReceived": [
+    {
+      "type": 0,
+      "value": "受信しました"
+    }
+  ],
+  "timeline.signal.statusResolvedMerged": [
+    {
+      "type": 0,
+      "value": "完了・マージ済み"
+    }
+  ],
+  "timeline.signal.statusTriaging": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "が確認中"
+    }
+  ],
+  "timeline.signal.statusWorking": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "が作業中"
+    }
+  ],
+  "timeline.signal.statusWorkingStep": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "が作業中・"
+    },
+    {
+      "type": 1,
+      "value": "step"
+    }
+  ],
+  "timeline.signal.statusWorkOpened": [
+    {
+      "type": 0,
+      "value": "業務 #"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "・担当 "
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    }
+  ],
+  "timeline.signal.testBadge": [
+    {
+      "type": 0,
+      "value": "テスト信号"
     }
   ],
   "timeline.triggerChip.labelDeclined": [

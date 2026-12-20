@@ -2,8 +2,10 @@ import {
   ATTACH_COPY,
   attachmentDisplayName,
   isInAppPlayableVideo,
+  showsInlinePreview,
   type MessageAttachment,
 } from '@momo/core/features/attachments/model';
+import { mediaFormatLabel } from './channelMediaModel';
 import React, {
   useCallback,
   useContext,
@@ -250,6 +252,7 @@ function ViewerPage({
   responder,
   zoomPages,
   onZoomedChange,
+  enabled = true,
 }: {
   workspaceId: string;
   channelId: string;
@@ -268,6 +271,8 @@ function ViewerPage({
   zoomPages: MutableRefObject<Array<PageZoom | null>>;
   /** 이 쪽의 확대 여부가 **바뀔 때만** 부른다. */
   onZoomedChange: (position: number, zoomed: boolean) => void;
+  /** 거짓이면(큰 목록의 먼 쪽) 미리보기 내려받기를 보류한다. */
+  enabled?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -275,7 +280,7 @@ function ViewerPage({
     workspaceId,
     channelId,
     attachment,
-    true,
+    enabled,
   );
   const natural = usePhotoSize(attachment.id, preview.status === 'ready' ? preview.uri : null);
   const fitted = fitStageRect(natural, {width, height});
@@ -392,6 +397,48 @@ function ViewerPage({
   );
 }
 
+/** 이 기기에서 바로 그리지 못하는 형식(WebM 등)의 뷰어 쪽. 내려받기·공유는 아래 단추가 맡는다. */
+function UnsupportedViewerPage({
+  attachment,
+  width,
+  height,
+  responder,
+  blankResponder,
+}: {
+  attachment: MessageAttachment;
+  width: number;
+  height: number;
+  responder: GestureResponderHandlers;
+  blankResponder: GestureResponderHandlers;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const format = mediaFormatLabel(attachment);
+  const name = attachmentDisplayName(formatMessage, attachment);
+  return (
+    <View style={{ width, height }} {...blankResponder}>
+      <View
+        style={[styles.viewerPage, styles.unsupportedPage, { width, height }]}
+        collapsable={false}
+        accessible
+        accessibilityLabel={`${name}, ${format}`}
+        testID="attachment-viewer-page"
+        {...responder}
+      >
+        <View style={styles.unsupportedBadge} testID="attachment-viewer-unsupported-format">
+          <Text style={styles.unsupportedFormat}>{format}</Text>
+        </View>
+        <Text numberOfLines={2} style={styles.unsupportedName}>
+          {name}
+        </Text>
+        <Text style={styles.viewerState} testID="attachment-viewer-unsupported-detail">
+          {formatMessage('attachments.mediaList.unsupportedDetail')}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 /** 썸네일 한 장. 같은 사진의 미리보기를 쪽과 나눠 쓴다(캐시·진행 중 요청이 한 벌이라 내려받기가 늘지 않는다). */
 function ViewerThumb({
   workspaceId,
@@ -400,6 +447,7 @@ function ViewerThumb({
   position,
   selected,
   onPress,
+  enabled = true,
 }: {
   workspaceId: string;
   channelId: string;
@@ -408,19 +456,22 @@ function ViewerThumb({
   position: number;
   selected: boolean;
   onPress: () => void;
+  enabled?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   // 영상의 바이트를 미리보기로 받지 않는다(#5208): 썸네일은 포스터다. 사진만 `useAttachmentPreview` 를 켠다.
   const isVideo = isInAppPlayableVideo(attachment);
+  const isImage = showsInlinePreview(attachment);
   const preview = useAttachmentPreview(
     workspaceId,
     channelId,
     attachment,
-    !isVideo,
+    enabled && isImage,
   );
-  const posterUri = useAttachmentPoster(workspaceId, channelId, attachment, isVideo);
-  const uri = isVideo ? posterUri : preview.status === 'ready' ? preview.uri : null;
+  const posterUri = useAttachmentPoster(workspaceId, channelId, attachment, enabled && isVideo);
+  const uri = isVideo ? posterUri : isImage && preview.status === 'ready' ? preview.uri : null;
+  const unsupported = !isVideo && !isImage;
   return (
     <Pressable
       accessibilityRole="button"
@@ -438,6 +489,12 @@ function ViewerThumb({
           style={styles.thumbImage}
           testID="attachment-viewer-thumb-image"
         />
+      ) : unsupported ? (
+        <View style={styles.thumbUnsupported}>
+          <Text numberOfLines={1} style={styles.thumbUnsupportedText}>
+            {mediaFormatLabel(attachment)}
+          </Text>
+        </View>
       ) : null}
       {isVideo ? (
         <View pointerEvents="none" style={styles.thumbBadge} testID="attachment-viewer-thumb-video">
@@ -477,6 +534,13 @@ function useScreenReader(): boolean {
 const CLAIM_EVERY_START = () => true;
 const SHIELD = { flex: 1 } as const;
 
+export interface AttachmentViewerItemMeta {
+  /** 이 장을 보낸 사람 이름. */
+  senderName?: string;
+  /** 이 장을 보낸 시각(ms). */
+  sentAtMs?: number;
+}
+
 interface AttachmentViewerProps {
   workspaceId: string;
   channelId: string;
@@ -487,6 +551,16 @@ interface AttachmentViewerProps {
   senderName?: string;
   /** 보낸 시각(ms). 위쪽 띠의 둘째 줄이다. 모르거나 유한하지 않으면 줄이 서지 않는다. */
   sentAtMs?: number;
+  /** 장마다 보낸 사람 · 시각이 다를 때(대화 「사진 · 동영상」 페이지, #7678). 있으면 현재 장의 값을 읽는다. */
+  itemMeta?: ReadonlyArray<AttachmentViewerItemMeta>;
+  /** 자리 글 꼴. 기본은 문장(「N장 중 n번」), `'fraction'`이면 「N / 전체」(#7678). */
+  positionFormat?: 'sentence' | 'fraction';
+  /** 자리 글의 분모(전체 개수). 생략하면 `images.length`다. */
+  totalCount?: number;
+  /** 전체 개수가 서버 상한(5,000+)에 닿았는가. */
+  totalCapped?: boolean;
+  /** 참이면 현재 장 주변만 미리보기 · 포스터를 요청한다(긴 목록에서 화면 밖 요청 방지). */
+  lazy?: boolean;
   /**
    * 호출부가 아래로 쓸어 닫기를 끌 수 있는가. 기본은 참이다. 확대 중에는 뷰어가 **스스로** 끈다(`dismissEnabled && !zoomed`, #4769) —
    * 확대된 사진을 끌어 옮기는 손가락이 뷰어를 닫으면 안 되기 때문이다. 호출부가 확대 때문에 이 값을 거짓으로 넘길 일은 없다.
@@ -599,6 +673,11 @@ function ViewerFrame({
   onClose,
   senderName,
   sentAtMs,
+  itemMeta,
+  positionFormat = 'sentence',
+  totalCount,
+  totalCapped = false,
+  lazy = false,
   dismissEnabled = true,
   progressRef,
   origin = null,
@@ -672,10 +751,11 @@ function ViewerFrame({
     if (position === indexRef.current) setZoomed(next);
   }, []);
 
-  // 영상의 바이트를 사진 미리보기로 받지 않는다 — 켜면 영상 한 편(최대 수백 MB)을 통째로 캐시에 내려받는다(#5208).
-  const preview = useAttachmentPreview(workspaceId, channelId, current as MessageAttachment, !currentIsVideo);
+  // 영상 · 미지원 형식의 바이트를 사진 미리보기로 받지 않는다(#5208 · #7678).
+  const currentIsImage = current !== undefined && showsInlinePreview(current);
+  const preview = useAttachmentPreview(workspaceId, channelId, current as MessageAttachment, currentIsImage);
   const photoUri = preview.status === 'ready' ? preview.uri : null;
-  const natural = usePhotoSize(current?.id ?? '', currentIsVideo ? null : photoUri);
+  const natural = usePhotoSize(current?.id ?? '', currentIsImage ? photoUri : null);
   const fitted = fitStageRect(natural, {width, height});
   const requestClose = useCallback(() => {
     if (pendingTap.current) { clearTimeout(pendingTap.current.timer); pendingTap.current = null; }
@@ -939,10 +1019,15 @@ function ViewerFrame({
           };
   }
 
-  const hasSender = senderName !== undefined && senderName.trim() !== '';
-  const hasTime = sentAtMs !== undefined && Number.isFinite(sentAtMs);
-  const stamp = hasTime ? viewerStamp(formatMessage, sentAtMs) : null;
+  const currentMeta = itemMeta?.[index];
+  const activeSenderName = currentMeta !== undefined ? currentMeta.senderName : senderName;
+  const activeSentAtMs = currentMeta !== undefined ? currentMeta.sentAtMs : sentAtMs;
+  const hasSender = activeSenderName !== undefined && activeSenderName.trim() !== '';
+  const hasTime = activeSentAtMs !== undefined && Number.isFinite(activeSentAtMs);
+  const stamp = hasTime ? viewerStamp(formatMessage, activeSentAtMs) : null;
   const total = images.length;
+  const isFraction = positionFormat === 'fraction';
+  const displayTotal = totalCount !== undefined && totalCount > 0 ? totalCount : total;
 
   // 조작 덩어리의 공통: 보일 때는 빈 곳을 통과시키고(`box-none`), 숨으면 통째로 닿지도 읽히지도 않는다.
   const chromeProps = {
@@ -1000,23 +1085,40 @@ function ViewerFrame({
             setIndex(Math.round(event.nativeEvent.contentOffset.x / width))
           }
         >
-          {images.map((image, position) =>
-            isInAppPlayableVideo(image) ? (
-              <VideoViewerPage
-                key={image.id}
-                workspaceId={workspaceId}
-                channelId={channelId}
-                attachment={image}
-                width={width}
-                height={height}
-                responder={pageHandlers}
-                blankResponder={frameHandlers}
-                // 플레이어는 지금 보는 영상에만 선다. 닫으면 Modal 이 내려가며 플레이어가 풀려 소리가 멎는다.
-                active={position === index}
-                autoPlay={image.id === autoPlayId.current}
-                onActiveVideo={setActiveVideo}
-              />
-            ) : (
+          {images.map((image, position) => {
+            const pageEnabled = !lazy || Math.abs(position - index) <= 1;
+            if (isInAppPlayableVideo(image)) {
+              return (
+                <VideoViewerPage
+                  key={image.id}
+                  workspaceId={workspaceId}
+                  channelId={channelId}
+                  attachment={image}
+                  width={width}
+                  height={height}
+                  responder={pageHandlers}
+                  blankResponder={frameHandlers}
+                  // 플레이어는 지금 보는 영상에만 선다. 닫으면 Modal 이 내려가며 플레이어가 풀려 소리가 멎는다.
+                  active={position === index}
+                  autoPlay={image.id === autoPlayId.current}
+                  posterEnabled={pageEnabled}
+                  onActiveVideo={setActiveVideo}
+                />
+              );
+            }
+            if (!showsInlinePreview(image)) {
+              return (
+                <UnsupportedViewerPage
+                  key={image.id}
+                  attachment={image}
+                  width={width}
+                  height={height}
+                  responder={pageHandlers}
+                  blankResponder={frameHandlers}
+                />
+              );
+            }
+            return (
               <ViewerPage
                 key={image.id}
                 workspaceId={workspaceId}
@@ -1028,9 +1130,10 @@ function ViewerFrame({
                 responder={pageHandlers}
                 zoomPages={zoomPages}
                 onZoomedChange={onZoomedChange}
+                enabled={pageEnabled}
               />
-            ),
-          )}
+            );
+          })}
         </ScrollView>
       </Animated.View>
       {heroActive ? ( <StageHero
@@ -1083,7 +1186,7 @@ function ViewerFrame({
               // 닿지 않는다: 눌러도 갈 곳이 없고, 닿지 않아야 이 자리에서 시작한 손가락이 아래 사진으로 통과한다.
               pointerEvents="none"
               accessible
-              accessibilityLabel={[hasSender ? senderName : null, stamp]
+              accessibilityLabel={[hasSender ? activeSenderName : null, stamp]
                 .filter(Boolean)
                 .join(', ')}
               style={styles.stamp}
@@ -1096,7 +1199,7 @@ function ViewerFrame({
                   style={styles.stampName}
                   testID="attachment-viewer-sender"
                 >
-                  {senderName}
+                  {activeSenderName}
                 </Text>
               ) : null}
               {stamp !== null ? (
@@ -1146,54 +1249,75 @@ function ViewerFrame({
           ) : null}
           {pill !== null ? <NoticePill {...pill} /> : null}
           {total > 1 ? (
-            <>
-              <ScrollView
-                ref={stripRef}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentOffset={{
-                  x: viewerStripOffset(startIndex, total, stripWidth),
-                  y: 0,
-                }}
-                style={styles.strip}
-                contentContainerStyle={styles.stripContent}
-                testID="attachment-viewer-strip"
-              >
-                {images.map((image, position) => (
-                  <ViewerThumb
-                    key={image.id}
-                    workspaceId={workspaceId}
-                    channelId={channelId}
-                    attachment={image}
-                    position={position + 1}
-                    selected={position === index}
-                    onPress={() => goTo(position)}
-                  />
-                ))}
-              </ScrollView>
-              <View pointerEvents="none" style={styles.captionRow}>
-                <Image
-                  source={currentIsVideo ? VIDEO_ICONS.video : ATTACH_MENU_ICONS.photo}
-                  style={styles.captionGlyph}
+            <ScrollView
+              ref={stripRef}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentOffset={{
+                x: viewerStripOffset(startIndex, total, stripWidth),
+                y: 0,
+              }}
+              style={styles.strip}
+              contentContainerStyle={styles.stripContent}
+              testID="attachment-viewer-strip"
+            >
+              {images.map((image, position) => (
+                <ViewerThumb
+                  key={image.id}
+                  workspaceId={workspaceId}
+                  channelId={channelId}
+                  attachment={image}
+                  position={position + 1}
+                  selected={position === index}
+                  enabled={!lazy || Math.abs(position - index) <= 4}
+                  onPress={() => goTo(position)}
                 />
-                {/* 이름은 글자 자체에 둔다(행을 `accessible` 로 묶으면 안의 testID 가 접근성 트리에서 사라진다 — Maestro 가 이 글자를
-                    id 로 짚는다). 보이는 글은 「3장 중 2번」, 읽히는 글은 「3장 중 2번째 사진」이다. */}
-                <Text
-                  accessibilityLabel={
-                    mixed
+              ))}
+            </ScrollView>
+          ) : null}
+          {total > 1 || isFraction ? (
+            <View pointerEvents="none" style={styles.captionRow}>
+              <Image
+                source={currentIsVideo ? VIDEO_ICONS.video : ATTACH_MENU_ICONS.photo}
+                style={styles.captionGlyph}
+              />
+              {/* 이름은 글자 자체에 둔다(행을 `accessible` 로 묶으면 안의 testID 가 접근성 트리에서 사라진다 — Maestro 가 이 글자를
+                  id 로 짚는다). 보이는 글은 「3장 중 2번」 또는 「2 / 3」이다. */}
+              <Text
+                accessibilityLabel={
+                  isFraction
+                    ? totalCapped
+                      ? formatMessage('attachments.viewer.fractionCaptionCappedLabel', {
+                          position: index + 1,
+                          total: displayTotal,
+                        })
+                      : formatMessage('attachments.viewer.fractionCaptionLabel', {
+                          position: index + 1,
+                          total: displayTotal,
+                        })
+                    : mixed
                       ? formatMessage('attachments.viewer.mixedCaptionLabel', { position: index + 1, total })
-                      : viewerCaptionLabel(formatMessage,index + 1, total)
-                  }
-                  maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-                  style={styles.caption}
-                  testID="attachment-viewer-position"
-                >
-                  {mixed
+                      : viewerCaptionLabel(formatMessage, index + 1, total)
+                }
+                maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+                style={styles.caption}
+                testID="attachment-viewer-position"
+              >
+                {isFraction
+                  ? totalCapped
+                    ? formatMessage('attachments.viewer.fractionCaptionCapped', {
+                        position: index + 1,
+                        total: displayTotal,
+                      })
+                    : formatMessage('attachments.viewer.fractionCaption', {
+                        position: index + 1,
+                        total: displayTotal,
+                      })
+                  : mixed
                     ? formatMessage('attachments.viewer.mixedCaption', { position: index + 1, total })
-                    : viewerCaption(formatMessage,index + 1, total)}
-                </Text>
-              </View>
-            </>
+                    : viewerCaption(formatMessage, index + 1, total)}
+              </Text>
+            </View>
           ) : null}
           {/* 재생 실패·영상 사라짐에는 [저장]·[공유]가 없다 — 다음 행동은 「다시 시도」 하나다(위 `videoBroken`). */}
           {videoBroken ? null : (
@@ -1262,6 +1386,41 @@ const buildStyles = (_color: Palette) =>
     viewerState: {
       fontSize: font.meta,
       lineHeight: line.meta,
+      color: VIEWER_STAGE.inkMuted,
+      textAlign: 'center',
+    },
+    unsupportedPage: {
+      paddingHorizontal: space.xl,
+      gap: space.sm,
+    },
+    unsupportedBadge: {
+      paddingHorizontal: space.md,
+      paddingVertical: space.xs,
+      borderRadius: radius.pill,
+      backgroundColor: VIEWER_GLASS_TONE.fallback,
+    },
+    unsupportedFormat: {
+      fontSize: font.label,
+      lineHeight: line.label,
+      fontWeight: '600',
+      color: VIEWER_STAGE.ink,
+    },
+    unsupportedName: {
+      fontSize: font.body,
+      lineHeight: line.body,
+      fontWeight: '600',
+      color: VIEWER_STAGE.ink,
+      textAlign: 'center',
+    },
+    thumbUnsupported: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: space.xs,
+    },
+    thumbUnsupportedText: {
+      fontSize: font.meta,
+      fontWeight: '600',
       color: VIEWER_STAGE.inkMuted,
     },
 

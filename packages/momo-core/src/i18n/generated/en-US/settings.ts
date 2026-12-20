@@ -1889,6 +1889,12 @@ export const catalog: MessageCatalog = {
       "value": "Shall we look together?"
     }
   ],
+  "settings.appearance.followingWorkspaceDefault": [
+    {
+      "type": 0,
+      "value": "Using the workspace default appearance"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -2861,6 +2867,404 @@ export const catalog: MessageCatalog = {
       "value": "Warning"
     }
   ],
+  "settings.buttonShape.description": [
+    {
+      "type": 0,
+      "value": "Applies to buttons, icon buttons, and send buttons."
+    }
+  ],
+  "settings.buttonShape.groupLegend": [
+    {
+      "type": 0,
+      "value": "Button shape"
+    }
+  ],
+  "settings.buttonShape.label": [
+    {
+      "type": 0,
+      "value": "Button shape"
+    }
+  ],
+  "settings.buttonShape.persistNote": [
+    {
+      "type": 0,
+      "value": "Your button shape stays the same even if you switch themes."
+    }
+  ],
+  "settings.buttonShape.phoneNote": [
+    {
+      "type": 0,
+      "value": "Round glass header buttons and message bubbles stay the same."
+    }
+  ],
+  "settings.buttonShape.pill": [
+    {
+      "type": 0,
+      "value": "Pill"
+    }
+  ],
+  "settings.buttonShape.reset": [
+    {
+      "type": 0,
+      "value": "Reset to default"
+    }
+  ],
+  "settings.buttonShape.rounded": [
+    {
+      "type": 0,
+      "value": "Rounded"
+    }
+  ],
+  "settings.buttonShape.samplePrimary": [
+    {
+      "type": 0,
+      "value": "Save"
+    }
+  ],
+  "settings.buttonShape.square": [
+    {
+      "type": 0,
+      "value": "Square"
+    }
+  ],
+  "settings.buttonShape.title": [
+    {
+      "type": 0,
+      "value": "Component shape"
+    }
+  ],
+  "settings.claudeAssist.cancelAction": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "settings.claudeAssist.cardDesc": [
+    {
+      "type": 0,
+      "value": "Adds a read-only connection to Claude Code on this Mac only after you review and confirm."
+    }
+  ],
+  "settings.claudeAssist.cardTitle": [
+    {
+      "type": 0,
+      "value": "Connect to Claude Code"
+    }
+  ],
+  "settings.claudeAssist.checking": [
+    {
+      "type": 0,
+      "value": "Checking Claude Code on this Mac."
+    }
+  ],
+  "settings.claudeAssist.cleanupServerFailed": [
+    {
+      "type": 0,
+      "value": "Could not automatically revoke the newly created server connection. Please remove it from the connection list below."
+    }
+  ],
+  "settings.claudeAssist.cleanupStoreFailed": [
+    {
+      "type": 0,
+      "value": "Could not automatically remove the temporary local entry on this Mac."
+    }
+  ],
+  "settings.claudeAssist.connectAction": [
+    {
+      "type": 0,
+      "value": "Connect"
+    }
+  ],
+  "settings.claudeAssist.connectedAnnounce": [
+    {
+      "type": 0,
+      "value": "Added a read-only Claude Code connection."
+    }
+  ],
+  "settings.claudeAssist.connectedSummary": [
+    {
+      "type": 0,
+      "value": "A read-only connection is configured in Claude Code on this Mac."
+    }
+  ],
+  "settings.claudeAssist.connecting": [
+    {
+      "type": 0,
+      "value": "Connecting"
+    }
+  ],
+  "settings.claudeAssist.dialogDesc": [
+    {
+      "type": 0,
+      "value": "Review all seven items below. Nothing runs until you click Connect."
+    }
+  ],
+  "settings.claudeAssist.dialogTitle": [
+    {
+      "type": 0,
+      "value": "Add read-only connection to Claude Code"
+    }
+  ],
+  "settings.claudeAssist.disconnectAction": [
+    {
+      "type": 0,
+      "value": "Disconnect"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code: could not remove the entry from settings."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code: removed the app-added entry."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code: left unchanged."
+    }
+  ],
+  "settings.claudeAssist.disconnectedNotice": [
+    {
+      "type": 0,
+      "value": "Disconnected Claude Code."
+    }
+  ],
+  "settings.claudeAssist.disconnecting": [
+    {
+      "type": 0,
+      "value": "Disconnecting"
+    }
+  ],
+  "settings.claudeAssist.disconnectPartialNotice": [
+    {
+      "type": 0,
+      "value": "Some cleanup steps did not finish. Review the server, app store, and tool results below."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "Server: could not revoke the connection. Check the connection list below."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "Server: revoked the connection."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "App store: could not remove the local entry on this Mac."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "App store: removed the local entry on this Mac."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "App store: left unchanged."
+    }
+  ],
+  "settings.claudeAssist.itemCommandLabel": [
+    {
+      "type": 0,
+      "value": "Command to run"
+    }
+  ],
+  "settings.claudeAssist.itemCommandNote": [
+    {
+      "type": 0,
+      "value": "The generated connection id replaces "
+    },
+    {
+      "type": 1,
+      "value": "placeholder"
+    },
+    {
+      "type": 0,
+      "value": " when you click Connect. The secret value is never placed in the command."
+    }
+  ],
+  "settings.claudeAssist.itemPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Confirm current password"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeLabel": [
+    {
+      "type": 0,
+      "value": "How to disconnect"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeValue": [
+    {
+      "type": 0,
+      "value": "Use Disconnect on this card (revokes on server, deletes app store entry, removes app-added Claude Code entry), remove it from the connection list below, or change your password."
+    }
+  ],
+  "settings.claudeAssist.itemScopeLabel": [
+    {
+      "type": 0,
+      "value": "What this connection can do"
+    }
+  ],
+  "settings.claudeAssist.itemScopeValue": [
+    {
+      "type": 0,
+      "value": "Read-only · All channels · Expires in "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " days (sending, editing, and deleting are closed)"
+    }
+  ],
+  "settings.claudeAssist.itemStorageLabel": [
+    {
+      "type": 0,
+      "value": "Where the value is stored"
+    }
+  ],
+  "settings.claudeAssist.itemStorageValue": [
+    {
+      "type": 0,
+      "value": "Stored in the oort app data folder on this Mac (readable only by this account). Claude Code settings receive only the helper command, not the secret, and other processes under this same account can run the helper to read the value."
+    }
+  ],
+  "settings.claudeAssist.itemToolLabel": [
+    {
+      "type": 0,
+      "value": "Tool and executable path"
+    }
+  ],
+  "settings.claudeAssist.itemToolValue": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "settings.claudeAssist.manualFailedTitle": [
+    {
+      "type": 0,
+      "value": "Could not set up automatically: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.claudeAssist.manualGuidance": [
+    {
+      "type": 0,
+      "value": "Create a read-only connection in the form below and add it to Claude Code manually."
+    }
+  ],
+  "settings.claudeAssist.manualToggle": [
+    {
+      "type": 0,
+      "value": "Do it manually"
+    }
+  ],
+  "settings.claudeAssist.openAction": [
+    {
+      "type": 0,
+      "value": "Connect to Claude Code"
+    }
+  ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "Automatic setup did not run without an explicit approval."
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "Automatic setup is disabled in this build until live verification completes."
+    }
+  ],
+  "settings.claudeAssist.reasonCliFailed": [
+    {
+      "type": 0,
+      "value": "An entry named oort already exists or Claude Code rejected the command."
+    }
+  ],
+  "settings.claudeAssist.reasonCliMissing": [
+    {
+      "type": 0,
+      "value": "Could not find the Claude Code executable on this Mac."
+    }
+  ],
+  "settings.claudeAssist.reasonCliTimeout": [
+    {
+      "type": 0,
+      "value": "The Claude Code command did not finish before the timeout."
+    }
+  ],
+  "settings.claudeAssist.reasonEndpointNotAllowed": [
+    {
+      "type": 0,
+      "value": "Automatic setup does not run for unencrypted external server addresses."
+    }
+  ],
+  "settings.claudeAssist.reasonHelperPathNotAllowed": [
+    {
+      "type": 0,
+      "value": "The app executable path did not pass the safety check."
+    }
+  ],
+  "settings.claudeAssist.reasonLegacyNotRetired": [
+    {
+      "type": 0,
+      "value": "Previous connection cleanup has not finished yet."
+    }
+  ],
+  "settings.claudeAssist.reasonPreviewPathChanged": [
+    {
+      "type": 0,
+      "value": "Stopped because the executable path changed between preview and confirmation."
+    }
+  ],
+  "settings.claudeAssist.reasonStoreFailed": [
+    {
+      "type": 0,
+      "value": "Could not write the connection value to the app store on this Mac."
+    }
+  ],
+  "settings.claudeAssist.reasonUnsupported": [
+    {
+      "type": 0,
+      "value": "Automatic Claude Code setup is not supported in this environment."
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "Setup was cancelled in the confirmation dialog."
+    }
+  ],
+  "settings.claudeAssist.unverifiedNote": [
+    {
+      "type": 0,
+      "value": "The automatic connect button stays closed until live call verification is complete. Create a connection manually below."
+    }
+  ],
   "settings.connection.noServer": [
     {
       "type": 0,
@@ -3565,6 +3969,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Tool"
+    }
+  ],
+  "settings.devAccess.guideDescription": [
+    {
+      "type": 0,
+      "value": "Copy verified commands and prompts for each tool anytime, even after creating a connection. No actual token or password is included."
+    }
+  ],
+  "settings.devAccess.guideTabsLabel": [
+    {
+      "type": 0,
+      "value": "Connection guide by coding tool"
+    }
+  ],
+  "settings.devAccess.guideTitle": [
+    {
+      "type": 0,
+      "value": "Coding tool setup"
     }
   ],
   "settings.devAccess.howToAddHeading": [
@@ -6264,6 +6686,12 @@ export const catalog: MessageCatalog = {
       "value": "None"
     }
   ],
+  "settings.macHost.adaptersUnknown": [
+    {
+      "type": 0,
+      "value": "Unavailable"
+    }
+  ],
   "settings.macHost.description": [
     {
       "type": 0,
@@ -6412,6 +6840,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Restarting"
+    }
+  ],
+  "settings.macHost.resyncCancelAction": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "settings.macHost.resyncedTools": [
+    {
+      "type": 0,
+      "value": "Allowed tools synced."
+    }
+  ],
+  "settings.macHost.resyncingTools": [
+    {
+      "type": 0,
+      "value": "Syncing"
+    }
+  ],
+  "settings.macHost.resyncRunningConfirm": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "There is "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " running remote task."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "There are "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " running remote tasks."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Syncing again restarts the work host and may interrupt running remote work. Continue?"
+    }
+  ],
+  "settings.macHost.resyncToolsAction": [
+    {
+      "type": 0,
+      "value": "Sync again"
+    }
+  ],
+  "settings.macHost.resyncUnknownRunningConfirm": [
+    {
+      "type": 0,
+      "value": "Could not check for running remote tasks. Syncing again restarts the work host. Continue?"
     }
   ],
   "settings.macHost.revokedChip": [
@@ -7243,6 +7745,12 @@ export const catalog: MessageCatalog = {
       "value": "Profile"
     }
   ],
+  "settings.navD.sectionSecurity": [
+    {
+      "type": 0,
+      "value": "Security"
+    }
+  ],
   "settings.navD.sectionUpdates": [
     {
       "type": 0,
@@ -7775,6 +8283,390 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Show key"
+    }
+  ],
+  "settings.security.adminBillingOwner": [
+    {
+      "type": 0,
+      "value": "Billing owner"
+    }
+  ],
+  "settings.security.adminBroadPermissions": [
+    {
+      "type": 0,
+      "value": "Broad permissions"
+    }
+  ],
+  "settings.security.adminKeyGenerations": [
+    {
+      "type": 0,
+      "value": "Key generations"
+    }
+  ],
+  "settings.security.adminRevocationFailures": [
+    {
+      "type": 0,
+      "value": "Revocation & failures"
+    }
+  ],
+  "settings.security.adminStaleCredentials": [
+    {
+      "type": 0,
+      "value": "Stale credentials"
+    }
+  ],
+  "settings.security.adminTwoFactorAuth": [
+    {
+      "type": 0,
+      "value": "Two-factor authentication"
+    }
+  ],
+  "settings.security.adminUnownedResources": [
+    {
+      "type": 0,
+      "value": "Unowned resources"
+    }
+  ],
+  "settings.security.aliasLabel": [
+    {
+      "type": 0,
+      "value": "Alias "
+    },
+    {
+      "type": 1,
+      "value": "alias"
+    }
+  ],
+  "settings.security.auditAdminHeading": [
+    {
+      "type": 0,
+      "value": "Security audit · Admin checks"
+    }
+  ],
+  "settings.security.auditPersonalHeading": [
+    {
+      "type": 0,
+      "value": "Security audit · Personal checks"
+    }
+  ],
+  "settings.security.auditReadOnlyNote": [
+    {
+      "type": 0,
+      "value": "This audit is read-only. It never changes settings directly and links to the relevant settings page."
+    }
+  ],
+  "settings.security.auditTitle": [
+    {
+      "type": 0,
+      "value": "Security audit"
+    }
+  ],
+  "settings.security.checkedAt": [
+    {
+      "type": 0,
+      "value": "Checked "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.detailActionRequired": [
+    {
+      "type": 0,
+      "value": "Key generation review required"
+    }
+  ],
+  "settings.security.detailCount": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " items found"
+    }
+  ],
+  "settings.security.detailNoData": [
+    {
+      "type": 0,
+      "value": "No data to verify"
+    }
+  ],
+  "settings.security.detailRotationRecommended": [
+    {
+      "type": 0,
+      "value": "Key generation rotation recommended"
+    }
+  ],
+  "settings.security.detailServerOrigin": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " team keys from server config verified"
+    }
+  ],
+  "settings.security.detailVerifiedOk": [
+    {
+      "type": 0,
+      "value": "Verified"
+    }
+  ],
+  "settings.security.detailVerifiedZero": [
+    {
+      "type": 0,
+      "value": "0 items verified"
+    }
+  ],
+  "settings.security.forbidden": [
+    {
+      "type": 0,
+      "value": "You do not have permission to view security status in this workspace."
+    }
+  ],
+  "settings.security.goToSetting": [
+    {
+      "type": 0,
+      "value": "Open setting"
+    }
+  ],
+  "settings.security.holderUnknown": [
+    {
+      "type": 0,
+      "value": "Unknown member"
+    }
+  ],
+  "settings.security.lastChecked": [
+    {
+      "type": 0,
+      "value": "Last checked "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.lastUsed": [
+    {
+      "type": 0,
+      "value": "Last used "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.lastUsedNoData": [
+    {
+      "type": 0,
+      "value": "Last used: No data to verify"
+    }
+  ],
+  "settings.security.loadFailed": [
+    {
+      "type": 0,
+      "value": "Could not load security status."
+    }
+  ],
+  "settings.security.myVaultDescription": [
+    {
+      "type": 0,
+      "value": "View your own connections with last used and checked times. Your alias and billing details are visible only to you."
+    }
+  ],
+  "settings.security.myVaultEmpty": [
+    {
+      "type": 0,
+      "value": "No personal connections found."
+    }
+  ],
+  "settings.security.myVaultNoData": [
+    {
+      "type": 0,
+      "value": "No data to verify"
+    }
+  ],
+  "settings.security.myVaultTitle": [
+    {
+      "type": 0,
+      "value": "My vault"
+    }
+  ],
+  "settings.security.noAlias": [
+    {
+      "type": 0,
+      "value": "No alias"
+    }
+  ],
+  "settings.security.openFromAiHub": [
+    {
+      "type": 0,
+      "value": "Open security vault"
+    }
+  ],
+  "settings.security.openModelsKeys": [
+    {
+      "type": 0,
+      "value": "Open Models & keys"
+    }
+  ],
+  "settings.security.personalMyAppPermissions": [
+    {
+      "type": 0,
+      "value": "App permissions"
+    }
+  ],
+  "settings.security.personalMyDevices": [
+    {
+      "type": 0,
+      "value": "Devices"
+    }
+  ],
+  "settings.security.personalMyEntitlements": [
+    {
+      "type": 0,
+      "value": "Entitlements"
+    }
+  ],
+  "settings.security.personalMyTools": [
+    {
+      "type": 0,
+      "value": "Tools"
+    }
+  ],
+  "settings.security.personalRecentCredentialUse": [
+    {
+      "type": 0,
+      "value": "Recent credential use"
+    }
+  ],
+  "settings.security.retry": [
+    {
+      "type": 0,
+      "value": "Retry"
+    }
+  ],
+  "settings.security.revoke": [
+    {
+      "type": 0,
+      "value": "Revoke"
+    }
+  ],
+  "settings.security.signalDanger": [
+    {
+      "type": 0,
+      "value": "Action needed"
+    }
+  ],
+  "settings.security.signalNoData": [
+    {
+      "type": 0,
+      "value": "No data to verify"
+    }
+  ],
+  "settings.security.signalOk": [
+    {
+      "type": 0,
+      "value": "OK"
+    }
+  ],
+  "settings.security.signalWarn": [
+    {
+      "type": 0,
+      "value": "Needs review"
+    }
+  ],
+  "settings.security.statusActive": [
+    {
+      "type": 0,
+      "value": "Active"
+    }
+  ],
+  "settings.security.statusRevoked": [
+    {
+      "type": 0,
+      "value": "Revoked"
+    }
+  ],
+  "settings.security.teamAssignedTitle": [
+    {
+      "type": 0,
+      "value": "Assigned personal keys"
+    }
+  ],
+  "settings.security.teamKeyOriginServer": [
+    {
+      "type": 0,
+      "value": "Team key from server config"
+    }
+  ],
+  "settings.security.teamKeyOriginWorkspace": [
+    {
+      "type": 0,
+      "value": "Workspace team key"
+    }
+  ],
+  "settings.security.teamKeyRoleBackup": [
+    {
+      "type": 0,
+      "value": "Backup"
+    }
+  ],
+  "settings.security.teamKeyRolePrimary": [
+    {
+      "type": 0,
+      "value": "Primary"
+    }
+  ],
+  "settings.security.teamPresenceConnected": [
+    {
+      "type": 0,
+      "value": "Personal connection present"
+    }
+  ],
+  "settings.security.teamPresenceNone": [
+    {
+      "type": 0,
+      "value": "No personal connection"
+    }
+  ],
+  "settings.security.teamPresenceSuspended": [
+    {
+      "type": 0,
+      "value": "Suspended in workspace"
+    }
+  ],
+  "settings.security.teamPresenceTitle": [
+    {
+      "type": 0,
+      "value": "Personal connection presence"
+    }
+  ],
+  "settings.security.teamVaultDescription": [
+    {
+      "type": 0,
+      "value": "Workspace owners and admins review team key origins, assignments, and personal connection presence. Other members' aliases and raw keys are never shown."
+    }
+  ],
+  "settings.security.teamVaultEmpty": [
+    {
+      "type": 0,
+      "value": "No team vault items found."
+    }
+  ],
+  "settings.security.teamVaultTitle": [
+    {
+      "type": 0,
+      "value": "Team vault"
+    }
+  ],
+  "settings.security.unavailable": [
+    {
+      "type": 0,
+      "value": "This server does not support reading the security vault yet."
     }
   ],
   "settings.shellD.backToApp": [
@@ -8875,6 +9767,12 @@ export const catalog: MessageCatalog = {
       "value": "This Mac is already registered as a host. Refresh the list."
     }
   ],
+  "settings.thisMac.errorConfigUnreadable": [
+    {
+      "type": 0,
+      "value": "Could not read this Mac's work host config file. Clear the registration and register again."
+    }
+  ],
   "settings.thisMac.errorDefault": [
     {
       "type": 0,
@@ -8899,10 +9797,22 @@ export const catalog: MessageCatalog = {
       "value": "No ACP adapter was found. Install claude-agent-acp or codex-acp and check again."
     }
   ],
+  "settings.thisMac.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "This Mac is not registered as a work host yet."
+    }
+  ],
   "settings.thisMac.errorNotSignedIn": [
     {
       "type": 0,
       "value": "Your sign-in expired. Sign in again before registering."
+    }
+  ],
+  "settings.thisMac.errorOtherAccount": [
+    {
+      "type": 0,
+      "value": "Only the account that registered this Mac can change this."
     }
   ],
   "settings.thisMac.errorRegisterFailed": [
@@ -8921,6 +9831,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This build does not include the work host helper."
+    }
+  ],
+  "settings.thisMac.errorSyncToolsEmpty": [
+    {
+      "type": 0,
+      "value": "No supported tools were found, so the allowlist was not changed. Install a tool and sync again."
     }
   ],
   "settings.thisMac.errorTimeout": [
@@ -10714,6 +11630,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Create a new workspace"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentDefault": [
+    {
+      "type": 0,
+      "value": "Theme default"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentGamram": [
+    {
+      "type": 0,
+      "value": "Olive"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentHongyeom": [
+    {
+      "type": 0,
+      "value": "Solar Flare"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentHyeseong": [
+    {
+      "type": 0,
+      "value": "Comet"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentLabel": [
+    {
+      "type": 0,
+      "value": "Accent color"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentSeongun": [
+    {
+      "type": 0,
+      "value": "Nebula"
+    }
+  ],
+  "settings.workspace.defaultAppearanceCleared": [
+    {
+      "type": 0,
+      "value": "Cleared workspace default theme."
+    }
+  ],
+  "settings.workspace.defaultAppearanceDescription": [
+    {
+      "type": 0,
+      "value": "Applies only to devices that have not chosen a theme. Color mode follows each device."
+    }
+  ],
+  "settings.workspace.defaultAppearanceReset": [
+    {
+      "type": 0,
+      "value": "Reset to default"
+    }
+  ],
+  "settings.workspace.defaultAppearanceSaved": [
+    {
+      "type": 0,
+      "value": "Saved workspace default theme."
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeDawnsky": [
+    {
+      "type": 0,
+      "value": "Dawn Sky"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeGraphite": [
+    {
+      "type": 0,
+      "value": "Graphite"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeLabel": [
+    {
+      "type": 0,
+      "value": "Theme"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeNoeul": [
+    {
+      "type": 0,
+      "value": "Noeul"
+    }
+  ],
+  "settings.workspace.defaultAppearanceTitle": [
+    {
+      "type": 0,
+      "value": "Default theme"
+    }
+  ],
+  "settings.workspace.defaultAppearanceWallpaperLabel": [
+    {
+      "type": 0,
+      "value": "Wallpaper"
+    }
+  ],
+  "settings.workspace.defaultAppearanceWallpaperNone": [
+    {
+      "type": 0,
+      "value": "None"
     }
   ],
   "settings.workspace.generalDescription": [

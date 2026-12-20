@@ -58,6 +58,8 @@ export const messageKeys = [
   "myTools.personal.aliasHint",
   "myTools.personal.aliasInvalid",
   "myTools.personal.aliasLabel",
+  "myTools.personal.aliasPlaceholderClaude",
+  "myTools.personal.aliasPlaceholderCodex",
   "myTools.personal.badge",
   "myTools.personal.badgeHint",
   "myTools.personal.cancel",
@@ -213,6 +215,8 @@ export const argumentSpecs = {
   "myTools.personal.aliasHint": {},
   "myTools.personal.aliasInvalid": {},
   "myTools.personal.aliasLabel": {},
+  "myTools.personal.aliasPlaceholderClaude": {},
+  "myTools.personal.aliasPlaceholderCodex": {},
   "myTools.personal.badge": {},
   "myTools.personal.badgeHint": {},
   "myTools.personal.cancel": {},
@@ -389,6 +393,8 @@ export interface MessageArgs {
   "myTools.personal.aliasHint": Record<string, never>;
   "myTools.personal.aliasInvalid": Record<string, never>;
   "myTools.personal.aliasLabel": Record<string, never>;
+  "myTools.personal.aliasPlaceholderClaude": Record<string, never>;
+  "myTools.personal.aliasPlaceholderCodex": Record<string, never>;
   "myTools.personal.badge": Record<string, never>;
   "myTools.personal.badgeHint": Record<string, never>;
   "myTools.personal.cancel": Record<string, never>;

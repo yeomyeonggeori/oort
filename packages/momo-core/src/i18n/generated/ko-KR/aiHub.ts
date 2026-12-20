@@ -230,10 +230,138 @@ export const catalog: MessageCatalog = {
       "value": "연결이 끊겼어요. 마지막으로 받은 내용을 보여 줘요."
     }
   ],
+  "aiHub.agents.ownerMe": [
+    {
+      "type": 0,
+      "value": "주인: 나"
+    }
+  ],
+  "aiHub.agents.ownerNamed": [
+    {
+      "type": 0,
+      "value": "주인: "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.agents.ownerTeam": [
+    {
+      "type": 0,
+      "value": "팀"
+    }
+  ],
   "aiHub.agents.paused": [
     {
       "type": 0,
       "value": "일시정지"
+    }
+  ],
+  "aiHub.agents.placeDedicatedRunner": [
+    {
+      "type": 0,
+      "value": "전용 실행 자리"
+    }
+  ],
+  "aiHub.agents.placeExternalConnection": [
+    {
+      "type": 0,
+      "value": "바깥 연결"
+    }
+  ],
+  "aiHub.agents.placeLocalMachine": [
+    {
+      "type": 0,
+      "value": "내 컴퓨터"
+    }
+  ],
+  "aiHub.agents.placeOwnerComputer": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 님의 컴퓨터"
+    }
+  ],
+  "aiHub.agents.placeSameServer": [
+    {
+      "type": 0,
+      "value": "같은 서버"
+    }
+  ],
+  "aiHub.agents.placeSharedRunner": [
+    {
+      "type": 0,
+      "value": "공동 실행기"
+    }
+  ],
+  "aiHub.agents.rosterForbiddenDetail": [
+    {
+      "type": 0,
+      "value": "지금 계정 권한으로는 이 공간의 에이전트 명부를 열 수 없어요."
+    }
+  ],
+  "aiHub.agents.rosterForbiddenTitle": [
+    {
+      "type": 0,
+      "value": "에이전트 명부를 볼 권한이 없어요."
+    }
+  ],
+  "aiHub.agents.sectionAll": [
+    {
+      "type": 0,
+      "value": "전체"
+    }
+  ],
+  "aiHub.agents.sectionEmpty": [
+    {
+      "type": 0,
+      "value": "이 갈래에는 아직 에이전트가 없어요."
+    }
+  ],
+  "aiHub.agents.sectionExternal": [
+    {
+      "type": 0,
+      "value": "다른 곳"
+    }
+  ],
+  "aiHub.agents.sectionForbidden": [
+    {
+      "type": 0,
+      "value": "이 갈래를 볼 권한이 없어요."
+    }
+  ],
+  "aiHub.agents.sectionLocalMachine": [
+    {
+      "type": 0,
+      "value": "내 컴퓨터"
+    }
+  ],
+  "aiHub.agents.sectionOurSpace": [
+    {
+      "type": 0,
+      "value": "우리 공간"
+    }
+  ],
+  "aiHub.agents.sectionsNavLabel": [
+    {
+      "type": 0,
+      "value": "명부 갈래"
+    }
+  ],
+  "aiHub.agents.sectionTeamAgents": [
+    {
+      "type": 0,
+      "value": "팀 에이전트"
+    }
+  ],
+  "aiHub.agents.sectionTeammateAgents": [
+    {
+      "type": 0,
+      "value": "팀원의 에이전트"
     }
   ],
   "aiHub.agents.statusUnknown": [
@@ -2288,6 +2416,18 @@ export const catalog: MessageCatalog = {
       "value": "@로 부르는 AI 멤버예요."
     }
   ],
+  "aiHub.overview.agentsForbidden": [
+    {
+      "type": 0,
+      "value": "이 공간의 에이전트 명부를 볼 권한이 없어요."
+    }
+  ],
+  "aiHub.overview.agentsPreviewLabel": [
+    {
+      "type": 0,
+      "value": "볼 수 있는 에이전트"
+    }
+  ],
   "aiHub.overview.callableEveryone": [
     {
       "type": 0,
@@ -2818,6 +2958,12 @@ export const catalog: MessageCatalog = {
       "value": "API 키 추가"
     }
   ],
+  "aiHub.teamKeys.addTeamKey": [
+    {
+      "type": 0,
+      "value": "팀 API 키 추가"
+    }
+  ],
   "aiHub.teamKeys.agentsUnknown": [
     {
       "type": 0,
@@ -2830,10 +2976,38 @@ export const catalog: MessageCatalog = {
       "value": "예비 키와 시도 순서"
     }
   ],
+  "aiHub.teamKeys.changeKey": [
+    {
+      "type": 0,
+      "value": "키 바꾸기"
+    }
+  ],
+  "aiHub.teamKeys.checkConnection": [
+    {
+      "type": 0,
+      "value": "연결 확인"
+    }
+  ],
+  "aiHub.teamKeys.checkedAt": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " 확인"
+    }
+  ],
   "aiHub.teamKeys.checkFirst": [
     {
       "type": 0,
       "value": "연결을 확인하면 기능별로 고를 수 있는 모델이 보여요."
+    }
+  ],
+  "aiHub.teamKeys.checking": [
+    {
+      "type": 0,
+      "value": "확인 중"
     }
   ],
   "aiHub.teamKeys.columnCompany": [
@@ -2858,6 +3032,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "쓰는 곳"
+    }
+  ],
+  "aiHub.teamKeys.disconnect": [
+    {
+      "type": 0,
+      "value": "연결 끊기"
     }
   ],
   "aiHub.teamKeys.emptyLine": [
@@ -2906,6 +3086,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "고르지 않은 기능은 맨 위 키를 써요."
+    }
+  ],
+  "aiHub.teamKeys.hopOff": [
+    {
+      "type": 0,
+      "value": "꺼짐"
+    }
+  ],
+  "aiHub.teamKeys.hopOn": [
+    {
+      "type": 0,
+      "value": "켜짐"
     }
   ],
   "aiHub.teamKeys.keyNone": [
@@ -2976,6 +3168,12 @@ export const catalog: MessageCatalog = {
       "value": " 님에게 요청해 주세요."
     }
   ],
+  "aiHub.teamKeys.recheck": [
+    {
+      "type": 0,
+      "value": "다시 확인"
+    }
+  ],
   "aiHub.teamKeys.requestDm": [
     {
       "type": 1,
@@ -3002,6 +3200,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "연락할 워크스페이스 소유자를 찾지 못했어요. 서버 운영자에게 요청해 주세요."
+    }
+  ],
+  "aiHub.teamKeys.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "aiHub.teamKeys.savedAt": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 저장"
+    }
+  ],
+  "aiHub.teamKeys.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "월 "
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "일"
     }
   ],
   "aiHub.teamKeys.unknownAddress": [

@@ -1,0 +1,7 @@
+# team-ai-task-lockdown (#4967 r1 M1, v2 #5370; ADR-0201 증보 v4 I6):
+# momo_app holds table UPDATE and column SELECT on every column except delegation_request;
+# momo_worker holds SELECT/INSERT/UPDATE; every other role holds nothing.
+team_ai_task
+allow team_ai_task momo_app UPDATE
+allow team_ai_task momo_worker SELECT,INSERT,UPDATE
+col-select team_ai_task momo_app except:delegation_request

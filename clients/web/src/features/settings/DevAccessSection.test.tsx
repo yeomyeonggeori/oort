@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -27,10 +29,20 @@ import { resetEscapeLayers } from "@/design/ui/escapeLayer";
 import { chooseListbox } from "@/design/ui/listboxTestKit";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
+import { setServerBase } from "@/lib/serverBase";
 import { koreanLocale } from "@/testing/koLocale";
 import { DevAccessSection } from "./DevAccessSection";
 import { devAccessPolicyQueryKey } from "./devAccessQuery";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
+import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
+import {
+  claudeEnvAddCommand,
+  codexEnvAddCommand,
+  CONFIRMED_CLI_ADD_COMMANDS,
+  CONFIRMED_ENV_EXPORT_COMMAND,
+  formatDevGuidePrompt,
+} from "@momo/core/features/auth/devAccessGuide";
 import { createMessageCopy } from "@momo/core/testkit";
 
 // 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
@@ -204,13 +216,18 @@ const devAccessGate = (policy: DevAccessPolicy) => {
 const notice = (name: keyof typeof DEV_NOTICE_MESSAGES): string => t(DEV_NOTICE_MESSAGES[name]);
 
 /** 이 파일의 시험은 한국어 문장을 단정하므로 기본이 한국어다(공급자가 없으면 번들된 영어로 물러난다). */
-function mount(options: { offline?: boolean; korean?: boolean } = {}) {
+function mount(options: { offline?: boolean; korean?: boolean; cliVerified?: boolean } = {}) {
   client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   const page = (
     <QueryClientProvider client={client}>
-      <DevAccessSection workspaceId={WS} memberId={ME} offline={options.offline ?? false} />
+      <DevAccessSection
+        workspaceId={WS}
+        memberId={ME}
+        offline={options.offline ?? false}
+        cliVerified={options.cliVerified}
+      />
     </QueryClientProvider>
   );
   return render(
@@ -222,7 +239,7 @@ const byId = (id: string) => screen.getByTestId(id);
 const maybe = (id: string) => screen.queryByTestId(id);
 const input = (id: string) => byId(id) as HTMLInputElement;
 
-async function mountReady(options: { offline?: boolean; korean?: boolean } = {}) {
+async function mountReady(options: { offline?: boolean; korean?: boolean; cliVerified?: boolean } = {}) {
   const view = mount(options);
   await screen.findByTestId("dev-access-create-form");
   return view;
@@ -254,9 +271,9 @@ async function submitWith(password = PASSWORD) {
   fireEvent.click(byId("dev-access-create"));
 }
 
-async function createAndReveal() {
+async function createAndReveal(options: { offline?: boolean; korean?: boolean; cliVerified?: boolean } = {}) {
   routes[`POST ${CREDENTIALS}`] = () => json(created(), 201);
-  await mountReady();
+  await mountReady(options);
   await submitWith();
   await screen.findByTestId("dev-access-reveal");
 }
@@ -312,6 +329,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetEscapeLayers();
+  setServerBase(null);
   vi.unstubAllGlobals();
 });
 
@@ -1282,5 +1300,337 @@ describe("#7492 연결 결과 창(D7)", () => {
     fireEvent.click(copyButton);
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText).toHaveBeenCalledWith(TOKEN);
+  });
+});
+
+describe("#7457 연결 안내에서 코딩 도구별 명령과 프롬프트 복사하기", () => {
+  it("정책이 꺼져 있어도 항상 보이는 카드에 4개 탭이 서고, 직접 명령은 만든 직후 창에만 1개다", async () => {
+    routes[`GET ${ROOT}`] = () => json(policy({ policy: "off", canCreate: false }));
+    mount();
+    await screen.findByTestId("dev-access-gate");
+
+    const guide = byId("dev-access-guide");
+    const tabs = within(guide).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.getAttribute("data-testid"))).toEqual([
+      "dev-guide-tab-claude_code",
+      "dev-guide-tab-codex",
+      "dev-guide-tab-grok_build",
+      "dev-guide-tab-antigravity",
+    ]);
+    expect(maybe("dev-guide-tab-cli")).toBeNull();
+    expect(guide.textContent).not.toContain("직접 명령");
+    cleanup();
+
+    routes[`GET ${ROOT}`] = () => json(policy());
+    await createAndReveal();
+    const reveal = byId("dev-access-reveal");
+    expect(within(reveal).getAllByTestId("dev-command-tab-cli")).toHaveLength(1);
+    expect(within(byId("dev-access-guide")).queryByTestId("dev-guide-tab-cli")).toBeNull();
+  });
+
+  it("배포 전에는 oort mcp 안내가 0개이고, 환경 변수 방식은 접혀 있으며 백업 주의를 보이고 복사 글에 비밀이 0건이다", async () => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: vi.fn(async (text: string) => {
+          copied.push(text);
+        }),
+      },
+      configurable: true,
+    });
+
+    await mountReady();
+    const guide = byId("dev-access-guide");
+
+    for (const tool of ["claude_code", "codex", "grok_build", "antigravity"] as const) {
+      fireEvent.click(byId(`dev-guide-tab-${tool}`));
+      expect(within(guide).queryByTestId("dev-guide-cli-method"), tool).toBeNull();
+      expect(guide.textContent, tool).not.toContain("oort mcp");
+    }
+
+    // Claude Code: 환경 변수 방식 기본 접힘 + 주의 표시 + 펼치면 명령·설정·프롬프트 복사 가능
+    fireEvent.click(byId("dev-guide-tab-claude_code"));
+    const claudeDetails = byId("dev-guide-env-details") as HTMLDetailsElement;
+    expect(claudeDetails.open).toBe(false);
+    expect(byId("dev-guide-backup-warning").textContent).toContain(".mcp.json");
+    expect(byId("dev-guide-backup-warning").textContent).toContain("환경 변수");
+    expect(byId("dev-guide-backup-warning").textContent).toContain("다른 프로그램");
+    fireEvent.click(byId("dev-guide-env-summary"));
+    for (const btn of within(byId("dev-guide-env-body")).getAllByRole("button")) {
+      fireEvent.click(btn);
+    }
+
+    // Codex CLI: 환경 변수 방식 기본 접힘 + ~/.codex/config.toml 백업 주의 + 환경 변수 상속 주의
+    fireEvent.click(byId("dev-guide-tab-codex"));
+    const codexDetails = byId("dev-guide-env-details") as HTMLDetailsElement;
+    expect(codexDetails.open).toBe(false);
+    expect(byId("dev-guide-backup-warning").textContent).toContain("~/.codex/config.toml");
+    expect(byId("dev-guide-backup-warning").textContent).toContain("백업");
+    expect(byId("dev-guide-backup-warning").textContent).toContain("환경 변수");
+    expect(byId("dev-guide-backup-warning").textContent).toContain("다른 프로그램");
+    fireEvent.click(byId("dev-guide-env-summary"));
+    for (const btn of within(byId("dev-guide-env-body")).getAllByRole("button")) {
+      fireEvent.click(btn);
+    }
+
+    await waitFor(() => expect(copied.length).toBeGreaterThanOrEqual(8));
+    for (const text of copied) {
+      expect(text).not.toContain(SECRET_TAIL);
+      expect(text).not.toContain(PASSWORD);
+      expect(text).not.toMatch(/momo_dev_v1\.|momo_devr_v1\.|--header|(^|\s)-H\s/);
+    }
+
+    // 만든 직후 창에서도 Claude Code와 Codex 모두 환경 변수 상속 주의를 공통으로 보인다.
+    cleanup();
+    await createAndReveal();
+    fireEvent.click(byId("dev-command-tab-claude_code"));
+    expect(byId("dev-command-env-warning").textContent).toContain("환경 변수");
+    expect(byId("dev-command-env-warning").textContent).toContain("다른 프로그램");
+    fireEvent.click(byId("dev-command-tab-codex"));
+    expect(byId("dev-command-env-warning").textContent).toContain("~/.codex/config.toml");
+    expect(byId("dev-command-env-warning").textContent).toContain("백업");
+    expect(byId("dev-command-env-warning").textContent).toContain("환경 변수");
+    expect(byId("dev-command-env-warning").textContent).toContain("다른 프로그램");
+  });
+
+  it("확인 안 된 방식은 탭을 남기고 「아직 확인하지 못했어요」와 문서로 안내하며 추정 명령과 플러그인 설치 단추가 0개다", async () => {
+    await mountReady();
+    const guide = byId("dev-access-guide");
+
+    for (const tool of ["grok_build", "antigravity"] as const) {
+      fireEvent.click(byId(`dev-guide-tab-${tool}`));
+      const box = byId("dev-guide-unverified");
+      expect(box.textContent, tool).toContain("아직 확인하지 못했어요");
+      const link = within(box).getByTestId("dev-guide-docs-link") as HTMLAnchorElement;
+      expect(link.getAttribute("href"), tool).toBe("https://app.oor7.com/docs/ko/coding-tools/");
+      expect(within(byId("dev-guide-panel")).queryAllByRole("button"), tool).toHaveLength(0);
+      expect(byId("dev-guide-panel").querySelectorAll("pre"), tool).toHaveLength(0);
+    }
+
+    // 플러그인 설치 단추는 전체 카드 어디에도 0개
+    expect(guide.textContent).not.toContain("플러그인 설치");
+
+    // 만든 직후 창에서도 확인 안 된 탭은 추정 명령 0개
+    await createAndReveal();
+    for (const tool of ["grok_build", "antigravity"] as const) {
+      fireEvent.click(byId(`dev-command-tab-${tool}`));
+      expect(byId("dev-command-unverified").textContent, tool).toContain("아직 확인하지 못했어요");
+      expect(byId("dev-command-panel").querySelectorAll("pre"), tool).toHaveLength(0);
+    }
+  });
+
+  it("배포 후(cliVerified) 두 화면이 공용 표를 따르고 Antigravity는 전용 명령만, 직접 명령 curl은 전용 탭에만 있다", async () => {
+    routes[`POST ${CREDENTIALS}`] = () => json(created(), 201);
+    await mountReady({ cliVerified: true });
+
+    // (1) 상시 안내 카드
+    fireEvent.click(byId("dev-guide-tab-claude_code"));
+    const cliBlock = byId("dev-guide-cli-method");
+    const envSection = byId("dev-guide-env-section");
+    expect(cliBlock.compareDocumentPosition(envSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(byId("dev-guide-cli-add").textContent).toContain("claude mcp add --scope user oort -- oort mcp");
+    expect((byId("dev-guide-env-details") as HTMLDetailsElement).open).toBe(false);
+    expect(byId("dev-guide-panel").textContent).not.toContain("curl");
+
+    fireEvent.click(byId("dev-guide-tab-codex"));
+    expect(byId("dev-guide-cli-add").textContent).toContain("codex mcp add oort -- oort mcp");
+    expect(byId("dev-guide-cli-warning").textContent).toContain("~/.codex/config.toml");
+    expect(byId("dev-guide-backup-warning").textContent).toContain("환경 변수");
+    expect(byId("dev-guide-backup-warning").textContent).toContain("다른 프로그램");
+    expect((byId("dev-guide-env-details") as HTMLDetailsElement).open).toBe(false);
+    expect(byId("dev-guide-panel").textContent).not.toContain("curl");
+
+    fireEvent.click(byId("dev-guide-tab-antigravity"));
+    expect(byId("dev-guide-cli-add").textContent).toContain("agy mcp add oort oort mcp");
+    expect(maybe("dev-guide-env-section")).toBeNull();
+    expect(byId("dev-guide-panel").textContent).not.toContain("curl");
+
+    fireEvent.click(byId("dev-guide-tab-grok_build"));
+    expect(byId("dev-guide-unverified").textContent).toContain("아직 확인하지 못했어요");
+    expect(byId("dev-guide-panel").querySelectorAll("pre")).toHaveLength(0);
+    expect(byId("dev-guide-panel").textContent).not.toContain("curl");
+
+    // (2) 만든 직후 창도 공용 표를 따르고, 직접 명령(curl)은 전용 cli 탭에만 있다.
+    await submitWith();
+    await screen.findByTestId("dev-access-reveal");
+
+    fireEvent.click(byId("dev-command-tab-claude_code"));
+    const revealCliBlock = byId("dev-command-option-stdio");
+    const revealEnvBlock = byId("dev-command-option-env");
+    expect(
+      revealCliBlock.compareDocumentPosition(revealEnvBlock) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(revealCliBlock.textContent).toContain("claude mcp add --scope user oort -- oort mcp");
+    expect((byId("dev-command-env-details") as HTMLDetailsElement).open).toBe(false);
+    expect(byId("dev-command-panel").textContent).not.toContain("curl");
+
+    fireEvent.click(byId("dev-command-tab-codex"));
+    expect(byId("dev-command-option-stdio").textContent).toContain("codex mcp add oort -- oort mcp");
+    expect(byId("dev-command-cli-warning").textContent).toContain("~/.codex/config.toml");
+    expect(byId("dev-command-env-warning").textContent).toContain("환경 변수");
+    expect(byId("dev-command-env-warning").textContent).toContain("다른 프로그램");
+    expect((byId("dev-command-env-details") as HTMLDetailsElement).open).toBe(false);
+    expect(byId("dev-command-panel").textContent).not.toContain("curl");
+
+    fireEvent.click(byId("dev-command-tab-antigravity"));
+    expect(byId("dev-command-option-stdio").textContent).toContain("agy mcp add oort oort mcp");
+    expect(byId("dev-command-cli-warning").textContent).toContain("agy mcp list");
+    expect(maybe("dev-command-option-env")).toBeNull();
+    expect(maybe("dev-command-option-helper")).toBeNull();
+    expect(byId("dev-command-panel").textContent).not.toContain("curl");
+
+    fireEvent.click(byId("dev-command-tab-grok_build"));
+    expect(byId("dev-command-unverified").textContent).toContain("아직 확인하지 못했어요");
+    expect(byId("dev-command-panel").querySelectorAll("pre")).toHaveLength(0);
+    expect(byId("dev-command-panel").textContent).not.toContain("curl");
+
+    fireEvent.click(byId("dev-command-tab-cli"));
+    expect(byId("dev-command-panel").textContent).toContain("curl");
+    expect(byId("dev-command-panel").textContent).toContain(`/v1/workspaces/${WS}/dev-access/self`);
+  });
+
+  it("외부 HTTP 주소에서는 두 화면 모두 명령·설정·프롬프트 복사가 사라지고 HTTPS와 로컬 루프백에서는 남는다", async () => {
+    // (1) 외부 HTTP 주소 (LAN IP, 원격 도메인): 배포 전·후 모두 두 화면 전 탭에서 차단
+    for (const insecureOrigin of ["http://192.168.1.25:28000", "http://oort.example.com"]) {
+      for (const cliVerified of [false, true]) {
+        setServerBase(insecureOrigin);
+        routes[`POST ${CREDENTIALS}`] = () => json(created(), 201);
+        await mountReady({ cliVerified });
+
+        for (const tool of ["claude_code", "codex", "grok_build", "antigravity"] as const) {
+          fireEvent.click(byId(`dev-guide-tab-${tool}`));
+          const guidePanel = byId("dev-guide-panel");
+          expect(within(guidePanel).getByTestId("dev-guide-unavailable"), `${insecureOrigin} guide ${tool}`).not.toBeNull();
+          expect(guidePanel.querySelectorAll("pre"), `${insecureOrigin} guide pre ${tool}`).toHaveLength(0);
+          expect(within(guidePanel).queryAllByRole("button"), `${insecureOrigin} guide btn ${tool}`).toHaveLength(0);
+          expect(guidePanel.textContent, `${insecureOrigin} guide url ${tool}`).not.toContain(insecureOrigin);
+        }
+
+        await submitWith();
+        await screen.findByTestId("dev-access-reveal");
+
+        for (const tool of ["claude_code", "codex", "grok_build", "antigravity", "cli"] as const) {
+          fireEvent.click(byId(`dev-command-tab-${tool}`));
+          const commandPanel = byId("dev-command-panel");
+          expect(within(commandPanel).getByTestId("dev-command-unavailable"), `${insecureOrigin} reveal ${tool}`).not.toBeNull();
+          expect(commandPanel.querySelectorAll("pre"), `${insecureOrigin} reveal pre ${tool}`).toHaveLength(0);
+          expect(within(commandPanel).queryAllByRole("button"), `${insecureOrigin} reveal btn ${tool}`).toHaveLength(0);
+          expect(commandPanel.textContent, `${insecureOrigin} reveal url ${tool}`).not.toContain(insecureOrigin);
+        }
+
+        cleanup();
+      }
+    }
+
+    // (2) HTTPS와 로컬 루프백 HTTP에서는 두 화면 모두 명령·설정·프롬프트 복사가 남는다.
+    for (const safeOrigin of [
+      "https://oort.example.com",
+      "http://127.0.0.1:18000",
+      "http://[::1]:3000",
+      "http://localhost:3000",
+    ]) {
+      setServerBase(safeOrigin);
+      routes[`POST ${CREDENTIALS}`] = () => json(created(), 201);
+      await mountReady();
+
+      for (const tool of ["claude_code", "codex"] as const) {
+        fireEvent.click(byId(`dev-guide-tab-${tool}`));
+        expect(maybe("dev-guide-unavailable"), `${safeOrigin} guide ${tool}`).toBeNull();
+        fireEvent.click(byId("dev-guide-env-summary"));
+        const guideBody = byId("dev-guide-env-body");
+        expect(guideBody.querySelectorAll("pre").length, `${safeOrigin} guide pre ${tool}`).toBe(4);
+        expect(within(guideBody).getAllByRole("button").length, `${safeOrigin} guide btn ${tool}`).toBe(4);
+        expect(guideBody.textContent, `${safeOrigin} guide origin ${tool}`).toContain(`${safeOrigin}/v1/mcp/me`);
+      }
+
+      await submitWith();
+      await screen.findByTestId("dev-access-reveal");
+
+      for (const tool of ["claude_code", "codex"] as const) {
+        fireEvent.click(byId(`dev-command-tab-${tool}`));
+        const commandPanel = byId("dev-command-panel");
+        expect(within(commandPanel).queryByTestId("dev-command-unavailable"), `${safeOrigin} reveal ${tool}`).toBeNull();
+        expect(commandPanel.querySelectorAll("pre").length, `${safeOrigin} reveal pre ${tool}`).toBe(4);
+        expect(within(commandPanel).getAllByRole("button").length, `${safeOrigin} reveal btn ${tool}`).toBe(4);
+        expect(commandPanel.textContent, `${safeOrigin} reveal origin ${tool}`).toContain(`${safeOrigin}/v1/mcp/me`);
+      }
+
+      fireEvent.click(byId("dev-command-tab-cli"));
+      const cliPanel = byId("dev-command-panel");
+      expect(within(cliPanel).queryByTestId("dev-command-unavailable"), `${safeOrigin} reveal cli`).toBeNull();
+      expect(cliPanel.querySelectorAll("pre").length, `${safeOrigin} reveal cli pre`).toBeGreaterThanOrEqual(2);
+      expect(within(cliPanel).getAllByRole("button").length, `${safeOrigin} reveal cli btn`).toBeGreaterThanOrEqual(2);
+      expect(cliPanel.textContent, `${safeOrigin} reveal cli origin`).toContain(
+        `${safeOrigin}/v1/workspaces/${WS}/dev-access/self`
+      );
+
+      cleanup();
+    }
+  });
+
+  it("키보드 화살표로 4개 탭을 이동하고, 영어 화면(en-US)에 새 한글 문구는 0개다", async () => {
+    await mountReady({ korean: false });
+    const guide = byId("dev-access-guide");
+    const hangul = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/;
+
+    // 화살표 키 순환 이동
+    const firstTab = byId("dev-guide-tab-claude_code");
+    firstTab.focus();
+    fireEvent.keyDown(firstTab, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(byId("dev-guide-tab-codex"));
+    fireEvent.keyDown(byId("dev-guide-tab-codex"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(byId("dev-guide-tab-grok_build"));
+    fireEvent.keyDown(byId("dev-guide-tab-grok_build"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(byId("dev-guide-tab-antigravity"));
+
+    // 영어 화면 4개 탭 전수 한글 0자 + 영어 문서 링크
+    for (const tool of ["claude_code", "codex", "grok_build", "antigravity"] as const) {
+      fireEvent.click(byId(`dev-guide-tab-${tool}`));
+      const summary = within(guide).queryByTestId("dev-guide-env-summary");
+      if (summary) fireEvent.click(summary);
+      expect(guide.textContent, tool).not.toMatch(hangul);
+      const link = within(guide).getByTestId("dev-guide-docs-link") as HTMLAnchorElement;
+      expect(link.getAttribute("href"), tool).toBe("https://app.oor7.com/docs/en/coding-tools/");
+    }
+  });
+
+  it("확인된 명령과 프롬프트는 공용 표와 안내 문서(ko/en coding-tools.md)의 글자가 같다", () => {
+    const koDocPath = resolve(process.cwd(), "../site/docs/ko/coding-tools.md");
+    const enDocPath = resolve(process.cwd(), "../site/docs/en/coding-tools.md");
+    const extractBlocks = (md: string) => {
+      const blocks: string[] = [];
+      const re = /```[a-z]*\n([\s\S]*?)```/g;
+      let match: RegExpExecArray | null;
+      while ((match = re.exec(md)) !== null) {
+        blocks.push(match[1].replace(/\n$/, ""));
+      }
+      return blocks;
+    };
+    const koBlocks = extractBlocks(readFileSync(koDocPath, "utf8"));
+    const enBlocks = extractBlocks(readFileSync(enDocPath, "utf8"));
+
+    const koSvc = createLocaleService({
+      ...resolveLocaleContext("ko-KR", { languages: ["ko-KR"] }),
+      catalog: koCatalog,
+    });
+    const enSvc = createLocaleService({
+      ...resolveLocaleContext("en-US", { languages: ["en-US"] }),
+      catalog: enCatalog,
+    });
+
+    expect(koBlocks).toContain(CONFIRMED_ENV_EXPORT_COMMAND);
+    expect(enBlocks).toContain(CONFIRMED_ENV_EXPORT_COMMAND);
+    expect(koBlocks).toContain(claudeEnvAddCommand("<서버 주소>"));
+    expect(enBlocks).toContain(claudeEnvAddCommand("<server-url>"));
+    expect(koBlocks).toContain(codexEnvAddCommand("<서버 주소>"));
+    expect(enBlocks).toContain(codexEnvAddCommand("<server-url>"));
+    for (const cmd of Object.values(CONFIRMED_CLI_ADD_COMMANDS)) {
+      expect(koBlocks).toContain(cmd);
+      expect(enBlocks).toContain(cmd);
+    }
+    expect(koBlocks).toContain(formatDevGuidePrompt(koSvc.formatMessage, "with_cli", "<서버 주소>"));
+    expect(koBlocks).toContain(formatDevGuidePrompt(koSvc.formatMessage, "without_cli", "<서버 주소>"));
+    expect(enBlocks).toContain(formatDevGuidePrompt(enSvc.formatMessage, "with_cli", "<server-url>"));
+    expect(enBlocks).toContain(formatDevGuidePrompt(enSvc.formatMessage, "without_cli", "<server-url>"));
   });
 });

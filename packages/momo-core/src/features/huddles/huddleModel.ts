@@ -315,12 +315,32 @@ export interface ChannelActiveHuddle {
 }
 
 /**
- * 채널 줄이 든 `active_huddle`을 읽는다. **없음(키가 없다) · `null` · 어긋난 모양은 모두 `null`이다** — 어긋난 값을 그럴듯하게
- * 그리지 않는다(`asHuddleLifecycleFrame`과 같은 방어). 인원이 0이면 아무도 없는 허들이라 줄에 표지를 세우지 않는다.
+ * 채널 줄이 든 허들(`listChannels`가 풀어 실은 `activeHuddle` 또는 원시 `active_huddle`)을 읽는다.
+ * **없음(키가 없다) · `null` · 어긋난 모양은 모두 `null`이다** — 어긋난 값을 그럴듯하게 그리지 않는다
+ * (`asHuddleLifecycleFrame`과 같은 방어). 인원이 0이면 아무도 없는 허들이라 줄에 표지를 세우지 않는다.
  */
 export function channelActiveHuddleOf(
-  channel: Pick<Channel, "active_huddle">
+  channel: Pick<Channel, "active_huddle" | "activeHuddle">
 ): ChannelActiveHuddle | null {
+  if (channel.activeHuddle !== undefined) {
+    const decoded: unknown = channel.activeHuddle;
+    if (typeof decoded !== "object" || decoded === null) return null;
+    const source = decoded as Record<string, unknown>;
+    const huddleId = source["huddleId"];
+    const startedAtMs = source["startedAtMs"];
+    const count = source["participantCount"];
+    const members = source["memberIds"];
+    if (typeof huddleId !== "string" || huddleId === "") return null;
+    if (typeof startedAtMs !== "number" || !Number.isFinite(startedAtMs)) return null;
+    if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1) return null;
+    if (!Array.isArray(members) || !members.every((id) => typeof id === "string")) return null;
+    return {
+      huddleId,
+      startedAtMs,
+      participantCount: count,
+      memberIds: (members as string[]).slice(0, 3),
+    };
+  }
   const value: unknown = channel.active_huddle;
   if (typeof value !== "object" || value === null) return null;
   const source = value as Record<string, unknown>;

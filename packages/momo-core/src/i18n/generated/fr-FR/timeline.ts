@@ -240,6 +240,130 @@ export const catalog: MessageCatalog = {
       "value": "En cours"
     }
   ],
+  "timeline.notice.outboundPrivateStarted": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a activé les notifications externes pour ce canal privé · Hôte : "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    }
+  ],
+  "timeline.notice.outboundPrivateStartedUnknownHost": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a activé les notifications externes pour ce canal privé"
+    }
+  ],
+  "timeline.notice.outboundPrivateStopped": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a désactivé les notifications externes pour ce canal privé"
+    }
+  ],
+  "timeline.notice.signalAssigneeChanged": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a confié les signaux à "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "timeline.notice.signalRepoAdded": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a ajouté "
+    },
+    {
+      "type": 1,
+      "value": "repo"
+    },
+    {
+      "type": 0,
+      "value": " aux dépôts autorisés pour les signaux"
+    }
+  ],
+  "timeline.notice.signalStagePromotedPr": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a élevé l'automatisation des signaux jusqu'à la PR"
+    }
+  ],
+  "timeline.notice.stageNotifyOnly": [
+    {
+      "type": 0,
+      "value": "Notification seule"
+    }
+  ],
+  "timeline.notice.stagePullRequest": [
+    {
+      "type": 0,
+      "value": "Jusqu'à la PR"
+    }
+  ],
+  "timeline.notice.stageTriageAndWork": [
+    {
+      "type": 0,
+      "value": "Tri et création de tâche"
+    }
+  ],
+  "timeline.notice.unknownActor": [
+    {
+      "type": 0,
+      "value": "Un administrateur"
+    }
+  ],
+  "timeline.notice.unknownAgent": [
+    {
+      "type": 0,
+      "value": "un agent"
+    }
+  ],
+  "timeline.notice.unknownRepo": [
+    {
+      "type": 0,
+      "value": "un dépôt"
+    }
+  ],
   "timeline.requestWord.cancelled": [
     {
       "type": 0,
@@ -666,6 +790,277 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Envoyé depuis la ligne de commande ou une connexion d’outil IA"
+    }
+  ],
+  "timeline.signal.actionCloseRaw": [
+    {
+      "type": 0,
+      "value": "Fermer"
+    }
+  ],
+  "timeline.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'exécuter l'action du signal. Veuillez réessayer."
+    }
+  ],
+  "timeline.signal.actionOpenEarlierSignal": [
+    {
+      "type": 0,
+      "value": "Aller au signal précédent"
+    }
+  ],
+  "timeline.signal.actionPause": [
+    {
+      "type": 0,
+      "value": "Mettre en pause"
+    }
+  ],
+  "timeline.signal.actionRevertDecision": [
+    {
+      "type": 0,
+      "value": "Annuler la décision"
+    }
+  ],
+  "timeline.signal.actionTakeOver": [
+    {
+      "type": 0,
+      "value": "Je prends le relais"
+    }
+  ],
+  "timeline.signal.actionViewRaw": [
+    {
+      "type": 0,
+      "value": "Voir la charge brute"
+    }
+  ],
+  "timeline.signal.agentReportTag": [
+    {
+      "type": 0,
+      "value": "Rapport de l'agent"
+    }
+  ],
+  "timeline.signal.externalBadge": [
+    {
+      "type": 0,
+      "value": "Message externe"
+    }
+  ],
+  "timeline.signal.fallbackSummary": [
+    {
+      "type": 0,
+      "value": "Signal reçu depuis "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    }
+  ],
+  "timeline.signal.phoneRawNotice": [
+    {
+      "type": 0,
+      "value": "Consultez la charge brute sur le web ou sur Mac"
+    }
+  ],
+  "timeline.signal.rawExpired30d": [
+    {
+      "type": 0,
+      "value": "La charge brute a été supprimée après 30 jours. Le résumé reste disponible."
+    }
+  ],
+  "timeline.signal.rawFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la charge brute."
+    }
+  ],
+  "timeline.signal.rawLoading": [
+    {
+      "type": 0,
+      "value": "Chargement de la charge masquée…"
+    }
+  ],
+  "timeline.signal.rawMaskedCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " valeurs sensibles ont été masquées"
+    }
+  ],
+  "timeline.signal.rawMaskedNone": [
+    {
+      "type": 0,
+      "value": "Aucune valeur masquée"
+    }
+  ],
+  "timeline.signal.rawSourceUrlLabel": [
+    {
+      "type": 0,
+      "value": "URL source"
+    }
+  ],
+  "timeline.signal.rawTitle": [
+    {
+      "type": 0,
+      "value": "Charge brute masquée"
+    }
+  ],
+  "timeline.signal.rawTruncated16k": [
+    {
+      "type": 0,
+      "value": "Les chaînes dépassant 16KiB ont été tronquées"
+    }
+  ],
+  "timeline.signal.rawUnauthorized": [
+    {
+      "type": 0,
+      "value": "Seuls les membres de ce canal peuvent voir la charge brute."
+    }
+  ],
+  "timeline.signal.statusAwaitingMerge": [
+    {
+      "type": 0,
+      "value": "En attente de validation par "
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    }
+  ],
+  "timeline.signal.statusDismissedDuplicate": [
+    {
+      "type": 0,
+      "value": "Doublon → Signal précédent"
+    }
+  ],
+  "timeline.signal.statusDismissedNotTask": [
+    {
+      "type": 0,
+      "value": "Pas une tâche · "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "timeline.signal.statusFailed": [
+    {
+      "type": 0,
+      "value": "Échec · "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "timeline.signal.statusHandedOff": [
+    {
+      "type": 0,
+      "value": "Transféré à "
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    }
+  ],
+  "timeline.signal.statusPausedAutomation": [
+    {
+      "type": 0,
+      "value": "Automatisation en pause"
+    }
+  ],
+  "timeline.signal.statusPausedLimit": [
+    {
+      "type": 0,
+      "value": "En attente (limite atteinte)"
+    }
+  ],
+  "timeline.signal.statusPrOpened": [
+    {
+      "type": 0,
+      "value": "PR #"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " ouverte"
+    }
+  ],
+  "timeline.signal.statusReceived": [
+    {
+      "type": 0,
+      "value": "Reçu"
+    }
+  ],
+  "timeline.signal.statusResolvedMerged": [
+    {
+      "type": 0,
+      "value": "Terminé · Fusionné"
+    }
+  ],
+  "timeline.signal.statusTriaging": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " examine"
+    }
+  ],
+  "timeline.signal.statusWorking": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " travaille"
+    }
+  ],
+  "timeline.signal.statusWorkingStep": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " travaille · "
+    },
+    {
+      "type": 1,
+      "value": "step"
+    }
+  ],
+  "timeline.signal.statusWorkOpened": [
+    {
+      "type": 0,
+      "value": "Tâche #"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " · Responsable "
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    }
+  ],
+  "timeline.signal.testBadge": [
+    {
+      "type": 0,
+      "value": "Signal de test"
     }
   ],
   "timeline.triggerChip.labelDeclined": [

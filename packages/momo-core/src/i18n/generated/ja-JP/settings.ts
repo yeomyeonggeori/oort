@@ -930,6 +930,12 @@ export const catalog: MessageCatalog = {
       "value": "この接続の使用先"
     }
   ],
+  "settings.appearance.followingWorkspaceDefault": [
+    {
+      "type": 0,
+      "value": "ワークスペースの既定の見た目を使っています"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -1682,6 +1688,404 @@ export const catalog: MessageCatalog = {
       "value": "注意"
     }
   ],
+  "settings.buttonShape.description": [
+    {
+      "type": 0,
+      "value": "ボタン、アイコンボタン、送信ボタンの角に適用されます。"
+    }
+  ],
+  "settings.buttonShape.groupLegend": [
+    {
+      "type": 0,
+      "value": "ボタンの形"
+    }
+  ],
+  "settings.buttonShape.label": [
+    {
+      "type": 0,
+      "value": "ボタンの形"
+    }
+  ],
+  "settings.buttonShape.persistNote": [
+    {
+      "type": 0,
+      "value": "テーマを変えてもボタンの形はそのまま残ります。"
+    }
+  ],
+  "settings.buttonShape.phoneNote": [
+    {
+      "type": 0,
+      "value": "ヘッダーの丸いガラスボタンと吹き出しはそのままです。"
+    }
+  ],
+  "settings.buttonShape.pill": [
+    {
+      "type": 0,
+      "value": "ピル"
+    }
+  ],
+  "settings.buttonShape.reset": [
+    {
+      "type": 0,
+      "value": "初期値に戻す"
+    }
+  ],
+  "settings.buttonShape.rounded": [
+    {
+      "type": 0,
+      "value": "角丸"
+    }
+  ],
+  "settings.buttonShape.samplePrimary": [
+    {
+      "type": 0,
+      "value": "保存"
+    }
+  ],
+  "settings.buttonShape.square": [
+    {
+      "type": 0,
+      "value": "四角"
+    }
+  ],
+  "settings.buttonShape.title": [
+    {
+      "type": 0,
+      "value": "パーツの形"
+    }
+  ],
+  "settings.claudeAssist.cancelAction": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "settings.claudeAssist.cardDesc": [
+    {
+      "type": 0,
+      "value": "許可画面で確認して押したときだけ、この Mac の Claude Code に読み取り専用接続を追加します。"
+    }
+  ],
+  "settings.claudeAssist.cardTitle": [
+    {
+      "type": 0,
+      "value": "Claude Code にすぐ接続"
+    }
+  ],
+  "settings.claudeAssist.checking": [
+    {
+      "type": 0,
+      "value": "この Mac の Claude Code を確認しています。"
+    }
+  ],
+  "settings.claudeAssist.cleanupServerFailed": [
+    {
+      "type": 0,
+      "value": "作成したサーバー接続を自動で削除できませんでした。下の接続一覧から手動で削除してください。"
+    }
+  ],
+  "settings.claudeAssist.cleanupStoreFailed": [
+    {
+      "type": 0,
+      "value": "この Mac に一時保存した項目を自動で削除できませんでした。"
+    }
+  ],
+  "settings.claudeAssist.connectAction": [
+    {
+      "type": 0,
+      "value": "接続"
+    }
+  ],
+  "settings.claudeAssist.connectedAnnounce": [
+    {
+      "type": 0,
+      "value": "Claude Code に読み取り接続を追加しました。"
+    }
+  ],
+  "settings.claudeAssist.connectedSummary": [
+    {
+      "type": 0,
+      "value": "この Mac の Claude Code に読み取り接続が設定されています。"
+    }
+  ],
+  "settings.claudeAssist.connecting": [
+    {
+      "type": 0,
+      "value": "接続中"
+    }
+  ],
+  "settings.claudeAssist.dialogDesc": [
+    {
+      "type": 0,
+      "value": "下の 7 項目を確認し、接続を押したときだけ実行されます。"
+    }
+  ],
+  "settings.claudeAssist.dialogTitle": [
+    {
+      "type": 0,
+      "value": "Claude Code に読み取り接続を追加"
+    }
+  ],
+  "settings.claudeAssist.disconnectAction": [
+    {
+      "type": 0,
+      "value": "接続を切る"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code: 設定から項目を削除できませんでした。"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code: アプリが追加した項目を削除しました。"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code: 変更していません。"
+    }
+  ],
+  "settings.claudeAssist.disconnectedNotice": [
+    {
+      "type": 0,
+      "value": "Claude Code との接続を切りました。"
+    }
+  ],
+  "settings.claudeAssist.disconnecting": [
+    {
+      "type": 0,
+      "value": "切断中"
+    }
+  ],
+  "settings.claudeAssist.disconnectPartialNotice": [
+    {
+      "type": 0,
+      "value": "一部の整理が完了しませんでした。下のサーバー・アプリ保存領域・ツールの結果を確認してください。"
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "サーバー: 接続を失効できませんでした。下の接続一覧を確認してください。"
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "サーバー: 接続を失効しました。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "アプリ保存領域: この Mac の保存項目を削除できませんでした。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "アプリ保存領域: この Mac の保存項目を削除しました。"
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "アプリ保存領域: 変更していません。"
+    }
+  ],
+  "settings.claudeAssist.itemCommandLabel": [
+    {
+      "type": 0,
+      "value": "実行するコマンド"
+    }
+  ],
+  "settings.claudeAssist.itemCommandNote": [
+    {
+      "type": 0,
+      "value": "接続を押すと生成される接続 ID が "
+    },
+    {
+      "type": 1,
+      "value": "placeholder"
+    },
+    {
+      "type": 0,
+      "value": " に入ります。秘密の値はコマンドに含まれません。"
+    }
+  ],
+  "settings.claudeAssist.itemPasswordLabel": [
+    {
+      "type": 0,
+      "value": "現在のパスワードを確認"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeLabel": [
+    {
+      "type": 0,
+      "value": "切断する方法"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeValue": [
+    {
+      "type": 0,
+      "value": "このカードの「接続を切る」（サーバー・アプリ保存領域・アプリが追加した Claude Code 項目の削除）、下の接続一覧からの削除、またはパスワード変更でいつでも切断できます。"
+    }
+  ],
+  "settings.claudeAssist.itemScopeLabel": [
+    {
+      "type": 0,
+      "value": "この接続でできること"
+    }
+  ],
+  "settings.claudeAssist.itemScopeValue": [
+    {
+      "type": 0,
+      "value": "読み取りのみ · 全チャンネル · "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "日後に期限切れ（送信・編集・削除は不可）"
+    }
+  ],
+  "settings.claudeAssist.itemStorageLabel": [
+    {
+      "type": 0,
+      "value": "値の保存場所"
+    }
+  ],
+  "settings.claudeAssist.itemStorageValue": [
+    {
+      "type": 0,
+      "value": "この Mac の oort アプリデータフォルダ（このアカウントのみ読み取り可能なファイル）に保存します。Claude Code の設定には値ではなくヘルパーコマンドのみが入り、同じアカウントの他プロセスはヘルパーを呼び出して値を読むことができます。"
+    }
+  ],
+  "settings.claudeAssist.itemToolLabel": [
+    {
+      "type": 0,
+      "value": "ツールと実行ファイルパス"
+    }
+  ],
+  "settings.claudeAssist.itemToolValue": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "settings.claudeAssist.manualFailedTitle": [
+    {
+      "type": 0,
+      "value": "自動設定できませんでした: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.claudeAssist.manualGuidance": [
+    {
+      "type": 0,
+      "value": "下の「新しい接続を作成」で読み取り専用接続を作成し、案内に沿って Claude Code へ手動で追加してください。"
+    }
+  ],
+  "settings.claudeAssist.manualToggle": [
+    {
+      "type": 0,
+      "value": "手動で行うには"
+    }
+  ],
+  "settings.claudeAssist.openAction": [
+    {
+      "type": 0,
+      "value": "Claude Code に接続する"
+    }
+  ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "明示的な許可がないため自動接続を実行しませんでした。"
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "実機確認が終わるまでこのビルドでは自動接続を実行できません。"
+    }
+  ],
+  "settings.claudeAssist.reasonCliFailed": [
+    {
+      "type": 0,
+      "value": "同じ名前（oort）の項目がすでにあるか、Claude Code がコマンドを拒否しました。"
+    }
+  ],
+  "settings.claudeAssist.reasonCliMissing": [
+    {
+      "type": 0,
+      "value": "この Mac で Claude Code の実行ファイルが見つかりませんでした。"
+    }
+  ],
+  "settings.claudeAssist.reasonCliTimeout": [
+    {
+      "type": 0,
+      "value": "Claude Code コマンドが制限時間内に完了しませんでした。"
+    }
+  ],
+  "settings.claudeAssist.reasonEndpointNotAllowed": [
+    {
+      "type": 0,
+      "value": "暗号化されていない外部サーバーアドレスでは自動接続を実行しません。"
+    }
+  ],
+  "settings.claudeAssist.reasonHelperPathNotAllowed": [
+    {
+      "type": 0,
+      "value": "アプリの実行ファイルパスが安全ルールを満たしませんでした。"
+    }
+  ],
+  "settings.claudeAssist.reasonLegacyNotRetired": [
+    {
+      "type": 0,
+      "value": "以前の接続の整理がまだ完了していません。"
+    }
+  ],
+  "settings.claudeAssist.reasonPreviewPathChanged": [
+    {
+      "type": 0,
+      "value": "プレビューと実行の間で実行ファイルパスが変わったため停止しました。"
+    }
+  ],
+  "settings.claudeAssist.reasonStoreFailed": [
+    {
+      "type": 0,
+      "value": "この Mac のアプリ保存領域に接続値を書き込めませんでした。"
+    }
+  ],
+  "settings.claudeAssist.reasonUnsupported": [
+    {
+      "type": 0,
+      "value": "この環境では Claude Code 自動接続に対応していません。"
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "確認ダイアログでキャンセルされたため接続しませんでした。"
+    }
+  ],
+  "settings.claudeAssist.unverifiedNote": [
+    {
+      "type": 0,
+      "value": "実機呼び出しの確認が終わるまで自動接続ボタンは開きません。下から手動で接続を作成してください。"
+    }
+  ],
   "settings.desktopNotif.approvalDesc": [
     {
       "type": 0,
@@ -2216,6 +2620,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "使用するツール"
+    }
+  ],
+  "settings.devAccess.guideDescription": [
+    {
+      "type": 0,
+      "value": "接続を作成した後でも、ツールごとの確認済みコマンドとプロンプトをここから再コピーできます。実際のトークンやパスワードは含まれません。"
+    }
+  ],
+  "settings.devAccess.guideTabsLabel": [
+    {
+      "type": 0,
+      "value": "コーディングツール別の接続案内"
+    }
+  ],
+  "settings.devAccess.guideTitle": [
+    {
+      "type": 0,
+      "value": "コーディングツールの接続方法"
     }
   ],
   "settings.devAccess.howToAddHeading": [
@@ -3557,6 +3979,12 @@ export const catalog: MessageCatalog = {
       "value": "なし"
     }
   ],
+  "settings.macHost.adaptersUnknown": [
+    {
+      "type": 0,
+      "value": "確認できません"
+    }
+  ],
   "settings.macHost.description": [
     {
       "type": 0,
@@ -3705,6 +4133,50 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "再起動中"
+    }
+  ],
+  "settings.macHost.resyncCancelAction": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "settings.macHost.resyncedTools": [
+    {
+      "type": 0,
+      "value": "許可ツールを再同期しました。"
+    }
+  ],
+  "settings.macHost.resyncingTools": [
+    {
+      "type": 0,
+      "value": "同期中"
+    }
+  ],
+  "settings.macHost.resyncRunningConfirm": [
+    {
+      "type": 0,
+      "value": "実行中のリモート作業が"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件あります。再同期すると作業ホストが再起動され、進行中のリモート作業が中断されることがあります。続けますか？"
+    }
+  ],
+  "settings.macHost.resyncToolsAction": [
+    {
+      "type": 0,
+      "value": "再同期"
+    }
+  ],
+  "settings.macHost.resyncUnknownRunningConfirm": [
+    {
+      "type": 0,
+      "value": "実行中のリモート作業を確認できませんでした。再同期すると作業ホストが再起動されます。続けますか？"
     }
   ],
   "settings.macHost.revokedChip": [
@@ -4536,6 +5008,12 @@ export const catalog: MessageCatalog = {
       "value": "プロフィール"
     }
   ],
+  "settings.navD.sectionSecurity": [
+    {
+      "type": 0,
+      "value": "セキュリティ"
+    }
+  ],
   "settings.navD.sectionUpdates": [
     {
       "type": 0,
@@ -4788,6 +5266,394 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "キーを表示"
+    }
+  ],
+  "settings.security.adminBillingOwner": [
+    {
+      "type": 0,
+      "value": "請求主体"
+    }
+  ],
+  "settings.security.adminBroadPermissions": [
+    {
+      "type": 0,
+      "value": "広い権限"
+    }
+  ],
+  "settings.security.adminKeyGenerations": [
+    {
+      "type": 0,
+      "value": "キー世代"
+    }
+  ],
+  "settings.security.adminRevocationFailures": [
+    {
+      "type": 0,
+      "value": "失効待ち等の失敗"
+    }
+  ],
+  "settings.security.adminStaleCredentials": [
+    {
+      "type": 0,
+      "value": "古い資格情報"
+    }
+  ],
+  "settings.security.adminTwoFactorAuth": [
+    {
+      "type": 0,
+      "value": "2段階認証"
+    }
+  ],
+  "settings.security.adminUnownedResources": [
+    {
+      "type": 0,
+      "value": "所有者不在"
+    }
+  ],
+  "settings.security.aliasLabel": [
+    {
+      "type": 0,
+      "value": "別名 "
+    },
+    {
+      "type": 1,
+      "value": "alias"
+    }
+  ],
+  "settings.security.auditAdminHeading": [
+    {
+      "type": 0,
+      "value": "セキュリティ点検 · 管理者点検"
+    }
+  ],
+  "settings.security.auditPersonalHeading": [
+    {
+      "type": 0,
+      "value": "セキュリティ点検 · 個人点検"
+    }
+  ],
+  "settings.security.auditReadOnlyNote": [
+    {
+      "type": 0,
+      "value": "読み取り専用の点検です。ここでは直接設定を変更せず、必要な設定画面へ移動します。"
+    }
+  ],
+  "settings.security.auditTitle": [
+    {
+      "type": 0,
+      "value": "セキュリティ点検"
+    }
+  ],
+  "settings.security.checkedAt": [
+    {
+      "type": 0,
+      "value": "確認 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.detailActionRequired": [
+    {
+      "type": 0,
+      "value": "キー世代の確認が必要です"
+    }
+  ],
+  "settings.security.detailCount": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件確認済み"
+    }
+  ],
+  "settings.security.detailNoData": [
+    {
+      "type": 0,
+      "value": "確認できる資料なし"
+    }
+  ],
+  "settings.security.detailRotationRecommended": [
+    {
+      "type": 0,
+      "value": "キー世代の更新を推奨します"
+    }
+  ],
+  "settings.security.detailServerOrigin": [
+    {
+      "type": 0,
+      "value": "サーバー設定由来のチームキー "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件確認済み"
+    }
+  ],
+  "settings.security.detailVerifiedOk": [
+    {
+      "type": 0,
+      "value": "確認済み"
+    }
+  ],
+  "settings.security.detailVerifiedZero": [
+    {
+      "type": 0,
+      "value": "0件確認済み"
+    }
+  ],
+  "settings.security.forbidden": [
+    {
+      "type": 0,
+      "value": "このワークスペースのセキュリティ状態を表示する権限がありません。"
+    }
+  ],
+  "settings.security.goToSetting": [
+    {
+      "type": 0,
+      "value": "設定へ移動"
+    }
+  ],
+  "settings.security.holderUnknown": [
+    {
+      "type": 0,
+      "value": "不明なメンバー"
+    }
+  ],
+  "settings.security.lastChecked": [
+    {
+      "type": 0,
+      "value": "最終確認 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.lastUsed": [
+    {
+      "type": 0,
+      "value": "最終使用 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.lastUsedNoData": [
+    {
+      "type": 0,
+      "value": "最終使用: 確認できる資料なし"
+    }
+  ],
+  "settings.security.loadFailed": [
+    {
+      "type": 0,
+      "value": "セキュリティ状態を読み込めませんでした。"
+    }
+  ],
+  "settings.security.myVaultDescription": [
+    {
+      "type": 0,
+      "value": "自分の接続と最終使用・確認時刻を確認します。別名と請求情報は本人にのみ表示されます。"
+    }
+  ],
+  "settings.security.myVaultEmpty": [
+    {
+      "type": 0,
+      "value": "確認された個人接続はありません。"
+    }
+  ],
+  "settings.security.myVaultNoData": [
+    {
+      "type": 0,
+      "value": "確認できる資料なし"
+    }
+  ],
+  "settings.security.myVaultTitle": [
+    {
+      "type": 0,
+      "value": "マイ保管庫"
+    }
+  ],
+  "settings.security.noAlias": [
+    {
+      "type": 0,
+      "value": "別名なし"
+    }
+  ],
+  "settings.security.openFromAiHub": [
+    {
+      "type": 0,
+      "value": "セキュリティ保管庫を開く"
+    }
+  ],
+  "settings.security.openModelsKeys": [
+    {
+      "type": 0,
+      "value": "モデルとキーへ移動"
+    }
+  ],
+  "settings.security.personalMyAppPermissions": [
+    {
+      "type": 0,
+      "value": "アプリ権限"
+    }
+  ],
+  "settings.security.personalMyDevices": [
+    {
+      "type": 0,
+      "value": "デバイス"
+    }
+  ],
+  "settings.security.personalMyEntitlements": [
+    {
+      "type": 0,
+      "value": "利用権"
+    }
+  ],
+  "settings.security.personalMyTools": [
+    {
+      "type": 0,
+      "value": "ツール"
+    }
+  ],
+  "settings.security.personalRecentCredentialUse": [
+    {
+      "type": 0,
+      "value": "最近の資格情報利用"
+    }
+  ],
+  "settings.security.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "settings.security.revoke": [
+    {
+      "type": 0,
+      "value": "失効"
+    }
+  ],
+  "settings.security.signalDanger": [
+    {
+      "type": 0,
+      "value": "要対応"
+    }
+  ],
+  "settings.security.signalNoData": [
+    {
+      "type": 0,
+      "value": "確認できる資料なし"
+    }
+  ],
+  "settings.security.signalOk": [
+    {
+      "type": 0,
+      "value": "正常"
+    }
+  ],
+  "settings.security.signalWarn": [
+    {
+      "type": 0,
+      "value": "要確認"
+    }
+  ],
+  "settings.security.statusActive": [
+    {
+      "type": 0,
+      "value": "有効"
+    }
+  ],
+  "settings.security.statusRevoked": [
+    {
+      "type": 0,
+      "value": "失効済み"
+    }
+  ],
+  "settings.security.teamAssignedTitle": [
+    {
+      "type": 0,
+      "value": "割り当て済み個人キー"
+    }
+  ],
+  "settings.security.teamKeyOriginServer": [
+    {
+      "type": 0,
+      "value": "サーバー設定由来のチームキー"
+    }
+  ],
+  "settings.security.teamKeyOriginWorkspace": [
+    {
+      "type": 0,
+      "value": "ワークスペースチームキー"
+    }
+  ],
+  "settings.security.teamKeyRoleBackup": [
+    {
+      "type": 0,
+      "value": "バックアップ"
+    }
+  ],
+  "settings.security.teamKeyRolePrimary": [
+    {
+      "type": 0,
+      "value": "プライマリ"
+    }
+  ],
+  "settings.security.teamPresenceConnected": [
+    {
+      "type": 0,
+      "value": "個人接続あり"
+    }
+  ],
+  "settings.security.teamPresenceNone": [
+    {
+      "type": 0,
+      "value": "個人接続なし"
+    }
+  ],
+  "settings.security.teamPresenceSuspended": [
+    {
+      "type": 0,
+      "value": "ワークスペース利用停止中"
+    }
+  ],
+  "settings.security.teamPresenceTitle": [
+    {
+      "type": 0,
+      "value": "個人接続の有無"
+    }
+  ],
+  "settings.security.teamVaultDescription": [
+    {
+      "type": 0,
+      "value": "ワークスペースのオーナー・管理者がチームキーの出所、割り当て状況、個人接続の有無を確認します。他人の別名や原文は表示されません。"
+    }
+  ],
+  "settings.security.teamVaultEmpty": [
+    {
+      "type": 0,
+      "value": "確認されたチーム項目はありません。"
+    }
+  ],
+  "settings.security.teamVaultTitle": [
+    {
+      "type": 0,
+      "value": "チーム保管庫"
+    }
+  ],
+  "settings.security.unavailable": [
+    {
+      "type": 0,
+      "value": "このサーバーはセキュリティ保管庫の読み取りにまだ対応していません。"
     }
   ],
   "settings.shellD.backToApp": [
@@ -5874,6 +6740,12 @@ export const catalog: MessageCatalog = {
       "value": "このMacはすでにホストとして登録されています。一覧を再読み込みしてください。"
     }
   ],
+  "settings.thisMac.errorConfigUnreadable": [
+    {
+      "type": 0,
+      "value": "この Mac の作業ホスト設定ファイルを読み込めませんでした。登録情報を消去して再登録してください。"
+    }
+  ],
   "settings.thisMac.errorDefault": [
     {
       "type": 0,
@@ -5898,10 +6770,22 @@ export const catalog: MessageCatalog = {
       "value": "ACPアダプターが見つかりませんでした。claude-agent-acpまたはcodex-acpをインストールして再確認してください。"
     }
   ],
+  "settings.thisMac.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "この Mac はまだ作業ホストとして登録されていません。"
+    }
+  ],
   "settings.thisMac.errorNotSignedIn": [
     {
       "type": 0,
       "value": "ログインの有効期限が切れました。再度ログインしてから登録してください。"
+    }
+  ],
+  "settings.thisMac.errorOtherAccount": [
+    {
+      "type": 0,
+      "value": "この Mac を登録したアカウントでのみ変更できます。"
     }
   ],
   "settings.thisMac.errorRegisterFailed": [
@@ -5920,6 +6804,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このビルドには作業ホストプログラムが含まれていません。"
+    }
+  ],
+  "settings.thisMac.errorSyncToolsEmpty": [
+    {
+      "type": 0,
+      "value": "対応ツールが見つからなかったため、許可リストは変更しませんでした。ツールをインストールしてから再同期してください。"
     }
   ],
   "settings.thisMac.errorTimeout": [
@@ -6300,6 +7190,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "利用可能"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentDefault": [
+    {
+      "type": 0,
+      "value": "テーマの既定"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentGamram": [
+    {
+      "type": 0,
+      "value": "オリーブ"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentHongyeom": [
+    {
+      "type": 0,
+      "value": "紅炎"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentHyeseong": [
+    {
+      "type": 0,
+      "value": "彗星"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentLabel": [
+    {
+      "type": 0,
+      "value": "アクセントカラー"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentSeongun": [
+    {
+      "type": 0,
+      "value": "星雲"
+    }
+  ],
+  "settings.workspace.defaultAppearanceCleared": [
+    {
+      "type": 0,
+      "value": "ワークスペースの既定のテーマを解除しました。"
+    }
+  ],
+  "settings.workspace.defaultAppearanceDescription": [
+    {
+      "type": 0,
+      "value": "テーマを選んでいない端末にのみ適用されます。カラーモードは各端末の設定に従います。"
+    }
+  ],
+  "settings.workspace.defaultAppearanceReset": [
+    {
+      "type": 0,
+      "value": "既定に戻す"
+    }
+  ],
+  "settings.workspace.defaultAppearanceSaved": [
+    {
+      "type": 0,
+      "value": "ワークスペースの既定のテーマを保存しました。"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeDawnsky": [
+    {
+      "type": 0,
+      "value": "夜明け空"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeGraphite": [
+    {
+      "type": 0,
+      "value": "グラファイト"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeLabel": [
+    {
+      "type": 0,
+      "value": "テーマ"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeNoeul": [
+    {
+      "type": 0,
+      "value": "夕焼け帯"
+    }
+  ],
+  "settings.workspace.defaultAppearanceTitle": [
+    {
+      "type": 0,
+      "value": "既定のテーマ"
+    }
+  ],
+  "settings.workspace.defaultAppearanceWallpaperLabel": [
+    {
+      "type": 0,
+      "value": "壁紙"
+    }
+  ],
+  "settings.workspace.defaultAppearanceWallpaperNone": [
+    {
+      "type": 0,
+      "value": "なし"
     }
   ],
   "settings.workTier.cloudTarget": [

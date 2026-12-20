@@ -2237,6 +2237,12 @@ export const catalog: MessageCatalog = {
       "value": "프로필 설정 열기"
     }
   ],
+  "timeline.commandSuggest.openSecurity": [
+    {
+      "type": 0,
+      "value": "보안 설정 열기"
+    }
+  ],
   "timeline.commandSuggest.openShortcuts": [
     {
       "type": 0,
@@ -2337,6 +2343,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "프로필 설정"
+    }
+  ],
+  "timeline.commandSuggest.targetSecurity": [
+    {
+      "type": 0,
+      "value": "보안 설정"
     }
   ],
   "timeline.commandSuggest.targetShortcuts": [
@@ -3714,6 +3726,130 @@ export const catalog: MessageCatalog = {
       "value": "보내는 중…"
     }
   ],
+  "timeline.notice.outboundPrivateStarted": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 이 비공개 채널의 외부 알림을 시작했어요 · 받는 곳: "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    }
+  ],
+  "timeline.notice.outboundPrivateStartedUnknownHost": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 이 비공개 채널의 외부 알림을 시작했어요"
+    }
+  ],
+  "timeline.notice.outboundPrivateStopped": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 이 비공개 채널의 외부 알림을 해제했어요"
+    }
+  ],
+  "timeline.notice.signalAssigneeChanged": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 신호 담당을 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "("
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    },
+    {
+      "type": 0,
+      "value": ")로 바꿨어요"
+    }
+  ],
+  "timeline.notice.signalRepoAdded": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 신호 허용 저장소에 "
+    },
+    {
+      "type": 1,
+      "value": "repo"
+    },
+    {
+      "type": 0,
+      "value": "를 추가했어요"
+    }
+  ],
+  "timeline.notice.signalStagePromotedPr": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 신호 자동 단계를 PR까지로 올렸어요"
+    }
+  ],
+  "timeline.notice.stageNotifyOnly": [
+    {
+      "type": 0,
+      "value": "알림만"
+    }
+  ],
+  "timeline.notice.stagePullRequest": [
+    {
+      "type": 0,
+      "value": "PR까지"
+    }
+  ],
+  "timeline.notice.stageTriageAndWork": [
+    {
+      "type": 0,
+      "value": "분류와 업무 열기까지"
+    }
+  ],
+  "timeline.notice.unknownActor": [
+    {
+      "type": 0,
+      "value": "관리자"
+    }
+  ],
+  "timeline.notice.unknownAgent": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "timeline.notice.unknownRepo": [
+    {
+      "type": 0,
+      "value": "저장소"
+    }
+  ],
   "timeline.pending.me": [
     {
       "type": 0,
@@ -4716,6 +4852,281 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "명령줄·AI 도구 연결로 보낸 글이에요"
+    }
+  ],
+  "timeline.signal.actionCloseRaw": [
+    {
+      "type": 0,
+      "value": "닫기"
+    }
+  ],
+  "timeline.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "요청을 처리하지 못했어요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "timeline.signal.actionOpenEarlierSignal": [
+    {
+      "type": 0,
+      "value": "앞 신호로 이동"
+    }
+  ],
+  "timeline.signal.actionPause": [
+    {
+      "type": 0,
+      "value": "멈춤"
+    }
+  ],
+  "timeline.signal.actionRevertDecision": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "timeline.signal.actionTakeOver": [
+    {
+      "type": 0,
+      "value": "내가 맡을게요"
+    }
+  ],
+  "timeline.signal.actionViewRaw": [
+    {
+      "type": 0,
+      "value": "원문 보기"
+    }
+  ],
+  "timeline.signal.agentReportTag": [
+    {
+      "type": 0,
+      "value": "에이전트 보고"
+    }
+  ],
+  "timeline.signal.externalBadge": [
+    {
+      "type": 0,
+      "value": "바깥에서 온 글"
+    }
+  ],
+  "timeline.signal.fallbackSummary": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "에서 신호가 들어왔어요"
+    }
+  ],
+  "timeline.signal.phoneRawNotice": [
+    {
+      "type": 0,
+      "value": "원문은 웹이나 맥에서 볼 수 있어요"
+    }
+  ],
+  "timeline.signal.rawExpired30d": [
+    {
+      "type": 0,
+      "value": "30일이 지나 원문은 지워졌어요. 요약 글은 남아 있어요."
+    }
+  ],
+  "timeline.signal.rawFailed": [
+    {
+      "type": 0,
+      "value": "원문을 불러오지 못했어요."
+    }
+  ],
+  "timeline.signal.rawLoading": [
+    {
+      "type": 0,
+      "value": "가려진 원문을 불러오는 중…"
+    }
+  ],
+  "timeline.signal.rawMaskedCount": [
+    {
+      "type": 0,
+      "value": "비밀로 보이는 값 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 가렸어요"
+    }
+  ],
+  "timeline.signal.rawMaskedNone": [
+    {
+      "type": 0,
+      "value": "가린 값 없음"
+    }
+  ],
+  "timeline.signal.rawSourceUrlLabel": [
+    {
+      "type": 0,
+      "value": "출처 주소"
+    }
+  ],
+  "timeline.signal.rawTitle": [
+    {
+      "type": 0,
+      "value": "가려진 원문"
+    }
+  ],
+  "timeline.signal.rawTruncated16k": [
+    {
+      "type": 0,
+      "value": "16KiB를 넘긴 문자열을 잘라 보관했어요"
+    }
+  ],
+  "timeline.signal.rawUnauthorized": [
+    {
+      "type": 0,
+      "value": "이 채널의 멤버만 원문을 볼 수 있어요."
+    }
+  ],
+  "timeline.signal.statusAwaitingMerge": [
+    {
+      "type": 1,
+      "value": "assignee"
+    },
+    {
+      "type": 0,
+      "value": " 님의 확인을 기다려요"
+    }
+  ],
+  "timeline.signal.statusDismissedDuplicate": [
+    {
+      "type": 0,
+      "value": "겹침 → 앞 신호"
+    }
+  ],
+  "timeline.signal.statusDismissedNotTask": [
+    {
+      "type": 0,
+      "value": "할 일 아님 · "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "timeline.signal.statusFailed": [
+    {
+      "type": 0,
+      "value": "실패 · "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "timeline.signal.statusHandedOff": [
+    {
+      "type": 0,
+      "value": "사람에게 넘김 · "
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    }
+  ],
+  "timeline.signal.statusPausedAutomation": [
+    {
+      "type": 0,
+      "value": "자동 실행이 멈춰 있어요"
+    }
+  ],
+  "timeline.signal.statusPausedLimit": [
+    {
+      "type": 0,
+      "value": "상한에 닿아 기다려요"
+    }
+  ],
+  "timeline.signal.statusPrOpened": [
+    {
+      "type": 0,
+      "value": "PR #"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " 올림"
+    }
+  ],
+  "timeline.signal.statusReceived": [
+    {
+      "type": 0,
+      "value": "받았어요"
+    }
+  ],
+  "timeline.signal.statusResolvedMerged": [
+    {
+      "type": 0,
+      "value": "끝 · 머지됨"
+    }
+  ],
+  "timeline.signal.statusTriaging": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "가 보는 중"
+    }
+  ],
+  "timeline.signal.statusWorking": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "가 고치는 중"
+    }
+  ],
+  "timeline.signal.statusWorkingStep": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "가 고치는 중 · "
+    },
+    {
+      "type": 1,
+      "value": "step"
+    }
+  ],
+  "timeline.signal.statusWorkOpened": [
+    {
+      "type": 0,
+      "value": "업무 #"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " · 담당 "
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    }
+  ],
+  "timeline.signal.testBadge": [
+    {
+      "type": 0,
+      "value": "시험 신호"
     }
   ],
   "timeline.spawnHost.candidateWithReason": [

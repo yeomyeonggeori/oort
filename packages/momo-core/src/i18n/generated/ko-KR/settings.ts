@@ -1779,6 +1779,12 @@ export const catalog: MessageCatalog = {
       "value": "같이 볼까요?"
     }
   ],
+  "settings.appearance.followingWorkspaceDefault": [
+    {
+      "type": 0,
+      "value": "워크스페이스 기본 모양을 쓰고 있어요"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -2751,6 +2757,404 @@ export const catalog: MessageCatalog = {
       "value": "주의"
     }
   ],
+  "settings.buttonShape.description": [
+    {
+      "type": 0,
+      "value": "단추, 아이콘 단추, 보내기 단추의 모서리에 적용돼요."
+    }
+  ],
+  "settings.buttonShape.groupLegend": [
+    {
+      "type": 0,
+      "value": "단추 모양"
+    }
+  ],
+  "settings.buttonShape.label": [
+    {
+      "type": 0,
+      "value": "단추 모양"
+    }
+  ],
+  "settings.buttonShape.persistNote": [
+    {
+      "type": 0,
+      "value": "테마를 바꿔도 단추 모양은 그대로 남아요."
+    }
+  ],
+  "settings.buttonShape.phoneNote": [
+    {
+      "type": 0,
+      "value": "머리의 둥근 유리 단추와 말풍선은 그대로예요."
+    }
+  ],
+  "settings.buttonShape.pill": [
+    {
+      "type": 0,
+      "value": "알약"
+    }
+  ],
+  "settings.buttonShape.reset": [
+    {
+      "type": 0,
+      "value": "처음 값으로"
+    }
+  ],
+  "settings.buttonShape.rounded": [
+    {
+      "type": 0,
+      "value": "둥근 네모"
+    }
+  ],
+  "settings.buttonShape.samplePrimary": [
+    {
+      "type": 0,
+      "value": "저장"
+    }
+  ],
+  "settings.buttonShape.square": [
+    {
+      "type": 0,
+      "value": "각진"
+    }
+  ],
+  "settings.buttonShape.title": [
+    {
+      "type": 0,
+      "value": "부품 모양"
+    }
+  ],
+  "settings.claudeAssist.cancelAction": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "settings.claudeAssist.cardDesc": [
+    {
+      "type": 0,
+      "value": "허락 화면에서 확인하고 누를 때만 이 맥의 Claude Code에 읽기 전용 연결을 넣어요."
+    }
+  ],
+  "settings.claudeAssist.cardTitle": [
+    {
+      "type": 0,
+      "value": "Claude Code에 바로 연결"
+    }
+  ],
+  "settings.claudeAssist.checking": [
+    {
+      "type": 0,
+      "value": "이 맥의 Claude Code를 확인하고 있어요."
+    }
+  ],
+  "settings.claudeAssist.cleanupServerFailed": [
+    {
+      "type": 0,
+      "value": "방금 만든 서버 연결을 자동으로 지우지 못했어요. 아래 연결 목록에서 직접 지워 주세요."
+    }
+  ],
+  "settings.claudeAssist.cleanupStoreFailed": [
+    {
+      "type": 0,
+      "value": "이 맥에 임시로 저장한 항목을 자동으로 지우지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.connectAction": [
+    {
+      "type": 0,
+      "value": "연결"
+    }
+  ],
+  "settings.claudeAssist.connectedAnnounce": [
+    {
+      "type": 0,
+      "value": "Claude Code 읽기 연결을 넣었어요."
+    }
+  ],
+  "settings.claudeAssist.connectedSummary": [
+    {
+      "type": 0,
+      "value": "이 맥의 Claude Code에 읽기 연결이 들어가 있어요."
+    }
+  ],
+  "settings.claudeAssist.connecting": [
+    {
+      "type": 0,
+      "value": "연결 중"
+    }
+  ],
+  "settings.claudeAssist.dialogDesc": [
+    {
+      "type": 0,
+      "value": "아래 일곱 항목을 확인한 뒤 연결을 누를 때만 실행해요."
+    }
+  ],
+  "settings.claudeAssist.dialogTitle": [
+    {
+      "type": 0,
+      "value": "Claude Code에 읽기 연결 넣기"
+    }
+  ],
+  "settings.claudeAssist.disconnectAction": [
+    {
+      "type": 0,
+      "value": "연결 끊기"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code: 설정에서 항목을 지우지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code: 앱이 넣은 항목을 지웠어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code: 변경하지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectedNotice": [
+    {
+      "type": 0,
+      "value": "Claude Code 연결을 끊었어요."
+    }
+  ],
+  "settings.claudeAssist.disconnecting": [
+    {
+      "type": 0,
+      "value": "끊는 중"
+    }
+  ],
+  "settings.claudeAssist.disconnectPartialNotice": [
+    {
+      "type": 0,
+      "value": "일부 정리가 끝나지 않았어요. 아래 서버·앱·도구 결과를 확인해 주세요."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "서버: 연결을 회수하지 못했어요. 아래 연결 목록을 확인해 주세요."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "서버: 연결을 회수했어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "앱 저장소: 이 맥의 저장 항목을 지우지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "앱 저장소: 이 맥의 저장 항목을 지웠어요."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "앱 저장소: 변경하지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.itemCommandLabel": [
+    {
+      "type": 0,
+      "value": "실행할 명령"
+    }
+  ],
+  "settings.claudeAssist.itemCommandNote": [
+    {
+      "type": 0,
+      "value": "연결을 누르면 만들어지는 연결 id가 "
+    },
+    {
+      "type": 1,
+      "value": "placeholder"
+    },
+    {
+      "type": 0,
+      "value": " 자리에 들어가고, 연결 값은 명령에 들어가지 않아요."
+    }
+  ],
+  "settings.claudeAssist.itemPasswordLabel": [
+    {
+      "type": 0,
+      "value": "현재 비밀번호 확인"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeLabel": [
+    {
+      "type": 0,
+      "value": "끊는 법"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeValue": [
+    {
+      "type": 0,
+      "value": "이 카드의 연결 끊기(서버·앱 저장소·앱이 넣은 Claude Code 항목 지우기), 아래 연결 목록의 지우기, 비밀번호 바꾸기로 언제든 끊을 수 있어요."
+    }
+  ],
+  "settings.claudeAssist.itemScopeLabel": [
+    {
+      "type": 0,
+      "value": "이 연결이 할 수 있는 일"
+    }
+  ],
+  "settings.claudeAssist.itemScopeValue": [
+    {
+      "type": 0,
+      "value": "읽기만 · 전체 채널 · "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": "일 뒤 만료 (보내기·수정·삭제 닫힘)"
+    }
+  ],
+  "settings.claudeAssist.itemStorageLabel": [
+    {
+      "type": 0,
+      "value": "값을 두는 곳"
+    }
+  ],
+  "settings.claudeAssist.itemStorageValue": [
+    {
+      "type": 0,
+      "value": "이 맥의 oort 앱 데이터 폴더(이 계정만 읽는 파일)에 저장해요. Claude Code 설정에는 값이 아니라 헬퍼 명령만 들어가며, 같은 계정의 다른 프로그램은 헬퍼를 불러 값을 읽을 수 있어요."
+    }
+  ],
+  "settings.claudeAssist.itemToolLabel": [
+    {
+      "type": 0,
+      "value": "도구와 실행 파일 경로"
+    }
+  ],
+  "settings.claudeAssist.itemToolValue": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "settings.claudeAssist.manualFailedTitle": [
+    {
+      "type": 0,
+      "value": "만들지 못했어요: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.claudeAssist.manualGuidance": [
+    {
+      "type": 0,
+      "value": "아래 새 연결 만들기에서 읽기 전용 연결을 만든 뒤 안내에 따라 Claude Code에 직접 넣어 주세요."
+    }
+  ],
+  "settings.claudeAssist.manualToggle": [
+    {
+      "type": 0,
+      "value": "직접 하려면"
+    }
+  ],
+  "settings.claudeAssist.openAction": [
+    {
+      "type": 0,
+      "value": "Claude Code에 연결하기"
+    }
+  ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "허락 확인이 없어 자동 연결을 실행하지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "실제 호출 확인이 끝나기 전에는 자동 연결을 실행할 수 없어요."
+    }
+  ],
+  "settings.claudeAssist.reasonCliFailed": [
+    {
+      "type": 0,
+      "value": "이미 같은 이름(oort)의 항목이 있거나 Claude Code가 명령을 거절했어요."
+    }
+  ],
+  "settings.claudeAssist.reasonCliMissing": [
+    {
+      "type": 0,
+      "value": "이 맥에서 Claude Code 실행 파일을 찾지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.reasonCliTimeout": [
+    {
+      "type": 0,
+      "value": "Claude Code 명령이 제한 시간 안에 끝나지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.reasonEndpointNotAllowed": [
+    {
+      "type": 0,
+      "value": "암호화되지 않은 바깥 서버 주소에는 자동 연결을 실행하지 않아요."
+    }
+  ],
+  "settings.claudeAssist.reasonHelperPathNotAllowed": [
+    {
+      "type": 0,
+      "value": "앱 실행 파일 경로가 안전 규칙을 통과하지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.reasonLegacyNotRetired": [
+    {
+      "type": 0,
+      "value": "이전 연결 정리가 아직 끝나지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.reasonPreviewPathChanged": [
+    {
+      "type": 0,
+      "value": "미리보기와 실행 사이에 실행 파일 경로가 바뀌어 멈췄어요."
+    }
+  ],
+  "settings.claudeAssist.reasonStoreFailed": [
+    {
+      "type": 0,
+      "value": "이 맥의 앱 저장소에 연결 값을 쓰지 못했어요."
+    }
+  ],
+  "settings.claudeAssist.reasonUnsupported": [
+    {
+      "type": 0,
+      "value": "이 환경에서는 Claude Code 자동 연결을 지원하지 않아요."
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "확인 창에서 취소되어 연결을 진행하지 않았어요."
+    }
+  ],
+  "settings.claudeAssist.unverifiedNote": [
+    {
+      "type": 0,
+      "value": "실제 호출 확인이 끝나기 전에는 자동 연결 단추를 열지 않아요. 아래에서 직접 연결을 만들어 써 주세요."
+    }
+  ],
   "settings.connection.noServer": [
     {
       "type": 0,
@@ -3425,6 +3829,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "쓰는 도구"
+    }
+  ],
+  "settings.devAccess.guideDescription": [
+    {
+      "type": 0,
+      "value": "연결을 만든 뒤에도 도구별로 확인된 명령과 프롬프트를 여기서 다시 복사할 수 있어요. 실제 토큰이나 비밀번호는 들어가지 않아요."
+    }
+  ],
+  "settings.devAccess.guideTabsLabel": [
+    {
+      "type": 0,
+      "value": "코딩 도구별 연결 안내"
+    }
+  ],
+  "settings.devAccess.guideTitle": [
+    {
+      "type": 0,
+      "value": "코딩 도구 연결 방법"
     }
   ],
   "settings.devAccess.howToAddHeading": [
@@ -5974,6 +6396,12 @@ export const catalog: MessageCatalog = {
       "value": "없음"
     }
   ],
+  "settings.macHost.adaptersUnknown": [
+    {
+      "type": 0,
+      "value": "확인할 수 없음"
+    }
+  ],
   "settings.macHost.description": [
     {
       "type": 0,
@@ -6122,6 +6550,50 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 켜는 중"
+    }
+  ],
+  "settings.macHost.resyncCancelAction": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "settings.macHost.resyncedTools": [
+    {
+      "type": 0,
+      "value": "허용 도구를 다시 맞췄어요."
+    }
+  ],
+  "settings.macHost.resyncingTools": [
+    {
+      "type": 0,
+      "value": "맞추는 중"
+    }
+  ],
+  "settings.macHost.resyncRunningConfirm": [
+    {
+      "type": 0,
+      "value": "돌고 있는 원격 작업이 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개 있어요. 다시 맞추면 작업 호스트가 다시 켜지며 진행 중인 원격 작업이 끊길 수 있어요. 계속할까요?"
+    }
+  ],
+  "settings.macHost.resyncToolsAction": [
+    {
+      "type": 0,
+      "value": "다시 맞추기"
+    }
+  ],
+  "settings.macHost.resyncUnknownRunningConfirm": [
+    {
+      "type": 0,
+      "value": "돌고 있는 원격 작업이 있는지 확인하지 못했어요. 다시 맞추면 작업 호스트가 다시 켜져요. 계속할까요?"
     }
   ],
   "settings.macHost.revokedChip": [
@@ -6953,6 +7425,12 @@ export const catalog: MessageCatalog = {
       "value": "프로필"
     }
   ],
+  "settings.navD.sectionSecurity": [
+    {
+      "type": 0,
+      "value": "보안"
+    }
+  ],
   "settings.navD.sectionUpdates": [
     {
       "type": 0,
@@ -7477,6 +7955,394 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "키 보기"
+    }
+  ],
+  "settings.security.adminBillingOwner": [
+    {
+      "type": 0,
+      "value": "청구 주체"
+    }
+  ],
+  "settings.security.adminBroadPermissions": [
+    {
+      "type": 0,
+      "value": "넓은 권한"
+    }
+  ],
+  "settings.security.adminKeyGenerations": [
+    {
+      "type": 0,
+      "value": "키 세대"
+    }
+  ],
+  "settings.security.adminRevocationFailures": [
+    {
+      "type": 0,
+      "value": "회수 대기 등 실패"
+    }
+  ],
+  "settings.security.adminStaleCredentials": [
+    {
+      "type": 0,
+      "value": "오래된 자격"
+    }
+  ],
+  "settings.security.adminTwoFactorAuth": [
+    {
+      "type": 0,
+      "value": "2단계 인증"
+    }
+  ],
+  "settings.security.adminUnownedResources": [
+    {
+      "type": 0,
+      "value": "주인 부재"
+    }
+  ],
+  "settings.security.aliasLabel": [
+    {
+      "type": 0,
+      "value": "별칭 "
+    },
+    {
+      "type": 1,
+      "value": "alias"
+    }
+  ],
+  "settings.security.auditAdminHeading": [
+    {
+      "type": 0,
+      "value": "보안 점검 · 관리자 점검"
+    }
+  ],
+  "settings.security.auditPersonalHeading": [
+    {
+      "type": 0,
+      "value": "보안 점검 · 내 점검"
+    }
+  ],
+  "settings.security.auditReadOnlyNote": [
+    {
+      "type": 0,
+      "value": "읽기 전용 점검이에요. 여기서 직접 상태를 바꾸지 않고 필요한 설정으로 이동해요."
+    }
+  ],
+  "settings.security.auditTitle": [
+    {
+      "type": 0,
+      "value": "보안 점검"
+    }
+  ],
+  "settings.security.checkedAt": [
+    {
+      "type": 0,
+      "value": "확인 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.detailActionRequired": [
+    {
+      "type": 0,
+      "value": "키 세대 점검이 필요해요"
+    }
+  ],
+  "settings.security.detailCount": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "건 확인됨"
+    }
+  ],
+  "settings.security.detailNoData": [
+    {
+      "type": 0,
+      "value": "확인할 자료 없음"
+    }
+  ],
+  "settings.security.detailRotationRecommended": [
+    {
+      "type": 0,
+      "value": "키 세대 교체를 권장해요"
+    }
+  ],
+  "settings.security.detailServerOrigin": [
+    {
+      "type": 0,
+      "value": "서버 설정에서 온 팀 키 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개 확인됨"
+    }
+  ],
+  "settings.security.detailVerifiedOk": [
+    {
+      "type": 0,
+      "value": "확인됨"
+    }
+  ],
+  "settings.security.detailVerifiedZero": [
+    {
+      "type": 0,
+      "value": "0건 확인됨"
+    }
+  ],
+  "settings.security.forbidden": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스의 보안 상태를 볼 권한이 없어요."
+    }
+  ],
+  "settings.security.goToSetting": [
+    {
+      "type": 0,
+      "value": "설정으로 이동"
+    }
+  ],
+  "settings.security.holderUnknown": [
+    {
+      "type": 0,
+      "value": "알 수 없는 멤버"
+    }
+  ],
+  "settings.security.lastChecked": [
+    {
+      "type": 0,
+      "value": "마지막 확인 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.lastUsed": [
+    {
+      "type": 0,
+      "value": "마지막 사용 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.lastUsedNoData": [
+    {
+      "type": 0,
+      "value": "마지막 사용: 확인할 자료 없음"
+    }
+  ],
+  "settings.security.loadFailed": [
+    {
+      "type": 0,
+      "value": "보안 상태를 불러오지 못했어요."
+    }
+  ],
+  "settings.security.myVaultDescription": [
+    {
+      "type": 0,
+      "value": "내가 받은 연결과 마지막 사용·확인 시각을 봐요. 별칭과 청구 정보는 나에게만 보여요."
+    }
+  ],
+  "settings.security.myVaultEmpty": [
+    {
+      "type": 0,
+      "value": "확인된 개인 연결 항목이 없어요."
+    }
+  ],
+  "settings.security.myVaultNoData": [
+    {
+      "type": 0,
+      "value": "확인할 자료 없음"
+    }
+  ],
+  "settings.security.myVaultTitle": [
+    {
+      "type": 0,
+      "value": "내 금고"
+    }
+  ],
+  "settings.security.noAlias": [
+    {
+      "type": 0,
+      "value": "별칭 없음"
+    }
+  ],
+  "settings.security.openFromAiHub": [
+    {
+      "type": 0,
+      "value": "보안 금고 열기"
+    }
+  ],
+  "settings.security.openModelsKeys": [
+    {
+      "type": 0,
+      "value": "모델과 키로 이동"
+    }
+  ],
+  "settings.security.personalMyAppPermissions": [
+    {
+      "type": 0,
+      "value": "앱 권한"
+    }
+  ],
+  "settings.security.personalMyDevices": [
+    {
+      "type": 0,
+      "value": "기기"
+    }
+  ],
+  "settings.security.personalMyEntitlements": [
+    {
+      "type": 0,
+      "value": "이용권"
+    }
+  ],
+  "settings.security.personalMyTools": [
+    {
+      "type": 0,
+      "value": "도구"
+    }
+  ],
+  "settings.security.personalRecentCredentialUse": [
+    {
+      "type": 0,
+      "value": "최근 자격 사용"
+    }
+  ],
+  "settings.security.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "settings.security.revoke": [
+    {
+      "type": 0,
+      "value": "회수"
+    }
+  ],
+  "settings.security.signalDanger": [
+    {
+      "type": 0,
+      "value": "조치 필요"
+    }
+  ],
+  "settings.security.signalNoData": [
+    {
+      "type": 0,
+      "value": "확인할 자료 없음"
+    }
+  ],
+  "settings.security.signalOk": [
+    {
+      "type": 0,
+      "value": "정상"
+    }
+  ],
+  "settings.security.signalWarn": [
+    {
+      "type": 0,
+      "value": "확인 필요"
+    }
+  ],
+  "settings.security.statusActive": [
+    {
+      "type": 0,
+      "value": "사용 중"
+    }
+  ],
+  "settings.security.statusRevoked": [
+    {
+      "type": 0,
+      "value": "회수됨"
+    }
+  ],
+  "settings.security.teamAssignedTitle": [
+    {
+      "type": 0,
+      "value": "배정된 개인 키"
+    }
+  ],
+  "settings.security.teamKeyOriginServer": [
+    {
+      "type": 0,
+      "value": "서버 설정에서 온 팀 키"
+    }
+  ],
+  "settings.security.teamKeyOriginWorkspace": [
+    {
+      "type": 0,
+      "value": "공간 팀 키"
+    }
+  ],
+  "settings.security.teamKeyRoleBackup": [
+    {
+      "type": 0,
+      "value": "예비"
+    }
+  ],
+  "settings.security.teamKeyRolePrimary": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
+  "settings.security.teamPresenceConnected": [
+    {
+      "type": 0,
+      "value": "개인 연결 있음"
+    }
+  ],
+  "settings.security.teamPresenceNone": [
+    {
+      "type": 0,
+      "value": "개인 연결 없음"
+    }
+  ],
+  "settings.security.teamPresenceSuspended": [
+    {
+      "type": 0,
+      "value": "공간 사용 중지됨"
+    }
+  ],
+  "settings.security.teamPresenceTitle": [
+    {
+      "type": 0,
+      "value": "개인 연결 있음 표시"
+    }
+  ],
+  "settings.security.teamVaultDescription": [
+    {
+      "type": 0,
+      "value": "공간 주인·관리자가 팀 키 출처와 배정 상태, 개인 연결 있음 표시를 확인해요. 남의 별칭과 원문은 보이지 않아요."
+    }
+  ],
+  "settings.security.teamVaultEmpty": [
+    {
+      "type": 0,
+      "value": "확인된 팀 항목이 없어요."
+    }
+  ],
+  "settings.security.teamVaultTitle": [
+    {
+      "type": 0,
+      "value": "팀 금고"
+    }
+  ],
+  "settings.security.unavailable": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 보안 금고 읽기를 지원하지 않아요."
     }
   ],
   "settings.shellD.backToApp": [
@@ -8577,6 +9443,12 @@ export const catalog: MessageCatalog = {
       "value": "이 맥은 이미 호스트로 등록돼 있어요. 목록을 다시 불러오세요."
     }
   ],
+  "settings.thisMac.errorConfigUnreadable": [
+    {
+      "type": 0,
+      "value": "이 맥의 작업 호스트 설정 파일을 읽지 못했어요. 등록 정보를 지우고 다시 등록해 주세요."
+    }
+  ],
   "settings.thisMac.errorDefault": [
     {
       "type": 0,
@@ -8601,10 +9473,22 @@ export const catalog: MessageCatalog = {
       "value": "ACP 어댑터를 찾지 못했어요. claude-agent-acp나 codex-acp를 설치한 뒤 다시 확인하세요."
     }
   ],
+  "settings.thisMac.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "이 맥이 아직 작업 호스트로 등록되지 않았어요."
+    }
+  ],
   "settings.thisMac.errorNotSignedIn": [
     {
       "type": 0,
       "value": "로그인이 만료됐어요. 다시 로그인한 뒤 등록하세요."
+    }
+  ],
+  "settings.thisMac.errorOtherAccount": [
+    {
+      "type": 0,
+      "value": "이 맥을 등록한 계정에서만 바꿀 수 있어요."
     }
   ],
   "settings.thisMac.errorRegisterFailed": [
@@ -8623,6 +9507,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 빌드에는 작업 호스트 프로그램이 없어요."
+    }
+  ],
+  "settings.thisMac.errorSyncToolsEmpty": [
+    {
+      "type": 0,
+      "value": "지금 찾은 도구가 없어 허용 목록을 바꾸지 않았어요. 도구를 설치한 뒤 다시 맞춰 주세요."
     }
   ],
   "settings.thisMac.errorTimeout": [
@@ -10278,6 +11168,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "새 워크스페이스 만들기"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentDefault": [
+    {
+      "type": 0,
+      "value": "테마 기본"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentGamram": [
+    {
+      "type": 0,
+      "value": "감람"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentHongyeom": [
+    {
+      "type": 0,
+      "value": "홍염"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentHyeseong": [
+    {
+      "type": 0,
+      "value": "혜성"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentLabel": [
+    {
+      "type": 0,
+      "value": "강조색"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentSeongun": [
+    {
+      "type": 0,
+      "value": "성운"
+    }
+  ],
+  "settings.workspace.defaultAppearanceCleared": [
+    {
+      "type": 0,
+      "value": "워크스페이스 기본 테마를 지웠어요."
+    }
+  ],
+  "settings.workspace.defaultAppearanceDescription": [
+    {
+      "type": 0,
+      "value": "직접 테마를 고르지 않은 기기에만 적용돼요. 색 모드는 각 기기의 설정을 따라요."
+    }
+  ],
+  "settings.workspace.defaultAppearanceReset": [
+    {
+      "type": 0,
+      "value": "기본으로"
+    }
+  ],
+  "settings.workspace.defaultAppearanceSaved": [
+    {
+      "type": 0,
+      "value": "워크스페이스 기본 테마를 저장했어요."
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeDawnsky": [
+    {
+      "type": 0,
+      "value": "새벽하늘"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeGraphite": [
+    {
+      "type": 0,
+      "value": "흑연"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeLabel": [
+    {
+      "type": 0,
+      "value": "테마"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeNoeul": [
+    {
+      "type": 0,
+      "value": "노을띠"
+    }
+  ],
+  "settings.workspace.defaultAppearanceTitle": [
+    {
+      "type": 0,
+      "value": "기본 테마"
+    }
+  ],
+  "settings.workspace.defaultAppearanceWallpaperLabel": [
+    {
+      "type": 0,
+      "value": "배경화면"
+    }
+  ],
+  "settings.workspace.defaultAppearanceWallpaperNone": [
+    {
+      "type": 0,
+      "value": "없음"
     }
   ],
   "settings.workspace.generalDescription": [

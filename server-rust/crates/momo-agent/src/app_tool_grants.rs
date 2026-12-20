@@ -114,6 +114,21 @@ pub async fn load_app_tool_grants_in_tx(
         .collect()
 }
 
+/// Agent-scoped wrapper around [`load_app_tool_grants_in_tx`] (#7658 · ADR-0229 D1-8 · R18):
+/// an archived team agent always receives zero app tool grants even while the
+/// underlying `plugin_grant` rows remain preserved in the database.
+pub async fn load_app_tool_grants_for_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    delegated_member_id: Uuid,
+) -> Result<Vec<AppToolGrant>, DbError> {
+    if crate::team_lifecycle::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await? {
+        return Ok(Vec::new());
+    }
+    load_app_tool_grants_in_tx(conn, workspace_id, delegated_member_id).await
+}
+
 /// Write the evidence onto a job payload. Called only for an agent that has
 /// apps attached (`agent.connector_owner_human_id`): an ordinary agent's job
 /// carries no key at all, so a person's consents are not copied into jobs that

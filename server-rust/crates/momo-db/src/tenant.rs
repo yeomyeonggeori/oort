@@ -20,6 +20,12 @@ use crate::error::DbError;
 
 tokio::task_local! {
     /// ADR-0217: server-authenticated agent, never a request argument.
+    /// Read only by [`bind_workspace_guc`] into `app.agent_member_id` — the value the `message`
+    /// read policy `dm_agent_read_boundary` (migration 156) enforces; nothing else writes that
+    /// value — with one exception: the huddle record's ended-line write (`momo-messaging`
+    /// `close_record_message_in_tx`) sets it aside alongside `app.requester_member_id` for its own
+    /// statements and restores both in the same transaction, because that line is the server's
+    /// message and must end for the channel whatever the ending participant may read.
     pub static REQUEST_AGENT_MEMBER: Uuid;
     /// ADR-0177 증보 D17: the server-authenticated **human** requester, never a request argument.
     /// Scoped by the two human principal doors (`require_principal`'s human branch and
@@ -27,7 +33,10 @@ tokio::task_local! {
     /// [`bind_workspace_guc`] into `app.requester_member_id` — the value the `message` read policy
     /// `dm_leave_history_floor` (migration 180) compares against `membership.history_from_seq`.
     /// Distinct from the owner-scope `app.member_id`, which a transaction may clear or point at
-    /// another member; nothing but this task-local writes the requester value.
+    /// another member; nothing but this task-local writes the requester value — with one exception:
+    /// the huddle record's ended-line write (`momo-messaging` `close_record_message_in_tx`) sets it
+    /// aside for its own statements and restores it in the same transaction, because that line is
+    /// the server's message and must end for the channel whatever the requester may read.
     pub static REQUEST_HUMAN_MEMBER: Uuid;
 }
 
@@ -215,6 +224,44 @@ where
     }
 }
 
+/// Read-only snapshot variant of [`with_provider_link_admin_tx`] (ADR-0228 D5 · 로3).
+///
+/// Sets `REPEATABLE READ, READ ONLY` before any query runs so PostgreSQL itself
+/// refuses writes inside the transaction, then binds `app.workspace_id` and
+/// `app.provider_link_admin`.
+///
+/// **Installation-operator paths only (#6517).** Callers MUST verify
+/// installation-operator authority in a plain tenant transaction before opening
+/// this one. Workspace-admin paths read server-configured team key references
+/// through `momo_vault_private.workspace_visible_server_team_keys()` inside a
+/// plain `READ ONLY` tenant transaction without setting `app.provider_link_admin`.
+pub async fn with_provider_link_admin_readonly_tx<T, F>(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    body: F,
+) -> Result<T, DbError>
+where
+    T: Send,
+    F: for<'c> FnOnce(&'c mut PgConnection) -> BoxFuture<'c, Result<T, DbError>> + Send,
+{
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *tx)
+        .await?;
+    bind_workspace_guc(&mut tx, workspace_id).await?;
+    bind_admin_guc(&mut tx, "app.provider_link_admin").await?;
+    match body(&mut tx).await {
+        Ok(value) => {
+            tx.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tx.rollback().await;
+            Err(err)
+        }
+    }
+}
+
 /// Operator GitHub App transaction (#3947 / ADR-0205 D1). Binds `app.workspace_id` (for the
 /// operator's workspace-scoped audit write) and `app.github_app_admin` to unlock the GUC-gated
 /// `github_app` singleton and the operator branch of `github_app_installation`.
@@ -358,6 +405,41 @@ where
     let mut tx = pool.begin().await?;
     bind_workspace_guc(&mut tx, workspace_id).await?;
     bind_admin_guc(&mut tx, "app.provider_quota_admin").await?;
+    match body(&mut tx).await {
+        Ok(value) => {
+            tx.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tx.rollback().await;
+            Err(err)
+        }
+    }
+}
+
+/// Worker-scoped model-key ledger transaction (#6510 / ADR-0147 증보 D1·D2 로18 ①).
+///
+/// The agent worker connects as the BYPASSRLS `momo_worker` role (needed for
+/// cross-tenant outbox polling), which holds **zero** table privileges on
+/// `model_key_limit`, `model_key_period_balance`, and `model_key_attempt`.
+/// This guard drops the transaction to `momo_key_ledger_worker` (NOLOGIN,
+/// NOBYPASSRLS, `INHERIT FALSE, SET TRUE`) and binds `app.workspace_id` via
+/// `SET LOCAL`, so every ledger call runs through the narrow run-bound
+/// SECURITY DEFINER functions under FORCE RLS.
+pub async fn with_worker_key_ledger_tx<T, F>(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    body: F,
+) -> Result<T, DbError>
+where
+    T: Send,
+    F: for<'c> FnOnce(&'c mut PgConnection) -> BoxFuture<'c, Result<T, DbError>> + Send,
+{
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL ROLE momo_key_ledger_worker")
+        .execute(&mut *tx)
+        .await?;
+    bind_workspace_guc(&mut tx, workspace_id).await?;
     match body(&mut tx).await {
         Ok(value) => {
             tx.commit().await?;

@@ -14,6 +14,134 @@ export const catalog: MessageCatalog = {
       "value": "Vous seul utilisez ces abonnements sur ce Mac. Connectez-vous avec l’outil officiel en ligne de commande de chaque service."
     }
   ],
+  "aiHub.agents.ownerMe": [
+    {
+      "type": 0,
+      "value": "Propriétaire : Moi"
+    }
+  ],
+  "aiHub.agents.ownerNamed": [
+    {
+      "type": 0,
+      "value": "Propriétaire : "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.agents.ownerTeam": [
+    {
+      "type": 0,
+      "value": "Équipe"
+    }
+  ],
+  "aiHub.agents.placeDedicatedRunner": [
+    {
+      "type": 0,
+      "value": "Exécuteur dédié"
+    }
+  ],
+  "aiHub.agents.placeExternalConnection": [
+    {
+      "type": 0,
+      "value": "Connexion externe"
+    }
+  ],
+  "aiHub.agents.placeLocalMachine": [
+    {
+      "type": 0,
+      "value": "Mon ordinateur"
+    }
+  ],
+  "aiHub.agents.placeOwnerComputer": [
+    {
+      "type": 0,
+      "value": "Ordinateur de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "aiHub.agents.placeSameServer": [
+    {
+      "type": 0,
+      "value": "Même serveur"
+    }
+  ],
+  "aiHub.agents.placeSharedRunner": [
+    {
+      "type": 0,
+      "value": "Exécuteur partagé"
+    }
+  ],
+  "aiHub.agents.rosterForbiddenDetail": [
+    {
+      "type": 0,
+      "value": "Les autorisations actuelles de votre compte ne permettent pas d’ouvrir la liste des agents de cet espace."
+    }
+  ],
+  "aiHub.agents.rosterForbiddenTitle": [
+    {
+      "type": 0,
+      "value": "Vous n’avez pas l’autorisation de voir la liste des agents."
+    }
+  ],
+  "aiHub.agents.sectionAll": [
+    {
+      "type": 0,
+      "value": "Tous"
+    }
+  ],
+  "aiHub.agents.sectionEmpty": [
+    {
+      "type": 0,
+      "value": "Aucun agent dans cette catégorie pour le moment."
+    }
+  ],
+  "aiHub.agents.sectionExternal": [
+    {
+      "type": 0,
+      "value": "Ailleurs"
+    }
+  ],
+  "aiHub.agents.sectionForbidden": [
+    {
+      "type": 0,
+      "value": "Vous n’avez pas l’autorisation de voir cette catégorie."
+    }
+  ],
+  "aiHub.agents.sectionLocalMachine": [
+    {
+      "type": 0,
+      "value": "Mon ordinateur"
+    }
+  ],
+  "aiHub.agents.sectionOurSpace": [
+    {
+      "type": 0,
+      "value": "Notre espace"
+    }
+  ],
+  "aiHub.agents.sectionsNavLabel": [
+    {
+      "type": 0,
+      "value": "Catégories d’agents"
+    }
+  ],
+  "aiHub.agents.sectionTeamAgents": [
+    {
+      "type": 0,
+      "value": "Agents d’équipe"
+    }
+  ],
+  "aiHub.agents.sectionTeammateAgents": [
+    {
+      "type": 0,
+      "value": "Agents des collègues"
+    }
+  ],
   "aiHub.agents.tagline": [
     {
       "type": 0,
@@ -1090,6 +1218,18 @@ export const catalog: MessageCatalog = {
       "value": "Membres AI que vous pouvez appeler avec @."
     }
   ],
+  "aiHub.overview.agentsForbidden": [
+    {
+      "type": 0,
+      "value": "Vous n’avez pas l’autorisation de voir la liste des agents de cet espace."
+    }
+  ],
+  "aiHub.overview.agentsPreviewLabel": [
+    {
+      "type": 0,
+      "value": "Agents visibles"
+    }
+  ],
   "aiHub.overview.callableEveryone": [
     {
       "type": 0,
@@ -1488,10 +1628,44 @@ export const catalog: MessageCatalog = {
       "value": "Aperçu"
     }
   ],
+  "aiHub.teamKeys.addTeamKey": [
+    {
+      "type": 0,
+      "value": "Ajouter une clé API d’équipe"
+    }
+  ],
+  "aiHub.teamKeys.changeKey": [
+    {
+      "type": 0,
+      "value": "Changer la clé"
+    }
+  ],
+  "aiHub.teamKeys.checkConnection": [
+    {
+      "type": 0,
+      "value": "Vérifier la connexion"
+    }
+  ],
+  "aiHub.teamKeys.checkedAt": [
+    {
+      "type": 0,
+      "value": "Vérifiée à "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "aiHub.teamKeys.checkFirst": [
     {
       "type": 0,
       "value": "Vérifiez la connexion pour voir les modèles disponibles pour chaque fonctionnalité."
+    }
+  ],
+  "aiHub.teamKeys.checking": [
+    {
+      "type": 0,
+      "value": "Vérification"
     }
   ],
   "aiHub.teamKeys.columnCompany": [
@@ -1500,10 +1674,28 @@ export const catalog: MessageCatalog = {
       "value": "Service d’IA"
     }
   ],
+  "aiHub.teamKeys.disconnect": [
+    {
+      "type": 0,
+      "value": "Déconnecter"
+    }
+  ],
   "aiHub.teamKeys.emptyLine": [
     {
       "type": 0,
       "value": "Aucune clé API d’équipe pour le moment. Les agents d’équipe en ont besoin pour répondre."
+    }
+  ],
+  "aiHub.teamKeys.hopOff": [
+    {
+      "type": 0,
+      "value": "Désactivée"
+    }
+  ],
+  "aiHub.teamKeys.hopOn": [
+    {
+      "type": 0,
+      "value": "Activée"
     }
   ],
   "aiHub.teamKeys.keysHeading": [
@@ -1544,6 +1736,12 @@ export const catalog: MessageCatalog = {
       "value": "."
     }
   ],
+  "aiHub.teamKeys.recheck": [
+    {
+      "type": 0,
+      "value": "Vérifier à nouveau"
+    }
+  ],
   "aiHub.teamKeys.requestHeading": [
     {
       "type": 0,
@@ -1560,6 +1758,38 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aucun propriétaire d’espace n’est disponible pour être contacté. Demandez de l’aide à l’opérateur du serveur."
+    }
+  ],
+  "aiHub.teamKeys.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "aiHub.teamKeys.savedAt": [
+    {
+      "type": 0,
+      "value": "Enregistrée le "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "aiHub.teamKeys.shortDate": [
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
     }
   ]
 };

@@ -126,6 +126,8 @@ PUBLIC_ORIGINS=()
 PUBLIC_ORIGIN_COUNT=0
 ALLOW_LOCAL_PROVIDER=0
 WITH_AGENTS=0
+WITH_HUDDLE=0
+LIVEKIT_YAML_FILE="${SELF_HOST_LIVEKIT_YAML:-infra/livekit.yaml}"
 REQUESTED_CLAIM=0
 REQUESTED_PLATFORM=""
 PLATFORM_TIER=""
@@ -157,6 +159,80 @@ SELF_HOST_DRIVE_LOCAL_DIR="/var/lib/oort/drive"
 
 fail() { printf '[self-host] %s\n' "$*" >&2; exit 1; }
 gen() { openssl rand -hex 24; }
+gen_instance_id() { printf 'inst-%s' "$(openssl rand -hex 16)"; }
+
+# ADR-0228 D4. Only the worker service consumes this file. Keep the path tied
+# to the selected installation, including day-2 commands using --env.
+MODEL_ENV="${ENV_FILE}.model.secrets.env"
+
+model_env_is_private() {
+  local mode
+  [ -f "$MODEL_ENV" ] && [ ! -L "$MODEL_ENV" ] && [ -O "$MODEL_ENV" ] || return 1
+  mode="$(stat -c '%a' "$MODEL_ENV" 2>/dev/null || stat -f '%Lp' "$MODEL_ENV")"
+  case "$mode" in 400|600) ;; *) return 1 ;; esac
+  # One assignment only. Never allow a second environment setting or interpolation.
+  LC_ALL=C awk 'NR != 1 || !/^PROVIDER_LINK_MASTER_KEY=[-A-Za-z0-9._~!@%^+=,:\/]*$/ { bad=1 }
+    END { exit (bad || NR != 1) }' "$MODEL_ENV"
+}
+
+# Output is a path only. A missing file or reuse closes just the model path.
+# Compare API-only roots here, without sending them to the worker.
+model_env_path() {
+  if ! model_env_is_private || ! LC_ALL=C awk '
+    NR == FNR { sub(/^PROVIDER_LINK_MASTER_KEY=/,""); master=$0; next }
+    /^[A-Za-z_][A-Za-z0-9_]*(PASSWORD|SECRET|KEY|HMAC|TOKEN)=/ {
+      sub(/^[^=]*=/,""); gsub(/^["\047]|["\047]$/,"")
+      if (length(master) && "x" $0 == "x" master) reused=1
+    }
+    END { exit reused }' "$MODEL_ENV" "$ENV_FILE"; then
+    printf '[self-host] PROVIDER_LINK_MASTER_KEY 파일 없음, 권한·형식 오류 또는 다른 키 재사용 — 모델 기능을 닫는다.\n' >&2
+    return 0
+  fi
+  case "$MODEL_ENV" in
+    /*) printf '%s' "$MODEL_ENV" ;;
+    *) printf '%s/%s' "$REPO_ROOT" "$MODEL_ENV" ;;
+  esac
+}
+
+# Installer-internal read-only lookup shared with oort_compose.
+if [ "$#" -eq 1 ] && [ "$1" = "--worker-env-path" ]; then
+  model_env_path
+  exit 0
+fi
+
+# Publish atomically without replacing an existing key, even if two installers
+# race. A retry after publication but before the env rewrite checks equality.
+install_model_env() (
+  local master="$1" tmp stage
+  validate_env_scalar PROVIDER_LINK_MASTER_KEY "$master"
+  [[ "$master" =~ ^[-A-Za-z0-9._~!@%^+=,:/]*$ ]] ||
+    fail "PROVIDER_LINK_MASTER_KEY가 설치기 리터럴 형식이 아니다. 원래 값을 보존해 전용 파일로 옮겨야 한다."
+  stage="$(mktemp -d "${MODEL_ENV}.XXXXXX")"
+  tmp="$stage/model.secrets.env"
+  trap 'unlink "$tmp" 2>/dev/null || true; rmdir "$stage"' EXIT
+  printf 'PROVIDER_LINK_MASTER_KEY=%s\n' "$master" >"$tmp"
+  chmod 600 "$tmp"
+  ln "$tmp" "$MODEL_ENV" || fail "모델 전용 파일을 만들 수 없다."
+)
+
+move_model_env() (
+  local legacy tmp stage
+  [ "$(env_key_count PROVIDER_LINK_MASTER_KEY)" -eq 1 ] || return 0
+  legacy="$(env_value_once PROVIDER_LINK_MASTER_KEY)"
+  if [ -e "$MODEL_ENV" ] || [ -L "$MODEL_ENV" ]; then
+    model_env_is_private && [ "$(cat "$MODEL_ENV")" = "PROVIDER_LINK_MASTER_KEY=$legacy" ] ||
+      fail "기존 모델 전용 파일과 PROVIDER_LINK_MASTER_KEY가 다르거나 권한이 잘못됐다. 두 파일을 보존한다."
+  else
+    install_model_env "$legacy"
+  fi
+  stage="$(mktemp -d "${ENV_FILE}.XXXXXX")"
+  tmp="$stage/shared.secrets.env"
+  trap 'if [ -e "$tmp" ]; then unlink "$tmp"; fi; rmdir "$stage"' EXIT
+  awk '!/^PROVIDER_LINK_MASTER_KEY=/' "$ENV_FILE" >"$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$ENV_FILE"
+  printf '[self-host] PROVIDER_LINK_MASTER_KEY를 agent-worker 전용 파일로 옮겼다.\n' >&2
+)
 
 # Canonical public-edge env key names (#1926). The Caddyfile placeholders,
 # caddy.override.yml interpolation, and docs/SELF_HOST.md all derive from
@@ -197,6 +273,15 @@ SELF_HOST_HERMES_BASE_URL="http://hermes:8642/v1"
 # #4078 / ADR-0203 증보 2026-10-19 Q3: the login relay sidecar of the same Hermes container.
 SELF_HOST_HERMES_LOGIN_RELAY_URL="http://hermes:8643"
 SELF_HOST_HERMES_HOST="hermes"
+
+# Same-server huddle / LiveKit opt-in (#2760, #1925 흡수, ADR-0122 증보 2026-11-30 칸 8).
+# Written only when --huddle is set; absent from the generator heredoc so the
+# default stack (huddles off, HTTP 503) and the --railway canonical 46-key set
+# stay unchanged.
+oort_huddle_env_keys() {
+  printf '%s\n' 'COMPOSE_PROFILES' 'MOMO_LIVEKIT_API_KEY' \
+    'MOMO_LIVEKIT_API_SECRET' 'MOMO_LIVEKIT_URL'
+}
 
 # ---------------------------------------------------------------------------
 # Platform profiles (ADR-0184 D3, #2296). ONE table: every platform this
@@ -286,6 +371,8 @@ validate_platform_request() {
         fail "--platform $REQUESTED_PLATFORM 은 로컬 provider opt-in과 함께 지정하지 마라."
       [ "$WITH_AGENTS" -eq 0 ] ||
         fail "--platform $REQUESTED_PLATFORM 은 --with-agents와 함께 지정하지 마라. Railway는 infra/railway/railway.json 의 hermes 서비스를 쓴다."
+      [ "$WITH_HUDDLE" -eq 0 ] ||
+        fail "--platform $REQUESTED_PLATFORM 은 --huddle 과 함께 지정하지 마라. Railway 는 외부 UDP 통화 서버의 MOMO_LIVEKIT_* 3종을 서비스 변수에 넣는다 (docs/SELF_HOST.md)."
       REQUESTED_ACTION="platform-env"
       ;;
     T1)
@@ -508,6 +595,29 @@ check_existing_hosted_delivery_enabled() {
     "$(env_value_once MOMO_HOSTED_DELIVERY_ENABLED)"
 }
 
+# #6564 (ADR-0222 F1 · ADR-0229 D3) — work-item departure handoff notifications.
+# Default OFF (absent/commented). Appended as comments only outside the heredoc
+# so oort_canonical_env_keys and doctor env.required_keys stay unchanged, while
+# the operator sees the exact switch name in local.secrets.env.
+append_work_item_handoff_notifications_hint() {
+  {
+    printf '\n# --- 일감 인계 알림 (ADR-0222 F1 · ADR-0229 D3, #6564) -------------------\n'
+    printf '# 기본 꺼짐. 소문자 true 만 켜지며 바꾼 뒤 api를 재시작한다 (docs/SELF_HOST.md).\n'
+    printf '# MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true\n'
+  } >>"$ENV_FILE"
+}
+
+# Present → scalar + exact-once. Absent → leave absent (default OFF, no backfill).
+check_existing_work_item_handoff_notifications_enabled() {
+  local count
+  count="$(env_key_count MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED 항목은 최대 한 번만 있어야 한다."
+  [ "$count" -eq 1 ] || return 0
+  validate_env_scalar MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED \
+    "$(env_value_once MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED)"
+}
+
 usage() {
   cat <<'EOF'
 Usage:
@@ -520,6 +630,7 @@ Usage:
   scripts/self_host_env.sh --platform railway --claim
   scripts/self_host_env.sh --platform fly --published-image <ref@sha256:…> --public-origin https://<host>
   scripts/self_host_env.sh --local-build --allow-local-provider
+  scripts/self_host_env.sh --local-build --huddle
 
 No argument is a backwards-compatible alias for --local-build.
 --public-origin may be repeated. It idempotently adds the origin (and its
@@ -587,6 +698,16 @@ HERMES_API_KEY and a valid HERMES_LOGIN_RELAY_KEY are never replaced.
 AGENT_PROVIDER_LOCAL_HOSTS=host.docker.internal (canonical names:
 oort_local_provider_env_keys). Without it those two keys are absent
 (default deny). Local-install only — do not combine with a T2 platform.
+--huddle turns on the compose `huddle` profile (#2760, ADR-0122 증보
+2026-11-30 칸 8): generates a LiveKit API key/secret pair once (never
+rewritten, never printed), writes MOMO_LIVEKIT_API_KEY,
+MOMO_LIVEKIT_API_SECRET, MOMO_LIVEKIT_URL (default ws://127.0.0.1:7880;
+external hosts require wss:// or https://), merges `huddle` into
+COMPOSE_PROFILES (canonical names: oort_huddle_env_keys), and ensures the
+TURN block template in infra/livekit.yaml (room.max_participants: 15, UDP
+50000-50199, deny_peer_cidrs). Off by default (HTTP 503). Local/T1 compose
+install only — do not combine with a T2 platform (Railway points at an
+external UDP LiveKit host; see docs/SELF_HOST.md).
 EOF
 }
 
@@ -642,6 +763,10 @@ while [ "$#" -gt 0 ]; do
       WITH_AGENTS=1
       shift
       ;;
+    --huddle)
+      WITH_HUDDLE=1
+      shift
+      ;;
     --claim)
       [ "$REQUESTED_CLAIM" -eq 0 ] || fail "--claim 은 한 번만 지정하라."
       REQUESTED_CLAIM=1
@@ -663,6 +788,12 @@ if [ "$REQUESTED_CLAIM" -eq 1 ] && [ "$REQUESTED_ACTION" = "compose" ]; then
 fi
 if [ "$REQUESTED_CLAIM" -eq 1 ] && [ -n "${MOMO_INITIAL_OWNER_PASSWORD:-}" ]; then
   fail "--claim 은 MOMO_INITIAL_OWNER_PASSWORD 를 쓰지 않는다 (ADR-0166)."
+fi
+if [ "$WITH_HUDDLE" -eq 1 ] && [ "$REQUESTED_ACTION" = "compose" ]; then
+  fail "--huddle 은 env 생성/유지보수 플래그다. --compose 와 함께 지정할 수 없다."
+fi
+if [ "$WITH_HUDDLE" -eq 1 ] && [ "$REQUESTED_ACTION" = "ensure-managed-keys" ]; then
+  fail "--huddle 은 --ensure-managed-keys 와 함께 지정할 수 없다."
 fi
 
 validate_local_image() {
@@ -728,6 +859,36 @@ validate_project_name() {
   validate_env_scalar COMPOSE_PROJECT_NAME "$project"
   [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] && [ "${#project}" -le 63 ] ||
     fail "COMPOSE_PROJECT_NAME은 63자 이하 소문자 영숫자·_·- 형식이어야 한다."
+}
+
+# ADR-0146 / ADR-0228 D4 (#6552) — api와 agent-worker가 공유하는 설치 식별자.
+# 서버·워커 부팅 파서(momo_settings::parse_installation_id)와 같은 규칙으로
+# 1..=256바이트·공백 전용 불가·제어 문자(LF/CR 포함) 불가를 강제한다.
+validate_instance_id() {
+  local id="$1" byte_len trimmed
+  validate_env_scalar MOMO_INSTANCE_ID "$id"
+  if printf '%s' "$id" | LC_ALL=C grep -q '[[:cntrl:]]'; then
+    fail "MOMO_INSTANCE_ID 값에는 제어 문자를 넣을 수 없다."
+  fi
+  trimmed="$(printf '%s' "$id" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+  byte_len="$(LC_ALL=C printf '%s' "$trimmed" | wc -c | tr -d '[:space:]')"
+  [ "$byte_len" -ge 1 ] && [ "$byte_len" -le 256 ] ||
+    fail "MOMO_INSTANCE_ID는 공백을 제외하고 1..256바이트여야 한다."
+}
+
+# ADR-0228 D4 금1 ②-1 (#6665) — api와 agent-worker만 공유하는 내부 모델 금고 봉인 인증 키.
+# momo_settings::parse_internal_auth_key와 같은 규칙(32..=256자, 공백·제어 문자 불가).
+validate_model_vault_internal_auth_key() {
+  local key="$1" len
+  validate_env_scalar MODEL_VAULT_INTERNAL_AUTH_KEY "$key"
+  if printf '%s' "$key" | LC_ALL=C grep -q '[[:cntrl:][:space:]]'; then
+    fail "MODEL_VAULT_INTERNAL_AUTH_KEY 값에는 공백이나 제어 문자를 넣을 수 없다."
+  fi
+  len="$(LC_ALL=C printf '%s' "$key" | wc -c | tr -d '[:space:]')"
+  [ "$len" -ge 32 ] && [ "$len" -le 256 ] ||
+    fail "MODEL_VAULT_INTERNAL_AUTH_KEY는 32..256자여야 한다."
+  printf '%s' "$key" | LC_ALL=C grep -Eq '^[A-Za-z0-9._~+/=-]+$' ||
+    fail "MODEL_VAULT_INTERNAL_AUTH_KEY는 허용된 ASCII 문자([A-Za-z0-9._~+/=-])만 써야 한다."
 }
 
 normalize_port() {
@@ -1114,6 +1275,85 @@ ensure_github_app_master_key() {
   } >>"$ENV_FILE"
   printf '[self-host] GitHub 앱 마스터키 백필: 1키 추가(GITHUB_APP_MASTER_KEY). 값은 출력하지 않는다.\n' >&2
   printf '[self-host] 이미 떠 있는 스택이라면 api를 재시작해야 반영된다: %s\n' \
+    "$(stack_restart_hint)" >&2
+}
+
+# ADR-0146 / ADR-0228 D4 (#6552) — api와 agent-worker가 공유하는 설치 식별자 백필.
+# add-only: 이미 정해진 MOMO_INSTANCE_ID는 절대 덮어쓰지 않는다(바꾸면 기존 모델 금고
+# 새 봉투 결합과 기기 키 서명문이 어긋난다).
+ensure_instance_id() {
+  local count value existing
+  count="$(env_key_count MOMO_INSTANCE_ID)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 MOMO_INSTANCE_ID 항목은 최대 한 번만 있어야 한다."
+  if [ "$count" -eq 1 ]; then
+    existing="$(env_value_once MOMO_INSTANCE_ID)"
+    if [ -n "$existing" ]; then
+      validate_instance_id "$existing"
+    fi
+    return 0
+  fi
+  value="${MOMO_INSTANCE_ID:-$(gen_instance_id)}"
+  validate_instance_id "$value"
+  {
+    printf '\n# --- 설치 식별자 (#6552 / ADR-0146 · ADR-0228 D4, 기존 env에 추가) ---------\n'
+    printf '# api와 agent-worker가 같은 출처에서 읽는 설치 식별자다. 이미 쓰던 값은 바꾸지 않는다.\n'
+    printf 'MOMO_INSTANCE_ID=%s\n' "$(quote_env_file_value "$value")"
+  } >>"$ENV_FILE"
+  printf '[self-host] 설치 식별자 백필: 1키 추가(MOMO_INSTANCE_ID).\n' >&2
+  printf '[self-host] 이미 떠 있는 스택이라면 api · agent-worker를 함께 재시작해야 반영된다: %s\n' \
+    "$(stack_restart_hint)" >&2
+}
+
+# ADR-0228 D4 금1 ②-1 (#6665) — api와 agent-worker가 공유하는 모델 금고 내부 인증 키 백필.
+# add-only: 이미 정해진 값은 절대 덮어쓰지 않고, 새로 만들 때 PROVIDER_LINK_MASTER_KEY와 다른 난수를 쓴다.
+ensure_model_vault_internal_auth_key() {
+  local count value existing master tries
+  master=""
+  if [ "$(env_key_count PROVIDER_LINK_MASTER_KEY)" -eq 1 ]; then
+    master="$(env_value_once PROVIDER_LINK_MASTER_KEY)"
+  elif model_env_is_private; then
+    master="$(sed 's/^PROVIDER_LINK_MASTER_KEY=//' "$MODEL_ENV")"
+  fi
+  count="$(env_key_count MODEL_VAULT_INTERNAL_AUTH_KEY)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 MODEL_VAULT_INTERNAL_AUTH_KEY 항목은 최대 한 번만 있어야 한다."
+  if [ "$count" -eq 1 ]; then
+    existing="$(env_value_once MODEL_VAULT_INTERNAL_AUTH_KEY)"
+    if [ -n "$existing" ]; then
+      validate_model_vault_internal_auth_key "$existing"
+      # #7223: 이미 적힌 값이 마스터 키와 같으면 모델 기능이 닫히기 전에
+      # 업그레이드 단계에서 먼저 말한다(경고, 실패 아님 — env는 고치지 않고 값도 찍지 않는다).
+      if [ "$existing" = "$master" ]; then
+        printf '[self-host] 경고: %s의 MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다. 모델 기능이 닫힌다. MODEL_VAULT_INTERNAL_AUTH_KEY 줄을 지우고 --ensure-managed-keys로 다시 실행하면 새 값을 만든다.\n' "$ENV_FILE" >&2
+      fi
+    fi
+    return 0
+  fi
+  if [ -n "${MODEL_VAULT_INTERNAL_AUTH_KEY:-}" ]; then
+    value="$MODEL_VAULT_INTERNAL_AUTH_KEY"
+    if [ -n "$master" ] && [ "$value" = "$master" ]; then
+      fail "MODEL_VAULT_INTERNAL_AUTH_KEY는 PROVIDER_LINK_MASTER_KEY와 같은 값을 쓸 수 없다."
+    fi
+  else
+    value="$(gen)"
+    tries=0
+    while [ -n "$master" ] && [ "$value" = "$master" ] && [ "$tries" -lt 8 ]; do
+      value="$(gen)"
+      tries=$((tries + 1))
+    done
+    if [ -n "$master" ] && [ "$value" = "$master" ]; then
+      fail "MODEL_VAULT_INTERNAL_AUTH_KEY를 PROVIDER_LINK_MASTER_KEY와 다른 값으로 생성하지 못했다."
+    fi
+  fi
+  validate_model_vault_internal_auth_key "$value"
+  {
+    printf '\n# --- 모델 금고 내부 인증 키 (#6665 / ADR-0228 D4, 기존 env에 추가) -----------\n'
+    printf '# api와 agent-worker만 공유하며 PROVIDER_LINK_MASTER_KEY와 반드시 다른 값이다.\n'
+    printf 'MODEL_VAULT_INTERNAL_AUTH_KEY=%s\n' "$(quote_env_file_value "$value")"
+  } >>"$ENV_FILE"
+  printf '[self-host] 모델 금고 내부 인증 키 백필: 1키 추가(MODEL_VAULT_INTERNAL_AUTH_KEY). 값은 출력하지 않는다.\n' >&2
+  printf '[self-host] 이미 떠 있는 스택이라면 api · agent-worker를 함께 재시작해야 반영된다: %s\n' \
     "$(stack_restart_hint)" >&2
 }
 
@@ -1516,6 +1756,245 @@ EOF
     "$(stack_restart_hint)" >&2
 }
 
+gen_livekit_api_key() {
+  printf 'API%s' "$(openssl rand -hex 6)"
+}
+
+# ADR-0122 증보 2026-11-30 D-H11 2 (#6235 ④): plaintext ws:// or http:// is
+# accepted only for loopback, RFC 1918 private IPv4, IPv6 ::1 / fc00::/7, or
+# a single DNS label (compose service name). External hosts must use wss:// or
+# https://. Mirrors server-rust/crates/momo-messaging/src/huddle.rs.
+validate_livekit_url() {
+  local raw="$1" scheme rest authority host port o1 o2 o3 o4
+  validate_env_scalar MOMO_LIVEKIT_URL "$raw"
+  case "$raw" in
+    ''|*[[:space:]]*) fail "MOMO_LIVEKIT_URL 은 공백 없는 URL 이어야 한다." ;;
+    *'*'*) fail "MOMO_LIVEKIT_URL 은 와일드카드를 허용하지 않는다." ;;
+  esac
+  case "$raw" in
+    *://*) ;;
+    *) fail "MOMO_LIVEKIT_URL 은 ws://, wss://, http:// 또는 https:// URL 이어야 한다." ;;
+  esac
+  scheme="$(printf '%s' "${raw%%://*}" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  rest="${raw#*://}"
+  authority="${rest%%/*}"
+  authority="${authority%%\?*}"
+  authority="${authority%%#*}"
+  [ -n "$authority" ] || fail "MOMO_LIVEKIT_URL 에 호스트가 없다."
+  case "$authority" in
+    *@*|*\\*|*%*) fail "MOMO_LIVEKIT_URL 호스트에 사용자정보·역슬래시·퍼센트 인코딩을 넣을 수 없다." ;;
+  esac
+  case "$scheme" in
+    wss|https)
+      if [[ "$authority" == \[* ]]; then
+        [[ "$authority" =~ ^\[[0-9A-Fa-f:]+\](:([0-9]+))?$ ]] ||
+          fail "MOMO_LIVEKIT_URL IPv6 호스트 형식이 잘못됐다."
+        port="${BASH_REMATCH[2]:-}"
+        [ -z "$port" ] || normalize_port MOMO_LIVEKIT_URL "$port" >/dev/null
+      else
+        if [[ "$authority" == *:* ]]; then
+          host="${authority%%:*}"
+          port="${authority#*:}"
+          normalize_port MOMO_LIVEKIT_URL "$port" >/dev/null
+        else
+          host="$authority"
+        fi
+        [[ "$host" =~ ^[A-Za-z0-9._-]+$ ]] ||
+          fail "MOMO_LIVEKIT_URL 호스트 형식이 잘못됐다."
+      fi
+      return 0
+      ;;
+    ws|http)
+      ;;
+    *)
+      fail "MOMO_LIVEKIT_URL 은 ws://, wss://, http:// 또는 https:// 스킴만 허용한다."
+      ;;
+  esac
+  if [[ "$authority" == \[* ]]; then
+    [[ "$authority" =~ ^\[([0-9A-Fa-f:]+)\](:([0-9]+))?$ ]] ||
+      fail "MOMO_LIVEKIT_URL IPv6 호스트 형식이 잘못됐다."
+    host="$(printf '%s' "${BASH_REMATCH[1]}" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+    port="${BASH_REMATCH[3]:-}"
+    if [ -n "$port" ]; then
+      normalize_port MOMO_LIVEKIT_URL "$port" >/dev/null
+    fi
+    if [ "$host" = "::1" ] || [[ "$host" =~ ^(fc|fd)[0-9a-f]{2}:[0-9a-f:]*$ ]]; then
+      return 0
+    fi
+    fail "외부 주소에 평문 ${scheme}:// MOMO_LIVEKIT_URL 은 허용하지 않는다 (ADR-0122 D-H11). wss:// 를 쓰라."
+  fi
+  if [[ "$authority" == *:* ]]; then
+    host="${authority%%:*}"
+    port="${authority#*:}"
+    normalize_port MOMO_LIVEKIT_URL "$port" >/dev/null
+  else
+    host="$authority"
+  fi
+  [ -n "$host" ] || fail "MOMO_LIVEKIT_URL 에 호스트가 없다."
+  if [[ "$host" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
+    o1=$((10#${BASH_REMATCH[1]}))
+    o2=$((10#${BASH_REMATCH[2]}))
+    o3=$((10#${BASH_REMATCH[3]}))
+    o4=$((10#${BASH_REMATCH[4]}))
+    if [ "$o1" -le 255 ] && [ "$o2" -le 255 ] && [ "$o3" -le 255 ] && [ "$o4" -le 255 ]; then
+      if [ "$o1" -eq 127 ] || [ "$o1" -eq 10 ] ||
+         { [ "$o1" -eq 172 ] && [ "$o2" -ge 16 ] && [ "$o2" -le 31 ]; } ||
+         { [ "$o1" -eq 192 ] && [ "$o2" -eq 168 ]; }; then
+        return 0
+      fi
+    fi
+    fail "외부 IP 에 평문 ${scheme}:// MOMO_LIVEKIT_URL 은 허용하지 않는다 (ADR-0122 D-H11). wss:// 를 쓰라."
+  fi
+  if [[ "$host" =~ ^[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]]; then
+    return 0
+  fi
+  fail "외부 도메인에 평문 ${scheme}:// MOMO_LIVEKIT_URL 은 허용하지 않는다 (ADR-0122 D-H11). wss:// 를 쓰라."
+}
+
+render_livekit_turn_template() {
+  cat <<'EOF'
+# TURN block template (ADR-0122 D-H11·D-H12, #2760).
+# Uncomment when a public TURN domain (DIFFERENT from the signal domain) and
+# TLS termination exist. Standard caddy:2-alpine in caddy.override.yml has no
+# layer4 module; for public 443 signal+TURN/TLS, use the standalone UDP media
+# server installer or front LiveKit with a layer4 TLS proxy (external_tls: true).
+# Never set allow_restricted_peer_cidrs (invariant 11: TURN never relays inward).
+# turn:
+#   enabled: true
+#   domain: turn.example.com
+#   udp_port: 3478
+#   tls_port: 5349
+#   external_tls: true
+#   deny_peer_cidrs:
+#     - 0.0.0.0/8
+#     - 100.64.0.0/10
+EOF
+}
+
+render_livekit_yaml_template() {
+  cat <<'EOF'
+# ADR-0122 local/single-node LiveKit configuration (#2760, 칸 1 / D-H12·D-H14).
+# API credentials are deliberately absent: docker-compose injects them through
+# LIVEKIT_KEYS from MOMO_LIVEKIT_API_KEY/MOMO_LIVEKIT_API_SECRET.
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50199
+
+room:
+  max_participants: 15
+
+logging:
+  level: info
+
+EOF
+  render_livekit_turn_template
+}
+
+ensure_livekit_yaml_template() {
+  local dest="$LIVEKIT_YAML_FILE" tmp
+  if [ ! -e "$dest" ]; then
+    mkdir -p "$(dirname -- "$dest")"
+    tmp="$(mktemp "${TMPDIR:-/tmp}/oort-livekit-yaml.XXXXXX")"
+    render_livekit_yaml_template >"$tmp"
+    chmod 644 "$tmp"
+    mv "$tmp" "$dest"
+    printf '[self-host] %s 템플릿을 만들었다 (room.max_participants=15, UDP 50000-50199, TURN 블록 템플릿).\n' \
+      "$dest" >&2
+    return 0
+  fi
+  if grep -Eq '^[[:space:]]*turn:' "$dest"; then
+    return 0
+  fi
+  if grep -Eq '^[[:space:]]*#[[:space:]]*turn:' "$dest"; then
+    return 0
+  fi
+  printf '\n' >>"$dest"
+  render_livekit_turn_template >>"$dest"
+  printf '[self-host] %s 에 TURN 블록 템플릿을 추가했다 (기존 설정은 그대로).\n' \
+    "$dest" >&2
+}
+
+# #2760 (#1925 흡수, ADR-0122 증보 2026-11-30 칸 8) — same-server huddle opt-in
+# (--huddle). Add-only on an existing env: generated API key/secret and an
+# already configured MOMO_LIVEKIT_URL are never replaced. Values are never
+# printed to stdout/stderr.
+ensure_huddle_env() {
+  [ "$WITH_HUDDLE" -eq 1 ] || return 0
+  local count current key lk_port lk_url
+  count="$(env_key_count MOMO_LIVEKIT_API_KEY)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 MOMO_LIVEKIT_API_KEY 항목은 최대 한 번만 있어야 한다."
+  current=""
+  if [ "$count" -eq 1 ]; then
+    current="$(env_value_once MOMO_LIVEKIT_API_KEY)"
+  fi
+  if [ -z "$current" ]; then
+    rewrite_env_assignment MOMO_LIVEKIT_API_KEY "$(gen_livekit_api_key)"
+  else
+    validate_env_scalar MOMO_LIVEKIT_API_KEY "$current"
+  fi
+
+  count="$(env_key_count MOMO_LIVEKIT_API_SECRET)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 MOMO_LIVEKIT_API_SECRET 항목은 최대 한 번만 있어야 한다."
+  current=""
+  if [ "$count" -eq 1 ]; then
+    current="$(env_value_once MOMO_LIVEKIT_API_SECRET)"
+  fi
+  if [ -z "$current" ]; then
+    rewrite_env_assignment MOMO_LIVEKIT_API_SECRET "$(gen)"
+  else
+    validate_env_scalar MOMO_LIVEKIT_API_SECRET "$current"
+  fi
+
+  count="$(env_key_count MOMO_LIVEKIT_URL)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 MOMO_LIVEKIT_URL 항목은 최대 한 번만 있어야 한다."
+  current=""
+  if [ "$count" -eq 1 ]; then
+    current="$(env_value_once MOMO_LIVEKIT_URL)"
+  fi
+  if [ -n "$current" ]; then
+    validate_livekit_url "$current"
+  elif [ -n "${MOMO_LIVEKIT_URL:-}" ]; then
+    validate_livekit_url "$MOMO_LIVEKIT_URL"
+    rewrite_env_assignment MOMO_LIVEKIT_URL "$MOMO_LIVEKIT_URL"
+  else
+    lk_port="$(normalize_port LIVEKIT_PORT "${LIVEKIT_PORT:-7880}")"
+    lk_url="ws://127.0.0.1:${lk_port}"
+    validate_livekit_url "$lk_url"
+    rewrite_env_assignment MOMO_LIVEKIT_URL "$lk_url"
+  fi
+
+  count="$(env_key_count COMPOSE_PROFILES)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 COMPOSE_PROFILES 항목은 최대 한 번만 있어야 한다."
+  current=""
+  if [ "$count" -eq 1 ]; then
+    current="$(env_value_once COMPOSE_PROFILES)"
+  fi
+  rewrite_env_assignment COMPOSE_PROFILES "$(csv_with_item "$current" "huddle")"
+
+  while IFS= read -r key; do
+    [ -n "$key" ] || continue
+    validate_env_scalar "$key" "$(env_value_once "$key")"
+  done <<EOF
+$(oort_huddle_env_keys)
+EOF
+
+  ensure_livekit_yaml_template
+
+  printf '[self-host] %s 에 허들(LiveKit) 키를 썼다 (oort_huddle_env_keys, 프로파일 huddle). 시크릿 값은 출력하지 않는다.\n' \
+    "$ENV_FILE" >&2
+  printf '[self-host] 원격·공개 배치라면 MOMO_LIVEKIT_URL 을 wss://<신호 도메인>, MOMO_LIVEKIT_NODE_IP 를 공인 IP 로 바꾸고 %s 의 TURN 블록을 채우라 (docs/SELF_HOST.md).\n' \
+    "$LIVEKIT_YAML_FILE" >&2
+  printf '[self-host] 이미 떠 있는 스택이라면 api · livekit · huddle-notifier 를 다시 만들어야 반영된다: %s\n' \
+    "$(stack_restart_hint)" >&2
+}
+
 # Managed-platform PG URL (profile column 5, `env:<VAR>`). Parsed once into
 # PLATFORM_PG_*; the role URLs below are rebuilt from those parts.
 managed_pg_parse_database_url() {
@@ -1674,7 +2153,8 @@ platform_value_for() {
     CENT_TOKEN_HMAC) printf '%s' "$CENT_TOKEN_SECRET" ;;
     CENT_API_KEY) printf '%s' "$CENT_API_SECRET" ;;
     CENT_PROXY_SECRET) printf '%s' "$CENT_PROXY_SECRET_VALUE" ;;
-    PROVIDER_LINK_MASTER_KEY) printf '%s' "$PROVIDER_LINK_SECRET" ;;
+    MOMO_INSTANCE_ID) printf '%s' "$INSTANCE_ID" ;;
+    MODEL_VAULT_INTERNAL_AUTH_KEY) printf '%s' "$MODEL_VAULT_INTERNAL_AUTH_SECRET" ;;
     GITHUB_APP_MASTER_KEY) printf '%s' "$GITHUB_APP_SECRET" ;;
     WEBHOOK_INGRESS_MASTER_KEY) printf '%s' "$WEBHOOK_INGRESS_SECRET" ;;
     OUTBOUND_WEBHOOK_MASTER_KEY) printf '%s' "$OUTBOUND_WEBHOOK_SECRET" ;;
@@ -1755,7 +2235,12 @@ emit_managed_platform_env() {
   CENT_TOKEN_SECRET="$(platform_secret CENT_TOKEN_HMAC)"
   CENT_API_SECRET="$(platform_secret CENT_API_KEY)"
   CENT_PROXY_SECRET_VALUE="$(platform_secret CENT_PROXY_SECRET)"
-  PROVIDER_LINK_SECRET="$(platform_secret PROVIDER_LINK_MASTER_KEY)"
+  # ADR-0146 / ADR-0228 D4 (#6552): shared installation id for api and agent-worker.
+  INSTANCE_ID="${MOMO_INSTANCE_ID:-$(gen_instance_id)}"
+  validate_instance_id "$INSTANCE_ID"
+  # ADR-0228 D4 금1 ②-1 (#6665): mutual auth secret for api → agent-worker seal door.
+  MODEL_VAULT_INTERNAL_AUTH_SECRET="$(platform_secret MODEL_VAULT_INTERNAL_AUTH_KEY)"
+  validate_model_vault_internal_auth_key "$MODEL_VAULT_INTERNAL_AUTH_SECRET"
   # ADR-0205 D1 (#3947): independent sealing key for the GitHub App credential.
   GITHUB_APP_SECRET="$(platform_secret GITHUB_APP_MASTER_KEY)"
   # ADR-0004 증보 4 D1 (#2066). Independent from JWT_HMAC and from each other on
@@ -1780,7 +2265,8 @@ emit_managed_platform_env() {
 
   for key in PROJECT IMAGE APP_PASSWORD RELAY_PASSWORD WORKER_PASSWORD \
              NOTIFIER_PASSWORD JWT_SECRET CENT_TOKEN_SECRET CENT_API_SECRET \
-             CENT_PROXY_SECRET_VALUE PROVIDER_LINK_SECRET GITHUB_APP_SECRET \
+             CENT_PROXY_SECRET_VALUE INSTANCE_ID \
+             MODEL_VAULT_INTERNAL_AUTH_SECRET GITHUB_APP_SECRET \
              WEBHOOK_INGRESS_SECRET OUTBOUND_WEBHOOK_SECRET OWNER_EMAIL SITE_HOST \
              CSP CENTRIFUGO_ORIGINS APP_DATABASE_URL RELAY_DB_URL NOTIFIER_DB_URL; do
     validate_env_scalar "$key" "$(eval "printf '%s' \"\${$key}\"")"
@@ -1799,6 +2285,7 @@ EOF
   printf 'MOMO_SELF_HOST_PLATFORM=%s\n' "$name"
   printf '[self-host] --platform %s 키 %s개를 stdout에 썼다 (파일 없음).\n' \
     "$name" "$(($(oort_emit_canonical_keys | grep -c .) + 1))" >&2
+  printf '[self-host] PROVIDER_LINK_MASTER_KEY는 agent-worker 서비스에만 비밀 변수로 둔다.\n' >&2
   printf '[self-host] 손으로 넣는 키(생성기가 내지 않는다): %s · 내부 호스트 접미사: %s\n' \
     "$hand_keys" "$internal" >&2
   # D2(a) 이행 복사를 했으면 말한다. 값은 절대 출력하지 않는다.
@@ -2093,7 +2580,7 @@ run_self_host_compose() {
       fail "host-network overlay가 없다: $HOST_NETWORK_OVERLAY"
     compose_args+=(-f "$HOST_NETWORK_OVERLAY")
   fi
-  env "${unset_args[@]}" "$DOCKER_BIN" compose "${compose_args[@]}" "$@"
+  env "${unset_args[@]}" OORT_MODEL_VAULT_ENV_FILE="$(model_env_path)" "$DOCKER_BIN" compose "${compose_args[@]}" "$@"
 }
 
 verify_published_compose_image() {
@@ -2219,6 +2706,7 @@ if [ -e "$ENV_FILE" ]; then
   reject_duplicate_env_keys
   check_existing_momo_build_sha
   check_existing_hosted_delivery_enabled
+  check_existing_work_item_handoff_notifications_enabled
   existing_image="$(env_value_once MOMO_RUST_IMAGE)"
   existing_web_port="$(env_value_once MOMO_WEB_PORT)"
   existing_email="$(env_value_once MOMO_INITIAL_OWNER_EMAIL)"
@@ -2261,12 +2749,16 @@ if [ -e "$ENV_FILE" ]; then
   # `--ensure-managed-keys`) is the backfill ADR-0004 증보 4 D2(a) promises.
   ensure_webhook_master_keys
   ensure_github_app_master_key
+  ensure_instance_id
+  ensure_model_vault_internal_auth_key
+  move_model_env
   if [ "$REQUESTED_ACTION" = "ensure-managed-keys" ]; then
     exit 0
   fi
   warn_if_centrifugo_missing_desktop_origins
   ensure_public_origins
   ensure_local_drive_public_base
+  ensure_huddle_env
   ensure_public_edge_env
   ensure_platform_stamp
   if env_is_host_network || platform_uses_loopback; then
@@ -2377,7 +2869,12 @@ JWT_SECRET="$(gen)"
 CENT_TOKEN_SECRET="$(gen)"
 CENT_API_SECRET="$(gen)"
 CENT_PROXY_SECRET_VALUE="$(gen)"
-PROVIDER_LINK_SECRET="$(gen)"
+# ADR-0146 / ADR-0228 D4 (#6552) — api와 agent-worker가 공유하는 설치 식별자.
+INSTANCE_ID="${MOMO_INSTANCE_ID:-$(gen_instance_id)}"
+validate_instance_id "$INSTANCE_ID"
+# ADR-0228 D4 금1 ②-1 (#6665) — api와 agent-worker가 공유하는 내부 모델 금고 봉인 인증 키.
+MODEL_VAULT_INTERNAL_AUTH_SECRET="$(gen)"
+validate_model_vault_internal_auth_key "$MODEL_VAULT_INTERNAL_AUTH_SECRET"
 # ADR-0205 D1 (#3947) — GitHub 앱 봉인 키, 새 설치는 처음부터 독립 난수.
 GITHUB_APP_SECRET="$(gen)"
 # ADR-0004 증보 4 D1 (#2066) — 새 설치는 처음부터 독립 난수 2개.
@@ -2404,7 +2901,7 @@ fi
 # Keep every interpolation used by the env-file sink on the same scalar guard.
 for key in MODE IMAGE PG_PASSWORD APP_PASSWORD RELAY_PASSWORD WORKER_PASSWORD \
            NOTIFIER_PASSWORD JWT_SECRET CENT_TOKEN_SECRET CENT_API_SECRET \
-           CENT_PROXY_SECRET_VALUE PROVIDER_LINK_SECRET GITHUB_APP_SECRET WEB_PORT API_PORT \
+           CENT_PROXY_SECRET_VALUE INSTANCE_ID MODEL_VAULT_INTERNAL_AUTH_SECRET GITHUB_APP_SECRET WEB_PORT API_PORT \
            CENT_PORT OWNER_EMAIL SELF_HOST_DESKTOP_CORS_ORIGINS \
            SELF_HOST_DESKTOP_CENTRIFUGO_ORIGINS CENTRIFUGO_ORIGINS \
            DRIVE_LOCAL_DIR DRIVE_VOLUME DRIVE_LOCAL_BASE PG_HOST PG_PORT; do
@@ -2412,6 +2909,12 @@ for key in MODE IMAGE PG_PASSWORD APP_PASSWORD RELAY_PASSWORD WORKER_PASSWORD \
 done
 
 mkdir -p "$(dirname "$ENV_FILE")"
+if [ ! -e "$MODEL_ENV" ] && [ ! -L "$MODEL_ENV" ]; then
+  model_secret="$(openssl rand -hex 32)"
+  [[ "$model_secret" =~ ^[0-9a-f]{64}$ ]] || fail "모델 전용 난수 생성 실패"
+  install_model_env "$model_secret"
+  unset model_secret
+fi
 cat >"$ENV_FILE" <<EOF
 # oort 로컬 셀프호스트 env — scripts/self_host_env.sh 가 생성했다 (#1229).
 # 절차: docs/SELF_HOST.md · 커밋 금지(*.secrets.env 는 gitignore 대상).
@@ -2450,7 +2953,12 @@ JWT_HMAC=$JWT_SECRET
 CENT_TOKEN_HMAC=$CENT_TOKEN_SECRET
 CENT_API_KEY=$CENT_API_SECRET
 CENT_PROXY_SECRET=$CENT_PROXY_SECRET_VALUE
-PROVIDER_LINK_MASTER_KEY=$PROVIDER_LINK_SECRET
+# ADR-0146 / ADR-0228 D4 (#6552) — api와 agent-worker가 같은 출처에서 읽는 설치 식별자.
+# 모델 금고 새 봉투 결합과 기기 키 서명에 쓰이므로 이미 사용 중인 값은 바꾸지 않는다.
+MOMO_INSTANCE_ID=$INSTANCE_ID
+# ADR-0228 D4 금1 ②-1 (#6665) — api와 agent-worker가 내부 모델 금고 봉인 문에서
+# 서로를 확인하는 전용 인증 키. PROVIDER_LINK_MASTER_KEY 및 다른 마스터키와 분리된다.
+MODEL_VAULT_INTERNAL_AUTH_KEY=$MODEL_VAULT_INTERNAL_AUTH_SECRET
 # ADR-0205 D1 (#3947) — GitHub 앱 개인키·webhook secret 을 DB 에 봉인하는 독립 키.
 # 비어 있으면 GitHub 알림 표면만 503 이다. 다른 마스터키와 같은 값은 기동 거부.
 GITHUB_APP_MASTER_KEY=$GITHUB_APP_SECRET
@@ -2537,11 +3045,13 @@ apply_claim_key_swap
 
 append_momo_build_sha
 append_hosted_delivery_enabled
+append_work_item_handoff_notifications_hint
 append_platform_stamp
 append_host_network_internal_urls
 if platform_uses_loopback; then
   write_host_network_overlay
 fi
+ensure_huddle_env
 ensure_public_edge_env
 ensure_local_provider_optin
 ensure_cohosted_agent_env

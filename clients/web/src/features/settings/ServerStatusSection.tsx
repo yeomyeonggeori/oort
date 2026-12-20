@@ -674,7 +674,7 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
               </div>
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 className="tap-target shrink-0"
                 disabled={offline || statusQuery.isFetching}
@@ -881,7 +881,7 @@ export function ServerStatusSection({ offline }: ServerStatusSectionProps) {
                   <>
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       className="tap-target"
                       disabled={offline || alertBusy}

@@ -2282,6 +2282,12 @@ export const catalog: MessageCatalog = {
       "value": "Open profile settings"
     }
   ],
+  "timeline.commandSuggest.openSecurity": [
+    {
+      "type": 0,
+      "value": "Open security settings"
+    }
+  ],
   "timeline.commandSuggest.openShortcuts": [
     {
       "type": 0,
@@ -2382,6 +2388,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Profile settings"
+    }
+  ],
+  "timeline.commandSuggest.targetSecurity": [
+    {
+      "type": 0,
+      "value": "Security settings"
     }
   ],
   "timeline.commandSuggest.targetShortcuts": [
@@ -3811,6 +3823,130 @@ export const catalog: MessageCatalog = {
       "value": "Sending…"
     }
   ],
+  "timeline.notice.outboundPrivateStarted": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " started outbound notifications for this private channel · Host: "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    }
+  ],
+  "timeline.notice.outboundPrivateStartedUnknownHost": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " started outbound notifications for this private channel"
+    }
+  ],
+  "timeline.notice.outboundPrivateStopped": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " stopped outbound notifications for this private channel"
+    }
+  ],
+  "timeline.notice.signalAssigneeChanged": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " assigned signals to "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "stage"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "timeline.notice.signalRepoAdded": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " added "
+    },
+    {
+      "type": 1,
+      "value": "repo"
+    },
+    {
+      "type": 0,
+      "value": " to allowed signal repositories"
+    }
+  ],
+  "timeline.notice.signalStagePromotedPr": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " raised signal automation to Pull Request"
+    }
+  ],
+  "timeline.notice.stageNotifyOnly": [
+    {
+      "type": 0,
+      "value": "Notify only"
+    }
+  ],
+  "timeline.notice.stagePullRequest": [
+    {
+      "type": 0,
+      "value": "Pull Request"
+    }
+  ],
+  "timeline.notice.stageTriageAndWork": [
+    {
+      "type": 0,
+      "value": "Triage and work item"
+    }
+  ],
+  "timeline.notice.unknownActor": [
+    {
+      "type": 0,
+      "value": "An admin"
+    }
+  ],
+  "timeline.notice.unknownAgent": [
+    {
+      "type": 0,
+      "value": "an agent"
+    }
+  ],
+  "timeline.notice.unknownRepo": [
+    {
+      "type": 0,
+      "value": "a repository"
+    }
+  ],
   "timeline.pending.me": [
     {
       "type": 0,
@@ -5209,6 +5345,285 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sent via command line or AI tool connection"
+    }
+  ],
+  "timeline.signal.actionCloseRaw": [
+    {
+      "type": 0,
+      "value": "Close"
+    }
+  ],
+  "timeline.signal.actionFailed": [
+    {
+      "type": 0,
+      "value": "Could not complete the signal action. Please try again."
+    }
+  ],
+  "timeline.signal.actionOpenEarlierSignal": [
+    {
+      "type": 0,
+      "value": "Go to earlier signal"
+    }
+  ],
+  "timeline.signal.actionPause": [
+    {
+      "type": 0,
+      "value": "Pause"
+    }
+  ],
+  "timeline.signal.actionRevertDecision": [
+    {
+      "type": 0,
+      "value": "Revert"
+    }
+  ],
+  "timeline.signal.actionTakeOver": [
+    {
+      "type": 0,
+      "value": "I'll take it"
+    }
+  ],
+  "timeline.signal.actionViewRaw": [
+    {
+      "type": 0,
+      "value": "View raw payload"
+    }
+  ],
+  "timeline.signal.agentReportTag": [
+    {
+      "type": 0,
+      "value": "Agent report"
+    }
+  ],
+  "timeline.signal.externalBadge": [
+    {
+      "type": 0,
+      "value": "From outside"
+    }
+  ],
+  "timeline.signal.fallbackSummary": [
+    {
+      "type": 0,
+      "value": "Signal received from "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    }
+  ],
+  "timeline.signal.phoneRawNotice": [
+    {
+      "type": 0,
+      "value": "View the raw payload on web or Mac"
+    }
+  ],
+  "timeline.signal.rawExpired30d": [
+    {
+      "type": 0,
+      "value": "The raw payload was deleted after 30 days. The summary remains."
+    }
+  ],
+  "timeline.signal.rawFailed": [
+    {
+      "type": 0,
+      "value": "Could not load the raw payload."
+    }
+  ],
+  "timeline.signal.rawLoading": [
+    {
+      "type": 0,
+      "value": "Loading masked payload…"
+    }
+  ],
+  "timeline.signal.rawMaskedCount": [
+    {
+      "type": 0,
+      "value": "Masked "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " secret-like values"
+    }
+  ],
+  "timeline.signal.rawMaskedNone": [
+    {
+      "type": 0,
+      "value": "No values masked"
+    }
+  ],
+  "timeline.signal.rawSourceUrlLabel": [
+    {
+      "type": 0,
+      "value": "Source URL"
+    }
+  ],
+  "timeline.signal.rawTitle": [
+    {
+      "type": 0,
+      "value": "Masked raw payload"
+    }
+  ],
+  "timeline.signal.rawTruncated16k": [
+    {
+      "type": 0,
+      "value": "Strings over 16KiB were truncated"
+    }
+  ],
+  "timeline.signal.rawUnauthorized": [
+    {
+      "type": 0,
+      "value": "Only members of this channel can view the raw payload."
+    }
+  ],
+  "timeline.signal.statusAwaitingMerge": [
+    {
+      "type": 0,
+      "value": "Waiting for "
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    },
+    {
+      "type": 0,
+      "value": " to review"
+    }
+  ],
+  "timeline.signal.statusDismissedDuplicate": [
+    {
+      "type": 0,
+      "value": "Duplicate → Earlier signal"
+    }
+  ],
+  "timeline.signal.statusDismissedNotTask": [
+    {
+      "type": 0,
+      "value": "Not a task · "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "timeline.signal.statusFailed": [
+    {
+      "type": 0,
+      "value": "Failed · "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "timeline.signal.statusHandedOff": [
+    {
+      "type": 0,
+      "value": "Handed off to "
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    }
+  ],
+  "timeline.signal.statusPausedAutomation": [
+    {
+      "type": 0,
+      "value": "Automation is paused"
+    }
+  ],
+  "timeline.signal.statusPausedLimit": [
+    {
+      "type": 0,
+      "value": "Waiting due to limit"
+    }
+  ],
+  "timeline.signal.statusPrOpened": [
+    {
+      "type": 0,
+      "value": "PR #"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " opened"
+    }
+  ],
+  "timeline.signal.statusReceived": [
+    {
+      "type": 0,
+      "value": "Received"
+    }
+  ],
+  "timeline.signal.statusResolvedMerged": [
+    {
+      "type": 0,
+      "value": "Done · Merged"
+    }
+  ],
+  "timeline.signal.statusTriaging": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " is reviewing"
+    }
+  ],
+  "timeline.signal.statusWorking": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " is working"
+    }
+  ],
+  "timeline.signal.statusWorkingStep": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " is working · "
+    },
+    {
+      "type": 1,
+      "value": "step"
+    }
+  ],
+  "timeline.signal.statusWorkOpened": [
+    {
+      "type": 0,
+      "value": "Work #"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": " · Assignee "
+    },
+    {
+      "type": 1,
+      "value": "assignee"
+    }
+  ],
+  "timeline.signal.testBadge": [
+    {
+      "type": 0,
+      "value": "Test signal"
     }
   ],
   "timeline.spawnHost.candidateWithReason": [

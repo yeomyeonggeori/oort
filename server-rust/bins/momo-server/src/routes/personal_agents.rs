@@ -1,4 +1,5 @@
-//! Personal agents: the owner turns a connected harness on under an alias
+//! Server personal agents expose an independent owner-only teammate-call setting (#7657).
+//! The alias routes below remain device-only. The owner turns a connected harness on under an alias
 //! (#3591 P2, ADR-0198 증보 1 D7, 결재 2026-10-07 1~3).
 //!
 //! * `POST /v1/workspaces/{ws}/personal-agents` — 켜기. Creates the
@@ -141,8 +142,9 @@ pub async fn enable(
 ) -> Result<Response, ApiError> {
     require_human(&principal, "human workspace member required")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    let harness = SubscriptionHarness::parse(&request.harness)
-        .ok_or_else(|| ApiError::bad_request("harness must be claude_code or codex"))?;
+    let harness = SubscriptionHarness::parse(&request.harness).ok_or_else(|| {
+        ApiError::bad_request("harness must be claude_code, codex, grok_build or antigravity")
+    })?;
     let alias = normalized_requested_handle(request.alias.as_deref())
         .map_err(|error| ApiError::bad_request(error.to_string()))?;
     let display_name = request
@@ -184,6 +186,16 @@ pub async fn enable(
                         )));
                     }
                     let mut row = existing;
+                    // #6651 (ADR-0229 D1-3 · R06 · Acceptance #4): an admin-imposed
+                    // pause in `agent_profile` also blocks owner alias re-enable,
+                    // even if `member.status` is still active or owner-disabled.
+                    if momo_agent::is_agent_admin_paused_in_tx(conn, workspace_id, row.id).await? {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::CONFLICT,
+                            CODE_SUSPENDED,
+                            "this personal agent was suspended by an administrator",
+                        )));
+                    }
                     if !row.enabled {
                         if !row.owner_disabled {
                             return Ok(Err(ApiError::coded(
@@ -226,6 +238,9 @@ pub async fn enable(
 
                 // In-place conversion of the caller's own subscription agent.
                 if let Some(agent_id) = convert {
+                    let previous_place =
+                        momo_agent::load_agent_execution_place_in_tx(conn, workspace_id, agent_id)
+                            .await?;
                     match momo_agent::mark_personal_agent_in_tx(
                         conn,
                         workspace_id,
@@ -252,6 +267,35 @@ pub async fn enable(
                                 CODE_NOT_FOUND,
                                 "no convertible agent of yours with that id",
                             )));
+                        }
+                    }
+                    if let Some(prev) = previous_place {
+                        let notices =
+                            momo_agent::notify_approvers_on_execution_place_moved_outside_in_tx(
+                                conn,
+                                workspace_id,
+                                agent_id,
+                                prev,
+                                momo_agent::AgentExecutionPlace::LocalMachine,
+                                &format!("personal_agent_convert:{}", harness.as_str()),
+                            )
+                            .await?;
+                        for notice in &notices {
+                            let recipient_channel =
+                                momo_messaging::read_state_channel(notice.recipient_member_id);
+                            let payload = momo_agent::channel_access_notification_realtime_payload(
+                                recipient_channel.clone(),
+                                notice,
+                            );
+                            momo_outbox::emit_outbox(
+                                &mut *conn,
+                                workspace_id,
+                                momo_outbox::OutboxKind::Broadcast,
+                                "publish",
+                                &payload,
+                                Some(notice.recipient_member_id),
+                            )
+                            .await?;
                         }
                     }
                     let Some(row) = momo_agent::find_owned_personal_agent_in_tx(
@@ -306,6 +350,7 @@ pub async fn enable(
                         // hosted connection for this row.
                         config: json!({"execution_mode": "member_host"}),
                         owner_human_id: actor,
+                        registration: momo_agent::AgentRegistrationMetadata::personal_self(actor),
                     },
                 )
                 .await?
@@ -409,6 +454,7 @@ pub async fn disable(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let actor = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
     let summary = settle_db(
         "personal_agents.disable",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -446,6 +492,7 @@ pub async fn disable(
                         row.id,
                         None,
                         actor,
+                        message_refs_enabled,
                     )
                     .await?;
                     row.enabled = false;
@@ -470,4 +517,126 @@ pub async fn disable(
         StatusCode::OK,
         DisablePersonalAgentResponse { agent: summary },
     ))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TeammateCallsRequest {
+    enabled: bool,
+}
+
+pub async fn read_teammate_calls(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    session: Option<Extension<crate::auth::FullPersonSession>>,
+    Path((workspace, agent)): Path<(String, Uuid)>,
+) -> Result<Response, ApiError> {
+    owner_teammate_calls(state, principal, session, workspace, agent, None).await
+}
+
+pub async fn put_teammate_calls(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    session: Option<Extension<crate::auth::FullPersonSession>>,
+    Path((workspace, agent)): Path<(String, Uuid)>,
+    Json(request): Json<TeammateCallsRequest>,
+) -> Result<Response, ApiError> {
+    owner_teammate_calls(
+        state,
+        principal,
+        session,
+        workspace,
+        agent,
+        Some(request.enabled),
+    )
+    .await
+}
+
+async fn owner_teammate_calls(
+    state: AppState,
+    principal: Principal,
+    session: Option<Extension<crate::auth::FullPersonSession>>,
+    workspace: String,
+    agent: Uuid,
+    requested: Option<bool>,
+) -> Result<Response, ApiError> {
+    use momo_agent::teammate_call::server;
+    require_human(&principal, "human workspace member required")?;
+    if session.is_none() {
+        return Err(ApiError::forbidden("full person session required"));
+    }
+    let ws = workspace_scope(&workspace, &principal)?;
+    let actor = principal.member_id;
+    let via_token = audit_via_token_id(&principal);
+    let refs = state.message_refs_enabled;
+    let setting = settle_db(
+        "personal_agents.teammate_calls",
+        agent_tenant_tx(&state.pool, ws, move |conn| {
+            Box::pin(async move {
+                let Some(setting) = server::setting_in_tx(conn, ws, agent, actor, requested).await? else {
+                    return Ok(Err(ApiError::coded(
+                        StatusCode::NOT_FOUND,
+                        "server_teammate_call_unavailable",
+                        "no eligible personal agent of yours with that id",
+                    )));
+                };
+                if setting.changed {
+                    if !setting.enabled {
+                        retire_teammate_calls(conn, ws, agent, actor, refs).await?;
+                    }
+                    let id = write_audit(conn, &AuditEntry::new(ws, "agent.teammate_call.changed")
+                        .by(actor).about(agent).target("agent", agent).via_token(via_token)
+                        .with_schema("momo.agent.teammate_call.changed.v1", json!({"enabled": setting.enabled})),
+                    ).await?;
+                    if let Some(notice) = momo_agent::notify_granter_on_teammate_call_enabled_in_tx(
+                        conn, ws, agent, actor, setting.enabled, &format!("server:{id}"),
+                    ).await? {
+                        super::agent_team_memory_grants::emit_team_memory_admin_notification_frame_in_tx(conn, &notice).await?;
+                    }
+                }
+                Ok(Ok(setting))
+            })
+        }).await,
+    )?;
+    Ok(no_store(
+        StatusCode::OK,
+        json!({
+            "enabled": setting.enabled, "ownerPays": setting.owner_pays,
+        }),
+    ))
+}
+
+async fn retire_teammate_calls(
+    conn: &mut momo_db::sqlx::PgConnection,
+    ws: Uuid,
+    agent: Uuid,
+    owner: Uuid,
+    refs: bool,
+) -> Result<(), momo_db::DbError> {
+    use momo_agent::teammate_call::server;
+    for (run, channel) in server::pending_teammate_runs_in_tx(conn, ws, agent, owner).await? {
+        // A pending managed gateway wake also carries the prompt.
+        momo_db::sqlx::query(
+            "UPDATE outbox SET status='done', processed_at=now() \
+              WHERE workspace_id=$1 AND partition_key=$2 AND status='pending' \
+                AND kind='broadcast' AND payload#>>'{data,type}'='agent.job' \
+                AND lower(payload#>>'{data,payload,run_id}')=$3",
+        )
+        .bind(ws)
+        .bind(agent)
+        .bind(run.to_string())
+        .execute(&mut *conn)
+        .await?;
+        super::agent_runs::cancel_run_and_cleanup_in_tx(
+            conn,
+            ws,
+            channel,
+            agent,
+            run,
+            &json!({"code":"teammate_call_disabled"}),
+            refs,
+        )
+        .await?;
+    }
+    Ok(())
 }

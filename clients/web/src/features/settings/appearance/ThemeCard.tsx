@@ -7,6 +7,7 @@ import {
   themeModes,
   updateAppearance,
   useAccentId,
+  useFollowingWorkspaceDefault,
   useSystemScheme,
   useThemeChoice,
   useThemeRef,
@@ -78,6 +79,7 @@ export function ThemeCard() {
   const choice = useThemeChoice();
   const system = useSystemScheme();
   const themeRef = useThemeRef();
+  const followingWorkspaceDefault = useFollowingWorkspaceDefault();
   const [notice, setNotice] = useState<string | null>(null);
 
   const modeOptions: readonly SegmentOption<ThemeChoice>[] = [
@@ -110,6 +112,15 @@ export function ThemeCard() {
 
   return (
     <SettingsSection id={APPEARANCE_SECTION_ID.color} title={formatMessage(APPEARANCE_SECTION_TITLE_KEY.color)}>
+      {followingWorkspaceDefault && (
+        <p
+          role="status"
+          data-testid="workspace-default-following-notice"
+          className="border-b border-line px-4 py-2.5 text-meta text-ink-muted"
+        >
+          {formatMessage("settings.appearance.followingWorkspaceDefault")}
+        </p>
+      )}
       <SettingsRow
         label={formatMessage("settings.themeCard.modeLabel")}
         description={

@@ -49,6 +49,8 @@ tokio = { workspace = true, features = ["net"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net"] }
+# #7111 signal run counts: isolated-PG harness (migrations, roles, momo_app pool).
+momo-test-support = { path = "../momo-test-support" }
 
 [lints]
 workspace = true

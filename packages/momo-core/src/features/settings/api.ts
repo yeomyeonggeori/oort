@@ -26,6 +26,10 @@ import { absoluteApiBase } from "../../runtime/host";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import { arrayField, responseRecord } from "../../lib/wire";
 import { parseRoleLabels, type RoleLabels } from "../directory/model";
+import {
+  parseWorkspaceDefaultAppearance,
+  type WorkspaceDefaultAppearance,
+} from "../../design/workspaceDefaultAppearance";
 
 // Same deadline as the shared client (MOMO-609): settings is where someone
 // re-points a device at another server, so an address that answers nothing has
@@ -574,6 +578,11 @@ export interface WorkspaceIdentity {
    * 생긴다(D4 위반). 그래서 참으로 명시된 경우만 켬이다.
    */
   subscriptionAgentsEnabled: boolean;
+  /**
+   * Member-readable projection of `workspace.settings.default_appearance`
+   * (ADR-0174 증보 2026-11-30 W2, #6656). Omitted when unset or empty.
+   */
+  defaultAppearance?: WorkspaceDefaultAppearance;
 }
 
 export function createWorkspace(
@@ -601,8 +610,10 @@ export async function fetchWorkspace(
     welcomeAgentMemberId?: unknown;
     welcomePrompt?: unknown;
     subscriptionAgentsEnabled?: unknown;
+    defaultAppearance?: unknown;
   };
-  return {
+  const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
+  const normalized: WorkspaceIdentity = {
     ...workspace,
     roleLabels: parseRoleLabels(raw.roleLabels),
     welcomeAgentMemberId:
@@ -610,6 +621,9 @@ export async function fetchWorkspace(
     welcomePrompt: typeof raw.welcomePrompt === "string" ? raw.welcomePrompt : "",
     subscriptionAgentsEnabled: raw.subscriptionAgentsEnabled === true,
   };
+  if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;
+  else delete normalized.defaultAppearance;
+  return normalized;
 }
 
 /**
@@ -634,8 +648,10 @@ export async function renameWorkspace(
     welcomeAgentMemberId?: unknown;
     welcomePrompt?: unknown;
     subscriptionAgentsEnabled?: unknown;
+    defaultAppearance?: unknown;
   };
-  return {
+  const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
+  const normalized: WorkspaceIdentity = {
     ...workspace,
     roleLabels: parseRoleLabels(raw.roleLabels),
     welcomeAgentMemberId:
@@ -643,6 +659,9 @@ export async function renameWorkspace(
     welcomePrompt: typeof raw.welcomePrompt === "string" ? raw.welcomePrompt : "",
     subscriptionAgentsEnabled: raw.subscriptionAgentsEnabled === true,
   };
+  if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;
+  else delete normalized.defaultAppearance;
+  return normalized;
 }
 
 /**
@@ -657,6 +676,7 @@ export function patchWorkspaceSettings(
     role_labels?: RoleLabels | null;
     welcome_agent_member_id?: string | null;
     welcome_prompt?: string;
+    default_appearance?: WorkspaceDefaultAppearance | null;
   }
 ): Promise<unknown> {
   return settingsRequest<unknown>(

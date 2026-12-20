@@ -954,6 +954,12 @@ export const catalog: MessageCatalog = {
       "value": "Dónde se usa esta conexión"
     }
   ],
+  "settings.appearance.followingWorkspaceDefault": [
+    {
+      "type": 0,
+      "value": "Usando la apariencia predeterminada del espacio de trabajo"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
@@ -1706,6 +1712,404 @@ export const catalog: MessageCatalog = {
       "value": "Aviso"
     }
   ],
+  "settings.buttonShape.description": [
+    {
+      "type": 0,
+      "value": "Se aplica a botones, botones de ícono y botones de envío."
+    }
+  ],
+  "settings.buttonShape.groupLegend": [
+    {
+      "type": 0,
+      "value": "Forma de botones"
+    }
+  ],
+  "settings.buttonShape.label": [
+    {
+      "type": 0,
+      "value": "Forma de botones"
+    }
+  ],
+  "settings.buttonShape.persistNote": [
+    {
+      "type": 0,
+      "value": "La forma de los botones se mantiene aunque cambies de tema."
+    }
+  ],
+  "settings.buttonShape.phoneNote": [
+    {
+      "type": 0,
+      "value": "Los botones redondos de vidrio del encabezado y las burbujas no cambian."
+    }
+  ],
+  "settings.buttonShape.pill": [
+    {
+      "type": 0,
+      "value": "Píldora"
+    }
+  ],
+  "settings.buttonShape.reset": [
+    {
+      "type": 0,
+      "value": "Restablecer"
+    }
+  ],
+  "settings.buttonShape.rounded": [
+    {
+      "type": 0,
+      "value": "Redondeado"
+    }
+  ],
+  "settings.buttonShape.samplePrimary": [
+    {
+      "type": 0,
+      "value": "Guardar"
+    }
+  ],
+  "settings.buttonShape.square": [
+    {
+      "type": 0,
+      "value": "Cuadrado"
+    }
+  ],
+  "settings.buttonShape.title": [
+    {
+      "type": 0,
+      "value": "Forma de componentes"
+    }
+  ],
+  "settings.claudeAssist.cancelAction": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
+  "settings.claudeAssist.cardDesc": [
+    {
+      "type": 0,
+      "value": "Agrega una conexión de solo lectura a Claude Code en esta Mac solo después de que la revises y confirmes."
+    }
+  ],
+  "settings.claudeAssist.cardTitle": [
+    {
+      "type": 0,
+      "value": "Conectar con Claude Code"
+    }
+  ],
+  "settings.claudeAssist.checking": [
+    {
+      "type": 0,
+      "value": "Comprobando Claude Code en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.cleanupServerFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo revocar automáticamente la conexión recién creada en el servidor. Elimínala desde la lista de conexiones de abajo."
+    }
+  ],
+  "settings.claudeAssist.cleanupStoreFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo eliminar automáticamente la entrada local temporal en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.connectAction": [
+    {
+      "type": 0,
+      "value": "Conectar"
+    }
+  ],
+  "settings.claudeAssist.connectedAnnounce": [
+    {
+      "type": 0,
+      "value": "Se agregó una conexión de solo lectura a Claude Code."
+    }
+  ],
+  "settings.claudeAssist.connectedSummary": [
+    {
+      "type": 0,
+      "value": "Hay una conexión de solo lectura configurada en Claude Code en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.connecting": [
+    {
+      "type": 0,
+      "value": "Conectando"
+    }
+  ],
+  "settings.claudeAssist.dialogDesc": [
+    {
+      "type": 0,
+      "value": "Revisa los siete puntos siguientes. Nada se ejecuta hasta que presiones Conectar."
+    }
+  ],
+  "settings.claudeAssist.dialogTitle": [
+    {
+      "type": 0,
+      "value": "Agregar conexión de solo lectura a Claude Code"
+    }
+  ],
+  "settings.claudeAssist.disconnectAction": [
+    {
+      "type": 0,
+      "value": "Desconectar"
+    }
+  ],
+  "settings.claudeAssist.disconnectCliFailed": [
+    {
+      "type": 0,
+      "value": "Claude Code: no se pudo quitar la entrada de la configuración."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliRemoved": [
+    {
+      "type": 0,
+      "value": "Claude Code: se quitó la entrada agregada por la app."
+    }
+  ],
+  "settings.claudeAssist.disconnectCliSkipped": [
+    {
+      "type": 0,
+      "value": "Claude Code: sin cambios."
+    }
+  ],
+  "settings.claudeAssist.disconnectedNotice": [
+    {
+      "type": 0,
+      "value": "Se desconectó Claude Code."
+    }
+  ],
+  "settings.claudeAssist.disconnecting": [
+    {
+      "type": 0,
+      "value": "Desconectando"
+    }
+  ],
+  "settings.claudeAssist.disconnectPartialNotice": [
+    {
+      "type": 0,
+      "value": "Algunos pasos de limpieza no terminaron. Revisa los resultados del servidor, el almacenamiento de la app y la herramienta abajo."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerFailed": [
+    {
+      "type": 0,
+      "value": "Servidor: no se pudo revocar la conexión. Revisa la lista de conexiones de abajo."
+    }
+  ],
+  "settings.claudeAssist.disconnectServerRemoved": [
+    {
+      "type": 0,
+      "value": "Servidor: conexión revocada."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreFailed": [
+    {
+      "type": 0,
+      "value": "Almacenamiento de la app: no se pudo eliminar la entrada local en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreRemoved": [
+    {
+      "type": 0,
+      "value": "Almacenamiento de la app: se eliminó la entrada local en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.disconnectStoreSkipped": [
+    {
+      "type": 0,
+      "value": "Almacenamiento de la app: sin cambios."
+    }
+  ],
+  "settings.claudeAssist.itemCommandLabel": [
+    {
+      "type": 0,
+      "value": "Comando a ejecutar"
+    }
+  ],
+  "settings.claudeAssist.itemCommandNote": [
+    {
+      "type": 0,
+      "value": "El id de conexión generado reemplaza "
+    },
+    {
+      "type": 1,
+      "value": "placeholder"
+    },
+    {
+      "type": 0,
+      "value": " al presionar Conectar. El valor secreto nunca aparece en el comando."
+    }
+  ],
+  "settings.claudeAssist.itemPasswordLabel": [
+    {
+      "type": 0,
+      "value": "Confirmar contraseña actual"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeLabel": [
+    {
+      "type": 0,
+      "value": "Cómo desconectar"
+    }
+  ],
+  "settings.claudeAssist.itemRevokeValue": [
+    {
+      "type": 0,
+      "value": "Usa Desconectar en esta tarjeta (revoca en el servidor, borra la entrada de la app y quita la entrada de Claude Code agregada por la app), elimínala de la lista de abajo o cambia tu contraseña."
+    }
+  ],
+  "settings.claudeAssist.itemScopeLabel": [
+    {
+      "type": 0,
+      "value": "Qué puede hacer esta conexión"
+    }
+  ],
+  "settings.claudeAssist.itemScopeValue": [
+    {
+      "type": 0,
+      "value": "Solo lectura · Todos los canales · Vence en "
+    },
+    {
+      "type": 1,
+      "value": "days"
+    },
+    {
+      "type": 0,
+      "value": " días (enviar, editar y eliminar cerrados)"
+    }
+  ],
+  "settings.claudeAssist.itemStorageLabel": [
+    {
+      "type": 0,
+      "value": "Dónde se guarda el valor"
+    }
+  ],
+  "settings.claudeAssist.itemStorageValue": [
+    {
+      "type": 0,
+      "value": "Se guarda en la carpeta de datos de oort en esta Mac (archivo legible solo por esta cuenta). La configuración de Claude Code recibe solo el comando auxiliar, no el secreto, y otros procesos de esta misma cuenta pueden ejecutarlo para leer el valor."
+    }
+  ],
+  "settings.claudeAssist.itemToolLabel": [
+    {
+      "type": 0,
+      "value": "Herramienta y ruta del ejecutable"
+    }
+  ],
+  "settings.claudeAssist.itemToolValue": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "settings.claudeAssist.manualFailedTitle": [
+    {
+      "type": 0,
+      "value": "No se pudo configurar automáticamente: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "settings.claudeAssist.manualGuidance": [
+    {
+      "type": 0,
+      "value": "Crea una conexión de solo lectura en el formulario de abajo y agrégala manualmente a Claude Code."
+    }
+  ],
+  "settings.claudeAssist.manualToggle": [
+    {
+      "type": 0,
+      "value": "Hacerlo manualmente"
+    }
+  ],
+  "settings.claudeAssist.openAction": [
+    {
+      "type": 0,
+      "value": "Conectar con Claude Code"
+    }
+  ],
+  "settings.claudeAssist.reasonApprovalMissing": [
+    {
+      "type": 0,
+      "value": "La configuración automática no se ejecutó sin confirmación explícita."
+    }
+  ],
+  "settings.claudeAssist.reasonAssistDisabled": [
+    {
+      "type": 0,
+      "value": "La configuración automática está desactivada en esta compilación hasta completar la verificación en vivo."
+    }
+  ],
+  "settings.claudeAssist.reasonCliFailed": [
+    {
+      "type": 0,
+      "value": "Ya existe una entrada llamada oort o Claude Code rechazó el comando."
+    }
+  ],
+  "settings.claudeAssist.reasonCliMissing": [
+    {
+      "type": 0,
+      "value": "No se encontró el ejecutable de Claude Code en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.reasonCliTimeout": [
+    {
+      "type": 0,
+      "value": "El comando de Claude Code no terminó antes del tiempo límite."
+    }
+  ],
+  "settings.claudeAssist.reasonEndpointNotAllowed": [
+    {
+      "type": 0,
+      "value": "La configuración automática no se ejecuta para direcciones de servidor externas sin cifrar."
+    }
+  ],
+  "settings.claudeAssist.reasonHelperPathNotAllowed": [
+    {
+      "type": 0,
+      "value": "La ruta del ejecutable de la app no pasó la comprobación de seguridad."
+    }
+  ],
+  "settings.claudeAssist.reasonLegacyNotRetired": [
+    {
+      "type": 0,
+      "value": "La limpieza de la conexión anterior aún no terminó."
+    }
+  ],
+  "settings.claudeAssist.reasonPreviewPathChanged": [
+    {
+      "type": 0,
+      "value": "Se detuvo porque la ruta del ejecutable cambió entre la vista previa y la confirmación."
+    }
+  ],
+  "settings.claudeAssist.reasonStoreFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo escribir el valor de conexión en el almacenamiento de la app en esta Mac."
+    }
+  ],
+  "settings.claudeAssist.reasonUnsupported": [
+    {
+      "type": 0,
+      "value": "La configuración automática de Claude Code no está disponible en este entorno."
+    }
+  ],
+  "settings.claudeAssist.reasonUserCancelled": [
+    {
+      "type": 0,
+      "value": "Se canceló en el cuadro de confirmación."
+    }
+  ],
+  "settings.claudeAssist.unverifiedNote": [
+    {
+      "type": 0,
+      "value": "El botón de conexión automática permanece cerrado hasta completar la verificación en vivo. Crea una conexión manualmente abajo."
+    }
+  ],
   "settings.desktopNotif.approvalDesc": [
     {
       "type": 0,
@@ -2240,6 +2644,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Herramienta"
+    }
+  ],
+  "settings.devAccess.guideDescription": [
+    {
+      "type": 0,
+      "value": "Puedes volver a copiar aqui los comandos y prompts verificados para cada herramienta, incluso despues de crear la conexion. Nunca incluyen tokens ni contrasenas reales."
+    }
+  ],
+  "settings.devAccess.guideTabsLabel": [
+    {
+      "type": 0,
+      "value": "Guia de conexion por herramienta de codigo"
+    }
+  ],
+  "settings.devAccess.guideTitle": [
+    {
+      "type": 0,
+      "value": "Como conectar herramientas de codigo"
     }
   ],
   "settings.devAccess.howToAddHeading": [
@@ -3589,6 +4011,12 @@ export const catalog: MessageCatalog = {
       "value": "Ninguna"
     }
   ],
+  "settings.macHost.adaptersUnknown": [
+    {
+      "type": 0,
+      "value": "No disponible"
+    }
+  ],
   "settings.macHost.description": [
     {
       "type": 0,
@@ -3737,6 +4165,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reiniciando"
+    }
+  ],
+  "settings.macHost.resyncCancelAction": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
+  "settings.macHost.resyncedTools": [
+    {
+      "type": 0,
+      "value": "Se sincronizaron las herramientas permitidas."
+    }
+  ],
+  "settings.macHost.resyncingTools": [
+    {
+      "type": 0,
+      "value": "Sincronizando"
+    }
+  ],
+  "settings.macHost.resyncRunningConfirm": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hay "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tarea remota en curso."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hay "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tareas remotas en curso."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " Al sincronizar de nuevo se reiniciará el host de trabajo y el trabajo remoto en curso podría interrumpirse. ¿Continuar?"
+    }
+  ],
+  "settings.macHost.resyncToolsAction": [
+    {
+      "type": 0,
+      "value": "Sincronizar de nuevo"
+    }
+  ],
+  "settings.macHost.resyncUnknownRunningConfirm": [
+    {
+      "type": 0,
+      "value": "No se pudo comprobar si hay tareas remotas en curso. Al sincronizar de nuevo se reiniciará el host de trabajo. ¿Continuar?"
     }
   ],
   "settings.macHost.revokedChip": [
@@ -4568,6 +5070,12 @@ export const catalog: MessageCatalog = {
       "value": "Perfil"
     }
   ],
+  "settings.navD.sectionSecurity": [
+    {
+      "type": 0,
+      "value": "Seguridad"
+    }
+  ],
   "settings.navD.sectionUpdates": [
     {
       "type": 0,
@@ -4824,6 +5332,390 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Mostrar clave"
+    }
+  ],
+  "settings.security.adminBillingOwner": [
+    {
+      "type": 0,
+      "value": "Responsable de facturación"
+    }
+  ],
+  "settings.security.adminBroadPermissions": [
+    {
+      "type": 0,
+      "value": "Permisos amplios"
+    }
+  ],
+  "settings.security.adminKeyGenerations": [
+    {
+      "type": 0,
+      "value": "Generaciones de claves"
+    }
+  ],
+  "settings.security.adminRevocationFailures": [
+    {
+      "type": 0,
+      "value": "Revocaciones pendientes y fallos"
+    }
+  ],
+  "settings.security.adminStaleCredentials": [
+    {
+      "type": 0,
+      "value": "Credenciales antiguas"
+    }
+  ],
+  "settings.security.adminTwoFactorAuth": [
+    {
+      "type": 0,
+      "value": "Autenticación en dos pasos"
+    }
+  ],
+  "settings.security.adminUnownedResources": [
+    {
+      "type": 0,
+      "value": "Recursos sin propietario"
+    }
+  ],
+  "settings.security.aliasLabel": [
+    {
+      "type": 0,
+      "value": "Alias "
+    },
+    {
+      "type": 1,
+      "value": "alias"
+    }
+  ],
+  "settings.security.auditAdminHeading": [
+    {
+      "type": 0,
+      "value": "Revisión de seguridad · Revisiones de administración"
+    }
+  ],
+  "settings.security.auditPersonalHeading": [
+    {
+      "type": 0,
+      "value": "Revisión de seguridad · Revisiones personales"
+    }
+  ],
+  "settings.security.auditReadOnlyNote": [
+    {
+      "type": 0,
+      "value": "Esta revisión es de solo lectura. No cambia configuraciones directamente y enlaza a la sección correspondiente."
+    }
+  ],
+  "settings.security.auditTitle": [
+    {
+      "type": 0,
+      "value": "Revisión de seguridad"
+    }
+  ],
+  "settings.security.checkedAt": [
+    {
+      "type": 0,
+      "value": "Comprobado "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.detailActionRequired": [
+    {
+      "type": 0,
+      "value": "Se requiere revisar la generación de claves"
+    }
+  ],
+  "settings.security.detailCount": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " elementos encontrados"
+    }
+  ],
+  "settings.security.detailNoData": [
+    {
+      "type": 0,
+      "value": "Sin datos para verificar"
+    }
+  ],
+  "settings.security.detailRotationRecommended": [
+    {
+      "type": 0,
+      "value": "Se recomienda rotar la generación de claves"
+    }
+  ],
+  "settings.security.detailServerOrigin": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " claves del servidor verificadas"
+    }
+  ],
+  "settings.security.detailVerifiedOk": [
+    {
+      "type": 0,
+      "value": "Verificado"
+    }
+  ],
+  "settings.security.detailVerifiedZero": [
+    {
+      "type": 0,
+      "value": "0 elementos verificados"
+    }
+  ],
+  "settings.security.forbidden": [
+    {
+      "type": 0,
+      "value": "No tienes permiso para ver el estado de seguridad en este espacio."
+    }
+  ],
+  "settings.security.goToSetting": [
+    {
+      "type": 0,
+      "value": "Ir a configuración"
+    }
+  ],
+  "settings.security.holderUnknown": [
+    {
+      "type": 0,
+      "value": "Miembro desconocido"
+    }
+  ],
+  "settings.security.lastChecked": [
+    {
+      "type": 0,
+      "value": "Última comprobación "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.lastUsed": [
+    {
+      "type": 0,
+      "value": "Último uso "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "settings.security.lastUsedNoData": [
+    {
+      "type": 0,
+      "value": "Último uso: Sin datos para verificar"
+    }
+  ],
+  "settings.security.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar el estado de seguridad."
+    }
+  ],
+  "settings.security.myVaultDescription": [
+    {
+      "type": 0,
+      "value": "Consulta tus conexiones con su último uso y comprobación. Tu alias y datos de facturación solo son visibles para ti."
+    }
+  ],
+  "settings.security.myVaultEmpty": [
+    {
+      "type": 0,
+      "value": "No se encontraron conexiones personales."
+    }
+  ],
+  "settings.security.myVaultNoData": [
+    {
+      "type": 0,
+      "value": "Sin datos para verificar"
+    }
+  ],
+  "settings.security.myVaultTitle": [
+    {
+      "type": 0,
+      "value": "Mi bóveda"
+    }
+  ],
+  "settings.security.noAlias": [
+    {
+      "type": 0,
+      "value": "Sin alias"
+    }
+  ],
+  "settings.security.openFromAiHub": [
+    {
+      "type": 0,
+      "value": "Abrir bóveda de seguridad"
+    }
+  ],
+  "settings.security.openModelsKeys": [
+    {
+      "type": 0,
+      "value": "Ir a Modelos y claves"
+    }
+  ],
+  "settings.security.personalMyAppPermissions": [
+    {
+      "type": 0,
+      "value": "Permisos de aplicaciones"
+    }
+  ],
+  "settings.security.personalMyDevices": [
+    {
+      "type": 0,
+      "value": "Dispositivos"
+    }
+  ],
+  "settings.security.personalMyEntitlements": [
+    {
+      "type": 0,
+      "value": "Acceso y licencias"
+    }
+  ],
+  "settings.security.personalMyTools": [
+    {
+      "type": 0,
+      "value": "Herramientas"
+    }
+  ],
+  "settings.security.personalRecentCredentialUse": [
+    {
+      "type": 0,
+      "value": "Uso reciente de credenciales"
+    }
+  ],
+  "settings.security.retry": [
+    {
+      "type": 0,
+      "value": "Reintentar"
+    }
+  ],
+  "settings.security.revoke": [
+    {
+      "type": 0,
+      "value": "Revocar"
+    }
+  ],
+  "settings.security.signalDanger": [
+    {
+      "type": 0,
+      "value": "Requiere acción"
+    }
+  ],
+  "settings.security.signalNoData": [
+    {
+      "type": 0,
+      "value": "Sin datos para verificar"
+    }
+  ],
+  "settings.security.signalOk": [
+    {
+      "type": 0,
+      "value": "Correcto"
+    }
+  ],
+  "settings.security.signalWarn": [
+    {
+      "type": 0,
+      "value": "Requiere revisión"
+    }
+  ],
+  "settings.security.statusActive": [
+    {
+      "type": 0,
+      "value": "Activa"
+    }
+  ],
+  "settings.security.statusRevoked": [
+    {
+      "type": 0,
+      "value": "Revocada"
+    }
+  ],
+  "settings.security.teamAssignedTitle": [
+    {
+      "type": 0,
+      "value": "Claves personales asignadas"
+    }
+  ],
+  "settings.security.teamKeyOriginServer": [
+    {
+      "type": 0,
+      "value": "Clave del equipo desde la configuración del servidor"
+    }
+  ],
+  "settings.security.teamKeyOriginWorkspace": [
+    {
+      "type": 0,
+      "value": "Clave del equipo del espacio"
+    }
+  ],
+  "settings.security.teamKeyRoleBackup": [
+    {
+      "type": 0,
+      "value": "Respaldo"
+    }
+  ],
+  "settings.security.teamKeyRolePrimary": [
+    {
+      "type": 0,
+      "value": "Principal"
+    }
+  ],
+  "settings.security.teamPresenceConnected": [
+    {
+      "type": 0,
+      "value": "Conexión personal presente"
+    }
+  ],
+  "settings.security.teamPresenceNone": [
+    {
+      "type": 0,
+      "value": "Sin conexión personal"
+    }
+  ],
+  "settings.security.teamPresenceSuspended": [
+    {
+      "type": 0,
+      "value": "Suspendida en el espacio"
+    }
+  ],
+  "settings.security.teamPresenceTitle": [
+    {
+      "type": 0,
+      "value": "Presencia de conexiones personales"
+    }
+  ],
+  "settings.security.teamVaultDescription": [
+    {
+      "type": 0,
+      "value": "Los propietarios y administradores revisan el origen de las claves del equipo, asignaciones y presencia de conexiones personales. Nunca se muestran alias ni claves sin cifrar de otras personas."
+    }
+  ],
+  "settings.security.teamVaultEmpty": [
+    {
+      "type": 0,
+      "value": "No se encontraron elementos del equipo."
+    }
+  ],
+  "settings.security.teamVaultTitle": [
+    {
+      "type": 0,
+      "value": "Bóveda del equipo"
+    }
+  ],
+  "settings.security.unavailable": [
+    {
+      "type": 0,
+      "value": "Este servidor aún no admite la lectura de la bóveda de seguridad."
     }
   ],
   "settings.shellD.backToApp": [
@@ -5914,6 +6806,12 @@ export const catalog: MessageCatalog = {
       "value": "Esta Mac ya está registrada como host. Vuelve a cargar la lista."
     }
   ],
+  "settings.thisMac.errorConfigUnreadable": [
+    {
+      "type": 0,
+      "value": "No se pudo leer el archivo de configuración del host de trabajo de este Mac. Borra el registro y vuelve a registrarlo."
+    }
+  ],
   "settings.thisMac.errorDefault": [
     {
       "type": 0,
@@ -5938,10 +6836,22 @@ export const catalog: MessageCatalog = {
       "value": "No se encontró ningún adaptador ACP. Instala claude-agent-acp o codex-acp y vuelve a comprobar."
     }
   ],
+  "settings.thisMac.errorNotRegistered": [
+    {
+      "type": 0,
+      "value": "Este Mac aún no está registrado como host de trabajo."
+    }
+  ],
   "settings.thisMac.errorNotSignedIn": [
     {
       "type": 0,
       "value": "Tu sesión expiró. Vuelve a iniciar sesión antes de registrar."
+    }
+  ],
+  "settings.thisMac.errorOtherAccount": [
+    {
+      "type": 0,
+      "value": "Solo la cuenta que registró este Mac puede cambiar esto."
     }
   ],
   "settings.thisMac.errorRegisterFailed": [
@@ -5960,6 +6870,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Esta compilación no incluye el programa de host de trabajo."
+    }
+  ],
+  "settings.thisMac.errorSyncToolsEmpty": [
+    {
+      "type": 0,
+      "value": "No se encontraron herramientas compatibles, por lo que no se cambió la lista permitida. Instala una herramienta y sincroniza de nuevo."
     }
   ],
   "settings.thisMac.errorTimeout": [
@@ -6340,6 +7256,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Disponibles"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentDefault": [
+    {
+      "type": 0,
+      "value": "Predeterminado del tema"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentGamram": [
+    {
+      "type": 0,
+      "value": "Oliva"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentHongyeom": [
+    {
+      "type": 0,
+      "value": "Llamarada"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentHyeseong": [
+    {
+      "type": 0,
+      "value": "Cometa"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentLabel": [
+    {
+      "type": 0,
+      "value": "Color de acento"
+    }
+  ],
+  "settings.workspace.defaultAppearanceAccentSeongun": [
+    {
+      "type": 0,
+      "value": "Nebulosa"
+    }
+  ],
+  "settings.workspace.defaultAppearanceCleared": [
+    {
+      "type": 0,
+      "value": "Se quitó el tema predeterminado del espacio de trabajo."
+    }
+  ],
+  "settings.workspace.defaultAppearanceDescription": [
+    {
+      "type": 0,
+      "value": "Se aplica solo a los dispositivos que no eligieron un tema. El modo de color sigue a cada dispositivo."
+    }
+  ],
+  "settings.workspace.defaultAppearanceReset": [
+    {
+      "type": 0,
+      "value": "Restablecer"
+    }
+  ],
+  "settings.workspace.defaultAppearanceSaved": [
+    {
+      "type": 0,
+      "value": "Se guardó el tema predeterminado del espacio de trabajo."
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeDawnsky": [
+    {
+      "type": 0,
+      "value": "Cielo del alba"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeGraphite": [
+    {
+      "type": 0,
+      "value": "Grafito"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeLabel": [
+    {
+      "type": 0,
+      "value": "Tema"
+    }
+  ],
+  "settings.workspace.defaultAppearanceThemeNoeul": [
+    {
+      "type": 0,
+      "value": "Atardecer"
+    }
+  ],
+  "settings.workspace.defaultAppearanceTitle": [
+    {
+      "type": 0,
+      "value": "Tema predeterminado"
+    }
+  ],
+  "settings.workspace.defaultAppearanceWallpaperLabel": [
+    {
+      "type": 0,
+      "value": "Fondo de pantalla"
+    }
+  ],
+  "settings.workspace.defaultAppearanceWallpaperNone": [
+    {
+      "type": 0,
+      "value": "Ninguno"
     }
   ],
   "settings.workTier.cloudTarget": [

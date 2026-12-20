@@ -278,6 +278,7 @@ export const messageKeys = [
   "timeline.commandSuggest.openNotifications",
   "timeline.commandSuggest.openPlugins",
   "timeline.commandSuggest.openProfile",
+  "timeline.commandSuggest.openSecurity",
   "timeline.commandSuggest.openShortcuts",
   "timeline.commandSuggest.openUpdates",
   "timeline.commandSuggest.openUsage",
@@ -295,6 +296,7 @@ export const messageKeys = [
   "timeline.commandSuggest.targetNotifications",
   "timeline.commandSuggest.targetPlugins",
   "timeline.commandSuggest.targetProfile",
+  "timeline.commandSuggest.targetSecurity",
   "timeline.commandSuggest.targetShortcuts",
   "timeline.commandSuggest.targetUpdates",
   "timeline.commandSuggest.targetUsage",
@@ -478,6 +480,18 @@ export const messageKeys = [
   "timeline.message.openProfile",
   "timeline.message.pausedRepeat",
   "timeline.message.resending",
+  "timeline.notice.outboundPrivateStarted",
+  "timeline.notice.outboundPrivateStartedUnknownHost",
+  "timeline.notice.outboundPrivateStopped",
+  "timeline.notice.signalAssigneeChanged",
+  "timeline.notice.signalRepoAdded",
+  "timeline.notice.signalStagePromotedPr",
+  "timeline.notice.stageNotifyOnly",
+  "timeline.notice.stagePullRequest",
+  "timeline.notice.stageTriageAndWork",
+  "timeline.notice.unknownActor",
+  "timeline.notice.unknownAgent",
+  "timeline.notice.unknownRepo",
   "timeline.pending.me",
   "timeline.pinList.retry",
   "timeline.pins.actionPin",
@@ -595,6 +609,41 @@ export const messageKeys = [
   "timeline.sentPlaces.viewMessage",
   "timeline.sentVia.dev",
   "timeline.sentVia.devTooltip",
+  "timeline.signal.actionCloseRaw",
+  "timeline.signal.actionFailed",
+  "timeline.signal.actionOpenEarlierSignal",
+  "timeline.signal.actionPause",
+  "timeline.signal.actionRevertDecision",
+  "timeline.signal.actionTakeOver",
+  "timeline.signal.actionViewRaw",
+  "timeline.signal.agentReportTag",
+  "timeline.signal.externalBadge",
+  "timeline.signal.fallbackSummary",
+  "timeline.signal.phoneRawNotice",
+  "timeline.signal.rawExpired30d",
+  "timeline.signal.rawFailed",
+  "timeline.signal.rawLoading",
+  "timeline.signal.rawMaskedCount",
+  "timeline.signal.rawMaskedNone",
+  "timeline.signal.rawSourceUrlLabel",
+  "timeline.signal.rawTitle",
+  "timeline.signal.rawTruncated16k",
+  "timeline.signal.rawUnauthorized",
+  "timeline.signal.statusAwaitingMerge",
+  "timeline.signal.statusDismissedDuplicate",
+  "timeline.signal.statusDismissedNotTask",
+  "timeline.signal.statusFailed",
+  "timeline.signal.statusHandedOff",
+  "timeline.signal.statusPausedAutomation",
+  "timeline.signal.statusPausedLimit",
+  "timeline.signal.statusPrOpened",
+  "timeline.signal.statusReceived",
+  "timeline.signal.statusResolvedMerged",
+  "timeline.signal.statusTriaging",
+  "timeline.signal.statusWorking",
+  "timeline.signal.statusWorkingStep",
+  "timeline.signal.statusWorkOpened",
+  "timeline.signal.testBadge",
   "timeline.spawnHost.candidateWithReason",
   "timeline.spawnHost.choiceLabel",
   "timeline.spawnHost.noEligibleHost",
@@ -1227,6 +1276,7 @@ export const argumentSpecs = {
   "timeline.commandSuggest.openNotifications": {},
   "timeline.commandSuggest.openPlugins": {},
   "timeline.commandSuggest.openProfile": {},
+  "timeline.commandSuggest.openSecurity": {},
   "timeline.commandSuggest.openShortcuts": {},
   "timeline.commandSuggest.openUpdates": {},
   "timeline.commandSuggest.openUsage": {},
@@ -1244,6 +1294,7 @@ export const argumentSpecs = {
   "timeline.commandSuggest.targetNotifications": {},
   "timeline.commandSuggest.targetPlugins": {},
   "timeline.commandSuggest.targetProfile": {},
+  "timeline.commandSuggest.targetSecurity": {},
   "timeline.commandSuggest.targetShortcuts": {},
   "timeline.commandSuggest.targetUpdates": {},
   "timeline.commandSuggest.targetUsage": {},
@@ -1515,6 +1566,34 @@ export const argumentSpecs = {
     "count": "string"
   },
   "timeline.message.resending": {},
+  "timeline.notice.outboundPrivateStarted": {
+    "actor": "string",
+    "host": "string"
+  },
+  "timeline.notice.outboundPrivateStartedUnknownHost": {
+    "actor": "string"
+  },
+  "timeline.notice.outboundPrivateStopped": {
+    "actor": "string"
+  },
+  "timeline.notice.signalAssigneeChanged": {
+    "actor": "string",
+    "agent": "string",
+    "stage": "string"
+  },
+  "timeline.notice.signalRepoAdded": {
+    "actor": "string",
+    "repo": "string"
+  },
+  "timeline.notice.signalStagePromotedPr": {
+    "actor": "string"
+  },
+  "timeline.notice.stageNotifyOnly": {},
+  "timeline.notice.stagePullRequest": {},
+  "timeline.notice.stageTriageAndWork": {},
+  "timeline.notice.unknownActor": {},
+  "timeline.notice.unknownAgent": {},
+  "timeline.notice.unknownRepo": {},
   "timeline.pending.me": {},
   "timeline.pinList.retry": {},
   "timeline.pins.actionPin": {},
@@ -1719,6 +1798,65 @@ export const argumentSpecs = {
   "timeline.sentPlaces.viewMessage": {},
   "timeline.sentVia.dev": {},
   "timeline.sentVia.devTooltip": {},
+  "timeline.signal.actionCloseRaw": {},
+  "timeline.signal.actionFailed": {},
+  "timeline.signal.actionOpenEarlierSignal": {},
+  "timeline.signal.actionPause": {},
+  "timeline.signal.actionRevertDecision": {},
+  "timeline.signal.actionTakeOver": {},
+  "timeline.signal.actionViewRaw": {},
+  "timeline.signal.agentReportTag": {},
+  "timeline.signal.externalBadge": {},
+  "timeline.signal.fallbackSummary": {
+    "label": "string"
+  },
+  "timeline.signal.phoneRawNotice": {},
+  "timeline.signal.rawExpired30d": {},
+  "timeline.signal.rawFailed": {},
+  "timeline.signal.rawLoading": {},
+  "timeline.signal.rawMaskedCount": {
+    "count": "number"
+  },
+  "timeline.signal.rawMaskedNone": {},
+  "timeline.signal.rawSourceUrlLabel": {},
+  "timeline.signal.rawTitle": {},
+  "timeline.signal.rawTruncated16k": {},
+  "timeline.signal.rawUnauthorized": {},
+  "timeline.signal.statusAwaitingMerge": {
+    "assignee": "string"
+  },
+  "timeline.signal.statusDismissedDuplicate": {},
+  "timeline.signal.statusDismissedNotTask": {
+    "reason": "string"
+  },
+  "timeline.signal.statusFailed": {
+    "reason": "string"
+  },
+  "timeline.signal.statusHandedOff": {
+    "assignee": "string"
+  },
+  "timeline.signal.statusPausedAutomation": {},
+  "timeline.signal.statusPausedLimit": {},
+  "timeline.signal.statusPrOpened": {
+    "number": "string"
+  },
+  "timeline.signal.statusReceived": {},
+  "timeline.signal.statusResolvedMerged": {},
+  "timeline.signal.statusTriaging": {
+    "agent": "string"
+  },
+  "timeline.signal.statusWorking": {
+    "agent": "string"
+  },
+  "timeline.signal.statusWorkingStep": {
+    "agent": "string",
+    "step": "string"
+  },
+  "timeline.signal.statusWorkOpened": {
+    "assignee": "string",
+    "number": "string"
+  },
+  "timeline.signal.testBadge": {},
   "timeline.spawnHost.candidateWithReason": {
     "name": "string",
     "reason": "string"
@@ -2385,6 +2523,7 @@ export interface MessageArgs {
   "timeline.commandSuggest.openNotifications": Record<string, never>;
   "timeline.commandSuggest.openPlugins": Record<string, never>;
   "timeline.commandSuggest.openProfile": Record<string, never>;
+  "timeline.commandSuggest.openSecurity": Record<string, never>;
   "timeline.commandSuggest.openShortcuts": Record<string, never>;
   "timeline.commandSuggest.openUpdates": Record<string, never>;
   "timeline.commandSuggest.openUsage": Record<string, never>;
@@ -2402,6 +2541,7 @@ export interface MessageArgs {
   "timeline.commandSuggest.targetNotifications": Record<string, never>;
   "timeline.commandSuggest.targetPlugins": Record<string, never>;
   "timeline.commandSuggest.targetProfile": Record<string, never>;
+  "timeline.commandSuggest.targetSecurity": Record<string, never>;
   "timeline.commandSuggest.targetShortcuts": Record<string, never>;
   "timeline.commandSuggest.targetUpdates": Record<string, never>;
   "timeline.commandSuggest.targetUsage": Record<string, never>;
@@ -2585,6 +2725,18 @@ export interface MessageArgs {
   "timeline.message.openProfile": { name: string };
   "timeline.message.pausedRepeat": { count: string };
   "timeline.message.resending": Record<string, never>;
+  "timeline.notice.outboundPrivateStarted": { actor: string; host: string };
+  "timeline.notice.outboundPrivateStartedUnknownHost": { actor: string };
+  "timeline.notice.outboundPrivateStopped": { actor: string };
+  "timeline.notice.signalAssigneeChanged": { actor: string; agent: string; stage: string };
+  "timeline.notice.signalRepoAdded": { actor: string; repo: string };
+  "timeline.notice.signalStagePromotedPr": { actor: string };
+  "timeline.notice.stageNotifyOnly": Record<string, never>;
+  "timeline.notice.stagePullRequest": Record<string, never>;
+  "timeline.notice.stageTriageAndWork": Record<string, never>;
+  "timeline.notice.unknownActor": Record<string, never>;
+  "timeline.notice.unknownAgent": Record<string, never>;
+  "timeline.notice.unknownRepo": Record<string, never>;
   "timeline.pending.me": Record<string, never>;
   "timeline.pinList.retry": Record<string, never>;
   "timeline.pins.actionPin": Record<string, never>;
@@ -2702,6 +2854,41 @@ export interface MessageArgs {
   "timeline.sentPlaces.viewMessage": Record<string, never>;
   "timeline.sentVia.dev": Record<string, never>;
   "timeline.sentVia.devTooltip": Record<string, never>;
+  "timeline.signal.actionCloseRaw": Record<string, never>;
+  "timeline.signal.actionFailed": Record<string, never>;
+  "timeline.signal.actionOpenEarlierSignal": Record<string, never>;
+  "timeline.signal.actionPause": Record<string, never>;
+  "timeline.signal.actionRevertDecision": Record<string, never>;
+  "timeline.signal.actionTakeOver": Record<string, never>;
+  "timeline.signal.actionViewRaw": Record<string, never>;
+  "timeline.signal.agentReportTag": Record<string, never>;
+  "timeline.signal.externalBadge": Record<string, never>;
+  "timeline.signal.fallbackSummary": { label: string };
+  "timeline.signal.phoneRawNotice": Record<string, never>;
+  "timeline.signal.rawExpired30d": Record<string, never>;
+  "timeline.signal.rawFailed": Record<string, never>;
+  "timeline.signal.rawLoading": Record<string, never>;
+  "timeline.signal.rawMaskedCount": { count: number };
+  "timeline.signal.rawMaskedNone": Record<string, never>;
+  "timeline.signal.rawSourceUrlLabel": Record<string, never>;
+  "timeline.signal.rawTitle": Record<string, never>;
+  "timeline.signal.rawTruncated16k": Record<string, never>;
+  "timeline.signal.rawUnauthorized": Record<string, never>;
+  "timeline.signal.statusAwaitingMerge": { assignee: string };
+  "timeline.signal.statusDismissedDuplicate": Record<string, never>;
+  "timeline.signal.statusDismissedNotTask": { reason: string };
+  "timeline.signal.statusFailed": { reason: string };
+  "timeline.signal.statusHandedOff": { assignee: string };
+  "timeline.signal.statusPausedAutomation": Record<string, never>;
+  "timeline.signal.statusPausedLimit": Record<string, never>;
+  "timeline.signal.statusPrOpened": { number: string };
+  "timeline.signal.statusReceived": Record<string, never>;
+  "timeline.signal.statusResolvedMerged": Record<string, never>;
+  "timeline.signal.statusTriaging": { agent: string };
+  "timeline.signal.statusWorking": { agent: string };
+  "timeline.signal.statusWorkingStep": { agent: string; step: string };
+  "timeline.signal.statusWorkOpened": { assignee: string; number: string };
+  "timeline.signal.testBadge": Record<string, never>;
   "timeline.spawnHost.candidateWithReason": { name: string; reason: string };
   "timeline.spawnHost.choiceLabel": Record<string, never>;
   "timeline.spawnHost.noEligibleHost": Record<string, never>;

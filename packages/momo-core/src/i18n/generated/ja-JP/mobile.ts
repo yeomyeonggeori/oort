@@ -32,6 +32,250 @@ export const catalog: MessageCatalog = {
       "value": "写真に保存"
     }
   ],
+  "mobile.convSearch.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "mobile.convSearch.chipDate": [
+    {
+      "type": 0,
+      "value": "日付"
+    }
+  ],
+  "mobile.convSearch.chipPerson": [
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
+  "mobile.convSearch.clearFilter": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "を解除"
+    }
+  ],
+  "mobile.convSearch.clearFilters": [
+    {
+      "type": 0,
+      "value": "条件をクリア"
+    }
+  ],
+  "mobile.convSearch.continueSearch": [
+    {
+      "type": 0,
+      "value": "さらに検索"
+    }
+  ],
+  "mobile.convSearch.datePickerClear": [
+    {
+      "type": 0,
+      "value": "日付を解除"
+    }
+  ],
+  "mobile.convSearch.datePickerClose": [
+    {
+      "type": 0,
+      "value": "日付選択を閉じる"
+    }
+  ],
+  "mobile.convSearch.datePickerNextMonth": [
+    {
+      "type": 0,
+      "value": "次の月"
+    }
+  ],
+  "mobile.convSearch.datePickerPrevMonth": [
+    {
+      "type": 0,
+      "value": "前の月"
+    }
+  ],
+  "mobile.convSearch.datePickerTitle": [
+    {
+      "type": 0,
+      "value": "日付で絞り込む"
+    }
+  ],
+  "mobile.convSearch.datePickerToday": [
+    {
+      "type": 0,
+      "value": "今日"
+    }
+  ],
+  "mobile.convSearch.datePresetLast30Days": [
+    {
+      "type": 0,
+      "value": "過去30日間"
+    }
+  ],
+  "mobile.convSearch.datePresetLast7Days": [
+    {
+      "type": 0,
+      "value": "過去7日間"
+    }
+  ],
+  "mobile.convSearch.datePresetToday": [
+    {
+      "type": 0,
+      "value": "今日"
+    }
+  ],
+  "mobile.convSearch.datePresetYesterday": [
+    {
+      "type": 0,
+      "value": "昨日"
+    }
+  ],
+  "mobile.convSearch.dateRangeEndHint": [
+    {
+      "type": 0,
+      "value": "終了日を選んでください"
+    }
+  ],
+  "mobile.convSearch.dateRangeStartHint": [
+    {
+      "type": 0,
+      "value": "開始日を選んでください"
+    }
+  ],
+  "mobile.convSearch.dateRangeToggle": [
+    {
+      "type": 0,
+      "value": "期間を選択"
+    }
+  ],
+  "mobile.convSearch.emptyFilterGuide": [
+    {
+      "type": 0,
+      "value": "条件（"
+    },
+    {
+      "type": 1,
+      "value": "filters"
+    },
+    {
+      "type": 0,
+      "value": "）に一致する結果はありません。"
+    }
+  ],
+  "mobile.convSearch.emptyQueryGuide": [
+    {
+      "type": 0,
+      "value": "別の言葉で探してみてください。"
+    }
+  ],
+  "mobile.convSearch.filterDate": [
+    {
+      "type": 0,
+      "value": "日付で絞り込む"
+    }
+  ],
+  "mobile.convSearch.filterDateActive": [
+    {
+      "type": 0,
+      "value": "日付："
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "mobile.convSearch.filterPerson": [
+    {
+      "type": 0,
+      "value": "送信者で絞り込む"
+    }
+  ],
+  "mobile.convSearch.filterPersonActive": [
+    {
+      "type": 0,
+      "value": "送信者："
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.convSearch.noMatches": [
+    {
+      "type": 0,
+      "value": "結果なし"
+    }
+  ],
+  "mobile.convSearch.personPickerAll": [
+    {
+      "type": 0,
+      "value": "すべての人"
+    }
+  ],
+  "mobile.convSearch.personPickerClose": [
+    {
+      "type": 0,
+      "value": "送信者選択を閉じる"
+    }
+  ],
+  "mobile.convSearch.personPickerPlaceholder": [
+    {
+      "type": 0,
+      "value": "名前で検索"
+    }
+  ],
+  "mobile.convSearch.personPickerTitle": [
+    {
+      "type": 0,
+      "value": "送信者で絞り込む"
+    }
+  ],
+  "mobile.convSearch.position": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "mobile.convSearch.positionMore": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "mobile.convSearch.retryShort": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "mobile.convSearch.tooShortShort": [
+    {
+      "type": 0,
+      "value": "2文字以上"
+    }
+  ],
   "mobile.fileCard.announceDownloaded": [
     {
       "type": 1,

@@ -3,7 +3,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Eye, Info, User, type LucideIcon } from "lucide-react";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle, type DialogFocusTarget } from "@/design/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  type DialogFocusTarget,
+} from "@/design/ui/dialog";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -124,13 +133,13 @@ function SeatRequestPanel({ agent, channelId, opener, inFlight, close, onSent }:
       }}
       data-testid="seat-request"
     >
-      <div className="flex min-w-0 flex-col gap-5 overflow-y-auto px-6 pt-6">
-        <div className="flex min-w-0 flex-col gap-1">
-          <DialogTitle ref={titleRef} tabIndex={-1} className="break-keep wrap-break-word focus-visible:focus-ring">
-            {formatMessage("hostedAgents.entry.requestTitle", { agent: agent.name, agentJosa: josa })}
-          </DialogTitle>
-          <DialogDescription>{formatMessage("hostedAgents.entry.requestDetail")}</DialogDescription>
-        </div>
+      <DialogHeader>
+        <DialogTitle ref={titleRef} tabIndex={-1} className="break-keep wrap-break-word focus-visible:focus-ring">
+          {formatMessage("hostedAgents.entry.requestTitle", { agent: agent.name, agentJosa: josa })}
+        </DialogTitle>
+        <DialogDescription>{formatMessage("hostedAgents.entry.requestDetail")}</DialogDescription>
+      </DialogHeader>
+      <DialogBody>
         {failure !== null && (
           <div data-testid="seat-request-failed" data-kind={failure}>
             <InlineBanner variant="band" message={formatMessage("hostedAgents.entry.sendFailed")} />
@@ -169,15 +178,16 @@ function SeatRequestPanel({ agent, channelId, opener, inFlight, close, onSent }:
           <Fact icon={Eye} title={formatMessage("hostedAgents.entry.scope")}>{formatMessage("hostedAgents.entry.scopeDetail")}</Fact>
           <Fact icon={User} title={formatMessage("hostedAgents.entry.callers")}>{formatMessage("hostedAgents.entry.callersDetail")}</Fact>
         </ul>
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 p-6" data-testid="seat-request-foot">
-        <span className="mr-auto flex min-w-0 grow basis-40 items-start gap-1 break-keep wrap-break-word text-meta text-ink-muted">
-          <Info aria-hidden="true" className="mt-px size-4 shrink-0" />
-          {formatMessage("hostedAgents.entry.selfApproval")}
-        </span>
-        <Button type="button" variant="secondary" disabled={send.isPending} onClick={close} data-testid="seat-request-cancel">
-          {formatMessage("common.action.cancel")}
-        </Button>
+      </DialogBody>
+      <DialogFooter
+        data-testid="seat-request-foot"
+        footnote={formatMessage("hostedAgents.entry.selfApproval")}
+        footnoteIcon={<Info aria-hidden="true" className="size-3" />}
+        cancelLabel={formatMessage("common.action.cancel")}
+        cancelDisabled={send.isPending}
+        cancelTestId="seat-request-cancel"
+        onCancel={close}
+      >
         <Button
           type="button"
           busy={send.isPending}
@@ -188,7 +198,7 @@ function SeatRequestPanel({ agent, channelId, opener, inFlight, close, onSent }:
         >
           {formatMessage(send.isPending ? "common.state.sending" : "hostedAgents.entry.send")}
         </Button>
-      </div>
+      </DialogFooter>
     </DialogContent>
   );
 }

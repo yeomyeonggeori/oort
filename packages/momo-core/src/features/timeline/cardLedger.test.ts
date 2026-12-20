@@ -54,9 +54,17 @@ it("matches every server-only props.kind reserved in Rust", () => {
   const aliases: Readonly<Record<string, string>> = {
     "momo_agent::approval::LOGIN_HANDOFF_PROPS_KIND": `${agentSource}approval.rs`,
     "momo_messaging::invite_link::PROPS_KIND": "server-rust/crates/momo-messaging/src/invite_link.rs",
+    "momo_messaging::DM_SYSTEM_KIND_AGENT_MEMBERSHIP": "server-rust/crates/momo-messaging/src/dm.rs",
+    "momo_messaging::DM_SYSTEM_KIND_GROUP_CREATED": "server-rust/crates/momo-messaging/src/dm.rs",
+    "momo_messaging::DM_SYSTEM_KIND_MEMBER_LEFT": "server-rust/crates/momo-messaging/src/dm.rs",
+    "momo_messaging::DM_SYSTEM_KIND_RENAMED": "server-rust/crates/momo-messaging/src/dm.rs",
+    "momo_messaging::DM_SYSTEM_KIND_AGENT_INVITED": "server-rust/crates/momo-messaging/src/dm.rs",
     "crate::routes::agent_runs::CANCEL_PROPS_KIND": "server-rust/bins/momo-server/src/routes/agent_runs.rs",
     "momo_t3::work_notice::PROPS_KIND": "server-rust/crates/momo-t3/src/work_notice.rs",
     "momo_agent::HOSTED_SKIP_NOTICE_KIND": `${agentSource}hosted_notice.rs`,
+    "momo_messaging::huddle::HUDDLE_RECORD_KIND": "server-rust/crates/momo-messaging/src/huddle.rs",
+    "momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND": "server-rust/crates/momo-webhook/src/subscriptions.rs",
+    "momo_webhook::WEBHOOK_SETTINGS_NOTICE_KIND": "server-rust/crates/momo-webhook/src/installations.rs",
   };
   const messages = read("server-rust/bins/momo-server/src/routes/messages.rs");
   const reservedKinds = rustArray(messages, "SERVER_ONLY_PROPS_KINDS")

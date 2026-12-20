@@ -32,6 +32,250 @@ export const catalog: MessageCatalog = {
       "value": "Enregistrer dans Photos"
     }
   ],
+  "mobile.convSearch.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "mobile.convSearch.chipDate": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
+  "mobile.convSearch.chipPerson": [
+    {
+      "type": 0,
+      "value": "Personne"
+    }
+  ],
+  "mobile.convSearch.clearFilter": [
+    {
+      "type": 0,
+      "value": "Effacer "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    }
+  ],
+  "mobile.convSearch.clearFilters": [
+    {
+      "type": 0,
+      "value": "Effacer les filtres"
+    }
+  ],
+  "mobile.convSearch.continueSearch": [
+    {
+      "type": 0,
+      "value": "Continuer"
+    }
+  ],
+  "mobile.convSearch.datePickerClear": [
+    {
+      "type": 0,
+      "value": "Effacer la date"
+    }
+  ],
+  "mobile.convSearch.datePickerClose": [
+    {
+      "type": 0,
+      "value": "Fermer le sélecteur de date"
+    }
+  ],
+  "mobile.convSearch.datePickerNextMonth": [
+    {
+      "type": 0,
+      "value": "Mois suivant"
+    }
+  ],
+  "mobile.convSearch.datePickerPrevMonth": [
+    {
+      "type": 0,
+      "value": "Mois précédent"
+    }
+  ],
+  "mobile.convSearch.datePickerTitle": [
+    {
+      "type": 0,
+      "value": "Filtrer par date"
+    }
+  ],
+  "mobile.convSearch.datePickerToday": [
+    {
+      "type": 0,
+      "value": "Aujourd’hui"
+    }
+  ],
+  "mobile.convSearch.datePresetLast30Days": [
+    {
+      "type": 0,
+      "value": "30 derniers jours"
+    }
+  ],
+  "mobile.convSearch.datePresetLast7Days": [
+    {
+      "type": 0,
+      "value": "7 derniers jours"
+    }
+  ],
+  "mobile.convSearch.datePresetToday": [
+    {
+      "type": 0,
+      "value": "Aujourd’hui"
+    }
+  ],
+  "mobile.convSearch.datePresetYesterday": [
+    {
+      "type": 0,
+      "value": "Hier"
+    }
+  ],
+  "mobile.convSearch.dateRangeEndHint": [
+    {
+      "type": 0,
+      "value": "Choisissez une date de fin"
+    }
+  ],
+  "mobile.convSearch.dateRangeStartHint": [
+    {
+      "type": 0,
+      "value": "Choisissez une date de début"
+    }
+  ],
+  "mobile.convSearch.dateRangeToggle": [
+    {
+      "type": 0,
+      "value": "Choisir une période"
+    }
+  ],
+  "mobile.convSearch.emptyFilterGuide": [
+    {
+      "type": 0,
+      "value": "Aucun résultat pour "
+    },
+    {
+      "type": 1,
+      "value": "filters"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "mobile.convSearch.emptyQueryGuide": [
+    {
+      "type": 0,
+      "value": "Essayez d’autres mots."
+    }
+  ],
+  "mobile.convSearch.filterDate": [
+    {
+      "type": 0,
+      "value": "Filtrer par date"
+    }
+  ],
+  "mobile.convSearch.filterDateActive": [
+    {
+      "type": 0,
+      "value": "Filtré par "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "mobile.convSearch.filterPerson": [
+    {
+      "type": 0,
+      "value": "Filtrer par personne"
+    }
+  ],
+  "mobile.convSearch.filterPersonActive": [
+    {
+      "type": 0,
+      "value": "Filtré par "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.convSearch.noMatches": [
+    {
+      "type": 0,
+      "value": "Aucun résultat"
+    }
+  ],
+  "mobile.convSearch.personPickerAll": [
+    {
+      "type": 0,
+      "value": "Tout le monde"
+    }
+  ],
+  "mobile.convSearch.personPickerClose": [
+    {
+      "type": 0,
+      "value": "Fermer le sélecteur de personne"
+    }
+  ],
+  "mobile.convSearch.personPickerPlaceholder": [
+    {
+      "type": 0,
+      "value": "Rechercher par nom"
+    }
+  ],
+  "mobile.convSearch.personPickerTitle": [
+    {
+      "type": 0,
+      "value": "Filtrer par personne"
+    }
+  ],
+  "mobile.convSearch.position": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "mobile.convSearch.positionMore": [
+    {
+      "type": 1,
+      "value": "index"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "+"
+    }
+  ],
+  "mobile.convSearch.retryShort": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "mobile.convSearch.tooShortShort": [
+    {
+      "type": 0,
+      "value": "2+ caractères"
+    }
+  ],
   "mobile.fileCard.announceDownloaded": [
     {
       "type": 1,

@@ -14,19 +14,30 @@
 //! | `a_card_decided_after_the_agent_reconnected_is_refused_and_moves_nothing` | #4821 | the agent pairs a fresh connection after the card was raised → 409 `action_args_invalid`, approval pending, every row as it was, no grant on the old or the new connection, run still held, 0 job, exactly 1 `action.refused{hosted_connection_changed}`; a rejection still ends the held run; in a second tenant whose agent kept its connection the same approval is 200 with exactly one job, and the first tenant's refusal wrote nothing there |
 //! | `a_card_without_the_connection_that_raised_it_waits_for_rejection_or_expiry` | #4821 | a card with no `hostedConnection` pin, and one whose pin names another connection → the same refusal (same rows, same one audit) and the same rejection |
 //!
+//! | `read_tier_6996::the_job_snapshot_and_the_call_threads_follow_the_stored_read_tier_6996` | #6996 | a job's `work.recentMessages` (claim and `oort_job_start`) follows the same floor as the page (③ 8 · ② 4 · ① 3 ids); ①'s thread opens only for a human's mention that made a run of this agent (a run-less mention and another agent's call do not); the agent's own top-level post is not ①; revoked-only reads ①; `after` stays in the floor; inbox events carry no content |
+//! | `read_tier_7014::the_gateway_job_snapshot_follows_the_stored_read_tier_7014` | #7014 | the REST gateway's `payload.recent_messages` follows the same floor at hand-out (no row + layer off: payload equals the queued one · ③ 5 · ② 4 · ① 3 ids); the job's own trigger stays at ① even outside the floor; the workspace's team AI keeps all five at ① (D3 helper exception) |
+//! | `read_tier_7014::the_gateway_snapshot_starts_at_tier_one_when_the_access_layer_is_on_7023` | #7023 | access layer on + no stored tier row: the gateway snapshot is ① (call threads only); red if the server's switch never reaches the gateway claim |
+//! | `read_tier_7014::the_agent_port_snapshot_needs_messages_read_7030` | #7030 (ADR-0162 증보 16) | without `messages:read` the claim and `oort_job_start` carry no `work.recentMessages` (the prompt still rides); with it back the same lease carries the snapshot |
+//! | `read_tier_7085::the_read_tier_said_is_the_floor_enforced_and_the_inbox_follows_it_7085` | #7085 | both teammate-call reads say as `readTier` the floor the conversation read enforces (no row: layer off `history` · on `mention_thread`; ③ · ② · ①; revoked only `mention_thread`), checked against the page ids; a rejected held run's call opens no thread while a stopped run's call does; the inbox drops message references outside the floor (③ shows the same one); a thread-reply wake job keeps its prompt while its snapshot and page follow ①; an agent's call makes no run; an archived channel shows no message reference at ③ or ① |
+//! | `read_tier_7104::an_agents_call_gives_an_external_connection_no_job_at_any_tier_7104` | #7104 | the managed worker's A2A pass gives a team external connection no run and no job at ③ or ① (audited `hosted_delivery_not_enabled`) while the same reply delegates to a plain managed agent; the agent's call is in the connection's page at ③ and not at ①, its inbox references it at neither (the worker's answer spine projects no inbox reference), and there is nothing to claim; a personal external connection · `owner_only` · connector target get zero under their own reasons |
+//! | `read_tier_6982::agent_port_conversation_read_follows_the_stored_read_tier_6982` | #6982 | the conversation read and a claimed job's conversation follow the stored read tier (③ 8 · ② 6 · ① 3 ids); a refused range equals an empty approved channel; a seat with no stored tier reads the whole channel with the access layer off and only its calls with it on |
+//! | `read_tier_7437::rest_read_doors_enforce_tiers_boundaries_forged_root_attachments_and_switch_7437` | #7437 | agent REST history/replies follow ①/②(1ms boundary + called thread before approval)/③, forged other-thread `rootId` = 0, hidden quote stripped, attachment names/bytes 0, preview/inbox 403, switch-off/human/DM parity |
+//! | `read_tier_7437::pagination_filters_before_slicing_across_history_replies_and_hosted_inbox_7437` | #7437 | limit 20 over 15 hidden + 10 visible interleaved yields 10 items and `hasMore = false` / `nextCursor = null` across history, replies, and `oort_inbox_read` |
+//! | `read_tier_7437::channel_leave_revokes_read_grant_so_rejoin_cannot_revive_tier_or_block_direct_add_7437` | #7437 | channel removal revokes live read grant so rejoin without tier stays ① and rejoin with chosen tier is never blocked by `read_grant_already_exists` |
+//!
 //! Run through `scripts/verify_agent_port_tools.sh` so the database is isolated.
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
+mod common;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::serve_state_with_connect_info;
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_server::config::{AgentPortConfig, MentionSettings};
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
+use momo_test_support::{
+    ensure_schema_and_roles_pg_env as ensure_schema_and_roles, momo_app_pool_with_max,
+    momo_notifier_pool_with_max, superuser_pool,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -44,105 +55,12 @@ const FULL_SCOPES: [&str; 7] = [
     "workspace:propose",
 ];
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated PostgreSQL 18 URL")
-}
-
-fn required_pg_env(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| {
-        panic!("set {name}; scripts/verify_agent_port_tools.sh supplies private PG client env")
-    })
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-async fn role_pool(role: &str, password_env: &str, default_password: &str) -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(options.username(role).password(
-            &std::env::var(password_env).unwrap_or_else(|_| default_password.to_string()),
-        ))
-        .await
-        .expect("connect after bootstrap_roles.sql")
-}
-
 async fn momo_app_pool() -> PgPool {
-    role_pool("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await
+    momo_app_pool_with_max(16).await
 }
 
 async fn momo_notifier_pool() -> PgPool {
-    role_pool(
-        "momo_notifier",
-        "MOMO_NOTIFIER_PASSWORD",
-        "momo_notifier_dev_pw",
-    )
-    .await
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for directory in std::env::split_paths(&paths) {
-            let candidate = directory.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema setup mutex is healthy");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .args([
-            "-h",
-            &required_pg_env("PGHOST"),
-            "-p",
-            &required_pg_env("PGPORT"),
-            "-U",
-            &required_pg_env("PGUSER"),
-            "-d",
-        ])
-        .arg(required_pg_env("PGDATABASE"))
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .env("PGPASSWORD", required_pg_env("PGPASSWORD"))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
+    momo_notifier_pool_with_max(16).await
 }
 
 async fn start_server(pool: PgPool, inplace_grant_enabled: bool) -> String {
@@ -162,18 +80,7 @@ async fn start_server(pool: PgPool, inplace_grant_enabled: bool) -> String {
         hosted_inplace_grant_enabled: inplace_grant_enabled,
         ..MentionSettings::default()
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind conformance server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
-    format!("http://{address}")
+    serve_state_with_connect_info(state).await
 }
 
 // ---------------------------------------------------------------------------
@@ -309,9 +216,11 @@ async fn seed_hosted_agent(
     .await
     .expect("seed agent member");
     sqlx::query(
-        "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config) \
+        "INSERT INTO agent(member_id, workspace_id, model, base_url, owner_human_id, config, \
+                           classification, classification_status, classification_source, classified_at) \
          VALUES($1,$2,'hosted-agent','https://hosted-agent.invalid/disabled',$3, \
-                '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb)",
+                '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb, \
+                'team', 'classified', 'legacy_team_hosted', now())",
     )
     .bind(agent)
     .bind(workspace)
@@ -589,6 +498,15 @@ async fn count(pool: &PgPool, sql: &str, workspace: Uuid) -> i64 {
         .fetch_one(pool)
         .await
         .unwrap_or_else(|error| panic!("{sql}: {error}"))
+}
+
+/// `agent_run.input.hold` of `run` (#7085: the read floor's valid-call condition reads it).
+async fn run_hold_7085(pool: &PgPool, run: Uuid) -> Option<String> {
+    sqlx::query_scalar("SELECT input->>'hold' FROM agent_run WHERE id = $1")
+        .bind(run)
+        .fetch_one(pool)
+        .await
+        .expect("read the run's hold marker")
 }
 
 async fn jobs_for_agent(pool: &PgPool, f: &Fixture) -> i64 {
@@ -961,6 +879,8 @@ async fn approving_widens_the_grant_and_releases_exactly_one_job() {
         "the room is now granted"
     );
     assert_eq!(run_state(&su, run).await.0, "queued");
+    // #7085: approval clears the hold marker, so the approved call opens its ① thread.
+    assert_eq!(run_hold_7085(&su, run).await, None);
     // Independent review of #3858: the hold marker leaves with the hold. A
     // released run that later parks on an ordinary approval must count against
     // the concurrency cap again (`live_run_count_in_tx`).
@@ -1520,6 +1440,11 @@ async fn rejection_ends_the_held_run_with_a_reason_the_caller_reads() {
             Some("channel_grant_rejected".to_string())
         )
     );
+    // #7085: a rejection leaves the hold marker, so this call opens no ① thread.
+    assert_eq!(
+        run_hold_7085(&su, run).await.as_deref(),
+        Some("channel_grant")
+    );
     assert_eq!(jobs_for_agent(&su, &f).await, 0);
     assert_eq!(
         inbox_events(&su, &f).await,
@@ -1840,4 +1765,125 @@ async fn the_per_connection_ceiling_falls_back_to_the_notice_line() {
         vec!["hosted_channel_unapproved".to_string()]
     );
     assert_eq!(jobs_for_agent(&su, &f).await, 0);
+}
+
+#[path = "hosted_inplace_grant/read_tier_6982.rs"]
+mod read_tier_6982;
+
+#[path = "hosted_inplace_grant/read_tier_6996.rs"]
+mod read_tier_6996;
+
+#[path = "hosted_inplace_grant/read_tier_7014.rs"]
+mod read_tier_7014;
+
+#[path = "hosted_inplace_grant/read_tier_7085.rs"]
+mod read_tier_7085;
+
+#[path = "hosted_inplace_grant/read_tier_7104.rs"]
+mod read_tier_7104;
+
+#[path = "hosted_inplace_grant/read_tier_7437.rs"]
+mod read_tier_7437;
+
+// ---------------------------------------------------------------------------
+// #6581 — a pending classification keeps the connection range it held
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (#6581)"]
+async fn a_pending_classification_agent_keeps_its_range_and_the_card_records_why() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let f = seed(&su).await;
+    let base = start_server(momo_app_pool().await, true).await;
+    let client = reqwest::Client::new();
+    let (approval, run, _) = raise_card(&client, &base, &su, &f, f.room).await;
+
+    // The agent is moved back to pending (the state a not-yet-resolved legacy row is in).
+    sqlx::query(
+        "UPDATE agent SET classification = NULL, classification_status = 'pending', \
+                classification_source = NULL, classified_at = NULL, \
+                classification_pending_reason = 'missing_evidence' \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(f.workspace)
+    .bind(f.agent)
+    .execute(&su)
+    .await
+    .expect("move the agent to pending");
+    // NEGATIVE: the approval is refused with the closed 409 and writes nothing.
+    let (status, receipt) = decide(
+        &client,
+        &base,
+        &f,
+        &f.owner.jwt,
+        approval,
+        true,
+        Uuid::new_v4(),
+    )
+    .await;
+    assert_eq!(status, 409, "{receipt}");
+    assert_eq!(
+        receipt["status"],
+        json!("classification_pending"),
+        "{receipt}"
+    );
+    assert!(
+        !room_granted(&su, &f, f.room).await,
+        "the range did not widen"
+    );
+    assert!(!connection_covers(&su, &f, f.connection, f.room).await);
+    assert_eq!(approval_status(&su, approval).await, "pending");
+    assert_eq!(run_state(&su, run).await.0, "awaiting_approval");
+    assert_eq!(jobs_for_agent(&su, &f).await, 0, "no job");
+    let granted_audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE workspace_id = $1 \
+           AND action = 'hosted_connection.channels_granted'",
+    )
+    .bind(f.workspace)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(granted_audits, 0, "no grant was audited");
+    let last_attempt: Option<String> = sqlx::query_scalar(
+        "SELECT m.props->>'last_attempt' FROM approval a \
+           JOIN message m ON m.id = a.request_message_id WHERE a.id = $1",
+    )
+    .bind(approval)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        last_attempt.as_deref(),
+        Some("classification_pending"),
+        "the card keeps the reason"
+    );
+
+    // POSITIVE: once the row is classified the same card widens the range.
+    sqlx::query(
+        "UPDATE agent SET classification = 'team', classification_status = 'classified', \
+                classification_source = 'legacy_team_hosted', classified_at = now(), \
+                classification_pending_reason = NULL \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(f.workspace)
+    .bind(f.agent)
+    .execute(&su)
+    .await
+    .expect("classify the agent");
+    let (status, receipt) = decide(
+        &client,
+        &base,
+        &f,
+        &f.owner.jwt,
+        approval,
+        true,
+        Uuid::new_v4(),
+    )
+    .await;
+    assert_eq!(status, 200, "{receipt}");
+    assert!(
+        room_granted(&su, &f, f.room).await,
+        "a classified agent widens"
+    );
 }

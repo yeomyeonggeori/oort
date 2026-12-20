@@ -234,6 +234,7 @@ export const messageKeys = [
   "settings.appearance.behindUnresolved",
   "settings.appearance.colorPreviewIncoming",
   "settings.appearance.colorPreviewOutgoing",
+  "settings.appearance.followingWorkspaceDefault",
   "settings.appearance.jumpBackdrop",
   "settings.appearance.jumpColor",
   "settings.appearance.jumpDisplay",
@@ -388,6 +389,69 @@ export const messageKeys = [
   "settings.bubble.tokenOk",
   "settings.bubble.tokenSignal",
   "settings.bubble.tokenWarn",
+  "settings.buttonShape.description",
+  "settings.buttonShape.groupLegend",
+  "settings.buttonShape.label",
+  "settings.buttonShape.persistNote",
+  "settings.buttonShape.phoneNote",
+  "settings.buttonShape.pill",
+  "settings.buttonShape.reset",
+  "settings.buttonShape.rounded",
+  "settings.buttonShape.samplePrimary",
+  "settings.buttonShape.square",
+  "settings.buttonShape.title",
+  "settings.claudeAssist.cancelAction",
+  "settings.claudeAssist.cardDesc",
+  "settings.claudeAssist.cardTitle",
+  "settings.claudeAssist.checking",
+  "settings.claudeAssist.cleanupServerFailed",
+  "settings.claudeAssist.cleanupStoreFailed",
+  "settings.claudeAssist.connectAction",
+  "settings.claudeAssist.connectedAnnounce",
+  "settings.claudeAssist.connectedSummary",
+  "settings.claudeAssist.connecting",
+  "settings.claudeAssist.dialogDesc",
+  "settings.claudeAssist.dialogTitle",
+  "settings.claudeAssist.disconnectAction",
+  "settings.claudeAssist.disconnectCliFailed",
+  "settings.claudeAssist.disconnectCliRemoved",
+  "settings.claudeAssist.disconnectCliSkipped",
+  "settings.claudeAssist.disconnectedNotice",
+  "settings.claudeAssist.disconnecting",
+  "settings.claudeAssist.disconnectPartialNotice",
+  "settings.claudeAssist.disconnectServerFailed",
+  "settings.claudeAssist.disconnectServerRemoved",
+  "settings.claudeAssist.disconnectStoreFailed",
+  "settings.claudeAssist.disconnectStoreRemoved",
+  "settings.claudeAssist.disconnectStoreSkipped",
+  "settings.claudeAssist.itemCommandLabel",
+  "settings.claudeAssist.itemCommandNote",
+  "settings.claudeAssist.itemPasswordLabel",
+  "settings.claudeAssist.itemRevokeLabel",
+  "settings.claudeAssist.itemRevokeValue",
+  "settings.claudeAssist.itemScopeLabel",
+  "settings.claudeAssist.itemScopeValue",
+  "settings.claudeAssist.itemStorageLabel",
+  "settings.claudeAssist.itemStorageValue",
+  "settings.claudeAssist.itemToolLabel",
+  "settings.claudeAssist.itemToolValue",
+  "settings.claudeAssist.manualFailedTitle",
+  "settings.claudeAssist.manualGuidance",
+  "settings.claudeAssist.manualToggle",
+  "settings.claudeAssist.openAction",
+  "settings.claudeAssist.reasonApprovalMissing",
+  "settings.claudeAssist.reasonAssistDisabled",
+  "settings.claudeAssist.reasonCliFailed",
+  "settings.claudeAssist.reasonCliMissing",
+  "settings.claudeAssist.reasonCliTimeout",
+  "settings.claudeAssist.reasonEndpointNotAllowed",
+  "settings.claudeAssist.reasonHelperPathNotAllowed",
+  "settings.claudeAssist.reasonLegacyNotRetired",
+  "settings.claudeAssist.reasonPreviewPathChanged",
+  "settings.claudeAssist.reasonStoreFailed",
+  "settings.claudeAssist.reasonUnsupported",
+  "settings.claudeAssist.reasonUserCancelled",
+  "settings.claudeAssist.unverifiedNote",
   "settings.connection.noServer",
   "settings.connectionLog.cappedToday",
   "settings.connectionLog.clear",
@@ -492,6 +556,9 @@ export const messageKeys = [
   "settings.devAccess.fieldName",
   "settings.devAccess.fieldScope",
   "settings.devAccess.fieldTool",
+  "settings.devAccess.guideDescription",
+  "settings.devAccess.guideTabsLabel",
+  "settings.devAccess.guideTitle",
   "settings.devAccess.howToAddHeading",
   "settings.devAccess.intro",
   "settings.devAccess.listDescAll",
@@ -885,6 +952,7 @@ export const messageKeys = [
   "settings.linkedDevices.title",
   "settings.macHost.adaptersLabel",
   "settings.macHost.adaptersNone",
+  "settings.macHost.adaptersUnknown",
   "settings.macHost.description",
   "settings.macHost.elsewhereChip",
   "settings.macHost.elsewhereDetail",
@@ -910,6 +978,12 @@ export const messageKeys = [
   "settings.macHost.registerNote",
   "settings.macHost.restartAction",
   "settings.macHost.restarting",
+  "settings.macHost.resyncCancelAction",
+  "settings.macHost.resyncedTools",
+  "settings.macHost.resyncingTools",
+  "settings.macHost.resyncRunningConfirm",
+  "settings.macHost.resyncToolsAction",
+  "settings.macHost.resyncUnknownRunningConfirm",
   "settings.macHost.revokedChip",
   "settings.macHost.revokedDetail",
   "settings.macHost.revokedHeadline",
@@ -1032,6 +1106,7 @@ export const messageKeys = [
   "settings.navD.sectionMembers",
   "settings.navD.sectionNotifications",
   "settings.navD.sectionProfile",
+  "settings.navD.sectionSecurity",
   "settings.navD.sectionUpdates",
   "settings.navD.sectionUsage",
   "settings.navD.sectionWorkspace",
@@ -1115,6 +1190,66 @@ export const messageKeys = [
   "settings.quota.title",
   "settings.secretInput.hide",
   "settings.secretInput.show",
+  "settings.security.adminBillingOwner",
+  "settings.security.adminBroadPermissions",
+  "settings.security.adminKeyGenerations",
+  "settings.security.adminRevocationFailures",
+  "settings.security.adminStaleCredentials",
+  "settings.security.adminTwoFactorAuth",
+  "settings.security.adminUnownedResources",
+  "settings.security.aliasLabel",
+  "settings.security.auditAdminHeading",
+  "settings.security.auditPersonalHeading",
+  "settings.security.auditReadOnlyNote",
+  "settings.security.auditTitle",
+  "settings.security.checkedAt",
+  "settings.security.detailActionRequired",
+  "settings.security.detailCount",
+  "settings.security.detailNoData",
+  "settings.security.detailRotationRecommended",
+  "settings.security.detailServerOrigin",
+  "settings.security.detailVerifiedOk",
+  "settings.security.detailVerifiedZero",
+  "settings.security.forbidden",
+  "settings.security.goToSetting",
+  "settings.security.holderUnknown",
+  "settings.security.lastChecked",
+  "settings.security.lastUsed",
+  "settings.security.lastUsedNoData",
+  "settings.security.loadFailed",
+  "settings.security.myVaultDescription",
+  "settings.security.myVaultEmpty",
+  "settings.security.myVaultNoData",
+  "settings.security.myVaultTitle",
+  "settings.security.noAlias",
+  "settings.security.openFromAiHub",
+  "settings.security.openModelsKeys",
+  "settings.security.personalMyAppPermissions",
+  "settings.security.personalMyDevices",
+  "settings.security.personalMyEntitlements",
+  "settings.security.personalMyTools",
+  "settings.security.personalRecentCredentialUse",
+  "settings.security.retry",
+  "settings.security.revoke",
+  "settings.security.signalDanger",
+  "settings.security.signalNoData",
+  "settings.security.signalOk",
+  "settings.security.signalWarn",
+  "settings.security.statusActive",
+  "settings.security.statusRevoked",
+  "settings.security.teamAssignedTitle",
+  "settings.security.teamKeyOriginServer",
+  "settings.security.teamKeyOriginWorkspace",
+  "settings.security.teamKeyRoleBackup",
+  "settings.security.teamKeyRolePrimary",
+  "settings.security.teamPresenceConnected",
+  "settings.security.teamPresenceNone",
+  "settings.security.teamPresenceSuspended",
+  "settings.security.teamPresenceTitle",
+  "settings.security.teamVaultDescription",
+  "settings.security.teamVaultEmpty",
+  "settings.security.teamVaultTitle",
+  "settings.security.unavailable",
   "settings.shellD.backToApp",
   "settings.shellD.errorBoundaryMessage",
   "settings.shellD.errorBoundaryTitle",
@@ -1264,14 +1399,18 @@ export const messageKeys = [
   "settings.themeCard.styleUnavailable",
   "settings.thisMac.changed",
   "settings.thisMac.errorAlreadyRegistered",
+  "settings.thisMac.errorConfigUnreadable",
   "settings.thisMac.errorDefault",
   "settings.thisMac.errorDisplayNameInvalid",
   "settings.thisMac.errorForgetFailed",
   "settings.thisMac.errorNoAcpAdapter",
+  "settings.thisMac.errorNotRegistered",
   "settings.thisMac.errorNotSignedIn",
+  "settings.thisMac.errorOtherAccount",
   "settings.thisMac.errorRegisterFailed",
   "settings.thisMac.errorServerUrlInvalid",
   "settings.thisMac.errorSidecarMissing",
+  "settings.thisMac.errorSyncToolsEmpty",
   "settings.thisMac.errorTimeout",
   "settings.thisMac.errorUnsupportedPlatform",
   "settings.thisMac.orphanDetail",
@@ -1508,6 +1647,23 @@ export const messageKeys = [
   "settings.workspace.createNameHint",
   "settings.workspace.createSubmit",
   "settings.workspace.createTitle",
+  "settings.workspace.defaultAppearanceAccentDefault",
+  "settings.workspace.defaultAppearanceAccentGamram",
+  "settings.workspace.defaultAppearanceAccentHongyeom",
+  "settings.workspace.defaultAppearanceAccentHyeseong",
+  "settings.workspace.defaultAppearanceAccentLabel",
+  "settings.workspace.defaultAppearanceAccentSeongun",
+  "settings.workspace.defaultAppearanceCleared",
+  "settings.workspace.defaultAppearanceDescription",
+  "settings.workspace.defaultAppearanceReset",
+  "settings.workspace.defaultAppearanceSaved",
+  "settings.workspace.defaultAppearanceThemeDawnsky",
+  "settings.workspace.defaultAppearanceThemeGraphite",
+  "settings.workspace.defaultAppearanceThemeLabel",
+  "settings.workspace.defaultAppearanceThemeNoeul",
+  "settings.workspace.defaultAppearanceTitle",
+  "settings.workspace.defaultAppearanceWallpaperLabel",
+  "settings.workspace.defaultAppearanceWallpaperNone",
   "settings.workspace.generalDescription",
   "settings.workspace.generalTitle",
   "settings.workspace.idCopiedName",
@@ -1921,6 +2077,7 @@ export const argumentSpecs = {
   "settings.appearance.behindUnresolved": {},
   "settings.appearance.colorPreviewIncoming": {},
   "settings.appearance.colorPreviewOutgoing": {},
+  "settings.appearance.followingWorkspaceDefault": {},
   "settings.appearance.jumpBackdrop": {},
   "settings.appearance.jumpColor": {},
   "settings.appearance.jumpDisplay": {},
@@ -2089,6 +2246,75 @@ export const argumentSpecs = {
   "settings.bubble.tokenOk": {},
   "settings.bubble.tokenSignal": {},
   "settings.bubble.tokenWarn": {},
+  "settings.buttonShape.description": {},
+  "settings.buttonShape.groupLegend": {},
+  "settings.buttonShape.label": {},
+  "settings.buttonShape.persistNote": {},
+  "settings.buttonShape.phoneNote": {},
+  "settings.buttonShape.pill": {},
+  "settings.buttonShape.reset": {},
+  "settings.buttonShape.rounded": {},
+  "settings.buttonShape.samplePrimary": {},
+  "settings.buttonShape.square": {},
+  "settings.buttonShape.title": {},
+  "settings.claudeAssist.cancelAction": {},
+  "settings.claudeAssist.cardDesc": {},
+  "settings.claudeAssist.cardTitle": {},
+  "settings.claudeAssist.checking": {},
+  "settings.claudeAssist.cleanupServerFailed": {},
+  "settings.claudeAssist.cleanupStoreFailed": {},
+  "settings.claudeAssist.connectAction": {},
+  "settings.claudeAssist.connectedAnnounce": {},
+  "settings.claudeAssist.connectedSummary": {},
+  "settings.claudeAssist.connecting": {},
+  "settings.claudeAssist.dialogDesc": {},
+  "settings.claudeAssist.dialogTitle": {},
+  "settings.claudeAssist.disconnectAction": {},
+  "settings.claudeAssist.disconnectCliFailed": {},
+  "settings.claudeAssist.disconnectCliRemoved": {},
+  "settings.claudeAssist.disconnectCliSkipped": {},
+  "settings.claudeAssist.disconnectedNotice": {},
+  "settings.claudeAssist.disconnecting": {},
+  "settings.claudeAssist.disconnectPartialNotice": {},
+  "settings.claudeAssist.disconnectServerFailed": {},
+  "settings.claudeAssist.disconnectServerRemoved": {},
+  "settings.claudeAssist.disconnectStoreFailed": {},
+  "settings.claudeAssist.disconnectStoreRemoved": {},
+  "settings.claudeAssist.disconnectStoreSkipped": {},
+  "settings.claudeAssist.itemCommandLabel": {},
+  "settings.claudeAssist.itemCommandNote": {
+    "placeholder": "string"
+  },
+  "settings.claudeAssist.itemPasswordLabel": {},
+  "settings.claudeAssist.itemRevokeLabel": {},
+  "settings.claudeAssist.itemRevokeValue": {},
+  "settings.claudeAssist.itemScopeLabel": {},
+  "settings.claudeAssist.itemScopeValue": {
+    "days": "string"
+  },
+  "settings.claudeAssist.itemStorageLabel": {},
+  "settings.claudeAssist.itemStorageValue": {},
+  "settings.claudeAssist.itemToolLabel": {},
+  "settings.claudeAssist.itemToolValue": {},
+  "settings.claudeAssist.manualFailedTitle": {
+    "reason": "string"
+  },
+  "settings.claudeAssist.manualGuidance": {},
+  "settings.claudeAssist.manualToggle": {},
+  "settings.claudeAssist.openAction": {},
+  "settings.claudeAssist.reasonApprovalMissing": {},
+  "settings.claudeAssist.reasonAssistDisabled": {},
+  "settings.claudeAssist.reasonCliFailed": {},
+  "settings.claudeAssist.reasonCliMissing": {},
+  "settings.claudeAssist.reasonCliTimeout": {},
+  "settings.claudeAssist.reasonEndpointNotAllowed": {},
+  "settings.claudeAssist.reasonHelperPathNotAllowed": {},
+  "settings.claudeAssist.reasonLegacyNotRetired": {},
+  "settings.claudeAssist.reasonPreviewPathChanged": {},
+  "settings.claudeAssist.reasonStoreFailed": {},
+  "settings.claudeAssist.reasonUnsupported": {},
+  "settings.claudeAssist.reasonUserCancelled": {},
+  "settings.claudeAssist.unverifiedNote": {},
   "settings.connection.noServer": {},
   "settings.connectionLog.cappedToday": {},
   "settings.connectionLog.clear": {},
@@ -2211,6 +2437,9 @@ export const argumentSpecs = {
   "settings.devAccess.fieldName": {},
   "settings.devAccess.fieldScope": {},
   "settings.devAccess.fieldTool": {},
+  "settings.devAccess.guideDescription": {},
+  "settings.devAccess.guideTabsLabel": {},
+  "settings.devAccess.guideTitle": {},
   "settings.devAccess.howToAddHeading": {},
   "settings.devAccess.intro": {},
   "settings.devAccess.listDescAll": {},
@@ -2674,6 +2903,7 @@ export const argumentSpecs = {
   "settings.linkedDevices.title": {},
   "settings.macHost.adaptersLabel": {},
   "settings.macHost.adaptersNone": {},
+  "settings.macHost.adaptersUnknown": {},
   "settings.macHost.description": {},
   "settings.macHost.elsewhereChip": {},
   "settings.macHost.elsewhereDetail": {},
@@ -2699,6 +2929,14 @@ export const argumentSpecs = {
   "settings.macHost.registerNote": {},
   "settings.macHost.restartAction": {},
   "settings.macHost.restarting": {},
+  "settings.macHost.resyncCancelAction": {},
+  "settings.macHost.resyncedTools": {},
+  "settings.macHost.resyncingTools": {},
+  "settings.macHost.resyncRunningConfirm": {
+    "count": "number"
+  },
+  "settings.macHost.resyncToolsAction": {},
+  "settings.macHost.resyncUnknownRunningConfirm": {},
   "settings.macHost.revokedChip": {},
   "settings.macHost.revokedDetail": {},
   "settings.macHost.revokedHeadline": {},
@@ -2849,6 +3087,7 @@ export const argumentSpecs = {
   "settings.navD.sectionMembers": {},
   "settings.navD.sectionNotifications": {},
   "settings.navD.sectionProfile": {},
+  "settings.navD.sectionSecurity": {},
   "settings.navD.sectionUpdates": {},
   "settings.navD.sectionUsage": {},
   "settings.navD.sectionWorkspace": {},
@@ -2943,6 +3182,78 @@ export const argumentSpecs = {
   "settings.quota.title": {},
   "settings.secretInput.hide": {},
   "settings.secretInput.show": {},
+  "settings.security.adminBillingOwner": {},
+  "settings.security.adminBroadPermissions": {},
+  "settings.security.adminKeyGenerations": {},
+  "settings.security.adminRevocationFailures": {},
+  "settings.security.adminStaleCredentials": {},
+  "settings.security.adminTwoFactorAuth": {},
+  "settings.security.adminUnownedResources": {},
+  "settings.security.aliasLabel": {
+    "alias": "string"
+  },
+  "settings.security.auditAdminHeading": {},
+  "settings.security.auditPersonalHeading": {},
+  "settings.security.auditReadOnlyNote": {},
+  "settings.security.auditTitle": {},
+  "settings.security.checkedAt": {
+    "time": "string"
+  },
+  "settings.security.detailActionRequired": {},
+  "settings.security.detailCount": {
+    "count": "string"
+  },
+  "settings.security.detailNoData": {},
+  "settings.security.detailRotationRecommended": {},
+  "settings.security.detailServerOrigin": {
+    "count": "string"
+  },
+  "settings.security.detailVerifiedOk": {},
+  "settings.security.detailVerifiedZero": {},
+  "settings.security.forbidden": {},
+  "settings.security.goToSetting": {},
+  "settings.security.holderUnknown": {},
+  "settings.security.lastChecked": {
+    "time": "string"
+  },
+  "settings.security.lastUsed": {
+    "time": "string"
+  },
+  "settings.security.lastUsedNoData": {},
+  "settings.security.loadFailed": {},
+  "settings.security.myVaultDescription": {},
+  "settings.security.myVaultEmpty": {},
+  "settings.security.myVaultNoData": {},
+  "settings.security.myVaultTitle": {},
+  "settings.security.noAlias": {},
+  "settings.security.openFromAiHub": {},
+  "settings.security.openModelsKeys": {},
+  "settings.security.personalMyAppPermissions": {},
+  "settings.security.personalMyDevices": {},
+  "settings.security.personalMyEntitlements": {},
+  "settings.security.personalMyTools": {},
+  "settings.security.personalRecentCredentialUse": {},
+  "settings.security.retry": {},
+  "settings.security.revoke": {},
+  "settings.security.signalDanger": {},
+  "settings.security.signalNoData": {},
+  "settings.security.signalOk": {},
+  "settings.security.signalWarn": {},
+  "settings.security.statusActive": {},
+  "settings.security.statusRevoked": {},
+  "settings.security.teamAssignedTitle": {},
+  "settings.security.teamKeyOriginServer": {},
+  "settings.security.teamKeyOriginWorkspace": {},
+  "settings.security.teamKeyRoleBackup": {},
+  "settings.security.teamKeyRolePrimary": {},
+  "settings.security.teamPresenceConnected": {},
+  "settings.security.teamPresenceNone": {},
+  "settings.security.teamPresenceSuspended": {},
+  "settings.security.teamPresenceTitle": {},
+  "settings.security.teamVaultDescription": {},
+  "settings.security.teamVaultEmpty": {},
+  "settings.security.teamVaultTitle": {},
+  "settings.security.unavailable": {},
   "settings.shellD.backToApp": {},
   "settings.shellD.errorBoundaryMessage": {},
   "settings.shellD.errorBoundaryTitle": {},
@@ -3150,14 +3461,18 @@ export const argumentSpecs = {
   "settings.themeCard.styleUnavailable": {},
   "settings.thisMac.changed": {},
   "settings.thisMac.errorAlreadyRegistered": {},
+  "settings.thisMac.errorConfigUnreadable": {},
   "settings.thisMac.errorDefault": {},
   "settings.thisMac.errorDisplayNameInvalid": {},
   "settings.thisMac.errorForgetFailed": {},
   "settings.thisMac.errorNoAcpAdapter": {},
+  "settings.thisMac.errorNotRegistered": {},
   "settings.thisMac.errorNotSignedIn": {},
+  "settings.thisMac.errorOtherAccount": {},
   "settings.thisMac.errorRegisterFailed": {},
   "settings.thisMac.errorServerUrlInvalid": {},
   "settings.thisMac.errorSidecarMissing": {},
+  "settings.thisMac.errorSyncToolsEmpty": {},
   "settings.thisMac.errorTimeout": {},
   "settings.thisMac.errorUnsupportedPlatform": {},
   "settings.thisMac.orphanDetail": {},
@@ -3469,6 +3784,23 @@ export const argumentSpecs = {
   "settings.workspace.createNameHint": {},
   "settings.workspace.createSubmit": {},
   "settings.workspace.createTitle": {},
+  "settings.workspace.defaultAppearanceAccentDefault": {},
+  "settings.workspace.defaultAppearanceAccentGamram": {},
+  "settings.workspace.defaultAppearanceAccentHongyeom": {},
+  "settings.workspace.defaultAppearanceAccentHyeseong": {},
+  "settings.workspace.defaultAppearanceAccentLabel": {},
+  "settings.workspace.defaultAppearanceAccentSeongun": {},
+  "settings.workspace.defaultAppearanceCleared": {},
+  "settings.workspace.defaultAppearanceDescription": {},
+  "settings.workspace.defaultAppearanceReset": {},
+  "settings.workspace.defaultAppearanceSaved": {},
+  "settings.workspace.defaultAppearanceThemeDawnsky": {},
+  "settings.workspace.defaultAppearanceThemeGraphite": {},
+  "settings.workspace.defaultAppearanceThemeLabel": {},
+  "settings.workspace.defaultAppearanceThemeNoeul": {},
+  "settings.workspace.defaultAppearanceTitle": {},
+  "settings.workspace.defaultAppearanceWallpaperLabel": {},
+  "settings.workspace.defaultAppearanceWallpaperNone": {},
   "settings.workspace.generalDescription": {},
   "settings.workspace.generalTitle": {},
   "settings.workspace.idCopiedName": {},
@@ -3772,6 +4104,7 @@ export interface MessageArgs {
   "settings.appearance.behindUnresolved": Record<string, never>;
   "settings.appearance.colorPreviewIncoming": Record<string, never>;
   "settings.appearance.colorPreviewOutgoing": Record<string, never>;
+  "settings.appearance.followingWorkspaceDefault": Record<string, never>;
   "settings.appearance.jumpBackdrop": Record<string, never>;
   "settings.appearance.jumpColor": Record<string, never>;
   "settings.appearance.jumpDisplay": Record<string, never>;
@@ -3926,6 +4259,69 @@ export interface MessageArgs {
   "settings.bubble.tokenOk": Record<string, never>;
   "settings.bubble.tokenSignal": Record<string, never>;
   "settings.bubble.tokenWarn": Record<string, never>;
+  "settings.buttonShape.description": Record<string, never>;
+  "settings.buttonShape.groupLegend": Record<string, never>;
+  "settings.buttonShape.label": Record<string, never>;
+  "settings.buttonShape.persistNote": Record<string, never>;
+  "settings.buttonShape.phoneNote": Record<string, never>;
+  "settings.buttonShape.pill": Record<string, never>;
+  "settings.buttonShape.reset": Record<string, never>;
+  "settings.buttonShape.rounded": Record<string, never>;
+  "settings.buttonShape.samplePrimary": Record<string, never>;
+  "settings.buttonShape.square": Record<string, never>;
+  "settings.buttonShape.title": Record<string, never>;
+  "settings.claudeAssist.cancelAction": Record<string, never>;
+  "settings.claudeAssist.cardDesc": Record<string, never>;
+  "settings.claudeAssist.cardTitle": Record<string, never>;
+  "settings.claudeAssist.checking": Record<string, never>;
+  "settings.claudeAssist.cleanupServerFailed": Record<string, never>;
+  "settings.claudeAssist.cleanupStoreFailed": Record<string, never>;
+  "settings.claudeAssist.connectAction": Record<string, never>;
+  "settings.claudeAssist.connectedAnnounce": Record<string, never>;
+  "settings.claudeAssist.connectedSummary": Record<string, never>;
+  "settings.claudeAssist.connecting": Record<string, never>;
+  "settings.claudeAssist.dialogDesc": Record<string, never>;
+  "settings.claudeAssist.dialogTitle": Record<string, never>;
+  "settings.claudeAssist.disconnectAction": Record<string, never>;
+  "settings.claudeAssist.disconnectCliFailed": Record<string, never>;
+  "settings.claudeAssist.disconnectCliRemoved": Record<string, never>;
+  "settings.claudeAssist.disconnectCliSkipped": Record<string, never>;
+  "settings.claudeAssist.disconnectedNotice": Record<string, never>;
+  "settings.claudeAssist.disconnecting": Record<string, never>;
+  "settings.claudeAssist.disconnectPartialNotice": Record<string, never>;
+  "settings.claudeAssist.disconnectServerFailed": Record<string, never>;
+  "settings.claudeAssist.disconnectServerRemoved": Record<string, never>;
+  "settings.claudeAssist.disconnectStoreFailed": Record<string, never>;
+  "settings.claudeAssist.disconnectStoreRemoved": Record<string, never>;
+  "settings.claudeAssist.disconnectStoreSkipped": Record<string, never>;
+  "settings.claudeAssist.itemCommandLabel": Record<string, never>;
+  "settings.claudeAssist.itemCommandNote": { placeholder: string };
+  "settings.claudeAssist.itemPasswordLabel": Record<string, never>;
+  "settings.claudeAssist.itemRevokeLabel": Record<string, never>;
+  "settings.claudeAssist.itemRevokeValue": Record<string, never>;
+  "settings.claudeAssist.itemScopeLabel": Record<string, never>;
+  "settings.claudeAssist.itemScopeValue": { days: string };
+  "settings.claudeAssist.itemStorageLabel": Record<string, never>;
+  "settings.claudeAssist.itemStorageValue": Record<string, never>;
+  "settings.claudeAssist.itemToolLabel": Record<string, never>;
+  "settings.claudeAssist.itemToolValue": Record<string, never>;
+  "settings.claudeAssist.manualFailedTitle": { reason: string };
+  "settings.claudeAssist.manualGuidance": Record<string, never>;
+  "settings.claudeAssist.manualToggle": Record<string, never>;
+  "settings.claudeAssist.openAction": Record<string, never>;
+  "settings.claudeAssist.reasonApprovalMissing": Record<string, never>;
+  "settings.claudeAssist.reasonAssistDisabled": Record<string, never>;
+  "settings.claudeAssist.reasonCliFailed": Record<string, never>;
+  "settings.claudeAssist.reasonCliMissing": Record<string, never>;
+  "settings.claudeAssist.reasonCliTimeout": Record<string, never>;
+  "settings.claudeAssist.reasonEndpointNotAllowed": Record<string, never>;
+  "settings.claudeAssist.reasonHelperPathNotAllowed": Record<string, never>;
+  "settings.claudeAssist.reasonLegacyNotRetired": Record<string, never>;
+  "settings.claudeAssist.reasonPreviewPathChanged": Record<string, never>;
+  "settings.claudeAssist.reasonStoreFailed": Record<string, never>;
+  "settings.claudeAssist.reasonUnsupported": Record<string, never>;
+  "settings.claudeAssist.reasonUserCancelled": Record<string, never>;
+  "settings.claudeAssist.unverifiedNote": Record<string, never>;
   "settings.connection.noServer": Record<string, never>;
   "settings.connectionLog.cappedToday": Record<string, never>;
   "settings.connectionLog.clear": Record<string, never>;
@@ -4030,6 +4426,9 @@ export interface MessageArgs {
   "settings.devAccess.fieldName": Record<string, never>;
   "settings.devAccess.fieldScope": Record<string, never>;
   "settings.devAccess.fieldTool": Record<string, never>;
+  "settings.devAccess.guideDescription": Record<string, never>;
+  "settings.devAccess.guideTabsLabel": Record<string, never>;
+  "settings.devAccess.guideTitle": Record<string, never>;
   "settings.devAccess.howToAddHeading": Record<string, never>;
   "settings.devAccess.intro": Record<string, never>;
   "settings.devAccess.listDescAll": Record<string, never>;
@@ -4423,6 +4822,7 @@ export interface MessageArgs {
   "settings.linkedDevices.title": Record<string, never>;
   "settings.macHost.adaptersLabel": Record<string, never>;
   "settings.macHost.adaptersNone": Record<string, never>;
+  "settings.macHost.adaptersUnknown": Record<string, never>;
   "settings.macHost.description": Record<string, never>;
   "settings.macHost.elsewhereChip": Record<string, never>;
   "settings.macHost.elsewhereDetail": Record<string, never>;
@@ -4448,6 +4848,12 @@ export interface MessageArgs {
   "settings.macHost.registerNote": Record<string, never>;
   "settings.macHost.restartAction": Record<string, never>;
   "settings.macHost.restarting": Record<string, never>;
+  "settings.macHost.resyncCancelAction": Record<string, never>;
+  "settings.macHost.resyncedTools": Record<string, never>;
+  "settings.macHost.resyncingTools": Record<string, never>;
+  "settings.macHost.resyncRunningConfirm": { count: number };
+  "settings.macHost.resyncToolsAction": Record<string, never>;
+  "settings.macHost.resyncUnknownRunningConfirm": Record<string, never>;
   "settings.macHost.revokedChip": Record<string, never>;
   "settings.macHost.revokedDetail": Record<string, never>;
   "settings.macHost.revokedHeadline": Record<string, never>;
@@ -4570,6 +4976,7 @@ export interface MessageArgs {
   "settings.navD.sectionMembers": Record<string, never>;
   "settings.navD.sectionNotifications": Record<string, never>;
   "settings.navD.sectionProfile": Record<string, never>;
+  "settings.navD.sectionSecurity": Record<string, never>;
   "settings.navD.sectionUpdates": Record<string, never>;
   "settings.navD.sectionUsage": Record<string, never>;
   "settings.navD.sectionWorkspace": Record<string, never>;
@@ -4653,6 +5060,66 @@ export interface MessageArgs {
   "settings.quota.title": Record<string, never>;
   "settings.secretInput.hide": Record<string, never>;
   "settings.secretInput.show": Record<string, never>;
+  "settings.security.adminBillingOwner": Record<string, never>;
+  "settings.security.adminBroadPermissions": Record<string, never>;
+  "settings.security.adminKeyGenerations": Record<string, never>;
+  "settings.security.adminRevocationFailures": Record<string, never>;
+  "settings.security.adminStaleCredentials": Record<string, never>;
+  "settings.security.adminTwoFactorAuth": Record<string, never>;
+  "settings.security.adminUnownedResources": Record<string, never>;
+  "settings.security.aliasLabel": { alias: string };
+  "settings.security.auditAdminHeading": Record<string, never>;
+  "settings.security.auditPersonalHeading": Record<string, never>;
+  "settings.security.auditReadOnlyNote": Record<string, never>;
+  "settings.security.auditTitle": Record<string, never>;
+  "settings.security.checkedAt": { time: string };
+  "settings.security.detailActionRequired": Record<string, never>;
+  "settings.security.detailCount": { count: string };
+  "settings.security.detailNoData": Record<string, never>;
+  "settings.security.detailRotationRecommended": Record<string, never>;
+  "settings.security.detailServerOrigin": { count: string };
+  "settings.security.detailVerifiedOk": Record<string, never>;
+  "settings.security.detailVerifiedZero": Record<string, never>;
+  "settings.security.forbidden": Record<string, never>;
+  "settings.security.goToSetting": Record<string, never>;
+  "settings.security.holderUnknown": Record<string, never>;
+  "settings.security.lastChecked": { time: string };
+  "settings.security.lastUsed": { time: string };
+  "settings.security.lastUsedNoData": Record<string, never>;
+  "settings.security.loadFailed": Record<string, never>;
+  "settings.security.myVaultDescription": Record<string, never>;
+  "settings.security.myVaultEmpty": Record<string, never>;
+  "settings.security.myVaultNoData": Record<string, never>;
+  "settings.security.myVaultTitle": Record<string, never>;
+  "settings.security.noAlias": Record<string, never>;
+  "settings.security.openFromAiHub": Record<string, never>;
+  "settings.security.openModelsKeys": Record<string, never>;
+  "settings.security.personalMyAppPermissions": Record<string, never>;
+  "settings.security.personalMyDevices": Record<string, never>;
+  "settings.security.personalMyEntitlements": Record<string, never>;
+  "settings.security.personalMyTools": Record<string, never>;
+  "settings.security.personalRecentCredentialUse": Record<string, never>;
+  "settings.security.retry": Record<string, never>;
+  "settings.security.revoke": Record<string, never>;
+  "settings.security.signalDanger": Record<string, never>;
+  "settings.security.signalNoData": Record<string, never>;
+  "settings.security.signalOk": Record<string, never>;
+  "settings.security.signalWarn": Record<string, never>;
+  "settings.security.statusActive": Record<string, never>;
+  "settings.security.statusRevoked": Record<string, never>;
+  "settings.security.teamAssignedTitle": Record<string, never>;
+  "settings.security.teamKeyOriginServer": Record<string, never>;
+  "settings.security.teamKeyOriginWorkspace": Record<string, never>;
+  "settings.security.teamKeyRoleBackup": Record<string, never>;
+  "settings.security.teamKeyRolePrimary": Record<string, never>;
+  "settings.security.teamPresenceConnected": Record<string, never>;
+  "settings.security.teamPresenceNone": Record<string, never>;
+  "settings.security.teamPresenceSuspended": Record<string, never>;
+  "settings.security.teamPresenceTitle": Record<string, never>;
+  "settings.security.teamVaultDescription": Record<string, never>;
+  "settings.security.teamVaultEmpty": Record<string, never>;
+  "settings.security.teamVaultTitle": Record<string, never>;
+  "settings.security.unavailable": Record<string, never>;
   "settings.shellD.backToApp": Record<string, never>;
   "settings.shellD.errorBoundaryMessage": Record<string, never>;
   "settings.shellD.errorBoundaryTitle": Record<string, never>;
@@ -4802,14 +5269,18 @@ export interface MessageArgs {
   "settings.themeCard.styleUnavailable": Record<string, never>;
   "settings.thisMac.changed": Record<string, never>;
   "settings.thisMac.errorAlreadyRegistered": Record<string, never>;
+  "settings.thisMac.errorConfigUnreadable": Record<string, never>;
   "settings.thisMac.errorDefault": Record<string, never>;
   "settings.thisMac.errorDisplayNameInvalid": Record<string, never>;
   "settings.thisMac.errorForgetFailed": Record<string, never>;
   "settings.thisMac.errorNoAcpAdapter": Record<string, never>;
+  "settings.thisMac.errorNotRegistered": Record<string, never>;
   "settings.thisMac.errorNotSignedIn": Record<string, never>;
+  "settings.thisMac.errorOtherAccount": Record<string, never>;
   "settings.thisMac.errorRegisterFailed": Record<string, never>;
   "settings.thisMac.errorServerUrlInvalid": Record<string, never>;
   "settings.thisMac.errorSidecarMissing": Record<string, never>;
+  "settings.thisMac.errorSyncToolsEmpty": Record<string, never>;
   "settings.thisMac.errorTimeout": Record<string, never>;
   "settings.thisMac.errorUnsupportedPlatform": Record<string, never>;
   "settings.thisMac.orphanDetail": Record<string, never>;
@@ -5046,6 +5517,23 @@ export interface MessageArgs {
   "settings.workspace.createNameHint": Record<string, never>;
   "settings.workspace.createSubmit": Record<string, never>;
   "settings.workspace.createTitle": Record<string, never>;
+  "settings.workspace.defaultAppearanceAccentDefault": Record<string, never>;
+  "settings.workspace.defaultAppearanceAccentGamram": Record<string, never>;
+  "settings.workspace.defaultAppearanceAccentHongyeom": Record<string, never>;
+  "settings.workspace.defaultAppearanceAccentHyeseong": Record<string, never>;
+  "settings.workspace.defaultAppearanceAccentLabel": Record<string, never>;
+  "settings.workspace.defaultAppearanceAccentSeongun": Record<string, never>;
+  "settings.workspace.defaultAppearanceCleared": Record<string, never>;
+  "settings.workspace.defaultAppearanceDescription": Record<string, never>;
+  "settings.workspace.defaultAppearanceReset": Record<string, never>;
+  "settings.workspace.defaultAppearanceSaved": Record<string, never>;
+  "settings.workspace.defaultAppearanceThemeDawnsky": Record<string, never>;
+  "settings.workspace.defaultAppearanceThemeGraphite": Record<string, never>;
+  "settings.workspace.defaultAppearanceThemeLabel": Record<string, never>;
+  "settings.workspace.defaultAppearanceThemeNoeul": Record<string, never>;
+  "settings.workspace.defaultAppearanceTitle": Record<string, never>;
+  "settings.workspace.defaultAppearanceWallpaperLabel": Record<string, never>;
+  "settings.workspace.defaultAppearanceWallpaperNone": Record<string, never>;
   "settings.workspace.generalDescription": Record<string, never>;
   "settings.workspace.generalTitle": Record<string, never>;
   "settings.workspace.idCopiedName": Record<string, never>;

@@ -8,5 +8,8 @@
   "chat.row.reactionMoreLabel": "{count, plural, one {Mostrar # reacción más} other {Mostrar # reacciones más}}",
   "chat.row.reactionCollapse": "Contraer",
   "chat.row.reactionCollapseLabel": "Contraer reacciones",
-  "chat.timeline.agentFallback": "Agente"
+  "chat.timeline.agentFallback": "Agente",
+  "chat.menu.media": "Fotos y videos",
+  "chat.menu.openMediaHint": "Abre la lista de fotos y videos de esta conversación.",
+  "chat.info.mediaHint": "Ver todas las fotos y videos de esta conversación."
 }

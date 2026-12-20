@@ -3,9 +3,11 @@ import enSettings from "../../i18n/catalogs/en-US/settings.json";
 import type { WorkHost } from "./api";
 import {
   asWorkHostNotice,
+  countActiveRemoteSessionsOnHost,
   thisMacErrorKey,
   thisMacErrorMessage,
   thisMacState,
+  unallowedFoundAdapters,
   workHostNoticeChannelName,
   workHostNoticeText,
   type LocalWorkHostStatus,
@@ -161,6 +163,10 @@ describe("owner notices (ADR-0188 D2)", () => {
       "timeout",
       "register_failed: momo-workd: registration failed: 401",
       "forget_failed",
+      "sync_tools_empty",
+      "work_host_config_unreadable",
+      "work_host_other_account",
+      "not_registered",
       "work_host_changed",
       "owner_record_failed",
       "unsupported_platform",
@@ -178,5 +184,37 @@ describe("owner notices (ADR-0188 D2)", () => {
       expect(enText.trim().length, code).toBeGreaterThan(0);
       expect(enText, code).not.toMatch(/[가-힣]/);
     }
+  });
+});
+
+describe("unallowedFoundAdapters & countActiveRemoteSessionsOnHost (#7704)", () => {
+  it("reports found adapters missing from the registered allowlist only", () => {
+    const both = [
+      { key: "claude", executable: "/opt/bin/claude-agent-acp", found: true },
+      { key: "codex", executable: "/opt/bin/codex-acp", found: true },
+    ];
+    expect(unallowedFoundAdapters(local({ adapters: both, allowedTools: ["claude"] }))).toEqual(["codex"]);
+    expect(unallowedFoundAdapters(local({ adapters: both, allowedTools: ["claude", "codex"] }))).toEqual([]);
+    expect(unallowedFoundAdapters(local({ adapters: both, allowedTools: [] }))).toEqual(["claude", "codex"]);
+    // Unregistered or unreadable allowlist: never claims missing tools.
+    expect(unallowedFoundAdapters(local({ registered: null, adapters: both, allowedTools: null }))).toEqual([]);
+    expect(unallowedFoundAdapters(local({ adapters: both, allowedTools: null }))).toEqual([]);
+    expect(unallowedFoundAdapters(local({ adapters: both, allowedTools: undefined }))).toEqual([]);
+  });
+
+  it("counts only active host sessions on this host", () => {
+    expect(
+      countActiveRemoteSessionsOnHost(
+        [
+          { hostId: HOST.toUpperCase(), status: "running", origin: "host" },
+          { hostId: HOST, status: "idle" },
+          { hostId: HOST, status: "ended", origin: "host" },
+          { hostId: HOST, status: "orphaned", origin: "host" },
+          { hostId: HOST, status: "running", origin: "local_pty" },
+          { hostId: "019a0000-0000-7000-8000-000000009999", status: "running", origin: "host" },
+        ],
+        HOST
+      )
+    ).toBe(2);
   });
 });

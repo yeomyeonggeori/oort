@@ -7,6 +7,8 @@ use serde_json::Value;
 use sqlx::Row;
 use uuid::Uuid;
 
+use crate::EditedFrameRefs;
+
 /// Patch the existing card, publish its full row, and optionally enqueue the
 /// requester's outcome notification. No new message or channel sequence is made.
 pub async fn settle_approval_card_in_tx(
@@ -16,6 +18,7 @@ pub async fn settle_approval_card_in_tx(
     patch: &Value,
     body: &str,
     notify_requester: bool,
+    refs_policy: EditedFrameRefs,
 ) -> Result<bool, DbError> {
     let row = sqlx::query(
         "UPDATE message \
@@ -31,7 +34,7 @@ pub async fn settle_approval_card_in_tx(
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else { return Ok(false) };
-    crate::emit_message_edited_in_tx(conn, workspace_id, message_id).await?;
+    crate::emit_message_edited_in_tx(conn, workspace_id, message_id, refs_policy).await?;
     let has_trigger = if notify_requester {
         sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS(SELECT 1 FROM agent_run \

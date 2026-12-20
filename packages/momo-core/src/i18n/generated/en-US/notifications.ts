@@ -48,6 +48,326 @@ export const catalog: MessageCatalog = {
       "value": "Posted an invite link"
     }
   ],
+  "notifications.liveActivity.a11yFollowHint": [
+    {
+      "type": 0,
+      "value": "Turn on to show this run's status and elapsed time on the Lock Screen and Dynamic Island."
+    }
+  ],
+  "notifications.liveActivity.a11yOpenSettingsHint": [
+    {
+      "type": 0,
+      "value": "Opens iOS Settings so you can enable Live Activities."
+    }
+  ],
+  "notifications.liveActivity.a11yReplaceHint": [
+    {
+      "type": 0,
+      "value": "Another run is active. Activate to confirm switching to this run."
+    }
+  ],
+  "notifications.liveActivity.a11yStopHint": [
+    {
+      "type": 0,
+      "value": "Turn off to stop the Lock Screen display while the run continues."
+    }
+  ],
+  "notifications.liveActivity.actionFollow": [
+    {
+      "type": 0,
+      "value": "Follow"
+    }
+  ],
+  "notifications.liveActivity.actionFollowAgain": [
+    {
+      "type": 0,
+      "value": "Follow again"
+    }
+  ],
+  "notifications.liveActivity.actionFollowing": [
+    {
+      "type": 0,
+      "value": "Following"
+    }
+  ],
+  "notifications.liveActivity.actionOpenSettings": [
+    {
+      "type": 0,
+      "value": "Open Settings"
+    }
+  ],
+  "notifications.liveActivity.alreadyDecided": [
+    {
+      "type": 0,
+      "value": "This approval request has already been decided."
+    }
+  ],
+  "notifications.liveActivity.announceReplaced": [
+    {
+      "type": 0,
+      "value": "Switched Lock Screen following to this run."
+    }
+  ],
+  "notifications.liveActivity.announceStarted": [
+    {
+      "type": 0,
+      "value": "Following on the Lock Screen."
+    }
+  ],
+  "notifications.liveActivity.announceStopped": [
+    {
+      "type": 0,
+      "value": "Stopped following on the Lock Screen. The run continues."
+    }
+  ],
+  "notifications.liveActivity.detailExpired": [
+    {
+      "type": 0,
+      "value": "Display ended after the 8-hour limit. The run is still in progress."
+    }
+  ],
+  "notifications.liveActivity.detailOff": [
+    {
+      "type": 0,
+      "value": "Show work status and elapsed time on the Lock Screen and Dynamic Island."
+    }
+  ],
+  "notifications.liveActivity.detailOn": [
+    {
+      "type": 0,
+      "value": "Showing on the Lock Screen and Dynamic Island. Turning this off keeps the run going."
+    }
+  ],
+  "notifications.liveActivity.detailOtherActive": [
+    {
+      "type": 0,
+      "value": "You are following another run. Turn on to confirm switching to this one."
+    }
+  ],
+  "notifications.liveActivity.detailStarting": [
+    {
+      "type": 0,
+      "value": "Starting Live Activity."
+    }
+  ],
+  "notifications.liveActivity.detailStopping": [
+    {
+      "type": 0,
+      "value": "Stopping Live Activity."
+    }
+  ],
+  "notifications.liveActivity.disabledDetail": [
+    {
+      "type": 0,
+      "value": "Live Activities are off in iOS Settings. Open Settings to turn them on."
+    }
+  ],
+  "notifications.liveActivity.disclosureApprovalDetail": [
+    {
+      "type": 0,
+      "value": "When approval is needed, open the app to review the details and decide. There are no approval buttons on the Lock Screen."
+    }
+  ],
+  "notifications.liveActivity.disclosureApprovalLabel": [
+    {
+      "type": 0,
+      "value": "Approvals in the app"
+    }
+  ],
+  "notifications.liveActivity.disclosureCancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "notifications.liveActivity.disclosureClose": [
+    {
+      "type": 0,
+      "value": "Close follow info"
+    }
+  ],
+  "notifications.liveActivity.disclosureConfirm": [
+    {
+      "type": 0,
+      "value": "Start following"
+    }
+  ],
+  "notifications.liveActivity.disclosureDurationDetail": [
+    {
+      "type": 0,
+      "value": "Each Live Activity lasts up to 8 hours and does not auto-extend. Turning it off keeps the run going."
+    }
+  ],
+  "notifications.liveActivity.disclosureDurationLabel": [
+    {
+      "type": 0,
+      "value": "Up to 8 hours"
+    }
+  ],
+  "notifications.liveActivity.disclosureHeadline": [
+    {
+      "type": 0,
+      "value": "Follow only this run on the Lock Screen and Dynamic Island"
+    }
+  ],
+  "notifications.liveActivity.disclosureHiddenDetail": [
+    {
+      "type": 0,
+      "value": "Agent names, conversation messages, and task details are never shown on the Lock Screen or sent through push relay."
+    }
+  ],
+  "notifications.liveActivity.disclosureHiddenLabel": [
+    {
+      "type": 0,
+      "value": "What stays hidden"
+    }
+  ],
+  "notifications.liveActivity.disclosureTitle": [
+    {
+      "type": 0,
+      "value": "Before you follow"
+    }
+  ],
+  "notifications.liveActivity.disclosureVisibleDetail": [
+    {
+      "type": 0,
+      "value": "Only the run status and elapsed time are displayed."
+    }
+  ],
+  "notifications.liveActivity.disclosureVisibleLabel": [
+    {
+      "type": 0,
+      "value": "What is shown"
+    }
+  ],
+  "notifications.liveActivity.errorStart": [
+    {
+      "type": 0,
+      "value": "Couldn't start following on the Lock Screen. Please try again."
+    }
+  ],
+  "notifications.liveActivity.errorStop": [
+    {
+      "type": 0,
+      "value": "Couldn't stop following on the Lock Screen. Please try again."
+    }
+  ],
+  "notifications.liveActivity.generalAlertOffDetail": [
+    {
+      "type": 0,
+      "value": "You can still follow this run on the Lock Screen. Turn on notifications in iOS Settings to receive completion and approval alerts."
+    }
+  ],
+  "notifications.liveActivity.generalAlertOffTitle": [
+    {
+      "type": 0,
+      "value": "Standard notifications are off"
+    }
+  ],
+  "notifications.liveActivity.noAccess": [
+    {
+      "type": 0,
+      "value": "You no longer have access to this work, or it’s gone."
+    }
+  ],
+  "notifications.liveActivity.noApprovalPermission": [
+    {
+      "type": 0,
+      "value": "You don’t have permission to decide this approval request."
+    }
+  ],
+  "notifications.liveActivity.railControlLabel": [
+    {
+      "type": 0,
+      "value": "Follow "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    }
+  ],
+  "notifications.liveActivity.replaceCancel": [
+    {
+      "type": 0,
+      "value": "Keep current"
+    }
+  ],
+  "notifications.liveActivity.replaceClose": [
+    {
+      "type": 0,
+      "value": "Close switch confirmation"
+    }
+  ],
+  "notifications.liveActivity.replaceConfirm": [
+    {
+      "type": 0,
+      "value": "Switch to this run"
+    }
+  ],
+  "notifications.liveActivity.replaceDetail": [
+    {
+      "type": 0,
+      "value": "You can follow one run at a time. Switching stops the previous Lock Screen display while that run keeps going."
+    }
+  ],
+  "notifications.liveActivity.replaceDetailNamed": [
+    {
+      "type": 0,
+      "value": "You can follow one run at a time. Stop following "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " and switch to "
+    },
+    {
+      "type": 1,
+      "value": "next"
+    },
+    {
+      "type": 0,
+      "value": "? The previous run will keep going."
+    }
+  ],
+  "notifications.liveActivity.replaceHeadline": [
+    {
+      "type": 0,
+      "value": "Switch the run you are following?"
+    }
+  ],
+  "notifications.liveActivity.replaceTitle": [
+    {
+      "type": 0,
+      "value": "Switch followed run"
+    }
+  ],
+  "notifications.liveActivity.sessionRequired": [
+    {
+      "type": 0,
+      "value": "Sign in again to open this work."
+    }
+  ],
+  "notifications.liveActivity.title": [
+    {
+      "type": 0,
+      "value": "Follow on Lock Screen"
+    }
+  ],
+  "notifications.liveActivity.unavailable": [
+    {
+      "type": 0,
+      "value": "Couldn’t find the work this live activity points to."
+    }
+  ],
+  "notifications.liveActivity.wrongAccount": [
+    {
+      "type": 0,
+      "value": "This work belongs to another account or workspace and can’t be opened here."
+    }
+  ],
   "notifications.phoneSwitch.checking": [
     {
       "type": 0,

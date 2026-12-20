@@ -100,3 +100,17 @@ export function subscriptionRegisterBuildFlagOn(raw: string | undefined): boolea
 export const SUBSCRIPTION_REGISTER_BUILD_FLAG = subscriptionRegisterBuildFlagOn(
   env.VITE_MOMO_SUBSCRIPTION_REGISTER
 );
+
+/**
+ * 맥 앱의 Claude Code 읽기 연결 자동 넣기(#7459, ADR-0190 D3-j) 빌드 플래그.
+ * BUILD-TIME, **기본 끔**. 실기기에서 도구 호출(tools/call) 401 뒤 헬퍼 재호출과
+ * 실제 서버(/v1/mcp/me) 왕복을 확인하기 전에는 실행 단추를 열지 않는다.
+ */
+export function claudeMcpAssistBuildFlagOn(raw: string | undefined): boolean {
+  const value = raw?.trim() ?? "";
+  return value === "1" || value === "true";
+}
+
+export const CLAUDE_MCP_ASSIST_BUILD_FLAG = claudeMcpAssistBuildFlagOn(
+  env.VITE_MOMO_CLAUDE_MCP_ASSIST
+);

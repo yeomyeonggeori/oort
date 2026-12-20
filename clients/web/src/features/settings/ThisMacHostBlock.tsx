@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   useMutation,
   useQuery,
@@ -6,12 +6,14 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { Button } from "@/design/ui/button";
+import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { Input } from "@/design/ui/input";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { desktopWorkHost } from "@/lib/tauri";
 import { accountClaimOf, currentAccountClaim, getAccountLedger } from "@/lib/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { rowOf } from "@momo/core/lib/accountSet";
+import { fetchWorkSessions } from "@momo/core/lib/api";
 import { assertOwnOrigin, bindCredential } from "@momo/core/lib/requestBinding";
 import {
   resolveServerBaseUrl,
@@ -20,10 +22,13 @@ import {
 } from "@momo/core/features/settings/api";
 import { relativeSince } from "@momo/core/features/settings/model";
 import {
+  countActiveRemoteSessionsOnHost,
   thisMacErrorMessage,
   thisMacState,
+  unallowedFoundAdapters,
   workHostOwnership,
   type LocalWorkHostStatus,
+  type LocalWorkHostToolsSynced,
   type ThisMacState,
   type WorkHostAccount,
 } from "@momo/core/features/settings/thisMacHost";
@@ -342,16 +347,186 @@ function adapterSummary(local: LocalWorkHostStatus, noneLabel: string): string {
   return found.length > 0 ? found.join(", ") : noneLabel;
 }
 
-/** 도구와 작업 폴더: 등록 전·후 두 장면이 같은 두 행을 쓴다. 경로는 길어서 아래로 내려 쓴다. */
-function LocalFacts({ local }: { local: LocalWorkHostStatus }) {
+function allowedToolsSummary(
+  local: LocalWorkHostStatus,
+  noneLabel: string,
+  unknownLabel: string
+): string {
+  if (!Array.isArray(local.allowedTools)) return unknownLabel;
+  return local.allowedTools.length > 0 ? local.allowedTools.join(", ") : noneLabel;
+}
+
+/** 도구와 작업 폴더: 등록 전은 찾은 도구를 보이고, 등록 후는 허용 도구와 필요할 때만 「다시 맞추기」를 보인다(#7704). */
+function LocalFacts({
+  local,
+  registered = false,
+  workspaceId,
+  hostId,
+  onSynced,
+}: {
+  local: LocalWorkHostStatus;
+  registered?: boolean;
+  workspaceId?: string;
+  hostId?: string;
+  onSynced?: (synced: LocalWorkHostToolsSynced) => Promise<void>;
+}) {
   const formatMessage = useFormatMessage();
+  const errorText = useErrorText();
+  const [checkingSessions, setCheckingSessions] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<
+    { kind: "running"; count: number } | { kind: "unknown" } | null
+  >(null);
+  const [syncedNotice, setSyncedNotice] = useState(false);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const syncTools = useMutation({
+    mutationFn: () => desktopWorkHost.syncTools(claimFor(hostId)),
+    onSuccess: async (result) => {
+      setPendingConfirm(null);
+      setSyncedNotice(true);
+      await onSynced?.(result);
+    },
+    onError: () => {
+      setPendingConfirm(null);
+    },
+  });
+
+  const missingTools = registered ? unallowedFoundAdapters(local) : [];
+  const showResync = registered && missingTools.length > 0;
+  const busy = checkingSessions || syncTools.isPending;
+
+  const cancelConfirm = () => {
+    setPendingConfirm(null);
+    queueMicrotask(() => triggerRef.current?.focus());
+  };
+
+  useEscapeLayer(pendingConfirm !== null, cancelConfirm);
+
+  useEffect(() => {
+    if (pendingConfirm !== null) {
+      confirmRef.current?.focus();
+    }
+  }, [pendingConfirm]);
+
+  const startResync = async () => {
+    if (busy) return;
+    if (pendingConfirm !== null) {
+      confirmRef.current?.focus();
+      return;
+    }
+    setSyncedNotice(false);
+    syncTools.reset();
+    if (local.running && workspaceId && hostId) {
+      setCheckingSessions(true);
+      try {
+        const sessions = await fetchWorkSessions(workspaceId, true);
+        const activeCount = countActiveRemoteSessionsOnHost(sessions, hostId);
+        if (activeCount > 0) {
+          setPendingConfirm({ kind: "running", count: activeCount });
+          return;
+        }
+      } catch {
+        setPendingConfirm({ kind: "unknown" });
+        return;
+      } finally {
+        setCheckingSessions(false);
+      }
+    }
+    syncTools.mutate();
+  };
+
+  const toolsText = registered
+    ? allowedToolsSummary(
+        local,
+        formatMessage("settings.macHost.adaptersNone"),
+        formatMessage("settings.macHost.adaptersUnknown")
+      )
+    : adapterSummary(local, formatMessage("settings.macHost.adaptersNone"));
+
+  const confirmMessage =
+    pendingConfirm?.kind === "running"
+      ? formatMessage("settings.macHost.resyncRunningConfirm", { count: pendingConfirm.count })
+      : pendingConfirm?.kind === "unknown"
+        ? formatMessage("settings.macHost.resyncUnknownRunningConfirm")
+        : null;
+
   return (
     <>
-      <SettingsRow label={formatMessage("settings.macHost.adaptersLabel")} keep>
-        <span className="text-body text-ink">
-          {adapterSummary(local, formatMessage("settings.macHost.adaptersNone"))}
-        </span>
-      </SettingsRow>
+      <div className="flex min-w-0 flex-col" data-testid="this-mac-tools-row">
+        <SettingsRow label={formatMessage("settings.macHost.adaptersLabel")} keep={!showResync}>
+          <span className="text-body text-ink" data-testid="this-mac-allowed-tools">
+            {toolsText}
+          </span>
+          {showResync && (
+            <Button
+              ref={triggerRef}
+              variant="secondary"
+              size="sm"
+              aria-busy={busy || undefined}
+              aria-expanded={pendingConfirm !== null ? true : undefined}
+              onClick={() => void startResync()}
+              data-testid="this-mac-sync-tools"
+            >
+              {busy
+                ? formatMessage("settings.macHost.resyncingTools")
+                : formatMessage("settings.macHost.resyncToolsAction")}
+            </Button>
+          )}
+        </SettingsRow>
+        {confirmMessage && (
+          <div
+            ref={confirmRef}
+            tabIndex={-1}
+            role="group"
+            aria-label={confirmMessage}
+            className="flex min-w-0 flex-col items-start gap-2 px-4 pb-3 focus-visible:focus-ring"
+            data-testid="this-mac-sync-tools-confirm-box"
+          >
+            <p className="break-keep text-meta text-ink-muted">{confirmMessage}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                aria-busy={syncTools.isPending || undefined}
+                onClick={() => {
+                  if (!syncTools.isPending) syncTools.mutate();
+                }}
+                data-testid="this-mac-sync-tools-confirm"
+              >
+                {syncTools.isPending
+                  ? formatMessage("settings.macHost.resyncingTools")
+                  : formatMessage("settings.macHost.resyncToolsAction")}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={cancelConfirm}
+                data-testid="this-mac-sync-tools-cancel"
+              >
+                {formatMessage("settings.macHost.resyncCancelAction")}
+              </Button>
+            </div>
+          </div>
+        )}
+        {syncTools.isError && (
+          <p
+            className="break-keep px-4 pb-3 text-meta text-danger"
+            role="alert"
+            data-testid="this-mac-tools-error"
+          >
+            {errorText(syncTools.error)}
+          </p>
+        )}
+        {syncedNotice && !syncTools.isError && !pendingConfirm && (
+          <p
+            className="break-keep px-4 pb-3 text-meta text-ink-muted"
+            role="status"
+            data-testid="this-mac-tools-synced"
+          >
+            {formatMessage("settings.macHost.resyncedTools")}
+          </p>
+        )}
+      </div>
       <SettingsRow label={formatMessage("settings.macHost.workFolderLabel")} stack>
         <span className="break-all text-body text-ink">{local.workFolder}</span>
       </SettingsRow>
@@ -484,8 +659,21 @@ function Registered({
   // As the account on screen, for the registration drawn here (ADR-0227 마3-23):
   // the shell checks it is the registering one and that registration still.
   const formatMessage = useFormatMessage();
+  const client = useQueryClient();
   const hostId = local.registered?.hostId;
   const errorText = useErrorText();
+  const handleSyncedTools = async (synced: LocalWorkHostToolsSynced) => {
+    client.setQueryData<LocalWorkHostStatus>(THIS_MAC_QUERY_KEY, (prev) =>
+      prev
+        ? { ...prev, allowedTools: synced.allowedTools, running: synced.running }
+        : prev
+    );
+    await Promise.all([
+      client.invalidateQueries({ queryKey: THIS_MAC_QUERY_KEY }),
+      client.invalidateQueries({ queryKey: ["settings", "work-hosts", workspaceId] }),
+      client.invalidateQueries({ queryKey: ["work-hosts", workspaceId] }),
+    ]);
+  };
   const start = useMutation({ mutationFn: () => desktopWorkHost.start(claimFor(hostId)), onSuccess: settle });
   const stop = useMutation({ mutationFn: () => desktopWorkHost.stop(claimFor(hostId)), onSuccess: settle });
   const restart = useMutation({
@@ -585,7 +773,13 @@ function Registered({
           )}
         </SettingsRow>
       </div>
-      <LocalFacts local={local} />
+      <LocalFacts
+        local={local}
+        registered
+        workspaceId={workspaceId}
+        hostId={hostId}
+        onSynced={handleSyncedTools}
+      />
       {/* Its own row: the two-step question and its 취소 stay together at the
           default window width (#2778 DR M-3). */}
       <div className="flex min-w-0 flex-col items-start gap-2 p-4">

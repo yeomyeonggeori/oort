@@ -19,6 +19,8 @@
 //! bytes signed must be the exact bytes sent, so the payload is serialized once
 //! and both the signature and the body come from that buffer.
 
+pub mod live_activity;
+
 use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD as BASE64;

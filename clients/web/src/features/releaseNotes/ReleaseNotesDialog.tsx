@@ -11,9 +11,12 @@ import { CHIP_CLASS } from "@/features/common/chip";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
 } from "@/design/ui/dialog";
 import { useReleaseNotesMessages } from "./useReleaseNotesMessages";
 
@@ -77,7 +80,6 @@ export function ReleaseNotesDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent
         ref={contentRef}
-        className="gap-4 p-6"
         data-testid="release-notes-dialog"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -85,88 +87,87 @@ export function ReleaseNotesDialog({
         }}
       >
         {/* 머리: 제목 · 판 번호 배지 · 공개일(#6083, 시안 장면 3). 그림 자리는 두지 않는다. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <DialogTitle>{messages.formatMessage("releaseNotes.popup.title")}</DialogTitle>
-          <span
-            className={`${CHIP_CLASS} bg-signal-soft text-signal-text`}
-            data-numeric
-            data-testid="release-notes-dialog-version"
-          >
-            {note.version}
-          </span>
-          <span className="break-keep text-meta text-ink-muted" data-numeric data-testid="release-notes-dialog-date">
-            {messages.formatMessage("releaseNotes.version.releasedOn", { date: note.releasedOn })}
-          </span>
-        </div>
-        <DialogDescription className="break-keep">{messages.formatMessage(note.summary)}</DialogDescription>
-        {shown.length > 0 ? (
-          <div className="flex min-h-0 min-w-0 flex-col gap-1">
-            {/* 짧은 창에서는 패널이 아니라 이 묶음이 스크롤한다(`dialog-panel`: 스크롤 상자는 호출부가 안에 둔다). */}
-            <div
-              id={listId}
-              className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto"
-              data-testid="release-notes-dialog-titles"
-            >
+        <DialogHeader
+          title={messages.formatMessage("releaseNotes.popup.title")}
+          chip={
+            <>
+              <span
+                className={`${CHIP_CLASS} bg-signal-soft text-signal-text`}
+                data-numeric
+                data-testid="release-notes-dialog-version"
+              >
+                {note.version}
+              </span>
+              <span className="break-keep text-meta text-ink-muted" data-numeric data-testid="release-notes-dialog-date">
+                {messages.formatMessage("releaseNotes.version.releasedOn", { date: note.releasedOn })}
+              </span>
+            </>
+          }
+          description={messages.formatMessage(note.summary)}
+        />
+        <DialogBody>
+          {shown.length > 0 ? (
+            <div id={listId} className="flex min-w-0 flex-col gap-4" data-testid="release-notes-dialog-titles">
               {groups.map((group) => (
-                <section
+                <DialogGroup
                   key={group.kind}
-                  aria-labelledby={`${listId}-${group.kind}`}
-                  className="flex min-w-0 flex-col gap-2"
+                  title={messages.formatMessage(group.kind === "fix" ? "releaseNotes.popup.groupFix" : "releaseNotes.popup.groupNew")}
                   data-testid={`release-notes-group-${group.kind}`}
+                  divided
                 >
-                  <h3 id={`${listId}-${group.kind}`} className="text-meta font-semibold text-ink-muted">
-                    {messages.formatMessage(group.kind === "fix" ? "releaseNotes.popup.groupFix" : "releaseNotes.popup.groupNew")}
-                  </h3>
-                  <ul className="flex min-w-0 flex-col gap-2">
+                  <ul className="flex min-w-0 flex-col divide-y divide-line">
                     {group.rows.map(({ item, index }) => {
                       const firstExtra = expanded && index === SHOWN_TITLES;
                       return (
-                        <li key={item.id} className="flex min-w-0 items-start gap-3 break-keep text-body text-ink">
-                          {/* 항목마다 아이콘 한 칸: 새로 생긴 것은 반짝임, 고친 것은 체크(소식에 항목별 그림이 없어 갈래로 고른다). */}
-                          <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-surface-muted text-ink-muted">
-                            {group.kind === "fix" ? (
-                              <Check aria-hidden="true" className="size-4" />
-                            ) : (
-                              <Sparkles aria-hidden="true" className="size-4" />
-                            )}
-                          </span>
-                          <span
-                            ref={firstExtra ? firstExtraRef : undefined}
-                            tabIndex={firstExtra ? -1 : undefined}
-                            className="-mx-2 min-w-0 rounded-sm px-2 font-semibold focus-visible:focus-ring"
+                        <li key={item.id} className="min-w-0">
+                          <DialogNote
+                            kind="scope"
+                            icon={
+                              group.kind === "fix" ? (
+                                <Check aria-hidden="true" className="size-4" />
+                              ) : (
+                                <Sparkles aria-hidden="true" className="size-4" />
+                              )
+                            }
                           >
-                            {messages.formatMessage(item.title)}
-                          </span>
+                            <span
+                              ref={firstExtra ? firstExtraRef : undefined}
+                              tabIndex={firstExtra ? -1 : undefined}
+                              className="-mx-2 min-w-0 rounded-sm px-2 text-body font-semibold text-ink focus-visible:focus-ring"
+                            >
+                              {messages.formatMessage(item.title)}
+                            </span>
+                          </DialogNote>
                         </li>
                       );
                     })}
                   </ul>
-                </section>
+                </DialogGroup>
               ))}
             </div>
-            {folded ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="tap-target ml-1 self-start"
-                aria-expanded={expanded}
-                aria-controls={listId}
-                onClick={() => setExpanded(true)}
-                data-testid="release-notes-dialog-more"
-              >
-                {messages.formatMessage("releaseNotes.popup.showMore")}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} data-testid="release-notes-close">
-            {messages.formatMessage("releaseNotes.action.close")}
-          </Button>
-          <Button onClick={onDetails} data-testid="release-notes-details">
-            {messages.formatMessage("releaseNotes.action.details")}
-          </Button>
-        </div>
+          ) : null}
+          {shown.length > 0 && folded ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="tap-target ml-1 self-start"
+              aria-expanded={expanded}
+              aria-controls={listId}
+              onClick={() => setExpanded(true)}
+              data-testid="release-notes-dialog-more"
+            >
+              {messages.formatMessage("releaseNotes.popup.showMore")}
+            </Button>
+          ) : null}
+        </DialogBody>
+        <DialogFooter
+          cancelLabel={messages.formatMessage("releaseNotes.action.close")}
+          onCancel={onClose}
+          cancelTestId="release-notes-close"
+          primaryLabel={messages.formatMessage("releaseNotes.action.details")}
+          onPrimary={onDetails}
+          primaryTestId="release-notes-details"
+        />
       </DialogContent>
     </Dialog>
   );

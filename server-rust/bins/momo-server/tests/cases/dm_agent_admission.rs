@@ -457,6 +457,7 @@ async fn dm_admission_server_card_updates_survive_departure_but_agent_edits_do_n
                         card,
                         agent,
                         "agent after departure",
+                        momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
                     )
                     .await
                 })

@@ -27,6 +27,7 @@ import { ShortcutsSection } from "./ShortcutsSection";
 import { InviteSection } from "./InviteSection";
 import { NotificationRulesSection } from "./NotificationRulesSection";
 import { ProfileSection } from "./ProfileSection";
+import { SecuritySection } from "./SecuritySection";
 import { UsageSection } from "./UsageSection";
 import { WorkHostSection } from "./WorkHostSection";
 import { WorkspaceSection } from "./WorkspaceSection";
@@ -356,6 +357,14 @@ function SectionPage({
           workspaceId={workspaceId}
           memberId={memberId}
           workPolicy={workPolicy}
+        />
+      );
+    case "security":
+      return (
+        <SecuritySection
+          workspaceId={workspaceId}
+          memberId={memberId}
+          offline={offline}
         />
       );
     case "workspace":

@@ -1,0 +1,4 @@
+# work-item-participant-lockdown (#7263; ADR-0222 증보 H2 · H10): momo_app alone holds SELECT/INSERT/DELETE
+# on work_item_participant (no UPDATE: a row is never changed, removing is a DELETE).
+work_item_participant
+allow work_item_participant momo_app SELECT,INSERT,DELETE

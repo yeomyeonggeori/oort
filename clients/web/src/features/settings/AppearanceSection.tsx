@@ -10,6 +10,7 @@ import {
   focusAppearanceSection,
 } from "./appearance/appearanceSections";
 import { BackdropCard } from "./appearance/BackdropCard";
+import { ButtonShapeCard } from "./appearance/ButtonShapeCard";
 import { DisplayPrefs } from "./appearance/DisplayPrefs";
 import { MyThemesCard } from "./appearance/MyThemesCard";
 import { SIDEBAR_COLOR_ROW_OPEN } from "./appearance/SidebarColorRow";
@@ -27,7 +28,7 @@ import { SettingsSection } from "./shell/SettingsSection";
 // 소유 이슈가 열기 전까지 아무것도 그리지 않는다.
 //
 // 글꼴(#3774 · #6603)은 시스템 서체가 기본이고 설치된 글꼴 목록에서 고른다(FontFamilyRows).
-// 카드 순서는 이 세팅 → 색상 → (배경) → 글꼴 → 대화 표시 → (내 테마)다.
+// 카드 순서는 이 세팅 → 색상 → (배경) → 글꼴 → 대화 표시 → 부품 모양 → (내 테마)다.
 // =============================================================================
 
 export function AppearanceSection() {
@@ -73,6 +74,7 @@ export function AppearanceSection() {
         <FontFamilyRows />
       </SettingsSection>
       <DisplayPrefs />
+      <ButtonShapeCard />
       <MyThemesCard />
     </div>
   );

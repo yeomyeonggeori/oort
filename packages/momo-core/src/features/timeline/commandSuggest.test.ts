@@ -133,7 +133,7 @@ describe("command_suggest(ai.connect) 파서 (ADR-0186 G3·G4, #2948)", () => {
       ["봉투가 문자열(REST 사람 전송 모양)", suggestMessage(JSON.stringify(G3))],
       ["v≠1", suggestMessage({ ...G3, v: 2 })],
       ["허용목록 밖 command_id", suggestMessage({ ...G3, command_id: "invite.create" })],
-      ["레지스트리에 없는 command_id", suggestMessage({ ...G3, command_id: "appearance.accent" })],
+      ["레지스트리에 없는 command_id", suggestMessage({ ...G3, command_id: "appearance.glass" })],
       ["for_member_id 없음", suggestMessage({ ...G3, for_member_id: undefined })],
       ["for_member_id 숫자", suggestMessage({ ...G3, for_member_id: 5 })],
       ["멤버 목록에 없는 대상", suggestMessage({ ...G3, for_member_id: "nobody" })],
@@ -143,6 +143,31 @@ describe("command_suggest(ai.connect) 파서 (ADR-0186 G3·G4, #2948)", () => {
     ];
     it.each(cases)("%s", (_name, message) => {
       expect(commandSuggestCard(message, directory)).toBeNull();
+    });
+
+    it("카드 칸 착륙 전 화면에서 꾸미기 명령 열 개는 모두 본문 폴백(null, 적용 단추 0)이다 (#6455)", () => {
+      const appearanceCases: [string, Record<string, unknown>, string][] = [
+        ["appearance.theme", { theme: "noeul" }, "테마 바꾸기"],
+        ["appearance.scheme", { scheme: "dark" }, "색 모드 바꾸기"],
+        ["appearance.accent", { accent: "hongyeom" }, "강조색 바꾸기"],
+        ["appearance.display", { density: "compact" }, "대화 표시 바꾸기"],
+        ["appearance.wallpaper", { wallpaper: "saebyeok" }, "배경화면 바꾸기"],
+        ["appearance.buttonColor", { button: "primary", color: "#112233" }, "단추 색 바꾸기"],
+        ["appearance.buttonShape", { radius: 12 }, "단추 모양 바꾸기"],
+        ["appearance.bubble", { bubbleMine: "#aabbcc" }, "말풍선 바꾸기"],
+        ["appearance.reset", { target: "last" }, "기본으로 되돌리기"],
+        ["appearance.guide", {}, "꾸밀 수 있는 것 보기"],
+      ];
+      for (const [command_id, args, label] of appearanceCases) {
+        const message = suggestMessage({
+          v: 1,
+          command_id,
+          args,
+          for_member_id: HUMAN,
+          label,
+        });
+        expect(commandSuggestCard(message, directory), command_id).toBeNull();
+      }
     });
   });
 
@@ -205,20 +230,21 @@ describe("command_suggest(ai.connect) 파서 (ADR-0186 G3·G4, #2948)", () => {
 });
 
 // =============================================================================
-// settings.open {section} (#3939 E-S6 → #3940 U-S6). 서버 골든 벡터 12 케이스가 한 벌이다.
+// settings.open {section} (#3939 E-S6 → #3940 U-S6). 서버 골든 벡터 13 케이스가 한 벌이다.
 // =============================================================================
 
 describe("command_suggest(settings.open) (U-S6)", () => {
   const goldenMessage = (envelope: Record<string, unknown>) =>
     suggestMessage({ ...envelope, for_member_id: HUMAN });
 
-  it("12 section 전부가 ok 카드로 서고 라벨이 서버 표와 같은 글자다", () => {
+  it("13 section 전부가 ok 카드로 서고 라벨이 서버 표와 같은 글자다", () => {
     const labels: Record<string, string> = {
       profile: "프로필 설정 열기",
       appearance: "모양 설정 열기",
       notifications: "알림 설정 열기",
       shortcuts: "단축키 설정 열기",
       devices: "기기 설정 열기",
+      security: "보안 설정 열기",
       workspace: "워크스페이스 설정 열기",
       members: "멤버와 초대 열기",
       memory: "기억 설정 열기",

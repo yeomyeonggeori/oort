@@ -24,17 +24,47 @@ export const messageKeys = [
   "mobile.convSearch.barList",
   "mobile.convSearch.barNewer",
   "mobile.convSearch.barOlder",
+  "mobile.convSearch.cancel",
+  "mobile.convSearch.chipDate",
+  "mobile.convSearch.chipPerson",
+  "mobile.convSearch.clearFilter",
+  "mobile.convSearch.clearFilters",
   "mobile.convSearch.clearInput",
   "mobile.convSearch.close",
+  "mobile.convSearch.continueSearch",
+  "mobile.convSearch.datePickerClear",
+  "mobile.convSearch.datePickerClose",
+  "mobile.convSearch.datePickerNextMonth",
+  "mobile.convSearch.datePickerPrevMonth",
+  "mobile.convSearch.datePickerTitle",
+  "mobile.convSearch.datePickerToday",
+  "mobile.convSearch.datePresetLast30Days",
+  "mobile.convSearch.datePresetLast7Days",
+  "mobile.convSearch.datePresetToday",
+  "mobile.convSearch.datePresetYesterday",
+  "mobile.convSearch.dateRangeEndHint",
+  "mobile.convSearch.dateRangeStartHint",
+  "mobile.convSearch.dateRangeToggle",
   "mobile.convSearch.dayYesterday",
   "mobile.convSearch.emptyDetail",
+  "mobile.convSearch.emptyFilterGuide",
   "mobile.convSearch.emptyHeadline",
+  "mobile.convSearch.emptyQueryGuide",
   "mobile.convSearch.errorDetail",
   "mobile.convSearch.errorHeadline",
+  "mobile.convSearch.filterDate",
+  "mobile.convSearch.filterDateActive",
+  "mobile.convSearch.filterPerson",
+  "mobile.convSearch.filterPersonActive",
   "mobile.convSearch.idleHint",
   "mobile.convSearch.more",
   "mobile.convSearch.moreLoading",
+  "mobile.convSearch.noMatches",
   "mobile.convSearch.open",
+  "mobile.convSearch.personPickerAll",
+  "mobile.convSearch.personPickerClose",
+  "mobile.convSearch.personPickerPlaceholder",
+  "mobile.convSearch.personPickerTitle",
   "mobile.convSearch.placeholderChannel",
   "mobile.convSearch.placeholderDm",
   "mobile.convSearch.position",
@@ -49,10 +79,12 @@ export const messageKeys = [
   "mobile.convSearch.resultLabel",
   "mobile.convSearch.resultsChannel",
   "mobile.convSearch.resultsDm",
+  "mobile.convSearch.retryShort",
   "mobile.convSearch.searchAll",
   "mobile.convSearch.searchAllLabel",
   "mobile.convSearch.searching",
   "mobile.convSearch.tooShort",
+  "mobile.convSearch.tooShortShort",
   "mobile.fileCard.announceDownloaded",
   "mobile.fileCard.announceFailed",
   "mobile.fileCard.ariaDownloading",
@@ -210,19 +242,57 @@ export const argumentSpecs = {
   "mobile.convSearch.barList": {},
   "mobile.convSearch.barNewer": {},
   "mobile.convSearch.barOlder": {},
+  "mobile.convSearch.cancel": {},
+  "mobile.convSearch.chipDate": {},
+  "mobile.convSearch.chipPerson": {},
+  "mobile.convSearch.clearFilter": {
+    "label": "string"
+  },
+  "mobile.convSearch.clearFilters": {},
   "mobile.convSearch.clearInput": {},
   "mobile.convSearch.close": {},
+  "mobile.convSearch.continueSearch": {},
+  "mobile.convSearch.datePickerClear": {},
+  "mobile.convSearch.datePickerClose": {},
+  "mobile.convSearch.datePickerNextMonth": {},
+  "mobile.convSearch.datePickerPrevMonth": {},
+  "mobile.convSearch.datePickerTitle": {},
+  "mobile.convSearch.datePickerToday": {},
+  "mobile.convSearch.datePresetLast30Days": {},
+  "mobile.convSearch.datePresetLast7Days": {},
+  "mobile.convSearch.datePresetToday": {},
+  "mobile.convSearch.datePresetYesterday": {},
+  "mobile.convSearch.dateRangeEndHint": {},
+  "mobile.convSearch.dateRangeStartHint": {},
+  "mobile.convSearch.dateRangeToggle": {},
   "mobile.convSearch.dayYesterday": {},
   "mobile.convSearch.emptyDetail": {},
+  "mobile.convSearch.emptyFilterGuide": {
+    "filters": "string"
+  },
   "mobile.convSearch.emptyHeadline": {
     "query": "string"
   },
+  "mobile.convSearch.emptyQueryGuide": {},
   "mobile.convSearch.errorDetail": {},
   "mobile.convSearch.errorHeadline": {},
+  "mobile.convSearch.filterDate": {},
+  "mobile.convSearch.filterDateActive": {
+    "date": "string"
+  },
+  "mobile.convSearch.filterPerson": {},
+  "mobile.convSearch.filterPersonActive": {
+    "name": "string"
+  },
   "mobile.convSearch.idleHint": {},
   "mobile.convSearch.more": {},
   "mobile.convSearch.moreLoading": {},
+  "mobile.convSearch.noMatches": {},
   "mobile.convSearch.open": {},
+  "mobile.convSearch.personPickerAll": {},
+  "mobile.convSearch.personPickerClose": {},
+  "mobile.convSearch.personPickerPlaceholder": {},
+  "mobile.convSearch.personPickerTitle": {},
   "mobile.convSearch.placeholderChannel": {},
   "mobile.convSearch.placeholderDm": {},
   "mobile.convSearch.position": {
@@ -258,12 +328,14 @@ export const argumentSpecs = {
   },
   "mobile.convSearch.resultsChannel": {},
   "mobile.convSearch.resultsDm": {},
+  "mobile.convSearch.retryShort": {},
   "mobile.convSearch.searchAll": {},
   "mobile.convSearch.searchAllLabel": {
     "query": "string"
   },
   "mobile.convSearch.searching": {},
   "mobile.convSearch.tooShort": {},
+  "mobile.convSearch.tooShortShort": {},
   "mobile.fileCard.announceDownloaded": {
     "name": "string"
   },
@@ -498,17 +570,47 @@ export interface MessageArgs {
   "mobile.convSearch.barList": Record<string, never>;
   "mobile.convSearch.barNewer": Record<string, never>;
   "mobile.convSearch.barOlder": Record<string, never>;
+  "mobile.convSearch.cancel": Record<string, never>;
+  "mobile.convSearch.chipDate": Record<string, never>;
+  "mobile.convSearch.chipPerson": Record<string, never>;
+  "mobile.convSearch.clearFilter": { label: string };
+  "mobile.convSearch.clearFilters": Record<string, never>;
   "mobile.convSearch.clearInput": Record<string, never>;
   "mobile.convSearch.close": Record<string, never>;
+  "mobile.convSearch.continueSearch": Record<string, never>;
+  "mobile.convSearch.datePickerClear": Record<string, never>;
+  "mobile.convSearch.datePickerClose": Record<string, never>;
+  "mobile.convSearch.datePickerNextMonth": Record<string, never>;
+  "mobile.convSearch.datePickerPrevMonth": Record<string, never>;
+  "mobile.convSearch.datePickerTitle": Record<string, never>;
+  "mobile.convSearch.datePickerToday": Record<string, never>;
+  "mobile.convSearch.datePresetLast30Days": Record<string, never>;
+  "mobile.convSearch.datePresetLast7Days": Record<string, never>;
+  "mobile.convSearch.datePresetToday": Record<string, never>;
+  "mobile.convSearch.datePresetYesterday": Record<string, never>;
+  "mobile.convSearch.dateRangeEndHint": Record<string, never>;
+  "mobile.convSearch.dateRangeStartHint": Record<string, never>;
+  "mobile.convSearch.dateRangeToggle": Record<string, never>;
   "mobile.convSearch.dayYesterday": Record<string, never>;
   "mobile.convSearch.emptyDetail": Record<string, never>;
+  "mobile.convSearch.emptyFilterGuide": { filters: string };
   "mobile.convSearch.emptyHeadline": { query: string };
+  "mobile.convSearch.emptyQueryGuide": Record<string, never>;
   "mobile.convSearch.errorDetail": Record<string, never>;
   "mobile.convSearch.errorHeadline": Record<string, never>;
+  "mobile.convSearch.filterDate": Record<string, never>;
+  "mobile.convSearch.filterDateActive": { date: string };
+  "mobile.convSearch.filterPerson": Record<string, never>;
+  "mobile.convSearch.filterPersonActive": { name: string };
   "mobile.convSearch.idleHint": Record<string, never>;
   "mobile.convSearch.more": Record<string, never>;
   "mobile.convSearch.moreLoading": Record<string, never>;
+  "mobile.convSearch.noMatches": Record<string, never>;
   "mobile.convSearch.open": Record<string, never>;
+  "mobile.convSearch.personPickerAll": Record<string, never>;
+  "mobile.convSearch.personPickerClose": Record<string, never>;
+  "mobile.convSearch.personPickerPlaceholder": Record<string, never>;
+  "mobile.convSearch.personPickerTitle": Record<string, never>;
   "mobile.convSearch.placeholderChannel": Record<string, never>;
   "mobile.convSearch.placeholderDm": Record<string, never>;
   "mobile.convSearch.position": { index: string; total: string };
@@ -523,10 +625,12 @@ export interface MessageArgs {
   "mobile.convSearch.resultLabel": { author: string; snippet: string; when: string };
   "mobile.convSearch.resultsChannel": Record<string, never>;
   "mobile.convSearch.resultsDm": Record<string, never>;
+  "mobile.convSearch.retryShort": Record<string, never>;
   "mobile.convSearch.searchAll": Record<string, never>;
   "mobile.convSearch.searchAllLabel": { query: string };
   "mobile.convSearch.searching": Record<string, never>;
   "mobile.convSearch.tooShort": Record<string, never>;
+  "mobile.convSearch.tooShortShort": Record<string, never>;
   "mobile.fileCard.announceDownloaded": { name: string };
   "mobile.fileCard.announceFailed": { name: string; reason: string };
   "mobile.fileCard.ariaDownloading": { label: string; meta: string };

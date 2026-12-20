@@ -13,6 +13,8 @@
 //! (`001_init.sql:395`) therefore scopes each read to the caller's workspace
 //! (invariant #6) without this code passing `workspace_id` as a filter.
 
+use std::collections::HashSet;
+
 use momo_db::DbError;
 use serde_json::{json, Value};
 use sqlx::{PgConnection, Row};
@@ -216,11 +218,17 @@ pub async fn is_active_agent(
 ) -> Result<bool, DbError> {
     let active: bool = sqlx::query_scalar(
         "SELECT EXISTS( \
-           SELECT 1 FROM member \
-            WHERE id = $1 \
-              AND workspace_id = $2 \
-              AND kind = 'agent' \
-              AND status = 'active')",
+           SELECT 1 FROM member m \
+            WHERE m.id = $1 \
+              AND m.workspace_id = $2 \
+              AND m.kind = 'agent' \
+              AND m.status = 'active' \
+              AND NOT EXISTS ( \
+                SELECT 1 FROM team_agent_lifecycle tal \
+                 WHERE tal.workspace_id = m.workspace_id \
+                   AND tal.agent_member_id = m.id \
+                   AND tal.archived_at IS NOT NULL \
+              ))",
     )
     .bind(agent_member_id)
     .bind(workspace_id)
@@ -356,6 +364,17 @@ pub enum PasswordLogin {
     Invalid,
 }
 
+/// The stored-hash shape `momo_password_verify` runs bcrypt on (migration 005, character for
+/// character). Any other stored value is answered by the function without a comparison, so the
+/// login statement swaps it for the decoy instead.
+const BCRYPT_HASH_SHAPE: &str = r"^\$2[abxy]?\$[0-9]{2}\$[./A-Za-z0-9]{53}$";
+
+/// What an **empty** password is compared as. `momo_password_verify` answers an empty plaintext
+/// without a comparison, so the login statement compares this (never anybody's password)
+/// against the decoy instead and reads the account as having no password: one comparison,
+/// and never a sign-in.
+const BLANK_PASSWORD_STAND_IN: &str = "blank-password-is-never-a-password";
+
 /// Resolve a human member by email and verify the submitted password.
 ///
 /// Ports Swift `AuthRoutes.login`'s resolution query (`AuthRoutes.swift:61-83`)
@@ -391,7 +410,7 @@ pub enum PasswordLogin {
 ///   `twin@example.com` (verified by insert). That shape matches *both* rows, and
 ///   with no `ORDER BY` the winner is whatever the plan yields — signing someone
 ///   into an arbitrary one of two accounts. That is the failure
-///   `resolve_login_workspace` already refuses by name. Migration 065's
+///   `parse_login_workspace` already refuses by name. Migration 065's
 ///   `human_email_norm_uniq` has since made the pair unstorable, so the column
 ///   form is no longer *ambiguous* — but it is still slower (below) and still
 ///   states the comparison in a second dialect.
@@ -406,33 +425,57 @@ pub enum PasswordLogin {
 /// keeps this comparison byte-identical to what the write paths produced —
 /// `btrim` and Rust's `trim` do not agree on non-space whitespace, and that
 /// disagreement is exactly how this bug class comes back.
+///
+/// ## One comparison, whether the address has an account or not (#6175, ADR-0227 D9)
+///
+/// The statement always yields exactly one row: the address is the left side of a
+/// `LEFT JOIN`, so an address with no account (and, under RLS, any address in a workspace
+/// that does not exist) still reaches `momo_password_verify` — against `decoy_hash`, a
+/// fixed hash made by the current password method and cost whose plaintext nobody knows.
+/// An account whose stored hash `momo_password_verify` would not run bcrypt on — `NULL`
+/// (SSO only), empty, or not of the bcrypt shape ([`BCRYPT_HASH_SHAPE`]) — is compared
+/// against the decoy too.
+/// Without this, "no such account" answered after an index probe and "wrong password"
+/// after a bcrypt run, and the difference was the answer to "does this address exist".
+/// The decoy can never sign anyone in: `has_password` is read beside the comparison (not
+/// inside it, where the planner could skip the comparison) and must hold as well.
+/// An empty password is compared once as well ([`BLANK_PASSWORD_STAND_IN`]) and is always
+/// `Invalid`.
 pub async fn verify_password_login(
     conn: &mut PgConnection,
     email: &str,
     password: &str,
+    decoy_hash: &str,
 ) -> Result<PasswordLogin, DbError> {
-    if password.is_empty() {
-        // Swift rejects an empty password before touching the DB.
-        return Ok(PasswordLogin::Invalid);
-    }
+    let blank = password.is_empty();
+    let compared = if blank {
+        BLANK_PASSWORD_STAND_IN
+    } else {
+        password
+    };
     let row = sqlx::query(
         "SELECT m.id, m.workspace_id, m.kind::text AS kind, m.status::text AS status, \
                 m.display_name, m.handle, \
-                momo_password_verify($1, h.password_hash) AS password_ok \
-           FROM human h \
-           JOIN member m ON m.id = h.member_id \
-          WHERE h.email = lower(btrim($2))",
+                momo_password_verify($1, \
+                    CASE WHEN typed.usable THEN h.password_hash ELSE $3 END) AS password_ok, \
+                typed.usable AS has_password \
+           FROM (SELECT lower(btrim($2)) AS email) AS probe \
+           LEFT JOIN (human h JOIN member m ON m.id = h.member_id) \
+                  ON h.email = probe.email \
+          CROSS JOIN LATERAL (SELECT COALESCE(h.password_hash ~ $4, false) AND NOT $5 AS usable) \
+                     AS typed",
     )
-    .bind(password)
+    .bind(compared)
     .bind(email)
-    .fetch_optional(&mut *conn)
+    .bind(decoy_hash)
+    .bind(BCRYPT_HASH_SHAPE)
+    .bind(blank)
+    .fetch_one(&mut *conn)
     .await?;
 
-    let Some(row) = row else {
-        return Ok(PasswordLogin::Invalid);
-    };
     let password_ok: Option<bool> = row.try_get("password_ok")?;
-    if password_ok != Some(true) {
+    let has_password: bool = row.try_get("has_password")?;
+    if password_ok != Some(true) || !has_password {
         return Ok(PasswordLogin::Invalid);
     }
     let member = decode_member(&row)?;
@@ -614,6 +657,59 @@ fn decode_roster_member(row: &sqlx::postgres::PgRow) -> Result<RosterMember, sql
     })
 }
 
+/// ADR-0229 D1-6 · R12 (#7168): the one 「may this viewer see that member」 predicate. `$2` is
+/// the viewer, `$4` whether the viewer is a workspace guest, `m` the member asked about. A
+/// non-guest sees every member of the workspace; a guest sees itself and whoever shares a channel
+/// it is still in. The roster query and [`members_visible_to_viewer_in_tx`] splice the same text,
+/// so a list, a count and a by-id answer cannot disagree about who is visible.
+macro_rules! member_visibility_sql {
+    () => {
+        "(NOT $4 OR m.id = $2 OR EXISTS ( \
+              SELECT 1 \
+                FROM membership target_ms \
+                JOIN membership viewer_ms \
+                  ON viewer_ms.channel_id = target_ms.channel_id \
+                 AND viewer_ms.member_id = $2 \
+                 AND viewer_ms.left_at IS NULL \
+               WHERE target_ms.member_id = m.id \
+                 AND target_ms.left_at IS NULL))"
+    };
+}
+
+/// ADR-0229 D1-6 · R12 (#7168): which of `targets` the viewer may see, by the roster's own
+/// predicate ([`member_visibility_sql`]). A door that answers about one member by id, or picks
+/// members out of free text, asks this **before** it answers, counts or orders anything. A viewer
+/// who is not an active member of the workspace sees nobody; a target of another workspace, or a
+/// deleted one, is never returned. Lifecycle (`active`, suspended) stays each door's own check.
+pub async fn members_visible_to_viewer_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer_member_id: Uuid,
+    targets: &[Uuid],
+) -> Result<HashSet<Uuid>, DbError> {
+    if targets.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let Some(role) = active_workspace_role(&mut *conn, workspace_id, viewer_member_id).await?
+    else {
+        return Ok(HashSet::new());
+    };
+    let visible: Vec<Uuid> = sqlx::query_scalar(concat!(
+        "SELECT m.id FROM member m \
+           JOIN workspace_membership wm \
+             ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+          WHERE m.workspace_id = $1 AND m.deleted_at IS NULL AND m.id = ANY($3) AND ",
+        member_visibility_sql!()
+    ))
+    .bind(workspace_id)
+    .bind(viewer_member_id)
+    .bind(targets)
+    .bind(role == WorkspaceRole::Guest)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(visible.into_iter().collect())
+}
+
 /// The workspace's active members, humans and agents alike (Swift
 /// `RosterRoutes.fetchRoster`).
 ///
@@ -700,7 +796,7 @@ pub async fn list_workspace_roster_with_status(
 ) -> Result<Vec<RosterMember>, DbError> {
     let carry_suspended_humans =
         status_scope == RosterStatusScope::ActiveAndSuspendedHumans && !viewer_is_guest;
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT m.id, \
                 m.workspace_id, \
                 m.kind::text AS kind, \
@@ -807,19 +903,18 @@ pub async fn list_workspace_roster_with_status(
             AND m.deleted_at IS NULL \
             AND (m.status = 'active' \
                  OR ($6 AND m.kind = 'human' AND m.status = 'suspended')) \
+            AND (m.kind <> 'agent' OR NOT EXISTS ( \
+              SELECT 1 FROM team_agent_lifecycle tal \
+               WHERE tal.workspace_id = m.workspace_id \
+                 AND tal.agent_member_id = m.id \
+                 AND tal.archived_at IS NOT NULL \
+            )) \
             AND ($3::text IS NULL OR m.kind::text = $3::text) \
-            AND (NOT $4 OR m.id = $2 OR EXISTS ( \
-              SELECT 1 \
-                FROM membership target_ms \
-                JOIN membership viewer_ms \
-                  ON viewer_ms.channel_id = target_ms.channel_id \
-                 AND viewer_ms.member_id = $2 \
-                 AND viewer_ms.left_at IS NULL \
-               WHERE target_ms.member_id = m.id \
-                 AND target_ms.left_at IS NULL)) \
-          ORDER BY m.kind::text, m.handle, m.id \
-          LIMIT $5",
-    )
+            AND ",
+        member_visibility_sql!(),
+        " ORDER BY m.kind::text, m.handle, m.id \
+          LIMIT $5"
+    ))
     .bind(workspace_id)
     .bind(viewer_member_id)
     .bind(kind_filter.map(MemberKind::as_db_label))
@@ -862,6 +957,10 @@ pub struct WorkspaceIdentity {
     /// Stored `settings.welcome_prompt`, when a non-empty string. The DTO
     /// fills the canonical default when this is `None`.
     pub welcome_prompt: Option<String>,
+    /// Member-readable `settings.default_appearance` projection (`None` when
+    /// absent or empty, so `WorkspaceDto` omits `defaultAppearance`). The rest
+    /// of the settings bag is never carried on this type (ADR-0174 W2).
+    pub default_appearance: Option<Value>,
 }
 
 /// Why a workspace read produced no workspace — the distinction Swift's
@@ -918,6 +1017,11 @@ pub async fn read_workspace_for_active_member(
                   THEN w.settings->>'welcome_prompt' \
                   ELSE NULL \
                 END AS welcome_prompt, \
+                CASE \
+                  WHEN jsonb_typeof(w.settings->'default_appearance') = 'object' \
+                  THEN w.settings->'default_appearance' \
+                  ELSE NULL \
+                END AS default_appearance, \
                 floor(extract(epoch from w.updated_at) * 1000)::bigint AS updated_at_ms \
            FROM (SELECT 1) AS anchor \
            LEFT JOIN workspace w \
@@ -957,6 +1061,9 @@ pub async fn read_workspace_for_active_member(
                 .try_get::<Option<String>, _>("welcome_prompt")?
                 .map(|value| value.trim().to_string())
                 .filter(|value| !value.is_empty()),
+            default_appearance: row
+                .try_get::<Option<Value>, _>("default_appearance")?
+                .and_then(|value| momo_settings::project_default_appearance_value(&value)),
         })),
         None => {
             let exists: bool = row.try_get("workspace_exists")?;

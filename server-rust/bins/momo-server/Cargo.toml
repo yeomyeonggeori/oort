@@ -15,6 +15,12 @@ path = "src/lib.rs"
 name = "momo-server"
 path = "src/main.rs"
 
+[features]
+# #7263 (ADR-0222 증보 2026-12-14 H2): adding an agent to a work item stays closed until the plan
+# stage (the issue's third slice) and the remaining requester sites (H12-7, worker · gateway) land.
+# Only a test build turns it on, so the open path keeps its tests; no release build enables it.
+work-item-agent-participants = []
+
 [dependencies]
 # shared infrastructure + domain (B0/B1). The route layer consumes these public
 # APIs only — it owns no SQL of its own (D1 §3).
@@ -109,6 +115,9 @@ tracing-subscriber.workspace = true
 # ADR-0122 / HD-1: signs the ten-minute LiveKit room grant. This package was
 # already in this crate's test graph, so promotion does not change Cargo.lock.
 jsonwebtoken.workspace = true
+# ADR-0222 데이터 계약 (#6101): a work item title refuses every Unicode format character (general
+# category Cf). Already in this binary's graph through momo-messaging (the channel name rule).
+unicode-properties.workspace = true
 
 # NOTE (invariant #2, amended by ADR-0149): there is still deliberately no
 # `reqwest` here. Until goal SRV-T2 that meant "momo-server never talks to
@@ -124,11 +133,19 @@ jsonwebtoken.workspace = true
 # a persisted message travels.
 
 [dev-dependencies]
+# Parse the router for the source guards only. Both crates are already in Cargo.lock.
+syn = { version = "2", features = ["full", "visit"] }
+quote = "1"
+# Shared DB integration-test harness (dev-only; never linked into production binaries).
+momo-test-support = { path = "../../crates/momo-test-support" }
 # #1222 conformance only: `tests/webhook_admin_conformance_pg.rs` recomputes the
 # revealed outbound secret from the stored reference and drives the two domain
 # reads under a foreign tenant's GUC. Already a runtime dependency above; named
 # here so the intent of the test-side use is explicit.
 momo-webhook = { path = "../../crates/momo-webhook" }
+# #6562: enable test-only constructors for DB-backed vault snapshot types in tests only
+# (never linked into production binaries).
+momo-settings = { path = "../../crates/momo-settings", features = ["test-support"] }
 # goal SRV-B3e: the conformance suite implements `ChatProvider` to drive the
 # streaming seam, and that trait is `#[async_trait]`.
 async-trait = { workspace = true }

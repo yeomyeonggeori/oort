@@ -7,6 +7,11 @@ labels: ["status:ready"]
 
 > 이 이슈 본문이 워커 레인(`docs/planning/PIPELINE.md` §1)의 작업 프롬프트(goal)가 된다.
 > 작성 규칙: 추론으로 못 얻는 것만 적는다. 검증 등급(`[rust]/[web]/[mobile]/[infra]/[sql]/[python]/[runtime]`)을 Acceptance에 반드시 명시.
+> 머리 줄: 본문 맨 첫 줄부터(이 안내보다 위, 첫 12줄 안) 한 줄에 하나씩 쓴다. 꼴은 `scripts/goal_ledger.py lint`가 검사하고, 걸음은 `.agents/skills/momo-work-plan/SKILL.md`에 있다.
+> - `Base: track/engine` — `main` · `track/engine` · `track/uxui` 가운데 하나
+> - `Cell: <열쇠>; lane: <갈래>; size: <수>` — 칸일 때. 칸이 아닌 이슈는 대신 `Followup-of: #<이슈>; when: pre-promotion`(또는 `when: later`)
+> - `After: #<이슈> #<이슈>` — 먼저 착륙해야 하는 칸이 있을 때
+> - `Roots: <요청 번호 · 시안 장면 · ADR 절>`
 
 ## Goal
 <!-- 한 문장. "무엇을 done 상태로 만드는가". 예: server-rust에 channel_seq 발급 트랜잭션 라우트를 추가하고 cargo test --workspace green. -->

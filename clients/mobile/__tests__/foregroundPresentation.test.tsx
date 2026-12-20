@@ -420,6 +420,29 @@ describe('결정: 봉투를 못 읽으면 보인다 — 숨기는 쪽으로 실�
     });
   });
 
+  // ADR-0109 D6 (#7494): 숫자만 바꾸는 조용한 배지 동기화 푸시는 알림 글·소리·momo 봉투가 없다.
+  // 어떤 경로로든 포그라운드 처리기에 닿아도 빈 배너나 알림 센터 항목을 남기지 않도록 숨긴다.
+  describe('숫자만 바꾸는 조용한 배지 동기화 푸시는 알림 센터에 남기지 않는다 (#7494)', () => {
+    it.each([
+      ['badge 0 (모두 읽음)', {aps: {badge: 0}}],
+      ['badge 3 (일부 읽음)', {aps: {badge: 3}}],
+      ['예전 모양(content-available 동반)', {aps: {badge: 3, 'content-available': 1}}],
+      ['빈 alert 문자열', {aps: {badge: 2, alert: ''}}],
+      ['빈 alert 객체', {aps: {badge: 2, alert: {title: '', body: ''}}}],
+      ['badge_sync 이유 봉투', relayPayload({channelId: DESIGN, category: 'momo.system', reason: 'badge_sync'})],
+    ])('어느 화면에서도 숨긴다 — %s', async (_label, payload) => {
+      expect(decideForeground(payload, null)).toEqual({show: false, why: 'silent-badge'});
+      expect(decideForeground(payload, VIEWING_DESIGN)).toEqual({show: false, why: 'silent-badge'});
+      expect(await presentForeground(remoteNotification(payload))).toEqual(HIDDEN);
+    });
+
+    it('대조: alert 가 실린 미지 푸시는 여전히 숨기지 않고 보인다 (fail-open 유지)', async () => {
+      const unknownAlert = {aps: {alert: {title: 'oort', body: '새 알림'}, badge: 2}};
+      expect(decideForeground(unknownAlert, null)).toEqual({show: true, why: 'unreadable'});
+      expect(await presentForeground(remoteNotification(unknownAlert))).toEqual(SHOWN);
+    });
+  });
+
   it('대조: 고장 낸 곳 없는 같은 페이로드는 숨는다 — 위 열네 개가 헛돌지 않는다', () => {
     expect(decideForeground(ok, VIEWING_DESIGN)).toEqual({show: false, why: 'viewing'});
   });

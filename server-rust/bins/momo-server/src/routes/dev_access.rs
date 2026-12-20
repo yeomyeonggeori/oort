@@ -3,11 +3,15 @@
 //! D2·D3·D6-가·D7, #4660).
 //!
 //! ```text
-//! GET    /v1/workspaces/{ws}/dev-access                    person  the switch, and what it lets me do
+//! GET    /v1/workspaces/{ws}/dev-access                    person  the switch, scope cap, and what they let me do
+//! PATCH  /v1/workspaces/{ws}/dev-access                    admin   update switch/scope cap (full person session; narrows revoke in-tx)
+//! POST   /v1/workspaces/{ws}/dev-access/preview            admin   read-only impact preview for a proposed policy change
 //! GET    /v1/workspaces/{ws}/dev-access/credentials        person  mine; ?scope=all → everyone's (owner/admin)
 //! POST   /v1/workspaces/{ws}/dev-access/credentials        person  + current password → a card, secret once
+//! GET    /v1/workspaces/{ws}/dev-access/credentials/{id}/calls  person  recent calls, mine or down the ladder
 //! DELETE /v1/workspaces/{ws}/dev-access/credentials/{id}   person  mine, or down the ladder; idempotent
-//! GET    /v1/workspaces/{ws}/dev-access/self               dev     L1 whoami
+//! POST   /v1/workspaces/{ws}/dev-access/credentials/revoke-member  admin  one member's all (증보 D25)
+//! GET    /v1/workspaces/{ws}/dev-access/self               dev     L1 whoami (granted + capped scopes)
 //! DELETE /v1/workspaces/{ws}/dev-access/self               dev     L2 logout: this token (lineage) only
 //! ```
 //!
@@ -77,28 +81,36 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::{
-    active_workspace_role, dev_credential_owner_in_tx, has_active_realtime_credential,
-    issue_dev_card_in_tx, list_dev_credentials_in_tx, normalized_current_password,
-    normalized_dev_channel_ids, normalized_dev_label, normalized_dev_scopes,
-    revoke_dev_credential_in_tx, revoke_dev_self_in_tx, validated_dev_card_days,
-    verify_current_password_in_tx, DevAccessPolicy, DevCredentialRecord, DevForm, DevIdentity,
-    DevIssueError, DevListScope, DevTool, IssuedDevCard, NewDevCard, PasswordCheck, Principal,
-    WorkspaceRole, DEV_CREDENTIAL_KIND_CARD, DEV_CREDENTIAL_KIND_SESSION, DEV_FIXED_POLICY,
-    DEV_MAX_CHANNEL_IDS, DEV_MAX_LIFETIME_DAYS,
+    active_workspace_role, dev_credential_owner_in_tx, dev_role_allows_scopes,
+    dev_scope_combination_error, has_active_realtime_credential, issue_dev_card_with_policy_in_tx,
+    list_dev_credentials_in_tx, load_workspace_dev_access_policy_in_tx,
+    normalized_current_password, normalized_dev_channel_ids, normalized_dev_label,
+    normalized_dev_scope_cap, normalized_dev_scopes, preview_workspace_dev_access_policy_in_tx,
+    revoke_dev_credential_in_tx, revoke_dev_self_in_tx, revoke_member_dev_access_in_tx,
+    update_workspace_dev_access_policy_in_tx, validated_dev_card_days,
+    verify_current_password_in_tx, DevAccessPolicy, DevAccessPolicyImpactSummary,
+    DevCredentialRecord, DevForm, DevIdentity, DevIssueError, DevListScope, DevScopeCapError,
+    DevTool, IssuedDevCard, NewDevCard, PasswordCheck, Principal, WorkspaceDevAccessPolicy,
+    WorkspaceRole, DEV_CREDENTIAL_KIND_CARD, DEV_CREDENTIAL_KIND_SESSION, DEV_MAX_CHANNEL_IDS,
+    DEV_MAX_LIFETIME_DAYS,
 };
 use momo_db::audit::{write_audit, AuditEntry};
-use momo_db::{DbError, PgConnection};
-use momo_messaging::is_channel_member;
-use momo_settings::try_share_membership_state;
+use momo_db::{sqlx, with_tenant_tx_prelude, DbError, PgConnection};
+use momo_messaging::{is_active_human_member, is_channel_member};
+use momo_settings::{lock_membership_mutation, try_share_membership_state};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::auth::FullPersonSession;
 use crate::config::RateLimitConfig;
 use crate::dev_credential::DevCredential;
 use crate::dto::{
-    CreateDevCredentialRequest, CreateDevCredentialResponse, DevAccessPolicyResponse,
-    DevAccessSelfResponse, DevCredentialDto, DevCredentialListQuery, DevCredentialListResponse,
-    OptionalPatch, RevokeDevCredentialResponse,
+    CreateDevCredentialRequest, CreateDevCredentialResponse, DevAccessPolicyPreviewResponse,
+    DevAccessPolicyResponse, DevAccessPolicySnapshotDto, DevAccessSelfResponse, DevCredentialCall,
+    DevCredentialCallsResponse, DevCredentialDto, DevCredentialListQuery,
+    DevCredentialListResponse, OptionalPatch, RevokeDevCredentialResponse,
+    RevokeMemberDevCredentialsRequest, RevokeMemberDevCredentialsResponse,
+    UpdateDevAccessPolicyRequest, UpdateDevAccessPolicyResponse,
 };
 use crate::error::ApiError;
 use crate::rate_limit::{SlidingWindowRateLimiter, Verdict};
@@ -110,9 +122,6 @@ use crate::routes::shared::{
 use crate::routes::webhooks::no_store;
 use crate::AppState;
 
-/// The switch every judgement here uses until it has storage (D3 「출시 순서」): `admins`.
-pub(crate) const POLICY: DevAccessPolicy = DEV_FIXED_POLICY;
-
 /// Wrong current passwords one member may enter per window (D6-가 2, D9 권장값). A
 /// constant on purpose: a guessable surface gets no knob that could turn it off (ADR-0180
 /// C6).
@@ -121,19 +130,34 @@ pub(crate) const PASSWORD_RECHECK_FAILURES_PER_WINDOW: u32 = 5;
 /// Refusal codes a client branches on (`error.code`).
 const CODE_ROUTE_NOT_ALLOWED: &str = "dev_route_not_allowed";
 pub(crate) const CODE_ACCESS_DENIED: &str = "dev_access_denied";
+pub(crate) const CODE_SCOPE_CAPPED: &str = crate::dev_access::CODE_SCOPE_CAPPED;
+/// A scope set that breaks the 증보 D15 combination rules (400).
+pub(crate) const CODE_SCOPE_COMBINATION: &str = "dev_scope_combination";
+/// A scope above the caller's role ceiling at issuance — a guest asking for more than
+/// 「읽기」 (400; the door answers the same code with 403 on use, 증보 D16 · D29).
+pub(crate) const CODE_SCOPE_DENIED: &str = crate::dev_access::CODE_SCOPE_DENIED;
 pub(crate) const CODE_CREDENTIAL_LIMIT: &str = "dev_credential_limit";
 const CODE_CREDENTIAL_REQUIRED: &str = "dev_credential_required";
 pub(crate) const CODE_PASSWORD_INCORRECT: &str = "current_password_incorrect";
 pub(crate) const CODE_PASSWORD_UNAVAILABLE: &str = "current_password_unavailable";
 
-/// Lifecycle audit (D9). `detail` is a closed vocabulary: never a name, a channel id, a
-/// body, a query, a password or a token.
+/// Lifecycle audit (D9 · 증보 D25). `detail` is a closed vocabulary: never a name, a
+/// channel id, a body, a query, a password or a token.
 const AUDIT_ISSUED: &str = "dev_token.issued";
 const AUDIT_ISSUE_DENIED: &str = "dev_token.issue_denied";
 pub(crate) const AUDIT_REVOKED: &str = "dev_token.revoked";
+/// One member's connections ended at once (증보 D25): who, whose, how many — no name, no id.
+const AUDIT_MEMBER_REVOKED: &str = "dev_token.member_revoked";
+pub const AUDIT_POLICY_UPDATED: &str = "dev_token.policy_updated";
+pub const AUDIT_SCOPE_CAP_UPDATED: &str = "dev_token.scope_cap_updated";
+pub const AUDIT_GUESTS_ALLOWED_UPDATED: &str = "dev_token.guests_allowed_updated";
 const SCHEMA_ISSUED: &str = "momo.dev_token.issued.v1";
 const SCHEMA_ISSUE_DENIED: &str = "momo.dev_token.issue_denied.v1";
 pub(crate) const SCHEMA_REVOKED: &str = "momo.dev_token.revoked.v1";
+const SCHEMA_MEMBER_REVOKED: &str = "momo.dev_token.member_revoked.v1";
+const SCHEMA_POLICY_UPDATED: &str = "momo.dev_token.policy_updated.v1";
+const SCHEMA_SCOPE_CAP_UPDATED: &str = "momo.dev_token.scope_cap_updated.v1";
+const SCHEMA_GUESTS_ALLOWED_UPDATED: &str = "momo.dev_token.guests_allowed_updated.v1";
 /// The audit target: the list's id — a card's token id, or a login lineage's id.
 pub(crate) const AUDIT_TARGET: &str = "dev_credential";
 
@@ -174,6 +198,44 @@ fn credential_not_found() -> ApiError {
 
 fn invalid_field(field: &str) -> ApiError {
     ApiError::bad_request(format!("invalid {field}"))
+}
+
+/// 400 `dev_scope_capped` — creating or approving a credential with a scope that the
+/// workspace's scope ceiling currently disables (ADR-0216 증보 D16).
+pub(crate) fn scope_capped_bad_request() -> ApiError {
+    ApiError::coded(
+        StatusCode::BAD_REQUEST,
+        CODE_SCOPE_CAPPED,
+        "requested scope is disabled by workspace developer-access policy",
+    )
+}
+
+/// 400 `dev_scope_combination` — a scope chosen without the scopes it needs, or a scope a
+/// channel-restricted connection cannot carry (ADR-0216 증보 D15).
+pub(crate) fn scope_combination_bad_request() -> ApiError {
+    ApiError::coded(
+        StatusCode::BAD_REQUEST,
+        CODE_SCOPE_COMBINATION,
+        "this combination of scopes is not allowed",
+    )
+}
+
+/// 400 `dev_scope_denied` — a scope above the caller's role ceiling (a guest's connection
+/// reads only, ADR-0216 증보 D29).
+pub(crate) fn role_scope_denied_bad_request() -> ApiError {
+    ApiError::coded(
+        StatusCode::BAD_REQUEST,
+        CODE_SCOPE_DENIED,
+        "this scope is not available to your role",
+    )
+}
+
+fn policy_body_error(rejection: JsonRejection) -> ApiError {
+    let status = match rejection.status() {
+        StatusCode::UNPROCESSABLE_ENTITY => StatusCode::BAD_REQUEST,
+        other => other,
+    };
+    ApiError::new(status, "invalid developer access policy request")
 }
 
 /// The wire name of a field the domain's own re-validation refused.
@@ -294,6 +356,9 @@ fn validated_issue(request: CreateDevCredentialRequest) -> Result<ValidatedIssue
         // `null` would otherwise read as "every channel".
         OptionalPatch::Set(_) => return Err(invalid_field("channelIds")),
     };
+    if dev_scope_combination_error(&scopes, channel_ids.is_some()).is_some() {
+        return Err(scope_combination_bad_request());
+    }
     let expires_in_days = match request.expires_in_days {
         OptionalPatch::Absent => validated_dev_card_days(None),
         OptionalPatch::Set(Some(days)) => validated_dev_card_days(Some(days)),
@@ -312,6 +377,65 @@ fn validated_issue(request: CreateDevCredentialRequest) -> Result<ValidatedIssue
             expires_in_days,
         },
         current_password,
+    })
+}
+
+/// A validated `PATCH …/dev-access` body: at least one of `policy` or `allowed_scopes`
+/// is present.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ValidatedPolicyUpdate {
+    policy: Option<DevAccessPolicy>,
+    allowed_scopes: Option<Vec<String>>,
+    guests_allowed: Option<bool>,
+}
+
+/// The 400s of `PATCH …/dev-access` (ADR-0216 D3 · 증보 D16), pure and DB-free.
+fn validated_policy_update(
+    request: UpdateDevAccessPolicyRequest,
+) -> Result<ValidatedPolicyUpdate, ApiError> {
+    let policy = match request.policy {
+        OptionalPatch::Absent => None,
+        OptionalPatch::Set(Some(raw)) => {
+            Some(DevAccessPolicy::from_db_label(&raw).ok_or_else(|| invalid_field("policy"))?)
+        }
+        OptionalPatch::Set(None) => return Err(invalid_field("policy")),
+    };
+    let allowed_scopes = match request.allowed_scopes {
+        OptionalPatch::Absent => None,
+        OptionalPatch::Set(Some(scopes)) => {
+            let normalized = normalized_dev_scope_cap(&scopes).map_err(|error| match error {
+                DevScopeCapError::IdentityRequired => {
+                    ApiError::bad_request("allowedScopes must include dev:identity")
+                }
+                DevScopeCapError::InvalidScope => invalid_field("allowedScopes"),
+            })?;
+            if normalized
+                .iter()
+                .any(|s| s == momo_auth::SCOPE_DEV_WORK_WRITE)
+                && !normalized
+                    .iter()
+                    .any(|s| s == momo_auth::SCOPE_DEV_WORK_READ)
+            {
+                return Err(scope_combination_bad_request());
+            }
+            Some(normalized)
+        }
+        OptionalPatch::Set(None) => return Err(invalid_field("allowedScopes")),
+    };
+    let guests_allowed = match request.guests_allowed {
+        OptionalPatch::Absent => None,
+        OptionalPatch::Set(Some(value)) => Some(value),
+        OptionalPatch::Set(None) => return Err(invalid_field("guestsAllowed")),
+    };
+    if policy.is_none() && allowed_scopes.is_none() && guests_allowed.is_none() {
+        return Err(ApiError::bad_request(
+            "at least one of policy, allowedScopes or guestsAllowed is required",
+        ));
+    }
+    Ok(ValidatedPolicyUpdate {
+        policy,
+        allowed_scopes,
+        guests_allowed,
     })
 }
 
@@ -385,11 +509,40 @@ pub(crate) fn log_password_budget_full(workspace_id: Uuid, member_id: Uuid) {
 // projections (no secret ever enters one, except the 201's `token`)
 // ---------------------------------------------------------------------------
 
-fn policy_view(policy: DevAccessPolicy, role: WorkspaceRole) -> DevAccessPolicyResponse {
+fn policy_view(
+    ws_policy: &WorkspaceDevAccessPolicy,
+    role: WorkspaceRole,
+) -> DevAccessPolicyResponse {
     DevAccessPolicyResponse {
-        policy: policy.as_str(),
-        can_create: policy.allows(role),
+        policy: ws_policy.policy.as_str(),
+        allowed_scopes: ws_policy.effective_allowed_scopes(),
+        guests_allowed: ws_policy.guests_allowed,
+        can_create: ws_policy.admits(role),
         can_manage_all: role.is_admin(),
+    }
+}
+
+fn policy_snapshot_dto(ws_policy: &WorkspaceDevAccessPolicy) -> DevAccessPolicySnapshotDto {
+    DevAccessPolicySnapshotDto {
+        policy: ws_policy.policy.as_str(),
+        allowed_scopes: ws_policy.effective_allowed_scopes(),
+        guests_allowed: ws_policy.guests_allowed,
+    }
+}
+
+fn policy_preview_response(
+    summary: &DevAccessPolicyImpactSummary,
+) -> DevAccessPolicyPreviewResponse {
+    DevAccessPolicyPreviewResponse {
+        current: policy_snapshot_dto(&summary.current),
+        proposed: policy_snapshot_dto(&summary.proposed),
+        total_connections: summary.total_connections,
+        unchanged_connections: summary.unchanged_connections,
+        partially_blocked_connections: summary.partially_blocked_connections,
+        suspended_connections: summary.suspended_connections,
+        revoked_connections: summary.revoked_connections,
+        revoked_tokens: summary.revoked_tokens,
+        revoked_pending_logins: summary.revoked_pending_logins,
     }
 }
 
@@ -432,6 +585,7 @@ fn credential_dto(record: &DevCredentialRecord) -> DevCredentialDto {
         name: record.label.clone(),
         tool: record.tool.clone(),
         scopes: record.scopes.clone(),
+        capped_scopes: record.capped_scopes.clone(),
         channel_restricted: record.channel_restricted,
         device_name: record.device_name.clone(),
         created_at_ms: record.created_at_ms,
@@ -441,7 +595,10 @@ fn credential_dto(record: &DevCredentialRecord) -> DevCredentialDto {
     }
 }
 
-pub(crate) fn self_response(identity: &DevIdentity) -> DevAccessSelfResponse {
+pub(crate) fn self_response(
+    identity: &DevIdentity,
+    capped_scopes: &[String],
+) -> DevAccessSelfResponse {
     // A login session's row is its latest access half, minted at the last rotation; the
     // list dates a lineage from its approval (its cap minus 90 days), and so does whoami.
     let created_at_ms = match (identity.form, identity.lineage_expires_at_ms) {
@@ -458,6 +615,7 @@ pub(crate) fn self_response(identity: &DevIdentity) -> DevAccessSelfResponse {
         workspace_id: identity.workspace_id.to_string(),
         member_id: identity.member_id.to_string(),
         scopes: identity.scopes.clone(),
+        capped_scopes: capped_scopes.to_vec(),
         channel_restricted: identity.channel_ids.is_some(),
         device_name: identity.device_name.clone(),
         created_at_ms,
@@ -524,6 +682,18 @@ fn revoke_ladder(
     }
 }
 
+/// 증보 D25 「끊기」: the ladder's manager arm only — never one's own (that is the per-credential
+/// revoke), an owner anyone else, an admin a member or a guest.
+fn revoke_member_allowed(
+    caller: Uuid,
+    target: Uuid,
+    caller_role: WorkspaceRole,
+    target_role: Option<WorkspaceRole>,
+) -> bool {
+    caller != target
+        && revoke_ladder(false, caller_role, target_role) == Ladder::Revoke(RevokeVia::Admin)
+}
+
 // ---------------------------------------------------------------------------
 // audit rows
 // ---------------------------------------------------------------------------
@@ -576,7 +746,7 @@ async fn audit_revoked(
 // handlers — a person's session
 // ---------------------------------------------------------------------------
 
-/// `GET /v1/workspaces/{ws}/dev-access` → `{policy, canCreate, canManageAll}`.
+/// `GET /v1/workspaces/{ws}/dev-access` → `{policy, allowedScopes, canCreate, canManageAll}`.
 pub async fn policy(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -588,17 +758,252 @@ pub async fn policy(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let member_id = principal.member_id;
 
-    let outcome: DbRejectable<WorkspaceRole> =
+    let outcome: DbRejectable<(WorkspaceDevAccessPolicy, WorkspaceRole)> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                Ok(active_workspace_role(conn, workspace_id, member_id)
-                    .await?
-                    .ok_or_else(|| ApiError::forbidden("not a workspace member")))
+                let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                let ws_policy = load_workspace_dev_access_policy_in_tx(conn, workspace_id).await?;
+                Ok(Ok((ws_policy, role)))
             })
         })
         .await;
-    let role = settle_db("dev_access.policy", outcome)?;
-    Ok(Json(policy_view(POLICY, role)))
+    let (ws_policy, role) = settle_db("dev_access.policy", outcome)?;
+    Ok(Json(policy_view(&ws_policy, role)))
+}
+
+/// `PATCH /v1/workspaces/{ws}/dev-access` — update the workspace's switch (D3) and/or
+/// scope ceiling (증보 D16).
+///
+/// Only a workspace owner or admin on a person's **full** app session may call this route:
+/// developer tokens, agent credentials, signed work hosts and narrow push tokens are
+/// refused at the middleware layer AND again by this handler (`refuse_developer_token` +
+/// `require_human` + `FullPersonSession`). Narrowing or turning off the switch revokes
+/// every newly-disallowed member's developer tokens and pending browser-login codes in the
+/// same transaction under `lock_membership_mutation` + `#3109` per-member sweep order.
+pub async fn update_policy(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    dev_credential: Option<Extension<DevCredential>>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    body: Result<Json<UpdateDevAccessPolicyRequest>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    refuse_developer_token(dev_credential.is_some())?;
+    require_human(
+        &principal,
+        "only a human workspace admin can change developer access policy",
+    )?;
+    if full_person_session.is_none() {
+        return Err(ApiError::forbidden(
+            "developer access policy can only be changed from a person's app session",
+        ));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let Json(request) = body.map_err(policy_body_error)?;
+    let update = validated_policy_update(request)?;
+    let caller = principal.member_id;
+    let session_token_id = principal
+        .token_id
+        .ok_or_else(|| ApiError::unauthorized("invalid or expired token"))?;
+    let via_token = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<UpdateDevAccessPolicyResponse> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                // (1) Unlocked role pre-check (#4636): a caller who cannot change this
+                //     policy never holds the exclusive workspace membership lock.
+                let Some(preliminary_role) =
+                    active_workspace_role(conn, workspace_id, caller).await?
+                else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                if !preliminary_role.is_admin() {
+                    return Ok(Err(ApiError::forbidden("workspace admin required")));
+                }
+
+                // (2) Serialize against concurrent issuances, browser-login approvals,
+                //     role mutations, password changes and other policy updates.
+                lock_membership_mutation(conn, workspace_id).await?;
+
+                // (3) Re-verify under the lock: session still live, active human admin.
+                if !has_active_realtime_credential(conn, session_token_id, caller, workspace_id)
+                    .await?
+                {
+                    return Ok(Err(ApiError::unauthorized("invalid or expired token")));
+                }
+                let Some(role) = active_workspace_role(conn, workspace_id, caller).await? else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                if !role.is_admin() {
+                    return Ok(Err(ApiError::forbidden("workspace admin required")));
+                }
+                if !is_active_human_member(conn, workspace_id, caller).await? {
+                    return Ok(Err(ApiError::forbidden(
+                        "only a human workspace admin can change developer access policy",
+                    )));
+                }
+
+                // (4) Persist policy/cap and atomically revoke disallowed tokens on narrow/off.
+                let applied = update_workspace_dev_access_policy_in_tx(
+                    conn,
+                    workspace_id,
+                    caller,
+                    update.policy,
+                    update.allowed_scopes,
+                    update.guests_allowed,
+                )
+                .await?;
+
+                // (5) One audit row per changed dimension (closed vocabulary, no secrets/bodies).
+                if applied.policy_changed {
+                    write_audit(
+                        conn,
+                        &AuditEntry::new(workspace_id, AUDIT_POLICY_UPDATED)
+                            .by(caller)
+                            .target("workspace", workspace_id)
+                            .via_token(via_token)
+                            .with_schema(
+                                SCHEMA_POLICY_UPDATED,
+                                json!({
+                                    "before": applied.before.policy.as_str(),
+                                    "after": applied.after.policy.as_str(),
+                                    "revoked_tokens": applied.revoked.tokens,
+                                    "revoked_pending_logins": applied.revoked.pending_logins,
+                                }),
+                            ),
+                    )
+                    .await?;
+                }
+                if applied.scope_cap_changed {
+                    write_audit(
+                        conn,
+                        &AuditEntry::new(workspace_id, AUDIT_SCOPE_CAP_UPDATED)
+                            .by(caller)
+                            .target("workspace", workspace_id)
+                            .via_token(via_token)
+                            .with_schema(
+                                SCHEMA_SCOPE_CAP_UPDATED,
+                                json!({
+                                    "before": applied.before.effective_allowed_scopes(),
+                                    "after": applied.after.effective_allowed_scopes(),
+                                }),
+                            ),
+                    )
+                    .await?;
+                }
+
+                if applied.guests_allowed_changed {
+                    write_audit(
+                        conn,
+                        &AuditEntry::new(workspace_id, AUDIT_GUESTS_ALLOWED_UPDATED)
+                            .by(caller)
+                            .target("workspace", workspace_id)
+                            .via_token(via_token)
+                            .with_schema(
+                                SCHEMA_GUESTS_ALLOWED_UPDATED,
+                                json!({
+                                    "before": applied.before.guests_allowed,
+                                    "after": applied.after.guests_allowed,
+                                }),
+                            ),
+                    )
+                    .await?;
+                }
+
+                Ok(Ok(UpdateDevAccessPolicyResponse {
+                    policy: applied.after.policy.as_str(),
+                    allowed_scopes: applied.after.effective_allowed_scopes(),
+                    guests_allowed: applied.after.guests_allowed,
+                    revoked_tokens: applied.revoked.tokens,
+                }))
+            })
+        })
+        .await;
+    let response = settle_db("dev_access.update_policy", outcome)?;
+    Ok(no_store(Json(response).into_response()))
+}
+
+/// `POST /v1/workspaces/{ws}/dev-access/preview` — read-only impact preview for a proposed
+/// `PATCH …/dev-access` update (ADR-0216 D13 · D16 · D29).
+///
+/// Enforces the exact same authorization walls as [`update_policy`] (owner/admin human on a
+/// full person app session, same workspace) and runs inside a PostgreSQL
+/// `REPEATABLE READ, READ ONLY` tenant transaction so every count reads one consistent
+/// snapshot across the whole workspace and zero rows can ever be written or revoked.
+pub async fn preview_policy(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    dev_credential: Option<Extension<DevCredential>>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    body: Result<Json<UpdateDevAccessPolicyRequest>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    refuse_developer_token(dev_credential.is_some())?;
+    require_human(
+        &principal,
+        "only a human workspace admin can preview developer access policy",
+    )?;
+    if full_person_session.is_none() {
+        return Err(ApiError::forbidden(
+            "developer access policy can only be previewed from a person's app session",
+        ));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let Json(request) = body.map_err(policy_body_error)?;
+    let update = validated_policy_update(request)?;
+    let caller = principal.member_id;
+    let session_token_id = principal
+        .token_id
+        .ok_or_else(|| ApiError::unauthorized("invalid or expired token"))?;
+
+    let outcome: DbRejectable<DevAccessPolicyPreviewResponse> = with_tenant_tx_prelude(
+        &state.pool,
+        workspace_id,
+        |conn| {
+            Box::pin(async move {
+                sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(DbError::from)?;
+                Ok(())
+            })
+        },
+        |_conn| Box::pin(async move { Ok(()) }),
+        move |conn| {
+            Box::pin(async move {
+                if !has_active_realtime_credential(conn, session_token_id, caller, workspace_id)
+                    .await?
+                {
+                    return Ok(Err(ApiError::unauthorized("invalid or expired token")));
+                }
+                let Some(role) = active_workspace_role(conn, workspace_id, caller).await? else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                if !role.is_admin() {
+                    return Ok(Err(ApiError::forbidden("workspace admin required")));
+                }
+                if !is_active_human_member(conn, workspace_id, caller).await? {
+                    return Ok(Err(ApiError::forbidden(
+                        "only a human workspace admin can preview developer access policy",
+                    )));
+                }
+                let summary = preview_workspace_dev_access_policy_in_tx(
+                    conn,
+                    workspace_id,
+                    update.policy,
+                    update.allowed_scopes,
+                    update.guests_allowed,
+                )
+                .await?;
+                Ok(Ok(policy_preview_response(&summary)))
+            })
+        },
+    )
+    .await;
+    let response = settle_db("dev_access.preview_policy", outcome)?;
+    Ok(no_store(Json(response).into_response()))
 }
 
 /// `POST /v1/workspaces/{ws}/dev-access/credentials` → 201 `no-store`, the secret once.
@@ -654,10 +1059,13 @@ pub async fn issue(
                 {
                     return Ok(Err(ApiError::unauthorized("invalid or expired token")));
                 }
-                // (3) The switch (D3), before the password: a role the switch refuses never
-                //     gets a comparison, so it never costs or learns anything.
+                // (3) The stored switch (D3) and scope ceiling (증보 D16), before the
+                //     password: a role the switch refuses never gets a comparison, and a
+                //     scope outside the ceiling is refused (400 `dev_scope_capped`) without
+                //     spending a password attempt.
+                let ws_policy = load_workspace_dev_access_policy_in_tx(conn, workspace_id).await?;
                 let role = active_workspace_role(conn, workspace_id, member_id).await?;
-                if !role.is_some_and(|role| POLICY.allows(role)) {
+                let Some(role) = role.filter(|role| ws_policy.admits(*role)) else {
                     return deny_issue(
                         conn,
                         workspace_id,
@@ -666,6 +1074,13 @@ pub async fn issue(
                         IssueDenial::Policy,
                     )
                     .await;
+                };
+                // 증보 D29: a guest's connection reads only — refused before the password.
+                if !dev_role_allows_scopes(role.as_db_label(), &issue.card.scopes) {
+                    return Ok(Err(role_scope_denied_bad_request()));
+                }
+                if !ws_policy.capped_scopes_for(&issue.card.scopes).is_empty() {
+                    return Ok(Err(scope_capped_bad_request()));
                 }
                 // (4) The channels: each one the caller is in today (D4).
                 if let Some(channel_ids) = issue.card.channel_ids.as_deref() {
@@ -727,10 +1142,16 @@ pub async fn issue(
                         .await;
                     }
                 }
-                // (6) The card. The domain judges human/active/policy and the 20-card limit
-                //     again, under its own per-member issuance lock.
-                match issue_dev_card_in_tx(conn, workspace_id, member_id, &issue.card, POLICY)
-                    .await?
+                // (6) The card. The domain judges human/active/policy/cap and the 20-card
+                //     limit again, under its own per-member issuance lock.
+                match issue_dev_card_with_policy_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    &issue.card,
+                    &ws_policy,
+                )
+                .await?
                 {
                     Ok(issued) => {
                         write_audit(
@@ -778,6 +1199,11 @@ pub async fn issue(
                         )
                         .await
                     }
+                    Err(DevIssueError::ScopeCapped) => Ok(Err(scope_capped_bad_request())),
+                    Err(DevIssueError::ScopeCombination) => {
+                        Ok(Err(scope_combination_bad_request()))
+                    }
+                    Err(DevIssueError::RoleScopeDenied) => Ok(Err(role_scope_denied_bad_request())),
                     Err(DevIssueError::InvalidInput(field)) => {
                         Ok(Err(invalid_field(wire_field(field))))
                     }
@@ -795,6 +1221,10 @@ pub async fn issue(
 }
 
 /// `GET /v1/workspaces/{ws}/dev-access/credentials[?scope=all]` → `no-store`.
+///
+/// Runs inside a `REPEATABLE READ, READ ONLY` tenant transaction so the caller's role check,
+/// the workspace's `allowedScopes` policy read and the live credential list all observe one
+/// atomic snapshot with zero writes or revocations.
 pub async fn list(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -809,8 +1239,20 @@ pub async fn list(
     let all = list_scope_is_all(query.scope.as_deref())?;
     let member_id = principal.member_id;
 
-    let outcome: DbRejectable<Vec<DevCredentialRecord>> =
-        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+    let outcome: DbRejectable<Vec<DevCredentialRecord>> = with_tenant_tx_prelude(
+        &state.pool,
+        workspace_id,
+        |conn| {
+            Box::pin(async move {
+                sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(DbError::from)?;
+                Ok(())
+            })
+        },
+        |_conn| Box::pin(async move { Ok(()) }),
+        move |conn| {
             Box::pin(async move {
                 let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
                     return Ok(Err(ApiError::forbidden("not a workspace member")));
@@ -827,14 +1269,78 @@ pub async fn list(
                     list_dev_credentials_in_tx(conn, workspace_id, scope).await?
                 ))
             })
-        })
-        .await;
+        },
+    )
+    .await;
     let records = settle_db("dev_access.list", outcome)?;
     Ok(no_store(
         Json(DevCredentialListResponse {
             credentials: records.iter().map(credential_dto).collect(),
         })
         .into_response(),
+    ))
+}
+
+/// D25. The same ladder as revoke, with one indistinguishable 404 for every
+/// hidden credential. Ownership survives revocation for the retention period.
+pub async fn calls(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    dev_credential: Option<Extension<DevCredential>>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path((workspace, id)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    refuse_developer_token(dev_credential.is_some())?;
+    require_human(&principal, "only a person can read developer calls")?;
+    if full_person_session.is_none() {
+        return Err(ApiError::forbidden("a person's app session is required"));
+    }
+    let workspace = workspace_scope(&workspace, &principal)?;
+    let id = path_uuid(&id, "invalid developer credential id")?;
+    let caller = principal.member_id;
+    let session = principal
+        .token_id
+        .ok_or_else(|| ApiError::unauthorized("invalid or expired token"))?;
+    let outcome = agent_tenant_tx(&state.pool, workspace, move |conn| {
+        Box::pin(async move {
+            if !try_share_membership_state(conn, workspace).await? {
+                return Ok(Err(ApiError::busy(MEMBERSHIP_BUSY_RETRY_SECONDS)));
+            }
+            if !has_active_realtime_credential(conn, session, caller, workspace).await? {
+                return Ok(Err(ApiError::unauthorized("invalid or expired token")));
+            }
+            let Some(role) = active_workspace_role(conn, workspace, caller).await? else {
+                return Ok(Err(ApiError::forbidden("not a workspace member")));
+            };
+            let Some((owner, _)) = dev_credential_owner_in_tx(conn, workspace, id).await? else {
+                return Ok(Err(credential_not_found()));
+            };
+            let target = if caller != owner && role == WorkspaceRole::Admin {
+                active_workspace_role(conn, workspace, owner).await?
+            } else {
+                None
+            };
+            if !matches!(
+                revoke_ladder(caller == owner, role, target),
+                Ladder::Revoke(_)
+            ) {
+                return Ok(Err(credential_not_found()));
+            }
+            let rows = momo_db::dev_calls::recent_in_tx(conn, workspace, id).await?;
+            Ok(Ok(rows))
+        })
+    })
+    .await;
+    let calls = settle_db("dev_access.calls", outcome)?
+        .into_iter()
+        .map(|(name, result, called_at_ms)| DevCredentialCall {
+            name,
+            result,
+            called_at_ms,
+        })
+        .collect();
+    Ok(no_store(
+        Json(DevCredentialCallsResponse { calls }).into_response(),
     ))
 }
 
@@ -909,22 +1415,109 @@ pub async fn revoke(
     settle_db("dev_access.revoke", outcome).map(Json)
 }
 
+/// `POST /v1/workspaces/{ws}/dev-access/credentials/revoke-member` (증보 D25): every developer
+/// connection of one member — cards, login lineages, browser-login codes not yet exchanged —
+/// ended in one transaction. Owners and admins down the ladder, never their own; idempotent
+/// (a repeat ends 0 and writes no audit row).
+pub async fn revoke_member(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    dev_credential: Option<Extension<DevCredential>>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    body: Result<Json<RevokeMemberDevCredentialsRequest>, JsonRejection>,
+) -> Result<Json<RevokeMemberDevCredentialsResponse>, ApiError> {
+    refuse_developer_token(dev_credential.is_some())?;
+    require_human(&principal, "only a person can revoke developer tokens")?;
+    if full_person_session.is_none() {
+        return Err(ApiError::forbidden(
+            "developer connections can only be revoked from a person's app session",
+        ));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let Json(request) = body.map_err(issue_body_error)?;
+    let target = path_uuid(&request.member_id, "invalid memberId")?;
+    let caller = principal.member_id;
+    let session_token_id = principal
+        .token_id
+        .ok_or_else(|| ApiError::unauthorized("invalid or expired token"))?;
+    let via_token = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<RevokeMemberDevCredentialsResponse> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                // (1) Unlocked pre-check (#4636): a member or guest never takes the lock.
+                match active_workspace_role(conn, workspace_id, caller).await? {
+                    Some(role) if role.is_admin() => {}
+                    _ => return Ok(Err(ApiError::forbidden("workspace admin required"))),
+                }
+                // (2) The membership lock, as a role change takes it, so neither role can
+                //     change between the ladder and the sweep; then the #3109 sweep lock.
+                lock_membership_mutation(conn, workspace_id).await?;
+                if !has_active_realtime_credential(conn, session_token_id, caller, workspace_id)
+                    .await?
+                {
+                    return Ok(Err(ApiError::unauthorized("invalid or expired token")));
+                }
+                let Some(caller_role) = active_workspace_role(conn, workspace_id, caller).await?
+                else {
+                    return Ok(Err(ApiError::forbidden("not a workspace member")));
+                };
+                let target_role = active_workspace_role(conn, workspace_id, target).await?;
+                if !revoke_member_allowed(caller, target, caller_role, target_role) {
+                    return Ok(Err(ApiError::forbidden(
+                        "not permitted to revoke this member's developer credentials",
+                    )));
+                }
+                let revoked = revoke_member_dev_access_in_tx(conn, workspace_id, target).await?;
+                if revoked.tokens + revoked.pending_logins > 0 {
+                    write_audit(
+                        conn,
+                        &AuditEntry::new(workspace_id, AUDIT_MEMBER_REVOKED)
+                            .by(caller)
+                            .about(target)
+                            .via_token(via_token)
+                            .with_schema(
+                                SCHEMA_MEMBER_REVOKED,
+                                json!({
+                                    "tokens": revoked.tokens,
+                                    "pending_logins": revoked.pending_logins,
+                                }),
+                            ),
+                    )
+                    .await?;
+                }
+                Ok(Ok(RevokeMemberDevCredentialsResponse {
+                    member_id: target.to_string(),
+                    revoked_tokens: revoked.tokens,
+                    revoked_pending_logins: revoked.pending_logins,
+                }))
+            })
+        })
+        .await;
+    settle_db("dev_access.revoke_member", outcome).map(Json)
+}
+
 // ---------------------------------------------------------------------------
 // handlers — a developer token (L1, L2)
 // ---------------------------------------------------------------------------
 
-/// `GET /v1/workspaces/{ws}/dev-access/self` (L1). The door resolved the token in this
-/// request, so the answer needs no second read.
+/// `GET /v1/workspaces/{ws}/dev-access/self` (L1). The door resolved the token and
+/// current workspace scope cap in this request, so the answer needs no second read.
 pub async fn whoami(
     Extension(principal): Extension<Principal>,
     identity: Option<Extension<DevIdentity>>,
+    dev_credential: Option<Extension<DevCredential>>,
     Path(workspace): Path<String>,
 ) -> Result<Response, ApiError> {
-    let Some(Extension(identity)) = identity else {
+    let (Some(Extension(identity)), Some(Extension(dev_credential))) = (identity, dev_credential)
+    else {
         return Err(developer_token_required());
     };
     workspace_scope(&workspace, &principal)?;
-    Ok(no_store(Json(self_response(&identity)).into_response()))
+    Ok(no_store(
+        Json(self_response(&identity, &dev_credential.capped_scopes)).into_response(),
+    ))
 }
 
 /// `DELETE /v1/workspaces/{ws}/dev-access/self` (L2, `oort logout`): the calling card, or
@@ -984,7 +1577,8 @@ mod tests {
     use axum::body::Body;
     use axum::extract::FromRequest;
     use momo_auth::{
-        PrincipalKind, DEV_READ_ONLY_SCOPES, SCOPE_DEV_IDENTITY, SCOPE_DEV_MESSAGES_WRITE,
+        PrincipalKind, DEV_READ_ONLY_SCOPES, SCOPE_DEV_CHANNELS_READ, SCOPE_DEV_IDENTITY,
+        SCOPE_DEV_INBOX_READ, SCOPE_DEV_MESSAGES_READ, SCOPE_DEV_MESSAGES_WRITE,
     };
     use serde_json::Value;
 
@@ -1087,8 +1681,10 @@ mod tests {
     fn developer_marker() -> Option<Extension<DevCredential>> {
         Some(Extension(DevCredential {
             token_id: DEV_TOKEN,
+            connection_id: DEV_TOKEN,
             form: DevForm::Card,
             scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
+            capped_scopes: Vec::new(),
             channel_ids: None,
         }))
     }
@@ -1147,17 +1743,26 @@ mod tests {
     }
 
     #[test]
-    fn the_tool_is_one_of_four_exact_values() {
+    fn the_tool_is_one_of_six_exact_values() {
         for (wire, tool) in [
             ("claude_code", DevTool::ClaudeCode),
             ("codex", DevTool::Codex),
             ("cli", DevTool::Cli),
             ("other", DevTool::Other),
+            ("grok_build", DevTool::GrokBuild),
+            ("antigravity", DevTool::Antigravity),
         ] {
             let issue = validated(body_with(json!({ "tool": wire }))).expect(wire);
             assert_eq!(issue.card.tool, tool);
         }
-        for wire in ["Claude Code", "CLI", "claude-code", ""] {
+        for wire in [
+            "Claude Code",
+            "CLI",
+            "claude-code",
+            "grok",
+            "Antigravity",
+            "",
+        ] {
             assert_400(validated(body_with(json!({ "tool": wire }))), wire);
         }
     }
@@ -1167,8 +1772,8 @@ mod tests {
         assert_400(validated(body_with(json!({ "scopes": [] }))), "[]");
         assert_400(validated(body_with(json!({ "scopes": null }))), "null");
         assert_400(
-            validated(body_with(json!({ "scopes": ["dev:search"] }))),
-            "the reserved search scope",
+            validated(body_with(json!({ "scopes": ["dev:work:reopen"] }))),
+            "reopening work stays closed",
         );
         assert_400(
             validated(body_with(json!({ "scopes": ["messages:read"] }))),
@@ -1180,16 +1785,35 @@ mod tests {
             )),
             "one unknown among known",
         );
-        let write = validated(body_with(json!({ "scopes": ["dev:messages:write"] })))
-            .expect("write on its own");
+        // ADR-0216 증보 D15: the write scope needs every read scope — a 400
+        // `dev_scope_combination` before any database work.
+        let alone = validated(body_with(json!({ "scopes": ["dev:messages:write"] })))
+            .expect_err("write on its own");
+        assert_eq!(alone.code, Some(CODE_SCOPE_COMBINATION));
+        let write = validated(body_with(json!({ "scopes": [
+            "dev:messages:write", "dev:channels:read", "dev:messages:read", "dev:inbox:read"
+        ] })))
+        .expect("write with every read scope");
         assert_eq!(
             write.card.scopes,
             vec![
                 SCOPE_DEV_IDENTITY.to_string(),
-                SCOPE_DEV_MESSAGES_WRITE.to_string()
+                "dev:channels:read".to_string(),
+                "dev:messages:read".to_string(),
+                SCOPE_DEV_MESSAGES_WRITE.to_string(),
+                "dev:inbox:read".to_string(),
             ],
             "dev:identity is always added"
         );
+        // A channel-restricted card cannot carry 「새 DM 열기」 or 「멤버 보기」 (증보 D22 · D28).
+        for scope in ["dev:members:read", "dev:dms:open"] {
+            let restricted = validated(body_with(json!({
+                "scopes": ["dev:channels:read", "dev:messages:read", "dev:inbox:read", scope],
+                "channelIds": [Uuid::nil()],
+            })))
+            .expect_err(scope);
+            assert_eq!(restricted.code, Some(CODE_SCOPE_COMBINATION), "{scope}");
+        }
     }
 
     #[test]
@@ -1317,6 +1941,7 @@ mod tests {
             label: "달무리 노트북".to_string(),
             tool: Some("cli".to_string()),
             scopes: vec![SCOPE_DEV_IDENTITY.to_string()],
+            capped_scopes: Vec::new(),
             channel_restricted: true,
             device_name: None,
             created_at_ms: 1_000,
@@ -1332,6 +1957,7 @@ mod tests {
             .map(String::as_str)
             .collect();
         let expected: BTreeSet<&str> = [
+            "cappedScopes",
             "channelRestricted",
             "createdAtMs",
             "expiresAtMs",
@@ -1346,26 +1972,155 @@ mod tests {
         .into_iter()
         .collect();
         assert_eq!(keys, expected, "no token, no hash, no channel ids");
+        assert_eq!(listed["cappedScopes"], json!([]));
         assert_eq!(listed["channelRestricted"], true);
+    }
+
+    #[test]
+    fn list_projection_capped_scopes_match_whoami_across_cap_states() {
+        let granted = vec![
+            SCOPE_DEV_IDENTITY.to_string(),
+            SCOPE_DEV_CHANNELS_READ.to_string(),
+            SCOPE_DEV_MESSAGES_READ.to_string(),
+            SCOPE_DEV_MESSAGES_WRITE.to_string(),
+            SCOPE_DEV_INBOX_READ.to_string(),
+        ];
+        let unset = WorkspaceDevAccessPolicy::default_unconfigured();
+        let empty_cap = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(Vec::new()),
+            guests_allowed: true,
+        };
+        let partial_cap = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(vec![
+                SCOPE_DEV_IDENTITY.to_string(),
+                SCOPE_DEV_CHANNELS_READ.to_string(),
+                SCOPE_DEV_MESSAGES_READ.to_string(),
+                SCOPE_DEV_INBOX_READ.to_string(),
+            ]),
+            guests_allowed: true,
+        };
+        let restored = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Members,
+            allowed_scopes: Some(
+                momo_auth::DEV_SCOPES
+                    .iter()
+                    .map(|s| (*s).to_string())
+                    .collect(),
+            ),
+            guests_allowed: true,
+        };
+
+        for (label, policy, expected_capped) in [
+            ("unset", &unset, vec![]),
+            (
+                "empty_allow_list",
+                &empty_cap,
+                vec![
+                    SCOPE_DEV_CHANNELS_READ,
+                    SCOPE_DEV_MESSAGES_READ,
+                    SCOPE_DEV_MESSAGES_WRITE,
+                    SCOPE_DEV_INBOX_READ,
+                ],
+            ),
+            (
+                "partial_allow_list",
+                &partial_cap,
+                vec![SCOPE_DEV_MESSAGES_WRITE],
+            ),
+            ("restored", &restored, vec![]),
+        ] {
+            let (effective, capped) =
+                crate::dev_access::apply_scope_cap(&granted, policy, "member");
+            assert!(
+                effective.iter().any(|s| s == SCOPE_DEV_IDENTITY),
+                "{label}: dev:identity must remain effective"
+            );
+            assert!(
+                !capped.iter().any(|s| s == SCOPE_DEV_IDENTITY),
+                "{label}: dev:identity must never be capped"
+            );
+            let record = DevCredentialRecord {
+                id: DEV_TOKEN,
+                member_id: MEMBER,
+                kind: DEV_CREDENTIAL_KIND_CARD,
+                label: "달무리 노트북".to_string(),
+                tool: Some("cli".to_string()),
+                scopes: granted.clone(),
+                capped_scopes: policy.blocked_scopes_for_role(&granted, "member"),
+                channel_restricted: true,
+                device_name: None,
+                created_at_ms: 1_000,
+                last_used_at_ms: None,
+                expires_at_ms: 2_000,
+                lineage_expires_at_ms: None,
+            };
+            let mut card = identity(DevForm::Card, None, Some(vec![Uuid::from_u128(7)]));
+            card.scopes = granted.clone();
+
+            let listed = serde_json::to_value(credential_dto(&record)).expect("serializes");
+            let whoami = serde_json::to_value(self_response(&card, &capped)).expect("serializes");
+
+            assert_eq!(
+                listed["scopes"],
+                json!(granted),
+                "{label}: granted scopes unchanged"
+            );
+            assert_eq!(
+                listed["scopes"], whoami["scopes"],
+                "{label}: scopes match whoami"
+            );
+            assert_eq!(
+                listed["cappedScopes"],
+                json!(expected_capped),
+                "{label}: expected cappedScopes"
+            );
+            assert_eq!(
+                listed["cappedScopes"], whoami["cappedScopes"],
+                "{label}: list cappedScopes must equal whoami cappedScopes"
+            );
+            assert!(listed.get("channelIds").is_none());
+            assert!(listed.get("channelNames").is_none());
+        }
     }
 
     #[test]
     fn whoami_names_the_card_or_the_lineage_and_not_its_channels() {
         let card = identity(DevForm::Card, None, Some(vec![Uuid::from_u128(7)]));
-        let body = serde_json::to_value(self_response(&card)).expect("serializes");
+        let body = serde_json::to_value(self_response(&card, &[])).expect("serializes");
         assert_eq!(body["id"], DEV_TOKEN.to_string());
         assert_eq!(body["kind"], "card");
         assert_eq!(body["memberId"], MEMBER.to_string());
         assert_eq!(body["workspaceId"], WORKSPACE.to_string());
+        assert_eq!(body["cappedScopes"], json!([]));
         assert_eq!(body["channelRestricted"], true);
         assert_eq!(body["createdAtMs"], 1_000);
         assert!(body.get("channelIds").is_none());
         assert!(body.get("lastUsedAtMs").is_none(), "a first use has none");
 
+        // When a scope is capped, `scopes` keeps the granted scopes and `cappedScopes` lists
+        // the currently blocked subset separately (ADR-0216 증보 D16).
+        let mut with_write = card.clone();
+        with_write.scopes = vec![
+            SCOPE_DEV_IDENTITY.to_string(),
+            SCOPE_DEV_MESSAGES_WRITE.to_string(),
+        ];
+        let capped_body = serde_json::to_value(self_response(
+            &with_write,
+            &[SCOPE_DEV_MESSAGES_WRITE.to_string()],
+        ))
+        .expect("serializes");
+        assert_eq!(
+            capped_body["scopes"],
+            json!(["dev:identity", "dev:messages:write"])
+        );
+        assert_eq!(capped_body["cappedScopes"], json!(["dev:messages:write"]));
+
         let lineage = Uuid::from_u128(0x1e);
         let mut access = identity(DevForm::Access, Some(lineage), None);
         access.lineage_expires_at_ms = Some(100 * MILLIS_PER_DAY);
-        let body = serde_json::to_value(self_response(&access)).expect("serializes");
+        let body = serde_json::to_value(self_response(&access, &[])).expect("serializes");
         assert_eq!(
             body["id"],
             lineage.to_string(),
@@ -1378,27 +2133,151 @@ mod tests {
             "dated from approval"
         );
         assert_eq!(body["channelRestricted"], false);
+        assert_eq!(body["cappedScopes"], json!([]));
     }
 
     #[test]
-    fn the_shipped_switch_lets_owners_and_admins_create() {
-        for (role, can_create, can_manage_all) in [
+    fn the_default_switch_admits_every_human_role_and_admins_only_owners_and_admins() {
+        let default_policy = WorkspaceDevAccessPolicy::default_unconfigured();
+        let explicit_full = WorkspaceDevAccessPolicy {
+            policy: DevAccessPolicy::Admins,
+            allowed_scopes: Some(
+                momo_auth::DEV_SCOPES
+                    .iter()
+                    .map(|s| (*s).to_string())
+                    .collect(),
+            ),
+            guests_allowed: true,
+        };
+        for (role, can_create_under_admins, can_manage_all) in [
             (WorkspaceRole::Owner, true, true),
             (WorkspaceRole::Admin, true, true),
             (WorkspaceRole::Member, false, false),
             (WorkspaceRole::Guest, false, false),
         ] {
-            let view = serde_json::to_value(policy_view(POLICY, role)).expect("serializes");
+            // ADR-0216 증보 D13: nothing stored = `members` + guests allowed — every human role.
+            let view =
+                serde_json::to_value(policy_view(&default_policy, role)).expect("serializes");
             assert_eq!(
                 view,
                 json!({
-                    "policy": "admins",
-                    "canCreate": can_create,
+                    "policy": "members",
+                    "allowedScopes": momo_auth::DEV_SCOPES,
+                    "guestsAllowed": true,
+                    "canCreate": true,
                     "canManageAll": can_manage_all,
                 }),
                 "{role:?}"
             );
+            // `admins` with an explicit full allow-list: the same allowedScopes as NULL.
+            let full_view =
+                serde_json::to_value(policy_view(&explicit_full, role)).expect("serializes");
+            assert_eq!(
+                full_view,
+                json!({
+                    "policy": "admins",
+                    "allowedScopes": momo_auth::DEV_SCOPES,
+                    "guestsAllowed": true,
+                    "canCreate": can_create_under_admins,
+                    "canManageAll": can_manage_all,
+                }),
+                "explicit full {role:?}"
+            );
         }
+        // Guests off: a guest cannot create under `members`; nobody else changes.
+        let guests_off = WorkspaceDevAccessPolicy {
+            guests_allowed: false,
+            ..default_policy.clone()
+        };
+        assert!(!policy_view(&guests_off, WorkspaceRole::Guest).can_create);
+        assert!(policy_view(&guests_off, WorkspaceRole::Member).can_create);
+    }
+
+    #[test]
+    fn policy_update_body_validates_switch_scope_cap_and_rejects_identity_removal() {
+        let parse = |value: Value| -> Result<UpdateDevAccessPolicyRequest, serde_json::Error> {
+            serde_json::from_value(value)
+        };
+        // Empty patch, null values, bad policy, bad scope, missing dev:identity, unknown key -> 400.
+        for bad in [
+            json!({}),
+            json!({ "policy": null }),
+            json!({ "policy": "everyone" }),
+            json!({ "policy": "ADMINS" }),
+            json!({ "allowedScopes": null }),
+            json!({ "allowedScopes": [] }),
+            json!({ "allowedScopes": ["dev:channels:read", "dev:messages:read"] }),
+            json!({ "allowedScopes": ["dev:identity", "dev:work:reopen"] }),
+            json!({ "allowedScopes": ["dev:identity", "dev:work:write"] }),
+            json!({ "allowedScopes": ["dev:identity", "messages:read"] }),
+            json!({ "guestsAllowed": null }),
+        ] {
+            let req = parse(bad.clone()).expect("parses as request struct");
+            let err = validated_policy_update(req).expect_err(&format!("must fail: {bad}"));
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{bad}");
+        }
+        assert!(parse(json!({ "policy": "admins", "extra": true })).is_err());
+
+        // Valid updates.
+        let switch_only =
+            validated_policy_update(parse(json!({ "policy": "members" })).unwrap()).unwrap();
+        assert_eq!(switch_only.policy, Some(DevAccessPolicy::Members));
+        assert_eq!(switch_only.allowed_scopes, None);
+
+        let cap_only = validated_policy_update(
+            parse(json!({ "allowedScopes": ["dev:channels:read", "dev:identity"] })).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(cap_only.policy, None);
+        assert_eq!(
+            cap_only.allowed_scopes,
+            Some(vec![
+                "dev:identity".to_string(),
+                "dev:channels:read".to_string()
+            ])
+        );
+    }
+
+    #[test]
+    fn policy_preview_projection_carries_snapshots_and_counts_only() {
+        let summary = DevAccessPolicyImpactSummary {
+            current: WorkspaceDevAccessPolicy::default_unconfigured(),
+            proposed: WorkspaceDevAccessPolicy {
+                policy: DevAccessPolicy::Admins,
+                allowed_scopes: Some(vec![SCOPE_DEV_IDENTITY.to_string()]),
+                guests_allowed: false,
+            },
+            total_connections: 6,
+            unchanged_connections: 1,
+            partially_blocked_connections: 2,
+            suspended_connections: 0,
+            revoked_connections: 3,
+            revoked_tokens: 4,
+            revoked_pending_logins: 1,
+        };
+        let wire = serde_json::to_value(policy_preview_response(&summary)).expect("serializes");
+        assert_eq!(
+            wire,
+            json!({
+                "current": {
+                    "policy": "members",
+                    "allowedScopes": momo_auth::DEV_SCOPES,
+                    "guestsAllowed": true,
+                },
+                "proposed": {
+                    "policy": "admins",
+                    "allowedScopes": [SCOPE_DEV_IDENTITY],
+                    "guestsAllowed": false,
+                },
+                "totalConnections": 6,
+                "unchangedConnections": 1,
+                "partiallyBlockedConnections": 2,
+                "suspendedConnections": 0,
+                "revokedConnections": 3,
+                "revokedTokens": 4,
+                "revokedPendingLogins": 1,
+            })
+        );
     }
 
     #[test]
@@ -1559,6 +2438,19 @@ mod tests {
                 .await,
             ),
             refusal(
+                update_policy(
+                    State(lazy_state()),
+                    Extension(person()),
+                    developer_marker(),
+                    None,
+                    Path(ws.clone()),
+                    Ok(Json(
+                        serde_json::from_value(json!({ "policy": "members" })).unwrap(),
+                    )),
+                )
+                .await,
+            ),
+            refusal(
                 list(
                     State(lazy_state()),
                     Extension(person()),
@@ -1594,11 +2486,170 @@ mod tests {
         }
     }
 
+    #[test]
+    fn revoke_member_is_the_manager_arm_of_the_ladder_and_never_ones_own() {
+        use WorkspaceRole::{Admin, Guest, Member, Owner};
+        let (me, them) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        for target in [Some(Owner), Some(Admin), Some(Member), Some(Guest), None] {
+            assert!(
+                revoke_member_allowed(me, them, Owner, target),
+                "owner → {target:?}"
+            );
+            assert!(!revoke_member_allowed(me, them, Member, target));
+            assert!(!revoke_member_allowed(me, them, Guest, target));
+        }
+        assert!(revoke_member_allowed(me, them, Admin, Some(Member)));
+        assert!(revoke_member_allowed(me, them, Admin, Some(Guest)));
+        for target in [Some(Owner), Some(Admin), None] {
+            assert!(
+                !revoke_member_allowed(me, them, Admin, target),
+                "admin → {target:?}"
+            );
+        }
+        for role in [Owner, Admin] {
+            assert!(
+                !revoke_member_allowed(me, me, role, Some(role)),
+                "{role:?} → self"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn calls_require_a_full_person_session_even_without_the_outer_door() {
+        let call = |principal: Principal, marker, full: bool| {
+            calls(
+                State(lazy_state()),
+                Extension(principal),
+                marker,
+                full.then_some(Extension(FullPersonSession)),
+                Path((WORKSPACE.to_string(), DEV_TOKEN.to_string())),
+            )
+        };
+        let mut agent = person();
+        agent.kind = PrincipalKind::Agent;
+        for error in [
+            refusal(call(person(), developer_marker(), true).await),
+            refusal(call(person(), None, false).await),
+            refusal(call(agent, None, true).await),
+        ] {
+            assert_eq!(error.status, StatusCode::FORBIDDEN);
+        }
+        // A full person session reaches path validation instead of being refused.
+        let control = calls(
+            State(lazy_state()),
+            Extension(person()),
+            None,
+            Some(Extension(FullPersonSession)),
+            Path((WORKSPACE.to_string(), "invalid".into())),
+        )
+        .await;
+        assert_eq!(refusal(control).status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn revoke_member_refuses_a_developer_token_and_a_narrow_or_non_human_session_first() {
+        let call = |principal: Principal, marker, full: bool| {
+            revoke_member(
+                State(lazy_state()),
+                Extension(principal),
+                marker,
+                full.then_some(Extension(FullPersonSession)),
+                Path(WORKSPACE.to_string()),
+                Ok(Json(RevokeMemberDevCredentialsRequest {
+                    member_id: Uuid::from_u128(0xbe).to_string(),
+                })),
+            )
+        };
+        let by_card = refusal(call(person(), developer_marker(), true).await);
+        assert_eq!(by_card.code, Some("dev_route_not_allowed"));
+        let mut agent = person();
+        agent.kind = PrincipalKind::Agent;
+        for error in [
+            by_card,
+            refusal(call(person(), None, false).await),
+            refusal(call(agent, None, true).await),
+        ] {
+            assert_eq!(error.status, StatusCode::FORBIDDEN);
+        }
+        // Control: a full person session passes the walls and reaches the (lazy) database.
+        let control = refusal(call(person(), None, true).await);
+        assert_eq!(control.status, StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[tokio::test]
+    async fn update_policy_refuses_non_human_and_non_full_sessions_before_the_database() {
+        let ws = WORKSPACE.to_string();
+        let req = || -> Result<Json<UpdateDevAccessPolicyRequest>, JsonRejection> {
+            Ok(Json(
+                serde_json::from_value(json!({ "policy": "members" })).unwrap(),
+            ))
+        };
+        // Narrow human credential (e.g. push_fetch / push_action without FullPersonSession) -> 403.
+        let narrow = refusal(
+            update_policy(
+                State(lazy_state()),
+                Extension(person()),
+                None,
+                None,
+                Path(ws.clone()),
+                req(),
+            )
+            .await,
+        );
+        assert_eq!(narrow.status, StatusCode::FORBIDDEN);
+
+        // Agent principal even if FullPersonSession were somehow present -> 403.
+        let mut agent = person();
+        agent.kind = PrincipalKind::Agent;
+        let agent_err = refusal(
+            update_policy(
+                State(lazy_state()),
+                Extension(agent),
+                None,
+                Some(Extension(FullPersonSession)),
+                Path(ws.clone()),
+                req(),
+            )
+            .await,
+        );
+        assert_eq!(agent_err.status, StatusCode::FORBIDDEN);
+
+        // WorkHost principal -> 403.
+        let mut host = person();
+        host.kind = PrincipalKind::WorkHost;
+        let host_err = refusal(
+            update_policy(
+                State(lazy_state()),
+                Extension(host),
+                None,
+                Some(Extension(FullPersonSession)),
+                Path(ws.clone()),
+                req(),
+            )
+            .await,
+        );
+        assert_eq!(host_err.status, StatusCode::FORBIDDEN);
+
+        // Positive control: full person session passes handler walls and hits lazy DB (500).
+        let control = refusal(
+            update_policy(
+                State(lazy_state()),
+                Extension(person()),
+                None,
+                Some(Extension(FullPersonSession)),
+                Path(ws),
+                req(),
+            )
+            .await,
+        );
+        assert_eq!(control.status, StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
     #[tokio::test]
     async fn a_person_session_on_the_self_routes_is_told_to_bring_a_developer_token() {
         let ws = WORKSPACE.to_string();
         let errors = [
-            refusal(whoami(Extension(person()), None, Path(ws.clone())).await),
+            refusal(whoami(Extension(person()), None, None, Path(ws.clone())).await),
             refusal(
                 revoke_self(
                     State(lazy_state()),
@@ -1621,6 +2672,7 @@ mod tests {
         let answered = whoami(
             Extension(person()),
             Some(Extension(card.clone())),
+            developer_marker(),
             Path(WORKSPACE.to_string()),
         )
         .await
@@ -1637,6 +2689,7 @@ mod tests {
             whoami(
                 Extension(person()),
                 Some(Extension(card)),
+                developer_marker(),
                 Path(OTHER_WORKSPACE.to_string()),
             )
             .await,

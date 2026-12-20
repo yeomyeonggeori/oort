@@ -39,9 +39,10 @@ use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::with_provider_link_admin_tx;
 use momo_settings::{
-    delete_default_ai, read_chain, read_default_ai, read_link, redacted_endpoint_label,
-    sanitized_model_id, upsert_default_ai, DefaultAiRole, StoredChainEntry, StoredDefaultAi,
-    StoredProviderLink, GUARDRAIL_OFF, MAX_MODEL_ID_BYTES, TEAM_LINK_SOURCE,
+    delete_default_ai, read_chain_metadata, read_default_ai, read_link_metadata,
+    redacted_endpoint_label, sanitized_model_id, upsert_default_ai, DefaultAiRole,
+    StoredChainEntry, StoredDefaultAi, StoredProviderLink, GUARDRAIL_OFF, MAX_MODEL_ID_BYTES,
+    TEAM_LINK_SOURCE,
 };
 
 use crate::dto::{
@@ -196,8 +197,8 @@ pub async fn get(
         with_provider_link_admin_tx(&state.pool, principal.workspace_id, move |conn| {
             Box::pin(async move {
                 let rows = read_default_ai(conn).await?;
-                let link = read_link(conn).await?;
-                let chain = read_chain(conn).await?;
+                let link = read_link_metadata(conn).await?;
+                let chain = read_chain_metadata(conn).await?;
                 Ok((rows, link, chain))
             })
         })
@@ -234,8 +235,8 @@ pub async fn put(
     let outcome: Result<Snapshot, (String, i32)> =
         with_provider_link_admin_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let link = read_link(conn).await?;
-                let chain = read_chain(conn).await?;
+                let link = read_link_metadata(conn).await?;
+                let chain = read_chain_metadata(conn).await?;
                 // Resolve every referenced position before the first write.
                 let mut writes = Vec::new();
                 for (role, change) in changes {
