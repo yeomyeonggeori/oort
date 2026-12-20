@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import type { RosterMember } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
+import { memberFor } from "@momo/core/features/workspace/directory";
 import { useDirectory } from "@/features/workspace/useWorkspace";
 import { useSession } from "@/app/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { loadCauseOf, loadFailureSentence, loadFailureSentenceOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
+import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel";
 import { useAgentProfile, useOpenAgentProfile } from "./useAgentProfile";
 import { useCalledAgentsRouting } from "./useMentionRouting";
 import { RoutingFields } from "./RoutingFields";
@@ -282,25 +284,30 @@ function OneTargetRow({
   const formatMessage = useFormatMessage();
   const [expanded, setExpanded] = useState(false);
   const [cleared, setCleared] = useState<string | null>(null);
-  const { workspaceId } = useSession();
+  const { workspaceId, session } = useSession();
   const directory = useDirectory(workspaceId).directory;
+  const viewer = session?.member
+    ? { id: session.member.id, kind: session.member.kind, role: memberFor(directory, session.member.id)?.role }
+    : null;
+  const canReadPrivate = canReadAgentPrivateSettings(viewer, agent);
   const capability = useRoutingCapability();
   const sendTier = useSendRoutingCapability(channelId);
   const openProfile = useOpenAgentProfile();
-  const profileHandle = useAgentProfile(agent.id);
-  const allowedModels = useAllowedAgentModels(agent.id);
+  const profileHandle = useAgentProfile(canReadPrivate ? agent.id : null);
+  const allowedModels = useAllowedAgentModels(canReadPrivate ? agent.id : null);
   const tier = useExecutionTierAxis();
 
   // 프로필을 못 읽었으면 상속값을 **주장하지 않는다**(R1 H2). 404는 실패가 아니라
   // "프로필이 없다"는 사실이고, 그때 상속의 상대는 에이전트 자신의 모델이다.
   const profileFailed = Boolean(profileHandle.error);
   const table = capability.table;
+  const inheritedModel = canReadPrivate ? (agent.agentModel ?? "") : "";
   const inheritance = useMemo(() => {
-    if (profileHandle.isPending || profileFailed) return null;
+    if (!canReadPrivate || profileHandle.isPending || profileFailed) return null;
     return resolveInheritance(
-      table, agent.agentModel ?? "", profileHandle.profile, allowedModels
+      table, inheritedModel, profileHandle.profile, allowedModels
     );
-  }, [table, agent, profileHandle.isPending, profileHandle.profile, profileFailed, allowedModels]);
+  }, [table, canReadPrivate, inheritedModel, profileHandle.isPending, profileHandle.profile, profileFailed, allowedModels]);
 
   const override = isOverride(draft);
   const effortReady = capability.support === "ready" && table !== null;
@@ -336,7 +343,6 @@ function OneTargetRow({
   const ready =
     effortReady && sendTier.support === "ready" && !profileFailed && inheritance !== null;
 
-  const inheritedModel = agent.agentModel ?? "";
   // 티어는 별도 조각으로 넘긴다(SummaryLine): 모델·강도가 좁은 폭에서 말줄임돼도
   // 상속 티어는 남는다. 실을 값이 아직 없는 갈래(실패·로딩)에서는 티어를 붙이지
   // 않는다 — 그 줄은 이미 자기 상태를 말하고 있고, 티어까지 얹으면 소음이다.
@@ -450,12 +456,14 @@ function OneTargetRow({
             }
           />
           <ExecutionTierField idPrefix="composer-routing" axis={tier} />
+          {canReadPrivate && (
           <RowAction
             onClick={() => openProfile(agent.id)}
             testId="composer-routing-open-profile"
           >
             {agent.displayName}의 기본값 편집
           </RowAction>
+          )}
         </div>
       )}
 
