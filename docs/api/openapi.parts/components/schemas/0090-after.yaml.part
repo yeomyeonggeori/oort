@@ -3607,7 +3607,7 @@
           format: int64
         outcome:
           type: string
-          enum: [accepted, paused, body_too_large, rate_limited, duplicate, invalid_payload]
+          enum: [accepted, paused, body_too_large, rate_limited, duplicate, invalid_payload, test]
         bodyBytes:
           type: integer
           format: int32
@@ -3629,6 +3629,32 @@
           maxItems: 50
           items:
             $ref: "#/components/schemas/WebhookReceipt"
+
+    WebhookRequestExample:
+      type: object
+      additionalProperties: false
+      required: [method, path, headers, body]
+      properties:
+        method: {type: string, enum: [POST]}
+        path: {type: string}
+        headers:
+          type: object
+          additionalProperties: {type: string}
+        body:
+          type: object
+          additionalProperties: true
+
+    WebhookTestResponse:
+      type: object
+      additionalProperties: false
+      required: [installationId, channelId, messageId, seq, test, requestExample]
+      properties:
+        installationId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        messageId: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+        test: {type: boolean}
+        requestExample: {$ref: "#/components/schemas/WebhookRequestExample"}
 
     WebhookIngressResponse:
       type: object

@@ -21038,6 +21038,43 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/webhooks/{installationId}/test:
+    post:
+      tags: [webhooks]
+      operationId: sendWebhookTestSignal
+      summary: Send one server-marked test signal to an active incoming webhook installation.
+      description: >
+        Human workspace owner/admin only (active member for private channels; outside admins get 404).
+        Posts one test-marked message (`props.webhook_test = true`) and logs one `outcome = test`
+        receive-log row. Creates 0 work items, 0 agent runs, 0 PRs, and does not count against
+        per-installation ingress rate limits or signal run ceilings. Returns a dialect-specific
+        request example with placeholders only (0 signing secrets or raw URL tokens).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/WebhookInstallationId"
+      responses:
+        "201":
+          description: Test signal posted and logged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookTestResponse"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404":
+          description: Installation not found (or private channel outside caller membership).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: Installation is paused or revoked.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
   /v1/workspaces/{workspaceId}/messages/{messageId}/webhook-payload:
     get:
       tags: [webhooks]
@@ -38820,7 +38857,7 @@ components:
           format: int64
         outcome:
           type: string
-          enum: [accepted, paused, body_too_large, rate_limited, duplicate, invalid_payload]
+          enum: [accepted, paused, body_too_large, rate_limited, duplicate, invalid_payload, test]
         bodyBytes:
           type: integer
           format: int32
@@ -38842,6 +38879,32 @@ components:
           maxItems: 50
           items:
             $ref: "#/components/schemas/WebhookReceipt"
+
+    WebhookRequestExample:
+      type: object
+      additionalProperties: false
+      required: [method, path, headers, body]
+      properties:
+        method: {type: string, enum: [POST]}
+        path: {type: string}
+        headers:
+          type: object
+          additionalProperties: {type: string}
+        body:
+          type: object
+          additionalProperties: true
+
+    WebhookTestResponse:
+      type: object
+      additionalProperties: false
+      required: [installationId, channelId, messageId, seq, test, requestExample]
+      properties:
+        installationId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        messageId: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+        test: {type: boolean}
+        requestExample: {$ref: "#/components/schemas/WebhookRequestExample"}
 
     WebhookIngressResponse:
       type: object

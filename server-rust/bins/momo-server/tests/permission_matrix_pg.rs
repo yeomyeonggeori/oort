@@ -8,7 +8,7 @@
 //!   - `◐` (conditional): positive allow when all conditions hold AND negative refusal
 //!     when each required condition is dropped one at a time.
 //!
-//! Covered `verified` rows (14 rows):
+//! Covered `verified` rows (15 rows):
 //!   - `R19` (`r19_channel_archive_and_unarchive_matrix`)
 //!   - `R20` (`r20_archived_channel_read_and_search_matrix`, #7680)
 //!   - `R21` (`r21_archived_channel_agent_read_matrix`, #7680)
@@ -21,6 +21,8 @@
 //!   - `R60` (`r60_work_item_create_matrix`)
 //!   - `R61` (`r61_open_work_item_reassign_and_close_matrix`)
 //!   - `R71` (`r71_departure_handoff_reassignment_matrix`)
+//!   - `R84` (`r84_signal_execution_matrix`, #7755)
+//!   - `R87` (`r87_member_registration_switch_matrix`)
 //!   - `R88` (`r88_personal_external_registration_matrix`)
 //!
 //! Measured but still `unverified` (other paths of the row are not built yet):
@@ -5452,4 +5454,439 @@ async fn r55_agent_team_memory_grant_list_and_write_matrix() {
     assert_eq!(body_revoke["grant"]["canReadTeamMemory"], false);
 
     assert_all_seven_roles_measured("R55", &tested);
+}
+
+// ===========================================================================
+// R84: 신호 일감 받기 · 신호와 그 스레드 읽기 · 그 스레드에 보고 (× × × × × ◐ ×) — #7755
+// ===========================================================================
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#7755 R84 signal execution matrix)"]
+async fn r84_signal_execution_matrix() {
+    let _guard = test_lock().await;
+    let row = load_verified_row("R84", "r84_signal_execution_matrix");
+    let rig = boot_rig("r84").await;
+    let ws = rig.actors.workspace;
+    let app = momo_app_pool_with_max(8).await;
+    let mut tested = BTreeSet::new();
+
+    let operator_emails = vec![
+        rig.actors.operator.0.email.to_ascii_lowercase(),
+        rig.actors.ws_member_operator.0.email.to_ascii_lowercase(),
+        rig.actors.ws_guest_operator.0.email.to_ascii_lowercase(),
+    ];
+    let base = serve_archive_variant(
+        app.clone(),
+        Arc::new(StubDriveArchive::new("http://127.0.0.1")),
+        operator_emails,
+        true,
+        true,
+    )
+    .await;
+
+    let ch_sig = seed_channel(
+        &rig.su,
+        ws,
+        "public",
+        "r84-sig",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+    let ch_other = seed_channel(
+        &rig.su,
+        ws,
+        "public",
+        "r84-other",
+        false,
+        rig.actors.workspace_admin.0.id,
+    )
+    .await;
+
+    let (assigned_agent, assigned_conn, assigned_bearer) =
+        seed_hosted_agent_for_r21(&rig.su, ws, rig.actors.owner.0.id, &[ch_sig, ch_other]).await;
+    let (other_agent, _other_conn, other_bearer) =
+        seed_hosted_agent_for_r21(&rig.su, ws, rig.actors.owner.0.id, &[ch_sig]).await;
+
+    for ch in [ch_sig, ch_other] {
+        join_channel(&rig.su, ws, ch, rig.actors.workspace_admin.0.id, "owner").await;
+        join_channel(&rig.su, ws, ch, rig.actors.channel_admin.0.id, "admin").await;
+        join_channel(&rig.su, ws, ch, rig.actors.member.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, rig.actors.owner.0.id, "member").await;
+        join_channel(&rig.su, ws, ch, assigned_agent, "member").await;
+    }
+    join_channel(&rig.su, ws, ch_sig, other_agent, "member").await;
+
+    // Seed webhook installation assigned to `assigned_agent` + dispatch one signal job.
+    let [hook_author, audit_id, plug_id, addr_id, signal_id] = [(); 5].map(|_| Uuid::new_v4());
+    let tag = &ws.simple().to_string()[..8];
+    sqlx::raw_sql(&format!(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+           VALUES ('{hook_author}', '{ws}', 'agent', 'QA 피드백', 'r84-hook-{tag}'); \
+         INSERT INTO membership (workspace_id, channel_id, member_id) \
+           VALUES ('{ws}', '{ch_sig}', '{hook_author}'); \
+         INSERT INTO audit_log (id, workspace_id, actor_member_id, action) \
+           VALUES ('{audit_id}', '{ws}', '{}', 'webhook.issued'); \
+         INSERT INTO workspace_plugin_install (id, workspace_id, plugin_id, installed_by, installed_audit_id) \
+           VALUES ('{plug_id}', '{ws}', 'external_webhook', '{}', '{audit_id}'); \
+         INSERT INTO webhook_installation \
+           (id, workspace_id, channel_id, plugin_install_id, author_member_id, mode, label, \
+            assigned_agent_id, automation_stage, created_by, created_audit_id) \
+           VALUES ('{addr_id}', '{ws}', '{ch_sig}', '{plug_id}', '{hook_author}', 'raw_json', \
+                   'R84 QA 주소', '{assigned_agent}', 'open_work', '{}', '{audit_id}');",
+        rig.actors.workspace_admin.0.id,
+        rig.actors.workspace_admin.0.id,
+        rig.actors.workspace_admin.0.id,
+    ))
+    .execute(&rig.su)
+    .await
+    .expect("seed r84 webhook installation");
+
+    let (sig_msg_id, sig_run_id) = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let sent = momo_messaging::send_message_in_tx(
+                conn,
+                ws,
+                momo_messaging::NewMessage {
+                    channel_id: ch_sig,
+                    author_member_id: hook_author,
+                    message_type: momo_messaging::MessageType::Text,
+                    body: Some("R84 신호 요약".into()),
+                    props: json!({"source": "external_webhook"}),
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: None,
+                    run_id: None,
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+            let dispatch = momo_server::routes::webhook_ingress::signal_run_in_tx(
+                conn,
+                momo_webhook::SignalAddress {
+                    workspace_id: ws,
+                    address_id: addr_id,
+                    channel_id: ch_sig,
+                },
+                momo_server::routes::webhook_ingress::SignalMessageContext {
+                    signal_id,
+                    message_id: sent.message.id,
+                    message_seq: sent.message.seq,
+                    author_member_id: hook_author,
+                    body: "R84 신호 요약",
+                    hlc_ts: sent.message.hlc_ts,
+                    group_key: "r84-gk-1",
+                    self_reentry: false,
+                },
+                &momo_webhook::AddressGateState {
+                    ingress_status: momo_webhook::IngressStatus::Active,
+                    automation_paused: false,
+                    assigned_agent_id: Some(assigned_agent),
+                    automation_stage: momo_webhook::AutomationStage::OpenWork,
+                },
+                momo_webhook::RemainingChecks {
+                    assignee_person_valid: true,
+                    execution_site_confirmed: true,
+                    switches_on: true,
+                    group_idle: true,
+                },
+                &momo_server::routes::webhook_ingress::SignalDispatchRuntime {
+                    gateway_enabled: false,
+                    hosted_delivery_enabled: true,
+                    context_max_messages: 20,
+                    instance_id: Some("r84-inst".into()),
+                },
+            )
+            .await?;
+            let momo_webhook::SignalDispatch::CreateRun { .. } = dispatch else {
+                panic!("expected signal dispatch CreateRun, got {dispatch:?}");
+            };
+            let run_id: Uuid = sqlx::query_scalar(
+                "SELECT id FROM agent_run WHERE workspace_id = $1 AND trigger_message_id = $2",
+            )
+            .bind(ws)
+            .bind(sent.message.id)
+            .fetch_one(&mut *conn)
+            .await?;
+            Ok((sent.message.id, run_id))
+        })
+    })
+    .await
+    .expect("dispatch r84 signal");
+
+    // × for all 6 non-agent roles (+ ws_member_operator / ws_guest_operator): refused at Agent Port.
+    for (role, token) in [
+        ("workspace_admin", &rig.actors.workspace_admin.1),
+        ("channel_admin", &rig.actors.channel_admin.1),
+        ("member", &rig.actors.member.1),
+        ("guest", &rig.actors.guest.1),
+        ("owner", &rig.actors.owner.1),
+        ("operator", &rig.actors.operator.1),
+    ] {
+        expect_verdict(&row, role, "×", &mut tested);
+        let (st, _) = call_agent_port(&rig.http, &base, token, "oort_jobs_claim", json!({})).await;
+        assert!(
+            matches!(st, 401 | 403),
+            "R84 {role} must be refused at Agent Port, got {st}"
+        );
+    }
+    for (label, token) in [
+        ("ws_member_operator", &rig.actors.ws_member_operator.1),
+        ("ws_guest_operator", &rig.actors.ws_guest_operator.1),
+    ] {
+        let (st, _) = call_agent_port(&rig.http, &base, token, "oort_jobs_claim", json!({})).await;
+        assert!(
+            matches!(st, 401 | 403),
+            "R84 {label} must be refused at Agent Port, got {st}"
+        );
+    }
+
+    // ◐ for self_agent:
+    expect_verdict(&row, "self_agent", "◐", &mut tested);
+
+    // Negative condition 1: non-assigned agent receives 0 jobs.
+    let (st_other, body_other) = call_agent_port(
+        &rig.http,
+        &base,
+        &other_bearer,
+        "oort_jobs_claim",
+        json!({}),
+    )
+    .await;
+    assert_eq!(st_other, 200, "{body_other}");
+    assert!(
+        body_other["result"]["structuredContent"]["jobs"]
+            .as_array()
+            .expect("jobs")
+            .is_empty(),
+        "non-assigned agent must claim 0 signal jobs"
+    );
+
+    // Positive control: assigned active agent claims signal job, reads signal thread, posts in thread.
+    let (st_claim, body_claim) = call_agent_port(
+        &rig.http,
+        &base,
+        &assigned_bearer,
+        "oort_jobs_claim",
+        json!({}),
+    )
+    .await;
+    assert_eq!(st_claim, 200, "{body_claim}");
+    let jobs = body_claim["result"]["structuredContent"]["jobs"]
+        .as_array()
+        .expect("jobs");
+    assert_eq!(jobs.len(), 1, "assigned agent claims the signal job");
+    assert_eq!(jobs[0]["work"]["wakeReason"], json!("signal"));
+    let lease_handle = jobs[0]["leaseHandle"]
+        .as_str()
+        .expect("leaseHandle")
+        .to_string();
+
+    // Non-assigned agent presenting the stolen handle is refused.
+    let (_, stolen_read) = call_agent_port(
+        &rig.http,
+        &base,
+        &other_bearer,
+        "oort_conversation_read",
+        json!({"channelId": ch_sig, "leaseHandle": lease_handle}),
+    )
+    .await;
+    assert!(
+        stolen_read.get("error").is_some(),
+        "non-assigned agent using signal handle must be refused: {stolen_read}"
+    );
+
+    // Assigned agent reads the signal thread.
+    let (st_read, body_read) = call_agent_port(
+        &rig.http,
+        &base,
+        &assigned_bearer,
+        "oort_conversation_read",
+        json!({"channelId": ch_sig, "leaseHandle": lease_handle}),
+    )
+    .await;
+    assert_eq!(st_read, 200, "{body_read}");
+    let read_ids: BTreeSet<String> = body_read["result"]["structuredContent"]["messages"]
+        .as_array()
+        .expect("messages")
+        .iter()
+        .filter_map(|m| m["id"].as_str().map(str::to_string))
+        .collect();
+    assert!(
+        read_ids.contains(&sig_msg_id.to_string()),
+        "assigned agent reads its signal message: {read_ids:?}"
+    );
+
+    // Assigned agent posts in the signal thread (allowed), while top-level / other channel are refused.
+    let (st_post, body_post) = call_agent_port(
+        &rig.http,
+        &base,
+        &assigned_bearer,
+        "oort_message_post",
+        json!({
+            "channelId": ch_sig,
+            "clientMsgId": Uuid::new_v4(),
+            "body": "신호 확인 보고",
+            "rootId": sig_msg_id,
+            "leaseHandle": lease_handle,
+        }),
+    )
+    .await;
+    assert_eq!(st_post, 200, "{body_post}");
+    assert!(body_post.get("error").is_none(), "{body_post}");
+
+    let (_, top_post) = call_agent_port(
+        &rig.http,
+        &base,
+        &assigned_bearer,
+        "oort_message_post",
+        json!({
+            "channelId": ch_sig,
+            "clientMsgId": Uuid::new_v4(),
+            "body": "맨 위 줄 시도",
+            "leaseHandle": lease_handle,
+        }),
+    )
+    .await;
+    assert!(
+        top_post.get("error").is_some(),
+        "top-level post with signal lease must be refused: {top_post}"
+    );
+
+    // Negative condition 2: expired lease handle is refused on both read and write.
+    let expired_rows = sqlx::query(
+        "UPDATE outbox \
+            SET lease_acquired_at = now() - interval '2 minutes', \
+                lease_expires_at = now() - interval '1 minute' \
+          WHERE workspace_id = $1 AND kind = 'agent_job' AND lower(payload->>'run_id') = lower($2)",
+    )
+    .bind(ws)
+    .bind(sig_run_id.to_string())
+    .execute(&rig.su)
+    .await
+    .expect("expire signal lease")
+    .rows_affected();
+    assert_eq!(expired_rows, 1, "signal agent_job row must exist to expire");
+    let (_, expired_read) = call_agent_port(
+        &rig.http,
+        &base,
+        &assigned_bearer,
+        "oort_conversation_read",
+        json!({"channelId": ch_sig, "leaseHandle": lease_handle}),
+    )
+    .await;
+    assert!(
+        expired_read.get("error").is_some(),
+        "expired signal lease must be refused on read: {expired_read}"
+    );
+    let (_, expired_post) = call_agent_port(
+        &rig.http,
+        &base,
+        &assigned_bearer,
+        "oort_message_post",
+        json!({
+            "channelId": ch_sig,
+            "clientMsgId": Uuid::new_v4(),
+            "body": "만료 뒤 보고",
+            "rootId": sig_msg_id,
+            "leaseHandle": lease_handle,
+        }),
+    )
+    .await;
+    assert!(
+        expired_post.get("error").is_some(),
+        "expired signal lease must be refused on post: {expired_post}"
+    );
+
+    // Restore lease expiry, then drop approval / archive channel -> refused.
+    let restored_rows = sqlx::query(
+        "UPDATE outbox SET lease_expires_at = now() + interval '5 minutes' \
+          WHERE workspace_id = $1 AND kind = 'agent_job' AND lower(payload->>'run_id') = lower($2)",
+    )
+    .bind(ws)
+    .bind(sig_run_id.to_string())
+    .execute(&rig.su)
+    .await
+    .expect("restore lease")
+    .rows_affected();
+    assert_eq!(
+        restored_rows, 1,
+        "signal agent_job row must exist to restore"
+    );
+
+    // Negative condition 3: channel removed from hosted connection's approved channels -> refused.
+    sqlx::query(
+        "UPDATE hosted_agent_connection SET approved_channel_ids = ARRAY[$2]::uuid[] \
+          WHERE workspace_id = $1 AND id = $3",
+    )
+    .bind(ws)
+    .bind(ch_other)
+    .bind(assigned_conn)
+    .execute(&rig.su)
+    .await
+    .expect("narrow approved channels");
+    let (_, unapproved_read) = call_agent_port(
+        &rig.http,
+        &base,
+        &assigned_bearer,
+        "oort_conversation_read",
+        json!({"channelId": ch_sig, "leaseHandle": lease_handle}),
+    )
+    .await;
+    assert!(
+        unapproved_read.get("error").is_some(),
+        "unapproved channel must be refused: {unapproved_read}"
+    );
+    sqlx::query(
+        "UPDATE hosted_agent_connection SET approved_channel_ids = ARRAY[$2, $3]::uuid[] \
+          WHERE workspace_id = $1 AND id = $4",
+    )
+    .bind(ws)
+    .bind(ch_sig)
+    .bind(ch_other)
+    .bind(assigned_conn)
+    .execute(&rig.su)
+    .await
+    .expect("restore approved channels");
+
+    // Negative condition 4: archived channel -> refused.
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE workspace_id = $1 AND id = $2")
+        .bind(ws)
+        .bind(ch_sig)
+        .execute(&rig.su)
+        .await
+        .expect("archive channel");
+    let (_, archived_read) = call_agent_port(
+        &rig.http,
+        &base,
+        &assigned_bearer,
+        "oort_conversation_read",
+        json!({"channelId": ch_sig, "leaseHandle": lease_handle}),
+    )
+    .await;
+    assert!(
+        archived_read.get("error").is_some(),
+        "archived channel must be refused on read: {archived_read}"
+    );
+    let (_, archived_post) = call_agent_port(
+        &rig.http,
+        &base,
+        &assigned_bearer,
+        "oort_message_post",
+        json!({
+            "channelId": ch_sig,
+            "clientMsgId": Uuid::new_v4(),
+            "body": "보관 뒤 보고",
+            "rootId": sig_msg_id,
+            "leaseHandle": lease_handle,
+        }),
+    )
+    .await;
+    assert!(
+        archived_post.get("error").is_some(),
+        "archived channel must be refused on post: {archived_post}"
+    );
+
+    assert_all_seven_roles_measured("R84", &tested);
 }

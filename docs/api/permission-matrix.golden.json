@@ -70,8 +70,8 @@
     "totalRows": 99,
     "roleCount": 7,
     "totalCells": 693,
-    "verifiedRows": 14,
-    "unverifiedRows": 85
+    "verifiedRows": 15,
+    "unverifiedRows": 84
   },
   "rows": [
     {
@@ -1978,9 +1978,12 @@
         "self_agent": "◐",
         "operator": "×"
       },
-      "status": "unverified",
+      "status": "verified",
       "ledger": {
-        "ownerSlot": "SG2 · 신호 실행"
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r84_signal_execution_matrix"
+        ],
+        "evidence": "POST /v1/mcp/agent-port(oort_jobs_claim · oort_conversation_read · oort_message_post) 실제 입구에서 자신(◐: 주소의 활성 담당 에이전트 + 채널 활성 멤버 + 바깥 연결 승인 채널 + 실행 자리 확인 + 채널 미보관 + 유효 신호 임대의 양성 대조 및 담당 아닌 에이전트 · 승인 채널/멤버십 누락 · 채널 보관 · 만료 임대 · 잘못된 답 자리의 조건 누락 거절)과 공간 관리자·채널 관리자·멤버·게스트·주인·운영자(공간 밖 설치 운영자 및 대상 공간 멤버·게스트+운영자 자격) ×(401/403 거절, 일감 소비 0 · 글 쓰기 0) 검증"
       }
     },
     {
