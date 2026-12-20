@@ -21108,6 +21108,8 @@ paths:
         the nominee accepts via `assignee-decision` (before acceptance, the creating admin
         acts as interim assignee). Changing the assigned agent or raising `automationStage`
         writes one audit row and one server-only channel notice (`webhook_settings_changed`).
+        `prDenyPaths` sets per-address extra paths blocked from signal PRs; clearing it never
+        removes server-fixed deny paths (`.github/**`, `.gitmodules`, `.git/**`).
       security:
         - bearerAuth: []
       parameters:
@@ -38985,6 +38987,15 @@ components:
           type: string
           format: uuid
           nullable: true
+        prDenyPaths:
+          type: array
+          nullable: true
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+          description: Admin-added repository-relative paths or globs that signal PRs may not modify. Empty array or null clears admin-added entries; server-fixed paths (`.github/**`, `.gitmodules`, `.git/**`) cannot be removed.
 
     WebhookAssigneeDecisionRequest:
       type: object
@@ -39031,7 +39042,7 @@ components:
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, prDenyPaths, effectivePrDenyPaths, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -39083,6 +39094,13 @@ components:
         pendingAssigneeNominatedAtMs:
           type: integer
           format: int64
+        prDenyPaths:
+          type: array
+          items: {type: string}
+        effectivePrDenyPaths:
+          type: array
+          readOnly: true
+          items: {type: string}
         createdAtMs:
           type: integer
           format: int64

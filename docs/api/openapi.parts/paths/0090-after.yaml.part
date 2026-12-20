@@ -7918,6 +7918,8 @@
         the nominee accepts via `assignee-decision` (before acceptance, the creating admin
         acts as interim assignee). Changing the assigned agent or raising `automationStage`
         writes one audit row and one server-only channel notice (`webhook_settings_changed`).
+        `prDenyPaths` sets per-address extra paths blocked from signal PRs; clearing it never
+        removes server-fixed deny paths (`.github/**`, `.gitmodules`, `.git/**`).
       security:
         - bearerAuth: []
       parameters:

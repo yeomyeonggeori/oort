@@ -3497,6 +3497,15 @@
           type: string
           format: uuid
           nullable: true
+        prDenyPaths:
+          type: array
+          nullable: true
+          maxItems: 64
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1024
+          description: Admin-added repository-relative paths or globs that signal PRs may not modify. Empty array or null clears admin-added entries; server-fixed paths (`.github/**`, `.gitmodules`, `.git/**`) cannot be removed.
 
     WebhookAssigneeDecisionRequest:
       type: object
@@ -3543,7 +3552,7 @@
 
     WebhookInstallation:
       type: object
-      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, createdAtMs, updatedAtMs]
+      required: [id, channelId, authorMemberId, mode, label, status, ingressStatus, automationPaused, signalType, signalSeverity, automationStage, createdBy, prDenyPaths, effectivePrDenyPaths, createdAtMs, updatedAtMs]
       properties:
         id:
           type: string
@@ -3595,6 +3604,13 @@
         pendingAssigneeNominatedAtMs:
           type: integer
           format: int64
+        prDenyPaths:
+          type: array
+          items: {type: string}
+        effectivePrDenyPaths:
+          type: array
+          readOnly: true
+          items: {type: string}
         createdAtMs:
           type: integer
           format: int64

@@ -59,6 +59,13 @@ pub const MAX_ROTATION_OVERLAP_SECONDS: i64 = 7 * 24 * 60 * 60;
 pub const DEFAULT_ROTATION_OVERLAP_SECONDS: i64 = 24 * 60 * 60;
 /// `webhook_installation_label_ck` — `length(label) BETWEEN 1 AND 80`.
 pub const LABEL_MAX_CHARS: usize = 80;
+/// Server-fixed paths that PR automation can never modify or remove (ADR-0235 D2 · D8 · S7, #7762).
+/// Mirrors `momo-agent-worker/src/github_gate_branch_pr.rs::is_server_denied`.
+pub const SERVER_FIXED_PR_DENY_PATHS: &[&str] = &[".github/**", ".gitmodules", ".git/**"];
+/// Maximum admin-added PR deny path rules per installation (`webhook_installation_pr_deny_paths_ck`).
+pub const MAX_PR_DENY_PATHS: usize = 64;
+/// Maximum byte length of a single PR deny path rule (matches `github_gate_branch_pr::MAX_WRITE_PATH_BYTES`).
+pub const MAX_PR_DENY_PATH_BYTES: usize = 1024;
 
 /// The three ingress dialects:
 /// * `native` — per-install HMAC-SHA256 with a strict `{ text, event_type?, metadata? }` schema.
@@ -127,6 +134,7 @@ pub struct InstallationRow {
     pub pending_assignee_member_id: Option<Uuid>,
     pub pending_assignee_nominated_at: Option<DateTime<Utc>>,
     pub pending_assignee_nominated_by: Option<Uuid>,
+    pub pr_deny_paths: Vec<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -135,13 +143,52 @@ impl InstallationRow {
     pub fn is_active(&self) -> bool {
         self.status == "active"
     }
+
+    pub fn effective_pr_deny_paths(&self) -> AddressPrDenyPaths {
+        AddressPrDenyPaths::for_installation(self.id, self.pr_deny_paths.clone())
+    }
+}
+
+/// Resolved PR deny paths for one webhook installation (#7762, ADR-0235 D2 · D8 · S7).
+/// `fixed` always holds the immutable server-fixed rules; `extra` holds admin-added rules for
+/// this installation only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddressPrDenyPaths {
+    pub installation_id: Uuid,
+    pub fixed: Vec<String>,
+    pub extra: Vec<String>,
+}
+
+impl AddressPrDenyPaths {
+    pub fn for_installation(installation_id: Uuid, extra: Vec<String>) -> Self {
+        Self {
+            installation_id,
+            fixed: SERVER_FIXED_PR_DENY_PATHS
+                .iter()
+                .map(|path| (*path).to_string())
+                .collect(),
+            extra,
+        }
+    }
+
+    /// Server-fixed paths followed by unique admin-added paths (fixed entries cannot be removed).
+    pub fn effective_paths(&self) -> Vec<String> {
+        let mut out = Vec::with_capacity(self.fixed.len() + self.extra.len());
+        out.extend(self.fixed.iter().cloned());
+        for path in &self.extra {
+            if !out.iter().any(|existing| existing == path) {
+                out.push(path.clone());
+            }
+        }
+        out
+    }
 }
 
 const PROJECTION: &str = "id, channel_id, author_member_id, mode, label, revoked_at, \
     ingress_status, automation_paused, assigned_agent_id, signal_type, signal_severity, \
     group_key_path, automation_stage, created_by, assignee_member_id, assignee_accepted_at, \
     pending_assignee_member_id, pending_assignee_nominated_at, pending_assignee_nominated_by, \
-    created_at, updated_at";
+    pr_deny_paths, created_at, updated_at";
 
 fn decode(row: &sqlx::postgres::PgRow) -> Result<InstallationRow, sqlx::Error> {
     let revoked_at: Option<DateTime<Utc>> = row.try_get("revoked_at")?;
@@ -181,6 +228,7 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<InstallationRow, sqlx::Error> {
         pending_assignee_member_id: row.try_get("pending_assignee_member_id")?,
         pending_assignee_nominated_at: row.try_get("pending_assignee_nominated_at")?,
         pending_assignee_nominated_by: row.try_get("pending_assignee_nominated_by")?,
+        pr_deny_paths: row.try_get("pr_deny_paths")?,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
@@ -206,6 +254,74 @@ pub fn validated_overlap_seconds(raw: Option<i64>) -> Option<i64> {
     (0..=MAX_ROTATION_OVERLAP_SECONDS)
         .contains(&value)
         .then_some(value)
+}
+
+/// Validate and normalise admin-added PR deny path rules using the same bounds and rejection
+/// rules as `github_gate_branch_pr::parse_deny_rule` (#7762, ADR-0235 D8 · S7).
+pub fn validated_pr_deny_paths(raw: &[String]) -> Option<Vec<String>> {
+    if raw.len() > MAX_PR_DENY_PATHS {
+        return None;
+    }
+    let mut out = Vec::with_capacity(raw.len());
+    for entry in raw {
+        if entry.is_empty()
+            || entry.trim().is_empty()
+            || entry.len() > MAX_PR_DENY_PATH_BYTES
+            || entry.starts_with('/')
+            || entry.contains('\\')
+            || entry.chars().any(char::is_control)
+        {
+            return None;
+        }
+        let trailing_slash = entry.ends_with('/');
+        let mut segments = Vec::new();
+        for segment in entry.split('/') {
+            match segment {
+                "" | "." => {}
+                ".." => return None,
+                other => segments.push(other.to_lowercase()),
+            }
+        }
+        if segments.is_empty() {
+            return None;
+        }
+        if trailing_slash && segments.last().map(String::as_str) != Some("**") {
+            segments.push("**".to_string());
+        }
+        let normalized = segments.join("/");
+        if normalized.len() > MAX_PR_DENY_PATH_BYTES {
+            return None;
+        }
+        if !out.contains(&normalized) {
+            out.push(normalized);
+        }
+    }
+    Some(out)
+}
+
+/// Load the resolved PR deny paths for one non-revoked installation in this workspace
+/// (tenant-scoped via RLS + `workspace_id`, #7762).
+pub async fn load_installation_pr_deny_paths(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    installation_id: Uuid,
+) -> Result<Option<AddressPrDenyPaths>, DbError> {
+    let row = sqlx::query(
+        "SELECT id, pr_deny_paths \
+           FROM webhook_installation \
+          WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(installation_id)
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    Ok(Some(AddressPrDenyPaths::for_installation(
+        row.try_get("id")?,
+        row.try_get("pr_deny_paths")?,
+    )))
 }
 
 /// Newest first, at most 200 — the bound openapi states.
@@ -1323,6 +1439,7 @@ pub struct InstallationSettingsUpdate<'a> {
     pub pending_assignee_member_id: Option<Uuid>,
     pub pending_assignee_nominated_at: Option<DateTime<Utc>>,
     pub pending_assignee_nominated_by: Option<Uuid>,
+    pub pr_deny_paths: &'a [String],
 }
 
 /// Update controls and signal settings on a non-revoked installation, recording one audit row
@@ -1364,6 +1481,8 @@ pub async fn update_installation_settings(
                     "to_assignee_member_id": next.assignee_member_id.map(|id| id.to_string()),
                     "from_pending_assignee_member_id": installation.pending_assignee_member_id.map(|id| id.to_string()),
                     "to_pending_assignee_member_id": next.pending_assignee_member_id.map(|id| id.to_string()),
+                    "from_pr_deny_paths": installation.pr_deny_paths,
+                    "to_pr_deny_paths": next.pr_deny_paths,
                 }),
             ),
     )
@@ -1376,7 +1495,7 @@ pub async fn update_installation_settings(
                 automation_stage = $9, assignee_member_id = $10, \
                 assignee_accepted_at = $11, pending_assignee_member_id = $12, \
                 pending_assignee_nominated_at = $13, pending_assignee_nominated_by = $14, \
-                updated_at = now() \
+                pr_deny_paths = $15, updated_at = now() \
           WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL \
         RETURNING {PROJECTION}"
     ))
@@ -1394,6 +1513,7 @@ pub async fn update_installation_settings(
     .bind(next.pending_assignee_member_id)
     .bind(next.pending_assignee_nominated_at)
     .bind(next.pending_assignee_nominated_by)
+    .bind(next.pr_deny_paths)
     .fetch_one(&mut *conn)
     .await?;
 
@@ -1428,6 +1548,7 @@ pub async fn update_installation_controls(
             pending_assignee_member_id: installation.pending_assignee_member_id,
             pending_assignee_nominated_at: installation.pending_assignee_nominated_at,
             pending_assignee_nominated_by: installation.pending_assignee_nominated_by,
+            pr_deny_paths: &installation.pr_deny_paths,
         },
         actor_member_id,
         via_token_id,
@@ -1800,5 +1921,60 @@ mod tests {
         assert_eq!(keep_existing_owner.pending_assignee_member_id, None);
         assert!(!keep_existing_owner.accepted_now);
         assert!(!keep_existing_owner.nominated_now);
+    }
+
+    #[test]
+    fn pr_deny_paths_preserve_server_fixed_and_validate_rules() {
+        let (addr_a, addr_b) = (Uuid::from_u128(0xA), Uuid::from_u128(0xB));
+        let empty_a = AddressPrDenyPaths::for_installation(addr_a, vec![]);
+        assert_eq!(empty_a.installation_id, addr_a);
+        assert!(empty_a
+            .effective_paths()
+            .contains(&".github/**".to_string()));
+        assert_eq!(empty_a.effective_paths(), SERVER_FIXED_PR_DENY_PATHS);
+
+        let extra_a = validated_pr_deny_paths(&[
+            "Infra/".into(),
+            "infra/**".into(),
+            "./Scripts//deploy.sh".into(),
+            "**/*.PEM".into(),
+        ])
+        .expect("valid rules");
+        assert_eq!(extra_a, vec!["infra/**", "scripts/deploy.sh", "**/*.pem"]);
+        let resolved_a = AddressPrDenyPaths::for_installation(addr_a, extra_a);
+        let resolved_b = AddressPrDenyPaths::for_installation(addr_b, vec![]);
+        assert!(resolved_a.effective_paths().contains(&"infra/**".into()));
+        assert!(!resolved_b.effective_paths().contains(&"infra/**".into()));
+        assert!(resolved_b.effective_paths().contains(&".github/**".into()));
+
+        // Clearing extra paths preserves .github/**.
+        let cleared = AddressPrDenyPaths::for_installation(
+            addr_a,
+            validated_pr_deny_paths(&[]).expect("empty clears"),
+        );
+        assert!(cleared.extra.is_empty());
+        assert!(cleared.effective_paths().contains(&".github/**".into()));
+
+        // Reject traversal, absolute, backslash, control chars, blank, oversized, >64 items.
+        for bad in [
+            "",
+            "   ",
+            ".",
+            "..",
+            "../secret",
+            "src/../a",
+            "/etc/passwd",
+            "infra\\prod",
+            "a\0b",
+            "a\nb",
+        ] {
+            assert_eq!(validated_pr_deny_paths(&[bad.into()]), None, "{bad:?}");
+        }
+        assert_eq!(
+            validated_pr_deny_paths(&["a".repeat(MAX_PR_DENY_PATH_BYTES + 1)]),
+            None
+        );
+        let too_many: Vec<String> = (0..=MAX_PR_DENY_PATHS).map(|i| format!("p{i}")).collect();
+        assert_eq!(validated_pr_deny_paths(&too_many), None);
     }
 }

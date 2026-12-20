@@ -7423,6 +7423,8 @@ pub struct WebhookInstallationDto {
     pub pending_assignee_member_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pending_assignee_nominated_at_ms: Option<i64>,
+    pub pr_deny_paths: Vec<String>,
+    pub effective_pr_deny_paths: Vec<String>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -7468,6 +7470,8 @@ pub struct UpdateWebhookRequest {
     pub automation_stage: Option<String>,
     #[serde(default, deserialize_with = "present_or_null")]
     pub assignee_member_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present_or_null")]
+    pub pr_deny_paths: Option<Option<Vec<String>>>,
 }
 
 #[derive(Debug, Serialize)]

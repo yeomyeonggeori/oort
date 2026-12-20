@@ -44,11 +44,11 @@ use momo_webhook::{
     load_readable_raw_payload_in_tx, normalized_label, pause_webhooks_for_ineligible_member_in_tx,
     receive_url, resolve_assignee_update, revoke_installation, rotate_installation_secret,
     sanitize_plain_text, update_installation_settings, validated_group_key_path,
-    validated_overlap_seconds, AddressGateState, AssigneeDecision, AssigneeDecisionError,
-    AssigneePauseReason, AssigneePlanInput, AutomationStage, IngressGate, IngressLogRow,
-    IngressStatus, InstallationRow, InstallationSettingsUpdate, NewIngressLog, NewInstallation,
-    PausedWebhookNotice, ReceiptOutcome, SignalAddress, SignalSeverity, SignalType,
-    StoredRawPayload, WebhookMode, RECEIPT_LOG_LIMIT, WEBHOOK_AUTOMATION_PAUSED_EVENT,
+    validated_overlap_seconds, validated_pr_deny_paths, AddressGateState, AssigneeDecision,
+    AssigneeDecisionError, AssigneePauseReason, AssigneePlanInput, AutomationStage, IngressGate,
+    IngressLogRow, IngressStatus, InstallationRow, InstallationSettingsUpdate, NewIngressLog,
+    NewInstallation, PausedWebhookNotice, ReceiptOutcome, SignalAddress, SignalSeverity,
+    SignalType, StoredRawPayload, WebhookMode, RECEIPT_LOG_LIMIT, WEBHOOK_AUTOMATION_PAUSED_EVENT,
     WEBHOOK_SETTINGS_NOTICE_KIND, WEBHOOK_TEST_PROPS_KEY,
 };
 use momo_wire::payload::BroadcastPayload;
@@ -74,6 +74,7 @@ const ALGORITHM: &str = "HMAC-SHA256";
 const WEBHOOK_RAW_PAYLOAD_PERSON_ONLY: &str = "webhook payload requires a person's app session";
 
 fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
+    let effective_pr_deny_paths = row.effective_pr_deny_paths().effective_paths();
     WebhookInstallationDto {
         id: row.id.to_string(),
         channel_id: row.channel_id.to_string(),
@@ -93,6 +94,8 @@ fn installation_dto(row: InstallationRow) -> WebhookInstallationDto {
         assignee_accepted_at_ms: row.assignee_accepted_at.map(epoch_ms),
         pending_assignee_member_id: row.pending_assignee_member_id.map(|id| id.to_string()),
         pending_assignee_nominated_at_ms: row.pending_assignee_nominated_at.map(epoch_ms),
+        pr_deny_paths: row.pr_deny_paths,
+        effective_pr_deny_paths,
         created_at_ms: epoch_ms(row.created_at),
         updated_at_ms: epoch_ms(row.updated_at),
     }
@@ -553,6 +556,14 @@ pub async fn update(
         Some(None) => Some(None),
         Some(Some(raw)) => Some(Some(path_uuid(&raw, "invalid assigneeMemberId")?)),
     };
+    let target_pr_deny_paths = match request.pr_deny_paths {
+        None => None,
+        Some(None) => Some(Vec::new()),
+        Some(Some(raw)) => Some(
+            validated_pr_deny_paths(&raw)
+                .ok_or_else(|| ApiError::bad_request("invalid prDenyPaths"))?,
+        ),
+    };
     if target_status.is_none()
         && target_auto.is_none()
         && target_agent.is_none()
@@ -561,6 +572,7 @@ pub async fn update(
         && target_path.is_none()
         && target_stage.is_none()
         && target_assignee.is_none()
+        && target_pr_deny_paths.is_none()
     {
         return Err(ApiError::bad_request(
             "at least one setting must be provided",
@@ -723,6 +735,8 @@ pub async fn update(
                     Some(_) if assignee_plan.nominated_now => Some(member_id),
                     Some(_) => row.pending_assignee_nominated_by.or(Some(member_id)),
                 };
+                let next_pr_deny_paths =
+                    target_pr_deny_paths.unwrap_or_else(|| row.pr_deny_paths.clone());
                 if next_status == row.ingress_status
                     && next_auto == row.automation_paused
                     && next_agent == row.assigned_agent_id
@@ -732,6 +746,7 @@ pub async fn update(
                     && next_stage == row.automation_stage
                     && next_assignee == row.assignee_member_id
                     && next_pending == row.pending_assignee_member_id
+                    && next_pr_deny_paths == row.pr_deny_paths
                 {
                     return Ok(Ok(row));
                 }
@@ -752,6 +767,7 @@ pub async fn update(
                         pending_assignee_member_id: next_pending,
                         pending_assignee_nominated_at: next_nominated_at,
                         pending_assignee_nominated_by: next_nominated_by,
+                        pr_deny_paths: &next_pr_deny_paths,
                     },
                     member_id,
                     via_token,
@@ -1280,6 +1296,11 @@ mod tests {
             assignee_accepted_at_ms: Some(1),
             pending_assignee_member_id: None,
             pending_assignee_nominated_at_ms: None,
+            pr_deny_paths: vec![],
+            effective_pr_deny_paths: momo_webhook::SERVER_FIXED_PR_DENY_PATHS
+                .iter()
+                .map(|path| (*path).to_string())
+                .collect(),
             created_at_ms: 1,
             updated_at_ms: 2,
         }
@@ -1394,7 +1415,7 @@ mod tests {
     #[test]
     fn update_request_accepts_signal_settings_and_rejects_multi_agent_or_unknown() {
         let ok: UpdateWebhookRequest = serde_json::from_str(
-            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work"}"#,
+            r#"{"ingressStatus":"paused","automationPaused":true,"assignedAgentId":null,"signalType":"feedback","signalSeverity":"urgent","groupKeyPath":["ticket","id"],"automationStage":"open_work","prDenyPaths":["infra/**"]}"#,
         )
         .expect("valid settings");
         assert_eq!(ok.ingress_status.as_deref(), Some("paused"));
@@ -1407,14 +1428,21 @@ mod tests {
             Some(Some(vec!["ticket".into(), "id".into()]))
         );
         assert_eq!(ok.automation_stage.as_deref(), Some("open_work"));
+        assert_eq!(ok.pr_deny_paths, Some(Some(vec!["infra/**".into()])));
+
+        let cleared: UpdateWebhookRequest =
+            serde_json::from_str(r#"{"prDenyPaths":null}"#).expect("null clears");
+        assert_eq!(cleared.pr_deny_paths, Some(None));
 
         let absent: UpdateWebhookRequest =
             serde_json::from_str(r#"{"signalType":"alert"}"#).expect("partial");
         assert_eq!(absent.assigned_agent_id, None);
         assert_eq!(absent.group_key_path, None);
+        assert_eq!(absent.pr_deny_paths, None);
 
         for bad in [
             r#"{"ingressStatus":"paused","extra":1}"#,
+            r#"{"effectivePrDenyPaths":[]}"#,
             r#"{"assignedAgentId":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
             r#"{"assignedAgentIds":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}"#,
         ] {
