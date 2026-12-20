@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgentOwnershipNotificationsReader } from "../features/agents/ownershipNotifications";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../runtime/host";
+import { createDeferred } from "../testkit";
 import {
   AGENT_OWNERSHIP_NOTIFICATION_DEFAULT_LIMIT, AGENT_OWNERSHIP_NOTIFICATION_GRANT_TIERS, AGENT_OWNERSHIP_NOTIFICATION_SCHEMA,
   ApiError, agentOwnershipNotificationsFromWire, listAgentOwnerNotifications, listAgentOwnershipNotifications, type ListAgentOwnershipNotificationsOptions,
@@ -19,7 +20,6 @@ const notice = (o: Record<string, unknown> = {}) => ({
 });
 const env = (notifications: unknown[]) => ({ schema: AGENT_OWNERSHIP_NOTIFICATION_SCHEMA, notifications });
 const jsonRes = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
-const deferred = () => { let resolve!: (r: Response) => void; return { promise: new Promise<Response>((r) => { resolve = r; }), resolve }; };
 
 function setupHost(initialMemberId = OWNER, initialWorkspaceId = WS_A) {
   let token: string | null = "at-1", refresh: string | null = "rt-1";
@@ -96,7 +96,7 @@ describe("listAgentOwnershipNotifications (#7882)", () => {
     const firstSnap = reader.notifications();
     await reader.read(WS_A);
     expect([reader.notifications() === firstSnap, reader.notifications().length, reader.notifications()[0].remainingGrants.length, reader.appliedCount()]).toEqual([true, 1, 1, 1]);
-    const leaveDef = deferred(), d1 = deferred(), d2 = deferred(), wsDef = deferred();
+    const leaveDef = createDeferred<Response>(), d1 = createDeferred<Response>(), d2 = createDeferred<Response>(), wsDef = createDeferred<Response>();
     let leaveSignal: AbortSignal | undefined, sw = 0, wsCalls = 0;
     vi.stubGlobal("fetch", vi.fn((_i: RequestInfo | URL, init?: RequestInit) => { leaveSignal = init?.signal ?? undefined; return leaveDef.promise; }));
     const pendingLeave = reader.read(WS_A);
@@ -122,7 +122,7 @@ describe("listAgentOwnershipNotifications (#7882)", () => {
 
   it("blocks late 200 after earlier permission revocation, compares repeated calls, and keeps only server-allowed guest/archived/private scope", async () => {
     setupHost(OWNER, WS_A);
-    const staleDef = deferred();
+    const staleDef = createDeferred<Response>();
     let call = 0, repeatCalls = 0;
     vi.stubGlobal("fetch", vi.fn(() => (++call === 1 ? staleDef.promise
       : Promise.resolve(call === 2 ? jsonRes({ code: "forbidden", message: "agent promotion requires a full human app session" }, 403) : jsonRes({ code: "internal", message: "transient" }, 500)))));
