@@ -16,6 +16,16 @@ BASE_SHA="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 OTHER_SHA="cccccccccccccccccccccccccccccccccccccccc"
 AUTHORITY_SHA="dddddddddddddddddddddddddddddddddddddddd"
 NEW_AUTHORITY_SHA="eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+MERGE_BASE_SHA="1111111111111111111111111111111111111111"
+MERGE_BASE_TREE_SHA="2222222222222222222222222222222222222222"
+BASE_TREE_SHA="abababababababababababababababababababab"
+HEAD_TREE_SHA="3333333333333333333333333333333333333333"
+BLOB_SHA_A="4444444444444444444444444444444444444444"
+BLOB_SHA_B="5555555555555555555555555555555555555555"
+SUBMODULE_SHA_A="6666666666666666666666666666666666666666"
+SUBMODULE_SHA_B="7777777777777777777777777777777777777777"
+TREE_NODE_SHA_A="8888888888888888888888888888888888888888"
+TREE_NODE_SHA_B="9999999999999999999999999999999999999999"
 HEAD_REF="feat/42-policy"
 POLICY_OWNER_ID=87296259
 ATTACKER_ID=31337
@@ -87,6 +97,24 @@ case "$endpoint" in
     fi
     ;;
   repos/example/oort/pulls/42/files\?per_page=100) cat "$STATE/files.json" ;;
+  repos/example/oort/compare/*) cat "$STATE/compare.json" ;;
+  repos/example/oort/git/commits/*)
+    sha="${endpoint#repos/example/oort/git/commits/}"
+    if [ ! -f "$STATE/commit-${sha}.json" ]; then
+      echo "unexpected fake git commit SHA: $sha" >&2
+      exit 64
+    fi
+    cat "$STATE/commit-${sha}.json"
+    ;;
+  repos/example/oort/git/trees/*\?recursive=1)
+    tree_sha="${endpoint#repos/example/oort/git/trees/}"
+    tree_sha="${tree_sha%\?recursive=1}"
+    if [ ! -f "$STATE/tree-${tree_sha}.json" ]; then
+      echo "unexpected fake git tree SHA: $tree_sha" >&2
+      exit 64
+    fi
+    cat "$STATE/tree-${tree_sha}.json"
+    ;;
   repos/example/oort/issues/42/comments\?per_page=100)
     reads=0
     [ ! -f "$STATE/comments_reads" ] || reads="$(cat "$STATE/comments_reads")"
@@ -230,6 +258,184 @@ expect_evaluate_api_red() {
   grep -Fq "$expected" "$SANDBOX/out" \
     || fail "$name did not name '$expected': $(cat "$SANDBOX/out")"
   rm -f "$STATE/fail_pattern"
+}
+
+write_large_tree_fixture() {
+  local mode="${1:-clean}"
+  local changed_count="${2:-3000}"
+  local author="${3:-kwakseongjae}"
+  local labels="${4:-[]}"
+  local extra_base_entries='[]'
+  local extra_pr_base_entries=''
+  local extra_head_entries='[]'
+  local gen_count=2996
+
+  case "$mode" in
+    clean)
+      # 2996 modified blobs + 1 added blob + 1 deleted blob + 1 changed symlink
+      # + 1 changed submodule = 3000 leaf diffs (plus directory tree entries).
+      ;;
+    policy-modified)
+      gen_count=2995
+      extra_base_entries="$(jq -n --arg sha "$BLOB_SHA_A" '[{path: "scripts/local_gate.sh", mode: "100755", type: "blob", sha: $sha}]')"
+      extra_head_entries="$(jq -n --arg sha "$BLOB_SHA_B" '[{path: "scripts/local_gate.sh", mode: "100755", type: "blob", sha: $sha}]')"
+      ;;
+    policy-deleted)
+      # Include 2 non-policy renames so a bug that drops deleted paths still
+      # reaches >= 3000 diffed paths and would silently PASS unless caught.
+      gen_count=2995
+      extra_base_entries="$(jq -n --arg sha "$BLOB_SHA_A" '[
+        {path: "AGENTS.md", mode: "100644", type: "blob", sha: $sha},
+        {path: "docs/ren-old-a.md", mode: "100644", type: "blob", sha: $sha},
+        {path: "docs/ren-old-b.md", mode: "100644", type: "blob", sha: $sha}
+      ]')"
+      extra_head_entries="$(jq -n --arg sha "$BLOB_SHA_A" '[
+        {path: "docs/ren-new-a.md", mode: "100644", type: "blob", sha: $sha},
+        {path: "docs/ren-new-b.md", mode: "100644", type: "blob", sha: $sha}
+      ]')"
+      ;;
+    policy-added)
+      gen_count=2995
+      extra_head_entries="$(jq -n --arg sha "$BLOB_SHA_B" '[{path: ".github/workflows/extra-gate.yml", mode: "100644", type: "blob", sha: $sha}]')"
+      ;;
+    policy-mode-changed)
+      gen_count=2995
+      extra_base_entries="$(jq -n --arg sha "$BLOB_SHA_A" '[{path: "scripts/verify_policy_integrity.sh", mode: "100644", type: "blob", sha: $sha}]')"
+      extra_head_entries="$(jq -n --arg sha "$BLOB_SHA_A" '[{path: "scripts/verify_policy_integrity.sh", mode: "100755", type: "blob", sha: $sha}]')"
+      ;;
+    rename-superset)
+      # Simulate 2 renames (each adds 2 paths to the tree diff vs 1 changed_file):
+      # 2996 + 4 baseline + 2 extra = 3002 changed paths for changed_files=3000.
+      extra_base_entries="$(jq -n --arg sha "$BLOB_SHA_A" '[
+        {path: "docs/old-a.md", mode: "100644", type: "blob", sha: $sha},
+        {path: "docs/old-b.md", mode: "100644", type: "blob", sha: $sha}
+      ]')"
+      extra_head_entries="$(jq -n --arg sha "$BLOB_SHA_A" '[
+        {path: "docs/new-a.md", mode: "100644", type: "blob", sha: $sha},
+        {path: "docs/new-b.md", mode: "100644", type: "blob", sha: $sha}
+      ]')"
+      ;;
+    criss-cross-policy-revert)
+      # Criss-cross merge shape: chosen merge-base and head share the old policy
+      # blob while base_sha already has the approved newer blob. The 3,000 normal
+      # diffs already satisfy changed_files on merge-base alone, so only the
+      # base_sha tree diff catches the policy revert.
+      extra_base_entries="$(jq -n --arg sha "$BLOB_SHA_A" '[{path: "scripts/local_gate.sh", mode: "100755", type: "blob", sha: $sha}]')"
+      extra_pr_base_entries="$(jq -n --arg sha "$BLOB_SHA_B" '[{path: "scripts/local_gate.sh", mode: "100755", type: "blob", sha: $sha}]')"
+      extra_head_entries="$(jq -n --arg sha "$BLOB_SHA_A" '[{path: "scripts/local_gate.sh", mode: "100755", type: "blob", sha: $sha}]')"
+      ;;
+    *)
+      fail "unknown large tree fixture mode: $mode"
+      ;;
+  esac
+  if [ -z "$extra_pr_base_entries" ]; then
+    extra_pr_base_entries="$extra_base_entries"
+  fi
+
+  write_pr "$author" "$changed_count" "$labels"
+  rm -f "$STATE/files.json"
+  jq -n \
+    --arg base "$BASE_SHA" \
+    --arg merge_base "$MERGE_BASE_SHA" \
+    --arg head "$HEAD_SHA" '{
+      url: ("https://api.github.com/repos/example/oort/compare/" + $base + "..." + $head),
+      permalink_url: ("https://github.com/example/oort/compare/example:" + $base[0:7] + "...example:" + $head[0:7]),
+      status: "diverged",
+      ahead_by: 1,
+      behind_by: 2,
+      total_commits: 1,
+      base_commit: {sha: $base},
+      merge_base_commit: {sha: $merge_base},
+      commits: [{sha: $head}]
+    }' >"$STATE/compare.json"
+  jq -n --arg sha "$MERGE_BASE_SHA" --arg tree "$MERGE_BASE_TREE_SHA" \
+    '{sha: $sha, tree: {sha: $tree}}' >"$STATE/commit-${MERGE_BASE_SHA}.json"
+  jq -n --arg sha "$BASE_SHA" --arg tree "$BASE_TREE_SHA" \
+    '{sha: $sha, tree: {sha: $tree}}' >"$STATE/commit-${BASE_SHA}.json"
+  jq -n --arg sha "$HEAD_SHA" --arg tree "$HEAD_TREE_SHA" \
+    '{sha: $sha, tree: {sha: $tree}}' >"$STATE/commit-${HEAD_SHA}.json"
+
+  jq -n \
+    --arg tree_sha "$MERGE_BASE_TREE_SHA" \
+    --argjson count "$gen_count" \
+    --arg sha_a "$BLOB_SHA_A" \
+    --arg sub_a "$SUBMODULE_SHA_A" \
+    --arg dir_a "$TREE_NODE_SHA_A" \
+    --argjson extra "$extra_base_entries" '{
+      sha: $tree_sha,
+      truncated: false,
+      tree: (
+        [
+          {path: "docs", mode: "040000", type: "tree", sha: $dir_a},
+          {path: "docs/unchanged.md", mode: "100644", type: "blob", sha: $sha_a},
+          {path: "docs/deleted-only.md", mode: "100644", type: "blob", sha: $sha_a},
+          {path: "docs/link.md", mode: "120000", type: "blob", sha: $sha_a},
+          {path: "vendor/submod", mode: "160000", type: "commit", sha: $sub_a}
+        ] +
+        [range(0; $count) | {
+          path: ("docs/bulk-" + (.|tostring) + ".md"),
+          mode: "100644",
+          type: "blob",
+          sha: $sha_a
+        }] +
+        $extra
+      )
+    }' >"$STATE/tree-${MERGE_BASE_TREE_SHA}.json"
+
+  jq -n \
+    --arg tree_sha "$BASE_TREE_SHA" \
+    --argjson count "$gen_count" \
+    --arg sha_a "$BLOB_SHA_A" \
+    --arg sub_a "$SUBMODULE_SHA_A" \
+    --arg dir_a "$TREE_NODE_SHA_A" \
+    --argjson extra "$extra_pr_base_entries" '{
+      sha: $tree_sha,
+      truncated: false,
+      tree: (
+        [
+          {path: "docs", mode: "040000", type: "tree", sha: $dir_a},
+          {path: "docs/unchanged.md", mode: "100644", type: "blob", sha: $sha_a},
+          {path: "docs/deleted-only.md", mode: "100644", type: "blob", sha: $sha_a},
+          {path: "docs/link.md", mode: "120000", type: "blob", sha: $sha_a},
+          {path: "vendor/submod", mode: "160000", type: "commit", sha: $sub_a}
+        ] +
+        [range(0; $count) | {
+          path: ("docs/bulk-" + (.|tostring) + ".md"),
+          mode: "100644",
+          type: "blob",
+          sha: $sha_a
+        }] +
+        $extra
+      )
+    }' >"$STATE/tree-${BASE_TREE_SHA}.json"
+
+  jq -n \
+    --arg tree_sha "$HEAD_TREE_SHA" \
+    --argjson count "$gen_count" \
+    --arg sha_a "$BLOB_SHA_A" \
+    --arg sha_b "$BLOB_SHA_B" \
+    --arg sub_b "$SUBMODULE_SHA_B" \
+    --arg dir_b "$TREE_NODE_SHA_B" \
+    --argjson extra "$extra_head_entries" '{
+      sha: $tree_sha,
+      truncated: false,
+      tree: (
+        [
+          {path: "docs", mode: "040000", type: "tree", sha: $dir_b},
+          {path: "docs/unchanged.md", mode: "100644", type: "blob", sha: $sha_a},
+          {path: "docs/added-only.md", mode: "100644", type: "blob", sha: $sha_b},
+          {path: "docs/link.md", mode: "120000", type: "blob", sha: $sha_b},
+          {path: "vendor/submod", mode: "160000", type: "commit", sha: $sub_b}
+        ] +
+        [range(0; $count) | {
+          path: ("docs/bulk-" + (.|tostring) + ".md"),
+          mode: "100644",
+          type: "blob",
+          sha: $sha_b
+        }] +
+        $extra
+      )
+    }' >"$STATE/tree-${HEAD_TREE_SHA}.json"
 }
 
 write_valid_provenance() {
@@ -530,10 +736,330 @@ write_pr attacker 1 '[]'
 printf '%s\n' '[[{"filename":"scripts/github_bootstrap.sh","status":"modified"}]]' >"$STATE/files.json"
 expect_evaluate_red label-bootstrap-self-change 'protected policy changes require designated policy-owner author kwakseongjae/87296259'
 
+# Large PRs (>= 3,000 changed_files) bypass the 3,000-file /pulls/N/files cap
+# via compare merge_base_commit + recursive Git trees while keeping the exact
+# same policy_path classification and audit evidence rules.
+
+# (1) >= 3,000 changed files with a buried policy change must require audit.
+write_large_tree_fixture policy-modified 3000 kwakseongjae '[]'
+printf '%s\n' '[[]]' >"$STATE/comments.json"
+printf '%s\n' '[[]]' >"$STATE/events.json"
+expect_evaluate_red large-pr-buried-policy-modified-no-audit \
+  'missing designated policy-owner audit comment for exact current head'
+if grep -Fq '/files?' "$STATE/calls.log"; then
+  fail "large PR unexpectedly queried /pulls/N/files"
+fi
+
+write_large_tree_fixture policy-modified 3000 attacker '[]'
+expect_evaluate_red large-pr-buried-policy-nonowner \
+  'protected policy changes require designated policy-owner author kwakseongjae/87296259'
+
+write_large_tree_fixture policy-modified 3000 kwakseongjae '[{"name":"policy-change-approved"}]'
+write_valid_audit
+run_evaluate >"$SANDBOX/out" || fail "large PR with valid audit failed: $(cat "$SANDBOX/out")"
+grep -Fxq '[policy-integrity]   scripts/local_gate.sh' "$SANDBOX/out" \
+  || fail "large PR did not report buried modified policy path"
+
+# Deleted, added, and mode-only-changed buried policy paths must also trigger audit.
+write_large_tree_fixture policy-deleted 3000 kwakseongjae '[]'
+printf '%s\n' '[[]]' >"$STATE/comments.json"
+printf '%s\n' '[[]]' >"$STATE/events.json"
+expect_evaluate_red large-pr-buried-policy-deleted-no-audit \
+  'missing designated policy-owner audit comment for exact current head'
+
+write_large_tree_fixture policy-deleted 3000 kwakseongjae '[{"name":"policy-change-approved"}]'
+write_valid_audit
+run_evaluate >"$SANDBOX/out" || fail "large PR deleted policy with valid audit failed: $(cat "$SANDBOX/out")"
+grep -Fxq '[policy-integrity]   AGENTS.md' "$SANDBOX/out" \
+  || fail "large PR did not report buried deleted policy path"
+
+write_large_tree_fixture policy-added 3000 kwakseongjae '[]'
+printf '%s\n' '[[]]' >"$STATE/comments.json"
+printf '%s\n' '[[]]' >"$STATE/events.json"
+expect_evaluate_red large-pr-buried-policy-added-no-audit \
+  'missing designated policy-owner audit comment for exact current head'
+
+write_large_tree_fixture policy-mode-changed 3000 kwakseongjae '[]'
+printf '%s\n' '[[]]' >"$STATE/comments.json"
+printf '%s\n' '[[]]' >"$STATE/events.json"
+expect_evaluate_red large-pr-buried-policy-mode-changed-no-audit \
+  'missing designated policy-owner audit comment for exact current head'
+
+# Criss-cross merge shape: merge-base == head on the policy path, while base_sha
+# differs. The base_sha tree diff union must still require audit and pass once
+# valid audit evidence is present.
+write_large_tree_fixture criss-cross-policy-revert 3000 attacker '[]'
+expect_evaluate_red large-pr-criss-cross-policy-revert-nonowner \
+  'protected policy changes require designated policy-owner author kwakseongjae/87296259'
+
+write_large_tree_fixture criss-cross-policy-revert 3000 kwakseongjae '[]'
+printf '%s\n' '[[]]' >"$STATE/comments.json"
+printf '%s\n' '[[]]' >"$STATE/events.json"
+expect_evaluate_red large-pr-criss-cross-policy-revert-no-audit \
+  'missing designated policy-owner audit comment for exact current head'
+
+write_large_tree_fixture criss-cross-policy-revert 3000 kwakseongjae '[{"name":"policy-change-approved"}]'
+write_valid_audit
+run_evaluate >"$SANDBOX/out" || fail "criss-cross large PR with valid audit failed: $(cat "$SANDBOX/out")"
+grep -Fxq '[policy-integrity]   scripts/local_gate.sh' "$SANDBOX/out" \
+  || fail "criss-cross large PR did not report policy path differing from base_sha"
+
+# (2) >= 3,000 changed files with no protected policy path passes without audit.
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+run_evaluate >"$SANDBOX/out" || fail "clean large PR failed: $(cat "$SANDBOX/out")"
+grep -Fq 'no protected policy path changed' "$SANDBOX/out" \
+  || fail "clean large PR did not report no policy paths"
+if grep -Eq '/files\?|/comments\?|/events\?' "$STATE/calls.log"; then
+  fail "clean large PR unexpectedly queried /files, /comments, or /events"
+fi
+
+# When merge_base_commit == base_sha (common fast-forward/synced case), only two
+# git tree requests are issued (merge-base/base once + head once).
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg base "$BASE_SHA" '.merge_base_commit.sha = $base' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+run_evaluate >"$SANDBOX/out" || fail "merge-base==base_sha large PR failed: $(cat "$SANDBOX/out")"
+tree_request_count="$(grep -Fc '/git/trees/' "$STATE/calls.log")"
+[ "$tree_request_count" -eq 2 ] \
+  || fail "expected 2 git tree requests when merge_base == base_sha, got $tree_request_count"
+commit_request_count="$(grep -Fc '/git/commits/' "$STATE/calls.log")"
+[ "$commit_request_count" -eq 2 ] \
+  || fail "expected 2 git commit requests when merge_base == base_sha, got $commit_request_count"
+
+# Regression: realistic GitHub compare payload shape (relevant fields only:
+# 7-char permalink_url + full 40-char API url) for >= 3,000 changed files.
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq -n \
+  --arg base "$BASE_SHA" \
+  --arg merge_base "$MERGE_BASE_SHA" \
+  --arg head "$HEAD_SHA" '{
+    url: ("https://api.github.com/repos/example/oort/compare/" + $base + "..." + $head),
+    permalink_url: ("https://github.com/example/oort/compare/example:" + $base[0:7] + "...example:" + $head[0:7]),
+    base_commit: {sha: $base},
+    merge_base_commit: {sha: $merge_base},
+    total_commits: 1,
+    commits: [{sha: $head}]
+  }' >"$STATE/compare.json"
+run_evaluate >"$SANDBOX/out" || fail "realistic compare clean large PR failed: $(cat "$SANDBOX/out")"
+grep -Fq 'no protected policy path changed' "$SANDBOX/out" \
+  || fail "realistic compare clean large PR did not report no policy paths"
+if grep -Eq '/files\?|/comments\?|/events\?' "$STATE/calls.log"; then
+  fail "realistic compare clean large PR unexpectedly queried /files, /comments, or /events"
+fi
+
+write_large_tree_fixture policy-modified 3000 kwakseongjae '[]'
+jq -n \
+  --arg base "$BASE_SHA" \
+  --arg merge_base "$MERGE_BASE_SHA" \
+  --arg head "$HEAD_SHA" '{
+    url: ("https://api.github.com/repos/example/oort/compare/" + $base + "..." + $head),
+    permalink_url: ("https://github.com/example/oort/compare/example:" + $base[0:7] + "...example:" + $head[0:7]),
+    base_commit: {sha: $base},
+    merge_base_commit: {sha: $merge_base},
+    total_commits: 1,
+    commits: [{sha: $head}]
+  }' >"$STATE/compare.json"
+printf '%s\n' '[[]]' >"$STATE/comments.json"
+printf '%s\n' '[[]]' >"$STATE/events.json"
+expect_evaluate_red large-pr-realistic-compare-buried-policy-no-audit \
+  'missing designated policy-owner audit comment for exact current head'
+
+# Large promotion/sync PRs with >250 commits return up to 250 commits whose
+# final entry is the PR head; exact head binding uses API url + commits[-1].sha.
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" --arg head "$HEAD_SHA" '
+  .total_commits = 400 |
+  .commits = ([range(0; 249) | {sha: $other}] + [{sha: $head}])
+' "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+run_evaluate >/dev/null || fail "large PR with >250 commits failed"
+
+# Even when 250 commits are returned out of >250 total, a non-head final commit
+# (whether head is absent or earlier in the array) must fail closed.
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" '
+  .total_commits = 400 |
+  .commits = [range(0; 250) | {sha: $other}]
+' "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-250-commits-last-mismatch \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" --arg head "$HEAD_SHA" '
+  .total_commits = 400 |
+  .commits = ([range(0; 248) | {sha: $other}] + [{sha: $head}, {sha: $other}])
+' "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-250-commits-head-not-last \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+# Renames expand to delete + add in the tree diff, so path_count > changed_files is valid.
+write_large_tree_fixture rename-superset 3000 kwakseongjae '[]'
+run_evaluate >/dev/null || fail "large PR with rename superset failed"
+
+# (3) Truncated recursive Git trees fail closed on any side (merge-base, PR base, head).
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq '.truncated = true' "$STATE/tree-${MERGE_BASE_TREE_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/tree-${MERGE_BASE_TREE_SHA}.json"
+expect_evaluate_red large-pr-base-tree-truncated 'merge-base git tree response was truncated'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq '.truncated = true' "$STATE/tree-${BASE_TREE_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/tree-${BASE_TREE_SHA}.json"
+expect_evaluate_red large-pr-pr-base-tree-truncated 'PR base git tree response was truncated'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq '.truncated = true' "$STATE/tree-${HEAD_TREE_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/tree-${HEAD_TREE_SHA}.json"
+expect_evaluate_red large-pr-head-tree-truncated 'PR head git tree response was truncated'
+
+# (4) Compare base/head SHA mismatches and commit/tree SHA mismatches fail closed.
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" '.base_commit.sha = $other' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-base-mismatch \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq 'del(.url)' "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-missing-url \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg base "$BASE_SHA" --arg head "$HEAD_SHA" \
+  '.url = ("https://api.github.com/repos/other/oort/compare/" + $base + "..." + $head)' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-url-wrong-owner \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg base "$BASE_SHA" --arg head "$HEAD_SHA" \
+  '.url = ("https://api.github.com/repos/example/other/compare/" + $base + "..." + $head)' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-url-wrong-repo \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" --arg head "$HEAD_SHA" \
+  '.url = ("https://api.github.com/repos/example/oort/compare/" + $other + "..." + $head)' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-url-base-mismatch \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg base "$BASE_SHA" --arg other "$OTHER_SHA" \
+  '.url = ("https://api.github.com/repos/example/oort/compare/" + $base + "..." + $other)' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-url-head-mismatch \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg base "$BASE_SHA" --arg head "$HEAD_SHA" \
+  '.url = ("https://api.github.com/repos/example/oort/compare/" + $base[0:7] + "..." + $head[0:7])' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-url-short-sha \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg merge_base "$MERGE_BASE_SHA" '.merge_base_commit.sha = $merge_base[0:7]' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-merge-base-short-sha \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" '.commits[0].sha = $other' \
+  "$STATE/compare.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/compare.json"
+expect_evaluate_red large-pr-compare-commits-head-mismatch \
+  'compare response has an invalid shape or base/head SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" '.sha = $other' \
+  "$STATE/commit-${BASE_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/commit-${BASE_SHA}.json"
+expect_evaluate_red large-pr-pr-base-commit-sha-mismatch \
+  'PR base commit metadata has an invalid shape or SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" '.sha = $other' \
+  "$STATE/commit-${HEAD_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/commit-${HEAD_SHA}.json"
+expect_evaluate_red large-pr-head-commit-sha-mismatch \
+  'PR head commit metadata has an invalid shape or SHA mismatch'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg other "$OTHER_SHA" '.sha = $other' \
+  "$STATE/tree-${HEAD_TREE_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/tree-${HEAD_TREE_SHA}.json"
+expect_evaluate_red large-pr-head-tree-sha-mismatch \
+  'PR head git tree response has an invalid shape'
+
+# (5) Fewer diffed leaf paths than PR changed_files (even with extra tree nodes)
+# and zero diffed paths fail closed.
+write_large_tree_fixture clean 3005 kwakseongjae '[]'
+jq --arg dir_b "$TREE_NODE_SHA_B" \
+  '.tree += [range(0; 10) | {path: ("extra-dir-" + (.|tostring)), mode: "040000", type: "tree", sha: $dir_b}]' \
+  "$STATE/tree-${HEAD_TREE_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/tree-${HEAD_TREE_SHA}.json"
+expect_evaluate_red large-pr-fewer-paths-than-changed-files \
+  'tree diff returned fewer changed paths than PR changed_files'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq --arg sha "$HEAD_TREE_SHA" '.sha = $sha' \
+  "$STATE/tree-${MERGE_BASE_TREE_SHA}.json" >"$STATE/tree-${HEAD_TREE_SHA}.json"
+expect_evaluate_red large-pr-zero-diff-paths \
+  'tree diff produced zero changed paths'
+
+# Control characters, duplicate paths, and API transport errors in large-PR mode fail closed.
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq '.tree[1].path = "docs/evil\nAGENTS.md"' \
+  "$STATE/tree-${HEAD_TREE_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/tree-${HEAD_TREE_SHA}.json"
+expect_evaluate_red large-pr-newline-path \
+  'PR head git tree entries have an invalid, duplicate, or ambiguous shape'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq '.tree[1].path = "docs/evil\rAGENTS.md"' \
+  "$STATE/tree-${HEAD_TREE_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/tree-${HEAD_TREE_SHA}.json"
+expect_evaluate_red large-pr-cr-path \
+  'PR head git tree entries have an invalid, duplicate, or ambiguous shape'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+jq '.tree += [.tree[1]]' \
+  "$STATE/tree-${HEAD_TREE_SHA}.json" >"$STATE/tmp.json"
+mv "$STATE/tmp.json" "$STATE/tree-${HEAD_TREE_SHA}.json"
+expect_evaluate_red large-pr-duplicate-tree-path \
+  'PR head git tree entries have an invalid, duplicate, or ambiguous shape'
+
+write_large_tree_fixture clean 3000 kwakseongjae '[]'
+expect_evaluate_api_red large-pr-compare-api '/compare/' 'compare metadata is unavailable for large PR'
+expect_evaluate_api_red large-pr-commit-api '/git/commits/' 'commit metadata is unavailable'
+expect_evaluate_api_red large-pr-tree-api '/git/trees/' 'git tree is unavailable'
+
+# (6) 2,999 changed files keeps the exact existing /pulls/N/files path untouched.
+write_pr kwakseongjae 2999 '[]'
+jq -n '[range(0; 30) as $p | [range($p * 100; ([($p + 1) * 100, 2999] | min)) | {
+  filename: ("docs/legacy-" + (.|tostring) + ".md"), status: "modified"
+}]]' >"$STATE/files.json"
+run_evaluate >/dev/null || fail "2,999-file legacy path failed"
+grep -Fq 'repos/example/oort/pulls/42/files?per_page=100' "$STATE/calls.log" \
+  || fail "2,999-file PR did not use /pulls/N/files"
+if grep -Eq '/compare/|/git/commits/|/git/trees/' "$STATE/calls.log"; then
+  fail "2,999-file PR unexpectedly entered large-PR tree path"
+fi
+
 # API completeness/shape and transport failures are fail-closed.
-write_pr kwakseongjae 3000 '[]'
-printf '%s\n' '[[]]' >"$STATE/files.json"
-expect_evaluate_red api-cap '3,000-file GitHub API cap'
 
 write_pr kwakseongjae 2 '[]'
 printf '%s\n' '[[{"filename":"docs/one.md","status":"modified"}]]' >"$STATE/files.json"

@@ -590,7 +590,12 @@ SELECT a.max_run_steps, \
     ON m.workspace_id = c.workspace_id AND m.id = $3 \
    AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
   LEFT JOIN agent a ON a.workspace_id = m.workspace_id AND a.member_id = m.id \
- WHERE c.workspace_id = $1 AND c.id = $2 AND c.archived_at IS NULL";
+ WHERE c.workspace_id = $1 AND c.id = $2 AND c.archived_at IS NULL \
+   AND NOT EXISTS ( \
+         SELECT 1 FROM channel_file_policy cfp \
+          WHERE cfp.workspace_id = c.workspace_id \
+            AND cfp.channel_id = c.id \
+            AND cfp.is_confidential)";
 
 async fn lock(conn: &mut PgConnection, key: String) -> Result<(), DbError> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")

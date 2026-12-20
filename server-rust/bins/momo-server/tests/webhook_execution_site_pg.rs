@@ -355,11 +355,15 @@ async fn webhook_execution_site_confirmations_enforce_roles_matrix_spoofing_and_
             "case ({ext}, {tools})"
         );
         assert!(
-            !live_checks.assignee_person_valid
+            live_checks.assignee_person_valid
                 && !live_checks.switches_on
                 && !live_checks.group_idle
         );
-        assert_eq!(live, SignalDispatch::Blocked(SignalCheck::AssigneePerson));
+        assert_eq!(
+            live,
+            SignalDispatch::Blocked(want_isolated_block),
+            "case ({ext}, {tools})"
+        );
 
         let before = msg_count().await;
         let post = http

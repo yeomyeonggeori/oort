@@ -10,13 +10,15 @@ use momo_db::sqlx::{self, Row};
 use momo_db::PgPool;
 use momo_server::config::WebhookSettings;
 use momo_server::routes::webhook_ingress::{
-    address_gate_state, signal_run_in_tx, SignalDispatchRuntime, SignalMessageContext,
+    address_gate_state, remaining_checks_for_ingress_in_tx, signal_run_in_tx,
+    SignalDispatchRuntime, SignalMessageContext,
 };
 use momo_server::AppState;
 use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool};
 use momo_webhook::{
-    load_url_token_ingress, PostOnlyReason, RemainingChecks, SignalAddress, SignalDispatch,
-    WEBHOOK_AUTOMATION_PAUSED_EVENT,
+    decide_signal_job_in_tx, load_url_token_ingress, pause_webhooks_for_ineligible_member_in_tx,
+    token_hash, AssigneePauseReason, PostOnlyReason, RemainingChecks, SignalAddress, SignalCheck,
+    SignalDispatch, COHOSTED_HERMES_BASE_URL, WEBHOOK_AUTOMATION_PAUSED_EVENT,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -148,6 +150,7 @@ async fn start_server(operator_email: &str) -> String {
         platform_admin_emails: vec![operator_email.to_ascii_lowercase()],
         environment: "local".to_string(),
     })
+    .with_channel_archive_enabled(true)
     .with_webhook(WebhookSettings {
         ingress_master_key: FIXTURE_INGRESS_ROOT.into(),
         outbound_master_key: FIXTURE_OUTBOUND_ROOT.into(),
@@ -1338,4 +1341,276 @@ async fn webhook_assignee_loss_decline_withdraw_pause_notify_and_zero_jobs() {
     let interim_recips = pause_notice_recipients(&su, ws, &h_interim).await;
     assert_eq!(interim_recips, vec![owner_id]);
     assert!(!interim_recips.contains(&out_admin_id));
+}
+
+/// #7832 (ADR-0235 D2 · D4 · D5 · D9, ADR-0229 R80): live `assignee_person_valid` check at
+/// ingress (interim creator & accepted assignee pass; nominated-only, body spoofing, withdraw,
+/// decline, suspend, guest, archive, private-channel leave + stale re-check, foreign workspace,
+/// revocation-first HTTP race all yield 0 runs/jobs/credits; dedupe 0 dup posts; switches_on off).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn webhook_ingress_assignee_recheck_race_and_dedupe() {
+    ensure_schema_and_roles();
+    let (su, app) = (superuser_pool().await, momo_app_pool().await);
+    let ws = seed_workspace(&su, "wh-ing").await;
+    let other_ws = seed_workspace(&su, "wh-ing-o").await;
+    let (owner_id, owner_em) = seed_human(&su, ws, "owner", "active").await;
+    let (_, op_em) = seed_human(&su, ws, "member", "active").await;
+    let (foreign_id, _) = seed_human(&su, other_ws, "owner", "active").await;
+    let priv_ch = seed_channel(&su, ws, "private", owner_id).await;
+    let arch_ch = seed_channel(&su, ws, "public", owner_id).await;
+    let ag_ok = seed_agent(&su, ws, None).await;
+    let ag_hm = seed_agent(&su, ws, None).await;
+    sqlx::query("UPDATE agent SET base_url=$2 WHERE member_id=$1")
+        .bind(ag_hm)
+        .bind(COHOSTED_HERMES_BASE_URL)
+        .execute(&su)
+        .await
+        .unwrap();
+    for m in [owner_id, ag_ok, ag_hm] {
+        seat(&su, ws, priv_ch, m, "member").await;
+    }
+    for m in [owner_id, ag_ok] {
+        seat(&su, ws, arch_ch, m, "member").await;
+    }
+    let (base, http) = (start_server(&op_em).await, reqwest::Client::new());
+    let owner_jwt = login(&http, &base, ws, &owner_em).await;
+    let mut mems = Vec::new();
+    for _ in 0..4 {
+        let (id, em) = seed_human(&su, ws, "member", "active").await;
+        seat(&su, ws, priv_ch, id, "member").await;
+        mems.push((id, login(&http, &base, ws, &em).await));
+    }
+    let [(m_ok, m_ok_jwt), (m_leave, m_leave_jwt), (m_susp, m_susp_jwt), (m_guest, m_guest_jwt)] =
+        mems.try_into().unwrap();
+    let ws_api = format!("{base}/v1/workspaces/{ws}");
+    let coll = format!("{ws_api}/webhooks");
+
+    async fn hit(req: reqwest::RequestBuilder, want: u16) {
+        assert_eq!(req.send().await.unwrap().status().as_u16(), want);
+    }
+    async fn eval_t(
+        app: &PgPool,
+        ws: Uuid,
+        t: momo_webhook::IngressTarget,
+        unpause: bool,
+    ) -> (RemainingChecks, SignalDispatch) {
+        momo_db::with_tenant_tx(app, ws, move |conn| {
+            Box::pin(async move {
+                let c = remaining_checks_for_ingress_in_tx(conn, ws, &t).await?;
+                let mut g = address_gate_state(&t);
+                g.automation_paused &= !unpause;
+                let at = SignalAddress {
+                    workspace_id: ws,
+                    address_id: t.installation_id,
+                    channel_id: t.channel_id,
+                };
+                Ok((c, decide_signal_job_in_tx(conn, at, &g, c).await?))
+            })
+        })
+        .await
+        .unwrap()
+    }
+    async fn load_t(app: &PgPool, ws: Uuid, h: &str) -> momo_webhook::IngressTarget {
+        let h = h.to_string();
+        momo_db::with_tenant_tx(app, ws, move |conn| {
+            Box::pin(async move { Ok(load_url_token_ingress(conn, ws, &h).await?.unwrap()) })
+        })
+        .await
+        .unwrap()
+    }
+    async fn zero_jobs(su: &PgPool, ws: Uuid, other_ws: Uuid) {
+        for q in [
+            "SELECT count(*)::bigint FROM agent_run WHERE workspace_id IN ($1,$2)",
+            "SELECT count(*)::bigint FROM outbox WHERE workspace_id IN ($1,$2) AND kind='agent_job'",
+            "SELECT count(*)::bigint FROM credit_entry WHERE workspace_id IN ($1,$2)",
+        ] {
+            let n: i64 = sqlx::query_scalar(q).bind(ws).bind(other_ws).fetch_one(su).await.unwrap();
+            assert_eq!(n, 0, "{q}");
+        }
+    }
+
+    let mut hooks = Vec::new();
+    for (ch, lbl) in [(priv_ch, "priv-ing"), (arch_ch, "arch-ing")] {
+        let b = json!({"channelId": ch, "mode": "raw_json", "label": lbl});
+        let req = http.post(&coll).bearer_auth(&owner_jwt).json(&b);
+        let c: Value = req.send().await.unwrap().json().await.unwrap();
+        let id = c["installation"]["id"].as_str().unwrap().to_string();
+        let url = c["url"].as_str().unwrap().to_string();
+        let h = token_hash(url.strip_prefix("/hooks/").unwrap());
+        let p = http.patch(format!("{coll}/{id}")).bearer_auth(&owner_jwt);
+        hit(p.json(&json!({"assignedAgentId": ag_ok})), 200).await;
+        hooks.push((id, url, h));
+    }
+    let [(h_priv, h_priv_url, h_priv_h), (_, h_arch_url, h_arch_h)] = hooks.try_into().unwrap();
+    let (h_priv_api, h_priv_in) = (format!("{coll}/{h_priv}"), format!("{base}{h_priv_url}"));
+    let h_priv_dec = format!("{h_priv_api}/assignee-decision");
+    let patch_p = |b: Value| http.patch(&h_priv_api).bearer_auth(&owner_jwt).json(&b);
+    let dec_p = |jwt: &str, d: &str| {
+        http.post(&h_priv_dec)
+            .bearer_auth(jwt)
+            .json(&json!({"decision": d}))
+    };
+    let post_p = |b: Value| http.post(&h_priv_in).json(&b);
+    let (d_sw, d_asgn, d_paused) = (
+        SignalDispatch::Blocked(SignalCheck::Switches),
+        SignalDispatch::Blocked(SignalCheck::AssigneePerson),
+        SignalDispatch::PostOnly(PostOnlyReason::AutomationPaused),
+    );
+
+    // AC-1: interim creator while nominee pending passes; switches_on closed; 0 jobs.
+    hit(patch_p(json!({"assigneeMemberId": m_ok})), 200).await;
+    let (ic, idisp) = eval_t(&app, ws, load_t(&app, ws, &h_priv_h).await, false).await;
+    assert!(
+        ic.assignee_person_valid
+            && ic.execution_site_confirmed
+            && !ic.switches_on
+            && !ic.group_idle
+    );
+    assert_eq!(idisp, d_sw);
+    hit(post_p(json!({"title": "interim"})), 201).await;
+    zero_jobs(&su, ws, other_ws).await;
+
+    // AC-1 (accepted) + AC-3 (dedupe 0 dup posts + execution site preserved + 0 jobs).
+    hit(dec_p(&m_ok_jwt, "accept"), 200).await;
+    let (ac, adisp) = eval_t(&app, ws, load_t(&app, ws, &h_priv_h).await, false).await;
+    assert!(
+        ac.assignee_person_valid && ac.execution_site_confirmed && !ac.switches_on && adisp == d_sw
+    );
+    let q_msg = "SELECT count(*)::bigint FROM message WHERE workspace_id=$1 AND channel_id=$2 AND type='text'";
+    let cnt = || async {
+        sqlx::query_scalar::<_, i64>(q_msg)
+            .bind(ws)
+            .bind(priv_ch)
+            .fetch_one(&su)
+            .await
+            .unwrap()
+    };
+    let before = cnt().await;
+    let d1 = post_p(json!({"title": "dedupe"})).send().await.unwrap();
+    let d2 = post_p(json!({"title": "dedupe"})).send().await.unwrap();
+    assert_eq!((d1.status().as_u16(), d2.status().as_u16()), (201, 200));
+    let (d1b, d2b): (Value, Value) = (d1.json().await.unwrap(), d2.json().await.unwrap());
+    assert!(d2b["duplicate"] == json!(true) && d2b["messageId"] == d1b["messageId"]);
+    assert_eq!(cnt().await, before + 1);
+    hit(patch_p(json!({"assignedAgentId": ag_hm})), 200).await;
+    let (hc, hd) = eval_t(&app, ws, load_t(&app, ws, &h_priv_h).await, false).await;
+    assert!(hc.assignee_person_valid && !hc.execution_site_confirmed && !hc.switches_on);
+    assert_eq!(hd, SignalDispatch::Blocked(SignalCheck::ExecutionSite));
+    hit(patch_p(json!({"assignedAgentId": ag_ok})), 200).await;
+    zero_jobs(&su, ws, other_ws).await;
+
+    // AC-1 & AC-2: withdraw -> nominated-only + body spoofing never pass; decline -> paused.
+    hit(dec_p(&m_ok_jwt, "withdraw"), 200).await;
+    hit(patch_p(json!({"assigneeMemberId": m_leave})), 200).await;
+    let nom_t = load_t(&app, ws, &h_priv_h).await;
+    let (nom_c, nom_d) = eval_t(&app, ws, nom_t.clone(), false).await;
+    assert!(!nom_c.assignee_person_valid && nom_d == d_paused);
+    assert_eq!(eval_t(&app, ws, nom_t, true).await.1, d_asgn);
+    let sp = json!({"title": "spoof", "assigneeMemberId": m_leave, "assignee_member_id": m_leave});
+    hit(post_p(sp), 201).await;
+    let (sp_c, _) = eval_t(&app, ws, load_t(&app, ws, &h_priv_h).await, false).await;
+    assert!(!sp_c.assignee_person_valid);
+    hit(dec_p(&m_leave_jwt, "decline"), 200).await;
+    let (_, dec_d) = eval_t(&app, ws, load_t(&app, ws, &h_priv_h).await, false).await;
+    assert_eq!(dec_d, d_paused);
+    hit(post_p(json!({"title": "declined"})), 201).await;
+
+    // AC-2: private-channel leave (fresh + stale: dropping member check fails red), suspend, guest.
+    let r0 = http
+        .delete(format!("{ws_api}/channels/{priv_ch}/members/me"))
+        .bearer_auth(&m_leave_jwt);
+    let r1 = http
+        .post(format!("{ws_api}/members/{m_susp}/suspend"))
+        .bearer_auth(&owner_jwt);
+    let r2 = http
+        .patch(format!("{ws_api}/members/{m_guest}/role"))
+        .bearer_auth(&owner_jwt)
+        .json(&json!({"role": "guest"}));
+    for (uid, jwt, tag, rev) in [
+        (m_leave, &m_leave_jwt, "leave", r0),
+        (m_susp, &m_susp_jwt, "suspend", r1),
+        (m_guest, &m_guest_jwt, "guest", r2),
+    ] {
+        hit(patch_p(json!({"assigneeMemberId": uid})), 200).await;
+        hit(dec_p(jwt, "accept"), 200).await;
+        hit(patch_p(json!({"automationPaused": false})), 200).await;
+        let stale_t = load_t(&app, ws, &h_priv_h).await;
+        let (pre_c, _) = eval_t(&app, ws, stale_t.clone(), false).await;
+        assert!(pre_c.assignee_person_valid, "{tag} pre");
+        hit(rev, 200).await;
+        let (fc, _) = eval_t(&app, ws, load_t(&app, ws, &h_priv_h).await, false).await;
+        assert!(!fc.assignee_person_valid, "{tag} fresh");
+        let (sc, sd) = eval_t(&app, ws, stale_t, true).await;
+        assert!(!sc.assignee_person_valid && sd == d_asgn, "{tag} stale");
+        hit(post_p(json!({"title": tag})), 201).await;
+    }
+
+    // AC-2: channel archive -> 404 on ingress + assignee_person_valid false on live re-check.
+    let pre_arch_t = load_t(&app, ws, &h_arch_h).await;
+    let (pre_ac, _) = eval_t(&app, ws, pre_arch_t.clone(), false).await;
+    assert!(pre_ac.assignee_person_valid);
+    let u_arch = format!("{ws_api}/channels/{arch_ch}/archive");
+    hit(http.post(&u_arch).bearer_auth(&owner_jwt), 200).await;
+    let (arch_c, _) = eval_t(&app, ws, pre_arch_t, true).await;
+    assert!(!arch_c.assignee_person_valid);
+    let arch_in = format!("{base}{h_arch_url}");
+    hit(http.post(&arch_in).json(&json!({"title": "arch"})), 404).await;
+
+    // AC-2: foreign workspace (foreign tenant tx & foreign member id) -> false.
+    hit(patch_p(json!({"assigneeMemberId": m_ok})), 200).await;
+    hit(dec_p(&m_ok_jwt, "accept"), 200).await;
+    hit(patch_p(json!({"automationPaused": false})), 200).await;
+    let mut valid_t = load_t(&app, ws, &h_priv_h).await;
+    let (vc, _) = eval_t(&app, ws, valid_t.clone(), false).await;
+    assert!(vc.assignee_person_valid);
+    let (oc, _) = eval_t(&app, other_ws, valid_t.clone(), true).await;
+    assert!(!oc.assignee_person_valid && !oc.execution_site_confirmed);
+    valid_t.assignee_member_id = Some(foreign_id);
+    let (fc, _) = eval_t(&app, ws, valid_t, true).await;
+    assert!(!fc.assignee_person_valid);
+
+    // AC-2: revocation-first concurrency race (FOR UPDATE vs live HTTP FOR SHARE) -> 0 jobs/credits.
+    let (locked_tx, locked_rx) = tokio::sync::oneshot::channel::<i32>();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+    let app_rev = app.clone();
+    let revoker = tokio::spawn(async move {
+        momo_db::with_tenant_tx(&app_rev, ws, move |conn| {
+            Box::pin(async move {
+                let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *conn).await?;
+                let q = "UPDATE membership SET left_at=now() WHERE workspace_id=$1 AND channel_id=$2 AND member_id=$3";
+                sqlx::query(q).bind(ws).bind(priv_ch).bind(m_ok).execute(&mut *conn).await?;
+                pause_webhooks_for_ineligible_member_in_tx(
+                    conn, ws, Some(priv_ch), m_ok, AssigneePauseReason::ChannelLeft, m_ok, None,
+                ).await?;
+                let _ = locked_tx.send(pid);
+                let _ = release_rx.await;
+                Ok::<_, momo_db::DbError>(())
+            })
+        }).await.unwrap()
+    });
+    let revoker_pid = locked_rx.await.unwrap();
+    let (http_r, url_r) = (http.clone(), h_priv_in.clone());
+    let racer = tokio::spawn(async move {
+        hit(http_r.post(&url_r).json(&json!({"title": "race"})), 201).await;
+    });
+    let q_blk =
+        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))";
+    for _ in 0..500 {
+        if sqlx::query_scalar::<_, bool>(q_blk)
+            .bind(revoker_pid)
+            .fetch_one(&su)
+            .await
+            .unwrap()
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let _ = release_tx.send(());
+    revoker.await.unwrap();
+    racer.await.unwrap();
+    let (rc, rd) = eval_t(&app, ws, load_t(&app, ws, &h_priv_h).await, false).await;
+    assert!(!rc.assignee_person_valid && rd == d_paused);
+    zero_jobs(&su, ws, other_ws).await;
 }

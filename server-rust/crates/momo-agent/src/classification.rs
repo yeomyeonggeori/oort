@@ -223,6 +223,7 @@ pub enum ClassificationSource {
     LegacyCohostedHermes,
     LegacyTeamHosted,
     PromotedFromPersonal,
+    RevertedFromTeam,
 }
 
 impl ClassificationSource {
@@ -238,6 +239,7 @@ impl ClassificationSource {
             Self::LegacyCohostedHermes => "legacy_cohosted_hermes",
             Self::LegacyTeamHosted => "legacy_team_hosted",
             Self::PromotedFromPersonal => "promoted_from_personal",
+            Self::RevertedFromTeam => "reverted_from_team",
         }
     }
 }
@@ -2500,6 +2502,87 @@ pub(crate) async fn apply_personal_to_team_promotion_on_agent_in_tx(
     .bind(ClassificationSource::PromotedFromPersonal.as_str())
     .bind(owner_member_id)
     .bind(detach_subscription)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Complete transfer of a co-managed team agent to full team ownership (#7787 · 승3):
+/// clears `co_managing_owner_id`, closes personal app binding (`connector_owner_human_id`),
+/// and optionally detaches personal subscription fields. Never alters `member.id` or
+/// `owner_only` final-guard columns.
+pub(crate) async fn apply_team_transfer_on_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    detach_subscription: bool,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE agent \
+            SET co_managing_owner_id = NULL, \
+                connector_owner_human_id = NULL, \
+                personal_agent = CASE WHEN $3 THEN false ELSE personal_agent END, \
+                personal_disabled_at = CASE WHEN $3 THEN NULL ELSE personal_disabled_at END, \
+                subscription_device_id = CASE WHEN $3 THEN NULL ELSE subscription_device_id END, \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(detach_subscription)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Detach a retained personal subscription on a transferred team agent (#7787 · 승3).
+pub(crate) async fn detach_personal_subscription_on_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE agent \
+            SET personal_agent = false, \
+                personal_disabled_at = NULL, \
+                subscription_device_id = NULL, \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Revert a promoted team agent back to `personal` (#7787 · 승3):
+/// restores `classification = 'personal'`, records `classification_source = 'reverted_from_team'`,
+/// clears `co_managing_owner_id`, detaches team default AI (`model_source = 'agent'`), and
+/// restores `connector_owner_human_id` only when the owner had retained a suspended personal app.
+pub(crate) async fn apply_revert_to_personal_on_agent_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    restored_connector_owner_id: Option<Uuid>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE agent \
+            SET classification = 'personal', \
+                classification_status = 'classified', \
+                classification_source = $3, \
+                classification_pending_reason = NULL, \
+                co_managing_owner_id = NULL, \
+                model_source = 'agent', \
+                connector_owner_human_id = $4, \
+                classified_at = now(), \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(ClassificationSource::RevertedFromTeam.as_str())
+    .bind(restored_connector_owner_id)
     .execute(&mut *conn)
     .await?;
     Ok(())

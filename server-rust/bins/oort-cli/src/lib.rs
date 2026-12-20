@@ -2,7 +2,7 @@
 //!
 //! `login` (browser approval, or a card token on standard input) · `logout` · `whoami` ·
 //! `channels` · `read` · `post` · `inbox` · `search` · `react` · `dm open` · `members` ·
-//! `mark-read` · `token` · `mcp`. Every command takes `--json`.
+//! `mark-read` · `work list` · `work get` · `token` · `mcp`. Every command takes `--json`.
 //!
 //! This crate links no server crate and installs no logging subscriber: nothing in it can print a
 //! header, and the only thing it ever writes to standard output besides a command's own result
@@ -112,6 +112,7 @@ where
         Command::Dm(args) => commands::dm(&ctx, &args),
         Command::Members(args) => commands::members(&ctx, &args),
         Command::MarkRead(args) => commands::mark_read(&ctx, &args),
+        Command::Work(args) => commands::work(&ctx, &args),
         Command::Token(args) => commands::token(&ctx, &args),
         Command::Mcp => mcp::serve(&ctx),
     };

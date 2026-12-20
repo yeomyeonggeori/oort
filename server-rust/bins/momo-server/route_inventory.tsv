@@ -70,6 +70,7 @@ GET	/v1/status	routes::status::status	-	-
 GET	/v1/workspaces/{ws}	routes::workspaces::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/actions	routes::actions::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-owner-notifications	routes::agent_owner_notifications::list	auth::require_principal	-
+GET	/v1/workspaces/{ws}/agent-ownership-notifications	routes::agent_promotion::list_ownership_notifications	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-port-events	routes::agent_port_events::get_switch	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-runs	routes::agent_runs::active	auth::require_principal	-
 GET	/v1/workspaces/{ws}/agent-runs/{run}	routes::agent_runs::detail	auth::require_principal	-
@@ -297,10 +298,13 @@ POST	/v1/workspaces/{ws}/agents/{agent}/gateway/jobs/{job}/lease/release	routes:
 POST	/v1/workspaces/{ws}/agents/{agent}/gateway/jobs/{job}/lease/renew	routes::agent_gateway::renew_lease	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/model-login	routes::login_relay::model_start	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/model-login/{login_id}/complete	routes::login_relay::model_complete	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agents/{agent}/personal-connections/detach	routes::agent_promotion::detach_personal_connections	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/promotion-proposals	routes::agent_promotion::propose	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/promotion-proposals/{proposal}/decisions	routes::agent_promotion::decide	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/rest	routes::team_agent_lifecycle::rest	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/restore	routes::team_agent_lifecycle::restore	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agents/{agent}/revert-to-personal	routes::agent_promotion::revert_to_personal	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agents/{agent}/transfer-to-team	routes::agent_promotion::transfer_to_team	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/wake	routes::team_agent_lifecycle::wake	auth::require_principal	-
 POST	/v1/workspaces/{ws}/approvals/{approval}/decision	routes::approvals::decide_by_approval	auth::require_principal	-
 POST	/v1/workspaces/{ws}/avatar/uploads	routes::workspace_avatar::avatar_create_upload	auth::require_principal	-
@@ -451,6 +455,7 @@ PUT	/v1/workspaces/{ws}/agents/{agent}/provider-pin	routes::agent_provider_pin::
 PUT	/v1/workspaces/{ws}/agents/{agent}/subscription-fee	routes::usage::put_subscription_fee	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant	routes::agent_team_memory_grants::grant	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out	routes::agent_team_memory_grants::put_owner_opt_out	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/teammate-device-delivery	routes::agent_team_memory_grants::put_teammate_device_delivery	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/media	routes::attachment_media::set_media	auth::require_principal	member_write(rate_limit::MemberWrite::MediaWrite)
 PUT	/v1/workspaces/{ws}/channels/{ch}/closure	routes::dm_closure::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/dm-leave	routes::dm_leave::put	auth::require_principal	-

@@ -1,0 +1,15 @@
+# team-subscription-turns-lockdown (#7757, #7797; ADR-0228 D3 · 로9 구독 차례):
+# momo_app holds SELECT/INSERT/UPDATE on all 4 tables (no DELETE; admin_notification UPDATE is guarded to monotonic read_at only);
+# momo_worker holds SELECT/INSERT/UPDATE on team_subscription_turn and SELECT only on turn_policy & login_state (0 on admin_notification);
+# momo_relay, momo_notifier, and every other role + PUBLIC hold zero privileges.
+team_subscription_turn_policy
+team_subscription_login_state
+team_subscription_turn
+team_subscription_admin_notification
+allow team_subscription_turn_policy momo_app SELECT,INSERT,UPDATE
+allow team_subscription_turn_policy momo_worker SELECT
+allow team_subscription_login_state momo_app SELECT,INSERT,UPDATE
+allow team_subscription_login_state momo_worker SELECT
+allow team_subscription_turn momo_app SELECT,INSERT,UPDATE
+allow team_subscription_turn momo_worker SELECT,INSERT,UPDATE
+allow team_subscription_admin_notification momo_app SELECT,INSERT,UPDATE

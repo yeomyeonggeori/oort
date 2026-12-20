@@ -390,6 +390,7 @@ impl AgentWorker {
                 )
                 .await;
         };
+        trace.requester_member_id = Some(requester.member_id);
         // The switch is off: the member is paused and a straggler closes without a word.
         if !gathered.state.enabled {
             return self
@@ -692,8 +693,8 @@ impl AgentWorker {
                     )
                     .await
                 {
-                    Ok((outcome, channels)) => {
-                        trace.reads.record(&outcome, &channels);
+                    Ok((outcome, channels, floors)) => {
+                        trace.record_read_tool_result(&outcome, &channels, floors);
                         trace.tools.push(name.clone());
                         trace.tool_codes.push(outcome.code());
                         results.push(outcome.render(&name));

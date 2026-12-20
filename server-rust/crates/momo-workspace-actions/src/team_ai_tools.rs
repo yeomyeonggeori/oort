@@ -272,7 +272,12 @@ pub const AUDIT_READ_CHANNELS_MAX: usize = 32;
 /// not see must never leave its id in the row. No text, no query, no argument, no channel name.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReadAudit {
+    /// Capped at [`AUDIT_READ_CHANNELS_MAX`] for the audit JSON row (#5873).
     channels: Vec<Uuid>,
+    /// Full, untruncated set of channels whose content was returned during this turn (#7788),
+    /// used by pre-publish audience/membership/archive/approval rechecks so truncation of the
+    /// audit row can never drop a channel from verification.
+    all_channels: Vec<Uuid>,
     truncated: bool,
     not_found: u32,
     not_visible_here: u32,
@@ -289,9 +294,10 @@ impl ReadAudit {
             }
             ToolOutcome::Data(_) | ToolOutcome::Document { .. } => {
                 for id in channels {
-                    if self.channels.contains(id) {
+                    if self.all_channels.contains(id) {
                         continue;
                     }
+                    self.all_channels.push(*id);
                     if self.channels.len() >= AUDIT_READ_CHANNELS_MAX {
                         self.truncated = true;
                     } else {
@@ -301,6 +307,12 @@ impl ReadAudit {
             }
             _ => {}
         }
+    }
+
+    /// Full, untruncated list of channels whose content was returned during this turn
+    /// (ids only, deduplicated, in reading order). Never capped at [`AUDIT_READ_CHANNELS_MAX`].
+    pub fn all_channels(&self) -> &[Uuid] {
+        &self.all_channels
     }
 
     /// The audit row's `reads` value.
@@ -340,6 +352,33 @@ pub async fn load_scope_in_tx(
     requester: Uuid,
     reply_channel: Uuid,
 ) -> Result<ReadScope, DbError> {
+    // ADR-0229 D2 R32 · D3 (#7788): the helper cross-channel read exception applies ONLY to this
+    // workspace's designated team AI helper running on the server — never an ordinary agent and
+    // never a hosted external connection.
+    let is_helper = momo_messaging::team_ai_alias::is_team_ai_member_in_tx(
+        conn,
+        workspace_id,
+        helper_member_id,
+    )
+    .await?;
+    let has_external_connection: bool = sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM hosted_agent_connection hc \
+            WHERE hc.workspace_id = $1 AND hc.agent_member_id = $2 \
+              AND hc.status <> 'disconnected')",
+    )
+    .bind(workspace_id)
+    .bind(helper_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !is_helper || has_external_connection {
+        return Ok(ReadScope {
+            workspace_id,
+            requester,
+            reply_channel,
+            audience: Audience::Channels(BTreeSet::new()),
+        });
+    }
     if is_helper_dm_with_in_tx(conn, helper_member_id, requester, reply_channel).await? {
         return Ok(ReadScope {
             workspace_id,
@@ -367,6 +406,44 @@ pub async fn load_scope_in_tx(
         reply_channel,
         audience: Audience::Channels(allowed),
     })
+}
+
+/// Pre-publish recheck (#7788 · ADR-0229 D1-5 · D2 R32 · D3): verify that the helper identity,
+/// reply room, requester membership, channel liveness (unarchived), and room audience STILL permit
+/// every channel read during the turn before posting the answer.
+pub async fn verify_read_channels_still_allowed_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    helper_member_id: Uuid,
+    requester: Uuid,
+    reply_channel: Uuid,
+    read_channels: &[Uuid],
+) -> Result<bool, DbError> {
+    if momo_messaging::channel_archived_in_tx(conn, reply_channel).await?
+        || !is_channel_member(conn, reply_channel, requester).await?
+    {
+        return Ok(false);
+    }
+    let scope = load_scope_in_tx(
+        conn,
+        workspace_id,
+        helper_member_id,
+        requester,
+        reply_channel,
+    )
+    .await?;
+    if !scope.audience.allows(reply_channel) {
+        return Ok(false);
+    }
+    for &ch in read_channels {
+        if !scope.audience.allows(ch)
+            || !is_channel_member(conn, ch, requester).await?
+            || momo_messaging::channel_archived_in_tx(conn, ch).await?
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Whether `reply_channel` is the team AI's own 1:1 DM with `requester` — the one room where the
@@ -1714,6 +1791,9 @@ mod read_audit_tests {
             AUDIT_READ_CHANNELS_MAX
         );
         assert_eq!(json["truncated"], serde_json::json!(true));
+        // #7788: full channel list for pre-publish recheck is NEVER truncated by the audit cap.
+        assert_eq!(audit.all_channels().len(), AUDIT_READ_CHANNELS_MAX + 10);
+        assert_eq!(audit.all_channels(), many.as_slice());
         // the largest this value can be: 32 uuids (38 bytes each with quotes and comma) + fixed keys
         let bytes = json.to_string().len();
         assert!(bytes <= 1_400, "reads value is {bytes} bytes");

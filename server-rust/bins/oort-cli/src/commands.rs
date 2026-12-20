@@ -1,5 +1,5 @@
 //! `logout` · `whoami` · `channels` · `read` · `post` · `inbox` · `search` · `react` ·
-//! `dm open` · `members` · `mark-read` · `token`.
+//! `dm open` · `members` · `mark-read` · `work list` · `work get` · `token`.
 //!
 //! Every command prints **one** document in `--json` mode (`schema` first, unknown fields only
 //! ever added) and short readable lines otherwise. No command but `token` can print a secret:
@@ -14,12 +14,12 @@ use uuid::Uuid;
 use crate::api::{
     parse_json, Channel, ChannelsPage, InboxItem, InboxItemRead, InboxPage, Message, MessagePage,
     OpenDmResponse, ReactionDelta, ReadState, Reply, RosterMember, RosterPage, Route, SearchHit,
-    SearchPage, SelfInfo,
+    SearchPage, SelfInfo, WorkItem, WorkItemCounts, WorkItemListPage, WorkItemResponse,
 };
 use crate::channel_name::fold_channel_name;
 use crate::cli::{
     DmArgs, DmCommand, InboxArgs, MarkReadArgs, MembersArgs, PostArgs, ReactArgs, ReadArgs,
-    SearchArgs, TokenArgs,
+    SearchArgs, TokenArgs, WorkArgs, WorkCommand,
 };
 use crate::error::{CliError, Kind};
 use crate::output::{note, print_json, rfc3339, sanitize, short_id};
@@ -993,5 +993,138 @@ pub fn mark_read(ctx: &Ctx, args: &MarkReadArgs) -> Result<(), CliError> {
             "missing_target",
             "채널과 `--seq` 또는 `--inbox <항목 id>` 중 하나를 적어 주세요.",
         )),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkListDoc<'a> {
+    schema: &'static str,
+    work_items: &'a [WorkItem],
+    counts: &'a WorkItemCounts,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_cursor: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkGetDoc<'a> {
+    schema: &'static str,
+    work_item: &'a WorkItem,
+}
+
+fn parse_work_number(raw: &str) -> Result<i64, CliError> {
+    let ok = !raw.is_empty()
+        && raw.len() <= 19
+        && raw.bytes().all(|b| b.is_ascii_digit())
+        && !raw.starts_with('0');
+    ok.then(|| raw.parse::<i64>().ok())
+        .flatten()
+        .ok_or_else(|| CliError::usage("invalid_number", "업무 번호는 1 이상의 자연수여야 해요."))
+}
+
+pub fn work(ctx: &Ctx, args: &WorkArgs) -> Result<(), CliError> {
+    let list = match &args.command {
+        WorkCommand::List(list) => list,
+        WorkCommand::Get(get) => return work_get(ctx, get),
+    };
+    if list.limit.is_some_and(|n| !(1..=100).contains(&n)) {
+        return Err(CliError::usage(
+            "invalid_limit",
+            "--limit은 1에서 100 사이여야 해요.",
+        ));
+    }
+    if list.cursor.as_deref().is_some_and(|c| c.trim().is_empty()) {
+        return Err(CliError::usage("invalid_cursor", "--cursor가 비어 있어요."));
+    }
+    let mut active = Active::resolve(ctx)?;
+    let mut query = Vec::new();
+    if let Some(limit) = list.limit {
+        query.push(("limit", limit.to_string()));
+    }
+    if let Some(cursor) = &list.cursor {
+        query.push(("cursor", cursor.clone()));
+    }
+    let path = active.path(Route::WorkItems, None, None);
+    let page: WorkItemListPage = parse_json(&active.get(ctx, &path, &query)?)?;
+    if ctx.json {
+        return emit(&WorkListDoc {
+            schema: "oort.cli.work.list.v1",
+            work_items: &page.work_items,
+            counts: &page.counts,
+            next_cursor: page.next_cursor.as_deref(),
+        });
+    }
+    if page.work_items.is_empty() {
+        crate::outln!("(업무가 없어요)");
+    }
+    for item in &page.work_items {
+        let st = sanitize(item.open_status.as_deref().unwrap_or(&item.state));
+        let via = if item.created_via.as_deref() == Some("dev") {
+            " (명령줄에서)"
+        } else {
+            ""
+        };
+        let (ch, who) = (
+            short_id(&item.home_channel_id),
+            short_id(&item.assignee_member_id),
+        );
+        let title = sanitize(&item.title);
+        crate::outln!("#{}\t{st}\t{ch}\t{who}{via}\t{title}", item.number);
+    }
+    if let Some(cursor) = &page.next_cursor {
+        note(&format!("다음 쪽: --cursor {}", sanitize(cursor)));
+    }
+    Ok(())
+}
+
+fn work_get(ctx: &Ctx, get: &crate::cli::WorkGetArgs) -> Result<(), CliError> {
+    let number = parse_work_number(&get.number)?;
+    let mut active = Active::resolve(ctx)?;
+    let path = Route::WorkItem.fill_work_item(&active.workspace_id, number);
+    let page: WorkItemResponse = parse_json(&active.get(ctx, &path, &[])?)?;
+    if ctx.json {
+        return emit(&WorkGetDoc {
+            schema: "oort.cli.work.get.v1",
+            work_item: &page.work_item,
+        });
+    }
+    let item = &page.work_item;
+    let st = sanitize(item.open_status.as_deref().unwrap_or(&item.state));
+    let via = if item.created_via.as_deref() == Some("dev") {
+        " (명령줄에서)"
+    } else {
+        ""
+    };
+    crate::outln!("#{}\t{}{via}", item.number, sanitize(&item.title));
+    crate::outln!("상태: {st} ({})", sanitize(&item.state));
+    crate::outln!("채널: {}", item.home_channel_id);
+    crate::outln!("담당: {}", item.assignee_member_id);
+    if let Some(due) = &item.due_date {
+        crate::outln!("기한: {}", sanitize(due));
+    }
+    if let Some(desc) = &item.description {
+        crate::outln!("설명: {}", sanitize(desc));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_work_number;
+
+    #[test]
+    fn parse_work_number_accepts_positive_decimals_and_refuses_path_injection() {
+        assert_eq!(parse_work_number("1").unwrap(), 1);
+        assert_eq!(parse_work_number("9223372036854775807").unwrap(), i64::MAX);
+        let bads = "|0|01|-1|+1|#1|abc|1/close|../channels|1?limit=1|1#frag| 1|9223372036854775808";
+        for bad in bads.split('|') {
+            let err = parse_work_number(bad).expect_err(bad);
+            assert_eq!(
+                (err.code.as_str(), err.exit_code()),
+                ("invalid_number", 2),
+                "{bad}"
+            );
+        }
     }
 }

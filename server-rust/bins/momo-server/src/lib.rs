@@ -2825,8 +2825,9 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/agents/{agent}/classification-confirmations",
             post(routes::agent_classification::confirm),
         )
-        // #7756 (ADR-0229 D1-4 · R13~R15 · D3) — personal-to-team agent promotion.
-        // Full human app session only; behind `agent_promotion_enabled` (default off).
+        // #7756 (ADR-0229 D1-4 · R13~R15 · D3) & #7787 (R16 · ADR-0198 D9) —
+        // personal-to-team agent promotion, team transfer, revert to personal, and
+        // former-owner personal connection detach. Full human app session only.
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/promotion-proposals",
             post(routes::agent_promotion::propose),
@@ -2834,6 +2835,22 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/promotion-proposals/{proposal}/decisions",
             post(routes::agent_promotion::decide),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/transfer-to-team",
+            post(routes::agent_promotion::transfer_to_team),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/revert-to-personal",
+            post(routes::agent_promotion::revert_to_personal),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/personal-connections/detach",
+            post(routes::agent_promotion::detach_personal_connections),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agent-ownership-notifications",
+            get(routes::agent_promotion::list_ownership_notifications),
         )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}",
@@ -2934,6 +2951,10 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out",
             put(routes::agent_team_memory_grants::put_owner_opt_out),
+        )
+        .route(
+            "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/teammate-device-delivery",
+            put(routes::agent_team_memory_grants::put_teammate_device_delivery),
         )
         .route(
             "/v1/workspaces/{ws}/agents/{agent}/provider-pin",

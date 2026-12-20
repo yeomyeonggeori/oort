@@ -18,8 +18,10 @@ pub const SIGNAL_RUNS_PER_ADDRESS_HOURLY: i64 = 6;
 pub const SIGNAL_RUNS_PER_ADDRESS_DAILY: i64 = 30;
 /// Signal runs one agent may take in the last day, across all addresses.
 pub const SIGNAL_RUNS_PER_AGENT_DAILY: i64 = 60;
-/// Signal PRs one address may open in the last day (server ceiling, ADR-0235 D2 · D9).
+/// Signal PRs one address may open in the last 24 hours (server ceiling, ADR-0235 D2 · D9 · P5 · S8).
 pub const SIGNAL_PRS_PER_ADDRESS_DAILY: i64 = 5;
+/// Open signal PRs allowed per repository at one time (ADR-0235 D9 · P5 · S8).
+pub const SIGNAL_OPEN_PRS_PER_REPO: i64 = 10;
 
 /// Per-address run and PR limits, always bounded by the server ceilings (ADR-0235 D2 · D9, #7786).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,6 +144,46 @@ pub fn signal_run_limit_with(
     SignalLimitDecision::WithinLimits
 }
 
+/// Signal PRs already recorded for this address (last 24h) and repository (currently open).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SignalPrCounts {
+    pub address_last_day: i64,
+    pub repo_open: i64,
+}
+
+/// Which PR ceiling the next PR would cross (ADR-0235 D9 · S8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalPrLimitHit {
+    AddressDaily,
+    RepoOpen,
+}
+
+/// The verdict of [`signal_pr_limit`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalPrLimitDecision {
+    WithinLimits,
+    RefusePr(SignalPrLimitHit),
+}
+
+impl SignalPrLimitDecision {
+    pub fn refuses_pr(self) -> bool {
+        matches!(self, Self::RefusePr(_))
+    }
+}
+
+/// Would one more signal PR cross a ceiling? Counts equal to the ceiling are full
+/// (6th PR in 24h for an address or 11th open PR in a repository is refused).
+/// When both are crossed, address daily is reported first.
+pub fn signal_pr_limit(counts: SignalPrCounts) -> SignalPrLimitDecision {
+    if counts.address_last_day >= SIGNAL_PRS_PER_ADDRESS_DAILY {
+        return SignalPrLimitDecision::RefusePr(SignalPrLimitHit::AddressDaily);
+    }
+    if counts.repo_open >= SIGNAL_OPEN_PRS_PER_REPO {
+        return SignalPrLimitDecision::RefusePr(SignalPrLimitHit::RepoOpen);
+    }
+    SignalPrLimitDecision::WithinLimits
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,6 +273,48 @@ mod tests {
         assert_eq!(
             signal_run_limit(counts(0, 30, 60)),
             SignalLimitDecision::HoldJob(SignalLimitHit::AddressDaily)
+        );
+    }
+
+    #[test]
+    fn pr_ceilings_are_five_per_address_day_and_ten_open_per_repo() {
+        assert_eq!(
+            signal_pr_limit(SignalPrCounts {
+                address_last_day: 4,
+                repo_open: 9,
+            }),
+            SignalPrLimitDecision::WithinLimits
+        );
+        assert!(!signal_pr_limit(SignalPrCounts {
+            address_last_day: 4,
+            repo_open: 9,
+        })
+        .refuses_pr());
+        assert_eq!(
+            signal_pr_limit(SignalPrCounts {
+                address_last_day: 5,
+                repo_open: 0,
+            }),
+            SignalPrLimitDecision::RefusePr(SignalPrLimitHit::AddressDaily)
+        );
+        assert!(signal_pr_limit(SignalPrCounts {
+            address_last_day: 5,
+            repo_open: 0,
+        })
+        .refuses_pr());
+        assert_eq!(
+            signal_pr_limit(SignalPrCounts {
+                address_last_day: 0,
+                repo_open: 10,
+            }),
+            SignalPrLimitDecision::RefusePr(SignalPrLimitHit::RepoOpen)
+        );
+        assert_eq!(
+            signal_pr_limit(SignalPrCounts {
+                address_last_day: 5,
+                repo_open: 10,
+            }),
+            SignalPrLimitDecision::RefusePr(SignalPrLimitHit::AddressDaily)
         );
     }
 

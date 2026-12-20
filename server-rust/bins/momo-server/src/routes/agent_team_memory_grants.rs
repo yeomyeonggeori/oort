@@ -38,13 +38,14 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use chrono::Utc;
 use momo_agent::{
-    apply_admin_team_memory_grant_in_tx, apply_owner_team_memory_opt_out_in_tx,
-    authorize_team_memory_admin, authorize_team_memory_status_read,
-    get_agent_team_memory_grant_view_in_tx, list_agent_team_memory_grants_in_tx,
-    member_qualification_in_tx, team_memory_admin_notification_broadcast_payload,
-    AgentTeamMemoryGrantView, RegistrationCallerRole, TeamMemoryAdminCaller, TeamMemoryAdminNotice,
-    TeamMemoryGrantAuditKind, TeamMemoryGrantRefusal, TeamMemoryOwnerCaller,
-    AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT, CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED,
+    apply_admin_team_memory_grant_in_tx, apply_admin_teammate_device_delivery_in_tx,
+    apply_owner_team_memory_opt_out_in_tx, authorize_team_memory_admin,
+    authorize_team_memory_status_read, get_agent_team_memory_grant_view_in_tx,
+    list_agent_team_memory_grants_in_tx, member_qualification_in_tx,
+    team_memory_admin_notification_broadcast_payload, AgentTeamMemoryGrantView,
+    RegistrationCallerRole, TeamMemoryAdminCaller, TeamMemoryAdminNotice, TeamMemoryGrantAuditKind,
+    TeamMemoryGrantRefusal, TeamMemoryOwnerCaller, AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT,
+    CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED, CODE_TEAM_MEMORY_DEVICE_DELIVERY_NOT_LOCAL_MACHINE,
 };
 use momo_auth::{active_workspace_role, Principal, PrincipalKind, WorkspaceRole};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -103,6 +104,11 @@ fn map_refusal(refusal: TeamMemoryGrantRefusal) -> ApiError {
             CODE_TEAM_MEMORY_ADMIN_GRANT_REQUIRED,
             "workspace admin team memory grant is required before the owner can resume",
         ),
+        TeamMemoryGrantRefusal::DeviceDeliveryRequiresLocalPersonalAgent => ApiError::coded(
+            StatusCode::CONFLICT,
+            CODE_TEAM_MEMORY_DEVICE_DELIVERY_NOT_LOCAL_MACHINE,
+            "separate teammate device delivery applies only to a confirmed personal local_machine agent",
+        ),
         TeamMemoryGrantRefusal::AgentNotFound => ApiError::not_found("agent not found"),
     }
 }
@@ -115,6 +121,12 @@ fn map_refusal(refusal: TeamMemoryGrantRefusal) -> ApiError {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PutOwnerTeamMemoryOptOutRequest {
     pub opted_out: bool,
+}
+
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PutTeammateDeviceDeliveryRequest {
+    pub allowed: bool,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -152,6 +164,7 @@ pub struct AgentTeamMemoryGrantDto {
     pub owner_opted_out: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner_opted_out_at_ms: Option<i64>,
+    pub teammate_device_delivery_allowed: bool,
     pub can_read_team_memory: bool,
 }
 
@@ -200,6 +213,7 @@ fn grant_dto(view: &AgentTeamMemoryGrantView) -> AgentTeamMemoryGrantDto {
         .as_ref()
         .and_then(|g| g.owner_opted_out_at)
         .map(epoch_ms);
+    let teammate_device_delivery_allowed = view.teammate_device_delivery_effective;
 
     let (model_name, model_unknown_reason) = view.model.to_wire_fields();
 
@@ -231,6 +245,7 @@ fn grant_dto(view: &AgentTeamMemoryGrantView) -> AgentTeamMemoryGrantDto {
         revoked_at_ms,
         owner_opted_out,
         owner_opted_out_at_ms,
+        teammate_device_delivery_allowed,
         can_read_team_memory: view.can_read_team_memory,
     }
 }
@@ -615,6 +630,83 @@ pub async fn put_owner_opt_out(
     }))
 }
 
+/// `PUT /v1/workspaces/{ws}/agents/{agent}/team-memory-grant/teammate-device-delivery` —
+/// R55/R57 workspace admin toggle for separate teammate-invoked team-memory delivery to a
+/// confirmed personal `local_machine` agent (#7788 · ADR-0228 로5).
+pub async fn put_teammate_device_delivery(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path((workspace, agent)): Path<(String, String)>,
+    Json(request): Json<PutTeammateDeviceDeliveryRequest>,
+) -> Result<Json<AgentTeamMemoryGrantMutationResponse>, ApiError> {
+    let workspace_id =
+        require_full_human_session(&principal, full_person_session.as_ref(), &workspace)?;
+    let agent_member_id = path_uuid(&agent, "invalid agent id")?;
+    let actor_member_id = principal.member_id;
+    let via_token_id = audit_via_token_id(&principal);
+    let is_human = principal.kind == PrincipalKind::Human;
+    let is_full_session = full_person_session.is_some();
+    let caller_workspace_id = principal.workspace_id;
+    let requested_allowed = request.allowed;
+
+    let outcome: DbRejectable<(AgentTeamMemoryGrantView, bool)> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let role = active_workspace_role(conn, workspace_id, actor_member_id).await?;
+                if let Err(refusal) = authorize_team_memory_admin(TeamMemoryAdminCaller {
+                    is_human,
+                    is_full_person_session: is_full_session,
+                    caller_workspace_id,
+                    target_workspace_id: workspace_id,
+                    workspace_role_in_target: role.map(to_caller_role),
+                }) {
+                    return Ok(Err(map_refusal(refusal)));
+                }
+
+                let mutation = match apply_admin_teammate_device_delivery_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                    actor_member_id,
+                    requested_allowed,
+                )
+                .await?
+                {
+                    Ok(mutation) => mutation,
+                    Err(refusal) => return Ok(Err(map_refusal(refusal))),
+                };
+
+                let changed = if let Some(audit_kind) = mutation.audit_kind {
+                    let entry = build_grant_audit(
+                        workspace_id,
+                        actor_member_id,
+                        via_token_id,
+                        audit_kind,
+                        &mutation.view,
+                    );
+                    write_audit(conn, &entry).await?;
+                    true
+                } else {
+                    false
+                };
+
+                Ok(Ok((mutation.view, changed)))
+            })
+        })
+        .await;
+
+    let (view, changed) = settle_db(
+        "agent_team_memory_grants.put_teammate_device_delivery",
+        outcome,
+    )?;
+    Ok(Json(AgentTeamMemoryGrantMutationResponse {
+        schema: SCHEMA_SINGLE,
+        grant: grant_dto(&view),
+        changed,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -675,7 +767,18 @@ mod tests {
                 owner_opted_out: false,
                 owner_opted_out_by: None,
                 owner_opted_out_at: None,
+                approved_execution_place: Some("local_machine".to_string()),
+                approved_connection_id: None,
+                approved_device_id: Some("member_host".to_string()),
+                approved_model_fingerprint: Some("member-host".to_string()),
+                teammate_device_delivery_allowed: false,
+                teammate_device_delivery_by: None,
+                teammate_device_delivery_at: None,
+                teammate_device_delivery_device_id: None,
+                teammate_device_delivery_model: None,
+                teammate_device_delivery_connection_id: None,
             }),
+            teammate_device_delivery_effective: false,
             can_read_team_memory: true,
         };
 

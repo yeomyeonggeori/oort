@@ -43,6 +43,7 @@ fn scopes() -> Value {
         "dev:dms:open",
         "dev:read-state:write",
         "dev:members:read",
+        "dev:work:read",
     ])
 }
 
@@ -768,6 +769,53 @@ fn every_command_prints_its_json_document_and_no_secret() {
         })
     );
 
+    // work list (limit 1 + next page with limit 100 & cursor + bad cursor)
+    let out = run("work", &["work", "list", "--limit", "1", "--json"], None);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let expected = json!({
+        "schema": "oort.cli.work.list.v1",
+        "workItems": [work_item_fixture(WORK_ITEM_2, 2, "업무 둘")],
+        "counts": {"open": 2, "done": 0}, "nextCursor": "2",
+    });
+    assert_eq!(json_of(&stdout(&out)), expected);
+    let p2_a = ["work", "list", "--limit", "100", "--cursor", "2", "--json"];
+    let out = run("work p2", &p2_a, None);
+    assert_eq!(code(&out), 0, "{}", stderr(&out));
+    let p2 = json_of(&stdout(&out));
+    assert_eq!(p2["workItems"][0]["number"], 1);
+    assert!(p2.get("nextCursor").is_none());
+    let reqs = mock.requests();
+    let wq = reqs.last().unwrap().query_map();
+    assert_eq!((wq["limit"].as_str(), wq["cursor"].as_str()), ("100", "2"));
+    let bad_a = ["work", "list", "--cursor", "bad", "--json"];
+    let bad = run("work bad", &bad_a, None);
+    assert_eq!(code(&bad), 1);
+    assert_eq!(json_of(&stderr(&bad))["status"], 400);
+
+    // work get (two reads hit only GET .../work-items/2; 0 list, 0 writes)
+    let before = mock.requests().len();
+    let expected_get = json!({
+        "schema": "oort.cli.work.get.v1",
+        "workItem": work_item_detail_fixture(WORK_ITEM_2, 2, "업무 둘"),
+    });
+    for label in ["work get 1", "work get 2"] {
+        let out = run(label, &["work", "get", "2", "--json"], None);
+        assert_eq!(code(&out), 0, "{label}: {}", stderr(&out));
+        assert_eq!(json_of(&stdout(&out)), expected_get, "{label}");
+    }
+    let after_get = mock.requests();
+    let get_reqs = &after_get[before..];
+    assert_eq!(get_reqs.len(), 2);
+    for req in get_reqs {
+        assert_eq!(req.method, "GET");
+        assert_eq!(req.path, format!("/v1/workspaces/{WS}/work-items/2"));
+        assert!(req.query.is_empty() && req.body.is_empty());
+    }
+    let missing = run("work get missing", &["work", "get", "999", "--json"], None);
+    assert_eq!(code(&missing), 5);
+    assert!(stdout(&missing).is_empty());
+    assert_eq!(json_of(&stderr(&missing))["status"], 404);
+
     // the human forms print readable lines and no secret
     for (label, args) in [
         ("whoami", vec!["whoami"]),
@@ -785,6 +833,8 @@ fn every_command_prints_its_json_document_and_no_secret() {
             vec!["mark-read", CHANNEL, "--seq", "14"],
         ),
         ("mark-read inbox", vec!["mark-read", "--inbox", INBOX_ITEM]),
+        ("work list", vec!["work", "list"]),
+        ("work get", vec!["work", "get", "2"]),
     ] {
         let out = run(&format!("{label} (text)"), &args, None);
         assert_eq!(code(&out), 0, "{label}: {}", stderr(&out));
@@ -794,6 +844,11 @@ fn every_command_prints_its_json_document_and_no_secret() {
             "{label} printed JSON without --json"
         );
     }
+    let work_text = stdout(&run("work get text", &["work", "get", "2"], None));
+    assert!(
+        work_text.contains("#2\t업무 둘") && work_text.contains(CHANNEL),
+        "{work_text}"
+    );
     let text = run("read (text)", &["read", CHANNEL], None);
     let lines = stdout(&text);
     assert!(lines.contains("(명령줄에서)"), "{lines}");
@@ -966,6 +1021,9 @@ fn statuses_map_to_the_exit_codes_and_the_error_document() {
         vec!["read", "--json"],
         vec!["frobnicate", "--json"],
         vec!["read", "x", "--limit", "999", "--json"],
+        vec!["work", "list", "--limit", "0", "--json"],
+        vec!["work", "list", "--limit", "101", "--json"],
+        vec!["work", "list", "--cursor", "", "--json"],
     ] {
         let out = home.command().args(&args).output().expect("run");
         assert_eq!(code(&out), 2, "{args:?}: {}", stderr(&out));
@@ -975,6 +1033,22 @@ fn statuses_map_to_the_exit_codes_and_the_error_document() {
             "{args:?}"
         );
     }
+    // malformed numbers never dial any route (0 requests even with token + server)
+    let silent = Mock::start(|_| Response::json(200, &json!({})));
+    for bad in "|0|01|abc|1/close|../channels|1?limit=1|1#frag|-1".split('|') {
+        let mut cmd = home.command();
+        cmd.env("OORT_TOKEN", card())
+            .args(["work", "get", "--json", "--server", &silent.origin()]);
+        if bad.starts_with('-') {
+            cmd.arg("--");
+        }
+        let out = cmd.arg(bad).output().expect("run");
+        assert_eq!(code(&out), 2, "{bad}: {}", stderr(&out));
+        assert!(stdout(&out).is_empty(), "{bad}");
+        let err = json_of(&stderr(&out));
+        assert_eq!(err["schema"], "oort.cli.error.v1", "{bad}");
+    }
+    assert_eq!(silent.count(), 0, "bad numbers never hit the server");
     // help and version succeed and say which crate this is (ADR-0216 D10 rule 3)
     let version = home.run(&["--version"]);
     assert_eq!(code(&version), 0);
@@ -1132,7 +1206,7 @@ fn logout_does_not_touch_an_env_token_and_does_not_fail_with_no_login() {
 
 #[test]
 fn new_commands_follow_the_exit_code_table_for_missing_scope_rate_limit_and_no_login() {
-    let invocations: [(&str, Vec<&str>); 7] = [
+    let invocations: [(&str, Vec<&str>); 9] = [
         ("search", vec!["search", "검색"]),
         ("react add", vec!["react", MSG_12, "👍"]),
         ("react remove", vec!["react", MSG_12, "👍", "--remove"]),
@@ -1143,6 +1217,8 @@ fn new_commands_follow_the_exit_code_table_for_missing_scope_rate_limit_and_no_l
             vec!["mark-read", CHANNEL, "--seq", "14"],
         ),
         ("mark-read inbox", vec!["mark-read", "--inbox", INBOX_ITEM]),
+        ("work list", vec!["work", "list"]),
+        ("work get", vec!["work", "get", "2"]),
     ];
 
     // 1. No login → exit 3 (`login_required`)

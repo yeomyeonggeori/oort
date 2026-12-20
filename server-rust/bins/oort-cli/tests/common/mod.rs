@@ -28,6 +28,8 @@ pub const ROOT: &str = "44444444-4444-4444-8444-444444444444";
 pub const DM_CHANNEL: &str = "66666666-6666-4666-8666-666666666666";
 pub const INBOX_ITEM: &str = "77777777-7777-4777-8777-777777777777";
 pub const MSG_12: &str = "aaaaaaaa-0000-4000-8000-000000000012";
+pub const WORK_ITEM_2: &str = "bbbbbbbb-0000-4000-8000-000000000002";
+pub const WORK_ITEM_1: &str = "bbbbbbbb-0000-4000-8000-000000000001";
 
 /// 43 characters from the envelope alphabet, distinctive enough to grep for.
 pub const CARD_SECRET: &str = "CARDsecretCARDsecretCARDsecretCARDsecret123";
@@ -496,6 +498,7 @@ pub fn self_info(kind: &str) -> Value {
             "dev:dms:open",
             "dev:read-state:write",
             "dev:members:read",
+            "dev:work:read",
         ],
         "channelRestricted": false,
         "createdAtMs": 1_793_179_800_000_i64,
@@ -552,6 +555,21 @@ pub fn printed_message(
         message["sentVia"] = json!(via);
     }
     message
+}
+
+pub fn work_item_fixture(id: &str, number: i64, title: &str) -> Value {
+    json!({
+        "id": id, "number": number, "title": title, "homeChannelId": CHANNEL, "state": "open",
+        "assigneeMemberId": MEMBER, "requestedByMemberId": MEMBER, "onBehalfOfMemberId": MEMBER,
+        "createdByMemberId": MEMBER, "createdAtMs": 1_793_179_800_000_i64 + number,
+        "openStatus": "planned", "createdVia": "dev", "activity": "none",
+    })
+}
+
+pub fn work_item_detail_fixture(id: &str, number: i64, title: &str) -> Value {
+    let mut item = work_item_fixture(id, number, title);
+    item.as_object_mut().expect("object").remove("activity");
+    item
 }
 
 /// The routes of ADR-0216 D4 L1–L7 for the token `expected`, with fixed answers.
@@ -785,6 +803,41 @@ pub fn dev_api(expected: String) -> impl Fn(&Request) -> Response + Send + Sync 
                         "unreadCount": 0,
                     }),
                 )
+            }
+            ("GET", p) if p == format!("{base}/work-items") => {
+                let q = request.query_map();
+                if q.keys().any(|k| k != "limit" && k != "cursor") {
+                    return Response::json(400, &json!({"error": {"message": "bad query"}}));
+                }
+                let counts = json!({"open": 2, "done": 0});
+                match q.get("cursor").map(String::as_str) {
+                    None => {
+                        let mut item = work_item_fixture(WORK_ITEM_2, 2, "업무 둘");
+                        item["closedVia"] = Value::Null;
+                        let body =
+                            json!({"workItems": [item], "counts": counts, "nextCursor": "2"});
+                        Response::json(200, &body)
+                    }
+                    Some("2") => {
+                        let item = work_item_fixture(WORK_ITEM_1, 1, "업무 하나");
+                        Response::json(200, &json!({"workItems": [item], "counts": counts}))
+                    }
+                    Some(_) => {
+                        Response::json(400, &json!({"error": {"message": "invalid cursor"}}))
+                    }
+                }
+            }
+            ("GET", p) if p == format!("{base}/work-items/2") => {
+                if !request.query.is_empty() || !request.body.is_empty() {
+                    return Response::json(400, &json!({"error": {"message": "path only"}}));
+                }
+                let mut item = work_item_detail_fixture(WORK_ITEM_2, 2, "업무 둘");
+                item["closedVia"] = Value::Null;
+                Response::json(200, &json!({"workItem": item}))
+            }
+            ("GET", p) if p == format!("{base}/work-items/1") => {
+                let item = work_item_detail_fixture(WORK_ITEM_1, 1, "업무 하나");
+                Response::json(200, &json!({"workItem": item}))
             }
             _ => Response::json(404, &json!({"error": {"message": "not found"}})),
         }
