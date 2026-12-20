@@ -3,12 +3,9 @@ import { arrayField, num, record, str, stringArrayField, WireShapeError } from "
 // Memory topic list & pagination (ADR-0196 증보 2026-12-02 기1·기2, #7817).
 // All four fields are judged in Postgres before grouping/slicing; empty pages
 // with `nextCursor` are followed until a visible topic or the last page arrives,
-// and `itemCount` is a cap-bounded lower bound, never an exact total.
-export const MEMORY_TOPIC_LIST_JUDGMENT_CAP = 300;
-export const MEMORY_TOPIC_DETAIL_JUDGMENT_CAP = 1500;
+// and `itemCount` is always a cap-bounded lower bound, never an exact total.
 const DEFAULT_MAX_EMPTY_PAGES = 20;
 
-export type MemoryTopicReadScope = "list" | "detail";
 export interface MemoryTopicEvidenceRef { itemId: string; messageId: string; channelId: string; seq: number }
 export interface MemoryTopic {
   id: string; channelId: string; parentId?: string; depth: number; name: string; path: string[];
@@ -22,12 +19,19 @@ export interface ListMemoryTopicsOptions { cursor?: string; limit?: number; sign
 export interface ReadMemoryTopicsPageOptions extends ListMemoryTopicsOptions { maxEmptyPages?: number }
 export interface ChannelMemoryTopicReadResult extends ChannelMemoryTopicPage { hasMore: boolean; pagesRead: number }
 export interface WorkspaceMemoryTopicReadResult extends WorkspaceMemoryTopicPage { hasMore: boolean; pagesRead: number }
-export interface MemoryTopicItemCountView { readonly confirmedCount: number; readonly atCap: boolean; readonly isExactTotal: false }
+export interface MemoryTopicItemCountView {
+  readonly confirmedCount: number;
+  readonly isLowerBound: true;
+  readonly isExactTotal: false;
+}
 
-/** `itemCount` stops at the server's judgment cap without exposing hidden counts; never an exact total. */
-export function describeMemoryTopicItemCount(itemCount: number, scope: MemoryTopicReadScope = "list"): MemoryTopicItemCountView {
-  const cap = scope === "detail" ? MEMORY_TOPIC_DETAIL_JUDGMENT_CAP : MEMORY_TOPIC_LIST_JUDGMENT_CAP;
-  return { confirmedCount: itemCount, atCap: itemCount >= cap, isExactTotal: false };
+/**
+ * `itemCount` is the visible items confirmed within the server's per-request
+ * judgment cap (OpenAPI: a lower bound, never the cap value or a hidden count).
+ * Clients must never infer a cap threshold from the number or present it as an exact total.
+ */
+export function describeMemoryTopicItemCount(itemCount: number): MemoryTopicItemCountView {
+  return { confirmedCount: itemCount, isLowerBound: true, isExactTotal: false };
 }
 
 export function parseMemoryTopicEvidenceRef(value: unknown): MemoryTopicEvidenceRef | null {
@@ -102,6 +106,18 @@ function withoutCursor<TPage extends { nextCursor?: string }>(page: TPage): TPag
   return copy;
 }
 
+function createAbortError(message = "The operation was aborted."): Error {
+  if (typeof DOMException === "function") return new DOMException(message, "AbortError");
+  const error = new Error(message);
+  error.name = "AbortError";
+  return error;
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  throw signal.reason !== undefined ? signal.reason : createAbortError();
+}
+
 /** Follow `nextCursor` past empty pages until a visible topic or the last page arrives. */
 export async function followEmptyTopicPages<TPage extends { nextCursor?: string }>(
   fetchPage: (cursor: string | undefined) => Promise<TPage>,
@@ -114,7 +130,9 @@ export async function followEmptyTopicPages<TPage extends { nextCursor?: string 
   if (cursor !== undefined) seen.add(cursor);
   let pagesRead = 0;
   while (true) {
+    throwIfAborted(options.signal);
     const page = await fetchPage(cursor);
+    throwIfAborted(options.signal);
     pagesRead += 1;
     const next = page.nextCursor;
     if (hasVisible(page)) {
@@ -122,7 +140,7 @@ export async function followEmptyTopicPages<TPage extends { nextCursor?: string 
       return { page: hasMore ? page : withoutCursor(page), hasMore, pagesRead };
     }
     if (next === undefined || seen.has(next)) return { page: withoutCursor(page), hasMore: false, pagesRead };
-    if (pagesRead > maxEmptyPages || options.signal?.aborted) return { page, hasMore: true, pagesRead };
+    if (pagesRead > maxEmptyPages) return { page, hasMore: true, pagesRead };
     seen.add(next);
     cursor = next;
   }

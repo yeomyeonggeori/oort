@@ -30,6 +30,7 @@ import { ApiError } from "../../lib/api";
 import { fetchWithDeadline } from "../../lib/http";
 import { responseRecord } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
+import { isCurrentSession, sessionStamp, type SessionStamp } from "../../lib/sessionStamp";
 import {
   parseChannelMemorySettings,
   parseEditedMemoryItem,
@@ -250,14 +251,34 @@ export function listWorkspaceMemoryTopics(
   ).then(parseWorkspaceMemoryTopicPage);
 }
 
+function createTopicAbortError(message: string): Error {
+  if (typeof DOMException === "function") return new DOMException(message, "AbortError");
+  const error = new Error(message);
+  error.name = "AbortError";
+  return error;
+}
+
+function assertTopicSession(startedAs: SessionStamp): void {
+  if (!isCurrentSession(startedAs)) {
+    throw createTopicAbortError("Session changed while reading memory topics.");
+  }
+}
+
 /** Follow `nextCursor` past empty channel topic pages until a visible topic or the last page arrives. */
 export async function readChannelMemoryTopicsPage(
   workspaceId: string, channelId: string, options: ReadMemoryTopicsPageOptions = {}
 ): Promise<ChannelMemoryTopicReadResult> {
+  const startedAs = sessionStamp();
   const { page, hasMore, pagesRead } = await followEmptyTopicPages(
-    (cursor) => listChannelMemoryTopics(workspaceId, channelId, { ...options, cursor }),
+    async (cursor) => {
+      assertTopicSession(startedAs);
+      const nextPage = await listChannelMemoryTopics(workspaceId, channelId, { ...options, cursor });
+      if (!options.signal?.aborted) assertTopicSession(startedAs);
+      return nextPage;
+    },
     (current) => current.topics.length > 0, options
   );
+  assertTopicSession(startedAs);
   return { ...page, hasMore, pagesRead };
 }
 
@@ -265,10 +286,17 @@ export async function readChannelMemoryTopicsPage(
 export async function readWorkspaceMemoryTopicsPage(
   workspaceId: string, options: ReadMemoryTopicsPageOptions = {}
 ): Promise<WorkspaceMemoryTopicReadResult> {
+  const startedAs = sessionStamp();
   const { page, hasMore, pagesRead } = await followEmptyTopicPages(
-    (cursor) => listWorkspaceMemoryTopics(workspaceId, { ...options, cursor }),
+    async (cursor) => {
+      assertTopicSession(startedAs);
+      const nextPage = await listWorkspaceMemoryTopics(workspaceId, { ...options, cursor });
+      if (!options.signal?.aborted) assertTopicSession(startedAs);
+      return nextPage;
+    },
     (current) => current.channels.some((group) => group.topics.length > 0), options
   );
+  assertTopicSession(startedAs);
   return { ...page, hasMore, pagesRead };
 }
 
