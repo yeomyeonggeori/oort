@@ -1203,7 +1203,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.node == 'true'
     runs-on: ubuntu-latest
-    # 행 방지용 상한(실측 약 5분의 3배).
+    # 행 방지용 상한(실측 약 8분, 느린 러너에서 15분을 넘긴 일이 있어 25분 — #7803).
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
