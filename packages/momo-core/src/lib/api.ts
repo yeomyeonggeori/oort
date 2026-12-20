@@ -105,8 +105,18 @@ import {
 import { normalizeWorkRunInput, type WorkRunDraft } from "../features/agents/workRunRequest";
 import { APPROVAL_AVATAR_PREVIEW_PATH } from "../features/approvals/avatarPreview";
 import { parseAliases } from "../features/routing/helperAliases";
+import {
+  chunkMessageIdsForResolve, messageRefStubsFromWire, pendingOriginRefMessageIds,
+  RESOLVE_MESSAGE_REFS_BATCH_SIZE, resolvedMessageRefsFromWire,
+  type MessageRefKind, type MessageRefRole, type MessageRefStub,
+  type OriginRefMessageShape, type ResolvedMessageRef, type ResolveMessageRefsResponse,
+} from "../features/timeline/originRef";
 
-export type { AgentToolCatalogEntry };
+export { RESOLVE_MESSAGE_REFS_BATCH_SIZE };
+export type {
+  AgentToolCatalogEntry, MessageRefKind, MessageRefRole, MessageRefStub,
+  ResolvedMessageRef, ResolveMessageRefsResponse,
+};
 
 export type { PresenceSnapshot, PresenceWrite } from "../features/presence/customStatus";
 
@@ -180,6 +190,8 @@ export interface RosterMember {
   authLocation?: string;
   /** Agents only: the human accountable for this agent (ADR-0131). */
   ownerHumanId?: string;
+  classification?: "personal" | "team";
+  classificationStatus?: "classified" | "pending";
   agentModel?: string;
   /**
    * AI 허브 읽기 계약(AIH-2, #3392). 에이전트 행에만 실린다. 값은 서버 문자열을 그대로 받고,
@@ -341,6 +353,14 @@ function sanitizeRosterMember(value: unknown): unknown {
   }
   if ("statusText" in row && typeof row.statusText !== "string") {
     const { statusText: _bad, ...rest } = row;
+    row = rest;
+  }
+  if ("classification" in row && row.classification !== "personal" && row.classification !== "team") {
+    const { classification: _bad, ...rest } = row;
+    row = rest;
+  }
+  if ("classificationStatus" in row && row.classificationStatus !== "classified" && row.classificationStatus !== "pending") {
+    const { classificationStatus: _bad, ...rest } = row;
     row = rest;
   }
   // v3 agent profile text, execution/auth placement (ADR-0228), and the human's email (#5780):
@@ -764,6 +784,10 @@ export interface Message {
    * 쓴 다른 행 — 실시간으로 뒤늦게 도착한 행까지 — 이 같은 답을 받는다.
    */
   runEnded?: boolean;
+  /** ADR-0226 D5 (#6366 · #7813): 비민감 참조 자리표 목록(`origin` · `mention`). */
+  refs?: MessageRefStub[];
+  /** ADR-0226 D5 (#6366 · #7813): 앱 세션 읽기 응답에 함께 실리는 보는 사람 기준 풀린 답. */
+  resolvedRefs?: ResolvedMessageRef[];
 }
 
 function isMessage(value: unknown): value is Message {
@@ -788,16 +812,23 @@ function isMessage(value: unknown): value is Message {
  * 입력을 그대로 돌려준다. `null`이나 모르는 값이 실려 와도 글 자체는 버리지 않고 `sentVia` 키만 뗀다.
  */
 export function normalizeMessageFromWire(message: Message): Message {
-  if (message === null || typeof message !== "object" || !("sentVia" in message)) {
-    return message;
+  if (message === null || typeof message !== "object" || (!("sentVia" in message) && !("refs" in message) && !("resolvedRefs" in message))) return message;
+  let copy: Message | null = null;
+  if ("sentVia" in message) {
+    const raw = (message as { sentVia?: unknown }).sentVia, sentVia = messageSentViaFromWire(raw);
+    if (sentVia === undefined || sentVia !== raw) { copy = { ...message }; delete copy.sentVia; if (sentVia !== undefined) copy.sentVia = sentVia; }
   }
-  const raw = (message as { sentVia?: unknown }).sentVia;
-  const sentVia = messageSentViaFromWire(raw);
-  if (sentVia !== undefined && sentVia === raw) return message;
-  const copy: Message = { ...message };
-  delete copy.sentVia;
-  if (sentVia !== undefined) copy.sentVia = sentVia;
-  return copy;
+  if ("refs" in message) {
+    copy ??= { ...message };
+    const stubs = messageRefStubsFromWire((message as { refs?: unknown }).refs);
+    if (stubs.length > 0) copy.refs = stubs; else delete copy.refs;
+  }
+  if ("resolvedRefs" in message) {
+    copy ??= { ...message };
+    const resolved = resolvedMessageRefsFromWire((message as { resolvedRefs?: unknown }).resolvedRefs);
+    if (resolved.length > 0) copy.resolvedRefs = resolved; else delete copy.resolvedRefs;
+  }
+  return copy ?? message;
 }
 
 /** Normalised reply rollup, or null when the message has no replies. */
@@ -4247,6 +4278,31 @@ export function fetchSentPlaces(workspaceId: string, messageIds: readonly string
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/message-refs/sent-places`,
     { method: "POST", body: JSON.stringify({ messageIds: unique }) }
   );
+}
+
+/** 실시간 글 등의 참조를 보는 사람 권한으로 묶어 푼다(ADR-0226 D5 · D10, 최대 50개씩 분할). */
+export async function resolveMessageRefs(
+  workspaceId: string, messageIds: readonly string[], init?: Pick<RequestInit, "signal">
+): Promise<ResolveMessageRefsResponse> {
+  const chunks = chunkMessageIdsForResolve(messageIds, RESOLVE_MESSAGE_REFS_BATCH_SIZE);
+  if (chunks.length === 0) return { refs: {} };
+  const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/message-refs/resolve`, merged: Record<string, ResolvedMessageRef[]> = {};
+  for (const chunk of chunks) {
+    const raw = await request<unknown>(path, { method: "POST", body: JSON.stringify({ messageIds: chunk }), ...(init?.signal ? { signal: init.signal } : {}) });
+    const map = record(record(raw)?.refs);
+    if (map) for (const [id, entries] of Object.entries(map)) merged[id] = resolvedMessageRefsFromWire(entries);
+  }
+  return { refs: merged };
+}
+
+/** 현재 보이는 글 중 읽기 응답에 풀린 답이 없는 출처 글만 골라 `resolveMessageRefs`를 부른다. */
+export function resolveVisibleOriginRefs(
+  workspaceId: string, visibleMessages: readonly OriginRefMessageShape[],
+  resolvedByMessageId?: ReadonlyMap<string, readonly ResolvedMessageRef[]> | ReadonlySet<string>,
+  init?: Pick<RequestInit, "signal">
+): Promise<ResolveMessageRefsResponse> {
+  const ids = pendingOriginRefMessageIds(visibleMessages, resolvedByMessageId);
+  return ids.length === 0 ? Promise.resolve({ refs: {} }) : resolveMessageRefs(workspaceId, ids, init);
 }
 
 function threadFollowPath(workspaceId: string, channelId: string, rootId: string): string {
@@ -8853,6 +8909,105 @@ export async function putAgentPause(
     { method: "PUT", body: JSON.stringify({ paused }) }
   );
   return res.profile;
+}
+
+// ---- Agent owner notifications (ADR-0186 v11 Q2 · ADR-0229 R10·D3, #7829) ---
+export const AGENT_OWNER_NOTIFICATION_ACTIONS = [
+  "paused", "resumed", "archived", "restored", "suspended", "removed", "profile_changed",
+] as const;
+export type AgentOwnerNotificationAction = (typeof AGENT_OWNER_NOTIFICATION_ACTIONS)[number];
+const AGENT_OWNER_NOTIFICATION_ACTION_SET: ReadonlySet<string> = new Set(AGENT_OWNER_NOTIFICATION_ACTIONS);
+export const AGENT_OWNER_NOTIFICATION_MIN_LIMIT = 1;
+export const AGENT_OWNER_NOTIFICATION_DEFAULT_LIMIT = 50;
+export const AGENT_OWNER_NOTIFICATION_MAX_LIMIT = 200;
+
+export interface AgentOwnerNotification {
+  id: string; workspaceId: string; agentMemberId: string; actorMemberId: string;
+  action: AgentOwnerNotificationAction; auditLogId: string;
+  summaryLine: string; createdAtMs: number; readAtMs?: number;
+}
+export interface ListAgentOwnerNotificationsOptions { agentMemberId?: string; limit?: number; signal?: AbortSignal }
+export interface AgentOwnerNotificationScope { workspaceId?: string; agentMemberId?: string }
+
+function requiredIdField(source: Record<string, unknown>, key: string): string {
+  const value = str(source, key)?.trim();
+  if (!value) throw new WireShapeError();
+  return value.toLowerCase();
+}
+
+function optionalSafeIntField(source: Record<string, unknown>, key: string): number | undefined {
+  const value = source[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new WireShapeError();
+  return value;
+}
+
+/** Parse one `AgentOwnerNotification` row without altering `summaryLine`. */
+export function agentOwnerNotificationFromWire(value: unknown): AgentOwnerNotification {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  const action = str(source, "action"), summaryLine = str(source, "summaryLine"), createdAtMs = num(source, "createdAtMs");
+  if (!action || !AGENT_OWNER_NOTIFICATION_ACTION_SET.has(action) || !summaryLine || createdAtMs === undefined || !Number.isSafeInteger(createdAtMs)) {
+    throw new WireShapeError();
+  }
+  const readAtMs = optionalSafeIntField(source, "readAtMs");
+  return {
+    id: requiredIdField(source, "id"), workspaceId: requiredIdField(source, "workspaceId"),
+    agentMemberId: requiredIdField(source, "agentMemberId"), actorMemberId: requiredIdField(source, "actorMemberId"),
+    action: action as AgentOwnerNotificationAction, auditLogId: requiredIdField(source, "auditLogId"),
+    summaryLine, createdAtMs, ...(readAtMs === undefined ? {} : { readAtMs }),
+  };
+}
+
+/** Parse list response: fail closed on cross-workspace/filter rows, dedupe `id`, preserve `summaryLine`. */
+export function agentOwnerNotificationsFromWire(
+  value: unknown, expected?: AgentOwnerNotificationScope
+): AgentOwnerNotification[] {
+  const rawList = arrayField(responseRecord(value), "notifications");
+  if (rawList === null) throw new WireShapeError();
+  let expectedWs = expected?.workspaceId?.trim().toLowerCase() || undefined;
+  const expectedAgent = expected?.agentMemberId?.trim().toLowerCase() || undefined;
+  const seenIds = new Set<string>(), notifications: AgentOwnerNotification[] = [];
+  for (const entry of rawList) {
+    const item = agentOwnerNotificationFromWire(entry);
+    if (expectedWs === undefined) expectedWs = item.workspaceId;
+    else if (item.workspaceId !== expectedWs) throw new WireShapeError();
+    if (expectedAgent !== undefined && item.agentMemberId !== expectedAgent) throw new WireShapeError();
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    notifications.push(item);
+  }
+  return notifications;
+}
+
+function ownerNotificationSessionAbortError(): Error {
+  const msg = "Session changed while reading agent owner notifications.";
+  if (typeof DOMException === "function") return new DOMException(msg, "AbortError");
+  const err = new Error(msg);
+  err.name = "AbortError";
+  return err;
+}
+
+/** OpenAPI `listAgentOwnerNotifications`: omits `limit` by default (server 50), 0 recipient args. */
+export async function listAgentOwnerNotifications(
+  workspaceId: string, options: ListAgentOwnerNotificationsOptions = {}
+): Promise<AgentOwnerNotification[]> {
+  const ws = workspaceId.trim().toLowerCase();
+  if (ws === "") throw new WireShapeError();
+  const query = new URLSearchParams();
+  const agentMemberId = options.agentMemberId?.trim().toLowerCase() || undefined;
+  if (agentMemberId !== undefined) query.set("agentMemberId", agentMemberId);
+  if (options.limit !== undefined) {
+    if (!Number.isFinite(options.limit)) throw new RangeError("Invalid agent owner notification limit");
+    const bounded = Math.min(AGENT_OWNER_NOTIFICATION_MAX_LIMIT, Math.max(AGENT_OWNER_NOTIFICATION_MIN_LIMIT, Math.trunc(options.limit)));
+    query.set("limit", String(bounded));
+  }
+  const suffix = query.toString();
+  const path = `/v1/workspaces/${encodeURIComponent(ws)}/agent-owner-notifications${suffix ? `?${suffix}` : ""}`;
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, options.signal ? { signal: options.signal } : {});
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return agentOwnerNotificationsFromWire(raw, { workspaceId: ws, ...(agentMemberId === undefined ? {} : { agentMemberId }) });
 }
 
 // ---- 전송 표면이 `routing`을 받는가 (ADR-0134 D1 멘션 tier, MOMO-625) --------

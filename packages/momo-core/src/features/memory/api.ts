@@ -30,6 +30,7 @@ import { ApiError } from "../../lib/api";
 import { fetchWithDeadline } from "../../lib/http";
 import { responseRecord } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
+import { isCurrentSession, sessionStamp, type SessionStamp } from "../../lib/sessionStamp";
 import {
   parseChannelMemorySettings,
   parseEditedMemoryItem,
@@ -72,6 +73,11 @@ import {
   type PatchWorkspaceMemorySettingsInput,
   type WorkspaceMemorySettings,
 } from "./model";
+import {
+  followEmptyTopicPages, parseChannelMemoryTopicPage, parseWorkspaceMemoryTopicPage,
+  type ChannelMemoryTopicPage, type ChannelMemoryTopicReadResult, type ListMemoryTopicsOptions,
+  type ReadMemoryTopicsPageOptions, type WorkspaceMemoryTopicPage, type WorkspaceMemoryTopicReadResult,
+} from "./topics";
 
 async function memoryRequest(path: string, init: RequestInit = {}): Promise<unknown> {
   const headers = new Headers(init.headers);
@@ -215,6 +221,83 @@ export function patchMyMemorySettings(
     method: "PATCH",
     body: JSON.stringify({ paused }),
   }).then(parseMemberMemorySettings);
+}
+
+function topicQuerySuffix(options: ListMemoryTopicsOptions): string {
+  const query = new URLSearchParams();
+  if (options.cursor !== undefined) query.set("cursor", options.cursor);
+  if (options.limit !== undefined) query.set("limit", String(options.limit));
+  const suffix = query.toString();
+  return suffix === "" ? "" : `?${suffix}`;
+}
+
+/** Permission-checked memory topics of one channel (ADR-0196 증보 기1·기2, #7817). */
+export function listChannelMemoryTopics(
+  workspaceId: string, channelId: string, options: ListMemoryTopicsOptions = {}
+): Promise<ChannelMemoryTopicPage> {
+  return memoryRequest(
+    `${channelMemoryPath(workspaceId, channelId)}/topics${topicQuerySuffix(options)}`,
+    options.signal ? { signal: options.signal } : {}
+  ).then(parseChannelMemoryTopicPage);
+}
+
+/** Permission-checked memory topics grouped by readable channel (ADR-0196 증보 기1·기2, #7817). */
+export function listWorkspaceMemoryTopics(
+  workspaceId: string, options: ListMemoryTopicsOptions = {}
+): Promise<WorkspaceMemoryTopicPage> {
+  return memoryRequest(
+    `${workspacePath(workspaceId)}/memory/topics${topicQuerySuffix(options)}`,
+    options.signal ? { signal: options.signal } : {}
+  ).then(parseWorkspaceMemoryTopicPage);
+}
+
+function createTopicAbortError(message: string): Error {
+  if (typeof DOMException === "function") return new DOMException(message, "AbortError");
+  const error = new Error(message);
+  error.name = "AbortError";
+  return error;
+}
+
+function assertTopicSession(startedAs: SessionStamp): void {
+  if (!isCurrentSession(startedAs)) {
+    throw createTopicAbortError("Session changed while reading memory topics.");
+  }
+}
+
+/** Follow `nextCursor` past empty channel topic pages until a visible topic or the last page arrives. */
+export async function readChannelMemoryTopicsPage(
+  workspaceId: string, channelId: string, options: ReadMemoryTopicsPageOptions = {}
+): Promise<ChannelMemoryTopicReadResult> {
+  const startedAs = sessionStamp();
+  const { page, hasMore, pagesRead } = await followEmptyTopicPages(
+    async (cursor) => {
+      assertTopicSession(startedAs);
+      const nextPage = await listChannelMemoryTopics(workspaceId, channelId, { ...options, cursor });
+      if (!options.signal?.aborted) assertTopicSession(startedAs);
+      return nextPage;
+    },
+    (current) => current.topics.length > 0, options
+  );
+  assertTopicSession(startedAs);
+  return { ...page, hasMore, pagesRead };
+}
+
+/** Follow `nextCursor` past empty workspace topic pages until a visible topic or the last page arrives. */
+export async function readWorkspaceMemoryTopicsPage(
+  workspaceId: string, options: ReadMemoryTopicsPageOptions = {}
+): Promise<WorkspaceMemoryTopicReadResult> {
+  const startedAs = sessionStamp();
+  const { page, hasMore, pagesRead } = await followEmptyTopicPages(
+    async (cursor) => {
+      assertTopicSession(startedAs);
+      const nextPage = await listWorkspaceMemoryTopics(workspaceId, { ...options, cursor });
+      if (!options.signal?.aborted) assertTopicSession(startedAs);
+      return nextPage;
+    },
+    (current) => current.channels.some((group) => group.topics.length > 0), options
+  );
+  assertTopicSession(startedAs);
+  return { ...page, hasMore, pagesRead };
 }
 
 function itemPath(workspaceId: string, itemId: string): string {
