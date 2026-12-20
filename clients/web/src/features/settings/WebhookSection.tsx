@@ -16,13 +16,15 @@ import { resolveServerBaseUrl } from "@momo/core/features/settings/api";
 import { formatDay } from "@momo/core/features/settings/model";
 import {
   createWebhookInstallation,
-  respondWebhookAssignee,
+  decideWebhookAssignee,
+  parseWebhookAssigneeDecision,
   revokeWebhookInstallation,
   rotateWebhookSecret,
   sendTestWebhookSignal,
   updateWebhookInstallation,
   type CreateWebhookInput,
   type UpdateWebhookInput,
+  type WebhookAssigneeDecision,
 } from "@momo/core/features/webhooks/api";
 import {
   buildConfirmationAuditEvents,
@@ -52,7 +54,6 @@ import {
   parseRevealedCredential,
   parseRevokedInstallation,
   parseTestWebhookSignal,
-  parseUpdatedInstallation,
   parseUpdatedInstallationWithAudit,
   requiredConfirmationsForSave,
   resolveAssigneeHuman,
@@ -285,6 +286,7 @@ export function WebhookSection({
   const revealRef = useRef<HTMLDivElement | null>(null);
   const labelRef = useRef<HTMLInputElement | null>(null);
   const confirmSubmittingRef = useRef(false);
+  const assigneeSubmittingRef = useRef(false);
   const testSubmittingRef = useRef(false);
   const testScopeRef = useRef({ workspaceId, operatorAllowed: true });
   const automationSupported = isInboundWebhookAutomationProvided();
@@ -644,23 +646,25 @@ export function WebhookSection({
 
   const assigneeDecision = useMutation({
     ...CREDENTIAL_MUTATION_SCOPE,
-    mutationFn: async (vars: {
-      id: string;
-      decision: "accept" | "decline";
-    }) =>
-      parseUpdatedInstallation(
-        await respondWebhookAssignee(workspaceId, vars.id, vars.decision),
-        vars.id
+    retry: false,
+    mutationFn: async (vars: { id: string; channelId: string; decision: WebhookAssigneeDecision }) =>
+      parseWebhookAssigneeDecision(
+        await decideWebhookAssignee(workspaceId, vars.id, vars.decision),
+        { installationId: vars.id, channelId: vars.channelId, decision: vars.decision }
       ),
     onSuccess: () => {
       setRowError(null);
-      void client.invalidateQueries({
-        queryKey: webhookListQueryKey(workspaceId),
-      });
+      void client.invalidateQueries({ queryKey: webhookListQueryKey(workspaceId) });
     },
-    onError: (error) =>
-      setRowError(formatWebhookFailureMessage(formatMessage, "assignee", error)),
+    onError: (error) => setRowError(formatWebhookFailureMessage(formatMessage, "assignee", error)),
+    onSettled: () => { assigneeSubmittingRef.current = false; },
   });
+
+  function submitAssigneeDecision(installation: WebhookInstallation, decision: WebhookAssigneeDecision) {
+    if (offline || busy || assigneeSubmittingRef.current || assigneeDecision.isPending) return;
+    assigneeSubmittingRef.current = true;
+    assigneeDecision.mutate({ id: installation.id, channelId: installation.channelId, decision });
+  }
 
   function forgetCredential() {
     const from = revealed?.from;
@@ -1485,16 +1489,10 @@ export function WebhookSection({
                   }
                   onSendTest={() => handleSendTest(installation)}
                   onAcceptAssignee={() =>
-                    assigneeDecision.mutate({
-                      id: installation.id,
-                      decision: "accept",
-                    })
+                    submitAssigneeDecision(installation, "accept")
                   }
                   onDeclineAssignee={() =>
-                    assigneeDecision.mutate({
-                      id: installation.id,
-                      decision: "decline",
-                    })
+                    submitAssigneeDecision(installation, "decline")
                   }
                   onRotate={(overlapSeconds) =>
                     rotate.mutate({

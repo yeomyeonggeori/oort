@@ -4321,9 +4321,9 @@ export async function resolveMessageRefs(
 export function resolveVisibleOriginRefs(
   workspaceId: string, visibleMessages: readonly OriginRefMessageShape[],
   resolvedByMessageId?: ReadonlyMap<string, readonly ResolvedMessageRef[]> | ReadonlySet<string>,
-  init?: Pick<RequestInit, "signal">
+  init?: Pick<RequestInit, "signal"> & { readonly ignoreInline?: boolean }
 ): Promise<ResolveMessageRefsResponse> {
-  const ids = pendingOriginRefMessageIds(visibleMessages, resolvedByMessageId);
+  const ids = pendingOriginRefMessageIds(visibleMessages, resolvedByMessageId, init);
   return ids.length === 0 ? Promise.resolve({ refs: {} }) : resolveMessageRefs(workspaceId, ids, init);
 }
 
