@@ -1090,19 +1090,19 @@ impl AgentWorker {
     /// * Workspaces WITH workspace team keys never fall back to installation keys:
     ///   they require `model_key_issuance_enabled == true` and `use_automated_work == true`.
     pub async fn resolve_summary_model_for_workspace(&self, ws: Uuid) -> SummaryModel {
+        let model = self.config.default_model.clone();
         match self
             .resolve_workspace_team_transport_for_purpose(
                 ws,
                 momo_settings::KeyUsagePurpose::AutomatedWork,
-                None,
+                Some(&model),
             )
             .await
         {
             crate::WorkspaceTeamTransport::NoWorkspaceKeys => self.resolve_summary_model().await,
-            crate::WorkspaceTeamTransport::Selected(transport) => SummaryModel::Ready {
-                transport,
-                model: self.config.default_model.clone(),
-            },
+            crate::WorkspaceTeamTransport::Selected(transport) => {
+                SummaryModel::Ready { transport, model }
+            }
             crate::WorkspaceTeamTransport::Blocked(reason) => SummaryModel::NotConfigured {
                 reason: REASON_NO_TEAM_KEY,
                 detail: json!({ "role": "summary", "workspace_key_blocked": reason }),

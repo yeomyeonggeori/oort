@@ -12,14 +12,23 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use momo_agent::tools::{PrivateToolApprovalMode, ToolCall};
 use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
-use momo_agent_worker::provider::{
-    ChatCompletion, ChatProvider, ChatRequest, ProviderEndpoint, ProviderError,
+use momo_agent_worker::private_tools::{
+    PrivateToolContext, PrivateToolExecutor, PrivateToolOutcome, PrivateToolRegistry,
+    PrivateToolSpec,
 };
-use momo_agent_worker::vault_seal_door::{build_vault_seal_router, VaultSealDoorState};
+use momo_agent_worker::provider::{
+    ChatCompletion, ChatProvider, ChatRequest, MockChatProvider, ProviderEndpoint, ProviderError,
+    ProviderToolCall,
+};
+use momo_agent_worker::vault_seal_door::{
+    build_vault_seal_router, PhotoDoorDeps, VaultSealDoorState,
+};
 use momo_agent_worker::{AgentWorker, WorkerConfig, WorkspaceTeamTransport};
 use momo_db::sqlx;
-use momo_db::{with_tenant_tx, PgPool};
+use momo_db::{with_tenant_tx, with_worker_workspace_key_tx, PgPool};
+use momo_image_model::{GuardedImageModel, ImageModelConfig, ImageProvider};
 use momo_messaging::{send_message_with_mentions_in_tx, NewMessage, SendExtras};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_provider_probe::{HttpModelVaultSealClient, ModelVaultSealClient};
@@ -44,15 +53,24 @@ fn worker_wires_issuance_switch_three_purposes_and_strict_workspace_egress() {
     let worker_summary = include_str!("../src/summary.rs");
     let worker_photo = include_str!("../src/photo_keys.rs");
     let worker_failover = include_str!("../src/live_key_failover.rs");
+    let worker_seal_door = include_str!("../src/vault_seal_door.rs");
 
     assert!(worker_lib.contains("resolve_workspace_team_transport_for_purpose("));
+    assert!(worker_lib.contains("reverify_workspace_team_key_before_send("));
     assert!(worker_lib.contains("resolve_voice_transcription_transport("));
+    assert!(worker_lib.contains("with_worker_workspace_key_tx("));
     assert!(worker_lib.contains("self.config.model_key_issuance_enabled"));
     assert!(worker_provider.contains("WORKSPACE_TEAM_KEY_SOURCE"));
     assert!(worker_provider.contains("strict_public_only()"));
     assert!(worker_summary.contains("resolve_summary_model_for_workspace("));
+    assert!(worker_summary.contains("Some(&model)"));
     assert!(worker_photo.contains("read_photo_target_for_workspace("));
+    assert!(worker_photo.contains("with_worker_workspace_key_tx("));
+    assert!(worker_photo.contains("read_model_rate_card_in_tx("));
+    assert!(worker_photo.contains("allowed_models"));
     assert!(worker_failover.contains("read_workspace_team_keys_for_worker_in_tx("));
+    assert!(worker_failover.contains("with_worker_workspace_key_tx("));
+    assert!(worker_seal_door.contains("with_worker_workspace_key_tx("));
 }
 
 struct CountingProvider {
@@ -333,7 +351,7 @@ async fn seed_workspace_team_key(
         actor_member_id: admin,
         via_token_id: None,
     };
-    momo_db::with_tenant_tx(worker_pool, ws, move |conn| {
+    with_worker_workspace_key_tx(worker_pool, ws, move |conn| {
         Box::pin(async move {
             insert_workspace_team_key_in_worker_tx(conn, &row).await?;
             Ok(())
@@ -341,6 +359,73 @@ async fn seed_workspace_team_key(
     })
     .await
     .expect("insert workspace team key");
+    key_id
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn seed_workspace_team_key_custom(
+    worker_pool: &PgPool,
+    ws: Uuid,
+    admin: Uuid,
+    vault_cfg: &ModelVaultConfig,
+    slot_kind: WorkspaceTeamSlotKind,
+    position: i32,
+    provider: &str,
+    base_url: &str,
+    is_direct_url: bool,
+    allowed_models: Vec<String>,
+    bearer_val: &str,
+) -> Uuid {
+    let key_id = Uuid::new_v4();
+    let active_key = vault_cfg.active_master_key(MASTER_VAL).expect("master key");
+    let purpose = match slot_kind {
+        WorkspaceTeamSlotKind::Primary => ModelCredentialPurpose::WorkspaceTeamPrimary,
+        WorkspaceTeamSlotKind::Fallback => ModelCredentialPurpose::WorkspaceTeamFallback,
+    };
+    let binding = ModelVaultBinding {
+        installation_id: INST_ID.to_string(),
+        purpose,
+        credential_row_id: key_id,
+        provider: "openai".to_string(),
+        allowed_destination: base_url.to_string(),
+        envelope_format: MODEL_ENVELOPE_VERSION_V2,
+        body_generation: 1,
+        scope: ModelCredentialScope::Workspace { workspace_id: ws },
+    };
+    let sealed = seal_v2(bearer_val, &binding, &active_key).expect("seal v2");
+    let row = NewWorkspaceTeamKeyRow {
+        id: key_id,
+        workspace_id: ws,
+        slot_kind,
+        position,
+        provider: provider.to_string(),
+        provider_format: "openai".to_string(),
+        base_url: base_url.to_string(),
+        is_direct_url,
+        billing_org: "org-worker-7794".to_string(),
+        allowed_models,
+        pricing_version: None,
+        usage_flags: KeyUsageFlags::default(),
+        envelope_format: sealed.format,
+        body_generation: sealed.body_generation as i32,
+        wrap_generation: sealed.wrap_generation as i32,
+        master_key_ref: sealed.master_key_ref,
+        sealed_envelope: sealed.bytes,
+        bearer_kind: "bearer".to_string(),
+        bearer_last4: Some("7794".to_string()),
+        bearer_unsafe: false,
+        idempotency_key: None,
+        actor_member_id: admin,
+        via_token_id: None,
+    };
+    with_worker_workspace_key_tx(worker_pool, ws, move |conn| {
+        Box::pin(async move {
+            insert_workspace_team_key_in_worker_tx(conn, &row).await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect("insert custom workspace team key");
     key_id
 }
 
@@ -886,5 +971,692 @@ async fn ac4_archived_and_private_channel_blocks_workspace_team_key_execution() 
     assert_eq!(
         agent_msgs_private, 0,
         "private channel must write 0 agent messages"
+    );
+}
+
+const MID_JOB_MUTATE_TOOL: &str = "momo_probe_mid_job_mutate_7794";
+
+struct MidJobSqlMutatorTool {
+    su: PgPool,
+    sql: String,
+    key_id: Uuid,
+}
+
+#[async_trait]
+impl PrivateToolExecutor for MidJobSqlMutatorTool {
+    async fn execute(
+        &self,
+        _context: &PrivateToolContext,
+        _call: &ToolCall,
+    ) -> Result<PrivateToolOutcome, momo_db::DbError> {
+        sqlx::query(&self.sql)
+            .bind(self.key_id)
+            .execute(&self.su)
+            .await?;
+        Ok(PrivateToolOutcome::Ok("ok".to_string()))
+    }
+}
+
+fn mid_job_mutator_registry(su: PgPool, sql: &str, key_id: Uuid) -> PrivateToolRegistry {
+    let mut registry = PrivateToolRegistry::with_allowed_names_for_tests(&[MID_JOB_MUTATE_TOOL]);
+    registry
+        .register(
+            PrivateToolSpec {
+                name: MID_JOB_MUTATE_TOOL,
+                description: "Test-only private tool that mutates workspace_provider_link mid-job.",
+                parameters: json!({
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": false
+                }),
+                approval_mode: PrivateToolApprovalMode::NoApproval,
+            },
+            Arc::new(MidJobSqlMutatorTool {
+                su,
+                sql: sql.to_string(),
+                key_id,
+            }),
+        )
+        .expect("register mid-job mutator tool");
+    registry
+}
+
+async fn seed_channel_and_private_tool_mention_job(
+    su: &PgPool,
+    ws: Uuid,
+    admin: Uuid,
+    agent_id: Uuid,
+    name: &str,
+    model: &str,
+) -> Uuid {
+    let ch = Uuid::new_v4();
+    sqlx::query("INSERT INTO channel(id, workspace_id, kind, name) VALUES($1, $2, 'public', $3)")
+        .bind(ch)
+        .bind(ws)
+        .bind(format!("{name}-{}", &ch.simple().to_string()[..8]))
+        .execute(su)
+        .await
+        .expect("channel");
+    sqlx::query("INSERT INTO channel_seq(channel_id, workspace_id, last_seq) VALUES($1, $2, 0)")
+        .bind(ch)
+        .bind(ws)
+        .execute(su)
+        .await
+        .expect("channel_seq");
+    for m in [admin, agent_id] {
+        sqlx::query(
+            "INSERT INTO membership(workspace_id, channel_id, member_id) VALUES($1, $2, $3)",
+        )
+        .bind(ws)
+        .bind(ch)
+        .bind(m)
+        .execute(su)
+        .await
+        .expect("membership");
+    }
+    let model = model.to_string();
+    with_tenant_tx(su, ws, move |conn| {
+        let model = model.clone();
+        Box::pin(async move {
+            let sent = send_message_with_mentions_in_tx(
+                conn,
+                ws,
+                NewMessage::text(ch, admin, "ping".to_string()),
+                SendExtras::default(),
+            )
+            .await?
+            .expect("send trigger msg");
+            let run = create_agent_run_in_tx(
+                conn,
+                ws,
+                NewAgentRun {
+                    channel_id: ch,
+                    trigger: RunTrigger::Mention {
+                        message_id: sent.message.id,
+                        agent_member_id: agent_id,
+                    },
+                    parent_run_id: None,
+                    max_steps: 10,
+                    depth: 0,
+                    input: json!({
+                        "schema": "momo.agent_run.input.v0",
+                        "surface": "mention",
+                        "prompt": "ping",
+                        "depth": 0,
+                    }),
+                },
+            )
+            .await?;
+            let payload = json!({
+                "run_id": run.id,
+                "workspace_id": ws,
+                "channel_id": ch,
+                "agent_member_id": agent_id,
+                "author_member_id": admin,
+                "trigger_message_id": sent.message.id,
+                "trigger_message_seq": sent.message.seq,
+                "model": model,
+                "prompt": "ping",
+                "recent_messages": [{
+                    "message_id": sent.message.id,
+                    "channel_id": ch,
+                    "seq": sent.message.seq,
+                    "author_member_id": admin,
+                    "author_kind": "human",
+                    "author_display": "Admin",
+                    "type": "text",
+                    "body": "ping",
+                }],
+                "enabled_tools": [MID_JOB_MUTATE_TOOL],
+                "max_output_tokens": 128,
+                "depth": 0,
+                "delivery": "worker",
+                "created_from": "server.message_send.agent_mention.v0",
+            });
+            emit_outbox(
+                &mut *conn,
+                ws,
+                OutboxKind::AgentJob,
+                "publish",
+                &payload,
+                Some(agent_id),
+            )
+            .await
+            .map_err(momo_db::DbError::from)?;
+            Ok(())
+        })
+    })
+    .await
+    .expect("enqueue private-tool job");
+    ch
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn ac3_normal_reply_rechecks_purpose_and_revocation_mid_job_with_failover_off() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let worker_pool = momo_worker_pool().await;
+
+    let (ws_a, admin_a) = seed_ws_and_admin(&su, "ws-midjob-a").await;
+    let (ws_b, admin_b) = seed_ws_and_admin(&su, "ws-midjob-b").await;
+    let agent_a = seed_team_agent(&su, ws_a, admin_a, PRICED_MODEL).await;
+
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INST_ID.to_string()),
+        ..ModelVaultConfig::default()
+    };
+    let key_a_primary = seed_workspace_team_key(
+        &worker_pool,
+        ws_a,
+        admin_a,
+        &vault_cfg,
+        "oort-ws-midjob-a1-7794",
+    )
+    .await;
+    let _key_a_fallback = seed_workspace_team_key_custom(
+        &worker_pool,
+        ws_a,
+        admin_a,
+        &vault_cfg,
+        WorkspaceTeamSlotKind::Fallback,
+        1,
+        "openai",
+        "https://api.openai.com/v1",
+        false,
+        vec![],
+        "oort-ws-midjob-a2-7794",
+    )
+    .await;
+    let _key_b = seed_workspace_team_key(
+        &worker_pool,
+        ws_b,
+        admin_b,
+        &vault_cfg,
+        "oort-ws-midjob-b1-7794",
+    )
+    .await;
+
+    let make_worker = |sql_on_tool: &str, target_key: Uuid| {
+        let mut cfg = WorkerConfig::for_target("postgres://unused");
+        cfg.provider_link_master_key = Some(MASTER_VAL.to_string());
+        cfg.model_vault = vault_cfg.clone();
+        cfg.model_key_issuance_enabled = true;
+        cfg.live_key_failover_enabled = false; // default path under test
+        let provider = Arc::new(MockChatProvider::echo().with_tool_calls([
+            vec![ProviderToolCall {
+                id: "midjob-call-1".to_string(),
+                name: MID_JOB_MUTATE_TOOL.to_string(),
+                arguments: json!({}).to_string(),
+            }],
+            vec![],
+        ]));
+        let worker = AgentWorker::new(
+            worker_pool.clone(),
+            provider.clone() as Arc<dyn ChatProvider>,
+            cfg,
+        )
+        .with_private_tools(mid_job_mutator_registry(
+            su.clone(),
+            sql_on_tool,
+            target_key,
+        ));
+        (worker, provider)
+    };
+
+    // Case 1: Mid-job admin disables `use_team_agent_reply = false` on key_a_primary.
+    // Call 1 runs before change; Call 2 sees the disabled purpose and makes 0 further calls.
+    let _ch_1 = seed_channel_and_private_tool_mention_job(
+        &su,
+        ws_a,
+        admin_a,
+        agent_a,
+        "midpurpose",
+        PRICED_MODEL,
+    )
+    .await;
+    let (worker_purpose, provider_purpose) = make_worker(
+        "UPDATE workspace_provider_link SET use_team_agent_reply = false WHERE id = $1",
+        key_a_primary,
+    );
+    let stats_1 = worker_purpose
+        .drain_once()
+        .await
+        .expect("drain mid-job purpose toggle");
+    assert_eq!(stats_1.answered, 0, "blocked mid-job turn must not answer");
+    assert_eq!(
+        provider_purpose.calls().len(),
+        1,
+        "must execute 1 call before purpose toggle and 0 additional calls after"
+    );
+
+    // Other two purposes on key_a_primary remain enabled; other workspace's key_b stays untouched.
+    for kept_purpose in [
+        KeyUsagePurpose::AutomatedWork,
+        KeyUsagePurpose::VoiceTranscription,
+    ] {
+        assert!(
+            matches!(
+                worker_purpose
+                    .reverify_workspace_team_key_before_send(
+                        ws_a,
+                        Some(key_a_primary),
+                        kept_purpose,
+                        PRICED_MODEL,
+                    )
+                    .await,
+                WorkspaceTeamTransport::Selected(_)
+            ),
+            "disabling team_agent_reply must preserve {kept_purpose:?} on key_a_primary"
+        );
+    }
+    for purpose in [
+        KeyUsagePurpose::TeamAgentReply,
+        KeyUsagePurpose::AutomatedWork,
+        KeyUsagePurpose::VoiceTranscription,
+    ] {
+        assert!(
+            matches!(
+                worker_purpose
+                    .resolve_workspace_team_transport_for_purpose(ws_b, purpose, Some(PRICED_MODEL))
+                    .await,
+                WorkspaceTeamTransport::Selected(_)
+            ),
+            "disabling ws_a key purpose must preserve ws_b key for {purpose:?}"
+        );
+    }
+
+    // Re-enable `use_team_agent_reply` on key_a_primary and test Case 2: mid-job revocation.
+    sqlx::query("UPDATE workspace_provider_link SET use_team_agent_reply = true WHERE id = $1")
+        .bind(key_a_primary)
+        .execute(&su)
+        .await
+        .expect("restore team_agent_reply");
+
+    let _ch_2 = seed_channel_and_private_tool_mention_job(
+        &su,
+        ws_a,
+        admin_a,
+        agent_a,
+        "midrevoke",
+        PRICED_MODEL,
+    )
+    .await;
+    let (worker_revoke, provider_revoke) = make_worker(
+        "UPDATE workspace_provider_link SET revoked_at = now(), enabled = false WHERE id = $1",
+        key_a_primary,
+    );
+    let stats_2 = worker_revoke
+        .drain_once()
+        .await
+        .expect("drain mid-job revoke");
+    assert_eq!(stats_2.answered, 0, "revoked mid-job turn must not answer");
+    assert_eq!(
+        provider_revoke.calls().len(),
+        1,
+        "must execute 1 call before revocation and 0 additional calls after"
+    );
+
+    // Revoked key_a_primary is blocked for all purposes; fallback and other workspace's key_b remain intact.
+    for purpose in [
+        KeyUsagePurpose::TeamAgentReply,
+        KeyUsagePurpose::AutomatedWork,
+        KeyUsagePurpose::VoiceTranscription,
+    ] {
+        assert!(
+            matches!(
+                worker_revoke
+                    .reverify_workspace_team_key_before_send(
+                        ws_a,
+                        Some(key_a_primary),
+                        purpose,
+                        PRICED_MODEL,
+                    )
+                    .await,
+                WorkspaceTeamTransport::Blocked(_)
+            ),
+            "revoked key_a_primary must stay blocked for {purpose:?}"
+        );
+        assert!(
+            matches!(
+                worker_revoke
+                    .resolve_workspace_team_transport_for_purpose(ws_b, purpose, Some(PRICED_MODEL))
+                    .await,
+                WorkspaceTeamTransport::Selected(_)
+            ),
+            "revoking ws_a key must keep ws_b key active for {purpose:?}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn ac4_final_model_checked_against_allowed_models_and_direct_url_pricing_across_reply_summary_photo(
+) {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let worker_pool = momo_worker_pool().await;
+
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INST_ID.to_string()),
+        ..ModelVaultConfig::default()
+    };
+
+    // --- Part A: Official key with narrow allowed_models = [PRICED_MODEL] ---
+    let (ws_allow, admin_allow) = seed_ws_and_admin(&su, "ws-model-allow").await;
+    let agent_allow = seed_team_agent(&su, ws_allow, admin_allow, PRICED_MODEL).await;
+    seed_workspace_team_key_custom(
+        &worker_pool,
+        ws_allow,
+        admin_allow,
+        &vault_cfg,
+        WorkspaceTeamSlotKind::Primary,
+        0,
+        "openai",
+        "https://api.openai.com/v1",
+        false,
+        vec![PRICED_MODEL.to_string()],
+        "oort-ws-allow-7794",
+    )
+    .await;
+
+    let make_worker_with_default_model = |default_model: &str| {
+        let mut cfg = WorkerConfig::for_target("postgres://unused");
+        cfg.default_model = default_model.to_string();
+        cfg.provider_link_master_key = Some(MASTER_VAL.to_string());
+        cfg.model_vault = vault_cfg.clone();
+        cfg.model_key_issuance_enabled = true;
+        cfg.live_key_failover_enabled = false;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let worker = AgentWorker::new(
+            worker_pool.clone(),
+            Arc::new(CountingProvider {
+                calls: calls.clone(),
+            }),
+            cfg,
+        );
+        (worker, calls)
+    };
+
+    // Normal reply: allowed model succeeds (1 call); model outside allowlist makes 0 calls
+    // even when `config.default_model` is in the allowlist.
+    let (worker_allow, calls_allow) = make_worker_with_default_model(PRICED_MODEL);
+    seed_channel_and_mention_job(
+        &su,
+        ws_allow,
+        admin_allow,
+        agent_allow,
+        "okmod",
+        PRICED_MODEL,
+    )
+    .await;
+    let stats_ok = worker_allow.drain_once().await.expect("drain allowed");
+    assert_eq!(stats_ok.answered, 1, "allowed model must answer");
+    assert_eq!(calls_allow.load(Ordering::SeqCst), 1);
+
+    seed_channel_and_mention_job(
+        &su,
+        ws_allow,
+        admin_allow,
+        agent_allow,
+        "badmod",
+        "gpt-disallowed-7794",
+    )
+    .await;
+    let stats_bad = worker_allow.drain_once().await.expect("drain disallowed");
+    assert_eq!(stats_bad.answered, 0, "disallowed model must not answer");
+    assert_eq!(
+        calls_allow.load(Ordering::SeqCst),
+        1,
+        "model outside allowlist must produce 0 additional mock sends"
+    );
+
+    // Summary: checks final default_model against allowed_models.
+    assert!(
+        matches!(
+            worker_allow
+                .resolve_summary_model_for_workspace(ws_allow)
+                .await,
+            momo_agent_worker::summary::SummaryModel::Ready { .. }
+        ),
+        "summary with allowed default_model must be Ready"
+    );
+    let (worker_summary_bad, _) = make_worker_with_default_model("gpt-disallowed-7794");
+    assert!(
+        matches!(
+            worker_summary_bad
+                .resolve_summary_model_for_workspace(ws_allow)
+                .await,
+            momo_agent_worker::summary::SummaryModel::NotConfigured { .. }
+        ),
+        "summary with default_model outside allowlist must be blocked"
+    );
+
+    // --- Part B: Direct-URL key with allowed_models = [PRICED_MODEL, "gpt-direct-unpriced-7794"] ---
+    let (ws_direct, admin_direct) = seed_ws_and_admin(&su, "ws-direct-price").await;
+    let agent_direct = seed_team_agent(&su, ws_direct, admin_direct, PRICED_MODEL).await;
+    let unpriced_model = "gpt-direct-unpriced-7794";
+    seed_workspace_team_key_custom(
+        &worker_pool,
+        ws_direct,
+        admin_direct,
+        &vault_cfg,
+        WorkspaceTeamSlotKind::Primary,
+        0,
+        "custom",
+        "https://direct-gateway.public-example.com/v1",
+        true,
+        vec![PRICED_MODEL.to_string(), unpriced_model.to_string()],
+        "oort-ws-direct-7794",
+    )
+    .await;
+
+    let (worker_direct, calls_direct) = make_worker_with_default_model(PRICED_MODEL);
+    seed_channel_and_mention_job(
+        &su,
+        ws_direct,
+        admin_direct,
+        agent_direct,
+        "dirpriced",
+        PRICED_MODEL,
+    )
+    .await;
+    let stats_dp = worker_direct
+        .drain_once()
+        .await
+        .expect("drain priced direct");
+    assert_eq!(stats_dp.answered, 1, "priced direct-URL model must answer");
+    assert_eq!(calls_direct.load(Ordering::SeqCst), 1);
+
+    seed_channel_and_mention_job(
+        &su,
+        ws_direct,
+        admin_direct,
+        agent_direct,
+        "dirunpriced",
+        unpriced_model,
+    )
+    .await;
+    let stats_du = worker_direct
+        .drain_once()
+        .await
+        .expect("drain unpriced direct");
+    assert_eq!(
+        stats_du.answered, 0,
+        "unpriced direct-URL model must not answer"
+    );
+    assert_eq!(
+        calls_direct.load(Ordering::SeqCst),
+        1,
+        "direct URL without pricing for the final request model must produce 0 additional sends"
+    );
+
+    // Summary on direct-URL key: priced default_model succeeds, unpriced default_model blocks.
+    assert!(
+        matches!(
+            worker_direct
+                .resolve_summary_model_for_workspace(ws_direct)
+                .await,
+            momo_agent_worker::summary::SummaryModel::Ready { .. }
+        ),
+        "summary with priced direct-URL default_model must be Ready"
+    );
+    let (worker_direct_summary_unpriced, _) = make_worker_with_default_model(unpriced_model);
+    assert!(
+        matches!(
+            worker_direct_summary_unpriced
+                .resolve_summary_model_for_workspace(ws_direct)
+                .await,
+            momo_agent_worker::summary::SummaryModel::NotConfigured { .. }
+        ),
+        "summary with unpriced direct-URL default_model must be blocked"
+    );
+
+    // --- Part C: Photo door enforces allowed_models and direct-URL pricing for image model ---
+    let images = ImageModelConfig::from_env().with_test_host(
+        "direct-photo.public-example.com",
+        ImageProvider::OpenAi,
+        "https://direct-photo.public-example.com/v1",
+    );
+    let openai_image_model = images.model_for(ImageProvider::OpenAi).to_string();
+
+    let (ws_photo_ok, admin_photo_ok) = seed_ws_and_admin(&su, "ws-photo-ok").await;
+    seed_workspace_team_key_custom(
+        &worker_pool,
+        ws_photo_ok,
+        admin_photo_ok,
+        &vault_cfg,
+        WorkspaceTeamSlotKind::Primary,
+        0,
+        "openai",
+        "https://api.openai.com/v1",
+        false,
+        vec![openai_image_model.clone()],
+        "oort-ws-photo-ok-7794",
+    )
+    .await;
+
+    let (ws_photo_direct, admin_photo_direct) = seed_ws_and_admin(&su, "ws-photo-direct").await;
+    seed_workspace_team_key_custom(
+        &worker_pool,
+        ws_photo_direct,
+        admin_photo_direct,
+        &vault_cfg,
+        WorkspaceTeamSlotKind::Primary,
+        0,
+        "custom",
+        "https://direct-photo.public-example.com/v1",
+        true,
+        vec![openai_image_model.clone()],
+        "oort-ws-photo-direct-7794",
+    )
+    .await;
+
+    let auth_val = "worker-photo-ac4-7794-auth-val-0123456789";
+    let door_state = VaultSealDoorState::new(
+        worker_pool.clone(),
+        Some(MASTER_VAL.to_string()),
+        vault_cfg.clone(),
+        Some(auth_val.to_string()),
+    )
+    .with_model_key_issuance(true)
+    .with_photo(PhotoDoorDeps {
+        client: Arc::new(GuardedImageModel::new(
+            momo_settings::EgressPolicy::default(),
+            momo_image_model::DEFAULT_DEADLINE,
+        )),
+        images: Arc::new(images),
+        env_provider: ProviderConfig::default(),
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind photo door");
+    let addr = listener.local_addr().expect("door addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, build_vault_seal_router(door_state)).await;
+    });
+    let door_client = HttpModelVaultSealClient::new(
+        &format!("http://{addr}"),
+        INST_ID,
+        auth_val,
+        std::time::Duration::from_secs(5),
+    )
+    .expect("door client");
+
+    // ws_allow has allowed_models = [PRICED_MODEL] (does NOT allow openai_image_model) -> None.
+    let photo_disallowed = door_client
+        .photo(&ModelVaultPhotoRequest {
+            installation_id: INST_ID.to_string(),
+            workspace_id: ws_allow,
+            op: PhotoDoorOp::Which,
+        })
+        .await
+        .expect("photo which disallowed");
+    assert_eq!(
+        photo_disallowed.provider, None,
+        "photo key whose allowed_models excludes {openai_image_model} must return None"
+    );
+
+    // ws_photo_ok allows openai_image_model -> Some("openai").
+    let photo_allowed = door_client
+        .photo(&ModelVaultPhotoRequest {
+            installation_id: INST_ID.to_string(),
+            workspace_id: ws_photo_ok,
+            op: PhotoDoorOp::Which,
+        })
+        .await
+        .expect("photo which allowed");
+    assert_eq!(
+        photo_allowed.provider.as_deref(),
+        Some("openai"),
+        "photo key allowing {openai_image_model} must succeed"
+    );
+
+    // ws_photo_direct is direct URL with no pricing for openai_image_model -> None (0 sends).
+    let photo_direct_unpriced = door_client
+        .photo(&ModelVaultPhotoRequest {
+            installation_id: INST_ID.to_string(),
+            workspace_id: ws_photo_direct,
+            op: PhotoDoorOp::Which,
+        })
+        .await
+        .expect("photo which direct unpriced");
+    assert_eq!(
+        photo_direct_unpriced.provider, None,
+        "direct-URL photo key without pricing for {openai_image_model} must return None"
+    );
+
+    // Once workspace rate card for openai_image_model is seeded, direct-URL photo succeeds.
+    let normalized_photo_model = openai_image_model.to_ascii_lowercase().replace('.', "-");
+    sqlx::query(
+        "INSERT INTO model_pricing \
+            (workspace_id, model, currency, input_micro_usd_per_token, output_micro_usd_per_token, \
+             cache_write_micro_usd_per_token, cache_read_micro_usd_per_token, effective_from) \
+         VALUES ($1, $2, 'USD', 5.0, 15.0, 0.0, 0.0, now() - interval '1 minute')",
+    )
+    .bind(ws_photo_direct)
+    .bind(&normalized_photo_model)
+    .execute(&su)
+    .await
+    .expect("seed workspace rate card for photo model");
+
+    let photo_direct_priced = door_client
+        .photo(&ModelVaultPhotoRequest {
+            installation_id: INST_ID.to_string(),
+            workspace_id: ws_photo_direct,
+            op: PhotoDoorOp::Which,
+        })
+        .await
+        .expect("photo which direct priced");
+    assert_eq!(
+        photo_direct_priced.provider.as_deref(),
+        Some("openai"),
+        "direct-URL photo key with pricing for {openai_image_model} must succeed"
     );
 }

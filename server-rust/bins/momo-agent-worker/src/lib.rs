@@ -1305,6 +1305,11 @@ impl AgentWorker {
         // #6773: the team transport is closed because `provider_link` could not be read (not because
         // a stored key is sealed shut) — see `resolve_transport_checked`.
         let mut link_read_failed = false;
+        let turn_purpose = if payload.is_welcome() {
+            momo_settings::KeyUsagePurpose::AutomatedWork
+        } else {
+            momo_settings::KeyUsagePurpose::TeamAgentReply
+        };
         let mut transport = if let PinOutcome::Applied(pinned_transport, route, kind) = pin {
             cohosted_pin = matches!(kind, PinKind::OperatorEnv);
             if let Some(route) = route {
@@ -1359,13 +1364,13 @@ impl AgentWorker {
                 }
             }
         } else {
-            let turn_purpose = if payload.is_welcome() {
-                momo_settings::KeyUsagePurpose::AutomatedWork
-            } else {
-                momo_settings::KeyUsagePurpose::TeamAgentReply
-            };
+            let turn_model = payload.model_or(&self.config.default_model).to_string();
             match self
-                .resolve_workspace_team_transport_for_purpose(job.workspace_id, turn_purpose, None)
+                .resolve_workspace_team_transport_for_purpose(
+                    job.workspace_id,
+                    turn_purpose,
+                    Some(&turn_model),
+                )
                 .await
             {
                 WorkspaceTeamTransport::Selected(ws_transport) => ws_transport,
@@ -2241,6 +2246,74 @@ impl AgentWorker {
                 && !transport.is_oauth()
                 && transport.key_ref_id.is_some()
                 && live_key_pin_ctx.is_some();
+
+            // #7794 (ADR-0228 D3·D4) — re-verify workspace team key purpose, revocation,
+            // allowed models, and direct-URL pricing immediately before EVERY outbound model
+            // call when live key failover is off (default).
+            // * iteration == 0: re-resolve against the final `request.model`.
+            // * iteration > 0: re-verify the already-selected workspace key (`transport.key_ref_id`)
+            //   against the final `request.model` so disabling its purpose or revoking it mid-job
+            //   produces 0 additional transmissions (no silent switch to another key).
+            if !owner_key_turn && !pinned && !use_live_key_failover {
+                let pre_send = if iteration == 0 {
+                    self.resolve_workspace_team_transport_for_purpose(
+                        job.workspace_id,
+                        turn_purpose,
+                        Some(&request.model),
+                    )
+                    .await
+                } else if transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE {
+                    self.reverify_workspace_team_key_before_send(
+                        job.workspace_id,
+                        transport.key_ref_id,
+                        turn_purpose,
+                        &request.model,
+                    )
+                    .await
+                } else {
+                    WorkspaceTeamTransport::NoWorkspaceKeys
+                };
+                match pre_send {
+                    WorkspaceTeamTransport::Selected(fresh_transport) => {
+                        transport = fresh_transport;
+                    }
+                    WorkspaceTeamTransport::Blocked(reason) => {
+                        tracing::warn!(
+                            outbox_id = job.id,
+                            run_id = %run_id,
+                            workspace_id = %job.workspace_id,
+                            iteration,
+                            reason,
+                            "workspace team key pre-send re-check blocked call; 0 further transmissions"
+                        );
+                        let line = kometto::sleeping_line_for_source(
+                            momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+                        );
+                        return self
+                            .settle_provider_required(&job, &payload, run_id, line)
+                            .await;
+                    }
+                    WorkspaceTeamTransport::ReadFailed(reason) => {
+                        return self
+                            .settle_retryable(
+                                &job,
+                                &format!("workspace team key pre-send check failed: {reason}"),
+                                &transport.endpoint,
+                            )
+                            .await;
+                    }
+                    WorkspaceTeamTransport::NoWorkspaceKeys => {
+                        if transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE {
+                            let line = kometto::sleeping_line_for_source(
+                                momo_settings::WORKSPACE_TEAM_KEY_SOURCE,
+                            );
+                            return self
+                                .settle_provider_required(&job, &payload, run_id, line)
+                                .await;
+                        }
+                    }
+                }
+            }
 
             let completion = if use_live_key_failover {
                 let pin_ctx = live_key_pin_ctx.expect("checked above");
@@ -6495,17 +6568,36 @@ impl AgentWorker {
         purpose: momo_settings::KeyUsagePurpose,
         model: Option<&str>,
     ) -> WorkspaceTeamTransport {
-        let rows = {
-            let mut conn = match self.pool.acquire().await {
-                Ok(conn) => conn,
-                Err(_) => return WorkspaceTeamTransport::ReadFailed("pool unavailable"),
-            };
-            match momo_settings::read_workspace_team_keys_for_worker_in_tx(&mut conn, workspace_id)
-                .await
-            {
-                Ok(rows) => rows,
-                Err(_) => return WorkspaceTeamTransport::ReadFailed("query failed"),
-            }
+        let effective_model = model
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .unwrap_or(self.config.default_model.as_str())
+            .to_string();
+        let check_model = effective_model.clone();
+        let read_result =
+            momo_db::with_worker_workspace_key_tx(&self.pool, workspace_id, move |conn| {
+                let check_model = check_model.clone();
+                Box::pin(async move {
+                    let rows = momo_settings::read_workspace_team_keys_for_worker_in_tx(
+                        conn,
+                        workspace_id,
+                    )
+                    .await?;
+                    let has_direct_url = rows.iter().any(|row| row.meta.is_direct_url);
+                    let model_priced = if has_direct_url {
+                        momo_settings::read_model_rate_card_in_tx(conn, workspace_id, &check_model)
+                            .await?
+                            .is_some()
+                    } else {
+                        true
+                    };
+                    Ok((rows, model_priced))
+                })
+            })
+            .await;
+        let (rows, model_priced) = match read_result {
+            Ok(pair) => pair,
+            Err(_) => return WorkspaceTeamTransport::ReadFailed("query failed"),
         };
         if rows.is_empty() {
             return WorkspaceTeamTransport::NoWorkspaceKeys;
@@ -6520,47 +6612,102 @@ impl AgentWorker {
             (is_fallback, row.meta.position)
         });
         for row in sorted {
-            if row.meta.is_revoked() || !row.meta.enabled {
-                continue;
-            }
-            if !row.meta.usage_flags.allows(purpose) {
-                continue;
-            }
-            if let Some(m) = model {
-                let allowance = if row.meta.allowed_models.is_empty() {
-                    momo_settings::ModelAllowance::AnyModel
-                } else {
-                    momo_settings::ModelAllowance::AllowList(row.meta.allowed_models.clone())
-                };
-                if !allowance.allows(m) {
-                    continue;
+            match workspace_team_key_row_eligibility(
+                &row.meta,
+                purpose,
+                &effective_model,
+                model_priced,
+            ) {
+                WorkspaceTeamRowEligibility::Eligible => {
+                    if let Some(transport) = self.open_workspace_team_key_for_execution(row) {
+                        return WorkspaceTeamTransport::Selected(transport);
+                    }
                 }
-            }
-            if row.meta.is_direct_url {
-                // Direct-URL workspace team keys require a known rate card before transmission
-                // (ADR-0228 D4 / #7794 AC2).
-                let check_model = model
-                    .map(str::to_string)
-                    .unwrap_or_else(|| self.config.default_model.clone());
-                let priced = momo_db::with_tenant_tx(&self.pool, workspace_id, move |conn| {
-                    Box::pin(async move {
-                        momo_settings::read_model_rate_card_in_tx(conn, workspace_id, &check_model)
-                            .await
-                    })
-                })
-                .await
-                .ok()
-                .flatten()
-                .is_some();
-                if !priced {
-                    return WorkspaceTeamTransport::Blocked("direct_url_pricing_missing");
+                WorkspaceTeamRowEligibility::Skip => continue,
+                WorkspaceTeamRowEligibility::Block(reason) => {
+                    return WorkspaceTeamTransport::Blocked(reason);
                 }
-            }
-            if let Some(transport) = self.open_workspace_team_key_for_execution(row) {
-                return WorkspaceTeamTransport::Selected(transport);
             }
         }
         WorkspaceTeamTransport::Blocked("no_eligible_workspace_team_key")
+    }
+
+    /// Re-verify a specific workspace team key (`key_ref_id`) immediately before a subsequent
+    /// outbound model call in the same run (ADR-0228 D3·D4, #7794).
+    ///
+    /// Runs under `SET LOCAL ROLE momo_workspace_key_worker` + `SET LOCAL app.workspace_id`.
+    /// If the key was revoked, disabled, had `purpose` turned off, does not allow `model`, or is
+    /// a direct URL without a rate card for `model`, returns [`WorkspaceTeamTransport::Blocked`]
+    /// so the run stops with 0 additional transmissions rather than silently switching keys.
+    pub async fn reverify_workspace_team_key_before_send(
+        &self,
+        workspace_id: Uuid,
+        key_ref_id: Option<Uuid>,
+        purpose: momo_settings::KeyUsagePurpose,
+        model: &str,
+    ) -> WorkspaceTeamTransport {
+        let Some(target_id) = key_ref_id else {
+            return WorkspaceTeamTransport::Blocked("workspace_team_key_missing");
+        };
+        if !self.config.model_key_issuance_enabled {
+            return WorkspaceTeamTransport::Blocked("model_key_issuance_disabled");
+        }
+        let effective_model = {
+            let trimmed = model.trim();
+            if trimmed.is_empty() {
+                self.config.default_model.clone()
+            } else {
+                trimmed.to_string()
+            }
+        };
+        let check_model = effective_model.clone();
+        let read_result =
+            momo_db::with_worker_workspace_key_tx(&self.pool, workspace_id, move |conn| {
+                let check_model = check_model.clone();
+                Box::pin(async move {
+                    let rows = momo_settings::read_workspace_team_keys_for_worker_in_tx(
+                        conn,
+                        workspace_id,
+                    )
+                    .await?;
+                    let target = rows.into_iter().find(|row| row.meta.id == target_id);
+                    let model_priced = match &target {
+                        Some(row) if row.meta.is_direct_url => {
+                            momo_settings::read_model_rate_card_in_tx(
+                                conn,
+                                workspace_id,
+                                &check_model,
+                            )
+                            .await?
+                            .is_some()
+                        }
+                        _ => true,
+                    };
+                    Ok((target, model_priced))
+                })
+            })
+            .await;
+        let (target, model_priced) = match read_result {
+            Ok(pair) => pair,
+            Err(_) => return WorkspaceTeamTransport::ReadFailed("query failed"),
+        };
+        let Some(row) = target else {
+            return WorkspaceTeamTransport::Blocked("workspace_team_key_missing");
+        };
+        match workspace_team_key_row_eligibility(&row.meta, purpose, &effective_model, model_priced)
+        {
+            WorkspaceTeamRowEligibility::Eligible => {
+                if let Some(transport) = self.open_workspace_team_key_for_execution(&row) {
+                    WorkspaceTeamTransport::Selected(transport)
+                } else {
+                    WorkspaceTeamTransport::Blocked("workspace_team_key_unopenable")
+                }
+            }
+            WorkspaceTeamRowEligibility::Skip => {
+                WorkspaceTeamTransport::Blocked("workspace_team_key_ineligible")
+            }
+            WorkspaceTeamRowEligibility::Block(reason) => WorkspaceTeamTransport::Blocked(reason),
+        }
     }
 
     /// Resolve a workspace team key specifically for voice transcription
@@ -8160,9 +8307,166 @@ fn decode_window_messages(window: Vec<Value>) -> Vec<RecentMessage> {
         .collect()
 }
 
+/// Pure per-row eligibility decision for workspace team keys (#7794, ADR-0228 D3·D4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WorkspaceTeamRowEligibility {
+    Eligible,
+    Skip,
+    Block(&'static str),
+}
+
+fn workspace_team_key_row_eligibility(
+    meta: &momo_settings::WorkspaceTeamKeyMeta,
+    purpose: momo_settings::KeyUsagePurpose,
+    effective_model: &str,
+    model_priced: bool,
+) -> WorkspaceTeamRowEligibility {
+    if meta.is_revoked() || !meta.enabled {
+        return WorkspaceTeamRowEligibility::Skip;
+    }
+    if !meta.usage_flags.allows(purpose) {
+        return WorkspaceTeamRowEligibility::Skip;
+    }
+    if !meta.allowed_models.is_empty() {
+        let allowance = momo_settings::ModelAllowance::AllowList(meta.allowed_models.clone());
+        if !allowance.allows(effective_model) {
+            return WorkspaceTeamRowEligibility::Skip;
+        }
+    }
+    if meta.is_direct_url && !model_priced {
+        return WorkspaceTeamRowEligibility::Block("direct_url_pricing_missing");
+    }
+    WorkspaceTeamRowEligibility::Eligible
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_team_key_eligibility_checks_purpose_revocation_allowed_models_and_direct_url_pricing(
+    ) {
+        let now = chrono::Utc::now();
+        let base_meta = momo_settings::WorkspaceTeamKeyMeta {
+            id: Uuid::new_v4(),
+            workspace_id: Uuid::new_v4(),
+            slot_kind: momo_settings::WorkspaceTeamSlotKind::Primary,
+            position: 0,
+            provider: "openai".to_string(),
+            provider_format: "openai".to_string(),
+            base_url: "https://api.openai.com/v1".to_string(),
+            is_direct_url: false,
+            billing_org: "org-test".to_string(),
+            allowed_models: vec!["gpt-4o-mini".to_string()],
+            pricing_version: None,
+            key_source: momo_settings::WORKSPACE_TEAM_KEY_ORIGIN.to_string(),
+            usage_flags: momo_settings::KeyUsageFlags::default(),
+            enabled: true,
+            envelope_format: 2,
+            body_generation: 1,
+            wrap_generation: 1,
+            master_key_ref: "master-v1".to_string(),
+            bearer_kind: "bearer".to_string(),
+            bearer_last4: Some("7794".to_string()),
+            bearer_unsafe: false,
+            revision: 1,
+            created_by: None,
+            updated_by: None,
+            revoked_by: None,
+            created_at: now,
+            updated_at: now,
+            revoked_at: None,
+        };
+
+        // Allowed model succeeds; model outside allowlist is rejected.
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &base_meta,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-4o-mini",
+                false,
+            ),
+            WorkspaceTeamRowEligibility::Eligible
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &base_meta,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-5-not-listed",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Skip
+        );
+
+        // Disabling one purpose skips only that purpose; other purposes stay eligible.
+        let mut no_reply = base_meta.clone();
+        no_reply.usage_flags.team_agent_reply = false;
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &no_reply,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-4o-mini",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Skip
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &no_reply,
+                momo_settings::KeyUsagePurpose::AutomatedWork,
+                "gpt-4o-mini",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Eligible
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &no_reply,
+                momo_settings::KeyUsagePurpose::VoiceTranscription,
+                "gpt-4o-mini",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Eligible
+        );
+
+        // Revoked key is skipped for every purpose.
+        let mut revoked = base_meta.clone();
+        revoked.enabled = false;
+        revoked.revoked_at = Some(now);
+        for purpose in [
+            momo_settings::KeyUsagePurpose::TeamAgentReply,
+            momo_settings::KeyUsagePurpose::AutomatedWork,
+            momo_settings::KeyUsagePurpose::VoiceTranscription,
+        ] {
+            assert_eq!(
+                workspace_team_key_row_eligibility(&revoked, purpose, "gpt-4o-mini", true),
+                WorkspaceTeamRowEligibility::Skip
+            );
+        }
+
+        // Direct URL requires pricing for the final model; unpriced blocks, priced succeeds.
+        let mut direct = base_meta.clone();
+        direct.is_direct_url = true;
+        direct.base_url = "https://direct.public-example.com/v1".to_string();
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &direct,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-4o-mini",
+                false,
+            ),
+            WorkspaceTeamRowEligibility::Block("direct_url_pricing_missing")
+        );
+        assert_eq!(
+            workspace_team_key_row_eligibility(
+                &direct,
+                momo_settings::KeyUsagePurpose::TeamAgentReply,
+                "gpt-4o-mini",
+                true,
+            ),
+            WorkspaceTeamRowEligibility::Eligible
+        );
+    }
 
     /// goal B8 H2. A user who gets nothing cannot tell an outage from an agent
     /// that ignored them, so the notice still has to exist; what it must NOT do

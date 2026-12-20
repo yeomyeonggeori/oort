@@ -698,6 +698,9 @@ pub async fn workspace_has_team_keys_in_worker_tx(
 }
 
 /// Worker-only: read all workspace team key rows (including `sealed_envelope`) for `workspace_id`.
+///
+/// Must run inside [`momo_db::with_worker_workspace_key_tx`] (`SET LOCAL ROLE
+/// momo_workspace_key_worker` + `SET LOCAL app.workspace_id`) under FORCE RLS.
 pub async fn read_workspace_team_keys_for_worker_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -724,27 +727,41 @@ pub async fn read_workspace_team_keys_for_worker_in_tx(
     Ok(out)
 }
 
-/// Worker-only: atomically re-verify actor's active workspace `Owner`/`Admin` role under
-/// `FOR UPDATE`, check idempotency key under an advisory lock, insert the v2-sealed row, and
-/// write `audit_log` in the same transaction (#7794 AC1/AC4).
+/// Worker-only: atomically re-verify actor's active human workspace `Owner`/`Admin` role under
+/// `FOR SHARE` (serializes against concurrent demotion/suspension while requiring only narrow
+/// column-level `SELECT`), check idempotency key under an advisory lock, insert the v2-sealed row,
+/// and write `audit_log` in the same RLS-bound transaction (#7794 AC1/AC4).
+///
+/// Must run inside [`momo_db::with_worker_workspace_key_tx`].
 pub async fn insert_workspace_team_key_in_worker_tx(
     conn: &mut PgConnection,
     input: &NewWorkspaceTeamKeyRow,
 ) -> Result<WorkspaceTeamKeyCreateOutcome, DbError> {
-    // 1. Lock actor's workspace membership row to serialize against concurrent demotion/revocation.
-    let role =
-        active_workspace_role_for_update(conn, input.workspace_id, input.actor_member_id).await?;
-    let is_human: bool = sqlx::query_scalar(
-        "SELECT EXISTS ( \
-            SELECT 1 FROM member \
-             WHERE workspace_id = $1 AND id = $2 AND kind = 'human' \
-               AND status = 'active' AND deleted_at IS NULL \
-         )",
+    // 1. Lock actor's workspace membership and member rows `FOR SHARE` so concurrent demotion,
+    //    suspension, or deletion (`FOR NO KEY UPDATE` / `FOR UPDATE`) serializes against this
+    //    insert without granting `UPDATE` privileges to `momo_workspace_key_worker`.
+    let role_and_human: Option<(String, bool)> = sqlx::query_as(
+        "SELECT wm.role::text, (m.kind = 'human') AS is_human \
+           FROM workspace_membership wm \
+           JOIN member m \
+             ON m.workspace_id = wm.workspace_id \
+            AND m.id = wm.member_id \
+          WHERE wm.workspace_id = $1 \
+            AND wm.member_id = $2 \
+            AND m.status = 'active' \
+            AND m.deleted_at IS NULL \
+          LIMIT 1 \
+          FOR SHARE OF wm \
+          FOR SHARE OF m",
     )
     .bind(input.workspace_id)
     .bind(input.actor_member_id)
-    .fetch_one(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await?;
+    let (role, is_human) = match role_and_human {
+        Some((role_raw, is_human)) => (WorkspaceRole::from_db_label(&role_raw), is_human),
+        None => (None, false),
+    };
     if !authorize_workspace_team_key_admin(role, input.workspace_id, input.workspace_id, is_human) {
         return Ok(WorkspaceTeamKeyCreateOutcome::ForbiddenNotWorkspaceAdmin);
     }

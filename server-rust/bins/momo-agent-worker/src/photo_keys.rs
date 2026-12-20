@@ -7,15 +7,16 @@
 //! key for a real image provider; a new-format error closes the whole request and never falls
 //! back to the old column, the environment key or a fallback hop.
 
-use momo_db::PgPool;
+use momo_db::{with_worker_workspace_key_tx, PgPool};
 use momo_image_model::{ImageModelConfig, ImageModelTarget};
 use momo_settings::chain::DecryptedChainEntry;
 use momo_settings::{
     check_absent_master_key, decrypt_chain_entry_for_vault, decrypt_link_for_vault,
     is_unsafe_secret, open_workspace_team_key_for_vault, read_chain, read_link,
-    read_workspace_team_keys_for_worker_in_tx, resolve_link, DecryptedProviderLink, LinkCredential,
-    ModelOpenError, ModelVaultConfig, ProviderConfig, ProviderMode, ProviderSource,
-    StoredChainEntry, StoredProviderLink,
+    read_model_rate_card_in_tx, read_workspace_team_keys_for_worker_in_tx, resolve_link,
+    DecryptedProviderLink, LinkCredential, ModelAllowance, ModelOpenError, ModelVaultConfig,
+    ProviderConfig, ProviderMode, ProviderSource, StoredChainEntry, StoredProviderLink,
+    WorkspaceTeamSlotKind,
 };
 use uuid::Uuid;
 
@@ -37,6 +38,7 @@ struct KeyCandidate {
     base_url: String,
     key: String,
     mode: ProviderMode,
+    allowed_models: Vec<String>,
 }
 
 impl std::fmt::Debug for KeyCandidate {
@@ -49,6 +51,7 @@ impl std::fmt::Debug for KeyCandidate {
             )
             .field("key", &"<redacted>")
             .field("mode", &self.mode)
+            .field("allowed_models", &self.allowed_models)
             .finish()
     }
 }
@@ -68,6 +71,7 @@ fn key_candidates(
                 base_url: base_url.to_string(),
                 key: key.to_string(),
                 mode,
+                allowed_models: Vec::new(),
             });
         }
     };
@@ -88,18 +92,25 @@ fn key_candidates(
     out
 }
 
-/// The first key that reaches a real provider this crate can draw with. A hop in a mock mode is
-/// not a provider.
+/// The first key that reaches a real provider this crate can draw with and permits the final image
+/// model (`allowed_models`). A hop in a mock mode is not a provider.
 fn pick_target(config: &ImageModelConfig, keys: Vec<KeyCandidate>) -> Option<ImageModelTarget> {
     keys.into_iter()
         .filter(|candidate| candidate.mode == ProviderMode::ExternalHermes)
         .find_map(|candidate| {
             let (provider, base) = config.provider_for(&candidate.base_url)?;
+            let model = config.model_for(provider);
+            if !candidate.allowed_models.is_empty() {
+                let allowance = ModelAllowance::AllowList(candidate.allowed_models);
+                if !allowance.allows(model) {
+                    return None;
+                }
+            }
             Some(ImageModelTarget {
                 provider,
                 base_url: base,
                 api_key: candidate.key,
-                model: config.model_for(provider).to_string(),
+                model: model.to_string(),
             })
         })
 }
@@ -195,11 +206,11 @@ pub(crate) async fn read_photo_target_for_workspace(
     env: &ProviderConfig,
     images: &ImageModelConfig,
 ) -> Result<Option<ImageModelTarget>, PhotoKeyError> {
-    let mut tx = pool.begin().await.map_err(|_| PhotoKeyError::Read)?;
-    let ws_keys = read_workspace_team_keys_for_worker_in_tx(&mut tx, workspace_id)
-        .await
-        .map_err(|_| PhotoKeyError::Read)?;
-    let _ = tx.rollback().await;
+    let ws_keys = with_worker_workspace_key_tx(pool, workspace_id, move |conn| {
+        Box::pin(async move { read_workspace_team_keys_for_worker_in_tx(conn, workspace_id).await })
+    })
+    .await
+    .map_err(|_| PhotoKeyError::Read)?;
 
     if ws_keys.is_empty() {
         return read_photo_target(pool, master, vault_cfg, env, images).await;
@@ -214,10 +225,43 @@ pub(crate) async fn read_photo_target_for_workspace(
         .reader(master)
         .map_err(|_| PhotoKeyError::Closed)?;
 
+    let mut sorted: Vec<&momo_settings::StoredWorkspaceTeamKey> = ws_keys.iter().collect();
+    sorted.sort_by_key(|row| {
+        let is_fallback = u8::from(row.meta.slot_kind != WorkspaceTeamSlotKind::Primary);
+        (is_fallback, row.meta.position)
+    });
+
     let mut keys = Vec::new();
-    for row in &ws_keys {
+    for row in sorted {
         if row.meta.is_revoked() || !row.meta.enabled || !row.meta.usage_flags.team_agent_reply {
             continue;
+        }
+        let Some((provider, _)) = images.provider_for(&row.meta.base_url) else {
+            continue;
+        };
+        let image_model = images.model_for(provider);
+        if !row.meta.allowed_models.is_empty() {
+            let allowance = ModelAllowance::AllowList(row.meta.allowed_models.clone());
+            if !allowance.allows(image_model) {
+                continue;
+            }
+        }
+        if row.meta.is_direct_url {
+            let check_model = image_model.to_string();
+            let priced = with_worker_workspace_key_tx(pool, workspace_id, move |conn| {
+                let check_model = check_model.clone();
+                Box::pin(async move {
+                    read_model_rate_card_in_tx(conn, workspace_id, &check_model).await
+                })
+            })
+            .await
+            .map_err(|_| PhotoKeyError::Read)?
+            .is_some();
+            if !priced {
+                // ADR-0228 D4 (#7794): direct-URL team key without a known rate card for the final
+                // image model produces 0 transmissions.
+                return Ok(None);
+            }
         }
         let opened = open_workspace_team_key_for_vault(row, &reader).map_err(|error| {
             tracing::error!(
@@ -233,6 +277,7 @@ pub(crate) async fn read_photo_target_for_workspace(
                     base_url: row.meta.base_url.clone(),
                     key: key.clone(),
                     mode: ProviderMode::ExternalHermes,
+                    allowed_models: row.meta.allowed_models.clone(),
                 });
             }
         }
@@ -403,6 +448,7 @@ mod tests {
             base_url: "https://user:hunter2@api.openai.com/v1?token=abc".into(),
             key: REAL.into(),
             mode: ProviderMode::ExternalHermes,
+            allowed_models: Vec::new(),
         };
         let shown = format!("{candidate:?} {candidate:#?} {:?}", vec![candidate.clone()]);
         assert!(!shown.contains(REAL), "the key is printed: {shown}");
@@ -541,5 +587,53 @@ mod tests {
         let err_no_master_corrupt =
             open_photo_team_keys(None, &vault_cfg, Some(&corrupt_legacy_head), &[]).unwrap_err();
         assert_eq!(err_no_master_corrupt, PhotoKeysClosed);
+    }
+
+    #[test]
+    fn pick_target_enforces_allowed_models_against_final_image_model() {
+        let images = ImageModelConfig::from_env();
+        let openai_image_model = images.model_for(ImageProvider::OpenAi).to_string();
+
+        // Candidate whose allowlist excludes the final OpenAI image model must not be chosen.
+        let disallowed = vec![KeyCandidate {
+            base_url: "https://api.openai.com/v1".to_string(),
+            key: "sk-disallowed-7794".to_string(),
+            mode: ProviderMode::ExternalHermes,
+            allowed_models: vec!["gpt-4o-mini".to_string()],
+        }];
+        assert!(
+            pick_target(&images, disallowed).is_none(),
+            "photo target must skip candidate whose allowed_models excludes {openai_image_model}"
+        );
+
+        // Candidate whose allowlist includes the final OpenAI image model is chosen.
+        let allowed = vec![KeyCandidate {
+            base_url: "https://api.openai.com/v1".to_string(),
+            key: "sk-allowed-7794".to_string(),
+            mode: ProviderMode::ExternalHermes,
+            allowed_models: vec![openai_image_model.clone()],
+        }];
+        let target = pick_target(&images, allowed).expect("allowed image model must select target");
+        assert_eq!(target.provider, ImageProvider::OpenAi);
+        assert_eq!(target.model, openai_image_model);
+        assert_eq!(target.api_key, "sk-allowed-7794");
+
+        // Disallowed primary skips cleanly to an allowed fallback candidate.
+        let cascade = vec![
+            KeyCandidate {
+                base_url: "https://api.openai.com/v1".to_string(),
+                key: "sk-primary-text-only".to_string(),
+                mode: ProviderMode::ExternalHermes,
+                allowed_models: vec!["gpt-4o-mini".to_string()],
+            },
+            KeyCandidate {
+                base_url: "https://api.openai.com/v1".to_string(),
+                key: "sk-fallback-image".to_string(),
+                mode: ProviderMode::ExternalHermes,
+                allowed_models: vec![openai_image_model.clone()],
+            },
+        ];
+        let target = pick_target(&images, cascade).expect("fallback allowing image model wins");
+        assert_eq!(target.api_key, "sk-fallback-image");
     }
 }

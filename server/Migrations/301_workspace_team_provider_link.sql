@@ -8,11 +8,25 @@
 --   * 회수(revoked_at)는 단방향 불변이에요(한 번 회수되면 되살리거나 enabled=true로 바꿀 수 없어요).
 --   * 세 용도 플래그(use_team_agent_reply · use_automated_work · use_voice_transcription)는
 --     기본 true로 시작하고 키별로 독립 전환할 수 있어요.
---   * momo_worker만 sealed_envelope를 포함한 SELECT/INSERT/UPDATE 권한을 가져요(DELETE 0).
+--   * 전 테넌트 폴링용 BYPASSRLS momo_worker는 이 표의 직접 권한이 0이에요.
+--     워커 금고·조회는 NOLOGIN NOSUPERUSER NOBYPASSRLS 역할 momo_workspace_key_worker로
+--     SET LOCAL ROLE + SET LOCAL app.workspace_id 거래 안에서만 SELECT/INSERT를 수행해요(UPDATE/DELETE 0).
 --     momo_app은 비비밀 메타데이터 열의 SELECT와 변경 가능 비비밀 열의 UPDATE만 가지며
 --     sealed_envelope 열 권한과 INSERT/DELETE 권한은 0이에요. 새 BYPASSRLS 역할 · SECURITY DEFINER 0개.
 --   * schema_v0.sql과 기존 migration은 고치지 않아요.
 -- =============================================================================
+
+-- 최소 권한 워커 금고 역할(NOLOGIN NOSUPERUSER NOBYPASSRLS, FORCE RLS 적용).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_workspace_key_worker') THEN
+    CREATE ROLE momo_workspace_key_worker
+      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  END IF;
+END $$;
+
+ALTER ROLE momo_workspace_key_worker
+  WITH NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 
 CREATE TABLE IF NOT EXISTS public.workspace_provider_link (
   id                       uuid        PRIMARY KEY DEFAULT uuidv7(),
@@ -192,9 +206,14 @@ CREATE POLICY ws_isolation ON public.workspace_provider_link
   WITH CHECK (workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid);
 
 -- BEGIN workspace-provider-link-lockdown (#7794, ADR-0228 D3/D4 발1). Identical in
--- 300_workspace_team_provider_link.sql, infra/rust/sql/bootstrap_roles.sql,
+-- 301_workspace_team_provider_link.sql, infra/rust/sql/bootstrap_roles.sql,
 -- infra/rust/sql/bootstrap_runtime_roles.sql, and infra/rust/sql/roles/{dev,runtime}/bootstrap.sql.in.
--- Only momo_worker holds table-level SELECT/INSERT/UPDATE (including sealed_envelope, no DELETE).
+-- BYPASSRLS momo_worker holds zero privileges on workspace_provider_link; worker vault writes and
+-- reads drop via `SET LOCAL ROLE momo_workspace_key_worker` (NOLOGIN, NOSUPERUSER, NOBYPASSRLS,
+-- INHERIT FALSE, SET TRUE) inside a tenant transaction under FORCE RLS.
+-- momo_workspace_key_worker holds table-level SELECT/INSERT on workspace_provider_link (no UPDATE,
+-- no DELETE) plus narrow column-level SELECT on workspace_membership/member, column-level INSERT
+-- and SELECT(id) on audit_log, and SELECT on model_pricing (all under FORCE RLS).
 -- momo_app holds column-level SELECT on non-secret metadata and column-level UPDATE on mutable
 -- non-secret columns under FORCE RLS (zero sealed_envelope privilege, zero INSERT/DELETE).
 -- All other runtime roles and PUBLIC hold zero privileges. Zero new BYPASSRLS roles.
@@ -202,6 +221,7 @@ DO $$
 DECLARE
   r text;
   p text;
+  t text;
   rel regclass;
   sel_cols text;
   upd_cols text;
@@ -210,6 +230,39 @@ BEGIN
   rel := to_regclass('public.workspace_provider_link');
   IF rel IS NULL THEN
     RETURN;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_workspace_key_worker') THEN
+    RAISE EXCEPTION 'momo_workspace_key_worker must exist when workspace_provider_link exists';
+  END IF;
+  IF (SELECT rolsuper OR rolbypassrls OR rolcanlogin FROM pg_roles WHERE rolname = 'momo_workspace_key_worker') THEN
+    RAISE EXCEPTION 'momo_workspace_key_worker must be NOLOGIN NOSUPERUSER NOBYPASSRLS';
+  END IF;
+
+  GRANT USAGE ON SCHEMA public TO momo_workspace_key_worker;
+  REVOKE CREATE ON SCHEMA public FROM momo_workspace_key_worker;
+  IF has_schema_privilege('momo_workspace_key_worker', 'public', 'CREATE') THEN
+    RAISE EXCEPTION 'momo_workspace_key_worker must not hold CREATE on schema public';
+  END IF;
+
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_notifier', 'momo_platform_admin',
+    'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    IF pg_has_role(r, 'momo_workspace_key_worker', 'MEMBER') THEN
+      EXECUTE format('REVOKE momo_workspace_key_worker FROM %I', r);
+    END IF;
+    IF pg_has_role(r, 'momo_workspace_key_worker', 'MEMBER') THEN
+      RAISE EXCEPTION 'runtime role % must not be a member of momo_workspace_key_worker', r;
+    END IF;
+  END LOOP;
+
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_worker') THEN
+    GRANT momo_workspace_key_worker TO momo_worker WITH INHERIT FALSE, SET TRUE;
+    IF pg_has_role('momo_worker', 'momo_workspace_key_worker', 'USAGE') THEN
+      RAISE EXCEPTION 'momo_worker must hold momo_workspace_key_worker with INHERIT FALSE (SET only)';
+    END IF;
   END IF;
 
   SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO sel_cols
@@ -244,12 +297,12 @@ BEGIN
   FOREACH r IN ARRAY ARRAY[
     'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier',
     'momo_platform_admin', 'momo_helper_read', 'momo_memory',
-    'momo_key_ledger_worker'
+    'momo_key_ledger_worker', 'momo_workspace_key_worker'
   ] LOOP
     CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
     EXECUTE format('REVOKE ALL ON TABLE public.workspace_provider_link FROM %I', r);
     allowed := CASE
-      WHEN r = 'momo_worker' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      WHEN r = 'momo_workspace_key_worker' THEN ARRAY['SELECT', 'INSERT']
       ELSE ARRAY[]::text[]
     END;
     IF cardinality(allowed) > 0 THEN
@@ -267,12 +320,44 @@ BEGIN
       END IF;
     END LOOP;
 
-    IF has_column_privilege(r, rel, 'sealed_envelope', 'SELECT') IS DISTINCT FROM (r = 'momo_worker') THEN
+    IF has_column_privilege(r, rel, 'sealed_envelope', 'SELECT') IS DISTINCT FROM (r = 'momo_workspace_key_worker') THEN
       RAISE EXCEPTION 'unexpected sealed_envelope SELECT for % on workspace_provider_link', r;
     END IF;
-    IF has_column_privilege(r, rel, 'sealed_envelope', 'UPDATE') IS DISTINCT FROM (r = 'momo_worker') THEN
+    IF has_column_privilege(r, rel, 'sealed_envelope', 'INSERT') IS DISTINCT FROM (r = 'momo_workspace_key_worker') THEN
+      RAISE EXCEPTION 'unexpected sealed_envelope INSERT for % on workspace_provider_link', r;
+    END IF;
+    IF has_column_privilege(r, rel, 'sealed_envelope', 'UPDATE') THEN
       RAISE EXCEPTION 'unexpected sealed_envelope UPDATE for % on workspace_provider_link', r;
     END IF;
   END LOOP;
+
+  REVOKE ALL ON TABLE public.workspace_membership, public.member, public.audit_log, public.model_pricing
+    FROM momo_workspace_key_worker;
+  GRANT SELECT (workspace_id, member_id, role)
+    ON TABLE public.workspace_membership TO momo_workspace_key_worker;
+  GRANT SELECT (id, workspace_id, kind, status, deleted_at)
+    ON TABLE public.member TO momo_workspace_key_worker;
+  GRANT INSERT (
+    workspace_id, actor_member_id, subject_member_id, action,
+    target_type, target_id, via_token_id, run_id, detail
+  ) ON TABLE public.audit_log TO momo_workspace_key_worker;
+  GRANT SELECT (id) ON TABLE public.audit_log TO momo_workspace_key_worker;
+  GRANT SELECT ON TABLE public.model_pricing TO momo_workspace_key_worker;
+
+  FOREACH t IN ARRAY ARRAY['workspace_membership', 'member', 'audit_log', 'model_pricing'] LOOP
+    FOREACH p IN ARRAY ARRAY['UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege('momo_workspace_key_worker', 'public.' || t, p) THEN
+        RAISE EXCEPTION 'momo_workspace_key_worker must not hold % on %', p, t;
+      END IF;
+    END LOOP;
+  END LOOP;
+  IF EXISTS (
+    SELECT 1 FROM pg_attribute a
+     WHERE a.attrelid = 'public.audit_log'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+       AND a.attname <> 'id'
+       AND has_column_privilege('momo_workspace_key_worker', a.attrelid, a.attnum, 'SELECT')
+  ) THEN
+    RAISE EXCEPTION 'momo_workspace_key_worker must hold SELECT only on audit_log(id)';
+  END IF;
 END $$;
 -- END workspace-provider-link-lockdown

@@ -21,13 +21,18 @@ use std::sync::Arc;
 
 use common::serve_state_with_connect_info;
 use momo_db::sqlx;
-use momo_db::{with_tenant_tx, PgPool};
+use momo_db::{with_tenant_tx, with_worker_workspace_key_tx, PgPool};
 use momo_provider_probe::HttpModelVaultSealClient;
 use momo_server::config::{
     AgentGatewayMode, AgentGatewaySettings, AgentPortConfig, SettingsConfig,
 };
 use momo_server::AppState;
-use momo_settings::ModelVaultConfig;
+use momo_settings::{
+    insert_workspace_team_key_in_worker_tx, read_workspace_team_keys_for_worker_in_tx, seal_v2,
+    KeyUsageFlags, ModelCredentialPurpose, ModelCredentialScope, ModelVaultBinding,
+    ModelVaultConfig, NewWorkspaceTeamKeyRow, WorkspaceTeamKeyCreateOutcome, WorkspaceTeamSlotKind,
+    MODEL_ENVELOPE_VERSION_V2,
+};
 use momo_test_support::{
     ensure_schema_and_roles_pg_env as ensure_schema_and_roles, momo_app_pool_with_max,
     momo_worker_pool, superuser_pool, test_lock,
@@ -212,7 +217,7 @@ async fn ac1_ac2_ac3_ac6_isolation_direct_https_usage_flags_and_rls_lockdown() {
     let ws_a = seed_workspace(&su, "ws-a-7794").await;
     let ws_b = seed_workspace(&su, "ws-b-7794").await;
 
-    let (_admin_a, admin_a_jwt) = seed_human(&su, ws_a, "admin-a@7794.test", "owner", &[]).await;
+    let (admin_a, admin_a_jwt) = seed_human(&su, ws_a, "admin-a@7794.test", "owner", &[]).await;
     let (_member_a, member_a_jwt) =
         seed_human(&su, ws_a, "member-a@7794.test", "member", &[]).await;
     let (_op_only_a, op_only_a_jwt) =
@@ -369,6 +374,158 @@ async fn ac1_ac2_ac3_ac6_isolation_direct_https_usage_flags_and_rls_lockdown() {
     assert!(
         sealed_read_err.is_err(),
         "momo_app must have 0 SELECT privilege on sealed_envelope"
+    );
+
+    // AC6 (#7794 review High 2): Worker vault role boundary (`momo_worker` BYPASSRLS = 0 privs;
+    // `momo_workspace_key_worker` NOLOGIN NOBYPASSRLS under FORCE RLS).
+    let worker_pool = momo_worker_pool().await;
+    let direct_worker_select_err =
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM workspace_provider_link WHERE id = $1")
+            .bind(key_a_id)
+            .fetch_one(&worker_pool)
+            .await;
+    assert!(
+        direct_worker_select_err.is_err(),
+        "BYPASSRLS momo_worker must hold 0 SELECT privilege on workspace_provider_link"
+    );
+
+    // Same-workspace registration via `with_worker_workspace_key_tx` succeeds under FORCE RLS.
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INST_ID.to_string()),
+        ..ModelVaultConfig::default()
+    };
+    let active_key = vault_cfg
+        .active_master_key(MASTER_VAL)
+        .expect("active master key");
+    let worker_fallback_id = Uuid::new_v4();
+    let fallback_binding = ModelVaultBinding {
+        installation_id: INST_ID.to_string(),
+        purpose: ModelCredentialPurpose::WorkspaceTeamFallback,
+        credential_row_id: worker_fallback_id,
+        provider: "openai".to_string(),
+        allowed_destination: "https://api.openai.com/v1".to_string(),
+        envelope_format: MODEL_ENVELOPE_VERSION_V2,
+        body_generation: 1,
+        scope: ModelCredentialScope::Workspace { workspace_id: ws_a },
+    };
+    let fallback_sealed =
+        seal_v2("oort-ws-fallback-rls-7794", &fallback_binding, &active_key).expect("seal v2");
+    let same_ws_row = NewWorkspaceTeamKeyRow {
+        id: worker_fallback_id,
+        workspace_id: ws_a,
+        slot_kind: WorkspaceTeamSlotKind::Fallback,
+        position: 1,
+        provider: "openai".to_string(),
+        provider_format: "openai".to_string(),
+        base_url: "https://api.openai.com/v1".to_string(),
+        is_direct_url: false,
+        billing_org: "org-alpha".to_string(),
+        allowed_models: vec!["gpt-4o-mini".to_string()],
+        pricing_version: None,
+        usage_flags: KeyUsageFlags::default(),
+        envelope_format: fallback_sealed.format,
+        body_generation: fallback_sealed.body_generation as i32,
+        wrap_generation: fallback_sealed.wrap_generation as i32,
+        master_key_ref: fallback_sealed.master_key_ref.clone(),
+        sealed_envelope: fallback_sealed.bytes.clone(),
+        bearer_kind: "bearer".to_string(),
+        bearer_last4: Some("7794".to_string()),
+        bearer_unsafe: false,
+        idempotency_key: None,
+        actor_member_id: admin_a,
+        via_token_id: None,
+    };
+    let same_ws_outcome = with_worker_workspace_key_tx(&worker_pool, ws_a, move |conn| {
+        Box::pin(async move { insert_workspace_team_key_in_worker_tx(conn, &same_ws_row).await })
+    })
+    .await
+    .expect("same-workspace insert as momo_workspace_key_worker");
+    assert!(
+        matches!(same_ws_outcome, WorkspaceTeamKeyCreateOutcome::Created(_)),
+        "same-workspace registration as momo_workspace_key_worker must succeed"
+    );
+
+    // Same-workspace read returns own rows including sealed_envelope; other workspace reads 0 rows.
+    let same_ws_rows = with_worker_workspace_key_tx(&worker_pool, ws_a, move |conn| {
+        Box::pin(async move { read_workspace_team_keys_for_worker_in_tx(conn, ws_a).await })
+    })
+    .await
+    .expect("same-ws worker read");
+    assert!(
+        same_ws_rows.iter().any(|r| r.meta.id == worker_fallback_id),
+        "momo_workspace_key_worker must read same-workspace row"
+    );
+
+    let worker_cross_read_count: i64 =
+        with_worker_workspace_key_tx(&worker_pool, ws_b, move |conn| {
+            Box::pin(async move {
+                let count: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM workspace_provider_link WHERE id = $1",
+                )
+                .bind(key_a_id)
+                .fetch_one(&mut *conn)
+                .await?;
+                Ok(count)
+            })
+        })
+        .await
+        .expect("cross-ws worker read");
+    assert_eq!(
+        worker_cross_read_count, 0,
+        "momo_workspace_key_worker must read 0 rows from another workspace under FORCE RLS"
+    );
+
+    // Cross-workspace INSERT under ws_b's RLS binding must be rejected by FORCE RLS WITH CHECK.
+    let cross_insert_err = with_worker_workspace_key_tx(&worker_pool, ws_b, move |conn| {
+        let bytes = fallback_sealed.bytes.clone();
+        let master_ref = fallback_sealed.master_key_ref.clone();
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO workspace_provider_link ( \
+                    id, workspace_id, slot_kind, position, provider, provider_format, \
+                    base_url, is_direct_url, billing_org, allowed_models, pricing_version, \
+                    key_source, use_team_agent_reply, use_automated_work, use_voice_transcription, \
+                    enabled, envelope_format, envelope_body_generation, envelope_wrap_generation, \
+                    envelope_master_key_ref, sealed_envelope, bearer_kind, bearer_last4, \
+                    bearer_unsafe, revision, created_by, updated_by \
+                 ) VALUES ( \
+                    $1, $2, 'fallback', 2, 'openai', 'openai', \
+                    'https://api.openai.com/v1', false, 'org-alpha', '{}'::text[], NULL, \
+                    'workspace_team', true, true, true, \
+                    true, 2, 1, 1, $3, $4, 'bearer', '7794', false, 1, $5, $5 \
+                 )",
+            )
+            .bind(Uuid::new_v4())
+            .bind(ws_a)
+            .bind(master_ref)
+            .bind(bytes)
+            .bind(admin_a)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await;
+    assert!(
+        cross_insert_err.is_err(),
+        "momo_workspace_key_worker must be rejected when writing another workspace's row"
+    );
+
+    // `momo_workspace_key_worker` holds zero UPDATE/DELETE privilege on workspace_provider_link.
+    let worker_update_err = with_worker_workspace_key_tx(&worker_pool, ws_a, move |conn| {
+        Box::pin(async move {
+            sqlx::query("UPDATE workspace_provider_link SET enabled = false WHERE id = $1")
+                .bind(key_a_id)
+                .execute(&mut *conn)
+                .await?;
+            Ok(())
+        })
+    })
+    .await;
+    assert!(
+        worker_update_err.is_err(),
+        "momo_workspace_key_worker must hold 0 UPDATE privilege on workspace_provider_link"
     );
 
     // AC2: Public HTTPS direct URL succeeds for workspace admin; internal / HTTP / operator host refused.

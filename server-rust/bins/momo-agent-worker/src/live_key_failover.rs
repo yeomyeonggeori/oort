@@ -35,7 +35,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use momo_db::{with_tenant_tx, with_worker_key_ledger_tx};
+use momo_db::{with_tenant_tx, with_worker_key_ledger_tx, with_worker_workspace_key_tx};
 use momo_outbox::ClaimedAgentJob;
 use momo_settings::{
     decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link, decrypt_link_for_vault,
@@ -468,9 +468,26 @@ impl AgentWorker {
     ) -> LiveCallExecution {
         let workspace_id = job.workspace_id;
 
-        // 1. Load workspace team keys (`workspace_provider_link`) plus installation primary
-        //    (`provider_link`) and fallback hops (`provider_link_chain`) from PG.
-        let (stored_ws_keys, stored_primary, stored_chain) = {
+        // 1. Load workspace team keys (`workspace_provider_link`) under RLS-bound
+        //    `momo_workspace_key_worker`, plus installation primary (`provider_link`) and
+        //    fallback hops (`provider_link_chain`) from PG.
+        let stored_ws_keys =
+            match with_worker_workspace_key_tx(&self.pool, workspace_id, move |conn| {
+                Box::pin(async move {
+                    read_workspace_team_keys_for_worker_in_tx(conn, workspace_id).await
+                })
+            })
+            .await
+            {
+                Ok(rows) => rows,
+                Err(_) => {
+                    return LiveCallExecution::StoppedBeforeSend {
+                        reason: "workspace model key store unavailable".to_string(),
+                        endpoint: initial_transport.endpoint.clone(),
+                    };
+                }
+            };
+        let (stored_primary, stored_chain) = {
             let mut conn = match self.pool.acquire().await {
                 Ok(conn) => conn,
                 Err(_) => {
@@ -480,16 +497,6 @@ impl AgentWorker {
                     };
                 }
             };
-            let ws_keys =
-                match read_workspace_team_keys_for_worker_in_tx(&mut conn, workspace_id).await {
-                    Ok(rows) => rows,
-                    Err(_) => {
-                        return LiveCallExecution::StoppedBeforeSend {
-                            reason: "workspace model key store unavailable".to_string(),
-                            endpoint: initial_transport.endpoint.clone(),
-                        };
-                    }
-                };
             let primary = match read_link(&mut conn).await {
                 Ok(p) => p,
                 Err(_) => {
@@ -508,7 +515,7 @@ impl AgentWorker {
                     };
                 }
             };
-            (ws_keys, primary, chain)
+            (primary, chain)
         };
 
         // 2. Build non-secret `KeyCandidate` entries paired with in-memory decrypted transports.
@@ -724,7 +731,7 @@ impl AgentWorker {
             max_tool_cost_micro_usd: 0,
         };
         let model_for_pricing = request.model.clone();
-        let rate_card = match with_tenant_tx(&self.pool, workspace_id, move |conn| {
+        let rate_card = match with_worker_workspace_key_tx(&self.pool, workspace_id, move |conn| {
             let model_for_pricing = model_for_pricing.clone();
             Box::pin(async move {
                 read_model_rate_card_in_tx(conn, workspace_id, &model_for_pricing).await

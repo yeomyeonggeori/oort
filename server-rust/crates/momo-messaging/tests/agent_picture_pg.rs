@@ -4024,21 +4024,24 @@ async fn the_mark_lockdown_takes_back_a_stray_grant_from_every_role_the_worker_m
         vec![
             "momo_helper_read".to_string(),
             "momo_key_ledger_worker".to_string(),
-            "momo_memory".to_string()
+            "momo_memory".to_string(),
+            "momo_workspace_key_worker".to_string(),
         ],
         "the roles the worker may SET to (a new one belongs in the block's role list too, or in the `unnamed` pin below)"
     );
 
-    // `momo_key_ledger_worker` (232, the run-bound key-ledger functions) is a SET ROLE target the
-    // block does not name, so a stray grant to it is not taken back by the block — it is pinned
-    // here instead: it must be the only unnamed one, and it must hold nothing on the mark table today.
-    // Any other new role the worker may SET to fails the pin until it is named in the block.
+    // `momo_key_ledger_worker` (232, the run-bound key-ledger functions) and
+    // `momo_workspace_key_worker` (301, RLS-bound workspace team provider keys) are SET ROLE
+    // targets the historical block does not name, so stray grants to them are not taken back by
+    // the block — they are pinned here instead: they must be the only unnamed ones, and each must
+    // hold nothing on the mark table today. Any other new role the worker may SET to fails the
+    // pin until it is named in the block.
     let (named, unnamed): (Vec<&String>, Vec<&String>) = settable
         .iter()
         .partition(|role| block.contains(&format!("'{role}'")));
     assert_eq!(
         unnamed,
-        vec!["momo_key_ledger_worker"],
+        vec!["momo_key_ledger_worker", "momo_workspace_key_worker"],
         "the settable roles the lockdown block does not name"
     );
     for role in &unnamed {

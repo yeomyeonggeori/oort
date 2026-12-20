@@ -13,8 +13,8 @@ use momo_settings::{
 use uuid::Uuid;
 
 const OPENAPI_YAML: &str = include_str!("../../../../../docs/api/openapi.yaml");
-const MIGRATION_300: &str =
-    include_str!("../../../../../server/Migrations/300_workspace_team_provider_link.sql");
+const MIGRATION_301: &str =
+    include_str!("../../../../../server/Migrations/301_workspace_team_provider_link.sql");
 const BOOTSTRAP_ROLES: &str = include_str!("../../../../../infra/rust/sql/bootstrap_roles.sql");
 const LOCKDOWN_SPEC: &str =
     include_str!("../../../momo-notifier/tests/lockdown_tables.d/workspace-provider-link-lockdown.txt");
@@ -162,7 +162,7 @@ fn workspace_team_key_dtos_emit_non_secret_fields_and_reject_immutable_patch_fie
 }
 
 #[test]
-fn migration_300_lockdown_block_matches_bootstrap_and_lockdown_spec() {
+fn migration_301_lockdown_block_matches_bootstrap_and_lockdown_spec() {
     let start_marker = "-- BEGIN workspace-provider-link-lockdown";
     let end_marker = "-- END workspace-provider-link-lockdown";
     let extract = |src: &str, name: &str| -> String {
@@ -175,13 +175,16 @@ fn migration_300_lockdown_block_matches_bootstrap_and_lockdown_spec() {
         src[s..s + e + end_marker.len()].to_string()
     };
     assert_eq!(
-        extract(MIGRATION_300, "300_workspace_team_provider_link.sql"),
+        extract(MIGRATION_301, "301_workspace_team_provider_link.sql"),
         extract(BOOTSTRAP_ROLES, "bootstrap_roles.sql"),
         "workspace-provider-link-lockdown block must stay byte-identical"
     );
     assert!(LOCKDOWN_SPEC.contains("workspace_provider_link"));
-    assert!(LOCKDOWN_SPEC.contains("allow workspace_provider_link momo_worker SELECT,INSERT,UPDATE"));
+    assert!(LOCKDOWN_SPEC.contains("allow workspace_provider_link momo_workspace_key_worker SELECT,INSERT"));
+    assert!(!LOCKDOWN_SPEC.contains("allow workspace_provider_link momo_worker"));
     assert!(!LOCKDOWN_SPEC.contains("sealed_envelope\n"));
-    assert!(MIGRATION_300.contains("ENABLE ROW LEVEL SECURITY"));
-    assert!(MIGRATION_300.contains("FORCE ROW LEVEL SECURITY"));
+    assert!(MIGRATION_301.contains("CREATE ROLE momo_workspace_key_worker"));
+    assert!(MIGRATION_301.contains("GRANT momo_workspace_key_worker TO momo_worker WITH INHERIT FALSE, SET TRUE"));
+    assert!(MIGRATION_301.contains("ENABLE ROW LEVEL SECURITY"));
+    assert!(MIGRATION_301.contains("FORCE ROW LEVEL SECURITY"));
 }

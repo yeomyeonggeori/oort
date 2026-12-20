@@ -2591,7 +2591,7 @@ async fn execute_workspace_team(
         via_token_id: audit.via_token_id,
     };
 
-    let outcome = momo_db::with_tenant_tx(&state.pool, workspace_id, move |conn| {
+    let outcome = momo_db::with_worker_workspace_key_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move { insert_workspace_team_key_in_worker_tx(conn, &row_input).await })
     })
     .await
