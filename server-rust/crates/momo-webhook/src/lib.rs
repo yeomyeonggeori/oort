@@ -90,13 +90,13 @@ pub use github::{
     GITHUB_DEFAULT_FEATURES, GITHUB_FEATURES, GITHUB_MAXIMUM_BODY_BYTES,
 };
 pub use ingress::{
-    attach_receipt_message, default_automation_stage, ingress_gate, insert_ingress_log,
-    insert_receipt, list_ingress_logs, load_native_ingress, load_native_ingress_at,
-    load_native_receipt, load_slack_ingress, load_slack_receipt, load_url_token_ingress,
-    load_url_token_ingress_at, load_url_token_receipt, native_hmac_secret,
+    attach_receipt_message, default_automation_stage, ingress_gate, ingress_gate_for_signal,
+    insert_ingress_log, insert_receipt, list_ingress_logs, load_native_ingress,
+    load_native_ingress_at, load_native_receipt, load_slack_ingress, load_slack_receipt,
+    load_url_token_ingress, load_url_token_ingress_at, load_url_token_receipt, native_hmac_secret,
     validated_group_key_path, AddressGateState, AutomationStage, IngressGate, IngressLogRow,
     IngressReceipt, IngressStatus, IngressTarget, NewIngressLog, NewReceipt, ReceiptOutcome,
-    SignalSeverity, SignalType, RECEIPT_LOG_LIMIT,
+    SignalSeverity, SignalType, RECEIPT_LOG_LIMIT, WEBHOOK_TEST_PROPS_KEY,
 };
 pub use installations::{
     agent_eligible_for_webhook_channel, channel_accepts_installation_by, create_installation,
@@ -133,10 +133,11 @@ pub use raw_payload::{
     RAW_PAYLOAD_RETENTION_DAYS,
 };
 pub use signal_dispatch::{
-    author_is_agent_in_tx, decide_signal_job_for_delivery_in_tx, decide_signal_job_in_tx,
-    insert_signal_state_in_tx, is_self_outbound_reentry, is_signal_group_idle_in_tx,
-    outbound_delivery_exists_in_tx, post_only_reason, OutboundReentryHeaders, PostOnlyReason,
-    RemainingChecks, SignalAddress, SignalCheck, SignalDispatch,
+    author_is_agent_in_tx, decide_signal_job_for_delivery_in_tx,
+    decide_signal_job_for_signal_in_tx, decide_signal_job_in_tx, insert_signal_state_in_tx,
+    is_self_outbound_reentry, is_signal_group_idle_in_tx, outbound_delivery_exists_in_tx,
+    post_only_reason, OutboundReentryHeaders, PostOnlyReason, RemainingChecks, SignalAddress,
+    SignalCheck, SignalDispatch,
 };
 pub use signal_limits::{
     signal_run_limit, SignalLimitDecision, SignalLimitHit, SignalRunCounts,
@@ -146,14 +147,19 @@ pub use signal_run_counts::{
     count_signal_runs, count_signal_runs_as_of, signal_job_step, SignalJobStep,
 };
 pub use subscriptions::{
-    all_channels_eligible, channel_subscriptions_enabled, create_subscription, delete_subscription,
-    extract_delivery_event_scope, is_delivery_eligible, list_subscriptions, load_delivery_target,
-    load_subscription_format, load_subscription_meta, lock_and_count_subscriptions,
-    props_has_connector_marker, record_delivery_audit, register_delivery_failure,
-    reset_delivery_failures, update_subscription, validated_channel_ids, validated_kinds,
+    active_private_channel_for_notice, all_channels_eligible, channel_subscriptions_enabled,
+    classify_channel_selection, create_subscription, create_subscription_with_options,
+    delete_subscription, extract_delivery_event_scope, find_subscription_by_client_request,
+    is_delivery_eligible, list_subscriptions, list_subscriptions_visible_to, load_delivery_target,
+    load_subscription_for_update_visible_to, load_subscription_format, load_subscription_meta,
+    lock_and_count_subscriptions, props_has_connector_marker, record_delivery_audit,
+    register_delivery_failure, reset_delivery_failures, subscription_create_fingerprint,
+    subscription_visible_to_member, update_subscription, validate_subscription_channels,
+    validated_channel_ids, validated_kinds, ChannelSelectionError, CreateSubscriptionOptions,
     DeliveryEventKind, DeliveryEventScope, DeliveryScopeRejection, DeliveryTarget, EventKind,
     RegisteredFailure, SubscriptionDestination, SubscriptionFormat, SubscriptionRow,
     UpdateDestination, APPROVAL_RESOLVED_EVENT_KIND, DISABLED_REASON_DESTINATION_GONE, EVENT_KINDS,
-    MAX_SUBSCRIPTIONS_PER_WORKSPACE, MAX_SUBSCRIPTION_CHANNELS, MESSAGE_CREATED_EVENT_KIND,
-    SUBSCRIPTION_DISABLED_EVENT_KIND, SUBSCRIPTION_FORMATS,
+    EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND, MAX_SUBSCRIPTIONS_PER_WORKSPACE,
+    MAX_SUBSCRIPTION_CHANNELS, MESSAGE_CREATED_EVENT_KIND, SUBSCRIPTION_DISABLED_EVENT_KIND,
+    SUBSCRIPTION_FORMATS,
 };

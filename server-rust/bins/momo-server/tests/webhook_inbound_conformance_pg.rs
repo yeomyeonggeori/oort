@@ -2426,3 +2426,397 @@ async fn rotate_three_dialects_overlap_cut_paused_roles_and_settings() {
         assert!(!hay.contains(s.as_str()) && !hay.contains(raw), "leak");
     }
 }
+
+/// #7754 (ADR-0115 증보 1 · ADR-0235 D2/D10 · O9 · ADR-0229 R19/R79/R80):
+/// Test signal posts server-marked message + `outcome=test` log, creates 0 work/runs/PRs even on
+/// `pull_request` (with positive control creating 1 run), rejects forged external markers, blocks
+/// paused/revoked & 5 non-admin roles & outside private-channel admin (404), returns safe request
+/// examples, and does not consume per-installation ingress rate limits or signal run counts.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn webhook_test_signal_posts_marked_message_skips_runs_enforces_roles_and_limits() {
+    use momo_server::routes::webhook_ingress::{
+        signal_run_for_signal_in_tx, SignalDispatchRuntime, SignalMessageContext,
+    };
+    use momo_webhook::{
+        count_signal_runs, AddressGateState, AutomationStage, IngressStatus, PostOnlyReason,
+        RemainingChecks, SignalAddress, SignalDispatch,
+    };
+    ensure_schema_and_roles();
+    let (su, app) = (superuser_pool().await, momo_app_pool().await);
+    let fx = seed(&su, "wh-test").await;
+    let (ws, ch) = (fx.workspace, fx.channel);
+    let owner_id: Uuid = sqlx::query_scalar(
+        "SELECT member_id FROM workspace_membership WHERE workspace_id = $1 AND role = 'owner'",
+    )
+    .bind(ws)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let [adm, ch_adm, mem, gst, op, ag] = [(); 6].map(|_| Uuid::new_v4());
+    let em = |id: Uuid| format!("{id}@webhook.test");
+    let ag_tok = format!(
+        "momo_agent_v1.{ws}.{}{}",
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    let mut ddl = String::new();
+    for (id, wr, cr) in [
+        (adm, "admin", "member"),
+        (ch_adm, "member", "admin"),
+        (mem, "member", "member"),
+        (gst, "guest", "member"),
+        (op, "member", "member"),
+    ] {
+        let e = em(id);
+        ddl.push_str(&format!(
+            "INSERT INTO member (id,workspace_id,kind,display_name,handle) VALUES ('{id}','{ws}','human','{id}','{id}');
+             INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ('{ws}','{id}','{wr}'::membership_role);
+             INSERT INTO human (member_id,workspace_id,email,email_verified,password_hash) VALUES ('{id}','{ws}','{e}',true,momo_password_hash('{TEST_PASSWORD}'));
+             INSERT INTO membership (workspace_id,channel_id,member_id,role) VALUES ('{ws}','{ch}','{id}','{cr}'::membership_role);"
+        ));
+    }
+    let ag_h = format!("ag-{}", ag.simple());
+    ddl.push_str(&format!(
+        "INSERT INTO member (id,workspace_id,kind,status,display_name,handle) VALUES ('{ag}','{ws}','agent','active','{ag_h}','{ag_h}');
+         INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ('{ws}','{ag}','member');
+         INSERT INTO agent (member_id,workspace_id,model,base_url,owner_human_id,config,max_concurrent_runs)
+           VALUES ('{ag}','{ws}','test-model','http://127.0.0.1:9/v1','{owner_id}','{{}}',4);
+         INSERT INTO agent_profile (agent_member_id,workspace_id,updated_by,paused) VALUES ('{ag}','{ws}','{owner_id}',false);
+         INSERT INTO membership (workspace_id,channel_id,member_id) VALUES ('{ws}','{ch}','{ag}');
+         INSERT INTO token (workspace_id,kind,actor_member_id,subject_member_id,token_hash,scopes,label)
+           VALUES ('{ws}','agent_bearer','{ag}',NULL,digest('{ag_tok}','sha256'),ARRAY['messages:write']::text[],'a');"
+    ));
+    sqlx::raw_sql(&ddl).execute(&su).await.unwrap();
+
+    let s = AppState::new(app.clone(), TEST_JWT_SECRET.into(), DEFAULT_REALTIME_URL)
+        .with_settings(momo_server::config::SettingsConfig {
+            env_provider: Default::default(),
+            platform_admin_emails: vec![em(op).to_ascii_lowercase()],
+            environment: "local".into(),
+        })
+        .with_webhook(WebhookSettings {
+            ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+            outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+            allow_development_http: false,
+            doorbell_enabled: false,
+            per_installation_limit: 2,
+        });
+    let (base, http) = (serve_state(s).await, reqwest::Client::new());
+    let owner = login(&http, &base, ws, &fx.owner_email).await;
+    let admin = login(&http, &base, ws, &em(adm)).await;
+    let coll = format!("{base}/v1/workspaces/{ws}/webhooks");
+    let send_t = |tok: &str, id: &str| {
+        let r = http.post(format!("{coll}/{id}/test")).bearer_auth(tok);
+        async move { r.send().await.unwrap() }
+    };
+
+    // 1) All 3 modes: test-marked message + `outcome=test` log + safe requestExample (0 secrets).
+    let mut created = Vec::new();
+    for mode in ["native", "slack_compatible", "raw_json"] {
+        let c = create_install(&http, &base, &owner, ws, ch, mode, mode).await;
+        let id = c["installation"]["id"].as_str().unwrap().to_string();
+        let resp = send_t(&owner, &id).await;
+        assert_eq!(resp.status(), 201, "{mode}");
+        let body: Value = resp.json().await.unwrap();
+        let raw_txt = body.to_string();
+        if let Some(sec) = c["secret"].as_str() {
+            assert!(!raw_txt.contains(sec));
+        }
+        if mode != "native" {
+            let tok = c["url"].as_str().unwrap().trim_start_matches("/hooks/");
+            assert!(
+                !raw_txt.contains(tok)
+                    && body["requestExample"]["path"] == "/hooks/<webhook-token>"
+            );
+        } else {
+            assert!(body["requestExample"]["headers"]
+                .get("X-Momo-Signature")
+                .is_some());
+        }
+        let msg_id: Uuid = body["messageId"].as_str().unwrap().parse().unwrap();
+        let marked: Option<bool> = sqlx::query_scalar(
+            "SELECT (props->>'webhook_test')::bool FROM message WHERE workspace_id=$1 AND id=$2",
+        )
+        .bind(ws)
+        .bind(msg_id)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        assert_eq!(marked, Some(true), "{mode} message marker");
+        let rcpts: Value = http
+            .get(format!("{coll}/{id}/receipts"))
+            .bearer_auth(&owner)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(rcpts["receipts"][0]["outcome"], "test");
+        created.push((mode, c, id));
+    }
+
+    // 2) Assign agent + pull_request stage: HTTP test creates 0 work/runs/jobs/PRs.
+    let nat_creds = native_creds(ws, &created[0].1);
+    let nat_id = &created[0].2;
+    sqlx::query("UPDATE webhook_installation SET assigned_agent_id=$2, automation_stage='pull_request' WHERE id=$1")
+        .bind(nat_creds.installation).bind(ag).execute(&su).await.unwrap();
+    let pr_resp: Value = send_t(&admin, nat_id).await.json().await.unwrap();
+    let pr_msg: Uuid = pr_resp["messageId"].as_str().unwrap().parse().unwrap();
+    let pr_seq = pr_resp["seq"].as_i64().unwrap();
+    for (name, sql) in [
+        (
+            "work_item",
+            "SELECT count(*)::bigint FROM work_item WHERE workspace_id=$1",
+        ),
+        (
+            "agent_run",
+            "SELECT count(*)::bigint FROM agent_run WHERE workspace_id=$1",
+        ),
+        (
+            "outbox(agent_job)",
+            "SELECT count(*)::bigint FROM outbox WHERE workspace_id=$1 AND kind='agent_job'",
+        ),
+        (
+            "github_gate_job",
+            "SELECT count(*)::bigint FROM github_gate_job WHERE workspace_id=$1",
+        ),
+        (
+            "signal_state",
+            "SELECT count(*)::bigint FROM signal_state WHERE workspace_id=$1",
+        ),
+    ] {
+        let cnt: i64 = sqlx::query_scalar(sql)
+            .bind(ws)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert_eq!(cnt, 0, "{name} must stay 0 after test signal");
+    }
+
+    // 3) Positive vs negative control on `pull_request` with ALL_OPEN: test creates 0 runs, normal creates 1.
+    let author_id: Uuid =
+        sqlx::query_scalar("SELECT author_member_id FROM webhook_installation WHERE id=$1")
+            .bind(nat_creds.installation)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    let pr_state = AddressGateState {
+        ingress_status: IngressStatus::Active,
+        automation_paused: false,
+        assigned_agent_id: Some(ag),
+        automation_stage: AutomationStage::PullRequest,
+    };
+    let all_open = RemainingChecks {
+        assignee_person_valid: true,
+        execution_site_confirmed: true,
+        switches_on: true,
+        group_idle: true,
+    };
+    let rt = SignalDispatchRuntime {
+        gateway_enabled: false,
+        hosted_delivery_enabled: false,
+        context_max_messages: 20,
+        instance_id: None,
+    };
+    let at = SignalAddress {
+        workspace_id: ws,
+        address_id: nat_creds.installation,
+        channel_id: ch,
+    };
+    let rt_test = rt.clone();
+    let test_d = momo_db::with_tenant_tx(&app, ws, move |conn| {
+        let rt = rt_test.clone();
+        Box::pin(async move {
+            signal_run_for_signal_in_tx(
+                conn,
+                at,
+                SignalMessageContext {
+                    signal_id: Uuid::new_v4(),
+                    message_id: pr_msg,
+                    message_seq: pr_seq,
+                    author_member_id: author_id,
+                    body: "test",
+                    hlc_ts: 1,
+                    group_key: "g-t",
+                    self_reentry: false,
+                },
+                &pr_state,
+                all_open,
+                &rt,
+                true,
+            )
+            .await
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(test_d, SignalDispatch::PostOnly(PostOnlyReason::TestSignal));
+    let runs_after_test: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM agent_run WHERE workspace_id=$1")
+            .bind(ws)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    let jobs_after_test: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM outbox WHERE workspace_id=$1 AND kind='agent_job'",
+    )
+    .bind(ws)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(runs_after_test, 0, "test signal must create 0 runs");
+    assert_eq!(jobs_after_test, 0, "test signal must create 0 agent_jobs");
+
+    let norm_d = momo_db::with_tenant_tx(&app, ws, move |conn| {
+        let rt = rt.clone();
+        Box::pin(async move {
+            signal_run_for_signal_in_tx(
+                conn,
+                at,
+                SignalMessageContext {
+                    signal_id: Uuid::new_v4(),
+                    message_id: pr_msg,
+                    message_seq: pr_seq,
+                    author_member_id: author_id,
+                    body: "live",
+                    hlc_ts: 2,
+                    group_key: "g-l",
+                    self_reentry: false,
+                },
+                &pr_state,
+                all_open,
+                &rt,
+                false,
+            )
+            .await
+        })
+    })
+    .await
+    .unwrap();
+    assert!(
+        matches!(norm_d, SignalDispatch::CreateRun { agent_member_id, .. } if agent_member_id == ag)
+    );
+    let runs_after: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM agent_run WHERE workspace_id=$1")
+            .bind(ws)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    let jobs_after: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM outbox WHERE workspace_id=$1 AND kind='agent_job'",
+    )
+    .bind(ws)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(runs_after, 1, "only positive control creates 1 run");
+    assert_eq!(jobs_after, 1, "only positive control creates 1 agent_job");
+
+    // 4) Forged external `webhook_test` marker is stripped and logged as `accepted`, not `test`.
+    let raw_url = format!("{base}{}", created[2].1["url"].as_str().unwrap());
+    let forged: Value = http
+        .post(&raw_url)
+        .header("content-type", "application/json")
+        .body(br#"{"webhook_test":true,"text":"ext"}"#.to_vec())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let f_msg: Uuid = forged["messageId"].as_str().unwrap().parse().unwrap();
+    let f_mark: Option<String> =
+        sqlx::query_scalar("SELECT props->>'webhook_test' FROM message WHERE id=$1")
+            .bind(f_msg)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert!(f_mark.is_none(), "external body cannot forge webhook_test");
+    let raw_rcpts: Value = http
+        .get(format!("{coll}/{}/receipts", created[2].2))
+        .bearer_auth(&owner)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(raw_rcpts["receipts"][0]["outcome"], "accepted");
+
+    // 5) 10 test sends do not consume per-installation rate limit (limit=2) or signal run counts.
+    let runs_before = momo_db::with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move { count_signal_runs(conn, ws, nat_creds.installation, ag).await })
+    })
+    .await
+    .unwrap();
+    for _ in 0..10 {
+        assert_eq!(send_t(&owner, nat_id).await.status(), 201);
+    }
+    let runs_after_10 = momo_db::with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move { count_signal_runs(conn, ws, nat_creds.installation, ag).await })
+    })
+    .await
+    .unwrap();
+    assert_eq!(runs_after_10, runs_before);
+    let live_res = post_native(
+        &http,
+        &base,
+        &nat_creds,
+        "after-10-tests",
+        unix_now(),
+        br#"{"text":"ok"}"#.to_vec(),
+        None,
+    )
+    .await;
+    assert_eq!(
+        live_res.status(),
+        201,
+        "10 test sends must not exhaust ingress rate limit"
+    );
+
+    // 6) Roles (5 refused -> 403, 0 msgs) + private channel outside admin -> 404 == missing.
+    let priv_ch = seed_room(&su, &fx, "private", None).await;
+    let priv_c = create_install(&http, &base, &owner, ws, priv_ch, "native", "priv-t").await;
+    let priv_id = priv_c["installation"]["id"].as_str().unwrap();
+    let m_before = channel_message_count(&su, ch).await;
+    for (who, tok) in [
+        ("ch_admin", login(&http, &base, ws, &em(ch_adm)).await),
+        ("member", login(&http, &base, ws, &em(mem)).await),
+        ("guest", login(&http, &base, ws, &em(gst)).await),
+        ("agent", ag_tok),
+        ("operator", login(&http, &base, ws, &em(op)).await),
+    ] {
+        assert_eq!(send_t(&tok, nat_id).await.status(), 403, "{who}");
+    }
+    assert_eq!(channel_message_count(&su, ch).await, m_before);
+    let miss = error_of(send_t(&admin, &Uuid::new_v4().to_string()).await).await;
+    assert_eq!(miss.0, 404);
+    assert_eq!(error_of(send_t(&admin, priv_id).await).await, miss);
+    assert_eq!(channel_message_count(&su, priv_ch).await, 0);
+
+    // 7) Paused & revoked addresses reject test signal (409) with 0 messages.
+    assert_eq!(
+        http.patch(format!("{coll}/{nat_id}"))
+            .bearer_auth(&owner)
+            .json(&json!({"ingressStatus":"paused"}))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(send_t(&owner, nat_id).await.status(), 409);
+    assert_eq!(
+        http.delete(format!("{coll}/{nat_id}"))
+            .bearer_auth(&owner)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    assert_eq!(send_t(&owner, nat_id).await.status(), 409);
+    assert_eq!(channel_message_count(&su, ch).await, m_before);
+}
