@@ -1176,7 +1176,7 @@ const COPY_TABLES: &[(&str, &str)] = &[
 const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     (
         "event_subscription_delivery_eligible",
-        "webhook eligibility check, runs as the caller (SECURITY INVOKER); live public channels only, returns boolean (#6690)",
+        "webhook eligibility check, runs as the caller (SECURITY INVOKER); live public/private channels only (scope predicate isolates private to single-channel subs), excludes system notices, returns boolean (#6690, #7732)",
     ),
     (
         "inbox_item_guard_insert",

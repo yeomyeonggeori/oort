@@ -222,6 +222,65 @@ pub async fn pending_jobs(
                         }
                         continue;
                     }
+                    // #7757 (ADR-0228 D3 · 로9 구독 차례): pre-execution recheck and concurrency
+                    // slot acquisition right before handing out a gateway turn.
+                    if let Some(run_id) = run {
+                        match momo_agent::team_subscription::recheck_and_acquire_team_subscription_turn_in_tx(
+                            conn,
+                            workspace_id,
+                            run_id,
+                        )
+                        .await?
+                        {
+                            momo_agent::team_subscription::TeamSubscriptionStartVerdict::NotApplicable
+                            | momo_agent::team_subscription::TeamSubscriptionStartVerdict::Acquired => {}
+                            momo_agent::team_subscription::TeamSubscriptionStartVerdict::Wait => {
+                                let _ = release_gateway_lease_in_tx(
+                                    conn,
+                                    workspace_id,
+                                    agent_id,
+                                    GatewayLeaseBinding {
+                                        job_id: job.id,
+                                        lease_id: job.lease_id,
+                                    },
+                                )
+                                .await?;
+                                continue;
+                            }
+                            momo_agent::team_subscription::TeamSubscriptionStartVerdict::Cancel(
+                                reason,
+                            ) => {
+                                settle_gateway_job_in_tx(
+                                    conn,
+                                    workspace_id,
+                                    run_id,
+                                    GatewayLeaseBinding {
+                                        job_id: job.id,
+                                        lease_id: job.lease_id,
+                                    },
+                                    Some(reason.as_str()),
+                                )
+                                .await?;
+                                if let Some(snapshot) =
+                                    lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
+                                {
+                                    if snapshot.agent_member_id == agent_id {
+                                        super::agent_runs::cancel_run_and_cleanup_in_tx(
+                                            conn,
+                                            workspace_id,
+                                            snapshot.channel_id,
+                                            agent_id,
+                                            run_id,
+                                            &json!({"code": reason.as_str()}),
+                                            refs,
+                                        )
+                                        .await?;
+                                    }
+                                }
+                                continue;
+                            }
+                        }
+                    }
                     hold_gateway_snapshot_to_read_floor_in_tx(
                         conn,
                         workspace_id,
@@ -309,6 +368,54 @@ async fn hold_gateway_snapshot_to_read_floor_in_tx(
     let Some(snapshot) = payload.get("recent_messages").and_then(Value::as_array) else {
         return Ok(());
     };
+    // ADR-0235 D8 · ADR-0229 R84 (#7755): signal runs narrow their snapshot strictly to the
+    // signal's own thread regardless of read tier or access-layer switch.
+    let run_id = uuid_at("run_id");
+    let is_signal = momo_agent::signal::is_signal_payload(payload)
+        || match run_id {
+            Some(rid) => momo_agent::signal::is_signal_run_in_tx(conn, workspace_id, rid).await?,
+            None => false,
+        };
+    if is_signal {
+        let kept = match run_id {
+            Some(rid) => {
+                match momo_agent::signal::load_signal_run_scope_in_tx(
+                    conn,
+                    workspace_id,
+                    agent_member_id,
+                    rid,
+                )
+                .await?
+                {
+                    Some(sig) => {
+                        let entry_id = |entry: &Value| {
+                            entry
+                                .get("message_id")
+                                .and_then(Value::as_str)
+                                .and_then(|raw| Uuid::parse_str(raw).ok())
+                        };
+                        let ids: Vec<Uuid> = snapshot.iter().filter_map(entry_id).collect();
+                        let allowed = momo_messaging::message_ids_in_thread_in_tx(
+                            conn,
+                            sig.channel_id,
+                            sig.thread_root_id,
+                            &ids,
+                        )
+                        .await?;
+                        snapshot
+                            .iter()
+                            .filter(|entry| entry_id(entry).is_some_and(|id| allowed.contains(&id)))
+                            .cloned()
+                            .collect()
+                    }
+                    None => Vec::new(),
+                }
+            }
+            None => Vec::new(),
+        };
+        payload["recent_messages"] = Value::Array(kept);
+        return Ok(());
+    }
     let helper =
         momo_messaging::team_ai_alias::read_team_ai_member_in_tx(conn, workspace_id).await?;
     if helper.member_id == Some(agent_member_id) {
@@ -565,10 +672,13 @@ pub(crate) async fn record_gateway_event_in_tx(
             "team agent is archived",
         )));
     }
+    let is_signal = momo_agent::signal::is_signal_run_in_tx(conn, workspace_id, run_id).await?;
     // A cancellation acknowledgement is the one event a run in a
     // settled state may still carry, so the lease check widens only
-    // for that exact pair (Swift :341).
-    let allow_settled = status == "cancelled" && run.status == momo_agent::RunStatus::Cancelled;
+    // for that exact pair (Swift :341). Signal runs never accept an
+    // expired lease or a lost address/assignment scope (#7755).
+    let allow_settled =
+        !is_signal && status == "cancelled" && run.status == momo_agent::RunStatus::Cancelled;
     if !lease_is_authorized(
         conn,
         workspace_id,
@@ -576,9 +686,21 @@ pub(crate) async fn record_gateway_event_in_tx(
         &run,
         lease,
         allow_settled,
-        hosted_lease,
+        hosted_lease && !is_signal,
     )
     .await?
+    {
+        return Ok(Err(lease_rejected()));
+    }
+    if is_signal
+        && momo_agent::signal::load_signal_run_scope_in_tx(
+            conn,
+            workspace_id,
+            run.agent_member_id,
+            run_id,
+        )
+        .await?
+        .is_none()
     {
         return Ok(Err(lease_rejected()));
     }
@@ -989,6 +1111,7 @@ pub(crate) async fn complete_gateway_run_in_tx(
     let Some(lease) = lease else {
         return Ok(Err(lease_rejected()));
     };
+    let is_signal = momo_agent::signal::is_signal_run_in_tx(conn, workspace_id, run_id).await?;
     let terminal = run.status.is_terminal();
     if !lease_is_authorized(
         conn,
@@ -996,13 +1119,34 @@ pub(crate) async fn complete_gateway_run_in_tx(
         run_id,
         &run,
         lease,
-        terminal,
-        hosted_lease,
+        terminal && !is_signal,
+        hosted_lease && !is_signal,
     )
     .await?
     {
         return Ok(Err(lease_rejected()));
     }
+    // ADR-0235 D8 · ADR-0229 R84 (#7755): signal completions require an active assigned-agent
+    // address, unarchived channel, and live signal message even when `body` is absent, and any
+    // written message is pinned to `sig.thread_root_id`.
+    let signal_scope = if is_signal {
+        let Some(sig) = momo_agent::signal::load_signal_run_scope_in_tx(
+            conn,
+            workspace_id,
+            run.agent_member_id,
+            run_id,
+        )
+        .await?
+        else {
+            return Ok(Err(lease_rejected()));
+        };
+        if sig.channel_id != run.channel_id {
+            return Ok(Err(lease_rejected()));
+        }
+        Some(sig)
+    } else {
+        None
+    };
 
     if !hosted_lease
         && !run.status.is_terminal()
@@ -1107,7 +1251,9 @@ pub(crate) async fn complete_gateway_run_in_tx(
                     // was made there (a channel's top level, a DM): the same place the
                     // worker and the team AI put the same answer, read off the same locked
                     // run row (`GatewayRunSnapshot::trigger_root_id`).
-                    root_id: run.trigger_root_id,
+                    root_id: signal_scope
+                        .map(|sig| sig.thread_root_id)
+                        .or(run.trigger_root_id),
                     // ADR-0148 규칙 6 — the same answer the worker gives,
                     // arriving by a different door, so it points at the same
                     // message. Both read `agent_run.trigger_message_id` off
@@ -3218,13 +3364,13 @@ mod tests {
     /// The instance's own secret is the one value this server can redact exactly.
     #[test]
     fn the_gateway_secret_never_survives_into_a_channel_message() {
-        let secret = "R7dGqk2mV9xPz1sLb4nJ8yTw3hCf6uEa";
+        let secret = "ab".repeat(MIN_REDACTABLE_SECRET_CHARS);
         let sanitized = sanitized_gateway_error(
             Some(&format!("upstream rejected secret={secret} retrying")),
-            secret,
+            &secret,
         )
         .expect("some text");
-        assert!(!sanitized.contains(secret));
+        assert!(!sanitized.contains(&secret));
         assert!(sanitized.contains("[redacted]"));
     }
 
@@ -3251,10 +3397,7 @@ mod tests {
                 "google ya29.abcdefghijkl expired",
                 "[redacted-provider-token]",
             ),
-            (
-                "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NSJ9.c2lnbmF0dXJl rejected",
-                "[redacted-jwt]",
-            ),
+            ("jwt eyJhd.eyJpl.sig01 rejected", "[redacted-jwt]"),
         ];
         for (input, expected) in cases {
             let sanitized = sanitized_gateway_error(Some(input), "").expect("some text");

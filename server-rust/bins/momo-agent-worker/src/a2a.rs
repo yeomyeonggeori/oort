@@ -356,6 +356,72 @@ pub async fn route_a2a_mentions_in_tx(
             }
         };
 
+        // #7757 (ADR-0228 D3): delegated calls to a team subscription agent count against
+        // the original human requester (`on_behalf_of_member_id` of the source run).
+        let team_sub_turn =
+            if momo_agent::team_subscription::resolve_team_subscription_target_in_tx(
+                &mut *conn,
+                send.workspace_id,
+                agent.member_id,
+            )
+            .await?
+            .is_some()
+            {
+                let original_requester: Option<Uuid> = momo_db::sqlx::query_scalar(
+                    "SELECT on_behalf_of_member_id FROM agent_run \
+                  WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(send.workspace_id)
+                .bind(send.source_run_id)
+                .fetch_optional(&mut *conn)
+                .await?
+                .flatten();
+                let Some(requester_id) = original_requester else {
+                    skip_reason(
+                        &mut *conn,
+                        &send,
+                        &trigger,
+                        agent,
+                        "a2a_source_run_unavailable",
+                        None,
+                    )
+                    .await?;
+                    continue;
+                };
+                match momo_agent::team_subscription::admit_team_subscription_turn_in_tx(
+                &mut *conn,
+                send.workspace_id,
+                agent.member_id,
+                requester_id,
+            )
+            .await?
+            {
+                momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::NotApplicable => {
+                    None
+                }
+                momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::Admitted {
+                    login_key,
+                    login_generation,
+                } => Some((requester_id, login_key, login_generation)),
+                momo_agent::team_subscription::TeamSubscriptionEnqueueDecision::Refused(
+                    refusal,
+                ) => {
+                    skip_reason(
+                        &mut *conn,
+                        &send,
+                        &trigger,
+                        agent,
+                        refusal.skip_reason(),
+                        None,
+                    )
+                    .await?;
+                    continue;
+                }
+            }
+            } else {
+                None
+            };
+
         let run_trigger = RunTrigger::Mention {
             message_id: send.message_id,
             agent_member_id: agent.member_id,
@@ -388,6 +454,19 @@ pub async fn route_a2a_mentions_in_tx(
             // This reply already produced a run for this agent. No second job
             // and no second audit row, same as B5.2.
             continue;
+        }
+        if let Some((requester_id, login_key, login_generation)) = team_sub_turn {
+            momo_agent::team_subscription::record_team_subscription_turn_in_tx(
+                &mut *conn,
+                send.workspace_id,
+                created.id,
+                agent.member_id,
+                send.channel_id,
+                requester_id,
+                &login_key,
+                login_generation,
+            )
+            .await?;
         }
 
         let window = agent_context_window_for_member_in_tx(

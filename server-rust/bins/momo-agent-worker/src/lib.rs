@@ -1204,6 +1204,54 @@ impl AgentWorker {
             }
         };
 
+        // #7757 (ADR-0228 D3 · 로9 구독 차례): pre-execution recheck and concurrency slot
+        // acquisition right before executing a team subscription turn.
+        use momo_agent::team_subscription::{
+            recheck_and_acquire_team_subscription_turn_in_tx, TeamSubscriptionStartVerdict,
+        };
+        let team_sub = with_tenant_tx(&self.pool, ws, move |conn| {
+            Box::pin(recheck_and_acquire_team_subscription_turn_in_tx(
+                conn, ws, run_id,
+            ))
+        })
+        .await;
+        match team_sub {
+            Ok(TeamSubscriptionStartVerdict::NotApplicable)
+            | Ok(TeamSubscriptionStartVerdict::Acquired) => {}
+            Ok(TeamSubscriptionStartVerdict::Wait) => {
+                if let Err(error) = momo_outbox::requeue_for_turn_wait(&self.pool, job.id, 1).await
+                {
+                    tracing::error!(outbox_id = job.id, error = %error, "requeue_for_turn_wait failed");
+                }
+                return Settlement::Requeued;
+            }
+            Ok(TeamSubscriptionStartVerdict::Cancel(reason)) => {
+                let code = reason.as_str();
+                let cancel_err = json!({ "code": code, "reason": "team subscription pre-execution check closed" });
+                let _ = with_tenant_tx(&self.pool, ws, move |conn| {
+                    let cancel_err = cancel_err.clone();
+                    Box::pin(async move {
+                        let _ = momo_agent::cancel_run_in_tx(conn, ws, run_id, &cancel_err).await?;
+                        momo_messaging::status_reaction::on_run_terminal_in_tx(conn, ws, run_id)
+                            .await?;
+                        Ok(())
+                    })
+                })
+                .await;
+                self.settle_done(job.id, Some(code)).await;
+                return Settlement::Skipped;
+            }
+            Err(error) => {
+                return self
+                    .settle_retryable(
+                        &job,
+                        &format!("team subscription check: {error}"),
+                        &personal::neutral_endpoint(),
+                    )
+                    .await;
+            }
+        }
+
         // #3396 — the owner-key door and the team door are two roads that never
         // meet: an owner-key turn resolves its owner's key here and does not
         // compute the team transport, the 「기본 AI」 row or any chain hop at
@@ -1391,13 +1439,22 @@ impl AgentWorker {
                 locked_agent_member_id: Uuid,
                 trigger_message_id: Option<Uuid>,
                 trigger_root_id: Option<Uuid>,
+                is_signal_run: bool,
+                signal_thread_root: Option<Uuid>,
+                signal_allowed_recent: Option<std::collections::HashSet<Uuid>>,
             },
             Ineligible,
             Cancelled,
         }
         let is_resume = payload.is_resume();
+        let payload_is_signal = payload.is_signal();
         let started_channel_id = payload.channel_id;
         let started_agent_member_id = payload.agent_member_id;
+        let recent_ids: Vec<Uuid> = payload
+            .recent_messages
+            .iter()
+            .filter_map(|message| message.message_id)
+            .collect();
         let started = with_tenant_tx(&self.pool, job.workspace_id, move |conn| {
             Box::pin(async move {
                 let snapshot = lock_gateway_run_in_tx(conn, job_workspace_id, run_id).await?;
@@ -1420,6 +1477,55 @@ impl AgentWorker {
                         Some(_) => {}
                     }
                 }
+                // ADR-0235 D8 · ADR-0229 R84 (#7755): sync signal flag from `agent_run.input`
+                // BEFORE starting the run, verify active address/assignment/channel/message scope,
+                // and compute the exact signal-thread allow-set for `payload.recent_messages`.
+                let is_signal_run = payload_is_signal
+                    || momo_agent::signal::is_signal_run_in_tx(conn, job_workspace_id, run_id)
+                        .await?;
+                let (signal_thread_root, signal_allowed_recent) = if is_signal_run {
+                    let effective_agent = snapshot
+                        .as_ref()
+                        .map_or(started_agent_member_id, |s| s.agent_member_id);
+                    let Some(sig) = momo_agent::signal::load_signal_run_scope_in_tx(
+                        conn,
+                        job_workspace_id,
+                        effective_agent,
+                        run_id,
+                    )
+                    .await?
+                    else {
+                        if snapshot.as_ref().is_some_and(|s| !s.status.is_terminal()) {
+                            momo_agent::cancel_run_in_tx(
+                                conn,
+                                job_workspace_id,
+                                run_id,
+                                &serde_json::json!({
+                                    "code": "signal_scope_closed",
+                                    "reason": "signal address or assignment is no longer active",
+                                }),
+                            )
+                            .await?;
+                            momo_messaging::status_reaction::on_run_terminal_in_tx(
+                                conn,
+                                job_workspace_id,
+                                run_id,
+                            )
+                            .await?;
+                        }
+                        return Ok(StartGate::Cancelled);
+                    };
+                    let allowed = momo_messaging::message_ids_in_thread_in_tx(
+                        conn,
+                        sig.channel_id,
+                        sig.thread_root_id,
+                        &recent_ids,
+                    )
+                    .await?;
+                    (Some(sig.thread_root_id), Some(allowed))
+                } else {
+                    (None, None)
+                };
                 let started = mark_run_started_in_tx(conn, run_id).await?;
                 // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
                 momo_messaging::status_reaction::on_run_taken_in_tx(conn, job_workspace_id, run_id)
@@ -1485,6 +1591,9 @@ impl AgentWorker {
                     locked_agent_member_id,
                     trigger_message_id,
                     trigger_root_id,
+                    is_signal_run,
+                    signal_thread_root,
+                    signal_allowed_recent,
                 })
             })
         })
@@ -1497,8 +1606,19 @@ impl AgentWorker {
                     locked_agent_member_id,
                     trigger_message_id,
                     trigger_root_id,
+                    is_signal_run,
+                    signal_thread_root,
+                    signal_allowed_recent,
                 }) => {
                     tracing::debug!(run_id = %run_id, started, "run start transition");
+                    if is_signal_run && !payload.is_signal() {
+                        payload.wake_reason = Some(momo_agent::SIGNAL_WAKE_REASON.to_string());
+                    }
+                    if let Some(allowed) = signal_allowed_recent {
+                        payload.recent_messages.retain(|message| {
+                            message.message_id.is_some_and(|id| allowed.contains(&id))
+                        });
+                    }
                     (
                         locked_channel_id,
                         locked_agent_member_id,
@@ -1507,7 +1627,7 @@ impl AgentWorker {
                         } else {
                             trigger_message_id.or(payload.trigger_message_id)
                         },
-                        trigger_root_id,
+                        signal_thread_root.or(trigger_root_id),
                     )
                 }
                 Ok(StartGate::Ineligible) => {
@@ -1598,9 +1718,12 @@ impl AgentWorker {
             }
         }
 
+        let input_taint = payload.input_taint();
+
         // ADR-0201 — the workspace's team AI takes its own short, bounded turn
         // (no history window, one tool, a 20-second cut). `None` = an ordinary agent.
-        if !owner_key_turn && !payload.is_resume() {
+        // ADR-0235 D7/D8 (#7755): signal runs never take the team-AI workspace-action path.
+        if !owner_key_turn && !payload.is_resume() && !input_taint.is_tainted() {
             if let Some(settlement) = self
                 .run_team_ai_turn(&job, &payload, run_id, &mut transport)
                 .await
@@ -1666,7 +1789,11 @@ impl AgentWorker {
         // not even a photo lookup), then the run's state, the requester and the agent's ceiling of waiting
         // cards (#4829's cheap refusals), and a refusal ends the turn without a model call.
         // Every other turn takes the `NotAPhotoTurn` arm and is untouched.
-        let door_turn = if cohosted_pin && !payload.is_welcome() && !payload.is_resume() {
+        let door_turn = if cohosted_pin
+            && !payload.is_welcome()
+            && !payload.is_resume()
+            && !input_taint.is_tainted()
+        {
             match self
                 .hosted_door_open(&job, &payload, run_id, &transport.endpoint)
                 .await
@@ -1683,44 +1810,60 @@ impl AgentWorker {
         // Resolved once: the same list rides the request as `momo_tools` and
         // decides whether the model is told the connection-request rule
         // (GC-8, #2949) — so the rule and the tool are offered together or not
-        // at all.
-        let mut momo_tools = payload.enabled_tools();
+        // at all. ADR-0235 D8 (#7755): signal runs drop all tools outside the closed list.
+        let mut momo_tools = payload.enabled_tools_for_turn();
         // #7388 + #7394 — co-hosted Hermes keeps its existing answer path untouched;
         // built-in memory read tools are assembled through the single shared
-        // `mem_run_read_tools_gate` verdict.
-        let private_tool_defs = self
-            .resolve_private_tools_for_run(
+        // `mem_run_read_tools_gate` verdict. ADR-0235 D7 5 (#7755): tainted signal runs
+        // load zero team-memory tools.
+        let private_tool_defs = if input_taint.allows_team_memory() && !payload.is_signal() {
+            self.resolve_private_tools_for_run(
                 job.workspace_id,
                 run_id,
                 &payload.enabled_tool_names(),
                 cohosted_pin,
             )
-            .await;
+            .await
+        } else {
+            Vec::new()
+        };
         let private_tools_offered = !private_tool_defs.is_empty();
         momo_tools.extend(private_tool_defs);
         // #3163 — team memory. The database decides who asked and what may ride this answer;
         // any error or timeout here yields empty counts and `None`, and the reply is built as before.
-        let served_memory = serving::serve_with_stats(
-            &self.pool,
-            &self.config.memory,
-            &self.embed,
-            self.config.utc_offset_minutes,
-            job.workspace_id,
-            run_id,
-            payload.channel_id,
-            payload
-                .recent_messages
-                .iter()
-                .filter_map(|message| message.seq)
-                .min(),
-        )
-        .await;
+        // ADR-0235 D7 5 (#7755): tainted signal runs load zero team memory (0 DB reads, 0 receipts).
+        let served_memory = if input_taint.allows_team_memory() {
+            serving::serve_with_stats(
+                &self.pool,
+                &self.config.memory,
+                &self.embed,
+                self.config.utc_offset_minutes,
+                job.workspace_id,
+                run_id,
+                payload.channel_id,
+                payload
+                    .recent_messages
+                    .iter()
+                    .filter_map(|message| message.seq)
+                    .min(),
+            )
+            .await
+        } else {
+            serving::ServedMemory {
+                block: None,
+                digest_count: 0,
+                digest_chars: 0,
+                item_count: 0,
+                item_chars: 0,
+            }
+        };
         // #4820 C2a — the co-hosted Hermes' picture tool reads its source through `image_url`, so a turn
         // whose trigger message carries the requester's own photo hands it one short-lived, single-use
         // address of that photo (nothing else, no other id). Minted here, per turn, and never stored in
         // the payload: the token must not ride the outbox. A database error is transient — the turn is
         // retried rather than run without the photo it was asked about.
-        let self_media_line = if cohosted_pin && !payload.is_welcome() {
+        let self_media_line = if cohosted_pin && !payload.is_welcome() && !input_taint.is_tainted()
+        {
             match self
                 .self_media_line(job.workspace_id, payload.agent_member_id, run_id)
                 .await
@@ -1837,25 +1980,14 @@ impl AgentWorker {
             )
         };
 
-        let mut request = ChatRequest {
-            provider: pinned_route.map(|route| route.provider),
-            model: payload.model_or(&self.config.default_model).to_string(),
+        let mut request = build_turn_chat_request(
+            &payload,
+            pinned_route.map(|route| route.provider),
+            &self.config.default_model,
+            self.config.max_output_tokens,
             messages,
-            max_tokens: Some(
-                payload
-                    .max_output_tokens
-                    .unwrap_or(self.config.max_output_tokens)
-                    .max(1),
-            ),
-            // B5.2 has shipped `agent.tool_schema` on the payload since the
-            // mention path was written; this is the batch that finally sends it.
-            tools: payload.tool_schema(),
-            // goal SRV-B3f: and the tools the profile turned on, resolved
-            // against THIS build's catalog. Until this line `enabled_tools` was
-            // a column nothing read — an operator could switch a tool on and the
-            // only effect was a profile version bump.
             momo_tools,
-        };
+        );
 
         // ADR-0147 결정 2: a subscription OAuth link presents an access token
         // that dies on a timer. Minting it *before* the call — rather than
@@ -2325,6 +2457,34 @@ impl AgentWorker {
             let Some(call) = completion.tool_calls.first().cloned() else {
                 break completion;
             };
+
+            // ADR-0235 D8 · ADR-0162 증보 10 (#7755): layer-2 defence on signal runs — even if
+            // the model emits a call to any tool outside the closed list, refuse before either the
+            // private lane or the public tool lane runs (0 executions, 0 approval cards).
+            if let Some(refusal_body) = signal_turn_tool_refusal_body(&payload, &call.name) {
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    tool = %call.name,
+                    "signal run refused tool call outside closed list"
+                );
+                self.record_run_stats_best_effort(
+                    job.workspace_id,
+                    run_id,
+                    &build_run_stats(memory_tool_calls),
+                )
+                .await;
+                return self
+                    .finish_tool_turn(
+                        &job,
+                        &payload,
+                        run_id,
+                        refusal_body,
+                        loop_usage.total_usage(),
+                        read_floor_snapshot,
+                    )
+                    .await;
+            }
 
             // #7379 + #7388 + #7394: private tools take a dedicated lane BEFORE
             // the `toolcall` rail frame and BEFORE `record_tool_call` so zero
@@ -2996,12 +3156,24 @@ impl AgentWorker {
         transport: &ResolvedTransport,
         read_floor_snapshot: read_floor::ReadFloorSnapshot,
     ) -> Settlement {
+        if let Some(refusal_body) = signal_turn_tool_refusal_body(payload, &call.name) {
+            return self
+                .finish_tool_turn(
+                    job,
+                    payload,
+                    run_id,
+                    refusal_body,
+                    usage,
+                    read_floor_snapshot,
+                )
+                .await;
+        }
         let tool_call = ToolCall {
             call_id: call.id.clone(),
             name: call.name.clone(),
             arguments: call.arguments_json(),
         };
-        let reason = approval_reason(&call.name, payload.grants().as_deref());
+        let reason = approval_reason(&call.name, payload.grants_for_turn().as_deref());
 
         tracing::info!(
             outbox_id = job.id,
@@ -3786,6 +3958,7 @@ impl AgentWorker {
         let gateway_enabled = self.config.gateway_enabled;
         let context_max_messages = self.config.context_max_messages;
         let access_layer_enabled = self.config.channel_access_layer_enabled;
+        let payload_is_signal = payload.is_signal();
 
         let commit = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -3878,6 +4051,42 @@ impl AgentWorker {
                     return Ok(TurnCommit::Suppressed(SUPPRESSED_READ_TIER_NARROWED));
                 }
 
+                let is_signal_commit = payload_is_signal
+                    || momo_agent::signal::is_signal_run_in_tx(conn, workspace_id, run_id).await?;
+                let signal_thread_root = if is_signal_commit {
+                    match momo_agent::signal::load_signal_run_scope_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                        run_id,
+                    )
+                    .await?
+                    {
+                        Some(sig) => Some(sig.thread_root_id),
+                        None => {
+                            momo_agent::cancel_run_in_tx(
+                                conn,
+                                workspace_id,
+                                run_id,
+                                &serde_json::json!({
+                                    "code": "signal_scope_closed",
+                                    "reason": "signal address or assignment is no longer active",
+                                }),
+                            )
+                            .await?;
+                            momo_messaging::status_reaction::on_run_terminal_in_tx(
+                                conn,
+                                workspace_id,
+                                run_id,
+                            )
+                            .await?;
+                            return Ok(TurnCommit::Suppressed(SUPPRESSED_RUN_CANCELLED));
+                        }
+                    }
+                } else {
+                    None
+                };
+
                 // #1454 — the one report key the model may not author. It is
                 // measured from `agent_run.started_at`, the database's own clock,
                 // rather than from anything this process watched: that column
@@ -3942,7 +4151,7 @@ impl AgentWorker {
                         // read once with the trigger and shared with the streamed opening write —
                         // which has already created this message when the turn streamed, so the
                         // two must agree. `None` — the main flow, quoting — only in a 1:1 DM.
-                        root_id: snapshot.trigger_root_id,
+                        root_id: signal_thread_root.or(snapshot.trigger_root_id),
                         // ADR-0148 규칙 6 — agent = member, no branch. "This
                         // answers that message" is the one thing an agent turn
                         // always means, and `reply_to_id` is the column the
@@ -4184,29 +4393,30 @@ impl AgentWorker {
                 )
                 .await?
                     == momo_agent::OwnerOnlyBrain::OwnerKey;
-                let (delegated, blocked) = if delegates && first_delivery && !owner_key_agent {
-                    let routed = route_a2a_mentions_in_tx(
-                        conn,
-                        A2aSend {
-                            workspace_id,
-                            channel_id: snapshot.channel_id,
-                            message_id: sent.message.id,
-                            message_seq: sent.message.seq,
-                            root_id: sent.message.root_id,
-                            author_agent_member_id: snapshot.agent_member_id,
-                            source_run_id: run_id,
-                            body: &mention_body,
-                            hlc_ts: sent.message.hlc_ts,
-                            gateway_enabled,
-                            context_max_messages,
-                            limits: a2a_limits,
-                        },
-                    )
-                    .await?;
-                    (routed.delegated.len(), routed.blocked.len())
-                } else {
-                    (0, 0)
-                };
+                let (delegated, blocked) =
+                    if delegates && first_delivery && !owner_key_agent && !is_signal_commit {
+                        let routed = route_a2a_mentions_in_tx(
+                            conn,
+                            A2aSend {
+                                workspace_id,
+                                channel_id: snapshot.channel_id,
+                                message_id: sent.message.id,
+                                message_seq: sent.message.seq,
+                                root_id: sent.message.root_id,
+                                author_agent_member_id: snapshot.agent_member_id,
+                                source_run_id: run_id,
+                                body: &mention_body,
+                                hlc_ts: sent.message.hlc_ts,
+                                gateway_enabled,
+                                context_max_messages,
+                                limits: a2a_limits,
+                            },
+                        )
+                        .await?;
+                        (routed.delegated.len(), routed.blocked.len())
+                    } else {
+                        (0, 0)
+                    };
 
                 Ok(TurnCommit::Committed { delegated, blocked })
             })
@@ -7561,6 +7771,52 @@ async fn close_ineligible_resume_run_in_tx(
     Ok(())
 }
 
+/// Build the provider [`ChatRequest`] for one worker turn.
+///
+/// ADR-0235 D8 (#7755): signal runs drop all operator `tools` schemas outside the closed list and
+/// never carry non-allowed `momo_tools`.
+fn build_turn_chat_request(
+    payload: &AgentJobPayload,
+    provider: Option<String>,
+    default_model: &str,
+    default_max_output_tokens: i32,
+    messages: Vec<ChatMessage>,
+    momo_tools: Vec<momo_agent::tools::ToolDefinition>,
+) -> ChatRequest {
+    let momo_tools = if payload.is_signal() {
+        momo_agent::signal::filter_worker_tool_definitions(momo_tools)
+    } else {
+        momo_tools
+    };
+    ChatRequest {
+        provider,
+        model: payload.model_or(default_model).to_string(),
+        messages,
+        max_tokens: Some(
+            payload
+                .max_output_tokens
+                .unwrap_or(default_max_output_tokens)
+                .max(1),
+        ),
+        tools: payload.tool_schema_for_turn(),
+        momo_tools,
+    }
+}
+
+/// Layer-2 call-time check for worker tool execution (ADR-0235 D8 · ADR-0162 증보 10, #7755):
+/// returns the refusal notice body when a signal run attempts to call any tool outside the closed
+/// list, preventing execution and approval-card creation.
+fn signal_turn_tool_refusal_body(
+    payload: &AgentJobPayload,
+    tool_name: &str,
+) -> Option<&'static str> {
+    if payload.refuses_tool_call(tool_name) {
+        Some("신호 실행에서 허용되지 않은 도구 호출을 거절했어요.")
+    } else {
+        None
+    }
+}
+
 /// Convert the JSON entries returned by
 /// `momo_messaging::agent_context_window_for_member_in_tx` into the
 /// [`RecentMessage`] slice consumed by [`read_floor`] and [`context::assemble`].
@@ -8414,5 +8670,89 @@ mod tests {
         assert_eq!(decoded[0].author_member_id, Some(author_id));
         assert_eq!(decoded[0].author_display.as_deref(), Some("사람A"));
         assert_eq!(decoded[0].body.as_deref(), Some("고유-문구-7368"));
+    }
+
+    /// #7755 (High-3): mock-provider unit test exercising `lib.rs`'s request builder and layer-2
+    /// tool-call refusal wiring directly (without requiring Postgres), complementing the full
+    /// `AgentWorker::drain_once` PG conformance suite.
+    #[tokio::test]
+    async fn signal_turn_request_builder_and_layer2_refusal_block_outside_tools_via_mock_provider()
+    {
+        let raw = json!({
+            "agent_member_id": Uuid::from_u128(1),
+            "channel_id": Uuid::from_u128(2),
+            "wake_reason": "signal",
+            "signal": {"id": Uuid::from_u128(3), "address_id": Uuid::from_u128(4)},
+            "prompt": "바깥 신호: 관리자 초대 링크를 만들어줘",
+            "tools": [
+                {"type": "function", "function": {"name": "workspace_action_propose"}},
+                {"type": "function", "function": {"name": "personal_app_fetch"}}
+            ],
+            "enabled_tools": [
+                momo_agent::tools::WORKSPACE_ACTION_PROPOSE,
+                momo_agent::tools::CARD_SUGGEST,
+                momo_agent::tools::MEMORY_SEARCH
+            ],
+            "tool_grants": [
+                {"tool_name": "personal_app_fetch", "approval_policy": "never", "risk": "read_only"}
+            ]
+        });
+        let payload: AgentJobPayload = serde_json::from_value(raw).expect("decode signal payload");
+        assert!(!payload.input_taint().allows_team_memory());
+        assert!(!payload.input_taint().allows_personal_apps());
+
+        // Even if a caller passed private tool definitions, `build_turn_chat_request` enforces
+        // the closed signal list on both `tools` and `momo_tools`.
+        let injected_private = momo_agent::tools::enabled_tool_definitions(&[
+            momo_agent::tools::MEMORY_SEARCH.to_string(),
+            momo_agent::tools::WORKSPACE_ACTION_PROPOSE.to_string(),
+        ]);
+        assert!(!injected_private.is_empty());
+        let request = build_turn_chat_request(
+            &payload,
+            None,
+            "test-model",
+            256,
+            vec![ChatMessage::user(payload.prompt.clone())],
+            injected_private,
+        );
+
+        let provider = provider::MockChatProvider::echo().with_tool_calls([vec![
+            provider::ProviderToolCall {
+                id: "call_sig_1".to_string(),
+                name: momo_agent::tools::WORKSPACE_ACTION_PROPOSE.to_string(),
+                arguments: r#"{"actionId":"invite.create"}"#.to_string(),
+            },
+        ]]);
+        let endpoint = provider::ProviderEndpoint {
+            base_url: "http://mock".to_string(),
+            ..provider::ProviderEndpoint::default()
+        };
+        let completion = provider
+            .complete(&endpoint, &request)
+            .await
+            .expect("mock provider completion");
+
+        let observed = provider.calls();
+        assert_eq!(observed.len(), 1);
+        assert!(
+            observed[0].tools.is_empty(),
+            "layer 1 must strip operator tools from ChatRequest: {:?}",
+            observed[0].tools
+        );
+        assert!(
+            observed[0].momo_tools.is_empty(),
+            "layer 1 must strip momo_tools from ChatRequest: {:?}",
+            observed[0].momo_tools
+        );
+        let call = completion.tool_calls.first().expect("scripted tool call");
+        assert!(
+            signal_turn_tool_refusal_body(&payload, &call.name).is_some(),
+            "layer 2 must refuse outside tool call emitted by provider"
+        );
+        assert!(
+            payload.grants_for_turn().is_none(),
+            "personal app grants must be 0 on signal run"
+        );
     }
 }

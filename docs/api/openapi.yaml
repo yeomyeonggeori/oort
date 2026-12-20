@@ -4950,6 +4950,139 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/team-subscription-turns/policy:
+    get:
+      tags: [workspaces]
+      operationId: getTeamSubscriptionTurnPolicy
+      summary: Read workspace team subscription turn limits (#7757, ADR-0228 D3)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Current per-requester concurrency and 60-minute team subscription turn limits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamSubscriptionTurnPolicy"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active owner or admin of this workspace on a human full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      tags: [workspaces]
+      operationId: putTeamSubscriptionTurnPolicy
+      summary: Update workspace team subscription turn limits (#7757, ADR-0228 D3)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutTeamSubscriptionTurnPolicyRequest"
+      responses:
+        "200":
+          description: Policy saved (takes effect on the next request; 0 disables execution).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamSubscriptionTurnPolicy"
+        "400":
+          description: Invalid or out-of-range limit value or unknown field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active owner or admin of this workspace on a human full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/team-subscription-turns/logins/reconnect:
+    post:
+      tags: [workspaces]
+      operationId: reconnectTeamSubscriptionLogin
+      summary: Record a workspace admin reconnect for a stopped team subscription login (#7757, ADR-0228 D3)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReconnectTeamSubscriptionLoginRequest"
+      responses:
+        "200":
+          description: Login marked active under the reconnecting workspace admin (zero credentials stored).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReconnectTeamSubscriptionLoginResponse"
+        "400":
+          description: Invalid loginKey format or unknown field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active owner or admin of this workspace on a human full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Team subscription login not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/team-subscription-turns/notifications:
+    get:
+      tags: [workspaces]
+      operationId: listTeamSubscriptionAdminNotifications
+      summary: List caller-bound admin notifications for stopped team subscription logins (#7757, ADR-0228 D3)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Notifications addressed to the authenticated workspace admin only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamSubscriptionAdminNotificationListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active owner or admin of this workspace on a human full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/cloud-boxes:
     post:
       tags: [cloud-box]
@@ -21077,6 +21210,43 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/webhooks/{installationId}/test:
+    post:
+      tags: [webhooks]
+      operationId: sendWebhookTestSignal
+      summary: Send one server-marked test signal to an active incoming webhook installation.
+      description: >
+        Human workspace owner/admin only (active member for private channels; outside admins get 404).
+        Posts one test-marked message (`props.webhook_test = true`) and logs one `outcome = test`
+        receive-log row. Creates 0 work items, 0 agent runs, 0 PRs, and does not count against
+        per-installation ingress rate limits or signal run ceilings. Returns a dialect-specific
+        request example with placeholders only (0 signing secrets or raw URL tokens).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/WebhookInstallationId"
+      responses:
+        "201":
+          description: Test signal posted and logged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookTestResponse"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404":
+          description: Installation not found (or private channel outside caller membership).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: Installation is paused or revoked.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "429": {$ref: "#/components/responses/RateLimited"}
 
   /v1/workspaces/{workspaceId}/messages/{messageId}/webhook-payload:
     get:
@@ -38861,7 +39031,7 @@ components:
           format: int64
         outcome:
           type: string
-          enum: [accepted, paused, body_too_large, rate_limited, duplicate, invalid_payload]
+          enum: [accepted, paused, body_too_large, rate_limited, duplicate, invalid_payload, test]
         bodyBytes:
           type: integer
           format: int32
@@ -38883,6 +39053,32 @@ components:
           maxItems: 50
           items:
             $ref: "#/components/schemas/WebhookReceipt"
+
+    WebhookRequestExample:
+      type: object
+      additionalProperties: false
+      required: [method, path, headers, body]
+      properties:
+        method: {type: string, enum: [POST]}
+        path: {type: string}
+        headers:
+          type: object
+          additionalProperties: {type: string}
+        body:
+          type: object
+          additionalProperties: true
+
+    WebhookTestResponse:
+      type: object
+      additionalProperties: false
+      required: [installationId, channelId, messageId, seq, test, requestExample]
+      properties:
+        installationId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        messageId: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+        test: {type: boolean}
+        requestExample: {$ref: "#/components/schemas/WebhookRequestExample"}
 
     WebhookIngressResponse:
       type: object
@@ -40522,6 +40718,157 @@ components:
         updatedAtMs:
           type: integer
           format: int64
+
+    PutTeamSubscriptionTurnPolicyRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - maxConcurrentPerRequester
+        - maxHourlyPerRequester
+      properties:
+        maxConcurrentPerRequester:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+        maxHourlyPerRequester:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000
+
+    TeamSubscriptionTurnPolicy:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - workspaceId
+        - maxConcurrentPerRequester
+        - maxHourlyPerRequester
+        - ceilingConcurrentPerRequester
+        - ceilingHourlyPerRequester
+        - isDefault
+      properties:
+        schema:
+          type: string
+          enum: [momo.team_subscription_turn_policy.v0]
+        workspaceId:
+          type: string
+          format: uuid
+        maxConcurrentPerRequester:
+          type: integer
+          format: int32
+        maxHourlyPerRequester:
+          type: integer
+          format: int32
+        ceilingConcurrentPerRequester:
+          type: integer
+          format: int32
+        ceilingHourlyPerRequester:
+          type: integer
+          format: int32
+        isDefault:
+          type: boolean
+        updatedBy:
+          type: string
+          format: uuid
+          nullable: true
+        updatedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    ReconnectTeamSubscriptionLoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - loginKey
+      properties:
+        loginKey:
+          type: string
+
+    ReconnectTeamSubscriptionLoginResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - workspaceId
+        - loginKey
+        - status
+        - ownerMemberId
+        - ownerSource
+        - generation
+      properties:
+        schema:
+          type: string
+          enum: [momo.team_subscription_login_reconnect.v0]
+        workspaceId:
+          type: string
+          format: uuid
+        loginKey:
+          type: string
+        status:
+          type: string
+          enum: [active]
+        ownerMemberId:
+          type: string
+          format: uuid
+        ownerSource:
+          type: string
+        generation:
+          type: integer
+          format: int64
+        reconnectedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    TeamSubscriptionAdminNotification:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - loginKey
+        - departedOwnerMemberId
+        - reason
+        - summaryLine
+        - createdAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        loginKey:
+          type: string
+        departedOwnerMemberId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [owner_left, owner_removed, owner_suspended]
+        summaryLine:
+          type: string
+        createdAtMs:
+          type: integer
+          format: int64
+        readAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    TeamSubscriptionAdminNotificationListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - notifications
+      properties:
+        schema:
+          type: string
+          enum: [momo.team_subscription_admin_notifications.v0]
+        notifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamSubscriptionAdminNotification"
 
     # ADR-0234 D1 · D2 (#6713): installation status responses.
     PublicStatusResponse:

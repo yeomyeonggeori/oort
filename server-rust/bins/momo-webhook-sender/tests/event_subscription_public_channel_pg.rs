@@ -1974,6 +1974,317 @@ async fn bench_message_created_send_latency_pg() {
     );
 }
 
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pg18 DB with #7732 migration + bootstrap_roles.sql"]
+async fn acc_private_channel_single_delivery_isolation_and_notice_silent() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    clear_other_pending_webhooks(&su).await;
+    let ws = seed_workspace(&su, "priv7732").await;
+    let members = [ws.owner, ws.peer_a];
+    let priv_a = seed_channel(&su, &ws, "private", Some("priv-a"), None, false, &members).await;
+    let priv_b = seed_channel(&su, &ws, "private", Some("priv-b"), None, false, &members).await;
+    let pub_c = seed_channel(&su, &ws, "public", Some("pub-c"), None, false, &members).await;
+
+    let (ws_sub, ws_rx) = install_subscription(&su, &ws, &["mention", "message.created"]).await;
+    let (priv_a_sub, priv_a_rx) =
+        install_subscription(&su, &ws, &["mention", "message.created"]).await;
+    let (priv_b_sub, priv_b_rx) =
+        install_subscription(&su, &ws, &["mention", "message.created"]).await;
+    let (pub_c_sub, pub_c_rx) =
+        install_subscription(&su, &ws, &["mention", "message.created"]).await;
+    for (sub, ch, approved) in [
+        (priv_a_sub, priv_a, Some(priv_a)),
+        (priv_b_sub, priv_b, Some(priv_b)),
+        (pub_c_sub, pub_c, None),
+    ] {
+        sqlx::query(
+            "UPDATE event_subscription \
+                SET scope='channels', channel_ids=$2, approved_private_channel_id=$3 \
+              WHERE id=$1",
+        )
+        .bind(sub)
+        .bind(vec![ch])
+        .bind(approved)
+        .execute(&su)
+        .await
+        .unwrap();
+    }
+
+    let _env = MessageCreatedEnvGuard::set("true");
+    std::env::set_var("MOMO_EVENT_SUBSCRIPTION_CHANNEL_SCOPE_ENABLED", "true");
+    let sent_id = {
+        let mut tx = su.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+            .bind(ws.workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT set_config('app.event_subscription_channel_scope_enabled', 'true', true)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let mut msg = momo_messaging::NewMessage::text(priv_a, ws.owner, "@peer private ping");
+        msg.props = json!({"mention_member_ids": [ws.peer_a.to_string()]});
+        let sent = momo_messaging::send_message_in_tx(&mut tx, ws.workspace, msg)
+            .await
+            .unwrap();
+        // Server notice in priv_a (even with mention_member_ids) must emit 0 events to every sub.
+        let notice = momo_messaging::send_message_in_tx(
+            &mut tx,
+            ws.workspace,
+            momo_messaging::NewMessage {
+                channel_id: priv_a,
+                author_member_id: ws.owner,
+                message_type: momo_messaging::MessageType::System,
+                body: None,
+                props: json!({
+                    "kind": momo_webhook::EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND,
+                    "action": "attached",
+                    "actor_member_id": ws.owner.to_string(),
+                    "destination_host": "example.com",
+                    "mention_member_ids": [ws.peer_a.to_string()],
+                }),
+                root_id: None,
+                reply_to_id: None,
+                client_msg_id: None,
+                run_id: None,
+                hlc_ts: None,
+                hlc_count: None,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        (sent.message.id, notice.message.id)
+    };
+    std::env::remove_var("MOMO_EVENT_SUBSCRIPTION_CHANNEL_SCOPE_ENABLED");
+
+    // Only priv_a_sub received rows (1 mention + 1 message.created); ws_sub / priv_b_sub / pub_c_sub = 0.
+    assert_eq!(outbox_rows(&su, priv_a_sub).await.len(), 2);
+    assert_eq!(outbox_rows(&su, ws_sub).await.len(), 0);
+    assert_eq!(outbox_rows(&su, priv_b_sub).await.len(), 0);
+    assert_eq!(outbox_rows(&su, pub_c_sub).await.len(), 0);
+
+    // Forged outbox rows for the server notice and for ws_sub on priv_a are skipped at send time.
+    for (target_sub, msg_id) in [(priv_a_sub, sent_id.1), (ws_sub, sent_id.0)] {
+        sqlx::query("INSERT INTO outbox (workspace_id,kind,method,payload,partition_key) VALUES ($1,'webhook_delivery','post',$2,$3)")
+            .bind(ws.workspace)
+            .bind(json!({"schema":"momo.webhook_delivery.v1","subscription_id":target_sub,"event":{"schema":"momo.event.v0","id":msg_id,"kind":"mention","workspace_id":ws.workspace,"occurred_at":"2026-12-20T00:00:00Z","data":{"message_id":msg_id,"channel_id":priv_a}}}))
+            .bind(target_sub)
+            .execute(&su)
+            .await
+            .unwrap();
+    }
+
+    let mut cfg = SenderConfig::for_target(database_url(), TEST_MASTER_KEY)
+        .with_channel_subscriptions_enabled(true)
+        .with_message_created_enabled(true);
+    cfg.allow_development_http = true;
+    let _ = WebhookSender::new(momo_relay_pool().await, LoopbackTransport, cfg)
+        .drain_to_empty()
+        .await;
+
+    assert_eq!(priv_a_rx.received.load(Ordering::SeqCst), 2);
+    assert_eq!(ws_rx.received.load(Ordering::SeqCst), 0);
+    assert_eq!(priv_b_rx.received.load(Ordering::SeqCst), 0);
+    assert_eq!(pub_c_rx.received.load(Ordering::SeqCst), 0);
+    {
+        let log = priv_a_rx.log.lock().unwrap();
+        assert!(
+            log.iter()
+                .all(|(_, _, env)| env["channel"]["kind"] == "private"),
+            "{log:?}"
+        );
+    }
+
+    // High 1 (#7732): a single-channel subscription created while a channel was public
+    // must deliver 0 new, 0 pending, and 0 redelivery rows after DB conversion to private,
+    // while a formally approved private subscription on the same channel delivers 1.
+    let pub_conv = seed_channel(&su, &ws, "public", Some("pub-conv"), None, false, &members).await;
+    let (legacy_pub_sub, legacy_pub_rx) = install_subscription(&su, &ws, &["mention"]).await;
+    sqlx::query(
+        "UPDATE event_subscription \
+            SET scope='channels', channel_ids=$2, approved_private_channel_id=NULL \
+          WHERE id=$1",
+    )
+    .bind(legacy_pub_sub)
+    .bind(vec![pub_conv])
+    .execute(&su)
+    .await
+    .unwrap();
+
+    // Enqueue a pending mention BEFORE conversion.
+    let pre_conv_msg = {
+        let mut tx = su.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+            .bind(ws.workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT set_config('app.event_subscription_channel_scope_enabled', 'true', true)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let mut msg = momo_messaging::NewMessage::text(pub_conv, ws.owner, "@peer pre-conv");
+        msg.props = json!({"mention_member_ids": [ws.peer_a.to_string()]});
+        let sent = momo_messaging::send_message_in_tx(&mut tx, ws.workspace, msg)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        sent.message.id
+    };
+    let legacy_pending_before = outbox_rows(&su, legacy_pub_sub).await.len();
+    assert_eq!(legacy_pending_before, 1);
+
+    // Convert single public channel -> private in DB.
+    sqlx::query(
+        "UPDATE channel SET kind='private', browse_listed=false, is_default=false WHERE id=$1",
+    )
+    .bind(pub_conv)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    // Install a formally approved private-channel subscription on the now-private channel.
+    let (formal_priv_sub, formal_priv_rx) = install_subscription(&su, &ws, &["mention"]).await;
+    sqlx::query(
+        "UPDATE event_subscription \
+            SET scope='channels', channel_ids=$2, approved_private_channel_id=$3 \
+          WHERE id=$1",
+    )
+    .bind(formal_priv_sub)
+    .bind(vec![pub_conv])
+    .bind(pub_conv)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    // Post a new mention after conversion: legacy_pub_sub enqueues 0 new rows, formal_priv_sub enqueues 1.
+    let _post_conv_msg = {
+        let mut tx = su.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+            .bind(ws.workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT set_config('app.event_subscription_channel_scope_enabled', 'true', true)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let mut msg = momo_messaging::NewMessage::text(pub_conv, ws.owner, "@peer post-conv");
+        msg.props = json!({"mention_member_ids": [ws.peer_a.to_string()]});
+        let sent = momo_messaging::send_message_in_tx(&mut tx, ws.workspace, msg)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        sent.message.id
+    };
+    assert_eq!(
+        outbox_rows(&su, legacy_pub_sub).await.len(),
+        legacy_pending_before,
+        "legacy public-created single-channel sub must enqueue 0 new rows after private conversion"
+    );
+    assert_eq!(outbox_rows(&su, formal_priv_sub).await.len(), 1);
+
+    // Queue a manual redelivery for the pre-conversion message on legacy_pub_sub as well.
+    sqlx::query("INSERT INTO outbox (workspace_id,kind,method,payload,partition_key) VALUES ($1,'webhook_delivery','post',$2,$3)")
+        .bind(ws.workspace)
+        .bind(json!({"schema":"momo.webhook_delivery.v1","subscription_id":legacy_pub_sub,"redelivery_of":1i64,"event":{"schema":"momo.event.v0","id":pre_conv_msg,"kind":"mention","workspace_id":ws.workspace,"occurred_at":"2026-12-20T00:00:00Z","data":{"message_id":pre_conv_msg,"channel_id":pub_conv}}}))
+        .bind(legacy_pub_sub)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    let mut cfg_conv = SenderConfig::for_target(database_url(), TEST_MASTER_KEY)
+        .with_channel_subscriptions_enabled(true)
+        .with_message_created_enabled(true);
+    cfg_conv.allow_development_http = true;
+    let _ = WebhookSender::new(momo_relay_pool().await, LoopbackTransport, cfg_conv)
+        .drain_to_empty()
+        .await;
+    assert_eq!(
+        legacy_pub_rx.received.load(Ordering::SeqCst),
+        0,
+        "legacy single-channel sub must deliver 0 (new/pending/redelivery) after private conversion"
+    );
+    assert_eq!(
+        formal_priv_rx.received.load(Ordering::SeqCst),
+        1,
+        "formally approved private sub must deliver 1"
+    );
+
+    // Converting private -> public invalidates existing private approval via trigger,
+    // so converting back to private blocks delivery until re-approved.
+    sqlx::query("UPDATE channel SET kind='public' WHERE id=$1")
+        .bind(pub_conv)
+        .execute(&su)
+        .await
+        .unwrap();
+    let cleared: Option<Uuid> = sqlx::query_scalar(
+        "SELECT approved_private_channel_id FROM event_subscription WHERE id=$1",
+    )
+    .bind(formal_priv_sub)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(
+        cleared.is_none(),
+        "private->public transition must clear approved_private_channel_id"
+    );
+    sqlx::query("UPDATE channel SET kind='private' WHERE id=$1")
+        .bind(pub_conv)
+        .execute(&su)
+        .await
+        .unwrap();
+    let _post_reconv_msg = {
+        let mut tx = su.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.workspace_id', $1::text, true)")
+            .bind(ws.workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT set_config('app.event_subscription_channel_scope_enabled', 'true', true)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let mut msg = momo_messaging::NewMessage::text(pub_conv, ws.owner, "@peer post-reconv");
+        msg.props = json!({"mention_member_ids": [ws.peer_a.to_string()]});
+        let sent = momo_messaging::send_message_in_tx(&mut tx, ws.workspace, msg)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        sent.message.id
+    };
+    assert_eq!(
+        outbox_rows(&su, formal_priv_sub).await.len(),
+        1,
+        "re-converted channel must not deliver until re-approved while private"
+    );
+
+    // CHECK constraint refuses mismatched approved_private_channel_id.
+    let bad_approval =
+        sqlx::query("UPDATE event_subscription SET approved_private_channel_id=$2 WHERE id=$1")
+            .bind(ws_sub)
+            .bind(priv_a)
+            .execute(&su)
+            .await
+            .unwrap_err();
+    assert_eq!(
+        bad_approval.as_database_error().unwrap().code().as_deref(),
+        Some("23514")
+    );
+}
+
 fn sender_for_lifecycle(
     pool: PgPool,
     enabled: bool,
@@ -2332,6 +2643,7 @@ async fn acc_approval_resolved_and_subscription_disabled_pg() {
                 ws.workspace,
                 sub_manual,
                 momo_webhook::SubscriptionFormat::Oort,
+                None,
                 None,
                 None,
                 None,

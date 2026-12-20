@@ -3607,7 +3607,7 @@
           format: int64
         outcome:
           type: string
-          enum: [accepted, paused, body_too_large, rate_limited, duplicate, invalid_payload]
+          enum: [accepted, paused, body_too_large, rate_limited, duplicate, invalid_payload, test]
         bodyBytes:
           type: integer
           format: int32
@@ -3629,6 +3629,32 @@
           maxItems: 50
           items:
             $ref: "#/components/schemas/WebhookReceipt"
+
+    WebhookRequestExample:
+      type: object
+      additionalProperties: false
+      required: [method, path, headers, body]
+      properties:
+        method: {type: string, enum: [POST]}
+        path: {type: string}
+        headers:
+          type: object
+          additionalProperties: {type: string}
+        body:
+          type: object
+          additionalProperties: true
+
+    WebhookTestResponse:
+      type: object
+      additionalProperties: false
+      required: [installationId, channelId, messageId, seq, test, requestExample]
+      properties:
+        installationId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid}
+        messageId: {type: string, format: uuid}
+        seq: {type: integer, format: int64}
+        test: {type: boolean}
+        requestExample: {$ref: "#/components/schemas/WebhookRequestExample"}
 
     WebhookIngressResponse:
       type: object
@@ -5268,6 +5294,157 @@
         updatedAtMs:
           type: integer
           format: int64
+
+    PutTeamSubscriptionTurnPolicyRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - maxConcurrentPerRequester
+        - maxHourlyPerRequester
+      properties:
+        maxConcurrentPerRequester:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+        maxHourlyPerRequester:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000
+
+    TeamSubscriptionTurnPolicy:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - workspaceId
+        - maxConcurrentPerRequester
+        - maxHourlyPerRequester
+        - ceilingConcurrentPerRequester
+        - ceilingHourlyPerRequester
+        - isDefault
+      properties:
+        schema:
+          type: string
+          enum: [momo.team_subscription_turn_policy.v0]
+        workspaceId:
+          type: string
+          format: uuid
+        maxConcurrentPerRequester:
+          type: integer
+          format: int32
+        maxHourlyPerRequester:
+          type: integer
+          format: int32
+        ceilingConcurrentPerRequester:
+          type: integer
+          format: int32
+        ceilingHourlyPerRequester:
+          type: integer
+          format: int32
+        isDefault:
+          type: boolean
+        updatedBy:
+          type: string
+          format: uuid
+          nullable: true
+        updatedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    ReconnectTeamSubscriptionLoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - loginKey
+      properties:
+        loginKey:
+          type: string
+
+    ReconnectTeamSubscriptionLoginResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - workspaceId
+        - loginKey
+        - status
+        - ownerMemberId
+        - ownerSource
+        - generation
+      properties:
+        schema:
+          type: string
+          enum: [momo.team_subscription_login_reconnect.v0]
+        workspaceId:
+          type: string
+          format: uuid
+        loginKey:
+          type: string
+        status:
+          type: string
+          enum: [active]
+        ownerMemberId:
+          type: string
+          format: uuid
+        ownerSource:
+          type: string
+        generation:
+          type: integer
+          format: int64
+        reconnectedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    TeamSubscriptionAdminNotification:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - loginKey
+        - departedOwnerMemberId
+        - reason
+        - summaryLine
+        - createdAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        loginKey:
+          type: string
+        departedOwnerMemberId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [owner_left, owner_removed, owner_suspended]
+        summaryLine:
+          type: string
+        createdAtMs:
+          type: integer
+          format: int64
+        readAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    TeamSubscriptionAdminNotificationListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - schema
+        - notifications
+      properties:
+        schema:
+          type: string
+          enum: [momo.team_subscription_admin_notifications.v0]
+        notifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamSubscriptionAdminNotification"
 
     # ADR-0234 D1 · D2 (#6713): installation status responses.
     PublicStatusResponse:

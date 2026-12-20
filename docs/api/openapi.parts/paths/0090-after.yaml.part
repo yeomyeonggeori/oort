@@ -8021,6 +8021,43 @@
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/webhooks/{installationId}/test:
+    post:
+      tags: [webhooks]
+      operationId: sendWebhookTestSignal
+      summary: Send one server-marked test signal to an active incoming webhook installation.
+      description: >
+        Human workspace owner/admin only (active member for private channels; outside admins get 404).
+        Posts one test-marked message (`props.webhook_test = true`) and logs one `outcome = test`
+        receive-log row. Creates 0 work items, 0 agent runs, 0 PRs, and does not count against
+        per-installation ingress rate limits or signal run ceilings. Returns a dialect-specific
+        request example with placeholders only (0 signing secrets or raw URL tokens).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/WebhookInstallationId"
+      responses:
+        "201":
+          description: Test signal posted and logged.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookTestResponse"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404":
+          description: Installation not found (or private channel outside caller membership).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: Installation is paused or revoked.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
   /v1/workspaces/{workspaceId}/messages/{messageId}/webhook-payload:
     get:
       tags: [webhooks]

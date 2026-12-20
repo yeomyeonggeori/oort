@@ -7551,6 +7551,28 @@ pub struct WebhookReceiptListResponse {
     pub receipts: Vec<WebhookReceiptDto>,
 }
 
+/// Dialect-specific sample HTTP request returned with a test signal (#7754).
+/// Never holds a signing secret or raw URL token.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookRequestExampleDto {
+    pub method: &'static str,
+    pub path: String,
+    pub headers: std::collections::BTreeMap<String, String>,
+    pub body: serde_json::Value,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookTestResponse {
+    pub installation_id: String,
+    pub channel_id: String,
+    pub message_id: String,
+    pub seq: i64,
+    pub test: bool,
+    pub request_example: WebhookRequestExampleDto,
+}
+
 // ---------------------------------------------------------------------------
 // event subscriptions — outbound (#1222, openapi `event-subscriptions`)
 // ---------------------------------------------------------------------------
@@ -7628,6 +7650,8 @@ pub struct CreateEventSubscriptionRequest {
     pub scope: Option<String>,
     #[serde(default)]
     pub channel_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub client_request_id: Option<String>,
 }
 
 /// Every field optional — `null` means "leave alone", and an entirely empty body
@@ -7652,6 +7676,8 @@ pub struct UpdateEventSubscriptionRequest {
     pub scope: Option<String>,
     #[serde(default)]
     pub channel_ids: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "work_request_key")]
+    pub client_request_id: Option<String>,
 }
 
 impl UpdateEventSubscriptionRequest {
@@ -7756,6 +7782,7 @@ impl std::fmt::Debug for CreateEventSubscriptionRequest {
             .field("format", &self.format)
             .field("scope", &self.scope)
             .field("channel_ids", &self.channel_ids)
+            .field("client_request_id", &self.client_request_id)
             .finish()
     }
 }
@@ -7769,6 +7796,7 @@ impl std::fmt::Debug for UpdateEventSubscriptionRequest {
             .field("enabled", &self.enabled)
             .field("scope", &self.scope)
             .field("channel_ids", &self.channel_ids)
+            .field("client_request_id", &self.client_request_id)
             .finish()
     }
 }
