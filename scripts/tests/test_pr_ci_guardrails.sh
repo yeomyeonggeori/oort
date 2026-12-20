@@ -1928,8 +1928,9 @@ risk_table_matches_policy_path() { # <doc> <verifier script> -> 0 match, 1 drift
   files="$(git -C "$REPO_ROOT" ls-files)"
   grep -Fxq AGENTS.md <<<"$files" || { echo "git ls-files did not list AGENTS.md (not a checkout?)"; return 1; }
   (
-    src="$(sed -n '/^policy_path() {$/,/^}$/p' "$verifier")"
-    [ -n "$src" ] || { echo "policy_path() is not defined in $verifier"; exit 1; }
+    # policy_path() 는 policy_path_* 도우미로 나뉘어 있어요. 이름이 policy_path 로 시작하는 함수를 모두 떼어요.
+    src="$(awk '/^policy_path[a-z_]*\(\) \{$/{f=1} f{print} f&&/^\}$/{f=0}' "$verifier")"
+    grep -q '^policy_path() {$' <<<"$src" || { echo "policy_path() is not defined in $verifier"; exit 1; }
     eval "$src"
     rc=0
     while IFS= read -r pattern; do
