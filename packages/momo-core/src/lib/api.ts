@@ -9110,6 +9110,75 @@ export async function decideAgentPromotionProposal(workspaceId: string, agentId:
   return postAgentPromotion(`/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/promotion-proposals/${encodeURIComponent(proposal)}/decisions`, buildAgentPromotionBody(input, input.decision), { agentId: agent, proposalId: proposal }, input.signal);
 }
 
+// ---- Team agent archive & restore (ADR-0229 D1-8·R18·D3 · ADR-0228 D1, #7886) ---
+export type TeamAgentLifecycleStatus = "active" | "resting" | "archived";
+export type TeamAgentArchiveAction = "archive" | "restore";
+export type TeamAgentArchiveFailureKind = "forbidden" | "unavailable" | "conflict" | "error";
+export interface TeamAgentLifecycleResponse {
+  agentMemberId: string; lifecycleStatus: TeamAgentLifecycleStatus; paused: boolean; pausedByAdmin: boolean;
+  archivedAtMs: number | null; restoredAtMs: number | null; changed: boolean;
+}
+export interface TeamAgentArchiveOptions { signal?: AbortSignal }
+export interface TeamAgentArchiveExpectation { agentMemberId?: string; action?: TeamAgentArchiveAction }
+const TEAM_AGENT_ARCHIVE_STATUSES: ReadonlySet<string> = new Set<TeamAgentLifecycleStatus>(["active", "resting", "archived"]);
+
+function requiredNullableSafeIntField(source: Record<string, unknown>, key: string): number | null {
+  if (!(key in source)) throw new WireShapeError();
+  const value = source[key];
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new WireShapeError();
+  return value;
+}
+
+/** Archived truth comes from `lifecycleStatus` + `archivedAtMs`, never `paused` alone. */
+export function isTeamAgentArchived(lifecycle: Pick<TeamAgentLifecycleResponse, "lifecycleStatus" | "archivedAtMs">): boolean {
+  return lifecycle.lifecycleStatus === "archived" && lifecycle.archivedAtMs !== null;
+}
+
+/** Distinguish permission revocation / guest refusal (401/403), feature-off/missing (404), and 409 conflicts. */
+export function classifyTeamAgentArchiveFailure(error: unknown): TeamAgentArchiveFailureKind {
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403) return "forbidden";
+    if (error.status === 404) return "unavailable";
+    if (error.status === 409) return "conflict";
+  }
+  return "error";
+}
+
+/** Parse OpenAPI `TeamAgentLifecycleResponse` with 7-key whitelist and archive/restore invariants. */
+export function teamAgentArchiveLifecycleFromWire(value: unknown, expected?: TeamAgentArchiveExpectation): TeamAgentLifecycleResponse {
+  const s = responseRecord(value), agentMemberId = requiredIdField(s, "agentMemberId"), status = str(s, "lifecycleStatus");
+  if (!status || !TEAM_AGENT_ARCHIVE_STATUSES.has(status)) throw new WireShapeError();
+  const lifecycleStatus = status as TeamAgentLifecycleStatus;
+  const paused = requireBoolField(s, "paused"), pausedByAdmin = requireBoolField(s, "pausedByAdmin");
+  const archivedAtMs = requiredNullableSafeIntField(s, "archivedAtMs"), restoredAtMs = requiredNullableSafeIntField(s, "restoredAtMs");
+  const changed = requireBoolField(s, "changed");
+  if (pausedByAdmin && !paused) throw new WireShapeError();
+  if (expected?.agentMemberId !== undefined && !uuidEq(agentMemberId, expected.agentMemberId)) throw new WireShapeError();
+  if (lifecycleStatus === "archived") { if (archivedAtMs === null) throw new WireShapeError(); }
+  else if (archivedAtMs !== null || (lifecycleStatus === "active" && paused) || (lifecycleStatus === "resting" && !paused)) throw new WireShapeError();
+  if (expected?.action === "archive" && lifecycleStatus !== "archived") throw new WireShapeError();
+  if (expected?.action === "restore" && (lifecycleStatus === "archived" || (changed && restoredAtMs === null))) throw new WireShapeError();
+  return { agentMemberId, lifecycleStatus, paused, pausedByAdmin, archivedAtMs, restoredAtMs, changed };
+}
+
+async function postTeamAgentArchiveAction(workspaceId: string, agentMemberId: string, action: TeamAgentArchiveAction, options: TeamAgentArchiveOptions = {}): Promise<TeamAgentLifecycleResponse> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentMemberId.trim().toLowerCase();
+  if (!ws || !agent) throw new WireShapeError();
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(`/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/${action}`, { method: "POST", cache: "no-store", ...(options.signal ? { signal: options.signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return teamAgentArchiveLifecycleFromWire(raw, { agentMemberId: agent, action });
+}
+
+/** OpenAPI `archiveTeamAgent` / `restoreTeamAgent`: POST `/v1/workspaces/{ws}/agents/{agent}/{archive|restore}`. */
+export function archiveTeamAgent(workspaceId: string, agentMemberId: string, options: TeamAgentArchiveOptions = {}): Promise<TeamAgentLifecycleResponse> {
+  return postTeamAgentArchiveAction(workspaceId, agentMemberId, "archive", options);
+}
+export function restoreTeamAgent(workspaceId: string, agentMemberId: string, options: TeamAgentArchiveOptions = {}): Promise<TeamAgentLifecycleResponse> {
+  return postTeamAgentArchiveAction(workspaceId, agentMemberId, "restore", options);
+}
+
 // ---- 전송 표면이 `routing`을 받는가 (ADR-0134 D1 멘션 tier, MOMO-625) --------
 //
 // GET 하나로 답할 수 없는 질문이다. `routing`은 `POST .../messages`의 본문 키이고
