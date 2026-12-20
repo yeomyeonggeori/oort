@@ -17,7 +17,7 @@ import {
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {useQueryClient, type QueryClient} from '@tanstack/react-query';
-import {useCallback, useEffect, useMemo, useRef, useSyncExternalStore} from 'react';
+import {useCallback, useEffect, useMemo, useSyncExternalStore} from 'react';
 
 // =============================================================================
 // The three reads every signed-in surface in this batch shares.
@@ -116,6 +116,8 @@ const rosterServerByWorkspace = new Map<string, RosterServerSnapshot>();
 const rosterServerListeners = new Set<() => void>();
 const workspaceAuthByWorkspace = new Map<string, WorkspaceAuthSnapshot>();
 const workspaceAuthListeners = new Set<() => void>();
+const channelsLatestStartedByWorkspace = new Map<string, number>();
+let channelsAppliedDenialByClient = new WeakMap<QueryClient, Map<string, number>>();
 
 /** Shared monotonic sequence counter for ordering workspace auth/denial/list events. */
 export function nextWorkspaceAuthSeq(): number {
@@ -246,10 +248,11 @@ function recordRosterServerSuccess(
 // This snapshot is also consumed by presence rollback and the webhook
 // operator gate. Local cache writes are never server confirmation.
 function recordRosterDenial(workspaceId: string, error: unknown): void {
-  const seq = recordWorkspaceAuthDenial(workspaceId, error);
-  if (seq === null) return;
+  if (!(error instanceof ApiError) || (error.status !== 401 && error.status !== 403)) return;
   const prev = getRosterServerSnapshot(workspaceId);
   if (prev.authDeniedAtSeq !== null) return;
+  const seq = recordWorkspaceAuthDenial(workspaceId, error);
+  if (seq === null) return;
   rosterServerByWorkspace.set(workspaceAuthKey(workspaceId), {
     ...prev,
     confirmedMembers: null,
@@ -261,6 +264,8 @@ function recordRosterDenial(workspaceId: string, error: unknown): void {
 /** Resets server-confirmed roster state on session switch or sign-out. */
 export function resetRosterServerState(): void {
   lastRosterResetSeq = nextWorkspaceAuthSeq();
+  channelsLatestStartedByWorkspace.clear();
+  channelsAppliedDenialByClient = new WeakMap();
   if (rosterServerByWorkspace.size > 0) {
     rosterServerByWorkspace.clear();
     emitRosterServerChange();
@@ -305,18 +310,26 @@ export function useChannels(workspaceId: string) {
   const queryClient = useQueryClient();
   const wsAuth = useWorkspaceAuthSnapshot(workspaceId);
   const rosterServer = useRosterServerSnapshot(workspaceId);
-  const fetchMetaRef = useRef({workspaceId, startedAtSeq: 0, appliedDenialSeq: 0});
-  if (fetchMetaRef.current.workspaceId !== workspaceId) {
-    fetchMetaRef.current = {workspaceId, startedAtSeq: 0, appliedDenialSeq: 0};
-  }
   const query = useGuardedCachedQuery({
     queryKey: workspaceKeys.channels(workspaceId),
-    onDenied: error => recordWorkspaceAuthDenial(workspaceId, error),
     queryFn: async ({signal}) => {
+      const wsKey = workspaceAuthKey(workspaceId);
       const startedAtSeq = nextWorkspaceAuthSeq();
-      fetchMetaRef.current.startedAtSeq = startedAtSeq;
-      const rows = await listChannels(workspaceId);
-      if (!signal.aborted) recordChannelsServerSuccess(workspaceId, startedAtSeq);
+      const prevStarted = channelsLatestStartedByWorkspace.get(wsKey) ?? 0;
+      if (startedAtSeq > prevStarted) {
+        channelsLatestStartedByWorkspace.set(wsKey, startedAtSeq);
+      }
+      let rows: Channel[];
+      try {
+        rows = await listChannels(workspaceId);
+      } catch (error) {
+        if (!signal.aborted) recordWorkspaceAuthDenial(workspaceId, error);
+        throw error;
+      }
+      if (signal.aborted || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
+        throw new ApiError(403, 'forbidden');
+      }
+      recordChannelsServerSuccess(workspaceId, startedAtSeq);
       return rows;
     },
     // Keep the granted list through outages. A denial still clears it.
@@ -328,17 +341,30 @@ export function useChannels(workspaceId: string) {
       wsAuth.channelsConfirmedStartedAtSeq <= wsAuth.invalidatedAtSeq);
   useEffect(() => {
     const seq = wsAuth.invalidatedAtSeq;
-    if (seq === 0 || seq <= fetchMetaRef.current.appliedDenialSeq) return;
-    fetchMetaRef.current.appliedDenialSeq = seq;
-    if (fetchMetaRef.current.startedAtSeq > seq) return;
+    if (seq === 0 || wsAuth.channelsConfirmedStartedAtSeq > seq) return;
+    const wsKey = workspaceAuthKey(workspaceId);
+    let byWs = channelsAppliedDenialByClient.get(queryClient);
+    if (!byWs) {
+      byWs = new Map<string, number>();
+      channelsAppliedDenialByClient.set(queryClient, byWs);
+    }
+    if (seq <= (byWs.get(wsKey) ?? 0)) return;
+    byWs.set(wsKey, seq);
+    if ((channelsLatestStartedByWorkspace.get(wsKey) ?? 0) > seq) return;
     const key = workspaceKeys.channels(workspaceId);
     void queryClient.cancelQueries({queryKey: key, exact: true});
     queryClient
       .getQueryCache()
       .find({queryKey: key, exact: true})
       ?.setState({data: undefined, dataUpdatedAt: 0, isInvalidated: true});
-    if (!query.denied) query.deny(new ApiError(403, 'forbidden'), 403);
-  }, [queryClient, workspaceId, wsAuth.invalidatedAtSeq, query.denied, query.deny]);
+    query.deny(new ApiError(403, 'forbidden'), 403);
+  }, [
+    queryClient,
+    workspaceId,
+    wsAuth.invalidatedAtSeq,
+    wsAuth.channelsConfirmedStartedAtSeq,
+    query.deny,
+  ]);
   const data = channelsBlocked ? undefined : query.data;
   const groups = useMemo<ChannelGroups>(() => {
     // Archived channels are gone from the person's view, not from the server.

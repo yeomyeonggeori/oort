@@ -23,10 +23,12 @@ import {useEffect, useMemo, useSyncExternalStore} from 'react';
 
 import {
   getRosterServerSnapshot,
+  getWorkspaceAuthSnapshot,
   nextWorkspaceAuthSeq,
   resetRosterServerState,
   useDirectory,
   useRosterServerSnapshot,
+  workspaceKeys,
   type RosterServerSnapshot,
 } from '../workspace/queries';
 
@@ -281,8 +283,9 @@ function clearExternalWebhooksAccessDenied(
   workspaceId: string,
   memberId: string,
   confirmedStartedAtSeq: number,
-): void {
+): boolean {
   const scopeKey = scopeKeyFor(workspaceId, memberId);
+  let cleared = false;
   updateGuard(scopeKey, prev => {
     if (
       prev.accessDeniedAtSeq === null ||
@@ -290,8 +293,10 @@ function clearExternalWebhooksAccessDenied(
     ) {
       return null;
     }
+    cleared = true;
     return {...prev, accessDeniedAtSeq: null};
   });
+  return cleared;
 }
 
 function markExternalWebhookItemHidden(
@@ -556,15 +561,28 @@ export function useExternalWebhooksAccess(
       serverReconfirmedAdmin &&
       rosterServer.confirmedStartedAtSeq > guard.accessDeniedAtSeq
     ) {
-      clearExternalWebhooksAccessDenied(
+      const cleared = clearExternalWebhooksAccessDenied(
         workspaceId,
         member.id,
         rosterServer.confirmedStartedAtSeq,
       );
+      if (cleared) {
+        const wsAuth = getWorkspaceAuthSnapshot(workspaceId);
+        if (
+          wsAuth.invalidatedAtSeq > 0 &&
+          wsAuth.channelsConfirmedStartedAtSeq <= wsAuth.invalidatedAtSeq
+        ) {
+          void queryClient.invalidateQueries({
+            queryKey: workspaceKeys.channels(workspaceId),
+            exact: true,
+          });
+        }
+      }
     }
   }, [
     guard.accessDeniedAtSeq,
     member.id,
+    queryClient,
     rosterServer.confirmedStartedAtSeq,
     serverReconfirmedAdmin,
     workspaceId,
