@@ -2967,3 +2967,214 @@ async fn orphan_subscription_notices_and_private_zero_admin_auto_pause() {
         .unwrap();
     assert_eq!((other_notices, other_subs), (0, 0));
 }
+
+/// #7839 (ADR-0231 D5·D6 · ADR-0233 D4): confidential channels refused on subscription create/update
+/// with 0 partial writes, 0 notices, 0 leakage, lock-ordered race refusal, and create idempotency.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pg18 superuser DB + bootstrap_roles.sql + #7839"]
+async fn confidential_channels_blocked_on_subscription_create_and_update() {
+    ensure_schema_and_roles();
+    let (su, app) = (superuser_pool().await, momo_app_pool().await);
+    let (fx, fx_other) = (seed(&su).await, seed(&su).await);
+    let (ws, ows) = (fx.workspace, fx_other.workspace);
+    let http = reqwest::Client::new();
+    let [admin_in, admin_out, guest] = [(); 3].map(|_| Uuid::new_v4());
+    let em = |id: Uuid| format!("{id}@conf7839.test");
+    let [pub1, pub2, priv1, priv_id, conf_pub, conf_priv, arch_pub, arch_priv, race_priv, race_pub] =
+        [(); 10].map(|_| Uuid::new_v4());
+    let names = [
+        "conf-pub-7839",
+        "conf-priv-7839",
+        "arch-pub-7839",
+        "arch-priv-7839",
+        "conf-race-7839",
+        "conf-upd-7839",
+    ];
+    let ddl = format!(
+        "INSERT INTO member (id,workspace_id,kind,status,display_name,handle) VALUES \
+           ('{admin_in}','{ws}','human','active','ai-7839','ai-7839'),('{admin_out}','{ws}','human','active','ao-7839','ao-7839'),('{guest}','{ws}','human','active','gs-7839','gs-7839');
+         INSERT INTO workspace_membership (workspace_id,member_id,role) VALUES ('{ws}','{admin_in}','admin'),('{ws}','{admin_out}','admin'),('{ws}','{guest}','guest');
+         INSERT INTO human (member_id,workspace_id,email,email_verified,password_hash) VALUES \
+           ('{admin_in}','{ws}','{}',true,momo_password_hash('{TEST_PASSWORD}')),('{admin_out}','{ws}','{}',true,momo_password_hash('{TEST_PASSWORD}')),('{guest}','{ws}','{}',true,momo_password_hash('{TEST_PASSWORD}'));
+         INSERT INTO channel (id,workspace_id,kind,name,archived_at,created_by) \
+           SELECT v.id,'{ws}',v.k::channel_kind,v.n,v.a,'{}'::uuid FROM (VALUES \
+             ('{pub1}'::uuid,'public','pub1-7839',NULL::timestamptz),('{pub2}','public','pub2-7839',NULL),\
+             ('{priv1}','private','priv1-7839',NULL),('{priv_id}','private','priv-id-7839',NULL),\
+             ('{conf_pub}','public','{}',NULL),('{conf_priv}','private','{}',NULL),\
+             ('{arch_pub}','public','{}',now()),('{arch_priv}','private','{}',now()),\
+             ('{race_priv}','private','{}',NULL),('{race_pub}','public','{}',NULL)) v(id,k,n,a);
+         INSERT INTO channel_seq (channel_id,workspace_id,last_seq) SELECT id,'{ws}',0 FROM channel WHERE workspace_id='{ws}';
+         INSERT INTO membership (workspace_id,channel_id,member_id,role) VALUES \
+           ('{ws}','{priv1}','{admin_in}','member'),('{ws}','{priv_id}','{admin_in}','member'),('{ws}','{conf_pub}','{admin_in}','member'),\
+           ('{ws}','{conf_priv}','{admin_in}','member'),('{ws}','{race_priv}','{admin_in}','member'),('{ws}','{conf_pub}','{guest}','guest'),('{ws}','{conf_priv}','{guest}','guest');
+         INSERT INTO channel_file_policy (workspace_id,channel_id,export_scope,content_read_ceiling,is_confidential,organize_mode) VALUES \
+           ('{ws}','{conf_pub}','channel_only','none',true,'on_ask'),('{ws}','{conf_priv}','channel_only','none',true,'on_ask'),\
+           ('{ws}','{race_pub}','workspace','granted_collections',false,'suggest_confirm');",
+        em(admin_in), em(admin_out), em(guest), fx.owner,
+        names[0], names[1], names[2], names[3], names[4], names[5],
+    );
+    sqlx::raw_sql(&ddl).execute(&su).await.unwrap();
+
+    let base = serve_state(
+        AppState::new(app.clone(), TEST_JWT_SECRET.into(), DEFAULT_REALTIME_URL)
+            .with_webhook(WebhookSettings {
+                ingress_master_key: TEST_INGRESS_MASTER_KEY.into(),
+                outbound_master_key: TEST_OUTBOUND_MASTER_KEY.into(),
+                ..WebhookSettings::default()
+            })
+            .with_channel_subscriptions_enabled(true),
+    )
+    .await;
+    let (col, ocol) = (
+        format!("{base}/v1/workspaces/{ws}/event-subscriptions"),
+        format!("{base}/v1/workspaces/{ows}/event-subscriptions"),
+    );
+    let (ij, oj, gj, xj) = (
+        login(&http, &base, ws, &em(admin_in)).await,
+        login(&http, &base, ws, &em(admin_out)).await,
+        login(&http, &base, ws, &em(guest)).await,
+        login(&http, &base, ows, &fx_other.owner_email).await,
+    );
+    let post = |u: &str, j: &str, ids: &[Uuid], rk: Option<&str>| {
+        let (h, u, j) = (http.clone(), u.to_string(), j.to_string());
+        let mut b = json!({"url":"https://example.com/e","eventKinds":["mention"],"scope":"channels","channelIds":ids});
+        if let Some(k) = rk {
+            b["clientRequestId"] = json!(k);
+        }
+        async move { call(&h, Method::POST, &u, &j, Some(&b)).await }
+    };
+    let put = |u: &str, j: &str, ids: &[Uuid]| {
+        let (h, u, j) = (http.clone(), u.to_string(), j.to_string());
+        let b = json!({"channelIds": ids});
+        async move { call(&h, Method::PUT, &u, &j, Some(&b)).await }
+    };
+    let inel = |(s, b): (StatusCode, Value), r: &mut Vec<String>| {
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{b}");
+        assert_eq!(b["error"]["code"], "event_subscription_ineligible_channel");
+        r.push(b.to_string());
+    };
+    let mut refusals = Vec::new();
+
+    // 1. Positive controls: regular public multi-channel & single member private channel succeed.
+    let (s, r) = post(&col, &ij, &[pub1, pub2], None).await;
+    assert_eq!(s, StatusCode::CREATED, "{r}");
+    let pub_sub = Uuid::parse_str(r["eventSubscription"]["id"].as_str().unwrap()).unwrap();
+    let (s, r) = post(&col, &ij, &[priv1], None).await;
+    assert_eq!(s, StatusCode::CREATED, "{r}");
+    let snap = || {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, Value>(
+                "SELECT jsonb_build_object('s',row_to_json(e),'n',(SELECT count(*) FROM event_subscription WHERE workspace_id=$1),\
+                  'a',(SELECT count(*) FROM audit_log WHERE workspace_id=$1),'m',(SELECT count(*) FROM message WHERE workspace_id=$1)) \
+                 FROM event_subscription e WHERE e.id=$2",
+            ).bind(ws).bind(pub_sub).fetch_one(&su).await.unwrap()
+        }
+    };
+    let before = snap().await;
+    assert_eq!(before["m"], 1, "expected 1 attach notice in priv1");
+    let pub_url = format!("{col}/{pub_sub}");
+
+    // 2. Negative controls: in-channel admin refused on confidential (single/mixed) & archived (POST/PUT).
+    for ids in [
+        &[conf_pub][..],
+        &[conf_priv],
+        &[pub1, conf_pub],
+        &[pub1, conf_priv],
+        &[arch_pub],
+    ] {
+        inel(post(&col, &ij, ids, None).await, &mut refusals);
+        inel(put(&pub_url, &ij, ids).await, &mut refusals);
+    }
+    assert_eq!(snap().await, before);
+
+    // 3. Non-leakage: outside admin, guest, and foreign workspace get identical 404/403 with 0 names.
+    let (ms, mb) = post(&col, &oj, &[Uuid::new_v4()], None).await;
+    assert_eq!(ms, StatusCode::NOT_FOUND, "{mb}");
+    for probe in [&[conf_priv][..], &[pub1, conf_priv], &[arch_priv]] {
+        let (ps, pb) = post(&col, &oj, probe, None).await;
+        let (us, ub) = put(&pub_url, &oj, probe).await;
+        assert_eq!((ps, &pb, us, &ub), (ms, &mb, ms, &mb));
+        refusals.extend([pb.to_string(), ub.to_string()]);
+    }
+    for ch in [conf_pub, conf_priv] {
+        let (gs, gb) = post(&col, &gj, &[ch], None).await;
+        let (os, ob) = post(&ocol, &xj, &[ch], None).await;
+        assert_eq!((gs, os, &ob), (StatusCode::FORBIDDEN, ms, &mb));
+        refusals.extend([gb.to_string(), ob.to_string()]);
+    }
+    let (xs, xb) = post(&col, &xj, &[conf_pub], None).await;
+    assert_eq!(xs, StatusCode::FORBIDDEN, "{xb}");
+    refusals.push(xb.to_string());
+    let rls_cnt: i64 = momo_db::with_tenant_tx(&app, ows, move |c| {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar::<_, i64>(
+                "SELECT (SELECT count(*) FROM channel_file_policy WHERE channel_id=$1)+(SELECT count(*) FROM event_subscription WHERE $2=ANY(channel_ids))",
+            ).bind(conf_pub).bind(pub1).fetch_one(&mut *c).await?)
+        })
+    }).await.unwrap();
+    assert_eq!(rls_cnt, 0);
+
+    // 4. Isolated PG races: confidential transition committed first blocks in-flight POST & PUT.
+    let mut conf_tx = su.begin().await.unwrap();
+    sqlx::raw_sql(&format!(
+        "SELECT 1 FROM channel WHERE workspace_id='{ws}' AND id='{race_priv}' FOR UPDATE; \
+         INSERT INTO channel_file_policy (workspace_id,channel_id,export_scope,content_read_ceiling,is_confidential,organize_mode) \
+         VALUES ('{ws}','{race_priv}','channel_only','none',true,'on_ask');"
+    )).execute(&mut *conf_tx).await.unwrap();
+    let race_post = tokio::spawn(post(&col, &ij, &[race_priv], None));
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    conf_tx.commit().await.unwrap();
+    inel(race_post.await.unwrap(), &mut refusals);
+
+    let mut upd_tx = su.begin().await.unwrap();
+    sqlx::raw_sql(&format!(
+        "UPDATE channel_file_policy SET export_scope='channel_only',content_read_ceiling='none',is_confidential=true,organize_mode='on_ask' \
+         WHERE workspace_id='{ws}' AND channel_id='{race_pub}';"
+    )).execute(&mut *upd_tx).await.unwrap();
+    let race_put = tokio::spawn(put(&pub_url, &ij, &[race_pub]));
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    upd_tx.commit().await.unwrap();
+    inel(race_put.await.unwrap(), &mut refusals);
+    assert_eq!(snap().await, before);
+
+    // 5. Create idempotency: duplicate eligible POST -> max 1 row & 1 notice; confidential -> 0 rows.
+    let (is1, ib1) = post(&col, &ij, &[priv_id], Some("idem-7839-ok")).await;
+    let (is2, ib2) = post(&col, &ij, &[priv_id], Some("idem-7839-ok")).await;
+    assert_eq!((is1, is2), (StatusCode::CREATED, StatusCode::OK));
+    assert_eq!(
+        ib1["eventSubscription"]["id"],
+        ib2["eventSubscription"]["id"]
+    );
+    for _ in 0..2 {
+        let r = post(&col, &ij, &[conf_pub], Some("idem-7839-conf")).await;
+        inel(r, &mut refusals);
+    }
+    let id_cnts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM event_subscription WHERE workspace_id=$1 AND $2=ANY(channel_ids)),\
+                (SELECT count(*) FROM message WHERE channel_id=$2),\
+                (SELECT count(*) FROM event_subscription WHERE workspace_id=$1 AND $3=ANY(channel_ids))",
+    ).bind(ws).bind(priv_id).bind(conf_pub).fetch_one(&su).await.unwrap();
+    assert_eq!(id_cnts, (1, 1, 0));
+
+    // 6. Admin revocation committed first blocks subsequent POST & PUT with original untouched.
+    let mut dem_tx = su.begin().await.unwrap();
+    momo_settings::lock_membership_mutation(&mut dem_tx, ws)
+        .await
+        .unwrap();
+    sqlx::raw_sql(&format!("UPDATE workspace_membership SET role='member' WHERE workspace_id='{ws}' AND member_id='{admin_in}';"))
+        .execute(&mut *dem_tx).await.unwrap();
+    dem_tx.commit().await.unwrap();
+    let (ds1, db1) = post(&col, &ij, &[pub1], None).await;
+    let (ds2, db2) = put(&pub_url, &ij, &[pub2]).await;
+    assert_eq!((ds1, ds2), (StatusCode::FORBIDDEN, StatusCode::FORBIDDEN));
+    assert_eq!(snap().await["s"], before["s"]);
+    refusals.extend([db1.to_string(), db2.to_string()]);
+
+    let audit_hay: String = sqlx::query_scalar("SELECT COALESCE(string_agg(detail::text,' '),'') FROM audit_log WHERE workspace_id IN ($1,$2)")
+        .bind(ws).bind(ows).fetch_one(&su).await.unwrap();
+    let hay = format!("{}\n{audit_hay}", refusals.join("\n"));
+    for name in names {
+        assert!(!hay.contains(name), "leaked channel name {name}");
+    }
+}
