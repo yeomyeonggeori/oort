@@ -3751,7 +3751,7 @@ END $$;
 -- END model-vault-cutover-state-lockdown
 
 -- BEGIN model-key-unknown-hold-lockdown (#7792; ADR-0147 증보 D2 5·6 · ADR-0228 D3 로18-2-후속).
--- Identical in 298_model_key_unknown_hold.sql, infra/rust/sql/bootstrap_roles.sql and
+-- Identical in 300_model_key_unknown_hold.sql, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql. Both new ledger tables stay sealed from every
 -- BYPASSRLS role and PUBLIC; momo_app holds SELECT/UPDATE on model_key_unknown_hold and SELECT
 -- only on model_key_unknown_alert (no INSERT/DELETE); momo_key_ledger_definer holds narrow table

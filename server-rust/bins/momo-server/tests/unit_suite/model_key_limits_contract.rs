@@ -471,9 +471,9 @@ fn openapi_schemas_match_unknown_hold_wire_dtos_and_lockdown_block_matches_migra
     };
     let mig = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../server/Migrations/298_model_key_unknown_hold.sql"
+        "/../../../server/Migrations/300_model_key_unknown_hold.sql"
     ))
-    .expect("read 298 migration");
+    .expect("read 300 migration");
     let dev = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../infra/rust/sql/bootstrap_roles.sql"
@@ -484,9 +484,15 @@ fn openapi_schemas_match_unknown_hold_wire_dtos_and_lockdown_block_matches_migra
         "/../../../infra/rust/sql/bootstrap_runtime_roles.sql"
     ))
     .expect("read bootstrap_runtime_roles.sql");
-    assert_eq!(extract(&mig, "298"), extract(&dev, "bootstrap_roles.sql"));
+    assert_eq!(extract(&mig, "300"), extract(&dev, "bootstrap_roles.sql"));
     assert_eq!(
         extract(&dev, "bootstrap_roles.sql"),
         extract(&rt, "bootstrap_runtime_roles.sql")
+    );
+    assert!(
+        mig.contains("-- BACKFILL_START model-key-unknown-hold")
+            && mig.contains("LOCK TABLE public.model_key_attempt IN EXCLUSIVE MODE;")
+            && mig.contains("-- BACKFILL_END model-key-unknown-hold"),
+        "300 migration must backfill pre-existing >=4 unknown attempts atomically under EXCLUSIVE lock"
     );
 }

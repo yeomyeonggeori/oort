@@ -1,6 +1,6 @@
 -- 불명 시도 4건 정지 · 알림 이력 · 확인 재개 표와 워커 전용 함수 · 역할 잠금 (#7792)
 -- =============================================================================
--- server/Migrations/298_model_key_unknown_hold.sql — #7792 (로18-2-후속)
+-- server/Migrations/300_model_key_unknown_hold.sql — #7792 (로18-2-후속)
 -- (ADR-0147 증보 2026-12-02 D2 5 · 6 389·444·538줄, ADR-0228 D3 281줄)
 --
 -- `momo-settings/src/model_key_ledger/unknown.rs`의 4건 확인 정지와 알림 중복 방지
@@ -16,7 +16,7 @@
 --
 -- 불변식:
 --   * 새 역할 · 새 BYPASSRLS 역할 · 새 momo_app 정의자 함수 0개.
---     schema_v0.sql과 기존 migration(001~297)은 고치지 않아요.
+--     schema_v0.sql과 기존 migration(001~299)은 고치지 않아요.
 --   * momo_worker 등 BYPASSRLS 역할은 두 표의 직접 권한이 0이에요.
 --     워커는 SET LOCAL ROLE momo_key_ledger_worker로만 정의자 함수에 닿아요.
 --   * momo_app은 model_key_unknown_hold(SELECT/UPDATE)와 model_key_unknown_alert(SELECT)만
@@ -330,6 +330,63 @@ BEGIN
    FOR UPDATE;
 
   IF v_attempt.status = 'unknown' THEN
+    -- 전환 경계·재호출 방어: 이미 unknown인 시도를 다시 읽을 때 미결 4건 이상인데
+    -- 미확인 정지 행이 비어 있으면 같은 잠금 안에서 1건만 보강해요.
+    SELECT COUNT(*)::integer
+      INTO v_pending_count
+      FROM public.model_key_attempt a
+     WHERE a.workspace_id = v_ws
+       AND a.key_ref_id = v_attempt.key_ref_id
+       AND a.requester_member_id IS NOT DISTINCT FROM v_attempt.requester_member_id
+       AND a.status = 'unknown';
+
+    IF v_pending_count >= 4 THEN
+      SELECT h.id
+        INTO v_hold_id
+        FROM public.model_key_unknown_hold h
+       WHERE h.workspace_id = v_ws
+         AND h.key_ref_id = v_attempt.key_ref_id
+         AND h.requester_member_id IS NOT DISTINCT FROM v_attempt.requester_member_id
+         AND h.confirmed_at IS NULL
+       LIMIT 1;
+
+      IF v_hold_id IS NULL THEN
+        IF v_attempt.key_scope = 'personal' THEN
+          SELECT p.owner_member_id
+            INTO v_owner_member_id
+            FROM public.personal_provider_link p
+           WHERE p.id = v_attempt.key_ref_id
+             AND p.workspace_id = v_ws;
+        ELSE
+          v_owner_member_id := NULL;
+        END IF;
+
+        IF v_attempt.key_scope = 'team' OR v_owner_member_id IS NOT NULL THEN
+          INSERT INTO public.model_key_unknown_hold (
+            workspace_id, key_ref_id, key_scope, owner_member_id,
+            requester_member_id, trigger_attempt_id, held_at
+          ) VALUES (
+            v_ws, v_attempt.key_ref_id, v_attempt.key_scope, v_owner_member_id,
+            v_attempt.requester_member_id, v_attempt.id, COALESCE(v_attempt.unknown_marked_at, v_now)
+          )
+          RETURNING id INTO v_hold_id;
+
+          INSERT INTO public.model_key_unknown_alert (
+            workspace_id, key_ref_id, key_scope, owner_member_id,
+            requester_member_id, reason, target_audience, hold_id,
+            period_start, dedup_key, pending_unknown_count, unknown_reserved_micro_usd
+          ) VALUES (
+            v_ws, v_attempt.key_ref_id, v_attempt.key_scope, v_owner_member_id,
+            v_attempt.requester_member_id, 'unknown_threshold_hold',
+            CASE WHEN v_attempt.key_scope = 'team' THEN 'workspace_admins' ELSE 'key_owner' END,
+            v_hold_id, NULL, 'hold:' || v_hold_id::text,
+            v_pending_count, COALESCE(v_unknown_reserved, 0)
+          )
+          ON CONFLICT (workspace_id, dedup_key) DO NOTHING;
+        END IF;
+      END IF;
+    END IF;
+
     RETURN QUERY SELECT
       'already_unknown'::text, v_attempt.id, v_attempt.period_start, v_attempt.period_end,
       v_confirmed, v_active_reserved, v_unknown_reserved, v_attempt.unknown_marked_at;
@@ -394,27 +451,29 @@ BEGIN
         v_owner_member_id := NULL;
       END IF;
 
-      INSERT INTO public.model_key_unknown_hold (
-        workspace_id, key_ref_id, key_scope, owner_member_id,
-        requester_member_id, trigger_attempt_id, held_at
-      ) VALUES (
-        v_ws, v_attempt.key_ref_id, v_attempt.key_scope, v_owner_member_id,
-        p_requester_member_id, v_attempt.id, v_now
-      )
-      RETURNING id INTO v_hold_id;
+      IF v_attempt.key_scope = 'team' OR v_owner_member_id IS NOT NULL THEN
+        INSERT INTO public.model_key_unknown_hold (
+          workspace_id, key_ref_id, key_scope, owner_member_id,
+          requester_member_id, trigger_attempt_id, held_at
+        ) VALUES (
+          v_ws, v_attempt.key_ref_id, v_attempt.key_scope, v_owner_member_id,
+          p_requester_member_id, v_attempt.id, v_now
+        )
+        RETURNING id INTO v_hold_id;
 
-      INSERT INTO public.model_key_unknown_alert (
-        workspace_id, key_ref_id, key_scope, owner_member_id,
-        requester_member_id, reason, target_audience, hold_id,
-        period_start, dedup_key, pending_unknown_count, unknown_reserved_micro_usd
-      ) VALUES (
-        v_ws, v_attempt.key_ref_id, v_attempt.key_scope, v_owner_member_id,
-        p_requester_member_id, 'unknown_threshold_hold',
-        CASE WHEN v_attempt.key_scope = 'team' THEN 'workspace_admins' ELSE 'key_owner' END,
-        v_hold_id, NULL, 'hold:' || v_hold_id::text,
-        v_pending_count, v_unknown_reserved
-      )
-      ON CONFLICT (workspace_id, dedup_key) DO NOTHING;
+        INSERT INTO public.model_key_unknown_alert (
+          workspace_id, key_ref_id, key_scope, owner_member_id,
+          requester_member_id, reason, target_audience, hold_id,
+          period_start, dedup_key, pending_unknown_count, unknown_reserved_micro_usd
+        ) VALUES (
+          v_ws, v_attempt.key_ref_id, v_attempt.key_scope, v_owner_member_id,
+          p_requester_member_id, 'unknown_threshold_hold',
+          CASE WHEN v_attempt.key_scope = 'team' THEN 'workspace_admins' ELSE 'key_owner' END,
+          v_hold_id, NULL, 'hold:' || v_hold_id::text,
+          v_pending_count, v_unknown_reserved
+        )
+        ON CONFLICT (workspace_id, dedup_key) DO NOTHING;
+      END IF;
     END IF;
   END IF;
 
@@ -627,10 +686,140 @@ ALTER FUNCTION public.model_key_ledger_record_shortfall_alert(uuid, uuid, text, 
   OWNER TO momo_key_ledger_definer;
 REVOKE ALL ON FUNCTION public.model_key_ledger_record_shortfall_alert(uuid, uuid, text, uuid, uuid, timestamptz, bigint) FROM PUBLIC;
 
+-- ── 4d. 적용 전 기존 미결 불명 4건 이상 조합 1회 이관 (멱등 · 전환 경합 차단) ────
+-- scripts/migrate.sh는 --single-transaction으로 실행돼요.
+-- 위 4a에서 새 model_key_ledger_mark_unknown을 교체한 뒤 model_key_attempt에 EXCLUSIVE 잠금을
+-- 잡아 진행 중인 옛 mark_unknown/close_unknown 쓰기를 모두 마감하고, 커밋 전까지 새 쓰기를 막은
+-- 상태에서 이미 status='unknown'이 4건 이상인 (workspace, key_ref_id, requester_member_id)
+-- 조합을 1회만 model_key_unknown_hold + model_key_unknown_alert('unknown_threshold_hold')로
+-- 이관해요(재실행 시 미확인 정지 행이 이미 있으면 0건 추가).
+-- BACKFILL_START model-key-unknown-hold
+DO $$
+DECLARE
+  v_prior_rls        text := pg_catalog.current_setting('row_security');
+  v_prior_ws         text := pg_catalog.current_setting('app.workspace_id', true);
+  v_workspace_ids    uuid[];
+  v_ws_id            uuid;
+  v_grp              RECORD;
+  v_owner_member_id  uuid;
+  v_unknown_reserved bigint;
+  v_hold_id          uuid;
+BEGIN
+  LOCK TABLE public.model_key_attempt IN EXCLUSIVE MODE;
+
+  PERFORM pg_catalog.set_config('row_security', 'off', true);
+  SELECT COALESCE(pg_catalog.array_agg(w.id ORDER BY w.id), ARRAY[]::uuid[])
+    INTO v_workspace_ids
+    FROM public.workspace w;
+  PERFORM pg_catalog.set_config('row_security', v_prior_rls, true);
+
+  IF pg_catalog.cardinality(v_workspace_ids) > 0 THEN
+    FOREACH v_ws_id IN ARRAY v_workspace_ids LOOP
+      PERFORM pg_catalog.set_config('app.workspace_id', v_ws_id::text, true);
+
+      FOR v_grp IN
+        WITH ranked AS (
+          SELECT
+            a.id,
+            a.key_ref_id,
+            a.key_scope,
+            a.requester_member_id,
+            a.period_start,
+            COALESCE(a.unknown_marked_at, a.updated_at, a.created_at) AS marked_at,
+            ROW_NUMBER() OVER (
+              PARTITION BY a.key_ref_id, a.requester_member_id
+              ORDER BY COALESCE(a.unknown_marked_at, a.updated_at, a.created_at) ASC, a.id ASC
+            ) AS rn,
+            COUNT(*) OVER (
+              PARTITION BY a.key_ref_id, a.requester_member_id
+            )::integer AS pending_count
+          FROM public.model_key_attempt a
+          WHERE a.workspace_id = v_ws_id
+            AND a.status = 'unknown'
+        )
+        SELECT
+          r.id AS trigger_attempt_id,
+          r.key_ref_id,
+          r.key_scope,
+          r.requester_member_id,
+          r.period_start,
+          r.marked_at AS held_at,
+          r.pending_count
+        FROM ranked r
+        WHERE r.pending_count >= 4
+          AND r.rn = 4
+          AND NOT EXISTS (
+            SELECT 1
+              FROM public.model_key_unknown_hold h
+             WHERE h.workspace_id = v_ws_id
+               AND h.key_ref_id = r.key_ref_id
+               AND h.requester_member_id IS NOT DISTINCT FROM r.requester_member_id
+               AND h.confirmed_at IS NULL
+          )
+        ORDER BY r.key_ref_id, r.requester_member_id NULLS FIRST
+      LOOP
+        IF v_grp.key_scope = 'personal' THEN
+          SELECT p.owner_member_id
+            INTO v_owner_member_id
+            FROM public.personal_provider_link p
+           WHERE p.id = v_grp.key_ref_id
+             AND p.workspace_id = v_ws_id;
+          CONTINUE WHEN v_owner_member_id IS NULL;
+        ELSE
+          v_owner_member_id := NULL;
+        END IF;
+
+        IF v_grp.requester_member_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1
+            FROM public.member m
+           WHERE m.id = v_grp.requester_member_id
+             AND m.workspace_id = v_ws_id
+             AND m.kind = 'human'
+        ) THEN
+          CONTINUE;
+        END IF;
+
+        SELECT COALESCE(b.unknown_reserved_micro_usd, 0)
+          INTO v_unknown_reserved
+          FROM public.model_key_period_balance b
+         WHERE b.workspace_id = v_ws_id
+           AND b.key_ref_id = v_grp.key_ref_id
+           AND b.period_start = v_grp.period_start;
+        v_unknown_reserved := COALESCE(v_unknown_reserved, 0);
+
+        INSERT INTO public.model_key_unknown_hold (
+          workspace_id, key_ref_id, key_scope, owner_member_id,
+          requester_member_id, trigger_attempt_id, held_at
+        ) VALUES (
+          v_ws_id, v_grp.key_ref_id, v_grp.key_scope, v_owner_member_id,
+          v_grp.requester_member_id, v_grp.trigger_attempt_id, v_grp.held_at
+        )
+        RETURNING id INTO v_hold_id;
+
+        INSERT INTO public.model_key_unknown_alert (
+          workspace_id, key_ref_id, key_scope, owner_member_id,
+          requester_member_id, reason, target_audience, hold_id,
+          period_start, dedup_key, pending_unknown_count, unknown_reserved_micro_usd
+        ) VALUES (
+          v_ws_id, v_grp.key_ref_id, v_grp.key_scope, v_owner_member_id,
+          v_grp.requester_member_id, 'unknown_threshold_hold',
+          CASE WHEN v_grp.key_scope = 'team' THEN 'workspace_admins' ELSE 'key_owner' END,
+          v_hold_id, NULL, 'hold:' || v_hold_id::text,
+          v_grp.pending_count, v_unknown_reserved
+        )
+        ON CONFLICT (workspace_id, dedup_key) DO NOTHING;
+      END LOOP;
+    END LOOP;
+  END IF;
+
+  PERFORM pg_catalog.set_config('app.workspace_id', COALESCE(v_prior_ws, ''), true);
+END $$;
+-- BACKFILL_END model-key-unknown-hold
+
 -- ── 5. 역할 잠금 블록 ────────────────────────────────────────────────────────
 
 -- BEGIN model-key-unknown-hold-lockdown (#7792; ADR-0147 증보 D2 5·6 · ADR-0228 D3 로18-2-후속).
--- Identical in 298_model_key_unknown_hold.sql, infra/rust/sql/bootstrap_roles.sql and
+-- Identical in 300_model_key_unknown_hold.sql, infra/rust/sql/bootstrap_roles.sql and
 -- infra/rust/sql/bootstrap_runtime_roles.sql. Both new ledger tables stay sealed from every
 -- BYPASSRLS role and PUBLIC; momo_app holds SELECT/UPDATE on model_key_unknown_hold and SELECT
 -- only on model_key_unknown_alert (no INSERT/DELETE); momo_key_ledger_definer holds narrow table

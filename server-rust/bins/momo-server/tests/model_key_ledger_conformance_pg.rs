@@ -6790,3 +6790,183 @@ async fn u6_unknown_hold_confirm_r77_permissions_zero_balance_delta_concurrency_
 
     cleanup_team_chain_keys(&su, &[team_key]).await;
 }
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0147 · #7792 High 1 pre-300 backfill)"]
+async fn u7_backfill_migrates_preexisting_four_unknowns_once_and_holds_after_close() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool_with_max(8).await;
+
+    let fx = seed_workspace(&su, "u7-bf").await;
+    let model = format!("m-u7-{}", fx.ws.simple());
+    seed_unit_pricing(&su, fx.ws, &model).await;
+    let team_key_4 = seed_team_chain_key(&su, 9794, true).await;
+    let team_key_3 = seed_team_chain_key(&su, 9795, true).await;
+    let personal_key_4 = seed_personal_key(&su, fx.ws, fx.member.id, fx.member.id).await;
+
+    let mut team_4_atts = Vec::new();
+    for seq in 1..=4 {
+        let (att, _) = reserve_and_mark_unknown_7792(
+            &worker,
+            fx.ws,
+            fx.run,
+            seq,
+            team_key_4,
+            KeyLimitScope::Team,
+            None,
+            Some(fx.member.id),
+            &model,
+        )
+        .await;
+        team_4_atts.push(att);
+        let _ = reserve_and_mark_unknown_7792(
+            &worker,
+            fx.ws,
+            fx.run,
+            10 + seq,
+            personal_key_4,
+            KeyLimitScope::Personal,
+            Some(fx.member.id),
+            Some(fx.member.id),
+            &model,
+        )
+        .await;
+    }
+    for seq in 21..=23 {
+        let _ = reserve_and_mark_unknown_7792(
+            &worker,
+            fx.ws,
+            fx.run,
+            seq,
+            team_key_3,
+            KeyLimitScope::Team,
+            None,
+            Some(fx.member.id),
+            &model,
+        )
+        .await;
+    }
+
+    // Strip holds/alerts to reproduce a pre-300 database where 4 unknowns already accumulated.
+    sqlx::query("DELETE FROM model_key_unknown_alert WHERE workspace_id = $1")
+        .bind(fx.ws)
+        .execute(&su)
+        .await
+        .expect("strip alerts");
+    sqlx::query("DELETE FROM model_key_unknown_hold WHERE workspace_id = $1")
+        .bind(fx.ws)
+        .execute(&su)
+        .await
+        .expect("strip holds");
+
+    let mig_sql = include_str!("../../../../server/Migrations/300_model_key_unknown_hold.sql");
+    const START: &str = "-- BACKFILL_START model-key-unknown-hold";
+    const END: &str = "-- BACKFILL_END model-key-unknown-hold";
+    let start_idx = mig_sql.find(START).expect("backfill start marker");
+    let end_idx = mig_sql[start_idx..].find(END).expect("backfill end marker");
+    let backfill_sql = &mig_sql[start_idx..start_idx + end_idx + END.len()];
+
+    for pass in 1..=2 {
+        sqlx::raw_sql(backfill_sql)
+            .execute(&su)
+            .await
+            .unwrap_or_else(|e| panic!("backfill pass {pass}: {e}"));
+        let team4_cnt: (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM model_key_unknown_hold WHERE workspace_id = $1 AND key_ref_id = $2 AND confirmed_at IS NULL), \
+                    (SELECT COUNT(*) FROM model_key_unknown_alert WHERE workspace_id = $1 AND key_ref_id = $2 AND reason = 'unknown_threshold_hold' AND target_audience = 'workspace_admins')",
+        )
+        .bind(fx.ws)
+        .bind(team_key_4)
+        .fetch_one(&su)
+        .await
+        .expect("team4 counts");
+        let personal4_cnt: (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM model_key_unknown_hold WHERE workspace_id = $1 AND key_ref_id = $2 AND owner_member_id = $3 AND confirmed_at IS NULL), \
+                    (SELECT COUNT(*) FROM model_key_unknown_alert WHERE workspace_id = $1 AND key_ref_id = $2 AND reason = 'unknown_threshold_hold' AND target_audience = 'key_owner')",
+        )
+        .bind(fx.ws)
+        .bind(personal_key_4)
+        .bind(fx.member.id)
+        .fetch_one(&su)
+        .await
+        .expect("personal4 counts");
+        let team3_cnt: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM model_key_unknown_hold WHERE workspace_id = $1 AND key_ref_id = $2",
+        )
+        .bind(fx.ws)
+        .bind(team_key_3)
+        .fetch_one(&su)
+        .await
+        .expect("team3 count");
+        assert_eq!(team4_cnt, (1, 1), "pass {pass}: team 4-unknown");
+        assert_eq!(personal4_cnt, (1, 1), "pass {pass}: personal 4-unknown");
+        assert_eq!(
+            team3_cnt, 0,
+            "pass {pass}: 3-unknown must not backfill hold"
+        );
+    }
+
+    // Close all 4 unknowns on team_key_4 (pending 4 -> 0): confirmation_hold must STILL be true!
+    for att in &team_4_atts {
+        let _ = close_unknown(
+            &app,
+            (fx.ws, Some(fx.owner.id)),
+            (fx.ws, fx.run, *att),
+            ("not_billed", "u7-close", None),
+        )
+        .await
+        .expect("close unknown");
+    }
+    let st_before_confirm = with_worker_key_ledger_tx(&worker, fx.ws, move |conn| {
+        Box::pin(async move {
+            read_model_key_unknown_state_in_worker_tx(conn, fx.ws, team_key_4, Some(fx.member.id))
+                .await
+        })
+    })
+    .await
+    .expect("state before confirm");
+    assert_eq!(st_before_confirm.pending_unknown_count, 0);
+    assert!(
+        st_before_confirm.confirmation_hold,
+        "backfilled hold must stay latched after pending drops 4 -> 0"
+    );
+
+    let hold_id = st_before_confirm
+        .active_hold_id
+        .expect("backfilled active_hold_id");
+    let confirm_res = with_tenant_tx(&app, fx.ws, move |conn| {
+        Box::pin(async move {
+            let actor = momo_settings::LimitWriteActor {
+                actor_member_id: fx.owner.id,
+                principal_workspace_id: fx.ws,
+                workspace_role: Some(momo_auth::WorkspaceRole::Owner),
+                is_human: true,
+                has_full_person_session: true,
+                is_installation_operator: false,
+            };
+            momo_settings::confirm_model_key_unknown_hold_with_audit_in_tx(
+                conn, fx.ws, &actor, None, hold_id,
+            )
+            .await
+            .map_err(|e| momo_db::DbError::Sqlx(sqlx::Error::Protocol(format!("{e:?}"))))
+        })
+    })
+    .await
+    .expect("confirm backfilled hold");
+    assert!(confirm_res.changed);
+
+    let st_after_confirm = with_worker_key_ledger_tx(&worker, fx.ws, move |conn| {
+        Box::pin(async move {
+            read_model_key_unknown_state_in_worker_tx(conn, fx.ws, team_key_4, Some(fx.member.id))
+                .await
+        })
+    })
+    .await
+    .expect("state after confirm");
+    assert!(!st_after_confirm.confirmation_hold);
+
+    cleanup_team_chain_keys(&su, &[team_key_4, team_key_3]).await;
+}
