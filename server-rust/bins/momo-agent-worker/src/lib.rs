@@ -1695,11 +1695,15 @@ impl AgentWorker {
             return Settlement::Skipped;
         }
 
-        // queued → running. `false` is not an error: a run being retried after a
-        // transient failure is still `failed` at this point, and its terminal
-        // write below is what moves it. (Swift's claim UPDATE also admits
-        // `failed`; the difference is only which status the row shows mid-turn.)
+        // queued → running (or failed → running when re-claimed for a retry attempt
+        // after `settle_retryable` parked the run as `failed` across backoff so it
+        // would not hold a concurrency slot while waiting). Pre-send entitlement
+        // re-verification (#7790) strictly requires `status IN ('queued', 'running')`
+        // and `finished_at IS NULL`, so a retry (`job.attempts > 1`) re-enters
+        // `running` via `resume_run_between_attempts_in_tx` (which never touches
+        // `cancelled`, `timed_out`, or `succeeded`).
         let job_workspace_id = job.workspace_id;
+        let job_attempts = job.attempts;
         // #5084 — the key of the `thinking` frame this start publishes. The first start of a run is
         // `thinking`; a **resumed** start (the job an approval releases) is the frame that takes the
         // rail off 「승인 대기」, and under the same key as the first one Centrifugo's 5-minute cache
@@ -1811,7 +1815,13 @@ impl AgentWorker {
                 } else {
                     (None, None)
                 };
-                let started = mark_run_started_in_tx(conn, run_id).await?;
+                let resumed_between_attempts = if job_attempts > 1 {
+                    momo_agent::run::resume_run_between_attempts_in_tx(conn, run_id).await?
+                } else {
+                    false
+                };
+                let started =
+                    mark_run_started_in_tx(conn, run_id).await? && !resumed_between_attempts;
                 // ADR-0200 증보 8 L3 (#6067): a start is a take — the eye, in this tx.
                 momo_messaging::status_reaction::on_run_taken_in_tx(conn, job_workspace_id, run_id)
                     .await?;
