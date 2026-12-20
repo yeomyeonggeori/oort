@@ -727,23 +727,16 @@ pub async fn read_workspace_team_keys_for_worker_in_tx(
     Ok(out)
 }
 
-/// Worker-only: atomically re-verify actor's active human workspace `Owner`/`Admin` role under
-/// the shared membership advisory lock (`lock_membership_state_shared`, which serializes against
-/// concurrent demotion/suspension taking `lock_membership_mutation` while requiring only narrow
-/// column-level `SELECT` and zero `UPDATE` privilege), check idempotency key under an advisory
-/// lock, insert the v2-sealed row, and write `audit_log` in the same RLS-bound transaction
-/// (#7794 AC1/AC4).
-///
-/// Must run inside [`momo_db::with_worker_workspace_key_tx`].
-pub async fn insert_workspace_team_key_in_worker_tx(
+async fn verify_active_human_workspace_admin_in_worker_tx(
     conn: &mut PgConnection,
-    input: &NewWorkspaceTeamKeyRow,
-) -> Result<WorkspaceTeamKeyCreateOutcome, DbError> {
-    // 1. Take L0 shared membership lock before reading `workspace_membership` / `member`.
-    //    Every membership lifecycle mutation (demotion, suspension, removal, self-leave) takes
-    //    `lock_membership_mutation` exclusively as its first statement. PostgreSQL `FOR SHARE`
-    //    requires `UPDATE` privilege, which `momo_workspace_key_worker` deliberately does not hold.
-    crate::workspace::lock_membership_state_shared(conn, input.workspace_id).await?;
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<bool, DbError> {
+    // Take L0 shared membership lock before reading `workspace_membership` / `member`.
+    // Every membership lifecycle mutation (demotion, suspension, removal, self-leave) takes
+    // `lock_membership_mutation` exclusively as its first statement. PostgreSQL `FOR SHARE`
+    // requires `UPDATE` privilege, which `momo_workspace_key_worker` deliberately does not hold.
+    crate::workspace::lock_membership_state_shared(conn, workspace_id).await?;
     let role_and_human: Option<(String, bool)> = sqlx::query_as(
         "SELECT wm.role::text, (m.kind = 'human') AS is_human \
            FROM workspace_membership wm \
@@ -756,15 +749,43 @@ pub async fn insert_workspace_team_key_in_worker_tx(
             AND m.deleted_at IS NULL \
           LIMIT 1",
     )
-    .bind(input.workspace_id)
-    .bind(input.actor_member_id)
+    .bind(workspace_id)
+    .bind(actor_member_id)
     .fetch_optional(&mut *conn)
     .await?;
     let (role, is_human) = match role_and_human {
         Some((role_raw, is_human)) => (WorkspaceRole::from_db_label(&role_raw), is_human),
         None => (None, false),
     };
-    if !authorize_workspace_team_key_admin(role, input.workspace_id, input.workspace_id, is_human) {
+    Ok(authorize_workspace_team_key_admin(
+        role,
+        workspace_id,
+        workspace_id,
+        is_human,
+    ))
+}
+
+/// Worker-only: atomically re-verify actor's active human workspace `Owner`/`Admin` role under
+/// the shared membership advisory lock (`lock_membership_state_shared`, which serializes against
+/// concurrent demotion/suspension taking `lock_membership_mutation` while requiring only narrow
+/// column-level `SELECT` and zero `UPDATE` privilege), check idempotency key under an advisory
+/// lock, insert the v2-sealed row, and write `audit_log` in the same RLS-bound transaction
+/// (#7794 AC1/AC4).
+///
+/// Must run inside [`momo_db::with_worker_workspace_key_tx`] or
+/// [`momo_db::run_as_worker_workspace_key_in_tx`].
+pub async fn insert_workspace_team_key_in_worker_tx(
+    conn: &mut PgConnection,
+    input: &NewWorkspaceTeamKeyRow,
+) -> Result<WorkspaceTeamKeyCreateOutcome, DbError> {
+    // 1. Verify active human workspace Owner/Admin under L0 shared membership lock.
+    if !verify_active_human_workspace_admin_in_worker_tx(
+        conn,
+        input.workspace_id,
+        input.actor_member_id,
+    )
+    .await?
+    {
         return Ok(WorkspaceTeamKeyCreateOutcome::ForbiddenNotWorkspaceAdmin);
     }
 
@@ -1040,6 +1061,80 @@ pub async fn revoke_workspace_team_key_with_audit_in_tx(
 ) -> Result<Result<WorkspaceTeamKeyRevokeOutcome, WorkspaceTeamKeyMutationDenied>, DbError> {
     let role = active_workspace_role_for_update(conn, workspace_id, actor_member_id).await?;
     if !authorize_workspace_team_key_admin(role, workspace_id, workspace_id, true) {
+        return Ok(Err(WorkspaceTeamKeyMutationDenied::Forbidden));
+    }
+
+    let select_sql = format!(
+        "SELECT {META_SELECT_COLUMNS} \
+           FROM workspace_provider_link \
+          WHERE workspace_id = $1 AND id = $2 \
+          FOR UPDATE"
+    );
+    let Some(existing_row) = sqlx::query(&select_sql)
+        .bind(workspace_id)
+        .bind(key_id)
+        .fetch_optional(&mut *conn)
+        .await?
+    else {
+        return Ok(Err(WorkspaceTeamKeyMutationDenied::NotFound));
+    };
+    let before = decode_meta_row(&existing_row)?;
+    if before.is_revoked() {
+        return Ok(Ok(WorkspaceTeamKeyRevokeOutcome::AlreadyRevoked(before)));
+    }
+
+    let update_sql = format!(
+        "UPDATE workspace_provider_link \
+            SET revoked_at = now(), \
+                revoked_by = $3, \
+                enabled = false, \
+                revision = revision + 1, \
+                updated_by = $3, \
+                updated_at = now() \
+          WHERE workspace_id = $1 AND id = $2 AND revoked_at IS NULL \
+      RETURNING {META_SELECT_COLUMNS}"
+    );
+    let updated_row = sqlx::query(&update_sql)
+        .bind(workspace_id)
+        .bind(key_id)
+        .bind(actor_member_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    let after = decode_meta_row(&updated_row)?;
+
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, WORKSPACE_TEAM_KEY_REVOKED_ACTION)
+            .by(actor_member_id)
+            .via_token(via_token_id)
+            .target("workspace_provider_link", after.id)
+            .with_schema(
+                WORKSPACE_TEAM_KEY_AUDIT_SCHEMA,
+                workspace_team_key_audit_detail(&after),
+            ),
+    )
+    .await?;
+
+    Ok(Ok(WorkspaceTeamKeyRevokeOutcome::Revoked(after)))
+}
+
+/// Worker-only: atomically re-verify actor's active human workspace `Owner`/`Admin` role under
+/// the shared membership advisory lock (`lock_membership_state_shared`), lock the target key row
+/// (`FOR UPDATE`), monotonically revoke it (idempotent: already revoked writes 0 extra audit rows),
+/// and record `audit_log` in the same RLS-bound transaction (#7852).
+///
+/// Must run inside [`momo_db::with_worker_workspace_key_tx`] or
+/// [`momo_db::run_as_worker_workspace_key_in_tx`].
+pub async fn revoke_workspace_team_key_in_worker_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    key_id: Uuid,
+    actor_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+) -> Result<Result<WorkspaceTeamKeyRevokeOutcome, WorkspaceTeamKeyMutationDenied>, DbError> {
+    if !verify_active_human_workspace_admin_in_worker_tx(conn, workspace_id, actor_member_id)
+        .await?
+    {
         return Ok(Err(WorkspaceTeamKeyMutationDenied::Forbidden));
     }
 

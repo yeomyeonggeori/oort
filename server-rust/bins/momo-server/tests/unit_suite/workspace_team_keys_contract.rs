@@ -15,6 +15,8 @@ use uuid::Uuid;
 const OPENAPI_YAML: &str = include_str!("../../../../../docs/api/openapi.yaml");
 const MIGRATION_306: &str =
     include_str!("../../../../../server/Migrations/306_workspace_team_provider_link.sql");
+const MIGRATION_307: &str =
+    include_str!("../../../../../server/Migrations/307_workspace_team_key_epoch_revoke.sql");
 const BOOTSTRAP_ROLES: &str = include_str!("../../../../../infra/rust/sql/bootstrap_roles.sql");
 const LOCKDOWN_SPEC: &str =
     include_str!("../../../momo-notifier/tests/lockdown_tables.d/workspace-provider-link-lockdown.txt");
@@ -175,16 +177,28 @@ fn migration_306_lockdown_block_matches_bootstrap_and_lockdown_spec() {
         src[s..s + e + end_marker.len()].to_string()
     };
     assert_eq!(
-        extract(MIGRATION_306, "306_workspace_team_provider_link.sql"),
+        extract(MIGRATION_307, "307_workspace_team_key_epoch_revoke.sql"),
         extract(BOOTSTRAP_ROLES, "bootstrap_roles.sql"),
         "workspace-provider-link-lockdown block must stay byte-identical"
     );
     assert!(LOCKDOWN_SPEC.contains("workspace_provider_link"));
     assert!(LOCKDOWN_SPEC.contains("allow workspace_provider_link momo_workspace_key_worker SELECT,INSERT"));
+    assert!(LOCKDOWN_SPEC.contains(
+        "col-update workspace_provider_link momo_workspace_key_worker enabled,revision,updated_by,updated_at,revoked_by,revoked_at"
+    ));
+    let app_upd_line = LOCKDOWN_SPEC
+        .lines()
+        .find(|line| line.starts_with("col-update workspace_provider_link momo_app "))
+        .expect("momo_app col-update rule");
+    assert!(
+        !app_upd_line.contains("revoked_at") && !app_upd_line.contains("revoked_by"),
+        "momo_app must not hold UPDATE on revoked_at/revoked_by (#7852): {app_upd_line}"
+    );
     assert!(!LOCKDOWN_SPEC.contains("allow workspace_provider_link momo_worker"));
     assert!(!LOCKDOWN_SPEC.contains("sealed_envelope\n"));
     assert!(MIGRATION_306.contains("CREATE ROLE momo_workspace_key_worker"));
     assert!(MIGRATION_306.contains("GRANT momo_workspace_key_worker TO momo_worker WITH INHERIT FALSE, SET TRUE"));
     assert!(MIGRATION_306.contains("ENABLE ROW LEVEL SECURITY"));
     assert!(MIGRATION_306.contains("FORCE ROW LEVEL SECURITY"));
+    assert!(MIGRATION_307.contains("GRANT UPDATE (%s) ON TABLE public.workspace_provider_link TO momo_workspace_key_worker"));
 }
