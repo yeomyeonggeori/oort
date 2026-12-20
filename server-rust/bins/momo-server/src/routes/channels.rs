@@ -2415,6 +2415,16 @@ pub async fn remove_member(
                             member_id,
                         )
                         .await?;
+                        super::webhooks::pause_webhooks_and_notify_admins_in_tx(
+                            conn,
+                            workspace_id,
+                            Some(channel_id),
+                            member_id,
+                            momo_webhook::AssigneePauseReason::ChannelLeft,
+                            principal.member_id,
+                            audit_via_token_id(&principal),
+                        )
+                        .await?;
                         momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
                             conn,
                             workspace_id,

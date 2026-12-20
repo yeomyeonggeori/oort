@@ -145,6 +145,16 @@ pub async fn change_workspace_role(
                                 super::hosted_agent_connections::OwnerDeparture::MadeGuest,
                             )
                             .await?;
+                            super::webhooks::pause_webhooks_and_notify_admins_in_tx(
+                                conn,
+                                workspace_id,
+                                None,
+                                target_id,
+                                momo_webhook::AssigneePauseReason::ConvertedToGuest,
+                                actor_id,
+                                via_token,
+                            )
+                            .await?;
                         }
                         if applied.old_role.is_admin() && !applied.new_role.is_admin() {
                             momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
@@ -236,6 +246,22 @@ pub async fn change_channel_role(
                                 ),
                         )
                         .await?;
+                        // #7760 (ADR-0235 D2 · D9): converting a channel assignee to guest pauses
+                        // signal automation immediately and notifies channel workspace admins.
+                        if applied.old_role != WorkspaceRole::Guest
+                            && applied.new_role == WorkspaceRole::Guest
+                        {
+                            super::webhooks::pause_webhooks_and_notify_admins_in_tx(
+                                conn,
+                                workspace_id,
+                                Some(channel_id),
+                                target_id,
+                                momo_webhook::AssigneePauseReason::ConvertedToGuest,
+                                actor_id,
+                                via_token,
+                            )
+                            .await?;
+                        }
                         // #6564 Acceptance #2: if a notified channel manager is demoted and leaves
                         // 0 eligible managers in `channel_id`, post the single no-admin notice.
                         if applied.old_role.is_admin() && !applied.new_role.is_admin() {
@@ -362,6 +388,16 @@ async fn set_status(
                                 actor_id,
                                 via_token,
                                 momo_agent::team_subscription::TeamSubscriptionDepartureReason::OwnerSuspended,
+                            )
+                            .await?;
+                            super::webhooks::pause_webhooks_and_notify_admins_in_tx(
+                                conn,
+                                workspace_id,
+                                None,
+                                target_id,
+                                momo_webhook::AssigneePauseReason::Suspended,
+                                actor_id,
+                                via_token,
                             )
                             .await?;
                         }
@@ -522,6 +558,16 @@ pub async fn remove(
                             actor_id,
                             via_token,
                             momo_agent::team_subscription::TeamSubscriptionDepartureReason::OwnerRemoved,
+                        )
+                        .await?;
+                        super::webhooks::pause_webhooks_and_notify_admins_in_tx(
+                            conn,
+                            workspace_id,
+                            None,
+                            target_id,
+                            momo_webhook::AssigneePauseReason::WorkspaceLeft,
+                            actor_id,
+                            via_token,
                         )
                         .await?;
                         // ADR-0208 D14 point 3: someone who is no longer here has nobody to
@@ -1071,6 +1117,16 @@ pub async fn leave_channel(
                         // was not auto-archived), post the single title-free no-admin notice.
                         // Group DMs cannot hold work-item home channels.
                         if !applied.archived && applied.kind != "dm" {
+                            super::webhooks::pause_webhooks_and_notify_admins_in_tx(
+                                conn,
+                                workspace_id,
+                                Some(channel_id),
+                                member_id,
+                                momo_webhook::AssigneePauseReason::ChannelLeft,
+                                member_id,
+                                via_token,
+                            )
+                            .await?;
                             ensure_no_admin_notices_after_manager_loss_in_tx(
                                 conn,
                                 workspace_id,
