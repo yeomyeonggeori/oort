@@ -1819,13 +1819,27 @@ fn select_and_judge_key(
         .iter()
         .find(|c| c.key_id == sel_id)
         .ok_or((ModelKeyStopReason::PermissionDenied, None))?;
-    let (verdict, _) = judge_single_key_pre_call(
-        sel_cand,
-        eval_in.estimated_max_cost_micro_usd,
-        eval_in.task_budget,
-        eval_in.workspace_monthly_cap,
-        eval_in.now_ms,
-    );
+    let has_any_cap = sel_cand.optional_limit_micro_usd.is_some()
+        || eval_in.task_budget.is_some()
+        || eval_in.workspace_monthly_cap.is_some();
+    // When failover/ledger reservation is off and NO cap applies, `evaluate_candidates` has already
+    // verified every non-cost entitlement rule (model allow-list, usage flags, PerMember, cooldown,
+    // confirmation hold, pin, owner-only). Pricing is still required whenever failover/ledger
+    // reservation is on or any cap applies (ADR-0147 D2, #7790).
+    let (verdict, _) = if !eval_in.live_key_failover_enabled
+        && !has_any_cap
+        && eval_in.estimated_max_cost_micro_usd.is_none()
+    {
+        (KeyLimitVerdict::Fits, 0)
+    } else {
+        judge_single_key_pre_call(
+            sel_cand,
+            eval_in.estimated_max_cost_micro_usd,
+            eval_in.task_budget,
+            eval_in.workspace_monthly_cap,
+            eval_in.now_ms,
+        )
+    };
     if verdict != KeyLimitVerdict::Fits {
         return Err((
             verdict
@@ -1934,20 +1948,18 @@ pub fn evaluate_model_entitlement(
             owner_member_id,
             assigned_key_id,
         } => {
-            let mut eval_in = input.evaluation.clone();
-            match personal_owner_teammate_on {
-                Some((agent_owner, true)) if agent_owner == owner_member_id => {
-                    eval_in.caller_member_id = Some(owner_member_id);
-                }
-                Some((agent_owner, _)) if agent_owner != owner_member_id => {
+            // ADR-0228 D3 · ADR-0147 증보 2026-12-02: legacy admin-assigned personal keys
+            // (`personal_provider_link`) are strictly owner-only — distinct from self-registered
+            // personal keys or shared-allowed entitlements, even when teammate calling is on.
+            if let Some((agent_owner, _)) = personal_owner_teammate_on {
+                if agent_owner != owner_member_id {
                     return deny(ModelKeyStopReason::PermissionDenied, false, None);
                 }
-                _ if input.evaluation.caller_member_id != Some(owner_member_id) => {
-                    return deny(ModelKeyStopReason::PermissionDenied, false, None);
-                }
-                _ => {}
             }
-            match select_and_judge_key(&eval_in, Some(assigned_key_id)) {
+            if input.evaluation.caller_member_id != Some(owner_member_id) {
+                return deny(ModelKeyStopReason::PermissionDenied, false, None);
+            }
+            match select_and_judge_key(&input.evaluation, Some(assigned_key_id)) {
                 Ok((sel_id, verdict)) => allow(
                     Some(sel_id),
                     CostBearer::Owner {
@@ -3873,28 +3885,33 @@ mod tests {
         assert!(!preview_model_entitlement(&colleague_off).allowed);
         assert!(!evaluate_model_entitlement_pre_send(&colleague_off).allowed);
 
-        // Teammate calling ON + personal key -> allowed, OWNER bears cost.
+        // Teammate calling ON + legacy personal assigned key -> STILL REFUSED (owner-only;
+        // ADR-0228 D3, ADR-0147 증보 2026-12-02). Preview == pre-send refusal, 0 fallback.
         let mut colleague_on = colleague_off.clone();
         colleague_on.agent_class = EntitlementAgentClass::Personal {
             owner_member_id: human_1(),
             teammate_call_enabled: true,
             owner_active_non_guest: true,
         };
+        let co_prev = preview_model_entitlement(&colleague_on);
         let co_send = evaluate_model_entitlement_pre_send(&colleague_on);
-        assert!(co_send.allowed);
-        assert_eq!(co_send.selected_key_id, Some(key(50)));
+        assert!(!co_prev.allowed && !co_send.allowed);
+        assert_eq!(co_prev.selected_key_id, None);
+        assert_eq!(co_send.selected_key_id, None);
         assert_eq!(
-            co_send.cost_bearer,
-            Some(CostBearer::Owner {
-                member_id: human_1()
-            })
+            co_prev.stop_reason,
+            Some(ModelKeyStopReason::PermissionDenied)
         );
+        assert_eq!(co_send.stop_reason, co_prev.stop_reason);
+        assert!(!co_send.env_fallback_allowed);
 
-        // Teammate calling ON + personal subscription -> allowed, OWNER bears cost.
+        // Teammate calling ON + shared-allowed personal subscription -> allowed, OWNER bears cost.
         let mut sub_on = colleague_on.clone();
         sub_on.evaluation.entitlement = SelectedEntitlement::ExternalSubscriptionOrSelfAuth;
+        let sub_prev = preview_model_entitlement(&sub_on);
         let sub_send = evaluate_model_entitlement_pre_send(&sub_on);
-        assert!(sub_send.allowed);
+        assert!(sub_prev.allowed && sub_send.allowed);
+        assert_eq!(sub_prev.selected_key_id, None);
         assert_eq!(sub_send.selected_key_id, None);
         assert_eq!(
             sub_send.cost_bearer,
@@ -3903,7 +3920,7 @@ mod tests {
             })
         );
 
-        // Teammate calling ON + team credit -> allowed, CALLER bears cost.
+        // Teammate calling ON + shared-allowed team credit -> allowed, CALLER bears cost.
         let mut tc_colleague = colleague_on.clone();
         tc_colleague.evaluation.entitlement = SelectedEntitlement::TeamCredit {
             limit_mode: TeamLimitMode::Free,
@@ -3911,8 +3928,11 @@ mod tests {
                 member_id: human_2(),
             },
         };
+        let tc_prev = preview_model_entitlement(&tc_colleague);
         let tc_send = evaluate_model_entitlement_pre_send(&tc_colleague);
-        assert!(tc_send.allowed);
+        assert!(tc_prev.allowed && tc_send.allowed);
+        assert_eq!(tc_prev.selected_key_id, Some(key(0)));
+        assert_eq!(tc_send.selected_key_id, tc_prev.selected_key_id);
         assert_eq!(
             tc_send.cost_bearer,
             Some(CostBearer::Caller {

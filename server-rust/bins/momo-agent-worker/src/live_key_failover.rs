@@ -43,19 +43,20 @@ use momo_settings::{
     decrypt_personal_link_for_vault, evaluate_after_attempt_failure, evaluate_candidates,
     evaluate_model_entitlement_pre_send, is_unsafe_secret, judge_single_key_pre_call,
     mark_unknown_model_key_attempt_in_worker_tx, preview_model_entitlement, read_agent_pin,
-    read_chain, read_link, read_model_key_period_state_in_worker_tx,
-    read_model_key_unknown_state_in_worker_tx, read_model_rate_card_in_tx,
-    read_owner_key_for_agent, read_workspace_and_task_caps_in_tx, redacted_endpoint_label,
+    read_chain, read_link, read_model_key_budget_totals_in_worker_tx,
+    read_model_key_period_state_in_worker_tx, read_model_key_unknown_state_in_worker_tx,
+    read_model_rate_card_in_tx, read_owner_key_for_agent, read_owner_key_for_agent_for_share,
+    read_workspace_and_task_caps_in_tx, redacted_endpoint_label,
     release_model_key_attempt_in_worker_tx, reserve_model_key_attempt_in_worker_tx,
     settle_model_key_attempt_in_worker_tx, url_host, ActualUsageInput, AttemptCostState,
     BillingOrg, BudgetWindowState, CandidateEvaluationInput, EntitlementAgentClass,
     EntitlementExecutionSite, FailoverPriorConsent, JobFailoverContext, KeyCandidate,
-    KeyCandidateSource, KeyLimitScope, KeyLimitVerdict, KeyUsagePurpose, LinkCredential,
-    LiveCallFailure, MaxCostEstimateInput, ModelCallKind, ModelEntitlementDecision,
-    ModelEntitlementInput, ModelKeyDbCaps, PinKind, PinReadError, ProviderFormat, ProviderSource,
-    ReserveAttemptRequest, ReserveTransmitRight, SelectedEntitlement, SettleAttemptRequest,
-    StoredAgentPin, StoredChainEntry, StoredOwnerKey, StoredProviderLink, TeamCostAttribution,
-    WorkAuthorizationBinding,
+    KeyCandidateSource, KeyLimitScope, KeyLimitVerdict, KeyUsageFlags, KeyUsagePurpose,
+    LinkCredential, LiveCallFailure, MaxCostEstimateInput, ModelAllowance, ModelCallKind,
+    ModelEntitlementDecision, ModelEntitlementInput, ModelKeyDbCaps, PinKind, PinReadError,
+    ProviderFormat, ProviderSource, ReserveAttemptRequest, ReserveTransmitRight,
+    SelectedEntitlement, SettleAttemptRequest, StoredAgentPin, StoredChainEntry, StoredOwnerKey,
+    StoredProviderLink, TeamCostAttribution, WorkAuthorizationBinding, WorkerKeyBudgetTotals,
 };
 use uuid::Uuid;
 
@@ -104,9 +105,20 @@ pub enum PreSendGuardVerdict {
     SilentStop(&'static str),
 }
 
+/// Pre-send entitlement verdict for the non-failover (`live_key_failover_enabled == false`) path,
+/// evaluated with the exact same `evaluate_model_entitlement_pre_send` rule set and 0 ledger
+/// reservations (#7790).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum NonFailoverEntitlementVerdict {
+    Allowed,
+    EntitlementRevoked(&'static str),
+    StoppedBeforeSend(String),
+}
+
 struct LiveEntitlementDbSnapshot {
     channel_archived: bool,
     agent_active: bool,
+    run_exists: bool,
     run_active_and_bound: bool,
     run_deadline_ms: Option<i64>,
     bound_requester_id: Option<Uuid>,
@@ -210,31 +222,27 @@ fn chat_usage_to_actual(usage: Option<ChatUsage>) -> ActualUsageInput {
 
 fn build_workspace_budget_window(
     cap_micro_usd: Option<i64>,
-    candidates: &[KeyCandidate],
+    totals: &WorkerKeyBudgetTotals,
 ) -> Option<BudgetWindowState> {
     let limit = cap_micro_usd?;
-    let mut confirmed: i64 = 0;
-    let mut active: i64 = 0;
-    let mut unknown: i64 = 0;
-    for cand in candidates {
-        confirmed = confirmed.saturating_add(cand.confirmed_spent_micro_usd.max(0));
-        active = active.saturating_add(cand.active_reserved_micro_usd.max(0));
-        unknown = unknown.saturating_add(cand.unknown_reserved_micro_usd.max(0));
-    }
     Some(BudgetWindowState {
         limit_micro_usd: limit,
-        confirmed_spent_micro_usd: confirmed,
-        active_reserved_micro_usd: active,
-        unknown_reserved_micro_usd: unknown,
+        confirmed_spent_micro_usd: totals.ws_confirmed_spent_micro_usd.max(0),
+        active_reserved_micro_usd: totals.ws_active_reserved_micro_usd.max(0),
+        unknown_reserved_micro_usd: totals.ws_unknown_reserved_micro_usd.max(0),
     })
 }
 
-fn build_task_budget_window(cap_micro_usd: Option<i64>) -> Option<BudgetWindowState> {
-    cap_micro_usd.map(|limit| BudgetWindowState {
+fn build_task_budget_window(
+    cap_micro_usd: Option<i64>,
+    totals: &WorkerKeyBudgetTotals,
+) -> Option<BudgetWindowState> {
+    let limit = cap_micro_usd?;
+    Some(BudgetWindowState {
         limit_micro_usd: limit,
-        confirmed_spent_micro_usd: 0,
-        active_reserved_micro_usd: 0,
-        unknown_reserved_micro_usd: 0,
+        confirmed_spent_micro_usd: totals.task_confirmed_spent_micro_usd.max(0),
+        active_reserved_micro_usd: totals.task_active_reserved_micro_usd.max(0),
+        unknown_reserved_micro_usd: totals.task_unknown_reserved_micro_usd.max(0),
     })
 }
 
@@ -277,6 +285,7 @@ fn resolve_pinned_team_key_id(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn load_live_entitlement_snapshot_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -285,8 +294,24 @@ async fn load_live_entitlement_snapshot_in_tx(
     run_id: Uuid,
     fallback_caller_id: Option<Uuid>,
     is_welcome: bool,
+    lock_for_send: bool,
 ) -> Result<LiveEntitlementDbSnapshot, momo_db::DbError> {
-    let channel_archived = momo_messaging::channel_archived_in_tx(conn, channel_id).await?;
+    // When verifying immediately before an outbound send (`lock_for_send`), take `FOR SHARE` on
+    // `channel`, `agent_run`, and `personal_provider_link` in fixed order so any in-flight
+    // archive, cancellation, or personal-key revocation (`FOR NO KEY UPDATE` / `FOR UPDATE`)
+    // commits first and is observed by this check (#7790).
+    let channel_archived = if lock_for_send {
+        let archived: Option<bool> = sqlx::query_scalar(
+            "SELECT kind IN ('public', 'private') AND archived_at IS NOT NULL \
+               FROM channel WHERE id = $1 FOR SHARE",
+        )
+        .bind(channel_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+        archived.unwrap_or(false)
+    } else {
+        momo_messaging::channel_archived_in_tx(conn, channel_id).await?
+    };
     let agent_archived =
         momo_agent::is_agent_archived_in_tx(conn, workspace_id, agent_member_id).await?;
     let agent_live_in_channel: bool = sqlx::query_scalar(
@@ -307,7 +332,7 @@ async fn load_live_entitlement_snapshot_in_tx(
     .fetch_one(&mut *conn)
     .await?;
 
-    let run_row = sqlx::query(
+    let run_sql = if lock_for_send {
         "SELECT r.channel_id, r.agent_member_id, r.status::text AS status, \
                 r.finished_at IS NOT NULL AS finished, \
                 CASE WHEN r.deadline_at IS NOT NULL \
@@ -315,14 +340,25 @@ async fn load_live_entitlement_snapshot_in_tx(
                 END AS deadline_ms, \
                 r.on_behalf_of_member_id \
            FROM agent_run r \
-          WHERE r.workspace_id = $1 AND r.id = $2",
-    )
-    .bind(workspace_id)
-    .bind(run_id)
-    .fetch_optional(&mut *conn)
-    .await?;
+          WHERE r.workspace_id = $1 AND r.id = $2 \
+          FOR SHARE"
+    } else {
+        "SELECT r.channel_id, r.agent_member_id, r.status::text AS status, \
+                r.finished_at IS NOT NULL AS finished, \
+                CASE WHEN r.deadline_at IS NOT NULL \
+                     THEN floor(extract(epoch FROM r.deadline_at) * 1000)::bigint \
+                END AS deadline_ms, \
+                r.on_behalf_of_member_id \
+           FROM agent_run r \
+          WHERE r.workspace_id = $1 AND r.id = $2"
+    };
+    let run_row = sqlx::query(run_sql)
+        .bind(workspace_id)
+        .bind(run_id)
+        .fetch_optional(&mut *conn)
+        .await?;
 
-    let (run_active_and_bound, run_deadline_ms, on_behalf_of) = match run_row {
+    let (run_exists, run_active_and_bound, run_deadline_ms, on_behalf_of) = match run_row {
         Some(row) => {
             let r_ch: Uuid = row.try_get("channel_id")?;
             let r_agent: Uuid = row.try_get("agent_member_id")?;
@@ -334,9 +370,9 @@ async fn load_live_entitlement_snapshot_in_tx(
                 && r_agent == agent_member_id
                 && matches!(r_status.as_str(), "queued" | "running")
                 && !r_finished;
-            (active, r_deadline, r_behalf)
+            (true, active, r_deadline, r_behalf)
         }
-        None => (false, None, None),
+        None => (false, false, None, None),
     };
 
     let agent_row = sqlx::query(
@@ -457,7 +493,11 @@ async fn load_live_entitlement_snapshot_in_tx(
         Err(PinReadError::Db(err)) => return Err(err),
     };
     let owner_key = if uses_owner_key {
-        read_owner_key_for_agent(conn, workspace_id, agent_member_id).await?
+        if lock_for_send {
+            read_owner_key_for_agent_for_share(conn, workspace_id, agent_member_id).await?
+        } else {
+            read_owner_key_for_agent(conn, workspace_id, agent_member_id).await?
+        }
     } else {
         None
     };
@@ -465,6 +505,7 @@ async fn load_live_entitlement_snapshot_in_tx(
     Ok(LiveEntitlementDbSnapshot {
         channel_archived,
         agent_active: !agent_archived && agent_live_in_channel,
+        run_exists,
         run_active_and_bound,
         run_deadline_ms,
         bound_requester_id,
@@ -474,6 +515,25 @@ async fn load_live_entitlement_snapshot_in_tx(
         agent_pin,
         owner_key,
     })
+}
+
+fn check_snapshot_revocation(snap: &LiveEntitlementDbSnapshot) -> Option<&'static str> {
+    if snap.channel_archived {
+        return Some("channel_archived");
+    }
+    if !snap.agent_active {
+        return Some("agent_inactive_or_left");
+    }
+    if !snap.run_active_and_bound {
+        return Some("run_not_active");
+    }
+    if snap.run_deadline_ms.is_some_and(|exp| now_ms() >= exp) {
+        return Some("run_deadline_expired");
+    }
+    if !snap.caller_can_read_channel {
+        return Some("caller_entitlement_revoked");
+    }
+    None
 }
 
 impl AgentWorker {
@@ -611,7 +671,6 @@ impl AgentWorker {
         requester_member_id: Option<Uuid>,
         eval_input: &mut CandidateEvaluationInput,
     ) -> Result<ModelKeyDbCaps, momo_db::DbError> {
-        let mut latest_server_now_ms: Option<i64> = None;
         for cand in &mut eval_input.candidates {
             let key_id = cand.key_id;
             let (state, unknown_state) =
@@ -643,8 +702,14 @@ impl AgentWorker {
             cand.last_unknown_at_ms = unknown_state
                 .last_unknown_at
                 .map(|ts| ts.timestamp_millis());
-            latest_server_now_ms = Some(unknown_state.server_now.timestamp_millis());
         }
+
+        let totals = with_worker_key_ledger_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                read_model_key_budget_totals_in_worker_tx(conn, workspace_id, run_id).await
+            })
+        })
+        .await?;
 
         let db_caps = with_tenant_tx(&self.pool, workspace_id, move |conn| {
             Box::pin(
@@ -653,12 +718,10 @@ impl AgentWorker {
         })
         .await?;
 
-        eval_input.workspace_monthly_cap = build_workspace_budget_window(
-            db_caps.workspace_monthly_cap_micro_usd,
-            &eval_input.candidates,
-        );
-        eval_input.task_budget = build_task_budget_window(db_caps.task_limit_micro_usd);
-        eval_input.now_ms = latest_server_now_ms.unwrap_or_else(now_ms);
+        eval_input.workspace_monthly_cap =
+            build_workspace_budget_window(db_caps.workspace_monthly_cap_micro_usd, &totals);
+        eval_input.task_budget = build_task_budget_window(db_caps.task_limit_micro_usd, &totals);
+        eval_input.now_ms = totals.server_now.timestamp_millis();
         Ok(db_caps)
     }
 
@@ -884,6 +947,9 @@ impl AgentWorker {
 
     /// Re-verify channel archive/readability, agent liveness, run deadline, teammate-call
     /// revocation, and active personal/pinned key binding right before outbound send (#7790).
+    ///
+    /// Uses `FOR SHARE` on `channel`, `agent_run`, and `personal_provider_link` so concurrent
+    /// archive/cancel/revoke updates commit before this final pre-send judgment reads them.
     #[allow(clippy::too_many_arguments)]
     pub async fn reverify_pre_send_guard(
         &self,
@@ -906,28 +972,15 @@ impl AgentWorker {
                     run_id,
                     fallback_caller_id,
                     is_welcome,
+                    true,
                 )
                 .await
             })
         })
         .await?;
 
-        if snap.channel_archived {
-            return Ok(PreSendGuardVerdict::SilentStop("channel_archived"));
-        }
-        if !snap.agent_active {
-            return Ok(PreSendGuardVerdict::SilentStop("agent_inactive_or_left"));
-        }
-        if !snap.run_active_and_bound {
-            return Ok(PreSendGuardVerdict::SilentStop("run_not_active"));
-        }
-        if snap.run_deadline_ms.is_some_and(|exp| now_ms() >= exp) {
-            return Ok(PreSendGuardVerdict::SilentStop("run_deadline_expired"));
-        }
-        if !snap.caller_can_read_channel {
-            return Ok(PreSendGuardVerdict::SilentStop(
-                "caller_entitlement_revoked",
-            ));
+        if let Some(reason) = check_snapshot_revocation(&snap) {
+            return Ok(PreSendGuardVerdict::SilentStop(reason));
         }
         if let Some(expected_id) = expected_owner_key_id {
             let live_ok = snap
@@ -958,6 +1011,336 @@ impl AgentWorker {
         Ok(PreSendGuardVerdict::Allowed)
     }
 
+    /// Evaluate the exact same shared model entitlement rules (`evaluate_model_entitlement_pre_send`)
+    /// for the non-failover (`live_key_failover_enabled == false`) outbound path with 0 ledger
+    /// reservations (#7790).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn check_non_failover_pre_send_entitlement(
+        &self,
+        workspace_id: Uuid,
+        channel_id: Uuid,
+        agent_member_id: Uuid,
+        run_id: Uuid,
+        fallback_caller_id: Option<Uuid>,
+        is_welcome: bool,
+        model: &str,
+        max_output_tokens: u32,
+        prompt_chars: usize,
+        initial_transport: &ResolvedTransport,
+        pin_ctx: Option<LiveKeyPinContext>,
+    ) -> Result<NonFailoverEntitlementVerdict, momo_db::DbError> {
+        let snap = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                load_live_entitlement_snapshot_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                    run_id,
+                    fallback_caller_id,
+                    is_welcome,
+                    true,
+                )
+                .await
+            })
+        })
+        .await?;
+
+        if let Some(reason) = check_snapshot_revocation(&snap) {
+            return Ok(NonFailoverEntitlementVerdict::EntitlementRevoked(reason));
+        }
+
+        let estimate = MaxCostEstimateInput {
+            uncached_input_tokens: prompt_chars.max(1) as u64,
+            cache_write_tokens: 0,
+            cache_read_tokens: 0,
+            max_output_tokens: max_output_tokens.max(1),
+            max_reasoning_tokens: 0,
+            max_tool_cost_micro_usd: 0,
+        };
+        let model_for_pricing = model.to_string();
+        let rate_card = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            let model_for_pricing = model_for_pricing.clone();
+            Box::pin(async move {
+                read_model_rate_card_in_tx(conn, workspace_id, &model_for_pricing).await
+            })
+        })
+        .await?;
+        let estimated_max_cost_micro_usd = rate_card
+            .as_ref()
+            .and_then(|card| card.estimate_max_cost_micro_usd_ceil(&estimate).ok());
+
+        let effective_caller = if is_welcome {
+            None
+        } else {
+            snap.bound_requester_id.or(fallback_caller_id)
+        };
+        let attribution = if is_welcome {
+            TeamCostAttribution::WorkspaceOwned
+        } else if let Some(member_id) = effective_caller {
+            TeamCostAttribution::HumanMember { member_id }
+        } else {
+            TeamCostAttribution::Unidentified
+        };
+        let purpose = if is_welcome {
+            KeyUsagePurpose::AutomatedWork
+        } else {
+            KeyUsagePurpose::TeamAgentReply
+        };
+
+        let mut has_db_candidates = true;
+        let (entitlement, candidates, requested_provider) = match pin_ctx {
+            Some(LiveKeyPinContext::LegacyPersonalAssigned {
+                owner_member_id,
+                key_ref_id,
+            }) => {
+                let Some(stored) = &snap.owner_key else {
+                    return Ok(NonFailoverEntitlementVerdict::EntitlementRevoked(
+                        "personal_key_revoked",
+                    ));
+                };
+                if stored.link_id != key_ref_id || stored.owner_member_id != owner_member_id {
+                    return Ok(NonFailoverEntitlementVerdict::EntitlementRevoked(
+                        "personal_key_revoked",
+                    ));
+                }
+                let mut cands = Vec::new();
+                let mut provider = String::from("openai");
+                if let Some(t) = self.open_owner_key_for_failover(stored) {
+                    let cand = self.build_personal_candidate(stored, &t);
+                    provider = cand.provider.clone();
+                    cands.push(cand);
+                }
+                (
+                    SelectedEntitlement::LegacyPersonalAssigned {
+                        owner_member_id,
+                        assigned_key_id: key_ref_id,
+                    },
+                    cands,
+                    provider,
+                )
+            }
+            Some(LiveKeyPinContext::PinnedTeamLink { key_ref_id }) => {
+                let Ok((stored_primary, stored_chain, cands, _, primary_provider)) =
+                    self.load_team_candidates_from_db().await
+                else {
+                    return Ok(NonFailoverEntitlementVerdict::StoppedBeforeSend(
+                        "model key store unavailable".to_string(),
+                    ));
+                };
+                let valid = snap
+                    .agent_pin
+                    .as_ref()
+                    .ok()
+                    .and_then(Option::as_ref)
+                    .is_some_and(|pin| {
+                        resolve_pinned_team_key_id(pin, stored_primary.as_ref(), &stored_chain)
+                            == Some(key_ref_id)
+                    });
+                if !valid {
+                    return Ok(NonFailoverEntitlementVerdict::EntitlementRevoked(
+                        "pinned_link_revoked",
+                    ));
+                }
+                let provider = cands
+                    .iter()
+                    .find(|c| c.key_id == key_ref_id)
+                    .map(|c| c.provider.clone())
+                    .or(primary_provider)
+                    .unwrap_or_else(|| "openai".to_string());
+                (
+                    SelectedEntitlement::PinnedLink {
+                        pinned_key_id: key_ref_id,
+                        uses_team_credit: true,
+                        limit_mode: self.config.team_limit_mode,
+                        attribution,
+                    },
+                    cands,
+                    provider,
+                )
+            }
+            Some(LiveKeyPinContext::NotPinned) => {
+                if let Some(target_key_id) = initial_transport.key_ref_id {
+                    let Ok((_, _, cands, _, primary_provider)) =
+                        self.load_team_candidates_from_db().await
+                    else {
+                        return Ok(NonFailoverEntitlementVerdict::StoppedBeforeSend(
+                            "model key store unavailable".to_string(),
+                        ));
+                    };
+                    let target_cand = cands.iter().find(|c| c.key_id == target_key_id).cloned();
+                    let is_primary = target_cand.as_ref().is_some_and(|c| {
+                        matches!(
+                            c.source,
+                            KeyCandidateSource::InstallTeamPrimary
+                                | KeyCandidateSource::WorkspaceTeamPrimary
+                        )
+                    });
+                    let provider = target_cand
+                        .as_ref()
+                        .map(|c| c.provider.clone())
+                        .or(primary_provider)
+                        .unwrap_or_else(|| {
+                            infer_provider_id(
+                                &initial_transport.endpoint.base_url,
+                                None,
+                                initial_transport.endpoint.wire == ProviderWire::AnthropicMessages,
+                            )
+                        });
+                    if is_primary {
+                        (
+                            SelectedEntitlement::TeamCredit {
+                                limit_mode: self.config.team_limit_mode,
+                                attribution,
+                            },
+                            target_cand.into_iter().collect(),
+                            provider,
+                        )
+                    } else {
+                        // A non-failover `default_ai` chain hop is evaluated against its own
+                        // candidate rules without silently borrowing another key.
+                        (
+                            SelectedEntitlement::PinnedLink {
+                                pinned_key_id: target_key_id,
+                                uses_team_credit: true,
+                                limit_mode: self.config.team_limit_mode,
+                                attribution,
+                            },
+                            target_cand.into_iter().collect(),
+                            provider,
+                        )
+                    }
+                } else {
+                    // Operator env provider (no DB provider_link row): evaluate the same
+                    // call-level rules (PerMember, workspace/task caps, agent_class, binding)
+                    // against the configured install-level transport without DB per-key lookups.
+                    has_db_candidates = false;
+                    let provider = infer_provider_id(
+                        &initial_transport.endpoint.base_url,
+                        None,
+                        initial_transport.endpoint.wire == ProviderWire::AnthropicMessages,
+                    );
+                    let env_cand = KeyCandidate {
+                        key_id: Uuid::nil(),
+                        workspace_id: None,
+                        source: KeyCandidateSource::InstallTeamPrimary,
+                        provider: provider.clone(),
+                        allowed_models: ModelAllowance::AnyModel,
+                        enabled: true,
+                        revoked: false,
+                        workspace_suspended: false,
+                        usage_flags: KeyUsageFlags::default(),
+                        billing_org: BillingOrg::Unknown,
+                        confirmed_spent_micro_usd: 0,
+                        optional_limit_micro_usd: None,
+                        active_reserved_micro_usd: 0,
+                        unknown_reserved_micro_usd: 0,
+                        unknown_count: 0,
+                        confirmation_hold: false,
+                        last_unknown_at_ms: None,
+                    };
+                    (
+                        SelectedEntitlement::TeamCredit {
+                            limit_mode: self.config.team_limit_mode,
+                            attribution,
+                        },
+                        vec![env_cand],
+                        provider,
+                    )
+                }
+            }
+            None => {
+                // Co-hosted operator env pin / external subscription.
+                has_db_candidates = false;
+                (
+                    SelectedEntitlement::ExternalSubscriptionOrSelfAuth,
+                    Vec::new(),
+                    infer_provider_id(
+                        &initial_transport.endpoint.base_url,
+                        None,
+                        initial_transport.endpoint.wire == ProviderWire::AnthropicMessages,
+                    ),
+                )
+            }
+        };
+
+        let mut eval_input = CandidateEvaluationInput {
+            call_kind: ModelCallKind::LiveCall,
+            workspace_id,
+            caller_member_id: effective_caller,
+            entitlement,
+            provider: requested_provider,
+            model: model.to_string(),
+            purpose,
+            estimated_max_cost_micro_usd,
+            workspace_monthly_cap: None,
+            task_budget: None,
+            member_quota: None,
+            now_ms: now_ms(),
+            live_key_failover_enabled: self.config.live_key_failover_enabled,
+            candidates,
+        };
+
+        if has_db_candidates {
+            let _ = self
+                .refresh_candidate_ledger_states(
+                    workspace_id,
+                    run_id,
+                    if is_welcome { None } else { effective_caller },
+                    &mut eval_input,
+                )
+                .await?;
+        } else if snap.run_exists {
+            let totals = with_worker_key_ledger_tx(&self.pool, workspace_id, move |conn| {
+                Box::pin(async move {
+                    read_model_key_budget_totals_in_worker_tx(conn, workspace_id, run_id).await
+                })
+            })
+            .await?;
+            let db_caps = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+                Box::pin(async move {
+                    read_workspace_and_task_caps_in_tx(conn, workspace_id, run_id).await
+                })
+            })
+            .await?;
+            eval_input.workspace_monthly_cap =
+                build_workspace_budget_window(db_caps.workspace_monthly_cap_micro_usd, &totals);
+            eval_input.task_budget =
+                build_task_budget_window(db_caps.task_limit_micro_usd, &totals);
+            eval_input.now_ms = totals.server_now.timestamp_millis();
+        }
+
+        let entitlement_input = ModelEntitlementInput {
+            run_id,
+            execution_site: EntitlementExecutionSite::Server,
+            agent_class: snap.agent_class,
+            agent_active: snap.agent_active && snap.run_active_and_bound,
+            channel_archived: snap.channel_archived,
+            caller_can_read_channel: snap.caller_can_read_channel,
+            work_binding: WorkAuthorizationBinding {
+                bound_workspace_id: workspace_id,
+                bound_run_id: run_id,
+                bound_requester_id: if is_welcome {
+                    None
+                } else {
+                    snap.bound_requester_id
+                },
+                expires_at_ms: snap.run_deadline_ms,
+            },
+            device_memory: None,
+            member_reservation_confirmed: false,
+            evaluation: eval_input,
+        };
+        let decision = evaluate_model_entitlement_pre_send(&entitlement_input);
+        if decision.allowed {
+            Ok(NonFailoverEntitlementVerdict::Allowed)
+        } else {
+            Ok(NonFailoverEntitlementVerdict::StoppedBeforeSend(
+                "model key unavailable".to_string(),
+            ))
+        }
+    }
+
     /// Read-only live entitlement preview sharing the exact DB snapshot, candidate builder,
     /// ledger state read, and policy evaluator as pre-send execution — 0 reservations (로5, #7790).
     pub async fn preview_live_model_entitlement(
@@ -972,8 +1355,10 @@ impl AgentWorker {
         let is_welcome = req.is_welcome;
         let snap = with_tenant_tx(&self.pool, ws, move |conn| {
             Box::pin(async move {
-                load_live_entitlement_snapshot_in_tx(conn, ws, ch, agent, run, caller, is_welcome)
-                    .await
+                load_live_entitlement_snapshot_in_tx(
+                    conn, ws, ch, agent, run, caller, is_welcome, false,
+                )
+                .await
             })
         })
         .await
@@ -1086,14 +1471,32 @@ impl AgentWorker {
                     Vec::new(),
                     primary_provider.unwrap_or_else(|| "openai".to_string()),
                 ),
-                Ok(None) => (
-                    SelectedEntitlement::TeamCredit {
-                        limit_mode: self.config.team_limit_mode,
-                        attribution,
-                    },
-                    cands,
-                    primary_provider.unwrap_or_else(|| "openai".to_string()),
-                ),
+                Ok(None) => {
+                    // When live failover is disabled, non-pinned team calls only ever use the
+                    // primary team key — never silently borrow a fallback chain entry (#7790).
+                    let filtered = if self.config.live_key_failover_enabled {
+                        cands
+                    } else {
+                        cands
+                            .into_iter()
+                            .filter(|c| {
+                                matches!(
+                                    c.source,
+                                    KeyCandidateSource::InstallTeamPrimary
+                                        | KeyCandidateSource::WorkspaceTeamPrimary
+                                )
+                            })
+                            .collect()
+                    };
+                    (
+                        SelectedEntitlement::TeamCredit {
+                            limit_mode: self.config.team_limit_mode,
+                            attribution,
+                        },
+                        filtered,
+                        primary_provider.unwrap_or_else(|| "openai".to_string()),
+                    )
+                }
             }
         };
 
@@ -1113,10 +1516,12 @@ impl AgentWorker {
             live_key_failover_enabled: self.config.live_key_failover_enabled,
             candidates,
         };
-        let _ = self
-            .refresh_candidate_ledger_states(ws, run, effective_caller, &mut eval_input)
-            .await
-            .map_err(|e| format!("model key ledger unavailable: {e}"))?;
+        if snap.run_exists {
+            let _ = self
+                .refresh_candidate_ledger_states(ws, run, effective_caller, &mut eval_input)
+                .await
+                .map_err(|e| format!("model key ledger unavailable: {e}"))?;
+        }
 
         let expires_at_ms = match (snap.run_deadline_ms, req.expires_at_ms) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -1185,6 +1590,7 @@ impl AgentWorker {
                     run_id,
                     fallback_caller,
                     is_welcome,
+                    true,
                 )
                 .await
             })
@@ -1200,30 +1606,8 @@ impl AgentWorker {
             }
         };
 
-        if snap.channel_archived {
-            return LiveCallExecution::EntitlementRevoked {
-                reason: "channel_archived",
-            };
-        }
-        if !snap.agent_active {
-            return LiveCallExecution::EntitlementRevoked {
-                reason: "agent_inactive_or_left",
-            };
-        }
-        if !snap.run_active_and_bound {
-            return LiveCallExecution::EntitlementRevoked {
-                reason: "run_not_active",
-            };
-        }
-        if snap.run_deadline_ms.is_some_and(|exp| now_ms() >= exp) {
-            return LiveCallExecution::EntitlementRevoked {
-                reason: "run_deadline_expired",
-            };
-        }
-        if !snap.caller_can_read_channel {
-            return LiveCallExecution::EntitlementRevoked {
-                reason: "caller_entitlement_revoked",
-            };
+        if let Some(reason) = check_snapshot_revocation(&snap) {
+            return LiveCallExecution::EntitlementRevoked { reason };
         }
 
         // 1-2. Load live credentials matching the turn's entitlement kind (personal vs team/pinned).
@@ -1497,12 +1881,134 @@ impl AgentWorker {
             }
         };
 
-        // 6. Attempt loop: reserve → transmit → settle/release → post-failure failover gate.
+        // 6. Attempt loop: (re-verify entitlement on retry) → reserve → final locked pre-send
+        //    judgment → transmit → settle/release → post-failure failover gate.
         let mut attempt_no: i32 = 1;
         let mut sent_any_outbound = false;
         let mut pre_send_skipped_ids: HashSet<Uuid> = HashSet::new();
+        let expected_owner_key_id = match pin_ctx {
+            LiveKeyPinContext::LegacyPersonalAssigned { key_ref_id, .. } => Some(key_ref_id),
+            LiveKeyPinContext::NotPinned | LiveKeyPinContext::PinnedTeamLink { .. } => None,
+        };
+        let expected_pinned_team_key_id = match pin_ctx {
+            LiveKeyPinContext::PinnedTeamLink { key_ref_id } => Some(key_ref_id),
+            LiveKeyPinContext::NotPinned | LiveKeyPinContext::LegacyPersonalAssigned { .. } => None,
+        };
 
         loop {
+            if attempt_no > 1 {
+                // Re-verify live entitlement with `FOR SHARE` before reserving any retry /
+                // fallback key so mid-flight channel archive, cancellation, revocation, or
+                // budget exhaustion stops with 0 reservations and 0 outbound sends (#7790).
+                let retry_snap = match with_tenant_tx(&self.pool, workspace_id, move |conn| {
+                    Box::pin(async move {
+                        load_live_entitlement_snapshot_in_tx(
+                            conn,
+                            workspace_id,
+                            snap_ch,
+                            snap_agent,
+                            run_id,
+                            fallback_caller,
+                            is_welcome,
+                            true,
+                        )
+                        .await
+                    })
+                })
+                .await
+                {
+                    Ok(s) => s,
+                    Err(_) => {
+                        return LiveCallExecution::StoppedBeforeSend {
+                            reason: "model entitlement snapshot unavailable".to_string(),
+                            endpoint: initial_transport.endpoint.clone(),
+                        };
+                    }
+                };
+                if let Some(reason) = check_snapshot_revocation(&retry_snap) {
+                    return LiveCallExecution::EntitlementRevoked { reason };
+                }
+                if let Some(expected_id) = expected_owner_key_id {
+                    if retry_snap
+                        .owner_key
+                        .as_ref()
+                        .is_none_or(|k| k.link_id != expected_id)
+                    {
+                        return LiveCallExecution::EntitlementRevoked {
+                            reason: "personal_key_revoked",
+                        };
+                    }
+                }
+                if let Some(expected_pin_id) = expected_pinned_team_key_id {
+                    let Ok(Some(pin)) = retry_snap.agent_pin.as_ref() else {
+                        return LiveCallExecution::EntitlementRevoked {
+                            reason: "pinned_link_revoked",
+                        };
+                    };
+                    let Ok((stored_primary, stored_chain, _, _, _)) =
+                        self.load_team_candidates_from_db().await
+                    else {
+                        return LiveCallExecution::StoppedBeforeSend {
+                            reason: "model key store unavailable".to_string(),
+                            endpoint: initial_transport.endpoint.clone(),
+                        };
+                    };
+                    if resolve_pinned_team_key_id(pin, stored_primary.as_ref(), &stored_chain)
+                        != Some(expected_pin_id)
+                    {
+                        return LiveCallExecution::EntitlementRevoked {
+                            reason: "pinned_link_revoked",
+                        };
+                    }
+                }
+                match self
+                    .refresh_candidate_ledger_states(
+                        workspace_id,
+                        run_id,
+                        ledger_requester_id,
+                        &mut eval_input,
+                    )
+                    .await
+                {
+                    Ok(caps) => db_caps = caps,
+                    Err(_) => {
+                        return LiveCallExecution::StoppedBeforeSend {
+                            reason: "model key ledger unavailable".to_string(),
+                            endpoint: initial_transport.endpoint.clone(),
+                        };
+                    }
+                }
+                let mut retry_eval = eval_input.clone();
+                retry_eval.candidates.retain(|c| c.key_id == current_key_id);
+                let retry_entitlement = ModelEntitlementInput {
+                    run_id,
+                    execution_site: EntitlementExecutionSite::Server,
+                    agent_class: retry_snap.agent_class,
+                    agent_active: retry_snap.agent_active && retry_snap.run_active_and_bound,
+                    channel_archived: retry_snap.channel_archived,
+                    caller_can_read_channel: retry_snap.caller_can_read_channel,
+                    work_binding: WorkAuthorizationBinding {
+                        bound_workspace_id: workspace_id,
+                        bound_run_id: run_id,
+                        bound_requester_id: if is_welcome {
+                            None
+                        } else {
+                            retry_snap.bound_requester_id
+                        },
+                        expires_at_ms: retry_snap.run_deadline_ms,
+                    },
+                    device_memory: None,
+                    member_reservation_confirmed: false,
+                    evaluation: retry_eval,
+                };
+                if !evaluate_model_entitlement_pre_send(&retry_entitlement).allowed {
+                    return LiveCallExecution::StoppedBeforeSend {
+                        reason: "model key unavailable".to_string(),
+                        endpoint: initial_transport.endpoint.clone(),
+                    };
+                }
+            }
+
             let Some(current_transport) = transports.remove(&current_key_id) else {
                 return LiveCallExecution::StoppedBeforeSend {
                     reason: "model key unavailable".to_string(),
@@ -1587,43 +2093,40 @@ impl AgentWorker {
                         && !sent_any_outbound
                         && pre_send_skipped_ids.insert(current_key_id)
                     {
-                        if let Some(c) = eval_input
-                            .candidates
-                            .iter_mut()
-                            .find(|c| c.key_id == current_key_id)
+                        if let Ok(refreshed_caps) = self
+                            .refresh_candidate_ledger_states(
+                                workspace_id,
+                                run_id,
+                                ledger_requester_id,
+                                &mut eval_input,
+                            )
+                            .await
                         {
-                            c.optional_limit_micro_usd = reserve_res.optional_limit_micro_usd;
-                            c.confirmed_spent_micro_usd = reserve_res.confirmed_spent_micro_usd;
-                            c.active_reserved_micro_usd = reserve_res.active_reserved_micro_usd;
-                            c.unknown_reserved_micro_usd = reserve_res.unknown_reserved_micro_usd;
-                        }
-                        eval_input.workspace_monthly_cap = build_workspace_budget_window(
-                            db_caps.workspace_monthly_cap_micro_usd,
-                            &eval_input.candidates,
-                        );
-                        let next_eval = evaluate_candidates(&eval_input);
-                        if let Some(next_id) = next_eval
-                            .selected_key_id
-                            .filter(|id| !pre_send_skipped_ids.contains(id))
-                        {
-                            let next_fits = eval_input
-                                .candidates
-                                .iter()
-                                .find(|c| c.key_id == next_id)
-                                .is_some_and(|cand| {
-                                    judge_single_key_pre_call(
-                                        cand,
-                                        eval_input.estimated_max_cost_micro_usd,
-                                        eval_input.task_budget,
-                                        eval_input.workspace_monthly_cap,
-                                        eval_input.now_ms,
-                                    )
-                                    .0 == KeyLimitVerdict::Fits
-                                });
-                            if next_fits {
-                                current_key_id = next_id;
-                                attempt_no += 1;
-                                continue;
+                            db_caps = refreshed_caps;
+                            let next_eval = evaluate_candidates(&eval_input);
+                            if let Some(next_id) = next_eval
+                                .selected_key_id
+                                .filter(|id| !pre_send_skipped_ids.contains(id))
+                            {
+                                let next_fits = eval_input
+                                    .candidates
+                                    .iter()
+                                    .find(|c| c.key_id == next_id)
+                                    .is_some_and(|cand| {
+                                        judge_single_key_pre_call(
+                                            cand,
+                                            eval_input.estimated_max_cost_micro_usd,
+                                            eval_input.task_budget,
+                                            eval_input.workspace_monthly_cap,
+                                            eval_input.now_ms,
+                                        )
+                                        .0 == KeyLimitVerdict::Fits
+                                    });
+                                if next_fits {
+                                    current_key_id = next_id;
+                                    attempt_no += 1;
+                                    continue;
+                                }
                             }
                         }
                     }
@@ -1640,6 +2143,59 @@ impl AgentWorker {
                     endpoint: current_transport.endpoint,
                 };
             };
+
+            // Final pre-send judgment point immediately before EVERY outbound transmission
+            // (including primary and fallback attempts; locked `FOR SHARE`). If revoked after
+            // reservation and before transmission, release the unused reservation and stop
+            // silently with 0 outbound sends and 0 channel writes (#7790).
+            match self
+                .reverify_pre_send_guard(
+                    workspace_id,
+                    snap_ch,
+                    snap_agent,
+                    run_id,
+                    fallback_caller,
+                    is_welcome,
+                    expected_owner_key_id,
+                    expected_pinned_team_key_id,
+                )
+                .await
+            {
+                Ok(PreSendGuardVerdict::Allowed) => {}
+                Ok(PreSendGuardVerdict::SilentStop(reason)) => {
+                    let _ = with_worker_key_ledger_tx(&self.pool, workspace_id, move |conn| {
+                        Box::pin(async move {
+                            release_model_key_attempt_in_worker_tx(
+                                conn,
+                                workspace_id,
+                                run_id,
+                                attempt_id,
+                            )
+                            .await
+                        })
+                    })
+                    .await;
+                    return LiveCallExecution::EntitlementRevoked { reason };
+                }
+                Err(_) => {
+                    let _ = with_worker_key_ledger_tx(&self.pool, workspace_id, move |conn| {
+                        Box::pin(async move {
+                            release_model_key_attempt_in_worker_tx(
+                                conn,
+                                workspace_id,
+                                run_id,
+                                attempt_id,
+                            )
+                            .await
+                        })
+                    })
+                    .await;
+                    return LiveCallExecution::StoppedBeforeSend {
+                        reason: "pre-send entitlement check unavailable".to_string(),
+                        endpoint: current_transport.endpoint,
+                    };
+                }
+            }
 
             if sent_any_outbound {
                 job_state.alternate_transmissions_used += 1;
@@ -1963,5 +2519,28 @@ mod tests {
             AttemptCostState::UnknownUnpriced,
             true
         ));
+    }
+
+    #[test]
+    fn budget_windows_preserve_existing_workspace_and_task_spend_at_exact_boundary() {
+        let totals = WorkerKeyBudgetTotals {
+            ws_confirmed_spent_micro_usd: 400,
+            ws_active_reserved_micro_usd: 150,
+            ws_unknown_reserved_micro_usd: 50,
+            task_confirmed_spent_micro_usd: 120,
+            task_active_reserved_micro_usd: 30,
+            task_unknown_reserved_micro_usd: 10,
+            server_now: chrono::Utc::now(),
+        };
+        let ws_win = build_workspace_budget_window(Some(1_000), &totals).expect("ws cap");
+        assert!(ws_win.can_reserve(400), "exact remaining (400) must fit");
+        assert!(!ws_win.can_reserve(401), "1 micro-USD over must refuse");
+
+        let task_win = build_task_budget_window(Some(200), &totals).expect("task cap");
+        assert!(task_win.can_reserve(40), "exact remaining (40) must fit");
+        assert!(!task_win.can_reserve(41), "1 micro-USD over must refuse");
+
+        assert!(build_workspace_budget_window(None, &totals).is_none());
+        assert!(build_task_budget_window(None, &totals).is_none());
     }
 }

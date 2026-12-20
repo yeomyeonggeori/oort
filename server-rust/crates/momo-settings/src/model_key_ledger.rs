@@ -1122,6 +1122,23 @@ pub struct WorkerKeyUnknownState {
     pub server_now: DateTime<Utc>,
 }
 
+/// Read-only workspace period and per-run task budget totals returned by
+/// `model_key_ledger_budget_totals` for the worker role (#7790).
+///
+/// Aggregates the exact same tables and filters as `model_key_ledger_reserve`
+/// (`model_key_period_balance` across all keys in the workspace's open period, and
+/// `model_key_attempt` across all attempts of `run_id`), with 0 reservations made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkerKeyBudgetTotals {
+    pub ws_confirmed_spent_micro_usd: i64,
+    pub ws_active_reserved_micro_usd: i64,
+    pub ws_unknown_reserved_micro_usd: i64,
+    pub task_confirmed_spent_micro_usd: i64,
+    pub task_active_reserved_micro_usd: i64,
+    pub task_unknown_reserved_micro_usd: i64,
+    pub server_now: DateTime<Utc>,
+}
+
 /// Snapshot returned by `model_key_ledger_period_state` for the worker role.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkerKeyPeriodState {
@@ -1894,6 +1911,37 @@ pub async fn read_model_key_unknown_state_in_worker_tx(
     Ok(WorkerKeyUnknownState {
         pending_unknown_count: row.try_get("pending_unknown_count")?,
         last_unknown_at: row.try_get("last_unknown_at")?,
+        server_now: row.try_get("server_now")?,
+    })
+}
+
+/// Read the workspace-wide open-period totals and per-run cumulative task totals without direct
+/// table privileges (read-only, 0 reservations; #7790). Must run inside
+/// [`momo_db::with_worker_key_ledger_tx`].
+pub async fn read_model_key_budget_totals_in_worker_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<WorkerKeyBudgetTotals, DbError> {
+    let row = sqlx::query(
+        "SELECT ws_confirmed_spent_micro_usd, ws_active_reserved_micro_usd, \
+                ws_unknown_reserved_micro_usd, task_confirmed_spent_micro_usd, \
+                task_active_reserved_micro_usd, task_unknown_reserved_micro_usd, \
+                server_now \
+           FROM model_key_ledger_budget_totals($1, $2)",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    Ok(WorkerKeyBudgetTotals {
+        ws_confirmed_spent_micro_usd: row.try_get("ws_confirmed_spent_micro_usd")?,
+        ws_active_reserved_micro_usd: row.try_get("ws_active_reserved_micro_usd")?,
+        ws_unknown_reserved_micro_usd: row.try_get("ws_unknown_reserved_micro_usd")?,
+        task_confirmed_spent_micro_usd: row.try_get("task_confirmed_spent_micro_usd")?,
+        task_active_reserved_micro_usd: row.try_get("task_active_reserved_micro_usd")?,
+        task_unknown_reserved_micro_usd: row.try_get("task_unknown_reserved_micro_usd")?,
         server_now: row.try_get("server_now")?,
     })
 }
