@@ -39,6 +39,7 @@ use uuid::Uuid;
 
 use crate::crypto;
 use crate::ingress::{AutomationStage, IngressStatus, SignalSeverity, SignalType};
+use crate::signal_limits::AddressSignalLimits;
 
 /// Server-only `message.props.kind` for channel notices on webhook agent/stage changes (ADR-0235 D2).
 pub const WEBHOOK_SETTINGS_NOTICE_KIND: &str = "webhook_settings_changed";
@@ -135,6 +136,9 @@ pub struct InstallationRow {
     pub pending_assignee_nominated_at: Option<DateTime<Utc>>,
     pub pending_assignee_nominated_by: Option<Uuid>,
     pub pr_deny_paths: Vec<String>,
+    pub max_runs_per_hour: i32,
+    pub max_runs_per_day: i32,
+    pub max_prs_per_day: i32,
     pub execution_site_confirmed_agent_id: Option<Uuid>,
     pub external_payload_confirmed_at: Option<DateTime<Utc>>,
     pub external_payload_confirmed_by: Option<Uuid>,
@@ -151,6 +155,14 @@ impl InstallationRow {
 
     pub fn effective_pr_deny_paths(&self) -> AddressPrDenyPaths {
         AddressPrDenyPaths::for_installation(self.id, self.pr_deny_paths.clone())
+    }
+
+    pub fn signal_limits(&self) -> AddressSignalLimits {
+        AddressSignalLimits {
+            max_runs_per_hour: self.max_runs_per_hour,
+            max_runs_per_day: self.max_runs_per_day,
+            max_prs_per_day: self.max_prs_per_day,
+        }
     }
 
     pub fn external_payload_confirmed(&self) -> bool {
@@ -207,7 +219,8 @@ const PROJECTION: &str = "id, channel_id, author_member_id, mode, label, revoked
     ingress_status, automation_paused, assigned_agent_id, signal_type, signal_severity, \
     group_key_path, automation_stage, created_by, assignee_member_id, assignee_accepted_at, \
     pending_assignee_member_id, pending_assignee_nominated_at, pending_assignee_nominated_by, \
-    pr_deny_paths, execution_site_confirmed_agent_id, external_payload_confirmed_at, \
+    pr_deny_paths, max_runs_per_hour, max_runs_per_day, max_prs_per_day, \
+    execution_site_confirmed_agent_id, external_payload_confirmed_at, \
     external_payload_confirmed_by, unrestricted_tools_confirmed_at, \
     unrestricted_tools_confirmed_by, created_at, updated_at";
 
@@ -250,6 +263,9 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<InstallationRow, sqlx::Error> {
         pending_assignee_nominated_at: row.try_get("pending_assignee_nominated_at")?,
         pending_assignee_nominated_by: row.try_get("pending_assignee_nominated_by")?,
         pr_deny_paths: row.try_get("pr_deny_paths")?,
+        max_runs_per_hour: row.try_get("max_runs_per_hour")?,
+        max_runs_per_day: row.try_get("max_runs_per_day")?,
+        max_prs_per_day: row.try_get("max_prs_per_day")?,
         execution_site_confirmed_agent_id: row.try_get("execution_site_confirmed_agent_id")?,
         external_payload_confirmed_at: row.try_get("external_payload_confirmed_at")?,
         external_payload_confirmed_by: row.try_get("external_payload_confirmed_by")?,
@@ -348,6 +364,32 @@ pub async fn load_installation_pr_deny_paths(
         row.try_get("id")?,
         row.try_get("pr_deny_paths")?,
     )))
+}
+
+/// Load the stored per-address run and PR limits for one non-revoked installation in this workspace
+/// (tenant-scoped via FORCE RLS + `workspace_id`, #7786 · shared with `wh-GH2 ②`).
+pub async fn load_installation_signal_limits(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    installation_id: Uuid,
+) -> Result<Option<AddressSignalLimits>, DbError> {
+    let row = sqlx::query(
+        "SELECT max_runs_per_hour, max_runs_per_day, max_prs_per_day \
+           FROM webhook_installation \
+          WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(installation_id)
+    .bind(workspace_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    Ok(Some(AddressSignalLimits {
+        max_runs_per_hour: row.try_get("max_runs_per_hour")?,
+        max_runs_per_day: row.try_get("max_runs_per_day")?,
+        max_prs_per_day: row.try_get("max_prs_per_day")?,
+    }))
 }
 
 /// Newest first, at most 200 — the bound openapi states.
@@ -1466,6 +1508,9 @@ pub struct InstallationSettingsUpdate<'a> {
     pub pending_assignee_nominated_at: Option<DateTime<Utc>>,
     pub pending_assignee_nominated_by: Option<Uuid>,
     pub pr_deny_paths: &'a [String],
+    pub max_runs_per_hour: i32,
+    pub max_runs_per_day: i32,
+    pub max_prs_per_day: i32,
     pub external_payload_confirmed: bool,
     pub unrestricted_tools_confirmed: bool,
 }
@@ -1523,6 +1568,12 @@ pub async fn update_installation_settings(
                     "to_pending_assignee_member_id": next.pending_assignee_member_id.map(|id| id.to_string()),
                     "from_pr_deny_paths": installation.pr_deny_paths,
                     "to_pr_deny_paths": next.pr_deny_paths,
+                    "from_max_runs_per_hour": installation.max_runs_per_hour,
+                    "to_max_runs_per_hour": next.max_runs_per_hour,
+                    "from_max_runs_per_day": installation.max_runs_per_day,
+                    "to_max_runs_per_day": next.max_runs_per_day,
+                    "from_max_prs_per_day": installation.max_prs_per_day,
+                    "to_max_prs_per_day": next.max_prs_per_day,
                     "from_external_payload_confirmed": prev_ext,
                     "to_external_payload_confirmed": next.external_payload_confirmed,
                     "from_unrestricted_tools_confirmed": prev_tools,
@@ -1556,6 +1607,7 @@ pub async fn update_installation_settings(
                   WHEN NOT $19 THEN NULL \
                   WHEN $20 THEN unrestricted_tools_confirmed_by \
                   ELSE $21 END, \
+                max_runs_per_hour = $22, max_runs_per_day = $23, max_prs_per_day = $24, \
                 updated_at = now() \
           WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL \
         RETURNING {PROJECTION}"
@@ -1581,6 +1633,9 @@ pub async fn update_installation_settings(
     .bind(next.unrestricted_tools_confirmed)
     .bind(preserve_tools)
     .bind(actor_member_id)
+    .bind(next.max_runs_per_hour)
+    .bind(next.max_runs_per_day)
+    .bind(next.max_prs_per_day)
     .fetch_one(&mut *conn)
     .await?;
 
@@ -1616,6 +1671,9 @@ pub async fn update_installation_controls(
             pending_assignee_nominated_at: installation.pending_assignee_nominated_at,
             pending_assignee_nominated_by: installation.pending_assignee_nominated_by,
             pr_deny_paths: &installation.pr_deny_paths,
+            max_runs_per_hour: installation.max_runs_per_hour,
+            max_runs_per_day: installation.max_runs_per_day,
+            max_prs_per_day: installation.max_prs_per_day,
             external_payload_confirmed: installation.external_payload_confirmed(),
             unrestricted_tools_confirmed: installation.unrestricted_tools_confirmed(),
         },

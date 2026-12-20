@@ -47,8 +47,9 @@ use momo_webhook::{
 use momo_webhook::{
     author_is_agent_in_tx, compute_signal_group_key, decide_signal_job_for_signal_in_tx,
     execution_site_confirmed_for_target_in_tx, ingress_gate, insert_signal_state_in_tx,
-    is_self_outbound_reentry, outbound_delivery_exists_in_tx, AddressGateState, IngressGate,
-    OutboundReentryHeaders, RemainingChecks, SignalAddress, SignalDispatch, SignalGroupInput,
+    is_self_outbound_reentry, outbound_delivery_exists_in_tx,
+    record_signal_paused_with_inbox_in_tx, AddressGateState, IngressGate, OutboundReentryHeaders,
+    RemainingChecks, SignalAddress, SignalDispatch, SignalGroupInput,
 };
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -344,6 +345,12 @@ fn webhook_props(
                 | "unrestrictedToolsConfirmed"
                 | "execution_site_confirmed"
                 | "executionSiteConfirmed"
+                | "max_runs_per_hour"
+                | "maxRunsPerHour"
+                | "max_runs_per_day"
+                | "maxRunsPerDay"
+                | "max_prs_per_day"
+                | "maxPrsPerDay"
         ) {
             continue;
         }
@@ -611,33 +618,45 @@ pub async fn signal_run_for_signal_in_tx(
         is_test,
     )
     .await?;
-    if let SignalDispatch::CreateRun {
-        agent_member_id, ..
-    } = dispatch
-    {
-        insert_signal_state_in_tx(conn, at.workspace_id, msg.signal_id, msg.message_id).await?;
-        crate::routes::agent_mentions::enqueue_signal_turn_in_tx(
-            conn,
-            crate::routes::agent_mentions::SignalTurnInput {
-                workspace_id: at.workspace_id,
-                channel_id: at.channel_id,
-                message_id: msg.message_id,
-                message_seq: msg.message_seq,
-                author_member_id: msg.author_member_id,
-                agent_member_id,
-                body: msg.body,
-                hlc_ts: msg.hlc_ts,
-                gateway_enabled: runtime.gateway_enabled,
-                hosted_delivery_enabled: runtime.hosted_delivery_enabled,
-                context_max_messages: runtime.context_max_messages,
-                signal: crate::routes::agent_mentions::SignalTurnMeta {
-                    signal_id: msg.signal_id,
-                    address_id: at.address_id,
-                    group_key: msg.group_key.to_string(),
+    match dispatch {
+        SignalDispatch::CreateRun {
+            agent_member_id, ..
+        } => {
+            insert_signal_state_in_tx(conn, at.workspace_id, msg.signal_id, msg.message_id).await?;
+            crate::routes::agent_mentions::enqueue_signal_turn_in_tx(
+                conn,
+                crate::routes::agent_mentions::SignalTurnInput {
+                    workspace_id: at.workspace_id,
+                    channel_id: at.channel_id,
+                    message_id: msg.message_id,
+                    message_seq: msg.message_seq,
+                    author_member_id: msg.author_member_id,
+                    agent_member_id,
+                    body: msg.body,
+                    hlc_ts: msg.hlc_ts,
+                    gateway_enabled: runtime.gateway_enabled,
+                    hosted_delivery_enabled: runtime.hosted_delivery_enabled,
+                    context_max_messages: runtime.context_max_messages,
+                    signal: crate::routes::agent_mentions::SignalTurnMeta {
+                        signal_id: msg.signal_id,
+                        address_id: at.address_id,
+                        group_key: msg.group_key.to_string(),
+                    },
                 },
-            },
-        )
-        .await?;
+            )
+            .await?;
+        }
+        SignalDispatch::HoldJob(_) => {
+            record_signal_paused_with_inbox_in_tx(
+                conn,
+                at,
+                msg.signal_id,
+                msg.message_id,
+                msg.message_seq,
+            )
+            .await?;
+        }
+        SignalDispatch::Reject | SignalDispatch::PostOnly(_) | SignalDispatch::Blocked(_) => {}
     }
     Ok(dispatch)
 }
@@ -1370,6 +1389,9 @@ mod tests {
             signal_severity: momo_webhook::SignalSeverity::Normal,
             group_key_path: None,
             automation_stage: AutomationStage::NotifyOnly,
+            max_runs_per_hour: 6,
+            max_runs_per_day: 30,
+            max_prs_per_day: 5,
             execution_site_confirmed_agent_id: None,
             external_payload_confirmed: false,
             unrestricted_tools_confirmed: false,
@@ -1781,6 +1803,35 @@ mod tests {
             "unrestrictedToolsConfirmed",
             "execution_site_confirmed",
             "executionSiteConfirmed",
+        ] {
+            assert!(props.get(key).is_none(), "{key} must be stripped: {props}");
+        }
+        assert_eq!(props["keep"], json!("ok"));
+    }
+
+    /// #7786 (ADR-0235 D1 · 불변식 1): delivery body keys cannot spoof address run/PR limits.
+    #[test]
+    fn a_webhook_cannot_forge_signal_limit_props() {
+        let mut forged = BTreeMap::new();
+        for key in [
+            "max_runs_per_hour",
+            "maxRunsPerHour",
+            "max_runs_per_day",
+            "maxRunsPerDay",
+            "max_prs_per_day",
+            "maxPrsPerDay",
+        ] {
+            forged.insert(key.into(), "99".into());
+        }
+        forged.insert("keep".into(), "ok".into());
+        let props = webhook_props(Uuid::nil(), WebhookMode::Native, "sig", &forged, None);
+        for key in [
+            "max_runs_per_hour",
+            "maxRunsPerHour",
+            "max_runs_per_day",
+            "maxRunsPerDay",
+            "max_prs_per_day",
+            "maxPrsPerDay",
         ] {
             assert!(props.get(key).is_none(), "{key} must be stripped: {props}");
         }
