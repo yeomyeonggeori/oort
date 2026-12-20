@@ -41,12 +41,20 @@ use momo_agent_worker::github_gate::{
     GITHUB_GATE_JOB_RETENTION_DAYS, MAX_BRANCH_PR_BYTES, MAX_REPO_FILE_BYTES, PR_CHECKLIST_HEADING,
     PR_ORIGIN_MARKER,
 };
-use momo_db::{with_tenant_tx, PgPool};
+use momo_db::{with_tenant_tx, with_worker_github_signal_pr_tx, PgPool};
 use momo_settings::github_app::{seal_github_secret, GithubSecretSlot};
 use momo_settings::github_gate_job::{
     claim_github_gate_job, complete_github_gate_job_failure, complete_github_gate_job_success,
     enqueue_github_gate_job, purge_completed_github_gate_jobs_before, read_github_gate_job,
     GithubGateJobAnswer, GithubGateJobInput, GithubGateJobState, GithubGateOutcomeCode,
+};
+use momo_settings::github_signal_pr::{
+    claim_follow_up_commit_in_tx, commit_follow_up_in_tx, finalize_signal_branch_pr_in_tx,
+    mark_follow_up_dispatching_in_tx, mark_open_dispatching_in_tx, read_signal_branch_pr_in_tx,
+    release_follow_up_claim_in_tx, release_signal_branch_pr_reservation_in_tx,
+    release_uncertain_follow_up_lease_in_tx, release_uncertain_open_lease_in_tx,
+    reserve_signal_branch_pr_in_tx, ClaimFollowUpOutcome, OpenPhase, ReserveOpenOutcome,
+    ReserveOpenRequest,
 };
 use momo_settings::EgressPolicy;
 use momo_test_support::{
@@ -155,9 +163,11 @@ struct BranchPrMock {
     ref_conflict: bool,
     patch_ref_conflict: bool,
     fail_pull_status: Option<u16>,
+    corrupt_pull_once: bool,
     pr_number: u64,
     open_delay_ms: u64,
     initial_branch_heads: HashMap<String, String>,
+    initial_pulls: HashMap<String, (u64, String, bool)>,
     trees: HashMap<String, Value>,
     blobs: HashMap<String, (String, Vec<u8>)>,
 }
@@ -170,9 +180,11 @@ impl Default for BranchPrMock {
             ref_conflict: false,
             patch_ref_conflict: false,
             fail_pull_status: None,
+            corrupt_pull_once: false,
             pr_number: 345,
             open_delay_ms: 0,
             initial_branch_heads: HashMap::new(),
+            initial_pulls: HashMap::new(),
             trees: HashMap::from([
                 (
                     BASE_TREE_SHA.to_string(),
@@ -247,6 +259,8 @@ struct MockState {
     branch_rules: BranchRulesReply,
     branch_pr: BranchPrMock,
     branch_heads: Mutex<HashMap<String, String>>,
+    open_pulls: Mutex<HashMap<String, (u64, String, bool)>>,
+    corrupt_pull_remaining: Mutex<bool>,
     next_pr_number: Mutex<u64>,
     commit_counter: Mutex<u64>,
     requests: Mutex<Vec<(String, String)>>,
@@ -467,6 +481,31 @@ async fn handle(
             )
                 .into_response();
         }
+        if path.ends_with("/pulls") {
+            let head_filter = uri.query().and_then(|q| {
+                reqwest::Url::parse(&format!("http://localhost{path}?{q}"))
+                    .ok()?
+                    .query_pairs()
+                    .find(|(k, _)| k == "head")
+                    .map(|(_, v)| v.into_owned())
+            });
+            let branch_filter = head_filter
+                .as_deref()
+                .and_then(|h| h.split_once(':').map(|(_, b)| b));
+            let pulls = state.open_pulls.lock().unwrap();
+            let items: Vec<Value> = pulls
+                .iter()
+                .filter(|(branch, _)| branch_filter.is_none_or(|b| b == branch.as_str()))
+                .map(|(branch, (number, sha, is_open))| {
+                    json!({
+                        "number": number,
+                        "state": if *is_open { "open" } else { "closed" },
+                        "head": { "ref": branch, "sha": sha },
+                    })
+                })
+                .collect();
+            return axum::Json(Value::Array(items)).into_response();
+        }
         if !path.contains("/contents/") && path.split('/').count() == 4 {
             return axum::Json(json!({
                 "default_branch": state.branch_pr.default_branch
@@ -578,6 +617,25 @@ async fn handle(
             let mut next = state.next_pr_number.lock().unwrap();
             let pr_number = *next;
             *next += 1;
+            if let Some(head_branch) = parsed["head"].as_str() {
+                let sha = state
+                    .branch_heads
+                    .lock()
+                    .unwrap()
+                    .get(head_branch)
+                    .cloned()
+                    .unwrap_or_else(|| NEW_COMMIT_SHA.to_string());
+                state
+                    .open_pulls
+                    .lock()
+                    .unwrap()
+                    .insert(head_branch.to_string(), (pr_number, sha, true));
+            }
+            let mut corrupt = state.corrupt_pull_remaining.lock().unwrap();
+            if *corrupt {
+                *corrupt = false;
+                return (StatusCode::CREATED, "{\"number\":truncated").into_response();
+            }
             return (
                 StatusCode::CREATED,
                 axum::Json(json!({"number": pr_number})),
@@ -647,6 +705,8 @@ impl Default for MockSpec {
 
 async fn mock(spec: MockSpec) -> Mock {
     let initial_heads = spec.branch_pr.initial_branch_heads.clone();
+    let initial_pulls = spec.branch_pr.initial_pulls.clone();
+    let corrupt_once = spec.branch_pr.corrupt_pull_once;
     let initial_pr = spec.branch_pr.pr_number;
     let state = Arc::new(MockState {
         base: Mutex::new(String::new()),
@@ -657,6 +717,8 @@ async fn mock(spec: MockSpec) -> Mock {
         branch_rules: spec.branch_rules,
         branch_pr: spec.branch_pr,
         branch_heads: Mutex::new(initial_heads),
+        open_pulls: Mutex::new(initial_pulls),
+        corrupt_pull_remaining: Mutex::new(corrupt_once),
         next_pr_number: Mutex::new(initial_pr),
         commit_counter: Mutex::new(0),
         requests: Mutex::new(Vec::new()),
@@ -736,6 +798,7 @@ async fn exec(su: &PgPool, sql: &str) {
 
 async fn seed(su: &PgPool) -> World {
     for table in [
+        "github_signal_branch_pr_request",
         "github_signal_branch_pr",
         "github_gate_job",
         "github_installation_repository",
@@ -891,6 +954,7 @@ async fn stored_text(su: &PgPool) -> String {
         "SELECT coalesce(string_agg(t::text, E'\n'), '') FROM github_installation_repository t",
         "SELECT coalesce(string_agg(t::text, E'\n'), '') FROM github_gate_job t",
         "SELECT coalesce(string_agg(t::text, E'\n'), '') FROM github_signal_branch_pr t",
+        "SELECT coalesce(string_agg(t::text, E'\n'), '') FROM github_signal_branch_pr_request t",
     ] {
         let text: String = sqlx::query_scalar(sql).fetch_one(su).await.expect(sql);
         all.push_str(&text);
@@ -2838,7 +2902,14 @@ async fn signal_branch_pr_records_row_dedupes_concurrent_requests_and_enforces_r
     assert!(!stored.contains("// concurrent"));
     assert!(!stored.contains(RAW_GITHUB_ERROR_MARKER));
 
-    // 5. RLS isolation: momo_app with workspace B sees 0 rows and cannot write; workspace A sees 1.
+    // 5. RLS isolation & role boundary:
+    //    (a) momo_app (SELECT-only, NOBYPASSRLS): workspace B sees 0, workspace A sees 1,
+    //        and INSERT is refused with 42501.
+    //    (b) momo_worker (BYPASSRLS polling role) holds ZERO direct privileges on both tables.
+    //    (c) momo_github_signal_pr_worker (the ACTUAL write role, NOBYPASSRLS via
+    //        with_worker_github_signal_pr_tx) succeeds for its own workspace and is rejected by
+    //        the RLS policy (`42501` / `row-level security`) for a foreign workspace on BOTH
+    //        `github_signal_branch_pr` and `github_signal_branch_pr_request`.
     let app = momo_app_pool().await;
     let seen_b: i64 = with_tenant_tx(&app, world.b, move |conn| {
         Box::pin(async move {
@@ -2862,17 +2933,17 @@ async fn signal_branch_pr_records_row_dedupes_concurrent_requests_and_enforces_r
     .await
     .expect("app select ws a");
     assert_eq!(seen_a, 1);
-    let write_denied = with_tenant_tx(&app, world.b, move |conn| {
+    let app_write_denied = with_tenant_tx(&app, world.a, move |conn| {
         let ws_a = world.a;
         Box::pin(async move {
             sqlx::query(
                 "INSERT INTO github_signal_branch_pr \
                  (workspace_id, signal_id, repo_id, address_id, branch_name, pr_number, \
                   expected_head_sha, cumulative_files, cumulative_bytes, is_open, \
-                  idempotency_key, request_digest) \
+                  idempotency_key, request_digest, open_phase) \
                  VALUES ($1, $2, 9001, $3, 'oort/signal/1-11111111', 1, \
                          '4444444444444444444444444444444444444444', 1, 10, true, \
-                         'forged', repeat('a', 64))",
+                         'app-forged', repeat('a', 64), 'finalized')",
             )
             .bind(ws_a)
             .bind(Uuid::new_v4())
@@ -2884,7 +2955,169 @@ async fn signal_branch_pr_records_row_dedupes_concurrent_requests_and_enforces_r
         })
     })
     .await;
-    assert!(write_denied.is_err(), "foreign/app write must be refused");
+    assert!(app_write_denied.is_err(), "momo_app write must be refused");
+
+    // (b) Direct momo_worker (BYPASSRLS) has zero privileges on both tables.
+    let worker = momo_worker_pool().await;
+    for table in ["github_signal_branch_pr", "github_signal_branch_pr_request"] {
+        let direct_err = sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {table}"))
+            .fetch_one(&worker)
+            .await
+            .expect_err("BYPASSRLS momo_worker must hold zero direct privileges");
+        let db_err = direct_err.as_database_error().expect("postgres error");
+        assert_eq!(db_err.code().as_deref(), Some("42501"), "{table}: {db_err}");
+    }
+
+    // (c) Actual write role (momo_github_signal_pr_worker): own workspace writes succeed,
+    //     foreign workspace reads return 0 rows, foreign workspace UPDATE/DELETE touch 0 rows,
+    //     and foreign workspace INSERT fails specifically with RLS policy error (42501).
+    let own_sig = Uuid::new_v4();
+    let own_addr = Uuid::new_v4();
+    with_worker_github_signal_pr_tx(&worker, world.a, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO github_signal_branch_pr \
+                 (workspace_id, signal_id, repo_id, address_id, branch_name, pr_number, \
+                  expected_head_sha, cumulative_files, cumulative_bytes, is_open, \
+                  idempotency_key, request_digest, open_phase) \
+                 VALUES ($1, $2, 9001, $3, 'oort/signal/77-11111111', 77, \
+                         '4444444444444444444444444444444444444444', 1, 10, true, \
+                         'own-key', repeat('a', 64), 'finalized')",
+            )
+            .bind(world.a)
+            .bind(own_sig)
+            .bind(own_addr)
+            .execute(&mut *conn)
+            .await?;
+            sqlx::query(
+                "INSERT INTO github_signal_branch_pr_request \
+                 (workspace_id, signal_id, repo_id, idempotency_key, operation, \
+                  request_digest, pr_number, commit_sha, file_count, \
+                  cumulative_files, cumulative_bytes) \
+                 VALUES ($1, $2, 9001, 'own-key', 'open_pr', \
+                         repeat('a', 64), 77, '4444444444444444444444444444444444444444', 1, 1, 10)",
+            )
+            .bind(world.a)
+            .bind(own_sig)
+            .execute(&mut *conn)
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect("write role own-workspace INSERT on both tables must succeed");
+
+    // Foreign workspace read sees 0 rows on both tables and UPDATE/DELETE affect 0 rows.
+    let (foreign_pr_count, foreign_req_count, foreign_updated): (i64, i64, u64) =
+        with_worker_github_signal_pr_tx(&worker, world.b, move |conn| {
+            Box::pin(async move {
+                let pr_cnt: i64 =
+                    sqlx::query_scalar("SELECT COUNT(*) FROM github_signal_branch_pr")
+                        .fetch_one(&mut *conn)
+                        .await?;
+                let req_cnt: i64 =
+                    sqlx::query_scalar("SELECT COUNT(*) FROM github_signal_branch_pr_request")
+                        .fetch_one(&mut *conn)
+                        .await?;
+                let upd = sqlx::query(
+                    "UPDATE github_signal_branch_pr SET is_open = false WHERE signal_id = $1",
+                )
+                .bind(own_sig)
+                .execute(&mut *conn)
+                .await?
+                .rows_affected();
+                Ok((pr_cnt, req_cnt, upd))
+            })
+        })
+        .await
+        .expect("write role foreign-workspace query");
+    assert_eq!(foreign_pr_count, 0);
+    assert_eq!(foreign_req_count, 0);
+    assert_eq!(foreign_updated, 0);
+
+    // Foreign workspace INSERT on github_signal_branch_pr fails specifically by RLS policy.
+    let foreign_pr_err = with_worker_github_signal_pr_tx(&worker, world.b, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO github_signal_branch_pr \
+                 (workspace_id, signal_id, repo_id, address_id, branch_name, pr_number, \
+                  expected_head_sha, cumulative_files, cumulative_bytes, is_open, \
+                  idempotency_key, request_digest, open_phase) \
+                 VALUES ($1, $2, 9001, $3, 'oort/signal/78-22222222', 78, \
+                         '4444444444444444444444444444444444444444', 1, 10, true, \
+                         'foreign-key', repeat('b', 64), 'finalized')",
+            )
+            .bind(world.a)
+            .bind(Uuid::new_v4())
+            .bind(Uuid::new_v4())
+            .execute(conn)
+            .await
+            .map(|_| ())
+            .map_err(momo_db::DbError::from)
+        })
+    })
+    .await
+    .expect_err("write role cross-tenant INSERT on github_signal_branch_pr must fail by RLS");
+    let momo_db::DbError::Sqlx(sqlx_err) = foreign_pr_err else {
+        panic!("expected sqlx error, got {foreign_pr_err:?}");
+    };
+    let db_err = sqlx_err.as_database_error().expect("pg database error");
+    assert_eq!(db_err.code().as_deref(), Some("42501"), "{db_err}");
+    assert!(
+        db_err.message().contains("row-level security"),
+        "expected RLS policy rejection, got: {}",
+        db_err.message()
+    );
+
+    // Foreign workspace INSERT on github_signal_branch_pr_request also fails specifically by RLS.
+    let foreign_req_err = with_worker_github_signal_pr_tx(&worker, world.b, move |conn| {
+        Box::pin(async move {
+            sqlx::query(
+                "INSERT INTO github_signal_branch_pr_request \
+                 (workspace_id, signal_id, repo_id, idempotency_key, operation, \
+                  request_digest, pr_number, commit_sha, file_count, \
+                  cumulative_files, cumulative_bytes) \
+                 VALUES ($1, $2, 9001, 'foreign-req', 'follow_up', \
+                         repeat('b', 64), 77, '5555555555555555555555555555555555555555', 1, 2, 20)",
+            )
+            .bind(world.a)
+            .bind(own_sig)
+            .execute(conn)
+            .await
+            .map(|_| ())
+            .map_err(momo_db::DbError::from)
+        })
+    })
+    .await
+    .expect_err("write role cross-tenant INSERT on github_signal_branch_pr_request must fail by RLS");
+    let momo_db::DbError::Sqlx(sqlx_err) = foreign_req_err else {
+        panic!("expected sqlx error, got {foreign_req_err:?}");
+    };
+    let db_err = sqlx_err.as_database_error().expect("pg database error");
+    assert_eq!(db_err.code().as_deref(), Some("42501"), "{db_err}");
+    assert!(
+        db_err.message().contains("row-level security"),
+        "expected RLS policy rejection, got: {}",
+        db_err.message()
+    );
+
+    // Cleanup synthetic own_sig row via the same write role under own workspace.
+    with_worker_github_signal_pr_tx(&worker, world.a, move |conn| {
+        Box::pin(async move {
+            let deleted = sqlx::query(
+                "DELETE FROM github_signal_branch_pr WHERE workspace_id = $1 AND signal_id = $2",
+            )
+            .bind(world.a)
+            .bind(own_sig)
+            .execute(conn)
+            .await?
+            .rows_affected();
+            assert_eq!(deleted, 1);
+            Ok(())
+        })
+    })
+    .await
+    .expect("own-workspace cleanup");
 }
 
 #[tokio::test]
@@ -3248,4 +3481,736 @@ async fn follow_up_commit_enforces_ownership_open_head_sha_force_false_and_cumul
         Some(GateRefusal::PrClosed)
     );
     assert_eq!(m.requests().len(), reqs_after_ok);
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn follow_up_commits_preserve_prior_open_and_follow_up_idempotency_receipts() {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let world = seed(&su).await;
+    approve_write_grant(&su, 501).await;
+
+    let m = mock(MockSpec {
+        granted: json!({"contents": "write", "pull_requests": "write", "metadata": "read"}),
+        ..MockSpec::default()
+    })
+    .await;
+    let g = gate_with_branch_pr(&m, Some(MASTER), false, true).await;
+    let caller = GateCaller {
+        workspace_id: world.a,
+        run_id: Some(world.run_a),
+    };
+
+    // 1. Open PR (K_open, 1 file, 7 bytes).
+    let open_input = branch_pr_input(
+        "acme/widgets",
+        vec![text_change("src/init.rs", "100644", "init_1\n")],
+    );
+    let GateAnswer::BranchPr(opened) = g
+        .run(&caller, GateJob::OpenBranchPr(open_input.clone()))
+        .await
+        .expect("open PR")
+    else {
+        panic!("expected BranchPr");
+    };
+    let branch = opened.branch.clone();
+    assert_eq!(opened.file_count, 1);
+
+    // 2. Follow-up commit 1 (K_f1, +1 file, +4 bytes -> cumulative 2 files, 11 bytes).
+    let f1_input = AppendBranchCommitInput {
+        repository: "acme/widgets".into(),
+        signal_id: open_input.signal_id,
+        branch: branch.clone(),
+        idempotency_key: "follow-1".into(),
+        commit_message: "first follow-up".into(),
+        extra_deny_paths: vec![],
+        changes: vec![text_change("src/f1.rs", "100644", "one\n")],
+    };
+    let GateAnswer::BranchCommit(applied_1) = g
+        .run(&caller, GateJob::AppendBranchCommit(f1_input.clone()))
+        .await
+        .expect("follow-up 1")
+    else {
+        panic!("expected BranchCommit");
+    };
+    assert_eq!(applied_1.commit_sha, FOLLOW_UP_COMMIT_SHA);
+    assert_eq!(applied_1.cumulative_files, 2);
+    assert_eq!(applied_1.cumulative_bytes, 11);
+
+    // 3. Follow-up commit 2 (K_f2, +1 file, +4 bytes -> cumulative 3 files, 15 bytes).
+    let f2_input = AppendBranchCommitInput {
+        repository: "acme/widgets".into(),
+        signal_id: open_input.signal_id,
+        branch: branch.clone(),
+        idempotency_key: "follow-2".into(),
+        commit_message: "second follow-up".into(),
+        extra_deny_paths: vec![],
+        changes: vec![text_change("src/f2.rs", "100644", "two\n")],
+    };
+    let GateAnswer::BranchCommit(applied_2) = g
+        .run(&caller, GateJob::AppendBranchCommit(f2_input.clone()))
+        .await
+        .expect("follow-up 2")
+    else {
+        panic!("expected BranchCommit");
+    };
+    assert_ne!(applied_2.commit_sha, applied_1.commit_sha);
+    assert_eq!(applied_2.cumulative_files, 3);
+    assert_eq!(applied_2.cumulative_bytes, 15);
+
+    let reqs_after_f2 = m.requests().len();
+    let writes_after_f2 = m.write_bodies().len();
+
+    // 4. Replaying K_open AFTER two follow-up commits still returns the exact original OpenedBranchPr
+    //    (file_count = 1) with 0 GitHub calls and no cumulative change.
+    let GateAnswer::BranchPr(replayed_open) = g
+        .run(&caller, GateJob::OpenBranchPr(open_input.clone()))
+        .await
+        .expect("replay K_open after follow-ups")
+    else {
+        panic!("expected BranchPr");
+    };
+    assert_eq!(replayed_open, opened);
+
+    // 5. Replaying K_open with a different payload is refused with IdempotencyConflict.
+    let mut mutated_open = open_input.clone();
+    mutated_open.changes = vec![text_change("src/init.rs", "100644", "mutated\n")];
+    assert_eq!(
+        g.run(&caller, GateJob::OpenBranchPr(mutated_open))
+            .await
+            .err(),
+        Some(GateRefusal::IdempotencyConflict)
+    );
+
+    // 6. Replaying K_f1 AFTER K_f2 returns K_f1's exact original AppendedBranchCommit
+    //    (commit_sha = FOLLOW_UP_COMMIT_SHA, cumulative_files = 2, cumulative_bytes = 11).
+    let GateAnswer::BranchCommit(replayed_f1) = g
+        .run(&caller, GateJob::AppendBranchCommit(f1_input.clone()))
+        .await
+        .expect("replay K_f1 after K_f2")
+    else {
+        panic!("expected BranchCommit");
+    };
+    assert_eq!(replayed_f1, applied_1);
+
+    // 7. Replaying K_f1 with a different payload is refused with IdempotencyConflict.
+    let mut mutated_f1 = f1_input.clone();
+    mutated_f1.changes = vec![text_change("src/f1.rs", "100644", "altered\n")];
+    assert_eq!(
+        g.run(&caller, GateJob::AppendBranchCommit(mutated_f1))
+            .await
+            .err(),
+        Some(GateRefusal::IdempotencyConflict)
+    );
+
+    // 8. Reusing K_open on AppendBranchCommit or K_f1 on OpenBranchPr is refused with
+    //    IdempotencyConflict.
+    let mut cross_append = f1_input.clone();
+    cross_append.idempotency_key = open_input.idempotency_key.clone();
+    assert_eq!(
+        g.run(&caller, GateJob::AppendBranchCommit(cross_append))
+            .await
+            .err(),
+        Some(GateRefusal::IdempotencyConflict)
+    );
+    let mut cross_open = open_input.clone();
+    cross_open.idempotency_key = f1_input.idempotency_key.clone();
+    assert_eq!(
+        g.run(&caller, GateJob::OpenBranchPr(cross_open))
+            .await
+            .err(),
+        Some(GateRefusal::IdempotencyConflict)
+    );
+
+    // All replays and conflicts did 0 extra GitHub calls/writes, kept 1 PR row, 3 receipts,
+    // and preserved cumulative totals (3 files, 15 bytes) and latest expected_head_sha.
+    assert_eq!(m.requests().len(), reqs_after_f2);
+    assert_eq!(m.write_bodies().len(), writes_after_f2);
+    let (pr_rows, req_rows): (i64, i64) = sqlx::query_as(
+        "SELECT \
+            (SELECT COUNT(*) FROM github_signal_branch_pr WHERE workspace_id = $1 AND signal_id = $2), \
+            (SELECT COUNT(*) FROM github_signal_branch_pr_request WHERE workspace_id = $1 AND signal_id = $2)",
+    )
+    .bind(world.a)
+    .bind(open_input.signal_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(pr_rows, 1, "still exactly 1 PR row");
+    assert_eq!(req_rows, 3, "3 immutable receipts (open_pr + 2 follow_ups)");
+    let (cum_files, cum_bytes, head_sha): (i32, i32, String) = sqlx::query_as(
+        "SELECT cumulative_files, cumulative_bytes, expected_head_sha \
+           FROM github_signal_branch_pr WHERE workspace_id = $1 AND signal_id = $2",
+    )
+    .bind(world.a)
+    .bind(open_input.signal_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(cum_files, 3);
+    assert_eq!(cum_bytes, 15);
+    assert_eq!(head_sha, applied_2.commit_sha);
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL (DATABASE_URL) and openssl"]
+async fn uncertain_open_response_loss_db_finalize_failure_and_late_lease_fencing_preserve_ledger_and_limits(
+) {
+    let _lock = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let world = seed(&su).await;
+    approve_write_grant(&su, 501).await;
+
+    let caller = GateCaller {
+        workspace_id: world.a,
+        run_id: Some(world.run_a),
+    };
+    let addr = Uuid::new_v4();
+
+    // --- 1. Lost CreatePull response: PR created on GitHub, body truncated -> row stays in DB
+    //        as `uncertain`, counts toward PR limits, and same-key retry recovers the SAME row
+    //        without opening a second PR.
+    let m = mock(MockSpec {
+        granted: json!({"contents": "write", "pull_requests": "write", "metadata": "read"}),
+        branch_pr: BranchPrMock {
+            corrupt_pull_once: true,
+            ..BranchPrMock::default()
+        },
+        ..MockSpec::default()
+    })
+    .await;
+    let g = gate_with_branch_pr(&m, Some(MASTER), false, true).await;
+
+    let mut lost_req = branch_pr_input(
+        "acme/widgets",
+        vec![text_change("src/lost.rs", "100644", "lost\n")],
+    );
+    lost_req.address_id = addr;
+    lost_req.signal_number = 1;
+    lost_req.signal_id = Uuid::new_v4();
+    lost_req.idempotency_key = "open-lost-1".into();
+
+    assert_eq!(
+        g.run(&caller, GateJob::OpenBranchPr(lost_req.clone()))
+            .await
+            .err(),
+        Some(GateRefusal::Upstream)
+    );
+    let (phase, pr_num, is_open): (String, Option<i64>, bool) = sqlx::query_as(
+        "SELECT open_phase, pr_number, is_open FROM github_signal_branch_pr \
+          WHERE workspace_id = $1 AND signal_id = $2",
+    )
+    .bind(world.a)
+    .bind(lost_req.signal_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(phase, "uncertain");
+    assert_eq!(pr_num, None);
+    assert!(is_open);
+
+    // Different key on the same signal must NOT delete the uncertain row.
+    let mut other_key = lost_req.clone();
+    other_key.idempotency_key = "open-lost-other-key".into();
+    assert_eq!(
+        g.run(&caller, GateJob::OpenBranchPr(other_key)).await.err(),
+        Some(GateRefusal::BranchExists)
+    );
+
+    // Uncertain row counts toward the daily address limit (5): 4 more PRs succeed, 6th is refused
+    // with PrLimitReached and 0 GitHub calls.
+    for num in 2..=5 {
+        let mut req = branch_pr_input(
+            "acme/widgets",
+            vec![text_change("src/fill.rs", "100644", "ok\n")],
+        );
+        req.address_id = addr;
+        req.signal_number = num;
+        req.signal_id = Uuid::new_v4();
+        req.idempotency_key = format!("fill-{num}");
+        g.run(&caller, GateJob::OpenBranchPr(req))
+            .await
+            .unwrap_or_else(|e| {
+                panic!("PR #{num} should fit within 5 including uncertain row: {e:?}")
+            });
+    }
+    let reqs_at_limit = m.requests().len();
+    let mut sixth = branch_pr_input(
+        "acme/widgets",
+        vec![text_change("src/sixth.rs", "100644", "no\n")],
+    );
+    sixth.address_id = addr;
+    sixth.signal_number = 6;
+    sixth.signal_id = Uuid::new_v4();
+    sixth.idempotency_key = "fill-6".into();
+    assert_eq!(
+        g.run(&caller, GateJob::OpenBranchPr(sixth)).await.err(),
+        Some(GateRefusal::PrLimitReached)
+    );
+    assert_eq!(m.requests().len(), reqs_at_limit);
+
+    // Retrying lost_req recovers PR #345 into the SAME row with 0 extra POST /pulls calls even
+    // while the daily limit is already 5/5!
+    let pulls_before_recover = m
+        .requests()
+        .iter()
+        .filter(|(method, path)| method == "POST" && path.ends_with("/pulls"))
+        .count();
+    let GateAnswer::BranchPr(recovered) = g
+        .run(&caller, GateJob::OpenBranchPr(lost_req.clone()))
+        .await
+        .expect("recover PR after lost response")
+    else {
+        panic!("expected BranchPr");
+    };
+    assert_eq!(recovered.pr_number, 345);
+    assert_eq!(recovered.file_count, 1);
+    let pulls_after_recover = m
+        .requests()
+        .iter()
+        .filter(|(method, path)| method == "POST" && path.ends_with("/pulls"))
+        .count();
+    assert_eq!(
+        pulls_after_recover, pulls_before_recover,
+        "recovery must not create a second PR"
+    );
+    let (phase_after, pr_after): (String, Option<i64>) = sqlx::query_as(
+        "SELECT open_phase, pr_number FROM github_signal_branch_pr \
+          WHERE workspace_id = $1 AND signal_id = $2",
+    )
+    .bind(world.a)
+    .bind(lost_req.signal_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(phase_after, "finalized");
+    assert_eq!(pr_after, Some(345));
+
+    // --- 2. DB finalize failure after PR created on GitHub: expired `uncertain` row is NOT
+    //        deleted and recovers the existing PR #399 with 0 GitHub writes.
+    let db_fail_sig = Uuid::new_v4();
+    let db_fail_addr = Uuid::new_v4();
+    let mut db_fail_req = branch_pr_input(
+        "acme/widgets",
+        vec![text_change("src/dbfail.rs", "100644", "dbfail\n")],
+    );
+    db_fail_req.address_id = db_fail_addr;
+    db_fail_req.signal_number = 77;
+    db_fail_req.signal_id = db_fail_sig;
+    db_fail_req.idempotency_key = "open-dbfail-1".into();
+    let db_fail_branch = format!("oort/signal/77-{}", &db_fail_sig.simple().to_string()[..8]);
+
+    let m_dbfail = mock(MockSpec {
+        granted: json!({"contents": "write", "pull_requests": "write", "metadata": "read"}),
+        branch_pr: BranchPrMock {
+            initial_branch_heads: HashMap::from([(
+                db_fail_branch.clone(),
+                NEW_COMMIT_SHA.to_string(),
+            )]),
+            initial_pulls: HashMap::from([(
+                db_fail_branch.clone(),
+                (399, NEW_COMMIT_SHA.to_string(), true),
+            )]),
+            ..BranchPrMock::default()
+        },
+        ..MockSpec::default()
+    })
+    .await;
+    let g_dbfail = gate_with_branch_pr(&m_dbfail, Some(MASTER), false, true).await;
+
+    // Seed an expired `uncertain` reservation as left behind when DB finalize failed after GitHub
+    // created PR #399, then backdate `in_flight_until` so the lease is expired.
+    let worker = momo_worker_pool().await;
+    {
+        let m_seed = mock(MockSpec {
+            granted: json!({"contents": "write", "pull_requests": "write", "metadata": "read"}),
+            branch_pr: BranchPrMock {
+                corrupt_pull_once: true,
+                pr_number: 399,
+                ..BranchPrMock::default()
+            },
+            ..MockSpec::default()
+        })
+        .await;
+        let g_seed = gate_with_branch_pr(&m_seed, Some(MASTER), false, true).await;
+        assert_eq!(
+            g_seed
+                .run(&caller, GateJob::OpenBranchPr(db_fail_req.clone()))
+                .await
+                .err(),
+            Some(GateRefusal::Upstream)
+        );
+        // Simulate an active lease that expired without clearing (as if DB finalize failed or the
+        // worker crashed right after GitHub 201 Created).
+        sqlx::query(
+            "UPDATE github_signal_branch_pr \
+                SET lease_token = $3, \
+                    in_flight_until = now() - interval '5 minutes' \
+              WHERE workspace_id = $1 AND signal_id = $2",
+        )
+        .bind(world.a)
+        .bind(db_fail_sig)
+        .bind(Uuid::new_v4())
+        .execute(&su)
+        .await
+        .unwrap();
+    }
+
+    let GateAnswer::BranchPr(recovered_dbfail) = g_dbfail
+        .run(&caller, GateJob::OpenBranchPr(db_fail_req.clone()))
+        .await
+        .expect("recover expired uncertain row after DB finalize failure")
+    else {
+        panic!("expected BranchPr");
+    };
+    assert_eq!(recovered_dbfail.pr_number, 399);
+    assert!(
+        m_dbfail.write_bodies().is_empty(),
+        "DB-finalize recovery must do 0 GitHub writes, got {:?}",
+        m_dbfail.write_bodies()
+    );
+
+    // --- 3. Late completion / lease handoff fencing for BOTH open-PR and follow-up commits:
+    //        once Worker 2 reclaims an expired lease with a new lease_token, Worker 1's stale
+    //        mark/release/finalize/commit calls all return false and never touch Worker 2's row.
+    let fence_sig = Uuid::new_v4();
+    let fence_addr = Uuid::new_v4();
+    let fence_branch = format!("oort/signal/88-{}", &fence_sig.simple().to_string()[..8]);
+    let open_digest = "a".repeat(64);
+    let follow_digest = "b".repeat(64);
+
+    let l1 = with_worker_github_signal_pr_tx(&worker, world.a, {
+        let branch = fence_branch.clone();
+        let digest = open_digest.clone();
+        move |conn| {
+            Box::pin(async move {
+                let req = ReserveOpenRequest {
+                    workspace_id: world.a,
+                    signal_id: fence_sig,
+                    repo_id: 9001,
+                    address_id: fence_addr,
+                    branch_name: &branch,
+                    idempotency_key: "fence-open",
+                    request_digest: &digest,
+                    in_flight_seconds: 60,
+                };
+                reserve_signal_branch_pr_in_tx(conn, &req, |_, _| true).await
+            })
+        }
+    })
+    .await
+    .unwrap();
+    let ReserveOpenOutcome::Reserved { lease_token: l1 } = l1 else {
+        panic!("expected Reserved, got {l1:?}");
+    };
+
+    // Expire Worker 1's lease and let Worker 2 reclaim with a new fencing token L2.
+    sqlx::query(
+        "UPDATE github_signal_branch_pr SET in_flight_until = now() - interval '5 seconds' \
+          WHERE workspace_id = $1 AND signal_id = $2",
+    )
+    .bind(world.a)
+    .bind(fence_sig)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    let l2 = with_worker_github_signal_pr_tx(&worker, world.a, {
+        let branch = fence_branch.clone();
+        let digest = open_digest.clone();
+        move |conn| {
+            Box::pin(async move {
+                let req = ReserveOpenRequest {
+                    workspace_id: world.a,
+                    signal_id: fence_sig,
+                    repo_id: 9001,
+                    address_id: fence_addr,
+                    branch_name: &branch,
+                    idempotency_key: "fence-open",
+                    request_digest: &digest,
+                    in_flight_seconds: 60,
+                };
+                reserve_signal_branch_pr_in_tx(conn, &req, |_, _| true).await
+            })
+        }
+    })
+    .await
+    .unwrap();
+    let ReserveOpenOutcome::Recover {
+        lease_token: l2,
+        open_phase: OpenPhase::Reserved,
+        ..
+    } = l2
+    else {
+        panic!("expected Recover(Reserved), got {l2:?}");
+    };
+    assert_ne!(l1, l2);
+
+    // Every stale L1 mutation must be fenced out (returns false) and leave L2 intact.
+    let (stale_mark, stale_release, stale_uncertain, stale_finalize) =
+        with_worker_github_signal_pr_tx(&worker, world.a, {
+            let digest = open_digest.clone();
+            move |conn| {
+                Box::pin(async move {
+                    let m = mark_open_dispatching_in_tx(
+                        conn,
+                        world.a,
+                        fence_sig,
+                        9001,
+                        l1,
+                        NEW_COMMIT_SHA,
+                        1,
+                        10,
+                        60,
+                    )
+                    .await?;
+                    let r = release_signal_branch_pr_reservation_in_tx(
+                        conn, world.a, fence_sig, 9001, l1,
+                    )
+                    .await?;
+                    let u = release_uncertain_open_lease_in_tx(conn, world.a, fence_sig, 9001, l1)
+                        .await?;
+                    let f = finalize_signal_branch_pr_in_tx(
+                        conn,
+                        world.a,
+                        fence_sig,
+                        9001,
+                        l1,
+                        "fence-open",
+                        &digest,
+                        900,
+                        NEW_COMMIT_SHA,
+                        1,
+                        10,
+                        true,
+                    )
+                    .await?;
+                    Ok((m, r, u, f))
+                })
+            }
+        })
+        .await
+        .unwrap();
+    assert!(!stale_mark && !stale_release && !stale_uncertain && !stale_finalize);
+
+    // Worker 2's lease L2 is still active and finalizes cleanly.
+    let l2_done = with_worker_github_signal_pr_tx(&worker, world.a, {
+        let digest = open_digest.clone();
+        move |conn| {
+            Box::pin(async move {
+                let rec = read_signal_branch_pr_in_tx(conn, world.a, fence_sig, 9001)
+                    .await?
+                    .expect("row still exists");
+                assert_eq!(rec.lease_token, Some(l2));
+                assert!(
+                    mark_open_dispatching_in_tx(
+                        conn,
+                        world.a,
+                        fence_sig,
+                        9001,
+                        l2,
+                        NEW_COMMIT_SHA,
+                        1,
+                        10,
+                        60,
+                    )
+                    .await?
+                );
+                finalize_signal_branch_pr_in_tx(
+                    conn,
+                    world.a,
+                    fence_sig,
+                    9001,
+                    l2,
+                    "fence-open",
+                    &digest,
+                    901,
+                    NEW_COMMIT_SHA,
+                    1,
+                    10,
+                    true,
+                )
+                .await
+            })
+        }
+    })
+    .await
+    .unwrap();
+    assert!(l2_done);
+
+    // Same lease-handoff fencing for follow-up commits: F1 expires, F2 claims, stale F1 cannot
+    // mark/release/commit, and F2 commits cleanly.
+    let f1 = with_worker_github_signal_pr_tx(&worker, world.a, {
+        let branch = fence_branch.clone();
+        let digest = follow_digest.clone();
+        move |conn| {
+            Box::pin(async move {
+                claim_follow_up_commit_in_tx(
+                    conn,
+                    world.a,
+                    fence_sig,
+                    9001,
+                    &branch,
+                    "fence-follow-1",
+                    &digest,
+                    1,
+                    5,
+                    60,
+                )
+                .await
+            })
+        }
+    })
+    .await
+    .unwrap();
+    let ClaimFollowUpOutcome::Claimed {
+        lease_token: f1, ..
+    } = f1
+    else {
+        panic!("expected Claimed, got {f1:?}");
+    };
+    sqlx::query(
+        "UPDATE github_signal_branch_pr SET in_flight_until = now() - interval '5 seconds' \
+          WHERE workspace_id = $1 AND signal_id = $2",
+    )
+    .bind(world.a)
+    .bind(fence_sig)
+    .execute(&su)
+    .await
+    .unwrap();
+    let f2 = with_worker_github_signal_pr_tx(&worker, world.a, {
+        let branch = fence_branch.clone();
+        let digest = follow_digest.clone();
+        move |conn| {
+            Box::pin(async move {
+                claim_follow_up_commit_in_tx(
+                    conn,
+                    world.a,
+                    fence_sig,
+                    9001,
+                    &branch,
+                    "fence-follow-1",
+                    &digest,
+                    1,
+                    5,
+                    60,
+                )
+                .await
+            })
+        }
+    })
+    .await
+    .unwrap();
+    let ClaimFollowUpOutcome::Claimed {
+        lease_token: f2, ..
+    } = f2
+    else {
+        panic!("expected Claimed after expiry, got {f2:?}");
+    };
+    assert_ne!(f1, f2);
+
+    let (stale_f_mark, stale_f_rel, stale_f_unc, stale_f_commit) =
+        with_worker_github_signal_pr_tx(&worker, world.a, {
+            let digest = follow_digest.clone();
+            move |conn| {
+                Box::pin(async move {
+                    let m = mark_follow_up_dispatching_in_tx(
+                        conn,
+                        world.a,
+                        fence_sig,
+                        9001,
+                        f1,
+                        NEW_COMMIT_SHA,
+                        FOLLOW_UP_COMMIT_SHA,
+                        1,
+                        5,
+                        60,
+                    )
+                    .await?;
+                    let r = release_follow_up_claim_in_tx(
+                        conn,
+                        world.a,
+                        fence_sig,
+                        9001,
+                        f1,
+                        NEW_COMMIT_SHA,
+                    )
+                    .await?;
+                    let u = release_uncertain_follow_up_lease_in_tx(
+                        conn,
+                        world.a,
+                        fence_sig,
+                        9001,
+                        f1,
+                        NEW_COMMIT_SHA,
+                    )
+                    .await?;
+                    let c = commit_follow_up_in_tx(
+                        conn,
+                        world.a,
+                        fence_sig,
+                        9001,
+                        f1,
+                        NEW_COMMIT_SHA,
+                        FOLLOW_UP_COMMIT_SHA,
+                        1,
+                        2,
+                        15,
+                        901,
+                        "fence-follow-1",
+                        &digest,
+                    )
+                    .await?;
+                    Ok((m, r, u, c))
+                })
+            }
+        })
+        .await
+        .unwrap();
+    assert!(!stale_f_mark && !stale_f_rel && !stale_f_unc && !stale_f_commit);
+
+    let f2_committed = with_worker_github_signal_pr_tx(&worker, world.a, {
+        let digest = follow_digest.clone();
+        move |conn| {
+            Box::pin(async move {
+                assert!(
+                    mark_follow_up_dispatching_in_tx(
+                        conn,
+                        world.a,
+                        fence_sig,
+                        9001,
+                        f2,
+                        NEW_COMMIT_SHA,
+                        FOLLOW_UP_COMMIT_SHA,
+                        1,
+                        5,
+                        60,
+                    )
+                    .await?
+                );
+                commit_follow_up_in_tx(
+                    conn,
+                    world.a,
+                    fence_sig,
+                    9001,
+                    f2,
+                    NEW_COMMIT_SHA,
+                    FOLLOW_UP_COMMIT_SHA,
+                    1,
+                    2,
+                    15,
+                    901,
+                    "fence-follow-1",
+                    &digest,
+                )
+                .await
+            })
+        }
+    })
+    .await
+    .unwrap();
+    assert!(f2_committed);
 }

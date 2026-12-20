@@ -16,7 +16,7 @@
 //! ## What holds
 //!
 //! 1. **One host, through the egress guard, no redirects.** Every request is built from the fixed
-//!    [`GITHUB_API_BASE`] by one function ([`Endpoint`] is the closed list of thirteen endpoints) on a
+//!    [`GITHUB_API_BASE`] by one function ([`Endpoint`] is the closed list of fifteen endpoints) on a
 //!    client [`momo_egress::EgressGuard::client`] built: guarded resolver, no redirect, no proxy.
 //!    [`GithubGate::for_mock_github`] exists for the loopback mock in tests; production code names
 //!    only [`GithubGate::production`] (a walk in this file's tests).
@@ -56,7 +56,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use momo_db::audit::{write_audit, AuditEntry};
-use momo_db::{with_tenant_tx, DbError, PgPool};
+use momo_db::{with_tenant_tx, with_worker_github_signal_pr_tx, DbError, PgPool};
 use momo_egress::{EgressGuard, HostLookup, SystemLookup};
 use momo_settings::github_app::{permissions_grant_both_writes, read_sealed_app_key};
 use momo_settings::github_gate_job::{
@@ -74,10 +74,12 @@ use momo_settings::github_ingress::{
 };
 use momo_settings::github_signal_pr::{
     claim_follow_up_commit_in_tx, commit_follow_up_in_tx, finalize_signal_branch_pr_in_tx,
-    read_signal_branch_pr_in_tx, release_follow_up_claim_in_tx,
-    release_signal_branch_pr_reservation_in_tx, reserve_signal_branch_pr_in_tx,
-    ClaimFollowUpOutcome, ReserveOpenOutcome, ReserveOpenRequest,
-    SIGNAL_BRANCH_PR_IN_FLIGHT_SECONDS,
+    mark_follow_up_dispatching_in_tx, mark_open_dispatching_in_tx, read_signal_branch_pr_in_tx,
+    read_signal_branch_pr_request_in_tx, release_follow_up_claim_in_tx,
+    release_signal_branch_pr_reservation_in_tx, release_uncertain_follow_up_lease_in_tx,
+    release_uncertain_open_lease_in_tx, reserve_signal_branch_pr_in_tx, ClaimFollowUpOutcome,
+    OpenPhase, ReserveOpenOutcome, ReserveOpenRequest, SignalBranchPrRequestReceipt,
+    SIGNAL_BRANCH_PR_IN_FLIGHT_SECONDS, SIGNAL_PR_OP_OPEN,
 };
 use momo_settings::EgressPolicy;
 use momo_webhook::signal_limits::{signal_pr_limit, SignalPrCounts, SignalPrLimitDecision};
@@ -427,13 +429,14 @@ enum Endpoint {
     CreateCommit,
     CreateRef,
     UpdateRef,
+    ListPulls,
     CreatePull,
     RevokeToken,
 }
 
 impl Endpoint {
     #[cfg(test)]
-    const ALL: [Endpoint; 14] = [
+    const ALL: [Endpoint; 15] = [
         Endpoint::Installation,
         Endpoint::AccessTokens,
         Endpoint::Contents,
@@ -446,6 +449,7 @@ impl Endpoint {
         Endpoint::CreateCommit,
         Endpoint::CreateRef,
         Endpoint::UpdateRef,
+        Endpoint::ListPulls,
         Endpoint::CreatePull,
         Endpoint::RevokeToken,
     ];
@@ -458,7 +462,8 @@ impl Endpoint {
             | Endpoint::Repository
             | Endpoint::Branch
             | Endpoint::GitTree
-            | Endpoint::GitBlob => reqwest::Method::GET,
+            | Endpoint::GitBlob
+            | Endpoint::ListPulls => reqwest::Method::GET,
             Endpoint::AccessTokens
             | Endpoint::CreateTree
             | Endpoint::CreateCommit
@@ -484,6 +489,7 @@ impl Endpoint {
             Endpoint::CreateCommit => "/repos/{owner}/{repo}/git/commits",
             Endpoint::CreateRef => "/repos/{owner}/{repo}/git/refs",
             Endpoint::UpdateRef => "/repos/{owner}/{repo}/git/refs/heads/oort/signal/{branch}",
+            Endpoint::ListPulls => "/repos/{owner}/{repo}/pulls",
             Endpoint::CreatePull => "/repos/{owner}/{repo}/pulls",
             Endpoint::RevokeToken => "/installation/token",
         }
@@ -579,6 +585,56 @@ struct Trail {
     branch: Option<String>,
     pr_number: Option<u64>,
     file_count: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RecoverOpenState {
+    pending_head_sha: Option<String>,
+    pending_files: Option<usize>,
+    pending_bytes: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RecoverFollowUpState {
+    pending_head_sha: String,
+    pending_files: usize,
+    pending_bytes: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OpenBranchDone {
+    pr_number: u64,
+    head_sha: String,
+    file_count: usize,
+    effective_bytes: usize,
+    is_open: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OpenBranchFailure {
+    /// Definite failure where GitHub did not open a PR; safe to delete the reservation under the
+    /// matching `lease_token`.
+    Definite(GateRefusal),
+    /// Uncertain outcome (lost response, 5xx, 422, broken 201 body, or recovery probe error):
+    /// keep the row in `open_phase = 'uncertain'` and release only the active lease so PR limits
+    /// continue to count it and the next retry recovers the same row.
+    Uncertain(GateRefusal),
+    /// Another worker took over the fencing `lease_token`; stop without mutating DB.
+    LostLease,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FollowUpFailure {
+    Definite(GateRefusal),
+    Uncertain(GateRefusal),
+    LostLease,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ExistingPullMatch {
+    pr_number: u64,
+    head_sha: Option<String>,
+    is_open: bool,
 }
 
 pub struct GithubGate {
@@ -883,7 +939,8 @@ impl GithubGate {
         };
 
         // Reserve the single (workspace, signal, repo) record, deduplicate idempotent requests
-        // and enforce address-daily / repo-open PR ceilings before minting any GitHub token.
+        // and enforce address-daily / repo-open PR ceilings under the NOBYPASSRLS worker role
+        // before minting any GitHub token.
         let ws = caller.workspace_id;
         let signal_id = input.signal_id;
         let repo_id = repository.repo_id;
@@ -891,7 +948,7 @@ impl GithubGate {
         let branch_for_tx = prepared.branch.clone();
         let key_for_tx = input.idempotency_key.clone();
         let digest_for_tx = prepared.request_digest.clone();
-        let reserved = with_tenant_tx(&self.pool, ws, move |conn| {
+        let reserved = with_worker_github_signal_pr_tx(&self.pool, ws, move |conn| {
             Box::pin(async move {
                 let req = ReserveOpenRequest {
                     workspace_id: ws,
@@ -918,22 +975,21 @@ impl GithubGate {
         .await
         .map_err(|_| unavailable("db"))?;
 
-        match reserved {
-            ReserveOpenOutcome::AlreadyOpened(rec) => {
-                let pr_number = rec.pr_number.ok_or_else(|| unavailable("db"))?;
-                trail.branch = Some(rec.branch_name.clone());
-                trail.pr_number = Some(pr_number);
-                trail.file_count = Some(rec.cumulative_files);
-                trail.bytes = Some(rec.cumulative_bytes);
+        let (lease_token, recover_state) = match reserved {
+            ReserveOpenOutcome::AlreadyOpened(receipt) => {
+                trail.branch = Some(receipt.branch_name.clone());
+                trail.pr_number = Some(receipt.pr_number);
+                trail.file_count = Some(receipt.file_count);
+                trail.bytes = Some(receipt.cumulative_bytes);
                 return Ok(OpenedBranchPr {
                     repository: repository.full_name,
-                    branch: rec.branch_name,
-                    pr_number,
-                    file_count: rec.cumulative_files,
+                    branch: receipt.branch_name,
+                    pr_number: receipt.pr_number,
+                    file_count: receipt.file_count,
                 });
             }
             ReserveOpenOutcome::InFlight => {
-                let rec = self
+                let receipt = self
                     .wait_for_in_flight_open(
                         ws,
                         signal_id,
@@ -942,16 +998,15 @@ impl GithubGate {
                         &prepared.request_digest,
                     )
                     .await?;
-                let pr_number = rec.pr_number.ok_or_else(|| unavailable("db"))?;
-                trail.branch = Some(rec.branch_name.clone());
-                trail.pr_number = Some(pr_number);
-                trail.file_count = Some(rec.cumulative_files);
-                trail.bytes = Some(rec.cumulative_bytes);
+                trail.branch = Some(receipt.branch_name.clone());
+                trail.pr_number = Some(receipt.pr_number);
+                trail.file_count = Some(receipt.file_count);
+                trail.bytes = Some(receipt.cumulative_bytes);
                 return Ok(OpenedBranchPr {
                     repository: repository.full_name,
-                    branch: rec.branch_name,
-                    pr_number,
-                    file_count: rec.cumulative_files,
+                    branch: receipt.branch_name,
+                    pr_number: receipt.pr_number,
+                    file_count: receipt.file_count,
                 });
             }
             ReserveOpenOutcome::IdempotencyConflict => {
@@ -959,26 +1014,47 @@ impl GithubGate {
             }
             ReserveOpenOutcome::BranchExists => return Err(GateRefusal::BranchExists),
             ReserveOpenOutcome::PrLimitReached => return Err(GateRefusal::PrLimitReached),
-            ReserveOpenOutcome::Reserved => {}
-        }
+            ReserveOpenOutcome::Reserved { lease_token } => (lease_token, None),
+            ReserveOpenOutcome::Recover {
+                lease_token,
+                open_phase,
+                pending_head_sha,
+                pending_files,
+                pending_bytes,
+            } => {
+                let recover = (open_phase == OpenPhase::Uncertain).then_some(RecoverOpenState {
+                    pending_head_sha,
+                    pending_files,
+                    pending_bytes,
+                });
+                (lease_token, recover)
+            }
+        };
 
         let opened = self
             .execute_open_branch_pr(
+                ws,
+                signal_id,
                 installation.installation_id,
                 repo_id,
                 (owner, name),
                 &prepared,
+                lease_token,
+                recover_state.as_ref(),
             )
             .await;
 
-        let (pr_number, new_commit_sha, effective_bytes) = match opened {
+        let done = match opened {
             Ok(done) => done,
-            Err(refusal) => {
-                let key = input.idempotency_key.clone();
-                let _ = with_tenant_tx(&self.pool, ws, move |conn| {
+            Err(OpenBranchFailure::Definite(refusal)) => {
+                let _ = with_worker_github_signal_pr_tx(&self.pool, ws, move |conn| {
                     Box::pin(async move {
                         release_signal_branch_pr_reservation_in_tx(
-                            conn, ws, signal_id, repo_id, &key,
+                            conn,
+                            ws,
+                            signal_id,
+                            repo_id,
+                            lease_token,
                         )
                         .await
                     })
@@ -986,23 +1062,49 @@ impl GithubGate {
                 .await;
                 return Err(refusal);
             }
+            Err(OpenBranchFailure::Uncertain(refusal)) => {
+                let _ = with_worker_github_signal_pr_tx(&self.pool, ws, move |conn| {
+                    Box::pin(async move {
+                        release_uncertain_open_lease_in_tx(
+                            conn,
+                            ws,
+                            signal_id,
+                            repo_id,
+                            lease_token,
+                        )
+                        .await
+                    })
+                })
+                .await;
+                return Err(refusal);
+            }
+            Err(OpenBranchFailure::LostLease) => {
+                return Err(unavailable("lease"));
+            }
         };
 
-        let file_count = prepared.changes.len();
         let key = input.idempotency_key.clone();
-        let sha_for_tx = new_commit_sha.clone();
-        let finalized = with_tenant_tx(&self.pool, ws, move |conn| {
+        let digest = prepared.request_digest.clone();
+        let sha_for_tx = done.head_sha.clone();
+        let file_count = done.file_count;
+        let effective_bytes = done.effective_bytes;
+        let pr_number = done.pr_number;
+        let is_open = done.is_open;
+        let finalized = with_worker_github_signal_pr_tx(&self.pool, ws, move |conn| {
             Box::pin(async move {
                 finalize_signal_branch_pr_in_tx(
                     conn,
                     ws,
                     signal_id,
                     repo_id,
+                    lease_token,
                     &key,
+                    &digest,
                     pr_number,
                     &sha_for_tx,
                     file_count,
                     effective_bytes,
+                    is_open,
                 )
                 .await
             })
@@ -1010,7 +1112,7 @@ impl GithubGate {
         .await
         .map_err(|_| unavailable("db"))?;
         if !finalized {
-            return Err(unavailable("db"));
+            return Err(unavailable("lease"));
         }
 
         trail.branch = Some(prepared.branch.clone());
@@ -1025,23 +1127,105 @@ impl GithubGate {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn execute_open_branch_pr(
         &self,
+        workspace_id: Uuid,
+        signal_id: Uuid,
         installation_id: i64,
         repo_id: i64,
         repo: (&str, &str),
         prepared: &branch_pr::PreparedBranchPr,
-    ) -> Result<(u64, String, usize), GateRefusal> {
-        let key = self.app_key().await?;
-        let jwt = key.sign_jwt(chrono::Utc::now().timestamp())?;
+        lease_token: Uuid,
+        recover: Option<&RecoverOpenState>,
+    ) -> Result<OpenBranchDone, OpenBranchFailure> {
+        let wrap_pre_error = |refusal: GateRefusal| {
+            if recover.is_some() {
+                OpenBranchFailure::Uncertain(refusal)
+            } else {
+                OpenBranchFailure::Definite(refusal)
+            }
+        };
+        let key = self.app_key().await.map_err(wrap_pre_error)?;
+        let jwt = key
+            .sign_jwt(chrono::Utc::now().timestamp())
+            .map_err(wrap_pre_error)?;
         drop(key);
         let token = self
             .mint_token(installation_id, repo_id, TokenScope::BranchPrWrite, &jwt)
-            .await?;
+            .await
+            .map_err(wrap_pre_error)?;
         drop(jwt);
-        let opened = self
-            .create_branch_and_pr(&token, installation_id, repo, prepared)
-            .await;
+        let pool = self.pool.clone();
+        let opened = match recover {
+            Some(state) => {
+                self.recover_open_branch_pr_with_fence(
+                    &token,
+                    installation_id,
+                    repo,
+                    prepared,
+                    state,
+                    |sha, files, bytes| {
+                        let pool = pool.clone();
+                        let sha = sha.to_string();
+                        async move {
+                            with_worker_github_signal_pr_tx(&pool, workspace_id, move |conn| {
+                                Box::pin(async move {
+                                    mark_open_dispatching_in_tx(
+                                        conn,
+                                        workspace_id,
+                                        signal_id,
+                                        repo_id,
+                                        lease_token,
+                                        &sha,
+                                        files,
+                                        bytes,
+                                        SIGNAL_BRANCH_PR_IN_FLIGHT_SECONDS,
+                                    )
+                                    .await
+                                })
+                            })
+                            .await
+                            .map_err(|_| unavailable("db"))
+                        }
+                    },
+                )
+                .await
+            }
+            None => {
+                self.create_branch_and_pr_with_fence(
+                    &token,
+                    installation_id,
+                    repo,
+                    prepared,
+                    |sha, files, bytes| {
+                        let pool = pool.clone();
+                        let sha = sha.to_string();
+                        async move {
+                            with_worker_github_signal_pr_tx(&pool, workspace_id, move |conn| {
+                                Box::pin(async move {
+                                    mark_open_dispatching_in_tx(
+                                        conn,
+                                        workspace_id,
+                                        signal_id,
+                                        repo_id,
+                                        lease_token,
+                                        &sha,
+                                        files,
+                                        bytes,
+                                        SIGNAL_BRANCH_PR_IN_FLIGHT_SECONDS,
+                                    )
+                                    .await
+                                })
+                            })
+                            .await
+                            .map_err(|_| unavailable("db"))
+                        }
+                    },
+                )
+                .await
+            }
+        };
         // Every path after a mint revokes — a conflict, upstream error or partial step included.
         self.revoke(&token).await;
         drop(token);
@@ -1055,17 +1239,41 @@ impl GithubGate {
         repo_id: i64,
         idempotency_key: &str,
         request_digest: &str,
-    ) -> Result<momo_settings::github_signal_pr::SignalBranchPrRecord, GateRefusal> {
+    ) -> Result<SignalBranchPrRequestReceipt, GateRefusal> {
         let deadline = tokio::time::Instant::now() + self.timeout;
         loop {
             tokio::time::sleep(Duration::from_millis(25)).await;
-            let row = with_tenant_tx(&self.pool, workspace_id, move |conn| {
-                Box::pin(async move {
-                    read_signal_branch_pr_in_tx(conn, workspace_id, signal_id, repo_id).await
+            let key_for_tx = idempotency_key.to_string();
+            let (receipt, row) =
+                with_worker_github_signal_pr_tx(&self.pool, workspace_id, move |conn| {
+                    Box::pin(async move {
+                        let receipt = read_signal_branch_pr_request_in_tx(
+                            conn,
+                            workspace_id,
+                            signal_id,
+                            repo_id,
+                            &key_for_tx,
+                        )
+                        .await?;
+                        if receipt.is_some() {
+                            return Ok((receipt, None));
+                        }
+                        let row =
+                            read_signal_branch_pr_in_tx(conn, workspace_id, signal_id, repo_id)
+                                .await?;
+                        Ok((None, row))
+                    })
                 })
-            })
-            .await
-            .map_err(|_| unavailable("db"))?;
+                .await
+                .map_err(|_| unavailable("db"))?;
+            if let Some(receipt) = receipt {
+                if receipt.operation != SIGNAL_PR_OP_OPEN
+                    || receipt.request_digest != request_digest
+                {
+                    return Err(GateRefusal::IdempotencyConflict);
+                }
+                return Ok(receipt);
+            }
             let Some(rec) = row else {
                 return Err(GateRefusal::Unavailable);
             };
@@ -1074,9 +1282,6 @@ impl GithubGate {
             }
             if rec.request_digest != request_digest {
                 return Err(GateRefusal::IdempotencyConflict);
-            }
-            if rec.pr_number.is_some() {
-                return Ok(rec);
             }
             if !rec.in_flight_active || tokio::time::Instant::now() >= deadline {
                 return Err(GateRefusal::Unavailable);
@@ -1119,7 +1324,7 @@ impl GithubGate {
         let added_files = prepared.changes.len();
         let min_added_bytes = prepared.total_bytes;
 
-        let claimed = with_tenant_tx(&self.pool, ws, move |conn| {
+        let claimed = with_worker_github_signal_pr_tx(&self.pool, ws, move |conn| {
             Box::pin(async move {
                 claim_follow_up_commit_in_tx(
                     conn,
@@ -1139,7 +1344,7 @@ impl GithubGate {
         .await
         .map_err(|_| unavailable("db"))?;
 
-        let record = match claimed {
+        let (record, lease_token, recover_follow_up) = match claimed {
             ClaimFollowUpOutcome::NotOwned => return Err(GateRefusal::NotPermitted),
             ClaimFollowUpOutcome::PrClosed => return Err(GateRefusal::PrClosed),
             ClaimFollowUpOutcome::IdempotencyConflict => {
@@ -1147,23 +1352,39 @@ impl GithubGate {
             }
             ClaimFollowUpOutcome::TooLarge => return Err(GateRefusal::TooLarge),
             ClaimFollowUpOutcome::InFlightConflict => return Err(GateRefusal::HeadMismatch),
-            ClaimFollowUpOutcome::AlreadyApplied(rec) => {
-                let pr_number = rec.pr_number.ok_or_else(|| unavailable("db"))?;
-                let commit_sha = rec.expected_head_sha.ok_or_else(|| unavailable("db"))?;
-                trail.pr_number = Some(pr_number);
-                trail.file_count = Some(added_files);
-                trail.bytes = Some(rec.cumulative_bytes);
+            ClaimFollowUpOutcome::AlreadyApplied(receipt) => {
+                trail.pr_number = Some(receipt.pr_number);
+                trail.file_count = Some(receipt.file_count);
+                trail.bytes = Some(receipt.cumulative_bytes);
                 return Ok(AppendedBranchCommit {
                     repository: repository.full_name,
-                    branch: rec.branch_name,
-                    pr_number,
-                    commit_sha,
-                    file_count: added_files,
-                    cumulative_files: rec.cumulative_files,
-                    cumulative_bytes: rec.cumulative_bytes,
+                    branch: receipt.branch_name,
+                    pr_number: receipt.pr_number,
+                    commit_sha: receipt.commit_sha,
+                    file_count: receipt.file_count,
+                    cumulative_files: receipt.cumulative_files,
+                    cumulative_bytes: receipt.cumulative_bytes,
                 });
             }
-            ClaimFollowUpOutcome::Claimed(rec) => rec,
+            ClaimFollowUpOutcome::Claimed {
+                record,
+                lease_token,
+            } => (record, lease_token, None),
+            ClaimFollowUpOutcome::Recover {
+                record,
+                lease_token,
+                pending_head_sha,
+                pending_files,
+                pending_bytes,
+            } => (
+                record,
+                lease_token,
+                Some(RecoverFollowUpState {
+                    pending_head_sha,
+                    pending_files,
+                    pending_bytes,
+                }),
+            ),
         };
 
         let expected_old_sha = record
@@ -1173,6 +1394,8 @@ impl GithubGate {
         let pr_number = record.pr_number.ok_or_else(|| unavailable("db"))?;
         let outcome = self
             .execute_follow_up_commit(
+                ws,
+                signal_id,
                 installation.installation_id,
                 repo_id,
                 (owner, name),
@@ -1180,26 +1403,57 @@ impl GithubGate {
                 &expected_old_sha,
                 record.cumulative_files,
                 record.cumulative_bytes,
+                lease_token,
+                recover_follow_up.as_ref(),
             )
             .await;
 
-        let (new_commit_sha, effective_bytes) = match outcome {
+        let (new_commit_sha, applied_files, effective_bytes) = match outcome {
             Ok(done) => done,
-            Err(refusal) => {
+            Err(FollowUpFailure::Definite(refusal)) => {
                 let old_sha = expected_old_sha.clone();
-                let _ = with_tenant_tx(&self.pool, ws, move |conn| {
+                let _ = with_worker_github_signal_pr_tx(&self.pool, ws, move |conn| {
                     Box::pin(async move {
-                        release_follow_up_claim_in_tx(conn, ws, signal_id, repo_id, &old_sha).await
+                        release_follow_up_claim_in_tx(
+                            conn,
+                            ws,
+                            signal_id,
+                            repo_id,
+                            lease_token,
+                            &old_sha,
+                        )
+                        .await
                     })
                 })
                 .await;
                 return Err(refusal);
             }
+            Err(FollowUpFailure::Uncertain(refusal)) => {
+                let old_sha = expected_old_sha.clone();
+                let _ = with_worker_github_signal_pr_tx(&self.pool, ws, move |conn| {
+                    Box::pin(async move {
+                        release_uncertain_follow_up_lease_in_tx(
+                            conn,
+                            ws,
+                            signal_id,
+                            repo_id,
+                            lease_token,
+                            &old_sha,
+                        )
+                        .await
+                    })
+                })
+                .await;
+                return Err(refusal);
+            }
+            Err(FollowUpFailure::LostLease) => {
+                return Err(unavailable("lease"));
+            }
         };
 
         let new_cumulative_files = record
             .cumulative_files
-            .checked_add(added_files)
+            .checked_add(applied_files)
             .ok_or(GateRefusal::TooLarge)?;
         let new_cumulative_bytes = record
             .cumulative_bytes
@@ -1210,17 +1464,20 @@ impl GithubGate {
         let new_sha = new_commit_sha.clone();
         let key = input.idempotency_key.clone();
         let digest = prepared.request_digest.clone();
-        let committed = with_tenant_tx(&self.pool, ws, move |conn| {
+        let committed = with_worker_github_signal_pr_tx(&self.pool, ws, move |conn| {
             Box::pin(async move {
                 commit_follow_up_in_tx(
                     conn,
                     ws,
                     signal_id,
                     repo_id,
+                    lease_token,
                     &old_sha,
                     &new_sha,
+                    applied_files,
                     new_cumulative_files,
                     new_cumulative_bytes,
+                    pr_number,
                     &key,
                     &digest,
                 )
@@ -1230,18 +1487,18 @@ impl GithubGate {
         .await
         .map_err(|_| unavailable("db"))?;
         if !committed {
-            return Err(unavailable("db"));
+            return Err(unavailable("lease"));
         }
 
         trail.pr_number = Some(pr_number);
-        trail.file_count = Some(added_files);
+        trail.file_count = Some(applied_files);
         trail.bytes = Some(effective_bytes);
         Ok(AppendedBranchCommit {
             repository: repository.full_name,
             branch: prepared.branch,
             pr_number,
             commit_sha: new_commit_sha,
-            file_count: added_files,
+            file_count: applied_files,
             cumulative_files: new_cumulative_files,
             cumulative_bytes: new_cumulative_bytes,
         })
@@ -1250,6 +1507,8 @@ impl GithubGate {
     #[allow(clippy::too_many_arguments)]
     async fn execute_follow_up_commit(
         &self,
+        workspace_id: Uuid,
+        signal_id: Uuid,
         installation_id: i64,
         repo_id: i64,
         repo: (&str, &str),
@@ -1257,16 +1516,30 @@ impl GithubGate {
         expected_head_sha: &str,
         prior_files: usize,
         prior_bytes: usize,
-    ) -> Result<(String, usize), GateRefusal> {
-        let key = self.app_key().await?;
-        let jwt = key.sign_jwt(chrono::Utc::now().timestamp())?;
+        lease_token: Uuid,
+        recover: Option<&RecoverFollowUpState>,
+    ) -> Result<(String, usize, usize), FollowUpFailure> {
+        let wrap_pre_error = |refusal: GateRefusal| {
+            if recover.is_some() {
+                FollowUpFailure::Uncertain(refusal)
+            } else {
+                FollowUpFailure::Definite(refusal)
+            }
+        };
+        let key = self.app_key().await.map_err(wrap_pre_error)?;
+        let jwt = key
+            .sign_jwt(chrono::Utc::now().timestamp())
+            .map_err(wrap_pre_error)?;
         drop(key);
         let token = self
             .mint_token(installation_id, repo_id, TokenScope::BranchPrWrite, &jwt)
-            .await?;
+            .await
+            .map_err(wrap_pre_error)?;
         drop(jwt);
+        let pool = self.pool.clone();
+        let old_sha = expected_head_sha.to_string();
         let appended = self
-            .append_commit_to_branch(
+            .append_commit_to_branch_with_fence(
                 &token,
                 installation_id,
                 repo,
@@ -1274,6 +1547,33 @@ impl GithubGate {
                 expected_head_sha,
                 prior_files,
                 prior_bytes,
+                recover,
+                |pending_sha, files, bytes| {
+                    let pool = pool.clone();
+                    let old_sha = old_sha.clone();
+                    let pending_sha = pending_sha.to_string();
+                    async move {
+                        with_worker_github_signal_pr_tx(&pool, workspace_id, move |conn| {
+                            Box::pin(async move {
+                                mark_follow_up_dispatching_in_tx(
+                                    conn,
+                                    workspace_id,
+                                    signal_id,
+                                    repo_id,
+                                    lease_token,
+                                    &old_sha,
+                                    &pending_sha,
+                                    files,
+                                    bytes,
+                                    SIGNAL_BRANCH_PR_IN_FLIGHT_SECONDS,
+                                )
+                                .await
+                            })
+                        })
+                        .await
+                        .map_err(|_| unavailable("db"))
+                    }
+                },
             )
             .await;
         self.revoke(&token).await;
@@ -1282,7 +1582,7 @@ impl GithubGate {
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn append_commit_to_branch(
+    async fn append_commit_to_branch_with_fence<F, Fut>(
         &self,
         token: &InstallationToken,
         installation_id: i64,
@@ -1291,12 +1591,26 @@ impl GithubGate {
         expected_head_sha: &str,
         prior_files: usize,
         prior_bytes: usize,
-    ) -> Result<(String, usize), GateRefusal> {
+        recover: Option<&RecoverFollowUpState>,
+        before_ref_update: F,
+    ) -> Result<(String, usize, usize), FollowUpFailure>
+    where
+        F: FnOnce(&str, usize, usize) -> Fut,
+        Fut: std::future::Future<Output = Result<bool, GateRefusal>>,
+    {
         if !prepared.branch.starts_with(SIGNAL_BRANCH_PREFIX) || !ref_is_plain(&prepared.branch) {
-            return Err(GateRefusal::InvalidInput);
+            return Err(FollowUpFailure::Definite(GateRefusal::InvalidInput));
         }
-        // 1. Read the recorded signal branch's current head and tree; refuse with 0 writes if
-        //    the current head drifted from the recorded expected SHA.
+        let wrap_probe_err = |refusal: GateRefusal| {
+            if recover.is_some() {
+                FollowUpFailure::Uncertain(refusal)
+            } else {
+                FollowUpFailure::Definite(refusal)
+            }
+        };
+        // 1. Read the recorded signal branch's current head and tree. When recovering an
+        //    uncertain PATCH, if GitHub already moved to `pending_head_sha`, confirm without
+        //    writing again; otherwise refuse with 0 writes on drift.
         let branch_resp = self
             .send(
                 Endpoint::Branch,
@@ -1305,27 +1619,37 @@ impl GithubGate {
                 None,
                 "application/vnd.github+json",
             )
-            .await?;
+            .await
+            .map_err(wrap_probe_err)?;
         let branch_json = match branch_resp.status().as_u16() {
-            200 => read_json(branch_resp).await?,
-            403 => return Err(GateRefusal::NotPermitted),
-            404 => return Err(GateRefusal::NotFound),
-            _ => return Err(GateRefusal::Upstream),
+            200 => read_json(branch_resp).await.map_err(wrap_probe_err)?,
+            403 => return Err(wrap_probe_err(GateRefusal::NotPermitted)),
+            404 => return Err(wrap_probe_err(GateRefusal::NotFound)),
+            _ => return Err(wrap_probe_err(GateRefusal::Upstream)),
         };
         let current_head_sha = branch_json
             .pointer("/commit/sha")
             .and_then(Value::as_str)
             .filter(|sha| branch_pr::is_git_sha_hex(sha))
-            .ok_or(GateRefusal::Upstream)?
+            .ok_or_else(|| wrap_probe_err(GateRefusal::Upstream))?
             .to_ascii_lowercase();
+        if let Some(state) = recover {
+            if current_head_sha == state.pending_head_sha {
+                return Ok((
+                    state.pending_head_sha.clone(),
+                    state.pending_files,
+                    state.pending_bytes,
+                ));
+            }
+        }
         if current_head_sha != expected_head_sha {
-            return Err(GateRefusal::HeadMismatch);
+            return Err(FollowUpFailure::Definite(GateRefusal::HeadMismatch));
         }
         let base_tree_sha = branch_json
             .pointer("/commit/commit/tree/sha")
             .and_then(Value::as_str)
             .filter(|sha| branch_pr::is_git_sha_hex(sha))
-            .ok_or(GateRefusal::Upstream)?
+            .ok_or(FollowUpFailure::Definite(GateRefusal::Upstream))?
             .to_string();
 
         // 2. Verify target paths against the branch's current tree and enforce cumulative PR
@@ -1339,15 +1663,17 @@ impl GithubGate {
                 &prepared.changes,
                 prepared.total_bytes,
             )
-            .await?;
+            .await
+            .map_err(FollowUpFailure::Definite)?;
+        let added_files = prepared.changes.len();
         let total_files = prior_files
-            .checked_add(prepared.changes.len())
-            .ok_or(GateRefusal::TooLarge)?;
+            .checked_add(added_files)
+            .ok_or(FollowUpFailure::Definite(GateRefusal::TooLarge))?;
         let total_bytes = prior_bytes
             .checked_add(effective_bytes)
-            .ok_or(GateRefusal::TooLarge)?;
+            .ok_or(FollowUpFailure::Definite(GateRefusal::TooLarge))?;
         if total_files > MAX_BRANCH_PR_FILES || total_bytes > MAX_BRANCH_PR_BYTES {
-            return Err(GateRefusal::TooLarge);
+            return Err(FollowUpFailure::Definite(GateRefusal::TooLarge));
         }
 
         // 3. Create tree and commit parented on the verified head SHA.
@@ -1382,17 +1708,20 @@ impl GithubGate {
                 Some(&tree_body),
                 "application/vnd.github+json",
             )
-            .await?;
+            .await
+            .map_err(FollowUpFailure::Definite)?;
         let tree_json = match tree_resp.status().as_u16() {
-            201 => read_json(tree_resp).await?,
-            403 => return Err(GateRefusal::NotPermitted),
-            _ => return Err(GateRefusal::Upstream),
+            201 => read_json(tree_resp)
+                .await
+                .map_err(FollowUpFailure::Definite)?,
+            403 => return Err(FollowUpFailure::Definite(GateRefusal::NotPermitted)),
+            _ => return Err(FollowUpFailure::Definite(GateRefusal::Upstream)),
         };
         let new_tree_sha = tree_json
             .get("sha")
             .and_then(Value::as_str)
             .filter(|sha| branch_pr::is_git_sha_hex(sha))
-            .ok_or(GateRefusal::Upstream)?
+            .ok_or(FollowUpFailure::Definite(GateRefusal::Upstream))?
             .to_string();
 
         let commit_body = json!({
@@ -1408,18 +1737,29 @@ impl GithubGate {
                 Some(&commit_body),
                 "application/vnd.github+json",
             )
-            .await?;
+            .await
+            .map_err(FollowUpFailure::Definite)?;
         let commit_json = match commit_resp.status().as_u16() {
-            201 => read_json(commit_resp).await?,
-            403 => return Err(GateRefusal::NotPermitted),
-            _ => return Err(GateRefusal::Upstream),
+            201 => read_json(commit_resp)
+                .await
+                .map_err(FollowUpFailure::Definite)?,
+            403 => return Err(FollowUpFailure::Definite(GateRefusal::NotPermitted)),
+            _ => return Err(FollowUpFailure::Definite(GateRefusal::Upstream)),
         };
         let new_commit_sha = commit_json
             .get("sha")
             .and_then(Value::as_str)
             .filter(|sha| branch_pr::is_git_sha_hex(sha))
-            .ok_or(GateRefusal::Upstream)?
+            .ok_or(FollowUpFailure::Definite(GateRefusal::Upstream))?
             .to_ascii_lowercase();
+
+        // Fence and renew the lease right before advancing the ref on GitHub.
+        let still_owner = before_ref_update(&new_commit_sha, added_files, effective_bytes)
+            .await
+            .map_err(FollowUpFailure::Definite)?;
+        if !still_owner {
+            return Err(FollowUpFailure::LostLease);
+        }
 
         // 4. Advance the recorded `oort/signal/…` ref — the ONLY ref-update call site in the
         //    worker binary, always fast-forward (`force: false`).
@@ -1435,16 +1775,18 @@ impl GithubGate {
                 Some(&update_body),
                 "application/vnd.github+json",
             )
-            .await?;
+            .await
+            .map_err(FollowUpFailure::Uncertain)?;
         match update_resp.status().as_u16() {
-            200 => Ok((new_commit_sha, effective_bytes)),
-            422 => Err(GateRefusal::HeadMismatch),
-            403 => Err(GateRefusal::NotPermitted),
-            404 => Err(GateRefusal::NotFound),
-            _ => Err(GateRefusal::Upstream),
+            200 => Ok((new_commit_sha, added_files, effective_bytes)),
+            422 => Err(FollowUpFailure::Definite(GateRefusal::HeadMismatch)),
+            403 => Err(FollowUpFailure::Definite(GateRefusal::NotPermitted)),
+            404 => Err(FollowUpFailure::Definite(GateRefusal::NotFound)),
+            _ => Err(FollowUpFailure::Uncertain(GateRefusal::Upstream)),
         }
     }
 
+    #[cfg(test)]
     async fn create_branch_and_pr(
         &self,
         token: &InstallationToken,
@@ -1452,8 +1794,260 @@ impl GithubGate {
         repo: (&str, &str),
         prepared: &branch_pr::PreparedBranchPr,
     ) -> Result<(u64, String, usize), GateRefusal> {
+        let done = self
+            .create_branch_and_pr_with_fence(
+                token,
+                installation_id,
+                repo,
+                prepared,
+                |_, _, _| async { Ok(true) },
+            )
+            .await
+            .map_err(|failure| match failure {
+                OpenBranchFailure::Definite(r) | OpenBranchFailure::Uncertain(r) => r,
+                OpenBranchFailure::LostLease => GateRefusal::Unavailable,
+            })?;
+        Ok((done.pr_number, done.head_sha, done.effective_bytes))
+    }
+
+    async fn lookup_existing_pull(
+        &self,
+        token: &InstallationToken,
+        installation_id: i64,
+        repo: (&str, &str),
+        branch: &str,
+    ) -> Result<Option<ExistingPullMatch>, GateRefusal> {
+        let resp = self
+            .send(
+                Endpoint::ListPulls,
+                &Target::repo(installation_id, repo, Some(branch)),
+                Credential::Installation(token),
+                None,
+                "application/vnd.github+json",
+            )
+            .await?;
+        let json = match resp.status().as_u16() {
+            200 => read_json(resp).await?,
+            403 => return Err(GateRefusal::NotPermitted),
+            404 => return Err(GateRefusal::NotFound),
+            _ => return Err(GateRefusal::Upstream),
+        };
+        parse_existing_pull_for_branch(&json, branch)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn submit_pull_request(
+        &self,
+        token: &InstallationToken,
+        installation_id: i64,
+        repo: (&str, &str),
+        prepared: &branch_pr::PreparedBranchPr,
+        default_branch: &str,
+        head_sha: String,
+        file_count: usize,
+        effective_bytes: usize,
+        allow_definite_release: bool,
+    ) -> Result<OpenBranchDone, OpenBranchFailure> {
+        let repo_target = Target::repo(installation_id, repo, None);
+        let pr_body = json!({
+            "title": prepared.pr_title,
+            "head": prepared.branch,
+            "base": default_branch,
+            "body": prepared.pr_body,
+        });
+        let pr_resp = self
+            .send(
+                Endpoint::CreatePull,
+                &repo_target,
+                Credential::Installation(token),
+                Some(&pr_body),
+                "application/vnd.github+json",
+            )
+            .await
+            .map_err(OpenBranchFailure::Uncertain)?;
+        let pr_json = match pr_resp.status().as_u16() {
+            201 => read_json(pr_resp)
+                .await
+                .map_err(OpenBranchFailure::Uncertain)?,
+            400 | 401 | 403 => {
+                let refusal = if pr_resp.status().as_u16() == 403 {
+                    GateRefusal::NotPermitted
+                } else {
+                    GateRefusal::Upstream
+                };
+                if allow_definite_release {
+                    return Err(OpenBranchFailure::Definite(refusal));
+                }
+                return Err(OpenBranchFailure::Uncertain(refusal));
+            }
+            404 => {
+                if allow_definite_release {
+                    return Err(OpenBranchFailure::Definite(GateRefusal::NotFound));
+                }
+                return Err(OpenBranchFailure::Uncertain(GateRefusal::NotFound));
+            }
+            _ => return Err(OpenBranchFailure::Uncertain(GateRefusal::Upstream)),
+        };
+        let pr_number = pr_json
+            .get("number")
+            .and_then(Value::as_u64)
+            .filter(|&n| n > 0)
+            .ok_or(OpenBranchFailure::Uncertain(GateRefusal::Upstream))?;
+        Ok(OpenBranchDone {
+            pr_number,
+            head_sha,
+            file_count,
+            effective_bytes,
+            is_open: true,
+        })
+    }
+
+    async fn recover_open_branch_pr_with_fence<F, Fut>(
+        &self,
+        token: &InstallationToken,
+        installation_id: i64,
+        repo: (&str, &str),
+        prepared: &branch_pr::PreparedBranchPr,
+        state: &RecoverOpenState,
+        before_ref_write: F,
+    ) -> Result<OpenBranchDone, OpenBranchFailure>
+    where
+        F: FnOnce(&str, usize, usize) -> Fut,
+        Fut: std::future::Future<Output = Result<bool, GateRefusal>>,
+    {
         if !prepared.branch.starts_with(SIGNAL_BRANCH_PREFIX) || !ref_is_plain(&prepared.branch) {
-            return Err(GateRefusal::InvalidInput);
+            return Err(OpenBranchFailure::Uncertain(GateRefusal::InvalidInput));
+        }
+        // 1. Check whether GitHub already opened the PR for `prepared.branch` (0 writes).
+        if let Some(existing) = self
+            .lookup_existing_pull(token, installation_id, repo, &prepared.branch)
+            .await
+            .map_err(OpenBranchFailure::Uncertain)?
+        {
+            let head_sha = existing
+                .head_sha
+                .or_else(|| state.pending_head_sha.clone())
+                .ok_or(OpenBranchFailure::Uncertain(GateRefusal::Upstream))?;
+            let file_count = state.pending_files.unwrap_or(prepared.changes.len());
+            let effective_bytes = state.pending_bytes.unwrap_or(prepared.total_bytes);
+            return Ok(OpenBranchDone {
+                pr_number: existing.pr_number,
+                head_sha,
+                file_count,
+                effective_bytes,
+                is_open: existing.is_open,
+            });
+        }
+
+        // 2. GitHub confirmed 0 PRs exist for `prepared.branch`. Check whether our prior attempt
+        //    already created the branch ref (matching `pending_head_sha`) or whether neither
+        //    branch nor PR exists yet.
+        let repo_target = Target::repo(installation_id, repo, None);
+        let repo_resp = self
+            .send(
+                Endpoint::Repository,
+                &repo_target,
+                Credential::Installation(token),
+                None,
+                "application/vnd.github+json",
+            )
+            .await
+            .map_err(OpenBranchFailure::Uncertain)?;
+        let repo_json = match repo_resp.status().as_u16() {
+            200 => read_json(repo_resp)
+                .await
+                .map_err(OpenBranchFailure::Uncertain)?,
+            403 => return Err(OpenBranchFailure::Uncertain(GateRefusal::NotPermitted)),
+            404 => return Err(OpenBranchFailure::Uncertain(GateRefusal::NotFound)),
+            _ => return Err(OpenBranchFailure::Uncertain(GateRefusal::Upstream)),
+        };
+        let default_branch = repo_json
+            .get("default_branch")
+            .and_then(Value::as_str)
+            .filter(|branch| ref_is_plain(branch))
+            .ok_or(OpenBranchFailure::Uncertain(GateRefusal::Upstream))?
+            .to_string();
+        if default_branch == prepared.branch {
+            return Err(OpenBranchFailure::Definite(GateRefusal::BranchExists));
+        }
+
+        let exists_resp = self
+            .send(
+                Endpoint::Branch,
+                &Target::repo(installation_id, repo, Some(&prepared.branch)),
+                Credential::Installation(token),
+                None,
+                "application/vnd.github+json",
+            )
+            .await
+            .map_err(OpenBranchFailure::Uncertain)?;
+        match exists_resp.status().as_u16() {
+            200 => {
+                let branch_json = read_json(exists_resp)
+                    .await
+                    .map_err(OpenBranchFailure::Uncertain)?;
+                let branch_sha = branch_json
+                    .pointer("/commit/sha")
+                    .and_then(Value::as_str)
+                    .filter(|sha| branch_pr::is_git_sha_hex(sha))
+                    .ok_or(OpenBranchFailure::Uncertain(GateRefusal::Upstream))?
+                    .to_ascii_lowercase();
+                if state.pending_head_sha.as_deref() == Some(branch_sha.as_str()) {
+                    let file_count = state.pending_files.unwrap_or(prepared.changes.len());
+                    let effective_bytes = state.pending_bytes.unwrap_or(prepared.total_bytes);
+                    let still_owner = before_ref_write(&branch_sha, file_count, effective_bytes)
+                        .await
+                        .map_err(OpenBranchFailure::Uncertain)?;
+                    if !still_owner {
+                        return Err(OpenBranchFailure::LostLease);
+                    }
+                    return self
+                        .submit_pull_request(
+                            token,
+                            installation_id,
+                            repo,
+                            prepared,
+                            &default_branch,
+                            branch_sha,
+                            file_count,
+                            effective_bytes,
+                            true,
+                        )
+                        .await;
+                }
+                // Confirmed 0 PRs exist and the branch head does not match our pending commit.
+                Err(OpenBranchFailure::Definite(GateRefusal::BranchExists))
+            }
+            404 => {
+                // Confirmed neither PR nor branch exists on GitHub: run the full create path.
+                self.create_branch_and_pr_with_fence(
+                    token,
+                    installation_id,
+                    repo,
+                    prepared,
+                    before_ref_write,
+                )
+                .await
+            }
+            403 => Err(OpenBranchFailure::Uncertain(GateRefusal::NotPermitted)),
+            _ => Err(OpenBranchFailure::Uncertain(GateRefusal::Upstream)),
+        }
+    }
+
+    async fn create_branch_and_pr_with_fence<F, Fut>(
+        &self,
+        token: &InstallationToken,
+        installation_id: i64,
+        repo: (&str, &str),
+        prepared: &branch_pr::PreparedBranchPr,
+        before_ref_write: F,
+    ) -> Result<OpenBranchDone, OpenBranchFailure>
+    where
+        F: FnOnce(&str, usize, usize) -> Fut,
+        Fut: std::future::Future<Output = Result<bool, GateRefusal>>,
+    {
+        if !prepared.branch.starts_with(SIGNAL_BRANCH_PREFIX) || !ref_is_plain(&prepared.branch) {
+            return Err(OpenBranchFailure::Definite(GateRefusal::InvalidInput));
         }
         let repo_target = Target::repo(installation_id, repo, None);
         // 1. Read the repository's default branch directly from GitHub (never caller-supplied).
@@ -1465,21 +2059,24 @@ impl GithubGate {
                 None,
                 "application/vnd.github+json",
             )
-            .await?;
+            .await
+            .map_err(OpenBranchFailure::Definite)?;
         let repo_json = match repo_resp.status().as_u16() {
-            200 => read_json(repo_resp).await?,
-            403 => return Err(GateRefusal::NotPermitted),
-            404 => return Err(GateRefusal::NotFound),
-            _ => return Err(GateRefusal::Upstream),
+            200 => read_json(repo_resp)
+                .await
+                .map_err(OpenBranchFailure::Definite)?,
+            403 => return Err(OpenBranchFailure::Definite(GateRefusal::NotPermitted)),
+            404 => return Err(OpenBranchFailure::Definite(GateRefusal::NotFound)),
+            _ => return Err(OpenBranchFailure::Definite(GateRefusal::Upstream)),
         };
         let default_branch = repo_json
             .get("default_branch")
             .and_then(Value::as_str)
             .filter(|branch| ref_is_plain(branch))
-            .ok_or(GateRefusal::Upstream)?
+            .ok_or(OpenBranchFailure::Definite(GateRefusal::Upstream))?
             .to_string();
         if default_branch == prepared.branch {
-            return Err(GateRefusal::BranchExists);
+            return Err(OpenBranchFailure::Definite(GateRefusal::BranchExists));
         }
 
         // 2. Read the default branch's current head commit SHA and base tree SHA.
@@ -1491,24 +2088,27 @@ impl GithubGate {
                 None,
                 "application/vnd.github+json",
             )
-            .await?;
+            .await
+            .map_err(OpenBranchFailure::Definite)?;
         let base_json = match base_resp.status().as_u16() {
-            200 => read_json(base_resp).await?,
-            403 => return Err(GateRefusal::NotPermitted),
-            404 => return Err(GateRefusal::NotFound),
-            _ => return Err(GateRefusal::Upstream),
+            200 => read_json(base_resp)
+                .await
+                .map_err(OpenBranchFailure::Definite)?,
+            403 => return Err(OpenBranchFailure::Definite(GateRefusal::NotPermitted)),
+            404 => return Err(OpenBranchFailure::Definite(GateRefusal::NotFound)),
+            _ => return Err(OpenBranchFailure::Definite(GateRefusal::Upstream)),
         };
         let base_commit_sha = base_json
             .pointer("/commit/sha")
             .and_then(Value::as_str)
             .filter(|sha| branch_pr::is_git_sha_hex(sha))
-            .ok_or(GateRefusal::Upstream)?
+            .ok_or(OpenBranchFailure::Definite(GateRefusal::Upstream))?
             .to_string();
         let base_tree_sha = base_json
             .pointer("/commit/commit/tree/sha")
             .and_then(Value::as_str)
             .filter(|sha| branch_pr::is_git_sha_hex(sha))
-            .ok_or(GateRefusal::Upstream)?
+            .ok_or(OpenBranchFailure::Definite(GateRefusal::Upstream))?
             .to_string();
 
         // 3. Refuse before any GitHub write if the server-named branch already exists.
@@ -1520,12 +2120,13 @@ impl GithubGate {
                 None,
                 "application/vnd.github+json",
             )
-            .await?;
+            .await
+            .map_err(OpenBranchFailure::Definite)?;
         match exists_resp.status().as_u16() {
-            200 => return Err(GateRefusal::BranchExists),
+            200 => return Err(OpenBranchFailure::Definite(GateRefusal::BranchExists)),
             404 => {}
-            403 => return Err(GateRefusal::NotPermitted),
-            _ => return Err(GateRefusal::Upstream),
+            403 => return Err(OpenBranchFailure::Definite(GateRefusal::NotPermitted)),
+            _ => return Err(OpenBranchFailure::Definite(GateRefusal::Upstream)),
         }
 
         // 4. Verify every target path and ancestor against the default branch's base tree before
@@ -1541,7 +2142,8 @@ impl GithubGate {
                 &prepared.changes,
                 prepared.total_bytes,
             )
-            .await?;
+            .await
+            .map_err(OpenBranchFailure::Definite)?;
 
         // 5. Create the new tree (text files 100644/100755 create/modify, or sha=null delete).
         let tree_entries: Vec<Value> = prepared
@@ -1574,17 +2176,20 @@ impl GithubGate {
                 Some(&tree_body),
                 "application/vnd.github+json",
             )
-            .await?;
+            .await
+            .map_err(OpenBranchFailure::Definite)?;
         let tree_json = match tree_resp.status().as_u16() {
-            201 => read_json(tree_resp).await?,
-            403 => return Err(GateRefusal::NotPermitted),
-            _ => return Err(GateRefusal::Upstream),
+            201 => read_json(tree_resp)
+                .await
+                .map_err(OpenBranchFailure::Definite)?,
+            403 => return Err(OpenBranchFailure::Definite(GateRefusal::NotPermitted)),
+            _ => return Err(OpenBranchFailure::Definite(GateRefusal::Upstream)),
         };
         let new_tree_sha = tree_json
             .get("sha")
             .and_then(Value::as_str)
             .filter(|sha| branch_pr::is_git_sha_hex(sha))
-            .ok_or(GateRefusal::Upstream)?
+            .ok_or(OpenBranchFailure::Definite(GateRefusal::Upstream))?
             .to_string();
 
         // 6. Create the commit parented on the default branch's current head.
@@ -1601,18 +2206,31 @@ impl GithubGate {
                 Some(&commit_body),
                 "application/vnd.github+json",
             )
-            .await?;
+            .await
+            .map_err(OpenBranchFailure::Definite)?;
         let commit_json = match commit_resp.status().as_u16() {
-            201 => read_json(commit_resp).await?,
-            403 => return Err(GateRefusal::NotPermitted),
-            _ => return Err(GateRefusal::Upstream),
+            201 => read_json(commit_resp)
+                .await
+                .map_err(OpenBranchFailure::Definite)?,
+            403 => return Err(OpenBranchFailure::Definite(GateRefusal::NotPermitted)),
+            _ => return Err(OpenBranchFailure::Definite(GateRefusal::Upstream)),
         };
         let new_commit_sha = commit_json
             .get("sha")
             .and_then(Value::as_str)
             .filter(|sha| branch_pr::is_git_sha_hex(sha))
-            .ok_or(GateRefusal::Upstream)?
+            .ok_or(OpenBranchFailure::Definite(GateRefusal::Upstream))?
             .to_ascii_lowercase();
+
+        // Fence and persist pending commit metadata + renew the lease right before CreateRef /
+        // CreatePull so a slow worker whose lease was handed off stops before any ref or PR write.
+        let file_count = prepared.changes.len();
+        let still_owner = before_ref_write(&new_commit_sha, file_count, effective_bytes)
+            .await
+            .map_err(OpenBranchFailure::Definite)?;
+        if !still_owner {
+            return Err(OpenBranchFailure::LostLease);
+        }
 
         // 7. Create the new branch ref — the ONLY ref-write call site in the worker binary.
         let ref_body = json!({
@@ -1627,41 +2245,29 @@ impl GithubGate {
                 Some(&ref_body),
                 "application/vnd.github+json",
             )
-            .await?;
+            .await
+            .map_err(OpenBranchFailure::Uncertain)?;
         match ref_resp.status().as_u16() {
             201 => {}
-            422 => return Err(GateRefusal::BranchExists),
-            403 => return Err(GateRefusal::NotPermitted),
-            _ => return Err(GateRefusal::Upstream),
+            422 => return Err(OpenBranchFailure::Definite(GateRefusal::BranchExists)),
+            403 => return Err(OpenBranchFailure::Definite(GateRefusal::NotPermitted)),
+            404 => return Err(OpenBranchFailure::Definite(GateRefusal::NotFound)),
+            _ => return Err(OpenBranchFailure::Uncertain(GateRefusal::Upstream)),
         }
 
         // 8. Open the PR against the default branch with the server-framed title and body.
-        let pr_body = json!({
-            "title": prepared.pr_title,
-            "head": prepared.branch,
-            "base": default_branch,
-            "body": prepared.pr_body,
-        });
-        let pr_resp = self
-            .send(
-                Endpoint::CreatePull,
-                &repo_target,
-                Credential::Installation(token),
-                Some(&pr_body),
-                "application/vnd.github+json",
-            )
-            .await?;
-        let pr_json = match pr_resp.status().as_u16() {
-            201 => read_json(pr_resp).await?,
-            403 => return Err(GateRefusal::NotPermitted),
-            _ => return Err(GateRefusal::Upstream),
-        };
-        let pr_number = pr_json
-            .get("number")
-            .and_then(Value::as_u64)
-            .filter(|&n| n > 0)
-            .ok_or(GateRefusal::Upstream)?;
-        Ok((pr_number, new_commit_sha, effective_bytes))
+        self.submit_pull_request(
+            token,
+            installation_id,
+            repo,
+            prepared,
+            &default_branch,
+            new_commit_sha,
+            file_count,
+            effective_bytes,
+            true,
+        )
+        .await
     }
 
     async fn verify_base_tree_changes(
@@ -2215,7 +2821,7 @@ impl GithubGate {
                         "repos", owner, name, "git", "refs", "heads", "oort", "signal", suffix,
                     ]);
                 }
-                Endpoint::CreatePull => {
+                Endpoint::ListPulls | Endpoint::CreatePull => {
                     let (owner, name) = target.repository.unwrap_or(("", ""));
                     segments.extend(["repos", owner, name, "pulls"]);
                 }
@@ -2228,6 +2834,14 @@ impl GithubGate {
             if let Some(git_ref) = target.git_ref {
                 url.query_pairs_mut().append_pair("ref", git_ref);
             }
+        } else if endpoint == Endpoint::ListPulls {
+            let (owner, _) = target.repository.unwrap_or(("", ""));
+            let branch = target.branch.unwrap_or("");
+            let head = format!("{owner}:{branch}");
+            url.query_pairs_mut()
+                .append_pair("head", &head)
+                .append_pair("state", "all")
+                .append_pair("per_page", "2");
         }
         url
     }
@@ -2458,6 +3072,54 @@ fn parse_git_tree(expected_sha: &str, body: &Value) -> Result<Vec<GitTreeEntry>,
         });
     }
     Ok(entries)
+}
+
+/// Parse `GET /repos/{owner}/{repo}/pulls?head={owner}:{branch}&state=all` for recovery.
+/// Matches only a PR whose `head.ref` equals `expected_branch`, and fails closed on malformed JSON.
+fn parse_existing_pull_for_branch(
+    body: &Value,
+    expected_branch: &str,
+) -> Result<Option<ExistingPullMatch>, GateRefusal> {
+    let pulls = body.as_array().ok_or(GateRefusal::Upstream)?;
+    for item in pulls {
+        let obj = item.as_object().ok_or(GateRefusal::Upstream)?;
+        let head = obj
+            .get("head")
+            .and_then(Value::as_object)
+            .ok_or(GateRefusal::Upstream)?;
+        let head_ref = head
+            .get("ref")
+            .and_then(Value::as_str)
+            .ok_or(GateRefusal::Upstream)?;
+        if head_ref != expected_branch {
+            continue;
+        }
+        let pr_number = obj
+            .get("number")
+            .and_then(Value::as_u64)
+            .filter(|&n| n > 0)
+            .ok_or(GateRefusal::Upstream)?;
+        let head_sha = head
+            .get("sha")
+            .and_then(Value::as_str)
+            .filter(|sha| branch_pr::is_git_sha_hex(sha))
+            .map(str::to_ascii_lowercase);
+        let state = obj
+            .get("state")
+            .and_then(Value::as_str)
+            .ok_or(GateRefusal::Upstream)?;
+        let is_open = match state {
+            "open" => true,
+            "closed" => false,
+            _ => return Err(GateRefusal::Upstream),
+        };
+        return Ok(Some(ExistingPullMatch {
+            pr_number,
+            head_sha,
+            is_open,
+        }));
+    }
+    Ok(None)
 }
 
 fn unavailable(stage: &'static str) -> GateRefusal {
@@ -2846,7 +3508,7 @@ mod tests {
 
     // -- the closed endpoint list and the walks --------------------------------
 
-    /// ADR-0205 증보 A3 / A4: the gate calls exactly these thirteen endpoints with these methods.
+    /// ADR-0205 증보 A3 / A4: the gate calls exactly these fifteen endpoints with these methods.
     #[test]
     fn the_gate_calls_only_its_closed_endpoint_list() {
         let listed: Vec<(String, &str)> = Endpoint::ALL
@@ -2883,6 +3545,7 @@ mod tests {
                     "PATCH".to_string(),
                     "/repos/{owner}/{repo}/git/refs/heads/oort/signal/{branch}"
                 ),
+                ("GET".to_string(), "/repos/{owner}/{repo}/pulls"),
                 ("POST".to_string(), "/repos/{owner}/{repo}/pulls"),
                 ("DELETE".to_string(), "/installation/token"),
             ]
@@ -2999,6 +3662,15 @@ mod tests {
             )
             .as_str(),
             "https://api.github.com/repos/acme/widgets/git/refs/heads/oort/signal/42-01234567"
+        );
+        let list_pulls_url = gate.url_for(
+            Endpoint::ListPulls,
+            &Target::repo(7, ("acme", "widgets"), Some("oort/signal/42-01234567")),
+        );
+        assert_eq!(list_pulls_url.path(), "/repos/acme/widgets/pulls");
+        assert_eq!(
+            list_pulls_url.query(),
+            Some("head=acme%3Aoort%2Fsignal%2F42-01234567&state=all&per_page=2")
         );
         assert_eq!(
             gate.url_for(
@@ -3873,5 +4545,436 @@ mod tests {
             Err(GateRefusal::Upstream)
         );
         assert!(state.writes.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn parse_existing_pull_matches_branch_state_and_fails_closed() {
+        const SHA: &str = "4444444444444444444444444444444444444444";
+        let branch = "oort/signal/42-01234567";
+        assert_eq!(parse_existing_pull_for_branch(&json!([]), branch), Ok(None));
+        assert_eq!(
+            parse_existing_pull_for_branch(
+                &json!([
+                    {"number": 10, "state": "open", "head": {"ref": "oort/signal/99-deadbeef", "sha": SHA}},
+                    {"number": 345, "state": "open", "head": {"ref": branch, "sha": SHA}}
+                ]),
+                branch,
+            ),
+            Ok(Some(ExistingPullMatch {
+                pr_number: 345,
+                head_sha: Some(SHA.into()),
+                is_open: true,
+            }))
+        );
+        assert_eq!(
+            parse_existing_pull_for_branch(
+                &json!([{"number": 346, "state": "closed", "head": {"ref": branch, "sha": SHA}}]),
+                branch,
+            ),
+            Ok(Some(ExistingPullMatch {
+                pr_number: 346,
+                head_sha: Some(SHA.into()),
+                is_open: false,
+            }))
+        );
+        for bad in [
+            json!({}),
+            json!([{"number": 0, "state": "open", "head": {"ref": branch}}]),
+            json!([{"number": 1, "state": "draft", "head": {"ref": branch}}]),
+            json!([{"number": 1, "state": "open"}]),
+        ] {
+            assert_eq!(
+                parse_existing_pull_for_branch(&bad, branch),
+                Err(GateRefusal::Upstream),
+                "{bad}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn open_and_follow_up_fencing_and_uncertain_recovery_paths_behave_safely() {
+        use axum::extract::State;
+        use axum::http::{Method, StatusCode, Uri};
+        use axum::response::{IntoResponse, Response};
+        use std::sync::Mutex;
+
+        const BASE_COMMIT: &str = "1111111111111111111111111111111111111111";
+        const BASE_TREE: &str = "2222222222222222222222222222222222222222";
+        const NEW_TREE: &str = "3333333333333333333333333333333333333333";
+        const NEW_COMMIT: &str = "4444444444444444444444444444444444444444";
+        const FOLLOW_COMMIT: &str = "5555555555555555555555555555555555555555";
+
+        #[derive(Clone, Copy)]
+        enum PullReply {
+            Created(u64),
+            Corrupt201,
+            Status(u16),
+        }
+
+        struct RecoveryMock {
+            pull_reply: PullReply,
+            patch_status: u16,
+            existing_pulls: Mutex<Vec<Value>>,
+            branch_heads: Mutex<HashMap<String, String>>,
+            writes: Mutex<Vec<(String, String)>>,
+        }
+
+        async fn serve_recovery(
+            State(state): State<Arc<RecoveryMock>>,
+            method: Method,
+            uri: Uri,
+        ) -> Response {
+            let path = uri.path().to_string();
+            if method == Method::GET {
+                if path == "/repos/acme/widgets" {
+                    return axum::Json(json!({"default_branch": "main"})).into_response();
+                }
+                if let Some((_, encoded)) = path.split_once("/branches/") {
+                    let branch = encoded.replace("%2F", "/").replace("%2f", "/");
+                    if branch == "main" {
+                        return axum::Json(json!({
+                            "name": "main",
+                            "commit": {
+                                "sha": BASE_COMMIT,
+                                "commit": { "tree": { "sha": BASE_TREE } }
+                            }
+                        }))
+                        .into_response();
+                    }
+                    if let Some(sha) = state.branch_heads.lock().unwrap().get(&branch).cloned() {
+                        return axum::Json(json!({
+                            "name": branch,
+                            "commit": {
+                                "sha": sha,
+                                "commit": { "tree": { "sha": BASE_TREE } }
+                            }
+                        }))
+                        .into_response();
+                    }
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                if path.contains("/git/trees/") {
+                    return axum::Json(json!({
+                        "sha": BASE_TREE,
+                        "truncated": false,
+                        "tree": []
+                    }))
+                    .into_response();
+                }
+                if path == "/repos/acme/widgets/pulls" {
+                    let pulls = state.existing_pulls.lock().unwrap().clone();
+                    return axum::Json(Value::Array(pulls)).into_response();
+                }
+            }
+            if method == Method::POST {
+                state
+                    .writes
+                    .lock()
+                    .unwrap()
+                    .push(("POST".into(), path.clone()));
+                if path.ends_with("/git/trees") {
+                    return (StatusCode::CREATED, axum::Json(json!({"sha": NEW_TREE})))
+                        .into_response();
+                }
+                if path.ends_with("/git/commits") {
+                    let sha = if state.branch_heads.lock().unwrap().is_empty() {
+                        NEW_COMMIT
+                    } else {
+                        FOLLOW_COMMIT
+                    };
+                    return (StatusCode::CREATED, axum::Json(json!({"sha": sha}))).into_response();
+                }
+                if path.ends_with("/git/refs") {
+                    return (
+                        StatusCode::CREATED,
+                        axum::Json(json!({"ref": "refs/heads/oort/signal/42-01234567"})),
+                    )
+                        .into_response();
+                }
+                if path.ends_with("/pulls") {
+                    return match state.pull_reply {
+                        PullReply::Created(num) => {
+                            (StatusCode::CREATED, axum::Json(json!({"number": num})))
+                                .into_response()
+                        }
+                        PullReply::Corrupt201 => {
+                            (StatusCode::CREATED, "{truncated").into_response()
+                        }
+                        PullReply::Status(code) => (
+                            StatusCode::from_u16(code).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                            axum::Json(json!({"message": "err"})),
+                        )
+                            .into_response(),
+                    };
+                }
+            }
+            if method == Method::PATCH {
+                state
+                    .writes
+                    .lock()
+                    .unwrap()
+                    .push(("PATCH".into(), path.clone()));
+                let status = StatusCode::from_u16(state.patch_status)
+                    .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+                return (status, axum::Json(json!({"ok": true}))).into_response();
+            }
+            StatusCode::NOT_FOUND.into_response()
+        }
+
+        let spawn = |pull_reply: PullReply,
+                     patch_status: u16,
+                     existing_pulls: Vec<Value>,
+                     branch_heads: HashMap<String, String>| async move {
+            let state = Arc::new(RecoveryMock {
+                pull_reply,
+                patch_status,
+                existing_pulls: Mutex::new(existing_pulls),
+                branch_heads: Mutex::new(branch_heads),
+                writes: Mutex::new(Vec::new()),
+            });
+            let app = axum::Router::new()
+                .fallback(serve_recovery)
+                .with_state(Arc::clone(&state));
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+            tokio::spawn(async move {
+                let _ = axum::serve(listener, app).await;
+            });
+            let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://nobody@127.0.0.1:1/none")
+                .expect("lazy pool");
+            let gate = GithubGate::for_mock_github(
+                pool,
+                GithubGateConfig::new(None, false).with_branch_pr_enabled(true),
+                &base,
+                EgressPolicy {
+                    allow_local: true,
+                    local_hosts: Vec::new(),
+                    operator_hosts: Vec::new(),
+                },
+                Arc::new(SystemLookup),
+            );
+            (gate, state)
+        };
+
+        let prepared = branch_pr::prepare_branch_pr(&OpenBranchPrInput {
+            repository: "acme/widgets".into(),
+            address_id: Uuid::parse_str("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee").unwrap(),
+            idempotency_key: "fence-1".into(),
+            signal_number: 42,
+            signal_id: Uuid::parse_str("01234567-89ab-cdef-0123-456789abcdef").unwrap(),
+            signal_url: "https://oort.example/w/acme/c/qa/m/sig-42".into(),
+            responsible_person: "담당자".into(),
+            agent_name: "triage-bot".into(),
+            title: "fix".into(),
+            description: "desc".into(),
+            extra_deny_paths: vec![],
+            changes: vec![FileChange {
+                path: "src/a.rs".into(),
+                mode: "100644".into(),
+                content: Some(b"ok\n".to_vec()),
+            }],
+        })
+        .expect("prepared");
+        let token = InstallationToken("tok".into());
+
+        // 1. Corrupt 201 / 500 / 422 on CreatePull are classified Uncertain (never Definite).
+        for (label, reply) in [
+            ("corrupt 201", PullReply::Corrupt201),
+            ("500", PullReply::Status(500)),
+            ("422", PullReply::Status(422)),
+        ] {
+            let (gate, _) = spawn(reply, 200, vec![], HashMap::new()).await;
+            let err = gate
+                .create_branch_and_pr_with_fence(
+                    &token,
+                    501,
+                    ("acme", "widgets"),
+                    &prepared,
+                    |_, _, _| async { Ok(true) },
+                )
+                .await
+                .expect_err(label);
+            assert!(
+                matches!(err, OpenBranchFailure::Uncertain(_)),
+                "{label}: expected Uncertain, got {err:?}"
+            );
+        }
+
+        // 2. 403 on fresh CreatePull is Definite (safe to release).
+        let (gate, _) = spawn(PullReply::Status(403), 200, vec![], HashMap::new()).await;
+        assert_eq!(
+            gate.create_branch_and_pr_with_fence(
+                &token,
+                501,
+                ("acme", "widgets"),
+                &prepared,
+                |_, _, _| async { Ok(true) },
+            )
+            .await,
+            Err(OpenBranchFailure::Definite(GateRefusal::NotPermitted))
+        );
+
+        // 3. Lost lease fence aborts BEFORE CreateRef and CreatePull (0 ref/PR writes).
+        let (gate, state) = spawn(PullReply::Created(99), 200, vec![], HashMap::new()).await;
+        assert_eq!(
+            gate.create_branch_and_pr_with_fence(
+                &token,
+                501,
+                ("acme", "widgets"),
+                &prepared,
+                |_, _, _| async { Ok(false) },
+            )
+            .await,
+            Err(OpenBranchFailure::LostLease)
+        );
+        let writes = state.writes.lock().unwrap().clone();
+        assert!(
+            writes
+                .iter()
+                .all(|(_, path)| !path.ends_with("/git/refs") && !path.ends_with("/pulls")),
+            "lost lease must stop before CreateRef/CreatePull: {writes:?}"
+        );
+
+        // 4. Recovery finds existing PR via GET /pulls -> 0 write POSTs!
+        let (gate, state) = spawn(
+            PullReply::Created(999),
+            200,
+            vec![json!({
+                "number": 345,
+                "state": "open",
+                "head": {"ref": prepared.branch, "sha": NEW_COMMIT}
+            })],
+            HashMap::new(),
+        )
+        .await;
+        let recover_state = RecoverOpenState {
+            pending_head_sha: Some(NEW_COMMIT.into()),
+            pending_files: Some(1),
+            pending_bytes: Some(3),
+        };
+        let recovered = gate
+            .recover_open_branch_pr_with_fence(
+                &token,
+                501,
+                ("acme", "widgets"),
+                &prepared,
+                &recover_state,
+                |_, _, _| async { Ok(true) },
+            )
+            .await
+            .expect("recover existing PR");
+        assert_eq!(recovered.pr_number, 345);
+        assert_eq!(recovered.head_sha, NEW_COMMIT);
+        assert!(recovered.is_open);
+        assert!(
+            state.writes.lock().unwrap().is_empty(),
+            "existing PR recovery must make 0 writes"
+        );
+
+        // 5. Recovery when 0 PRs exist but our branch already exists -> skips CreateRef, calls CreatePull.
+        let (gate, state) = spawn(
+            PullReply::Created(346),
+            200,
+            vec![],
+            HashMap::from([(prepared.branch.clone(), NEW_COMMIT.into())]),
+        )
+        .await;
+        let recovered_pull = gate
+            .recover_open_branch_pr_with_fence(
+                &token,
+                501,
+                ("acme", "widgets"),
+                &prepared,
+                &recover_state,
+                |_, _, _| async { Ok(true) },
+            )
+            .await
+            .expect("create missing PR on recovered branch");
+        assert_eq!(recovered_pull.pr_number, 346);
+        assert_eq!(
+            *state.writes.lock().unwrap(),
+            vec![("POST".into(), "/repos/acme/widgets/pulls".into())]
+        );
+
+        // 6. Follow-up fence loss aborts before PATCH; follow-up recovery sees pending_head_sha
+        //    already on branch and returns with 0 PATCH writes.
+        let follow_prepared = branch_pr::prepare_branch_commit(&AppendBranchCommitInput {
+            repository: "acme/widgets".into(),
+            signal_id: Uuid::parse_str("01234567-89ab-cdef-0123-456789abcdef").unwrap(),
+            branch: prepared.branch.clone(),
+            idempotency_key: "follow-fence-1".into(),
+            commit_message: "follow".into(),
+            extra_deny_paths: vec![],
+            changes: vec![FileChange {
+                path: "src/b.rs".into(),
+                mode: "100644".into(),
+                content: Some(b"hi\n".to_vec()),
+            }],
+        })
+        .expect("prepared follow-up");
+        let (gate, state) = spawn(
+            PullReply::Created(346),
+            200,
+            vec![],
+            HashMap::from([(prepared.branch.clone(), NEW_COMMIT.into())]),
+        )
+        .await;
+        assert_eq!(
+            gate.append_commit_to_branch_with_fence(
+                &token,
+                501,
+                ("acme", "widgets"),
+                &follow_prepared,
+                NEW_COMMIT,
+                1,
+                3,
+                None,
+                |_, _, _| async { Ok(false) },
+            )
+            .await,
+            Err(FollowUpFailure::LostLease)
+        );
+        assert!(
+            state
+                .writes
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|(method, _)| method != "PATCH"),
+            "lost lease must stop before PATCH /git/refs"
+        );
+
+        let (gate, state) = spawn(
+            PullReply::Created(346),
+            200,
+            vec![],
+            HashMap::from([(prepared.branch.clone(), FOLLOW_COMMIT.into())]),
+        )
+        .await;
+        let follow_recover = RecoverFollowUpState {
+            pending_head_sha: FOLLOW_COMMIT.into(),
+            pending_files: 1,
+            pending_bytes: 3,
+        };
+        let (sha, files, bytes) = gate
+            .append_commit_to_branch_with_fence(
+                &token,
+                501,
+                ("acme", "widgets"),
+                &follow_prepared,
+                NEW_COMMIT,
+                1,
+                3,
+                Some(&follow_recover),
+                |_, _, _| async { Ok(true) },
+            )
+            .await
+            .expect("recover landed follow-up");
+        assert_eq!((sha.as_str(), files, bytes), (FOLLOW_COMMIT, 1, 3));
+        assert!(
+            state.writes.lock().unwrap().is_empty(),
+            "landed follow-up recovery must make 0 writes"
+        );
     }
 }

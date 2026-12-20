@@ -1,5 +1,10 @@
 # github-signal-branch-pr-lockdown (#7772; ADR-0235 D8 · D9):
-# momo_worker records, updates, checks limits and rolls back failed reservations (SELECT/INSERT/UPDATE/DELETE); momo_app holds RLS-bound SELECT only; every other role holds nothing.
+# Both tables are sealed from every BYPASSRLS role (including momo_worker); the worker writes only
+# through SET LOCAL ROLE momo_github_signal_pr_worker (NOLOGIN, NOBYPASSRLS, FORCE RLS).
+# momo_app holds RLS-bound SELECT only; every other runtime/SET-ROLE role holds nothing (the
+# extra SET ROLE target momo_github_signal_pr_worker is verified in tenant_catalog_pg and
+# github_gate_pg).
 github_signal_branch_pr
+github_signal_branch_pr_request
 allow github_signal_branch_pr momo_app SELECT
-allow github_signal_branch_pr momo_worker SELECT,INSERT,UPDATE,DELETE
+allow github_signal_branch_pr_request momo_app SELECT
