@@ -9010,6 +9010,106 @@ export async function listAgentOwnerNotifications(
   return agentOwnerNotificationsFromWire(raw, { workspaceId: ws, ...(agentMemberId === undefined ? {} : { agentMemberId }) });
 }
 
+// ---- Agent promotion proposals & decisions (ADR-0229 D1-4·R13~R15·D3, #7879) ---
+export const AGENT_PROMOTION_SCHEMA = "momo.agent.promotion.v1" as const;
+export type AgentPromotionRole = "owner" | "workspace_admin";
+export type AgentPromotionDecisionKind = "approve" | "reject";
+export type AgentPromotionStatus = "pending" | "promoted" | "rejected";
+export type AgentPromotionClassification = "personal" | "team";
+export type AgentPromotionConnectionState = "none" | "detached" | "retained";
+export type AgentPromotionAppState = "none" | "detached" | "retained_suspended";
+const PROMOTION_ROLES = new Set<string>(["owner", "workspace_admin"]);
+const PROMOTION_DECISIONS = new Set<string>(["approve", "reject"]);
+const PROMOTION_STATUSES = new Set<string>(["pending", "promoted", "rejected"]);
+const PROMOTION_CLASSES = new Set<string>(["personal", "team"]);
+const PROMOTION_CONNS = new Set<string>(["none", "detached", "retained"]);
+const PROMOTION_APPS = new Set<string>(["none", "detached", "retained_suspended"]);
+export interface AgentPromotionRetentionInput { keepPersonalSubscription?: boolean; keepPersonalKey?: boolean; keepPersonalApp?: boolean; ownerPaysConfirmed?: boolean }
+export interface CreateAgentPromotionProposalInput extends AgentPromotionRetentionInput { actingRole?: AgentPromotionRole; signal?: AbortSignal }
+export interface DecideAgentPromotionProposalInput extends AgentPromotionRetentionInput { actingRole?: AgentPromotionRole; decision: AgentPromotionDecisionKind; signal?: AbortSignal }
+export interface AgentPromotionDecisionRecord {
+  role: AgentPromotionRole; decidedByMemberId: string; decision: AgentPromotionDecisionKind;
+  keepPersonalSubscription: boolean; keepPersonalKey: boolean; keepPersonalApp: boolean; ownerPaysConfirmed: boolean; decidedAtMs: number;
+}
+export interface AgentPromotionConnections { personalSubscription: AgentPromotionConnectionState; personalKey: AgentPromotionConnectionState; personalApp: AgentPromotionAppState; ownerPaysConfirmed: boolean }
+export interface AgentPromotionProposal {
+  schema: typeof AGENT_PROMOTION_SCHEMA; proposalId: string; agentId: string; status: AgentPromotionStatus; classification: AgentPromotionClassification;
+  coManagingOwnerId: string | null; soleAdminSelfPromotion: boolean; promoted: boolean; promotedNow: boolean; changed: boolean;
+  decisions: AgentPromotionDecisionRecord[]; connections: AgentPromotionConnections | null;
+}
+export interface AgentPromotionExpectedScope { agentId?: string; proposalId?: string }
+
+function requireBoolField(source: Record<string, unknown>, key: string): boolean {
+  const value = bool(source, key);
+  if (value === undefined) throw new WireShapeError();
+  return value;
+}
+function requireBoolOpt(value: boolean | undefined, field: string): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== "boolean") throw new RangeError(`Invalid ${field}`);
+  return value;
+}
+function buildAgentPromotionBody(input: AgentPromotionRetentionInput & { actingRole?: AgentPromotionRole }, decision?: AgentPromotionDecisionKind): Record<string, unknown> {
+  if (input.actingRole !== undefined && !PROMOTION_ROLES.has(input.actingRole)) throw new RangeError("Invalid actingRole");
+  if (decision !== undefined && !PROMOTION_DECISIONS.has(decision)) throw new RangeError("Invalid decision");
+  const keepPersonalSubscription = requireBoolOpt(input.keepPersonalSubscription, "keepPersonalSubscription");
+  const keepPersonalKey = requireBoolOpt(input.keepPersonalKey, "keepPersonalKey");
+  const keepPersonalApp = requireBoolOpt(input.keepPersonalApp, "keepPersonalApp");
+  const ownerPaysConfirmed = requireBoolOpt(input.ownerPaysConfirmed, "ownerPaysConfirmed");
+  const anyKept = keepPersonalSubscription || keepPersonalKey || keepPersonalApp;
+  if (input.actingRole === "workspace_admin" && (anyKept || ownerPaysConfirmed)) throw new RangeError("Only owner may retain personal connections");
+  if (decision === "reject" && (anyKept || ownerPaysConfirmed)) throw new RangeError("Reject cannot retain personal connections");
+  if (anyKept && !ownerPaysConfirmed) throw new RangeError("ownerPaysConfirmed is required");
+  return { ...(input.actingRole !== undefined ? { actingRole: input.actingRole } : {}), ...(decision !== undefined ? { decision } : {}), keepPersonalSubscription, keepPersonalKey, keepPersonalApp, ownerPaysConfirmed };
+}
+/** Parse `AgentPromotionProposalResponse`: whitelist keys (no raw keys), enforce two-role invariants and id scope. */
+export function agentPromotionProposalFromWire(value: unknown, expected?: AgentPromotionExpectedScope): AgentPromotionProposal {
+  const s = responseRecord(value), status = str(s, "status"), classification = str(s, "classification"), rawDecisions = arrayField(s, "decisions");
+  if (str(s, "schema") !== AGENT_PROMOTION_SCHEMA || !status || !PROMOTION_STATUSES.has(status) || !classification || !PROMOTION_CLASSES.has(classification) || rawDecisions === null) throw new WireShapeError();
+  const proposalId = requiredIdField(s, "proposalId"), agentId = requiredIdField(s, "agentId");
+  if ((expected?.agentId !== undefined && !uuidEq(agentId, expected.agentId)) || (expected?.proposalId !== undefined && !uuidEq(proposalId, expected.proposalId))) throw new WireShapeError();
+  const coManagingOwnerId = s.coManagingOwnerId === null ? null : requiredIdField(s, "coManagingOwnerId");
+  const soleAdminSelfPromotion = requireBoolField(s, "soleAdminSelfPromotion"), promoted = requireBoolField(s, "promoted"), promotedNow = requireBoolField(s, "promotedNow"), changed = requireBoolField(s, "changed");
+  const seenRoles = new Set<string>(), decisions: AgentPromotionDecisionRecord[] = [];
+  for (const entry of rawDecisions) {
+    const d = record(entry), role = str(d, "role"), decision = str(d, "decision"), decidedAtMs = num(d, "decidedAtMs");
+    if (!d || !role || !PROMOTION_ROLES.has(role) || seenRoles.has(role) || !decision || !PROMOTION_DECISIONS.has(decision) || decidedAtMs === undefined || !Number.isSafeInteger(decidedAtMs)) throw new WireShapeError();
+    seenRoles.add(role);
+    decisions.push({ role: role as AgentPromotionRole, decidedByMemberId: requiredIdField(d, "decidedByMemberId"), decision: decision as AgentPromotionDecisionKind, keepPersonalSubscription: requireBoolField(d, "keepPersonalSubscription"), keepPersonalKey: requireBoolField(d, "keepPersonalKey"), keepPersonalApp: requireBoolField(d, "keepPersonalApp"), ownerPaysConfirmed: requireBoolField(d, "ownerPaysConfirmed"), decidedAtMs });
+  }
+  let connections: AgentPromotionConnections | null = null;
+  if (s.connections !== null) {
+    const c = record(s.connections), personalSubscription = str(c, "personalSubscription"), personalKey = str(c, "personalKey"), personalApp = str(c, "personalApp");
+    if (!c || !personalSubscription || !PROMOTION_CONNS.has(personalSubscription) || !personalKey || !PROMOTION_CONNS.has(personalKey) || !personalApp || !PROMOTION_APPS.has(personalApp)) throw new WireShapeError();
+    connections = { personalSubscription: personalSubscription as AgentPromotionConnectionState, personalKey: personalKey as AgentPromotionConnectionState, personalApp: personalApp as AgentPromotionAppState, ownerPaysConfirmed: requireBoolField(c, "ownerPaysConfirmed") };
+  }
+  const bothApproved = decisions.some((d) => d.role === "owner" && d.decision === "approve") && decisions.some((d) => d.role === "workspace_admin" && d.decision === "approve");
+  if (status === "promoted") {
+    if (classification !== "team" || !promoted || connections === null || !bothApproved || (promotedNow && !changed)) throw new WireShapeError();
+  } else if (classification !== "personal" || promoted || promotedNow || soleAdminSelfPromotion || coManagingOwnerId !== null || connections !== null || (status === "rejected" && !decisions.some((d) => d.decision === "reject"))) {
+    throw new WireShapeError();
+  }
+  return { schema: AGENT_PROMOTION_SCHEMA, proposalId, agentId, status: status as AgentPromotionStatus, classification: classification as AgentPromotionClassification, coManagingOwnerId, soleAdminSelfPromotion, promoted, promotedNow, changed, decisions, connections };
+}
+async function postAgentPromotion(path: string, body: Record<string, unknown>, scope: AgentPromotionExpectedScope, signal?: AbortSignal): Promise<AgentPromotionProposal> {
+  const startedAs = sessionStamp();
+  const raw = await request<unknown>(path, { method: "POST", cache: "no-store", body: JSON.stringify(body), ...(signal ? { signal } : {}) });
+  if (!isCurrentSession(startedAs)) throw ownerNotificationSessionAbortError();
+  return agentPromotionProposalFromWire(raw, scope);
+}
+/** OpenAPI `createAgentPromotionProposal`: POST `/promotion-proposals` with closed body and `no-store`. */
+export async function createAgentPromotionProposal(workspaceId: string, agentId: string, input: CreateAgentPromotionProposalInput = {}): Promise<AgentPromotionProposal> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentId.trim().toLowerCase();
+  if (!ws || !agent) throw new WireShapeError();
+  return postAgentPromotion(`/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/promotion-proposals`, buildAgentPromotionBody(input), { agentId: agent }, input.signal);
+}
+/** OpenAPI `decideAgentPromotionProposal`: POST `/promotion-proposals/{proposalId}/decisions` with closed body and `no-store`. */
+export async function decideAgentPromotionProposal(workspaceId: string, agentId: string, proposalId: string, input: DecideAgentPromotionProposalInput): Promise<AgentPromotionProposal> {
+  const ws = workspaceId.trim().toLowerCase(), agent = agentId.trim().toLowerCase(), proposal = proposalId.trim().toLowerCase();
+  if (!ws || !agent || !proposal) throw new WireShapeError();
+  return postAgentPromotion(`/v1/workspaces/${encodeURIComponent(ws)}/agents/${encodeURIComponent(agent)}/promotion-proposals/${encodeURIComponent(proposal)}/decisions`, buildAgentPromotionBody(input, input.decision), { agentId: agent, proposalId: proposal }, input.signal);
+}
+
 // ---- 전송 표면이 `routing`을 받는가 (ADR-0134 D1 멘션 tier, MOMO-625) --------
 //
 // GET 하나로 답할 수 없는 질문이다. `routing`은 `POST .../messages`의 본문 키이고
