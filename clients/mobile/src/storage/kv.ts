@@ -176,6 +176,12 @@ export const NON_SECRET_KEYS = {
    */
   appearance: 'momo.mobile.appearance.v1',
   /**
+   * 단추 모양 — 알약(`pill`) · 둥근 네모(`rounded`) · 각진(`square`) 하나 (ADR-0186 증보 v10 C10-16 · #7703).
+   * 외양 레코드(`appearance`)와 따로 두는 이 기기만의 값이라 테마·강조색·화면 모드를 바꿔도 남고
+   * 서버·워크스페이스 기본 테마로 가지 않는다(ADR-0174 D3). 「처음 값으로」는 이 키를 지운다.
+   */
+  buttonShape: 'momo.mobile.button-shape.v1',
+  /**
    * 커스텀 배경의 선택 (ADR-0189 증보 2, #3907) — 없음·단색·기본 제공 id, 또는 내 사진의
    * **파일 이름**(경로 아님). 사진 본체는 앱 샌드박스 파일이고 여기에는 이름만 있다.
    * 로그아웃 때 사진 선택은 지워진다(`design/background/store.ts`).
@@ -251,6 +257,19 @@ export const NON_SECRET_KEYS = {
    * 카드가 한 번 더 설 뿐이다(`features/onboarding/phoneOnboardingMarks.ts`).
    */
   phoneMacAgentCardClosed: 'momo.mobile.onboarding.mac-agent-card-closed.v1',
+  /**
+   * 잠금 화면 따라보기 첫 시작 안내(#7525, LA-P3)를 이미 본 계정 (멤버 id 목록의 JSON, 정원 있음).
+   * 보이는 상태·시간, 숨기는 이름·내용, 최대 8시간, 앱 안 승인 안내를 첫 시작 때만 보여 주기 위한 비비밀 표시다.
+   * 로그아웃이 지우지 않으며 잃으면 첫 시작 안내를 한 번 더 볼 뿐이다.
+   */
+  liveActivityDisclosureSeen: 'momo.mobile.live-activity.disclosure-seen.v1',
+  /**
+   * Live Activity 불투명 연결 키와 대기 해제 메타(#7524, LA-P2, ADR-0204 증보 8).
+   * 원시 `activityPushToken`·메시지 본문·이름은 절대 적지 않으며, 불투명 키 →
+   * `{workspaceId, memberId, channelId, runId, activityId}` 매핑과 오프라인 해제 대기
+   * 1건만 보관한다. 로그아웃·세션 종료·계정 전환 시 즉시 비운다.
+   */
+  liveActivityBindings: 'momo.mobile.live-activity.bindings.v1',
 } as const;
 
 export type NonSecretKey = (typeof NON_SECRET_KEYS)[keyof typeof NON_SECRET_KEYS];

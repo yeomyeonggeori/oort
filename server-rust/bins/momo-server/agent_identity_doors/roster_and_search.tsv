@@ -1,0 +1,17 @@
+# ADR-0229 D1-6 · R12 (#7168 · #7424 · #7625): identity doors for workspace roster, search, avatar, usage, notifications, and work item participants.
+# Read with all sibling *.tsv files by tests/unit_suite/agent_identity_doors.rs.
+# Columns (tab): kind (route | call | grant | tool) · door · where · verdict.
+route	GET /v1/workspaces/{ws}/roster	routes::roster::roster	reader:list_workspace_roster_with_status
+route	GET /v1/workspaces/{ws}/members	routes::roster::roster	reader:list_workspace_roster_with_status
+route	GET /v1/workspaces/{ws}/search/messages	routes::search::messages	reader:search_messages_within
+route	GET /v1/workspaces/{ws}/members/{member}/avatar/content	routes::member_avatar::content	reader:members_visible_to_viewer_in_tx
+route	GET /v1/workspaces/{ws}/usage/agents	routes::usage::agents	reader:load_visibility
+route	GET /v1/workspaces/{ws}/usage/summary	routes::usage::summary	reader:load_visibility
+route	GET /v1/workspaces/{ws}/agent-owner-notifications	routes::agent_owner_notifications::list	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/roster.rs::roster	reader:list_workspace_roster_with_status
+call	-	bins/momo-server/src/routes/roster.rs::dev_roster	reader:list_workspace_roster_with_status
+call	-	bins/momo-server/src/routes/member_avatar.rs::content	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/agent_owner_notifications.rs::list	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/usage.rs::load_visibility	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/work_item_participants.rs::eligible_target_kind_in_tx	reader:members_visible_to_viewer_in_tx
+call	-	crates/momo-messaging/src/identity.rs::list_workspace_roster	internal:the roster query's active-only wrapper

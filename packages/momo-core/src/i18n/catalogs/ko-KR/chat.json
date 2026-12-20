@@ -281,5 +281,8 @@
   "chat.row.reactionMore": "{count, plural, other {+#}}",
   "chat.row.reactionMoreLabel": "{count, plural, other {반응 #개 더 보기}}",
   "chat.row.reactionCollapse": "접기",
-  "chat.row.reactionCollapseLabel": "반응 접기"
+  "chat.row.reactionCollapseLabel": "반응 접기",
+  "chat.menu.media": "사진 · 동영상",
+  "chat.menu.openMediaHint": "이 대화의 사진과 동영상 목록을 엽니다.",
+  "chat.info.mediaHint": "이 대화의 사진과 동영상을 모두 봅니다."
 }

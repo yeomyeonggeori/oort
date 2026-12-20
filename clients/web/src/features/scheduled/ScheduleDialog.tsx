@@ -22,9 +22,12 @@ import { Button } from "@/design/ui/button";
 import { Calendar, TimePicker, type CalendarHandle } from "@/design/ui/calendar";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { useLocaleService } from "@/i18n/useLocaleService";
@@ -126,6 +129,7 @@ export function ScheduleDialog({
       formatScheduledClock({ context: localeContext, formatMessage }, hour, minute),
     [localeContext, formatMessage]
   );
+  const formId = useId();
   const timeId = useId();
   const calendarRef = useRef<CalendarHandle>(null);
 
@@ -229,7 +233,7 @@ export function ScheduleDialog({
       <DialogContent
         opener={opener}
         data-testid="schedule-dialog"
-        className="max-w-pane-calendar gap-4 overflow-hidden p-6"
+        className="max-w-pane-calendar overflow-hidden"
         onOpenAutoFocus={(event) => {
           if (calendarRef.current?.focusSelectedDay()) {
             event.preventDefault();
@@ -237,31 +241,25 @@ export function ScheduleDialog({
         }}
         {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
       >
-        <div className="flex shrink-0 flex-col gap-1">
-          <DialogTitle>{formatMessage(TITLES[mode])}</DialogTitle>
-          <DialogDescription className="break-keep">
-            {formatMessage(SCHEDULED_COPY.dialog.description)}
-          </DialogDescription>
-        </div>
+        <DialogHeader
+          title={formatMessage(TITLES[mode])}
+          description={formatMessage(SCHEDULED_COPY.dialog.description)}
+        />
 
-        <form className="flex min-h-0 flex-1 flex-col gap-4" onSubmit={commit} noValidate>
-          <div
-            className="scrollbar-visible flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
-            data-testid="schedule-dialog-body"
-          >
-            <div
-              className="flex min-w-0 flex-col gap-1 rounded-lg bg-surface-muted px-3 py-2"
-              data-testid="schedule-dialog-recipient"
-            >
-              <p className="min-w-0 truncate text-meta font-semibold text-ink" data-testid="schedule-dialog-place">
-                {placeLabel}
-              </p>
-              {preview !== "" && (
-                <p className="line-clamp-2 break-keep text-meta text-ink-muted" data-testid="schedule-dialog-preview">
-                  {preview}
-                </p>
-              )}
-            </div>
+        <DialogBody scrollClassName="scrollbar-visible" data-testid="schedule-dialog-body">
+          <form id={formId} className="flex min-w-0 flex-col gap-4" onSubmit={commit} noValidate>
+            <DialogGroup divided={false} data-testid="schedule-dialog-recipient">
+              <DialogNote kind="send">
+                <span className="min-w-0 truncate text-meta font-semibold text-ink" data-testid="schedule-dialog-place">
+                  {placeLabel}
+                </span>
+                {preview !== "" && (
+                  <span className="line-clamp-2 break-keep text-meta text-ink-muted" data-testid="schedule-dialog-preview">
+                    {preview}
+                  </span>
+                )}
+              </DialogNote>
+            </DialogGroup>
 
             <div
               className="flex flex-wrap gap-2"
@@ -342,65 +340,55 @@ export function ScheduleDialog({
                 className="min-w-0 flex-1"
               />
             </div>
-          </div>
+          </form>
+        </DialogBody>
 
-          <div
-            className="flex shrink-0 flex-col gap-3 border-t border-line pt-4"
-            data-testid="schedule-dialog-footer"
-          >
-            <div className="flex min-w-0 flex-col gap-1">
-              {shown !== null ? (
-                <div className="flex flex-col gap-1" role="alert" data-testid="schedule-dialog-error">
-                  <p className="break-keep text-body font-semibold text-danger">
-                    {formatMessage(shown.text.key, shown.text.values as never)}
-                  </p>
-                  {shown.next !== undefined && (
-                    <p className="break-keep text-meta text-ink-muted">
-                      {formatMessage(shown.next.key, shown.next.values as never)}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p
-                  className="text-body font-semibold text-ink"
-                  aria-live="polite"
-                  data-numeric
-                  data-testid="schedule-dialog-result"
-                >
-                  {sentence === "" ? "\u00a0" : sentence}
-                </p>
-              )}
-              <p className="text-meta text-ink-muted" data-testid="schedule-dialog-zone">
-                {zone}
+        <div className="flex shrink-0 flex-col gap-1 px-6 pt-3">
+          {shown !== null ? (
+            <div className="flex flex-col gap-1" role="alert" data-testid="schedule-dialog-error">
+              <p className="break-keep text-body font-semibold text-danger">
+                {formatMessage(shown.text.key, shown.text.values as never)}
               </p>
-              {routingNote && (
-                <p className="break-keep text-meta text-ink-muted" data-testid="schedule-dialog-routing-note">
-                  {formatMessage(SCHEDULED_COPY.menu.routingNote)}
+              {shown.next !== undefined && (
+                <p className="break-keep text-meta text-ink-muted">
+                  {formatMessage(shown.next.key, shown.next.values as never)}
                 </p>
               )}
             </div>
+          ) : (
+            <p
+              className="text-body font-semibold text-ink"
+              aria-live="polite"
+              data-numeric
+              data-testid="schedule-dialog-result"
+            >
+              {sentence === "" ? "\u00a0" : sentence}
+            </p>
+          )}
+          <p className="text-meta text-ink-muted" data-testid="schedule-dialog-zone">
+            {zone}
+          </p>
+          {routingNote && (
+            <p className="break-keep text-meta text-ink-muted" data-testid="schedule-dialog-routing-note">
+              {formatMessage(SCHEDULED_COPY.menu.routingNote)}
+            </p>
+          )}
+        </div>
 
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                data-testid="schedule-dialog-cancel"
-                disabled={pending}
-                onClick={() => onOpenChange(false)}
-              >
-                {formatMessage(SCHEDULED_COPY.dialog.cancel)}
-              </Button>
-              <Button
-                type="submit"
-                disabled={offline || locked || unavailable}
-                busy={pending}
-                data-testid="schedule-dialog-commit"
-              >
-                {pending ? savingLabel : commitLabel}
-              </Button>
-            </div>
-          </div>
-        </form>
+        <DialogFooter
+          data-testid="schedule-dialog-footer"
+          className="pt-4"
+          cancelLabel={formatMessage(SCHEDULED_COPY.dialog.cancel)}
+          cancelTestId="schedule-dialog-cancel"
+          cancelDisabled={pending}
+          onCancel={() => onOpenChange(false)}
+          primaryLabel={pending ? savingLabel : commitLabel}
+          primaryType="submit"
+          primaryForm={formId}
+          primaryBusy={pending}
+          primaryDisabled={offline || locked || unavailable}
+          primaryTestId="schedule-dialog-commit"
+        />
       </DialogContent>
     </Dialog>
   );

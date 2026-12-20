@@ -262,8 +262,22 @@ describe("ScheduledEditDialog 실제 브라우저 계산값 · 키보드 · 요�
                   return val;
                 };
                 const dialog = document.querySelector<HTMLElement>('[data-testid="scheduled-edit-dialog"]')!;
+                const header = dialog.querySelector<HTMLElement>("[data-dialog-header]")!;
+                const headerContent = header.firstElementChild as HTMLElement;
+                const scrollport = dialog.querySelector<HTMLElement>("[data-dialog-scrollport]")!;
+                const bodyContent = dialog.querySelector<HTMLElement>("[data-dialog-body-content]")!;
+                const footer = dialog.querySelector<HTMLElement>("[data-dialog-footer]")!;
+                const footerContent = footer.lastElementChild as HTMLElement;
                 const dRect = dialog.getBoundingClientRect();
                 const dCs = getComputedStyle(dialog);
+                const innerTop = dRect.top + parseFloat(dCs.borderTopWidth);
+                const innerRight = dRect.right - parseFloat(dCs.borderRightWidth);
+                const innerBottom = dRect.bottom - parseFloat(dCs.borderBottomWidth);
+                const innerLeft = dRect.left + parseFloat(dCs.borderLeftWidth);
+                const hRect = headerContent.getBoundingClientRect();
+                const bcRect = bodyContent.getBoundingClientRect();
+                const fRect = footerContent.getBoundingClientRect();
+                const bodyScrollbar = scrollport.offsetWidth - scrollport.clientWidth;
                 const whenRow = dialog.querySelector<HTMLElement>('[data-testid="scheduled-edit-when-row"]')!;
                 const wRect = whenRow.getBoundingClientRect();
                 const wCs = getComputedStyle(whenRow);
@@ -272,10 +286,14 @@ describe("ScheduledEditDialog 실제 브라우저 계산값 · 키보드 · 요�
                 const bCs = getComputedStyle(btn);
                 return {
                   width: Math.round(dRect.width),
-                  padT: parseFloat(dCs.paddingTop),
-                  padR: parseFloat(dCs.paddingRight),
-                  padB: parseFloat(dCs.paddingBottom),
-                  padL: parseFloat(dCs.paddingLeft),
+                  headerInsetTop: Math.round(hRect.top - innerTop),
+                  headerInsetLeft: Math.round(hRect.left - innerLeft),
+                  headerInsetRight: Math.round(innerRight - hRect.right),
+                  bodyInsetLeft: Math.round(bcRect.left - innerLeft),
+                  bodyInsetRight: Math.round(innerRight - bodyScrollbar - bcRect.right),
+                  footerInsetBottom: Math.round(innerBottom - fRect.bottom),
+                  footerInsetLeft: Math.round(fRect.left - innerLeft),
+                  footerInsetRight: Math.round(innerRight - fRect.right),
                   nativeCount: dialog.querySelectorAll('input[type="date"], input[type="time"]').length,
                   hasCalendar: dialog.querySelector('[data-testid="scheduled-edit-calendar-panel"]') !== null,
                   whenHeight: Math.round(wRect.height),
@@ -290,10 +308,14 @@ describe("ScheduledEditDialog 실제 브라우저 계산값 · 키보드 · 요�
               });
 
               expect(collapsed.width, `${label} collapsed width`).toBe(560);
-              expect(collapsed.padT, `${label} padT`).toBe(24);
-              expect(collapsed.padR, `${label} padR`).toBe(24);
-              expect(collapsed.padB, `${label} padB`).toBe(24);
-              expect(collapsed.padL, `${label} padL`).toBe(24);
+              expect(collapsed.headerInsetTop, `${label} header top inset 24`).toBe(24);
+              expect(collapsed.headerInsetLeft, `${label} header left inset 24`).toBe(24);
+              expect(collapsed.headerInsetRight, `${label} header right inset 24`).toBe(24);
+              expect(collapsed.bodyInsetLeft, `${label} body left inset 24`).toBe(24);
+              expect(collapsed.bodyInsetRight, `${label} body right inset 24`).toBe(24);
+              expect(collapsed.footerInsetBottom, `${label} footer bottom inset 24`).toBe(24);
+              expect(collapsed.footerInsetLeft, `${label} footer left inset 24`).toBe(24);
+              expect(collapsed.footerInsetRight, `${label} footer right inset 24`).toBe(24);
               expect(collapsed.nativeCount, `${label} native date/time 0`).toBe(0);
               expect(collapsed.hasCalendar, `${label} calendar absent when collapsed`).toBe(false);
               expect(collapsed.whenHeight, `${label} collapsed row >= 44`).toBeGreaterThanOrEqual(44);
@@ -305,14 +327,26 @@ describe("ScheduledEditDialog 실제 브라우저 계산값 · 키보드 · 요�
               expect(collapsed.btnBg, `${label} change-time button secondary fill`).toBe(
                 collapsed.surfaceMutedBg
               );
-              expect(collapsed.activeTestId, `${label} initial focus textarea`).toBe("scheduled-edit-body");
+              expect(collapsed.activeTestId, `${label} initial focus cancel button`).toBe("scheduled-edit-cancel");
 
-              // 키보드: Tab → 「시각 바꾸기」 → Enter → 달력의 고른 날 초점.
-              await p.keyboard.press(tabKey);
-              expect(
-                await p.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("data-testid")),
-                `${label} Tab reaches change-time`
-              ).toBe("scheduled-edit-change-time");
+              // 키보드: 열림(취소 단추) → Tab으로 「시각 바꾸기」 도달 → Enter → 달력의 고른 날 초점.
+              // WebKit은 컨트롤 이동에 Alt+Tab이 필요하지만, Radix FocusScope의 끝→처음 순환은
+              // 수식 키 없는 Tab에서만 일어난다(testkit/keyboard.browser.ts · #7710).
+              let reachedChangeTime = false;
+              for (let step = 0; step < 6 && !reachedChangeTime; step += 1) {
+                const before = await p.evaluate(
+                  () => (document.activeElement as HTMLElement | null)?.getAttribute("data-testid") ?? null
+                );
+                const key = engine === "webkit" && before === "scheduled-edit-commit" ? "Tab" : tabKey;
+                await p.keyboard.press(key);
+                const cur = await p.evaluate(
+                  () => (document.activeElement as HTMLElement | null)?.getAttribute("data-testid") ?? null
+                );
+                if (cur === "scheduled-edit-change-time") {
+                  reachedChangeTime = true;
+                }
+              }
+              expect(reachedChangeTime, `${label} Tab reaches change-time`).toBe(true);
 
               await p.keyboard.press("Enter");
               await p.locator('[data-testid="scheduled-edit-calendar-panel"]').waitFor({ timeout: 10_000 });
@@ -395,7 +429,7 @@ describe("ScheduledEditDialog 실제 브라우저 계산값 · 키보드 · 요�
               expect(expanded.inkSelected, `${label} ink selected 1`).toBe(1);
               expect(expanded.clockIconOk, `${label} clock icon 16x16`).toBe(true);
               expect(expanded.summaryPadTop, `${label} summary pt-3 (12px)`).toBe(12);
-              expect(expanded.summaryBorderTop, `${label} summary border-t 1px`).toBe(1);
+              expect(expanded.summaryBorderTop, `${label} summary no fixed border-t (#7493)`).toBe(0);
               expect(expanded.resultWeight, `${label} result bold 600+`).toBeGreaterThanOrEqual(600);
               expect(expanded.activeTestId, `${label} Enter expands and focuses selected day`).toBe(
                 "scheduled-edit-day-2026-10-23"
@@ -503,7 +537,9 @@ describe("ScheduledEditDialog 실제 브라우저 계산값 · 키보드 · 요�
 
               const fit = await p.evaluate(() => {
                 const dialog = document.querySelector<HTMLElement>('[data-testid="scheduled-edit-dialog"]')!;
-                const scroll = dialog.querySelector<HTMLElement>('[data-testid="scheduled-edit-scroll"]')!;
+                const scroll = dialog.querySelector<HTMLElement>(
+                  '[data-testid="scheduled-edit-scroll"] [data-dialog-scrollport]'
+                )!;
                 const commit = dialog.querySelector<HTMLElement>('[data-testid="scheduled-edit-commit"]')!;
                 const cancel = dialog.querySelector<HTMLElement>('[data-testid="scheduled-edit-cancel"]')!;
                 const dRect = dialog.getBoundingClientRect();

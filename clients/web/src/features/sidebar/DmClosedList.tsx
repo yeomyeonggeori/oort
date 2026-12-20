@@ -11,9 +11,9 @@ import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogHeader,
   restoreDialogOpenerFocus,
 } from "@/design/ui/dialog";
 import {
@@ -94,53 +94,56 @@ export function DmClosedMenu({
           }
         }}
       >
-        <DialogContent className="gap-4 p-4" data-testid="dm-closed-list">
-          <div className="flex flex-col gap-1">
-            <DialogTitle>{formatMessage(DM_CLOSED_LIST_KEY)}</DialogTitle>
-            <DialogDescription className="break-keep">{formatMessage(DM_CLOSED_LIST_HINT_KEY)}</DialogDescription>
-          </div>
-          {/* 목록이 열린 채 비면(다른 기기에서 다시 열었다·새 메시지로 돌아왔다) 제목과 힌트만 남지 않게 빈 상태를 말한다. */}
-          {items.length === 0 && (
-            <p className="py-2 text-body text-ink-muted" data-testid="dm-closed-list-empty">
-              {formatMessage(DM_CLOSED_LIST_EMPTY_KEY)}
-            </p>
-          )}
-          <ul className="flex max-h-pane flex-col overflow-y-auto" data-testid="dm-closed-list-items">
-            {items.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center gap-3 py-2"
-                data-testid="dm-closed-list-item"
-                data-reason={item.reason}
-              >
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-body text-ink">{item.name}</span>
-                  <span className="truncate text-meta text-ink-muted">
-                    {formatMessage(dmClosedReasonKey(item.reason))}
-                  </span>
-                </span>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  data-testid="dm-closed-list-reopen"
-                  aria-label={formatMessage(
-                    item.reason === "closed"
-                      ? "sidebar.dms.reopenAriaClosed"
-                      : "sidebar.dms.reopenAriaOpen",
-                    { name: item.name }
-                  )}
-                  onClick={() => {
-                    setListOpen(false);
-                    onOpenChange(false);
-                    onReopen(item);
-                  }}
+        <DialogContent data-testid="dm-closed-list">
+          <DialogHeader
+            title={formatMessage(DM_CLOSED_LIST_KEY)}
+            description={formatMessage(DM_CLOSED_LIST_HINT_KEY)}
+            showClose
+          />
+          <DialogBody className="pb-6">
+            {/* 목록이 열린 채 비면(다른 기기에서 다시 열었다·새 메시지로 돌아왔다) 제목과 힌트만 남지 않게 빈 상태를 말한다. */}
+            {items.length === 0 && (
+              <p className="py-2 text-body text-ink-muted" data-testid="dm-closed-list-empty">
+                {formatMessage(DM_CLOSED_LIST_EMPTY_KEY)}
+              </p>
+            )}
+            <ul className="flex flex-col" data-testid="dm-closed-list-items">
+              {items.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-center gap-3 py-2"
+                  data-testid="dm-closed-list-item"
+                  data-reason={item.reason}
                 >
-                  {formatMessage(dmReopenKeyFor(item.reason))}
-                </Button>
-              </li>
-            ))}
-          </ul>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-body text-ink">{item.name}</span>
+                    <span className="truncate text-meta text-ink-muted">
+                      {formatMessage(dmClosedReasonKey(item.reason))}
+                    </span>
+                  </span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    data-testid="dm-closed-list-reopen"
+                    aria-label={formatMessage(
+                      item.reason === "closed"
+                        ? "sidebar.dms.reopenAriaClosed"
+                        : "sidebar.dms.reopenAriaOpen",
+                      { name: item.name }
+                    )}
+                    onClick={() => {
+                      setListOpen(false);
+                      onOpenChange(false);
+                      onReopen(item);
+                    }}
+                  >
+                    {formatMessage(dmReopenKeyFor(item.reason))}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </DialogBody>
         </DialogContent>
       </Dialog>
     </>

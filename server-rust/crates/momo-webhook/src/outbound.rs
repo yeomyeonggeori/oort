@@ -30,6 +30,30 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+use crate::subscriptions::SubscriptionFormat;
+
+/// Canonical Slack Incoming Webhook host (ADR-0233 D9; GovSlack `slack-gov.com`
+/// is intentionally excluded).
+pub const SLACK_WEBHOOK_HOST: &str = "hooks.slack.com";
+/// Canonical Discord Webhook host (ADR-0233 D9; legacy `discordapp.com` and
+/// preview hosts `ptb.` / `canary.` are intentionally excluded).
+pub const DISCORD_WEBHOOK_HOST: &str = "discord.com";
+
+/// Format-aware destination refusal. Keeps [`OutboundUrlError`] intact for
+/// non-subscription callers (`momo-unfurl`, doorbell) while giving Slack and
+/// Discord host/path mismatches distinct actionable errors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum SubscriptionUrlError {
+    #[error(transparent)]
+    Url(#[from] OutboundUrlError),
+    #[error(
+        "slack webhook URL must use https://hooks.slack.com/services/<workspace>/<bot>/<token>"
+    )]
+    InvalidSlackDestination,
+    #[error("discord webhook URL must use https://discord.com/api/webhooks/<id>/<token> (legacy discordapp.com is not supported)")]
+    InvalidDiscordDestination,
+}
+
 /// Why a destination was refused. The variants exist separately because the
 /// route turns each into different Korean copy — "use HTTPS" and "that address
 /// is private" are different things for an admin to fix.
@@ -201,6 +225,144 @@ pub fn validated_url(
         return Err(OutboundUrlError::PrivateAddress);
     }
     Ok(url)
+}
+
+/// Format-aware stage-one destination check (ADR-0233 D9 / #6714).
+///
+/// * `oort` keeps the exact existing [`validated_url`] policy.
+/// * `slack` and `discord` always require HTTPS (ignoring `allow_development_http`),
+///   forbid explicit ports, query strings, percent-encoding, and control bytes,
+///   and enforce each service's official webhook host and path grammar.
+///
+/// Run this at save time (before DNS resolution) **and again** in the sender
+/// after opening `url_sealed` and before dialing.
+pub fn validated_url_for_format(
+    raw: &str,
+    format: SubscriptionFormat,
+    allow_development_http: bool,
+) -> Result<OutboundUrl, SubscriptionUrlError> {
+    match format {
+        SubscriptionFormat::Oort => Ok(validated_url(raw, allow_development_http)?),
+        SubscriptionFormat::Slack => {
+            let url = validated_url(raw, false)?;
+            if !is_valid_slack_webhook_destination(&url) {
+                return Err(SubscriptionUrlError::InvalidSlackDestination);
+            }
+            Ok(url)
+        }
+        SubscriptionFormat::Discord => {
+            let url = validated_url(raw, false)?;
+            if !is_valid_discord_webhook_destination(&url) {
+                return Err(SubscriptionUrlError::InvalidDiscordDestination);
+            }
+            Ok(url)
+        }
+    }
+}
+
+fn has_forbidden_adapter_url_bytes(url: &OutboundUrl) -> bool {
+    url.absolute.bytes().any(|b| b <= 0x20 || b == 0x7f)
+        || url.path_and_query.contains('?')
+        || url.path_and_query.contains('%')
+        || url.path_and_query.contains('\\')
+}
+
+/// Slack Incoming Webhook shape (`docs.slack.dev/messaging/sending-messages-using-incoming-webhooks`):
+/// `https://hooks.slack.com/services/{workspace}/{bot}/{token}` — no port, no query,
+/// no extra segments, no `slack-gov.com`.
+fn is_valid_slack_webhook_destination(url: &OutboundUrl) -> bool {
+    if url.scheme != "https" || url.port.is_some() || url.host != SLACK_WEBHOOK_HOST {
+        return false;
+    }
+    if has_forbidden_adapter_url_bytes(url) {
+        return false;
+    }
+    let Some(rest) = url.path_and_query.strip_prefix("/services/") else {
+        return false;
+    };
+    let segments: Vec<&str> = rest.split('/').collect();
+    if segments.len() != 3 {
+        return false;
+    }
+    let [workspace_seg, bot_seg, token] = [segments[0], segments[1], segments[2]];
+    let valid_id = |seg: &str| seg.len() >= 2 && seg.bytes().all(|b| b.is_ascii_alphanumeric());
+    let valid_token = token.len() >= 8
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    valid_id(workspace_seg) && valid_id(bot_seg) && valid_token
+}
+
+/// Discord Execute Webhook shape (`docs.discord.com/developers/resources/webhook`):
+/// `https://discord.com/api/webhooks/{id}/{token}` or
+/// `https://discord.com/api/v{n}/webhooks/{id}/{token}` — no `discordapp.com`,
+/// no `ptb.`/`canary.`, no `/slack` or `/github` suffix, no port, no query.
+fn is_valid_discord_webhook_destination(url: &OutboundUrl) -> bool {
+    if url.scheme != "https" || url.port.is_some() || url.host != DISCORD_WEBHOOK_HOST {
+        return false;
+    }
+    if has_forbidden_adapter_url_bytes(url) {
+        return false;
+    }
+    let Some(rest) = url.path_and_query.strip_prefix('/') else {
+        return false;
+    };
+    let segments: Vec<&str> = rest.split('/').collect();
+    let (webhook_id, webhook_token) = match segments.as_slice() {
+        ["api", "webhooks", id, token] => (*id, *token),
+        ["api", version, "webhooks", id, token] if is_valid_discord_api_version(version) => {
+            (*id, *token)
+        }
+        _ => return false,
+    };
+    let valid_snowflake =
+        (10..=22).contains(&webhook_id.len()) && webhook_id.bytes().all(|b| b.is_ascii_digit());
+    let valid_token = webhook_token.len() >= 8
+        && !webhook_token.starts_with('.')
+        && !webhook_token.ends_with('.')
+        && !webhook_token.contains("..")
+        && webhook_token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
+    valid_snowflake && valid_token
+}
+
+fn is_valid_discord_api_version(segment: &str) -> bool {
+    let Some(digits) = segment.strip_prefix('v') else {
+        return false;
+    };
+    let bytes = digits.as_bytes();
+    (1..=2).contains(&bytes.len())
+        && (b'1'..=b'9').contains(&bytes[0])
+        && bytes.iter().all(u8::is_ascii_digit)
+}
+
+/// Non-secret display representation for sealed webhook URLs (ADR-0233 D9 / #6714):
+/// host + last four characters of the terminal token segment only (`host/••••1234`).
+/// Short tokens (< 8 chars) are fully masked as `host/••••`. Never includes path
+/// prefixes, workspace/bot/webhook IDs, or the full token.
+pub fn masked_subscription_url(url: &OutboundUrl) -> String {
+    let path = url
+        .path_and_query
+        .split('?')
+        .next()
+        .unwrap_or(&url.path_and_query);
+    let token = path
+        .rsplit('/')
+        .find(|segment| !segment.is_empty())
+        .unwrap_or("");
+    if token.chars().count() < 8 {
+        return format!("{}/••••", url.host);
+    }
+    let tail: String = token
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    format!("{}/••••{tail}", url.host)
 }
 
 /// Re-add the brackets an IPv6 literal needs in a URL. `host` is stored
@@ -591,5 +753,163 @@ mod tests {
             OutboundUrlError::InvalidUrl,
             "an over-long URL must be a 400, not a constraint violation rendered as a 500"
         );
+    }
+
+    #[test]
+    fn slack_format_accepts_official_host_and_path_and_rejects_foreign_hosts_and_shapes() {
+        let valid = validated_url_for_format(
+            // 시험용 주소: 실제 비밀 꼴로 읽히지 않게 조각을 이어 붙여 만든다.
+            &[
+                "https://hooks.slack.com/services/T00000000/B00000000/",
+                "AbCdEfGhIjKl",
+                "MnOpQrSt1234",
+            ]
+            .concat(),
+            SubscriptionFormat::Slack,
+            true,
+        )
+        .expect("official Slack incoming webhook URL must pass");
+        assert_eq!(valid.host, "hooks.slack.com");
+        assert_eq!(masked_subscription_url(&valid), "hooks.slack.com/••••1234");
+
+        // Case-insensitive host normalization keeps the canonical host.
+        let upper = validated_url_for_format(
+            "HTTPS://HOOKS.SLACK.COM/services/T12345678/B12345678/secretTokenWXYZ",
+            SubscriptionFormat::Slack,
+            false,
+        )
+        .expect("uppercase host normalizes");
+        assert_eq!(upper.host, "hooks.slack.com");
+        assert_eq!(masked_subscription_url(&upper), "hooks.slack.com/••••WXYZ");
+
+        // HTTP is refused for Slack even when local dev HTTP is enabled.
+        assert_eq!(
+            validated_url_for_format(
+                "http://hooks.slack.com/services/T00000000/B00000000/AbCdEfGh1234",
+                SubscriptionFormat::Slack,
+                true,
+            )
+            .unwrap_err(),
+            SubscriptionUrlError::Url(OutboundUrlError::InsecureHttp)
+        );
+
+        // Private literals are refused before host checks.
+        assert_eq!(
+            validated_url_for_format(
+                "https://127.0.0.1/services/T00000000/B00000000/AbCdEfGh1234",
+                SubscriptionFormat::Slack,
+                false,
+            )
+            .unwrap_err(),
+            SubscriptionUrlError::Url(OutboundUrlError::PrivateAddress)
+        );
+
+        // Non-Slack hosts, GovSlack, ports, queries, bad paths, short tokens must fail.
+        for bad in [
+            "https://example.com/services/T00000000/B00000000/AbCdEfGh1234",
+            "https://hooks.slack-gov.com/services/T00000000/B00000000/AbCdEfGh1234",
+            "https://evil.hooks.slack.com/services/T00000000/B00000000/AbCdEfGh1234",
+            "https://hooks.slack.com.evil.com/services/T00000000/B00000000/AbCdEfGh1234",
+            "https://hooks.slack.com:8443/services/T00000000/B00000000/AbCdEfGh1234",
+            "https://hooks.slack.com:443/services/T00000000/B00000000/AbCdEfGh1234",
+            "https://hooks.slack.com/T00000000/B00000000/AbCdEfGh1234",
+            "https://hooks.slack.com/services/T00000000/B00000000/AbCdEfGh1234/extra",
+            "https://hooks.slack.com/services/T00000000/B00000000/AbCdEfGh1234?foo=bar",
+            "https://hooks.slack.com/services/T00000000/B00000000/short",
+            "https://hooks.slack.com/services/T00000000/B00000000/AbCd%2fEfGh1234",
+            "https://discord.com/api/webhooks/123456789012345678/AbCdEfGh1234",
+        ] {
+            assert_eq!(
+                validated_url_for_format(bad, SubscriptionFormat::Slack, true).unwrap_err(),
+                SubscriptionUrlError::InvalidSlackDestination,
+                "Slack format must reject {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn discord_format_accepts_official_host_and_path_and_rejects_legacy_and_foreign_hosts() {
+        let v_unversioned = validated_url_for_format(
+            "https://discord.com/api/webhooks/123456789012345678/AbCdEfGhIjKlMnOpQrSt_9876",
+            SubscriptionFormat::Discord,
+            true,
+        )
+        .expect("official Discord webhook URL must pass");
+        assert_eq!(v_unversioned.host, "discord.com");
+        assert_eq!(
+            masked_subscription_url(&v_unversioned),
+            "discord.com/••••9876"
+        );
+
+        let v10 = validated_url_for_format(
+            "https://discord.com/api/v10/webhooks/123456789012345678/AbCdEfGhIjKlMnOpQrSt-5432",
+            SubscriptionFormat::Discord,
+            false,
+        )
+        .expect("versioned Discord webhook URL must pass");
+        assert_eq!(masked_subscription_url(&v10), "discord.com/••••5432");
+
+        // HTTP is refused even when allow_development_http is true.
+        assert_eq!(
+            validated_url_for_format(
+                "http://discord.com/api/webhooks/123456789012345678/AbCdEfGh1234",
+                SubscriptionFormat::Discord,
+                true,
+            )
+            .unwrap_err(),
+            SubscriptionUrlError::Url(OutboundUrlError::InsecureHttp)
+        );
+
+        for bad in [
+            "https://discordapp.com/api/webhooks/123456789012345678/AbCdEfGh1234",
+            "https://ptb.discord.com/api/webhooks/123456789012345678/AbCdEfGh1234",
+            "https://canary.discord.com/api/webhooks/123456789012345678/AbCdEfGh1234",
+            "https://example.com/api/webhooks/123456789012345678/AbCdEfGh1234",
+            "https://discord.com.evil.com/api/webhooks/123456789012345678/AbCdEfGh1234",
+            "https://discord.com:8443/api/webhooks/123456789012345678/AbCdEfGh1234",
+            "https://discord.com/api/webhooks/123456789012345678/AbCdEfGh1234/slack",
+            "https://discord.com/api/webhooks/123456789012345678/AbCdEfGh1234/github",
+            "https://discord.com/api/webhooks/123456789012345678/AbCdEfGh1234?wait=true",
+            "https://discord.com/api/v0/webhooks/123456789012345678/AbCdEfGh1234",
+            "https://discord.com/api/v100/webhooks/123456789012345678/AbCdEfGh1234",
+            "https://discord.com/api/webhooks/notdigits/AbCdEfGh1234",
+            "https://discord.com/api/webhooks/12345/AbCdEfGh1234",
+            "https://discord.com/api/webhooks/123456789012345678/short",
+            "https://discord.com/api/webhooks/123456789012345678/ab..cd123456",
+            "https://hooks.slack.com/services/T00000000/B00000000/AbCdEfGh1234",
+        ] {
+            assert_eq!(
+                validated_url_for_format(bad, SubscriptionFormat::Discord, true).unwrap_err(),
+                SubscriptionUrlError::InvalidDiscordDestination,
+                "Discord format must reject {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn masked_subscription_url_exposes_only_host_and_last_four_characters() {
+        let marker = "SECRET_UNIQUE_MARKER_7890";
+        let slack = validated_url_for_format(
+            &format!("https://hooks.slack.com/services/T99999999/B88888888/{marker}"),
+            SubscriptionFormat::Slack,
+            false,
+        )
+        .unwrap();
+        let masked = masked_subscription_url(&slack);
+        assert_eq!(masked, "hooks.slack.com/••••7890");
+        assert!(!masked.contains("T99999999"));
+        assert!(!masked.contains("B88888888"));
+        assert!(!masked.contains("SECRET_UNIQUE_MARKER"));
+
+        let discord = validated_url_for_format(
+            &format!("https://discord.com/api/webhooks/998877665544332211/{marker}"),
+            SubscriptionFormat::Discord,
+            false,
+        )
+        .unwrap();
+        let masked_d = masked_subscription_url(&discord);
+        assert_eq!(masked_d, "discord.com/••••7890");
+        assert!(!masked_d.contains("998877665544332211"));
+        assert!(!masked_d.contains("SECRET_UNIQUE_MARKER"));
     }
 }

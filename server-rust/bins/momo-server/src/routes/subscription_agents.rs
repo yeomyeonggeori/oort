@@ -85,7 +85,7 @@ pub async fn register(
 ) -> Result<Response, ApiError> {
     require_human(&principal, "human workspace admin required")?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
-    let harness = SubscriptionHarness::parse(&request.harness)
+    let harness = SubscriptionHarness::parse_hosted(&request.harness)
         .ok_or_else(|| ApiError::bad_request("harness must be claude_code or codex"))?;
     if !momo_agent::valid_device_id(&request.device_id) {
         return Err(ApiError::bad_request(
@@ -259,6 +259,7 @@ pub async fn register(
                         handle,
                         Some(harness),
                         Some(&device_id),
+                        momo_agent::AgentClassification::Personal,
                     )
                     .await?
                     {
@@ -305,6 +306,26 @@ pub async fn register(
     let mut connection = dto(registered.connection);
     connection.invocation_scope = Some(momo_agent::INVOCATION_SCOPE_OWNER_ONLY.to_string());
     connection.subscription_harness = Some(harness.as_str().to_string());
+    connection.classification = Some(
+        momo_agent::AgentClassification::Personal
+            .as_str()
+            .to_string(),
+    );
+    connection.classification_status = Some(
+        momo_agent::AgentClassificationStatus::Classified
+            .as_str()
+            .to_string(),
+    );
+    connection.execution_place = Some(
+        momo_agent::AgentExecutionPlace::ExternalConnection
+            .as_str()
+            .to_string(),
+    );
+    connection.auth_location = Some(
+        momo_agent::AgentAuthLocation::LocalDevice
+            .as_str()
+            .to_string(),
+    );
     let (pairing_credential, pairing_expires_at_ms) = match registered.credential {
         Some((credential, expires)) => (Some(credential), Some(expires)),
         None => (None, None),

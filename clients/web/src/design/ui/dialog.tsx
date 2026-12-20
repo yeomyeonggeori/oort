@@ -99,7 +99,9 @@ export function useRestoreFocusOnClose(open: boolean, opener: DialogOpener): voi
     }
     if (!wasOpen.current) return;
     wasOpen.current = false;
-    restoreDialogOpenerFocus(openerRef.current);
+    const target = openerRef.current;
+    openerRef.current = null;
+    restoreDialogOpenerFocus(target);
   }, [open]);
 }
 
@@ -155,6 +157,7 @@ interface DialogChromeContextValue {
 interface DialogLayoutContextValue {
   titleId: string | null;
   headerScroll: boolean;
+  panelScrollEdges: DialogScrollEdges;
 }
 
 const DialogChromeContext = React.createContext<DialogChromeContextValue | null>(null);
@@ -163,6 +166,41 @@ const DialogLayoutContext = React.createContext<DialogLayoutContextValue | null>
 /** 창 본문(DialogBody)의 최소 높이 바닥(px). tokens.css의 --spacing-dialog-body-min과 같은 값이다. */
 export const DIALOG_BODY_MIN_HEIGHT_PX = 120;
 
+/** 머리 스크롤 모드에서 바깥 판이 굴러가고 발이 아래에 고정될 때, 초점이 발에 가려지거나
+ *  판 위쪽으로 잘리지 않도록 필요한 scrollTop 변화량(px)을 계산한다. */
+export function computeHeaderScrollFocusDelta(metrics: {
+  panelTop: number;
+  panelBottom: number;
+  footerTop: number | null;
+  targetTop: number;
+  targetBottom: number;
+  margin?: number;
+}): number {
+  const { panelTop, panelBottom, footerTop, targetTop, targetBottom, margin = 8 } = metrics;
+  const visibleTop = panelTop;
+  const visibleBottom =
+    footerTop !== null && footerTop > panelTop
+      ? Math.min(panelBottom, footerTop)
+      : panelBottom;
+  const visibleHeight = visibleBottom - visibleTop;
+  if (visibleHeight <= 0) return 0;
+
+  const targetHeight = Math.max(0, targetBottom - targetTop);
+  const safeMargin = Math.max(0, Math.min(margin, Math.floor((visibleHeight - targetHeight) / 2)));
+  const effectiveTop = visibleTop + safeMargin;
+  const effectiveBottom = visibleBottom - safeMargin;
+
+  if (targetBottom > effectiveBottom) {
+    const neededDown = targetBottom - effectiveBottom;
+    const maxDown = Math.max(0, targetTop - visibleTop);
+    return Math.min(neededDown, maxDown);
+  }
+  if (targetTop < effectiveTop) {
+    return targetTop - effectiveTop;
+  }
+  return 0;
+}
+
 /** 좁은 화면·큰 글자·긴 제목에서 머리와 발이 판 높이를 잠식해 본문이 바닥 높이 미만으로
  *  눌리면 판 자체가 단일 스크롤 영역으로 전환돼 머리도 함께 스크롤한다(#7486 r2 M6). */
 export function shouldScrollDialogHeader(metrics: {
@@ -170,6 +208,7 @@ export function shouldScrollDialogHeader(metrics: {
   headerHeight: number;
   bodyContentHeight: number;
   footerHeight: number;
+  extraChromeHeight?: number;
   bodyPaddingTop?: number;
   bodyMinHeight?: number;
 }): boolean {
@@ -178,11 +217,13 @@ export function shouldScrollDialogHeader(metrics: {
     headerHeight,
     bodyContentHeight,
     footerHeight,
+    extraChromeHeight = 0,
     bodyPaddingTop = 0,
     bodyMinHeight = DIALOG_BODY_MIN_HEIGHT_PX,
   } = metrics;
   if (panelHeight <= 0) return false;
-  const availableForBody = panelHeight - headerHeight - footerHeight - bodyPaddingTop;
+  const availableForBody =
+    panelHeight - headerHeight - extraChromeHeight - footerHeight - bodyPaddingTop;
   if (bodyContentHeight <= 0) {
     return availableForBody + 1 < 0;
   }
@@ -199,20 +240,40 @@ function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null): void {
   }
 }
 
+export type DialogContentVariant = "modal" | "sheet" | "lightbox" | "full";
+
+/**
+ * DialogContent 배타적 변형별 기본 클래스 맵 (#7627).
+ * 각 변형이 자기 폭·높이·배치 유틸만 들고 있어 시트·라이트박스·전폭 창과
+ * 모달 폭 유틸(dialog-panel-width)이 서로 덮어쓰지 않는다.
+ */
+export const DIALOG_CONTENT_VARIANT_CLASS: Record<DialogContentVariant, string> = {
+  modal:
+    "dialog-panel dialog-panel-width layer-overlay-surface fixed left-1/2 top-8 flex max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg dialog-panel-header-scroll",
+  sheet:
+    "dialog-panel sheet-panel safe-area-bottom layer-overlay-surface fixed bottom-0 left-0 flex max-w-none origin-bottom flex-col rounded-lg border border-line bg-surface-raised text-ink shadow-lg dialog-panel-header-scroll",
+  lightbox:
+    "lightbox-panel layer-overlay-surface fixed left-0 top-0 flex h-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-transparent text-ink shadow-lg",
+  full:
+    "dialog-panel dialog-panel-full layer-overlay-surface fixed left-1/2 top-8 flex max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg dialog-panel-header-scroll",
+};
+
 export const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    /** 표면 변형. modal(가운데 창, 기본) · sheet(아래 시트) · lightbox(전체 화면 뷰어) · full(전폭 창). */
+    variant?: DialogContentVariant;
     /** 닫힐 때 포커스를 돌려줄 엘리먼트. 생략하면 activeElement 추정으로 폴백한다. */
     opener?: DialogFocusTarget | null;
     /** 포털 목적지. 생략하면 document.body. */
     container?: HTMLElement | null;
-    /** 패널 움직임. 생략하면 `MODAL_CONTENT_MOTION`(줌 + 페이드). 화면 전체가 뷰어인 표면(라이트박스)이 불투명도만 쓰려고 바꾼다. */
+    /** 패널 움직임. 생략하면 MODAL_CONTENT_MOTION(줌 + 페이드). 화면 전체가 뷰어인 표면(라이트박스)이 불투명도만 쓰려고 바꾼다. */
     motion?: string;
     /** Stages animate their scrim beside a floating hero while keeping the focus trap open. */
     overlayMotion?: string;
     overlayRef?: React.Ref<HTMLDivElement>;
   }
->(({ className, children, tabIndex, onOpenAutoFocus, onCloseAutoFocus, opener, container, motion, overlayMotion, overlayRef, ...props }, ref) => {
+>(({ className, children, tabIndex, onOpenAutoFocus, onCloseAutoFocus, variant = "modal", opener, container, motion, overlayMotion, overlayRef, ...props }, ref) => {
   // `document.activeElement` 추정은 Chromium에서만 맞다. WebKit은 마우스 클릭으로
   // <button>에 포커스를 주지 않아 캡처값이 <body>가 되고, 닫힐 때 돌려줄 자리가
   // 사라진다 — 데스크톱 셸이 WKWebView이므로 배포 대상의 절반이 그쪽이다.
@@ -228,6 +289,10 @@ export const DialogContent = React.forwardRef<
   const cancelButtonRef = React.useRef<HTMLButtonElement | null>(null);
   const [titleId, setTitleIdState] = React.useState<string | null>(null);
   const [headerScroll, setHeaderScroll] = React.useState(false);
+  const [panelScrollEdges, setPanelScrollEdges] = React.useState<DialogScrollEdges>({
+    top: false,
+    bottom: false,
+  });
 
   const setTitleId = React.useCallback((id: string | null) => {
     setTitleIdState((prev) => (prev === id ? prev : id));
@@ -243,21 +308,78 @@ export const DialogContent = React.forwardRef<
 
   React.useEffect(() => {
     const panel = panelEl;
-    if (!panel) return;
+    if (!panel || variant === "lightbox") return;
     const header = panel.querySelector<HTMLElement>("[data-dialog-header]");
     const body = panel.querySelector<HTMLElement>("[data-dialog-body]");
     if (!header && !body) return;
+
+    const observed = new Set<Element>();
+    let ro: ResizeObserver | null = null;
+    const observeOnce = (el: Element | null) => {
+      if (!ro || !el || observed.has(el)) return;
+      observed.add(el);
+      ro.observe(el);
+    };
+
+    const collectChromeSiblings = (
+      currentBody: HTMLElement | null,
+      currentHeader: HTMLElement | null,
+      currentFooter: HTMLElement | null
+    ): HTMLElement[] => {
+      if (!currentBody) return [];
+      const siblings: HTMLElement[] = [];
+      let node: HTMLElement | null = currentBody;
+      while (node && node !== panel) {
+        const parent: HTMLElement | null = node.parentElement;
+        if (!parent) break;
+        const parentStyle = window.getComputedStyle(parent);
+        const isOverlayGrid =
+          parent.classList.contains("grid") ||
+          parentStyle.display === "grid" ||
+          parentStyle.display === "inline-grid";
+        if (!isOverlayGrid) {
+          for (const child of Array.from(parent.children)) {
+            if (!(child instanceof HTMLElement)) continue;
+            if (child === node) continue;
+            if (child === currentHeader || child === currentFooter) continue;
+            if (
+              (currentHeader && child.contains(currentHeader)) ||
+              (currentFooter && child.contains(currentFooter))
+            ) {
+              continue;
+            }
+            const style = window.getComputedStyle(child);
+            if (style.position === "absolute" || style.position === "fixed") continue;
+            siblings.push(child);
+          }
+        }
+        node = parent;
+      }
+      return siblings;
+    };
 
     const measure = () => {
       const currentHeader = panel.querySelector<HTMLElement>("[data-dialog-header]");
       const currentBody = panel.querySelector<HTMLElement>("[data-dialog-body]");
       const currentBodyContent = panel.querySelector<HTMLElement>("[data-dialog-body-content]");
       const currentFooter = panel.querySelector<HTMLElement>("[data-dialog-footer]");
+      observeOnce(currentHeader);
+      observeOnce(currentBody);
+      observeOnce(currentBodyContent);
+      observeOnce(currentFooter);
+      const chromeSiblings = collectChromeSiblings(currentBody, currentHeader, currentFooter);
+      for (const chromeEl of chromeSiblings) observeOnce(chromeEl);
       const panelHeight = panel.clientHeight;
       if (panelHeight <= 0) return;
 
       const headerHeight = currentHeader ? currentHeader.getBoundingClientRect().height : 0;
       const footerHeight = currentFooter ? currentFooter.getBoundingClientRect().height : 0;
+      const extraChromeHeight = chromeSiblings.reduce((sum, el) => {
+        const style = window.getComputedStyle(el);
+        const marginTop = Number.parseFloat(style.marginTop) || 0;
+        const marginBottom = Number.parseFloat(style.marginBottom) || 0;
+        return sum + el.getBoundingClientRect().height + marginTop + marginBottom;
+      }, 0);
       const bodyContentHeight = currentBodyContent
         ? currentBodyContent.getBoundingClientRect().height
         : 0;
@@ -270,44 +392,113 @@ export const DialogContent = React.forwardRef<
       const bodyMinHeight =
         Number.isFinite(tokenMin) && tokenMin > 0 ? tokenMin : DIALOG_BODY_MIN_HEIGHT_PX;
 
+      const syncPanelEdges = () => {
+        if (panel.scrollHeight === 0 && panel.clientHeight === 0) return;
+        const nextEdges = computeDialogScrollEdges({
+          scrollTop: panel.scrollTop,
+          clientHeight: panel.clientHeight,
+          scrollHeight: panel.scrollHeight,
+        });
+        setPanelScrollEdges((prev) =>
+          prev.top === nextEdges.top && prev.bottom === nextEdges.bottom ? prev : nextEdges
+        );
+      };
+
       const next = shouldScrollDialogHeader({
         panelHeight,
         headerHeight,
+        extraChromeHeight,
         bodyContentHeight,
         footerHeight,
         bodyPaddingTop,
         bodyMinHeight,
       });
       setHeaderScroll((prev) => (prev === next ? prev : next));
+      if (next) {
+        syncPanelEdges();
+      } else {
+        setPanelScrollEdges((prev) =>
+          !prev.top && !prev.bottom ? prev : { top: false, bottom: false }
+        );
+      }
     };
 
-    measure();
-
-    let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(measure);
-      ro.observe(panel);
-      if (header) ro.observe(header);
-      if (body) ro.observe(body);
-      const bodyContent = panel.querySelector<HTMLElement>("[data-dialog-body-content]");
-      if (bodyContent) ro.observe(bodyContent);
-      const footer = panel.querySelector<HTMLElement>("[data-dialog-footer]");
-      if (footer) ro.observe(footer);
+      observeOnce(panel);
+      observeOnce(header);
+      observeOnce(body);
+      observeOnce(panel.querySelector<HTMLElement>("[data-dialog-body-content]"));
+      observeOnce(panel.querySelector<HTMLElement>("[data-dialog-footer]"));
     }
+    measure();
     window.addEventListener("resize", measure, { passive: true });
     return () => {
       ro?.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [panelEl]);
+  }, [panelEl, variant]);
+
+  React.useEffect(() => {
+    const panel = panelEl;
+    if (!panel || !headerScroll) return;
+
+    const syncPanelEdges = () => {
+      if (panel.scrollHeight === 0 && panel.clientHeight === 0) return;
+      const nextEdges = computeDialogScrollEdges({
+        scrollTop: panel.scrollTop,
+        clientHeight: panel.clientHeight,
+        scrollHeight: panel.scrollHeight,
+      });
+      setPanelScrollEdges((prev) =>
+        prev.top === nextEdges.top && prev.bottom === nextEdges.bottom ? prev : nextEdges
+      );
+    };
+
+    const keepFocusVisible = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || target === panel) return;
+      const rawFooter = panel.querySelector<HTMLElement>("[data-dialog-footer]");
+      const footer =
+        rawFooter && !rawFooter.closest("[inert], [aria-hidden='true']") ? rawFooter : null;
+      if (footer?.contains(target)) return;
+      const panelRect = panel.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      if (panelRect.height <= 0 || (targetRect.height === 0 && targetRect.width === 0)) return;
+      const footerRect = footer ? footer.getBoundingClientRect() : null;
+      const footerTop = footerRect && footerRect.height > 0 ? footerRect.top : null;
+      const delta = computeHeaderScrollFocusDelta({
+        panelTop: panelRect.top,
+        panelBottom: panelRect.bottom,
+        footerTop,
+        targetTop: targetRect.top,
+        targetBottom: targetRect.bottom,
+      });
+      if (delta === 0) return;
+      const rawNext = Math.max(0, panel.scrollTop + delta);
+      const maxScrollTop =
+        panel.scrollHeight > panel.clientHeight ? panel.scrollHeight - panel.clientHeight : null;
+      panel.scrollTop = maxScrollTop !== null ? Math.min(maxScrollTop, rawNext) : rawNext;
+      syncPanelEdges();
+    };
+
+    syncPanelEdges();
+    panel.addEventListener("scroll", syncPanelEdges, { passive: true });
+    panel.addEventListener("focusin", keepFocusVisible);
+    return () => {
+      panel.removeEventListener("scroll", syncPanelEdges);
+      panel.removeEventListener("focusin", keepFocusVisible);
+      panel.scrollTop = 0;
+    };
+  }, [panelEl, headerScroll]);
 
   const chromeContext = React.useMemo(
     () => ({ closeButtonRef, cancelButtonRef, setTitleId }),
     [setTitleId]
   );
   const layoutContext = React.useMemo(
-    () => ({ titleId, headerScroll }),
-    [titleId, headerScroll]
+    () => ({ titleId, headerScroll, panelScrollEdges }),
+    [titleId, headerScroll, panelScrollEdges]
   );
 
   const resolvedTabIndex = headerScroll ? 0 : tabIndex;
@@ -321,10 +512,14 @@ export const DialogContent = React.forwardRef<
             ref={setContentNode}
             {...(resolvedTabIndex !== undefined ? { tabIndex: resolvedTabIndex } : {})}
             data-dialog-header-scroll={headerScroll ? "true" : undefined}
+            data-scroll-top={headerScroll ? (panelScrollEdges.top ? "true" : "false") : undefined}
+            data-scroll-bottom={
+              headerScroll ? (panelScrollEdges.bottom ? "true" : "false") : undefined
+            }
             className={cn(
-              "dialog-panel dialog-panel-width layer-overlay-surface fixed left-1/2 top-8 flex max-w-pane-md -translate-x-1/2 flex-col rounded-2xl border border-line bg-surface-raised text-ink shadow-lg dialog-panel-header-scroll",
-              headerScroll && "focus-visible:focus-ring",
               motion ?? MODAL_CONTENT_MOTION,
+              DIALOG_CONTENT_VARIANT_CLASS[variant],
+              headerScroll && "focus-visible:focus-ring",
               className
             )}
             onOpenAutoFocus={(event) => {
@@ -347,6 +542,7 @@ export const DialogContent = React.forwardRef<
               }
             }}
             {...props}
+            data-dialog-variant={variant}
             data-overlay-layer="surface"
           >
             {children}
@@ -604,6 +800,8 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
         setFallbackTitleId((prev) => (prev === dialogLabelledBy ? prev : dialogLabelledBy));
       }
 
+      if (headerScroll) return;
+
       const updateEdges = (next: DialogScrollEdges) => {
         setEdges((prev) =>
           prev.top === next.top && prev.bottom === next.bottom ? prev : next
@@ -627,6 +825,7 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
 
       let io: IntersectionObserver | null = null;
       if (typeof IntersectionObserver !== "undefined") {
+        ioVisibilityRef.current = { top: true, bottom: true };
         io = new IntersectionObserver(
           (entries) => {
             for (const entry of entries) {
@@ -664,8 +863,9 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
         ro?.disconnect();
         scrollEl.removeEventListener("scroll", syncFromMetrics);
       };
-    }, []);
+    }, [headerScroll]);
 
+    const effectiveEdges = headerScroll && layout ? layout.panelScrollEdges : edges;
     const isScrollableRegion = scrollable && !headerScroll;
     const resolvedLabelledBy = scrollLabel
       ? undefined
@@ -675,8 +875,8 @@ export const DialogBody = React.forwardRef<HTMLDivElement, DialogBodyProps>(
       <div
         ref={ref}
         data-dialog-body=""
-        data-scroll-top={edges.top ? "true" : "false"}
-        data-scroll-bottom={edges.bottom ? "true" : "false"}
+        data-scroll-top={effectiveEdges.top ? "true" : "false"}
+        data-scroll-bottom={effectiveEdges.bottom ? "true" : "false"}
         className={cn("dialog-scroll-edge flex min-h-0 flex-1 flex-col pt-4", className)}
         {...props}
       >

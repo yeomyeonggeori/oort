@@ -37,8 +37,46 @@ export interface LocalWorkHostStatus {
   running: boolean;
   heartbeat: { lastOkAtMs: number | null; failing: boolean } | null;
   adapters: { key: string; executable: string; found: boolean }[];
+  /** Configured tool allowlist keys from `workd.json` when registered (#7463). */
+  allowedTools?: string[] | null;
   workFolder: string;
   displayNameSuggestion: string;
+}
+
+/** `work_host_sync_tools`'s answer (#7704): tool keys only and running state. */
+export interface LocalWorkHostToolsSynced {
+  allowedTools: string[];
+  running: boolean;
+}
+
+/**
+ * Adapters found on this Mac that are missing from the registered host's
+ * allowlist (`workd.json` `tools`, #7704). Empty when unregistered, when the
+ * allowlist is unavailable (`null`/`undefined`), or when every found adapter
+ * is already allowed.
+ */
+export function unallowedFoundAdapters(local: LocalWorkHostStatus): string[] {
+  if (!local.registered || !Array.isArray(local.allowedTools)) return [];
+  const allowed = new Set(local.allowedTools.map((tool) => tool.toLowerCase()));
+  return local.adapters
+    .filter((adapter) => adapter.found && !allowed.has(adapter.key.toLowerCase()))
+    .map((adapter) => adapter.key);
+}
+
+/**
+ * Count active remote work sessions running on `hostId` (excludes local PTYs
+ * and ended/orphaned sessions, #7704).
+ */
+export function countActiveRemoteSessionsOnHost(
+  sessions: readonly { hostId: string; status: string; origin?: string }[],
+  hostId: string
+): number {
+  return sessions.filter(
+    (session) =>
+      sameId(session.hostId, hostId) &&
+      (session.status === "running" || session.status === "idle") &&
+      session.origin !== "local_pty"
+  ).length;
 }
 
 export type ThisMacState =
@@ -168,37 +206,73 @@ export function workHostOwnership(
   return other ? { kind: "other", slot: other.slot } : { kind: "orphan" };
 }
 
-/** The shell's error codes, in words a person can act on. */
-export function thisMacErrorMessage(code: string, format?: (key: "settings.thisMac.changed" | "settings.thisMac.ownerRecordFailed") => string): string {
+export type ThisMacErrorKey =
+  | "settings.thisMac.changed"
+  | "settings.thisMac.ownerRecordFailed"
+  | "settings.thisMac.errorNoAcpAdapter"
+  | "settings.thisMac.errorAlreadyRegistered"
+  | "settings.thisMac.errorNotSignedIn"
+  | "settings.thisMac.errorServerUrlInvalid"
+  | "settings.thisMac.errorDisplayNameInvalid"
+  | "settings.thisMac.errorSidecarMissing"
+  | "settings.thisMac.errorTimeout"
+  | "settings.thisMac.errorRegisterFailed"
+  | "settings.thisMac.errorForgetFailed"
+  | "settings.thisMac.errorSyncToolsEmpty"
+  | "settings.thisMac.errorConfigUnreadable"
+  | "settings.thisMac.errorOtherAccount"
+  | "settings.thisMac.errorNotRegistered"
+  | "settings.thisMac.errorUnsupportedPlatform"
+  | "settings.thisMac.errorDefault";
+
+/** Map a desktop work-host error code to its i18n catalog key. */
+export function thisMacErrorKey(code: string): ThisMacErrorKey {
   const head = code.split(":")[0]?.trim() ?? code;
   switch (head) {
     case "no_acp_adapter":
-      return "ACP 어댑터를 찾지 못했어요. claude-agent-acp나 codex-acp를 설치한 뒤 다시 확인하세요.";
+      return "settings.thisMac.errorNoAcpAdapter";
     case "already_registered":
-      return "이 맥은 이미 호스트로 등록돼 있어요. 목록을 다시 불러오세요.";
+      return "settings.thisMac.errorAlreadyRegistered";
     case "not_signed_in":
-      return "로그인이 만료됐어요. 다시 로그인한 뒤 등록하세요.";
+      return "settings.thisMac.errorNotSignedIn";
     case "server_url_invalid":
-      return "이 서버 주소로는 호스트를 등록할 수 없어요. https 주소인지 확인하세요.";
+      return "settings.thisMac.errorServerUrlInvalid";
     case "display_name_invalid":
-      return "호스트 이름은 1자 이상 80자 이하로 적어 주세요.";
+      return "settings.thisMac.errorDisplayNameInvalid";
     case "sidecar_missing":
-      return "이 빌드에는 작업 호스트 프로그램이 없어요.";
+      return "settings.thisMac.errorSidecarMissing";
     case "timeout":
-      return "등록이 90초 안에 끝나지 않았어요. 네트워크를 확인하고 다시 시도하세요.";
+      return "settings.thisMac.errorTimeout";
     case "register_failed":
-      return "서버가 등록을 받지 않았어요. 네트워크와 로그인 상태를 확인하고 다시 시도하세요.";
+      return "settings.thisMac.errorRegisterFailed";
     case "work_host_changed":
-      return format?.("settings.thisMac.changed") ?? koSettings["settings.thisMac.changed"];
+      return "settings.thisMac.changed";
     case "owner_record_failed":
-      return format?.("settings.thisMac.ownerRecordFailed") ?? koSettings["settings.thisMac.ownerRecordFailed"];
+      return "settings.thisMac.ownerRecordFailed";
     case "forget_failed":
-      return "이 맥의 등록 정보를 지우지 못했어요. 앱을 다시 연 뒤 시도하세요.";
+      return "settings.thisMac.errorForgetFailed";
+    case "sync_tools_empty":
+      return "settings.thisMac.errorSyncToolsEmpty";
+    case "work_host_config_unreadable":
+      return "settings.thisMac.errorConfigUnreadable";
+    case "work_host_other_account":
+      return "settings.thisMac.errorOtherAccount";
+    case "not_registered":
+      return "settings.thisMac.errorNotRegistered";
     case "unsupported_platform":
-      return "작업 호스트는 macOS 앱에서만 켤 수 있어요.";
+      return "settings.thisMac.errorUnsupportedPlatform";
     default:
-      return "작업 호스트를 바꾸지 못했어요. 잠시 뒤 다시 시도하세요.";
+      return "settings.thisMac.errorDefault";
   }
+}
+
+/** The shell's error codes, in words a person can act on. */
+export function thisMacErrorMessage(
+  code: string,
+  format?: (key: ThisMacErrorKey) => string
+): string {
+  const key = thisMacErrorKey(code);
+  return format?.(key) ?? koSettings[key];
 }
 
 // ---- owner notices (ADR-0188 D2: 「등록 사실을 소유자의 모든 기기에 알린다」) ----

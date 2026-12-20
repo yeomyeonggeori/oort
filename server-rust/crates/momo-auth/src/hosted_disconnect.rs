@@ -353,7 +353,8 @@ const CONNECTION_PROJECTION: &str = "id, workspace_id, agent_member_id, status, 
     audience, detected_client_name, detected_client_version, approved_channel_ids, \
     approved_scopes, active_token_id, \
     (EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS created_at_ms, \
-    (EXTRACT(EPOCH FROM updated_at) * 1000)::bigint AS updated_at_ms";
+    (EXTRACT(EPOCH FROM updated_at) * 1000)::bigint AS updated_at_ms, \
+    (EXTRACT(EPOCH FROM pairing_expires_at) * 1000)::bigint AS pairing_expires_at_ms";
 
 fn decode_connection(row: &sqlx::postgres::PgRow) -> Result<HostedConnection, sqlx::Error> {
     Ok(HostedConnection {
@@ -370,6 +371,7 @@ fn decode_connection(row: &sqlx::postgres::PgRow) -> Result<HostedConnection, sq
         active_token_id: row.try_get("active_token_id")?,
         created_at_ms: row.try_get("created_at_ms")?,
         updated_at_ms: row.try_get("updated_at_ms")?,
+        pairing_expires_at_ms: row.try_get("pairing_expires_at_ms")?,
     })
 }
 

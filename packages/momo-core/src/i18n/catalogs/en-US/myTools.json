@@ -147,5 +147,7 @@
   "myTools.onlyMe.band": "Everything here is just for you. Team agents never use your subscriptions.",
   "myTools.web.loginBand": "Sign in from the desktop app. Sign-in only happens through the official tools installed on your Mac, so login details never reach the browser.",
   "myTools.defaults.title": "My three defaults",
-  "myTools.defaults.detail": "Changing app settings by voice, your Mac terminal and work started on your phone are in the Just me group of Models and keys."
+  "myTools.defaults.detail": "Changing app settings by voice, your Mac terminal and work started on your phone are in the Just me group of Models and keys.",
+  "myTools.personal.aliasPlaceholderClaude": "my-claude",
+  "myTools.personal.aliasPlaceholderCodex": "my-codex"
 }

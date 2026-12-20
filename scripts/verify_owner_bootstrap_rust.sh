@@ -175,6 +175,15 @@ login_works() {
     -d "$body" 2>/dev/null | grep -q '"accessToken"'
 }
 
+# The HTTP status of one login attempt ("000" when nothing answered). For a refusal that must
+# be exactly "wrong credentials": a 429 (the per-account attempt budget) or a 5xx is not one.
+login_status() {
+  local email="$1" password="$2" body
+  body="$(python3 -c 'import json,sys; print(json.dumps({"email": sys.argv[1], "password": sys.argv[2]}))' "$email" "$password")"
+  curl -sS -o /dev/null -w '%{http_code}' -X POST "$API/v1/auth/login" \
+    -H 'content-type: application/json' -d "$body" 2>/dev/null || true
+}
+
 migrate_log() { compose logs --no-log-prefix migrate 2>&1; }
 
 # ---------------------------------------------------------------------------
@@ -242,8 +251,9 @@ grep -Fq 'MOMO_BOOTSTRAP_OWNER=skipped' "$TMP_DIR/migrate-after-rotate.log" ||
   fail "migrate did not skip an owner that already has a password"
 login_works "$OWNER_EMAIL" "$ROTATED_PASSWORD" ||
   fail "a restart clobbered the rotated password with the stale env value"
-login_works "$OWNER_EMAIL" "$OWNER_PASSWORD" &&
-  fail "the superseded password still works after rotation"
+superseded_status="$(login_status "$OWNER_EMAIL" "$OWNER_PASSWORD")"
+[ "$superseded_status" = 401 ] ||
+  fail "the superseded password was not refused as wrong credentials after rotation (HTTP $superseded_status, expected 401)"
 note 'phase 4 PASS — the rotated password survives a restart'
 
 # ---------------------------------------------------------------------------

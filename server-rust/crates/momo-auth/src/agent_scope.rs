@@ -194,6 +194,63 @@ pub fn required_agent_scope(method: &str, path: &str) -> Option<&'static str> {
         return Some(SCOPE_WORK_CONTROL);
     }
 
+    if let Some(scope) = gateway_callback_scope(&method, &segments) {
+        return Some(scope);
+    }
+
+    // POST /v1/workspaces/{ws}/work-items/{number}/events — ADR-0222 D3 (#6070).
+    //
+    // An agent bearer writes progress rows (`origin = 'agent'` only, enforced by the handler and DB)
+    // while it is the work item's doer or holds a live lease on a linked run. GET and every other
+    // verb or work-item path stay absent (human full app session only). Unlike the gateway callback
+    // routes above, this is a member-attributed surface, so `is_gateway_callback_route` stays false
+    // and the deprecated shared process secret cannot reach it.
+    if method == "POST"
+        && segments.len() == 6
+        && segments[0] == "v1"
+        && segments[1] == "workspaces"
+        && segments[3] == "work-items"
+        && segments[5] == "events"
+    {
+        return Some(SCOPE_AGENT_RUNS_CALLBACK);
+    }
+
+    // POST /v1/workspaces/{ws}/work-items/{number}/links · DELETE …/links/{link} — #7265 (ADR-0222
+    // 데이터 계약 「링크」). The item's doer agent attaches and detaches its own links (the handler
+    // checks the doer). GET and `…/links/{link}/confirm` stay absent: confirming is a person's.
+    if segments.len() >= 6
+        && segments[0] == "v1"
+        && segments[1] == "workspaces"
+        && segments[3] == "work-items"
+        && segments[5] == "links"
+        && ((method == "POST" && segments.len() == 6)
+            || (method == "DELETE" && segments.len() == 7))
+    {
+        return Some(SCOPE_AGENT_RUNS_CALLBACK);
+    }
+
+    // POST /v1/workspaces/{ws}/channels/{ch}/agents/{agent}/access-requests — #7663 (ADR-0229 R23).
+    // The assigned agent may propose a wider channel read tier for itself (handler proves
+    // `principal.member_id == agent` and an active assigned run in `{ch}`). Reading cards,
+    // deciding cards (`…/decision`), and reading admin notifications stay absent (human only).
+    if method == "POST"
+        && segments.len() == 8
+        && segments[0] == "v1"
+        && segments[1] == "workspaces"
+        && segments[3] == "channels"
+        && segments[5] == "agents"
+        && segments[7] == "access-requests"
+    {
+        return Some(SCOPE_AGENT_RUNS_CALLBACK);
+    }
+
+    None
+}
+
+/// The single route table for the **gateway callback** surface — the three paths a gateway
+/// runtime calls back on (shared by [`required_agent_scope`] and [`is_gateway_callback_route`] so
+/// the two can never drift apart, #6406).
+fn gateway_callback_scope(method: &str, segments: &[&str]) -> Option<&'static str> {
     // GET /v1/workspaces/{ws}/agents/{agent}/gateway/jobs/pending
     if method == "GET"
         && segments.len() == 8
@@ -247,10 +304,9 @@ pub fn required_agent_scope(method: &str, path: &str) -> Option<&'static str> {
 /// set changes no answer; it only makes the restriction structural instead of
 /// depending on each handler remembering to ask.
 pub fn is_gateway_callback_route(method: &str, path: &str) -> bool {
-    matches!(
-        required_agent_scope(method, path),
-        Some(SCOPE_AGENT_JOBS_READ | SCOPE_AGENT_RUNS_CALLBACK)
-    )
+    let method = method.to_ascii_uppercase();
+    let segments: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    gateway_callback_scope(&method, &segments).is_some()
 }
 
 #[cfg(test)]
@@ -748,6 +804,173 @@ mod tests {
             for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
                 assert_eq!(required_agent_scope(method, &path), None, "{method} {path}");
             }
+        }
+    }
+
+    /// ADR-0222 원장-2 (#6070): an agent bearer reaches `POST …/work-items/{number}/events` alone
+    /// (with `agent:runs:callback`, never via the legacy process shared secret). `GET …/events`
+    /// and every other work-item route stay closed.
+    #[test]
+    fn agent_scope_opens_only_post_work_item_events_and_not_gateway_secret() {
+        let events = format!("/v1/workspaces/{WS}/work-items/1/events");
+        assert_eq!(
+            required_agent_scope("POST", &events),
+            Some(SCOPE_AGENT_RUNS_CALLBACK)
+        );
+        assert!(
+            !is_gateway_callback_route("POST", &events),
+            "work item events need an authenticated member actor, never the legacy process secret"
+        );
+        for method in ["GET", "PUT", "PATCH", "DELETE"] {
+            assert_eq!(required_agent_scope(method, &events), None, "{method}");
+        }
+        for path in [
+            format!("/v1/workspaces/{WS}/work-items"),
+            format!("/v1/workspaces/{WS}/work-items/1"),
+            format!("/v1/workspaces/{WS}/work-items/1/close"),
+            format!("/v1/workspaces/{WS}/work-items/1/assignee"),
+            format!("/v1/workspaces/{WS}/work-items/1/events/extra"),
+        ] {
+            for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+                assert_eq!(required_agent_scope(method, &path), None, "{method} {path}");
+            }
+        }
+    }
+
+    /// #7265 (ADR-0222 데이터 계약 「링크」): an agent bearer reaches `POST …/links` and
+    /// `DELETE …/links/{link}` only. Reading and confirming (`…/links/{link}/confirm`) stay closed:
+    /// the agent credential has no confirm path.
+    #[test]
+    fn agent_scope_opens_link_attach_and_detach_but_never_confirm() {
+        let links = format!("/v1/workspaces/{WS}/work-items/1/links");
+        let one = format!("{links}/{RUN}");
+        let confirm = format!("{one}/confirm");
+        assert_eq!(
+            required_agent_scope("POST", &links),
+            Some(SCOPE_AGENT_RUNS_CALLBACK)
+        );
+        assert_eq!(
+            required_agent_scope("DELETE", &one),
+            Some(SCOPE_AGENT_RUNS_CALLBACK)
+        );
+        assert!(!is_gateway_callback_route("POST", &links));
+        for method in ["GET", "PUT", "PATCH", "DELETE"] {
+            assert_eq!(required_agent_scope(method, &links), None, "{method}");
+        }
+        for method in ["GET", "POST", "PUT", "PATCH"] {
+            assert_eq!(required_agent_scope(method, &one), None, "{method}");
+        }
+        for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            assert_eq!(
+                required_agent_scope(method, &confirm),
+                None,
+                "{method} confirm"
+            );
+        }
+    }
+
+    /// #6406: the gateway callback route table lives in one place (`gateway_callback_scope`), so
+    /// every callback path is recognized identically by `is_gateway_callback_route` and
+    /// `required_agent_scope`, while member-attributed routes stay excluded from the process secret.
+    #[test]
+    fn gateway_callback_table_matches_between_scope_and_callback_predicate() {
+        let callbacks = [
+            (
+                "GET",
+                format!("/v1/workspaces/{WS}/agents/{AGENT}/gateway/jobs/pending"),
+                SCOPE_AGENT_JOBS_READ,
+            ),
+            (
+                "POST",
+                format!("/v1/workspaces/{WS}/agents/{AGENT}/gateway/jobs/42/lease/renew"),
+                SCOPE_AGENT_JOBS_READ,
+            ),
+            (
+                "POST",
+                format!("/v1/workspaces/{WS}/agents/{AGENT}/gateway/jobs/42/lease/release"),
+                SCOPE_AGENT_JOBS_READ,
+            ),
+            (
+                "POST",
+                format!("/v1/workspaces/{WS}/agent-runs/{RUN}/gateway/events"),
+                SCOPE_AGENT_RUNS_CALLBACK,
+            ),
+            (
+                "POST",
+                format!("/v1/workspaces/{WS}/agent-runs/{RUN}/gateway/complete"),
+                SCOPE_AGENT_RUNS_CALLBACK,
+            ),
+        ];
+        for (method, path, expected_scope) in callbacks {
+            assert!(
+                is_gateway_callback_route(method, &path),
+                "{method} {path} must be a gateway callback route"
+            );
+            assert_eq!(
+                required_agent_scope(method, &path),
+                Some(expected_scope),
+                "{method} {path} scope mismatch"
+            );
+        }
+
+        for (method, path) in [
+            ("POST", format!("/v1/workspaces/{WS}/work-items/1/events")),
+            (
+                "POST",
+                format!("/v1/workspaces/{WS}/channels/{RUN}/messages"),
+            ),
+            (
+                "GET",
+                format!("/v1/workspaces/{WS}/channels/{RUN}/messages"),
+            ),
+            ("PATCH", format!("/v1/workspaces/{WS}/messages/{RUN}")),
+            ("POST", format!("/v1/workspaces/{WS}/work-controls")),
+            ("POST", "/v1/mcp/agent-port".to_string()),
+        ] {
+            assert!(
+                required_agent_scope(method, &path).is_some(),
+                "{method} {path} is an agent-reachable member route"
+            );
+            assert!(
+                !is_gateway_callback_route(method, &path),
+                "{method} {path} must not be reachable with the gateway shared secret"
+            );
+        }
+    }
+
+    #[test]
+    fn agent_scope_opens_only_post_access_request_and_never_decision_or_admin_views() {
+        let create = format!("/v1/workspaces/{WS}/channels/{RUN}/agents/{AGENT}/access-requests");
+        assert_eq!(
+            required_agent_scope("POST", &create),
+            Some(SCOPE_AGENT_RUNS_CALLBACK)
+        );
+        assert!(
+            !is_gateway_callback_route("POST", &create),
+            "access-request proposal must not be reachable with the shared gateway secret"
+        );
+        for method in ["GET", "PUT", "PATCH", "DELETE"] {
+            assert_eq!(required_agent_scope(method, &create), None);
+        }
+        for (method, path) in [
+            (
+                "GET",
+                format!("/v1/workspaces/{WS}/channel-access-requests/{RUN}"),
+            ),
+            (
+                "POST",
+                format!("/v1/workspaces/{WS}/channel-access-requests/{RUN}/decision"),
+            ),
+            (
+                "GET",
+                format!("/v1/workspaces/{WS}/channel-access-notifications"),
+            ),
+        ] {
+            assert_eq!(
+                required_agent_scope(method, &path),
+                None,
+                "{method} {path} must stay closed to agent bearers"
+            );
         }
     }
 }

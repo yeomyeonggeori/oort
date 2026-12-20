@@ -18,7 +18,32 @@ fail() { printf '[livekit-node-ip] %s\n' "$*" >&2; exit 1; }
 
 [ -f "$COMPOSE_FILE" ] || fail "missing $COMPOSE_FILE"
 [ -f "$EXAMPLE_ENV" ] || fail "missing $EXAMPLE_ENV"
+LIVEKIT_YAML="$ROOT/infra/livekit.yaml"
+[ -f "$LIVEKIT_YAML" ] || fail "missing $LIVEKIT_YAML"
 command -v jq >/dev/null 2>&1 || fail "jq required"
+
+# ---------------------------------------------------------------------------
+# 0. #2760 / ADR-0122 칸 1 shape on committed infra/livekit.yaml + compose UDP
+# ---------------------------------------------------------------------------
+grep -Fxq 'port: 7880' "$LIVEKIT_YAML" || fail "infra/livekit.yaml missing port: 7880"
+grep -Fxq '  port_range_start: 50000' "$LIVEKIT_YAML" || fail "infra/livekit.yaml missing port_range_start: 50000"
+grep -Fxq '  port_range_end: 50199' "$LIVEKIT_YAML" || fail "infra/livekit.yaml missing port_range_end: 50199"
+grep -Fxq '  max_participants: 15' "$LIVEKIT_YAML" || fail "infra/livekit.yaml missing room.max_participants: 15"
+grep -Fxq '# turn:' "$LIVEKIT_YAML" || fail "infra/livekit.yaml missing TURN template block"
+grep -Fxq '#   udp_port: 3478' "$LIVEKIT_YAML" || fail "infra/livekit.yaml TURN template missing udp_port: 3478"
+grep -Fxq '#   tls_port: 5349' "$LIVEKIT_YAML" || fail "infra/livekit.yaml TURN template missing tls_port: 5349"
+grep -Fxq '#   external_tls: true' "$LIVEKIT_YAML" || fail "infra/livekit.yaml TURN template missing external_tls: true"
+grep -Fxq '#   deny_peer_cidrs:' "$LIVEKIT_YAML" || fail "infra/livekit.yaml TURN template missing deny_peer_cidrs"
+grep -Fxq '#     - 0.0.0.0/8' "$LIVEKIT_YAML" || fail "infra/livekit.yaml TURN template missing 0.0.0.0/8"
+grep -Fxq '#     - 100.64.0.0/10' "$LIVEKIT_YAML" || fail "infra/livekit.yaml TURN template missing 100.64.0.0/10"
+if grep -Eq '^[[:space:]]*allow_restricted_peer_cidrs' "$LIVEKIT_YAML"; then
+  fail "infra/livekit.yaml enables allow_restricted_peer_cidrs (ADR-0122 D-H11 invariant 11)"
+fi
+grep -Fq '${LIVEKIT_RTC_UDP_START:-50000}-${LIVEKIT_RTC_UDP_END:-50199}:50000-50199/udp' "$COMPOSE_FILE" \
+  || fail "compose livekit UDP port range drifted from 50000-50199"
+grep -Fxq 'LIVEKIT_RTC_UDP_END=50199' "$EXAMPLE_ENV" \
+  || fail "rust-smoke.env.example LIVEKIT_RTC_UDP_END drifted from 50199"
+printf '[livekit-node-ip] livekit.yaml + compose UDP 50000-50199 + max_participants=15 + TURN template OK\n'
 
 # ---------------------------------------------------------------------------
 # Entrypoint script from the compose YAML ($$ already compose-escaped).

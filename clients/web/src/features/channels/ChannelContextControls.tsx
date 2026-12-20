@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Check, MoreHorizontal, UserMinus, Users } from "lucide-react";
+import { Check, Hash, MoreHorizontal, UserMinus, Users } from "lucide-react";
 import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import { normalizeChannelTopic } from "@momo/core/features/channels/model";
 import {
@@ -34,9 +34,10 @@ import { useChannelMemberNow, type ChannelMemberNow } from "./useChannelMemberNo
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
-  DialogTitle,
+  DialogHeader,
   restoreDialogOpenerFocus,
   useRestoreFocusOnClose,
 } from "@/design/ui/dialog";
@@ -101,33 +102,25 @@ export function ChannelTopicDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         opener={opener.current}
-        className="gap-4 p-4"
         data-testid="channel-topic-dialog"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           restoreDialogOpenerFocus(opener.current);
         }}
       >
-        <div className="flex min-w-0 flex-col gap-1">
-          <DialogTitle>{formatMessage("channels.topic.title")}</DialogTitle>
+        <DialogHeader
+          icon={<Hash aria-hidden="true" />}
+          title={formatMessage("channels.topic.title")}
+          showClose
+        />
+        <DialogBody className="mb-6">
           <DialogDescription
-            className="whitespace-pre-wrap text-ink"
+            className="whitespace-pre-wrap text-body text-ink"
             data-testid="channel-topic-full"
           >
             {normalized}
           </DialogDescription>
-        </div>
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            data-testid="channel-topic-close"
-          >
-            {formatMessage("common.action.close")}
-          </Button>
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );
@@ -672,46 +665,52 @@ function ChannelMemberPanelBody({
   const now = useChannelMemberNow(channelId, hasAgent, { offline });
   return (
     <>
-      <div
-        ref={listRef}
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3 focus-visible:focus-ring"
-        data-testid="channel-member-list"
-        // 목록은 길어질 수 있고 줄은 눌리지 않는다: 키보드로 굴릴 수 있게 목록 자체가 초점을 받는다. 다만 열 때의 첫
-        // 초점은 이 PR 전처럼 목록 밖의 첫 행동이다(`firstActionFocus`, 검수 M3).
-        {...(showList
-          ? { tabIndex: 0, role: "region", "aria-label": formatMessage("timeline.memberPanel.listLabel") }
-          : {})}
-      >
-        {showLoading ? (
-          <div aria-busy="true" data-testid="channel-member-skeleton">
-            <div aria-hidden="true">
-              <ListGroup
-                label={<span className="inline-block h-2 w-8 rounded-sm bg-surface-hover align-middle" />}
-                surface="sheet"
-              >
-                {Array.from({ length: 4 }, (_, i) => (
-                  <ListRowSkeleton key={i} testId="skeleton-row" />
-                ))}
-              </ListGroup>
+      <DialogBody scrollClassName="px-4">
+        <div
+          ref={listRef}
+          className="flex min-w-0 flex-col gap-4 focus-visible:focus-ring"
+          data-testid="channel-member-list"
+          // 목록은 길어질 수 있고 줄은 눌리지 않는다: 키보드로 굴릴 수 있게 목록 자체가 초점을 받는다. 다만 열 때의 첫
+          // 초점은 이 PR 전처럼 목록 밖의 첫 행동이다(`firstActionFocus`, 검수 M3).
+          {...(showList
+            ? { tabIndex: 0, role: "region", "aria-label": formatMessage("timeline.memberPanel.listLabel") }
+            : {})}
+        >
+          {showLoading ? (
+            <div aria-busy="true" data-testid="channel-member-skeleton">
+              <div aria-hidden="true">
+                <ListGroup
+                  label={<span className="inline-block h-2 w-8 rounded-sm bg-surface-hover align-middle" />}
+                  surface="sheet"
+                >
+                  {Array.from({ length: 4 }, (_, i) => (
+                    <ListRowSkeleton key={i} testId="skeleton-row" />
+                  ))}
+                </ListGroup>
+              </div>
             </div>
-          </div>
-        ) : showEmpty ? (
-          <EmptyInvite
-            headline={formatMessage("channels.memberPanel.emptyHeadline")}
-            detail={formatMessage("channels.memberPanel.emptyDetail")}
-            actions={
-              <Button size="sm" onClick={onAddMember}>
-                {formatMessage("channels.memberAdd.title")}
-              </Button>
-            }
-            testId="channel-member-empty"
-          />
-        ) : showList ? (
-          <ChannelMemberList members={members} now={now} formatMessage={formatMessage} onRemove={onRemove} />
-        ) : null}
-      </div>
+          ) : showEmpty ? (
+            <EmptyInvite
+              className="px-0"
+              headline={formatMessage("channels.memberPanel.emptyHeadline")}
+              detail={formatMessage("channels.memberPanel.emptyDetail")}
+              actions={
+                <Button size="sm" onClick={onAddMember}>
+                  {formatMessage("channels.memberAdd.title")}
+                </Button>
+              }
+              testId="channel-member-empty"
+            />
+          ) : showList ? (
+            <ChannelMemberList members={members} now={now} formatMessage={formatMessage} onRemove={onRemove} />
+          ) : null}
+        </div>
+      </DialogBody>
 
-      <div className="flex items-center justify-end gap-2 border-t border-line p-4">
+      <footer
+        data-dialog-footer=""
+        className="flex shrink-0 items-center justify-end gap-2 p-4"
+      >
         {/* 내보낸 뒤의 한 줄 영수증(#5778, 토스트 금지). 낭독 영역이 미리 등록되도록 늘 서 있고, 비어 있을 때는 눈에 안 보이고
             자리도 차지하지 않는다(`sr-only`). 서 있는 1.6초 동안은 「지금」 읽기 실패 줄의 자리를 빌린다 — 발치는 한 줄이다. */}
         <p
@@ -782,7 +781,7 @@ function ChannelMemberPanelBody({
         >
           {formatMessage("common.action.close")}
         </Button>
-      </div>
+      </footer>
     </>
   );
 }
@@ -900,7 +899,11 @@ function ChannelMemberPanelFrame({
   stageControl.current = { up: stageUp, pending: removal.pending, cancel: cancelRemove };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1" data-testid="channel-member-frame">
+    <div
+      className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1"
+      data-dialog-body-shell=""
+      data-testid="channel-member-frame"
+    >
       <div
         ref={bodyRef}
         className={cn(
@@ -927,7 +930,7 @@ function ChannelMemberPanelFrame({
       {removing !== null ? (
         <ConfirmStage
           testId="channel-member-remove-stage"
-          className="relative col-start-1 row-start-1 max-h-full self-start border-b border-line bg-surface-raised shadow-sm"
+          className="relative col-start-1 row-start-1 max-h-full self-start bg-surface-raised shadow-sm"
           tone="destructive"
           subject={
             <div className="flex min-w-0 items-center gap-2" data-testid="channel-member-remove-subject">
@@ -1061,29 +1064,34 @@ export function ChannelMemberPanel({
           if (stageControl.current.pending) event.preventDefault();
         }}
       >
-        <div className="flex flex-col gap-1 border-b border-line p-4">
-          <DialogTitle>{formatMessage("channels.memberPanel.title")}</DialogTitle>
-          <DialogDescription>
-            {status === "ready"
+        <DialogHeader
+          icon={<Users aria-hidden="true" />}
+          title={formatMessage("channels.memberPanel.title")}
+          description={
+            status === "ready"
               ? formatMessage("channels.memberPanel.descriptionCount", {
                   name: channelName,
                   count: headCount,
                 })
               : formatMessage("channels.memberPanel.description", {
                   name: channelName,
-                })}
-          </DialogDescription>
-        </div>
+                })
+          }
+        />
 
         {offline && (
           <InlineBanner
             tone="neutral"
+            separator={false}
+            className="mt-4"
             message={<BlockedReason frame="memberListStale" />}
             testId="channel-member-offline"
           />
         )}
         {showFailure && (
           <InlineBanner
+            separator={false}
+            className="mt-4"
             message={formatMessage("channels.memberPanel.loadFailed")}
             actionLabel={formatMessage("common.action.retry")}
             onAction={onRetry}

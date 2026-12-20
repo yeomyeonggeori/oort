@@ -20,16 +20,13 @@
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_db::sqlx::postgres::PgPoolOptions;
 use momo_db::sqlx::{self, Executor};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{
@@ -41,6 +38,9 @@ use momo_messaging::{
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_relay::audience::{personal_channel, ROOM_CHANNEL_KEY};
 use momo_relay::{CentrifugoClient, Relay, RelayConfig};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, resolve_psql, test_lock as relay_test_lock,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -48,101 +48,16 @@ use uuid::Uuid;
 // harness (the relay_conformance_pg contract)
 // ---------------------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn role_password(env_key: &str, fallback: &str) -> String {
-    std::env::var(env_key).unwrap_or_else(|_| fallback.to_string())
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-async fn role_pool(role: &str, password: String) -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(options.username(role).password(&password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {role}: {error}"))
+    momo_test_support::superuser_pool_with_max(4).await
 }
 
 async fn momo_app_pool() -> PgPool {
-    role_pool(
-        "momo_app",
-        role_password("MOMO_APP_PASSWORD", "momo_app_dev_pw"),
-    )
-    .await
+    momo_test_support::momo_app_pool_with_max(4).await
 }
 
 async fn momo_relay_pool() -> PgPool {
-    role_pool(
-        "momo_relay",
-        role_password("MOMO_RELAY_PASSWORD", "momo_relay_dev_pw"),
-    )
-    .await
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args([
-            "-v",
-            "ON_ERROR_STOP=1",
-            "--no-psqlrc",
-            "--quiet",
-            "--single-transaction",
-            "-f",
-        ])
-        .arg(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql applies");
-    *ready = true;
-}
-
-async fn relay_test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
+    momo_test_support::momo_relay_pool_with_max(4).await
 }
 
 // ---------------------------------------------------------------------------
@@ -366,20 +281,67 @@ async fn drain(relay: &Relay) -> momo_relay::DrainStats {
     relay.drain_to_empty().await
 }
 
+/// A fault role made by [`relay_that_cannot_read`]. Roles belong to the whole database server and
+/// this one is BYPASSRLS, so one left behind turns `tenant_catalog_pg`'s "no BYPASSRLS role beyond
+/// the four background roles" red for every suite that runs after this one on the same server. It is
+/// dropped when the guard goes out of scope, a panicking test included.
+struct FaultRole(String);
+
+impl Drop for FaultRole {
+    fn drop(&mut self) {
+        // Never panic here: a second panic while a failing test unwinds aborts the run.
+        if let Err(error) = drop_fault_role(&self.0) {
+            eprintln!("fault role {} was not dropped: {error}", self.0);
+        }
+    }
+}
+
+/// Drops `role` and the grants it holds, if it exists. Synchronous (`psql`) so a `Drop` can call it.
+fn drop_fault_role(role: &str) -> Result<(), String> {
+    let sql = format!(
+        "SET lock_timeout = '5s'; \
+         DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') THEN \
+           EXECUTE 'DROP OWNED BY {role}'; EXECUTE 'DROP ROLE {role}'; END IF; END $$"
+    );
+    let out = std::process::Command::new(resolve_psql())
+        .arg(database_url())
+        .args([
+            "-v",
+            "ON_ERROR_STOP=1",
+            "--no-psqlrc",
+            "--quiet",
+            "-c",
+            &sql,
+        ])
+        .output()
+        .map_err(|error| format!("spawn psql: {error}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).into_owned())
+    }
+}
+
+/// The `relay_fault_%` roles that exist now.
+async fn fault_roles(su: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT rolname::text FROM pg_roles WHERE rolname LIKE 'relay\\_fault\\_%' ORDER BY 1",
+    )
+    .fetch_all(su)
+    .await
+    .expect("list fault roles")
+}
+
 /// A relay whose database role cannot read `table`: BYPASSRLS like `momo_relay` and able to claim
 /// and settle outbox rows, so only the judgment's read of `table` fails. The role is this suite's
-/// own (made by the superuser, kept between runs).
-async fn relay_that_cannot_read(su: &PgPool, table: &str, api_url: &str) -> Relay {
+/// own: one left by an earlier run is dropped first, and the returned guard drops this one.
+async fn relay_that_cannot_read(su: &PgPool, table: &str, api_url: &str) -> (Relay, FaultRole) {
     let role = format!("relay_fault_no_{table}");
-    su.execute(
-        format!(
-            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') THEN \
-               CREATE ROLE {role} NOLOGIN BYPASSRLS; END IF; END $$"
-        )
-        .as_str(),
-    )
-    .await
-    .expect("fault role");
+    drop_fault_role(&role).expect("drop a fault role left by an earlier run");
+    su.execute(format!("CREATE ROLE {role} NOLOGIN BYPASSRLS").as_str())
+        .await
+        .expect("fault role");
+    let guard = FaultRole(role.clone());
     su.execute(
         format!(
             "GRANT USAGE ON SCHEMA public TO {role}; GRANT SELECT, UPDATE ON outbox TO {role};"
@@ -412,7 +374,7 @@ async fn relay_that_cannot_read(su: &PgPool, table: &str, api_url: &str) -> Rela
         .connect(&database_url())
         .await
         .expect("connect the fault pool");
-    relay_for(pool, api_url)
+    (relay_for(pool, api_url), guard)
 }
 
 /// `(status, attempts, last_error)` of this workspace's broadcast rows, by status.
@@ -494,9 +456,16 @@ async fn late_events_below_a_floor_reach_only_those_who_can_see_the_target() {
     let (ws, stayer) = (dm.ws, dm.stayer);
     with_tenant_tx(&dm.app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, old_a, stayer, "나간 뒤에 고친 지난 글")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                old_a,
+                stayer,
+                "나간 뒤에 고친 지난 글",
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             set_reaction_in_tx(conn, ws, old_a, stayer, "👍", ReactionAction::Added)
                 .await?
                 .expect("react");
@@ -652,12 +621,26 @@ async fn the_floor_itself_is_visible_and_one_below_is_not() {
     let (ws, stayer) = (dm.ws, dm.stayer);
     with_tenant_tx(&dm.app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, below, stayer, "아래 글 고침")
-                .await?
-                .expect("edit");
-            edit_message_in_tx(conn, ws, at, stayer, "하한 글 고침")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                below,
+                stayer,
+                "아래 글 고침",
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                at,
+                stayer,
+                "하한 글 고침",
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             Ok(())
         })
     })
@@ -868,9 +851,16 @@ async fn a_room_without_a_floor_publishes_as_before() {
     let (ws, stayer) = (dm.ws, dm.stayer);
     with_tenant_tx(&dm.app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, old, stayer, "고침")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                old,
+                stayer,
+                "고침",
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             set_pin_in_tx(conn, ws, old, stayer, PinAction::Pinned)
                 .await?
                 .expect("pin");
@@ -978,9 +968,16 @@ async fn an_unanswered_floor_check_sends_nothing_and_loses_nothing() {
     let (ws, stayer) = (dm.ws, dm.stayer);
     with_tenant_tx(&dm.app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, old, stayer, "나간 뒤에 고친 지난 글")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                old,
+                stayer,
+                "나간 뒤에 고친 지난 글",
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             Ok(())
         })
     })
@@ -989,7 +986,7 @@ async fn an_unanswered_floor_check_sends_nothing_and_loses_nothing() {
     let (_, fresh_seq) = say(&dm, dm.stayer, "나간 뒤의 새 글").await;
     assert!(fresh_seq > old_seq);
 
-    let blind = relay_that_cannot_read(&su, "membership", &api).await;
+    let (blind, _fault_role) = relay_that_cannot_read(&su, "membership", &api).await;
     let stats = drain(&blind).await;
     assert_eq!(stats.claimed, 3, "the claim itself works: {stats:?}");
     assert_eq!(stats.published, 0, "{stats:?}");
@@ -1058,7 +1055,7 @@ async fn an_unreadable_target_sends_nothing_and_loses_nothing() {
     .await
     .expect("reply");
 
-    let blind = relay_that_cannot_read(&su, "message", &api).await;
+    let (blind, _fault_role) = relay_that_cannot_read(&su, "message", &api).await;
     let stats = drain(&blind).await;
     // The leave's own frame, the reply's `message.new` and the root's `thread.updated`.
     assert_eq!(stats.claimed, 3, "{stats:?}");
@@ -1288,4 +1285,42 @@ async fn the_floor_indexes_are_the_ones_the_migrations_make() {
                 .unwrap();
         assert_eq!(found.as_deref(), Some(definition), "{name}");
     }
+}
+
+/// The fault roles are BYPASSRLS and belong to the whole server: none may outlive its test, also when
+/// the test panics after making its fault relay (`tenant_catalog_pg` counts BYPASSRLS roles).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_fault_role_is_dropped_with_its_relay_even_when_the_test_panics() {
+    let _guard = relay_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let (_mock, api) = start_mock().await;
+
+    {
+        let (_blind, _fault_role) = relay_that_cannot_read(&su, "message", &api).await;
+        assert!(fault_roles(&su)
+            .await
+            .contains(&"relay_fault_no_message".to_owned()));
+    }
+    assert!(
+        !fault_roles(&su)
+            .await
+            .contains(&"relay_fault_no_message".to_owned()),
+        "dropped when its guard goes out of scope"
+    );
+
+    let (su_in_task, api_in_task) = (su.clone(), api.clone());
+    let unwound = tokio::spawn(async move {
+        let (_blind, _fault_role) =
+            relay_that_cannot_read(&su_in_task, "membership", &api_in_task).await;
+        panic!("a test that fails after making its fault relay");
+    })
+    .await;
+    assert!(unwound.is_err_and(|error| error.is_panic()));
+    assert_eq!(
+        fault_roles(&su).await,
+        Vec::<String>::new(),
+        "no fault role is left once both tests have unwound"
+    );
 }

@@ -1,0 +1,4 @@
+# webhook-ingress-log-lockdown (#7740; ADR-0115 증보 1 · ADR-0235 D10):
+# momo_app alone holds SELECT/INSERT (append-only ingress log); every other role and PUBLIC hold nothing.
+webhook_ingress_log
+allow webhook_ingress_log momo_app SELECT,INSERT

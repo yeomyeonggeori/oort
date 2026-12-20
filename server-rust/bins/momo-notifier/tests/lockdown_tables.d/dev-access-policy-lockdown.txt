@@ -1,0 +1,4 @@
+# dev-access-policy-lockdown (#6695; ADR-0216 D3 · 증보 D16):
+# momo_app alone holds SELECT/INSERT/UPDATE; every other role holds nothing.
+workspace_dev_access_policy
+allow workspace_dev_access_policy momo_app SELECT,INSERT,UPDATE

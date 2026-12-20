@@ -73,7 +73,9 @@ src-tauri/
                       # harness-profile.json: the four harness_profile_*
                       # commands, same fence (D3-f, #2878)
                       # downloads.json: the five download_* commands, same fence (#4587)
-  icons/              # generated via `cargo tauri icon app-icon.png`
+  icons/              # desktop app icons (icns, ico, size PNGs, Windows logos) and `app-icon.png`,
+                      # generated from the C2-04 brand mark and web tokens (`--surface` dark, `--signal` dark)
+                      # by `scripts/desktop/render_app_icons.sh` (`--check` verifies parity, #7642).
   icons/tray/         # the menu-bar icon's eight PNGs (18pt: @1x 18x18, @2x 36x36), made from the brand mark by
                       # `scripts/desktop/render_tray_icons.sh` (`--check` compares them with the mark and the `--signal` token).
                       # Templates (black + alpha): `oort-tray` (nothing unread) and `oort-tray-unread` (mark + dot, the safe fallback).

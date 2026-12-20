@@ -41,6 +41,20 @@ ALWAYS_CORE_STEPS=(
   "PostgreSQL >=18.6 pin consistency (SEC-06 #4244; registry/runtime modes run in the PR gate)"
 )
 
+# #6339: unique contract/unit tests wired into the full tier (`docs-full`) only.
+# Skipped on `--profile docs` (PR tier) regardless of changed path; executed unconditionally on `--profile docs-full`.
+FULL_ONLY_STEPS=(
+  "notifier role SQL grants contract (#2448)"
+  "self-host local-build upgrade contract (#2260)"
+  "local-provider opt-in contract (#2215)"
+  "external-agent-provider docs citations (#2231)"
+  "webhook inbound contract (#1255 / ADR-0115)"
+  "collect_changes & goal_release summary contract (#5053)"
+  "desktop provisioning profile guard (#3025)"
+  "web image context out-of-tree imports (#3123)"
+  "official plugin tools/list measurement contract (#3944)"
+)
+
 # Format: "step_label|positive_probe_path|negative_unrelated_path"
 # Every single path-matched step in docs-full MUST appear here at least once.
 # Critical steps (secret, unsafe, claims, policy-integrity, track, PR CI wiring,
@@ -55,6 +69,16 @@ PATH_ROUTING_TABLE=(
   # 02. migration number uniqueness
   "migration number uniqueness|server/Migrations/999_probe.sql|$NEGATIVE_DOC"
   "migration number uniqueness|scripts/check_migration_numbers.sh|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|infra/rust/sql/roles/blocks/0265-live-activity.sql|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|infra/rust/sql/roles/dev/bootstrap.sql.in|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|infra/rust/sql/roles/runtime/bootstrap.sql.in|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|infra/rust/sql/bootstrap_roles.sql|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|infra/rust/sql/bootstrap_runtime_roles.sql|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|server/Migrations/265_live_activity_registration.sql|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|scripts/assemble_roles.py|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|scripts/check_role_blocks.py|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|scripts/tests/test_assemble_roles.py|$NEGATIVE_DOC"
+  "bootstrap role SQL assembly (#7606)|scripts/local_gate.sh|$NEGATIVE_DOC"
   # 03. cargo fmt
   "cargo fmt --all --check (server-rust + clients/desktop/src-tauri)|server-rust/crates/momo-wire/src/lib.rs|$NEGATIVE_DOC"
   "cargo fmt --all --check (server-rust + clients/desktop/src-tauri)|clients/desktop/src-tauri/src/main.rs|$NEGATIVE_DOC"
@@ -72,11 +96,21 @@ PATH_ROUTING_TABLE=(
   "compose env template gate regression (red proofs: #1246 reintroduced, empty value, untabled file)|scripts/check_compose_env_templates.sh|$NEGATIVE_DOC"
   "compose env template gate regression (red proofs: #1246 reintroduced, empty value, untabled file)|scripts/tests/test_compose_env_template_gate.sh|$NEGATIVE_DOC"
   "compose env template gate regression (red proofs: #1246 reintroduced, empty value, untabled file)|infra/rust/rust-smoke.env.example|$NEGATIVE_DOC"
+  "compose env template gate regression (red proofs: #1246 reintroduced, empty value, untabled file)|clients/mobile/scripts/lane-phone.sh|$NEGATIVE_DOC"
+  "compose env template gate regression (red proofs: #1246 reintroduced, empty value, untabled file)|scripts/tests/test_railway_template.sh|$NEGATIVE_DOC"
   # 08. json syntax
   "json syntax|.github/labels.json|$NEGATIVE_DOC"
   "json syntax|infra/centrifugo.json|$NEGATIVE_DOC"
   # 09. openapi contract spec parse
+  "OpenAPI assembly (#7640)|docs/api/openapi.yaml|$NEGATIVE_DOC"
+  "OpenAPI assembly (#7640)|docs/api/openapi.parts/paths/0040-huddles.yaml.part|$NEGATIVE_DOC"
+  "OpenAPI assembly (#7640)|docs/api/openapi.parts/components/schemas/0040-huddles.yaml.part|$NEGATIVE_DOC"
+  "OpenAPI assembly (#7640)|scripts/openapi_parts.py|$NEGATIVE_DOC"
+  "OpenAPI assembly (#7640)|scripts/openapi_shape_check.py|$NEGATIVE_DOC"
+  "OpenAPI assembly (#7640)|scripts/tests/test_openapi_parts.py|$NEGATIVE_DOC"
   "openapi contract spec parse|docs/api/openapi.yaml|$NEGATIVE_DOC"
+  "openapi contract spec parse|docs/api/openapi.parts/paths/0040-huddles.yaml.part|$NEGATIVE_DOC"
+  "openapi contract spec parse|scripts/openapi_parts.py|$NEGATIVE_DOC"
   # 10. Centrifugo exact credential metadata contract
   "Centrifugo exact credential metadata contract|infra/centrifugo.json|$NEGATIVE_DOC"
   "Centrifugo exact credential metadata contract|scripts/local_alpha_runner.sh|$NEGATIVE_DOC"
@@ -99,6 +133,12 @@ PATH_ROUTING_TABLE=(
   "security claims lint regression (red proofs)|scripts/tests/test_security_claims.sh|$NEGATIVE_DOC"
   "security claims lint regression (red proofs)|docs/security/claims.yaml|$NEGATIVE_DOC"
   "security claims lint regression (red proofs)|infra/security-pack/selection.txt|$NEGATIVE_DOC"
+  "security claims lint regression (red proofs)|.github/workflows/pr-ci.yml|$NEGATIVE_DOC"
+  "security claims lint regression (red proofs)|.github/workflows/security-nightly.yml|$NEGATIVE_DOC"
+  "security claims lint regression (red proofs)|scripts/local_gate.sh|$NEGATIVE_DOC"
+  "security claims lint regression (red proofs)|scripts/check_advisories.py|$NEGATIVE_DOC"
+  "security claims lint regression (red proofs)|scripts/check_cargo_licenses.sh|$NEGATIVE_DOC"
+  "security claims lint regression (red proofs)|scripts/check_unsafe_policy.py|$NEGATIVE_DOC"
   # 16. docs command gate regression
   "docs command gate regression (red proofs: #1472 fmt form, deleted executor, unknown profile/target/script/flag)|scripts/check_docs_commands.py|$NEGATIVE_DOC"
   "docs command gate regression (red proofs: #1472 fmt form, deleted executor, unknown profile/target/script/flag)|scripts/tests/test_docs_commands_gate.sh|$NEGATIVE_DOC"
@@ -129,6 +169,14 @@ PATH_ROUTING_TABLE=(
   "self-host local-build/published-digest mode contract|scripts/self_host_env.sh|$NEGATIVE_DOC"
   "self-host local-build/published-digest mode contract|scripts/tests/test_self_host_stack_collision_docker.sh|$NEGATIVE_DOC"
   "self-host local-build/published-digest mode contract|server-rust/bins/momo-server/src/host_platform.rs|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|docs/SELF_HOST.md|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|docs/SELF_HOST.ko.md|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|scripts/lib/oort_doctor.sh|$NEGATIVE_DOC"
+  "self-host local-build/published-digest mode contract|server-rust/bins/momo-server/src/config.rs|$NEGATIVE_DOC"
+  # 23. self-host MOMO_BUILD_SHA
+  "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)|server-rust/Dockerfile|$NEGATIVE_DOC"
+  "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)|server-rust/docker-entrypoint.sh|$NEGATIVE_DOC"
+  "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)|server-rust/Dockerfile.dockerignore|$NEGATIVE_DOC"
   # 24. livekit node_ip
   "livekit node_ip knob contract (#1856)|infra/livekit.yaml|$NEGATIVE_DOC"
   "livekit node_ip knob contract (#1856)|scripts/tests/test_livekit_node_ip.sh|$NEGATIVE_DOC"
@@ -146,22 +194,38 @@ PATH_ROUTING_TABLE=(
   "python syntax|adapters/hermes/momo_adapter.py|$NEGATIVE_DOC"
   # 29-31. python contracts & adapter contracts
   "python contract tests (openapi shape + agent seed policy)|scripts/openapi_shape_check.py|$NEGATIVE_DOC"
+  "python contract tests (openapi shape + agent seed policy)|docs/api/openapi.parts/paths/0040-huddles.yaml.part|$NEGATIVE_DOC"
+  "python contract tests (openapi shape + agent seed policy)|scripts/openapi_parts.py|$NEGATIVE_DOC"
   "python contract tests (openapi shape + agent seed policy)|server/Migrations/999_probe.sql|$NEGATIVE_DOC"
   "hermes adapter contracts|adapters/hermes/momo_adapter.py|$NEGATIVE_DOC"
   "hermes adapter contracts|research/11-agent-runtime/fixtures/hermes-adapter-contract-v0/platform_adapter_event_mapping.json|$NEGATIVE_DOC"
   "prime adapter contracts|adapters/prime/adapter.py|$NEGATIVE_DOC"
   "prime adapter contracts|docs/api/harness-refine-client-msg-id.golden.json|$NEGATIVE_DOC"
+  # 31b. oort coding-tool plugin bundle (#6696)
+  "oort coding-tool plugin bundle contract (#6696)|adapters/oort-plugin/.mcp.json|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle contract (#6696)|server-rust/crates/momo-mcp/src/human.rs|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle contract (#6696)|scripts/check_oort_plugin.py|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle gate regression (red proofs)|adapters/oort-plugin/skills/oort/SKILL.md|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle gate regression (red proofs)|server-rust/crates/momo-mcp/src/human.rs|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle gate regression (red proofs)|scripts/check_oort_plugin.py|$NEGATIVE_DOC"
+  "oort coding-tool plugin bundle gate regression (red proofs)|scripts/tests/test_oort_plugin_gate.sh|$NEGATIVE_DOC"
   # 32-37. cleanup ownership contracts
   "Hosted Agent Port cleanup ownership contract|scripts/verify_agent_port.sh|$NEGATIVE_DOC"
+  "Hosted Agent Port cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "Hosted agent inbox cleanup ownership contract|scripts/verify_hosted_agent_inbox.sh|$NEGATIVE_DOC"
+  "Hosted agent inbox cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "Hosted agent inbox cleanup ownership contract|scripts/tests/fake_hosted_inbox_docker.sh|$NEGATIVE_DOC"
   "Agent Port tools cleanup ownership contract|scripts/verify_agent_port_tools.sh|$NEGATIVE_DOC"
+  "Agent Port tools cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "Agent Port tools cleanup ownership contract|scripts/tests/fake_agent_port_tools_docker.sh|$NEGATIVE_DOC"
   "Hosted disconnect cleanup ownership contract|scripts/verify_hosted_disconnect.sh|$NEGATIVE_DOC"
+  "Hosted disconnect cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "Hosted disconnect cleanup ownership contract|scripts/tests/fake_agent_port_tools_docker.sh|$NEGATIVE_DOC"
   "Agent Port OAuth cleanup ownership contract|scripts/verify_agent_port_oauth.sh|$NEGATIVE_DOC"
+  "Agent Port OAuth cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "Agent Port OAuth cleanup ownership contract|scripts/tests/fake_agent_port_tools_docker.sh|$NEGATIVE_DOC"
   "Display attach cleanup ownership contract|scripts/verify_display_attach.sh|$NEGATIVE_DOC"
+  "Display attach cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   # 38-41. Display signalling & CubeSandbox
   "Display signalling view-only contract|scripts/display_signaling_probe.py|$NEGATIVE_DOC"
   "Display signalling view-only contract|clients/web/src/features/work/observerStream.ts|$NEGATIVE_DOC"
@@ -173,12 +237,14 @@ PATH_ROUTING_TABLE=(
   "Rust OpenAPI verifier foreign-resource contract|scripts/verify_openapi_contract_rust.sh|$NEGATIVE_DOC"
   "Rust OpenAPI verifier foreign-resource contract|scripts/openapi_spec_to_json.sh|$NEGATIVE_DOC"
   "Rust agent credential verifier ownership regression|scripts/verify_agent_credentials_rust.sh|$NEGATIVE_DOC"
+  "Rust agent credential verifier ownership regression|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "Rust agent credential verifier ownership regression|server-rust/bins/momo-server/tests/agent_credential_conformance_pg.rs|$NEGATIVE_DOC"
   # 44-50. local gate & leftover self-regressions
   "local gate drift guard isolated regression|scripts/runtime_process_guard.sh|$NEGATIVE_DOC"
   "local gate drift guard isolated regression|infra/rust/docker-compose.rust.yml|$NEGATIVE_DOC"
   "runtime-db gate bootstrap isolated regression|scripts/gate_runtime_db.sh|$NEGATIVE_DOC"
   "runtime-db gate bootstrap isolated regression|scripts/ensure_runtime_env.sh|$NEGATIVE_DOC"
+  "runtime-db gate bootstrap isolated regression|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "runtime-db gate bootstrap isolated regression|infra/rust/docker-compose.rust.yml|$NEGATIVE_DOC"
   "container removals keep -v (#5606 lint)|scripts/helper_probe.sh|$NEGATIVE_DOC"
   "leftover check regression (#5606: hung daemon, run scope, -v lint)|scripts/lib/leftover_check.sh|$NEGATIVE_DOC"
@@ -207,13 +273,30 @@ PATH_ROUTING_TABLE=(
   "PR CI track/contract wiring regression|.github/workflows/pr-ci.yml|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|.github/workflows/ci-cache-warm.yml|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|.github/workflows/track-alignment.yml|$NEGATIVE_DOC"
+  "PR CI track/contract wiring regression|.github/workflows/security-nightly.yml|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|scripts/security_pack.sh|$NEGATIVE_DOC"
+  "PR CI track/contract wiring regression|scripts/rust_pr_test_targets.py|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|scripts/verify_policy_integrity.sh|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|scripts/tests/test_pr_ci_guardrails.sh|$NEGATIVE_DOC"
+  "PR CI track/contract wiring regression|scripts/tests/pr_ci_rust_external_inputs.py|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|REVIEW.md|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|AGENTS.md|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|server-rust/crates/momo-wire/src/lib.rs|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|clients/desktop/src-tauri/src/main.rs|$NEGATIVE_DOC"
+  "nightly failure issue contract (#6382)|scripts/nightly_failure_issue.sh|$NEGATIVE_DOC"
+  "nightly failure issue contract (#6382)|scripts/tests/test_nightly_failure_issue.sh|$NEGATIVE_DOC"
+  "nightly failure issue contract (#6382)|.github/workflows/security-nightly.yml|$NEGATIVE_DOC"
+  "nightly failure issue contract (#6382)|.github/workflows/perf-nightly.yml|$NEGATIVE_DOC"
+  "nightly failure issue contract (#6382)|.github/workflows/track-pg-nightly.yml|$NEGATIVE_DOC"
+  "security pack contract & red proofs (#4241)|scripts/security_pack.sh|$NEGATIVE_DOC"
+  "security pack contract & red proofs (#4241)|scripts/tests/test_security_pack.sh|$NEGATIVE_DOC"
+  "security pack contract & red proofs (#4241)|scripts/rust_pr_test_targets.py|$NEGATIVE_DOC"
+  "security pack contract & red proofs (#4241)|infra/security-pack/selection.txt|$NEGATIVE_DOC"
+  "security pack contract & red proofs (#4241)|.github/workflows/pr-ci.yml|$NEGATIVE_DOC"
+  "security pack contract & red proofs (#4241)|.github/workflows/security-nightly.yml|$NEGATIVE_DOC"
+  "security pack contract & red proofs (#4241)|docs/security/claims.yaml|$NEGATIVE_DOC"
+  "security pack contract & red proofs (#4241)|server-rust/crates/momo-db/tests/tenant_catalog_pg.rs|$NEGATIVE_DOC"
+  "security pack contract & red proofs (#4241)|server/Migrations/999_probe.sql|$NEGATIVE_DOC"
   "trusted policy integrity isolated regression|scripts/verify_policy_integrity.sh|$NEGATIVE_DOC"
   "trusted policy integrity isolated regression|.github/workflows/policy-integrity.yml|$NEGATIVE_DOC"
   "trusted policy integrity isolated regression|scripts/tests/test_policy_integrity_gate.sh|$NEGATIVE_DOC"
@@ -226,6 +309,7 @@ PATH_ROUTING_TABLE=(
   "self-host day-2 contract (#2124)|scripts/oort|$NEGATIVE_DOC"
   "self-host day-2 contract (#2124)|scripts/lib/oort_day2.sh|$NEGATIVE_DOC"
   "self-host day-2 contract (#2124)|releases/latest.json|$NEGATIVE_DOC"
+  "self-host day-2 contract (#2124)|scripts/tests/fixtures/oort-doctor/valid.env.template|$NEGATIVE_DOC"
   "self-host image day-2 tools (#2346)|server-rust/Dockerfile|$NEGATIVE_DOC"
   "self-host image day-2 tools (#2346)|server-rust/docker-entrypoint.sh|$NEGATIVE_DOC"
   "self-host image day-2 tools (#2346)|server-rust/Dockerfile.dockerignore|$NEGATIVE_DOC"
@@ -246,10 +330,14 @@ PATH_ROUTING_TABLE=(
   # 64-70. platform templates & release manifest
   "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/railway/railway.json|$NEGATIVE_DOC"
   "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/hermes/config.yaml|$NEGATIVE_DOC"
+  "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/rust/Caddyfile.host-network|$NEGATIVE_DOC"
+  "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/rust/docker-compose.host-network.yml|$NEGATIVE_DOC"
+  "platform template contract — Railway (#2297 · ADR-0184 D5)|infra/rust/t3.override.yml|$NEGATIVE_DOC"
   "platform template contract — Railway (#2297 · ADR-0184 D5)|docs/adr/0203-cohosted-agent-detection.md|$NEGATIVE_DOC"
   "platform template contract — Railway (#2297 · ADR-0184 D5)|scripts/tests/fixtures/hermes_image_guard_inimage.py|$NEGATIVE_DOC"
   "platform template contract — Fly T1 (SH-11b · ADR-0184 D1/D5)|infra/fly/fly.toml|$NEGATIVE_DOC"
   "platform template contract — Fly T1 (SH-11b · ADR-0184 D1/D5)|infra/rust/caddy.override.yml|$NEGATIVE_DOC"
+  "huddle media server installer contract (#2799 · ADR-0122 D-H10..D-H17)|infra/livekit-udp/install.sh|$NEGATIVE_DOC"
   "platform template contract — AWS Lightsail/EC2 T1 (SH-11c · #2377 · ADR-0184 D1)|infra/aws/terraform/main.tf|$NEGATIVE_DOC"
   "platform template contract — Cloudflare T3 (SH-11d · #2386 · ADR-0184 D1)|infra/cloudflare/README.md|$NEGATIVE_DOC"
   "release manifest drift (#1984)|releases/latest.json|$NEGATIVE_DOC"
@@ -257,26 +345,65 @@ PATH_ROUTING_TABLE=(
   "release manifest drift (#1984)|CHANGELOG.md|$NEGATIVE_DOC"
   "release manifest contract|scripts/check_release_manifest.sh|$NEGATIVE_DOC"
   "release manifest contract|scripts/tests/test_release_manifest.sh|$NEGATIVE_DOC"
+  # 71. ORT own-image digest pin + verify-before-export contract (#6012, #6107)
+  "ORT own-image digest pin contract (#6012)|server-rust/Dockerfile|$NEGATIVE_DOC"
+  "ORT own-image digest pin contract (#6012)|scripts/check_ort_own_image.sh|$NEGATIVE_DOC"
+  "ORT own-image digest pin contract (#6012)|scripts/tests/test_check_ort_own_image.sh|$NEGATIVE_DOC"
+  # 72-73. secret-path contracts (#7141): each input routes to its own step only;
+  # the neighbouring self-host / worker docs are the negatives.
+  "worker secret-path deny contract (#7053)|.claude/settings.json|docs/SELF_HOST_AGENT.md"
+  "worker secret-path deny contract (#7053)|docs/planning/worker-adapters.md|docs/planning/README.md"
+  "worker secret-path deny contract (#7053)|scripts/tests/test_worker_secret_deny.sh|scripts/tests/test_self_host_agent_secret_handoff.sh"
+  "self-host agent secret hand-off contract (#7062)|docs/SELF_HOST_AGENT.md|docs/SELF_HOST.md"
+  "self-host agent secret hand-off contract (#7062)|docs/SELF_HOST_AGENT.ko.md|docs/SELF_HOST.ko.md"
+  "self-host agent secret hand-off contract (#7062)|scripts/tests/test_self_host_agent_secret_handoff.sh|docs/planning/worker-adapters.md"
+  # 74-76. tool tests wired by #7148
+  "migration number --base/--contiguous red proofs (#6810 · #6835)|scripts/check_migration_numbers.sh|$NEGATIVE_DOC"
+  "migration number --base/--contiguous red proofs (#6810 · #6835)|scripts/tests/test_check_migration_numbers.sh|$NEGATIVE_DOC"
+  "migration number allocator next/check/move regression (#6827)|scripts/migration_number.sh|$NEGATIVE_DOC"
+  "migration number allocator next/check/move regression (#6827)|scripts/check_migration_numbers.sh|$NEGATIVE_DOC"
+  "migration number allocator next/check/move regression (#6827)|scripts/tests/test_migration_number.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|scripts/verify_merge_tree.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|scripts/check_track_alignment.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|scripts/tests/test_verify_merge_tree_lanes.sh|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|.github/workflows/pr-ci.yml|$NEGATIVE_DOC"
+  "merge-tree light lanes red/green (#6808)|packages/momo-core/package.json|$NEGATIVE_DOC"
 )
 
 # Create a minimal git repo with a base commit on main + origin/main,
 # and a copy of scripts/local_gate.sh so we exercise the real runner.
+# Initialize the base git repo once and clone via cp -R per fixture to avoid
+# repeating git init/config/commit overhead across cases (#6339).
+TEMPLATE_REPO="$SANDBOX/.template-repo"
+ensure_template_repo() {
+  [ -d "$TEMPLATE_REPO/.git" ] && return 0
+  mkdir -p "$TEMPLATE_REPO/scripts" "$TEMPLATE_REPO/docs/architecture"
+  cp "$LOCAL_GATE" "$TEMPLATE_REPO/scripts/local_gate.sh"
+  chmod +x "$TEMPLATE_REPO/scripts/local_gate.sh"
+  printf '# overview\n' >"$TEMPLATE_REPO/docs/architecture/overview.md"
+  git -C "$TEMPLATE_REPO" init -q
+  git -C "$TEMPLATE_REPO" config user.name "Gate Routing Test"
+  git -C "$TEMPLATE_REPO" config user.email "gate-routing@oort.invalid"
+  git -C "$TEMPLATE_REPO" config core.quotepath true
+  git -C "$TEMPLATE_REPO" add -A
+  git -C "$TEMPLATE_REPO" commit -qm "base" >/dev/null
+  git -C "$TEMPLATE_REPO" branch -M main
+  git -C "$TEMPLATE_REPO" update-ref refs/remotes/origin/main HEAD
+}
+ensure_template_repo
+
 init_fixture_repo() {
   local dir="$SANDBOX/$1"
   local gate_src="${2:-$LOCAL_GATE}"
   rm -rf "$dir"
-  mkdir -p "$dir/scripts" "$dir/docs/architecture"
-  cp "$gate_src" "$dir/scripts/local_gate.sh"
-  chmod +x "$dir/scripts/local_gate.sh"
-  printf '# overview\n' >"$dir/docs/architecture/overview.md"
-  git -C "$dir" init -q
-  git -C "$dir" config user.name "Gate Routing Test"
-  git -C "$dir" config user.email "gate-routing@oort.invalid"
-  git -C "$dir" config core.quotepath true
-  git -C "$dir" add -A
-  git -C "$dir" commit -qm "base"
-  git -C "$dir" branch -M main
-  git -C "$dir" update-ref refs/remotes/origin/main HEAD
+  cp -R "$TEMPLATE_REPO" "$dir"
+  if [ "$gate_src" != "$LOCAL_GATE" ]; then
+    cp "$gate_src" "$dir/scripts/local_gate.sh"
+    chmod +x "$dir/scripts/local_gate.sh"
+    git -C "$dir" add -- scripts/local_gate.sh
+    git -C "$dir" commit -qm "install mutated gate" >/dev/null
+    git -C "$dir" update-ref refs/remotes/origin/main HEAD
+  fi
   printf '%s\n' "$dir"
 }
 
@@ -310,8 +437,10 @@ extract_skipped_lines() {
 }
 
 has_step() {
-  local haystack="$1" needle="$2"
-  printf '%s\n' "$haystack" | awk -v want="${needle}: " 'index($0, want) == 1 { ok = 1; exit } END { exit !ok }'
+  case $'\n'"$1"$'\n' in
+    *$'\n'"$2: "*) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 assert_has_step() {
@@ -350,10 +479,65 @@ probe_single_path_plan() {
   cat "$cache_file"
 }
 
+# Build a single-process batch query harness from the real scripts/local_gate.sh
+# so Case 3 can evaluate every probe path through the exact real routing logic
+# without spawning bash + git commit per path (#6339). Real git-commit parity
+# is cross-checked against Case 2's live git probes.
+BATCH_GATE=""
+prepare_batch_gate() {
+  [ -z "$BATCH_GATE" ] || return 0
+  BATCH_GATE="$SANDBOX/local_gate.batch.sh"
+  awk '
+    /^  exit 0$/ && !injected {
+      print "  if [ -n \"${MOMO_BATCH_PROBE_FILE:-}\" ] && [ -n \"${MOMO_BATCH_CACHE_DIR:-}\" ]; then"
+      print "    GATE_DOCS_TIER=\"pr\""
+      print "    DOCS_PATH_FILTER_MODE=\"active\""
+      print "    add_note_once() { :; }"
+      print "    record_skipped_once() { :; }"
+      print "    while IFS=\"|\" read -r _bkey _bpath; do"
+      print "      [ -n \"$_bkey\" ] || continue"
+      print "      DOCS_CHANGED_FILES=(\"$_bpath\")"
+      print "      CMD_LABELS=(); CMD_STRINGS=(); CMD_STATUS=()"
+      print "      add_track_alignment_preflight"
+      print "      add_static_commands"
+      print "      add_docs_extra_commands"
+      print "      {"
+      print "        _bi=0"
+      print "        while [ \"$_bi\" -lt \"${#CMD_LABELS[@]}\" ]; do"
+      print "          printf \"%s: %s\\n\" \"${CMD_LABELS[$_bi]}\" \"${CMD_STRINGS[$_bi]}\""
+      print "          _bi=$((_bi + 1))"
+      print "        done"
+      print "      } >\"$MOMO_BATCH_CACHE_DIR/$_bkey.planned\""
+      print "    done <\"$MOMO_BATCH_PROBE_FILE\""
+      print "  fi"
+      injected = 1
+    }
+    { print }
+  ' "$LOCAL_GATE" >"$BATCH_GATE"
+  ! cmp -s "$LOCAL_GATE" "$BATCH_GATE" || fail "batch gate wrapper did not apply (anchor drifted)"
+  bash -n "$BATCH_GATE" || fail "batch gate wrapper produced invalid bash syntax"
+  chmod +x "$BATCH_GATE"
+}
+
+batch_populate_probe_cache() {
+  local repo="$1" cache_dir="$2" probe_list="$3"
+  prepare_batch_gate
+  (
+    cd "$repo" \
+      && MOMO_BATCH_PROBE_FILE="$probe_list" \
+         MOMO_BATCH_CACHE_DIR="$cache_dir" \
+         bash "$BATCH_GATE" --profile docs --list >/dev/null
+  ) || fail "batch gate evaluation failed"
+}
+
+probe_cache_key() {
+  printf '%s' "$1" | cksum | awk '{ print $1 "-" $2 }'
+}
+
 probe_single_path_planned_lines() {
   local repo="$1" cache_dir="$2" rel_path="$3"
   local key planned_file
-  key="$(printf '%s' "$rel_path" | cksum | awk '{ print $1 "-" $2 }')"
+  key="$(probe_cache_key "$rel_path")"
   planned_file="$cache_dir/$key.planned"
   if [ ! -f "$planned_file" ]; then
     probe_single_path_plan "$repo" "$cache_dir" "$rel_path" | extract_planned_lines >"$planned_file"
@@ -389,7 +573,10 @@ for union_sh in \
   scripts/verify_display_attach.sh \
   scripts/verify_t3_migration_repair.sh \
   scripts/verify_agent_credentials_rust.sh \
-  scripts/tests/test_local_gate_path_routing.sh
+  scripts/lib/isolated_pg_runner.sh \
+  scripts/tests/test_local_gate_path_routing.sh \
+  scripts/tests/test_notifier_role_grants.sh \
+  scripts/tests/test_web_image_context_imports.sh
 do
   printf '%s\n' "$FULL_OUT" | grep -E '^  [0-9]+\. shell syntax:' | grep -Fq "$union_sh" \
     || fail "merged shell syntax step is missing $union_sh"
@@ -399,10 +586,28 @@ for union_py in \
   scripts/mock_provider.py \
   adapters/hermes/momo_adapter.py \
   adapters/prime/adapter.py \
-  scripts/tests/check_local_gate_step_reads.py
+  scripts/tests/check_local_gate_step_reads.py \
+  scripts/tests/test_collect_changes.py
 do
   printf '%s\n' "$FULL_OUT" | grep -E '^  [0-9]+\. python syntax:' | grep -Fq "$union_py" \
     || fail "merged python syntax step is missing $union_py"
+done
+for retired_py in \
+  scripts/terminal_attach_probe.py \
+  scripts/terminal_attach_tls_proxy.py
+do
+  if printf '%s\n' "$FULL_OUT" | grep -E '^  [0-9]+\. python syntax:' | grep -Fq "$retired_py"; then
+    fail "merged python syntax step still lists retired script $retired_py"
+  fi
+done
+
+# #7141: docs-full runs each secret-path contract exactly once, with its own test.
+for once_row in \
+  "worker secret-path deny contract (#7053): bash scripts/tests/test_worker_secret_deny.sh" \
+  "self-host agent secret hand-off contract (#7062): bash scripts/tests/test_self_host_agent_secret_handoff.sh"
+do
+  once_n="$(printf '%s\n' "$FULL_PLANNED" | grep -Fxc -- "$once_row" || true)"
+  [ "$once_n" = "1" ] || fail "docs-full must plan '$once_row' exactly once (got $once_n)"
 done
 
 set +e
@@ -431,26 +636,37 @@ for row in "${PATH_ROUTING_TABLE[@]}"; do
   [ "$seen" -eq 0 ] && UNIQUE_PATH_STEPS+=("$step_lbl")
 done
 
-# Every step in ALWAYS_CORE_STEPS and UNIQUE_PATH_STEPS must exist in docs-full,
-# and the two sets must be disjoint and sum to FULL_COUNT.
+# Every step in ALWAYS_CORE_STEPS, UNIQUE_PATH_STEPS, and FULL_ONLY_STEPS must exist
+# in docs-full, and the three sets must be pairwise disjoint and sum to FULL_COUNT.
 for core_lbl in "${ALWAYS_CORE_STEPS[@]}"; do
   assert_has_step "$FULL_PLANNED" "$core_lbl" "completeness(core)"
   for path_lbl in "${UNIQUE_PATH_STEPS[@]}"; do
     [ "$core_lbl" != "$path_lbl" ] \
       || fail "step listed in both ALWAYS_CORE_STEPS and PATH_ROUTING_TABLE: $core_lbl"
   done
+  for full_lbl in "${FULL_ONLY_STEPS[@]}"; do
+    [ "$core_lbl" != "$full_lbl" ] \
+      || fail "step listed in both ALWAYS_CORE_STEPS and FULL_ONLY_STEPS: $core_lbl"
+  done
 done
 for path_lbl in "${UNIQUE_PATH_STEPS[@]}"; do
   assert_has_step "$FULL_PLANNED" "$path_lbl" "completeness(path-table)"
+  for full_lbl in "${FULL_ONLY_STEPS[@]}"; do
+    [ "$path_lbl" != "$full_lbl" ] \
+      || fail "step listed in both PATH_ROUTING_TABLE and FULL_ONLY_STEPS: $path_lbl"
+  done
+done
+for full_lbl in "${FULL_ONLY_STEPS[@]}"; do
+  assert_has_step "$FULL_PLANNED" "$full_lbl" "completeness(full-only)"
 done
 
-TABLE_TOTAL=$((${#ALWAYS_CORE_STEPS[@]} + ${#UNIQUE_PATH_STEPS[@]}))
+TABLE_TOTAL=$((${#ALWAYS_CORE_STEPS[@]} + ${#UNIQUE_PATH_STEPS[@]} + ${#FULL_ONLY_STEPS[@]}))
 [ "$TABLE_TOTAL" -eq "$FULL_COUNT" ] \
-  || fail "docs-full has $FULL_COUNT steps, but ALWAYS_CORE_STEPS (${#ALWAYS_CORE_STEPS[@]}) + PATH_ROUTING_TABLE (${#UNIQUE_PATH_STEPS[@]}) = $TABLE_TOTAL — add every new step to the independent table"
-pass "completeness lock: all $FULL_COUNT docs-full steps are explicitly accounted for (${#ALWAYS_CORE_STEPS[@]} core + ${#UNIQUE_PATH_STEPS[@]} path-matched)"
+  || fail "docs-full has $FULL_COUNT steps, but ALWAYS_CORE_STEPS (${#ALWAYS_CORE_STEPS[@]}) + PATH_ROUTING_TABLE (${#UNIQUE_PATH_STEPS[@]}) + FULL_ONLY_STEPS (${#FULL_ONLY_STEPS[@]}) = $TABLE_TOTAL — add every new step to the independent table"
+pass "completeness lock: all $FULL_COUNT docs-full steps are explicitly accounted for (${#ALWAYS_CORE_STEPS[@]} core + ${#UNIQUE_PATH_STEPS[@]} path-matched + ${#FULL_ONLY_STEPS[@]} full-only)"
 
 # =============================================================================
-# Case 2: Docs-only PR & docs/GITHUB_OPS.md PR -> core 9 only, all 68 path steps skipped
+# Case 2: Docs-only PR & docs/GITHUB_OPS.md PR -> core 9 only, all 70 path steps skipped
 # =============================================================================
 PROBE_REPO="$(init_fixture_repo table-probe)"
 PROBE_CACHE="$SANDBOX/plan-cache"
@@ -476,6 +692,12 @@ for path_step in "${UNIQUE_PATH_STEPS[@]}"; do
   assert_lacks_step "$DOCS_PLANNED" "$path_step" "docs-only"
   assert_has_step "$DOCS_SKIPPED" "$path_step" "docs-only skipped"
 done
+for full_step in "${FULL_ONLY_STEPS[@]}"; do
+  assert_lacks_step "$DOCS_PLANNED" "$full_step" "docs-only full-only"
+  assert_has_step "$DOCS_SKIPPED" "$full_step" "docs-only full-only skipped"
+  printf '%s\n' "$DOCS_SKIPPED" | grep -Fq "${full_step}: full tier only (runs in --profile docs-full)" \
+    || fail "docs-only full-only skip missing full-tier reason for: $full_step"
+done
 
 # Finding #2 regression: editing docs/GITHUB_OPS.md must run PostgreSQL >=18.6 floor.
 GHOPS_OUT="$(probe_single_path_plan "$PROBE_REPO" "$PROBE_CACHE" "docs/GITHUB_OPS.md")"
@@ -484,30 +706,109 @@ assert_has_step "$GHOPS_PLANNED" \
   "PostgreSQL >=18.6 pin consistency (SEC-06 #4244; registry/runtime modes run in the PR gate)" \
   "docs/GITHUB_OPS.md"
 assert_has_step "$GHOPS_PLANNED" "docs command drift contract" "docs/GITHUB_OPS.md"
-pass "docs-only and docs/GITHUB_OPS.md PRs run all ${#ALWAYS_CORE_STEPS[@]} core steps (incl. PG floor + docs command drift) and skip all ${#UNIQUE_PATH_STEPS[@]} path steps"
+pass "docs-only and docs/GITHUB_OPS.md PRs run all ${#ALWAYS_CORE_STEPS[@]} core steps (incl. PG floor + docs command drift) and skip all ${#UNIQUE_PATH_STEPS[@]} path + ${#FULL_ONLY_STEPS[@]} full-only steps"
 
 # =============================================================================
-# Case 3: Full independent routing table (all 68 path-matched steps, positive + negative)
+# Case 3: Full independent routing table (all 70 path-matched steps, positive + negative)
 # =============================================================================
+# Batch-evaluate all unique table probe paths in a single local_gate.sh process
+# (#6339), and cross-check exact parity against real git-commit invocations.
+BATCH_PROBE_FILE="$SANDBOX/batch-probes.txt"
+: >"$BATCH_PROBE_FILE"
+{
+  printf '%s\n' "$NEGATIVE_DOC"
+  printf '%s\n' "docs/GITHUB_OPS.md"
+  printf '%s\n' "scripts/check_secrets.sh"
+  printf '%s\n' "scripts/tests/test_notifier_role_grants.sh"
+  for row in "${PATH_ROUTING_TABLE[@]}"; do
+    rest="${row#*|}"
+    pos_path="${rest%%|*}"
+    neg_path="${rest#*|}"
+    printf '%s\n' "$pos_path"
+    if [ "$neg_path" != "$NEGATIVE_DOC" ]; then
+      printf '%s\n' "$neg_path"
+    fi
+  done
+} | LANG=C sort -u | awk 'NF { printf "%d|%s\n", ++n, $0 }' >"$BATCH_PROBE_FILE"
+
+batch_key_for_path() {
+  awk -F'|' -v want="$1" '$2 == want { print $1; exit }' "$BATCH_PROBE_FILE"
+}
+
+# Cross-check: batch output for real-git-probed paths must match live git run_list byte-for-byte.
+BATCH_PARITY_DIR="$SANDBOX/batch-parity"
+mkdir -p "$BATCH_PARITY_DIR"
+batch_populate_probe_cache "$PROBE_REPO" "$PROBE_CACHE" "$BATCH_PROBE_FILE"
+
+PARITY_DOCS_KEY="$(batch_key_for_path "$NEGATIVE_DOC")"
+printf '%s\n' "$DOCS_PLANNED" >"$BATCH_PARITY_DIR/live-docs.planned"
+cmp -s "$BATCH_PARITY_DIR/live-docs.planned" "$PROBE_CACHE/$PARITY_DOCS_KEY.planned" \
+  || fail "batch runner diverged from live git run_list on $NEGATIVE_DOC"
+
+PARITY_GHOPS_KEY="$(batch_key_for_path "docs/GITHUB_OPS.md")"
+printf '%s\n' "$GHOPS_PLANNED" >"$BATCH_PARITY_DIR/live-ghops.planned"
+cmp -s "$BATCH_PARITY_DIR/live-ghops.planned" "$PROBE_CACHE/$PARITY_GHOPS_KEY.planned" \
+  || fail "batch runner diverged from live git run_list on docs/GITHUB_OPS.md"
+
+LIVE_SECRET_PLANNED="$(probe_single_path_plan "$PROBE_REPO" "$BATCH_PARITY_DIR" "scripts/check_secrets.sh" | extract_planned_lines)"
+PARITY_SECRET_KEY="$(batch_key_for_path "scripts/check_secrets.sh")"
+printf '%s\n' "$LIVE_SECRET_PLANNED" >"$BATCH_PARITY_DIR/live-secret.planned"
+cmp -s "$BATCH_PARITY_DIR/live-secret.planned" "$PROBE_CACHE/$PARITY_SECRET_KEY.planned" \
+  || fail "batch runner diverged from live git run_list on scripts/check_secrets.sh"
+
+# Check all 193+ rows against the batch-evaluated plans using a single awk pass
+# per lookup? Even simpler: read cached files in bash (no git/awk subprocesses).
 ROW_COUNT=0
+while IFS='|' read -r _k _p; do
+  [ -n "$_k" ] || continue
+  [ -f "$PROBE_CACHE/$_k.planned" ] || fail "batch cache missing output for $_p"
+done <"$BATCH_PROBE_FILE"
+
+# Build a fast key lookup file once to avoid per-row cksum/awk subshells.
+ROW_SPEC="$SANDBOX/table-rows.txt"
+: >"$ROW_SPEC"
 for row in "${PATH_ROUTING_TABLE[@]}"; do
-  step_lbl="${row%%|*}"
-  rest="${row#*|}"
-  pos_path="${rest%%|*}"
-  neg_path="${rest#*|}"
-
-  pos_planned="$(probe_single_path_planned_lines "$PROBE_REPO" "$PROBE_CACHE" "$pos_path")"
-  assert_has_step "$pos_planned" "$step_lbl" "table positive ($pos_path)"
-
-  if [ "$neg_path" = "$NEGATIVE_DOC" ]; then
-    neg_planned="$DOCS_PLANNED"
-  else
-    neg_planned="$(probe_single_path_planned_lines "$PROBE_REPO" "$PROBE_CACHE" "$neg_path")"
-  fi
-  assert_lacks_step "$neg_planned" "$step_lbl" "table negative ($neg_path)"
-  ROW_COUNT=$((ROW_COUNT + 1))
+  printf '%s\n' "$row" >>"$ROW_SPEC"
 done
-pass "independent routing table passed all $ROW_COUNT positive+negative rows across all ${#UNIQUE_PATH_STEPS[@]} path-matched steps"
+ROW_COUNT="$(python3 - "$ROW_SPEC" "$BATCH_PROBE_FILE" "$PROBE_CACHE" <<'PY'
+import pathlib, sys
+spec_path, probe_path, cache_dir = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+key_of = {}
+for line in probe_path.read_text(encoding="utf-8").splitlines():
+    if "|" in line:
+        k, p = line.split("|", 1)
+        key_of[p] = k
+planned_cache = {}
+def load_steps(path_str):
+    if path_str not in planned_cache:
+        txt = (cache_dir / f"{key_of[path_str]}.planned").read_text(encoding="utf-8")
+        planned_cache[path_str] = [ln for ln in txt.splitlines() if ln]
+    return planned_cache[path_str]
+def has(lines, lbl):
+    prefix = lbl + ": "
+    return any(ln.startswith(prefix) for ln in lines)
+rows = 0
+for raw in spec_path.read_text(encoding="utf-8").splitlines():
+    if not raw:
+        continue
+    lbl, pos_p, neg_p = raw.split("|", 2)
+    if not has(load_steps(pos_p), lbl):
+        sys.stderr.write(f"[gate-path-routing-test] FAIL: table positive ({pos_p}): expected step '{lbl}' was NOT planned\n")
+        sys.exit(1)
+    if has(load_steps(neg_p), lbl):
+        sys.stderr.write(f"[gate-path-routing-test] FAIL: table negative ({neg_p}): unexpected step '{lbl}' WAS planned\n")
+        sys.exit(1)
+    rows += 1
+print(rows)
+PY
+)" || exit 1
+# Verify a full-only test file still skips its full-only step on PR tier while triggering shell syntax.
+FULL_ONLY_PROBE_KEY="$(batch_key_for_path "scripts/tests/test_notifier_role_grants.sh")"
+FULL_ONLY_PROBE_PLANNED="$(cat "$PROBE_CACHE/$FULL_ONLY_PROBE_KEY.planned")"
+assert_has_step "$FULL_ONLY_PROBE_PLANNED" "shell syntax" "full-only test edit PR tier"
+assert_lacks_step "$FULL_ONLY_PROBE_PLANNED" "notifier role SQL grants contract (#2448)" "full-only test edit PR tier"
+
+pass "independent routing table passed all $ROW_COUNT positive+negative rows across all ${#UNIQUE_PATH_STEPS[@]} path-matched steps (and verified full-only isolation)"
 
 # =============================================================================
 # Case 4: Non-ASCII (Korean UTF-8), spaces, quotes, newlines, renames, deletions,
@@ -800,16 +1101,24 @@ run_mutation_proof() {
   run_mutation_proof "narrow-public-edge-caddy" "infra/new-edge/Caddyfile.custom" \
     "public edge contract (#2124)" \
     '/"public edge contract \(#2124\)"\)/ { in_arm = 1 } in_arm && /^      ;;$/ { in_arm = 0 } in_arm && $0 == "        \"infra/*Caddyfile*\"" { print "        \"infra/rust/Caddyfile*\""; next } { print }'
+
+  run_mutation_proof "drop-worker-adapters-doc" "docs/planning/worker-adapters.md" \
+    "worker secret-path deny contract (#7053)" \
+    '/"worker secret-path deny contract \(#7053\)"\)/ { in_arm = 1 } in_arm && /^      ;;$/ { in_arm = 0 } in_arm && $0 == "        \"docs/planning/worker-adapters.md\"" { next } { print }'
+
+  run_mutation_proof "drop-self-host-agent-ko" "docs/SELF_HOST_AGENT.ko.md" \
+    "self-host agent secret hand-off contract (#7062)" \
+    '/"self-host agent secret hand-off contract \(#7062\)"\)/ { in_arm = 1 } in_arm && /^      ;;$/ { in_arm = 0 } in_arm && $0 == "        \"docs/SELF_HOST_AGENT.ko.md\"" { next } { print }'
 }
 
-pass "all 8 rule-removal mutation proofs failed RED as required (secret, unsafe, policy-integrity, PG floor, cargo fmt, PR CI, PITR, public edge)"
+pass "all 10 rule-removal mutation proofs failed RED as required (secret, unsafe, policy-integrity, PG floor, cargo fmt, PR CI, PITR, public edge, worker secret deny, self-host hand-off)"
 
 # =============================================================================
 # Case 8: Mechanical step-reads audit + its own self-test mutations
 # =============================================================================
 python3 "$STEP_READS_AUDIT" --self-test >/dev/null \
   || fail "mechanical script path-read audit (check_local_gate_step_reads.py --self-test) failed"
-pass "mechanical script path-read audit + 4 self-test mutations passed"
+pass "mechanical script path-read audit + 7 self-test mutations passed"
 
 # =============================================================================
 # Case 9: Evidence file preserves format, records tier + skipped reasons,
@@ -858,6 +1167,8 @@ grep -Fq -- "- Skipped steps ($((FULL_COUNT - ${#ALWAYS_CORE_STEPS[@]})), tier \
   || fail "evidence missing Skipped steps count/tier"
 grep -Fq -- 'no matching changed path' "$EVID_MD" \
   || fail "evidence missing skip reason (no matching changed path)"
+grep -Fq -- 'full tier only (runs in --profile docs-full)' "$EVID_MD" \
+  || fail "evidence missing skip reason (full tier only)"
 
 EVID_ZERO_DIR="$SANDBOX/evidence-zero"
 (cd "$REPO_EVID" && LOCAL_GATE_BASE_REF=HEAD scripts/local_gate.sh --profile docs --output-dir "$EVID_ZERO_DIR") >/dev/null \

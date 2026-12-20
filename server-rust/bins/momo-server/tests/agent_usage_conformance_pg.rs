@@ -1,58 +1,18 @@
 //! #4781: model-A cost visibility through the real router and NOBYPASSRLS role.
 //! Each test owns fresh workspace/member ids. No Docker or shared fixture DB.
 use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use momo_agent::{agent_month_spend_in_tx, agent_usage_in_tx, validated_window};
 use momo_auth::{record_session_token, sign_access};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx::{self, postgres::PgConnectOptions, postgres::PgPoolOptions};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_server::{build_app, AppState};
+use momo_test_support::{database_url, ensure_schema_and_roles as ensure_schema};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
 const SECRET: &str = "agent-usage-4781-fixture-signing-secret";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set dedicated DATABASE_URL")
-}
-
-fn ensure_schema() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None).unwrap();
-    let psql = [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ]
-    .into_iter()
-    .find(|path| PathBuf::from(path).is_file())
-    .unwrap_or("psql");
-    let status = Command::new(psql)
-        .arg(database_url())
-        .args([
-            "-v",
-            "ON_ERROR_STOP=1",
-            "--no-psqlrc",
-            "--quiet",
-            "--single-transaction",
-            "-f",
-        ])
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        ))
-        .status()
-        .unwrap();
-    assert!(status.success());
-    *ready = true;
-}
 
 struct Fixture {
     su: PgPool,

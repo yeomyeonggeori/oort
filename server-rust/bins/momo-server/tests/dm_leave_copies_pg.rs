@@ -34,110 +34,26 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 
 use base64::Engine as _;
 use image::{DynamicImage, ImageBuffer, ImageFormat, Rgb};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_drive::{DriveArchive, StubDriveArchive};
 use momo_server::config::{RealtimeSettings, SchedulerSettings};
 use momo_server::routes::realtime::PROXY_SECRET_HEADER;
 use momo_server::scheduler::{run_tick, TickMemory};
 use momo_server::{build_app, AppState};
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock};
 use momo_unfurl::{FetchError, FetchKind, Fetched, UnfurlHttp};
 use serde_json::{json, Value};
 use uuid::Uuid;
-
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
 
 const JWT_SIGNING: &str = "dm-leave-copies-signing";
 const CENT_SIGNING: &str = "dm-leave-copies-cent";
 const PROXY_HEADER_VALUE: &str = "dm-leave-copies-proxy";
 const LOGIN_WORD: &str = "dm-leave-copies-login";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_app").password(&momo_app_password()))
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
 
 // ---------------------------------------------------------------------------
 // fixtures
@@ -1134,6 +1050,10 @@ async fn team_ai_and_team_memory_do_not_reach_a_human_one_to_one() {
 /// holds of the messages below their floor.
 const COPY_TABLES: &[(&str, &str)] = &[
     (
+        "agent_channel_access_request",
+        "in-channel access request card id only (no message body copy; non-DM public/private channels only, enforced by trigger; #7663)",
+    ),
+    (
         "agent_run",
         "agent runs; no agent sits in a human 1:1 (D20)",
     ),
@@ -1151,6 +1071,10 @@ const COPY_TABLES: &[(&str, &str)] = &[
     ),
     ("file", "legacy table; no reader in the server"),
     ("hosted_agent_inbox_event", "hosted agents only (D20)"),
+    (
+        "huddle",
+        "the record message's id only (ADR-0122 D-H5); the record is a message",
+    ),
     (
         "huddle_recording",
         "recording state only; transcripts are messages",
@@ -1172,10 +1096,19 @@ const COPY_TABLES: &[(&str, &str)] = &[
         "team memory; a human 1:1 is not memory-eligible",
     ),
     (
+        "mention_renotify_request",
+        "non-DM channel mention renotify request keys and timestamps only (no body copy; DMs ineligible, read joins live message and inbox_item under recipient's tenant tx, #7508)",
+    ),
+    (
         "message",
         "replies and quotes are messages under the same policy",
     ),
     ("message_pin", "pin list joins message"),
+    (
+        "message_ref",
+        "server-written structured refs; batch resolve and history reads go through message under \
+         the bound requester floor (ADR-0226 D5/I8, #6366)",
+    ),
     (
         "message_reminder",
         "the leaver's rows below the floor are deleted (D16-1, row count)",
@@ -1199,14 +1132,34 @@ const COPY_TABLES: &[(&str, &str)] = &[
     ),
     ("thread", "thread summary read beside its root message"),
     (
+        "signal_state",
+        "no body copy: signal id, state, agent, task and PR number only; signal addresses cannot be made in a DM, group DM or confidential channel (ADR-0235 D2); only the app role reads it (lockdown block)",
+    ),
+    (
         "thread_follow",
         "the leaver's rows below the floor are deleted (D16-1, row count)",
     ),
     ("unfurl_job", "the unfurl worker's queue"),
+    (
+        "webhook_raw_payload",
+        "redacted raw JSON webhook payload; read joins live message under bound requester floor and current channel membership (#6711)",
+    ),
     ("webhook_receipt", "inbound webhook dedupe; no human read"),
     (
         "work_control",
         "work session controls; the session's thread is messages",
+    ),
+    (
+        "work_item_event",
+        "ref_message_id holds a message id only; merged event read LEFT JOINs message so below-floor and deleted refs are cleared",
+    ),
+    (
+        "work_item_handoff",
+        "fallback_message_id holds a title-free system notice message id only; no human DM message body is copied or served through this table (#6499)",
+    ),
+    (
+        "work_item_held_question",
+        "request_message_id points to the approval_request card message sent in the home channel after reassignment; reads go through message under the room policy (#6499)",
     ),
     (
         "work_session",
@@ -1222,6 +1175,10 @@ const COPY_TABLES: &[(&str, &str)] = &[
 /// the policy; the definers are the team memory plane, which a human 1:1 never enters.
 const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     (
+        "event_subscription_delivery_eligible",
+        "webhook eligibility check, runs as the caller (SECURITY INVOKER); live public/private channels only (scope predicate isolates private to single-channel subs), excludes system notices, returns boolean (#6690, #7732)",
+    ),
+    (
         "inbox_item_guard_insert",
         "inbox trigger, runs as the writer",
     ),
@@ -1235,6 +1192,8 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ),
     ("mem_accept_proposal", "team memory"),
     ("mem_add_item", "team memory"),
+    ("mem_agent_port_gate", "team memory"),
+    ("mem_answer_floor_ok", "team memory"),
     ("mem_apply_digest", "team memory"),
     ("mem_cons_accept", "team memory"),
     ("mem_cons_apply", "team memory"),
@@ -1247,9 +1206,23 @@ const MESSAGE_FUNCTIONS: &[(&str, &str)] = &[
     ("mem_item_readable_by", "team memory"),
     ("mem_proposal_evidence_ok", "team memory"),
     ("mem_propose_item", "team memory"),
+    ("mem_read_topic_evidence_core", "team memory"),
+    ("mem_read_topics_core", "team memory"),
+    ("mem_record_run_tool_reads", "team memory"),
+    ("mem_record_run_window_reads", "team memory"),
+    ("mem_run_read_scope_valid", "team memory"),
+    ("mem_run_read_tools_gate", "team memory"),
     ("mem_serve_candidates", "team memory"),
     ("mem_serve_gate", "team memory"),
     ("mem_serve_requester", "team memory"),
+    ("mem_serve_topic_evidence", "team memory"),
+    ("mem_serve_topics", "team memory"),
+    ("mem_topic_item_visible", "team memory"),
+    ("mem_verify_proposal_evidence", "team memory"),
+    (
+        "mention_renotify_request_guard_insert",
+        "mention_renotify_request BEFORE INSERT integrity guard, SECURITY INVOKER, runs as the writer under RLS (#7508)",
+    ),
 ];
 
 #[tokio::test]

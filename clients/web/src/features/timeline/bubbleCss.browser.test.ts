@@ -405,3 +405,35 @@ describe.skipIf(ENGINES.length === 0)("보내는 중 줄의 보내기 표시 자
     }
   }, 60_000);
 });
+
+describe.skipIf(ENGINES.length === 0)("말풍선 CSS 분리 뒤 좁은 창과 큰 글자", () => {
+  it.each(ENGINES)("%s: 밝고 어두운 모드에서 반응·첨부 크기와 동작 줄이기를 유지한다", async (engine) => {
+    const playwright = await import("playwright");
+    const browser = await playwright[engine].launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 400, height: 900 }, reducedMotion: "reduce" });
+      const css = await compileTokensCss(["min-w-0", "flex-1", "text-body", "bg-surface-pressed", "text-ink-muted"]);
+      for (const theme of ["light", "dark"]) {
+        await page.setContent(`<!doctype html><html lang="ko" data-theme="${theme}" data-font-size="larger">
+          <head><style>${css}</style></head><body class="text-body">${FOUR}${ATT}</body></html>`);
+        const values = await page.evaluate(() => {
+          const style = (id: string) => getComputedStyle(document.getElementById(id)!);
+          return {
+            body: style("b-shape").fontSize,
+            motion: style("b-shape").transitionDuration,
+            pill: [style("a-p1").width, style("a-p1").height],
+            file: [style("a-file").borderTopRightRadius, style("a-file").borderBottomLeftRadius],
+            sameFill: style("a-file").backgroundColor === style("a-shape").backgroundColor,
+            gap: style("a-list").rowGap,
+          };
+        });
+        expect(values, theme).toEqual({
+          body: "16px", motion: "0s", pill: ["25px", "20px"],
+          file: ["4px", "18px"], sameFill: true, gap: "2px",
+        });
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});

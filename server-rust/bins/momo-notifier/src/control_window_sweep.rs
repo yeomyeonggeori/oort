@@ -67,7 +67,7 @@
 use momo_agent::resume_runs_from_control_window_in_tx;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
-use momo_messaging::{cent_channel, emit_message_edited_in_tx};
+use momo_messaging::{cent_channel, emit_message_edited_in_tx, EditedFrameRefs};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_t3::{
     control_window_payload, expire_lapsed_control_windows_for_workspace_in_tx,
@@ -208,7 +208,13 @@ async fn settle_lapsed_in_tx(
     )
     .await?;
     for message_id in stamped.into_message_ids() {
-        emit_message_edited_in_tx(&mut *conn, workspace_id, message_id).await?;
+        emit_message_edited_in_tx(
+            &mut *conn,
+            workspace_id,
+            message_id,
+            EditedFrameRefs::OmitForNonAppRole,
+        )
+        .await?;
     }
 
     write_audit(

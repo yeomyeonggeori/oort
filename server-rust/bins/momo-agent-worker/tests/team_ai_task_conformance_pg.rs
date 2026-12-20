@@ -53,11 +53,10 @@
 //! | `t33_a_step_that_cannot_commit_because_its_helper_is_gone_ends_the_task` | #5029 (r1 L3c) | drop the `end_in_tx` of `team_ai_task_commit`'s `Committed::Gone` branch |
 //! | `t34_a_step_that_answers_after_its_helper_is_gone_ends_the_task` | #5029 (r1 L3c) | drop the `end_in_tx` of `team_ai_finish`'s no-run branch |
 //! | `t35_a_first_turn_that_cannot_start_a_task_leaves_no_row` | #5029 (r1 L3c) | drop the `end_in_tx` of `team_ai_task_begin`'s `Began::Gone` branch |
+//! | `t37_a_task_step_of_the_default_identity_keeps_the_persona` | #6794 (KM12) | pass `Persona::Off` to the prompt rebuilt after a read or to the task step's prompt (`run_team_ai_task_step`), or build the persona for every team AI |
 //! | `t36_the_last_attempts_failure_ends_the_task_and_an_earlier_one_does_not` | #5029 (r1 L3d) | drop `team_ai_task_end_failed` from `settle_retryable`'s last attempt, or call it on every failure |
 
 use std::collections::VecDeque;
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -67,13 +66,14 @@ use momo_agent_worker::provider::{
     ProviderToolCall,
 };
 use momo_agent_worker::{AgentWorker, DrainStats, WorkerConfig};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_settings::{seal_bearer, upsert_link, LinkCredential};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
+};
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
@@ -89,83 +89,6 @@ const LIMIT_SENTENCE: &str =
     "작업이 정해진 한도에 닿아서 여기서 멈췄어요. 지금까지 정리한 내용이에요.";
 
 // --- harness -----------------------------------------------------------------------------------
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated pgvector/pg18 DB")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-async fn role_pool(role: &str, password_env: &str, default_password: &str) -> PgPool {
-    let opts: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(opts.username(role).password(
-            &std::env::var(password_env).unwrap_or_else(|_| default_password.to_string()),
-        ))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {role} (bootstrap_roles.sql): {error}"))
-}
-
-async fn momo_worker_pool() -> PgPool {
-    role_pool("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await
-}
-
-/// The api's role: NOBYPASSRLS, so the row policy is judged for real.
-async fn momo_app_pool() -> PgPool {
-    role_pool("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
-}
 
 async fn reset_instance(su: &PgPool) {
     sqlx::query(
@@ -4099,4 +4022,67 @@ async fn t36_the_last_attempts_failure_ends_the_task_and_an_earlier_one_does_not
     );
     restore_claims_of(&su, run).await;
     assert_eq!(model.calls(), 1, "the failing step never reached the model");
+}
+
+/// ADR-0201 증보 2026-12-10 KM12 (#6794): the persona rides **every** prompt of the default identity — the
+/// first call, the prompt rebuilt after a read and a later step of its task carry the same one block; the
+/// old helper's three carry none.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn t37_a_task_step_of_the_default_identity_keeps_the_persona() {
+    use momo_workspace_actions::kometto_persona::{Persona, SETTINGS_DEFAULT_IDENTITY_KEY};
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    let block = Persona::Kometto { memory_on: true }.block();
+
+    for default_identity in [false, true] {
+        reset_instance(&su).await;
+        let t = seed(&su, &pool).await;
+        seed_link(&su, t.owner_id).await;
+        if default_identity {
+            sqlx::query(
+                "UPDATE workspace SET settings = settings || jsonb_build_object($2::text, $3::text) \
+                  WHERE id = $1",
+            )
+            .bind(t.workspace_id)
+            .bind(SETTINGS_DEFAULT_IDENTITY_KEY)
+            .bind(t.agent_id.to_string())
+            .execute(&su)
+            .await
+            .unwrap();
+        }
+        let model = ScriptedModel::new([
+            read_channel(&t.channel_name),
+            cont(&["다음"], "N1"),
+            say("끝났어요."),
+        ]);
+        let w = worker_with(model.clone(), |_| {}).await;
+        enqueue(&pool, &t, t.owner_id, "@oort-helper 오래 조사해 줘").await;
+        drain(&w).await;
+
+        let requests = model.requests();
+        assert_eq!(
+            requests.len(),
+            3,
+            "a first call, the call after its read, and one step"
+        );
+        assert_ne!(
+            system_prompt(&requests[0]),
+            system_prompt(&requests[1]),
+            "anti-vacuity: the second call carries the prompt rebuilt after the read"
+        );
+        for request in &requests {
+            assert_eq!(
+                system_prompt(request).matches(&block).count(),
+                usize::from(default_identity),
+                "{}",
+                system_prompt(request)
+            );
+        }
+        assert!(
+            system_prompt(&requests[2]).contains("단계야"),
+            "anti-vacuity: the third request is the task step"
+        );
+    }
 }

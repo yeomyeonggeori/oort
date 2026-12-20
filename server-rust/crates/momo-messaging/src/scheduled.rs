@@ -648,6 +648,21 @@ pub async fn reserve_attachments_in_tx(
                 AttachmentLinkRejected::AlreadyLinked,
             )));
         }
+        let is_vault_original: bool = sqlx::query_scalar(
+            "SELECT EXISTS ( \
+               SELECT 1 FROM file_vault_original \
+                WHERE workspace_id = $1 AND attachment_id = $2 \
+             )",
+        )
+        .bind(workspace_id)
+        .bind(attachment_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if is_vault_original {
+            return Ok(Err(ReserveRejected::Link(
+                AttachmentLinkRejected::AlreadyLinked,
+            )));
+        }
         let taken = sqlx::query(
             "INSERT INTO scheduled_message_attachment \
                (scheduled_message_id, workspace_id, member_id, attachment_id, position) \

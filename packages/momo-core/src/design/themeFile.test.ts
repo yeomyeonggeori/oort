@@ -177,6 +177,15 @@ describe("없는 칸 · 모르는 칸 · 틀린 값을 가른다", () => {
     expect(out.look.text).toEqual({ density: "compact" });
   });
 
+  it("다음 판의 부품 모양 열쇠(`parts.avatar` · `parts.dialog`)는 적용되는 값이 없고 버린 열쇠 목록에 두 이름이 남는다 (#7705)", () => {
+    const out = read(minimal({ parts: { avatar: "large", dialog: "sheet" } }));
+    expect(out.dropped).toEqual(["parts.avatar", "parts.dialog"]);
+    expect(out.look).toEqual({ id: "look", name: "노을 산책", base: "dawnsky" });
+    const plan = planThemeFileApply(out.look, look());
+    expect(plan.patch).toEqual({});
+    expect(themeFileOverrideCount(plan.theme.overrides)).toBe(0);
+  });
+
   it.each([
     ["강조색에 CSS", { signal: { custom: "url(x)" } }, "signal"],
     ["강조색 열쇠 둘", { signal: { preset: "ember", custom: "#112233" } }, "signal"],

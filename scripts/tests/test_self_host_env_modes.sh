@@ -1,8 +1,22 @@
 #!/usr/bin/env bash
 # Behavioral contract for #1266's mutually exclusive self-host image modes.
-set -euo pipefail
+set -Eeuo pipefail
+# #7242: a bare `test`/`jq -e` failure used to end the run with no message
+# (-E: also when it fails inside a helper function or subshell).
+trap 'echo "test_self_host_env_modes.sh: FAIL at line $LINENO: $BASH_COMMAND" >&2' ERR
+# xtrace lines carry the env assignments of the very commands whose captured
+# stderr/2>&1 output is asserted on (the ambient-marker check, the --compose
+# image lists), so a `bash -x` run goes red for reasons unrelated to the product.
+case $- in *x*)
+  echo "test_self_host_env_modes.sh: refuse to run under xtrace (bash -x); captured stderr would hold the trace (#7242)" >&2
+  exit 2 ;;
+esac
 
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)"
+HUDDLE_ONLY=0
+if [ "${1:-}" = "--huddle-only" ]; then
+  HUDDLE_ONLY=1
+fi
 TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/oort-self-host-modes.XXXXXX")"
 trap 'rm -rf "$TMP_ROOT"' EXIT INT TERM
 
@@ -11,9 +25,9 @@ printf -v DOTENV_DOLLAR '\x24'
 
 hash_file() {
   if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1"
+    shasum -a 256 "$1" | awk '{ print $1 }'
   else
-    sha256sum "$1"
+    sha256sum "$1" | awk '{ print $1 }'
   fi
 }
 
@@ -87,6 +101,150 @@ if [ "$((profile_t1_count + 1))" != "$profile_total" ]; then
   exit 1
 fi
 echo "platform stamp drift guard: T2={railway}; T1={$(printf '%s' "$profile_t1" | tr '\n' ' ' | sed 's/ $//; s/ /, /g')} = the server's COMPOSE_STAMPS"
+
+# ---------------------------------------------------------------------------
+# #6564 (ADR-0222 F1 · ADR-0229 D3, 수용 기준 1) — 일감 인계 알림 스위치 이름 드리프트 가드.
+#
+# The server reads `WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV` in
+# `server-rust/bins/momo-server/src/config.rs`. Keep the switch name identical
+# across docs/SELF_HOST.md, docs/SELF_HOST.ko.md, infra/rust/docker-compose.rust.yml
+# (`api.environment` passthrough), scripts/self_host_env.sh (commented hint +
+# validation), scripts/lib/oort_doctor.sh (`env.bool.work_item_handoff`), and
+# the server constant, with negative controls proving a misspelled key fails.
+# ---------------------------------------------------------------------------
+HANDOFF_CONFIG_RS="$ROOT/server-rust/bins/momo-server/src/config.rs"
+if [ ! -f "$HANDOFF_CONFIG_RS" ]; then
+  echo "work-item handoff switch drift guard: $HANDOFF_CONFIG_RS is missing" >&2
+  exit 1
+fi
+
+extract_doc_section_switch_name() {
+  local doc_path="$1" heading_prefix="$2"
+  awk -v prefix="$heading_prefix" '
+    substr($0, 1, 3) == "## " {
+      if (in_section) exit
+      if (index($0, prefix) == 1) in_section = 1
+      next
+    }
+    !in_section { next }
+    {
+      if (match($0, /`MOMO_[A-Z0-9_]+`/)) {
+        print substr($0, RSTART + 1, RLENGTH - 2)
+        exit
+      }
+    }
+  ' "$doc_path"
+}
+
+extract_compose_api_env_lines() {
+  local compose_path="$1"
+  awk '
+    $0 == "services:" { in_services = 1; next }
+    !in_services { next }
+    $0 ~ /^[^ #]/ { exit }
+    $0 == "  api:" { in_api = 1; next }
+    in_api && $0 ~ /^  [^ #]/ { exit }
+    in_api && $0 == "    environment:" { in_env = 1; next }
+    in_env {
+      if ($0 ~ /^    [^ #]/) exit
+      line = $0
+      sub(/^[[:space:]]+/, "", line)
+      sub(/[[:space:]]+$/, "", line)
+      if (line != "" && substr(line, 1, 1) != "#") print line
+    }
+  ' "$compose_path"
+}
+
+check_work_item_handoff_switch_contract() {
+  local en_doc="$1" ko_doc="$2" compose_yml="$3" self_host_sh="$4" doctor_sh="$5" config_rs="$6"
+  local const_count server_name en_name ko_name api_env expected_compose_line compose_matches
+
+  const_count="$(grep -Ec '^[[:space:]]*pub const WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV:[[:space:]]*&str[[:space:]]*=' "$config_rs" || true)"
+  if [ "$const_count" != "1" ]; then
+    echo "work-item handoff switch drift guard: expected 1 WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV definition in $config_rs, got $const_count" >&2
+    return 1
+  fi
+  server_name="$(
+    grep -A 1 -E '^[[:space:]]*pub const WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV:[[:space:]]*&str[[:space:]]*=' "$config_rs" \
+      | awk 'match($0, /"MOMO_[A-Z0-9_]+";/) { print substr($0, RSTART + 1, RLENGTH - 3); exit }'
+  )"
+  if [ -z "$server_name" ]; then
+    echo "work-item handoff switch drift guard: could not read WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV literal from $config_rs" >&2
+    return 1
+  fi
+
+  en_name="$(extract_doc_section_switch_name "$en_doc" "## Work-item handoff notifications")"
+  ko_name="$(extract_doc_section_switch_name "$ko_doc" "## 일감 인계 알림")"
+  if [ -z "$en_name" ] || [ "$en_name" != "$server_name" ]; then
+    echo "work-item handoff switch drift guard: $en_doc switch name '$en_name' != server constant '$server_name'" >&2
+    return 1
+  fi
+  if [ -z "$ko_name" ] || [ "$ko_name" != "$server_name" ]; then
+    echo "work-item handoff switch drift guard: $ko_doc switch name '$ko_name' != server constant '$server_name'" >&2
+    return 1
+  fi
+
+  api_env="$(extract_compose_api_env_lines "$compose_yml")"
+  expected_compose_line="${en_name}: \${${en_name}:-}"
+  compose_matches="$(printf '%s\n' "$api_env" | grep -Fxc -- "$expected_compose_line" || true)"
+  if [ "$compose_matches" != "1" ]; then
+    echo "work-item handoff switch drift guard: $compose_yml api.environment must pass exact line '$expected_compose_line' once (got $compose_matches)" >&2
+    return 1
+  fi
+  if printf '%s\n' "$api_env" | grep -Eq '^MOMO_WORK_ITEM_HANDOFF_TYPO:'; then
+    echo "work-item handoff switch drift guard: unexpected typo key in api.environment" >&2
+    return 1
+  fi
+
+  if ! grep -Fq -- "# ${server_name}=true" "$self_host_sh" \
+    || ! grep -Fq -- "env_key_count ${server_name}" "$self_host_sh" \
+    || ! grep -Fq -- "validate_env_scalar ${server_name}" "$self_host_sh"; then
+    echo "work-item handoff switch drift guard: $self_host_sh must document (commented off) and validate '$server_name'" >&2
+    return 1
+  fi
+
+  if ! grep -Fq -- "oort_doctor_check_true_gate env.bool.work_item_handoff ${server_name}" "$doctor_sh"; then
+    echo "work-item handoff switch drift guard: $doctor_sh must inspect '$server_name' with oort_doctor_check_true_gate" >&2
+    return 1
+  fi
+}
+
+check_work_item_handoff_switch_contract \
+  "$ROOT/docs/SELF_HOST.md" \
+  "$ROOT/docs/SELF_HOST.ko.md" \
+  "$ROOT/infra/rust/docker-compose.rust.yml" \
+  "$ROOT/scripts/self_host_env.sh" \
+  "$ROOT/scripts/lib/oort_doctor.sh" \
+  "$HANDOFF_CONFIG_RS"
+
+# Negative controls: a misspelled switch key in compose or docs must fail.
+handoff_typo_compose="$TMP_ROOT/handoff-typo-compose.yml"
+sed 's/MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED/MOMO_WORK_ITEM_HANDOFF_TYPO/g' \
+  "$ROOT/infra/rust/docker-compose.rust.yml" >"$handoff_typo_compose"
+if check_work_item_handoff_switch_contract \
+  "$ROOT/docs/SELF_HOST.md" \
+  "$ROOT/docs/SELF_HOST.ko.md" \
+  "$handoff_typo_compose" \
+  "$ROOT/scripts/self_host_env.sh" \
+  "$ROOT/scripts/lib/oort_doctor.sh" \
+  "$HANDOFF_CONFIG_RS" 2>/dev/null; then
+  echo "work-item handoff switch drift guard: negative control (misspelled compose key) unexpectedly passed" >&2
+  exit 1
+fi
+handoff_typo_doc="$TMP_ROOT/handoff-typo-doc.md"
+sed 's/MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED/MOMO_WORK_ITEM_HANDOFF_TYPO/g' \
+  "$ROOT/docs/SELF_HOST.ko.md" >"$handoff_typo_doc"
+if check_work_item_handoff_switch_contract \
+  "$ROOT/docs/SELF_HOST.md" \
+  "$handoff_typo_doc" \
+  "$ROOT/infra/rust/docker-compose.rust.yml" \
+  "$ROOT/scripts/self_host_env.sh" \
+  "$ROOT/scripts/lib/oort_doctor.sh" \
+  "$HANDOFF_CONFIG_RS" 2>/dev/null; then
+  echo "work-item handoff switch drift guard: negative control (misspelled doc key) unexpectedly passed" >&2
+  exit 1
+fi
+echo "work-item handoff switch drift guard: docs (en/ko) = compose api = self_host_env.sh = oort_doctor.sh = server config.rs (negative controls RED)"
 
 make_fixture() {
   local name="$1"
@@ -227,10 +385,11 @@ run_generator() {
   ) >"$output" 2>&1
 }
 
-# Canonical 46 = heredoc KEY= lines + public-edge keys. --claim swaps
-# MOMO_INITIAL_OWNER_PASSWORD ↔ MOMO_BOOTSTRAP_CLAIM (count stays 46).
+# Canonical 47 = heredoc KEY= lines + public-edge keys. --claim swaps
+# MOMO_INITIAL_OWNER_PASSWORD ↔ MOMO_BOOTSTRAP_CLAIM (count stays 47).
 # 43 → 45 at #2066: WEBHOOK_INGRESS_MASTER_KEY + OUTBOUND_WEBHOOK_MASTER_KEY
-# became managed keys (ADR-0004 증보 4 D1).
+# became managed keys (ADR-0004 증보 4 D1); 45 → 46 at #3947 (GITHUB_APP_MASTER_KEY);
+# 46 → 47 at #6552 (MOMO_INSTANCE_ID).
 canonical_keys_from_generator() {
   {
     awk '
@@ -270,6 +429,407 @@ assert_claim_key() {
     exit 1
   }
 }
+
+# ---------------------------------------------------------------------------
+# #2760 (#1925 흡수, ADR-0122 증보 2026-11-30 칸 8) — --huddle knob contract.
+# Proves off vs on env key-set equivalence, keypair generation + non-leak,
+# COMPOSE_PROFILES=huddle, infra/livekit.yaml TURN template + 칸 1 shape,
+# idempotent re-run, --with-agents coexistence, --public-origin CSP wiring,
+# negative controls (external plaintext ws://, --platform railway --huddle,
+# --compose --huddle), and sabotage RED when the knob is removed.
+# ---------------------------------------------------------------------------
+huddle_keys_from_generator() {
+  awk '
+    /^oort_huddle_env_keys\(\) \{/,/^}/ {
+      while (match($0, /'\''[A-Z][A-Z0-9_]+'\''/)) {
+        print substr($0, RSTART + 1, RLENGTH - 2)
+        $0 = substr($0, RSTART + RLENGTH)
+      }
+    }
+  ' "$1" | LC_ALL=C sort -u
+}
+
+assert_huddle_on_vs_off() {
+  local gen_script="$1" prefix="$2"
+  local off_fix on_fix off_env on_env off_keys on_keys expected_on_keys huddle_keys
+  local lk_key lk_secret lk_yaml
+
+  off_fix="$(make_fixture "${prefix}-off")"
+  cp "$gen_script" "$off_fix/scripts/self_host_env.sh"
+  chmod +x "$off_fix/scripts/self_host_env.sh"
+  run_generator "$off_fix" "$off_fix/output" 49840 --local-build || return 1
+  off_env="$off_fix/infra/rust/local.secrets.env"
+  [ -f "$off_env" ] || { echo "$prefix: off env missing" >&2; return 1; }
+
+  # Default (knob off): none of the 4 huddle keys exist, and infra/livekit.yaml is not created.
+  if grep -Eq '^(MOMO_LIVEKIT_API_KEY|MOMO_LIVEKIT_API_SECRET|MOMO_LIVEKIT_URL|COMPOSE_PROFILES)=' "$off_env"; then
+    echo "$prefix: knob-off env unexpectedly carries huddle/profile keys" >&2
+    return 1
+  fi
+  if [ -e "$off_fix/infra/livekit.yaml" ]; then
+    echo "$prefix: knob-off run unexpectedly created infra/livekit.yaml" >&2
+    return 1
+  fi
+
+  on_fix="$(make_fixture "${prefix}-on")"
+  cp "$gen_script" "$on_fix/scripts/self_host_env.sh"
+  chmod +x "$on_fix/scripts/self_host_env.sh"
+  run_generator "$on_fix" "$on_fix/output" 49844 --local-build --huddle || return 1
+  on_env="$on_fix/infra/rust/local.secrets.env"
+  [ -f "$on_env" ] || { echo "$prefix: on env missing" >&2; return 1; }
+
+  # Key-set equivalence: on_keys == off_keys ∪ oort_huddle_env_keys, and off_keys ⊆ on_keys.
+  off_keys="$TMP_ROOT/${prefix}.off.keys"
+  on_keys="$TMP_ROOT/${prefix}.on.keys"
+  huddle_keys="$TMP_ROOT/${prefix}.huddle.keys"
+  expected_on_keys="$TMP_ROOT/${prefix}.expected-on.keys"
+  assignment_keys "$off_env" >"$off_keys"
+  assignment_keys "$on_env" >"$on_keys"
+  huddle_keys_from_generator "$gen_script" >"$huddle_keys"
+  [ "$(grep -c . "$huddle_keys")" -eq 4 ] || {
+    echo "$prefix: oort_huddle_env_keys must list exactly 4 keys" >&2
+    return 1
+  }
+  LC_ALL=C sort -u "$off_keys" "$huddle_keys" >"$expected_on_keys"
+  if ! diff -u "$expected_on_keys" "$on_keys" >&2; then
+    echo "$prefix: on_keys != off_keys ∪ oort_huddle_env_keys" >&2
+    return 1
+  fi
+  if ! diff -u "$huddle_keys" <(comm -23 "$on_keys" "$off_keys") >&2; then
+    echo "$prefix: on_keys - off_keys != oort_huddle_env_keys" >&2
+    return 1
+  fi
+  if [ -n "$(comm -13 "$on_keys" "$off_keys")" ]; then
+    echo "$prefix: --huddle dropped key(s) present when knob is off" >&2
+    return 1
+  fi
+
+  grep -Fxq 'COMPOSE_PROFILES=huddle' "$on_env" || { echo "$prefix: missing COMPOSE_PROFILES=huddle" >&2; return 1; }
+  grep -Fxq 'MOMO_LIVEKIT_URL=ws://127.0.0.1:7880' "$on_env" || { echo "$prefix: unexpected MOMO_LIVEKIT_URL" >&2; return 1; }
+  lk_key="$(sed -n 's/^MOMO_LIVEKIT_API_KEY=//p' "$on_env")"
+  lk_secret="$(sed -n 's/^MOMO_LIVEKIT_API_SECRET=//p' "$on_env")"
+  [[ "$lk_key" =~ ^API[0-9a-f]{12}$ ]] || { echo "$prefix: bad MOMO_LIVEKIT_API_KEY format" >&2; return 1; }
+  [ "${#lk_secret}" -ge 32 ] || { echo "$prefix: MOMO_LIVEKIT_API_SECRET too short" >&2; return 1; }
+  if grep -Fq "$lk_key" "$on_fix/output" || grep -Fq "$lk_secret" "$on_fix/output"; then
+    echo "$prefix: LiveKit credential leaked to stdout/stderr" >&2
+    return 1
+  fi
+
+  # infra/livekit.yaml TURN block template + 칸 1 shape (D-H11 · D-H12 · D-H14).
+  lk_yaml="$on_fix/infra/livekit.yaml"
+  [ -f "$lk_yaml" ] || { echo "$prefix: --huddle did not create infra/livekit.yaml" >&2; return 1; }
+  [ "$(file_mode "$lk_yaml")" = "644" ] || { echo "$prefix: infra/livekit.yaml mode is not 644" >&2; return 1; }
+  grep -Fxq 'port: 7880' "$lk_yaml" || { echo "$prefix: livekit.yaml missing port: 7880" >&2; return 1; }
+  grep -Fxq '  port_range_start: 50000' "$lk_yaml" || { echo "$prefix: livekit.yaml missing port_range_start: 50000" >&2; return 1; }
+  grep -Fxq '  port_range_end: 50199' "$lk_yaml" || { echo "$prefix: livekit.yaml missing port_range_end: 50199" >&2; return 1; }
+  grep -Fxq '  max_participants: 15' "$lk_yaml" || { echo "$prefix: livekit.yaml missing room.max_participants: 15" >&2; return 1; }
+  grep -Fxq '# turn:' "$lk_yaml" || { echo "$prefix: livekit.yaml missing TURN template block" >&2; return 1; }
+  grep -Fxq '#   enabled: true' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing enabled: true" >&2; return 1; }
+  grep -Fxq '#   udp_port: 3478' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing udp_port: 3478" >&2; return 1; }
+  grep -Fxq '#   tls_port: 5349' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing tls_port: 5349" >&2; return 1; }
+  grep -Fxq '#   external_tls: true' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing external_tls: true" >&2; return 1; }
+  grep -Fxq '#   deny_peer_cidrs:' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing deny_peer_cidrs" >&2; return 1; }
+  grep -Fxq '#     - 0.0.0.0/8' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing 0.0.0.0/8" >&2; return 1; }
+  grep -Fxq '#     - 100.64.0.0/10' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing 100.64.0.0/10" >&2; return 1; }
+  if grep -Eq '^[[:space:]]*allow_restricted_peer_cidrs' "$lk_yaml"; then
+    echo "$prefix: livekit.yaml enables allow_restricted_peer_cidrs" >&2
+    return 1
+  fi
+}
+
+run_huddle_knob_contract() {
+  local canon_tmp real_fix real_env real_key real_secret real_jwt
+  local idem_fix idem_env custom_yaml noturn_fix
+  local combo_fix pub_fix pub_env neg_fix sab_strip sab_noop
+
+  # Canonical 47-key set stays untouched (no huddle keys in heredoc).
+  canon_tmp="$TMP_ROOT/huddle-canonical.keys"
+  canonical_keys_from_generator >"$canon_tmp"
+  if grep -Eq '^(MOMO_LIVEKIT_API_KEY|MOMO_LIVEKIT_API_SECRET|MOMO_LIVEKIT_URL|COMPOSE_PROFILES)$' "$canon_tmp"; then
+    echo "--huddle leaked keys into oort_canonical_env_keys" >&2
+    exit 1
+  fi
+
+  # Main positive check: off vs on key-set equivalence + TURN template.
+  assert_huddle_on_vs_off "$ROOT/scripts/self_host_env.sh" huddle-main || exit 1
+
+  # Real openssl check: key, secret, and JWT_HMAC are distinct randoms.
+  real_fix="$(make_fixture huddle-real-openssl)"
+  (
+    cd "$real_fix"
+    PATH="$(dirname -- "$(command -v openssl)"):$real_fix/fake-bin:/usr/bin:/bin" \
+      MOMO_WEB_PORT=49848 MOMO_RUST_API_PORT=49849 CENT_HOST_PORT=49850 \
+      bash scripts/self_host_env.sh --local-build --huddle
+  ) >"$real_fix/output" 2>&1
+  real_env="$real_fix/infra/rust/local.secrets.env"
+  real_key="$(sed -n 's/^MOMO_LIVEKIT_API_KEY=//p' "$real_env")"
+  real_secret="$(sed -n 's/^MOMO_LIVEKIT_API_SECRET=//p' "$real_env")"
+  real_jwt="$(sed -n 's/^JWT_HMAC=//p' "$real_env")"
+  [[ "$real_key" =~ ^API[0-9a-f]{12}$ ]] || { echo "real openssl key bad format" >&2; exit 1; }
+  [ "${#real_secret}" -eq 48 ] || { echo "real openssl secret length != 48" >&2; exit 1; }
+  [ "$real_key" != "$real_secret" ] || { echo "LiveKit key and secret collided" >&2; exit 1; }
+  [ "$real_secret" != "$real_jwt" ] || { echo "LiveKit secret reused JWT_HMAC" >&2; exit 1; }
+  if grep -Fq "$real_key" "$real_fix/output" || grep -Fq "$real_secret" "$real_fix/output"; then
+    echo "real openssl LiveKit credential leaked to output" >&2
+    exit 1
+  fi
+
+  # Re-run idempotency + existing env add-only + operator TURN config preservation.
+  idem_fix="$TMP_ROOT/huddle-main-on"
+  idem_env="$idem_fix/infra/rust/local.secrets.env"
+  cp "$idem_env" "$idem_fix/env.before"
+  cp "$idem_fix/infra/livekit.yaml" "$idem_fix/livekit.before"
+  run_generator "$idem_fix" "$idem_fix/rerun-output" 49844 --local-build --huddle
+  cmp -s "$idem_env" "$idem_fix/env.before" || { echo "--huddle re-run changed local.secrets.env" >&2; exit 1; }
+  cmp -s "$idem_fix/infra/livekit.yaml" "$idem_fix/livekit.before" || { echo "--huddle re-run changed infra/livekit.yaml" >&2; exit 1; }
+
+  # Existing active TURN block in infra/livekit.yaml is preserved verbatim.
+  custom_yaml="$idem_fix/infra/livekit.yaml"
+  cat >"$custom_yaml" <<'YAML'
+port: 7880
+turn:
+  enabled: true
+  domain: turn.operator.example
+  udp_port: 3478
+  tls_port: 5349
+  external_tls: true
+YAML
+  cp "$custom_yaml" "$idem_fix/livekit.custom"
+  run_generator "$idem_fix" "$idem_fix/rerun-custom-output" 49844 --huddle
+  cmp -s "$custom_yaml" "$idem_fix/livekit.custom" || { echo "--huddle overwrote operator TURN block" >&2; exit 1; }
+
+  # Existing infra/livekit.yaml without any turn block gets the template appended (add-only).
+  noturn_fix="$(make_fixture huddle-noturn)"
+  printf 'port: 7880\nlogging:\n  level: warn\n' >"$noturn_fix/infra/livekit.yaml"
+  run_generator "$noturn_fix" "$noturn_fix/output" 49852 --local-build --huddle
+  grep -Fxq '  level: warn' "$noturn_fix/infra/livekit.yaml" || { echo "--huddle dropped existing livekit.yaml setting" >&2; exit 1; }
+  grep -Fxq '# turn:' "$noturn_fix/infra/livekit.yaml" || { echo "--huddle did not append TURN template" >&2; exit 1; }
+
+  # Existing off-env upgraded with --huddle keeps all prior secrets and adds exact 4 keys.
+  cp "$TMP_ROOT/huddle-main-off/infra/rust/local.secrets.env" "$TMP_ROOT/huddle-off.before"
+  run_generator "$TMP_ROOT/huddle-main-off" "$TMP_ROOT/huddle-main-off/add-output" 49840 --huddle
+  [ "$(sed -n 's/^JWT_HMAC=//p' "$TMP_ROOT/huddle-main-off/infra/rust/local.secrets.env")" = \
+    "$(sed -n 's/^JWT_HMAC=//p' "$TMP_ROOT/huddle-off.before")" ] || {
+    echo "--huddle maintenance rewrote JWT_HMAC" >&2
+    exit 1
+  }
+  diff -u "$TMP_ROOT/huddle-main.expected-on.keys" <(assignment_keys "$TMP_ROOT/huddle-main-off/infra/rust/local.secrets.env") >&2
+
+  # Coexistence with --with-agents: COMPOSE_PROFILES merges both without duplicate keys.
+  combo_fix="$(make_fixture huddle-with-agents)"
+  run_generator "$combo_fix" "$combo_fix/output" 49856 --local-build --with-agents --huddle
+  [ "$(grep -c '^COMPOSE_PROFILES=' "$combo_fix/infra/rust/local.secrets.env")" -eq 1 ] || {
+    echo "--with-agents --huddle wrote duplicate COMPOSE_PROFILES" >&2
+    exit 1
+  }
+  case "$(sed -n 's/^COMPOSE_PROFILES=//p' "$combo_fix/infra/rust/local.secrets.env")" in
+    huddle,agents|agents,huddle) ;;
+    *) echo "--with-agents --huddle did not merge both profiles: $(grep '^COMPOSE_PROFILES=' "$combo_fix/infra/rust/local.secrets.env")" >&2; exit 1 ;;
+  esac
+
+  # --public-origin + MOMO_LIVEKIT_URL=wss://... adds the signal origin to OORT_CSP_CONNECT_SRC.
+  pub_fix="$(make_fixture huddle-public)"
+  (
+    cd "$pub_fix"
+    PATH="$pub_fix/fake-bin:/usr/bin:/bin" \
+      MOMO_WEB_PORT=49860 MOMO_RUST_API_PORT=49861 CENT_HOST_PORT=49862 \
+      MOMO_LIVEKIT_URL="wss://livekit.example.test" \
+      bash scripts/self_host_env.sh --local-build --public-origin https://chat.example.test --huddle
+  ) >"$pub_fix/output" 2>&1
+  pub_env="$pub_fix/infra/rust/local.secrets.env"
+  grep -Fxq 'MOMO_LIVEKIT_URL=wss://livekit.example.test' "$pub_env" || { echo "--public-origin --huddle lost MOMO_LIVEKIT_URL" >&2; exit 1; }
+  grep -Fq 'wss://livekit.example.test' <(grep '^OORT_CSP_CONNECT_SRC=' "$pub_env") || {
+    echo "--public-origin --huddle did not propagate MOMO_LIVEKIT_URL into OORT_CSP_CONNECT_SRC" >&2
+    exit 1
+  }
+
+  # Negative controls: external plaintext URL, wildcard URL, --platform railway --huddle, --compose --huddle.
+  neg_fix="$(make_fixture huddle-neg-ws)"
+  if (
+    cd "$neg_fix"
+    PATH="$neg_fix/fake-bin:/usr/bin:/bin" \
+      MOMO_WEB_PORT=49864 MOMO_RUST_API_PORT=49865 CENT_HOST_PORT=49866 \
+      MOMO_LIVEKIT_URL="ws://livekit.example.test" \
+      bash scripts/self_host_env.sh --local-build --huddle
+  ) >"$neg_fix/output" 2>&1; then
+    echo "external plaintext ws:// MOMO_LIVEKIT_URL unexpectedly succeeded" >&2
+    exit 1
+  fi
+  if (
+    cd "$(make_fixture huddle-neg-ip)"
+    PATH="$PWD/fake-bin:/usr/bin:/bin" \
+      MOMO_WEB_PORT=49868 MOMO_RUST_API_PORT=49869 CENT_HOST_PORT=49870 \
+      MOMO_LIVEKIT_URL="http://203.0.113.10:7880" \
+      bash scripts/self_host_env.sh --local-build --huddle
+  ) >"$TMP_ROOT/huddle-neg-ip.out" 2>&1; then
+    echo "external plaintext IP MOMO_LIVEKIT_URL unexpectedly succeeded" >&2
+    exit 1
+  fi
+  if (
+    cd "$(make_fixture huddle-neg-wild)"
+    PATH="$PWD/fake-bin:/usr/bin:/bin" \
+      MOMO_WEB_PORT=49872 MOMO_RUST_API_PORT=49873 CENT_HOST_PORT=49874 \
+      MOMO_LIVEKIT_URL="wss://*.example.test" \
+      bash scripts/self_host_env.sh --local-build --huddle
+  ) >"$TMP_ROOT/huddle-neg-wild.out" 2>&1; then
+    echo "wildcard MOMO_LIVEKIT_URL unexpectedly succeeded" >&2
+    exit 1
+  fi
+  if run_generator "$(make_fixture huddle-neg-railway)" "$TMP_ROOT/huddle-neg-railway.out" 49876 \
+    --platform railway --huddle; then
+    echo "--platform railway --huddle unexpectedly succeeded" >&2
+    exit 1
+  fi
+  if run_generator "$(make_fixture huddle-neg-railway-alias)" "$TMP_ROOT/huddle-neg-railway-alias.out" 49878 \
+    --railway --huddle; then
+    echo "--railway --huddle unexpectedly succeeded" >&2
+    exit 1
+  fi
+  if run_generator "$idem_fix" "$TMP_ROOT/huddle-neg-compose.out" 49844 \
+    --huddle --compose config; then
+    echo "--huddle --compose unexpectedly succeeded" >&2
+    exit 1
+  fi
+
+  # Sabotage RED proofs (Acceptance 3: removing the --huddle knob must turn RED).
+  # (a) Remove the --huddle flag branch completely.
+  sab_strip="$TMP_ROOT/self_host_env.sabotage-strip.sh"
+  awk '
+    /^[[:space:]]*--huddle\)$/ { skip = 1; next }
+    skip && /^[[:space:]]*;;$/ { skip = 0; next }
+    !skip { print }
+  ' "$ROOT/scripts/self_host_env.sh" >"$sab_strip"
+  if assert_huddle_on_vs_off "$sab_strip" huddle-sab-strip >/dev/null 2>&1; then
+    echo "sabotage (strip --huddle flag) unexpectedly passed" >&2
+    exit 1
+  fi
+  # (b) Keep the flag accepted as a no-op by disabling ensure_huddle_env.
+  sab_noop="$TMP_ROOT/self_host_env.sabotage-noop.sh"
+  sed 's/^[[:space:]]*ensure_huddle_env$/  :/' "$ROOT/scripts/self_host_env.sh" >"$sab_noop"
+  if assert_huddle_on_vs_off "$sab_noop" huddle-sab-noop >/dev/null 2>&1; then
+    echo "sabotage (no-op ensure_huddle_env) unexpectedly passed" >&2
+    exit 1
+  fi
+
+  echo "huddle knob (#2760): off/on key-set equivalence, keypair + non-leak, COMPOSE_PROFILES=huddle, infra/livekit.yaml TURN template (칸 1), idempotency, --with-agents merge, --public-origin CSP, negative controls, and 2 knob-removal sabotages RED: PASS"
+}
+
+if [ "$HUDDLE_ONLY" -eq 1 ]; then
+  run_huddle_knob_contract
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# Compose `MOMO_INSTANCE_ID` parity guard: `api` and `agent-worker` must each
+# declare the exact `MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}` line under
+# `environment:` so both services share one installation identifier source.
+# ---------------------------------------------------------------------------
+check_compose_instance_id_parity() {
+  local compose_file="$1"
+  python3 - "$compose_file" <<'PY'
+import sys
+
+path = sys.argv[1]
+lines = open(path, encoding="utf-8").read().splitlines()
+expected_line = "      MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}"
+
+
+def service_env_lines(service: str) -> list[str]:
+    header = f"  {service}:"
+    try:
+        start = lines.index(header)
+    except ValueError as exc:
+        raise SystemExit(f"compose service {service} missing in {path}") from exc
+    in_env = False
+    collected: list[str] = []
+    for line in lines[start + 1 :]:
+        if (line.startswith("  ") and len(line) > 2 and line[2].isalpha()) or (
+            line and line[0].isalpha()
+        ):
+            break
+        if line == "    environment:":
+            in_env = True
+            continue
+        if in_env and line.startswith("    ") and len(line) > 4 and line[4].isalpha():
+            in_env = False
+        if in_env:
+            collected.append(line)
+    return collected
+
+
+errors = []
+for service in ("api", "agent-worker"):
+    matches = [line for line in service_env_lines(service) if line == expected_line]
+    if len(matches) != 1:
+        errors.append(
+            f"{service} must declare `{expected_line}` exactly once under environment (found {len(matches)})"
+        )
+if errors:
+    sys.stderr.write("compose MOMO_INSTANCE_ID parity: " + "; ".join(errors) + "\n")
+    sys.exit(1)
+PY
+}
+
+check_compose_instance_id_parity "$ROOT/infra/rust/docker-compose.rust.yml"
+
+compose_instance_id_sabotage() {
+  local name="$1" service="$2" mode="$3"
+  local broken="$TMP_ROOT/compose-instance-id-sabotage-${name}.yml"
+  python3 - "$ROOT/infra/rust/docker-compose.rust.yml" "$broken" "$service" "$mode" <<'PY'
+import sys
+
+src, dst, target_service, mode = sys.argv[1:5]
+lines = open(src, encoding="utf-8").read().splitlines(keepends=True)
+target_header = f"  {target_service}:"
+expected = "      MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-}"
+
+in_target = False
+in_env = False
+mutated = 0
+out = []
+for line in lines:
+    stripped = line.rstrip("\r\n")
+    if stripped == target_header:
+        in_target = True
+        in_env = False
+        out.append(line)
+        continue
+    if in_target and (
+        (stripped.startswith("  ") and len(stripped) > 2 and stripped[2].isalpha())
+        or (stripped and stripped[0].isalpha())
+    ):
+        in_target = False
+        in_env = False
+    if in_target and stripped == "    environment:":
+        in_env = True
+        out.append(line)
+        continue
+    if in_target and in_env and stripped.startswith("    ") and len(stripped) > 4 and stripped[4].isalpha():
+        in_env = False
+    if in_target and in_env and stripped == expected:
+        mutated += 1
+        if mode == "drop":
+            continue
+        if mode == "drift":
+            out.append("      MOMO_INSTANCE_ID: ${MOMO_INSTANCE_ID:-drift}\n")
+            continue
+        raise SystemExit(f"unknown sabotage mode: {mode}")
+    out.append(line)
+
+if mutated != 1:
+    raise SystemExit(f"sabotage {target_service}/{mode} expected 1 line, touched {mutated}")
+open(dst, "w", encoding="utf-8").writelines(out)
+PY
+  if check_compose_instance_id_parity "$broken" 2>/dev/null; then
+    echo "compose MOMO_INSTANCE_ID parity sabotage '$name' still passed — check is not load-bearing" >&2
+    exit 1
+  fi
+}
+
+compose_instance_id_sabotage api-dropped api drop
+compose_instance_id_sabotage worker-dropped agent-worker drop
+compose_instance_id_sabotage worker-drifted agent-worker drift
+echo "compose MOMO_INSTANCE_ID parity: api and agent-worker declare identical MOMO_INSTANCE_ID: \${MOMO_INSTANCE_ID:-}; 3 sabotages RED"
 
 local_fixture="$(make_fixture local)"
 local_output="$local_fixture/output"
@@ -378,6 +938,10 @@ grep -Fq 'scripts/self_host_env.sh --compose' "$override_fixture/output"
 # collision. COMPOSE_FILE/PROFILE/ENV_FILES controls must not add another
 # config source. Docker daemon/context variables remain available by design.
 real_config="$published_fixture/real-compose.json"
+if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+  echo "local prerequisite missing: the docker CLI with the compose v2 plugin (only \`docker compose config\` renders here; no container starts)" >&2
+  exit 1
+fi
 real_docker_dir="$(dirname -- "$(command -v docker)")"
 ambient_marker="review-ambient-secret-marker"
 (
@@ -388,6 +952,8 @@ ambient_marker="review-ambient-secret-marker"
     MOMO_CENTRIFUGO_WS_URL="wss://$ambient_marker.invalid/connection" \
     MOMO_WEB_PORT=59990 MOMO_RUST_API_PORT=59991 CENT_HOST_PORT=59992 \
     MOMO_RUST_IMAGE=busybox:latest MOMO_CADDY_IMAGE=busybox:latest \
+    PROVIDER_LINK_MASTER_KEY="$ambient_marker" OORT_MODEL_VAULT_ENV_FILE=/does/not/exist \
+    MOMO_INSTANCE_ID="$ambient_marker" \
     COMPOSE_PROJECT_NAME=ambient-project COMPOSE_FILE=/does/not/exist \
     COMPOSE_ENV_FILES=/also/missing COMPOSE_PROFILES=ambient-profile \
     bash scripts/self_host_env.sh --compose config --format json
@@ -395,14 +961,11 @@ ambient_marker="review-ambient-secret-marker"
 expected_jwt="$(sed -n 's/^JWT_HMAC=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_db_url="$(sed -n 's/^MOMO_APP_DATABASE_URL=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_ws_url="$(sed -n 's/^MOMO_CENTRIFUGO_WS_URL=//p' "$published_fixture/infra/rust/local.secrets.env")"
-# #1534 — the two keys whose absence from the api service made the self-host
-# path unable to reach a first agent answer: without the master key the AI-연결
-# routes answer 503, and without the allow-list they answer 403 to the operator
-# who installed the instance. Reading them off `docker compose config` (rather
-# than off the env file) is the point: F1a was precisely "the value is in the
-# env file and never reaches the container".
+# Check the effective environment. The operator allow-list belongs to
+# the API and only the worker may receive the private file's value.
 expected_operator="$(sed -n 's/^PLATFORM_ADMIN_EMAILS=//p' "$published_fixture/infra/rust/local.secrets.env")"
-expected_master_key="$(sed -n 's/^PROVIDER_LINK_MASTER_KEY=//p' "$published_fixture/infra/rust/local.secrets.env")"
+expected_master_key="$(sed -n 's/^PROVIDER_LINK_MASTER_KEY=//p' "$published_fixture/infra/rust/local.secrets.env.model.secrets.env")"
+expected_instance_id="$(sed -n 's/^MOMO_INSTANCE_ID=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_cors="$(sed -n 's/^MOMO_CORS_ALLOWED_ORIGINS=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_centrifugo="$(sed -n 's/^CENTRIFUGO_ALLOWED_ORIGINS=//p' "$published_fixture/infra/rust/local.secrets.env")"
 expected_drive_backend="$(sed -n 's/^MOMO_DRIVE_ARCHIVE_BACKEND=//p' "$published_fixture/infra/rust/local.secrets.env")"
@@ -411,6 +974,7 @@ expected_drive_base="$(sed -n 's/^MOMO_DRIVE_ARCHIVE_LOCAL_BASE_URL=//p' "$publi
 expected_drive_volume="$(sed -n 's/^DRIVE_VOLUME_NAME=//p' "$published_fixture/infra/rust/local.secrets.env")"
 test -n "$expected_operator"
 test -n "$expected_master_key"
+test -n "$expected_instance_id"
 test "$expected_cors" = "tauri://localhost,http://tauri.localhost"
 test "$expected_centrifugo" = "http://localhost:49200 http://127.0.0.1:49200 tauri://localhost http://tauri.localhost"
 test "$expected_drive_backend" = "local"
@@ -424,6 +988,7 @@ jq -e \
   --arg ws "$expected_ws_url" \
   --arg operator "$expected_operator" \
   --arg master "$expected_master_key" \
+  --arg instance_id "$expected_instance_id" \
   --arg cors "$expected_cors" \
   --arg centrifugo "$expected_centrifugo" \
   --arg drive_backend "$expected_drive_backend" \
@@ -439,11 +1004,14 @@ jq -e \
     .services.migrate.environment.MOMO_PITR_EVIDENCE_REQUIRED == "0" and
     .services.migrate.environment.MOMO_PITR_BOOTSTRAP_EMPTY == "0" and
     .services.api.environment.PLATFORM_ADMIN_EMAILS == $operator and
-    .services.api.environment.PROVIDER_LINK_MASTER_KEY == $master and
+    ([.services | to_entries[] | select((.value.environment // {}) | has("PROVIDER_LINK_MASTER_KEY")) | .key] == ["agent-worker"]) and
+    .services.api.environment.MOMO_INSTANCE_ID == $instance_id and
     .services.api.environment.MOMO_CORS_ALLOWED_ORIGINS == $cors and
     .services["agent-worker"].environment.PROVIDER_LINK_MASTER_KEY == $master and
+    .services["agent-worker"].environment.MOMO_INSTANCE_ID == $instance_id and
     (.services.api.environment | has("GITHUB_APP_MASTER_KEY")) and
-    ([.services | to_entries[] | select(.key != "api") | select(.value.environment | type == "object") | select(.value.environment | has("GITHUB_APP_MASTER_KEY"))] | length == 0) and
+    (.services["agent-worker"].environment.GITHUB_APP_MASTER_KEY == .services.api.environment.GITHUB_APP_MASTER_KEY) and
+    ([.services | to_entries[] | select(.key != "api" and .key != "agent-worker") | select(.value.environment | type == "object") | select(.value.environment | has("GITHUB_APP_MASTER_KEY"))] | length == 0) and
     .services.centrifugo.environment.CENTRIFUGO_CLIENT_ALLOWED_ORIGINS == $centrifugo and
     .services.api.environment.MOMO_DRIVE_ARCHIVE_BACKEND == $drive_backend and
     .services.api.environment.MOMO_DRIVE_LOCAL_DIR == $drive_dir and
@@ -731,6 +1299,28 @@ if grep -Fxq 'MOMO_HOSTED_DELIVERY_ENABLED=true' "$hosted_sabotage"; then
   exit 1
 fi
 
+# #6564 — work-item handoff notifications switch: ships OFF (commented hint only,
+# not an active key), stays off on re-run, accepts lowercase `true` when opted in,
+# rejects duplicate lines, and matches the compose api passthrough line.
+grep -Fxq '# MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true' "$local_fixture/infra/rust/local.secrets.env"
+if grep -q '^MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=' "$local_fixture/infra/rust/local.secrets.env"; then
+  echo "fresh env unexpectedly enabled MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED" >&2
+  exit 1
+fi
+grep -Eq '^[[:space:]]*MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:[[:space:]]*\$\{MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED:-\}[[:space:]]*$' \
+  "$local_fixture/infra/rust/docker-compose.rust.yml"
+handoff_optin_fixture="$(make_fixture handoff-optin)"
+run_generator "$handoff_optin_fixture" "$handoff_optin_fixture/init-output" 49398 --local-build
+handoff_optin_env="$handoff_optin_fixture/infra/rust/local.secrets.env"
+printf 'MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true\n' >>"$handoff_optin_env"
+run_generator "$handoff_optin_fixture" "$handoff_optin_fixture/rerun-output" 49398 --local-build
+grep -Fxq 'MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true' "$handoff_optin_env"
+printf 'MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true\n' >>"$handoff_optin_env"
+if run_generator "$handoff_optin_fixture" "$handoff_optin_fixture/dup-output" 49398 --local-build; then
+  echo "duplicate MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED unexpectedly succeeded" >&2
+  exit 1
+fi
+
 # Reject arithmetic expressions before Bash arithmetic or /dev/tcp sees them.
 port_fixture="$(make_fixture malicious-port)"
 port_marker="$port_fixture/arithmetic-executed"
@@ -971,13 +1561,25 @@ fi
 grep -Fq '다른 체크아웃의 살아있는 스택' "$collision_same_project/up-output"
 grep -Fq '/foreign/oort-checkout' "$collision_same_project/up-output"
 # config is not a start path — the guard must not fire.
-SELF_HOST_FAKE_PROJECT=oort \
-SELF_HOST_FAKE_CONTAINER_ID=ctr-foreign-checkout \
-SELF_HOST_FAKE_WORKING_DIR=/foreign/oort-checkout \
-SELF_HOST_FAKE_INSPECT_PROJECT=oort \
-SELF_HOST_FAKE_VOLUME_NAME=oort-pgdata \
-  run_compose_with_fake "$collision_same_project" "$collision_same_project/config-output" config --images
+# stdout is the machine-parsed image list; diagnostics (for example the fake
+# openssl fixture's same-key warning, #7242) belong on stderr, so the two are
+# read separately instead of through run_compose_with_fake's 2>&1.
+(
+  cd "$collision_same_project"
+  SELF_HOST_FAKE_PROJECT=oort \
+  SELF_HOST_FAKE_CONTAINER_ID=ctr-foreign-checkout \
+  SELF_HOST_FAKE_WORKING_DIR=/foreign/oort-checkout \
+  SELF_HOST_FAKE_INSPECT_PROJECT=oort \
+  SELF_HOST_FAKE_VOLUME_NAME=oort-pgdata \
+  PATH="$collision_same_project/fake-bin:/usr/bin:/bin" \
+    bash scripts/self_host_env.sh --compose config --images
+) >"$collision_same_project/config-output" 2>"$collision_same_project/config-stderr"
 test "$(sort -u "$collision_same_project/config-output")" = "oort:local"
+config_stderr_rest="$(grep -Fv 'MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다' "$collision_same_project/config-stderr" || true)"
+if [ -n "$config_stderr_rest" ]; then
+  echo "--compose config --images wrote unexpected diagnostics: $config_stderr_rest" >&2
+  exit 1
+fi
 
 # #1613 scenario 2: project names differ, pgdata volume is shared.
 collision_shared_volume="$(make_fixture collision-shared-volume)"
@@ -1158,12 +1760,12 @@ canonical_keys_from_generator >"$TMP_ROOT/canonical.keys"
 claim_swapped_canonical_keys >"$TMP_ROOT/claim.canonical.keys"
 canon_count="$(grep -c . "$TMP_ROOT/canonical.keys" | tr -d ' ')"
 claim_canon_count="$(grep -c . "$TMP_ROOT/claim.canonical.keys" | tr -d ' ')"
-[ "$canon_count" = "46" ] || {
-  echo "canonical key set must stay 46, got $canon_count" >&2
+[ "$canon_count" = "47" ] || {
+  echo "canonical key set must stay 47, got $canon_count" >&2
   exit 1
 }
-[ "$claim_canon_count" = "46" ] || {
-  echo "claim-swapped canonical key set must stay 46, got $claim_canon_count" >&2
+[ "$claim_canon_count" = "47" ] || {
+  echo "claim-swapped canonical key set must stay 47, got $claim_canon_count" >&2
   exit 1
 }
 # #2066 — the two webhook master keys are part of the contract, not incidental.
@@ -1171,6 +1773,14 @@ grep -Fxq 'WEBHOOK_INGRESS_MASTER_KEY' "$TMP_ROOT/canonical.keys"
 grep -Fxq 'OUTBOUND_WEBHOOK_MASTER_KEY' "$TMP_ROOT/canonical.keys"
 # #3947 — GITHUB_APP_MASTER_KEY (ADR-0205 D1) is a managed key too: 45 → 46.
 grep -Fxq 'GITHUB_APP_MASTER_KEY' "$TMP_ROOT/canonical.keys"
+# #6552 — MOMO_INSTANCE_ID (ADR-0146 / ADR-0228 D4) is shared by api and agent-worker: 46 → 47.
+grep -Fxq 'MOMO_INSTANCE_ID' "$TMP_ROOT/canonical.keys"
+# #7662 moves the master out of the shared set. The internal auth key stays shared.
+if grep -Fxq 'PROVIDER_LINK_MASTER_KEY' "$TMP_ROOT/canonical.keys"; then
+  echo "model master in shared environment" >&2
+  exit 1
+fi
+grep -Fxq 'MODEL_VAULT_INTERNAL_AUTH_KEY' "$TMP_ROOT/canonical.keys"
 grep -Fxq 'MOMO_INITIAL_OWNER_PASSWORD' "$TMP_ROOT/canonical.keys"
 grep -Fxq 'MOMO_BOOTSTRAP_CLAIM' "$TMP_ROOT/claim.canonical.keys"
 if grep -Fxq 'MOMO_BOOTSTRAP_CLAIM' "$TMP_ROOT/canonical.keys"; then
@@ -1398,6 +2008,235 @@ test "$(sed -n 's/^GITHUB_APP_MASTER_KEY=//p' "$whk_env")" = "$ghk_hand" || {
 }
 echo "github app master key backfill: 독립 난수 1개, add-only, 멱등, 값 비유입"
 
+# #6552 / ADR-0228 D4 — MOMO_INSTANCE_ID 생성·백필: api와 agent-worker가 같은
+# 출처에서 읽도록 heredoc에 들어가고, 기존 env에는 add-only 백필하며 이미 정해진
+# 값은 절대 덮어쓰지 않고 줄바꿈/제어 문자는 거절한다.
+grep -Fxq 'MOMO_INSTANCE_ID=$INSTANCE_ID' "$ROOT/scripts/self_host_env.sh" || {
+  echo "generator heredoc no longer carries MOMO_INSTANCE_ID" >&2
+  exit 1
+}
+iid_pre="$(sed -n 's/^MOMO_INSTANCE_ID=//p' "$whk_env")"
+[ -n "$iid_pre" ] || {
+  echo "fresh generator env has no MOMO_INSTANCE_ID value" >&2
+  exit 1
+}
+grep -v '^MOMO_INSTANCE_ID=' "$whk_env" >"$whk/pre6552.env"
+cp "$whk/pre6552.env" "$whk_env"
+run_generator "$whk" "$whk/iid-backfill-output" 49770 --ensure-managed-keys || {
+  echo "--ensure-managed-keys failed (instance id):
+$(cat "$whk/iid-backfill-output")" >&2
+  exit 1
+}
+test "$(grep -c '^MOMO_INSTANCE_ID=' "$whk_env" | tr -d ' ')" = "1" || {
+  echo "instance id backfill did not write exactly one line" >&2
+  exit 1
+}
+iid_new="$(sed -n 's/^MOMO_INSTANCE_ID=//p' "$whk_env" | tr -d "'\"")"
+[ -n "$iid_new" ] || {
+  echo "instance id backfill wrote an empty value" >&2
+  exit 1
+}
+grep -Fq '설치 식별자 백필: 1키 추가(MOMO_INSTANCE_ID)' "$whk/iid-backfill-output" || {
+  echo "instance id backfill did not report exactly 1 added key" >&2
+  exit 1
+}
+iid_hash="$(hash_file "$whk_env")"
+run_generator "$whk" "$whk/iid-backfill-again" 49770 --ensure-managed-keys
+test "$iid_hash" = "$(hash_file "$whk_env")" || {
+  echo "second instance id backfill rewrote the env" >&2
+  exit 1
+}
+iid_hand='hand-set-instance-id-6552'
+grep -v '^MOMO_INSTANCE_ID=' "$whk_env" >"$whk/hand6552.env"
+printf 'MOMO_INSTANCE_ID=%s\n' "$iid_hand" >>"$whk/hand6552.env"
+cp "$whk/hand6552.env" "$whk_env"
+run_generator "$whk" "$whk/iid-backfill-hand" 49770 --ensure-managed-keys
+test "$(sed -n 's/^MOMO_INSTANCE_ID=//p' "$whk_env")" = "$iid_hand" || {
+  echo "instance id backfill overwrote an operator-set MOMO_INSTANCE_ID" >&2
+  exit 1
+}
+# Negative control: control character (CR/LF) in MOMO_INSTANCE_ID is rejected.
+iid_bad_fixture="$(make_fixture instance-id-bad)"
+if (
+  cd "$iid_bad_fixture"
+  PATH="$iid_bad_fixture/fake-bin:/usr/bin:/bin" \
+    MOMO_INSTANCE_ID=$'bad-id\n' \
+    MOMO_WEB_PORT=49774 MOMO_RUST_API_PORT=49775 CENT_HOST_PORT=49776 \
+    bash scripts/self_host_env.sh --local-build
+) >"$iid_bad_fixture/out" 2>&1; then
+  echo "MOMO_INSTANCE_ID with trailing newline unexpectedly succeeded" >&2
+  exit 1
+fi
+echo "instance id backfill: 생성·add-only·멱등·줄바꿈 거절"
+
+# #6665 / ADR-0228 D4 금1 ②-1 — MODEL_VAULT_INTERNAL_AUTH_KEY 생성·백필:
+# 1) 정적 계약: fake openssl 픽스처는 모든 호출에 같은 문자열을 돌려주므로,
+#    생성기가 모델 마스터와 MODEL_VAULT_INTERNAL_AUTH_SECRET을 서로 다른
+#    독립 난수로 만들어 서로 다른 파일에 싣는지 확인한다.
+for mv_contract in \
+  'model_secret="$(openssl rand -hex 32)"' \
+  'MODEL_VAULT_INTERNAL_AUTH_SECRET="$(gen)"' \
+  'install_model_env "$model_secret"' \
+  'MODEL_VAULT_INTERNAL_AUTH_KEY=$MODEL_VAULT_INTERNAL_AUTH_SECRET'
+do
+  grep -Fq "$mv_contract" "$ROOT/scripts/self_host_env.sh" || {
+    echo "generator no longer carries: $mv_contract" >&2
+    exit 1
+  }
+done
+# 2) 실제 openssl 생성 검증: 새 설치 env에서 MODEL_VAULT_INTERNAL_AUTH_KEY가
+#    48자 hex로 만들어지고 PROVIDER_LINK_MASTER_KEY 및 다른 마스터키와 겹치지 않는다.
+mv_real_openssl_dir="$(dirname -- "$(command -v openssl)")"
+mv_real="$(make_fixture model-vault-real-openssl)"
+mkdir -p "$mv_real/docker-only-bin"
+cp "$mv_real/fake-bin/docker" "$mv_real/docker-only-bin/docker"
+chmod +x "$mv_real/docker-only-bin/docker"
+(
+  cd "$mv_real"
+  PATH="$mv_real/docker-only-bin:$mv_real_openssl_dir:/usr/bin:/bin" \
+    MOMO_WEB_PORT=49777 MOMO_RUST_API_PORT=49778 CENT_HOST_PORT=49779 \
+    bash scripts/self_host_env.sh --local-build
+) >"$mv_real/create-output" 2>&1 || {
+  echo "fresh generator with real openssl failed:
+$(cat "$mv_real/create-output")" >&2
+  exit 1
+}
+mv_real_env="$mv_real/infra/rust/local.secrets.env"
+mv_real_auth="$(sed -n 's/^MODEL_VAULT_INTERNAL_AUTH_KEY=//p' "$mv_real_env")"
+mv_real_pl="$(sed -n 's/^PROVIDER_LINK_MASTER_KEY=//p' "$mv_real_env.model.secrets.env")"
+mv_real_jwt="$(sed -n 's/^JWT_HMAC=//p' "$mv_real_env")"
+mv_real_gh="$(sed -n 's/^GITHUB_APP_MASTER_KEY=//p' "$mv_real_env")"
+mv_real_wi="$(sed -n 's/^WEBHOOK_INGRESS_MASTER_KEY=//p' "$mv_real_env")"
+mv_real_wo="$(sed -n 's/^OUTBOUND_WEBHOOK_MASTER_KEY=//p' "$mv_real_env")"
+[[ "$mv_real_auth" =~ ^[0-9a-f]{48}$ ]] || {
+  echo "fresh generator env missing 48-hex MODEL_VAULT_INTERNAL_AUTH_KEY" >&2
+  exit 1
+}
+for mv_other in "$mv_real_pl" "$mv_real_jwt" "$mv_real_gh" "$mv_real_wi" "$mv_real_wo"; do
+  [ -n "$mv_other" ] && [ "$mv_real_auth" != "$mv_other" ] || {
+    echo "fresh generator env missing distinct MODEL_VAULT_INTERNAL_AUTH_KEY" >&2
+    exit 1
+  }
+done
+# 3) 기존 env 백필: fake openssl 픽스처에서는 PROVIDER_LINK_MASTER_KEY를
+#    구분되는 기존 값으로 두고 백필이 독립 값 추가·add-only·멱등·값 비유입을
+#    지키는지 확인한다.
+grep -q '^MODEL_VAULT_INTERNAL_AUTH_KEY=.' "$whk_env" || {
+  echo "fresh generator env has no MODEL_VAULT_INTERNAL_AUTH_KEY value" >&2
+  exit 1
+}
+pl_pre="pre6665-""provider-link-""master-key-""0a1b2c3d4e5f"
+mv "$whk_env.model.secrets.env" "$whk/pre6665.saved"
+grep -v '^MODEL_VAULT_INTERNAL_AUTH_KEY=' "$whk_env" >"$whk/pre6665.env"
+printf 'PROVIDER_LINK_MASTER_KEY=%s\n' "$pl_pre" >>"$whk/pre6665.env"
+cp "$whk/pre6665.env" "$whk_env"
+run_generator "$whk" "$whk/mv-backfill-output" 49770 --ensure-managed-keys || {
+  echo "--ensure-managed-keys failed (model vault internal auth key):
+$(cat "$whk/mv-backfill-output")" >&2
+  exit 1
+}
+test "$(grep -c '^MODEL_VAULT_INTERNAL_AUTH_KEY=' "$whk_env" | tr -d ' ')" = "1" || {
+  echo "model vault internal auth key backfill did not write exactly one line" >&2
+  exit 1
+}
+mv_new="$(sed -n 's/^MODEL_VAULT_INTERNAL_AUTH_KEY=//p' "$whk_env" | tr -d "'\"")"
+[ -n "$mv_new" ] && [ "$mv_new" != "$pl_pre" ] || {
+  echo "model vault internal auth key backfill wrote empty or reused PROVIDER_LINK_MASTER_KEY" >&2
+  exit 1
+}
+grep -Fq '모델 금고 내부 인증 키 백필: 1키 추가(MODEL_VAULT_INTERNAL_AUTH_KEY)' "$whk/mv-backfill-output" || {
+  echo "model vault internal auth key backfill did not report 1 added key" >&2
+  exit 1
+}
+if grep -Fq "$mv_new" "$whk/mv-backfill-output"; then
+  echo "model vault internal auth key backfill leaked secret value" >&2
+  exit 1
+fi
+mv_hash="$(hash_file "$whk_env")"
+run_generator "$whk" "$whk/mv-backfill-again" 49770 --ensure-managed-keys
+test "$mv_hash" = "$(hash_file "$whk_env")" || {
+  echo "second model vault internal auth key backfill rewrote the env" >&2
+  exit 1
+}
+# add-only: 운영자가 이미 정한 값은 덮어쓰지 않는다.
+mv_hand="hand-set-""model-vault-""internal-auth-""key-6665"
+grep -v '^MODEL_VAULT_INTERNAL_AUTH_KEY=' "$whk_env" >"$whk/hand6665.env"
+printf 'MODEL_VAULT_INTERNAL_AUTH_KEY=%s\n' "$mv_hand" >>"$whk/hand6665.env"
+cp "$whk/hand6665.env" "$whk_env"
+run_generator "$whk" "$whk/mv-backfill-hand" 49770 --ensure-managed-keys
+test "$(sed -n 's/^MODEL_VAULT_INTERNAL_AUTH_KEY=//p' "$whk_env")" = "$mv_hand" || {
+  echo "model vault internal auth key backfill overwrote an operator-set key" >&2
+  exit 1
+}
+# 음성 대조군: 명시 env가 PROVIDER_LINK_MASTER_KEY와 같으면 백필을 거절한다.
+cp "$whk/pre6665.env" "$whk_env"
+if (
+  cd "$whk"
+  PATH="$whk/fake-bin:/usr/bin:/bin" \
+    MODEL_VAULT_INTERNAL_AUTH_KEY="$pl_pre" \
+    MOMO_WEB_PORT=49770 MOMO_RUST_API_PORT=49771 CENT_HOST_PORT=49772 \
+    bash scripts/self_host_env.sh --ensure-managed-keys
+) >"$whk/mv-same-env-output" 2>&1; then
+  echo "backfill with MODEL_VAULT_INTERNAL_AUTH_KEY == PROVIDER_LINK_MASTER_KEY unexpectedly succeeded" >&2
+  exit 1
+fi
+# 음성 대조군: RNG가 PROVIDER_LINK_MASTER_KEY와 같은 값만 계속 낼 때 무한 루프 없이 거절한다.
+mv_stuck_pl="$(PATH="$whk/fake-bin:/usr/bin:/bin" openssl rand -hex 24)"
+sed -e "s/^PROVIDER_LINK_MASTER_KEY=.*/PROVIDER_LINK_MASTER_KEY=$mv_stuck_pl/" \
+  "$whk/pre6665.env" >"$whk_env"
+if run_generator "$whk" "$whk/mv-stuck-rng-output" 49770 --ensure-managed-keys; then
+  echo "backfill with stuck RNG equal to PROVIDER_LINK_MASTER_KEY unexpectedly succeeded" >&2
+  exit 1
+fi
+# 경고(#7223): env 파일에 이미 적힌 값이 PROVIDER_LINK_MASTER_KEY와 같으면 업그레이드 단계에서
+# 먼저 말한다. 실패는 아니고(가짜 openssl 픽스처는 모든 키가 같다), env는 고치지 않고 값은 찍지 않는다.
+grep -v '^MODEL_VAULT_INTERNAL_AUTH_KEY=' "$whk/pre6665.env" >"$whk_env"
+printf 'MODEL_VAULT_INTERNAL_AUTH_KEY=%s\n' "$pl_pre" >>"$whk_env"
+grep -v '^PROVIDER_LINK_MASTER_KEY=' "$whk_env" >"$whk/mv-after.env"
+mv_same_hash="$(hash_file "$whk/mv-after.env")"
+run_generator "$whk" "$whk/mv-same-file-output" 49770 --ensure-managed-keys || {
+  echo "backfill with an existing MODEL_VAULT_INTERNAL_AUTH_KEY == PROVIDER_LINK_MASTER_KEY failed instead of warning" >&2
+  exit 1
+}
+grep -Fq '경고: ' "$whk/mv-same-file-output" &&
+  grep -Fq 'MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다' "$whk/mv-same-file-output" || {
+  echo "same-as-master warning did not name the two keys" >&2
+  exit 1
+}
+if grep -F -- "$pl_pre" "$whk/mv-same-file-output" >/dev/null; then
+  echo "same-as-master warning printed the key value" >&2
+  exit 1
+fi
+test "$mv_same_hash" = "$(hash_file "$whk_env")" || {
+  echo "same-as-master warning rewrote the env" >&2
+  exit 1
+}
+# 이전 뒤 재실행(#7751): PROVIDER_LINK_MASTER_KEY가 전용 파일에만 남은 상태에서도
+# 같은 값 경고가 다시 울리고, 공용 env와 전용 파일 모두 그대로이며 값은 찍지 않는다.
+mv_same_model_hash="$(hash_file "$whk_env.model.secrets.env")"
+run_generator "$whk" "$whk/mv-same-file-again" 49770 --ensure-managed-keys || {
+  echo "post-migration same-as-master warning failed instead of warning" >&2
+  exit 1
+}
+grep -Fq '경고: ' "$whk/mv-same-file-again" &&
+  grep -Fq 'MODEL_VAULT_INTERNAL_AUTH_KEY가 PROVIDER_LINK_MASTER_KEY와 같다' "$whk/mv-same-file-again" || {
+  echo "post-migration same-as-master warning did not name the two keys" >&2
+  exit 1
+}
+if grep -F -- "$pl_pre" "$whk/mv-same-file-again" >/dev/null; then
+  echo "post-migration same-as-master warning printed the key value" >&2
+  exit 1
+fi
+test "$mv_same_hash" = "$(hash_file "$whk_env")" || {
+  echo "post-migration same-as-master warning rewrote the env" >&2
+  exit 1
+}
+test "$mv_same_model_hash" = "$(hash_file "$whk_env.model.secrets.env")" || {
+  echo "post-migration same-as-master warning rewrote the model env" >&2
+  exit 1
+}
+echo "model vault internal auth key backfill: 독립 난수·add-only·멱등·값 비유입·동일키 거절"
+
 # Existing password env + --claim must refuse (never silently convert).
 password_to_claim="$(make_fixture password-to-claim)"
 run_generator "$password_to_claim" "$password_to_claim/first-output" 49752 --local-build
@@ -1533,8 +2372,16 @@ cmp "$alias_fixture/railway.out" "$alias_fixture/platform.out" || {
   exit 1
 }
 grep -Fxq 'OORT_SITE_ADDRESS=platform.example.test' "$alias_fixture/platform.out"
-grep -Fq -e '--platform railway 키 47개를 stdout에 썼다' "$alias_fixture/platform.err"
-# #2438 — --railway --claim ≡ --platform railway --claim; 1:1 key swap; count 47.
+grep -q '^MOMO_INSTANCE_ID=inst-' "$alias_fixture/platform.out" || {
+  echo "--platform railway stdout missing MOMO_INSTANCE_ID" >&2
+  exit 1
+}
+grep -Eq '^MODEL_VAULT_INTERNAL_AUTH_KEY=[0-9a-f]{48}$' "$alias_fixture/platform.out" || {
+  echo "--platform railway stdout missing MODEL_VAULT_INTERNAL_AUTH_KEY" >&2
+  exit 1
+}
+grep -Fq -e '--platform railway 키 48개를 stdout에 썼다' "$alias_fixture/platform.err"
+# #2438 — --railway --claim ≡ --platform railway --claim; 1:1 key swap; count 48 (#6552: +1, #6665: +1).
 run_platform_stdout "$alias_fixture" "$alias_fixture/railway-claim.out" \
   "$alias_fixture/railway-claim.err" --railway --claim || {
   cat "$alias_fixture/railway-claim.err" >&2
@@ -1568,16 +2415,16 @@ if ! diff -u "$alias_fixture/claim.expected.keys" "$alias_fixture/claim.keys" \
   exit 1
 fi
 claim_t2_count="$(grep -c . "$alias_fixture/claim.keys" | tr -d ' ')"
-[ "$claim_t2_count" = "47" ] || {
-  echo "--railway --claim key-set count expected 47 got $claim_t2_count" >&2
+[ "$claim_t2_count" = "48" ] || {
+  echo "--railway --claim key-set count expected 48 got $claim_t2_count" >&2
   exit 1
 }
-grep -Fq -e '--platform railway 키 47개를 stdout에 썼다' "$alias_fixture/platform-claim.err"
-echo "T2 --claim stdout count=$claim_t2_count (password variant 47; 1:1 swap)"
+grep -Fq -e '--platform railway 키 48개를 stdout에 썼다' "$alias_fixture/platform-claim.err"
+echo "T2 --claim stdout count=$claim_t2_count (password variant 48; 1:1 swap)"
 # The hand-set keys and the internal hostname suffix come from the same row.
 grep -Fq 'CENT_API_URL,WORKER_DATABASE_URL,CENTRIFUGO_CHANNEL_PROXY_SUBSCRIBE_HTTP_STATIC_HEADERS' "$alias_fixture/platform.err"
 grep -Fq '.railway.internal' "$alias_fixture/platform.err"
-# T2 stdout is the canonical 46 plus the stamp outside the heredoc. No
+# T2 stdout is the canonical 47 plus the stamp outside the heredoc. No
 # hosted-delivery key, no file. --railway is byte-identical by construction.
 grep -Fxq 'MOMO_SELF_HOST_PLATFORM=railway' "$alias_fixture/platform.out"
 test "$(grep -c '^MOMO_SELF_HOST_PLATFORM=' "$alias_fixture/platform.out")" = "1"
@@ -1686,7 +2533,7 @@ if awk '
   grab && index($0, "MOMO_SELF_HOST_PLATFORM=") == 1 { found = 1 }
   END { exit !found }
 ' "$ROOT/scripts/self_host_env.sh"; then
-  echo "MOMO_SELF_HOST_PLATFORM moved into the heredoc — the canonical 46-key set would grow" >&2
+  echo "MOMO_SELF_HOST_PLATFORM moved into the heredoc — the canonical 47-key set would grow" >&2
   exit 1
 fi
 
@@ -2291,6 +3138,20 @@ echo "with-agents: add-only re-run, host merge both orders, foreign HERMES_BASE_
 if run_generator "$(make_fixture with-agents-railway)" "$TMP_ROOT/agents-railway-output" 49806 \
   --platform railway --with-agents; then
   echo "--platform railway --with-agents unexpectedly succeeded" >&2
+  exit 1
+fi
+
+run_huddle_knob_contract
+# Real docker compose config: --huddle brings in livekit + huddle-notifier; off omits both.
+(
+  cd "$TMP_ROOT/huddle-main-on"
+  PATH="$real_docker_dir:/usr/bin:/bin" COMPOSE_PROFILES=ambient-profile \
+    bash scripts/self_host_env.sh --compose config --services
+) >"$TMP_ROOT/huddle-main-on/services.txt"
+grep -Fxq livekit "$TMP_ROOT/huddle-main-on/services.txt" || { echo "--huddle compose config missing livekit" >&2; exit 1; }
+grep -Fxq huddle-notifier "$TMP_ROOT/huddle-main-on/services.txt" || { echo "--huddle compose config missing huddle-notifier" >&2; exit 1; }
+if grep -Fxq livekit "$plain_fixture/services.txt" || grep -Fxq huddle-notifier "$plain_fixture/services.txt"; then
+  echo "default stack unexpectedly renders livekit or huddle-notifier" >&2
   exit 1
 fi
 

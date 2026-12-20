@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +36,11 @@ import {
 } from "./motion";
 import { buttonVariants } from "./ui/button";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
+import {
+  collectLocalCssGraph,
+  readComposedTokensCss,
+  TOKENS_ENTRY_PATH,
+} from "../../scripts/lib/cssSource.mjs";
 
 /**
  * ADR-0179 D1·D2·D3(값)·D4·D5·D6·D9·D10 — 토큰·상수·눌림 단일점·강제 기제.
@@ -49,8 +54,10 @@ import { browserLaunchBlocked } from "@/testing/agentSandbox";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const require_ = createRequire(import.meta.url);
-const MOTION_CSS = readFileSync(new URL("./motion.css", import.meta.url), "utf8");
-const TOKENS_CSS = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+const MOTION_CSS_PATH = fileURLToPath(new URL("./motion.css", import.meta.url));
+const MOTION_CSS = readFileSync(MOTION_CSS_PATH, "utf8");
+const TOKENS_ENTRY_CSS = readFileSync(TOKENS_ENTRY_PATH, "utf8");
+const TOKENS_CSS = readComposedTokensCss();
 const BUTTON_TSX = readFileSync(new URL("./ui/button.tsx", import.meta.url), "utf8");
 
 const LADDER = {
@@ -137,7 +144,7 @@ function buildCss(candidates: string[]): Promise<string> {
   let hit = cssCache.get(key);
   if (!hit) {
     hit = (async () => {
-      const compiler = await compile(TOKENS_CSS, { base: HERE, loadStylesheet });
+      const compiler = await compile(TOKENS_ENTRY_CSS, { base: HERE, loadStylesheet });
       return compiler.build(candidates);
     })();
     cssCache.set(key, hit);
@@ -627,7 +634,7 @@ describe("ADR-0179 D9 reduced-motion", () => {
 
 describe("ADR-0179 D10 사다리 밖 ms 리터럴", () => {
   it("tokens.css 가 motion.css 를 import 한다", () => {
-    expect(TOKENS_CSS).toMatch(/@import\s+"\.\/motion\.css"/);
+    expect(TOKENS_ENTRY_CSS).toMatch(/@import\s+"\.\/motion\.css"/);
   });
 
   it("motion.css 의 ms 리터럴은 사다리·reduced-motion 0·모달 200/150 뿐이다", () => {
@@ -662,7 +669,20 @@ describe("ADR-0179 D10 사다리 밖 ms 리터럴", () => {
   });
 
   it("tokens.css 의 ms 리터럴은 온보딩 예외 블록 밖 0건이다", () => {
-    const found = msLiterals(codeOnly(stripOnboardingException(TOKENS_CSS)));
+    const graph = collectLocalCssGraph(TOKENS_ENTRY_PATH);
+    const entryCanonical = realpathSync(TOKENS_ENTRY_PATH);
+    const motionCanonical = realpathSync(MOTION_CSS_PATH);
+    const found: string[] = [];
+    for (const file of graph.files) {
+      if (file.canonicalPath === motionCanonical) continue;
+      const body =
+        file.canonicalPath === entryCanonical
+          ? stripOnboardingException(file.source)
+          : file.source;
+      for (const literal of msLiterals(codeOnly(body))) {
+        found.push(`${file.path}: ${literal}`);
+      }
+    }
     expect(found).toEqual([]);
   });
 });

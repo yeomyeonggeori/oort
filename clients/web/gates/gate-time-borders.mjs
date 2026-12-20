@@ -64,6 +64,7 @@ import { chromium } from "playwright";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 import { assertLayout, openLayout } from "./message-layout.mjs";
+import { readComposedTokensCss } from "../scripts/lib/cssSource.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -867,7 +868,7 @@ async function exercise(browser, layout) {
  * 말풍선 꼴의 4 · 5 · 6번 (#6999, ADR-0189 증보 8). 간격의 정본은 `tokens.css`다(코어 `ROW_SPACE`를 읽는 것과 같은 까닭으로 파일을 읽는다).
  */
 function bubbleRowSpace() {
-  const css = readFileSync(resolve(webRoot, "src/design/tokens.css"), "utf8");
+  const css = readComposedTokensCss();
   const between = css.match(/\n\.bubble-row \{[^}]*?padding: (\d+)px/);
   const within = css.match(/\n\.bubble-row:is\(\[data-bubble-shape="middle"\], \[data-bubble-shape="last"\]\) \{\s*padding-top: (\d+)px;/);
   if (between === null || within === null) {

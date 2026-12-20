@@ -22,46 +22,29 @@
 //!   cargo test -p momo-server --test mem_item_conformance_pg -- --ignored --test-threads=1 --nocapture
 //! ```
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
-
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
 use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_pool_with_max, momo_worker_password,
+    superuser_pool_with_max,
+};
 use uuid::Uuid;
 
 // --- harness -------------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
+    superuser_pool_with_max(4).await
 }
 
 async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    let password =
-        std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string());
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(options.username("momo_app").password(&password))
-        .await
-        .expect("connect as momo_app (bootstrap_roles.sql)")
+    momo_app_pool_with_max(4).await
 }
 
 /// `momo_worker` (BYPASSRLS login). `set_role` = has done `SET ROLE momo_memory`.
 async fn worker_pool(set_role: bool) -> PgPool {
     let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    let password =
-        std::env::var("MOMO_WORKER_PASSWORD").unwrap_or_else(|_| "momo_worker_dev_pw".to_string());
+    let password = momo_worker_password();
     let mut pool = PgPoolOptions::new().max_connections(4);
     if set_role {
         pool = pool.after_connect(|conn, _meta| {
@@ -74,54 +57,6 @@ async fn worker_pool(set_role: bool) -> PgPool {
     pool.connect_with(options.username("momo_worker").password(&password))
         .await
         .expect("connect as momo_worker (bootstrap_roles.sql)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../infra/rust/sql")
-        .join("bootstrap_roles.sql");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .env("MOMO_APP_POSTGRES_PASSWORD", "momo_app_dev_pw")
-        .env("RELAY_POSTGRES_PASSWORD", "momo_relay_dev_pw")
-        .env("WORKER_POSTGRES_PASSWORD", "momo_worker_dev_pw")
-        .env("NOTIFIER_POSTGRES_PASSWORD", "momo_notifier_dev_pw")
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
 }
 
 fn sqlstate(error: &sqlx::Error) -> String {
@@ -2680,6 +2615,91 @@ async fn secret_shapes_prose_passwords_and_retired_items() {
             .unwrap();
         assert!(!hit, "SQL must not flag: {text}");
     }
+    // #7367: shared PII shapes (5 kinds x 5 positives + 20 lookalike negatives) agree with Rust.
+    let pii_kinds = [
+        ("rrn", "OR public.mem_looks_like_rrn(p_text)"),
+        ("frn", "OR public.mem_looks_like_frn(p_text)"),
+        (
+            "card_number",
+            "OR public.mem_looks_like_card_number(p_text)",
+        ),
+        (
+            "mobile_phone",
+            "OR public.mem_looks_like_mobile_phone(p_text)",
+        ),
+        (
+            "account_number",
+            "OR public.mem_looks_like_account_number(p_text)",
+        ),
+    ];
+    let pii_pos = shapes["pii_positives"].as_object().expect("pii_positives");
+    for (kind_key, _) in pii_kinds {
+        let samples = pii_pos[kind_key].as_array().expect("kind array");
+        assert!(samples.len() >= 5, "kind {kind_key} needs >= 5 positives");
+        for parts in samples {
+            let text: String = parts
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p.as_str().unwrap())
+                .collect();
+            let hit: bool = sqlx::query_scalar("SELECT mem_looks_like_secret($1)")
+                .bind(&text)
+                .fetch_one(&su)
+                .await
+                .unwrap();
+            assert!(hit, "SQL must flag PII kind {kind_key}");
+        }
+    }
+    let pii_neg = shapes["pii_negatives"].as_array().expect("pii_negatives");
+    assert!(pii_neg.len() >= 20, "pii_negatives needs >= 20 samples");
+    for text in pii_neg {
+        let text = text.as_str().unwrap();
+        let hit: bool = sqlx::query_scalar("SELECT mem_looks_like_secret($1)")
+            .bind(text)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert!(!hit, "SQL must not flag PII negative: {text}");
+    }
+    // #7367 Acceptance #6 (SQL side): disabling one PII kind's predicate fails all 5 positives of
+    // that kind while leaving every other kind green.
+    for (kind_key, sql_clause) in pii_kinds {
+        let mut tx = sabotage_tx(
+            &su,
+            "public.mem_looks_like_secret(text)",
+            &[(sql_clause, "OR false")],
+        )
+        .await;
+        for (other_key, _) in pii_kinds {
+            for parts in pii_pos[other_key].as_array().unwrap() {
+                let text: String = parts
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|p| p.as_str().unwrap())
+                    .collect();
+                let hit: bool = sqlx::query_scalar("SELECT mem_looks_like_secret($1)")
+                    .bind(&text)
+                    .fetch_one(&mut *tx)
+                    .await
+                    .unwrap();
+                if other_key == kind_key {
+                    assert!(
+                        !hit,
+                        "RED {kind_key}: disabling its SQL clause must miss its positive"
+                    );
+                } else {
+                    assert!(
+                        hit,
+                        "disabling {kind_key} must not break SQL check for {other_key}"
+                    );
+                }
+            }
+        }
+        tx.rollback().await.ok();
+        eprintln!("RED SQL PII clause removed ({kind_key}): all 5 positives missed");
+    }
     // ... mem_add_item refuses prose passwords and URL credentials, in the body AND in subject_key.
     let m = say(&su, w.ws, w.general, w.alice, "비밀번호 얘기는 하지 않았다").await;
     let d = apply_digest(&wk, w.ws, w.general, &[m]).await;
@@ -2722,6 +2742,40 @@ async fn secret_shapes_prose_passwords_and_retired_items() {
         .await
         .map_err(|e| sqlstate(&e));
         assert_eq!(r, Err("23514".to_string()), "{label}");
+    }
+    // #7367: mem_add_item refuses all 5 PII kinds in both body and subject_key, and the DB error
+    // message never echoes any matched digits.
+    for (kind_key, _) in pii_kinds {
+        let first_parts = pii_pos[kind_key].as_array().unwrap()[0].as_array().unwrap();
+        let sample: String = first_parts.iter().map(|p| p.as_str().unwrap()).collect();
+        for (where_label, body, subject) in [
+            ("body", sample.as_str(), None),
+            ("subject_key", "무해한 본문", Some(sample.as_str())),
+        ] {
+            let mut tx = viewer_tx(&wk, w.ws, None).await;
+            let err = sqlx::query_scalar::<_, Option<Uuid>>(&format!(
+                "SELECT mem_add_item('{d}', 'fact', $1, $2, {}, 0.5::real, false, 'items-v1', 'm')",
+                arr(&[m.0])
+            ))
+            .bind(body)
+            .bind(subject)
+            .fetch_one(&mut *tx)
+            .await
+            .expect_err(&format!(
+                "mem_add_item must refuse PII {kind_key} in {where_label}"
+            ));
+            assert_eq!(sqlstate(&err), "23514", "PII {kind_key} in {where_label}");
+            let msg = err.to_string();
+            for p in first_parts {
+                let piece = p.as_str().unwrap();
+                if piece.chars().filter(char::is_ascii_digit).count() >= 4 {
+                    assert!(
+                        !msg.contains(piece),
+                        "DB error for {kind_key} must never echo PII value"
+                    );
+                }
+            }
+        }
     }
     // RED: the shared check neutralised -> the same calls succeed.
     let mut tx = sabotage_tx(

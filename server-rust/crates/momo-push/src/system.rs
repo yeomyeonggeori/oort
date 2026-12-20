@@ -77,6 +77,72 @@ pub const SYSTEM_PUSH_MAX_TARGETS: i64 = 5;
 /// It is measured from `outbox.created_at` by the database's own clock.
 pub const TEST_NOTIFICATION_MAX_AGE_SECS: i64 = 300;
 
+/// The collapse id of one silent badge sync: `b:<ref id>` (ADR-0109 D6, #7494) — 38 bytes, under
+/// the 64 the APNs header and the relay allow. Distinct per emitted row so the relay's 60-second
+/// replay cache never drops a `5 -> 0 -> 5 -> 0` cycle; the relay collapses on `b:<device_id>` when
+/// talking to APNs.
+pub fn badge_sync_collapse_id(ref_id: Uuid) -> String {
+    format!("b:{}", hyphenated_lower(ref_id))
+}
+
+/// How long a `badge_sync` row may wait before it is claimed and still be sent: five minutes.
+/// A notifier that was stopped for hours should not burst stale badge syncs on boot.
+pub const BADGE_SYNC_MAX_AGE_SECS: i64 = 300;
+
+/// The active **iOS** tokens of **one** member, in the tenant the transaction is bound to — the
+/// most recent [`SYSTEM_PUSH_MAX_TARGETS`] of them, newest first (ADR-0109 D6, #7494).
+///
+/// Same tenant, member and token predicates as [`system_targets`], narrowed to `d.platform = 'ios'`
+/// because desktop dock badges sync in real time and Android is out of scope. Every predicate names
+/// `workspace_id` and `member_id` explicitly because the notifier's pool is BYPASSRLS.
+pub async fn ios_badge_sync_targets(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Vec<SystemTarget>, DbError> {
+    let rows = sqlx::query(
+        "SELECT t.id AS token_id, \
+                d.id AS device_id, \
+                d.platform::text AS platform, \
+                t.apns_token, \
+                t.env::text AS env, \
+                t.topic \
+           FROM push_token t \
+           JOIN device d \
+             ON d.id = t.device_id \
+            AND d.workspace_id = $1 \
+            AND d.platform = 'ios' \
+           JOIN member mem \
+             ON mem.id = t.member_id \
+            AND mem.workspace_id = $1 \
+            AND mem.status = 'active' \
+            AND mem.deleted_at IS NULL \
+            AND mem.kind = 'human' \
+          WHERE t.workspace_id = $1 \
+            AND t.member_id = $2 \
+            AND t.invalidated_at IS NULL \
+          ORDER BY t.updated_at DESC, t.id DESC \
+          LIMIT $3",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(SYSTEM_PUSH_MAX_TARGETS)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut targets = Vec::with_capacity(rows.len());
+    for row in rows {
+        targets.push(SystemTarget {
+            token_id: row.try_get("token_id")?,
+            device_id: row.try_get("device_id")?,
+            device_platform: row.try_get("platform")?,
+            apns_token: row.try_get("apns_token")?,
+            apns_env: row.try_get("env")?,
+            apns_topic: row.try_get("topic")?,
+        });
+    }
+    Ok(targets)
+}
+
 /// The active tokens of **one** member, in the tenant the transaction is bound to — the most recent
 /// [`SYSTEM_PUSH_MAX_TARGETS`] of them, newest first.
 ///
@@ -175,6 +241,29 @@ pub fn system_dispatch_target(
         channel_id: channel,
         message_id: Uuid::nil(),
     }
+}
+
+/// The dispatch of one silent badge sync (`badge_sync` under `momo.system`, no channel, no message,
+/// no thread — nil-UUID sentinels only).
+pub fn badge_sync_dispatch_target(
+    server_id: &str,
+    workspace_id: Uuid,
+    target: &SystemTarget,
+    collapse_id: &str,
+    badge: i64,
+) -> DispatchTarget {
+    system_dispatch_target(
+        server_id,
+        workspace_id,
+        target,
+        &SystemPush {
+            reason: PushReason::BadgeSync,
+            category: PushCategory::System,
+            channel_id: None,
+            collapse_id,
+            badge,
+        },
+    )
 }
 
 /// The dispatch of one test notification (`test_notification` under `momo.system`, no channel).
@@ -284,5 +373,36 @@ mod tests {
         assert_eq!(built.channel_id, channel);
         assert_eq!(built.thread_id, channel);
         assert_eq!(built.message_id, Uuid::nil());
+    }
+
+    /// ADR-0109 D6 (#7494): the silent badge sync envelope carries only nil-UUID sentinels,
+    /// `badge_sync` under `momo.system`, no `approval_id`, and the member's new `unread_badge`.
+    #[test]
+    fn a_badge_sync_dispatch_uses_nil_sentinels_and_b_prefix() {
+        let id = Uuid::parse_str("0198f0a2-1234-7abc-8def-0123456789ab").unwrap();
+        let collapse = badge_sync_collapse_id(id);
+        assert_eq!(collapse, "b:0198f0a2-1234-7abc-8def-0123456789ab");
+        assert_eq!(collapse.len(), 38);
+        assert!(collapse.len() <= 64);
+        assert_ne!(collapse, test_notification_collapse_id(id));
+
+        let workspace = Uuid::from_u128(0x01);
+        let dispatch = PushDispatch::new(&badge_sync_dispatch_target(
+            "momo-test",
+            workspace,
+            &target(),
+            &collapse,
+            0,
+        ));
+        let value = serde_json::to_value(&dispatch).expect("serialize");
+        let nil = "00000000-0000-0000-0000-000000000000";
+        assert_eq!(value["reason"], "badge_sync");
+        assert_eq!(value["category"], "momo.system");
+        assert_eq!(value["channel_id"], nil);
+        assert_eq!(value["message_id"], nil);
+        assert_eq!(value["thread_id"], nil);
+        assert_eq!(value["collapse_id"], collapse);
+        assert_eq!(value["badge"], 0);
+        assert!(value.get("approval_id").is_none());
     }
 }

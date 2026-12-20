@@ -187,6 +187,29 @@ if [ "$aps_env" != 'development' ]; then
 fi
 echo "ok: MomoAPNSEnvironment=$aps_env"
 
+# ---- the Live Activity widget extension (#7523, LA-P1) ----------------------
+live_activities_enabled="$(plutil -extract NSSupportsLiveActivities raw -o - "$PRODUCT/Info.plist" 2>/dev/null || true)"
+if [ "$live_activities_enabled" != 'true' ]; then
+  echo "error: NSSupportsLiveActivities is '${live_activities_enabled:-<missing>}' in $PRODUCT/Info.plist; expected 'true'." >&2
+  exit 1
+fi
+echo "ok: NSSupportsLiveActivities=$live_activities_enabled"
+
+LIVE_APPEX="$PRODUCT/PlugIns/MomoMobileLiveActivity.appex"
+if [ ! -d "$LIVE_APPEX" ]; then
+  echo "error: $LIVE_APPEX is missing — the app did not embed the Live Activity widget extension." >&2
+  echo "       Check the 'Embed Foundation Extensions' phase and the target dependency." >&2
+  exit 1
+fi
+
+live_appex_signature="$(codesign -dv "$LIVE_APPEX" 2>&1)"
+if ! grep -q 'Identifier=app.momo.ios.LiveActivity' <<<"$live_appex_signature"; then
+  echo "error: $LIVE_APPEX is signed under the wrong identifier:" >&2
+  echo "$live_appex_signature" >&2
+  exit 1
+fi
+echo "ok: MomoMobileLiveActivity.appex Identifier=app.momo.ios.LiveActivity"
+
 # NOT proved here, on purpose (see the header): that the SIGNED entitlements
 # carry the keychain access group. An ad-hoc simulator signature embeds an empty
 # entitlements dictionary — verified: `codesign -d --entitlements` on this .appex

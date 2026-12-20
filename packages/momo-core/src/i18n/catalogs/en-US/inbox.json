@@ -211,5 +211,13 @@
   "inbox.signal.open": "Open signal",
   "inbox.signal.openPr": "Open PR",
   "inbox.signal.viewAddress": "View address",
-  "inbox.signal.adminOnlyNotice": "Only admins can check and re-enable this address."
+  "inbox.signal.adminOnlyNotice": "Only admins can check and re-enable this address.",
+  "inbox.signal.sourceFailed": "Signal failed · {channel}",
+  "inbox.signal.openAddress": "Open address",
+  "inbox.signal.resumeAutomation": "Resume automation",
+  "inbox.signal.claimedReceipt": "You took over this signal.",
+  "inbox.signal.resumedReceipt": "Automation resumed.",
+  "inbox.signal.actionFailed": "Could not complete the request. Try again in a moment.",
+  "inbox.signal.sectionLabel": "Signals needing attention",
+  "inbox.signal.unclaimedOverdueHint": "Unclaimed for over 15 minutes."
 }

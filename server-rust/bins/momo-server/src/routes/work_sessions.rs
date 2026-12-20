@@ -63,7 +63,8 @@ use momo_outbox::{emit_outbox, OutboxKind};
 use momo_t3::work_control::{
     control_event_payload, dispatched_spawn_owner_in_tx, insert_work_control_in_tx,
     record_host_last_used_in_tx, resume_target_rejection_in_tx, spawn_call_in_tx,
-    target_work_host_in_tx, NewWorkControl, ResumeTargetRejection, KIND_SPAWN, STATUS_DISPATCHED,
+    target_work_host_in_tx, work_target_in_tx, NewWorkControl, ResumeTargetRejection, KIND_SPAWN,
+    STATUS_DISPATCHED,
 };
 use momo_t3::work_notice::{
     is_failed_end, kill_requested_in_tx, post_session_notice_guarded_in_tx, WorkNotice,
@@ -267,6 +268,16 @@ pub(crate) fn claude_shared_host_paused() -> ApiError {
         StatusCode::CONFLICT,
         momo_t3::work_control::REFUSAL_CLAUDE_SUBSCRIPTION_PAUSED,
         momo_t3::work_control::CLAUDE_SHARED_HOST_PAUSED_MESSAGE,
+    )
+}
+
+/// #7238 (ADR-0188 §8.14 X4): the one refusal every work-session entry answers
+/// when Grok Build or Antigravity is asked for on a shared host.
+pub(crate) fn personal_host_only_tool_refused() -> ApiError {
+    ApiError::coded(
+        StatusCode::FORBIDDEN,
+        momo_t3::work_control::REFUSAL_PERSONAL_HOST_ONLY_TOOL,
+        momo_t3::work_control::PERSONAL_HOST_ONLY_TOOL_MESSAGE,
     )
 }
 
@@ -597,6 +608,34 @@ async fn create_in_tx(
     } else {
         member_id
     };
+    // #7238 (ADR-0188 §8.14 X4): no Grok Build or Antigravity session on a
+    // shared host or on a member host the session's owner does not own,
+    // whatever the Claude opt-in says.
+    if momo_t3::work_control::host_refuses_personal_tool_in_tx(
+        conn,
+        workspace_id,
+        host_id,
+        session_owner_member_id,
+        tool,
+    )
+    .await?
+    {
+        return Ok(Err(personal_host_only_tool_refused()));
+    }
+    // ADR-0188 D3: compare the server-derived session owner, including on
+    // signed creates. Keep the more specific #7238 refusal above.
+    let Some((_, allowed)) =
+        work_target_in_tx(conn, workspace_id, host_id, session_owner_member_id).await?
+    else {
+        return Ok(Err(ApiError::forbidden("work host not found")));
+    };
+    if !allowed {
+        return Ok(Err(ApiError::coded(
+            StatusCode::FORBIDDEN,
+            momo_t3::work_control::REFUSAL_REMOTE_HOST_OWNER_REQUIRED,
+            "개인 실행 자리에서는 주인만 세션을 만들 수 있어요.",
+        )));
+    }
     if remote_pty.is_some() {
         match remote_pty_host_status_in_tx(conn, workspace_id, host_id).await? {
             RemotePtyHostStatus::Capable => {}
@@ -862,6 +901,7 @@ pub async fn end(
         _ => None,
     };
     let exit_code = request.exit_code;
+    let message_refs_enabled = state.message_refs_enabled;
     let cloud_host_id = resolve_cloud_host_id(&state.pool, workspace_id, session_id)
         .await
         .map_err(|error| t3_error("work_sessions.end.resolve", error))?;
@@ -876,6 +916,7 @@ pub async fn end(
                 session_id,
                 cloud_host_id,
                 exit_code,
+                message_refs_enabled,
             )
             .await
         }) as _
@@ -905,6 +946,7 @@ pub async fn end(
     }))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn end_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
@@ -913,6 +955,7 @@ async fn end_in_tx(
     session_id: Uuid,
     expected_cloud_host_id: Option<Uuid>,
     exit_code: Option<i32>,
+    message_refs_enabled: bool,
 ) -> Rejectable<WorkSessionDetail> {
     if cloud_host_id_for_session_in_tx(conn, workspace_id, session_id).await?
         != expected_cloud_host_id
@@ -992,6 +1035,7 @@ async fn end_in_tx(
             workspace_id,
             existing.channel_id,
             session_id,
+            message_refs_enabled,
         )
         .await?;
         return Ok(Ok(existing));
@@ -1007,8 +1051,14 @@ async fn end_in_tx(
 
     // The third close of ADR-0004 증보 3's control window (076): the session
     // ended underneath somebody's keyboard.
-    close_control_window_for_ended_session_in_tx(conn, workspace_id, ended.channel_id, session_id)
-        .await?;
+    close_control_window_for_ended_session_in_tx(
+        conn,
+        workspace_id,
+        ended.channel_id,
+        session_id,
+        message_refs_enabled,
+    )
+    .await?;
     // ADR-0188 D5: a request the ended session was waiting on can no longer
     // be answered by anyone (#3000).
     cancel_pending_for_session_in_tx(conn, workspace_id, session_id).await?;
@@ -1105,6 +1155,7 @@ async fn close_control_window_for_ended_session_in_tx(
     workspace_id: Uuid,
     channel_id: Uuid,
     session_id: Uuid,
+    message_refs_enabled: bool,
 ) -> Result<(), T3Error> {
     let Some(window) = close_control_window_in_tx(
         conn,
@@ -1123,6 +1174,7 @@ async fn close_control_window_for_ended_session_in_tx(
         None,
         None,
         &window,
+        message_refs_enabled,
     )
     .await
 }
@@ -2178,9 +2230,11 @@ fn resume_target_status(rejection: ResumeTargetRejection) -> ApiError {
             StatusCode::CONFLICT,
             "target work host is unavailable or revoked",
         ),
-        ResumeTargetRejection::OtherMemberHost => {
-            ApiError::forbidden("target work host belongs to another member")
-        }
+        ResumeTargetRejection::OtherMemberHost => ApiError::coded(
+            StatusCode::FORBIDDEN,
+            momo_t3::work_control::REFUSAL_REMOTE_HOST_OWNER_REQUIRED,
+            "target work host belongs to another member",
+        ),
         ResumeTargetRejection::AutoPolicyRequiresCloud => ApiError::new(
             StatusCode::CONFLICT,
             "auto policy requires a cloud work host",
@@ -2240,6 +2294,7 @@ pub async fn resume(
         .flatten()
         .collect();
 
+    let message_refs_enabled = state.message_refs_enabled;
     let body = lifecycle_body(move |conn: &mut momo_db::PgConnection| {
         Box::pin(async move {
             resume_in_tx(
@@ -2253,6 +2308,7 @@ pub async fn resume(
                 &settings,
                 signed.as_ref(),
                 claude_subscription_agents_enabled,
+                message_refs_enabled,
             )
             .await
         }) as _
@@ -2416,6 +2472,7 @@ async fn resume_in_tx(
     settings: &crate::config::DeviceKeySettings,
     signed: Option<&SignedResume>,
     claude_subscription_agents_enabled: bool,
+    message_refs_enabled: bool,
 ) -> Rejectable<WorkSessionDetail> {
     if cloud_host_id_for_session_in_tx(conn, workspace_id, source_session_id).await?
         != expected_source_cloud_host_id
@@ -2542,6 +2599,19 @@ async fn resume_in_tx(
             momo_t3::work_control::REFUSAL_REMOTE_HOST_SHELL,
             "a shell cannot be resumed onto a member-scoped work host",
         )));
+    }
+    // #7238 (ADR-0188 §8.14 X4): nor Grok Build or Antigravity, ever, unless
+    // the target is the resuming person's own member host.
+    if momo_t3::work_control::host_refuses_personal_tool_in_tx(
+        conn,
+        workspace_id,
+        target_host_id,
+        member_id,
+        &source.tool,
+    )
+    .await?
+    {
+        return Ok(Err(personal_host_only_tool_refused()));
     }
     // #3431 (ADR-0193 D18): a takeover is a spawn control too, so a shared
     // target does not take Claude Code while the opt-in is off.
@@ -2687,6 +2757,7 @@ async fn resume_in_tx(
         workspace_id,
         source.channel_id,
         source_session_id,
+        message_refs_enabled,
     )
     .await?;
 

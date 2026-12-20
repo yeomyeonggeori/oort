@@ -1,0 +1,302 @@
+/* 말풍선 꼴 (ADR-0189 증보 8 D-2 · C-1b · C-2, 기본 — 줄 보기를 고르면 줄 꼴) ------------------------------------------------------------------
+ *
+ * 판정은 코어 `bubbleLayout`(`features/timeline/bubbleRows.ts`)이 하고 행은 `data-bubble-*`로만 찍는다. 단위 px:
+ * 대화 칸 가운데 최대 720 · 좌우 16 · 묶음 사이 16 · 묶음 안 2 · 받은 글 왼쪽 52(16 + 사진 28 + 틈 8) · 말풍선 75% 안에서 최대 420 ·
+ * 최소 45 · 안 여백 12 × 8 · 큰 반경 18 · 보낸 쪽 맞닿는 모서리 4 · 시각은 말풍선 옆 아래(틈 4 · 칸 38). 색은 받은 글 눌림 면,
+ * 내 글 신호색 채움. 간격은 padding이다: 가상 목록은 줄의 상자 높이를 잰다. */
+.bubble-row {
+  display: flex;
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 16px 16px 0;
+}
+.bubble-row:is([data-bubble-shape="middle"], [data-bubble-shape="last"]) {
+  padding-top: 2px;
+}
+/* D-3b: 구분 줄 · 시스템 줄 바로 아래 첫 말풍선은 위 0. 그 줄들도 같은 가운데 칸(최대 720)에 선다(`.bubble-lane`). */
+.bubble-row[data-bubble-flush] {
+  padding-top: 0;
+}
+/* 답글 줄이 달린 글 다음 글까지 14(시안 D-3b). */
+.bubble-row[data-bubble-after-thread] {
+  padding-top: 14px;
+}
+.bubble-lane {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+}
+.bubble-row[data-bubble-side="mine"] [data-row-body] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.bubble-row[data-bubble-side="other"] [data-row-body] > :not(.bubble-line, .bubble-name) {
+  margin-inline-start: 36px;
+}
+/* 이름 줄 13 / 18(증보 8 M-2 ~ M-4): 13 역할은 코드 글자 크기와 같은 단이라 크기만 빌리고 줄 높이는 18(메타 줄 높이)이다. */
+.bubble-name {
+  margin: 0 0 2px 48px;
+  font-size: var(--text-code);
+  line-height: var(--text-meta--line-height);
+}
+/* 스레드 답글 줄 · 꼬리 한 줄: 말풍선 아래 4(`mt-1`), 글 시작 선(받은 글 28 + 8 + 12 = 48 · 내 글은 오른쪽 끝에서 12). */
+.bubble-row[data-bubble-side="other"] [data-row-body] > .bubble-tail {
+  margin-inline-start: 48px;
+}
+.bubble-row[data-bubble-side="mine"] .bubble-tail {
+  margin-inline-end: 12px;
+}
+/* 넓은 카드(승인 등)는 사진 자리 36만 비우고 칸 폭 전체다. 내 쪽도 오른쪽으로 줄어들지 않는다. */
+.bubble-row[data-bubble-content="fullCard"] [data-row-body] {
+  align-items: stretch;
+}
+.bubble-row[data-bubble-content="fullCard"] [data-row-body] > * {
+  margin-inline-start: 36px;
+}
+/* 넓은 카드 아래 답글 줄은 카드 왼끝에서 시작한다(받은 · 내 쪽 같음, #6949 검수 M-5). */
+.bubble-row[data-bubble-content="fullCard"] [data-row-body] > .bubble-tail {
+  margin-inline: 36px 0;
+}
+.bubble-line {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  width: 100%;
+}
+/* 말풍선의 닻(#6966): 폭 규칙은 여기 서고 말풍선은 그 안을 채운다. 올렸을 때의 막대가 닻 위 모서리에 걸친다(D-3b, #6986). 받은 글은 말풍선 오른끝 28 안쪽에서
+ * 오른쪽으로, 내 글은 왼끝 28 안쪽에서 왼쪽으로(화면 가운데 쪽). 창 끝에 닿으면 막대 자리 계산이 안쪽으로 비껴 세운다(`clampToolbarNudge`). */
+.bubble-anchor {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  max-width: min(420px, 75%);
+}
+.bubble-anchor > .bubble-shape {
+  max-width: 100%;
+}
+.bubble-anchor > [role="toolbar"] {
+  --hover-toolbar-depth: 8px;
+  width: max-content;
+}
+.bubble-row[data-bubble-side="other"] .bubble-anchor > [role="toolbar"] {
+  right: auto;
+  left: calc(100% - 28px);
+}
+.bubble-row[data-bubble-side="mine"] .bubble-anchor > [role="toolbar"] {
+  right: calc(100% - 28px);
+}
+.bubble-row[data-bubble-side="mine"] .bubble-line {
+  flex-direction: row-reverse;
+}
+.bubble-avatar {
+  display: flex;
+  flex: none;
+  width: 28px;
+  margin-inline-end: 4px;
+}
+.bubble-shape {
+  --bubble-r: 18px;
+  --bubble-r-join: 4px;
+  min-width: 45px;
+  max-width: min(75%, 420px);
+  padding: 8px 12px;
+  border-radius: var(--bubble-r);
+  background-color: var(--surface-pressed);
+  overflow-wrap: anywhere;
+}
+/* 내 말풍선 안의 글자 역할을 채움 위 글자로 다시 묶는다: 링크(`--signal-text`) · 멘션(옅은 채움은 비움)도 4.5 이상. 편집 칸은 말풍선 밖에 선다(`plain`). */
+/* 인라인 코드 · 인용 카드는 제 바닥(눌림 · 옅은 면) 위라 원래 글자 역할로 되돌린다(#6949 검수 M-4, 대비 4.5). 원래 값은 행에서 붙잡아 둔다. */
+.bubble-row[data-bubble-side="mine"] {
+  --bubble-ink: var(--ink);
+  --bubble-ink-muted: var(--ink-muted);
+  --bubble-signal-text: var(--signal-text);
+}
+.bubble-row[data-bubble-side="mine"] .bubble-shape :is(code, .quote-card) {
+  --ink: var(--bubble-ink);
+  --ink-muted: var(--bubble-ink-muted);
+  --signal-text: var(--bubble-signal-text);
+  color: var(--ink);
+}.bubble-row[data-bubble-side="mine"] .bubble-shape:where(:not([data-bubble-bare])) {
+  --ink: var(--on-signal);
+  --ink-muted: var(--on-signal);
+  --signal-text: var(--on-signal);
+  --signal-soft: transparent;
+  background-color: var(--signal);
+  color: var(--on-signal);
+}
+.bubble-shape[data-bubble-join~="tl"] { border-top-left-radius: var(--bubble-r-join); }
+.bubble-shape[data-bubble-join~="tr"] { border-top-right-radius: var(--bubble-r-join); }
+.bubble-shape[data-bubble-join~="bl"] { border-bottom-left-radius: var(--bubble-r-join); }
+.bubble-shape[data-bubble-join~="br"] { border-bottom-right-radius: var(--bubble-r-join); }
+/* 묶음에 이어 붙을 때 앞 내 말풍선의 보낸 쪽 아래 모서리 18 → 4는 짧은 움직임이다(증보 8 S-3, #7006). 받은 글의 모서리는 바로 바뀐다. */
+.bubble-row[data-bubble-side="mine"] .bubble-shape {
+  transition: border-bottom-right-radius var(--motion-fast) var(--motion-ease-standard);
+}
+.bubble-row .bubble-shape:is([data-bubble-content="largeEmoji"], [data-bubble-bare]) {
+  padding: 0;
+  background-color: transparent;
+}
+/* 첨부 덩어리 (증보 8 A-1 ~ A-4, #6992). 모서리는 코어 `attachmentLayout`이 정한 px을 `AttachmentList`가 `--att-*`로 건넨다(사진 ·
+ * 타일은 표시 높이의 1/4 상한까지 코어가 셈). 그림은 열이 좁아 상자보다 작게 그려질 때를 위해 렌더된 변의 25%로 한 번 더 막는다.
+ * 파일 칸은 테두리 없이 받은 말풍선과 같은 중립 채움이다(내 파일도: 내 말풍선의 글자 다시 묶기는 바탕 없는 덩어리에 닿지 않는다).
+ * 덩어리 사이 · 격자 틈 2, 내 쪽 덩어리는 오른쪽 끝에 붙는다. 「+N」은 사진 위 어두운 판(라이트박스와 같은 판 · 글자 역할). */
+.bubble-att-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bubble-att-list[data-after-text] {
+  margin-top: 2px;
+}
+.bubble-row[data-bubble-side="mine"] .bubble-att-list {
+  align-items: flex-end;
+}
+.bubble-att-grid {
+  gap: 2px;
+}
+/* 2열 홀수 장의 첫 장(A-2): 두 칸 + 틈. 폭을 정해 두어야 그림의 자연 폭이 격자의 내용 폭으로 새지 않는다. */
+.bubble-att-wide {
+  grid-column-end: span 2;
+  width: calc(var(--spacing-inline-image-tile) * 2 + 2px);
+  height: var(--spacing-inline-image-tile);
+}
+.bubble-att-picture {
+  border-radius: min(var(--att-tl), 25%) min(var(--att-tr), 25%) min(var(--att-br), 25%) min(var(--att-bl), 25%);
+}
+.bubble-att-file {
+  border-radius: var(--att-tl) var(--att-tr) var(--att-br) var(--att-bl);
+  background-color: var(--surface-pressed);
+}
+.bubble-att-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background-color: var(--lightbox-scrim);
+  color-scheme: dark;
+  color: var(--ink);
+}
+.bubble-time {
+  flex: none;
+  min-width: 38px;
+}
+.bubble-row[data-bubble-side="mine"] .bubble-time {
+  text-align: end;
+}
+.bubble-time:not([data-shown]) {
+  opacity: 0;
+}
+/* 보내는 중 줄의 보내기 표시(#6966 → #7051, owner 2026-12-13): 보내기 3판 「말풍선 옆 16 · 마지막 글줄 가운데」, 폰과 같은 자리다(코어
+ * `SEND_MARK_PLACE` — 값은 `--send-mark-from-bubble` 하나, 짝 표는 폰 `designSystem.test.ts`). 시안 D-2의 「옆 아래 끝 · 틈 4」가 아니다.
+ *   칸     내 말풍선 왼쪽에 폭 0으로 서고(줄 간격 4를 음의 여백으로 되돌림) 표시는 절대 배치다: 표시가 서고 바뀌어도 줄 높이 · 시각 자리 ·
+ *          말풍선 폭이 그대로다. 시각은 늘 말풍선 옆 4(3판).
+ *   가로   말풍선 ↔ 시계 · 첫 아이콘 16, 아이콘 사이 28. 누르는 면은 넓은 창 24(말풍선 ↔ 면 12 · 면 사이 20), 600 미만 44(말풍선 ↔ 면 2 ·
+ *          맞닿음). 다시 보내기(시계)가 말풍선 쪽, 지우기(점)가 바깥쪽.
+ *   세로   말풍선 아래 끝에서 안 여백 8 + 본문 줄 높이의 절반 = 마지막 글줄의 가운데(폰 `lastLineCenterFromBottom`과 같은 셈). 칸의 글자를
+ *          본문(`text-body` · `leading-relaxed`)과 같게 두어 `lh`가 본문 줄 높이다.
+ *   시각   보이는 시각(`data-shown`)이 있는 줄의 시계 · 점은 시각 바깥 6, 시각 줄 가운데에 흐름으로 선다(3판 폰의 「시각 왼쪽 6」). 시각이
+ *          없는 줄의 시계는 다시 보내기 아이콘이 설 바로 그 자리다. 실패하는 동안 시각은 숨는다(자리는 그대로 — 아이콘이 그 위에 선다).
+ * 보내는 줄은 늘 내 글이라 `right`가 말풍선 쪽이다. */
+.bubble-send-slot {
+  --send-mark-from-bubble: 16px;
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  inline-size: 0;
+  margin-inline-start: -4px;
+  font-size: var(--text-body);
+  line-height: var(--leading-relaxed, 1.625);
+}
+.bubble-send-slot > :is([data-send-pending], [data-send-actions]) {
+  flex-direction: row-reverse;
+}
+.bubble-send-slot > [data-send-pending] {
+  right: calc(var(--send-mark-from-bubble) - 4px);
+  bottom: calc(0.5lh);
+}
+.bubble-send-slot > [data-send-actions] {
+  right: calc(var(--send-mark-from-bubble) - 8px);
+  bottom: calc(0.5lh - 4px);
+
+  @media (width < 600px) {
+    right: calc(var(--send-mark-from-bubble) - 18px);
+    bottom: calc(0.5lh - 14px);
+  }
+}
+.bubble-line:has(> .bubble-time[data-shown]) > .bubble-send-slot:not(:has(> [data-send-actions])) {
+  order: 1;
+  display: flex;
+  align-self: flex-end;
+  align-items: center;
+  inline-size: auto;
+  block-size: var(--text-meta--line-height);
+  margin-inline: 0 2px;
+}
+.bubble-line:has(> .bubble-time[data-shown]) > .bubble-send-slot:not(:has(> [data-send-actions])) > [data-send-pending] {
+  position: static;
+}
+.bubble-line:has(> .bubble-send-slot > [data-send-pending]):not(:has(> .bubble-send-slot > [data-send-actions])) > .bubble-time[data-shown] {
+  min-width: 0;
+}
+.bubble-line:has(> .bubble-send-slot > [data-send-actions]) > .bubble-time {
+  visibility: hidden;
+}
+/* 600 미만 잇단 실패 말풍선(#7051): 한 줄 말풍선(안 여백 8 × 2 + 본문 줄 높이) + 줄 사이 2가 누르는 면 44보다 작아 면끼리 겹친다. 둘째 줄부터
+ * 위 여백을 겹침이 0이 되는 만큼만(44 − 16 − 본문 줄 높이, 기본 글씨에서 3.6) 준다. 말풍선 · 시각 · 아이콘 자리는 그대로다. */
+@media (width < 600px) {
+  .bubble-row[data-send-stacked]:is([data-bubble-shape="middle"], [data-bubble-shape="last"]) {
+    padding-top: max(2px, calc(var(--tap-target) - 16px - var(--text-body) * var(--leading-relaxed, 1.625)));
+  }
+}
+
+/* 반응 알약 (증보 8 R-1 · R-5 ~ R-7, #6974): 면 25 × 20(수가 한 자리면 33 · 두 자리면 41, 코어 `reactionPillMetrics`) · 둘레 틈 2는 대화 바닥색
+ * `--pane`(배경 그림 위에서도 같은 토큰) · 면 사이 6 · 줄 사이 8 · 틈까지 높이의 3분의 1(8)을 말풍선 아래 모서리에 겹친다(이모지만이면 2 + 틈).
+ * 자리는 `bubbleReactionPlan`(코어 `reactionLayout`)이 정하고 스크립트가 px을 건넨다: `--rx-edge` 보낸 쪽 말풍선 끝 → 첫 면,
+ * `--rx-hang` 말풍선 아래 끝 → 알약 틈 끝(줄이 자리를 잡아 가상 목록이 잰다), `--rx-lift` 넘칠 때 시각 · 보내기 표시를 10 올림. */
+.bubble-rx {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% - 6px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.bubble-rx[data-rx-side="mine"] {
+  align-items: flex-end;
+}
+.bubble-rx[data-rx-emoji] {
+  top: calc(100% - 2px);
+}
+.bubble-rx[data-rx-center] {
+  align-items: center;
+}
+.bubble-rx-row {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+  width: max-content;
+  margin-inline-start: var(--rx-edge, 7px);
+}
+.bubble-rx[data-rx-side="mine"] .bubble-rx-row {
+  margin-inline: 0 var(--rx-edge, 10px);
+}
+.bubble-rx[data-rx-center] .bubble-rx-row {
+  margin-inline: 0;
+}
+.bubble-line {
+  padding-bottom: var(--rx-hang, 0px);
+}
+.bubble-line > :is(.bubble-time, .bubble-send-slot) {
+  margin-bottom: var(--rx-lift, 0px);
+}
+/* 다음 글은 알약 틈 끝에서 14(보낸 사람이 바뀌어도). 답글 줄은 알약 틈 끝에서 6(R-5a). */
+.bubble-row[data-bubble-after-reactions] {
+  padding-top: 14px;
+}
+.bubble-row[data-bubble-rx] .bubble-tail {
+  margin-top: 6px;
+}
