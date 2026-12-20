@@ -1082,6 +1082,15 @@ docker compose --env-file "$ENV_FILE" \
   `${{shared.MOMO_INSTANCE_ID}}`를 가리키게 한다
   ([`infra/railway/README.md`](../infra/railway/README.md)).
 
+### 새 봉투 쓰기 (`MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`) 켜기와 되돌리기
+
+`MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`는 기본 꺼짐(`false`)이며 격리 검증 설치에서만 켠다(ADR-0228 D4 금1-3, #7759). **옛 실행 파일이나 DB 사본만으로 되감지 않는다**: 옛 실행 파일은 `bearer_ciphertext`가 비어 있는 형식 2 행을 읽지 못하고, 과거 DB 사본만 복원하면 그 뒤의 회수·중지가 되살아날 수 있다.
+
+- **켜기 전 확인.** `api`와 `agent-worker`의 `MOMO_INSTANCE_ID` 일치, `PROVIDER_LINK_MASTER_KEY`의 워커 전용 격리, `MODEL_VAULT_INTERNAL_AUTH_KEY`의 분리, 그리고 `momo_worker` 기준 미이전 원장·회수 상태(격리 행 0건)를 먼저 확인한다.
+- **끄는 순서와 두 되돌리기 실측(격리 PG · 합성 키 기준).**
+  1. **첫 새 쓰기 전:** 미이전 원장(기본·예비·개인)과 회수 상태를 대조해 형식 2 행이 0건임을 확인한 뒤 이전 읽기판으로 돌아가 옛 키 세 종류가 같은 마스터로 열리는 것을 확인했다(`model_vault_seal_pg::envelope_write_enable_lock_revocation_and_two_rollbacks_7759`, `model_vault_envelope_pg::switch_off_two_restarts_preserve_legacy_three_kinds_and_rollback_reads_all_three`).
+  2. **새 등록·교체·회수 뒤:** `agent-worker`에서 `MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`를 `false`로 바꾸거나 지운 뒤 재시작하되, 두 형식과 최신 회수·중지를 아는 호환판까지만 돌아간다. 이후 새 등록·갱신은 보류(`503 model_vault_write_held`, 봉인 0회)되고, 활성 옛·새 키 읽기와 회수한 키 전송 0건이 유지되는 것을 확인했다(실제 운영 전환·Docker 호스트 실측은 별도).
+
 ## Platforms
 
 같은 스택을 호스팅 플랫폼에 올린다. tier는 ADR-0184 D1이다. **T1**은 소유한

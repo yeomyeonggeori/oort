@@ -206,6 +206,7 @@ pub async fn issue(
             allowed_destination: base_url,
             label,
             plaintext: SealPlaintext::new(credential.presentable_bearer()),
+            replace_link_id: None,
         },
     };
     drop(credential);

@@ -38,24 +38,24 @@ use momo_settings::{
     decrypt_chain_entry_for_vault, decrypt_link_for_vault, is_unsafe_secret,
     issue_personal_link_envelope_in_tx, issue_personal_link_with_id_in_tx, key_fingerprint,
     last_revoked_base_url_in_tx, masked_tail, read_chain, read_link, record_chain_mask_in_tx,
-    record_link_mask_in_tx, redacted_endpoint_label, replace_chain_entries, same_origin,
-    seal_bearer, seal_v2, sign_seal_response, upsert_link_envelope, upsert_link_with_id,
-    verify_seal_request, ChainWriteEntry, EgressPolicy, IssueOutcome, LinkCredential,
-    ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError,
-    ModelVaultBinding, ModelVaultConfig, ModelVaultPhotoRequest, ModelVaultPhotoResponse,
-    ModelVaultProbeRequest, ModelVaultSealRequest, ModelVaultSealResponse, NewPersonalLink,
-    NewPersonalLinkEnvelope, NewProviderLinkEnvelope, PersonalLinkInfo, PhotoDoorOp,
-    ProbeValidationError, ProviderConfig, ProviderFormat, ProviderMode, SealAuthError,
-    SealErrorBody, SealPayload, SealRequestAuthHeaders, SealValidationError, SealedCredentialRef,
-    SealedModelEnvelope, SealedPersonalAssignedResult, SealedTeamChainEntryProjection,
-    SealedTeamChainResult, SealedTeamHeadProjection, SealedTeamPrimaryResult, StoredKeyMask,
-    MODEL_ENVELOPE_VERSION_V2, MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH,
-    MODEL_VAULT_PROBE_MAX_BODY_BYTES, MODEL_VAULT_PROBE_PATH, MODEL_VAULT_SEAL_MAX_BODY_BYTES,
-    MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS, MODEL_VAULT_SEAL_PATH, PERSONAL_LINK_AUDIT_SCHEMA,
-    PERSONAL_LINK_ISSUED_ACTION, VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER,
-    VAULT_SEAL_NONCE_HEADER, VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER,
-    VAULT_SEAL_RES_SIG_HEADER, VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER,
-    VAULT_SEAL_TS_HEADER,
+    record_link_mask_in_tx, redacted_endpoint_label, replace_chain_entries,
+    revoke_personal_link_in_tx, same_origin, seal_bearer, seal_v2, sign_seal_response,
+    upsert_link_envelope, upsert_link_with_id, verify_seal_request, ChainWriteEntry, EgressPolicy,
+    IssueOutcome, LinkCredential, ModelCredentialPurpose, ModelCredentialScope,
+    ModelEnvelopeColumns, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
+    ModelVaultPhotoRequest, ModelVaultPhotoResponse, ModelVaultProbeRequest, ModelVaultSealRequest,
+    ModelVaultSealResponse, NewPersonalLink, NewPersonalLinkEnvelope, NewProviderLinkEnvelope,
+    PersonalLinkInfo, PhotoDoorOp, ProbeValidationError, ProviderConfig, ProviderFormat,
+    ProviderMode, SealAuthError, SealErrorBody, SealPayload, SealRequestAuthHeaders,
+    SealValidationError, SealedCredentialRef, SealedModelEnvelope, SealedPersonalAssignedResult,
+    SealedTeamChainEntryProjection, SealedTeamChainResult, SealedTeamHeadProjection,
+    SealedTeamPrimaryResult, StoredKeyMask, MODEL_ENVELOPE_VERSION_V2,
+    MODEL_VAULT_PHOTO_MAX_BODY_BYTES, MODEL_VAULT_PHOTO_PATH, MODEL_VAULT_PROBE_MAX_BODY_BYTES,
+    MODEL_VAULT_PROBE_PATH, MODEL_VAULT_SEAL_MAX_BODY_BYTES, MODEL_VAULT_SEAL_MAX_CLOCK_SKEW_SECS,
+    MODEL_VAULT_SEAL_PATH, PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION,
+    VAULT_SEAL_EXP_HEADER, VAULT_SEAL_INSTANCE_HEADER, VAULT_SEAL_NONCE_HEADER,
+    VAULT_SEAL_RES_INSTANCE_HEADER, VAULT_SEAL_RES_NONCE_HEADER, VAULT_SEAL_RES_SIG_HEADER,
+    VAULT_SEAL_RES_TS_HEADER, VAULT_SEAL_SIG_HEADER, VAULT_SEAL_TS_HEADER,
 };
 use serde_json::json;
 use tokio::net::TcpListener;
@@ -568,6 +568,17 @@ async fn handle_seal(
         );
     };
 
+    if let Err((status, err_body)) = check_write_allowed(&state).await {
+        return signed_error(
+            status,
+            auth_key,
+            expected_inst,
+            req_nonce,
+            (state.now_fn)(),
+            err_body,
+        );
+    }
+
     let outcome = match request.payload {
         SealPayload::TeamPrimary {
             credential_row_id,
@@ -575,6 +586,7 @@ async fn handle_seal(
             allowed_destination,
             mode,
             plaintext,
+            expected_updated_at_ms,
         } => {
             execute_team_primary(
                 &state,
@@ -586,12 +598,23 @@ async fn handle_seal(
                 allowed_destination,
                 &mode,
                 plaintext,
+                expected_updated_at_ms,
             )
             .await
         }
-        SealPayload::TeamFallbackChain { entries } => {
-            execute_team_fallback_chain(&state, expected_inst, master_key, &request.audit, entries)
-                .await
+        SealPayload::TeamFallbackChain {
+            entries,
+            expected_updated_at_ms,
+        } => {
+            execute_team_fallback_chain(
+                &state,
+                expected_inst,
+                master_key,
+                &request.audit,
+                entries,
+                expected_updated_at_ms,
+            )
+            .await
         }
         SealPayload::PersonalAssigned {
             credential_row_id,
@@ -599,6 +622,7 @@ async fn handle_seal(
             allowed_destination,
             label,
             plaintext,
+            replace_link_id,
         } => {
             let workspace_id = request
                 .workspace_id
@@ -618,6 +642,7 @@ async fn handle_seal(
                 allowed_destination,
                 label,
                 plaintext,
+                replace_link_id,
             )
             .await
         }
@@ -986,6 +1011,64 @@ fn ref_from_columns(
     }
 }
 
+/// Once any non-legacy envelope exists, turning the write switch OFF holds new registrations
+/// and updates instead of downgrading back to format 1 (ADR-0228 D4 / #7759).
+async fn check_write_allowed(
+    state: &VaultSealDoorState,
+) -> Result<(), (StatusCode, SealErrorBody)> {
+    if state.model_vault.new_envelope_write_enabled {
+        return Ok(());
+    }
+    let has_v2: bool = momo_db::sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM provider_link WHERE envelope_format <> 1) \
+             OR EXISTS(SELECT 1 FROM provider_link_chain WHERE envelope_format <> 1) \
+             OR EXISTS(SELECT 1 FROM personal_provider_link WHERE envelope_format <> 1)",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .map_err(|_| {
+        tracing::error!("model vault seal failed to check existing envelope formats");
+        err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "db_error",
+            "database check failed",
+        )
+    })?;
+    if has_v2 {
+        return Err(err_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_vault_write_held",
+            "new envelope writes are disabled; registrations and updates are held",
+        ));
+    }
+    Ok(())
+}
+
+/// Under a row lock, verify a replacement's target was not revoked and still matches `expected_ms`.
+fn check_expected_revision(
+    locked_ms: Option<i64>,
+    expected_ms: Option<i64>,
+) -> Result<(), (StatusCode, SealErrorBody)> {
+    let Some(expected) = expected_ms else {
+        return Ok(());
+    };
+    let Some(stored) = locked_ms else {
+        return Err(err_response(
+            StatusCode::CONFLICT,
+            "credential_revoked",
+            "credential was revoked before replacement",
+        ));
+    };
+    if stored != expected {
+        return Err(err_response(
+            StatusCode::CONFLICT,
+            "credential_revision_mismatch",
+            "credential revision changed before replacement",
+        ));
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn execute_team_primary(
     state: &VaultSealDoorState,
@@ -997,6 +1080,7 @@ async fn execute_team_primary(
     allowed_destination: String,
     mode: &str,
     plaintext: momo_settings::SealPlaintext,
+    expected_updated_at_ms: Option<i64>,
 ) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
     let format = ProviderFormat::from_label(Some(provider)).ok_or_else(|| {
         err_response(
@@ -1088,6 +1172,14 @@ async fn execute_team_primary(
             "database transaction failed",
         )
     })?;
+    let locked_ms: Option<i64> = momo_db::sqlx::query_scalar(
+        "SELECT floor(extract(epoch from updated_at) * 1000)::bigint \
+           FROM provider_link WHERE id = true FOR UPDATE",
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|_| err_response(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "lock failed"))?;
+    check_expected_revision(locked_ms, expected_updated_at_ms)?;
 
     let saved = match sealed {
         PrimarySealed::Legacy(ct) => {
@@ -1203,6 +1295,7 @@ async fn execute_team_fallback_chain(
     master_key: &str,
     audit: &momo_settings::SealAuditContext,
     mut entries: Vec<momo_settings::TeamFallbackSealEntry>,
+    expected_updated_at_ms: Option<i64>,
 ) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
     entries.sort_by_key(|entry| entry.position);
 
@@ -1343,6 +1436,10 @@ async fn execute_team_fallback_chain(
         )
     })?;
 
+    momo_db::sqlx::query("SELECT id FROM provider_link_chain ORDER BY position ASC FOR UPDATE")
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|_| err_response(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "lock failed"))?;
     let existing = read_chain(&mut tx).await.map_err(|_| {
         tracing::error!("model vault seal failed to read existing provider_link_chain");
         err_response(
@@ -1351,6 +1448,10 @@ async fn execute_team_fallback_chain(
             "failed to read chain",
         )
     })?;
+    check_expected_revision(
+        existing.iter().map(|row| row.updated_at_ms).max(),
+        expected_updated_at_ms,
+    )?;
 
     let mut rows: Vec<ChainWriteEntry> = Vec::with_capacity(prepared.len());
     let mut origin_changes: Vec<serde_json::Value> = Vec::new();
@@ -1837,6 +1938,7 @@ async fn execute_personal_assigned(
     allowed_destination: String,
     label: Option<String>,
     plaintext: momo_settings::SealPlaintext,
+    replace_link_id: Option<Uuid>,
 ) -> Result<ModelVaultSealResponse, (StatusCode, SealErrorBody)> {
     let format = ProviderFormat::from_label(Some(provider)).ok_or_else(|| {
         err_response(
@@ -1950,6 +2052,35 @@ async fn execute_personal_assigned(
                 "failed to bind workspace",
             )
         })?;
+
+    if let Some(old_link_id) = replace_link_id {
+        let target_revoked: Option<bool> = momo_db::sqlx::query_scalar(
+            "SELECT revoked_at IS NOT NULL FROM personal_provider_link \
+              WHERE workspace_id = $1 AND id = $2 AND owner_member_id = $3 FOR UPDATE",
+        )
+        .bind(workspace_id)
+        .bind(old_link_id)
+        .bind(owner_member_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|_| err_response(StatusCode::INTERNAL_SERVER_ERROR, "db_error", "lock failed"))?;
+        if target_revoked != Some(false) {
+            return Err(err_response(
+                StatusCode::CONFLICT,
+                "personal_key_revoked",
+                "personal key was revoked before replacement",
+            ));
+        }
+        revoke_personal_link_in_tx(&mut tx, workspace_id, old_link_id, audit.actor_member_id)
+            .await
+            .map_err(|_| {
+                err_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "db_error",
+                    "failed to revoke prior personal key",
+                )
+            })?;
+    }
 
     let previous_base_url = last_revoked_base_url_in_tx(&mut tx, workspace_id, owner_member_id)
         .await
@@ -2187,6 +2318,7 @@ mod tests {
                 allowed_destination: "https://api.openai.com/v1".to_string(),
                 mode: "external-hermes".to_string(),
                 plaintext: SealPlaintext::new("sk-CANARY_DOOR_UNIT_6665"),
+                expected_updated_at_ms: None,
             },
         }
     }
@@ -2315,6 +2447,7 @@ mod tests {
                     allowed_destination: "https://api.openai.com/v1".to_string(),
                     label: None,
                     plaintext: SealPlaintext::new("sk-CANARY_DOOR_UNIT_6665"),
+                    replace_link_id: None,
                 },
             },
         ];
@@ -2531,5 +2664,21 @@ mod tests {
         assert_eq!(st_replay, 401);
         assert!(t_replay.contains("replayed_internal_auth"), "{t_replay}");
         assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn check_expected_revision_rejects_revoked_and_stale_targets() {
+        assert!(check_expected_revision(None, None).is_ok());
+        assert!(check_expected_revision(Some(100), Some(100)).is_ok());
+        let revoked = check_expected_revision(None, Some(100)).unwrap_err();
+        assert_eq!(
+            (revoked.0, revoked.1.code.as_str()),
+            (StatusCode::CONFLICT, "credential_revoked")
+        );
+        let stale = check_expected_revision(Some(200), Some(100)).unwrap_err();
+        assert_eq!(
+            (stale.0, stale.1.code.as_str()),
+            (StatusCode::CONFLICT, "credential_revision_mismatch")
+        );
     }
 }

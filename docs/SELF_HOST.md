@@ -1278,6 +1278,15 @@ old value is lost do the model keys have to be entered again.
   `agent-worker` services so both reference `${{shared.MOMO_INSTANCE_ID}}`
   ([`infra/railway/README.md`](../infra/railway/README.md)).
 
+### Enabling and rolling back new-envelope writes (`MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED`)
+
+`MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED` defaults to `false` and is enabled only on isolated verification installs (ADR-0228 D4, #7759). **Never roll back with an old binary or a DB dump alone**: an old binary cannot read format-2 rows whose `bearer_ciphertext` is `NULL`, and restoring a DB dump alone can resurrect keys revoked or suspended after the dump.
+
+- **Pre-enable checks.** Confirm `MOMO_INSTANCE_ID` matches across `api` and `agent-worker`, `PROVIDER_LINK_MASTER_KEY` stays worker-only, `MODEL_VAULT_INTERNAL_AUTH_KEY` is distinct from all master keys, and the `momo_worker` unmigrated legacy inventory and revocation counts match with 0 quarantined rows.
+- **Disable order and two rollback drills (isolated PG with synthetic keys).**
+  1. **Before the first new-format write:** reconcile the unmigrated inventory (primary, fallback, personal) and revocations to confirm 0 format-2 rows, then roll back once to the prior reader release and verify all three legacy kinds open under the same master (`model_vault_seal_pg::envelope_write_enable_lock_revocation_and_two_rollbacks_7759`, `model_vault_envelope_pg::switch_off_two_restarts_preserve_legacy_three_kinds_and_rollback_reads_all_three`).
+  2. **After any new-format registration, replacement, or revocation:** set `MODEL_VAULT_NEW_ENVELOPE_WRITE_ENABLED=false` (or unset it) on `agent-worker` and restart, staying on the compatible release that understands both formats and latest revocations/suspensions. New registrations and updates are held (`503 model_vault_write_held`, 0 seals), active v1/v2 keys keep reading, and revoked keys send 0 times (production cutover and live host rollout remain separate).
+
 ## Platforms
 
 The same stack on a hosting platform. Tiers are ADR-0184 D1: **T1** runs

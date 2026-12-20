@@ -133,6 +133,8 @@ pub const MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE: &str = "model_vault_install
 /// seal door is unconfigured, unreachable, or fails mutual authentication
 /// (ADR-0228 D4 금1 ②-1, #6665: fail closed, 0 API-side fallback sealing).
 pub const MODEL_VAULT_SEALER_UNAVAILABLE_CODE: &str = "model_vault_sealer_unavailable";
+/// Machine error code returned when new-envelope writes are disabled after v2 rows exist (#7759).
+pub const MODEL_VAULT_WRITE_HELD_CODE: &str = "model_vault_write_held";
 /// Diagnostic for a team key row sealed before its masked state was recorded (#7235): the read
 /// surface opens nothing, so it cannot say more than "check this key" — saving it again records it.
 pub const MODEL_VAULT_MASK_MISSING: &str = "model vault masked state not recorded";
@@ -182,6 +184,13 @@ pub(crate) fn map_seal_client_error(context: &'static str, error: SealClientErro
                     "새 모델 금고 봉투 쓰기가 켜져 있지만 MOMO_INSTANCE_ID가 설정되어 있지 않아 저장할 수 없어요.",
                 );
             }
+            if code == MODEL_VAULT_WRITE_HELD_CODE {
+                return ApiError::coded(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    MODEL_VAULT_WRITE_HELD_CODE,
+                    "새 모델 금고 봉투 쓰기가 꺼져 있어 등록과 갱신이 보류되었어요.",
+                );
+            }
             if code == KEY_REQUIRED_FOR_NEW_ORIGIN {
                 if let (Some(position), Some(from), Some(to)) = (position, from, to) {
                     return ChainKeyRefusal::OriginChanged { position, from, to }.into_api_error();
@@ -215,7 +224,16 @@ pub(crate) fn map_seal_client_error(context: &'static str, error: SealClientErro
                 return ApiError::bad_request(message);
             }
             if status == 409 {
-                return ApiError::new(StatusCode::CONFLICT, message);
+                let static_code = match code.as_str() {
+                    "credential_revoked" => Some("credential_revoked"),
+                    "credential_revision_mismatch" => Some("credential_revision_mismatch"),
+                    "personal_key_revoked" => Some("personal_key_revoked"),
+                    _ => None,
+                };
+                return match static_code {
+                    Some(c) => ApiError::coded(StatusCode::CONFLICT, c, message),
+                    None => ApiError::new(StatusCode::CONFLICT, message),
+                };
             }
             tracing::error!(
                 context,
@@ -726,6 +744,7 @@ pub async fn put(
             allowed_destination: base_url,
             mode: mode.as_str().to_string(),
             plaintext: SealPlaintext::new(credential.presentable_bearer()),
+            expected_updated_at_ms: None,
         },
     };
     drop(credential);
@@ -1254,7 +1273,10 @@ pub async fn put_chain(
             actor_member_id: principal.member_id,
             via_token_id: audit_via_token_id(&principal),
         },
-        payload: SealPayload::TeamFallbackChain { entries },
+        payload: SealPayload::TeamFallbackChain {
+            entries,
+            expected_updated_at_ms: None,
+        },
     };
 
     let sealed = sealer
