@@ -7,6 +7,7 @@ import {
 } from "@momo/core/lib/api";
 import { WireShapeError } from "@momo/core/lib/wire";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   channelAgentNow,
   type ChannelAgentNow,
@@ -201,10 +202,14 @@ export function useChannelMemberNow(
     if (isUncollected(turn.server, nowMs)) continue;
     railWorking.add(turn.memberId.toLowerCase());
   }
+  const formatMessage = useFormatMessage();
   const runs = usable ? query.data?.runs : undefined;
   const lines = useMemo(
-    () => (runs === undefined ? new Map<string, ChannelAgentNow>() : channelAgentNow(runs, channelId, linesAt)),
-    [runs, channelId, linesAt]
+    () =>
+      runs === undefined
+        ? new Map<string, ChannelAgentNow>()
+        : channelAgentNow(runs, channelId, linesAt, { formatMessage }),
+    [runs, channelId, linesAt, formatMessage]
   );
 
   const read: MemberNowRead =

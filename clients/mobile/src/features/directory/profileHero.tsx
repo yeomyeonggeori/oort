@@ -1,8 +1,10 @@
-import {statusLabel} from '@momo/core/features/directory/model';
+import {statusLabelKey} from '@momo/core/features/directory/model';
+import type {LocaleService} from '@momo/core/i18n';
 import {
   customStatusAccessibleText,
   visibleCustomStatus,
 } from '@momo/core/features/presence/customStatus';
+import type {StatusBadgeSubject} from '@momo/core/features/presence/statusBadge';
 import type {
   StatusDot as PeerStatus,
   StatusDotTone,
@@ -23,6 +25,7 @@ import {
   PROFILE_FACE_SQUARE_RING_RADIUS,
   useFaceRing,
 } from '../profile/ProfileFace';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 
 // =============================================================================
 // 큰 얼굴 · 이름 · 상태 칩 — 다른 사람 프로필 시트와 대화 정보 페이지가 **같이 쓰는** 히어로 (#4319).
@@ -41,22 +44,23 @@ export interface ProfilePhoto {
 }
 
 /** 얼굴을 눌러 크게 보는 단추의 이름(사진이 있을 때만 단추다)과 뷰어가 읽는 사진의 이름. */
-export const enlargeName = (name: string) => `${name} 프로필 사진 크게 보기`;
-export const photoName = (name: string) => `${name} 프로필 사진`;
-
 /** 칩이 말하는 것: 멤버십 낱말(초대됨·정지됨·삭제됨)이 먼저, 활성이면 코어의 상태 점, 말할 것이 없으면 `null`. */
-export interface ProfileChip {
+interface ProfileChip {
   label: string;
   tone: StatusDotTone | null;
+  /** 누구의 상태인가 — 사람의 오프라인은 회색으로 채운 점이다(#6023). */
+  kind: StatusBadgeSubject;
 }
 
 export function memberChip(
+  formatMessage: LocaleService['formatMessage'],
   member: RosterMember,
   status: PeerStatus | null,
 ): ProfileChip | null {
-  const membershipWord = statusLabel(member);
-  if (membershipWord !== null) return {label: membershipWord, tone: null};
-  return status !== null ? {label: status.label, tone: status.tone} : null;
+  const kind: StatusBadgeSubject = member.kind === 'agent' ? 'agent' : 'human';
+  const membershipKey = statusLabelKey(member);
+  if (membershipKey !== null) return {label: formatMessage(membershipKey), tone: null, kind};
+  return status !== null ? {label: status.label, tone: status.tone, kind} : null;
 }
 
 /** 한 줄 상태(이모지 + 글) — 만료됐으면 `null`. `accessible` 은 만료까지 읽는 낭독 문장이다. */
@@ -91,6 +95,7 @@ export function BigFace({
   onEnlarge?: (photo: ProfilePhoto) => void;
   testID?: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const faceRing = useFaceRing();
   const afterClose = usePageSheetAction();
@@ -114,8 +119,8 @@ export function BigFace({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={enlargeName(member.displayName)}
-      onPress={() => afterClose(() => onEnlarge({uri: source, label: photoName(member.displayName)}))}
+      accessibilityLabel={formatMessage('directory.profile.enlargePhoto', {name: member.displayName})}
+      onPress={() => afterClose(() => onEnlarge({uri: source, label: formatMessage('directory.profile.photoName', {name: member.displayName})}))}
       style={({pressed}) => [ring, pressed && styles.facePressed]}
       testID={testID}>
       {face}
@@ -124,7 +129,7 @@ export function BigFace({
 }
 
 /** 칩의 testID 셋 — 프로필 시트와 정보 페이지가 각자 이름을 갖는다(한 화면에 둘이 서도 겹치지 않게). */
-export interface StatusChipIds {
+interface StatusChipIds {
   chip: string;
   dot: string;
   custom: string;
@@ -140,6 +145,7 @@ export function StatusChips({
   custom: {line: string; accessible: string | undefined} | null;
   ids: StatusChipIds;
 }): React.JSX.Element | null {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   if (chip === null && custom === null) return null;
   return (
@@ -147,10 +153,10 @@ export function StatusChips({
       {chip !== null ? (
         <View
           accessible
-          accessibilityLabel={`상태: ${chip.label}`}
+          accessibilityLabel={formatMessage('directory.profile.statusAccessible', {status: chip.label})}
           style={styles.chip}
           testID={ids.chip}>
-          {chip.tone !== null ? <StatusDot tone={chip.tone} testID={ids.dot} /> : null}
+          {chip.tone !== null ? <StatusDot tone={chip.tone} kind={chip.kind} testID={ids.dot} /> : null}
           {/* 낱말을 자르지 않는다 — 「조용함 · 마지막 응답 5분 전」 같은 긴 판정이 큰 글씨·좁은 폭에서 한 줄이 못 되면 알약 안에서 접힌다. */}
           <Sentence style={styles.chipLabel}>{chip.label}</Sentence>
         </View>

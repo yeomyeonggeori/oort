@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, createElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import {
   BEHIND_HEAD_COPY,
@@ -25,6 +25,8 @@ import {
   settings,
   unmount,
 } from "./memoryTestKit";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 
 const getMemorySettings = vi.hoisted(() => vi.fn());
 const listMemoryDigests = vi.hoisted(() => vi.fn());
@@ -36,6 +38,11 @@ vi.mock("@momo/core/features/memory/api", async (importOriginal) => {
     getMemorySettings: (...args: unknown[]) => getMemorySettings(...args) as unknown,
     listMemoryDigests: (...args: unknown[]) => listMemoryDigests(...args) as unknown,
   };
+});
+
+let ko: AppLocale;
+beforeAll(async () => {
+  ko = await koreanLocale();
 });
 
 beforeEach(() => {
@@ -57,8 +64,8 @@ function card(onJump: (id: string, seq: number) => void = () => undefined, over 
   });
 }
 
-async function render(over = {}, onJump = vi.fn()) {
-  const view = mount(card(onJump, over));
+async function render(over = {}, onJump = vi.fn(), locale: AppLocale | undefined = ko) {
+  const view = mount(card(onJump, over), { locale });
   // settings -> digests is a two-hop chain; settle until the card leaves loading.
   for (let i = 0; i < 20; i += 1) {
     await flush();
@@ -71,7 +78,7 @@ async function render(over = {}, onJump = vi.fn()) {
 describe("놓친 대화 요약 카드 상태", () => {
   it("로딩: 설정이 아직 안 왔을 때 높이를 지키는 막대와 상태 문구를 그린다", () => {
     getMemorySettings.mockReturnValue(new Promise(() => undefined));
-    const { host } = mount(card());
+    const { host } = mount(card(), { locale: ko });
     const el = byTestId(host, "missed-summary-card");
     expect(el?.getAttribute("data-state")).toBe("loading");
     expect(byTestId(host, "missed-summary-loading")?.getAttribute("aria-busy")).toBe("true");
@@ -179,7 +186,7 @@ describe("닫기", () => {
   it("불러오는 동안 닫으면 요약이 도착해도 다시 나오지 않는다", async () => {
     let release: (value: unknown) => void = () => undefined;
     getMemorySettings.mockReturnValue(new Promise((resolve) => { release = resolve; }));
-    const { host } = mount(card());
+    const { host } = mount(card(), { locale: ko });
     click(byTestId(host, "missed-summary-dismiss"));
     expect(byTestId(host, "missed-summary-card")).toBeNull();
     release(settings());
@@ -189,7 +196,7 @@ describe("닫기", () => {
 
   it("닫은 뒤 알림 콜백을 부른다(초점을 돌려줄 자리)", async () => {
     const onDismissed = vi.fn();
-    const view = mount(card(undefined, { onDismissed }));
+    const view = mount(card(undefined, { onDismissed }), { locale: ko });
     for (let i = 0; i < 6; i += 1) await flush();
     click(byTestId(view.host, "missed-summary-dismiss"));
     expect(onDismissed).toHaveBeenCalledTimes(1);
@@ -286,5 +293,65 @@ describe("wantsMissedSummary", () => {
 
   it("사람끼리의 DM처럼 서버가 요약하지 않는 방에는 세우지 않는다", () => {
     expect(wantsMissedSummary({ ...base, eligible: false, unreadCount: 40 })).toBe(false);
+  });
+});
+
+
+// #7174: with the app in English the card carries no Hangul in any state it can stand in (text and
+// attributes). Server content is ASCII here so the check sees only what the app writes.
+describe("English missed-summary card (#7174)", () => {
+  let en: AppLocale;
+  beforeAll(async () => {
+    en = await koreanLocale();
+    await en.setPreference("en-US");
+  });
+  const many = Array.from({ length: 6 }, (_, index) => ({
+    messageId: `00000000-0000-7000-8000-00000000${String(600 + index)}`,
+    channelId: CH,
+    seq: index + 1,
+  }));
+  const ascii = [1, 2, 3].map((n) =>
+    digest({ id: `e${n}`, fromSeq: n * 10, toSeq: n * 10 + 9, body: `Summary ${n}`, evidence: many })
+  );
+
+  it.each<[string, () => void, string]>([
+    ["ready", () => listMemoryDigests.mockResolvedValue(page({ digests: ascii, summarizedThroughSeq: 26 })), "Summarized 18 messages"],
+    ["empty", () => listMemoryDigests.mockResolvedValue(page({ digests: [], summarizedThroughSeq: 30 })), "There isn’t enough conversation to summarize yet."],
+    ["notYet", () => listMemoryDigests.mockResolvedValue(page({ digests: [], summarizedThroughSeq: 12 })), "The summary isn’t ready yet."],
+    ["off", () => getMemorySettings.mockResolvedValue(settings({ me: { paused: true } })), "You paused memory, so summaries aren’t shown."],
+    ["error", () => listMemoryDigests.mockRejectedValue(new ApiError(500, "boom")), "Couldn’t load the summary."],
+  ])("%s", async (state, arrange, expected) => {
+    arrange();
+    const { root, host } = await render({}, vi.fn(), en);
+    expect(root()?.getAttribute("data-state")).toBe(state);
+    expect(host.textContent).toContain(expected);
+    if (state === "ready") {
+      expect(byTestId(host, "missed-summary-behind")?.textContent).toBe("The most recent messages aren’t summarized yet.");
+      expect(byTestId(host, "missed-summary-older")?.textContent).toBe("Show 1 earlier summary");
+      expect(byTestId(host, "missed-summary-evidence-link")?.getAttribute("aria-label")).toBe("Source 1, go to the original message");
+      click(byTestId(host, "missed-summary-older"));
+      click(byTestId(host, "missed-summary-evidence-more"));
+      expect(byTestId(host, "missed-summary-older")?.textContent).toBe("Hide earlier summaries");
+    }
+    expect(host.innerHTML).not.toMatch(/\p{Script=Hangul}/u);
+  });
+
+  it("each pause reason has its own English sentence", async () => {
+    const seen = new Set<string>();
+    for (const over of [
+      { workspace: { enabled: false, paused: false, resetEpoch: 0 } },
+      { workspace: { enabled: true, paused: true, resetEpoch: 0 } },
+      { channels: [{ channelId: CH, excluded: true, paused: false }] },
+      { channels: [{ channelId: CH, excluded: false, paused: true }] },
+      { me: { paused: true } },
+    ] satisfies Partial<MemorySettings>[]) {
+      getMemorySettings.mockResolvedValue(settings(over));
+      const { host } = await render({}, vi.fn(), en);
+      const text = byTestId(host, "missed-summary-off")?.textContent ?? "";
+      expect(text).not.toMatch(/\p{Script=Hangul}/u);
+      seen.add(text);
+      unmount();
+    }
+    expect(seen.size).toBe(5);
   });
 });

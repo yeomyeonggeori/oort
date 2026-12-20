@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>퍼즐</title>
+  <path d="M10 24H21a5.6 5.6 0 1 1 10 0H42V34a5.6 5.6 0 1 1 0 10V54H10Z" fill="#fffefc"/>
+  <rect x="44.5" y="8.5" width="11" height="11" rx="3" transform="rotate(14 50 14)" fill="#ff8a3d" stroke="none"/>
+</svg>

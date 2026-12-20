@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#16171b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>상자</title>
+  <path d="M32 9L53 19.5V43L32 55L11 43V19.5Z" fill="#fffefc" stroke="none"/>
+  <path d="M38.5 12.250L46.5 16.250L25.5 27.250L17.5 23.250Z" fill="#ff8a3d" stroke="none"/>
+  <path d="M32 9L53 19.5V43L32 55L11 43V19.5Z"/>
+  <path d="M11 19.5L32 30.5L53 19.5"/>
+  <path d="M32 30.5V55"/>
+</svg>

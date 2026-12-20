@@ -1,7 +1,9 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
+import {createMessageService} from '@momo/core/i18n/service';
 import * as Notifications from 'expo-notifications';
 
 import {
-  PUSH_CATEGORY_ACTIONS,
+  pushCategoryActions,
   registerPushCategories,
 } from '../src/push/categories';
 import {PUSH_ACTION, PUSH_CATEGORY} from '../src/push/contract';
@@ -23,7 +25,7 @@ import {PUSH_ACTION, PUSH_CATEGORY} from '../src/push/contract';
 type Action = Notifications.NotificationAction;
 
 function actionsOf(category: string): Action[] {
-  const entry = PUSH_CATEGORY_ACTIONS.find(([id]) => id === category);
+  const entry = pushCategoryActions(koFormat).find(([id]) => id === category);
   if (!entry) throw new Error(`category ${category} is not registered`);
   return entry[1];
 }
@@ -34,7 +36,7 @@ function identifiers(category: string): string[] {
 
 describe('모든 카테고리가 등록된다', () => {
   it('계약의 카테고리 여섯 개가 한 번씩, 그 밖에는 없다', () => {
-    const registered = PUSH_CATEGORY_ACTIONS.map(([id]) => id);
+    const registered = pushCategoryActions(koFormat).map(([id]) => id);
     expect([...registered].sort()).toEqual(Object.values(PUSH_CATEGORY).sort());
     expect(new Set(registered).size).toBe(registered.length);
     expect(registered).toHaveLength(6);
@@ -44,11 +46,72 @@ describe('모든 카테고리가 등록된다', () => {
     const register = jest.mocked(Notifications.setNotificationCategoryAsync);
     register.mockClear();
 
-    await registerPushCategories();
+    await registerPushCategories(koFormat);
 
     expect(register.mock.calls.map(([id]) => id).sort()).toEqual(
       Object.values(PUSH_CATEGORY).sort(),
     );
+  });
+});
+
+describe('하나씩 등록한다 — 동시에 부르면 마지막 하나만 남는다 (#6036)', () => {
+  it('expo 의 등록(현재 집합을 읽고 · 기다렸다가 · 「읽은 것 + 내 것」을 쓴다)을 거쳐도 여섯 개가 다 남는다', async () => {
+    // expo-notifications 57 `CategoryManager.setCategory` 의 순서를 그대로 옮긴 가짜다. 시뮬레이터에서
+    // `Promise.all` 로 부르던 판은 `momo.system` 하나만 남겼다(답장 · 승인 · 거절 버튼이 모두 사라짐).
+    let system = new Set<string>();
+    const register = jest.mocked(Notifications.setNotificationCategoryAsync);
+    register.mockClear();
+    register.mockImplementation(async identifier => {
+      const current = new Set(system);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      system = new Set([...current].filter(id => id !== identifier)).add(identifier);
+      return {identifier, actions: [], options: {}} as never;
+    });
+
+    await registerPushCategories(koFormat);
+
+    expect([...system].sort()).toEqual(Object.values(PUSH_CATEGORY).sort());
+    register.mockReset();
+  });
+});
+
+it('언어가 바뀌어도 등록이 겹치지 않고 마지막 언어로 끝난다', async () => {
+  const english = createMessageService({messageLocale: 'en-US'}).formatMessage;
+  const register = jest.mocked(Notifications.setNotificationCategoryAsync);
+  const categories = new Map<string, Action[]>();
+  let active = 0;
+  let peak = 0;
+  register.mockImplementation(async (identifier, actions) => {
+    active += 1;
+    peak = Math.max(peak, active);
+    await Promise.resolve();
+    categories.set(identifier, actions);
+    active -= 1;
+    return {identifier, actions, options: {}};
+  });
+  try {
+    await Promise.all([registerPushCategories(koFormat), registerPushCategories(english)]);
+    expect(peak).toBe(1);
+    expect(categories.get(PUSH_CATEGORY.message)?.[0]?.buttonTitle).toBe('Reply');
+    expect(categories.get(PUSH_CATEGORY.approval)?.map(action => action.buttonTitle))
+      .toEqual(['Approve', 'Reject']);
+  } finally {
+    register.mockReset();
+  }
+});
+
+describe('하나가 실패해도 나머지는 등록하고, 실패는 숨기지 않는다 (#6036)', () => {
+  it('실패한 범주의 이름으로 거절하고, 나머지 다섯은 등록한다', async () => {
+    const register = jest.mocked(Notifications.setNotificationCategoryAsync);
+    register.mockReset();
+    register.mockImplementation(async identifier => {
+      if (identifier === PUSH_CATEGORY.message) throw new Error('refused');
+      return {identifier, actions: [], options: {}} as never;
+    });
+
+    await expect(registerPushCategories(koFormat)).rejects.toThrow(PUSH_CATEGORY.message);
+    expect(register.mock.calls.map(([id]) => id).sort()).toEqual(Object.values(PUSH_CATEGORY).sort());
+    register.mockReset();
   });
 });
 
@@ -99,7 +162,7 @@ describe('열어서 결정하는 승인 — 잠금 화면은 결정하지 않는
 
 describe('다른 카테고리의 버튼', () => {
   it('승인·거절은 인라인 승인에만 있다', () => {
-    for (const [category, actions] of PUSH_CATEGORY_ACTIONS) {
+    for (const [category, actions] of pushCategoryActions(koFormat)) {
       const ids = actions.map(action => action.identifier);
       const decides =
         ids.includes(PUSH_ACTION.approve) || ids.includes(PUSH_ACTION.reject);
@@ -118,7 +181,7 @@ describe('다른 카테고리의 버튼', () => {
   });
 
   it('앱을 여는 버튼은 「열어서 결정」 하나뿐이다', () => {
-    const opening = PUSH_CATEGORY_ACTIONS.flatMap(([category, actions]) =>
+    const opening = pushCategoryActions(koFormat).flatMap(([category, actions]) =>
       actions
         .filter(action => action.options?.opensAppToForeground === true)
         .map(action => `${category}:${action.identifier}`),

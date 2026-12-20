@@ -1,4 +1,4 @@
-import { useMemo, useState, type FocusEvent } from "react";
+import { useMemo, useRef, useState, type FocusEvent } from "react";
 import { Link } from "react-router-dom";
 import { Bell, MoreHorizontal, Trash2 } from "lucide-react";
 import { uuidEq } from "@momo/core/lib/api";
@@ -7,9 +7,11 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogHeader,
+  type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import {
   DropdownMenu,
@@ -30,19 +32,20 @@ import {
 } from "@/features/workspace/useWorkspace";
 import {
   reminderDueLabel,
-  reminderFailureMessage,
+  reminderFailureKey,
   reminderIsOverdue,
-  reminderLoadFailureMessage,
+  REMINDER_LOAD_FAILURE_KEY,
   reminderPreviewText,
-  REMINDER_COMPLETE_CONFIRM_DETAIL,
-  REMINDER_COMPLETE_CONFIRM_TITLE,
-  REMINDER_COMPLETE_LABEL,
-  REMINDER_CUSTOM_LABEL,
-  REMINDER_DELETE_LABEL,
-  REMINDER_EMPTY_DETAIL,
-  REMINDER_EMPTY_HEADLINE,
-  REMINDER_SNOOZE_LABEL,
-  REMINDER_UNKNOWN_CHANNEL_LABEL,
+  REMINDER_COMPLETE_CONFIRM_DETAIL_KEY,
+  REMINDER_COMPLETE_CONFIRM_TITLE_KEY,
+  REMINDER_COMPLETE_KEY,
+  REMINDER_CUSTOM_KEY,
+  REMINDER_DELETE_KEY,
+  REMINDER_EMPTY_DETAIL_KEY,
+  REMINDER_EMPTY_HEADLINE_KEY,
+  REMINDER_SNOOZE_KEY,
+  REMINDER_UNKNOWN_CHANNEL_KEY,
+  type ReminderPlainKey,
   type MessageReminder,
   type ReminderFailureVerb,
 } from "@momo/core/features/reminders/model";
@@ -53,7 +56,9 @@ import {
 } from "@momo/core/features/reminders/presets";
 import { RemindDialog } from "./RemindDialog";
 import { useReminderMutations, useReminders } from "./useReminders";
+import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // Reading this as: inbox docked reminder list for internal team users on
 // web+Tauri, density 7/10, motion 2/10. A5 draft-row grammar: flat rows,
@@ -78,11 +83,15 @@ export function RemindersPanel() {
   const { directory } = useDirectory(workspaceId);
   const offline = useOffline();
   const [snoozeTarget, setSnoozeTarget] = useState<MessageReminder | null>(null);
+  const [snoozeOpener, setSnoozeOpener] = useState<DialogFocusTarget | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MessageReminder | null>(null);
   const [completeTarget, setCompleteTarget] = useState<MessageReminder | null>(
     null
   );
-  const [actionError, setActionError] = useState<string | null>(null);
+  const formatMessage = useFormatMessage();
+  // 실패는 키로 쥔다: 띄워 둔 줄이 언어를 바꾸면 따라 바뀐다.
+  const [actionErrorKey, setActionErrorKey] = useState<ReminderPlainKey | null>(null);
+  const actionError = actionErrorKey === null ? null : formatMessage(actionErrorKey);
   const nowMs = Date.now();
 
   const channels = useMemo(
@@ -91,8 +100,8 @@ export function RemindersPanel() {
   );
   const labelFor = (channelId: string) => {
     const channel = channels.find((item) => uuidEq(item.id, channelId));
-    if (!channel) return REMINDER_UNKNOWN_CHANNEL_LABEL;
-    return channelLabel(channel, directory, session.member.id);
+    if (!channel) return formatMessage(REMINDER_UNKNOWN_CHANNEL_KEY);
+    return channelLabel(formatMessage, channel, directory, session.member.id);
   };
 
   const dialogOpen =
@@ -102,12 +111,12 @@ export function RemindersPanel() {
     work: () => Promise<unknown>,
     verb: ReminderFailureVerb
   ): Promise<boolean> => {
-    setActionError(null);
+    setActionErrorKey(null);
     try {
       await work();
       return true;
     } catch (error: unknown) {
-      setActionError(reminderFailureMessage(error, verb));
+      setActionErrorKey(reminderFailureKey(error, verb));
       return false;
     }
   };
@@ -127,8 +136,8 @@ export function RemindersPanel() {
   if (query.isError) {
     return (
       <InlineBanner
-        message={reminderLoadFailureMessage()}
-        actionLabel="다시 시도"
+        message={formatMessage(REMINDER_LOAD_FAILURE_KEY)}
+        actionLabel={formatMessage("common.action.retry")}
         onAction={() => void query.refetch()}
         testId="reminders-error"
       />
@@ -139,8 +148,8 @@ export function RemindersPanel() {
   if (!query.isLoading && reminders.length === 0) {
     return (
       <EmptyInvite
-        headline={REMINDER_EMPTY_HEADLINE}
-        detail={REMINDER_EMPTY_DETAIL}
+        headline={formatMessage(REMINDER_EMPTY_HEADLINE_KEY)}
+        detail={formatMessage(REMINDER_EMPTY_DETAIL_KEY)}
         testId="reminders-empty"
       />
     );
@@ -153,8 +162,8 @@ export function RemindersPanel() {
           {actionError && !dialogOpen && (
             <InlineBanner
               message={actionError}
-              actionLabel="닫기"
-              onAction={() => setActionError(null)}
+              actionLabel={formatMessage("common.action.close")}
+              onAction={() => setActionErrorKey(null)}
               testId="reminders-action-error"
             />
           )}
@@ -172,16 +181,17 @@ export function RemindersPanel() {
                   mutations.remove.isPending
                 }
                 onComplete={() => {
-                  setActionError(null);
+                  setActionErrorKey(null);
                   setCompleteTarget(reminder);
                 }}
                 onSnoozePreset={(id) => snoozePreset(reminder, id)}
-                onSnoozeCustom={() => {
-                  setActionError(null);
+                onSnoozeCustom={(opener) => {
+                  setActionErrorKey(null);
+                  setSnoozeOpener(opener);
                   setSnoozeTarget(reminder);
                 }}
                 onDelete={() => {
-                  setActionError(null);
+                  setActionErrorKey(null);
                   setDeleteTarget(reminder);
                 }}
               />
@@ -192,11 +202,12 @@ export function RemindersPanel() {
             onOpenChange={(open) => {
               if (!open) {
                 setSnoozeTarget(null);
-                setActionError(null);
+                setActionErrorKey(null);
               }
             }}
             mode="snooze"
-            preview={snoozeTarget ? reminderPreviewText(snoozeTarget) : undefined}
+            opener={snoozeOpener}
+            preview={snoozeTarget ? reminderPreviewText(formatMessage, snoozeTarget) : undefined}
             pending={mutations.snooze.isPending}
             error={actionError}
             onCommit={(dueAtMs) => {
@@ -215,46 +226,45 @@ export function RemindersPanel() {
             onOpenChange={(open) => {
               if (!open) {
                 setDeleteTarget(null);
-                setActionError(null);
+                setActionErrorKey(null);
               }
             }}
           >
-            <DialogContent data-testid="reminder-delete-dialog" className="gap-3 p-4">
-              <DialogTitle>이 알림을 지울까요?</DialogTitle>
-              <DialogDescription>
-                지운 알림은 되돌릴 수 없습니다. 원문 메시지는 그대로 있습니다.
-              </DialogDescription>
-              {actionError && (
-                <InlineBanner message={actionError} testId="reminder-delete-error" />
-              )}
-              <div className="flex justify-end gap-2 pt-1">
-                <Button
-                  variant="secondary"
-                  data-testid="reminder-delete-cancel"
-                  onClick={() => {
-                    setDeleteTarget(null);
-                    setActionError(null);
-                  }}
-                >
-                  취소
-                </Button>
-                <Button
-                  variant="destructive"
-                  data-testid="reminder-delete-commit"
-                  disabled={mutations.remove.isPending || offline}
-                  onClick={() => {
-                    if (deleteTarget === null) return;
-                    const id = deleteTarget.id;
-                    void run(() => mutations.remove.mutateAsync(id), "delete").then(
-                      (ok) => {
-                        if (ok) setDeleteTarget(null);
-                      }
-                    );
-                  }}
-                >
-                  {mutations.remove.isPending ? "지우는 중…" : REMINDER_DELETE_LABEL}
-                </Button>
-              </div>
+            <DialogContent data-testid="reminder-delete-dialog">
+              <DialogHeader
+                title={formatMessage("reminders.delete.title")}
+                description={formatMessage("reminders.delete.detail")}
+              />
+              <DialogBody>
+                {actionError && (
+                  <InlineBanner message={actionError} testId="reminder-delete-error" />
+                )}
+              </DialogBody>
+              <DialogFooter
+                cancelLabel={formatMessage("common.action.cancel")}
+                cancelTestId="reminder-delete-cancel"
+                onCancel={() => {
+                  setDeleteTarget(null);
+                  setActionErrorKey(null);
+                }}
+                primaryLabel={
+                  mutations.remove.isPending
+                    ? formatMessage("reminders.delete.pending")
+                    : formatMessage(REMINDER_DELETE_KEY)
+                }
+                primaryTone="destructive"
+                primaryDisabled={mutations.remove.isPending || offline}
+                primaryTestId="reminder-delete-commit"
+                onPrimary={() => {
+                  if (deleteTarget === null) return;
+                  const id = deleteTarget.id;
+                  void run(() => mutations.remove.mutateAsync(id), "delete").then(
+                    (ok) => {
+                      if (ok) setDeleteTarget(null);
+                    }
+                  );
+                }}
+              />
             </DialogContent>
           </Dialog>
           <Dialog
@@ -262,50 +272,48 @@ export function RemindersPanel() {
             onOpenChange={(open) => {
               if (!open) {
                 setCompleteTarget(null);
-                setActionError(null);
+                setActionErrorKey(null);
               }
             }}
           >
-            <DialogContent
-              data-testid="reminder-complete-dialog"
-              className="gap-3 p-4"
-            >
-              <DialogTitle>{REMINDER_COMPLETE_CONFIRM_TITLE}</DialogTitle>
-              <DialogDescription>{REMINDER_COMPLETE_CONFIRM_DETAIL}</DialogDescription>
-              {actionError && (
-                <InlineBanner
-                  message={actionError}
-                  testId="reminder-complete-error"
-                />
-              )}
-              <div className="flex justify-end gap-2 pt-1">
-                <Button
-                  variant="secondary"
-                  data-testid="reminder-complete-cancel"
-                  onClick={() => {
-                    setCompleteTarget(null);
-                    setActionError(null);
-                  }}
-                >
-                  취소
-                </Button>
-                <Button
-                  data-testid="reminder-complete-commit"
-                  disabled={mutations.complete.isPending || offline}
-                  onClick={() => {
-                    if (completeTarget === null) return;
-                    const id = completeTarget.id;
-                    void run(
-                      () => mutations.complete.mutateAsync(id),
-                      "complete"
-                    ).then((ok) => {
-                      if (ok) setCompleteTarget(null);
-                    });
-                  }}
-                >
-                  {mutations.complete.isPending ? "완료 중…" : REMINDER_COMPLETE_LABEL}
-                </Button>
-              </div>
+            <DialogContent data-testid="reminder-complete-dialog">
+              <DialogHeader
+                title={formatMessage(REMINDER_COMPLETE_CONFIRM_TITLE_KEY)}
+                description={formatMessage(REMINDER_COMPLETE_CONFIRM_DETAIL_KEY)}
+              />
+              <DialogBody>
+                {actionError && (
+                  <InlineBanner
+                    message={actionError}
+                    testId="reminder-complete-error"
+                  />
+                )}
+              </DialogBody>
+              <DialogFooter
+                cancelLabel={formatMessage("common.action.cancel")}
+                cancelTestId="reminder-complete-cancel"
+                onCancel={() => {
+                  setCompleteTarget(null);
+                  setActionErrorKey(null);
+                }}
+                primaryLabel={
+                  mutations.complete.isPending
+                    ? formatMessage("reminders.complete.pending")
+                    : formatMessage(REMINDER_COMPLETE_KEY)
+                }
+                primaryDisabled={mutations.complete.isPending || offline}
+                primaryTestId="reminder-complete-commit"
+                onPrimary={() => {
+                  if (completeTarget === null) return;
+                  const id = completeTarget.id;
+                  void run(
+                    () => mutations.complete.mutateAsync(id),
+                    "complete"
+                  ).then((ok) => {
+                    if (ok) setCompleteTarget(null);
+                  });
+                }}
+              />
             </DialogContent>
           </Dialog>
         </div>
@@ -317,9 +325,9 @@ export function RemindersPanel() {
 const overflowBowlClass =
   "rounded-md border border-line-strong bg-surface-raised p-px shadow-lg";
 const overflowTriggerClass =
-  "tap-target flex size-control items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring data-[state=open]:bg-surface-hover data-[state=open]:text-ink";
+  "tap-target rounded-sm text-ink-muted hover:text-ink data-[state=open]:bg-surface-hover data-[state=open]:text-ink";
 
-function ReminderRow({
+export function ReminderRow({
   reminder,
   channelLabel: sourceLabel,
   nowMs,
@@ -337,9 +345,12 @@ function ReminderRow({
   pending: boolean;
   onComplete: () => void;
   onSnoozePreset: (id: ReminderPresetId) => void;
-  onSnoozeCustom: () => void;
+  onSnoozeCustom: (opener: DialogFocusTarget | null) => void;
   onDelete: () => void;
 }) {
+  const formatMessage = useFormatMessage();
+  const menuLabel = formatMessage("reminders.row.menu");
+  const snoozeTriggerRef = useRef<HTMLButtonElement>(null);
   const hoverNone = useHoverNone();
   const [hovered, setHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
@@ -398,7 +409,7 @@ function ReminderRow({
                 className="min-w-0 truncate text-body font-semibold text-ink"
                 data-testid="reminder-row-preview"
               >
-                {reminderPreviewText(reminder)}
+                {reminderPreviewText(formatMessage, reminder)}
               </span>
               <span
                 className="min-w-0 truncate text-meta text-ink-muted"
@@ -424,7 +435,7 @@ function ReminderRow({
             data-numeric
             data-testid="reminder-row-due"
           >
-            {reminderDueLabel(reminder.dueAtMs, nowMs)}
+            {reminderDueLabel(formatMessage, reminder.dueAtMs, nowMs)}
           </span>
           <div
             className="flex w-overflow-bowl shrink-0 justify-end"
@@ -437,17 +448,18 @@ function ReminderRow({
                   onOpenChange={setMenuOpen}
                   modal={false}
                 >
-                  <Tooltip label="알림 메뉴" side="bottom">
+                  <Tooltip label={menuLabel} side="bottom">
                     <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label="알림 메뉴"
+                      <IconButton
+                        label={menuLabel}
+                        tooltip={false}
+                        size="md"
                         data-testid="reminder-row-menu"
                         data-row-action="primary"
                         className={overflowTriggerClass}
                       >
-                        <MoreHorizontal className="size-4" />
-                      </button>
+                        <MoreHorizontal className="size-4" aria-hidden="true" />
+                      </IconButton>
                     </DropdownMenuTrigger>
                   </Tooltip>
                   <DropdownMenuContent
@@ -461,7 +473,7 @@ function ReminderRow({
                       onSelect={onDelete}
                     >
                       <Trash2 className="size-4" aria-hidden="true" />
-                      {REMINDER_DELETE_LABEL}
+                      {formatMessage(REMINDER_DELETE_KEY)}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -479,18 +491,19 @@ function ReminderRow({
           onClick={onComplete}
           data-testid="reminder-complete"
         >
-          {REMINDER_COMPLETE_LABEL}
+          {formatMessage(REMINDER_COMPLETE_KEY)}
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
+              ref={snoozeTriggerRef}
               size="sm"
               variant="ghost"
               className="tap-target"
               disabled={offline || pending}
               data-testid="reminder-snooze"
             >
-              {REMINDER_SNOOZE_LABEL}
+              {formatMessage(REMINDER_SNOOZE_KEY)}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" data-testid="reminder-snooze-menu">
@@ -500,15 +513,15 @@ function ReminderRow({
                 data-testid={`reminder-snooze-${preset.id}`}
                 onSelect={() => onSnoozePreset(preset.id)}
               >
-                {preset.label}
+                {formatMessage(preset.labelKey)}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               data-testid="reminder-snooze-custom"
-              onSelect={onSnoozeCustom}
+              onSelect={() => onSnoozeCustom(snoozeTriggerRef.current)}
             >
-              {REMINDER_CUSTOM_LABEL}
+              {formatMessage(REMINDER_CUSTOM_KEY)}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

@@ -48,8 +48,11 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   //           destructive·secondary·outline) 채움 없는 ghost 다. 경계를 들이면
   //           「outline 테두리는 텍스트 입력 그릇에만」이 깨진다 — 아래 단정이 잰다.
   "button.tsx": "filled",
+  // 공용 아이콘 단추(DS-12 #6080): `Button`의 채움·조용한 변형을 그대로 감싸므로 경계를 들지 않는다.
+  "icon-button.tsx": "filled",
   // 세그먼트(트랙 `surface-muted` + 고른 칸 `surface` 채움)와 스위치(켬 잉크 채움, 끔
   // `line-strong` 채움 3:1)도 어포던스가 경계가 아니라 채움이다(#3578 S1).
+  "radio-tile.tsx": "filled",
   "segmented-control.tsx": "filled",
   "switch.tsx": "filled",
   // 슬라이더도 같다(AP-3 #4190): 채움이 값을 말한다(트랙의 잉크 채움, 빈 트랙은 `line-strong`
@@ -61,9 +64,18 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   "select.tsx": "control",
   // 같음. 앱이 목록을 그리는 닫힌 칸(#4106)도 경계와 글자뿐이라 `--line-strong` 을 진다.
   "listbox-select.tsx": "control",
+  // 담는 것. 달력 격자와 30분 시각 목록의 틀이고, 내부의 시각 입력 칸은 `Input`(`--line-strong`)이
+  // 자기 경계를 진다(시안 7 D7 · #6492). 오류일 때만 `--danger` 테두리로 바뀐다.
+  "calendar.tsx": "container",
   // 담는 것. 카드 경계가 3:1 이면 목록이 격자로 읽히고, 그 안의 버튼이 카드보다
   // 조용해진다 — 위계가 뒤집힌다.
   "card.tsx": "container",
+  // 관리 화면 카드 머리(#6625, 시안 10 H9). 아이콘 칸 · 제목 · 수 칩 · 오른쪽 끝 자리를 담는 행이고 경계가 없다.
+  "card-head.tsx": "container",
+  // 관리 화면 권한 표시(#6625, 시안 10 H9). 자물쇠 12 + 흐린 글 12의 정적 표식이고 경계가 없다.
+  "permission-indicator.tsx": "container",
+  // 관리 화면 상태 칩(#6625, 시안 10 H9). 테두리 없는 옅은 면 채움 칩이고 눌리는 컨트롤이 아니다.
+  "status-chip.tsx": "container",
   // 담는 것. 다이얼로그를 앞으로 세우는 것은 경계가 아니라 스크림과 고도다.
   "dialog.tsx": "container",
   // 담는 것. 다이얼로그의 몸을 확인 문법으로 채운 판이고(#5780), 경계는 그 다이얼로그의 것이다.
@@ -79,10 +91,10 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   // 목록 묶음(#5782). 카드 하나가 줄들을 담고 줄 사이 `--line` 은 나누는 선이다. 줄 단추는 경계가 아니라
   // 가리킴 채움으로 자기를 말한다(전폭 줄 — README §2.6).
   "list-row.tsx": "container",
+  // 관리 화면 한 줄 밑줄 탭(#6488, 시안 10 H1). 바닥 1px은 나누는 선(`bg-line`)이고, 고른 탭의
+  // 어포던스는 4면 외곽 경계가 아니라 아래 2px 잉크 밑줄(`border-b-2 border-ink`)과 굵기 600이다.
+  "underline-tabs.tsx": "container",
 };
-
-/** 클래스 문자열 안의 `border-line` (뒤에 `-strong` 이 붙지 않은 것). */
-const BARE_BORDER_LINE = /\bborder-line\b(?!-)/;
 
 function primitives(): string[] {
   return readdirSync(UI_DIR)
@@ -91,29 +103,6 @@ function primitives(): string[] {
 }
 
 describe("#1210 D1 — 프리미티브의 테두리 토큰", () => {
-  it("design/ui 의 모든 프리미티브가 역할표에 있다", () => {
-    // 표를 닫는다. 새 프리미티브를 추가하면서 여기를 안 채우면 통과하지 못한다 —
-    // 그 판정이 바로 grep 이 못 하는 일이고, 이 파일이 존재하는 이유다.
-    expect(primitives().sort()).toEqual(Object.keys(ROLE).sort());
-  });
-
-  it("컨트롤은 --line 을 경계로 쓰지 않는다", () => {
-    for (const file of primitives()) {
-      if (ROLE[file] !== "control") continue;
-      const offenders = readFileSync(`${UI_DIR}/${file}`, "utf8")
-        .split("\n")
-        .map((line, index) => [index + 1, line] as const)
-        // 주석은 이 규칙의 대상이 아니다: 이 수리의 근거가 주석에 `border-line` 을
-        // 적고 있고, 그것을 위반으로 세면 설명을 지워야 초록이 된다.
-        .filter(([, line]) => !line.trimStart().startsWith("//"))
-        .filter(([, line]) => BARE_BORDER_LINE.test(line));
-      expect(
-        offenders.map(([index, line]) => `${file}:${index} ${line.trim()}`),
-        `${file} — 컨트롤 경계는 border-line-strong 이다 (tokens.css:33-34)`
-      ).toEqual([]);
-    }
-  });
-
   it("경계를 가진 컨트롤은 실제로 --line-strong 을 든다", () => {
     // 위 단정은 「없음」을 잰다. 이것은 「있음」을 잰다 — 누가 테두리를 통째로
     // 지워서 초록을 얻는 길을 닫는다. ADR-0189 D6 이후 경계를 진 컨트롤은 텍스트

@@ -1,3 +1,5 @@
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { describe, expect, it } from "vitest";
 import {
   agentRunLedgerFromWire,
@@ -17,6 +19,8 @@ import {
   runStatusText,
   wantsDoorbellFact,
 } from "./runStatusLine";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 const T = 1_800_000_000_000;
 const SEC = 1000;
@@ -48,13 +52,14 @@ function ev(kind: AgentRunLedgerEvent["kind"], atMs: number, code?: string): Age
 describe("보낸 메시지 아래 상태 줄 (#3824)", () => {
   it("받았어요 → 깨우는 신호 보냄 → 가져감 → 작업 중 → 결과 순으로 자란다", () => {
     const bell = doorbellFactOf([ev("queued", T), ev("doorbell_rung", T + 300, "leading_ok")]);
-    const queued = runStatusLine(progress(), null, T + 400);
+    const queued = runStatusLine(ko, progress(), null, T + 400);
     expect(runStatusText(queued)).toBe("받았어요 · 방금 들어왔어요");
 
-    const woken = runStatusLine(progress(), bell, T + 2 * SEC);
+    const woken = runStatusLine(ko, progress(), bell, T + 2 * SEC);
     expect(runStatusText(woken)).toBe("받았어요 → 깨우는 신호 보냄 · 2초째 기다려요");
 
     const claimed = runStatusLine(
+      ko,
       progress({ phase: "claimed", leaseState: "live", claimedAtMs: T + 5 * SEC }),
       bell,
       T + 6 * SEC
@@ -62,6 +67,7 @@ describe("보낸 메시지 아래 상태 줄 (#3824)", () => {
     expect(claimed.steps.map((s) => s.key)).toEqual(["received", "woken", "claimed"]);
 
     const running = runStatusLine(
+      ko,
       progress({
         phase: "running",
         status: "running",
@@ -78,6 +84,7 @@ describe("보낸 메시지 아래 상태 줄 (#3824)", () => {
     );
 
     const done = runStatusLine(
+      ko,
       progress({
         phase: "succeeded",
         status: "succeeded",
@@ -94,6 +101,7 @@ describe("보낸 메시지 아래 상태 줄 (#3824)", () => {
 
   it("옛 서버(깨우는 신호 행 없음)에서는 그 단계를 빼고 잇는다", () => {
     const line = runStatusLine(
+      ko,
       progress({ phase: "running", status: "running", leaseState: "live", claimedAtMs: T, startedAtMs: T, lastEventAtMs: T }),
       doorbellFactOf([ev("queued", T), ev("claimed", T)]),
       T + 2 * MIN
@@ -103,6 +111,7 @@ describe("보낸 메시지 아래 상태 줄 (#3824)", () => {
 
   it("닿지 않은 신호는 닿지 않았다고 말한다", () => {
     const line = runStatusLine(
+      ko,
       progress(),
       doorbellFactOf([ev("doorbell_rung", T + 1, "leading_ok"), ev("doorbell_rung", T + 2, "trailing_failed")]),
       T + 3 * SEC
@@ -112,6 +121,7 @@ describe("보낸 메시지 아래 상태 줄 (#3824)", () => {
 
   it("승인 필요는 사람의 일이고 아무도 안 가져간 채 끝난 run에는 가져감이 없다", () => {
     const waiting = runStatusLine(
+      ko,
       progress({ phase: "awaiting_approval", status: "awaiting_approval", claimedAtMs: T, startedAtMs: T }),
       null,
       T + MIN
@@ -119,6 +129,7 @@ describe("보낸 메시지 아래 상태 줄 (#3824)", () => {
     expect(waiting.needsHuman).toBe(true);
     expect(waiting.steps.at(-1)?.text).toBe("승인 필요");
     const expired = runStatusLine(
+      ko,
       progress({ phase: "timed_out", status: "timed_out", endReason: "unclaimed_expired", finishedAtMs: T + 30 * MIN }),
       null,
       T + 99 * MIN
@@ -148,7 +159,7 @@ describe("원장: 깨우는 신호와 모르는 종류 (#3824)", () => {
       ev("doorbell_rung", T + 3, "urgent_ok"),
       ev("doorbell_rung", T + 4, "trailing_failed"),
       ev("claimed", T + 5),
-    ]);
+    ], ko);
     expect(rows.map((r) => [r.text, r.count ?? 1, r.tone])).toEqual([
       ["요청이 들어왔어요", 1, "neutral"],
       [DOORBELL_SENT_TEXT, 3, "neutral"],
@@ -170,7 +181,7 @@ describe("원장: 깨우는 신호와 모르는 종류 (#3824)", () => {
     });
     expect(ledger.events.map((e) => e.kind)).toEqual(["queued", "unknown", "unknown", "claimed"]);
     expect(ledger.events[1]?.rawKind).toBe("future_kind");
-    const rows = ledgerRows(ledger.events);
+    const rows = ledgerRows(ledger.events, ko);
     expect(rows.map((r) => r.text)).toEqual([
       "요청이 들어왔어요",
       LEDGER_UNKNOWN_TEXT,

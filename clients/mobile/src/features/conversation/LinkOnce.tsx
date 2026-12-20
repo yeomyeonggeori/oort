@@ -7,6 +7,7 @@ import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {font, line, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {Sentence} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
+import { useFormatMessage } from '../../i18n/useFormatMessage';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 
 // =============================================================================
@@ -56,6 +57,7 @@ export function LinkOnce({
   testIDPrefix?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const [copied, setCopied] = useState(false);
   // 되돌리는 타이머는 끄는 자리가 필요하다 — 복사하고 바로 대화를 닫으면 이
   // 컴포넌트는 사라지는데 1.5초 뒤 타이머는 살아 있다(`CodeCopyButton` 과 같은 이유).
@@ -97,11 +99,12 @@ export function LinkOnce({
           // 「코드 복사하기」와 같은 규칙). 무엇을 복사하는지는 「링크」까지만
           // 말한다: 값의 갈래(`kind`)는 이 빌드가 해석하지 않는 서버 낱말이고,
           // 「초대 링크」라고 단정하면 다음 행동(웹훅 자격)에서 거짓이 된다.
-          accessibilityLabel={copied ? '링크 복사됨' : '링크 복사하기'}
+          accessibilityLabel={formatMessage(copied ? 'chat.copy.linkCopied' : 'chat.copy.link',
+          )}
           onPress={onCopy}
           style={({pressed}) => [styles.copy, pressed && styles.pressed]}
           testID={`${testIDPrefix}-link-once-copy`}>
-          <Sentence style={styles.copyLabel}>{copied ? '복사됨' : '복사하기'}</Sentence>
+          <Sentence style={styles.copyLabel}>{formatMessage(copied ? 'chat.copy.copied' : 'chat.copy.action')}</Sentence>
         </Pressable>
       </View>
     </View>

@@ -5,6 +5,9 @@ import {
   type AgentLivenessState,
 } from "../../lib/api";
 import { WireShapeError } from "../../lib/wire";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { createMessageCopy } from "../../testkit";
+import { agentLivenessDot } from "../presence/statusDot";
 import * as liveness from "./liveness";
 import {
   canOfferWake,
@@ -15,6 +18,9 @@ import {
   toolErrorText,
   wakeCooldownLabel,
   wakeFailureText,
+  wakeLabel,
+  wakeLimitedText,
+  wakeRequestedSentence,
 } from "./liveness";
 
 const NOW = 1_800_000_000_000;
@@ -168,5 +174,76 @@ describe("보는 사람에게 맞춘 톤 (#3964): 경고는 할 수 있는 사�
     expect(mayActOnLiveness("member")).toBe(false);
     expect(mayActOnLiveness("guest")).toBe(false);
     expect(mayActOnLiveness(undefined)).toBe(false);
+  });
+});
+
+describe("생존 라벨 다국어 (#5800): 영어 화면에서 한글이 남지 않는다", () => {
+  const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+
+  it("8개 상태 모두 text·short·meaning 에 한글이 없고 경과 시간도 영어다", () => {
+    const states: AgentLivenessState[] = [
+      "responsive",
+      "alive_idle",
+      "work_waiting",
+      "woken_not_collected",
+      "unresponsive",
+      "quiet",
+      "error",
+      "inactive",
+    ];
+    for (const state of states) {
+      const v = livenessView({ state, lastSignalAtMs: NOW - 3 * MIN }, NOW, en);
+      expect(v.text, state).not.toMatch(/[가-힣]/);
+      expect(v.short, state).not.toMatch(/[가-힣]/);
+      expect(v.meaning, state).not.toMatch(/[가-힣]/);
+    }
+    expect(livenessView({ state: "responsive", lastSignalAtMs: NOW - 20_000 }, NOW, en).text).toBe(
+      "Responded just now"
+    );
+    expect(livenessView({ state: "responsive", lastSignalAtMs: NOW - 3 * MIN }, NOW, en).text).toBe(
+      "Responded 3 min ago"
+    );
+    expect(livenessView({ state: "unresponsive", lastSignalAtMs: NOW - 95 * MIN }, NOW, en).text).toBe(
+      "No response for 1 h"
+    );
+    expect(livenessView({ state: "quiet", lastSignalAtMs: NOW - 48 * 60 * MIN }, NOW, en).text).toBe(
+      "Quiet · Last response 2 d ago"
+    );
+  });
+
+  it("agentLivenessDot 도 formatMessage 를 넘기면 영어 낱말과 뜻을 돌려준다", () => {
+    const dot = agentLivenessDot({ state: "alive_idle", lastSignalAtMs: NOW - 2 * MIN }, NOW, true, en);
+    expect(dot.label).toBe("Alive · Idle");
+    expect(dot.label).not.toMatch(/[가-힣]/);
+    expect(dot.meaning).not.toMatch(/[가-힣]/);
+  });
+
+  it("#6473: 다시 깨우기 단추·접수·쿨다운·한도·거절 문장이 영어 사전에서 나온다", () => {
+    const samples = [
+      wakeLabel(en),
+      wakeRequestedSentence(en),
+      wakeCooldownLabel(NOW + 45_000, NOW, en) ?? "",
+      wakeCooldownLabel(NOW + 180_000, NOW, en) ?? "",
+      wakeLimitedText(45, en),
+      wakeLimitedText(45, en, true),
+      wakeLimitedText(120, en),
+      wakeLimitedText(120, en, true),
+      wakeFailureText(new ApiError(404, "not found"), en),
+      wakeFailureText(new ApiError(409, "conflict"), en),
+      wakeFailureText(new ApiError(403, "forbidden"), en),
+      wakeFailureText(new Error("boom"), en),
+    ];
+    for (const s of samples) {
+      expect(s.length).toBeGreaterThan(0);
+      expect(s).not.toMatch(/[가-힣]/);
+    }
+    expect(wakeLabel(en)).toBe("Wake again");
+    expect(wakeCooldownLabel(NOW + 45_000, NOW, en)).toBe("You can wake it again in 45 seconds");
+    expect(wakeCooldownLabel(NOW + 180_000, NOW, en)).toBe("You can wake it again in 3 minutes");
+    expect(wakeLimitedText(120, en)).toBe("Hourly wake limit reached.");
+    expect(wakeLimitedText(120, en, true)).toBe("Hourly wake limit reached");
+    expect(wakeFailureText(new ApiError(409, "conflict"), en)).toBe(
+      "Can't wake it. The connection is off or no doorbell is registered."
+    );
   });
 });

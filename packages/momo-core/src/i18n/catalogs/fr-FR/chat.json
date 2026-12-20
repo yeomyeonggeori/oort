@@ -1,0 +1,15 @@
+{
+  "chat.typing.one": "{name} est en train d'écrire",
+  "chat.typing.two": "{name} et {second} sont en train d'écrire",
+  "chat.typing.many": "{name} et {count, plural, one {# autre} other {# autres}} sont en train d'écrire",
+  "chat.personalCall.destination": "Votre Mac · {host} · {tool}",
+  "chat.personalCall.openDeviceSettings": "Ouvrir Réglages › Appareils",
+  "chat.row.reactionMore": "{count, plural, one {+#} other {+#}}",
+  "chat.row.reactionMoreLabel": "{count, plural, one {Afficher # réaction de plus} other {Afficher # réactions de plus}}",
+  "chat.row.reactionCollapse": "Réduire",
+  "chat.row.reactionCollapseLabel": "Réduire les réactions",
+  "chat.timeline.agentFallback": "Agent",
+  "chat.menu.media": "Photos et vidéos",
+  "chat.menu.openMediaHint": "Ouvre la liste des photos et vidéos de cette conversation.",
+  "chat.info.mediaHint": "Voir toutes les photos et vidéos de cette conversation."
+}

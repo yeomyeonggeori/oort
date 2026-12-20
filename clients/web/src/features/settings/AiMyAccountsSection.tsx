@@ -7,7 +7,7 @@ import type {
 } from "@momo/core/features/hostedAgents/detect";
 import {
   AI_CONNECT_ROW_COPY,
-  AI_CONNECT_SERVER_OFF_NOTE,
+  AI_CONNECT_SERVER_OFF_NOTE_KEY,
   harnessPill,
   type HarnessPill,
 } from "@momo/core/features/onboarding/aiConnect";
@@ -24,6 +24,9 @@ import {
   type MyAccountRow,
 } from "@momo/core/features/settings/harnessProfiles";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
+import { Tooltip } from "@/design/ui/tooltip";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -68,10 +71,10 @@ import {
   AiSource,
 } from "./aiAccountsParts";
 import {
-  MY_ACCOUNTS_BROWSER_LINE,
-  MY_ACCOUNTS_DENIED_DETAIL,
-  MY_ACCOUNTS_EMPTY_DETAIL,
-  MY_ACCOUNTS_EMPTY_LINE,
+  MY_ACCOUNTS_BROWSER_LINE_KEY,
+  MY_ACCOUNTS_DENIED_DETAIL_KEY,
+  MY_ACCOUNTS_EMPTY_DETAIL_KEY,
+  MY_ACCOUNTS_EMPTY_LINE_KEY,
   myAccountsBrowserTab,
   readHiddenDefaults,
   readProbeFixture,
@@ -105,21 +108,21 @@ import {
 
 export const MY_ACCOUNTS_HEADING_ID = "ai-my-accounts-title";
 
-const OWN_ACCOUNT_FOOT =
-  "본인 계정만 추가하세요. 이 계정은 이 맥에서 나만 써요. 팀 에이전트는 이 계정을 쓰지 않아요.";
-
 const PROFILES_KEY = ["local", "harness-profiles"] as const;
 
 export function AiMyAccountsSection({
   onAddApiKey,
-  title = "내 AI 계정",
-  scope = "이 맥",
+  title,
+  scope,
 }: {
   /** 운영자면 팀 AI 키 절의 키 폼을 연다. 없으면 추가 창의 API 키 선택이 잠긴다. */
   onAddApiKey?: () => void;
   title?: string;
   scope?: string;
 }) {
+  const formatMessage = useFormatMessage();
+  const resolvedTitle = title ?? formatMessage("settings.aiAccounts.title");
+  const resolvedScope = scope ?? formatMessage("settings.aiAccounts.scopeThisMac");
   const state = useSubscriptionEntryState();
   const browserTab = myAccountsBrowserTab(state, IS_TAURI);
   useReentryFocusReturn();
@@ -128,28 +131,28 @@ export function AiMyAccountsSection({
     <AiSection labelledBy={MY_ACCOUNTS_HEADING_ID} testId="ai-my-accounts">
       <AiSectionHead
         id={MY_ACCOUNTS_HEADING_ID}
-        title={title}
-        scope={scope}
+        title={resolvedTitle}
+        scope={resolvedScope}
       />
       {state === "pending" && !browserTab ? (
         <Skeleton ready={false} rows={1} className="py-3" />
       ) : browserTab ? (
         <AiLineRow testId="subscription-entry" surface="desktop-only" last>
           <span data-testid="subscription-entry-detail">
-            {MY_ACCOUNTS_BROWSER_LINE}
+            {formatMessage(MY_ACCOUNTS_BROWSER_LINE_KEY)}
           </span>
         </AiLineRow>
       ) : state === "rows" ? (
         <MyAccountRows onAddApiKey={onAddApiKey} />
       ) : (
         <AiLineRow testId="subscription-entry" surface={state} last>
-          <span>{MY_ACCOUNTS_EMPTY_LINE}</span>
+          <span>{formatMessage(MY_ACCOUNTS_EMPTY_LINE_KEY)}</span>
           {state === "server-off" && (
             <span
               className="text-meta text-ink-muted"
               data-testid="subscription-entry-detail"
             >
-              {AI_CONNECT_SERVER_OFF_NOTE}
+              {formatMessage(AI_CONNECT_SERVER_OFF_NOTE_KEY)}
             </span>
           )}
           {state === "denied" && (
@@ -157,7 +160,7 @@ export function AiMyAccountsSection({
               className="text-meta text-ink-muted"
               data-testid="subscription-entry-detail"
             >
-              {MY_ACCOUNTS_DENIED_DETAIL}
+              {formatMessage(MY_ACCOUNTS_DENIED_DETAIL_KEY)}
             </span>
           )}
         </AiLineRow>
@@ -208,9 +211,10 @@ function profileKey(profile: HarnessProfileRef): string {
 }
 
 function MyAccountRows({ onAddApiKey }: { onAddApiKey?: () => void }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const probeFixture = readProbeFixture();
-  const profilesFixture = readProfilesFixture();
+  const profilesFixture = readProfilesFixture(formatMessage);
   const unlinkFixture = readUnlinkFixture();
   // design 캡처: `?aiLogin=waiting` 이면 로그인 모달을 PTY 없이 그 상태로 그린다.
   const loginFixture =
@@ -260,7 +264,7 @@ function MyAccountRows({ onAddApiKey }: { onAddApiKey?: () => void }) {
     "harness" | "profile"
   > | null>(
     unlinkFixture && profilesFixture
-      ? { harness: "claude", profile: "회사" }
+      ? { harness: "claude", profile: formatMessage("settings.aiAccounts.demoLabelWork") }
       : null,
   );
   const addRef = useRef<HTMLButtonElement>(null);
@@ -410,17 +414,20 @@ function MyAccountRows({ onAddApiKey }: { onAddApiKey?: () => void }) {
           surface="rows"
           action={<AddButton ref={addRef} onClick={openAdd} />}
         >
-          <span>{MY_ACCOUNTS_EMPTY_LINE}</span>
+          <span>{formatMessage(MY_ACCOUNTS_EMPTY_LINE_KEY)}</span>
           <span
             className="text-meta text-ink-muted"
             data-testid="subscription-entry-detail"
           >
-            {MY_ACCOUNTS_EMPTY_DETAIL}
+            {formatMessage(MY_ACCOUNTS_EMPTY_DETAIL_KEY)}
           </span>
         </AiLineRow>
       ) : (
         <>
-          <ul className="flex min-w-0 flex-col" aria-label="이 맥의 구독 계정">
+          <ul
+            className="flex min-w-0 flex-col"
+            aria-label={formatMessage("settings.aiAccounts.listLabel")}
+          >
             {rows.map((row) => {
               const probe =
                 row.profile === null
@@ -464,7 +471,7 @@ function MyAccountRows({ onAddApiKey }: { onAddApiKey?: () => void }) {
               className="text-meta text-ink-muted"
               data-testid="subscription-entry-detail"
             >
-              같은 CLI의 다른 계정도 이 맥에서 붙일 수 있어요.
+              {formatMessage("settings.aiAccounts.addAnotherHint")}
             </span>
           </AiLineRow>
         </>
@@ -484,10 +491,10 @@ function MyAccountRows({ onAddApiKey }: { onAddApiKey?: () => void }) {
       )}
       {noCli && (
         <p className="break-keep pt-2 text-meta text-ink-muted" role="status" data-testid="my-account-no-cli">
-          이 맥에서 Claude Code나 Codex 설치를 찾지 못했어요. 설치한 뒤 다시 열어 주세요.
+          {formatMessage("settings.aiAccounts.noCliInstalled")}
         </p>
       )}
-      <AiFoot>{OWN_ACCOUNT_FOOT}</AiFoot>
+      <AiFoot>{formatMessage("settings.aiAccounts.ownAccountFoot")}</AiFoot>
 
       <AddSubscriptionDialog
         open={adding !== null}
@@ -565,17 +572,18 @@ function MyAccountRows({ onAddApiKey }: { onAddApiKey?: () => void }) {
 
 const AddButton = forwardRef<HTMLButtonElement, { onClick: () => void }>(
   function AddButton({ onClick }, ref) {
+    const formatMessage = useFormatMessage();
     return (
       <Button
         ref={ref}
         type="button"
         size="sm"
-      variant="outline"
+      variant="secondary"
         className="tap-target"
         onClick={onClick}
         data-testid="subscription-entry-open"
       >
-        AI 계정 추가
+        {formatMessage("settings.aiAccounts.addButton")}
       </Button>
     );
   },
@@ -595,8 +603,12 @@ function MyAccountRowView({
   onDestructive: (opener: HTMLElement | null) => void;
 }) {
   // 판정은 코어 한 곳(#2941): 채팅 연결 카드의 같은 줄과 같은 알약이다.
-  const view = harnessPillView(pill);
+  const formatMessage = useFormatMessage();
+  const view = harnessPillView(formatMessage, pill);
   const title = myAccountRowTitle(row);
+  const moreLabel = formatMessage("settings.aiAccounts.moreLabel", { title });
+  const loginActionLabel =
+    row.profile === null ? formatMessage("settings.aiAccounts.login") : RELOGIN_LABEL;
   const moreRef = useRef<HTMLButtonElement>(null);
   const testId =
     row.profile === null
@@ -613,13 +625,13 @@ function MyAccountRowView({
       data-kind={row.kind}
     >
       <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-0">
-        <AiLogo mark={AI_CONNECT_ROW_COPY[row.harness].mark} />
+        <AiLogo mark={formatMessage(AI_CONNECT_ROW_COPY[row.harness].markKey)} />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="break-keep text-body font-semibold text-ink [overflow-wrap:anywhere]">
             {title}
           </span>
           <span className="truncate text-meta text-ink-muted">
-            <AiSource>구독</AiSource>
+            <AiSource>{formatMessage("settings.aiAccounts.sourceSubscription")}</AiSource>
             {myAccountRowDetail(row)}
           </span>
         </div>
@@ -636,25 +648,31 @@ function MyAccountRowView({
             size="sm"
             // 로그인 필요 줄의 회복 행동은 한 무게(시안 §3 `.btn pri`). 「구독 추가」는 윤곽 보조다.
             className="tap-target shrink-0"
-            aria-label={`${title} ${row.profile === null ? "로그인" : RELOGIN_LABEL}`}
+            aria-label={formatMessage("settings.aiAccounts.loginAriaLabel", {
+              title,
+              action: loginActionLabel,
+            })}
             onClick={onLogin}
             data-testid={`${testId}-login`}
           >
-            {row.profile === null ? "로그인" : RELOGIN_LABEL}
+            {loginActionLabel}
           </Button>
         )}
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              ref={moreRef}
-              type="button"
-              aria-label={`${title} 더 보기`}
-              className="ai-more tap-target press grid shrink-0 place-items-center rounded-md text-icon hover:bg-surface-hover focus-visible:focus-ring"
-              data-testid={moreTestId}
-            >
-              <MoreHorizontal className="size-4" aria-hidden="true" />
-            </button>
-          </DropdownMenuTrigger>
+          <Tooltip label={moreLabel} side="bottom">
+            <DropdownMenuTrigger asChild>
+              <IconButton
+                ref={moreRef}
+                size="sm"
+                label={moreLabel}
+                tooltip={false}
+                className="ai-more tap-target rounded-md text-icon"
+                data-testid={moreTestId}
+              >
+                <MoreHorizontal className="size-4" aria-hidden="true" />
+              </IconButton>
+            </DropdownMenuTrigger>
+          </Tooltip>
           <DropdownMenuContent align="end" data-testid={`${testId}-menu`}>
             {row.profile !== null && (
               <DropdownMenuItem

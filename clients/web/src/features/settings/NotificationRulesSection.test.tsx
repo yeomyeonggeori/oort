@@ -191,8 +191,8 @@ function sessionValue(): SessionContextValue {
         id: MEMBER_ID,
         workspaceId: WS,
         kind: "human",
-        displayName: "곽성재",
-        handle: "seongjae",
+        displayName: "한지후",
+        handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
     },
@@ -237,7 +237,7 @@ describe("NotificationRulesSection DND regression", () => {
   // `{dnd: true}` 를 곧바로 보냈고, 그 기한 없는 켜짐이 15일 동안 풀리지 않았다.
   it("스위치를 켜려 하면 쓰지 않고 기한 다이얼로그를 연다", async () => {
     freezeClock();
-    const host = await mountSection();
+    const host = await mountSection(false, true);
     await vi.waitFor(() => {
       expect(
         host.querySelector('[data-testid="notification-rules-dnd"]')
@@ -256,7 +256,7 @@ describe("NotificationRulesSection DND regression", () => {
 
   it("기한을 고르고 확인하면 {dnd, dndUntilMs} 만 PATCH 로 보내고 스위치가 켜진다 (#3042)", async () => {
     freezeClock();
-    const host = await mountSection();
+    const host = await mountSection(false, true);
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="notification-rules-dnd"]')).not.toBeNull();
     });
@@ -344,7 +344,7 @@ describe("NotificationRulesSection DND regression", () => {
   it("기한이 있는 행은 기한과 「기한 바꾸기」를 보이고, 누르면 지금 기한을 말하는 다이얼로그가 열린다", async () => {
     stored = { dnd: true, mentionOverridesMute: false, dndUntilMs: at(16, 21, 30) };
     freezeClock();
-    const host = await mountSection();
+    const host = await mountSection(false, true);
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="notification-rules-until"]')).not.toBeNull();
     });
@@ -372,7 +372,7 @@ describe("NotificationRulesSection DND regression", () => {
   it("기한 없는 행은 「기한 없음 · 기한 정하기」 단추로 보이고, 눌러 기한을 걸 수 있다", async () => {
     stored = { dnd: true, mentionOverridesMute: false };
     freezeClock();
-    const host = await mountSection();
+    const host = await mountSection(false, true);
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="notification-rules-until"]')).not.toBeNull();
     });
@@ -426,7 +426,7 @@ describe("NotificationRulesSection DND regression", () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
     expect(q("notification-rules-dnd")!.getAttribute("aria-checked")).toBe("true");
-    expect(q("notification-rules-until")!.textContent).toContain("오후 9:00까지");
+    expect(q("notification-rules-until")!.textContent).toContain("Until 9:00 PM");
   });
 
   it("기한이 아직 오지 않았으면 다시 묻지 않는다", async () => {
@@ -451,7 +451,7 @@ describe("NotificationRulesSection DND regression", () => {
     await pauseWith("2h");
 
     await vi.waitFor(() => {
-      expect(q("notification-rules-until")!.textContent).toContain("오후 11:07까지");
+      expect(q("notification-rules-until")!.textContent).toContain("Until 11:07 PM");
     });
     expect(q("notification-rules-dnd")!.getAttribute("aria-checked")).toBe("true");
   });
@@ -459,7 +459,7 @@ describe("NotificationRulesSection DND regression", () => {
   it("기한을 거는 쓰기가 실패하면 다이얼로그가 이유를 말하고 스위치는 꺼진 채다", async () => {
     freezeClock();
     patchNotificationRules.mockRejectedValue(new ApiError(500, "boom"));
-    const host = await mountSection();
+    const host = await mountSection(false, true);
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="notification-rules-dnd"]')).not.toBeNull();
     });
@@ -505,7 +505,7 @@ describe("NotificationRulesSection DND regression", () => {
   });
 
   it("names the server-vs-device split in copy", async () => {
-    const host = await mountSection();
+    const host = await mountSection(false, true);
     await vi.waitFor(() => {
       expect(
         host.querySelector('[data-testid="notification-rules"]')
@@ -533,7 +533,7 @@ describe("NotificationRulesSection DND regression", () => {
   // 붙이지 않고, 다시 시도해도 실패가 보장된 단추도 없다.
   it("403이면 사람 멤버만 정할 수 있다고 말하고 다시 시도 단추를 두지 않는다", async () => {
     fetchNotificationRules.mockRejectedValue(new ApiError(403, "active human membership required"));
-    const host = await mountSection();
+    const host = await mountSection(false, true);
     await vi.waitFor(() => {
       expect(host.querySelector('[data-testid="notification-rules-error"]')).not.toBeNull();
     });
@@ -644,7 +644,7 @@ describe("NotificationRulesSection DND regression", () => {
     });
     expect(q("notification-rules-dnd")!.getAttribute("aria-checked")).toBe("true");
     // 되돌린 켜짐에는 기한 줄도 함께 돌아와 있다.
-    expect(q("notification-rules-until")!.textContent).toContain("오후 9:30까지");
+    expect(q("notification-rules-until")!.textContent).toContain("Until 9:30 PM");
   });
 });
 

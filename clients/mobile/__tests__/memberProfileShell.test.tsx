@@ -23,6 +23,7 @@ import {
   __resetServerBaseCache,
   setServerBase,
 } from '../src/storage/serverBase';
+import { NON_SECRET_KEYS } from '../src/storage/kv';
 import { pinReduceMotion } from './fixtures/reduceMotion';
 
 // =============================================================================
@@ -206,18 +207,30 @@ afterEach(() => {
   queryClient = null;
 });
 
-/** 대화(`#general`)를 열고 세 줄이 서기를 기다린다. */
+/** 대화(`#general`)를 열고 세 줄이 서기를 기다린다. 기다리는 얼굴은 남의 글의 것이다 — 내 글 줄에는 얼굴이 없다(#6187). */
 async function openGeneral() {
   renderShell();
   await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
   fireEvent.press(screen.getByTestId(`sidebar-row-channel:${GENERAL}`));
   await waitFor(() =>
-    expect(screen.getByLabelText('이도현 프로필 보기')).toBeTruthy(),
+    expect(screen.getByLabelText('박서연 프로필 보기')).toBeTruthy(),
+  );
+}
+
+/**
+ * 「줄로 보기」 배치를 고른 폰(외양 레코드의 `bubble.layout`). 말풍선 배치의 내 글 줄에는 얼굴이 없어서(#6187 — 시안 6 B1 「내 얼굴을 눌러
+ * 내 프로필을 여는 길은 대화 안에서 없어져요」) 대화 안에서 내 얼굴을 누르는 길은 이 배치에만 남는다.
+ */
+function chooseRowLayout() {
+  mmkvStore.set(
+    NON_SECRET_KEYS.appearance,
+    JSON.stringify({ v: 2, scheme: 'light', theme: 'dawnsky', signal: null, density: 'comfortable', bubble: { layout: 'row' } }),
   );
 }
 
 describe('내 프로필 → 「설정 열기」 (#4319)', () => {
   it('대화 안에서 내 얼굴을 눌러 연 프로필의 「설정 열기」는 대화를 걷고 설정 페이지를 세운다', async () => {
+    chooseRowLayout();
     await openGeneral();
     expect(screen.getByTestId('composer-input')).toBeTruthy();
 
@@ -236,6 +249,7 @@ describe('내 프로필 → 「설정 열기」 (#4319)', () => {
   });
 
   it('설정 페이지를 닫으면 대화가 아니라 대화를 열던 홈으로 돌아온다', async () => {
+    chooseRowLayout();
     await openGeneral();
     fireEvent.press(screen.getByLabelText('이도현 프로필 보기'));
     fireEvent.press(screen.getByTestId('profile-open-settings'));

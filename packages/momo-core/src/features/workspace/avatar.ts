@@ -201,3 +201,65 @@ export const AVATAR_SHAPE = {
 export function avatarCarriesIdentityColor(kind: AvatarKind): boolean {
   return kind !== "unknown";
 }
+
+
+// =============================================================================
+// 기본 신원(코메토)의 얼굴 (#6826, ADR-0201 증보 2026-12-10 KM14)
+//
+// 기본 신원은 명부가 `defaultIdentity: true`로 가리키는 에이전트 한 명이다. 그 얼굴은 저장소에
+// 이미 있는 그림 둘 중 하나다:
+//   · 한 변이 `BRAND_FACE_MIN_SIZE`(32) 이상인 자리 → K6 배지(`badge`)
+//   · 그보다 작은 자리 → C2-04 작은 마크(`mark`). 32px 미만에서는 캐릭터의 눈과 말풍선 꼬리가
+//     읽히지 않는다(`docs/brand/kometto/faces/expressions.md` §3) — 그 자리에 캐릭터 그림 0.
+//
+// 판정은 **그려지는 실제 한 변(px/pt)**으로 한다. 자리 이름(「대화 줄」)으로 하면 대화 밀도가
+// 「촘촘하게」(28)일 때 대화 줄에 배지가 선다. 틀(둥근 사각)과 색은 지금 에이전트 규칙 그대로이고
+// (`AVATAR_SHAPE.agent`), 얼굴은 상태(`asleep`)에 따라 바뀌지 않는다(KM14-4) — 이 함수는
+// `asleep`을 읽지 않는다.
+//
+// 사진이 먼저다: 관리자가 사진을 올렸으면(`imageUrl` 또는 업로드 `contentPath`, 받는 중 포함)
+// 지금 규칙 그대로 사진이 서고 이 함수는 `null`이다 — 배지가 섰다가 사진으로 바뀌지 않는다.
+// =============================================================================
+
+/** 배지가 서는 가장 작은 한 변. 이 아래는 작은 마크다(KM14-1 · KM14-2). */
+export const BRAND_FACE_MIN_SIZE = 32;
+
+/** 기본 신원의 얼굴 그림 종류. */
+export type BrandFace = "badge" | "mark";
+
+/** 명부가 이 멤버를 기본 신원으로 가리키는가. 에이전트이고 값이 정확히 `true`일 때만. */
+export function isDefaultIdentity(member: RosterMember | null | undefined): boolean {
+  return member?.kind === "agent" && member.defaultIdentity === true;
+}
+
+/**
+ * 이 자리(한 변 `size`)에 기본 신원의 그림이 서는가, 선다면 어느 그림인가.
+ * `null`이면 지금 규칙 그대로(사진 · 이니셜)다.
+ */
+export function defaultIdentityFace(
+  member: RosterMember | null | undefined,
+  identity: Pick<AvatarIdentity, "imageUrl" | "contentPath">,
+  size: number
+): BrandFace | null {
+  if (!isDefaultIdentity(member)) return null;
+  if (identity.imageUrl !== null || identity.contentPath !== null) return null;
+  return size >= BRAND_FACE_MIN_SIZE ? "badge" : "mark";
+}
+
+/**
+ * 기본 신원이 잠든 동안 멤버 목록 · 프로필에 서는 상태 글의 사전 키(장면 K-10). 잠들지 않았거나
+ * (`asleep: false`) 서버가 판정을 적지 않았으면(`asleep` 없음) `null` — 모르면 말하지 않는다
+ * (KM4-5). 그때는 지금 에이전트 줄의 글이 선다.
+ *
+ * 관리자가 멈춘 동안(`paused: true`, 팀 AI 스위치 끔)도 `null`이다: 멈춘 코메토는 정해진 말도 하지 않으므로
+ * (KM3-5) 「정해진 말만 해요」는 사실이 아니다. 멈춤은 지금의 「일시정지」 표시가 말한다.
+ */
+export const DEFAULT_IDENTITY_ASLEEP_KEY = "directory.defaultIdentity.asleep";
+
+export function defaultIdentityStatusKey(
+  member: RosterMember | null | undefined
+): typeof DEFAULT_IDENTITY_ASLEEP_KEY | null {
+  return isDefaultIdentity(member) && member?.asleep === true && member.paused !== true
+    ? DEFAULT_IDENTITY_ASLEEP_KEY
+    : null;
+}

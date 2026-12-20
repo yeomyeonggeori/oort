@@ -2,7 +2,11 @@ jest.mock('expo-modules-core', () => ({
   requireOptionalNativeModule: () => null,
 }));
 
+import {stopSendLine} from '../src/features/conversation/sendLine';
+import {failureMessageText} from '@momo/core/features/auth/failureMessage';
 import {callPersonalAgent} from '@momo/core/features/auth/personalAgentCall';
+import {createLocaleService, resolveLocaleContext} from '@momo/core/i18n';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {
   SignerRefusal,
   type ControlToSign,
@@ -24,7 +28,7 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {
-  CALL_RECEIVED_LINE,
+
   usePersonalAgentCall,
 } from '../src/features/conversation/usePersonalAgentCall';
 import {
@@ -34,6 +38,12 @@ import {
   type CallDeps,
 } from '../src/features/conversation/personalAgentCallModel';
 import {KEY_NOT_READY_DETAIL} from '../src/features/work/ask/model';
+
+// 사유의 문장은 사전에 있다(#6064). 한국어 생성물로 풀어 예전 한국어를 그대로 단정한다.
+const {formatMessage} = createLocaleService({
+  ...resolveLocaleContext('ko-KR', {languages: ['ko-KR']}),
+  catalog: koCatalog,
+});
 import {
   __resetSpawnPort,
   registerSpawnPort,
@@ -102,7 +112,7 @@ function personal(id: string, handle: string, ownerId: string): RosterMember {
 }
 
 const MEMBERS: RosterMember[] = [
-  member({id: ME, handle: 'seongjae'}),
+  member({id: ME, handle: 'jihu'}),
   member({id: TEAMMATE, handle: 'mate'}),
   personal(MY_AGENT, 'my-claude', ME),
   personal(THEIR_AGENT, 'mate-claude', TEAMMATE),
@@ -164,7 +174,7 @@ describe('대상 — 내 개인 에이전트만', () => {
   });
 
   it('소유자가 내가 아니면(로스터가 다른 소유자로 말하면) 같은 핸들이어도 대상이 아니다', () => {
-    const stolen = MEMBERS.map(m => (m.id === MY_AGENT ? personal(MY_AGENT, 'my-claude', TEAMMATE) : m));
+    const stolen = MEMBERS.map(m => m.id === MY_AGENT ? personal(MY_AGENT, 'my-claude', TEAMMATE) : m);
     expect(target('@my-claude 봐줘', CHANNEL, stolen)).toBeNull();
   });
 });
@@ -178,18 +188,17 @@ describe('목적지 — 내 켜진 맥의 질문용 폴더', () => {
   });
 
   it('맥 없음·꺼짐·질문용 폴더 없음은 서명 없이 사람 말로 멈춘다', () => {
-    expect(pickDestination([], ME, 'claude')).toEqual({
-      kind: 'none',
-      sentence: '연결된 내 맥을 찾지 못했어요. 데스크탑 앱에서 내 맥을 연결해 주세요.',
-    });
-    expect(pickDestination([mac({online: false})], ME, 'claude')).toEqual({
-      kind: 'none',
-      sentence: '내 맥이 꺼져 있어요. 맥을 켠 뒤 다시 불러 주세요.',
-    });
-    expect(pickDestination([mac({defaultFolderId: undefined})], ME, 'claude')).toEqual({
-      kind: 'none',
-      sentence: '내 맥이 이 작업 폴더를 허용하고 있지 않아요. 맥 앱에서 폴더를 확인해 주세요.',
-    });
+    const none = (pick: ReturnType<typeof pickDestination>): string | null =>
+      pick.kind === 'none' ? failureMessageText(formatMessage, pick.message) : null;
+    expect(none(pickDestination([], ME, 'claude'))).toBe(
+      '연결된 내 맥을 찾지 못했어요. 데스크탑 앱에서 내 맥을 연결해 주세요.',
+    );
+    expect(none(pickDestination([mac({online: false})], ME, 'claude'))).toBe(
+      '내 맥이 꺼져 있어요. 맥을 켠 뒤 다시 불러 주세요.',
+    );
+    expect(none(pickDestination([mac({defaultFolderId: undefined})], ME, 'claude'))).toBe(
+      '내 맥이 이 작업 폴더를 허용하고 있지 않아요. 맥 앱에서 폴더를 확인해 주세요.',
+    );
   });
 
   it('남의 맥·팀 맥은 후보가 아니다', () => {
@@ -299,7 +308,7 @@ beforeEach(() => {
     accessToken: 'access-token-1',
     refreshToken: 'refresh-token-1',
     realtimeWebSocketUrl: 'wss://api.example.com/connection/websocket',
-    member: {id: ME, workspaceId: WS, kind: 'human', displayName: '곽성재', handle: 'seongjae'},
+    member: {id: ME, workspaceId: WS, kind: 'human', displayName: '한지후', handle: 'jihu'},
   });
   installFetch();
 });
@@ -352,9 +361,12 @@ describe('runPersonalAgentCall — 메시지 → 서명 → /work-spawns', () =>
     const run = await runWith(signer, deps({}, [mac({online: false})]));
     expect(run).toEqual({
       kind: 'plain',
-      sentence: '내 맥이 꺼져 있어요. 맥을 켠 뒤 다시 불러 주세요.',
+      message: {key: 'auth.personalCall.macOff'},
       clientMsgId: 'client-msg-1',
     });
+    expect(formatMessage('auth.personalCall.macOff')).toBe(
+      '내 맥이 꺼져 있어요. 맥을 켠 뒤 다시 불러 주세요.',
+    );
     expect(signer.seen).toEqual([]);
     expect(wire).toEqual([]);
   });
@@ -366,19 +378,23 @@ describe('runPersonalAgentCall — 메시지 → 서명 → /work-spawns', () =>
     expect(run).toMatchObject({
       kind: 'sent',
       wait: null,
-      call: {state: 'not_delivered', stage: 'sign', text: KEY_NOT_READY_DETAIL},
+      call: {state: 'not_delivered', stage: 'sign', message: {raw: KEY_NOT_READY_DETAIL}},
     });
   });
 
   it.each([
-    ['work_host_offline', 409, '내 맥이 꺼져 있어요. 맥을 켠 뒤 다시 불러 주세요.'],
-    ['signed_spawn_disabled', 403, '이 서버는 아직 내 맥으로 보내는 호출을 받지 않아요.'],
-    ['spawn_agent_not_allowed', 403, '이 개인 에이전트는 지금 부를 수 없어요. 켜져 있는지 확인해 주세요.'],
-    ['pool_exhausted', 429, '지금 돌릴 수 있는 작업이 가득 찼어요. 끝난 작업이 있으면 다시 불러 주세요.'],
-  ])('서버가 %s로 거절하면 코어의 문장 그대로다', async (code, status, text) => {
+    ['work_host_offline', 409, 'auth.personalCall.macOff', '내 맥이 꺼져 있어요. 맥을 켠 뒤 다시 불러 주세요.'],
+    ['signed_spawn_disabled', 403, 'auth.personalCall.spawnDisabled', '이 서버는 아직 내 맥으로 보내는 호출을 받지 않아요.'],
+    ['spawn_agent_not_allowed', 403, 'auth.personalCall.agentNotAllowed', '이 개인 에이전트는 지금 부를 수 없어요. 켜져 있는지 확인해 주세요.'],
+    ['pool_exhausted', 429, 'auth.personalCall.poolFull', '지금 돌릴 수 있는 작업이 가득 찼어요. 끝난 작업이 있으면 다시 불러 주세요.'],
+  ] as const)('서버가 %s로 거절하면 코어의 문장 그대로다', async (code, status, key, text) => {
     spawnReply = {status, body: {error: {code, message: 'x'}}};
     const run = await runWith(fakeSigner(), deps());
-    expect(run).toMatchObject({kind: 'sent', call: {state: 'not_delivered', stage: 'server', text}});
+    expect(run).toMatchObject({
+      kind: 'sent',
+      call: {state: 'not_delivered', stage: 'server', message: {key}},
+    });
+    expect(failureMessageText(formatMessage, {key})).toBe(text);
   });
 
   it('Face ID를 접으면 메시지만 남고 취소 문장이 나온다', async () => {
@@ -386,7 +402,7 @@ describe('runPersonalAgentCall — 메시지 → 서명 → /work-spawns', () =>
     const run = await runWith(fakeSigner({error: cancel}), deps());
     expect(run).toMatchObject({
       kind: 'sent',
-      call: {state: 'not_delivered', text: 'Face ID를 취소해서 보내지 않았어요.'},
+      call: {state: 'not_delivered', message: {raw: 'Face ID를 취소해서 보내지 않았어요.'}},
     });
     expect(spawnPosts()).toHaveLength(0);
   });
@@ -502,7 +518,7 @@ describe('usePersonalAgentCall — 컴포저에서', () => {
     expect(h.ingest.mock.calls[0]?.[0]).toMatchObject({id: SENT_ID} satisfies Partial<Message>);
     expect(h.sendPlain).not.toHaveBeenCalled();
     expect(mockSignerForHook.seen[0]?.content).toMatchObject({originMessageId: SENT_ID});
-    await waitFor(() => expect(h.probe.current?.notice?.text).toBe(CALL_RECEIVED_LINE));
+    await waitFor(() => expect(h.probe.current?.notice?.text).toBe('내 맥이 받았어요. 작업 화면으로 가요.'));
     expect(h.onOpenWorkSession).not.toHaveBeenCalled();
 
     sessionsWire = [
@@ -576,6 +592,31 @@ describe('usePersonalAgentCall — 컴포저에서', () => {
     expect(messagePosts()[0]?.body).toMatchObject({clientMsgId: 'client-msg-1'});
   });
 
+  it('방을 옮긴 뒤의 폴백 전송도 보내기 줄을 지난다 (#6805): 첫 요청이 서버에 닿지 못하면 같은 키로 쓰던 방에 스스로 다시 보낸다', async () => {
+    const answered = globalThis.fetch;
+    let dropped = false;
+    globalThis.fetch = jest.fn(async (url: string, init?: {method?: string; body?: string}) => {
+      if (!dropped && url.endsWith('/messages') && init?.method === 'POST') {
+        dropped = true;
+        wire.push({method: 'POST', path: url.replace(BASE, ''), body: JSON.parse(init.body ?? '{}')});
+        throw new TypeError('Network request failed');
+      }
+      return (answered as unknown as (u: string, i?: unknown) => Promise<Response>)(url, init);
+    }) as unknown as typeof fetch;
+    const h = mountHook({hosts: [mac({online: false})]});
+    act(() => {
+      h.probe.current?.tryCall('@my-claude 봐줘');
+      h.moveTo({...CHANNEL, id: 'other-room', name: 'other'});
+    });
+    await waitFor(() => expect(messagePosts()).toHaveLength(2), {timeout: 3_000});
+    expect(h.sendPlain).not.toHaveBeenCalled();
+    expect(messagePosts().map(post => post.path.includes(CH))).toEqual([true, true]);
+    expect(messagePosts().map(post => (post.body as {clientMsgId: string}).clientMsgId)).toEqual([
+      'client-msg-1',
+      'client-msg-1',
+    ]);
+  });
+
   it('안내는 방을 옮기면 걷힌다 (이전 방의 실패 문장이 다른 방에 남지 않는다)', async () => {
     const h = mountHook({hosts: [mac({online: false})]});
     act(() => {
@@ -633,3 +674,6 @@ describe('usePersonalAgentCall — ✕로 미리보기를 끈 호출 (#5037)', (
     });
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

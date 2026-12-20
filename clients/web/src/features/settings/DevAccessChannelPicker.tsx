@@ -7,6 +7,7 @@ import {
   useChannels,
   useDirectory,
 } from "@/features/workspace/useWorkspace";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
@@ -22,12 +23,6 @@ import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 // =============================================================================
 
 const GROUP_NAME = "dev-access-channels";
-
-const KIND_DETAIL = {
-  public: "공개 채널",
-  private: "비공개 채널",
-  dm: "1:1 대화",
-} as const;
 
 export function DevAccessChannelPicker({
   workspaceId,
@@ -45,6 +40,7 @@ export function DevAccessChannelPicker({
   /** 검증 오류 문장의 id. 목록이 자기 오류를 든다. */
   describedBy?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const channels = useChannels(workspaceId);
   const { directory } = useDirectory(workspaceId);
 
@@ -52,22 +48,26 @@ export function DevAccessChannelPicker({
     () => [
       ...channels.groups.channels.map((channel) => ({
         id: channel.id,
-        label: `#${channelLabel(channel, directory, memberId)}`,
-        detail: KIND_DETAIL[channel.kind === "private" ? "private" : "public"],
+        label: `#${channelLabel(formatMessage, channel, directory, memberId)}`,
+        detail: formatMessage(
+          channel.kind === "private"
+            ? "settings.devAccess.channelPrivate"
+            : "settings.devAccess.channelPublic"
+        ),
       })),
       ...channels.groups.dms.map((channel) => ({
         id: channel.id,
-        label: channelLabel(channel, directory, memberId),
-        detail: KIND_DETAIL.dm,
+        label: channelLabel(formatMessage, channel, directory, memberId),
+        detail: formatMessage("settings.devAccess.channelDm"),
       })),
     ],
-    [channels.groups, directory, memberId]
+    [formatMessage, channels.groups, directory, memberId]
   );
 
   if (channels.isPending) {
     return (
       <div role="status" data-testid="dev-access-channels-loading">
-        <span className="sr-only">채널 목록을 불러오고 있어요.</span>
+        <span className="sr-only">{formatMessage("settings.devAccess.channelsLoading")}</span>
         <Skeleton ready={false} rows={3} className="p-0" />
       </div>
     );
@@ -92,7 +92,7 @@ export function DevAccessChannelPicker({
         className="break-keep text-body text-ink-muted"
         data-testid="dev-access-channels-empty"
       >
-        들어가 있는 채널이 없어요. 채널에 들어간 뒤에 고를 수 있어요.
+        {formatMessage("settings.devAccess.channelsEmpty")}
       </p>
     );
   }
@@ -103,7 +103,7 @@ export function DevAccessChannelPicker({
       <div className="max-h-pane overflow-y-auto" data-testid="dev-access-channels-scroll">
         <ChoiceList
           name={GROUP_NAME}
-          legend="연결이 닿을 채널"
+          legend={formatMessage("settings.devAccess.channelsLegend")}
           multiple
           items={items}
           selected={selected}
@@ -119,7 +119,10 @@ export function DevAccessChannelPicker({
         data-numeric
         data-testid="dev-access-channels-count"
       >
-        {selected.length}개 골랐어요. 최대 {DEV_CHANNEL_MAX}개까지 고를 수 있어요.
+        {formatMessage("settings.devAccess.channelsCount", {
+          count: String(selected.length),
+          max: String(DEV_CHANNEL_MAX),
+        })}
       </p>
     </div>
   );

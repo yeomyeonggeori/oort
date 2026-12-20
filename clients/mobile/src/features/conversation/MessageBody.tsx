@@ -20,6 +20,7 @@ import {
 import {mentionableNames} from '@momo/core/features/routing/helperAliases';
 import React, {useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  Animated,
   Linking,
   Pressable,
   ScrollView,
@@ -30,12 +31,26 @@ import {
   type NativeSyntheticEvent,
   type TextLayoutEventData,
 } from 'react-native';
+import {EASE_OUT, SEND_CORNER_MS} from '../../design/motion';
+import {ReduceMotionRefContext} from './LandedTintFade';
+import {BUBBLE_LINK_MIN_CONTRAST} from '@momo/core/design/bubble';
+import {contrast} from '@momo/core/design/color';
 import {headroomLineHeight} from '../../design/lineHeadroom';
-import {font, line, radius, space, type Palette} from '../../design/tokens';
-import {useBubbleChoice, usePalette, useStyles} from '../../design/theme';
+import {font, line, PRESSED_OPACITY, radius, space, type Palette} from '../../design/tokens';
+import {usePalette, useStyles, useTheme} from '../../design/theme';
+import { useFormatMessage } from '../../i18n/useFormatMessage';
 import type {QuoteBlock as QuoteBlockModel} from '@momo/core/features/timeline/quote';
 import {MatchScope, type SearchMatchSpec} from '../search/MatchedText';
-import {bubbleFor, failedBubbleFor, otherBubbleFill, quoteHeadFor, searchMatchFor} from './bubble';
+import {
+  bubbleFor,
+  failedBubbleFor,
+  inlineCodeFor,
+  otherBubbleFill,
+  quoteHeadFor,
+  searchMatchFor,
+} from './bubble';
+import {CONV} from './convDesign';
+import type {PhoneShape} from './groupEnds';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {QuoteBlock} from './Quote';
 
@@ -149,7 +164,7 @@ export function openLink(href: string): void {
  * 방식으로 깨는 것이다. 대신 라벨이 총 개수를 말한다 — 첫 개만 준다는 사실을
  * 숨기지 않는다.
  */
-export interface BodyAffordances {
+interface BodyAffordances {
   firstLink: string | null;
   linkCount: number;
   firstCode: string | null;
@@ -201,7 +216,7 @@ export function bodyAffordances(body: string): BodyAffordances {
  * 멘션을 누르면 그 멤버의 프로필을 연다 (#4319, owner 10-27 — 프로필 문은 얼굴과 멘션뿐이다).
  * 길게 누르기와 그 뒤 따라 울리는 탭은 행의 제스처(`useLongPress`)가 받는다: 멘션이 시트를 여는 손가락을 가로채지 않는다.
  */
-export interface MentionTap {
+interface MentionTap {
   onOpen: (memberId: string) => void;
   onLongPress?: () => void;
   consumeTap?: () => boolean;
@@ -227,9 +242,7 @@ const NO_MENTIONS: MentionRendering = {
  * 자기 색을 박고 있어(채움이 바닥 기준으로 정해진 값) 말풍선 채움 위에서 깨진다 — 그 셋만
  * 이 맥락을 읽어 말풍선 잉크로 갈아입는다. 말풍선 밖(`null`)은 예전 그대로다.
  */
-/** 말풍선 안 인라인 코드 칩의 채움 — 말풍선 글자색 위 알파 18%(0x2e). */
-const INLINE_CODE_ALPHA_HEX = '2e';
-const BubbleInk = React.createContext<{fg: string; mine: boolean} | null>(null);
+const BubbleInk = React.createContext<{fg: string; bg: string; mine: boolean} | null>(null);
 
 // =============================================================================
 // 측정 seam (#4894) — 말풍선·문단이 **네이티브에서 실제로 받은 틀**을 하네스가 읽는 문.
@@ -315,6 +328,7 @@ function InlineNode({
   mentions: MentionRendering;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const palette = usePalette();
   const ink = useContext(BubbleInk);
   const literal = useExpressionLiteral();
   if (node.kind === 'text') return <ExpressionText text={node.text} />;
@@ -337,8 +351,8 @@ function InlineNode({
       <Text
         style={[
           styles.inlineCode,
-          // 내 말풍선(신호색 채움) 위에서는 바닥 기준 채움이 안 읽힌다 — 같은 잉크의 옅은 막.
-          ink?.mine && {backgroundColor: ink.fg + INLINE_CODE_ALPHA_HEX},
+          // 말풍선(내·남 모두) 안에서는 글자 대비 4.5:1 이상을 지키는 칩 채움으로 푼다.
+          ink && {backgroundColor: inlineCodeFor(palette, ink, ink.mine)},
         ]}
         testID="message-inline-code">
         {literal(node.text)}
@@ -379,7 +393,12 @@ function InlineNode({
       // (`MessageRow` 의 규칙), 링크는 그 문장 안의 낱말로 읽힌다. 누르는 것은
       // `onPress` 가 받는다.
       onPress={() => openLink(literal(node.href))}
-      style={[styles.link, ink?.mine && {color: ink.fg}]}
+      style={[
+        styles.link,
+        ink && (ink.mine || contrast(palette.accentText, ink.bg) < BUBBLE_LINK_MIN_CONTRAST)
+          ? {color: ink.fg}
+          : null,
+      ]}
       testID="message-link">
       <InlineNodes nodes={node.children} mentions={mentions} />
     </Text>
@@ -434,6 +453,7 @@ function EmphasisNodes({
  */
 function CodeCopyButton({text}: {text: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const [done, setDone] = useState(false);
   // 되돌리는 타이머. **끄는 자리가 필요하다** — 사람이 복사하고 바로 스크롤하면
   // 이 행은 가상화에서 빠지는데, 1.5초 뒤 타이머는 살아 있다. 그 자체로 큰 해는
@@ -476,7 +496,8 @@ function CodeCopyButton({text}: {text: string}): React.JSX.Element {
       // 영수증은 완료형 `~됨` 이다(복사됨 · 코드 복사됨) — 이미 일관적이라
       // 그대로 둔다. 이름과 영수증은 다른 종류의 문장이다.
       // -----------------------------------------------------------------
-      accessibilityLabel={done ? '코드 복사됨' : '코드 복사하기'}
+      accessibilityLabel={formatMessage(done ? 'chat.code.copied' : 'chat.code.copy',
+      )}
       // 24pt 의 시각 높이에 위아래 10pt 씩 — 엄지에게는 **44pt**, 레이아웃에는
       // 24pt (design-review M-9: 첫 판은 8pt 라 40pt 였다). 실제 높이를 44 로
       // 올리지 않는 이유는 반응 칩에서 이미 고른 거래와 같다: 코드 상자마다
@@ -485,7 +506,7 @@ function CodeCopyButton({text}: {text: string}): React.JSX.Element {
       onPress={onPress}
       style={({pressed}) => [styles.codeCopy, pressed && styles.pressed]}
       testID="code-copy">
-      <Text style={styles.codeCopyLabel}>{done ? '복사됨' : '복사하기'}</Text>
+      <Text style={styles.codeCopyLabel}>{formatMessage(done ? 'chat.copy.copied' : 'chat.copy.action')}</Text>
     </Pressable>
   );
 }
@@ -497,7 +518,9 @@ function BlockNode({
   mentions,
   probeKey,
   probeBody,
+  codePress,
 }: {
+  codePress?: BubbleEdge;
   block: Block;
   muted: boolean;
   selectable: boolean;
@@ -533,19 +556,21 @@ function BlockNode({
               펜스 마커도 안 들어간다: 붙여 넣을 곳은 마크다운을 모른다. */}
           <CodeCopyButton text={literal(block.text)} />
         </View>
-        <ScrollView
-          horizontal
-          // 가로로 끌리는 것이 이 상자의 일이다. 긴 로그 한 줄이 대화 전체를
-          // 옆으로 끌고 가면 안 되므로, 스크롤은 여기서 끝난다.
-          style={styles.codeScroll}
-          contentContainerStyle={styles.codeContent}
-          showsHorizontalScrollIndicator>
-          <Text
-            selectable={selectable}
-            style={[styles.code, muted && styles.muted]}>
-            {literal(block.text)}
-          </Text>
-        </ScrollView>
+        <BubblePress edge={codePress} label={codePress?.label}>
+          <ScrollView
+            horizontal
+            // 가로로 끌리는 것이 이 상자의 일이다. 긴 로그 한 줄이 대화 전체를
+            // 옆으로 끌고 가면 안 되므로, 스크롤은 여기서 끝난다.
+            style={styles.codeScroll}
+            contentContainerStyle={styles.codeContent}
+            showsHorizontalScrollIndicator>
+            <Text
+              selectable={selectable}
+              style={[styles.code, muted && styles.muted]}>
+              {literal(block.text)}
+            </Text>
+          </ScrollView>
+        </BubblePress>
       </View>
     );
   }
@@ -633,15 +658,17 @@ export interface QuoteHeadSpec {
  * 보내지 못한 글(`muted`)의 옅은 채움까지 한 곳에서 정하므로, 머리가 말풍선과 다른 색 위에 서는 일이 없다.
  */
 function useBubbleTone(bubble: 'mine' | 'other' | null, muted: boolean) {
-  const palette = usePalette();
-  const bubbleChoice = useBubbleChoice();
+  const {palette, bubble: bubbleChoice, signal} = useTheme();
   // 개인 덮어쓰기(#4383): 줄 보기(`layout: 'row'`)·색·모서리. 대비가 모자란 색은 `bubbleFor` 가 버린다.
-  const tokens = useMemo(() => bubbleFor(palette, bubbleChoice), [palette, bubbleChoice]);
+  const tokens = useMemo(
+    () => bubbleFor(palette, bubbleChoice, signal),
+    [palette, bubbleChoice, signal],
+  );
   const baseTone = bubble !== null && tokens.layout === 'bubble' ? tokens[bubble] : null;
   // 보내지 못한 말풍선(`muted`, #5294 검수 5a M5): 옅기는 채움만 맡고 글자는 그 위에서 4.5:1 을 지키는 잉크다(`failedBubbleFor`). 말풍선 전체에
   // 불투명도 막을 걸면 글자까지 바탕으로 녹아 밝음 2.66:1 · 어두움 3.52:1 이 됐다.
   const tone = useMemo(
-    () => (baseTone !== null && muted ? failedBubbleFor(palette, baseTone) : baseTone),
+    () => baseTone !== null && muted ? failedBubbleFor(palette, baseTone) : baseTone,
     [baseTone, muted, palette],
   );
   // 말풍선이 실제로 서는 내 글인가(줄 보기 배치에서는 말풍선이 없어 거짓이다). 머리 색과 본문 잉크가 같은 판정을 읽는다.
@@ -654,11 +681,23 @@ function useBubbleTone(bubble: 'mine' | 'other' | null, muted: boolean) {
  * 본문이 없는 답장(첨부만·카드만 보낸 행), 코드 블록이 첫 블록인 글, 이모티콘만 보낸 글, 줄 보기 배치(`layout: 'row'`).
  * 말풍선이 있는 행에서는 쓰지 않는다 — 그때 머리는 첫 말풍선의 윗칸이다(`MessageBody` 의 `quoteHead`).
  */
+function bubbleShape(corners?: PhoneShape['corners']) {
+  return corners && {
+    minWidth: CONV.bubbleMinWidth,
+    borderTopLeftRadius: corners.topLeft,
+    borderTopRightRadius: corners.topRight,
+    borderBottomLeftRadius: corners.bottomLeft,
+    borderBottomRightRadius: corners.bottomRight,
+  };
+}
+
 export function QuoteHeadBubble({
+  corners,
   quoteHead,
   bubble,
   muted = false,
 }: {
+  corners?: PhoneShape['corners'];
   quoteHead: QuoteHeadSpec;
   bubble: 'mine' | 'other' | null;
   muted?: boolean;
@@ -677,8 +716,8 @@ export function QuoteHeadBubble({
   return (
     <View
       testID="quote-head-bubble"
-      style={[styles.bubble, {backgroundColor: base.bg, borderRadius: tokens.radius}]}>
-      <QuoteBlock {...quoteHead} colors={colors} radius={tokens.radius} />
+      style={[styles.bubble, {backgroundColor: base.bg, borderRadius: tokens.radius}, bubbleShape(corners)]}>
+      <QuoteBlock {...quoteHead} colors={colors} radius={tokens.radius} corners={corners} />
     </View>
   );
 }
@@ -696,7 +735,98 @@ export function QuoteHeadBubble({
  * 많은 것을 바꾼 셈이 된다. `isPlainText` 가 그 갈림을 판정하고, 그것도 코어의
  * 함수다.
  */
+/**
+ * 내 글의 배치 (#6187, 시안 6 B1, 2026-11-30 확정). 주면 말풍선이 줄의 **오른쪽 끝**에 묶이고 폭 상한이 pt 값이 된다.
+ *
+ * - `maxWidth`: 말풍선 폭 상한(화면 폭 × `CONV.mineMaxRatio`). 시각 칸이 무엇을 들든 이 값이 말풍선의 폭을 정한다.
+ * - `beside`: 마지막 말풍선의 바깥 아래 옆(왼쪽)에 서는 칸(`BubbleSideMeta`). 마지막 덩어리가 말풍선이 아니면(코드 블록 · 큰 이모티콘)
+ *   옆자리가 없으므로 그 덩어리 **아래 오른쪽**에 한 줄로 선다.
+ * - `bleed`: 말풍선 줄이 본문 칸 왼쪽 밖으로 나가도 되는 폭. 행은 아바타 칸을 그대로 비워 두고(폭 전체를 쓰는 카드 · 코드 블록의 자리와 폭이
+ *   그대로다), 말풍선 · 오른쪽 끝에 서는 딸린 것들(#6365 — 사진 · 링크 카드 · 큰 이모티콘 · 단독 인용 머리)의 줄만 그 칸까지 써서 시각 칸이 설 자리를 얻는다.
+ *
+ * 남의 글(#6188, `side: 'end'`)은 거울이다: 말풍선은 왼쪽 그대로이고 폭 상한이 「본문 칸 − 시각 칸」(pt)이다. `beside` 는 **마지막 산문 말풍선**
+ * (코드 블록이 뒤따라도) 또는 큰 이모티콘의 오른쪽 아래에 선다. 옆자리가 없는 아래 줄(`below`)은 없다 — 덩어리가 없는 줄의 시각은 이름 줄이 진다.
+ */
+export type BubbleEdge = {
+  onPillAnchor?: ((width: number, emojiOnly: boolean) => void) | undefined;
+  sendTone?: Animated.Value;
+  /** 말풍선의 어느 쪽에 시각 칸이 서는가 — `'start'`(기본) 내 글은 왼쪽, `'end'` 남의 글은 오른쪽(#6188). */
+  side?: 'start' | 'end';
+  maxWidth: number;
+  beside: React.ReactNode | null;
+  /**
+   * 마지막 덩어리가 말풍선이 아닐 때 그 아래 한 줄에 세우는 칸(#6187 코드 High 5). 시각을 내려놓은 줄에서도 시각 줄의 높이를 지키는 판
+   * (`BubbleSideMeta` 의 `holdTime`)이라, 다음 글이 붙어도 이 줄이 낮아지지 않는다. 안 주면 `beside` 다.
+   */
+  below?: React.ReactNode | null;
+  bleed: number;
+  /**
+   * 행이 낭독 원소 하나로 합쳐지지 않는 줄(칩 · 재시도 단추가 따로 읽히는 줄)에서 **첫 말풍선**이 말할 행의 낭독 문장(#6187 코드 High 3).
+   * 이름 줄이 없는 내 글은 이 문장이 글쓴이 · 시각을 말할 자리다. 칩과 단추는 말풍선 밖이라 독립 초점을 지킨다.
+   */
+  label?: string;
+  /**
+   * 말풍선을 누르면(#6838, 보내기 시안 3판 P-6 — 실패한 글의 이유를 눌러 펼친다). 주면 말풍선이 단추가 되고 행의 낭독 문장(`label`)을 단추가 말한다.
+   */
+  onPress?: () => void;
+  /** 말풍선을 길게 누르면(#6838 — 10초가 지난 기다리는 글의 메뉴). */
+  onLongPress?: () => void;
+  /** 누르면 무엇이 되는지(낭독 힌트). */
+  pressHint?: string;
+  /** 누르면 펼치는 것이 펼쳐져 있나(낭독의 펼침 상태). */
+  expanded?: boolean;
+};
+
+export function BubblePress({edge, label, children, prose}: {
+  edge?: BubbleEdge;
+  label?: string;
+  children: React.ReactNode;
+  prose?: boolean;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  if (!edge) return <>{children}</>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={edge.pressHint}
+      accessibilityState={edge.expanded === undefined ? undefined : {expanded: edge.expanded}}
+      onPress={edge.onPress}
+      onLongPress={edge.onLongPress}
+      style={prose ? styles.bubblePress : undefined}
+      testID="message-bubble-press">
+      {children}
+    </Pressable>
+  );
+}
+
+// 이미 서 있던 내 말풍선에 다음 글이 붙을 때만 오른쪽 아래를 접는다.
+function useSendCorner(corners?: PhoneShape['corners']) {
+  const reduce = useContext(ReduceMotionRefContext);
+  const target = corners?.bottomRight;
+  const joined = corners && corners.bottomRight < corners.bottomLeft;
+  const previous = useRef(target);
+  const [value] = useState(() => new Animated.Value(target ?? 0));
+  React.useLayoutEffect(() => {
+    const from = previous.current;
+    previous.current = target;
+    if (target === undefined) return;
+    if (!joined || reduce?.current || from === undefined || from <= target) {
+      value.setValue(target);
+      return;
+    }
+    const run = Animated.timing(value, {
+      toValue: target, duration: SEND_CORNER_MS, easing: EASE_OUT, useNativeDriver: true,
+    });
+    run.start();
+    return () => run.stop();
+  }, [joined, target, reduce, value]);
+  return joined ? {borderBottomRightRadius: value} : undefined;
+}
+
 export function MessageBody({
+  sendScale,
+  corners,
   body,
   muted = false,
   selectable = false,
@@ -706,7 +836,10 @@ export function MessageBody({
   mentionTap,
   quoteHead,
   searchMatch,
+  edge,
 }: {
+  corners?: PhoneShape['corners'];
+  sendScale?: Animated.AnimatedInterpolation<number>;
   body: string;
   /**
    * 말풍선 (#4300). `'mine'`·`'other'` 면 **산문**(문단·목록)을 그 사람의 말풍선에 담고,
@@ -743,6 +876,8 @@ export function MessageBody({
    * 본문 글자 잎을 거치지 않아 칠해지지 않는다. 안 주면(기본) 행은 평소와 같다.
    */
   searchMatch?: string | undefined;
+  /** 좌우 배치(#6187 내 글 · #6188 남의 글 `side: 'end'`) — 위 `BubbleEdge`. 안 주면(줄 보기 배치 · 배치를 모르는 표면) 예전 그대로 왼쪽 · 본문 칸 폭이다. */
+  edge?: BubbleEdge | undefined;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const expressions = useExpressionItems();
@@ -751,13 +886,14 @@ export function MessageBody({
     [body, expressions],
   );
   const blocks = useMemo(
-    () => (isPlainText(expressionBody.markdown) ? null : parseMarkdown(expressionBody.markdown)),
+    () => isPlainText(expressionBody.markdown) ? null : parseMarkdown(expressionBody.markdown),
     [expressionBody.markdown],
   );
   const probe = useContext(BubbleProbeContext);
   const {palette, tokens, tone, mine} = useBubbleTone(bubble, muted);
+  const sendCorner = useSendCorner(mine ? corners : undefined);
   const ink = useMemo(
-    () => (tone !== null && bubble !== null ? {fg: tone.fg, mine} : null),
+    () => (tone !== null && bubble !== null ? {fg: tone.fg, bg: tone.bg, mine} : null),
     [tone, bubble, mine],
   );
   // 찾은 글자 강조(#5384): 칩 색은 말풍선에서 유도한다(내 말풍선이 신호색이어도 읽힌다). 말풍선이 없는 평면 행은 바탕 위 본문 글자색이 기준이다.
@@ -779,16 +915,52 @@ export function MessageBody({
   // 머리 띠는 말풍선 가장자리까지 차므로 위쪽 두 모서리를 말풍선과 같은 반경으로 둥글린다(자르기 `overflow` 없이).
   const inBubbleHead =
     quoteHead === undefined ? null : (
-      <QuoteBlock {...quoteHead} colors={headColors} divider radius={tokens.radius} />
+      <QuoteBlock {...quoteHead} colors={headColors} divider radius={tokens.radius} corners={corners} />
     );
-  const standaloneHead =
+  const standaloneHeadBubble =
     quoteHead === undefined ? null : (
-      <QuoteHeadBubble quoteHead={quoteHead} bubble={bubble} muted={muted} />
+      <QuoteHeadBubble corners={corners} quoteHead={quoteHead} bubble={bubble} muted={muted} />
     );
+  // 말풍선이 실제로 서는 내 글 배치인가(줄 보기 배치에서는 말풍선이 없어 `edge` 가 와도 예전 그대로다).
+  const edged = edge !== undefined && tone !== null ? edge : undefined;
+  // 남의 글의 거울 배치(#6188): 말풍선은 왼쪽, 시각 칸은 그 오른쪽.
+  const endEdge = edged !== undefined && edged.side === 'end' ? edged : undefined;
+  // 남의 글(#6188): 단독 머리 말풍선도 시각 칸을 비운 상한 안이고 `[머리][시각 칸]` 줄이다. 본문이 코드 블록뿐이면 그 머리가 이 줄의 맨 아래
+  // 덩어리라 시각이 그 옆에 선다(수리 1 — 행 · 목록의 `standaloneQuoteHead` 가 이 줄을 덩어리로 센다). 시각이 없어도 줄 모양은 같다.
+  const headBeside =
+    endEdge !== undefined && blocks !== null && blocks.length > 0 && blocks.every(block => block.kind === 'code')
+      ? endEdge.beside
+      : null;
+  // 내 글(#6365): 단독 머리 말풍선도 오른쪽 끝에 서고 폭 상한 안이다(머리 + 코드 블록 — 코드 블록은 그대로 왼쪽 본문 칸).
+  const mineEdge = edged !== undefined && endEdge === undefined ? edged : undefined;
+  const standaloneHead =
+    standaloneHeadBubble !== null && mineEdge !== undefined ? (
+      <View style={[styles.mineChunk, {maxWidth: mineEdge.maxWidth}]} testID="quote-head-mine">
+        {standaloneHeadBubble}
+      </View>
+    ) : standaloneHeadBubble !== null && endEdge !== undefined ? (
+      <View style={[styles.edgeLine, styles.edgeLineEnd]} testID="quote-head-line">
+        <View style={[styles.edgeChunkEnd, {maxWidth: endEdge.maxWidth}]}>{standaloneHeadBubble}</View>
+        {headBeside}
+      </View>
+    ) : (
+      standaloneHeadBubble
+    );
+  // 마지막 덩어리에 옆자리가 없을 때(코드 블록 · 큰 이모티콘) 시각 칸은 그 아래 오른쪽 한 줄이다(내 글만).
+  const belowNode = edged === undefined || endEdge !== undefined ? null : edged.below !== undefined ? edged.below : edged.beside;
+  const edgeBelow =
+    belowNode === null || belowNode === undefined ? null : (
+      <View style={styles.edgeBelow} testID="row-side-meta-below">
+        {belowNode}
+      </View>
+    );
+  // 행의 낭독 문장은 첫 말풍선 하나가 진다(`BubbleEdge.label`).
+  let labelPending = edged?.label !== undefined;
   const wrapProse = (
     children: React.ReactNode,
     key?: number,
     withHead = false,
+    last = false,
   ): React.JSX.Element => {
     if (tone === null) {
       // 줄 보기 배치: 말풍선이 없다. 머리는 단독 말풍선으로 본문 위에 선다.
@@ -800,27 +972,86 @@ export function MessageBody({
       );
     }
     const head = withHead ? inBubbleHead : null;
-    return (
-      <View
-        key={key}
+    const spoken = labelPending ? edged?.label : undefined;
+    // 이 말풍선이 시각 칸과 한 줄로 묶이는가(묶이면 열쇠는 줄이 진다). 남의 글은 시각이 없어도 같은 줄이다(아래).
+    const lined = edged !== undefined && last;
+    labelPending = false;
+    // 내 글의 말풍선이 단추인가(#6838): 그러면 낭독 문장은 단추가 말하고 말풍선 상자는 말하지 않는다.
+    const press =
+      edged !== undefined && endEdge === undefined && (edged.onPress !== undefined || edged.onLongPress !== undefined)
+        ? edged
+        : undefined;
+    const shellSpoken = press === undefined ? spoken : undefined;
+    // 기다림과 확정은 같은 내 글 색이다. 실패만 대비를 지키는 옅은 채움으로 이어진다.
+    const fill = edged?.sendTone?.interpolate({inputRange: [0, 1], outputRange: [tokens.mine.bg, tone.bg]});
+    const BubbleBox = mine ? Animated.View : View;
+    const box = (
+      <BubbleBox
+        accessible={shellSpoken !== undefined ? true : undefined}
+        accessibilityLabel={shellSpoken}
+        key={lined || press !== undefined ? undefined : key}
         testID="message-bubble"
-        onLayout={
-          probe === null
-            ? undefined
-            : event => probe({kind: 'bubble', key: String(key ?? 0), frame: event.nativeEvent.layout}, body)
-        }
+        onLayout={probe || (lined && edged.onPillAnchor) ? event => {
+          const frame = event.nativeEvent.layout;
+          if (lined) edged.onPillAnchor?.(frame.width, false);
+          probe?.({kind: 'bubble', key: String(key ?? 0), frame}, body);
+        } : undefined}
         style={[
           styles.bubble,
           {backgroundColor: tone.bg, borderRadius: tokens.radius},
+          bubbleShape(corners),
+          sendCorner,
+          sendScale && [styles.sendOrigin, {transform: [{scale: sendScale}]}],
           // 머리가 있는 말풍선: 머리는 말풍선 가장자리까지 가득 차고(띠), 본문은 안쪽 여백을 따로 진다.
           head === null ? {paddingHorizontal: tokens.padX, paddingVertical: tokens.padY} : null,
+          // 내 글: 오른쪽 끝에 묶고 폭 상한은 pt 값이다. 시각 칸은 이 폭을 정하지 않는다(줄지 않는다).
+          // 남의 글(#6188): 왼쪽 그대로, 폭 상한은 「본문 칸 − 시각 칸」이다 — 시각이 서지 않는 말풍선도 같은 상한이라 시각이 옮겨 가도 다시 흐르지 않는다.
+          endEdge !== undefined
+            ? [styles.bubbleEdgeEnd, {maxWidth: endEdge.maxWidth}]
+            : edged !== undefined
+            ? [styles.bubbleEdge, {maxWidth: edged.maxWidth}]
+            : null,
         ]}>
+        {fill ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, {backgroundColor: fill, borderRadius: tokens.radius}, bubbleShape(corners), sendCorner]}
+            testID="send-bubble-tone"
+          />
+        ) : null}
         {head}
         {head === null ? (
           children
         ) : (
           <View style={{paddingHorizontal: tokens.padX, paddingVertical: tokens.padY}}>{children}</View>
         )}
+      </BubbleBox>
+    );
+    const shell =
+      press === undefined ? (
+        box
+      ) : (
+        <BubblePress key={lined ? undefined : key} edge={press} label={spoken} prose>
+          {box}
+        </BubblePress>
+      );
+    if (endEdge !== undefined) {
+      if (!last) return shell;
+      // 남의 글의 시각이 서는 말풍선 줄: [말풍선][시각 칸], 왼쪽 맞춤 · 아래 맞춤(#6188 — 내 글 줄의 거울).
+      // 시각이 다른 줄로 가도(`beside` 가 `null`) 줄을 그대로 둔다 — 줄을 빼면 말풍선이 새로 마운트된다(수리 1).
+      return (
+        <View key={key} style={[styles.edgeLine, styles.edgeLineEnd]} testID="message-bubble-line">
+          {shell}
+          {endEdge.beside}
+        </View>
+      );
+    }
+    if (edged === undefined || !last) return shell;
+    // 마지막 말풍선의 줄: [시각 칸][말풍선], 오른쪽 맞춤 · 아래 맞춤(시안 `.bl{display:flex;align-items:flex-end;gap:6px}`).
+    return (
+      <View key={key} style={[styles.edgeLine, {marginLeft: -edged.bleed}]} testID="message-bubble-line">
+        {edged.beside}
+        {shell}
       </View>
     );
   };
@@ -842,19 +1073,41 @@ export function MessageBody({
 
   if (expressionBody.replacements.size > 0 && expressionBody.size !== 'inline') {
     const row = (
-      <View style={styles.expressionRow} testID={`expression-body-${expressionBody.size}`}>
+      <View onLayout={edged?.onPillAnchor ? e => edged.onPillAnchor?.(e.nativeEvent.layout.width, true) : undefined}
+        style={styles.expressionRow} testID={`expression-body-${expressionBody.size}`}>
         {expressionBody.tokens.map((token, index) => token.type === 'expression'
-          ? <ExpressionImage key={index} expression={token.expression} size={expressionBody.size} />
+          ? ( <ExpressionImage key={index} expression={token.expression} size={expressionBody.size} />
+          )
           : null)}
       </View>
     );
     // 이모티콘만 보낸 답장: 말풍선이 없다 — 머리는 단독 말풍선으로 이모티콘 위에 선다(인용을 말없이 지우지 않는다).
-    return standaloneHead === null ? (
-      row
+    // 내 글의 시각 칸은 옆자리가 없어 아래 오른쪽 한 줄이다(#6187). 남의 글은 큰 이모티콘의 오른쪽 아래다(#6188, 시안 6 B4).
+    // 남의 글의 이모티콘 줄은 시각이 있든 없든 같은 줄이고 상한(본문 칸 − 시각 칸) 안에서 다음 줄로 넘어간다(수리 1).
+    const emoji =
+      mineEdge !== undefined ? (
+        // 내 글(#6365): 큰 이모티콘도 오른쪽 끝에 서고 폭 상한 안에서 줄을 바꾼다. 시각 칸은 그 왼쪽 아래(칸이 비어도 줄 모양은 그대로).
+        <View style={[styles.edgeLine, {marginLeft: -mineEdge.bleed}]} testID="message-bubble-line">
+          {mineEdge.beside}
+          <View style={[styles.edgeChunkEnd, {maxWidth: mineEdge.maxWidth}]}>{row}</View>
+        </View>
+      ) : endEdge !== undefined ? (
+        <View style={[styles.edgeLine, styles.edgeLineEnd]} testID="message-bubble-line">
+          <View style={[styles.edgeChunkEnd, {maxWidth: endEdge.maxWidth}]}>{row}</View>
+          {endEdge.beside}
+        </View>
+      ) : (
+        row
+      );
+    // 내 글의 이모티콘 줄은 시각 칸이 옆(왼쪽)에 있어 아래 줄이 없다.
+    const emojiBelow = mineEdge !== undefined ? null : edgeBelow;
+    return standaloneHead === null && emojiBelow === null ? (
+      emoji
     ) : (
       <View style={styles.markdown}>
         {standaloneHead}
-        {row}
+        {emoji}
+        {emojiBelow}
       </View>
     );
   }
@@ -873,6 +1126,7 @@ export function MessageBody({
             <ExpressionText text={expressionBody.markdown} />
           </Text>,
           undefined,
+          true,
           true,
         )}
       </BubbleInk.Provider>
@@ -909,10 +1163,10 @@ export function MessageBody({
   let run: React.JSX.Element[] = [];
   // 인용 머리(#5381)는 **맨 위**에 한 번만 선다: 첫 블록이 산문이면 그 첫 말풍선의 윗칸이고, 코드 블록이 먼저면 말풍선이 없으므로 단독 말풍선으로 먼저 선다.
   let headPlaced = quoteHead === undefined;
-  const flush = (): void => {
+  const flush = (last = false): void => {
     if (run.length === 0) return;
     nodes.push(
-      wrapProse(<View style={styles.markdown}>{run}</View>, nodes.length, !headPlaced),
+      wrapProse(<View style={styles.markdown}>{run}</View>, nodes.length, !headPlaced, last),
     );
     headPlaced = true;
     run = [];
@@ -922,6 +1176,7 @@ export function MessageBody({
       <BlockNode
         key={index}
         block={block}
+        codePress={index === blocks.length - 1 && mineEdge?.onPress ? mineEdge : undefined}
         muted={muted}
         selectable={selectable}
         mentions={mentions}
@@ -931,7 +1186,8 @@ export function MessageBody({
       />
     );
     if (block.kind === 'code') {
-      flush();
+      // 남의 글(#6188): 시각은 마지막 **산문** 말풍선 옆이다 — 뒤에 코드 블록만 남았으면 지금 닫는 말풍선이 그것이다.
+      flush(endEdge !== undefined && !blocks.slice(index + 1).some(rest => rest.kind !== 'code'));
       if (!headPlaced) {
         // 코드 블록이 첫 블록이다(앞 산문이 있었다면 위 `flush` 가 이미 첫 말풍선에 머리를 놓았다).
         nodes.push(<React.Fragment key="quote-head">{standaloneHead}</React.Fragment>);
@@ -942,7 +1198,10 @@ export function MessageBody({
       run.push(node);
     }
   });
-  flush();
+  // 마지막 덩어리가 산문이면 그 말풍선이 시각 칸을 옆에 둔다. 코드 블록이 마지막이면 아래 오른쪽 한 줄이다.
+  const endsInProse = run.length > 0;
+  flush(true);
+  if (!endsInProse && edgeBelow !== null) nodes.push(<React.Fragment key="side-below">{edgeBelow}</React.Fragment>);
 
   return (
     <MatchScope spec={matchSpec}>
@@ -961,7 +1220,32 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   expressionRow: {flexDirection: 'row', flexWrap: 'wrap', gap: space.xs},
   markdown: {gap: space.sm},
   // 말풍선은 내용 폭까지만 — 짧은 글(「네네」)은 좁다. 가장 넓어도 행 칸(본문 열)을 넘지 않는다.
+  sendOrigin: {transformOrigin: 'right bottom'},
   bubble: {alignSelf: 'flex-start', maxWidth: '100%'},
+  // 내 글의 말풍선(#6187): 줄의 오른쪽 끝에 서고 줄지 않는다 — 옆 칸이 무엇을 들든 폭은 `maxWidth`(pt)와 내용이 정한다.
+  bubbleEdge: {alignSelf: 'flex-end', flexShrink: 0},
+  // 단추가 된 내 말풍선(#6838)의 상자 — 말풍선과 같은 자리 · 같은 폭(줄지 않는다).
+  bubblePress: {alignSelf: 'flex-end', flexShrink: 0},
+  // 남의 글의 말풍선(#6188): 왼쪽 그대로 · 줄지 않는다 — 폭은 `maxWidth`(본문 칸 − 시각 칸)와 내용이 정하고 시각 칸이 남는 자리에 선다.
+  bubbleEdgeEnd: {flexShrink: 0},
+  // 남의 글의 시각 줄: [덩어리][시각 칸], 왼쪽 맞춤.
+  edgeLineEnd: {justifyContent: 'flex-start'},
+  // 내 글의 단독 인용 머리(#6365): 오른쪽 끝에 서는 상자 — 폭은 내용, 상한은 `maxWidth`.
+  mineChunk: {alignSelf: 'flex-end'},
+  // 큰 이모티콘 묶음은 줄지 않는다 — 시각 칸이 남는 자리에 선다.
+  edgeChunkEnd: {flexShrink: 0},
+  // 마지막 말풍선의 줄: 시각 칸 + 말풍선, 오른쪽 맞춤 · 아래 맞춤. 왼쪽으로 `bleed` 만큼 본문 칸 밖까지 쓴다(`BubbleEdge`).
+  // 말풍선 ↔ 칸은 공용 격자 4(시안 `.bl{gap:6px}`).
+  edgeLine: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'flex-end',
+    alignSelf: 'stretch',
+    gap: space.xs,
+  },
+  // 옆자리가 없는 마지막 덩어리(코드 블록 · 큰 이모티콘) 아래의 시각 한 줄 — 오른쪽 맞춤.
+  // 칸은 줄 폭을 다 받고(칩이 쓸 폭을 재려고 — `SideMetaRoom`) 안의 것들이 오른쪽 끝에 붙는다.
+  edgeBelow: {alignItems: 'stretch'},
   // 줄 높이에 여유(0.01pt)를 둔다(#5288·#4894): 두 줄로 접힌 글이 첫 줄만 그려지고 말풍선 오른쪽에서 잘리던 결함의 원인은 글 상자 높이가
   // float 반올림으로 줄 수의 요구보다 1e-4pt 낮게 내려오는 것이다 — 정수 줄 높이 글은 매번 그 길에 든다. 근거·실측은 `design/lineHeadroom.ts`.
   paragraph: {fontSize: font.body, color: color.text, lineHeight: headroomLineHeight(line.body)},
@@ -1025,7 +1309,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 그만큼 두꺼워지고, 답 하나에 상자가 셋이면 화면 한 뼘이 사라진다.
   codeCopy: {minHeight: 24, justifyContent: 'center', paddingHorizontal: space.sm},
   codeCopyLabel: {fontSize: font.meta, color: color.textMuted, fontWeight: '600'},
-  pressed: {opacity: 0.6},
+  pressed: {opacity: PRESSED_OPACITY},
   codeScroll: {},
   codeContent: {padding: space.sm},
   // ===========================================================================

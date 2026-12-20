@@ -1,5 +1,5 @@
-import { missingMemberLabel } from "@momo/core/features/workspace/directory";
-import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
+import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { threadRollup, uuidEq, type Message, type RosterMember, type ThreadRollup } from "@momo/core/lib/api";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
@@ -32,7 +32,7 @@ import { MemoryReceiptChip } from "@/features/memory/MemoryReceiptChip";
 import { receiptRunIdFor } from "@/features/memory/receiptGate";
 import { RunProposalCards } from "@/features/memory/ProposalCard";
 import { rowPresentation } from "@momo/core/features/timeline/rowModel";
-import { streamStopMark } from "@momo/core/features/timeline/streamStop";
+import { streamMarker, streamStopMarkKey } from "@momo/core/features/timeline/streamStop";
 // 구분선의 판정은 코어가 갖는다 — 폰이 같은 값을 소비한다 (U1 M-2).
 import {
   dayDividerLabel,
@@ -56,7 +56,9 @@ import { deletedFoldSegments } from "@momo/core/features/timeline/deletedFold";
 import { attachmentPreviewLine } from "@momo/core/features/attachments/model";
 // 아바타의 계약도 코어가 갖는다 (진단 H-11): 어떤 주소를 이미지로 믿는가,
 // 무엇을 이니셜로 삼는가, 사람과 에이전트를 무엇으로 가르는가.
-import { avatarIdentity } from "@momo/core/features/workspace/avatar";
+import { AVATAR_SIZE, avatarIdentity, defaultIdentityFace } from "@momo/core/features/workspace/avatar";
+import { useMessageAvatarSize } from "@/design/appearance/useMessageAvatarSize";
+import { DefaultIdentityFace } from "@/features/common/DefaultIdentityFace";
 import { avatarSurfaceClass } from "@/features/common/avatarTone";
 import { useMemberAvatar } from "@/features/sidebar/useMemberAvatar";
 // 코어의 간격 숫자를 클래스로 옮긴 다리. CSP가 인라인 스타일을 막아서 생긴 두 벌이고,
@@ -87,8 +89,8 @@ import {
   hasAnyAction,
 } from "@momo/core/features/timeline/model";
 import {
-  PIN_EMPTY_BODY_TEXT,
-  PIN_ROW_MARK,
+  PIN_EMPTY_BODY_KEY,
+  PIN_ROW_MARK_KEY,
 } from "@momo/core/features/timeline/pins";
 import {
   canQuoteMessage,
@@ -114,18 +116,36 @@ import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
 import { messageShareUrl } from "@/features/inbox/anchor";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { useOpenMemberProfile } from "@/features/directory/memberProfileContext";
-import { useHoverToolbarFocusHandoff, useRowRovingFocus } from "./rowFocus";
+import {
+  createRowDialogFocusTarget,
+  useHoverToolbarFocusHandoff,
+  useRowRovingFocus,
+} from "./rowFocus";
+import { useRowClockPlacement } from "./rowClockPlacement";
+import type { BubbleView } from "./bubbleRows";
+import type { BubblePosition } from "@momo/core/features/timeline/bubbleLayout";
 import { MessageEditor } from "./MessageEditor";
 import { EditedMark } from "./EditedMark";
+import { SentViaMark } from "./SentViaMark";
+import {
+  parseSignalMessage,
+  resolveSignalViewerMembership,
+} from "@momo/core/features/timeline/signal";
+import {
+  SignalOriginBadges,
+  SignalPlainBody,
+  SignalStatusStrip,
+  type SignalRowHandlers,
+} from "./SignalMessageParts";
 import { EditRequestContext } from "./editRequest";
 import { onNextPointerMove } from "@/features/sidebar/pointerTrail";
 import { ReactionChips } from "./ReactionChips";
 import type { ReactionChip } from "@momo/core/features/timeline/reactions";
 import {
-  deleteFailureMessage,
-  editFailureMessage,
-  pinFailureMessage,
-  reactionFailureMessage,
+  deleteFailureKey,
+  editFailureKey,
+  pinFailureKey,
+  reactionFailureKey,
 } from "@momo/core/features/timeline/actionCopy";
 import { useLongPress } from "./useLongPress";
 import { rememberLongPressLearned } from "./LongPressHint";
@@ -137,18 +157,21 @@ import { useContextMenuYield } from "./useContextMenuYield";
 import type { MessageUnfurl } from "@momo/core/features/timeline/unfurl";
 import { UnfurlCards } from "./UnfurlCards";
 import { useSession } from "@/app/session";
-import { reminderFailureMessage } from "@momo/core/features/reminders/model";
+import { reminderFailureKey } from "@momo/core/features/reminders/model";
 import {
-  MARK_UNREAD_SUCCESS_ANNOUNCEMENT,
-  markUnreadFailureMessage,
+  MARK_UNREAD_SUCCESS_KEY,
+  markUnreadFailureKey,
 } from "@momo/core/features/readState/copy";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { RemindDialog } from "@/features/reminders/RemindDialog";
 import { useReminderMutations } from "@/features/reminders/useReminders";
 import { useMarkUnread } from "./useMarkUnread";
 import { useTimelineLive } from "./timelineLiveContext";
 import { useConversationEntrance } from "./conversationEntrance";
-import { commandSuggestCard } from "@momo/core/features/timeline/commandSuggest";
-import { CommandSuggestSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
+import { useSendArrive } from "./sendArrive";
+import { commandSuggestCard, externalConnectSuggestion } from "@momo/core/features/timeline/commandSuggest";
+import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
 import { GutterTriggerChip, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
 import type { AgentRunProgress } from "@momo/core/lib/api";
@@ -220,8 +243,14 @@ export function Avatar({
   member,
   className,
   testId = "row-avatar",
+  faceSize = AVATAR_SIZE,
 }: {
   member: RosterMember | null;
+  /**
+   * 그려지는 한 변(px). `className`으로 크기를 바꾸는 호출처는 **같은 값**을 여기에 넘긴다 — 기본 신원(코메토)의
+   * 그림 종류가 이 값으로 갈린다(32 이상 배지, 미만 작은 마크, #6826). 넘기지 않으면 기본 `size-8`(32)이다.
+   */
+  faceSize?: number;
   /** 같은 얼굴을 다른 자리(스레드 요약 줄의 겹친 얼굴)에서 세는 시험이 행 아바타와 섞이지 않게 한다. */
   testId?: string;
   /**
@@ -238,11 +267,15 @@ export function Avatar({
   // 상자(size-8)가 고정이라 이미지가 들어와도 자리는 움직이지 않는다.
   const uploaded = useMemberAvatar(identity.contentPath ?? undefined);
   const imageSrc = identity.imageUrl ?? uploaded;
+  const brandFace = defaultIdentityFace(member, identity, faceSize);
+  const initial = identity.fallback.kind === "initial" ? identity.fallback.text : null;
   return (
     <span
       aria-hidden="true"
       data-testid={testId}
       data-avatar-kind={identity.kind}
+      data-face-size={faceSize}
+      data-brand-face={brandFace ?? undefined}
       className={cn(
         // size-8 = AVATAR_SIZE(32). 두 값이 갈라지면 `avatarSize.test.ts`가 붉다.
         "flex size-8 items-center justify-center overflow-hidden text-meta font-semibold",
@@ -252,7 +285,10 @@ export function Avatar({
         avatarSurfaceClass(identity.kind, member?.id, imageSrc !== null)
       )}
     >
-      {imageSrc !== null ? (
+      {brandFace !== null ? (
+        // 기본 신원(코메토)의 얼굴 — 틀 · 채움은 이 상자 그대로, 안쪽만 그림이다(#6826).
+        <DefaultIdentityFace face={brandFace} fallback={initial} />
+      ) : imageSrc !== null ? (
         <img
           src={imageSrc}
           alt=""
@@ -300,9 +336,70 @@ export interface MessageRowActions {
   onRemoveUnfurls?: (message: Message) => Promise<void>;
 }
 
+type AuthorProfile = { label: string; onOpen: (anchor: HTMLElement) => void };
+
+/** 사진 누름 = 글쓴이 프로필 열기. 줄 꼴 거터와 말풍선 사진이 같은 단추다(툴팁 없음 #5965, 이름은 `aria-label`). */
+function AvatarProfileButton({ testId, agent, profile, children }: { testId: string; agent: boolean; profile: AuthorProfile; children: ReactNode }) {
+  return (
+    <button type="button" data-testid={testId} data-row-action="" aria-label={profile.label} onClick={(event) => profile.onOpen(event.currentTarget)} className={cn("press focus-visible:focus-ring", agent ? "rounded-sm" : "rounded-full")}>
+      {children}
+    </button>
+  );
+}
+
+/** 보낸 쪽 위 · 아래가 맞닿았는지로 모서리 묶음 안의 자리를 되찾는다(코어 `bubbleLayout`의 `cornerPosition`과 같은 규칙). */
+const bubblePositionOf = (top: boolean, bottom: boolean): BubblePosition => (top ? (bottom ? "middle" : "last") : bottom ? "first" : "single");
+
+/** 말풍선 꼴의 한 줄(ADR-0189 증보 8 D-2): 상대 사진 칸 · 말풍선 · 시각. 줄 꼴과 넓은 카드는 감싸지 않는다. */
+export function BubbleLine({ view, plain, author, atMs, aside, bar, rx, bare, openProfile, children }: { view?: BubbleView; plain: boolean; author: RosterMember | null; atMs: number | null; aside?: ReactNode; bar?: ReactNode; rx?: ReactNode; bare?: boolean; openProfile?: AuthorProfile; children: ReactNode }) {
+  // `plain`: 본문이 없는 글(첨부만 · 쉬는 카드)에 빈 말풍선을 세우지 않고, 고치는 중인 편집 칸은 내 말풍선의 색 다시 묶기 밖에 둔다.
+  if (!view || plain || view.content === "fullCard") return <>{children}</>;
+  return (
+    <div className="bubble-line" data-testid="bubble-line">
+      {view.side === "other" && (
+        <span className="bubble-avatar">
+          {/* 사진 누름은 줄 꼴의 거터 사진과 같은 프로필 열기다(#6966). 따로 선 단추는 두지 않는다. */}
+          {view.avatarSize > 0 &&
+            (openProfile ? (
+              <AvatarProfileButton testId="bubble-avatar-profile" agent={author?.kind === "agent"} profile={openProfile}>
+                <Avatar member={author} className="size-bubble-avatar" faceSize={view.avatarSize} testId="bubble-avatar" />
+              </AvatarProfileButton>
+            ) : (
+              <Avatar member={author} className="size-bubble-avatar" faceSize={view.avatarSize} testId="bubble-avatar" />
+            ))}
+        </span>
+      )}
+      {/* 올렸을 때의 막대(D-3b)는 말풍선 위 모서리에 걸쳐 화면 가운데 쪽으로 뻗는다: 말풍선을 싼 닻에 서고, 색 다시 묶기(`.bubble-shape`) 밖이다. */}
+      <div className="bubble-anchor" data-bubble-anchor="">
+        <div className="bubble-shape" data-testid={bare ? "bubble-bare" : "bubble-shape"} data-bubble-bare={bare ? "" : undefined} data-bubble-join={view.joins.join(" ") || undefined} data-bubble-content={view.content}>
+          {children}
+        </div>
+        {bar}
+        {/* 반응 알약(R-1)은 닻의 아래 모서리에 걸린다. 막대 다음이라 행 로빙 차례(사진 → 막대 → 알약)는 줄 꼴과 같은 「막대 → 칩」이다. */}
+        {rx}
+      </div>
+      {/* 보내는 중 줄의 시계 · 점 · 실패 아이콘(#6966): 내 말풍선 바로 옆(폰 규칙, 보내기 3판), 시각은 그 바깥. */}
+      {aside !== undefined && <span className="bubble-send-slot">{aside}</span>}
+      {/* 시각은 DOM에 늘 있고 같은 분의 마지막 글에서만 보인다(줄 꼴의 거터 시계와 같은 원칙, 숨김은 opacity). */}
+      {atMs !== null && (
+        <time dateTime={new Date(atMs).toISOString()} data-numeric data-testid="bubble-time" data-shown={view.showTime ? "" : undefined} className="bubble-time text-meta font-medium text-ink-muted">
+          {timeLabel(atMs)}
+        </time>
+      )}
+    </div>
+  );
+}
+
+export interface MessageRowRemindRequest {
+  readonly message: Message;
+  readonly preview: string;
+  readonly opener: DialogFocusTarget;
+}
+
 export function MessageRow({
   message,
   startsGroup,
+  bubble,
   directory,
   actions,
   pausedRepeat,
@@ -321,11 +418,16 @@ export function MessageRow({
   rollup: listRollup,
   playEntrance = false,
   onEntranceConsumed,
+  sendArriveKey,
   runStatus,
   showThought = false,
+  onOpenRemind,
+  signalHandlers,
 }: {
   message: Message;
   startsGroup: boolean;
+  /** 말풍선 꼴의 자리(목록이 코어 `bubbleLayout`으로 정해 넣는다, 줄 보기면 없음). 없으면 줄 꼴 그대로다. */
+  bubble?: BubbleView;
   directory: Directory;
   actions?: MessageRowActions;
   /**
@@ -399,10 +501,9 @@ export function MessageRow({
    * 있다"** 를 알리는 유일한 장치이고, 없으면 답글이 달렸다는 사실이 목록 어디에도
    * 남지 않는다.
    *
-   * 스레드 패널에서는 거짓이다 — 성재(iOS 실기기, 같은 제품 판단이므로 웹도 함께
-   * 고친다): "답글에서 개수 업데이트는 굳이 왜 해? 목록에 나오면 몇 개의 reply가
-   * 있는지는 자연스러운데, 답글에서 '답글 1개' 이런 식으로 보이는 건 자연스럽지 않은
-   * 거 같아." 이미 그 스레드를 열어 둔 사람에게 그 줄이 나르는 정보는 0이다.
+   * 스레드 패널에서는 거짓이다 (RN-U2와 같은 제품 규칙을 웹에도 적용): 이미 스레드를
+   * 열어 둔 상태에서는 답글이 달릴 때마다 개수 표시가 갱신되는 것이 중복 정보이자
+   * 시각적 잡음이다. 이미 그 스레드 안에 있는 사람에게 그 줄이 나르는 정보는 0이다.
    *
    * **`onOpenThread` 와는 다른 축이다.** goal P3 1-1 이 그 핸들러가 없을 때 이 줄을
    * 버튼에서 글로 내린 것은 옳았지만(죽은 컨트롤을 없앴다), 그리는 조건 자체는
@@ -424,6 +525,8 @@ export function MessageRow({
   playEntrance?: boolean;
   /** Parent consumes the grant on the first painted frame (flash-unmount keeps it). */
   onEntranceConsumed?: () => void;
+  /** 이 글이 이 화면의 메아리였으면 그 `clientMsgId`(목록이 `echoPins`로 넣는다). 메아리의 등장(S-3)이 도는 중이면 남은 만큼을 이어 받는다. */
+  sendArriveKey?: string;
   /**
    * #3824 — 내가 보낸 이 메시지가 일으킨 run들(서버 진행 읽기). 목록이 넣는다(`Timeline`):
    * 행이 직접 스토어를 구독하면 아무 run이나 바뀔 때 모든 줄이 다시 그려진다. 넣지 않으면
@@ -432,7 +535,13 @@ export function MessageRow({
   runStatus?: readonly AgentRunProgress[];
   /** 요청 스레드 또는 에이전트 1:1 DM에서만 생각 줄을 세워요. */
   showThought?: boolean;
+  /** 가상 목록 바깥에서 알림 다시 받기 상자를 소유할 때 넘긴다(#6587). */
+  onOpenRemind?: (request: MessageRowRemindRequest) => void;
+  /** 신호 글(ADR-0235, #7468) 조작·원문 보기 핸들러와 멤버십 문맥. */
+  signalHandlers?: SignalRowHandlers;
 }) {
+  // 대화 밀도의 아바타 한 변(28 · 32 · 36) — `size-message-avatar`와 같은 값을 코어 표에서 읽어 얼굴 판정에 넘긴다(#6826).
+  const messageAvatarSize = useMessageAvatarSize();
   const entrance = useConversationEntrance(playEntrance, onEntranceConsumed);
   const [resending, setResending] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -463,15 +572,51 @@ export function MessageRow({
   const { workspaceId, session } = useSession();
   const reminderMutations = useReminderMutations(workspaceId);
   const markUnread = useMarkUnread(workspaceId);
+  const formatMessage = useFormatMessage();
   const [actionMenuOpen, setActionMenuOpen] = useState(false);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
   const [rowHovered, setRowHovered] = useState(false);
   const [rowFocused, setRowFocused] = useState(false);
   const openMemberProfile = useOpenMemberProfile();
   const author = memberFor(directory, message.authorMemberId);
-  const isAgent = author?.kind === "agent";
-  const name = author?.displayName ?? missingMemberLabel(directory);
+  const signal = useMemo(() => parseSignalMessage(message), [message]);
+  const isAgent = signal === null && author?.kind === "agent";
+  const name = signal?.addressLabel ?? author?.displayName ?? formatMessage(missingMemberLabelKey(directory));
   const owner = isAgent ? memberFor(directory, author?.ownerHumanId) : null;
+  const viewerId = signalHandlers?.viewerMemberId ?? actions?.myMemberId ?? session?.member.id ?? null;
+  const viewerMember = viewerId ? memberFor(directory, viewerId) : null;
+  const resolvedViewer =
+    signal === null
+      ? null
+      : resolveSignalViewerMembership({
+          workspaceId,
+          channelId: message.channelId,
+          viewerMember,
+          sessionMember: session?.member ?? null,
+          viewerIdOverridden: signalHandlers?.viewerMemberId !== undefined,
+          hostChannelActive: signalHandlers?.isChannelActiveMember,
+        });
+  const effectiveSignalHandlers: SignalRowHandlers | undefined =
+    signal === null || resolvedViewer === null
+      ? undefined
+      : {
+          workspaceId,
+          viewerMemberId: resolvedViewer.viewerMemberId,
+          viewerRole: signalHandlers?.viewerRole ?? resolvedViewer.viewerRole,
+          viewerIsAgent: signalHandlers?.viewerIsAgent ?? resolvedViewer.viewerIsAgent,
+          viewerIsHuman: signalHandlers?.viewerIsHuman ?? resolvedViewer.viewerIsHuman,
+          viewerStatus: signalHandlers?.viewerStatus ?? resolvedViewer.viewerStatus,
+          viewerWorkspaceId: signalHandlers?.viewerWorkspaceId ?? resolvedViewer.viewerWorkspaceId,
+          isChannelActiveMember: resolvedViewer.isChannelActiveMember,
+          signalState: signalHandlers?.signalState,
+          onJumpToMessage:
+            signalHandlers?.onJumpToMessage ??
+            (onJumpToMessage ? (id) => onJumpToMessage(id, null) : undefined),
+          onPauseSignal: signalHandlers?.onPauseSignal,
+          onTakeOverSignal: signalHandlers?.onTakeOverSignal,
+          onRevertSignalDecision: signalHandlers?.onRevertSignalDecision,
+          onLoadSignalRaw: signalHandlers?.onLoadSignalRaw,
+        };
   const deleted = message.state === "deleted";
   // 에이전트를 부른 메시지(누가 불렀든, #4619): 칩이 서는 행이다. 칩이 있는 머리 줄은 줄바꿈이 없고, 머리 줄이 없는
   // 이어지는 행에서는 시각이 서는 거터 칸에 아이콘 칩이 선다.
@@ -518,8 +663,9 @@ export function MessageRow({
   // 「내용 없는 메시지」는 사진이 달린 메시지에게 하는 말이 아니다. 리마인더는 이 줄을 저장해 두고
   // 목록에서 다시 보이므로 한 번 잘못 말하면 그 말이 남는다.
   const previewText =
-    message.body?.trim() || attachmentPreviewLine(attachments) || PIN_EMPTY_BODY_TEXT;
+    message.body?.trim() || attachmentPreviewLine((key, values) => formatMessage(key, values as never), attachments) || formatMessage(PIN_EMPTY_BODY_KEY);
   const rollup = showRollup ? (listRollup === undefined ? threadRollup(message) : listRollup) : null;
+  const showsDevMark = !deleted && message.sentVia === "dev";
   const showsEditedMark = message.state === "edited" && !editing;
   // 이슈 #1146 M3 — 이 행이 고정돼 있다는 흔적. 왜 그리는지·왜 이 줄인지·왜
   // accent가 아닌지는 코어의 `PIN_ROW_MARK` 독스트링에 있다.
@@ -531,12 +677,13 @@ export function MessageRow({
   // ADR-0155 — 멈춘 답. 왜 이 낱말인지·왜 accent 가 아닌지는 코어의
   // `streamStop.ts` 헤더에 있다. 묘비에는 그리지 않는다: 저자가 지운 메시지에
   // 대고 「중단됨」이라고 말하는 것은 이미 없는 본문을 서술하는 것이다.
-  const stopMark = deleted ? null : streamStopMark(message, runEnded);
+  const stopMarkKey = deleted ? null : streamStopMarkKey(message, runEnded);
+  const stopMark = stopMarkKey === null ? null : formatMessage(stopMarkKey);
   // 하나로 접힌 반복 (goal P3 1-2). 한 번뿐이면 셀 것이 없으므로 아무 말도 하지
   // 않는다 — "1개"는 개수가 아니라 잡음이다.
   const repeatLabel =
     pausedRepeat !== undefined && pausedRepeat > 1
-      ? `응답하지 못한 메시지 ${pausedRepeat}개`
+      ? formatMessage("timeline.message.pausedRepeat", { count: String(pausedRepeat) })
       : null;
   // Agent events render their structured body as a card in the SAME row (R-1
   // §4): tool runs, approvals, settled turn cost, and the ADR-0126 D2 code
@@ -562,8 +709,8 @@ export function MessageRow({
   // 같은 꼬리에 「쓴 앱」 줄(E8·E10, #3950)이 붙는다: 보고가 있는 에이전트 답에만.
   const appsTail = useAppsTailContext(message, directory);
   const teamAiReply = useMemo(
-    () => teamAiReplyMetaFor(message, appsTail, authorKind),
-    [message, appsTail, authorKind]
+    () => teamAiReplyMetaFor(formatMessage, message, appsTail, authorKind),
+    [formatMessage, message, appsTail, authorKind]
   );
   // Hermes에 맡겨 끝낸 답(서버 소유 칩 칸, ADR-0201 v4 P8 · #5375): 칩·쓴 양 줄·그림 자리. 칸이 없으면 null.
   const delegatedAnswer = useMemo(() => teamAiDelegatedAnswerOf(message, authorKind), [message, authorKind]);
@@ -590,10 +737,16 @@ export function MessageRow({
     () => (SuggestionCard ? commandSuggestCard(message, directory) : null),
     [SuggestionCard, message, directory]
   );
+  // 코메토 카드 「바깥 에이전트 연결」(시안 E-4a). 위 판독기가 모르는 명령이라 전용 판독기가 따로 읽는다.
+  const ExternalConnectCard = useContext(ExternalConnectSlot);
+  const externalSuggestion = useMemo(
+    () => (ExternalConnectCard && suggestion === null ? externalConnectSuggestion(message, directory) : null),
+    [ExternalConnectCard, suggestion, message, directory]
+  );
   // ADR-0148. 인용은 **받은 것으로** 그린다: 서버가 페이지에 동봉한 `replyTo`가
   // 있으면 그것, 없으면(라이브 프레임) 이미 로드된 같은 채널의 행. 어느 쪽도
   // 재조회가 아니고, 이 행에 fetch 씨앗이 아예 없다.
-  const quote = resolveQuote(message, quoteLookup);
+  const quote = resolveQuote(formatMessage, message, quoteLookup);
   // #5357 — 에이전트의 답이 바로 위 메시지를 가리키면 그 인용은 정보를 더하지 못한다. 그리는 마지막 걸음에서만 거르고 데이터는 건드리지 않는다.
   // #5381 — 스레드 화면(`ThreadSurfaceRoot`)에서 인용 대상이 그 스레드의 root면 그것도 같은 함수가 거른다: root는 맨 위 행으로 이미 서 있다(요청 고리 §4.2).
   const quoteRedundant = isQuoteRedundant(quote, {
@@ -664,9 +817,7 @@ export function MessageRow({
       setRowError(null);
       void copyMessage().then((ok) => {
         if (!ok) {
-          setRowError(
-            "메시지를 복사하지 못했습니다. 텍스트를 선택해 복사하세요."
-          );
+          setRowError(formatMessage("timeline.message.copyFailed"));
         }
       });
     },
@@ -675,16 +826,12 @@ export function MessageRow({
       // 클립보드 API가 없으면 다시 눌러도 같다. 형제 `onCopy`가 그 경우
       // 「텍스트를 선택해 복사하세요」로 출구를 주는 것과 같은 자리.
       if (typeof navigator.clipboard?.writeText !== "function") {
-        setRowError(
-          "링크를 복사하지 못했습니다. 이 브라우저에서는 클립보드를 쓸 수 없습니다."
-        );
+        setRowError(formatMessage("timeline.message.copyLinkUnavailable"));
         return;
       }
       void copyMessageLink().then((ok) => {
         if (!ok) {
-          setRowError(
-            "링크를 복사하지 못했습니다. 같은 항목을 다시 눌러 보세요."
-          );
+          setRowError(formatMessage("timeline.message.copyLinkFailed"));
         }
       });
     },
@@ -692,17 +839,29 @@ export function MessageRow({
       if (!actions) return;
       setRowError(null);
       void Promise.resolve(actions.onToggleReaction(message, emoji)).catch(
-        (error: unknown) => setRowError(reactionFailureMessage(error))
+        (error: unknown) => setRowError(formatMessage(reactionFailureKey(error)))
       );
     },
     onPin: () => {
       if (!actions) return;
       setRowError(null);
       void Promise.resolve(actions.onTogglePin(message)).catch(
-        (error: unknown) => setRowError(pinFailureMessage(error))
+        (error: unknown) => setRowError(formatMessage(pinFailureKey(error)))
       );
     },
     onRemind: () => {
+      listContainerRef.current =
+        rowRef.current?.closest<HTMLElement>(
+          "[data-message-scroll-container], [data-testid='timeline-virtuoso']"
+        ) ?? null;
+      if (onOpenRemind) {
+        onOpenRemind({
+          message,
+          preview: previewText,
+          opener: remindOpener,
+        });
+        return;
+      }
       setRemindError(null);
       setRemindOpen(true);
     },
@@ -717,15 +876,13 @@ export function MessageRow({
           seq: message.seq,
         })
         .then(() => {
-          setRowAnnouncement(MARK_UNREAD_SUCCESS_ANNOUNCEMENT);
-          timelineLive.announce(MARK_UNREAD_SUCCESS_ANNOUNCEMENT);
+          const done = formatMessage(MARK_UNREAD_SUCCESS_KEY);
+          setRowAnnouncement(done);
+          timelineLive.announce(done);
         })
         .catch((error: unknown) =>
-          setRowError(
-            error instanceof Error
-              ? error.message
-              : markUnreadFailureMessage(error)
-          )
+          // 행 오류 칸은 다른 실패(고정 · 알림)의 문장과 함께 쓰므로 지금은 푼 문장을 담는다(#6020 README 「상태」).
+          setRowError(formatMessage(markUnreadFailureKey(error)))
         );
     },
     onEdit: () => {
@@ -753,11 +910,21 @@ export function MessageRow({
   // like any form.
   const rowRef = useRef<HTMLElement | null>(null);
   const openRunStage = (opener: HTMLElement | null, runIds?: readonly string[]) => {
-    openRunDecisionStage({ runs: (runStatus ?? []).filter((run) => !runIds || runIds.includes(run.id)),
+    openRunDecisionStage({ formatMessage, runs: (runStatus ?? []).filter((run) => !runIds || runIds.includes(run.id)),
       member: session.member, directory, workspaceId, channelId: message.channelId,
       triggerSeq: message.seq, opener, fallback: () => onOpenThread?.(message) });
   };
   const actionTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const listContainerRef = useRef<HTMLElement | null>(null);
+  // 닫히는 순간에 살아 있는 자리(연 ⋯ 단추 → 그 메시지 줄 → 다시 그려진 그 줄 → 대화 목록)를 고른다(#6587).
+  const remindOpener = useMemo(
+    () =>
+      createRowDialogFocusTarget(actionTriggerRef, rowRef, {
+        seq: message.seq,
+        listContainer: listContainerRef,
+      }),
+    [message.seq]
+  );
   const onRowKeyDown = useRowRovingFocus(rowRef);
   const selectionWithinRow = useSelectionWithinRow(rowRef);
   const contextMenuYield = useContextMenuYield(rowRef);
@@ -819,6 +986,15 @@ export function MessageRow({
     neighborBannerOpen,
   });
   useHoverToolbarFocusHandoff(rowRef, showHoverToolbar, rowFocused);
+  // 이어지는 행의 시각은 올림 · 키보드 초점에서 줄 오른쪽 빈자리로 옮겨 선다(#6026, `rowClockPlacement.ts`). hover가 없는 기기는
+  // 시각을 세우지 않으므로(#5624 M2) 재지 않는다.
+  const clockRef = useRef<HTMLTimeElement | null>(null);
+  useRowClockPlacement(
+    rowRef,
+    clockRef,
+    !startsGroup && !touchSurface && !editing && !selectionWithinRow && (rowHovered || rowFocused),
+    editing || selectionWithinRow
+  );
 
   // 호버는 **DOM 이 아는 사실**로 센다(#5328, SidebarRow #3963 과 같은 문제). React 의 `onMouseEnter`/`onMouseLeave` 는 포털 자손을 행 안으로
   // 친다: 포인터가 행에서 ⋮ 메뉴(포털, DOM 으로는 행 밖)로 건너가도 leave 가 오지 않고, 행동을 고르면 메뉴 항목이 포인터 밑에서 사라져(사라진
@@ -865,6 +1041,54 @@ export function MessageRow({
     return () => observer.disconnect();
   }, [rowHovered, rowFocused]);
 
+  // 말풍선 꼴에서 말풍선이 서는 행이면 올렸을 때의 막대는 말풍선 닻에 선다(D-3b). 본문 없는 글 · 고치는 중 · 넓은 카드는 줄 자리 그대로다.
+  const bubblePlain = (editing && actions !== undefined) || (drawnQuote === null && !(keepsBody && idleNotice === null && (deleted || hasBody)));
+  const bubbleShaped = bubble !== undefined && !bubblePlain && bubble.content !== "fullCard";
+  // 내 글 등장(S-3, #7006): 확정된 줄은 스스로 시작하지 않고, 메아리가 오름 도중에 바뀌었을 때만 이어 받는다(`sendArrive.ts`).
+  useSendArrive(rowRef, bubbleShaped && bubble?.side === "mine" && bubble.content !== "largeEmoji" ? sendArriveKey : undefined, undefined, bubble?.showName);
+  // 첨부만 있는 글(#6949 검수 M-2): 말풍선 바탕 없이 첨부 덩어리 옆에 사진 28 · 시각이 선다(덩어리 모양은 아래 `attBlock`).
+  const bubbleBare = bubble !== undefined && bubblePlain && !editing && !deleted && attachments.length > 0;
+  // 첨부 덩어리(A-1 ~ A-4): 글이 있으면 글 말풍선 아래 따로 선 덩어리(사이 2 · 맞닿는 보낸 쪽 4), 없으면 바탕 없는 첨부만.
+  // 반응 알약 · 시각 · 사진은 글에 한 번, 맨 아래 덩어리에 선다.
+  const attBlock = bubble !== undefined && bubble.content !== "fullCard" && !deleted && attachments.length > 0 && (bubbleBare || bubbleShaped);
+  const pillRow = bubbleShaped || attBlock;
+  const [senderTop, senderBottom] = bubble?.side === "mine" ? (["tr", "br"] as const) : (["tl", "bl"] as const);
+  const textView = bubble && attBlock && bubbleShaped ? { ...bubble, avatarSize: 0, joins: [...bubble.joins.filter((c) => c !== senderBottom), senderBottom] } : bubble;
+  const attBubble = bubble && attBlock ? {
+    mine: bubble.side === "mine",
+    position: bubblePositionOf(bubble.joins.includes(senderTop), bubble.joins.includes(senderBottom)),
+    hasText: bubbleShaped,
+  } : undefined;
+  // 반응 칩: 말풍선이 서는 행이면 닻 안의 알약(R-1), 그 밖(줄 꼴 · 본문 없는 글 · 넓은 카드)은 꼬리 아래 칩 줄(R-4).
+  const reactionChips = (inBubble: boolean) => actions && (
+    <ReactionChips
+      messageId={message.id}
+      chips={actions.chips}
+      directory={directory}
+      myMemberId={actions.myMemberId}
+      disabled={deleted}
+      onToggle={(emoji) => callbacks.onReact(emoji)}
+      onOpenPicker={available.react ? openReactionPicker : undefined}
+      bubble={inBubble && bubble ? { side: bubble.side, emojiOnly: bubble.content === "largeEmoji" && !attBlock } : undefined}
+    />
+  );
+  const authorProfile = author ? { label: formatMessage("timeline.message.openProfile", { name: `${author.displayName} @${author.handle}` }), onOpen: (anchor: HTMLElement) => openMemberProfile(author.id, anchor) } : undefined;
+  const hoverToolbar = actions && showHoverToolbar && (
+    <MessageHoverToolbar
+      available={available}
+      copyState={copyState}
+      callbacks={callbacks}
+      onOpenPicker={(el) =>
+        openReactionPicker(el ?? actionTriggerRef.current)
+      }
+      menuOpen={actionMenuOpen}
+      onMenuOpenChange={setActionMenuOpen}
+      onMenuSettled={settleRowFocus}
+      triggerRef={actionTriggerRef}
+      mineEmojis={mineEmojis}
+    />
+  );
+
   // `data-message-id` is the row's second published identity (MOMO-677).
   // `seq` orders the channel and is what the inbox jumps by; a projection
   // that knows a message only by id (the workstream anchor thread) has no
@@ -899,6 +1123,13 @@ export function MessageRow({
       data-actionable={actionable ? "true" : undefined}
       data-row-banner={rowError ? "open" : undefined}
       data-entrance-play={entrance.playing ? "1" : undefined}
+      data-bubble-side={bubble?.side}
+      data-bubble-shape={bubble?.shape}
+      data-bubble-flush={bubble?.flush ? "" : undefined}
+      data-bubble-after-thread={bubble?.afterThread ? "" : undefined}
+      data-bubble-after-reactions={bubble?.afterReactions ? "" : undefined}
+      data-bubble-rx={pillRow && (actions?.chips.length ?? 0) > 0 ? "" : undefined}
+      data-bubble-content={bubble?.content}
       onAnimationEnd={entrance.onAnimationEnd}
       onKeyDown={(event) => {
         onRowKeyDown(event);
@@ -922,7 +1153,7 @@ export function MessageRow({
       // selection from yielding the app menu (macOS WebKit, #5192).
       {...contextMenuYield}
       {...(actionable ? longPress : {})}
-      className={cn(
+      className={bubble ? cn("group relative bubble-row rounded-lg row-hover focus-visible:focus-ring", actionable && "no-touch-callout", entrance.className) : cn(
         // `group` lets the gutter clock react to a hover anywhere on the row.
         // The hover toolbar is JS-mounted (not group-hover opacity) so a
         // non-hovered row contributes zero toolbar tab stops.
@@ -953,51 +1184,27 @@ export function MessageRow({
           {rowAnnouncement}
         </span>
       )}
-      {actions && showHoverToolbar && (
-        <MessageHoverToolbar
-          available={available}
-          copyState={copyState}
-          callbacks={callbacks}
-          onOpenPicker={(el) =>
-            openReactionPicker(el ?? actionTriggerRef.current)
-          }
-          menuOpen={actionMenuOpen}
-          onMenuOpenChange={setActionMenuOpen}
-          onMenuSettled={settleRowFocus}
-          triggerRef={actionTriggerRef}
-          mineEmojis={mineEmojis}
-        />
-      )}
+      {!bubbleShaped && hoverToolbar}
       {/* 거터. 그룹 머리 행에는 아바타가, 이어지는 행에는 **시각**이 온다 (H-3).
           `relative`인 이유는 그 시각이 24px 상자보다 넓기 때문이다 — 절대 배치로
           거터 오른끝에 붙이면 남는 글자는 행의 `px-4` 여백 쪽으로 흘러나가고, 그래서
           레이아웃을 한 픽셀도 밀지 않는다(H-2에서 배운 것과 같은 규칙). */}
+      {!bubble && (
       <div className={cn("relative shrink-0", MESSAGE_AVATAR_GUTTER_CLASS)}>
         {startsGroup ? (
-          author ? (
+          authorProfile ? (
             // 툴팁을 두지 않는다(#5965): 이름과 핸들이 바로 옆 머리 줄에 보이는 자리라 같은 글을 다시 띄울 이유가 없고, 맨 아래 글에서는
             // 스크롤 칸에 잘리고 읽는 글을 덮는다. 이름은 `aria-label`이 진다(`title`도 되살리지 않는다).
-            <button
-              type="button"
-              data-testid="row-avatar-profile"
-              data-row-action=""
-              aria-label={`${author.displayName} @${author.handle} 프로필 열기`}
-              onClick={(event) =>
-                openMemberProfile(author.id, event.currentTarget)
-              }
-              className={cn(
-                "press focus-visible:focus-ring",
-                isAgent ? "rounded-sm" : "rounded-full"
-              )}
-            >
-              <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} />
-            </button>
+            <AvatarProfileButton testId="row-avatar-profile" agent={isAgent} profile={authorProfile}>
+              <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} faceSize={messageAvatarSize} />
+            </AvatarProfileButton>
           ) : (
-            <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} />
+            <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} faceSize={messageAvatarSize} />
           )
         ) : (
           <>
           <time
+            ref={clockRef}
             dateTime={new Date(message.createdAtMs).toISOString()}
             data-numeric
             data-testid="row-time"
@@ -1011,8 +1218,12 @@ export function MessageRow({
             //
             // 키보드에도 길을 준다: 행 안 어디에 포커스가 있어도 보이게 `focus-within`을
             // 함께 건다 — hover만 걸면 마우스 없는 사람에게는 없는 기능이 된다.
+            //
+            // 자리 (#6026): 올림 · 키보드 초점에서 줄 오른쪽 빈자리로 옮겨 선다(`useRowClockPlacement`가 잰 자리를 CSS 변수로
+            // 건네고 `tokens.css`가 놓는다 — 기준은 이 거터 칸이다). 빈자리가 없는 드문 행은 이 거터 자리 그대로다. `pointer-events-none`: 쉬는 동안(투명) 본문
+            // 위에 남은 상자가 글 클릭 · 고르기를 먹지 않는다.
             className={cn(
-              "absolute right-0 top-0 whitespace-nowrap text-timestamp text-ink-muted",
+              "pointer-events-none absolute right-0 top-0 whitespace-nowrap text-timestamp text-ink-muted",
               "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100",
               // 움직임을 줄여 달라고 한 사람에게는 페이드도 움직임이다.
               "motion-reduce:transition-none"
@@ -1026,12 +1237,22 @@ export function MessageRow({
           </>
         )}
       </div>
+      )}
       {/* `data-row-body` is the box whose text Range the capture gate measures
           against the hover toolbar: intersection with this row's glyphs and
           the immediate neighbour rows must be 0 (B11 R2 Blocker / #1743 B-3
           · N-2). */}
       <div data-row-body className="min-w-0 flex-1">
-        {startsGroup && (
+        {bubble?.showName && (
+          <div className={cn("bubble-name flex min-w-0 flex-wrap items-center gap-1 font-semibold", isAgent ? AGENT_TEXT : "text-ink-muted")} data-testid="bubble-name">
+            <span className="truncate">{isAgent ? `@${author?.handle ?? name}` : name}</span>
+            {signal !== null && <SignalOriginBadges signal={signal} />}
+            {/* 머리 줄의 에이전트 표지 → 이름 줄(시안 D-3b). 눈에는 이름 색, 귀에는 이 낱말(#4065와 같은 처리). 관리자 병기도 함께 옮긴다. */}
+            {isAgent && <span className="sr-only">{formatMessage("timeline.message.agentSuffix")}</span>}
+            {owner && <span className="ms-1 font-normal text-ink-muted">{formatMessage("timeline.message.managedBy", { name: owner.displayName })}</span>}
+          </div>
+        )}
+        {startsGroup && !bubble && (
           <div className={hasRunChip ? MESSAGE_HEAD_CHIP_CLASS : MESSAGE_HEAD_CLASS}>
             {/* 이름은 이름이다 (R1 M8). 프로필 진입점은 옆의 아바타다. 그 버튼은
                 `data-row-action` 로 이 행의 기존 로빙 그룹에 합류하므로 메시지마다
@@ -1046,26 +1267,28 @@ export function MessageRow({
                 회계가 사라진다(skill §9, 디렉터리·워크스트림이 쓰는 같은 문장).
                 지우는 대신 **이름에 묶는다**: 가운뎃점이 둘을 한 신원 블록으로
                 읽히게 하고, 시각만 따로 남는다. */}
-            <span className="flex min-w-0 items-baseline gap-1">
+            <span className="flex min-w-0 flex-wrap items-baseline gap-1">
               <span
                 className={cn(
                   "truncate text-body font-semibold",
                   isAgent ? AGENT_TEXT : "text-ink"
                 )}
+                data-testid={signal !== null ? "signal-author-name" : undefined}
               >
                 {isAgent ? `@${author?.handle ?? name}` : name}
               </span>
+              {signal !== null && <SignalOriginBadges signal={signal} />}
               {/* 「에이전트」 배지는 눈에서 뺐다(#4065): 눈에는 이름 색(--agent)과 둥근
                   사각 아바타가 에이전트임을 나르고, 귀에는 이 낱말이 나른다. 색은
                   보조기술에 닿지 않으므로 글자 없이 두면 정보가 사라진다. */}
               {isAgent && (
                 <span className="sr-only" data-testid="row-agent-sr">
-                  , 에이전트
+                  {formatMessage("timeline.message.agentSuffix")}
                 </span>
               )}
               {owner && (
                 <span className="truncate text-meta text-ink-muted">
-                  · {owner.displayName} 님이 관리
+                  {formatMessage("timeline.message.managedBy", { name: owner.displayName })}
                 </span>
               )}
             </span>
@@ -1093,10 +1316,24 @@ export function MessageRow({
             )}
           </div>
         )}
+        {signal !== null && !bubble?.showName && !(startsGroup && !bubble) && (
+          <div className="mb-0.5 flex min-w-0 flex-wrap items-center gap-1" data-testid="signal-continuation-origin">
+            <SignalOriginBadges signal={signal} />
+          </div>
+        )}
         {/* 본문 **위**: 본문을 싸는 카드의 윗칸이다(#5381 Q4). 스레드 롤업이 본문 아래 꼬리에
             있는 것과 대칭이고, 그 대칭이 ADR-0148의 두 장치를 화면에서 갈라 놓는 첫 번째 축이다.
             tombstone에도 그린다: 지워진 메시지도 무언가를 가리켰다는 사실은
             지워지지 않는다. 본문이 없거나 편집기가 서는 행은 머리만 선 카드다. */}
+        <BubbleLine
+          view={textView}
+          plain={bubblePlain}
+          author={author}
+          atMs={attBlock ? null : message.createdAtMs}
+          bar={bubbleShaped ? hoverToolbar : undefined}
+          rx={bubbleShaped && !attBlock ? reactionChips(true) : undefined}
+          openProfile={authorProfile}
+        >
         {drawnQuote && !quoteCardHoldsBody && (
           <QuoteCard
             block={drawnQuote}
@@ -1129,7 +1366,7 @@ export function MessageRow({
               data-testid="tombstone"
               data-deleted-repeat={deletedRepeat}
             >
-              <DividerLabel segments={deletedFoldSegments(deletedRepeat)} />
+              <DividerLabel segments={deletedFoldSegments(formatMessage, deletedRepeat)} />
             </p>
           ) : editing && actions ? (
             <MessageEditor
@@ -1144,11 +1381,13 @@ export function MessageRow({
                   .onEditMessage(message, body)
                   .then(finishEdit)
                   .catch((error: unknown) =>
-                    setEditError(editFailureMessage(error))
+                    setEditError(formatMessage(editFailureKey(error)))
                   )
                   .finally(() => setEditPending(false));
               }}
             />
+          ) : signal !== null ? (
+            <SignalPlainBody signal={signal} body={message.body} />
           ) : hasBody ? (
             // `foldKey`가 메시지 id인 이유는 접힘 상태가 이 행보다 오래 살아야
             // 하기 때문이다: 긴 답을 펴 놓고 위 대화를 확인하러 갔다 오면
@@ -1157,6 +1396,10 @@ export function MessageRow({
               directory={directory}
               foldKey={message.id}
               selfMemberId={actions?.myMemberId}
+              // 큰 이모지(R-9, #6768): 확정된 글 본문만. 에이전트의 글이 흘러나오는 동안은 보통 크기이고(고치는 중에는 이 가지가 아니라
+              // 편집기가 선다), 인용 카드가 싼 본문도 보통 크기다. 튐은 이 글 id 로 허락받은 때만(`bigEmojiPop.ts`).
+              bigEmoji={drawnQuote === null && message.type === "text" && streamMarker(message)?.streaming !== true}
+              bigEmojiPopId={message.id}
             />
           ) : (
             // 살릴 본문이 없으면 칸을 만들지 않는다 (이슈 #1465 · 코어
@@ -1166,6 +1409,19 @@ export function MessageRow({
             null
           ))}
         </QuoteCardAround>
+        </BubbleLine>
+        {/* 신호 글 상태 한 줄 · 조작 · 가려진 원문 보기 (ADR-0235 D3 · D5, #7468). */}
+        {!deleted && signal !== null && (
+          <SignalStatusStrip
+            key={`${workspaceId}:${message.channelId}:${message.id}:${signal.id}:${viewerId ?? ""}`}
+            messageId={message.id}
+            channelId={message.channelId}
+            messageCreatedAtMs={message.createdAtMs}
+            signal={signal}
+            directory={directory}
+            handlers={effectiveSignalHandlers}
+          />
+        )}
         {/* 서버 안내 줄의 문 (#2871): 본문 문장이 말한 곳으로 바로 간다. */}
         {!deleted && <NoticeActionLink message={message} />}
         {appNotice && <AppNoticeLine notice={appNotice} />}
@@ -1189,15 +1445,25 @@ export function MessageRow({
             것이다. 삭제된 행에는 그리지 않는다 — 묘비는 본문을 지운 자리이고,
             거기 파일 카드가 남아 있으면 지워진 것이 무엇인지 말이 어긋난다. */}
         {!deleted && attachments.length > 0 && (
+          <BubbleLine view={bubble} plain={!attBlock} bare author={author} atMs={message.createdAtMs} rx={attBlock ? reactionChips(true) : undefined} openProfile={authorProfile}>
           <AttachmentList
+            bubble={attBubble}
             channelId={message.channelId}
             attachments={attachments}
             senderName={name}
             sentAtMs={message.createdAtMs}
             pictureFrame={delegatedAnswer?.picture === true}
+            themeCard={{
+              authorKind: author?.kind ?? null,
+              messageType: message.type ?? null,
+              authorName: name,
+              mine: session?.member.id.toLowerCase() === message.authorMemberId.toLowerCase(),
+              exportBlocked: false,
+            }}
           />
+          </BubbleLine>
         )}
-        {!deleted && unfurls.length > 0 && (
+        {!deleted && signal === null && unfurls.length > 0 && (
           <UnfurlCards
             unfurls={unfurls}
             canRemove={
@@ -1246,6 +1512,15 @@ export function MessageRow({
             rootId={message.rootId ?? threadSurfaceRoot ?? undefined}
           />
         )}
+        {!deleted && externalSuggestion && ExternalConnectCard && (
+          <ExternalConnectCard
+            suggestion={externalSuggestion}
+            viewerMemberId={actions?.myMemberId}
+            directory={directory}
+            channelId={message.channelId}
+            authorMemberId={message.authorMemberId}
+          />
+        )}
         {/* Provider cascade (ADR-0135 D1). Outside the card/artifact branch on
             purpose: whichever of the two took the slot, a turn served by the
             second provider says so. Renders nothing for every other row. */}
@@ -1283,20 +1558,21 @@ export function MessageRow({
             `chat-light.png`: 본문 → 👍 2 → 수정됨). 「수정됨」은 **본문에 대한 서술**
             이므로 본문 바로 밑에 있어야 어느 메시지 것인지 되짚지 않는다. 칩은
             그 메시지에 대한 **남들의 반응**이라 한 겹 바깥이 맞다. */}
-        {(stopMark || showsEditedMark || showsPinMark || rollup || repeatLabel) && (
+        {(stopMark || showsDevMark || showsEditedMark || showsPinMark || rollup || repeatLabel) && (
           <div
-            className="mt-1 flex flex-wrap items-center gap-2 text-meta text-ink-muted"
+            className={cn("mt-1 flex flex-wrap items-center gap-2 text-meta text-ink-muted", bubble && "bubble-tail")}
             data-testid="message-meta"
           >
             {/* 「수정됨」보다 **앞**이다. 순서 규칙은 안쪽에서 바깥쪽이고, 이보다
                 안쪽인 서술은 없다 — 이 낱말은 본문이 여기서 끝났다고 말한다.
                 꼬리의 다른 조각들은 그 본문에 **대해** 말한다. */}
             {stopMark && <span data-testid="stream-stop-mark">{stopMark}</span>}
+            {showsDevMark && <SentViaMark message={message} />}
             {showsEditedMark && <EditedMark message={message} />}
             {/* 「수정됨」 다음, 「답글 N개」 앞 — 본문에 대한 서술 다음이고 바깥
                 스레드로 나가는 문 앞이다. 안쪽에서 바깥쪽으로. */}
             {showsPinMark && (
-              <span data-testid="pin-mark">{PIN_ROW_MARK}</span>
+              <span data-testid="pin-mark">{formatMessage(PIN_ROW_MARK_KEY)}</span>
             )}
             {/* 접힌 반복의 개수 (goal P3 1-2). 알림 문장은 서버가 쓴 그대로 본문에
                 남고, 이 조각은 그 문장이 몇 번 반복될 뻔했는지만 덧붙인다 —
@@ -1341,18 +1617,7 @@ export function MessageRow({
         {showThought && runStatus !== undefined && (runStatus.length === 0
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
           : runStatus.map((run) => <RequestThoughtLine key={run.id} run={run} directory={directory} />))}
-        {actions && (
-          <ReactionChips
-            chips={actions.chips}
-            directory={directory}
-            myMemberId={actions.myMemberId}
-            disabled={deleted}
-            onToggle={(emoji) => callbacks.onReact(emoji)}
-            onOpenPicker={
-              available.react ? openReactionPicker : undefined
-            }
-          />
-        )}
+        {!pillRow && reactionChips(false)}
         {rowError && (
           <div
             data-testid="message-action-error-slot"
@@ -1361,7 +1626,7 @@ export function MessageRow({
             <InlineBanner
               message={rowError}
               separator={false}
-              actionLabel="닫기"
+              actionLabel={formatMessage("timeline.message.dismiss")}
               onAction={() => setRowError(null)}
               testId="message-action-error"
             />
@@ -1375,7 +1640,7 @@ export function MessageRow({
             className="flex flex-wrap items-center gap-2 text-meta text-danger"
             data-testid="message-failed"
           >
-            전송 실패
+            {formatMessage("timeline.send.failed")}
             {message.body && onResend && (
               <button
                 type="button"
@@ -1390,7 +1655,7 @@ export function MessageRow({
                 }}
                 className="rounded-sm underline underline-offset-2 hover:text-ink focus-visible:focus-ring disabled:opacity-50"
               >
-                {resending ? "보내는 중…" : "다시 보내기"}
+                {formatMessage(resending ? "timeline.message.resending" : "timeline.send.resend")}
               </button>
             )}
           </span>
@@ -1428,41 +1693,45 @@ export function MessageRow({
                 .onDeleteMessage(message)
                 .then(() => setConfirmOpen(false))
                 .catch((error: unknown) => {
-                  setRowError(deleteFailureMessage(error));
+                  setRowError(formatMessage(deleteFailureKey(error)));
                   setConfirmOpen(false);
                 })
                 .finally(() => setDeletePending(false));
             }}
           />
-          <RemindDialog
-            open={remindOpen}
-            onOpenChange={(open) => {
-              setRemindOpen(open);
-              if (!open) setRemindError(null);
-            }}
-            mode="create"
-            preview={previewText}
-            pending={reminderMutations.create.isPending}
-            error={remindError}
-            onCommit={(dueAtMs, note) => {
-              setRemindError(null);
-              reminderMutations.create.mutate(
-                {
-                  channelId: message.channelId,
-                  messageId: message.id,
-                  dueAtMs,
-                  note,
-                  messagePreview: previewText,
-                },
-                {
-                  onSuccess: () => setRemindOpen(false),
-                  onError: (error: unknown) => {
-                    setRemindError(reminderFailureMessage(error, "create"));
+          {!onOpenRemind && (
+            <RemindDialog
+              open={remindOpen}
+              onOpenChange={(open) => {
+                setRemindOpen(open);
+                if (!open) setRemindError(null);
+              }}
+              mode="create"
+              opener={remindOpener}
+              preview={previewText}
+              pending={reminderMutations.create.isPending}
+              error={remindError}
+              onCommit={(dueAtMs, note) => {
+                setRemindError(null);
+                reminderMutations.create.mutate(
+                  {
+                    channelId: message.channelId,
+                    messageId: message.id,
+                    dueAtMs,
+                    note,
+                    messagePreview: previewText,
                   },
-                }
-              );
-            }}
-          />
+                  {
+                    onSuccess: () => setRemindOpen(false),
+                    onError: (error: unknown) => {
+                      // 오류 줄은 이 행의 상태라 지금 언어로 문장을 지어 쥔다(알림 칸이 상태를 키로 쥐는 길은 이 행이 옮겨질 때, #6058).
+                      setRemindError(formatMessage(reminderFailureKey(error, "create")));
+                    },
+                  }
+                );
+              }}
+            />
+          )}
         </>
       )}
       </article>
@@ -1566,16 +1835,17 @@ function DividerRow({
  * 있었다(`relativeLabel`, 스레드 롤업이 쓰던 것 — 요약 줄에서 시간 문구가 빠지며 #4878이 지웠다).
  */
 export function DayDivider({ atMs, nowMs }: { atMs: number; nowMs: number }) {
+  const formatMessage = useFormatMessage();
   return (
     <DividerRow
       testId="day-divider"
-      segments={dayDividerSegments(atMs, nowMs)}
+      segments={dayDividerSegments(formatMessage, atMs, nowMs)}
       tone={DIVIDER_TONE.day}
       padClass={DAY_DIVIDER_PAD_CLASS}
       extra={{
         // 눈은 「오늘」을 읽고 보조기술은 절대 날짜를 읽는다. 화면을 되돌아볼 수 없는
         // 사람에게 상대 표현만 남기는 것은 정보를 빼는 것이다 (typing 줄과 같은 판단).
-        "aria-label": dayDividerLabel(atMs, nowMs),
+        "aria-label": dayDividerLabel(formatMessage, atMs, nowMs),
         role: "separator",
       }}
     />
@@ -1590,14 +1860,15 @@ export function DayDivider({ atMs, nowMs }: { atMs: number; nowMs: number }) {
  * 그 선택은 팔레트를 손대는 사람에게 보이지 않았다.
  */
 export function UnreadDivider({ count }: { count: number }) {
+  const formatMessage = useFormatMessage();
   return (
     <DividerRow
       testId="unread-divider"
-      segments={unreadDividerSegments(count)}
+      segments={unreadDividerSegments(formatMessage, count)}
       tone={DIVIDER_TONE.unread}
       padClass={MARKER_DIVIDER_PAD_CLASS}
       extra={{
-        "aria-label": unreadDividerLabel(count),
+        "aria-label": unreadDividerLabel(formatMessage, count),
         role: "separator",
       }}
     />
@@ -1625,16 +1896,17 @@ export function RecoveryDivider({
   seq: number;
   source: "replay" | "backfill";
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <DividerRow
       testId="recovery-divider"
-      segments={recoveryDividerSegments(seq, source)}
+      segments={recoveryDividerSegments(formatMessage, seq, source)}
       tone={DIVIDER_TONE.recovery}
       padClass={MARKER_DIVIDER_PAD_CLASS}
       extra={{
         "data-seq": seq,
         "data-source": source,
-        "aria-label": recoveryDividerLabel(source),
+        "aria-label": recoveryDividerLabel(formatMessage, source),
         role: "separator",
       }}
     />

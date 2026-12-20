@@ -1,4 +1,5 @@
-import { REQUEST_WORD } from "./runPhase";
+import type { MessageService } from "../../i18n/types";
+import { requestWord } from "./runPhase";
 import type {
   AgentPartialEvent,
   AgentPhaseWire,
@@ -103,7 +104,7 @@ export interface WorkToolEntry {
    * hashes and raw output stay OPAQUE, disclosure or not")은 더 엄격하다. 두
    * 문장이 충돌할 때 값을 내보내는 쪽을 고르면 되돌릴 수 없다: 경로와 프롬프트가
    * 스크린샷 한 장에 실려 나가고 나면 접어 둔 적이 있다는 사실은 아무 소용이
-   * 없다. 그래서 v0는 엄격한 쪽을 쓰고, 경계는 성재가 정한다(PR 계획 이탈).
+   * 없다. 그래서 v0는 엄격한 쪽을 쓰고, 경계는 owner가 정한다(PR 계획 이탈).
    *
    * 이름은 보통 도구의 **스키마**이고 값은 사람의 데이터다. 이름까지 지우면
    * "도구를 무엇에 대해 불렀는가"가 통째로 사라져서 이 패널의 목적이 없어지므로,
@@ -616,66 +617,76 @@ export const WORK_LOG_CLIPPED_SENTENCE =
 export function workLogStateLabel(
   log: WorkLog,
   liveness: WorkLogLiveness,
-  server?: ServerRunFacts | null,
+  server: ServerRunFacts | null | undefined,
   /**
    * 시계. 주면 사람이 부른 요청이 아무도 가져가지 않은 채 N분을 넘었을 때 「대기 n번째」 대신 홈 카드·활동
    * 줄과 같은 낱말(「아직 받지 않았어요」)로 말한다(#4285). 같은 run을 한 화면에서 두 낱말로 말하지
    * 않게 하려는 것이다 — 「취소」가 서는 패널이 카드와 다른 말을 하면 사람은 다른 일로 읽는다. 생략하면
    * 서버의 낱말 그대로다.
    */
-  nowMs?: number
+  nowMs: number | undefined,
+  formatMessage: MessageService["formatMessage"]
 ): string {
   // 서버가 답한 run은 서버의 낱말을 그대로 쓴다(ADR-0200 D1): 대기 n번째 /
   // 가져감 / 진행 중 / 승인 대기 / 끝. 이 클라이언트가 프레임에서 접은 것과
   // 서버가 아는 것이 다르면 서버가 이긴다.
   if (server !== undefined && server !== null) {
-    return runStateWord(server, nowMs);
+    return runStateWord(server, nowMs, undefined, formatMessage);
   }
   if (liveness === "closed") {
     switch (log.closed?.runStatus) {
       case "succeeded":
-        return "완료";
+        return formatMessage("timeline.runPhase.succeeded");
       case "failed":
-        return "실패";
+        return requestWord("failed", formatMessage);
       case "cancelled":
-        return "취소됨";
+        return formatMessage("timeline.runPhase.cancelled");
       case "timed_out":
-        return "시간 초과";
+        return formatMessage("timeline.runPhase.timedOut");
       default:
         // phase가 done/error로 끝났지만 run_status가 아직 running인 경우.
-        return log.closed?.phase === "error" ? "실패" : "종료";
+        return log.closed?.phase === "error"
+          ? requestWord("failed", formatMessage)
+          : formatMessage("timeline.workLog.ended");
     }
   }
-  if (liveness === "quiet") return "조용함";
-  return log.state === "awaiting_approval" ? REQUEST_WORD.approval : "작업 중";
+  if (liveness === "quiet") return formatMessage("timeline.workLog.quiet");
+  return log.state === "awaiting_approval"
+    ? requestWord("approval", formatMessage)
+    : formatMessage("sidebar.now.working");
 }
 
 /** phase 전이 한 줄. 내부 어휘(`streaming`)를 그대로 내보내지 않는다. */
-export function workPhaseLabel(entry: WorkPhaseEntry): string {
+export function workPhaseLabel(
+  entry: WorkPhaseEntry,
+  formatMessage: MessageService["formatMessage"]
+): string {
   if (entry.terminal) {
     switch (entry.runStatus) {
       case "succeeded":
-        return "완료";
+        return formatMessage("timeline.runPhase.succeeded");
       case "failed":
-        return "실패";
+        return requestWord("failed", formatMessage);
       case "cancelled":
-        return "취소됨";
+        return formatMessage("timeline.runPhase.cancelled");
       case "timed_out":
-        return "시간 초과";
+        return formatMessage("timeline.runPhase.timedOut");
       default:
-        return entry.phase === "error" ? "실패" : "종료";
+        return entry.phase === "error"
+          ? requestWord("failed", formatMessage)
+          : formatMessage("timeline.workLog.ended");
     }
   }
-  if (entry.runStatus === "awaiting_approval") return REQUEST_WORD.approval;
-  if (entry.runStatus === "paused") return "멈춤";
+  if (entry.runStatus === "awaiting_approval") return requestWord("approval", formatMessage);
+  if (entry.runStatus === "paused") return formatMessage("timeline.workLog.paused");
   switch (entry.phase) {
     case "queued":
-      return "대기 중";
+      return formatMessage("sidebar.now.queued");
     case "thinking":
-      return "생각 중";
+      return requestWord("thinking", formatMessage);
     case "streaming":
-      return "답을 쓰는 중";
+      return formatMessage("timeline.workLog.streaming");
     default:
-      return "진행 중";
+      return formatMessage("timeline.workLog.inProgress");
   }
 }

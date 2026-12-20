@@ -1,5 +1,7 @@
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
-import type {Member} from '@momo/core/lib/api';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+import type {Channel, Member} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
   act,
@@ -20,6 +22,7 @@ import {
   intentKey,
   nextRunId,
   delegateAgents,
+  destinationLine,
   HOSTED_UNKNOWN,
 } from '../src/features/work/delegate/model';
 import {__resetDelegateDrafts} from '../src/features/work/delegate/session';
@@ -86,8 +89,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 function rosterMember(over: Record<string, unknown> = {}) {
@@ -623,6 +626,29 @@ describe('도착지는 입력 전에 이름으로 보인다', () => {
     expect(screen.getByText('그록봇 · #개발 채널로 보내요')).toBeTruthy();
   });
 
+  it('destinationLine은 한국어 옛 글자를 그대로 지키고, 영어 화면에서는 한국어가 섞이지 않는다', () => {
+    const ko = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+    const en = createMessageService({messageLocale: 'en-US'}).formatMessage;
+    const emptyDir = {members: [], byId: new Map(), ambiguousNames: new Set<string>()};
+    const devChannel = {id: CH_DEV, workspaceId: WS, kind: 'public', name: '개발', muted: false} as Channel;
+    const unnamedChannel = {id: CH_DEV, workspaceId: WS, kind: 'public', muted: false} as Channel;
+    const dmChannel = {id: 'dm-1', workspaceId: WS, kind: 'dm', muted: false, memberIds: [SELF_ID, AGENT]} as Channel;
+
+    expect(destinationLine(ko, '그록봇', devChannel, emptyDir, SELF_ID)).toBe('그록봇 · #개발 채널로 보내요');
+    expect(destinationLine(ko, '그록봇', unnamedChannel, emptyDir, SELF_ID)).toBe('그록봇 · #이름 없는 채널 채널로 보내요');
+    expect(destinationLine(ko, '그록봇', dmChannel, emptyDir, SELF_ID)).toBe('그록봇 · 이 DM으로 보내요');
+
+    const enNamed = destinationLine(en, 'GrokBot', {...devChannel, name: 'dev'}, emptyDir, SELF_ID);
+    const enUnnamed = destinationLine(en, 'GrokBot', unnamedChannel, emptyDir, SELF_ID);
+    const enDm = destinationLine(en, 'GrokBot', dmChannel, emptyDir, SELF_ID);
+    expect(enNamed).toBe('GrokBot · Sends to #dev');
+    expect(enUnnamed).toBe('GrokBot · Sends to #Unnamed channel');
+    expect(enDm).toBe('GrokBot · Sends to this DM');
+    expect(enNamed).not.toMatch(/[가-힣]/);
+    expect(enUnnamed).not.toMatch(/[가-힣]/);
+    expect(enDm).not.toMatch(/[가-힣]/);
+  });
+
   it('작업 보드가 없는 서버에서는 시트 안에 접수 사실을 남긴다', async () => {
     installFetch({members: [rosterMember({channelIds: [CH_DEV], channelCount: 1})]});
     const view = mount({agentMemberId: AGENT}, {boardAvailable: false});
@@ -643,7 +669,7 @@ describe('후보 판정(순수)', () => {
   it('소유자 전용 에이전트는 소유자가 아닌 사람에게 나오지 않는다', () => {
     const mine = rosterMember({
       callableBy: 'owner_only',
-      owner: {id: SELF_ID, displayName: '곽성재'},
+      owner: {id: SELF_ID, displayName: '한지후'},
     });
     const theirs = rosterMember({
       id: '99999999-9999-4999-8999-999999999999',

@@ -73,6 +73,9 @@ afterEach(cleanup);
 describe('PendingRow — 보내지 못한 메시지의 아이콘 둘 (#5210)', () => {
   it('짧은 「전송 실패」 곁에 새로고침(다시 보내기)과 X(지우기)가 선다. 이름은 낭독이 읽고 단추 안에 글자는 없다', () => {
     mount(failedRow(), {onResend: jest.fn(), onDiscard: jest.fn()});
+    // 이유 줄은 늘 서 있지 않다(#6838): 옅은 말풍선을 누르면 펼쳐진다.
+    expect(screen.queryByText('전송 실패')).toBeNull();
+    fireEvent.press(screen.getByTestId('message-bubble-press'));
     expect(screen.getByText('전송 실패')).toBeTruthy();
     const resend = screen.getByRole('button', {name: '다시 보내기'});
     const discard = screen.getByRole('button', {name: '지우기'});
@@ -104,15 +107,18 @@ describe('PendingRow — 보내지 못한 메시지의 아이콘 둘 (#5210)', (
     },
   );
 
-  it('누르는 면은 정확히 44pt(TOUCH_TARGET)이고 글리프는 16이다: 안쪽 여백 × 2 + 글리프', () => {
+  it('누르는 면은 정확히 44pt(TOUCH_TARGET) 정사각이고 글리프 16은 그 한가운데다 (#6838 — 말풍선 옆 실패 아이콘)', () => {
     mount(failedRow(), {onResend: jest.fn(), onDiscard: jest.fn()});
     for (const id of ['pending-resend', 'pending-discard']) {
       const button = screen.getByTestId(id);
       const glyph = flat(within(button).UNSAFE_getByType(Image).props.style);
-      const padding = flat(button.props.style).padding as number;
+      const box = flat(button.props.style);
       expect(glyph.width).toBe(16);
       expect(glyph.height).toBe(16);
-      expect(padding * 2 + (glyph.width as number)).toBe(TOUCH_TARGET);
+      expect(box.width).toBe(TOUCH_TARGET);
+      expect(box.height).toBe(TOUCH_TARGET);
+      expect(box.alignItems).toBe('center');
+      expect(box.justifyContent).toBe('center');
     }
   });
 
@@ -140,6 +146,7 @@ describe('PendingRow — 보내지 못한 메시지의 아이콘 둘 (#5210)', (
     expect(screen.getByTestId('pending-discard')).toBeTruthy();
     discardOnly.unmount();
     mount(failedRow(), {});
+    fireEvent.press(screen.getByTestId('message-bubble-press'));
     expect(screen.getByText('전송 실패')).toBeTruthy();
     expect(screen.queryByTestId('pending-resend')).toBeNull();
     expect(screen.queryByTestId('pending-discard')).toBeNull();
@@ -156,7 +163,6 @@ describe('PendingRow — 보내지 못한 메시지의 아이콘 둘 (#5210)', (
     mount(failedRow({body: '', attachments: [FILE]}), {onResend: jest.fn(), onDiscard: jest.fn()});
     // 파일 이름은 가운데 생략으로 여러 글자 노드로 쪼개 그려진다: 카드의 낭독 이름으로 확인한다.
     expect(screen.getByTestId('attachment-item').props.accessibilityLabel).toContain('회의록.pdf');
-    expect(screen.getByText('전송 실패')).toBeTruthy();
     expect(screen.getByRole('button', {name: '다시 보내기'})).toBeTruthy();
     expect(screen.getByRole('button', {name: '지우기'})).toBeTruthy();
   });

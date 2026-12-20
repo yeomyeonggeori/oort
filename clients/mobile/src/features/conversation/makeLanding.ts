@@ -4,6 +4,7 @@ import {
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import type {Channel} from '@momo/core/lib/api';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useRememberOpenedDm} from '../workspace/queries';
 
 // =============================================================================
@@ -59,11 +60,12 @@ export function useLandOnMadeDm({
   onOpenConversation: ((channelId: string, title: string) => void) | undefined;
   closeThread: () => void;
 }): OpenMadeConversation | undefined {
+  const formatMessage = useFormatMessage();
   const rememberOpenedDm = useRememberOpenedDm(workspaceId);
   // 방 이름을 푸는 명부는 ref 로 든다: 이 값은 컨텍스트를 타고 입력창이 읽는데, 명부가 갱신될 때마다(`AVAILABILITY_REFRESH_MS`)
   // 새로 만들어지면 읽는 쪽이 이유 없이 다시 그려진다(`openApprovalMessage` 의 `channelNamesRef` 와 같은 모양).
-  const names = useRef({directory, selfMemberId});
-  names.current = {directory, selfMemberId};
+  const names = useRef({directory, selfMemberId, formatMessage});
+  names.current = {directory, selfMemberId, formatMessage};
   const land = useCallback(
     (opened: Channel) => {
       rememberOpenedDm(opened);
@@ -71,7 +73,7 @@ export function useLandOnMadeDm({
       const known = names.current;
       onOpenConversation?.(
         opened.id,
-        channelLabel(opened, known.directory, known.selfMemberId),
+        channelLabel(known.formatMessage, opened, known.directory, known.selfMemberId),
       );
     },
     [rememberOpenedDm, closeThread, onOpenConversation],

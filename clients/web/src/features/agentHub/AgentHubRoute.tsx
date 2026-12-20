@@ -12,8 +12,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { AI_HUB_NAV_COPY } from "@momo/core/features/ai/aiHubModel";
-import { Loader2 } from "lucide-react";
+import { AI_AGENTS_PANE_KEYS, AI_HUB_NAV_KEYS } from "@momo/core/features/ai/aiHubModel";
+import { Activity, Bot, Clock, Layers, Loader2 } from "lucide-react";
 import { useSession } from "@/app/session";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { AgentIdentityCard } from "./AgentIdentityCard";
@@ -23,10 +23,13 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFacts,
+  DialogFooter,
+  DialogHeader,
 } from "@/design/ui/dialog";
+import { StatusChip as UiStatusChip } from "@/design/ui/status-chip";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
@@ -95,6 +98,8 @@ import { AgentProviderPinSection } from "./AgentProviderPinSection";
 import { EnabledToolsSection } from "./EnabledToolsSection";
 import { RunReportSection } from "./RunReportSection";
 import { StatusChip } from "./StatusChip";
+import { networkErrorMessage } from "@momo/core/lib/http";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useAgentToolCatalog } from "./useAgentToolCatalog";
 import { toolsProfilePut } from "./enabledToolsModel";
 import { canCreateAgentNow } from "./createModel";
@@ -208,13 +213,15 @@ function AgentListRow({
   onSelect: () => void;
   viewerId: string;
 }) {
+  const formatMessage = useFormatMessage();
   const current = signals[0];
   // 「AI」 표와 같은 우선순위: 문의 중·맥 꺼짐 같은 서버 사유가 있으면 「활성」보다 앞선다.
-  const server = rosterStatusView(agent, viewerId);
-  const serverSpecific = server !== null && server.label !== "활성";
+  const server = rosterStatusView(formatMessage, agent, viewerId);
+  // 「활성」은 사전 키로 푼 낱말과 견준다(화면 언어가 바뀌어도 같은 판정, #6831).
+  const serverSpecific = server !== null && server.label !== formatMessage(AI_AGENTS_PANE_KEYS.active);
   const lifecycle = serverSpecific
     ? server.label
-    : lifecycleLabel(agent, profile, profilePending, profileFailed);
+    : lifecycleLabel(agent, profile, profilePending, profileFailed, formatMessage);
   return (
     <li className="border-b border-line">
       <button
@@ -240,7 +247,7 @@ function AgentListRow({
               tone={
                 serverSpecific && server.tone !== "mute"
                   ? server.tone
-                  : lifecycle === "활성"
+                  : lifecycle === formatMessage("directory.agentLifecycle.active")
                     ? "ok"
                     : "neutral"
               }
@@ -257,8 +264,8 @@ function AgentListRow({
             <span className="flex items-center gap-1">
               <AgentTurnBadge
                 state={current.state}
-                text={turnWord(current.state, current.server)}
-                label={turnHubSentence(agent.displayName, current.state, current.server)}
+                text={turnWord(current.state, current.server, formatMessage)}
+                label={turnHubSentence(agent.displayName, current.state, current.server, formatMessage)}
                 live={live}
                 testId="agent-hub-current-work"
               />
@@ -276,6 +283,7 @@ function AgentListRow({
 }
 
 export function AgentHubRoute() {
+  const formatMessage = useFormatMessage();
   const { workspaceId, connStatus, session } = useSession();
   const offline = useOffline();
   const railLive = connStatus === "connected";
@@ -386,7 +394,7 @@ export function AgentHubRoute() {
                 className="underline underline-offset-4 press focus-visible:focus-ring"
                 data-testid="agent-hub-to-ai"
               >
-                {AI_HUB_NAV_COPY.agentsPageLine}
+                {formatMessage(AI_HUB_NAV_KEYS.agentsPageLine)}
               </Link>
             </p>
           </div>
@@ -400,7 +408,7 @@ export function AgentHubRoute() {
             {mayCreate && hostedPairingProvided && (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={(event) => {
                   setWizardLaunch(null);
@@ -487,7 +495,7 @@ export function AgentHubRoute() {
                   </Button>
                 ) : (
                   <Button
-                    variant="outline"
+                    variant="secondary"
                     size="sm"
                     onClick={() => void directoryQuery.refetch()}
                   >
@@ -648,6 +656,7 @@ function AgentProfileSection({
   live: boolean;
 }) {
   const { workspaceId, session } = useSession();
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const handle = useAgentProfile(agent.id);
   const catalogQuery = useAgentToolCatalog();
@@ -848,16 +857,16 @@ function AgentProfileSection({
             없는 칸은 비워 두지 않고 왜 없는지 말한다(model.ts의 세 함수). */}
         <dl className="flex flex-col gap-2 text-body" data-testid="agent-hub-profile-card">
           <div className="grid grid-cols-3 gap-2">
-            <dt className="min-w-0 text-ink-muted">상태</dt>
+            <dt className="min-w-0 text-ink-muted">{formatMessage("directory.hubDetail.status")}</dt>
             <dd
               className="col-span-2 min-w-0 text-ink"
               data-testid="agent-hub-lifecycle"
             >
-              {lifecycleLabel(agent, handle.profile, false, false)}
+              {lifecycleLabel(agent, handle.profile, false, false, formatMessage)}
             </dd>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <dt className="min-w-0 text-ink-muted">모델</dt>
+            <dt className="min-w-0 text-ink-muted">{formatMessage("directory.hubDetail.model")}</dt>
             <dd
               className="col-span-2 min-w-0 break-words text-ink"
               data-testid="agent-hub-model-summary"
@@ -1044,10 +1053,13 @@ function AgentProfileSection({
             : (catalogQuery.data?.kind ?? "absent")
         }
         catalogMessage={
-          catalogQuery.data?.kind === "forbidden" ||
-          catalogQuery.data?.kind === "unknown"
+          catalogQuery.data?.kind === "forbidden"
             ? catalogQuery.data.message
-            : null
+            : catalogQuery.data?.kind === "unknown"
+              ? catalogQuery.data.reasonRef
+                ? networkErrorMessage(formatMessage, catalogQuery.data.reasonRef)
+                : catalogQuery.data.message
+              : null
         }
         enabledTools={handle.profile?.enabledTools ?? []}
         emptyLabel={
@@ -1115,11 +1127,12 @@ function CurrentWorkValue({
   work: AgentWorkingSignal;
   live: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const badge = (
     <AgentTurnBadge
       state={work.state}
-      text={turnWord(work.state, work.server)}
-      label={turnHubSentence(agentName, work.state, work.server)}
+      text={turnWord(work.state, work.server, formatMessage)}
+      label={turnHubSentence(agentName, work.state, work.server, formatMessage)}
       live={live}
     />
   );
@@ -1189,7 +1202,7 @@ function PermissionsSection({
           자리에서 이유를 말하므로, 여기서 미리 판정할 필요가 없다. 정적 판정은
           사이드바의 작업 흐름처럼 **일급 목적지**에만 쓴다: 설정의 한 줄과
           달리 그것은 셸의 상시 네비게이션이고, 죽은 채로 서 있는 값이 다르다. */}
-      <Button variant="outline" size="sm" className="self-start" asChild>
+      <Button variant="secondary" size="sm" className="self-start" asChild>
         <Link to="/ai/external">AI의 외부 연결에서 권한 보기</Link>
       </Button>
     </section>
@@ -1244,7 +1257,7 @@ function AgentHistorySection({
           headline="표시할 작업 이력이 없어요."
           detail="현재 참여 중인 채널에서 이 에이전트가 실행한 작업이 생기면 최신순으로 표시돼요."
           actions={
-            <Button variant="outline" size="sm" onClick={onOpenProfile}>
+            <Button variant="secondary" size="sm" onClick={onOpenProfile}>
               프로필 보기
             </Button>
           }
@@ -1268,7 +1281,7 @@ function AgentHistorySection({
             <div className="p-4">
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 aria-busy={query.isFetchingNextPage || undefined}
                 onClick={() => {
@@ -1290,6 +1303,7 @@ function AgentHistorySection({
         <AgentRunDetailDialog
           workspaceId={workspaceId}
           runId={selectedRunId}
+          agentName={agent.displayName}
           opener={opener}
           onClose={() => setSelectedRunId(null)}
         />
@@ -1305,6 +1319,7 @@ function HistoryRow({
   run: AgentRunSummary;
   onOpen: (button: HTMLButtonElement) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const live =
     run.status === "running" ||
     run.status === "queued" ||
@@ -1335,7 +1350,7 @@ function HistoryRow({
                 : "neutral"
           }
         >
-          {runStatusLabel(run.status)}
+          {runStatusLabel(run.status, formatMessage)}
         </StatusChip>
       </button>
     </li>
@@ -1345,11 +1360,13 @@ function HistoryRow({
 function AgentRunDetailDialog({
   workspaceId,
   runId,
+  agentName,
   opener,
   onClose,
 }: {
   workspaceId: string;
   runId: string;
+  agentName?: string;
   opener: HTMLButtonElement | null;
   onClose: () => void;
 }) {
@@ -1366,47 +1383,59 @@ function AgentRunDetailDialog({
     <Dialog open onOpenChange={(open) => {
       if (!open) onClose();
     }}>
-      <DialogContent opener={opener}>
-        <div className="flex flex-col gap-1 border-b border-line p-4">
-          <DialogTitle>작업 상세</DialogTitle>
-          <DialogDescription>
-            이 작업의 실행 상태와 기록된 작업 요약을 봐요.
-          </DialogDescription>
-        </div>
-        {query.isPending ? (
-          <AgentHubLoading
-            message="작업 상세를 불러오는 중이에요."
-            rows={5}
-            className="p-4"
-          />
-        ) : query.isError ? (
-          <LoadFailureBox
-            titleKey={CONNECTION_KEYS.loadAgentRunTitle}
-            cause={loadCauseOf(query.error)}
-            onRetry={() => void query.refetch()}
-            testId="agent-run-detail-error"
-          />
-        ) : (
-          <RunDetail run={query.data} />
-        )}
-        <div className="flex justify-end gap-2 border-t border-line p-4">
-          {query.data && (
-            <Button variant="outline" size="sm" asChild>
+      <DialogContent opener={opener} data-testid="agent-run-detail-dialog">
+        <DialogHeader
+          icon={<Bot aria-hidden="true" />}
+          iconTone="agent"
+          title="작업 상세"
+          chip={
+            agentName ? (
+              <UiStatusChip
+                tone="agent"
+                className="max-w-full whitespace-normal break-keep [overflow-wrap:anywhere]"
+                testId="agent-run-detail-agent"
+              >
+                {agentName}
+              </UiStatusChip>
+            ) : undefined
+          }
+          description="이 작업의 실행 상태와 기록된 작업 요약을 봐요."
+          showClose
+          onClose={onClose}
+        />
+        <DialogBody scrollClassName={query.data ? undefined : "pb-6"}>
+          {query.isPending ? (
+            <AgentHubLoading
+              message="작업 상세를 불러오는 중이에요."
+              rows={5}
+            />
+          ) : query.isError ? (
+            <LoadFailureBox
+              titleKey={CONNECTION_KEYS.loadAgentRunTitle}
+              cause={loadCauseOf(query.error)}
+              onRetry={() => void query.refetch()}
+              testId="agent-run-detail-error"
+            />
+          ) : (
+            <RunDetail run={query.data} />
+          )}
+        </DialogBody>
+        {query.data && (
+          <DialogFooter>
+            <Button variant="secondary" asChild>
               <Link to={`/c/${query.data.channelId}`} onClick={onClose}>
                 채널 열기
               </Link>
             </Button>
-          )}
-          <Button type="button" size="sm" onClick={onClose}>
-            상세 닫기
-          </Button>
-        </div>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
 function RunDetail({ run }: { run: AgentRun }) {
+  const formatMessage = useFormatMessage();
   const title =
     typeof run.input?.title === "string"
       ? run.input.title
@@ -1415,50 +1444,59 @@ function RunDetail({ run }: { run: AgentRun }) {
         : "제목이 기록되지 않은 실행";
   const brief = typeof run.input?.brief === "string" ? run.input.brief : null;
   return (
-    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
-      <div>
-        <p className="text-body font-medium text-ink">{title}</p>
-        {brief && <p className="mt-1 whitespace-pre-wrap text-body text-ink-muted">{brief}</p>}
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="min-w-0">
+        <p className="break-keep text-body font-medium text-ink [overflow-wrap:anywhere]">{title}</p>
+        {brief && (
+          <p className="mt-1 whitespace-pre-wrap break-keep text-body text-ink-muted [overflow-wrap:anywhere]">
+            {brief}
+          </p>
+        )}
       </div>
-      <dl className="flex flex-col gap-2 text-body">
-        <RunDetailField label="상태">
-          {runStatusLabel(run.status)}
-        </RunDetailField>
-        <RunDetailField label="시작">
-          {DATE_TIME.format(run.startedAtMs ?? run.createdAtMs)}
-        </RunDetailField>
-        <RunDetailField label="단계" numeric>
-          {run.stepCount} / {run.maxSteps}
-        </RunDetailField>
-        <RunDetailField label="종료">
-          {run.finishedAtMs === undefined
-            ? "아직 종료되지 않음"
-            : DATE_TIME.format(run.finishedAtMs)}
-        </RunDetailField>
-      </dl>
+      <DialogFacts
+        data-testid="agent-run-detail-facts"
+        items={[
+          {
+            key: "status",
+            icon: <Activity aria-hidden="true" />,
+            label: formatMessage("directory.hubDetail.status"),
+            value: runStatusLabel(run.status, formatMessage),
+          },
+          {
+            key: "started",
+            icon: <Clock aria-hidden="true" />,
+            label: formatMessage("directory.hubDetail.started"),
+            value: (
+              <span data-numeric="">
+                {DATE_TIME.format(run.startedAtMs ?? run.createdAtMs)}
+              </span>
+            ),
+          },
+          {
+            key: "steps",
+            icon: <Layers aria-hidden="true" />,
+            label: "단계",
+            value: (
+              <span data-numeric="">
+                {run.stepCount} / {run.maxSteps}
+              </span>
+            ),
+          },
+          {
+            key: "finished",
+            icon: <Clock aria-hidden="true" />,
+            label: "종료",
+            value:
+              run.finishedAtMs === undefined ? (
+                "아직 종료되지 않음"
+              ) : (
+                <span data-numeric="">{DATE_TIME.format(run.finishedAtMs)}</span>
+              ),
+            muted: run.finishedAtMs === undefined,
+          },
+        ]}
+      />
       <RunReportSection output={run.output} />
-    </div>
-  );
-}
-
-function RunDetailField({
-  label,
-  children,
-  numeric = false,
-}: {
-  label: string;
-  children: React.ReactNode;
-  numeric?: boolean;
-}) {
-  return (
-    <div className="grid grid-cols-3 gap-2">
-      <dt className="min-w-0 text-ink-muted">{label}</dt>
-      <dd
-        className="col-span-2 min-w-0 text-ink"
-        data-numeric={numeric ? "" : undefined}
-      >
-        {children}
-      </dd>
     </div>
   );
 }

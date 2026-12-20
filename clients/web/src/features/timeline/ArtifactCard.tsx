@@ -9,11 +9,15 @@ import {
   GitPullRequest,
 } from "lucide-react";
 import { cn } from "@/design/lib/cn";
+import { subscribeAccountErased, subscribeAccountSwitch } from "@/lib/session";
 import { isDesktop, openExternalUrl } from "@/lib/tauri";
 import { formatCount } from "@momo/core/features/timeline/agentCardModel";
 import { StreamCaret, TurnChip } from "./StatusChip";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { artifactNote, isProvisional, type ArtifactState } from "@momo/core/features/timeline/rowModel";
 import {
+  artifactTitleText,
+  diffFilePathText,
   isTruncated,
   omittedFileCount,
   type DiffArtifact,
@@ -108,6 +112,16 @@ const OPEN_FILES_LIMIT = 500;
  */
 const OPEN_FAILURES = new Map<string, boolean>();
 const OPEN_FAILURES_LIMIT = 100;
+
+subscribeAccountSwitch(() => {
+  OPEN_FILES.clear();
+  OPEN_FAILURES.clear();
+});
+
+subscribeAccountErased(() => {
+  OPEN_FILES.clear();
+  OPEN_FAILURES.clear();
+});
 
 /** Newest wins, oldest evicted, so a long session cannot grow a map forever. */
 function remember(
@@ -221,6 +235,7 @@ function ChangeSummary({
   provisional?: boolean;
   testId?: string;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <span
       role="img"
@@ -228,11 +243,12 @@ function ChangeSummary({
       data-testid={testId}
       data-provisional={provisional ? "true" : undefined}
       className="shrink-0 text-timestamp font-semibold"
-      aria-label={`${provisional ? "지금까지 " : ""}변경 줄, 추가 ${formatCount(
-        additions
-      )}줄, 삭제 ${formatCount(deletions)}줄`}
+      aria-label={formatMessage(
+        provisional ? "timeline.artifact.changeSummaryProvisional" : "timeline.artifact.changeSummary",
+        { additions: formatCount(additions), deletions: formatCount(deletions) }
+      )}
     >
-      {provisional && <span className="mr-1 text-ink-muted">지금까지</span>}
+      {provisional && <span className="mr-1 text-ink-muted">{formatMessage("timeline.artifact.soFar")}</span>}
       <span className="font-mono text-ok">+{formatCount(additions)}</span>{" "}
       <span className="font-mono text-danger">−{formatCount(deletions)}</span>
     </span>
@@ -258,6 +274,7 @@ function DiffFileSection({
   storageKey: string;
   defaultOpen: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const [open, setOpen] = useState(() => OPEN_FILES.get(storageKey) ?? defaultOpen);
   const lines = useScrollable<HTMLPreElement>();
   const hidden = file.lineCount - file.lines.length;
@@ -297,7 +314,7 @@ function DiffFileSection({
           <ChevronRight className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
         )}
         <span className="min-w-0 flex-1 truncate font-mono text-meta text-ink">
-          {file.path}
+          {diffFilePathText(formatMessage, file)}
         </span>
         <ChangeSummary additions={file.additions} deletions={file.deletions} />
       </summary>
@@ -316,7 +333,7 @@ function DiffFileSection({
         // ended there, with no hint that the rest existed.
         <pre
           ref={lines.ref}
-          {...scrollStop(lines.scrollable, `${file.path} 변경 내용`)}
+          {...scrollStop(lines.scrollable, formatMessage("timeline.artifact.fileChanges", { file: diffFilePathText(formatMessage, file) }))}
           className={cn(
             "scrollbar-visible overflow-x-auto pb-1 font-mono text-meta",
             "focus-visible:focus-ring"
@@ -342,8 +359,10 @@ function DiffFileSection({
           data-testid="artifact-diff-file-cut"
           className="border-b border-line px-3 py-1 text-meta text-ink-muted"
         >
-          이 파일은 {formatCount(file.lines.length)}줄까지만 폈습니다. 나머지{" "}
-          {formatCount(hidden)}줄은 아래 원본 diff에 있습니다.
+          {formatMessage("timeline.artifact.fileCut", {
+            shown: formatCount(file.lines.length),
+            hidden: formatCount(hidden),
+          })}
         </p>
       )}
     </details>
@@ -356,6 +375,7 @@ function DiffFileSection({
  * worse than a line of text that says where the content actually is.
  */
 function OmittedFileRow({ file }: { file: DiffFile }) {
+  const formatMessage = useFormatMessage();
   return (
     <div
       data-testid="artifact-diff-file"
@@ -365,9 +385,9 @@ function OmittedFileRow({ file }: { file: DiffFile }) {
     >
       <FileX2 className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate font-mono text-meta text-ink-muted">
-        {file.path}
+        {diffFilePathText(formatMessage, file)}
       </span>
-      <span className="shrink-0 text-timestamp text-ink-muted">원본 diff에만</span>
+      <span className="shrink-0 text-timestamp text-ink-muted">{formatMessage("timeline.artifact.rawOnly")}</span>
       <ChangeSummary additions={file.additions} deletions={file.deletions} />
     </div>
   );
@@ -382,7 +402,8 @@ function OmittedFileRow({ file }: { file: DiffFile }) {
  * left in the component is the rendering: one tone, one caret.
  */
 function StatusNote({ state }: { state: ArtifactState }) {
-  const note = artifactNote(state);
+  const formatMessage = useFormatMessage();
+  const note = artifactNote(formatMessage, state);
   return (
     <p
       data-testid="artifact-status-note"
@@ -406,6 +427,7 @@ function StatusNote({ state }: { state: ArtifactState }) {
  * tab stop and the scrollbar both have to be decided the moment it opens.
  */
 function RawPatch({ patch }: { patch: string }) {
+  const formatMessage = useFormatMessage();
   const body = useScrollable<HTMLPreElement>();
   return (
     <details
@@ -419,11 +441,11 @@ function RawPatch({ patch }: { patch: string }) {
           "focus-visible:focus-ring"
         )}
       >
-        원본 diff 보기
+        {formatMessage("timeline.artifact.rawOpen")}
       </summary>
       <pre
         ref={body.ref}
-        {...scrollStop(body.scrollable, "원본 diff")}
+        {...scrollStop(body.scrollable, formatMessage("timeline.artifact.rawLabel"))}
         className={cn(
           "scrollbar-visible max-h-pane overflow-auto px-3 pb-2 font-mono text-meta text-ink",
           "focus-visible:focus-ring"
@@ -449,6 +471,7 @@ function DiffCard({
   state: ArtifactState | null;
   storageKey: string;
 }) {
+  const formatMessage = useFormatMessage();
   const truncated = isTruncated(diff);
   const omitted = omittedFileCount(diff);
   const provisional = isProvisional(state);
@@ -461,17 +484,18 @@ function DiffCard({
       data-total-lines={diff.totalLineCount}
       data-displayed-lines={diff.displayedLineCount}
       data-status={state?.status}
-      aria-label={`${diff.title}, 파일 ${formatCount(
-        diff.files.length
-      )}개, 추가 ${formatCount(diff.additions)}줄, 삭제 ${formatCount(
-        diff.deletions
-      )}줄`}
+      aria-label={formatMessage("timeline.artifact.diffLabel", {
+        title: artifactTitleText(formatMessage, diff.title),
+        files: formatCount(diff.files.length),
+        additions: formatCount(diff.additions),
+        deletions: formatCount(diff.deletions),
+      })}
       className="mt-2 max-w-pane-lg rounded-md border border-line bg-surface-raised"
     >
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <FileDiff className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">
-          {diff.title}
+          {artifactTitleText(formatMessage, diff.title)}
         </span>
         <ArtifactChip state={state} />
         <ChangeSummary
@@ -500,12 +524,16 @@ function DiffCard({
           className="border-b border-line px-3 py-1 text-meta text-ink-muted"
         >
           <span data-numeric>
-            패치 {formatCount(diff.totalLineCount)}줄 중{" "}
-            {formatCount(diff.displayedLineCount)}줄을 폈습니다
-            {omitted > 0 && `, 파일 ${formatCount(omitted)}개는 경로만 남겼습니다`}
-            .
+            {formatMessage(
+              omitted > 0 ? "timeline.artifact.truncatedWithFiles" : "timeline.artifact.truncated",
+              {
+                total: formatCount(diff.totalLineCount),
+                shown: formatCount(diff.displayedLineCount),
+                files: formatCount(omitted),
+              }
+            )}
           </span>{" "}
-          나머지는 아래 원본 diff에서 보세요.
+          {formatMessage("timeline.artifact.seeRaw")}
         </p>
       )}
 
@@ -555,19 +583,20 @@ function OversizedCard({
   oversized: OversizedArtifact;
   state: ArtifactState | null;
 }) {
+  const formatMessage = useFormatMessage();
   const kb = Math.round(oversized.byteCount / 1_024);
   return (
     <section
       data-testid="artifact-card"
       data-artifact-kind="oversized"
       data-status={state?.status}
-      aria-label={`${oversized.title}, 표시하기에 너무 큰 변경`}
+      aria-label={formatMessage("timeline.artifact.oversizedLabel", { title: artifactTitleText(formatMessage, oversized.title) })}
       className="mt-2 max-w-pane-lg rounded-md border border-line bg-surface-raised"
     >
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <FileDiff className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">
-          {oversized.title}
+          {artifactTitleText(formatMessage, oversized.title)}
         </span>
         <ArtifactChip state={state} />
       </div>
@@ -579,12 +608,12 @@ function OversizedCard({
         className="px-3 py-2 text-meta text-ink-muted"
       >
         <span data-numeric>
-          변경이 커서 파일별로 나누지 않았습니다. 패치 {formatCount(
-            oversized.totalLineCount
-          )}
-          줄, {formatCount(kb)}KB.
+          {formatMessage("timeline.artifact.oversized", {
+            lines: formatCount(oversized.totalLineCount),
+            kb: formatCount(kb),
+          })}
         </span>{" "}
-        아래에서 원문을 그대로 볼 수 있습니다.
+        {formatMessage("timeline.artifact.rawAvailable")}
       </p>
 
       <RawPatch patch={oversized.rawPatch} />
@@ -638,6 +667,7 @@ function MetaRow({
  * the next step available to the reader is to copy it.
  */
 function OpenLinkRow({ url, storageKey }: { url: string; storageKey: string }) {
+  const formatMessage = useFormatMessage();
   const key = `${storageKey}:${url}`;
   const [failed, setFailed] = useState(() => OPEN_FAILURES.get(key) === true);
   // Announced only when the failure happens while this row is mounted. A
@@ -669,7 +699,7 @@ function OpenLinkRow({ url, storageKey }: { url: string; storageKey: string }) {
         )}
       >
         <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
-        브라우저에서 열기
+        {formatMessage("timeline.artifact.openBrowser")}
       </a>
       {failed && (
         <p
@@ -677,7 +707,7 @@ function OpenLinkRow({ url, storageKey }: { url: string; storageKey: string }) {
           data-testid="artifact-link-failed"
           className="border-t border-line px-3 py-2 text-meta text-danger"
         >
-          브라우저를 열지 못했습니다. 이 주소를 복사해 브라우저에 붙여넣으세요.{" "}
+          {formatMessage("timeline.artifact.openFailed")}{" "}
           <span className="break-all font-mono">{url}</span>
         </p>
       )}
@@ -699,6 +729,7 @@ function LinkCard({
   state: ArtifactState | null;
   storageKey: string;
 }) {
+  const formatMessage = useFormatMessage();
   const isCommit = link.kind === "commit";
   const Icon = isCommit ? GitCommitHorizontal : GitPullRequest;
   return (
@@ -707,8 +738,8 @@ function LinkCard({
       data-artifact-kind={link.kind}
       data-status={state?.status}
       aria-label={[
-        isCommit ? "커밋" : "풀 리퀘스트",
-        link.title,
+        formatMessage(isCommit ? "timeline.artifact.commit" : "timeline.artifact.pullRequest"),
+        artifactTitleText(formatMessage, link.title),
         link.repository,
         link.branch,
         link.status,
@@ -720,11 +751,11 @@ function LinkCard({
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <Icon className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">
-          {link.title}
+          {artifactTitleText(formatMessage, link.title)}
         </span>
         <ArtifactChip state={state} />
         <span className="shrink-0 rounded-sm bg-surface-hover px-2 py-px text-timestamp font-medium text-ink-muted">
-          {isCommit ? "커밋" : "PR"}
+          {formatMessage(isCommit ? "timeline.artifact.commit" : "timeline.artifact.pr")}
         </span>
       </div>
 
@@ -733,16 +764,16 @@ function LinkCard({
       {(link.repository || link.branch || link.status) && (
         <dl className="py-1">
           {link.repository && (
-            <MetaRow label="저장소" mono>
+            <MetaRow label={formatMessage("timeline.artifact.repository")} mono>
               {link.repository}
             </MetaRow>
           )}
           {link.branch && (
-            <MetaRow label="브랜치" mono>
+            <MetaRow label={formatMessage("timeline.artifact.branch")} mono>
               {link.branch}
             </MetaRow>
           )}
-          {link.status && <MetaRow label="상태">{link.status}</MetaRow>}
+          {link.status && <MetaRow label={formatMessage("timeline.artifact.status")}>{link.status}</MetaRow>}
         </dl>
       )}
 
@@ -757,15 +788,15 @@ function LinkCard({
           data-testid="artifact-link-rejected"
           className="border-t border-line px-3 py-2 text-meta text-ink-muted"
         >
-          링크를 열지 않습니다. https 주소가 아니거나 자격증명이 담긴 주소입니다.
+          {formatMessage("timeline.artifact.rejected")}
           {link.rejectedHost && (
             <>
               {" "}
-              주소의 호스트는 <span className="font-mono">{link.rejectedHost}</span>
-              입니다.
+              {formatMessage("timeline.artifact.hostPrefix")} <span className="font-mono">{link.rejectedHost}</span>
+              {formatMessage("timeline.artifact.hostSuffix")}
             </>
           )}{" "}
-          보낸 사람에게 https 링크로 다시 보내달라고 요청하세요.
+          {formatMessage("timeline.artifact.requestHttps")}
         </p>
       )}
     </section>

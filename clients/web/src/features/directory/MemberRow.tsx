@@ -1,6 +1,7 @@
 import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import { withOwnConnection } from "@momo/core/features/presence/statusDot";
 import { cn } from "@/design/lib/cn";
+import { applyKeyboardModality } from "@/design/focusModality";
 import { ListRow } from "@/design/ui/list-row";
 import { useSession } from "@/app/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -11,11 +12,12 @@ import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
 import { AvatarWithPresence } from "@/features/presence/HumanPresence";
 import { useCustomStatusView } from "@/features/sidebar/useCustomStatusView";
 import { CHIP_CLASS } from "@/features/common/chip";
+import { defaultIdentityStatusKey } from "@momo/core/features/workspace/avatar";
 import {
   memberRowLabel,
   profileEmail,
   roleLabel,
-  statusLabel,
+  statusLabelKey,
 } from "@momo/core/features/directory/model";
 
 // =============================================================================
@@ -40,7 +42,7 @@ import {
 //
 // The row IS the action: the whole thing opens the shared identity card, so
 // people, agents, self, and inactive members all have one row shape and one
-// keyboard stop. The row runs the full pane (성재 결정 2026-08-10 검수 배치 2),
+// keyboard stop. The row runs the full pane (owner 결정 2026-08-10 검수 배치 2),
 // inside its group card.
 // =============================================================================
 
@@ -67,14 +69,22 @@ export function MemberRow({
   const owner = isAgent ? memberFor(directory, member.ownerHumanId) : null;
   const viewerRole = memberFor(directory, selfMemberId)?.role;
   const email = profileEmail(viewerRole, member);
-  const role = roleLabel(member, labels);
-  const status = statusLabel(member);
+  const role = roleLabel(member, labels, t);
+  const statusKey = statusLabelKey(member);
+  const status = statusKey === null ? null : t(statusKey);
   const { visible: custom, nowMs } = useCustomStatusView(member);
 
+  // 기본 신원(코메토)이 잠든 동안은 에이전트 줄의 상태 글 자리에 「정해진 말만 해요 · …」가 선다(#6826, 장면 K-10).
+  // 깨어났거나 서버가 판정을 적지 않았으면 `null`이고 지금 줄 그대로다. 두 겹 고정이라 셋째 줄을 만들지 않는다.
+  const asleepKey = defaultIdentityStatusKey(member);
   const subtitle = [
     `@${member.handle}`,
     email,
-    owner ? t("memberList.row.ownedBy", { name: owner.displayName }) : null,
+    asleepKey
+      ? t(asleepKey)
+      : owner
+        ? t("memberList.row.ownedBy", { name: owner.displayName })
+        : null,
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");
@@ -86,6 +96,7 @@ export function MemberRow({
   // inside the accessible name). The core sentence ends with its action by
   // contract (`memberRowLabel`: "the action comes last").
   const coreLabel = memberRowLabel(
+    t,
     // 점이 눈에 말하는 것을 이름이 이어 말한다. 자기 행의 접속 여부는 이 클라이언트의 연결이다.
     withOwnConnection(member, selfMemberId, connStatus === "connected"),
     owner?.displayName ?? null,
@@ -107,7 +118,11 @@ export function MemberRow({
       data-member-kind={member.kind}
       data-directory-row=""
       aria-label={ariaLabel}
-      onClick={(event) => onOpenProfile(member, event.currentTarget)}
+      onClick={(event) => {
+        // Enter·Space는 모달리티를 올리지 않으므로 키보드로 프로필을 열 때도 초점 고리가 이어지게 올린다(#5800).
+        if (event.detail === 0) applyKeyboardModality(document);
+        onOpenProfile(member, event.currentTarget);
+      }}
       leading={
         // 사람에게만 모서리 점이 선다(모르면 점 없음). 점은 아바타 상자 안이라 행 높이가 움직이지 않는다.
         isAgent ? (

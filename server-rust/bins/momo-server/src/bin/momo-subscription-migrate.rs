@@ -2,9 +2,9 @@
 //!
 //! ```text
 //! DATABASE_URL=postgres://momo_app:…@host/db \
-//!   momo-subscription-migrate convert --workspace <uuid> --handle kwak-claude            # dry-run
-//!   momo-subscription-migrate convert --workspace <uuid> --handle kwak-claude \
-//!       --execute --note "성재 승인 2026-10-10 (#3567)"                                   # writes
+//!   momo-subscription-migrate convert --workspace <uuid> --handle owner-claude           # dry-run
+//!   momo-subscription-migrate convert --workspace <uuid> --handle owner-claude \
+//!       --execute --note "owner 승인 2026-10-10 (#3567)"                                  # writes
 //!   momo-subscription-migrate retire  --workspace <uuid> --handle claude-code [--execute --note …]
 //! ```
 //!

@@ -1,3 +1,5 @@
+import type { MessageService } from "../../i18n/types";
+import type { PlainMessageKey } from "../../i18n/keys";
 import type {
   AgentRunPhase,
   AgentRunProgress,
@@ -20,7 +22,7 @@ import type {
 // 시계(`now − lastActivity > 90s`)가 그 낱말을 정했고, 에이전트가 11분 뒤에
 // 정상적으로 가져가는 run을 55초에 소실로 그렸다.
 //
-// 상태 어휘(성재 결재, ADR-0200): 대기 n번째 / 가져감 / 진행 단계 / 승인 대기 /
+// 상태 어휘(owner 결재, ADR-0200): 대기 n번째 / 가져감 / 진행 단계 / 승인 대기 /
 // 끝(사유). 「승인 대기」는 #3751이 카드·알약에 이미 쓴 낱말 그대로다.
 // =============================================================================
 
@@ -164,6 +166,8 @@ export function elapsedParts(sinceMs: number, nowMs: number): ElapsedParts | und
   return { unit: "day", count: Math.floor(hours / 24) };
 }
 
+export const RUN_PHASE_PAUSED = "일시 정지";
+
 /** 요청 고리의 낱말 정본. 칩·카드·인박스가 그대로 읽어요. */
 export const REQUEST_WORD = {
   thinking: "생각 중",
@@ -176,7 +180,32 @@ export const REQUEST_WORD = {
   cancelled: "취소",
 } as const;
 
-export const APPROVAL_EXPIRED_SENTENCE = "승인을 기다리다 만료됐어요";
+export type RequestWordKey = keyof typeof REQUEST_WORD;
+
+/**
+ * 요청 고리 낱말의 사전 키 정본. 승인 필요는 사이드바 카드·채널 줄·허브·폰과 같은
+ * 키(`sidebar.now.awaitingApproval`)를 읽어 표면마다 같은 낱말로 말한다.
+ */
+export const REQUEST_WORD_KEYS: Readonly<Record<RequestWordKey, PlainMessageKey>> = {
+  thinking: "timeline.requestWord.thinking",
+  approval: "sidebar.now.awaitingApproval",
+  executing: "timeline.requestWord.executing",
+  done: "timeline.requestWord.done",
+  declined: "timeline.requestWord.declined",
+  expired: "timeline.requestWord.expired",
+  failed: "timeline.requestWord.failed",
+  cancelled: "timeline.requestWord.cancelled",
+};
+
+/** 요청 고리의 낱말. */
+export function requestWord(
+  state: RequestWordKey,
+  formatMessage: MessageService["formatMessage"]
+): string {
+  return formatMessage(REQUEST_WORD_KEYS[state]);
+}
+
+export const APPROVAL_EXPIRED_SENTENCE_KEY = "timeline.agentCard.approvalExpiryNote";
 
 export function approvalEndState(code: string | undefined): "declined" | "expired" | null {
   if (code === "approval_rejected") return "declined";
@@ -186,7 +215,6 @@ export function approvalEndState(code: string | undefined): "declined" | "expire
 
 /** 서버가 쓴 닫힌 종료 코드 → 사람의 문장. 모르는 코드는 문장을 만들지 않는다. */
 const END_REASON_TEXT: Record<string, string> = {
-  approval_expired: APPROVAL_EXPIRED_SENTENCE,
   approval_rejected: "거부됐어요",
   unclaimed_expired: "아무도 가져가지 않아 끝냈어요",
   // ADR-0200 증보 3 E4(#4284): 초인종이 닿았는데 가져가지 않아 30분 뒤 서버가 끝낸 run.
@@ -199,8 +227,9 @@ const END_REASON_TEXT: Record<string, string> = {
 };
 
 /** 종료 사유 문장. 모르는 코드(서버가 클라보다 앞서감)는 undefined다. */
-export function endReasonText(code: string | undefined): string | undefined {
+export function endReasonText(code: string | undefined, formatMessage: MessageService["formatMessage"]): string | undefined {
   if (code === undefined) return undefined;
+  if (code === "approval_expired") return formatMessage(APPROVAL_EXPIRED_SENTENCE_KEY);
   return END_REASON_TEXT[code];
 }
 
@@ -220,33 +249,39 @@ export function isSignalLostByServer(facts: ServerRunFacts): boolean {
  *   끝                  완료 / 실패 / 취소됨 / 시간 초과, 서버가 소식 끊김으로
  *                       끝냈으면 신호 소실
  */
-export function runPhaseLabel(facts: ServerRunFacts): string {
+export function runPhaseLabel(
+  facts: ServerRunFacts,
+  formatMessage: MessageService["formatMessage"]
+): string {
   const approvalEnd = !isOpenRunPhase(facts.phase) ? approvalEndState(facts.endReason) : null;
-  if (approvalEnd !== null) return REQUEST_WORD[approvalEnd];
+  if (approvalEnd !== null) return requestWord(approvalEnd, formatMessage);
   switch (facts.phase) {
     case "queued":
-      return facts.queuePosition !== undefined
-        ? `대기 ${facts.queuePosition}번째`
-        : "대기 중";
+      if (facts.queuePosition !== undefined) {
+        return formatMessage("sidebar.now.queuedPosition", { position: facts.queuePosition });
+      }
+      return formatMessage("sidebar.now.queued");
     case "claimed":
-      return "가져감";
+      return formatMessage("sidebar.now.claimed");
     case "running":
       // 사이드바 알약·컴포저 줄이 이미 쓰는 「작업 중」과 같은 낱말이다. 같은
       // 상태를 표면마다 다른 낱말로 부르면 사람이 둘을 다른 상태로 읽는다
       // (design-review U1 M-3). 에이전트가 보고한 단계는 근거 줄이 말한다.
-      return "작업 중";
+      return formatMessage("sidebar.now.working");
     case "awaiting_approval":
-      return REQUEST_WORD.approval;
+      return requestWord("approval", formatMessage);
     case "paused":
-      return "일시 정지";
+      return formatMessage("timeline.memberPanel.phasePaused");
     case "succeeded":
-      return "완료";
+      return formatMessage("timeline.runPhase.succeeded");
     case "failed":
-      return "실패";
+      return requestWord("failed", formatMessage);
     case "cancelled":
-      return "취소됨";
+      return formatMessage("timeline.runPhase.cancelled");
     case "timed_out":
-      return isSignalLostByServer(facts) ? "신호 소실" : "시간 초과";
+      return isSignalLostByServer(facts)
+        ? formatMessage("timeline.runPhase.signalLost")
+        : formatMessage("timeline.runPhase.timedOut");
   }
 }
 
@@ -268,6 +303,7 @@ export function runPhaseLabel(facts: ServerRunFacts): string {
 export function runPhaseDetail(
   facts: ServerRunFacts,
   nowMs: number,
+  formatMessage: MessageService["formatMessage"],
   options: { omitAhead?: boolean; minutesOnly?: boolean } = {}
 ): string | undefined {
   switch (facts.phase) {
@@ -309,7 +345,7 @@ export function runPhaseDetail(
       return undefined;
     default: {
       // 「3분 12초 걸림 · 멤버가 취소했어요」. 사유는 닫힌 코드일 때만 붙는다.
-      const reason = endReasonText(facts.endReason);
+      const reason = endReasonText(facts.endReason, formatMessage);
       const took = runTookText(facts);
       return reason === undefined ? took : `${took} · ${reason}`;
     }

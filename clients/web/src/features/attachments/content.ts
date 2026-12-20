@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  ATTACH_COPY,
-  hasPdfSignature,
-} from "@momo/core/features/attachments/model";
-import { fetchAttachmentContent } from "@momo/core/lib/api";
+import { hasPdfSignature } from "@momo/core/features/attachments/model";
+import { fetchAttachmentContent, type AttachmentProgress } from "@momo/core/lib/api";
 import { downloads } from "@/features/downloads/downloadsStore";
 import { IS_TAURI } from "@/lib/env";
+import { subscribeAccountErased } from "@/lib/session";
+import { createSlotEraseGeneration, slotOfAccountKey } from "@/lib/slotEraseGeneration";
 import { openPdfInDesktopViewer } from "@/lib/tauri";
+import { currentAccountKey } from "@/app/queryClient";
 
 // =============================================================================
 // 첨부 바이트를 화면으로 (ADR-0151 D2 / #1202 첨부 축).
@@ -45,6 +45,22 @@ import { openPdfInDesktopViewer } from "@/lib/tauri";
 const previews = new Map<string, string>();
 const inflight = new Map<string, Promise<string>>();
 const previewListeners = new Map<string, Set<(state: PreviewState) => void>>();
+const eraseGen = createSlotEraseGeneration();
+
+// 미리보기 · 진행 중 요청 · 구독은 **계정(칸 · 세대)마다** 따로다(ADR-0227 D5 · I-3, #6176). 첨부 id 는 서버마다 따로 발급돼
+// 두 계정에서 같을 수 있고, 전환 전에 떠난 요청의 답은 그 계정의 자리에만 내려앉는다 — 다음 계정의 화면에는 실리지 않는다.
+function previewKey(accountKey: string, attachmentId: string): string {
+  return `${accountKey}|${attachmentId}`;
+}
+
+// 칸이 비워지면 그 계정의 미리보기와 진행 중 요청도 함께 간다(I-5). 비우기 전에 떠난 요청의 늦은 답은
+// 지움 세대(`eraseGen`)로 버려 캐시에 다시 들어오지 못하게 한다. 다른 계정의 것은 그대로다.
+subscribeAccountErased(({ slot }) => {
+  eraseGen.bump(slot);
+  const prefix = `${slot}:`;
+  for (const key of [...previews.keys()]) if (key.startsWith(prefix)) previews.delete(key);
+  for (const key of [...inflight.keys()]) if (key.startsWith(prefix)) inflight.delete(key);
+});
 
 /** 세션 하나가 무한정 쌓지 않게. 오래된 것부터 놓는다(Map 은 삽입 순서를 안다). */
 const PREVIEW_LIMIT = 60;
@@ -101,31 +117,40 @@ export type AttachmentPreviewState = PreviewState & { retry: () => void };
 function loadAttachmentPreview(
   workspaceId: string,
   channelId: string,
-  attachmentId: string
+  attachmentId: string,
+  accountKey: string = currentAccountKey()
 ): Promise<string> {
-  const hit = previews.get(attachmentId);
+  const key = previewKey(accountKey, attachmentId);
+  const hit = previews.get(key);
   if (hit !== undefined) {
-    publishPreviewState(attachmentId, { status: "ready", dataUrl: hit });
+    publishPreviewState(key, { status: "ready", dataUrl: hit });
     return Promise.resolve(hit);
   }
 
-  let request = inflight.get(attachmentId);
+  let request = inflight.get(key);
   if (request !== undefined) return request;
 
-  publishPreviewState(attachmentId, { status: "loading" });
+  publishPreviewState(key, { status: "loading" });
+  const slot = slotOfAccountKey(accountKey);
+  const startedErase = eraseGen.current(slot);
   request = fetchAttachmentContent(workspaceId, channelId, attachmentId)
     .then(readAsDataUrl)
     .then((dataUrl) => {
-      remember(attachmentId, dataUrl);
-      publishPreviewState(attachmentId, { status: "ready", dataUrl });
+      if (!eraseGen.isCurrent(slot, startedErase)) throw new Error("preview");
+      remember(key, dataUrl);
+      publishPreviewState(key, { status: "ready", dataUrl });
       return dataUrl;
     })
     .catch((error: unknown) => {
-      publishPreviewState(attachmentId, { status: "failed" });
+      if (eraseGen.isCurrent(slot, startedErase)) {
+        publishPreviewState(key, { status: "failed" });
+      }
       throw error;
     })
-    .finally(() => inflight.delete(attachmentId));
-  inflight.set(attachmentId, request);
+    .finally(() => {
+      if (inflight.get(key) === request) inflight.delete(key);
+    });
+  inflight.set(key, request);
   return request;
 }
 
@@ -139,7 +164,9 @@ export function useAttachmentPreview(
   attachmentId: string,
   enabled: boolean
 ): AttachmentPreviewState {
-  const cached = previews.get(attachmentId);
+  // 이 화면이 그리는 계정. 전환하면 공급자가 아래를 다시 붙이므로 렌더마다 읽어도 한 화면 안에서는 같다.
+  const accountKey = currentAccountKey();
+  const cached = previews.get(previewKey(accountKey, attachmentId));
   const [state, setState] = useState<PreviewState>(
     cached === undefined
       ? { status: "loading" }
@@ -148,8 +175,9 @@ export function useAttachmentPreview(
 
   useEffect(() => {
     if (!enabled) return;
-    const unsubscribe = subscribePreviewState(attachmentId, setState);
-    const hit = previews.get(attachmentId);
+    const key = previewKey(accountKey, attachmentId);
+    const unsubscribe = subscribePreviewState(key, setState);
+    const hit = previews.get(key);
     if (hit !== undefined) {
       setState({ status: "ready", dataUrl: hit });
       return unsubscribe;
@@ -157,15 +185,15 @@ export function useAttachmentPreview(
     setState({ status: "loading" });
     // 같은 첨부를 두 행이 동시에 그릴 수 있다(스레드 패널과 채널). 요청은 하나고,
     // 라이트박스의 재시도 결과도 이 구독으로 타임라인 미리보기에 함께 돌아온다.
-    void loadAttachmentPreview(workspaceId, channelId, attachmentId).catch(() => {});
+    void loadAttachmentPreview(workspaceId, channelId, attachmentId, accountKey).catch(() => {});
     return unsubscribe;
-  }, [workspaceId, channelId, attachmentId, enabled]);
+  }, [workspaceId, channelId, attachmentId, enabled, accountKey]);
 
   const retry = useCallback(() => {
     if (!enabled) return;
     setState({ status: "loading" });
-    void loadAttachmentPreview(workspaceId, channelId, attachmentId).catch(() => {});
-  }, [workspaceId, channelId, attachmentId, enabled]);
+    void loadAttachmentPreview(workspaceId, channelId, attachmentId, accountKey).catch(() => {});
+  }, [workspaceId, channelId, attachmentId, enabled, accountKey]);
 
   return { ...state, retry };
 }
@@ -188,17 +216,23 @@ export function useAttachmentPreview(
 export async function downloadAttachment(
   workspaceId: string,
   channelId: string,
-  attachment: { id: string; name: string; mime?: string; sizeBytes?: number }
+  attachment: { id: string; name: string; mime?: string; sizeBytes?: number },
+  onProgress?: AttachmentProgress
 ): Promise<void> {
   if (IS_TAURI) {
     await downloads.start({ workspaceId, channelId, attachment });
     return;
   }
-  const blob = await fetchAttachmentContent(
-    workspaceId,
-    channelId,
-    attachment.id
-  );
+  const blob =
+    onProgress === undefined
+      ? await fetchAttachmentContent(workspaceId, channelId, attachment.id)
+      : await fetchAttachmentContent(
+          workspaceId,
+          channelId,
+          attachment.id,
+          undefined,
+          onProgress
+        );
   const href = URL.createObjectURL(blob);
   try {
     const anchor = document.createElement("a");
@@ -271,7 +305,7 @@ function readAsArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
 }
 
 /** 클릭 순간 부른다. 막혔으면 null 이다. */
-export function openPdfWindow(): Window | null {
+export function openPdfWindow(openingText: string): Window | null {
   const target = window.open("", "_blank");
   if (target === null) return null;
   try {
@@ -282,8 +316,8 @@ export function openPdfWindow(): Window | null {
   try {
     // 바이트가 오기 전의 빈 창이 흰 면으로만 서 있지 않게 한 줄을 적는다.
     // 마크업이 아니라 텍스트 노드다: 이 문서는 이 앱과 같은 출처다.
-    target.document.title = ATTACH_COPY.openingPdf;
-    target.document.body.textContent = ATTACH_COPY.openingPdf;
+    target.document.title = openingText;
+    target.document.body.textContent = openingText;
   } catch {
     /* 적지 못해도 열기는 계속한다. */
   }
@@ -361,4 +395,5 @@ export function resetAttachmentPreviewsForTest(): void {
   previews.clear();
   inflight.clear();
   previewListeners.clear();
+  eraseGen.reset();
 }

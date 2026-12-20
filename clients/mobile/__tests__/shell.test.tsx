@@ -8,7 +8,6 @@ import '../src/boot/coreHost';
 
 import {ActionSheetIOS} from 'react-native';
 import * as deviceKeyHook from '../src/features/deviceKey/useDeviceKey';
-import {FILTER_ACTION} from '../src/screens/SidebarScreen';
 import AppShell from '../src/shell/AppShell';
 import {
   __resetSessionStore,
@@ -16,6 +15,7 @@ import {
   sessionPort,
 } from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {pinReduceMotion} from './fixtures/reduceMotion';
 
 // =============================================================================
 // The signed-in shell, from the network boundary up.
@@ -36,8 +36,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 const LOGIN_BODY = {
@@ -64,7 +64,7 @@ function rosterMember(over: Record<string, unknown>) {
 }
 
 const ROSTER = [
-  rosterMember({id: SELF_ID, displayName: '곽성재', handle: 'seongjae'}),
+  rosterMember({id: SELF_ID, displayName: '한지후', handle: 'jihu'}),
   rosterMember({
     id: 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb',
     displayName: '김인턴',
@@ -252,7 +252,7 @@ function openNameFilter(): void {
   const spy = jest
     .spyOn(ActionSheetIOS, 'showActionSheetWithOptions')
     .mockImplementation((options, callback) =>
-      callback(options.options.indexOf(FILTER_ACTION)),
+      callback(options.options.indexOf('이름으로 찾기')),
     );
   fireEvent.press(screen.getByTestId('home-section-menu-channels'));
   spy.mockRestore();
@@ -399,6 +399,8 @@ describe('the four states of the 대화 list', () => {
 
 describe('opening a conversation', () => {
   it('opens the conversation surface, and comes back', async () => {
+    // 이 시험의 「comes back」은 누른 즉시 걷힘이다 — 대화 층의 물러나는 움직임(#6150, 180ms)은 `conversationLayerMotion.test.tsx` 가 잰다.
+    const releaseMotion = await pinReduceMotion(true);
     installFetch();
     renderShell();
     await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
@@ -413,6 +415,7 @@ describe('opening a conversation', () => {
 
     fireEvent.press(screen.getByTestId('header-back'));
     expect(screen.queryByTestId('composer-input')).toBeNull();
+    releaseMotion();
   });
 
   // #4972 S9 — 도우미의 「작업 요청 열기」 카드는 대화 안에서 셸의 「내 맥에 보내기」 시트를 글·도구가
@@ -446,7 +449,7 @@ describe('opening a conversation', () => {
       scope: 'member',
       ownerMemberId: SELF_ID,
       type: 'workd',
-      displayName: '성재의 MacBook',
+      displayName: '지후의 MacBook',
       capabilities: {},
       createdAtMs: 1,
       lastSeenAtMs: 1000,
@@ -492,7 +495,7 @@ describe('opening a conversation', () => {
     expect(prompt.props.value).toBe(PROMPT);
     expect(screen.getByTestId('ask-mac-mode-work').props.accessibilityState?.selected).toBe(true);
     expect(screen.getByTestId('ask-mac-destination-line')).toHaveTextContent(
-      '내 맥 · 성재의 MacBook · Codex',
+      '내 맥 · 지후의 MacBook · Codex CLI',
     );
     expect(screen.getByTestId('ask-mac-send')).toBeTruthy();
     deviceKey.mockRestore();
@@ -683,9 +686,10 @@ describe('the 인박스 tab', () => {
     fireEvent.press(screen.getByTestId('inbox-tab-mentions'));
 
     await waitFor(() => expect(screen.getByTestId('inbox-list')).toBeTruthy());
-    // The sentence is the core's: actor, then predicate, then the quoted body.
-    expect(screen.getByText('@kim-intern')).toBeTruthy();
-    expect(screen.getByText(' 나를 불렀어요')).toBeTruthy();
+    // #7511: 에이전트도 핸들이 아니라 표시 이름을 쓰고, 공용 줄에 출처(#general)와 본문을 세운다.
+    expect(screen.getByText('김인턴')).toBeTruthy();
+    expect(screen.queryByText('@kim-intern')).toBeNull();
+    expect(screen.getByText('#general')).toBeTruthy();
     expect(screen.getByText('이거 확인 부탁드립니다')).toBeTruthy();
   });
 

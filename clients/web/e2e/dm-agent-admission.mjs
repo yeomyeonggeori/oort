@@ -87,7 +87,8 @@ try {
     .last()
     .waitFor();
   await peerPage.locator("header").filter({ hasText: /3명/ }).first().waitFor();
-  await peerPage.getByTestId("dm-agent-menu").click();
+  await peerPage.getByTestId("channel-title-menu").click();
+  await peerPage.getByTestId("dm-agent-section").waitFor();
   await peerPage
     .getByRole("menuitem", { name: /내보내기/ })
     .first()
@@ -96,7 +97,11 @@ try {
     .getByText(/내보냈어요 · 이제 이 대화를 보지 못해요/)
     .last()
     .waitFor();
-  await peerPage.getByTestId("dm-agent-menu").waitFor({ state: "detached" });
+  await peerPage.getByTestId("channel-title-menu-content").waitFor({ state: "detached" });
+  await peerPage.getByTestId("channel-title-menu").click();
+  await peerPage.getByTestId("channel-title-menu-content").waitFor();
+  assert.equal(await peerPage.getByTestId("dm-agent-section").count(), 0);
+  await peerPage.keyboard.press("Escape");
   console.log(
     "PASS: consent hint, exact human controls, group header, participant removal"
   );

@@ -63,6 +63,7 @@ import {
 import {useSession} from '../session/useSession';
 import {queryFailureDetail} from './SidebarScreen';
 
+import {useFormatMessage} from '../i18n/useFormatMessage';
 // =============================================================================
 // 「작업」 — 팀 보드의 한 열 판 (#2864, 제안서 T12·시안 ⑦ 왼쪽, 웹 `TeamBoardRoute`의 짝).
 //
@@ -73,7 +74,7 @@ import {queryFailureDetail} from './SidebarScreen';
 // 전용 시트가 열린다(터미널·입력·멈춤 없음).
 // =============================================================================
 
-export type BoardFilter = 'all' | 'mine';
+type BoardFilter = 'all' | 'mine';
 
 const MINUTE_MS = 60_000;
 const FOCUS_RETURN_MS = 60;
@@ -108,6 +109,7 @@ export default function TeamBoardScreen({
   initialFilter?: BoardFilter;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const {workspaceId, member} = useSession();
   const online = useOnline();
   const nowMs = useActiveMinuteNow(active);
@@ -259,7 +261,7 @@ export default function TeamBoardScreen({
         <ErrorState
           headline={TEAM_BOARD_COPY.errorTitle}
           detail={
-            queryFailureDetail(list.error) ?? TEAM_BOARD_COPY.errorBody
+            queryFailureDetail(formatMessage, list.error) ?? TEAM_BOARD_COPY.errorBody
           }
           onRetry={() => void list.refetch()}
           testID="team-board-error"
@@ -424,12 +426,13 @@ function BoardRow({
   rowRef: React.Ref<React.ElementRef<typeof Pressable>>;
   onPress: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const where = whereLabel(item);
   const whereText = [where.primary, where.secondary]
     .filter((part): part is string => part !== null)
     .join(' / ');
-  const activity = relativeLabel(item.lastActivityAt * 1000, nowMs);
+  const activity = relativeLabel(formatMessage, item.lastActivityAt * 1000, nowMs);
   const channel = channelLabel(item);
   const latestStage =
     item.stages.length > 0 ? item.stages[item.stages.length - 1] : null;

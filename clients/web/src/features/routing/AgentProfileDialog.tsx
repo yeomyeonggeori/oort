@@ -1,17 +1,27 @@
-import { AgentUsageLine } from "@/features/settings/AgentUsage";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import { Loader2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Bot, Gauge } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFacts,
+  DialogFooter,
+  DialogHeader,
 } from "@/design/ui/dialog";
 import { InlineBanner } from "@/features/common/States";
 import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
+import {
+  agentUsageKey,
+  agentUsageLine,
+  fetchAgentUsage,
+  usageForAgent,
+} from "@momo/core/features/settings/agentUsage";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import type { components } from "@/lib/usage.generated";
 import { useOffline } from "@/features/common/useOffline";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import { useSession } from "@/app/session";
@@ -128,6 +138,56 @@ function AppliedLine({
   );
 }
 
+type UsageResponse = components["schemas"]["AgentUsageResponse"];
+
+function AgentUsageFact({ agentId }: { agentId: string }) {
+  const formatMessage = useFormatMessage();
+  const { workspaceId } = useSession();
+  const query = useQuery<UsageResponse>({
+    queryKey: agentUsageKey(workspaceId),
+    queryFn: () => fetchAgentUsage(workspaceId),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const { directory } = useDirectory(workspaceId);
+  const row = query.data && usageForAgent(query.data, agentId);
+  if (query.data && !row) return null;
+  const valueText =
+    query.fetchStatus === "paused"
+      ? formatMessage("settings.agentUsage.offline")
+      : query.isError
+        ? formatMessage("settings.agentUsage.error")
+        : query.isPending
+          ? formatMessage("settings.agentUsage.loading")
+          : row
+            ? formatMessage("settings.agentUsage.periodLine", {
+                line: agentUsageLine(
+                  formatMessage,
+                  row,
+                  memberFor(directory, agentId)?.brain
+                ),
+              })
+            : formatMessage("settings.agentUsage.unavailable");
+  return (
+    <DialogFacts
+      data-testid="agent-month-usage-facts"
+      items={[
+        {
+          key: "month-usage",
+          icon: <Gauge aria-hidden="true" />,
+          label: formatMessage("settings.navD.sectionUsage"),
+          value: (
+            <span data-testid="agent-month-usage" data-numeric="">
+              {valueText}
+            </span>
+          ),
+          muted: !row,
+        },
+      ]}
+    />
+  );
+}
+
 function Frame({
   title,
   description,
@@ -139,7 +199,7 @@ function Frame({
 }: {
   title: string;
   description: string;
-  /** 비용 줄이 누구의 것인가. 틀이 머리와 본문 사이에 한 번 세운다. */
+  /** 비용 사실 타일이 누구의 것인가. 몸 맨 위에서 한 번 세운다. */
   agentMemberId: string;
   children: ReactNode;
   footer: ReactNode;
@@ -157,15 +217,16 @@ function Frame({
         if (blockClose) event.preventDefault();
       }}
     >
-      <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </div>
-      {/* 이 틀의 자식은 제 가장자리를 스스로 진다(머리 `p-4`, 배너 `px-4 py-2`, 폼·스켈레톤 `p-4`). 비용 줄만 여백이
-          없어서 대화 상자 왼쪽 끝에 붙었다(#4912 2차, 디자인 검수 R12). 줄은 허브에서도 쓰는 부품이라 여백은 부품이
-          아니라 이 자리가 준다. 불러오는 중·오류·본문 세 분기가 같은 줄을 같은 자리에 두므로 한 곳에서만 준다. */}
-      <AgentUsageLine agentId={agentMemberId} className="px-4 py-2" />
-      {children}
+      <DialogHeader
+        icon={<Bot aria-hidden="true" />}
+        iconTone="agent"
+        title={title}
+        description={description}
+      />
+      <DialogBody>
+        <AgentUsageFact agentId={agentMemberId} />
+        {children}
+      </DialogBody>
       {footer}
     </DialogContent>
   );
@@ -181,7 +242,7 @@ function Frame({
  */
 function ProfileSkeleton() {
   return (
-    <div className="flex flex-col p-4" data-testid="agent-profile-skeleton">
+    <div className="flex flex-col" data-testid="agent-profile-skeleton">
       <p className="sr-only" role="status" data-testid="agent-profile-loading">
         에이전트 라우팅 설정을 불러오는 중입니다.
       </p>
@@ -204,6 +265,7 @@ function AgentProfilePanel({
   agentMemberId: string;
   onOpenChange: (open: boolean) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const directory = useDirectory(workspaceId).directory;
   const member = memberFor(directory, agentMemberId);
@@ -297,31 +359,18 @@ function AgentProfilePanel({
   }
 
   const footer = (
-    <div className="flex items-center justify-end gap-2 border-t border-line p-4">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={handle.saving}
-        onClick={() => onOpenChange(false)}
-        data-testid="agent-profile-cancel"
-      >
-        취소
-      </Button>
-      <Button
-        type="submit"
-        form={FORM_ID}
-        size="sm"
-        // 바쁜 것은 비활성이 아니다: 진행 중에는 대비를 유지하고 버튼 안
-        // 스피너로 말하며, 클릭은 submit이 막는다(채널 만들기와 같은 규칙).
-        disabled={offline || !profileWritable || !dirty}
-        aria-busy={handle.saving || undefined}
-        data-testid="agent-profile-save"
-      >
-        {handle.saving && <Loader2 aria-hidden="true" className="spinner-busy" />}
-        {handle.saving ? "저장 중" : "변경 저장"}
-      </Button>
-    </div>
+    <DialogFooter
+      cancelLabel={formatMessage("common.action.cancel")}
+      onCancel={() => onOpenChange(false)}
+      cancelDisabled={handle.saving}
+      cancelTestId="agent-profile-cancel"
+      primaryLabel={handle.saving ? formatMessage("common.state.saving") : "변경 저장"}
+      primaryType="submit"
+      primaryForm={FORM_ID}
+      primaryBusy={handle.saving}
+      primaryDisabled={offline || !profileWritable || !dirty}
+      primaryTestId="agent-profile-save"
+    />
   );
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -397,6 +446,8 @@ function AgentProfilePanel({
       {handle.missing && (
         <InlineBanner
           tone="neutral"
+          separator={false}
+          className="rounded-lg"
           message={
             profileWritable
               ? "이 에이전트에는 아직 프로필이 없습니다. 여기서 저장하면 프로필이 만들어집니다."
@@ -410,6 +461,8 @@ function AgentProfilePanel({
       {(editing.support === "absent" || editing.support === "unknown") && !offline && (
         <InlineBanner
           tone={editing.support === "absent" ? "neutral" : "error"}
+          separator={false}
+          className="rounded-lg"
           message={
             editing.support === "absent"
               ? `${editing.reason ?? ""} 지금 적용된 값은 아래에서 볼 수 있습니다.`.trim()
@@ -424,6 +477,8 @@ function AgentProfilePanel({
       {offline && (
         <InlineBanner
           tone="neutral"
+          separator={false}
+          className="rounded-lg"
           message={<BlockedReason frame="saveChangesLater" />}
           testId="agent-profile-offline"
         />
@@ -433,7 +488,7 @@ function AgentProfilePanel({
         id={FORM_ID}
         ref={formRef}
         onSubmit={submit}
-        className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
+        className="flex min-w-0 flex-col gap-4"
       >
         <RoutingFields
           idPrefix="agent-profile"
@@ -477,7 +532,7 @@ function AgentProfilePanel({
         {capability.support === "unknown" && !offline && (
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             className="self-start"
             onClick={capability.recheck}

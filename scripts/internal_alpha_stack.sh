@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 내부 알파(도커 기반 호스트) 스택 수명주기 — 재배포/수거 단일 진입 (2026-07-23 성재 지시).
+# 내부 알파(도커 기반 호스트) 스택 수명주기 — 재배포/수거 단일 진입 (owner 지시 2026-07-23).
 #
 #   scripts/internal_alpha_stack.sh redeploy   # 데이터 보존 재배포: postgres 이미지
 #                                              # 드리프트 수렴 -> migrate -> api, relay
@@ -9,7 +9,7 @@
 #   scripts/internal_alpha_stack.sh reclaim --volumes  # 데이터 볼륨까지 완전 수거
 #   scripts/internal_alpha_stack.sh mdns [status|advertise|withdraw]  # Bonjour _momo._tcp 광고(macOS 전용)
 #
-# 실 AWS 호스트는 이 도커 기반 호스트가 검증된 이후에만 진행한다(성재 2026-07-23).
+# 실 AWS 호스트는 이 도커 기반 호스트가 검증된 이후에만 진행한다(owner 2026-07-23).
 set -euo pipefail
 
 PROJECT="${INTERNAL_ALPHA_PROJECT:-momowebqa}"
@@ -248,7 +248,7 @@ cmd_redeploy() {
   safety_route_smoke
 
   # 상시 서비스에 restart=unless-stopped를 걸어 맥 재부팅/Docker Desktop 재시작 시
-  # 자동 복구되게 한다(성재 출근 시 서버가 이미 떠 있어야 함 — 이동식 호스트 요건).
+  # 자동 복구되게 한다(재시작 직후 서버가 이미 떠 있어야 함 — 이동식 호스트 요건).
   # rust compose 기본은 restart:unless-stopped 이다. 실행 중 컨테이너에 직접 적용한다.
   docker update --restart unless-stopped \
     "${PROJECT}-postgres-1" "${PROJECT}-centrifugo-1" \

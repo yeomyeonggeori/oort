@@ -1,22 +1,47 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../lib/api";
 import {
-  CALM_BADGE,
+  CALM_BADGE_KEYS,
   agentHandleProblem,
-  attachInstrument,
-  calmDetail,
-  calmLine,
+  instrumentForm,
+  calmDetail as calmDetailMessage,
+  calmLine as calmLineMessage,
   classifyRegisterFailure,
-  confirmBullets,
-  confirmCreateLabel,
-  confirmTitle,
+  confirmBullets as confirmBulletsMessages,
+  confirmCreateLabel as confirmCreateLabelMessage,
+  confirmTitle as confirmTitleMessage,
   defaultAgentHandle,
-  doneDetail,
+  doneDetail as doneDetailMessage,
   handleToSend,
   isCalmRefusal,
-  manualDetail,
+  manualDetail as manualDetailMessage,
   registerRequestBody,
+  type RegisterMessage,
 } from "./subscriptionRegister";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createLocaleService, resolveLocaleContext } from "../../i18n";
+
+// 문장은 사전(`onboarding.json`)에 있다(#6064). 시험은 제품과 같은 한국어 생성물로 문장을 풀어 예전 한국어를 그대로 단정한다.
+const { formatMessage } = createLocaleService({
+  ...resolveLocaleContext("ko-KR", { languages: ["ko-KR"] }),
+  catalog: koCatalog,
+});
+const say = (message: RegisterMessage): string =>
+  formatMessage(message.key, message.values as never);
+type Harness = Parameters<typeof confirmTitleMessage>[0];
+const calmLine = (...args: Parameters<typeof calmLineMessage>) => say(calmLineMessage(...args));
+const calmDetail = (...args: Parameters<typeof calmDetailMessage>) => say(calmDetailMessage(...args));
+const confirmTitle = (harness: Harness, handle: string) => say(confirmTitleMessage(harness, handle));
+const confirmCreateLabel = (handle: string) => say(confirmCreateLabelMessage(handle));
+const confirmBullets = (harness: Harness) => confirmBulletsMessages(harness).map(say);
+const doneDetail = (harness: Harness, handle: string) => say(doneDetailMessage(harness, handle));
+const manualDetail = (...args: Parameters<typeof manualDetailMessage>) => say(manualDetailMessage(...args));
+// 「으로/로」는 한국어 틀이 고르고 값은 `instrumentForm`이 준다: 이름 뒤에 붙은 모양을 같은 문장으로 본다.
+const attachInstrument = (word: string) => `${word}${instrumentForm(word) === "euro" ? "으로" : "로"}`;
+const CALM_BADGE = {
+  paused: formatMessage(CALM_BADGE_KEYS.paused),
+  disabled: formatMessage(CALM_BADGE_KEYS.disabled),
+};
 
 describe("거절 분류는 문장이 아니라 error.code다", () => {
   it("Claude 기본 꺼짐과 킬 스위치를 코드로 가른다", () => {
@@ -106,19 +131,21 @@ describe("이름", () => {
       harness: "claude_code",
       deviceId: "oort-abcdef012345",
     });
-    expect(handleToSend("sj-bot", "kim-claude")).toBe("sj-bot");
+    expect(handleToSend("team-bot", "kim-claude")).toBe("team-bot");
     expect(
-      registerRequestBody({ ...base, typedHandle: "sj-bot", deviceLabel: "mbp" })
+      registerRequestBody({ ...base, typedHandle: "team-bot", deviceLabel: "mbp" })
     ).toEqual({
       harness: "claude_code",
       deviceId: "oort-abcdef012345",
       deviceLabel: "mbp",
-      handle: "sj-bot",
+      handle: "team-bot",
     });
   });
 
   it("이름 칸 검사는 서버 is_valid_handle과 같다", () => {
     expect(agentHandleProblem("ok_name-1")).toBeNull();
+    expect(formatMessage(agentHandleProblem("a")!)).toBe("두 글자 이상으로 적어 주세요.");
+    expect(formatMessage(agentHandleProblem("")!)).toBe("이름을 적어 주세요.");
     expect(agentHandleProblem("")).not.toBeNull();
     expect(agentHandleProblem("a")).not.toBeNull();
     expect(agentHandleProblem("a".repeat(33))).not.toBeNull();
@@ -129,18 +156,18 @@ describe("이름", () => {
 
 describe("문장", () => {
   it("질문은 시안 문장이고 조사가 맞다", () => {
-    expect(confirmTitle("claude", "sj-claude")).toBe(
-      "이 맥의 Claude Code를 @sj-claude로 부를 수 있게 할까요?"
+    expect(confirmTitle("claude", "team-claude")).toBe(
+      "이 맥의 Claude Code를 @team-claude로 부를 수 있게 할까요?"
     );
     // 라틴 글자는 받침 없음으로 읽는다(저장소 규칙, koreanParticle).
-    expect(confirmTitle("codex", "sj-bot")).toBe(
-      "이 맥의 Codex를 @sj-bot로 부를 수 있게 할까요?"
+    expect(confirmTitle("codex", "team-bot")).toBe(
+      "이 맥의 Codex CLI를 @team-bot로 부를 수 있게 할까요?"
     );
     expect(attachInstrument("영일")).toBe("영일로");
     expect(attachInstrument("민수")).toBe("민수로");
     expect(attachInstrument("한솔")).toBe("한솔로");
     expect(attachInstrument("김밥")).toBe("김밥으로");
-    expect(confirmCreateLabel("sj-claude")).toBe("@sj-claude 만들기");
+    expect(confirmCreateLabel("team-claude")).toBe("@team-claude 만들기");
   });
 
   it("상시 줄: 로그인 정보는 저장하지 않는다, 나만 부른다, 비용은 내 구독", () => {

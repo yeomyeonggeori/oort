@@ -56,7 +56,7 @@ vi.mock("./InboxApprovalActions", () => ({
     createElement("div", { "data-testid": "approval-actions", "data-id": approvalId }),
 }));
 
-const directory = { members: [], byId: new Map() } as never;
+const directory = { members: [{ id: ME }], byId: new Map() } as never;
 const BOT = "00000000-0000-7000-8000-000000000301";
 
 function msg(seq: number, body: string, extra: Partial<Message> = {}): Message {
@@ -371,15 +371,23 @@ describe("InboxDetail", () => {
     }
   });
 
-  it("에이전트 글쓴이는 패널에서도 목록처럼 @핸들이다(연결 이름 grok이 아니다)(#3694)", async () => {
-    api.members.set(BOT, { id: BOT, kind: "agent", displayName: "grok", handle: "grokbot", ownerHumanId: ME });
-    api.fetchMessages.mockResolvedValue({ messages: [msg(5, "배포 로그 확인했어요", { authorMemberId: BOT })] });
+  it("에이전트 글쓴이는 패널과 목록·낭독 모두 핸들이 아닌 표시 이름이고 에이전트 표식과 명부 누락 대체 문구를 남긴다(#3694 · #7511)", async () => {
+    api.members.set(BOT, { id: BOT, kind: "agent", displayName: "김인턴", handle: "kim-intern", ownerHumanId: ME });
+    api.fetchMessages.mockResolvedValue({
+      messages: [
+        msg(5, "배포 로그 확인했어요", { authorMemberId: BOT }),
+        msg(6, "누락 멤버 메시지", { authorMemberId: "00000000-0000-7000-8000-999999999999" }),
+      ],
+    });
     const h = await mount(
-      entry({ key: "inbox:r1", itemId: "r1", kind: "reply", messageId: "m5", seq: 5, actor: "@grokbot" })
+      entry({ key: "inbox:r1", itemId: "r1", kind: "reply", messageId: "m5", seq: 5, actor: "김인턴", actorIsAgent: true })
     );
-    const row = h.querySelector('[data-testid="inbox-context-row"]')!;
-    expect(row.textContent).toContain("@grokbot");
-    expect(row.textContent).not.toContain("grok배포");
+    const rows = h.querySelectorAll('[data-testid="inbox-context-row"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("김인턴");
+    expect(rows[0].textContent).not.toContain("@kim-intern");
+    expect(rows[0].querySelector(".text-agent")?.textContent).toBe("김인턴");
+    expect(rows[1].textContent).toContain("나간 멤버");
   });
 });
 

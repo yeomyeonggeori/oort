@@ -1,4 +1,5 @@
 import type {Channel} from '@momo/core/lib/api';
+import {formatFailureWithReason} from '@momo/core/lib/http';
 import {
   CHANNEL_BROWSE_QUERY_MAX,
   channelBrowseLoadFailure,
@@ -195,7 +196,7 @@ export function ChannelBrowseView({
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const say = (failure: ChannelBrowseFailure): string =>
-    formatMessage(failure.key, failure.values as never);
+    formatFailureWithReason(formatMessage, failure);
   const typedQuery = typed.trim();
   const {notJoined, joined} = splitBrowseRows(rows);
 
@@ -352,10 +353,11 @@ export function BrowseRow({
   const gone = failure?.kind === 'notFound';
   const failed = failure !== undefined && !gone;
   const canPreview = !row.isMember && !gone;
-  const meta = [formatMessage('channels.browse.memberCount', {count: row.memberCount}), row.topic]
-    .filter((part): part is string => part !== undefined && part !== '')
-    .join(' · ');
-  const second = failure ? formatMessage(failure.key, failure.values as never) : meta;
+  const members = formatMessage('channels.browse.memberCount', {count: row.memberCount});
+  const meta = row.topic === undefined || row.topic === ''
+    ? members
+    : formatMessage('channels.browse.memberCountWithTopic', {members, topic: row.topic});
+  const second = failure ? formatFailureWithReason(formatMessage, failure) : meta;
   const defaultLabel = formatMessage('channels.browse.default');
   const spoken = [row.name, row.isDefault && !gone ? defaultLabel : undefined, second]
     .filter(Boolean)
@@ -400,6 +402,8 @@ export function BrowseRow({
           <View style={[styles.action, stacked && styles.actionStacked]}>
             {row.isMember ? (
               <OutlineButton
+                onCard
+                size="small"
                 label={formatMessage('channels.browse.joined')}
                 accessibilityLabel={formatMessage('channels.browse.openAria', {name: row.name})}
                 onPress={() => onOpen(row)}
@@ -407,6 +411,8 @@ export function BrowseRow({
               />
             ) : (
               <OutlineButton
+                onCard
+                size="small"
                 label={formatMessage(failed ? 'channels.browse.retry' : 'channels.browse.join')}
                 accessibilityLabel={formatMessage('channels.browse.joinAria', {name: row.name})}
                 busy={pending}
@@ -461,7 +467,7 @@ function RowMain({
 }
 
 /** 줄의 최소 높이: 단추(44) + 위아래 숨. 404 로 단추가 빠져도 이 높이를 지켜 아래 줄이 올라오지 않는다. */
-export const BROWSE_ROW_MIN_HEIGHT = TOUCH_TARGET + space.sm * 2;
+const BROWSE_ROW_MIN_HEIGHT = TOUCH_TARGET + space.sm * 2;
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({

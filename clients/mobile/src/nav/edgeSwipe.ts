@@ -3,8 +3,7 @@ import {MOVE_TOLERANCE_PX} from '@momo/core/features/timeline/longPressModel';
 // =============================================================================
 // 좌측 엣지에서 슥 넘기면 뒤로 — **규칙만**. 배선은 `EdgeSwipeBack.tsx` 다.
 //
-// 성재, iPhone 17: "뒤로가기 버튼 뿐만 아니라, 화면 좌측을 슥 넘기면 뒤로가게
-// 해주면 안돼?"
+// 뒤로가기 버튼 외에도 화면 좌측 가장자리에서 오른쪽으로 쓸어 뒤로 돌아갈 수 있게 한다.
 //
 // ## 왜 규칙이 컴포넌트 밖에 있는가
 //
@@ -121,14 +120,14 @@ export interface EdgeSwipeState {
 
 export const IDLE: EdgeSwipeState = {origin: null, claimed: false};
 
-export type EdgeSwipeInput =
+type EdgeSwipeInput =
   /** 손가락이 내려앉았다. `touches` 는 그 순간 화면에 있는 손가락 수. */
   | {kind: 'down'; touches: number; point: Point}
   | {kind: 'move'; point: Point}
   /** 뗐거나, 취소됐거나, 빼앗겼다 — 어느 쪽이든 이 터치는 끝났다. */
   | {kind: 'end'};
 
-export interface EdgeSwipeStep {
+interface EdgeSwipeStep {
   state: EdgeSwipeState;
   /** 이 단계에서 화면을 가져가는가. 딱 한 번만 true 다. */
   claims: boolean;

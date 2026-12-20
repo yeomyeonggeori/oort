@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import NetInfo from '@react-native-community/netinfo';
 import {DISPLAY_GRACE_MS, HEALED_MS} from '@momo/core/features/connection/thresholds';
 import {fetchWithDeadline} from '@momo/core/lib/http';
@@ -36,10 +37,8 @@ const SELF = '11111111-1111-4111-8111-111111111111';
 const AGENT = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const ROOT_ID = 'cccccccc-1111-4111-8111-cccccccccccc';
 const BASE_MS = 1_700_000_000_000;
-const ME = {id: SELF, workspaceId: WS, displayName: '곽성재'} as Member;
+const ME = {id: SELF, workspaceId: WS, displayName: '한지후'} as Member;
 
-const OFFLINE_COMPOSER = '오프라인이라 지금은 보낼 수 없어요. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있어요.';
-const SERVER_COMPOSER = '서버에 닿지 못해 지금은 보낼 수 없어요. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있어요.';
 const OFFLINE_APPROVAL = '오프라인이라 지금은 결정할 수 없어요. 다시 연결되면 여기서 승인하거나 거부할 수 있어요.';
 const SERVER_APPROVAL = '서버에 닿지 못해 지금은 결정할 수 없어요. 다시 연결되면 여기서 승인하거나 거부할 수 있어요.';
 
@@ -49,8 +48,8 @@ function member(id: string): RosterMember {
     workspaceId: WS,
     kind: id === AGENT ? 'agent' : 'human',
     status: 'active',
-    displayName: id === AGENT ? '김인턴' : '곽성재',
-    handle: id === AGENT ? 'intern-kim' : 'seongjae',
+    displayName: id === AGENT ? '김인턴' : '한지후',
+    handle: id === AGENT ? 'intern-kim' : 'jihu',
     channelCount: 0,
     channelIds: [],
     capabilities: [],
@@ -234,29 +233,28 @@ describe('스레드 안 승인 카드와 입력창은 연결 모델이 막는 �
     expect(sendButton().props.accessibilityState.disabled).toBeFalsy();
   });
 
-  it('기기 오프라인: 승인은 단추 대신 「오프라인이라」 문장, 입력창도 같은 원인 문장으로 잠긴다', async () => {
+  it('기기 오프라인: 승인은 단추 대신 「오프라인이라」 문장, 입력창은 안내 없이 보내기가 열려 있다 (#6027)', async () => {
     await emitNet(false);
     expect(plainActions()).toBeNull();
     expect(bundleApprove()).toBeNull();
     expect(plainNote()).toHaveTextContent(OFFLINE_APPROVAL);
     expect(bundleWaiting()).toHaveTextContent(OFFLINE_APPROVAL);
-    expect(composerNote()).toHaveTextContent(OFFLINE_COMPOSER);
+    expect(composerNote()).toBeNull();
     const send = sendButton();
-    expect(send.props.accessibilityState.disabled).toBe(true);
-    expect(send.props.accessibilityHint).toBe(OFFLINE_COMPOSER);
+    expect(send.props.accessibilityState.disabled).toBe(false);
+    expect(send.props.accessibilityHint).toBeUndefined();
   });
 
-  it('서버에 닿지 못함: 기기는 온라인이어도 막고, 「오프라인」이 아니라 「서버에 닿지 못해」라고 말한다', async () => {
+  it('서버에 닿지 못함: 승인은 「서버에 닿지 못해」로 막고, 입력창은 안내 없이 보내기가 열려 있다 (#6027)', async () => {
     await serverUnreachable();
     expect(plainActions()).toBeNull();
     expect(bundleApprove()).toBeNull();
     expect(plainNote()).toHaveTextContent(SERVER_APPROVAL);
     expect(bundleWaiting()).toHaveTextContent(SERVER_APPROVAL);
-    expect(composerNote()).toHaveTextContent(SERVER_COMPOSER);
+    expect(composerNote()).toBeNull();
     const send = sendButton();
-    expect(send.props.accessibilityState.disabled).toBe(true);
-    expect(send.props.accessibilityHint).toBe(SERVER_COMPOSER);
-    // 쓰던 글은 그대로 있다: 막아도 입력은 열려 있다.
+    expect(send.props.accessibilityState.disabled).toBe(false);
+    expect(send.props.accessibilityHint).toBeUndefined();
     expect(screen.getByTestId('composer-input').props.value).toBe('답글 쓰기');
   });
 
@@ -272,9 +270,10 @@ describe('스레드 안 승인 카드와 입력창은 연결 모델이 막는 �
     expect(sendButton().props.accessibilityState.disabled).toBeFalsy();
   });
 
-  it('서버가 다시 답하면 다시 열린다 - 막음이 풀린 뒤에도 문장이 남지 않는다', async () => {
+  it('서버가 다시 답하면 승인이 다시 열린다 - 입력창 안내 문장은 처음부터 끝까지 없다', async () => {
     await serverUnreachable();
-    expect(composerNote()).toBeTruthy();
+    expect(plainNote()).toBeTruthy();
+    expect(composerNote()).toBeNull();
     await restOk('/channels');
     expect(composerNote()).toBeNull();
     expect(plainNote()).toBeNull();
@@ -282,3 +281,6 @@ describe('스레드 안 승인 카드와 입력창은 연결 모델이 막는 �
     expect(within(screen.getByTestId('composer-root')).queryByTestId('composer-offline')).toBeNull();
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

@@ -11,12 +11,16 @@
 // =============================================================================
 
 /** owner 10-30 #4790: 일반·스레드·작업 대화의 폰 입력 상한. */
+import {bubbleCorners} from '@momo/core/features/timeline/bubbleLayout';
+import {space} from '../../design/tokens';
+import {HEADER_PARTS} from '../../design/headerParts';
+
 export const PHONE_COMPOSER_MAX_ROWS = 4;
 
+export const bubbleStack = {gap: space.xs / 2} as const;
 export const CONV = {
   // ---- 머리 (`.a-hd`) -------------------------------------------------------
-  /** `.a-cbtn{width:42px;height:42px;border-radius:50%}` — 뒤로·⋮ 원. */
-  circle: 42,
+  /** `.a-cbtn{width:42px;height:42px;border-radius:50%}` — 뒤로·⋮ 원(`HEADER_PARTS.circle`). 아래 `...HEADER_PARTS` 가 같은 값을 펼친다. */
   /** `.a-hd{padding:0 14px}`. */
   headPadX: 14,
   /** `.a-hd{height:62px}` — 머리 띠의 줄 높이(안전 영역 아래). */
@@ -35,6 +39,9 @@ export const CONV = {
   headPillPadX: 12,
   headPillGap: 8,
 
+  // ---- 머리 오른쪽의 단추 묶음과 허들 칩 (#6423) — 값은 부품 곁(`design/headerParts.ts`)에 있다 ---------
+  ...HEADER_PARTS,
+
   // ---- 날짜 알약 (`.a-day`) -------------------------------------------------
   /** `.a-day span{padding:3px 11px}`. */
   dayPadY: 3,
@@ -45,7 +52,7 @@ export const CONV = {
   dayFloatTop: 8,
 
   // ---- 메시지 (`.a-m`) ------------------------------------------------------
-  /** owner 표 「아바타 40」(Buzz 실측 ≈41). 시안 `.a-m .av` 는 36 — 표가 이긴다. */
+  /** DS2-4 규격 아바타 40px(Buzz 실측 ≈41). 시안 `.a-m .av` 는 36 — 규격이 우선한다. */
   avatar: 40,
   /** `.a-m{gap:10px}`. */
   avatarGap: 10,
@@ -69,6 +76,25 @@ export const CONV = {
   bubblePadY: 8,
   /** 말풍선 기본 반경 — 행 강조 면(`ROW_FACE.radius`)과 **따로** 읽는다(#4307). */
   bubbleRadius: 18,
+  bubbleGap: bubbleStack.gap,
+  bubbleMinWidth: 45,
+  bubbleAvatar: 28,
+  bubbleAvatarGap: 8,
+
+  // ---- 좌우 배치 (#6187 — 시안 6 B1 · B2 · B3, owner 2026-11-30 확정, ADR-0189 증보 4) ---------------
+  //
+  // 내 글은 오른쪽 끝(화면에서 16 = 행 그릇 바깥 6 + 안쪽 10, `ROW_FACE`)에 묶이고 폭은 화면의 75%까지, 남의 글은 왼쪽이다. 내 글 줄에는
+  // 얼굴 · 이름이 없다. 시각 · 느린 전송 표시 · 에이전트를 부른 글의 상태 칩은 말풍선 바깥 아래의 한 칸(`BubbleSideMeta`)에 서고, 묶음
+  // (같은 사람 · 같은 분)의 마지막 줄만 시각을 진다. 칸의 내용이 바뀌어도 말풍선은 움직이지 않는다. 「줄로 보기」 배치에서는 모든 글이
+  // 왼쪽이다(예전 그대로 — 이름 줄의 시각 · 얼굴 칸의 시계).
+  /** 양쪽 말풍선 폭 상한 = 화면 폭 × 이 비(P-1). 칸 안의 간격은 공용 격자(`space.xs`)다. */
+  mineMaxRatio: 0.75,
+  /**
+   * 남의 글 덩어리 오른쪽에 늘 비우는 시각 칸의 폭(#6188, 시안 6 덧물음 ㄷ — owner 2026-11-30 확정). 덩어리 ↔ 칸 틈(공용 격자 `space.xs`)과 합쳐
+   * 42 다(시안: 틈 6 + 시각 36). 시각 글자(12 · 500 · tabular)는 폰(393 @3x)에서 잰 잉크 폭이 34pt(「08:48」 · 「23:59」)다. 큰 글자에서는 시각
+   * 글자와 같은 배율(상한 `BAR_CONTROL_MAX_SCALE`)로 넓어지고 덩어리의 폭 상한이 그만큼 준다(`otherChunkMaxWidth`).
+   */
+  otherTimeColumn: 38,
 
   // ---- 멘션 (`.a-mention`) --------------------------------------------------
   /** `.a-mention{border-radius:6px;padding:0 4px}`. */
@@ -109,7 +135,7 @@ export const CONV = {
 
   // ---- 컴포저 (`.a-comp`) — 알약 하나, 두 원이 끝 반원과 동심 (#4179) --------
   //
-  // 기준은 성재가 고른 Buzz 캡처(IMG_4319, 1206×2622 = 402pt @3x)를 **픽셀로 잰** 값이다
+  // 기준은 owner가 고른 Buzz 캡처(IMG_4319, 1206×2622 = 402pt @3x)를 **픽셀로 잰** 값이다
   // (PR 본문 「실측」 표):
   //
   //   알약  폭 963px = 321pt · 높이 160px = 53.3pt · 화면 가장자리에서 121~122px = 40.3~40.7pt
@@ -151,7 +177,7 @@ export const CONV = {
   //
   // 이 셋은 **한 줄의 산수**다: 마지막 행 아래에서 알약 위까지 = 목록 꼬리 + 도크 위의 「작성 중」 줄이
   // 흐름에서 먹는 높이 + 컴포저가 자기 위에 비워 두는 여백. 옛 값은 8 + 20 + 8 = 36이었고 — 세 조각이 각자 다른
-  // 때 다른 이유로 정해졌고 합은 아무도 안 정했다(성재 실기 2026-10-23, 글자 아래 → 알약 위 ≈ 45pt: 36 + 마지막
+  // 때 다른 이유로 정해졌고 합은 아무도 안 정했다(owner 실기 2026-10-23, 글자 아래 → 알약 위 ≈ 45pt: 36 + 마지막
   // 행의 안쪽 여백·줄 상자 7.7). 이슈가 의심한 「키보드가 올라왔는데 안전 영역 34가 목록 아래에 남음」은 아니었다 —
   // 올라간 동안 패널은 `insets.bottom - bottomInset`(= `KEYBOARD_GAP` 4)만 지고 목록은 도크 바로 위에 선다.
   /**
@@ -176,11 +202,13 @@ export const CONV = {
    */
   listPillGap: 20,
   /**
-   * 대화 화면의 목록 꼬리 높이(`Timeline` 의 `tailGap`). 도크 맨 위의 「작성 중」 예약 줄이 그 자리를 지킨다 —
-   * 꼬리까지 두면 같은 공기를 두 번 센다. `Timeline` 의 기본 꼬리(8, `space.sm`)는 스레드 패널과 계측 표면의 값이고
-   * 그대로다(스레드는 도크에 「작성 중」 줄이 없어서 꼬리 8 + 컴포저 위 8 = 16 이 유일한 간격이다).
+   * 대화 화면의 목록 꼬리 높이(`Timeline` 의 `tailGap`, #6149). 「작성 중」 줄은 도크에서 빠져
+   * 목록 칸 아래 끝에 겹쳐 뜨므로, 목록 꼬리가 `listPillGap - composerTopAir`(20 − 8 = 12)를 맡는다.
+   * 아무도 치지 않을 때 목록이 입력 알약 위 여백(8pt) 바로 위까지 그려져 빈 띠 높이가 0 이 되고,
+   * 맨 아래의 마지막 행 → 입력 알약 간격은 12 + 8 = 20pt(에이전트 대화 12 + 16 + 8 = 36pt) 그대로다.
+   * `Timeline` 의 기본 꼬리(8, `space.sm`)는 스레드 패널과 계측 표면의 값이고 그대로다.
    */
-  conversationTail: 0,
+  conversationTail: 12,
   /**
    * 컴포저가 자기 위에 늘 비워 두는 여백(`Composer` 의 `root.paddingTop` 과 `DOCK_CHROME` 의 한 항, 시트가 앉는 자리).
    * `space.sm` 과 같은 값이지만 **이 이름으로 한 번만** 적는다 — 시트 예산 산수와 「작성 중」 줄의 예약이 같은 수를 읽는다.
@@ -195,6 +223,23 @@ export const CONV = {
    */
   agentRailSlot: 16,
 } as const;
+
+export const bubbleColumn = CONV.bubbleAvatar + CONV.bubbleAvatarGap;
+
+// A-4. 본문과 뒤 덩어리 사이에서만 보낸 쪽 끝을 잇는다.
+export function joinBody(shape: {mine: boolean; corners: ReturnType<typeof bubbleCorners>} | undefined, joins: boolean) {
+  if (!shape || !joins) return undefined;
+  const {mine, corners} = shape;
+  const radius = mine ? corners.topLeft : corners.topRight;
+  const small = bubbleCorners(mine, true, true, radius);
+  return {
+    body: {...corners, bottomLeft: small.bottomLeft, bottomRight: small.bottomRight},
+    edge: (last: boolean) => mine
+      ? {borderTopRightRadius: small.topRight, borderBottomRightRadius: last ? corners.bottomRight : small.bottomRight}
+      : {borderTopLeftRadius: small.topLeft, borderBottomLeftRadius: last ? corners.bottomLeft : small.bottomLeft},
+  };
+}
+export type BodyJoin = ReturnType<typeof joinBody>;
 
 /**
  * 알약 안에서 글 칸이 **아닌** 가로 — 양쪽의 (원 + 원 ↔ 알약 가장자리 + 원 ↔ 글) + 보내기 왼쪽 표현 단추의 칸.

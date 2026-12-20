@@ -4,8 +4,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// 켜 둔 데스크탑 앱의 업데이트 확인이 실제 저장소에서 도는가 (#5661): 뜰 때·벽시계 6시간·창이 돌아올 때 묻고, 실패는 연결 기록에
-// 남기고, 확인하지 않는 판은 「최신」이라고 하지 않는다.
+// 켜 둔 데스크탑 앱의 업데이트 확인이 실제 저장소에서 도는가 (#5661, #6014): 뜰 때·벽시계 1시간·창이 돌아올 때·
+// 서버에 다시 연결될 때 묻고, 실패는 연결 기록에 남기고, 확인하지 않는 판은 「최신」이라고 하지 않는다.
 
 const tauri = vi.hoisted(() => ({
   check: vi.fn(),
@@ -25,11 +25,19 @@ vi.mock("@/lib/tauri", () => ({
   },
 }));
 
+import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { readConnectionDiag, resetConnectionDiagForTest } from "@/features/common/connectionDiag";
+import { ConnectionProvider } from "@/features/common/connectionModel";
+import { resetServerReconnectForTest } from "@/features/common/serverReconnect";
+import { resetWakeWatchForTest } from "@/features/common/wakeWatch";
+import type { RealtimeHandle, RealtimeStatus } from "@/lib/realtime";
 import { UPDATER_DISABLED } from "./model";
 import { RECHECK_INTERVAL_MS, SCHEDULE_TICK_MS, WAKE_RECHECK_GAP_MS } from "./schedule";
 import { UpdateSection } from "./UpdateSection";
 import { resetUpdateStoreForTest, startUpdateWatch, useUpdateState } from "./store";
+
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -59,6 +67,8 @@ beforeEach(() => {
   vi.useFakeTimers({ now: Date.UTC(2026, 10, 5, 3, 9, 0) });
   window.localStorage.clear();
   resetConnectionDiagForTest();
+  resetServerReconnectForTest();
+  resetWakeWatchForTest();
   resetUpdateStoreForTest();
   tauri.check.mockReset();
   tauri.onProgress.mockResolvedValue(() => undefined);
@@ -71,6 +81,9 @@ afterEach(() => {
   root = null;
   host?.remove();
   host = null;
+  resetConnectionDiagForTest();
+  resetServerReconnectForTest();
+  resetWakeWatchForTest();
   vi.useRealTimers();
 });
 
@@ -87,8 +100,19 @@ function render(node: ReturnType<typeof createElement>): HTMLElement {
   return host;
 }
 
-describe("업데이트 확인 일정 — 저장소 (#5661)", () => {
-  it("뜰 때 묻고, 그 뒤 새 판이 올라오면 벽시계 6시간 + 한 칸 안에 알아챈다", async () => {
+function fakeSession(connStatus: RealtimeStatus): SessionContextValue {
+  return {
+    session: {},
+    workspaceId: "w",
+    realtime: { reconnect: () => undefined, lastHeardAt: () => null } as unknown as RealtimeHandle,
+    connStatus,
+    logout: () => undefined,
+    replaceSessionMember: () => undefined,
+  } as unknown as SessionContextValue;
+}
+
+describe("업데이트 확인 일정 — 저장소 (#5661, #6014)", () => {
+  it("뜰 때 묻고, 그 뒤 새 판이 올라오면 벽시계 1시간 + 한 칸 안에 알아챈다", async () => {
     tauri.check.mockResolvedValue(null);
     const view = render(createElement(StateProbe));
     stop = startUpdateWatch();
@@ -96,11 +120,49 @@ describe("업데이트 확인 일정 — 저장소 (#5661)", () => {
     expect(tauri.check).toHaveBeenCalledTimes(1);
     expect(view.querySelector('[data-testid="probe"]')?.textContent).toBe("current");
 
-    // 새 판이 피드에 올라왔다.
+    // 새 판이 피드에 올라왔다. 상한을 숫자로 단정: 1시간 + 시계 한 칸(61분) 안.
     tauri.check.mockResolvedValue(UPDATE);
-    await advance(RECHECK_INTERVAL_MS - SCHEDULE_TICK_MS);
+    await advance(1 * HOUR - 1 * MINUTE);
     expect(tauri.check).toHaveBeenCalledTimes(1);
-    await advance(2 * SCHEDULE_TICK_MS);
+    await advance(2 * MINUTE);
+    expect(tauri.check).toHaveBeenCalledTimes(2);
+    expect(view.querySelector('[data-testid="probe"]')?.textContent).toBe("available");
+  });
+
+  it("서버에 다시 연결되면 확인을 부르고, 마지막 확인 뒤 30분 안의 재연결은 부르지 않는다 (#6014)", async () => {
+    tauri.check.mockResolvedValue(null);
+    const withStatus = (connStatus: RealtimeStatus) =>
+      createElement(
+        SessionProvider,
+        { value: fakeSession(connStatus) },
+        createElement(ConnectionProvider, null, createElement(StateProbe))
+      );
+    const view = render(withStatus("connecting"));
+    stop = startUpdateWatch();
+    await flush();
+    expect(tauri.check).toHaveBeenCalledTimes(1);
+
+    // 최초 연결(connecting → connected)은 재연결이 아니다.
+    act(() => root?.render(withStatus("connected")));
+    await flush();
+    expect(tauri.check).toHaveBeenCalledTimes(1);
+
+    // 20분 뒤(30분 바닥 안) 끊겼다가 다시 붙어도 묻지 않는다.
+    await advance(20 * MINUTE);
+    act(() => root?.render(withStatus("disconnected")));
+    await flush();
+    tauri.check.mockResolvedValue(UPDATE);
+    act(() => root?.render(withStatus("connected")));
+    await flush();
+    expect(tauri.check).toHaveBeenCalledTimes(1);
+    expect(view.querySelector('[data-testid="probe"]')?.textContent).toBe("current");
+
+    // 마지막 확인 뒤 30분이 지난 시점(총 35분)에 끊겼다가 다시 붙으면 곧바로 묻는다.
+    await advance(15 * MINUTE);
+    act(() => root?.render(withStatus("disconnected")));
+    await flush();
+    act(() => root?.render(withStatus("connected")));
+    await flush();
     expect(tauri.check).toHaveBeenCalledTimes(2);
     expect(view.querySelector('[data-testid="probe"]')?.textContent).toBe("available");
   });

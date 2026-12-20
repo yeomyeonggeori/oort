@@ -1,1 +1,13 @@
-{}
+{
+  "connect.phoneWelcome.line": "開始使用 oort",
+  "connect.phoneWelcome.scan": "使用 QR 碼登入",
+  "connect.phoneWelcome.enterByAddressOrInvite": "透過地址或邀請連結進入",
+  "connect.phoneWelcome.scannerClose": "關閉掃描器",
+  "connect.phoneWelcome.entryTitle": "透過地址進入",
+  "connect.phoneWelcome.entryDetail": "輸入工作區地址或邀請連結。",
+  "connect.phoneWelcome.entryPlaceholder": "team.example.com 或邀請連結",
+  "connect.phoneWelcome.entryClaimUnsupported": "請在網頁或 Mac App 中開啟 claim 連結。此處請輸入工作區地址或邀請連結。",
+  "connect.phoneWelcome.backToEntryHint": "返回地址或邀請連結輸入畫面。",
+  "connect.phoneWelcome.cameraDeniedDetail": "可以透過地址或邀請連結直接進入。",
+  "connect.phoneWelcome.cameraHint": "將會開啟相機。"
+}

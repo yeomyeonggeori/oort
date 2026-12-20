@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError } from "../../lib/api";
 import { WireShapeError } from "../../lib/wire";
 import type { HostedCleanupArtifact, HostedCleanupKind } from "./cleanup";
@@ -412,9 +414,11 @@ describe("live region", () => {
 });
 
 describe("거절 문구는 상태로만 갈린다", () => {
+  const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
   it("세 동작이 각자 다른 머리말을 쓴다", () => {
     const prefixes = (["disconnect", "acknowledge", "complete"] as const).map((action) =>
-      hostedFailureMessage(action, new ApiError(500, "boom"))
+      hostedFailureMessage(ko, action, new ApiError(500, "boom"))
     );
     expect(new Set(prefixes).size).toBe(3);
     for (const message of prefixes) {
@@ -424,17 +428,17 @@ describe("거절 문구는 상태로만 갈린다", () => {
 
   it("409 셋이 서로 다른 다음 행동을 말한다", () => {
     const conflicts = (["disconnect", "acknowledge", "complete"] as const).map((action) =>
-      hostedFailureMessage(action, new ApiError(409, "conflict"))
+      hostedFailureMessage(ko, action, new ApiError(409, "conflict"))
     );
     expect(new Set(conflicts).size).toBe(3);
     expect(conflicts[2]).toContain("남은 항목");
   });
 
   it("확인의 404 는 연결이 아니라 항목을 가리킨다", () => {
-    expect(hostedFailureMessage("acknowledge", new ApiError(404, "x"))).toContain(
+    expect(hostedFailureMessage(ko, "acknowledge", new ApiError(404, "x"))).toContain(
       "정리 항목"
     );
-    expect(hostedFailureMessage("complete", new ApiError(404, "x"))).toContain(
+    expect(hostedFailureMessage(ko, "complete", new ApiError(404, "x"))).toContain(
       "이 연결"
     );
   });

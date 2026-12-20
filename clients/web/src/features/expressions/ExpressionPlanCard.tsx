@@ -7,6 +7,7 @@ import type { MessageKey } from "@momo/core/i18n";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { currentAccountKey } from "@/app/queryClient";
 import { rememberSettledApproval, useSettledApproval } from "@/features/timeline/settledApprovals";
 import { useExpressions } from "./context";
 import { ExpressionSetReferences } from "./ExpressionSetReferences";
@@ -81,6 +82,7 @@ export function ExpressionPlanCard({ card, plan }: { card: AgentApprovalCard; pl
 
   async function decide(fields: Record<string, unknown>, settled: ApprovalStatus) {
     if (!store || !card.approvalId || !open || lock.current || offline) return;
+    const startedAccountKey = currentAccountKey();
     lock.current = true; setBusy(true); setErrorLine(null);
     // 같은 결정을 다시 누르면 같은 키라 서버가 첫 영수증을 돌려준다. 고친 내용이 바뀌면 다른 결정이라 새 키다.
     const pin = JSON.stringify(fields);
@@ -88,7 +90,7 @@ export function ExpressionPlanCard({ card, plan }: { card: AgentApprovalCard; pl
     try {
       const outcome = await sendSetDecision(expressionDecisionRequest(store.base, card.approvalId, key, fields));
       if (outcome.kind === Decided.failed) { if (outcome.freshKey) keys.current.delete(pin); setErrorLine(outcome.line); return; }
-      rememberSettledApproval(card.approvalId, { status: outcome.kind === Decided.settled ? outcome.status : settled });
+      rememberSettledApproval(card.approvalId, { status: outcome.kind === Decided.settled ? outcome.status : settled }, startedAccountKey);
     } finally { lock.current = false; setBusy(false); }
   }
 
@@ -127,17 +129,16 @@ export function ExpressionPlanCard({ card, plan }: { card: AgentApprovalCard; pl
           </dd>
         </div>
       </dl>
-      <p className="text-meta text-ink-muted" data-numeric data-testid="expression-plan-pictures">{formatMessage("expressions.plan.pictures", { count: usable.slots.length })}</p>
-      {view.referencesLine !== null && <div className="flex flex-col gap-2" data-testid="expression-plan-references">
+      <p className="text-meta text-ink-muted" data-numeric data-testid="expression-plan-pictures">{formatMessage(view.picturesRef.key, view.picturesRef.values)}</p>
+      {view.referencesRef !== null && <div className="flex flex-col gap-2" data-testid="expression-plan-references">
         <div className="flex flex-wrap items-center gap-3">
           <ExpressionSetReferences references={usable.references} workspaceId={store.workspaceId} channelId={card.channelId} offline={offline} />
-          <span className="text-meta text-ink-muted" data-numeric data-testid="expression-plan-references-line">{formatMessage("expressions.plan.references", { count: usable.references.length })}</span>
+          <span className="text-meta text-ink-muted" data-numeric data-testid="expression-plan-references-line">{formatMessage(view.referencesRef.key, view.referencesRef.values)}</span>
         </div>
-        {view.declareLine !== null && <p className="text-meta" data-testid="expression-plan-declare">{formatMessage("expressions.plan.declare")}</p>}
+        {view.declareKey !== null && <p className="text-meta" data-testid="expression-plan-declare">{formatMessage(view.declareKey)}</p>}
       </div>}
-      {view.noticeLines.length > 0 && <div className="flex flex-col gap-1 text-meta text-ink-muted" data-testid="expression-plan-notice">
-        <p>{formatMessage("expressions.plan.notice")}</p>
-        <p>{formatMessage("expressions.plan.kept")}</p>
+      {view.noticeKeys.length > 0 && <div className="flex flex-col gap-1 text-meta text-ink-muted" data-testid="expression-plan-notice">
+        {view.noticeKeys.map((key) => <p key={key}>{formatMessage(key)}</p>)}
       </div>}
       {offline && <p role="status" className="text-meta text-ink-muted">{formatMessage("expressions.set.offline")}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">

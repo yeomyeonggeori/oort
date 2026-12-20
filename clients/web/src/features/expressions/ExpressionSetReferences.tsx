@@ -1,4 +1,5 @@
 import { ImageOff, X } from "lucide-react";
+import { IconButton } from "@/design/ui/icon-button";
 import { useAttachmentPreview } from "@/features/attachments/content";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -27,10 +28,10 @@ function ReferenceThumb({ workspaceId, channelId, attachmentId, position, offlin
       : phase === Phase.loading
         ? <span role="img" aria-label={alt} className="expression-set-thumb rounded-md border border-line bg-surface-hover" />
         : <span role="img" aria-label={alt} className="expression-set-thumb flex items-center justify-center rounded-md border border-line bg-surface-muted text-ink-muted"><ImageOff aria-hidden="true" className="size-4" /></span>}
-    {onRemove && <button type="button" onClick={onRemove} aria-label={formatMessage("expressions.plan.editRemoveReference", { position })}
-      className="press absolute -right-1 -top-1 flex size-6 items-center justify-center rounded-full bg-surface text-ink shadow-sm focus-visible:focus-ring" data-testid="expression-set-reference-remove">
+    {onRemove && <IconButton size="sm" onClick={onRemove} label={formatMessage("expressions.plan.editRemoveReference", { position })}
+      tooltipClassName="absolute -right-1 -top-1" className="size-6 bg-surface text-ink shadow-sm hover:bg-surface" data-testid="expression-set-reference-remove">
       <X aria-hidden="true" className="size-4" />
-    </button>}
+    </IconButton>}
   </li>;
 }
 

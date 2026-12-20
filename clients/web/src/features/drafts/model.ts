@@ -1,3 +1,4 @@
+import type { LocaleService } from "@momo/core/i18n/context";
 import type { Channel } from "@momo/core/lib/api";
 import type { DraftRecord } from "@/features/chat/draftStore";
 import {
@@ -77,12 +78,21 @@ export function orphanDrafts(
 /**
  * 사이드바 「초안」 줄. 0개면 숨긴다. 채널 목록이 오기 전에는 이 워크스페이스에
  * 초안이 있기만 하면 보여, 로딩 한 프레임에 줄이 사라졌다 나타나지 않게 한다.
+ *
+ * 지금 열어 둔 대화(`openChannelId`)의 초안은 세지 않는다(#6030): 쓰는 동안 줄이 서면 아래 목록이
+ * 한 줄만큼 내려간다. 그 대화를 떠나면 세어 줄이 선다. 초안 화면의 목록은 이 판정과 무관하게 전부 보인다.
  */
 export function shouldShowDraftsNav(
-  drafts: readonly DraftRecord[],
+  allDrafts: readonly DraftRecord[],
   liveChannelIds: ReadonlySet<string>,
-  channelsReady: boolean
+  channelsReady: boolean,
+  openChannelId: string | null = null
 ): boolean {
+  const open = openChannelId?.toLowerCase() ?? null;
+  const drafts =
+    open === null
+      ? allDrafts
+      : allDrafts.filter((draft) => draft.channelId.toLowerCase() !== open);
   if (drafts.length === 0) return false;
   if (!channelsReady) return true;
   return drafts.some((draft) =>
@@ -91,11 +101,12 @@ export function shouldShowDraftsNav(
 }
 
 export function draftDestination(
+  formatMessage: LocaleService["formatMessage"],
   channel: Channel,
   directory: Directory,
   selfMemberId: string
 ): DraftDestination {
-  const parts = channelLabelParts(channel, directory, selfMemberId);
+  const parts = channelLabelParts(formatMessage, channel, directory, selfMemberId);
   return {
     text: parts.text,
     handle: parts.handle,
@@ -105,6 +116,7 @@ export function draftDestination(
 }
 
 export function toDraftViewItem(
+  formatMessage: LocaleService["formatMessage"],
   draft: DraftRecord,
   channel: Channel,
   directory: Directory,
@@ -116,7 +128,7 @@ export function toDraftViewItem(
     text: draft.text,
     atMs: draft.atMs,
     preview: previewDraft(draft.text),
-    destination: draftDestination(channel, directory, selfMemberId),
+    destination: draftDestination(formatMessage, channel, directory, selfMemberId),
   };
 }
 

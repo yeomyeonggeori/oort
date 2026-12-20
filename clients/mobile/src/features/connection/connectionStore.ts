@@ -27,7 +27,7 @@ import {
 // 깨어난 시각은 **`wake` 이상**이다(타이머가 조금 일찍 깨도 「이 시각에 판정이 바뀐다」는 약속은 그대로다).
 // =============================================================================
 
-export interface ConnectionStore {
+interface ConnectionStore {
   getSnapshot(): ConnectionState;
   subscribe(listener: () => void): () => void;
   /** 사건 하나를 일어난 순간의 시각을 찍어 먹인다. */

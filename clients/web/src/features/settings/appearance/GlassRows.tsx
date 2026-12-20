@@ -6,7 +6,8 @@ import { Slider } from "@/design/ui/slider";
 import { Switch } from "@/design/ui/switch";
 import { SettingsRow } from "../shell/SettingsRow";
 import { setGlassOn, setGlassOpacity, useGlassSnapshot } from "./desktopEffects";
-import { GLASS_COPY } from "./glassCopy";
+import { useFormatMessage } from "../../../i18n/useFormatMessage";
+import { createGlassCopy } from "./glassCopy";
 import { Tooltip } from "@/design/ui/tooltip";
 
 // 유리 배경 스위치와 유리 불투명도 슬라이더 (AP-3 #4190, ADR-0189 증보 1 D4 · 증보 3 D6).
@@ -33,6 +34,8 @@ const OPACITY_LABEL_ID = "glass-opacity-label";
 const OPACITY_DESCRIPTION_ID = "glass-opacity-description";
 
 export function GlassRows() {
+  const formatMessage = useFormatMessage();
+  const glassCopy = createGlassCopy(formatMessage);
   const { status, view } = useGlassSnapshot();
   const { decision, range, opacity } = view;
   // 리셋을 누르면 기본값이 되어 단추가 잠긴다(포커스가 body로 떨어진다). 키보드로 누른 사람이 자리를 잃지 않게
@@ -47,20 +50,20 @@ export function GlassRows() {
 
   const description =
     decision.reason === "unsupported"
-      ? GLASS_COPY.unsupported
+      ? glassCopy.unsupported
       : decision.reason === "unusable"
-        ? GLASS_COPY.unusable
+        ? glassCopy.unusable
         : decision.reason === "wallpaper"
-          ? GLASS_COPY.wallpaper
+          ? glassCopy.wallpaper
           : decision.reason === "failed"
             ? (
                 <span role="status" className="text-danger" data-testid="glass-background-failed">
-                  {GLASS_COPY.failed}
+                  {glassCopy.failed}
                 </span>
               )
             : decision.reason === "reduced-transparency"
-              ? GLASS_COPY.reducedTransparency
-              : GLASS_COPY.supported;
+              ? glassCopy.reducedTransparency
+              : glassCopy.supported;
 
   const showSlider =
     decision.checked &&
@@ -72,7 +75,7 @@ export function GlassRows() {
   return (
     <>
       <SettingsRow
-        label={GLASS_COPY.label}
+        label={glassCopy.label}
         description={description}
         labelId={SWITCH_LABEL_ID}
         descriptionId={SWITCH_DESCRIPTION_ID}
@@ -90,8 +93,8 @@ export function GlassRows() {
       </SettingsRow>
       {showSlider ? (
         <SettingsRow
-          label={GLASS_COPY.opacityLabel}
-          description={GLASS_COPY.opacityHint(range.min)}
+          label={glassCopy.opacityLabel}
+          description={glassCopy.opacityHint(range.min)}
           labelId={OPACITY_LABEL_ID}
           descriptionId={OPACITY_DESCRIPTION_ID}
           testId="glass-opacity-row"
@@ -102,7 +105,7 @@ export function GlassRows() {
             max={range.max}
             step={GLASS_STEP}
             pageStep={GLASS_PAGE_STEP}
-            valueText={GLASS_COPY.valueText}
+            valueText={glassCopy.valueText}
             labelledBy={OPACITY_LABEL_ID}
             describedBy={OPACITY_DESCRIPTION_ID}
             onValueChange={setGlassOpacity}
@@ -117,12 +120,12 @@ export function GlassRows() {
           >
             {opacity}%
           </span>
-          <Tooltip label={GLASS_COPY.reset} side="bottom">
+          <Tooltip label={glassCopy.reset} side="bottom">
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              aria-label={GLASS_COPY.reset}
+              aria-label={glassCopy.reset}
               disabled={opacity === range.defaultPercent}
               onClick={() => {
                 setGlassOpacity(undefined);

@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import {
   ApiError,
   completeAttachmentUpload,
@@ -7,6 +8,7 @@ import {
   type Channel,
 } from "@momo/core/lib/api";
 import { verdictForRequestFailure, verdictForTransferFailure } from "@momo/core/features/connection/uploadFailure";
+import { sanitizeImageFile } from "@/features/attachments/imageSanitize";
 import { putAttachmentBytes, type UploadHandle, type UploadResult } from "@/features/attachments/uploadTransport";
 
 // =============================================================================
@@ -60,7 +62,7 @@ export function resumeAttempt(prev: MakeAttempt | null, input: MakeInput, newId:
   return prev;
 }
 
-/** 이 칸이 실패했다는 사실과 원인. 한 줄 문구는 makeFailureLine 이 만든다. */
+/** 이 칸이 실패했다는 사실과 원인. 한 줄 문구는 makeFailureKey 이 만든다. */
 export class MakeStepError extends Error {
   readonly step: MakeStep;
   readonly cause: unknown;
@@ -107,10 +109,16 @@ export async function runMakeAttempt(workspaceId: string, attempt: MakeAttempt, 
   if (attachmentId === undefined) {
     hooks.step("upload");
     try {
-      const { file } = attempt;
-      const session = await createAttachmentUpload(workspaceId, channel.id, { name: file.name, mime: file.type, size: file.size });
+      const sanitized = await sanitizeImageFile(attempt.file);
       if (hooks.cancelled()) return "cancelled";
-      const handle = putAttachmentBytes(session.uploadUrl, file, file.type, () => {});
+      if (!sanitized.ok) {
+        throw new Error(`image sanitize failed: ${sanitized.reason}`);
+      }
+      const file = sanitized.file;
+      const uploadMime = file.type === "" ? attempt.file.type : file.type;
+      const session = await createAttachmentUpload(workspaceId, channel.id, { name: file.name, mime: uploadMime, size: file.size });
+      if (hooks.cancelled()) return "cancelled";
+      const handle = putAttachmentBytes(session.uploadUrl, file, uploadMime, () => {});
       hooks.uploading(handle);
       const result = await handle.done;
       hooks.uploading(null);
@@ -142,15 +150,15 @@ function statusOf(cause: unknown): number | undefined {
 }
 
 /** 단계별 한 줄: 무슨 일이 있었고 다음에 무엇을 하면 되는가. 영구적인 원인은 그대로 말한다. */
-export function makeFailureLine(step: MakeStep, cause: unknown): string {
+export function makeFailureKey(step: MakeStep, cause: unknown): PlainMessageKey {
   const status = statusOf(cause);
   if (step === "dm") {
-    if (status === 403) return "이 워크스페이스에서 에이전트와 대화를 열 권한이 없어요. 관리자에게 문의해 주세요.";
-    if (status === 404) return "이 에이전트를 찾을 수 없어요. 목록을 다시 불러온 뒤 골라 주세요.";
-    return "에이전트와 대화를 열지 못했어요. 연결을 확인하고 다시 시도해 주세요.";
+    if (status === 403) return "expressions.make.failDmForbidden";
+    if (status === 404) return "expressions.make.failDmMissing";
+    return "expressions.make.failDm";
   }
   if (step === "upload") {
-    if (cause instanceof UploadFailed && cause.failure === "blocked") return "이 서버의 보안 설정이 파일 보관소 주소를 막았어요. 서버 관리자에게 알려 주세요.";
+    if (cause instanceof UploadFailed && cause.failure === "blocked") return "expressions.make.failUploadBlocked";
     // 502·504·코드 없는 503은 「보관소 없음」이 아니라 닿지 못함이다(#5221): 아래 기본 문장(연결을 확인하고 다시 시도)이 맞는다.
     // 우리 서버가 코드를 붙여 직접 낸 503만 보관소 이야기로 남는다.
     const { issue } =
@@ -159,14 +167,14 @@ export function makeFailureLine(step: MakeStep, cause: unknown): string {
         : verdictForRequestFailure(cause, null);
     switch (issue) {
       case "too-large":
-        return "사진이 너무 커서 올리지 못했어요. 더 작은 사진을 골라 주세요.";
+        return "expressions.make.failUploadTooLarge";
       case "forbidden":
-        return "이 대화에는 파일을 올릴 수 없어요. 관리자에게 문의해 주세요.";
+        return "expressions.make.failUploadForbidden";
       case "no-archive":
-        return "파일 보관소가 연결되어 있지 않아 사진을 올릴 수 없어요. 서버 관리자에게 알려 주세요.";
+        return "expressions.make.failUploadNoArchive";
       default:
-        return "사진을 올리지 못했어요. 연결을 확인하고 다시 시도해 주세요.";
+        return "expressions.make.failUpload";
     }
   }
-  return "요청을 보내지 못했어요. 연결을 확인하고 다시 시도해 주세요.";
+  return "expressions.make.failSend";
 }

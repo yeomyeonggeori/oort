@@ -1,5 +1,4 @@
 import type {Member} from '@momo/core/lib/api';
-import {resetWorkJobsDetection} from '@momo/core/lib/api';
 import {WORK_JOBS_COPY} from '@momo/core/features/workbench/workJobs';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
@@ -330,7 +329,6 @@ const mmkvStore = (jest.requireMock('react-native-mmkv') as {__store: Map<string
 
 beforeEach(() => {
   mmkvStore.clear();
-  resetWorkJobsDetection();
   __resetSessionStore();
   __resetServerBaseCache();
   setServerBase(BASE);

@@ -89,6 +89,11 @@ describe("the set card: a grid the person keeps or leaves, one approval for all 
     expect(view.getByTestId("expression-set-summary").hasAttribute("data-numeric")).toBe(true);
     expect(register(view).textContent).toBe("10개 등록");
     expect(register(view).disabled).toBe(false);
+    expect(
+      [...view.container.querySelectorAll<HTMLButtonElement>("button")]
+        .filter((button) => button.dataset.testid === "expression-set-register" || button.dataset.testid === "expression-set-decline")
+        .map((button) => button.dataset.testid)
+    ).toEqual(["expression-set-register", "expression-set-decline"]);
     // The rights sentence appears once for the set, not once per picture (L6.5); what the agent wrote is labelled as the agent's.
     expect(view.getAllByTestId("expression-set-rights")).toHaveLength(1);
     expect(view.getByTestId("expression-set-rights").textContent).toBe("저장해도 되는 그림인지 확인해 주세요. 고른 그림만 등록돼요.");

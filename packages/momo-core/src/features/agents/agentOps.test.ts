@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError, type AgentProfile, type RosterMember, type WorkHost, type WorkSession } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { serverSurface } from "../capabilities/serverSurfaces";
 import {
   agentProfileRead,
@@ -141,15 +143,17 @@ describe("what this client learned about one agent's profile", () => {
 });
 
 describe("상태 한 줄", () => {
+  const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
   it("uses the desktop hub's own words for the states they share", () => {
     // Not re-spelled here — `agentStateLabel` delegates to `lifecycleLabel`, so
     // the two clients cannot drift into two names for one state.
-    expect(agentStateLabel(agent(), { kind: "ready", profile: profile() })).toBe("활성");
+    expect(agentStateLabel(agent(), { kind: "ready", profile: profile() }, ko)).toBe("활성");
     expect(
-      agentStateLabel(agent(), { kind: "ready", profile: profile({ paused: true }) })
+      agentStateLabel(agent(), { kind: "ready", profile: profile({ paused: true }) }, ko)
     ).toBe("일시정지");
-    expect(agentStateLabel(agent(), { kind: "pending" })).toBe("상태 확인 중");
-    expect(agentStateLabel(agent(), { kind: "failed" })).toBe("상태 확인 실패");
+    expect(agentStateLabel(agent(), { kind: "pending" }, ko)).toBe("상태 확인 중");
+    expect(agentStateLabel(agent(), { kind: "failed" }, ko)).toBe("상태 확인 실패");
   });
 
   it("lets membership suspension win over anything the profile says", () => {
@@ -157,12 +161,12 @@ describe("상태 한 줄", () => {
       agentStateLabel(agent({ status: "suspended" }), {
         kind: "ready",
         profile: profile(),
-      })
+      }, ko)
     ).toBe("사용 중지");
   });
 
   it("says a refusal is a refusal", () => {
-    expect(agentStateLabel(agent(), { kind: "forbidden" })).toBe("상태를 볼 수 없음");
+    expect(agentStateLabel(agent(), { kind: "forbidden" }, ko)).toBe("상태를 볼 수 없음");
   });
 });
 
@@ -202,8 +206,10 @@ describe("재우기 / 깨우기", () => {
     expect(pauseActionLabel(true, true)).toBe("깨우는 중…");
   });
 
+  const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
   it("explains a refusal instead of asking for a doomed retry", () => {
-    const forbidden = pauseFailureCopy(true, new ApiError(403, "agent owner required"));
+    const forbidden = pauseFailureCopy(ko, true, new ApiError(403, "agent owner required"));
     expect(forbidden).toContain("재우지 못했습니다");
     expect(forbidden).toContain("워크스페이스 관리자나 그 에이전트를 맡은 사람만");
     expect(forbidden).not.toContain("다시 시도");
@@ -219,7 +225,7 @@ describe("재우기 / 깨우기", () => {
       new NetworkError("unreachable", 15_000),
       new Error("unexpected"),
     ]) {
-      const copy = pauseFailureCopy(false, error);
+      const copy = pauseFailureCopy(ko, false, error);
       expect(copy).toMatch(/^깨우지 못했습니다\./);
       expect(copy).not.toMatch(/\d{3}/);
       expect(copy).not.toMatch(/[A-Za-z]{4}/);
@@ -231,8 +237,9 @@ describe("재우기 / 깨우기", () => {
     // handed through verbatim rather than re-worded, exactly as the sidebar's
     // DM failure does.
     const network = new NetworkError("timeout", 15_000);
-    expect(network.message).toContain("15초");
-    expect(pauseFailureCopy(true, network)).toContain(network.message);
+    const networkCopy = networkErrorMessage(ko, network);
+    expect(networkCopy).toContain("15초");
+    expect(pauseFailureCopy(ko, true, network)).toContain(networkCopy);
   });
 
   it("writes a receipt that says what changed, with the right particle", () => {

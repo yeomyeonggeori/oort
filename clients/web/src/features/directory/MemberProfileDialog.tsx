@@ -7,7 +7,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { ArrowRight, AtSign, Check, Copy, Mail, MessageSquare, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { ArrowRight, AtSign, Check, Copy, Mail, MessageSquare, Moon, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { defaultIdentityStatusKey } from "@momo/core/features/workspace/avatar";
 import { uuidEq, type RosterMember, type WorkspaceMemberLifecycle } from "@momo/core/lib/api";
 import {
   assignableWorkspaceRoles,
@@ -19,7 +20,7 @@ import {
   roleChangeKind,
   roleKeyLabel,
   roleLabel,
-  statusLabel,
+  statusLabelKey,
   suspensionAction,
   workspaceRoleLock,
   type MemberLifecycleAction,
@@ -40,9 +41,10 @@ import { Button } from "@/design/ui/button";
 import { ConfirmStage } from "@/design/ui/confirm-dialog";
 import { useInlineConfirm } from "@/design/ui/inlineConfirm";
 import { ListboxSelect } from "@/design/ui/listbox-select";
-import { Tooltip } from "@/design/ui/tooltip";
+import { IconButton } from "@/design/ui/icon-button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -53,6 +55,7 @@ import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { useOpenAgentProfile } from "@/features/routing/useAgentProfile";
+import { AgentTeamMemoryProfileRow } from "@/features/memory/AgentTeamMemoryProfileRow";
 import { ProfileAvatar } from "@/features/settings/shell/ProfileAvatar";
 import { CustomStatusMark } from "@/features/sidebar/CustomStatusMark";
 import { useCustomStatusView } from "@/features/sidebar/useCustomStatusView";
@@ -79,12 +82,13 @@ import {
   type OpenMemberProfile,
 } from "./memberProfileContext";
 import { memberProfileViewState } from "./memberProfileModel";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // Reading this as: member profile dialog (a person card opened from the directory, a channel, a thread or a
 // mention) for internal team users on web+Tauri, density 6/10, motion 2/10.
 
 // =============================================================================
-// 멤버 프로필 창 (#5780, owner 2026-11-13 QA 12·13 「UI가 너무 올드한데」).
+// 멤버 프로필 창 (#5780 — 구형 키-값 표 레이아웃을 공용 프로필 카드 문법으로 개편).
 //
 // 폰 프로필 시트(`clients/mobile/src/features/directory/MemberProfileSheet.tsx`, `phone-sheets.md` §5)와 같은 차례다:
 //
@@ -96,7 +100,7 @@ import { memberProfileViewState } from "./memberProfileModel";
 // 옛 창의 「종류」·「상태」 키-값 줄은 없다: 종류는 얼굴 모양·이름 색·「@핸들 · 에이전트」가 말하고, 상태는 대부분 「활성」이라
 // 말할 가치가 없어(`statusLabel`) 활성이 아닐 때만 이름 옆 칩이다. 옛 창의 선 넷(머리 아래·목록 위아래·바닥 위)도 없다 —
 // 묶음은 선이 아니라 바탕(`bg-sheet`)으로 갈리고, 줄 사이에만 선이 선다(README §3.3 「경계는 나누는 선이다」).
-// 닫기는 글자 단추가 아니라 창 오른쪽 위의 X 다(owner 「닫기」 단추 지적, 폰 시트의 원형 X 와 같은 자리).
+// 닫기는 글자 단추가 아니라 창 오른쪽 위의 X 다(폰 시트의 원형 X 와 같은 자리로 통일).
 //
 // ## 역할 바꾸기
 //
@@ -238,8 +242,10 @@ function ProfileSkeleton({ label }: { label: string }) {
 
 /** 이름 옆 칩: 활성이 아닐 때만(정지됨·초대됨·삭제됨). 활성은 말할 가치가 없다(`statusLabel`). */
 function MembershipChip({ member }: { member: RosterMember }) {
-  const label = statusLabel(member);
-  if (label === null) return null;
+  const formatMessage = useFormatMessage();
+  const labelKey = statusLabelKey(member);
+  if (labelKey === null) return null;
+  const label = formatMessage(labelKey);
   return (
     <span
       className="inline-flex shrink-0 rounded-full bg-surface-muted px-2 py-px text-meta text-ink-muted"
@@ -263,7 +269,7 @@ function ProfileHero({ member: shown, removed, t }: { member: RosterMember; remo
   const presence = useHumanPresenceDot(member);
   const declared = presence?.label ?? null;
   const isAgent = member.kind === "agent";
-  const kindWord = isAgent ? t("directory.profile.kindAgent") : roleLabel(member, labels);
+  const kindWord = isAgent ? t("directory.profile.kindAgent") : roleLabel(member, labels, t);
   const face = <ProfileAvatar member={member} size="hero" />;
   return (
     <div className="flex min-w-0 flex-col items-center gap-3 text-center" data-testid="member-profile-hero">
@@ -340,24 +346,25 @@ function IconAction({
   testId: string;
 }) {
   return (
-    <Tooltip label={label} side="top" align="end">
-      <button
-        type="button"
-        aria-label={label}
-        onClick={onClick}
-        data-testid={testId}
-        data-done={done ? "" : undefined}
-        className="tap-target press grid size-control shrink-0 place-items-center rounded-full text-ink-muted hover:bg-surface-hover focus-visible:focus-ring"
-      >
-        {done ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
-      </button>
-    </Tooltip>
+    <IconButton
+      size="md"
+      label={label}
+      tooltipSide="top"
+      tooltipAlign="end"
+      onClick={onClick}
+      data-testid={testId}
+      data-done={done ? "" : undefined}
+      className="tap-target text-ink-muted"
+    >
+      {done ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
+    </IconButton>
   );
 }
 
 function InfoGroup({ member, email, owner, t }: { member: RosterMember; email: string | null; owner: RosterMember | null; t: Format }) {
   const emailCopy = useClipboardCopy(email ?? "");
   const isAgent = member.kind === "agent";
+  const asleepKey = defaultIdentityStatusKey(member);
   if (email === null && !isAgent) return null;
   // 묶음 상자 자체가 `dl` 이다(`dl > div > dt + dd`). 감싸는 `display: contents` 는 WebKit 에서 목록 뜻을 잃을 수 있다.
   return (
@@ -391,6 +398,18 @@ function InfoGroup({ member, email, owner, t }: { member: RosterMember; email: s
               {owner
                 ? t("directory.profile.ownerLine", { name: owner.displayName })
                 : t("directory.profile.ownerUnknown")}
+            </dd>
+          </div>
+        ) : null}
+        {asleepKey !== null ? (
+          // 기본 신원(코메토)이 잠든 동안의 상태 글(#6826, 장면 K-10). 깨어났거나 모르면 이 줄이 없다.
+          <div className={ROW_CLASS}>
+            <dt className="flex shrink-0 items-center text-ink-muted">
+              <Moon aria-hidden="true" className="size-4" />
+              <span className="sr-only">{t("presence.menu.statusRow")}</span>
+            </dt>
+            <dd className="min-w-0 flex-1 break-keep text-body text-ink" data-testid="member-profile-asleep">
+              {t(asleepKey)}
             </dd>
           </div>
         ) : null}
@@ -463,7 +482,7 @@ function RoleRow({
               if (next !== current) onPick(next);
             }}
             placeholder={t("directory.role.placeholder")}
-            options={assignable.map((role) => ({ value: role, label: roleKeyLabel(role, labels) }))}
+            options={assignable.map((role) => ({ value: role, label: roleKeyLabel(role, labels, t) }))}
           />
         ) : (
           <span
@@ -471,7 +490,7 @@ function RoleRow({
             className="rounded-md px-2 text-label font-semibold text-ink focus-visible:focus-ring"
             data-testid="member-profile-role-text"
           >
-            {roleLabel(member, labels)}
+            {roleLabel(member, labels, t)}
           </span>
         )}
       </div>
@@ -483,18 +502,18 @@ function RoleRow({
  * 문장 안의 역할 이름은 워크스페이스가 바꿔 쓴 이름(역할 라벨)을 따른다: 고르개·얼굴 아래 줄과 한 화면에 두 이름이 섞이지
  * 않게(#5780 검수 r1 M1). 이름 뒤에 받침에 따라 바뀌는 조사를 붙이지 않는 문장으로 쓴다(「{admin} 역할은」·「{owner}끼리는」).
  */
-function roleNames(labels: RoleLabels) {
+function roleNames(labels: RoleLabels, t: Format) {
   return {
-    owner: roleKeyLabel("owner", labels),
-    admin: roleKeyLabel("admin", labels),
-    member: roleKeyLabel("member", labels),
-    guest: roleKeyLabel("guest", labels),
+    owner: roleKeyLabel("owner", labels, t),
+    admin: roleKeyLabel("admin", labels, t),
+    member: roleKeyLabel("member", labels, t),
+    guest: roleKeyLabel("guest", labels, t),
   };
 }
 
 function ManageSection({ children, labels, t }: { children: ReactNode; labels: RoleLabels; t: Format }) {
   const headingId = useId();
-  const names = roleNames(labels);
+  const names = roleNames(labels, t);
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2" data-testid="member-profile-manage">
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 px-4">
@@ -531,9 +550,9 @@ function RoleConfirm({
 }) {
   const from = member.role;
   const kind = roleChangeKind(from, to);
-  const fromLabel = from ? roleKeyLabel(from, labels) : "";
-  const toLabel = roleKeyLabel(to, labels);
-  const names = roleNames(labels);
+  const fromLabel = from ? roleKeyLabel(from, labels, t) : "";
+  const toLabel = roleKeyLabel(to, labels, t);
+  const names = roleNames(labels, t);
   // 관리자가 실제로 할 수 있는 일(서버 `workspace_authorization.rs`: 멤버·게스트의 역할 바꾸기·정지·내보내기·비밀번호 재설정,
   // `bins/momo-server/src/routes/channels.rs`: 채널 만들기·채널에 사람 넣고 빼기)을 줄이지 않고 말한다(#5780 검수 r1 M1).
   const consequence =
@@ -606,10 +625,11 @@ function LifecycleRows({
   onPick: (action: MemberLifecycleAction) => void;
   t: Format;
 }) {
-  // 줄 높이는 위의 역할 줄(고르개 32 + 위아래 8)과 같은 48: 글 한 줄(24) + 위아래 12. 전폭 행이라 눌림은 크기 변형(`press`)이
+  // 한 줄 행동은 최소 48이고, 이용 정지는 설명 한 줄을 늘 보여서 그만큼 높아진다. 전폭 행이라 눌림은 크기 변형(`press`)이
   // 아니라 채움이다(ADR-0179 D5 · B4-3, `pressLedger.test.ts`).
   const rowButton =
-    "flex min-h-control-lg w-full min-w-0 flex-1 items-center px-4 py-3 text-start text-body hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring disabled:opacity-50 disabled:hover:bg-transparent";
+    "flex min-h-control-lg w-full min-w-0 flex-1 flex-col items-start justify-center px-4 py-3 text-start text-body hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring disabled:opacity-50 disabled:hover:bg-transparent";
+  const suspendHintId = "member-profile-suspend-hint";
   return (
     <div ref={rowsRef} className="flex min-w-0 flex-col divide-y divide-line" data-testid="member-profile-lifecycle">
       {suspension !== null ? (
@@ -618,11 +638,21 @@ function LifecycleRows({
             type="button"
             className={cn(rowButton, suspension === "suspend" ? "text-danger" : "text-ink", !removable && "rounded-b-lg")}
             disabled={offline}
-            aria-describedby={offline ? OFFLINE_REASON_ID : undefined}
+            aria-label={suspension === "suspend" ? t("directory.lifecycle.suspend") : t("directory.lifecycle.reinstate")}
+            aria-describedby={
+              [offline ? OFFLINE_REASON_ID : null, suspension === "suspend" ? suspendHintId : null]
+                .filter((id): id is string => id !== null)
+                .join(" ") || undefined
+            }
             data-testid={suspension === "suspend" ? "member-profile-suspend" : "member-profile-reinstate"}
             onClick={() => onPick(suspension)}
           >
-            {suspension === "suspend" ? t("directory.lifecycle.suspend") : t("directory.lifecycle.reinstate")}
+            <span>{suspension === "suspend" ? t("directory.lifecycle.suspend") : t("directory.lifecycle.reinstate")}</span>
+            {suspension === "suspend" ? (
+              <span id={suspendHintId} className="break-keep text-meta text-ink-muted" data-testid="member-profile-suspend-hint">
+                {t("directory.lifecycle.suspendHint")}
+              </span>
+            ) : null}
           </button>
           {/* 영수증 자리는 늘 서 있다(낭독 영역이 미리 등록된다). 줄 높이는 단추가 정하고, 글이 와도 줄 높이가 움직이지 않는다. */}
           <span
@@ -690,7 +720,7 @@ function LifecycleConfirm({
 }) {
   const name = member.displayName;
   // 정지된 사람은 소유자·관리자의 명부에만 실린다(#5814): 글쓴이 이름과 「정지됨」 묶음이 누구에게 보이는지를 역할 이름으로 말한다.
-  const viewers = { owner: roleKeyLabel("owner", labels), admin: roleKeyLabel("admin", labels) };
+  const viewers = { owner: roleKeyLabel("owner", labels, t), admin: roleKeyLabel("admin", labels, t) };
   const lines =
     action === "suspend"
       ? [
@@ -706,7 +736,7 @@ function LifecycleConfirm({
     lifecycle.failure === null
       ? null
       : lifecycle.failure === "lastOwner"
-        ? t(LIFECYCLE_ERROR_KEYS.lastOwner, { owner: roleKeyLabel("owner", labels) })
+        ? t(LIFECYCLE_ERROR_KEYS.lastOwner, { owner: roleKeyLabel("owner", labels, t) })
         : t(LIFECYCLE_ERROR_KEYS[lifecycle.failure]);
   return (
     <ConfirmStage
@@ -880,7 +910,7 @@ function ReadyProfile({
     availability.kind === "self"
       ? t("directory.profile.dmSelf")
       : availability.kind === "inactive"
-        ? t("directory.profile.dmInactive", { status: availability.label })
+        ? t("directory.profile.dmInactive", { status: t(availability.labelKey) })
         : null;
 
   const finishRoleStage = (to: RoleKey) => {
@@ -1071,6 +1101,17 @@ function ReadyProfile({
 
               <InfoGroup member={member} email={email} owner={owner} t={t} />
 
+              {member.kind === "agent" && (
+                <AgentTeamMemoryProfileRow
+                  workspaceId={workspaceId}
+                  agent={member}
+                  viewerMemberId={session.member.id}
+                  viewerRole={viewerRole}
+                  offline={offline}
+                  offlineReasonId={OFFLINE_REASON_ID}
+                />
+              )}
+
               {canManage && (
                 <ManageSection labels={labels} t={t}>
                   {(assignable.length > 0 || member.role !== undefined) && (
@@ -1084,11 +1125,11 @@ function ReadyProfile({
                       roleRowRef={roleRowRef}
                       lockReason={
                         lock === "ownerPeer"
-                          ? t("directory.role.lockedOwnerPeer", { owner: roleKeyLabel("owner", labels) })
+                          ? t("directory.role.lockedOwnerPeer", { owner: roleKeyLabel("owner", labels, t) })
                           : lock === "adminCeiling"
                             ? t("directory.role.lockedAdminCeiling", {
-                                admin: roleKeyLabel("admin", labels),
-                                owner: roleKeyLabel("owner", labels),
+                                admin: roleKeyLabel("admin", labels, t),
+                                owner: roleKeyLabel("owner", labels, t),
                               })
                             : null
                       }
@@ -1165,20 +1206,20 @@ function ReadyProfile({
   );
 }
 
-function CloseButton({ label, onClose }: { label: string; onClose: () => void }) {
+export function CloseButton({ label, onClose }: { label: string; onClose: () => void }) {
   return (
     <div className="absolute right-3 top-3">
-      <Tooltip label={label} side="bottom" align="end">
-        <button
-          type="button"
-          aria-label={label}
-          onClick={onClose}
-          data-testid="member-profile-close"
-          className="tap-target press grid size-icon-button place-items-center rounded-full text-ink-muted hover:bg-surface-hover focus-visible:focus-ring"
-        >
-          <X aria-hidden="true" className="size-4" />
-        </button>
-      </Tooltip>
+      <IconButton
+        size="default"
+        label={label}
+        tooltipSide="bottom"
+        tooltipAlign="end"
+        onClick={onClose}
+        data-testid="member-profile-close"
+        className="tap-target text-ink-muted"
+      >
+        <X aria-hidden="true" className="size-4" />
+      </IconButton>
     </div>
   );
 }
@@ -1304,54 +1345,56 @@ function MemberProfilePanel({
         </div>
       )}
 
-      {member ? (
-        <ReadyProfile
-          member={member}
-          directory={query.directory}
-          close={close}
-          reset={reset}
-          roleChange={roleChange}
-          roleStage={roleStage}
-          lifecycle={lifecycle}
-          lifecycleStage={lifecycleStage}
-          held={held}
-          hold={setHeld}
-        />
-      ) : viewState === "loading" ? (
-        <ProfileSkeleton label={t("directory.profile.loading")} />
-      ) : viewState === "error" ? (
-        <LoadFailureBox
-          titleKey={CONNECTION_KEYS.loadMemberProfileTitle}
-          cause={loadCauseOf(query.error)}
-          onRetry={() => void query.refetch()}
-          testId="member-profile-error"
-        />
-      ) : (
-        <>
-          {offline && (
-            <InlineBanner
-              tone="neutral"
-              message={t("directory.profile.offlineMissing")}
-              testId="member-profile-offline"
-            />
-          )}
-          <EmptyInvite
-            headline={t("directory.profile.emptyHeadline")}
-            detail={t("directory.profile.emptyDetail")}
-            actions={
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void query.refetch()}
-              >
-                {t("directory.profile.emptyAction")}
-              </Button>
-            }
-            testId="member-profile-empty"
+      <DialogBody className="pt-0" scrollClassName="px-0">
+        {member ? (
+          <ReadyProfile
+            member={member}
+            directory={query.directory}
+            close={close}
+            reset={reset}
+            roleChange={roleChange}
+            roleStage={roleStage}
+            lifecycle={lifecycle}
+            lifecycleStage={lifecycleStage}
+            held={held}
+            hold={setHeld}
           />
-        </>
-      )}
+        ) : viewState === "loading" ? (
+          <ProfileSkeleton label={t("directory.profile.loading")} />
+        ) : viewState === "error" ? (
+          <LoadFailureBox
+            titleKey={CONNECTION_KEYS.loadMemberProfileTitle}
+            cause={loadCauseOf(query.error)}
+            onRetry={() => void query.refetch()}
+            testId="member-profile-error"
+          />
+        ) : (
+          <>
+            {offline && (
+              <InlineBanner
+                tone="neutral"
+                message={t("directory.profile.offlineMissing")}
+                testId="member-profile-offline"
+              />
+            )}
+            <EmptyInvite
+              headline={t("directory.profile.emptyHeadline")}
+              detail={t("directory.profile.emptyDetail")}
+              actions={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void query.refetch()}
+                >
+                  {t("directory.profile.emptyAction")}
+                </Button>
+              }
+              testId="member-profile-empty"
+            />
+          </>
+        )}
+      </DialogBody>
 
       {/* X 는 DOM 끝에 둔다: 열릴 때 첫 초점이 X 가 아니라 주 행동(메시지 보내기)으로 가고, 자리는 오른쪽 위다. */}
       {showClose ? <CloseButton label={t("directory.profile.close")} onClose={close} /> : null}

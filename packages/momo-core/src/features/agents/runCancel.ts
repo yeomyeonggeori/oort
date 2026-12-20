@@ -1,5 +1,6 @@
+import type { MessageService } from "../../i18n/types";
 import { ApiError, type AgentRunCancelResult } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import type { ServerRunFacts } from "./workingSignal";
 
 // =============================================================================
@@ -164,8 +165,11 @@ export function alreadyOverSentence(message: string): string {
  *        BOTH readings instead of picking the one that sounds better, which is
  *        the same rule `unreadableAnswerOutcome` follows for approvals.
  */
-export function cancelFailureOutcome(error: unknown): CancelOutcome {
-  return cancelFailureOutcomeWith(error, STOP_FAILURE_WORDS);
+export function cancelFailureOutcome(
+  formatMessage: MessageService["formatMessage"],
+  error: unknown
+): CancelOutcome {
+  return cancelFailureOutcomeWith(formatMessage, error, STOP_FAILURE_WORDS);
 }
 
 /**
@@ -199,6 +203,7 @@ const STOP_FAILURE_WORDS: CancelFailureWords = {
  * 읽는다(`cancelFailureOutcome`의 주석).
  */
 export function cancelFailureOutcomeWith(
+  formatMessage: MessageService["formatMessage"],
   error: unknown,
   words: CancelFailureWords
 ): CancelOutcome {
@@ -225,7 +230,7 @@ export function cancelFailureOutcomeWith(
   if (error instanceof NetworkError) {
     // The run is untouched — nothing was sent, so nothing half-happened. Saying
     // so is what stops someone from assuming it stopped anyway.
-    return { kind: "error", sentence: words.network(error.message) };
+    return { kind: "error", sentence: words.network(networkErrorMessage(formatMessage, error)) };
   }
   return { kind: "error", sentence: words.other };
 }
@@ -265,7 +270,7 @@ export interface CancelWording {
    * 실패·거절을 읽은 문장. 상태 코드와 문장의 짜임은 같고 동작·대상의 낱말만 한 벌을 따른다 —
    * 「취소」 버튼 뒤에 「중단하지 못했어요」가 서지 않는다. 409는 실패가 아니라 답이라 같다.
    */
-  failure: (error: unknown) => CancelOutcome;
+  failure: (formatMessage: MessageService["formatMessage"], error: unknown) => CancelOutcome;
   /** 컨트롤이 선 영역의 이름(웹의 랜드마크). 버튼이 말하는 동작과 같은 낱말이다. */
   regionName: string;
 }
@@ -338,7 +343,8 @@ export const UNTAKEN_WORDING: CancelWording = {
   announce: (consequence) => `${consequence} 취소할지 물어요.`,
   consequence: cancelUntakenConfirmSentence,
   receipt: cancelUntakenReceipt,
-  failure: (error) => cancelFailureOutcomeWith(error, UNTAKEN_FAILURE_WORDS),
+  failure: (formatMessage, error) =>
+    cancelFailureOutcomeWith(formatMessage, error, UNTAKEN_FAILURE_WORDS),
   regionName: "요청 취소",
 };
 

@@ -692,7 +692,7 @@ pub struct ValidatedAttach {
 /// evaluated exactly as on the first call.
 ///
 /// The observer arm carries one exemption, added by LIVE-3: on a **display**
-/// capability the session's own owner is not cut by `owner_only`. 성재 settled
+/// capability the session's own owner is not cut by `owner_only`. Owner settled
 /// `owner_only` as 「소유자만 본다」 rather than 「아무도 못 본다」, and the
 /// exemption is scoped to `kind = 'display'` because PTY never had the problem
 /// it fixes — there, an owner reaches their own closed session as controller.

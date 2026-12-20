@@ -5,24 +5,50 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import {
   ArrowUp,
+  Bold,
+  Bot,
+  CalendarClock,
+  ChevronRight,
+  Clock,
+  Code,
   EllipsisVertical,
+  Eye,
+  Globe,
   Hash,
+  Headphones,
+  Italic,
+  KeyRound,
+  Link,
+  Lock,
+  MessageSquare,
+  Minus,
   Moon,
-  Pin,
+  Pencil,
+  Power,
   Search,
-  SquareTerminal,
+  Send,
   Sun,
   SunMoon,
+  Terminal,
+  User,
   Users,
 } from "lucide-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cn } from "@/design/lib/cn";
 import { setTheme, useSystemScheme, useThemeChoice } from "@/design/theme";
 import { Button } from "@/design/ui/button";
+import { IconButton } from "@/design/ui/icon-button";
+import { Calendar, TimePicker } from "@/design/ui/calendar";
+import {
+  SCHEDULED_MAX_LEAD_MS,
+  SCHEDULED_MIN_LEAD_MS,
+} from "@momo/core/features/scheduled/types";
+import { parseCalendarDayKey } from "@momo/core/lib/calendar";
 import {
   Card,
   CardContent,
@@ -30,6 +56,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/design/ui/card";
+import { CardHead } from "@/design/ui/card-head";
+import { PermissionIndicator } from "@/design/ui/permission-indicator";
+import { StatusChip } from "@/design/ui/status-chip";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -45,17 +74,23 @@ import {
   ContextMenuTrigger,
 } from "@/design/ui/context-menu";
 // 하위 메뉴 견본(#5777)의 낱말은 채널 메뉴가 쓰는 이름 그대로다(새 문구를 만들지 않는다).
-import { CHANNEL_COPY_GROUP_LABEL } from "@momo/core/features/channels/model";
+import { CHANNEL_COPY_GROUP_KEY } from "@momo/core/features/channels/model";
 import {
-  SECTION_MOVE_GROUP_LABEL,
-  SECTION_MOVE_TO_BASE_LABEL,
+  SECTION_MOVE_GROUP_KEY,
+  SECTION_MOVE_TO_BASE_KEY,
 } from "@momo/core/features/sidebar/sidebarSections";
-import { COPY_LINK_ACTION_LABEL } from "@momo/core/features/timeline/copyLabels";
+import { COPY_LINK_ACTION_KEY } from "@momo/core/features/timeline/copyLabels";
 import {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFacts,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
   DialogTitle,
   DialogTrigger,
 } from "@/design/ui/dialog";
@@ -75,7 +110,8 @@ import {
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { Input } from "@/design/ui/input";
-import { ListGroup, ListRow, ListRowSkeleton } from "@/design/ui/list-row";
+import { SecretInput } from "@/design/ui/secret-input";
+import { ListGroup, ListRow, ListRowSkeleton, StaticListRow } from "@/design/ui/list-row";
 import {
   Popover,
   PopoverAnchor,
@@ -83,18 +119,30 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/design/ui/popover";
-import { ListboxSelect } from "@/design/ui/listbox-select";
+import { ListboxSelect, ListboxTrigger } from "@/design/ui/listbox-select";
 import { ConfirmDialog, ConfirmStage } from "@/design/ui/confirm-dialog";
 import { useMessages } from "@/i18n/useMessages";
 import { Select } from "@/design/ui/select";
 import { Tooltip } from "@/design/ui/tooltip";
+import { BUTTON_SHAPES, type ButtonShape } from "@/design/buttonShape";
+import { RadioTile } from "@/design/ui/radio-tile";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { Slider } from "@/design/ui/slider";
 import { Switch } from "@/design/ui/switch";
+import { UnderlineTabs, type UnderlineTabItem } from "@/design/ui/underline-tabs";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { CHIP_CLASS } from "@/features/common/chip";
-import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
+import {
+  CHANNEL_HEADER_GROUP_CLASS,
+  channelHeaderControlClass,
+} from "@/features/chat/channelHeaderControl";
+import { ComposerFormatButton } from "@/features/chat/ComposerFormatButton";
+import {
+  COMPOSER_FORMAT_BAR_CLASS,
+  COMPOSER_FORMAT_DIVIDER_CLASS,
+  formatItemClass,
+} from "@/features/chat/ComposerFormatTray";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { SidebarRow } from "@/features/sidebar/SidebarRow";
 import {
@@ -107,6 +155,13 @@ import type { DraftViewItem } from "@/features/drafts/model";
 import { Avatar, MessageRow } from "@/features/timeline/MessageRow";
 import { PendingRow } from "@/features/timeline/PendingRow";
 import { ReactionChips } from "@/features/timeline/ReactionChips";
+import {
+  UnreadPill,
+  jumpLatestAriaLabel,
+  jumpLatestLabel,
+  jumpUnreadAriaLabel,
+  jumpUnreadLabel,
+} from "@/features/timeline/UnreadPill";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { roleKeyLabel } from "@momo/core/features/directory/model";
 import type { Message, RosterMember } from "@momo/core/lib/api";
@@ -136,15 +191,51 @@ const BUTTON_STATES = INTERACTION_STATES;
 const FIELD_STATES = ["rest", "focus", "disabled"] as const;
 const SIDEBAR_STATES = ["rest", "hover", "focus"] as const;
 const CHIP_STATES = ["rest", "hover", "focus", "disabled"] as const;
-/** DS2-1 새 프리미티브의 네 상태 (#2713 수용기준: 새 프리미티브 × 4상태). */
-const PRIMITIVE_STATES = ["rest", "hover", "focus", "disabled"] as const;
 
-/** 채움 알약 네 변형. outline 은 secondary 와 같은 채움이라 따로 두지 않는다. */
-const PILL_VARIANTS = [
-  { variant: "default", label: "초안 미리 보기", title: "주 행동 · 잉크 채움" },
-  { variant: "secondary", label: "멈추기", title: "보조 · surface-muted 채움" },
-  { variant: "ghost", label: "나중에", title: "조용한 행동 · 채움 없음" },
-  { variant: "destructive", label: "채널 삭제", title: "파괴 · danger-fill 채움" },
+/**
+ * 단추 종류 넷(DS-05 #6074, components.md 「단추」 절). outline 은 secondary 의 옛 이름이라
+ * 따로 두지 않는다. 낱말은 제품 사전의 쌍(쉼 · 진행 중)을 빌린다 — 갤러리가 글을 새로 박지 않는다.
+ */
+const BUTTON_KINDS = [
+  {
+    variant: "default",
+    title: "주 행동 · 잉크 채움",
+    label: "common.action.save",
+    busyLabel: "common.state.saving",
+  },
+  {
+    variant: "secondary",
+    title: "보조 · surface-muted 채움",
+    label: "common.action.reload",
+    busyLabel: "common.state.loading",
+  },
+  {
+    variant: "ghost",
+    title: "조용한 행동 · 채움 없음",
+    label: "common.action.checkAgain",
+    busyLabel: "common.state.checking",
+  },
+  {
+    variant: "destructive",
+    title: "파괴 · danger-fill 채움",
+    label: "workspace.leave.confirm",
+    busyLabel: "workspace.leave.busy",
+  },
+] as const;
+
+/** 아이콘 단추 크기 셋과 한 변(px) (DS-12 #6080, components.md 「아이콘 단추」 절). */
+const ICON_BUTTON_SIZES = [
+  { size: "sm", px: 28 },
+  { size: "md", px: 32 },
+  { size: "default", px: 34 },
+] as const;
+
+/** 단추 크기 넷과 브라우저에서 재는 높이(px). 원형 `icon` 은 너비도 같다. */
+const BUTTON_SIZES = [
+  { size: "sm", px: 28 },
+  { size: "default", px: 38 },
+  { size: "lg", px: 40 },
+  { size: "icon", px: 34 },
 ] as const;
 
 const MOTION_VOCABULARY = [
@@ -164,6 +255,18 @@ const MOTION_VOCABULARY = [
   "motion-modal-exit",
   "motion-modal-enter-zoom",
   "motion-modal-exit-zoom",
+  "motion-reaction-pop",
+  "motion-reaction-arrive",
+  "motion-reaction-leave",
+  "motion-count-up-in",
+  "motion-count-up-out",
+  "motion-count-down-in",
+  "motion-count-down-out",
+  "motion-reaction-emoji-bump",
+  "motion-reaction-emoji-raise",
+  "motion-reaction-emoji-press",
+  "motion-reaction-emoji-out",
+  "motion-big-emoji-pop",
   "shadow-sm",
   "shadow-lg",
 ] as const;
@@ -173,6 +276,10 @@ const MOTION_EXIT = new Set([
   "motion-exit-zoom",
   "motion-modal-exit",
   "motion-modal-exit-zoom",
+  "motion-reaction-leave",
+  "motion-count-up-out",
+  "motion-count-down-out",
+  "motion-reaction-emoji-out",
 ]);
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -191,6 +298,113 @@ function previewOf(
 ): "hover" | "active" | "focus" | undefined {
   if (state === "hover" || state === "active" || state === "focus") return state;
   return undefined;
+}
+
+/** 공용 단추의 상태: 「진행 중」은 aria-busy 덧찍기가 아니라 부품의 `busy` 상태다. */
+function buttonStateProps(state: InteractionState) {
+  return {
+    "data-gallery-preview": previewOf(state),
+    disabled: state === "disabled" ? true : undefined,
+    busy: state === "busy",
+  };
+}
+
+/** 단추 종류 4 × 상태 6 = 24칸, 그 아래 크기 넷 (DS-05 #6074). */
+function ButtonSpecGallery() {
+  const t = useFormatMessage();
+  return (
+    <div data-testid="button-kind-state-grid">
+      {BUTTON_KINDS.map(({ variant, title, label, busyLabel }) => (
+        <StateRow key={variant} title={`Button ${variant}: ${title}`} states={BUTTON_STATES}>
+          {(state) => (
+            <div className="flex" data-button-cell={`${variant}|${state}`}>
+              <Button type="button" variant={variant} {...buttonStateProps(state)}>
+                {t(state === "busy" ? busyLabel : label)}
+              </Button>
+            </div>
+          )}
+        </StateRow>
+      ))}
+      <section className="flex flex-col gap-3 border-b border-line py-6">
+        <h2 className="text-title font-medium text-ink">Button size</h2>
+        <div className="flex flex-wrap items-start gap-4">
+          {BUTTON_SIZES.map(({ size, px }) => (
+            <figure key={size} className="flex flex-col items-start gap-2" data-button-size={size}>
+              <figcaption className="text-meta text-ink-muted">{`${size} · ${px}`}</figcaption>
+              <Export name="Button">
+                {size === "icon" ? (
+                  <Button type="button" size="icon" aria-label={t("common.action.save")}>
+                    <ArrowUp aria-hidden="true" />
+                  </Button>
+                ) : (
+                  <Button type="button" size={size}>
+                    {t("common.action.save")}
+                  </Button>
+                )}
+              </Export>
+            </figure>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** 아이콘 단추 크기 3 × 상태 6 = 18칸 + 종류 4 · 열린 툴팁 (DS-12 #6080). */
+function IconButtonSpecGallery() {
+  const t = useFormatMessage();
+  return (
+    <div data-testid="icon-button-size-state-grid">
+      <div className="pt-6">
+        <h2 className="text-title font-medium text-ink">IconButton: 크기 × 상태</h2>
+      </div>
+      {ICON_BUTTON_SIZES.map(({ size, px }) => (
+        <StateRow key={size} title={`${size} · ${px}`} states={BUTTON_STATES}>
+          {(state) => (
+            <div className="flex items-center gap-2" data-icon-button-cell={`${size}|${state}`}>
+              <Export name="IconButton">
+                <IconButton
+                  size={size}
+                  variant="ghost"
+                  label={t(state === "busy" ? "common.state.checking" : "common.action.checkAgain")}
+                  {...buttonStateProps(state)}
+                >
+                  <Search aria-hidden="true" />
+                </IconButton>
+              </Export>
+              <IconButton
+                size={size}
+                variant="default"
+                label={t(state === "busy" ? "common.state.sending" : "common.action.save")}
+                {...buttonStateProps(state)}
+              >
+                <ArrowUp aria-hidden="true" />
+              </IconButton>
+            </div>
+          )}
+        </StateRow>
+      ))}
+      <section className="flex flex-col gap-3 border-b border-line py-6" data-testid="icon-button-variants">
+        <h2 className="text-title font-medium text-ink">IconButton: 종류 · 툴팁</h2>
+        <div className="flex flex-wrap items-start gap-4 pb-8">
+          {BUTTON_KINDS.map(({ variant, label }) => (
+            <figure key={variant} className="flex flex-col items-start gap-2" data-icon-button-variant={variant}>
+              <figcaption className="text-meta text-ink-muted">{variant}</figcaption>
+              <IconButton
+                variant={variant}
+                size="default"
+                label={t(label)}
+                tooltipSide="bottom"
+                tooltipDefaultOpen={variant === "ghost"}
+              >
+                {variant === "default" ? <ArrowUp aria-hidden="true" /> : <Search aria-hidden="true" />}
+              </IconButton>
+            </figure>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
 }
 
 function controlProps(state: InteractionState) {
@@ -313,7 +527,7 @@ function ConfirmSpecimens() {
               tone="destructive"
               warning={t("directory.role.confirmOwnerWarning", {
                 name: galleryMember().displayName,
-                owner: roleKeyLabel("owner"),
+                owner: roleKeyLabel("owner", undefined, t),
               })}
               onConfirm={() => undefined}
               onCancel={() => undefined}
@@ -337,8 +551,8 @@ function galleryMember(): RosterMember {
     workspaceId: WS,
     kind: "human",
     status: "active",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
     channelCount: 1,
     channelIds: [CHANNEL_ID],
     capabilities: [],
@@ -432,11 +646,29 @@ function ListGallery() {
           </div>
         </Export>
         <Export name="ListRowSkeleton">
-          <div className="flex w-pane-sm flex-col">
+          <div className="flex w-pane-sm flex-col gap-6">
             <ListGroup label={t("memberList.group.people")}>
               <ListRowSkeleton />
               <ListRowSkeleton />
             </ListGroup>
+            <Export name="StaticListRow">
+              <ListGroup label={t("memberList.group.people")} count={1} surface="sheet">
+                <StaticListRow
+                  leading={<Avatar member={peer} />}
+                  title={
+                    <span className="min-w-0 truncate font-semibold text-ink">
+                      {peer.displayName}
+                    </span>
+                  }
+                  subtitle={`@${peer.handle}`}
+                  trailing={
+                    <Button type="button" size="sm" variant="ghost" className="bg-surface shadow-sm">
+                      {t("channels.memberAdd.addAction")}
+                    </Button>
+                  }
+                />
+              </ListGroup>
+            </Export>
           </div>
         </Export>
       </div>
@@ -539,6 +771,7 @@ function SchemeToggle() {
 }
 
 function OverlayExamples() {
+  const t = useFormatMessage();
   return (
     <section className="flex flex-col gap-4 border-b border-line py-6">
       <h2 className="text-title font-medium text-ink">떠 있는 표면</h2>
@@ -578,7 +811,7 @@ function OverlayExamples() {
                     />
                     <DialogContent
                       container={host}
-                      className="relative left-auto top-auto w-pane-md translate-x-0 gap-4 p-4"
+                      className="relative left-auto top-auto w-pane-md max-w-full translate-x-0 gap-4 p-4"
                       data-gallery-export="DialogContent"
                       onOpenAutoFocus={preventAutoFocus}
                     >
@@ -660,7 +893,7 @@ function OverlayExamples() {
                     <Export name="DropdownMenuSub">
                       <DropdownMenuSub open>
                         <DropdownMenuSubTrigger data-gallery-export="DropdownMenuSubTrigger">
-                          {CHANNEL_COPY_GROUP_LABEL}
+                          {t(CHANNEL_COPY_GROUP_KEY)}
                         </DropdownMenuSubTrigger>
                         <OverlayCell className="mt-2 w-max max-w-full">
                           {(subHost) => (
@@ -668,7 +901,7 @@ function OverlayExamples() {
                               container={subHost}
                               data-gallery-export="DropdownMenuSubContent"
                             >
-                              <DropdownMenuItem>{COPY_LINK_ACTION_LABEL}</DropdownMenuItem>
+                              <DropdownMenuItem>{t(COPY_LINK_ACTION_KEY)}</DropdownMenuItem>
                             </DropdownMenuSubContent>
                           )}
                         </OverlayCell>
@@ -739,8 +972,8 @@ function OverlayExamples() {
           </Export>
         </div>
 
-        {/* 대화 머리 컨트롤 (#4591): 연한 선(`--line`)의 34 둥근 사각 + 공용 툴팁(연회색 알약, 아래 방향). 숫자가 붙은
-            둘째는 너비만 늘고, 켜진 터미널은 신호 면에 투명 선이다. 가운데 단추의 툴팁만 열어 둔다. 맨 오른쪽 ⋮는
+        {/* 대화 머리 컨트롤 (#4591 · #6680): 돋보기 · 멤버 수 · 허들이 한 그릇(연한 선 `--line`, 둥근 묶음)에 서고,
+            ⋮는 그릇 밖 오른쪽에 선다. 공용 툴팁은 아래 방향. 가운데 단추의 툴팁만 열어 두고, 맨 오른쪽 ⋮는
             툴팁 오른쪽 끝을 맞춘다. */}
         <div className="flex w-max max-w-full flex-col gap-2 pb-10">
           <p className="text-meta text-ink-muted">대화 머리 컨트롤 + Tooltip</p>
@@ -748,38 +981,36 @@ function OverlayExamples() {
             className="flex items-center gap-1"
             data-gallery-specimen="channel-header-controls"
           >
-            <Tooltip label="터미널 (⌃`)" side="bottom">
-              <button
-                type="button"
-                aria-label="터미널"
-                aria-pressed="true"
-                className={channelHeaderControlClass({ pressed: true })}
-              >
-                <SquareTerminal aria-hidden="true" className="size-4" />
-              </button>
-            </Tooltip>
-            <Tooltip label="고정 3개" side="bottom">
-              <button
-                type="button"
-                aria-label="고정 3개"
-                className={channelHeaderControlClass({ wide: true })}
-              >
-                <Pin aria-hidden="true" className="size-4" />
-                <span className="text-meta" data-numeric>
-                  3
-                </span>
-              </button>
-            </Tooltip>
-            <Tooltip label="채널 멤버 12명" side="bottom" defaultOpen>
-              <button
-                type="button"
-                aria-label="채널 멤버 12명"
-                className={channelHeaderControlClass({ wide: true })}
-              >
-                <Users aria-hidden="true" className="size-4" />
-                <span data-numeric>12</span>
-              </button>
-            </Tooltip>
+            <div className={CHANNEL_HEADER_GROUP_CLASS}>
+              <Tooltip label="이 채널에서 검색" side="bottom">
+                <button
+                  type="button"
+                  aria-label="이 채널에서 검색"
+                  className={channelHeaderControlClass({ grouped: true })}
+                >
+                  <Search aria-hidden="true" className="size-4" />
+                </button>
+              </Tooltip>
+              <Tooltip label="채널 멤버 12명" side="bottom" defaultOpen>
+                <button
+                  type="button"
+                  aria-label="채널 멤버 12명"
+                  className={channelHeaderControlClass({ wide: true, grouped: true })}
+                >
+                  <Users aria-hidden="true" className="size-4" />
+                  <span data-numeric>12</span>
+                </button>
+              </Tooltip>
+              <Tooltip label="허들 시작" side="bottom">
+                <button
+                  type="button"
+                  aria-label="허들 시작"
+                  className={channelHeaderControlClass({ grouped: true })}
+                >
+                  <Headphones aria-hidden="true" className="size-4" />
+                </button>
+              </Tooltip>
+            </div>
             <Tooltip label="design-lab 채널 메뉴" side="bottom" align="end">
               <button
                 type="button"
@@ -804,6 +1035,7 @@ function OverlayExamples() {
 }
 
 function ContextMenuSpecimen() {
+  const t = useFormatMessage();
   return (
     <ContextMenu open modal={false}>
       <ContextMenuTrigger asChild>
@@ -847,7 +1079,7 @@ function ContextMenuSpecimen() {
             <Export name="ContextMenuSub">
               <ContextMenuSub open>
                 <ContextMenuSubTrigger data-gallery-export="ContextMenuSubTrigger">
-                  {SECTION_MOVE_GROUP_LABEL}
+                  {t(SECTION_MOVE_GROUP_KEY)}
                 </ContextMenuSubTrigger>
                 <OverlayCell className="mt-2 w-max max-w-full">
                   {(subHost) => (
@@ -855,7 +1087,7 @@ function ContextMenuSpecimen() {
                       container={subHost}
                       data-gallery-export="ContextMenuSubContent"
                     >
-                      <ContextMenuItem>{SECTION_MOVE_TO_BASE_LABEL}</ContextMenuItem>
+                      <ContextMenuItem>{t(SECTION_MOVE_TO_BASE_KEY)}</ContextMenuItem>
                     </ContextMenuSubContent>
                   )}
                 </OverlayCell>
@@ -868,7 +1100,373 @@ function ContextMenuSpecimen() {
   );
 }
 
+const GALLERY_CALENDAR_NOW_MS = Date.UTC(2026, 9, 22, 5, 30, 0);
+
+function CalendarGallery() {
+  const t = useFormatMessage();
+  const [date, setDate] = useState("2026-10-23");
+  const [time, setTime] = useState("09:00");
+  const minAtMs = GALLERY_CALENDAR_NOW_MS + SCHEDULED_MIN_LEAD_MS;
+  const maxAtMs = GALLERY_CALENDAR_NOW_MS + SCHEDULED_MAX_LEAD_MS;
+  const day = parseCalendarDayKey(date);
+
+  return (
+    <section
+      data-testid="calendar-gallery"
+      className="flex flex-col gap-3 border-b border-line py-6"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {t("common.calendar.galleryHeading")}
+      </h2>
+      <p className="text-meta text-ink-muted">
+        {t("common.calendar.galleryNote")}
+      </p>
+      <div className="flex flex-col gap-6">
+        <figure className="flex flex-col gap-2">
+          <figcaption className="text-meta text-ink-muted">
+            {t("common.calendar.galleryNormal")}
+          </figcaption>
+          <div className="flex max-w-pane-calendar flex-col gap-4 rounded-2xl border border-line bg-surface-raised p-6 sm:flex-row sm:items-start">
+            <Export name="Calendar">
+              <Calendar
+                value={date}
+                onValueChange={setDate}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                gridLabel={t("common.calendar.dateLabel")}
+                prevMonthLabel={t("common.calendar.prevMonth")}
+                nextMonthLabel={t("common.calendar.nextMonth")}
+                testIdPrefix="gallery-calendar"
+              />
+            </Export>
+            <Export name="TimePicker">
+              <TimePicker
+                value={time}
+                onValueChange={setTime}
+                day={day}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                label={t("common.calendar.timeLabel")}
+                listLabel={t("common.calendar.timeList")}
+                inputTestId="gallery-time-input"
+                listTestId="gallery-time-list"
+                className="min-w-0 flex-1"
+              />
+            </Export>
+          </div>
+        </figure>
+
+        <div className="flex flex-wrap gap-6">
+          <figure className="flex flex-col gap-2">
+            <figcaption className="text-meta text-ink-muted">
+              {t("common.calendar.galleryError")}
+            </figcaption>
+            <div className="flex max-w-pane-calendar flex-col gap-4 rounded-2xl border border-line bg-surface-raised p-6 sm:flex-row sm:items-start">
+              <Calendar
+                value="2026-10-22"
+                onValueChange={() => undefined}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                invalid
+                gridLabel={t("common.calendar.dateLabel")}
+                prevMonthLabel={t("common.calendar.prevMonth")}
+                nextMonthLabel={t("common.calendar.nextMonth")}
+                testIdPrefix="gallery-calendar-error"
+              />
+              <TimePicker
+                value="14:30"
+                onValueChange={() => undefined}
+                day={parseCalendarDayKey("2026-10-22")}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                invalid
+                label={t("common.calendar.timeLabel")}
+                listLabel={t("common.calendar.timeList")}
+                className="min-w-0 flex-1"
+              />
+            </div>
+          </figure>
+
+          <figure className="flex flex-col gap-2">
+            <figcaption className="text-meta text-ink-muted">
+              {t("common.calendar.galleryDisabled")}
+            </figcaption>
+            <div className="flex max-w-pane-calendar flex-col gap-4 rounded-2xl border border-line bg-surface-raised p-6 sm:flex-row sm:items-start">
+              <Calendar
+                value="2026-10-23"
+                onValueChange={() => undefined}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                disabled
+                gridLabel={t("common.calendar.dateLabel")}
+                prevMonthLabel={t("common.calendar.prevMonth")}
+                nextMonthLabel={t("common.calendar.nextMonth")}
+                testIdPrefix="gallery-calendar-disabled"
+              />
+              <TimePicker
+                value="09:00"
+                onValueChange={() => undefined}
+                day={parseCalendarDayKey("2026-10-23")}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                disabled
+                label={t("common.calendar.timeLabel")}
+                listLabel={t("common.calendar.timeList")}
+                className="min-w-0 flex-1"
+              />
+            </div>
+          </figure>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function FloatingSurfaceGallery() {
+  const t = useFormatMessage();
+  return (
+    <section
+      data-testid="floating-surface-gallery"
+      className="flex flex-col gap-4 border-b border-line py-6"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {t("common.floatingGallery.title")}
+      </h2>
+      <p className="text-meta text-ink-muted">
+        {t("common.floatingGallery.summary")}
+      </p>
+
+      <div className="flex flex-col gap-3">
+        <p className="text-meta text-ink-muted">
+          {t("common.floatingGallery.pillsLabel")}
+        </p>
+        <div className="canvas-gradient flex flex-wrap items-center gap-4 rounded-xl p-6">
+          <UnreadPill
+            direction="down"
+            testId="gallery-jump-latest"
+            count={0}
+            label={jumpLatestLabel(t, 0)}
+            accessibleLabel={jumpLatestAriaLabel(t, 0)}
+            onClick={() => undefined}
+          />
+          <UnreadPill
+            direction="down"
+            testId="gallery-jump-latest-count"
+            count={3}
+            label={jumpLatestLabel(t, 3)}
+            accessibleLabel={jumpLatestAriaLabel(t, 3)}
+            onClick={() => undefined}
+          />
+          <UnreadPill
+            direction="up"
+            testId="gallery-jump-unread"
+            count={5}
+            label={jumpUnreadLabel(t, 5)}
+            accessibleLabel={jumpUnreadAriaLabel(t, 5)}
+            onClick={() => undefined}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-6">
+        <div className="flex flex-col gap-2">
+          <p className="text-meta text-ink-muted">
+            {t("common.floatingGallery.formatBarLabel")}
+          </p>
+          <div className="canvas-gradient flex items-center rounded-xl px-6 pb-6 pt-8">
+            <div
+              role="toolbar"
+              aria-label={t("chat.format.selectionToolbar")}
+              data-testid="gallery-format-bar"
+              className={cn("mt-2", COMPOSER_FORMAT_BAR_CLASS)}
+            >
+              <Tooltip label={t("chat.format.bold")} shortcut={["⌘", "B"]} side="top" defaultOpen>
+                <button
+                  type="button"
+                  aria-label={t("chat.format.bold")}
+                  aria-pressed="true"
+                  className={formatItemClass(true, false)}
+                >
+                  <Bold className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip label={t("chat.format.italic")} shortcut={["⌘", "I"]} side="top">
+                <button
+                  type="button"
+                  aria-label={t("chat.format.italic")}
+                  aria-pressed="false"
+                  className={formatItemClass(false, false)}
+                >
+                  <Italic className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip label={t("chat.format.inlineCode")} side="top">
+                <button
+                  type="button"
+                  aria-label={t("chat.format.inlineCode")}
+                  aria-pressed="false"
+                  className={formatItemClass(false, false)}
+                >
+                  <Code className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <div
+                className={COMPOSER_FORMAT_DIVIDER_CLASS}
+                data-format-divider=""
+                aria-hidden="true"
+              />
+              <Tooltip label={t("chat.format.link")} side="top">
+                <button
+                  type="button"
+                  aria-label={t("chat.format.link")}
+                  aria-pressed="false"
+                  className={formatItemClass(false, false)}
+                >
+                  <Link className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <p className="text-meta text-ink-muted">
+            {t("common.floatingGallery.formatTriggerLabel")}
+          </p>
+          <div className="flex items-center rounded-xl border border-line bg-surface p-4">
+            <ComposerFormatButton
+              available
+              open={false}
+              hasText
+              onPress={() => undefined}
+              testId="gallery-format-trigger"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ListboxSelectGallery() {
+  const t = useFormatMessage();
+  const [model, setModel] = useState("claude-sonnet-5-5");
+  const [role, setRole] = useState("member");
+  const modelChoices = useMemo(
+    () => [
+      {
+        value: "claude-sonnet-5-5",
+        label: t("common.listboxGallery.modelOne"),
+        group: t("common.listboxGallery.groupOne"),
+      },
+      {
+        value: "claude-opus-5",
+        label: t("common.listboxGallery.modelTwo"),
+        group: t("common.listboxGallery.groupOne"),
+      },
+      {
+        value: "gpt-5.5",
+        label: t("common.listboxGallery.modelThree"),
+        group: t("common.listboxGallery.groupTwo"),
+      },
+      {
+        value: "gpt-5.4-codex",
+        label: t("common.listboxGallery.modelFour"),
+        group: t("common.listboxGallery.groupTwo"),
+      },
+    ],
+    [t]
+  );
+  const roleChoices = useMemo(
+    () => [
+      { value: "member", label: t("common.listboxGallery.inlineOptionOne") },
+      { value: "admin", label: t("common.listboxGallery.inlineOptionTwo") },
+    ],
+    [t]
+  );
+  return (
+    <section
+      data-testid="listbox-select-gallery"
+      className="flex flex-col gap-4 border-b border-line py-6"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {t("common.listboxGallery.heading")}
+      </h2>
+      <p className="text-meta text-ink-muted">
+        {t("common.listboxGallery.note")}
+      </p>
+      <div className="flex flex-wrap items-start gap-6">
+        <figure className="flex w-pane-sm flex-col gap-2">
+          <figcaption className="text-meta text-ink-muted">
+            {t("common.listboxGallery.groupedLabel")}
+          </figcaption>
+          <ListboxSelect
+            aria-label={t("common.listboxGallery.groupedLabel")}
+            data-testid="gallery-listbox-grouped"
+            value={model}
+            placeholder={t("common.listboxGallery.placeholder")}
+            options={modelChoices}
+            onValueChange={setModel}
+          />
+        </figure>
+        <figure className="flex min-w-pane-sm flex-col gap-2">
+          <figcaption className="text-meta text-ink-muted">
+            {t("common.listboxGallery.inlineLabel")}
+          </figcaption>
+          <div>
+            <ListboxSelect
+              variant="inline"
+              aria-label={t("common.listboxGallery.inlineLabel")}
+              data-testid="gallery-listbox-inline"
+              value={role}
+              placeholder={t("common.listboxGallery.placeholder")}
+              options={roleChoices}
+              onValueChange={setRole}
+            />
+          </div>
+        </figure>
+        <figure className="flex w-pane-sm flex-col gap-2">
+          <figcaption className="text-meta text-ink-muted">
+            {t("common.listboxGallery.readOnlyLabel")}
+          </figcaption>
+          <ListboxSelect
+            readOnly
+            aria-label={t("common.listboxGallery.readOnlyLabel")}
+            data-testid="gallery-listbox-readonly"
+            value={model}
+            placeholder={t("common.listboxGallery.placeholder")}
+            options={modelChoices}
+            onValueChange={() => undefined}
+          />
+        </figure>
+        <figure className="flex w-pane-sm flex-col gap-2">
+          <figcaption className="text-meta text-ink-muted">
+            {t("common.listboxGallery.readOnlyMutedLabel")}
+          </figcaption>
+          <ListboxSelect
+            readOnly
+            aria-label={t("common.listboxGallery.readOnlyMutedLabel")}
+            data-testid="gallery-listbox-readonly-muted"
+            value=""
+            placeholder={t("common.listboxGallery.readOnlyMutedText")}
+            options={[]}
+            onValueChange={() => undefined}
+            className="h-control text-meta"
+          />
+        </figure>
+      </div>
+    </section>
+  );
+}
+
 function GalleryBody() {
+  const formatMessage = useFormatMessage();
   const directory = useMemo(() => makeDirectory([galleryMember()]), []);
   const message = useMemo(() => galleryMessage(), []);
   const chips: ReactionChip[] = useMemo(
@@ -1051,19 +1649,7 @@ function GalleryBody() {
         </div>
       </section>
 
-      <StateRow
-        title="Button"
-        states={BUTTON_STATES}
-        note="busy는 aria-busy만 있고 시각 유틸이 없다."
-      >
-        {(state) => (
-          <Export name="Button">
-            <Button type="button" variant="secondary" {...controlProps(state)}>
-              변경 저장
-            </Button>
-          </Export>
-        )}
-      </StateRow>
+      <ButtonSpecGallery />
 
       <OnboardingGuideGallery />
 
@@ -1077,36 +1663,7 @@ function GalleryBody() {
         </p>
       </section>
 
-      {PILL_VARIANTS.map(({ variant, label, title }) => (
-        <StateRow key={variant} title={`Button ${variant}: ${title}`} states={PRIMITIVE_STATES}>
-          {(state) => (
-            <div className="flex">
-              <Button type="button" variant={variant} {...controlProps(state)}>
-                {label}
-              </Button>
-            </div>
-          )}
-        </StateRow>
-      ))}
-
-      <StateRow title="Button icon: 원형 아이콘 버튼" states={PRIMITIVE_STATES}>
-        {(state) => (
-          <div className="flex items-center gap-2">
-            <Button type="button" size="icon" aria-label="보내기" {...controlProps(state)}>
-              <ArrowUp aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label="검색"
-              {...controlProps(state)}
-            >
-              <Search aria-hidden="true" />
-            </Button>
-          </div>
-        )}
-      </StateRow>
+      <IconButtonSpecGallery />
 
       <section className="flex flex-col gap-3 border-b border-line py-6">
         <h2 className="text-title font-medium text-ink">신호와 주 행동</h2>
@@ -1117,7 +1674,7 @@ function GalleryBody() {
           <span className="rounded-full bg-signal px-1 text-timestamp font-bold text-on-signal">5</span>
           <span className="rounded-full bg-primary px-1 text-timestamp font-bold text-on-primary">@2</span>
           <span className="rounded-sm bg-signal-soft px-1 font-semibold text-signal-text">@김인턴</span>
-          <span className="rounded-sm bg-signal px-1 font-semibold text-on-signal">@곽성재</span>
+          <span className="rounded-sm bg-signal px-1 font-semibold text-on-signal">@한지후</span>
         </div>
       </section>
 
@@ -1151,6 +1708,18 @@ function GalleryBody() {
         )}
       </StateRow>
 
+      <StateRow title={formatMessage("settings.teamKey.apiKeyLabel")} states={FIELD_STATES}>
+        {(state) => (
+          <Export name="SecretInput">
+            <SecretInput
+              defaultValue={GALLERY_TEXT_FIXTURE}
+              aria-label={formatMessage("settings.teamKey.apiKeyLabel")}
+              {...controlProps(state)}
+            />
+          </Export>
+        )}
+      </StateRow>
+
       <StateRow
         title="Select"
         states={FIELD_STATES}
@@ -1171,22 +1740,39 @@ function GalleryBody() {
         states={FIELD_STATES}
         note="앱이 목록을 그리는 선택 칸. 열린 목록은 Popover 판이다."
       >
-        {(state) => (
-          <Export name="ListboxSelect">
-            <ListboxSelect
-              aria-label="갤러리 목록 선택"
-              {...controlProps(state)}
-              value="hermes"
-              placeholder="고르세요"
-              onValueChange={() => undefined}
-              options={[
-                { value: "hermes", label: "hermes-agent" },
-                { value: "mini", label: "hermes-agent-mini", hint: "더 가벼워요" },
-              ]}
-            />
-          </Export>
-        )}
+        {(state) => {
+          const listLabel = "갤러리 목록 선택";
+          const primaryLabel = "hermes-agent";
+          return (
+            <div className="flex w-full min-w-0 flex-col gap-2">
+              <Export name="ListboxSelect">
+                <ListboxSelect
+                  aria-label={listLabel}
+                  {...controlProps(state)}
+                  value="hermes"
+                  placeholder="고르세요"
+                  onValueChange={() => undefined}
+                  options={[
+                    { value: "hermes", label: primaryLabel },
+                    { value: "mini", label: "hermes-agent-mini", hint: "더 가벼워요" },
+                  ]}
+                />
+              </Export>
+              <Export name="ListboxTrigger">
+                <ListboxTrigger
+                  aria-label={listLabel}
+                  {...controlProps(state)}
+                  open={false}
+                  hasValue
+                  displayText={primaryLabel}
+                />
+              </Export>
+            </div>
+          );
+        }}
       </StateRow>
+
+      <ListboxSelectGallery />
 
       <ConfirmSpecimens />
 
@@ -1245,6 +1831,37 @@ function GalleryBody() {
               ]}
             />
           </div>
+        </Export>
+      </section>
+
+      <section className="flex flex-col gap-3 border-b border-line py-6">
+        <h2 className="text-title font-medium text-ink">
+          {formatMessage("settings.buttonShape.title")}
+        </h2>
+        <Export name="RadioTile">
+          <fieldset className="m-0 flex flex-wrap gap-3 border-0 p-0">
+            <legend className="sr-only">{formatMessage("settings.buttonShape.groupLegend")}</legend>
+            {BUTTON_SHAPES.map((option: ButtonShape, index) => (
+              <RadioTile
+                key={option}
+                name="gallery-radio-tile"
+                value={option}
+                checked={index === 0}
+                onSelect={() => undefined}
+                className="inline-flex items-center justify-center rounded-lg bg-surface-muted px-3 py-2 text-meta font-semibold text-ink"
+              >
+                <span>
+                  {formatMessage(
+                    option === "pill"
+                      ? "settings.buttonShape.pill"
+                      : option === "rounded"
+                        ? "settings.buttonShape.rounded"
+                        : "settings.buttonShape.square"
+                  )}
+                </span>
+              </RadioTile>
+            ))}
+          </fieldset>
         </Export>
       </section>
 
@@ -1369,6 +1986,7 @@ function GalleryBody() {
       </section>
 
       <OverlayExamples />
+      <DialogComponentsGallery />
 
       <section className="flex flex-col gap-3 border-b border-line py-6">
         <h2 className="text-title font-medium text-ink">press · motion · elevation</h2>
@@ -1433,12 +2051,17 @@ function GalleryBody() {
         </div>
       </section>
 
+      <UnderlineTabsGallery />
+      <AdminComponentsGallery />
+      <CalendarGallery />
+
+      <FloatingSurfaceGallery />
+
       <section className="flex flex-col gap-3 py-6">
         <h2 className="text-title font-medium text-ink">NOTES</h2>
         <ul className="flex max-w-pane-lg list-disc flex-col gap-1 pl-6 text-body text-ink-muted">
           <li>Card, Input, Select는 hover·active·busy 시각 상태가 없다.</li>
           <li>SidebarRow는 disabled·busy가 없다. unread 배지는 busy가 아니다.</li>
-          <li>Button busy는 aria-busy만 있고 시각 유틸이 없다.</li>
           <li>
             DialogPortal·PopoverPortal은 목적지 칸이다. 포털 자체는 상자가 없다.
           </li>
@@ -1462,5 +2085,590 @@ export function Gallery() {
         </OpenMemberProfileContext.Provider>
       </SessionProvider>
     </QueryClientProvider>
+  );
+}
+
+type GalleryTabId = "overview" | "agents" | "models" | "external" | "memory" | "personal";
+
+function UnderlineTabsGallery() {
+  const formatMessage = useFormatMessage();
+  const [selectedId, setSelectedId] = useState<GalleryTabId>("overview");
+
+  const baseItems: readonly UnderlineTabItem<GalleryTabId>[] = [
+    { id: "overview", to: "#gallery-tab-overview", label: formatMessage("common.galleryTabs.tabOverview") },
+    { id: "agents", to: "#gallery-tab-agents", label: formatMessage("common.galleryTabs.tabAgents") },
+    { id: "models", to: "#gallery-tab-models", label: formatMessage("common.galleryTabs.tabModels") },
+    { id: "external", to: "#gallery-tab-external", label: formatMessage("common.galleryTabs.tabExternal") },
+    { id: "memory", to: "#gallery-tab-memory", label: formatMessage("common.galleryTabs.tabMemory") },
+  ];
+  const attentionItems: readonly UnderlineTabItem<GalleryTabId>[] = baseItems.map((item) =>
+    item.id === "models" ? { ...item, attention: true } : item
+  );
+  const trailingItem: UnderlineTabItem<GalleryTabId> = {
+    id: "personal",
+    to: "#gallery-tab-personal",
+    label: formatMessage("common.galleryTabs.tabPersonal"),
+    Icon: User,
+  };
+  const navLabel = formatMessage("common.galleryTabs.navLabel");
+
+  const handleSelect = (id: GalleryTabId, event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    setSelectedId(id);
+  };
+  const preventNav = (_id: GalleryTabId, event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+  };
+
+  return (
+    <section
+      className="flex flex-col gap-4 border-b border-line py-6"
+      data-testid="underline-tabs-gallery"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {formatMessage("common.galleryTabs.heading")}
+      </h2>
+
+      <Export name="UnderlineTabs">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.selected")}
+            </span>
+            <UnderlineTabs
+              label={navLabel}
+              items={baseItems}
+              trailing={trailingItem}
+              activeId={selectedId}
+              onSelect={handleSelect}
+              testId="gallery-underline-tabs-selected"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.hovered")}
+            </span>
+            <StampPreview preview="hover" selector='[data-underline-tab="agents"]'>
+              <UnderlineTabs
+                label={navLabel}
+                items={baseItems}
+                trailing={trailingItem}
+                activeId="overview"
+                onSelect={preventNav}
+                testId="gallery-underline-tabs-hovered"
+              />
+            </StampPreview>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.attention")}
+            </span>
+            <UnderlineTabs
+              label={navLabel}
+              items={attentionItems}
+              trailing={trailingItem}
+              activeId="overview"
+              onSelect={preventNav}
+              testId="gallery-underline-tabs-attention"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.trailing")}
+            </span>
+            <UnderlineTabs
+              label={navLabel}
+              items={baseItems}
+              trailing={trailingItem}
+              activeId="personal"
+              onSelect={preventNav}
+              testId="gallery-underline-tabs-trailing"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.narrow580")}
+            </span>
+            <div className="gallery-tab-frame-580 border border-line bg-surface">
+              <UnderlineTabs
+                label={navLabel}
+                items={attentionItems}
+                trailing={trailingItem}
+                activeId="overview"
+                onSelect={preventNav}
+                testId="gallery-underline-tabs-580"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.narrow320")}
+            </span>
+            <div className="gallery-tab-frame-320 border border-line bg-surface">
+              <UnderlineTabs
+                label={navLabel}
+                items={attentionItems}
+                trailing={trailingItem}
+                activeId="overview"
+                onSelect={preventNav}
+                testId="gallery-underline-tabs-320"
+              />
+            </div>
+          </div>
+        </div>
+      </Export>
+    </section>
+  );
+}
+
+function AdminComponentsGallery() {
+  const formatMessage = useFormatMessage();
+
+  return (
+    <section
+      className="flex flex-col gap-4 border-b border-line py-6"
+      data-testid="admin-components-gallery"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {formatMessage("common.galleryAdmin.heading")}
+      </h2>
+
+      <div className="flex flex-col gap-4 rounded-xl bg-sheet p-admin-body">
+        <div className="flex flex-col gap-2">
+          <span className="text-meta text-ink-muted">
+            {formatMessage("common.galleryAdmin.cardHeadLabel")}
+          </span>
+          <Export name="CardHead">
+            <div className="grid gap-4 md:grid-cols-2">
+              <Card className="flex flex-col gap-admin-card-gap p-card">
+                <CardHead
+                  icon={<Bot aria-hidden="true" />}
+                  title={formatMessage("common.galleryAdmin.cardHeadSampleTitle")}
+                  count={formatMessage("common.galleryAdmin.cardHeadCount")}
+                  trailing={
+                    <Button type="button" size="sm" variant="ghost">
+                      {formatMessage("common.galleryAdmin.cardHeadAction")}
+                      <ChevronRight aria-hidden="true" />
+                    </Button>
+                  }
+                  testId="gallery-card-head-button"
+                />
+              </Card>
+              <Card className="flex flex-col gap-admin-card-gap p-card">
+                <CardHead
+                  icon={<KeyRound aria-hidden="true" />}
+                  title={formatMessage("common.galleryTabs.tabModels")}
+                  trailing={<PermissionIndicator scope="operator" />}
+                  testId="gallery-card-head-permission"
+                />
+              </Card>
+            </div>
+          </Export>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-meta text-ink-muted">
+            {formatMessage("common.galleryAdmin.statusChipLabel")}
+          </span>
+          <Export name="StatusChip">
+            <Card className="flex flex-wrap items-center gap-2 p-card" data-testid="gallery-status-chips">
+              <StatusChip tone="ok" testId="gallery-status-chip-ok">
+                {formatMessage("common.galleryAdmin.toneOk")}
+              </StatusChip>
+              <StatusChip tone="warn" testId="gallery-status-chip-warn">
+                {formatMessage("common.galleryAdmin.toneWarn")}
+              </StatusChip>
+              <StatusChip tone="neutral" testId="gallery-status-chip-neutral">
+                {formatMessage("common.galleryAdmin.toneNeutral")}
+              </StatusChip>
+              <StatusChip tone="agent" testId="gallery-status-chip-agent">
+                {formatMessage("common.galleryAdmin.toneAgent")}
+              </StatusChip>
+              <StatusChip tone="danger" testId="gallery-status-chip-danger">
+                {formatMessage("common.galleryAdmin.toneDanger")}
+              </StatusChip>
+            </Card>
+          </Export>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-meta text-ink-muted">
+            {formatMessage("common.galleryAdmin.noticeBandLabel")}
+          </span>
+          <Card className="flex flex-col gap-admin-card-gap p-card" data-testid="gallery-notice-bands">
+            <InlineBanner
+              variant="band"
+              tone="warn"
+              message={formatMessage("common.galleryAdmin.noticeWarnMessage")}
+              detail={formatMessage("common.galleryAdmin.noticeWarnDetail")}
+              actionLabel={formatMessage("common.galleryAdmin.noticeWarnAction")}
+              onAction={() => undefined}
+              testId="gallery-notice-band-warn"
+            />
+            <InlineBanner
+              variant="band"
+              tone="neutral"
+              message={formatMessage("common.galleryAdmin.noticeNeutralMessage")}
+              detail={formatMessage("common.galleryAdmin.noticeNeutralDetail")}
+              actionLabel={formatMessage("common.galleryAdmin.noticeNeutralAction")}
+              onAction={() => undefined}
+              testId="gallery-notice-band-neutral"
+            />
+          </Card>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-meta text-ink-muted">
+            {formatMessage("common.galleryAdmin.permissionLabel")}
+          </span>
+          <Export name="PermissionIndicator">
+            <Card className="flex flex-wrap items-center gap-4 p-card" data-testid="gallery-permissions">
+              <PermissionIndicator scope="operator" testId="gallery-permission-operator" />
+              <PermissionIndicator scope="workspaceAdmin" testId="gallery-permission-workspace-admin" />
+            </Card>
+          </Export>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 창 부품 견본 (#7486, 모달 재디자인 M2 · M4).
+ * 보기(닫기 X · 왼쪽 위험 입구) · 입력(취소 초점 · X 0개) · 짧은 확인(여백 24 · 위험 확정) ·
+ * 긴 몸(스크롤 가장자리 선) 네 장면을 공용 부품 여섯 개로 그린다.
+ */
+function DialogComponentsGallery() {
+  const t = useFormatMessage();
+  return (
+    <section
+      className="flex flex-col gap-4 border-b border-line py-6"
+      data-testid="dialog-components-gallery"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {t("common.dialogGallery.heading")}
+      </h2>
+      <div className="grid gap-6 md:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-2" data-testid="gallery-dialog-view">
+          <span className="text-meta text-ink-muted">
+            {t("common.dialogGallery.viewLabel")}
+          </span>
+          <Dialog open modal={false}>
+            <OverlayCell className="w-full p-4">
+              {(host) => (
+                <>
+                  <div
+                    data-gallery-replica="DialogOverlay"
+                    className="absolute inset-0 bg-scrim scrim-blur layer-overlay-scrim"
+                  />
+                  <DialogContent
+                    container={host}
+                    className="relative left-auto top-auto mx-auto translate-x-0"
+                    onOpenAutoFocus={preventAutoFocus}
+                  >
+                    <DialogHeader
+                      data-gallery-export="DialogHeader"
+                      icon={<Terminal aria-hidden="true" />}
+                      title={t("common.dialogGallery.viewTitle")}
+                      chip={<StatusChip tone="neutral">{t("auth.devAccessKind.card")}</StatusChip>}
+                      description={t("common.dialogGallery.viewDescription")}
+                      showClose
+                    />
+                    <DialogBody data-gallery-export="DialogBody">
+                      <DialogFacts
+                        data-gallery-export="DialogFacts"
+                        items={[
+                          {
+                            icon: <Terminal aria-hidden="true" />,
+                            label: t("settings.devAccess.fieldTool"),
+                            value: t("common.dialogGallery.factToolClaude"),
+                          },
+                          {
+                            icon: <Hash aria-hidden="true" />,
+                            label: t("workItems.field.channel"),
+                            value: t("common.dialogGallery.factAllChannels"),
+                          },
+                          {
+                            icon: <Clock aria-hidden="true" />,
+                            label: t("settings.devAccess.factLastUsed"),
+                            value: t("common.dialogGallery.factHoursAgo"),
+                          },
+                          {
+                            icon: <CalendarClock aria-hidden="true" />,
+                            label: t("settings.devAccess.fieldExpiry"),
+                            value: t("auth.devAccessExpiry.daysAway", { days: 27 }),
+                          },
+                        ]}
+                      />
+                      <DialogGroup
+                        data-gallery-export="DialogGroup"
+                        title={t("teamAi.helper.rolesHeading")}
+                        summary={t("common.dialogScope.summary", { available: 3, blocked: 1 })}
+                        after={
+                          <div className="flex min-w-0 flex-col gap-1 px-1 text-meta">
+                            <p className="flex min-w-0 items-start gap-1 text-warn">
+                              <Lock aria-hidden="true" className="mt-1 size-3 shrink-0" />
+                              <span className="min-w-0 break-keep">
+                                {t("common.dialogGallery.blockedReason")}
+                              </span>
+                            </p>
+                            <p className="flex min-w-0 items-start gap-1 text-ink-muted">
+                              <Minus aria-hidden="true" className="mt-1 size-3 shrink-0" />
+                              <span className="min-w-0 break-keep">
+                                {t("common.dialogScope.unselected", {
+                                  items: t("common.dialogGallery.unselectedSample"),
+                                })}
+                              </span>
+                            </p>
+                          </div>
+                        }
+                      >
+                        <div className="flex min-w-0 flex-col gap-2 p-3">
+                          <span className="flex items-center gap-1 text-meta font-semibold text-ink-muted">
+                            <Eye aria-hidden="true" className="size-3 text-icon" />
+                            {t("timeline.workRecord.kindRead")}
+                          </span>
+                          <div className="flex min-w-0 flex-wrap gap-2">
+                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                              <MessageSquare aria-hidden="true" className="size-4 shrink-0 text-icon" />
+                              {t("common.dialogScope.readChannels")}
+                            </span>
+                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                              <Search aria-hidden="true" className="size-4 shrink-0 text-icon" />
+                              {t("sidebar.tab.search")}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex min-w-0 flex-col gap-2 p-3">
+                          <span className="flex items-center gap-1 text-meta font-semibold text-ink-muted">
+                            <Pencil aria-hidden="true" className="size-3 text-icon" />
+                            {t("common.dialogGroup.write")}
+                          </span>
+                          <div className="flex min-w-0 flex-wrap gap-2">
+                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                              <Send aria-hidden="true" className="size-4 shrink-0 text-icon" />
+                              {t("chat.composer.send")}
+                            </span>
+                            <span className="inline-flex min-h-control-sm items-center gap-1 rounded-md bg-warn-soft px-2 text-label font-medium text-warn">
+                              <Lock aria-hidden="true" className="size-4 shrink-0 text-warn" />
+                              {t("common.dialogScope.react")}
+                            </span>
+                          </div>
+                        </div>
+                      </DialogGroup>
+                    </DialogBody>
+                    <DialogFooter
+                      data-gallery-export="DialogFooter"
+                      dangerEntry={{
+                        label: t("common.dialogGallery.viewDeleteAction"),
+                        onClick: () => undefined,
+                      }}
+                    />
+                  </DialogContent>
+                </>
+              )}
+            </OverlayCell>
+          </Dialog>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-2" data-testid="gallery-dialog-input">
+          <span className="text-meta text-ink-muted">
+            {t("common.dialogGallery.inputLabel")}
+          </span>
+          <Dialog open modal={false}>
+            <OverlayCell className="w-full p-4">
+              {(host) => (
+                <>
+                  <div
+                    data-gallery-replica="DialogOverlay"
+                    className="absolute inset-0 bg-scrim scrim-blur layer-overlay-scrim"
+                  />
+                  <DialogContent
+                    container={host}
+                    className="relative left-auto top-auto mx-auto translate-x-0"
+                    onOpenAutoFocus={preventAutoFocus}
+                  >
+                    <DialogHeader
+                      icon={<Hash aria-hidden="true" />}
+                      title={t("channels.create.title")}
+                      description={t("channels.create.description")}
+                    />
+                    <DialogBody>
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <label
+                          htmlFor="gallery-dialog-channel-name"
+                          className="text-meta font-medium text-ink-muted"
+                        >
+                          {t("channels.create.nameLabel")}
+                        </label>
+                        <Input
+                          id="gallery-dialog-channel-name"
+                          readOnly
+                          value={t("channels.nameRule.placeholder")}
+                        />
+                      </div>
+                      <DialogGroup title={t("channels.create.visibilityLabel")}>
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 text-label text-ink">
+                          <span>{t("channels.create.public")}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 text-label text-ink-muted">
+                          <span>{t("channels.create.private")}</span>
+                        </div>
+                      </DialogGroup>
+                    </DialogBody>
+                    <DialogFooter
+                      cancelLabel={t("common.action.cancel")}
+                      onCancel={() => undefined}
+                      primaryLabel={t("channels.create.title")}
+                      onPrimary={() => undefined}
+                    />
+                  </DialogContent>
+                </>
+              )}
+            </OverlayCell>
+          </Dialog>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-2" data-testid="gallery-dialog-confirm">
+          <span className="text-meta text-ink-muted">
+            {t("common.dialogGallery.confirmLabel")}
+          </span>
+          <Dialog open modal={false}>
+            <OverlayCell className="w-full p-4">
+              {(host) => (
+                <>
+                  <div
+                    data-gallery-replica="DialogOverlay"
+                    className="absolute inset-0 bg-scrim scrim-blur layer-overlay-scrim"
+                  />
+                  <DialogContent
+                    container={host}
+                    role="alertdialog"
+                    className="relative left-auto top-auto mx-auto translate-x-0"
+                    onOpenAutoFocus={preventAutoFocus}
+                  >
+                    <DialogHeader
+                      icon={<User aria-hidden="true" />}
+                      title={t("directory.lifecycle.removeTitle", {
+                        name: galleryMember().displayName,
+                      })}
+                      description={t("directory.lifecycle.removeLeaves")}
+                    />
+                    <DialogFooter
+                      cancelLabel={t("directory.lifecycle.cancel")}
+                      onCancel={() => undefined}
+                      primaryLabel={t("directory.lifecycle.removeAction")}
+                      primaryTone="destructive"
+                      onPrimary={() => undefined}
+                    />
+                  </DialogContent>
+                </>
+              )}
+            </OverlayCell>
+          </Dialog>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-2" data-testid="gallery-dialog-scroll">
+          <span className="text-meta text-ink-muted">
+            {t("common.dialogGallery.scrollLabel")}
+          </span>
+          <Dialog open modal={false}>
+            <OverlayCell className="w-full p-4">
+              {(host) => (
+                <>
+                  <div
+                    data-gallery-replica="DialogOverlay"
+                    className="absolute inset-0 bg-scrim scrim-blur layer-overlay-scrim"
+                  />
+                  <DialogContent
+                    container={host}
+                    className="gallery-dialog-scroll-panel relative left-auto top-auto mx-auto translate-x-0"
+                    onOpenAutoFocus={preventAutoFocus}
+                  >
+                    <DialogHeader
+                      icon={<Bot aria-hidden="true" />}
+                      iconTone="agent"
+                      title={t("common.dialogGallery.scrollTitle")}
+                      description={t("common.dialogGallery.scrollDescription")}
+                    />
+                    <DialogBody>
+                      <DialogFacts
+                        items={[
+                          {
+                            icon: <User aria-hidden="true" />,
+                            label: t("memoryGrantsAdmin.field.owner"),
+                            value: t("memoryGrantsAdmin.value.noOwner"),
+                            muted: true,
+                            chip: (
+                              <StatusChip tone="warn">{t("memoryGrants.kind.pending")}</StatusChip>
+                            ),
+                          },
+                          {
+                            icon: <Globe aria-hidden="true" />,
+                            label: t("memoryGrantsAdmin.field.destination"),
+                            value: t("memoryGrants.place.externalConnection"),
+                          },
+                          {
+                            icon: <KeyRound aria-hidden="true" />,
+                            label: t("memoryGrantsAdmin.field.model"),
+                            value: t("memoryGrants.license.externalRuntime"),
+                          },
+                          {
+                            icon: <Users aria-hidden="true" />,
+                            label: t("memoryGrantsAdmin.field.callableBy"),
+                            value: t("memoryGrants.callable.teammates"),
+                          },
+                        ]}
+                      />
+                      <DialogGroup title={t("common.dialogGroup.whenEnabled")}>
+                        <DialogNote data-gallery-export="DialogNote" kind="send">
+                          <span>{t("common.dialogGroup.sends")}</span>
+                          <div className="flex min-w-0 flex-wrap gap-2">
+                            <span className="inline-flex min-h-control-sm items-center rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                              {t("common.dialogScope.memoryItems")}
+                            </span>
+                            <span className="inline-flex min-h-control-sm items-center rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                              {t("timeline.card.summary")}
+                            </span>
+                            <span className="inline-flex min-h-control-sm items-center rounded-md border border-line bg-surface px-2 text-label font-medium text-ink">
+                              {t("common.dialogScope.memoryEvidence")}
+                            </span>
+                          </div>
+                        </DialogNote>
+                        <DialogNote kind="unknown">
+                          {t("memoryGrantsAdmin.confirm.outsideUnconfirmed")}
+                        </DialogNote>
+                        <DialogNote kind="wait">
+                          {t("memoryGrantsAdmin.confirm.outsideOperatorOff")}
+                        </DialogNote>
+                        <DialogNote kind="scope">
+                          {t("memoryGrantsAdmin.confirm.outsideOwnerOnly")}
+                        </DialogNote>
+                        <DialogNote kind="scope">
+                          {t("common.dialogGallery.longBodyHint")}
+                        </DialogNote>
+                      </DialogGroup>
+                    </DialogBody>
+                    <DialogFooter
+                      footnote={t("memoryGrantsAdmin.confirm.offFooter")}
+                      footnoteIcon={<Power aria-hidden="true" />}
+                      cancelLabel={t("common.action.cancel")}
+                      onCancel={() => undefined}
+                      primaryLabel={t("memoryGrantsAdmin.confirm.submit")}
+                      onPrimary={() => undefined}
+                    />
+                  </DialogContent>
+                </>
+              )}
+            </OverlayCell>
+          </Dialog>
+        </div>
+      </div>
+    </section>
   );
 }

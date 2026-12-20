@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createAgent, type CreateAgentInput, type CreatedAgent } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { createAgentFailure, type CreateAgentFailure } from "./createModel";
 
 // =============================================================================
@@ -29,6 +30,7 @@ export interface CreateAgentHandle {
 
 export function useCreateAgent(): CreateAgentHandle {
   const { workspaceId } = useSession();
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<CreateAgentFailure | null>(null);
@@ -42,13 +44,13 @@ export function useCreateAgent(): CreateAgentHandle {
         await client.invalidateQueries({ queryKey: ["roster", workspaceId] });
         return created;
       } catch (error) {
-        setFailure(createAgentFailure(error));
+        setFailure(createAgentFailure(formatMessage, error));
         return null;
       } finally {
         setPending(false);
       }
     },
-    [workspaceId, client]
+    [workspaceId, client, formatMessage]
   );
 
   return {

@@ -22,9 +22,14 @@
 
 import { ApiError } from "../../lib/api";
 import { fetchWithDeadline } from "../../lib/http";
-import { absoluteApiBase, apiBase, coreSession } from "../../runtime/host";
+import { absoluteApiBase } from "../../runtime/host";
+import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import { arrayField, responseRecord } from "../../lib/wire";
 import { parseRoleLabels, type RoleLabels } from "../directory/model";
+import {
+  parseWorkspaceDefaultAppearance,
+  type WorkspaceDefaultAppearance,
+} from "../../design/workspaceDefaultAppearance";
 
 // Same deadline as the shared client (MOMO-609): settings is where someone
 // re-points a device at another server, so an address that answers nothing has
@@ -41,9 +46,9 @@ export async function settingsRequest<T>(
 ): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
-  const token = coreSession().getAccessToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetchWithDeadline(`${apiBase()}${path}`, { ...init, headers });
+  const bound = bindCredential();
+  if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
+  const res = await fetchWithDeadline(credentialUrl(bound, path), { ...init, headers });
   if (!res.ok) {
     const body = res.jsonOrNull<{ error?: { message?: string; code?: unknown } }>();
     // `error.code` rides along (#3042): a refusal the panel has to answer with a
@@ -573,6 +578,11 @@ export interface WorkspaceIdentity {
    * 생긴다(D4 위반). 그래서 참으로 명시된 경우만 켬이다.
    */
   subscriptionAgentsEnabled: boolean;
+  /**
+   * Member-readable projection of `workspace.settings.default_appearance`
+   * (ADR-0174 증보 2026-11-30 W2, #6656). Omitted when unset or empty.
+   */
+  defaultAppearance?: WorkspaceDefaultAppearance;
 }
 
 export function createWorkspace(
@@ -600,8 +610,10 @@ export async function fetchWorkspace(
     welcomeAgentMemberId?: unknown;
     welcomePrompt?: unknown;
     subscriptionAgentsEnabled?: unknown;
+    defaultAppearance?: unknown;
   };
-  return {
+  const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
+  const normalized: WorkspaceIdentity = {
     ...workspace,
     roleLabels: parseRoleLabels(raw.roleLabels),
     welcomeAgentMemberId:
@@ -609,6 +621,9 @@ export async function fetchWorkspace(
     welcomePrompt: typeof raw.welcomePrompt === "string" ? raw.welcomePrompt : "",
     subscriptionAgentsEnabled: raw.subscriptionAgentsEnabled === true,
   };
+  if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;
+  else delete normalized.defaultAppearance;
+  return normalized;
 }
 
 /**
@@ -633,8 +648,10 @@ export async function renameWorkspace(
     welcomeAgentMemberId?: unknown;
     welcomePrompt?: unknown;
     subscriptionAgentsEnabled?: unknown;
+    defaultAppearance?: unknown;
   };
-  return {
+  const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
+  const normalized: WorkspaceIdentity = {
     ...workspace,
     roleLabels: parseRoleLabels(raw.roleLabels),
     welcomeAgentMemberId:
@@ -642,6 +659,9 @@ export async function renameWorkspace(
     welcomePrompt: typeof raw.welcomePrompt === "string" ? raw.welcomePrompt : "",
     subscriptionAgentsEnabled: raw.subscriptionAgentsEnabled === true,
   };
+  if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;
+  else delete normalized.defaultAppearance;
+  return normalized;
 }
 
 /**
@@ -656,6 +676,7 @@ export function patchWorkspaceSettings(
     role_labels?: RoleLabels | null;
     welcome_agent_member_id?: string | null;
     welcome_prompt?: string;
+    default_appearance?: WorkspaceDefaultAppearance | null;
   }
 ): Promise<unknown> {
   return settingsRequest<unknown>(
@@ -762,4 +783,35 @@ export function fetchUsageSummary(
  */
 export function fetchProviderQuotaSnapshots(): Promise<unknown> {
   return settingsRequest<unknown>("/v1/provider/quota-snapshots");
+}
+
+// --- 워크스페이스 도구 프로필: GET /v1/workspaces/{ws}/work-tool-profiles ----
+
+export interface WorkToolProfileSummary {
+  readonly toolKey: string;
+  readonly enabled: boolean;
+}
+
+/**
+ * Read the workspace's tool profiles (ADR-0130 D3 · ADR-0193 D24 step 7).
+ * On the current server (`routes/work_tool_profiles.rs`), human admins/owners
+ * receive every row (`enabled: true|false`) and non-admin members receive 403.
+ */
+export async function fetchWorkToolProfiles(
+  workspaceId: string
+): Promise<WorkToolProfileSummary[]> {
+  const res = await settingsRequest<unknown>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/work-tool-profiles`,
+    { cache: "no-store" }
+  );
+  const rows = arrayField(res, "workToolProfiles");
+  if (rows === null) return [];
+  const profiles: WorkToolProfileSummary[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const record = row as Record<string, unknown>;
+    if (typeof record.toolKey !== "string" || typeof record.enabled !== "boolean") continue;
+    profiles.push({ toolKey: record.toolKey, enabled: record.enabled });
+  }
+  return profiles;
 }

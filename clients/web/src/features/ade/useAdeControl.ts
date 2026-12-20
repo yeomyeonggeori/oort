@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
-import { UNKNOWN_AGENT_NAME } from "@momo/core/features/agents/turnCopy";
+import { unknownAgentName } from "@momo/core/features/agents/turnCopy";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   adeCounts,
   adeItems,
@@ -87,6 +88,7 @@ export function useAdeControl(
   const { directory } = useDirectory(workspaceId);
   const sessionsQuery = useWorkSessions(workspaceId, ADE_SESSION_POLL_MS, sessionsEnabled);
   const hostsQuery = useWorkHosts(workspaceId, undefined, sessionsEnabled);
+  const formatMessage = useFormatMessage();
   const signals = useAgentWorkingSignals();
   const approvalWaits = useApprovalWaits();
   const nowMs = useTickingNow(clockAlways || signals.size > 0);
@@ -106,11 +108,16 @@ export function useAdeControl(
       const turns = [...withApprovalWaits(signals, approvalWaits, nowMs).values()].filter(
         (signal) => !isStaleSignal(signal, nowMs)
       );
-      return adeItems(sessions ?? [], hosts, turns, (memberId) =>
-        memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME)
+      const fallbackName = unknownAgentName(formatMessage);
+      return adeItems(
+        sessions ?? [],
+        hosts,
+        turns,
+        (memberId) => memberNameParts(directory, memberId, fallbackName),
+        formatMessage
       );
     },
-    [sessions, hosts, signals, approvalWaits, directory, nowMs]
+    [sessions, hosts, signals, approvalWaits, directory, nowMs, formatMessage]
   );
 
   const refetch = sessionsQuery.refetch;

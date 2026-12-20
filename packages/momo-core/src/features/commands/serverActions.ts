@@ -20,7 +20,7 @@
 // =============================================================================
 
 import { fetchWithDeadline, type HttpResponse } from "../../lib/http";
-import { apiBase, coreSession } from "../../runtime/host";
+import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 
 /** ADR-0186 D3의 위험 등급. 레지스트리가 정하고 에이전트는 못 바꾼다. */
 export type ActionRisk = "none" | "approval";
@@ -125,10 +125,10 @@ export async function fetchActionsCatalog(
   let response: HttpResponse;
   try {
     const headers = new Headers({ Accept: "application/json" });
-    const token = coreSession().getAccessToken();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const bound = bindCredential();
+    if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
     response = await fetchWithDeadline(
-      `${apiBase()}/v1/workspaces/${encodeURIComponent(workspaceId)}/actions`,
+      credentialUrl(bound, `/v1/workspaces/${encodeURIComponent(workspaceId)}/actions`),
       { method: "GET", headers }
     );
   } catch {

@@ -1,4 +1,10 @@
+import {
+  decideCameraPhotoResize,
+  type ImageDimensions,
+} from '@momo/core/features/attachments/imageSanitizePolicy';
 import {MAX_ATTACHMENTS_PER_MESSAGE} from '@momo/core/features/attachments/model';
+
+import type { MessageService } from '@momo/core/i18n';
 
 import type {PickedAttachmentFile} from './picker';
 
@@ -33,6 +39,8 @@ export interface PhotoAsset {
   height: number;
   /** 촬영 시각(ms). 낭독용 날짜에만 쓴다. */
   creationTimeMs: number;
+  /** OS 앨범이 알려 준 스크린샷 여부(#7346). */
+  isScreenshot?: boolean;
 }
 
 export interface PhotoPage {
@@ -43,7 +51,7 @@ export interface PhotoPage {
 }
 
 /** 파일로 바꾸다 실패한 이유. 화면이 말하는 문장이 갈린다. */
-export type PhotoResolveReason = 'unavailable' | 'cloud';
+type PhotoResolveReason = 'unavailable' | 'cloud';
 
 export class PhotoResolveError extends Error {
   constructor(readonly reason: PhotoResolveReason) {
@@ -104,7 +112,7 @@ export function photoRoom(draftCount: number): number {
   return Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - draftCount);
 }
 
-export interface SelectionResult {
+interface SelectionResult {
   next: string[];
   /** 상한 때문에 더하지 못했다. 화면이 이유를 말한다. */
   blocked: boolean;
@@ -139,10 +147,13 @@ export function clampSelection(selected: readonly string[], room: number): strin
 // ---- 낭독용 날짜 -------------------------------------------------------------
 
 /** 「10월 21일」. `Intl` 에 기대지 않는다(Hermes 의 로케일 지원은 빌드마다 다르다). */
-export function photoDateLabel(creationTimeMs: number): string | null {
+export function photoDateLabel(
+  formatMessage: MessageService['formatMessage'],creationTimeMs: number): string | null {
   if (!Number.isFinite(creationTimeMs) || creationTimeMs <= 0) return null;
   const date = new Date(creationTimeMs);
-  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+  return formatMessage('attachments.photoCard.dateLabel', {
+    month:date.getMonth() + 1,
+    day:date.getDate()});
 }
 
 // ---- 자산 → 파일 ------------------------------------------------------------
@@ -196,7 +207,7 @@ export function jpegName(filename: string): string {
 }
 
 /** 파일 이름이 없는 자산(드물다)의 이름. */
-export function fallbackName(asset: PhotoAsset, extension: string): string {
+function fallbackName(asset: PhotoAsset, extension: string): string {
   return `photo-${asset.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 8) || 'asset'}.${
     extension === '' ? 'jpg' : extension
   }`;
@@ -211,8 +222,8 @@ export interface PhotoFileGateway {
   ): Promise<{localUri?: string | null; isNetworkAsset?: boolean}>;
   /** 원본을 앱 캐시로 복사한다(보관함 파일을 업로드 시점까지 붙들지 않는다). */
   copyToCache(uri: string, extension: string): Promise<string>;
-  /** 이미지를 JPEG 로 다시 쓴다. 결과는 앱 캐시의 새 파일이다. */
-  toJpeg(uri: string): Promise<string>;
+  /** 이미지를 JPEG 로 다시 쓴다. 결과는 앱 캐시의 새 파일이다. `resize`가 있으면 함께 줄인다. */
+  toJpeg(uri: string, resize?: ImageDimensions): Promise<string>;
   /** 파일 크기. 모르면 null. */
   sizeOf(uri: string): number | null;
 }
@@ -250,7 +261,18 @@ export async function resolvePhotoWith(
   let name: string;
   let mime: string;
   if (needsJpeg(extension)) {
-    uri = await gateway.toJpeg(source);
+    const decision = decideCameraPhotoResize({
+      platform: 'mobile',
+      source: 'library',
+      format: 'heic',
+      isScreenshot: asset.isScreenshot === true,
+      width: asset.width,
+      height: asset.height,
+    });
+    const resize = decision.shouldResize
+      ? {width: decision.targetWidth, height: decision.targetHeight}
+      : undefined;
+    uri = resize !== undefined ? await gateway.toJpeg(source, resize) : await gateway.toJpeg(source);
     name = jpegName(baseName);
     mime = 'image/jpeg';
   } else {
@@ -265,5 +287,7 @@ export async function resolvePhotoWith(
     mime,
     sizeBytes: measured ?? 0,
     sizeKnown: measured !== null,
+    uploadSource: 'library',
+    ...(asset.isScreenshot === true ? {isScreenshot: true} : {}),
   };
 }

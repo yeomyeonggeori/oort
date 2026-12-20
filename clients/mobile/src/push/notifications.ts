@@ -21,7 +21,8 @@ import {
   threadRootId,
   type PushEnvelope,
 } from './envelope';
-import {nativeApprovalHandlerAttached} from './native';
+import {nativeApprovalHandlerAttached, nativeReplyOutcome} from './native';
+import {dismissReplyLine} from './queuedReplies';
 
 // =============================================================================
 // expo-notifications wiring (goal RN-N1, ADR-0137 D7 정오 5항).
@@ -35,8 +36,10 @@ import {nativeApprovalHandlerAttached} from './native';
 // `EmitterModule.definition()`'s OnCreate. That is what forwards responses to
 // this file. Verified in 57.0.8 sources; see the PR for the full note.
 //
-// Because the emitter already delivers `actionIdentifier` to JS, 답장 and the
-// body tap need NO native delegate of their own. 승인·거절 are the exception
+// Because the emitter already delivers `actionIdentifier` to JS, the body tap
+// needs NO native delegate of its own. 답장 is kept natively too since #6036 (the
+// emitter is not there for a process woken in the background without JS; see
+// `queuedReplies.ts`), and 승인·거절 are the original exception
 // (#3931, ADR-0204 D6). `NotificationCenterManager.userNotificationCenter(_:didReceive:)`
 // calls the system completion handler UNCONDITIONALLY after polling its delegates
 // (NotificationCenterManager.swift:116-124), so a process woken for a lock-screen
@@ -73,7 +76,7 @@ export type PushPermission = 'granted' | 'denied' | 'undetermined';
  */
 export type PushGate = 'granted' | 'ask' | 'settled';
 
-export function pushGateFrom(
+function pushGateFrom(
   settings: Parameters<typeof shouldAskNotifications>[0],
 ): PushGate {
   if (settings.granted) return 'granted';
@@ -112,7 +115,7 @@ export async function fetchApnsToken(): Promise<string | null> {
   return hex === '' ? null : hex;
 }
 
-export type PushActionResult =
+type PushActionResult =
   | {kind: 'opened'; envelope: PushEnvelope | null}
   | {
       kind: 'decided';
@@ -137,7 +140,7 @@ export type PushActionResult =
   | {kind: 'ignored'; reason: string}
   | {kind: 'failed'; reason: string};
 
-export interface PushActionContext {
+interface PushActionContext {
   /** The workspace this device is signed into RIGHT NOW. */
   signedInWorkspaceId: string;
 }
@@ -176,7 +179,7 @@ export async function decideFromNotification(
     clientDecisionId,
   );
   if (outcome.kind === 'error') {
-    return {kind: 'failed', reason: outcome.errorCopy ?? 'decision failed'};
+    return {kind: 'failed', reason: outcome.errorCopy ?? outcome.errorKey ?? 'decision failed'};
   }
   // 기록됐든 이미 결정돼 있든 이 승인은 끝났다. 걷는 일이 실패해도 결정의 결과는
   // 바뀌지 않으므로(`dismissApprovalNotifications`는 던지지 않는다) 기다리되 묻지 않는다.
@@ -231,12 +234,21 @@ export async function handlePushResponse(
   // 승인·거절은 iOS 에서 네이티브 처리기가 혼자 맡는다 (#3931, ADR-0204 D6). 같은 버튼을
   // JS 도 보내면 결정이 두 번 간다(멱등 키가 서로 달라 하나는 409 로 끝나지만, 두 요청이
   // 서로를 앞지르는 경주가 된다). 처리기가 **붙어 있을 때만** 물러난다 — 이유는
-  // `native.ts` 에 있다. 답장은 그대로 JS 의 몫이다.
+  // `native.ts` 에 있다.
   if (
     (action === PUSH_ACTION.approve || action === PUSH_ACTION.reject) &&
     nativeApprovalHandlerAttached()
   ) {
     return {kind: 'ignored', reason: 'approval buttons are answered natively'};
+  }
+  // 답장도 iOS 에서 처리기가 **이 응답을 남겼으면** 여기서 보내지 않는다 (#6036 · #6092). 처리기는 응답을 받은 그
+  // 자리에서 앱 전용 보관 목록에 남기고, 보내기는 그 목록을 비우는 `queuedReplies.ts` 한 길이 한다 — 같은 열쇠로,
+  // 한 번만. 여기서도 보내면 열쇠가 다른 같은 글이 하나 더 간다. 남기지 못했으면(세션 항목이 없었다 · 저장이
+  // 실패했다) 아래에서 예전처럼 보낸다. 묻는 것은 처리기가 이 응답에 한 일이다(`nativeReplyOutcome`).
+  const replyOutcome =
+    action === PUSH_ACTION.quickReply ? nativeReplyOutcome(response.notification.request.identifier) : null;
+  if (replyOutcome === 'kept') {
+    return {kind: 'ignored', reason: 'replies are kept natively and sent from the list'};
   }
 
   if (!envelope) {
@@ -299,6 +311,11 @@ export async function handlePushResponse(
             crypto.randomUUID(),
             text,
           );
+        }
+        // 처리기가 남기지 못해 「답장을 보내지 못했어요」 줄을 올린 응답이다. 글은 방금 갔으니 그 줄을 걷는다 — 보낸
+        // 글에 못 보냈다고 말하면 사람이 한 번 더 보낸다(#6036 보안 검수 r1 M1 ㉮).
+        if (replyOutcome === 'notKept') {
+          await dismissReplyLine(response.notification.request.identifier);
         }
         return {kind: 'replied'};
       } catch (cause) {

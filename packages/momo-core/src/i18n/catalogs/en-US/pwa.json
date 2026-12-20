@@ -1,0 +1,7 @@
+{
+  "pwa.update.ready": "A new version is ready.",
+  "pwa.update.reloadNow": "Reload now",
+  "pwa.install.iosShareHint": "Choose 'Add to Home Screen' from the Share menu to open without the address bar.",
+  "pwa.install.fullscreenHint": "Add to your Home Screen to open full screen without the address bar.",
+  "pwa.install.addAction": "Add to Home Screen"
+}

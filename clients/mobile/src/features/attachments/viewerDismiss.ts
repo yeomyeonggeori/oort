@@ -97,12 +97,12 @@ export type ViewerDragInput =
   | {kind: 'down'; touches: number; point: DragPoint}
   | {kind: 'move'; touches: number; point: DragPoint};
 
-export interface ViewerDragContext {
+interface ViewerDragContext {
   /** 쓸어 닫기가 켜져 있는가. 확대 중이면 거짓이다(#4769 — `AttachmentViewer` 가 넘긴다). */
   enabled: boolean;
 }
 
-export interface ViewerDragResult {
+interface ViewerDragResult {
   state: ViewerDragState;
   /** 이 이동으로 뷰어가 손가락을 가져가는가(또는 이미 가져갔는가). */
   claims: boolean;

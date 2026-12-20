@@ -3,6 +3,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "@/lib/coreHost";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { agentCardModel } from "@momo/core/features/timeline/agentCardModel";
@@ -22,6 +24,7 @@ import { AgentCard } from "./AgentCard";
 // `code` 를 한 패치로 함께 고친다.
 // =============================================================================
 
+const ko = await koreanLocale();
 const WORKSPACE_ID = "00000000-0000-7000-8000-000000000001";
 const CHANNEL_ID = "00000000-0000-7000-8000-000000000201";
 const ME = "00000000-0000-7000-8000-0000000001ff";
@@ -88,7 +91,7 @@ function mount(messages: Message[]): HTMLElement {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => { root?.render(createElement(SessionProvider, { value: sessionValue() }, ...cards)); });
+  act(() => { root?.render(createElement(LocaleProvider, { locale: ko, children: createElement(SessionProvider, { value: sessionValue() }, ...cards) })); });
   return host;
 }
 

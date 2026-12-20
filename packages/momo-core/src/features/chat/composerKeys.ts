@@ -33,11 +33,11 @@
 //
 // The first order is caught by `composing` (KeyboardEvent.isComposing, with
 // `keyCode === 229` as the legacy spelling some engines still use). The second
-// order is caught by `justComposed`: the caller raises it on `compositionend`
-// and lowers it on the next `keyup`, so it covers exactly the one keydown that
-// can sit between a composition ending and the key being released, and nothing
-// after it. No timers, so a fast typist cannot outrun it and a slow one cannot
-// be stranded by it.
+// order is caught by `justComposed`: the caller stamps `compositionend` and
+// treats it as active only within `JUST_COMPOSED_WINDOW_MS` (and clears it on
+// `keyup` / `blur` / other keys), so a composition that ends without a keyup
+// (mouse-selecting a candidate, dictation) cannot leave the guard stuck and
+// swallow the next deliberate keystroke (#6474).
 //
 // Arrow/Escape/Tab carry the same exception for the same reason: while a
 // composition is open those keys drive the IME's own candidate UI.
@@ -328,6 +328,32 @@ export function messageEditorKeyIntent(
  */
 export function keyKeepsCompositionGuard(key: string): boolean {
   return key === "Enter" || key === "Tab";
+}
+
+/**
+ * WebKit(Tauri WKWebView)에서 `compositionend` 직후 같은 키 입력의 `keydown`이
+ * 뒤따르는 짧은 시간 창(ms) (#6474).
+ *
+ * 같은 키 입력의 `compositionend` → `keydown`은 같은 이벤트 턴(0~수 ms) 안에
+ * 들어오고, 후보 창을 마우스로 고르거나 받아쓰기처럼 키 입력 없이 조합이 끝난 뒤
+ * 사람이 따로 Esc·Enter를 누르기까지는 훨씬 오래 걸린다. 이 창이 지나면
+ * 「방금 조합을 끝냄」 표지가 스스로 만료돼 다음 진짜 키를 삼키지 않는다.
+ */
+export const JUST_COMPOSED_WINDOW_MS = 50;
+
+/**
+ * `compositionend` 시각(`endedAtMs`)이 지금(`nowMs`)으로부터 짧은 창 안에 있는가 (#6474).
+ * 공용 입력(`Input`)과 컴포저(`Composer` · `ThreadComposer` · `MessageEditor`)가
+ * 같은 규칙을 한 곳에서 읽는다.
+ */
+export function isWithinJustComposedWindow(
+  endedAtMs: number | null,
+  nowMs: number,
+  windowMs: number = JUST_COMPOSED_WINDOW_MS
+): boolean {
+  if (endedAtMs === null) return false;
+  const elapsed = nowMs - endedAtMs;
+  return elapsed >= 0 && elapsed < windowMs;
 }
 
 /**

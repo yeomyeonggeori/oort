@@ -60,7 +60,7 @@ export function hasUnread(readStates: readonly ReadState[]): boolean {
   return readStates.some(state => composedUnreadCount(state) > 0);
 }
 
-export interface PhoneNeedsMe extends NeedsMe {
+interface PhoneNeedsMe extends NeedsMe {
   /** 홈 탭의 안 읽음 점. */
   homeUnread: boolean;
 }

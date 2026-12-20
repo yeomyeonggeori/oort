@@ -1,9 +1,10 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import {measureComposerText} from './fixtures/composerMeasurement';
 import {
-  composerFieldLabel,
-  composerPlaceholder,
-  composerPlaceholderClauses,
-  MENTION_AFFORDANCE,
+  composerFieldLabel as composerFieldLabelWith,
+  composerPlaceholder as composerPlaceholderWith,
+  composerPlaceholderClauses as composerPlaceholderClausesWith,
+  MENTION_AFFORDANCE_KEY,
 } from '@momo/core/features/chat/composerCopy';
 import type {RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
@@ -24,7 +25,7 @@ import {
   composerCollapsedHeight,
   COMPOSER_MAX_ROWS,
   PILL_CHROME,
-  COMPOSER_OFFLINE_COPY,
+  COMPOSER_OFFLINE_KEY,
   INPUT_CHROME,
   INPUT_CHROME_X,
   mentionRowHeight,
@@ -51,14 +52,28 @@ import {
 } from '../src/features/conversation/drafts';
 import {__setNonSecretStore, NON_SECRET_KEYS} from '../src/storage/kv';
 
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n';
+import {createMessageCopy} from '@momo/core/testkit';
+
+// 컴포저 문장은 사전(`chat.json`)에 있다(#6058). 폰은 공급자 밖에서 한국어로 물러나므로 이 시험은 제품과 같은 한국어 생성물로 풀어
+// 예전 한국어 문장을 그대로 단정한다.
+const {formatMessage: koFormat} = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog});
+const koCopy = createMessageCopy({messageLocale: 'ko-KR', catalog: koCatalog});
+type Tail<T extends unknown[]> = T extends [unknown, ...infer R] ? R : never;
+const COMPOSER_OFFLINE_COPY = koCopy(COMPOSER_OFFLINE_KEY);
+const MENTION_AFFORDANCE = koCopy(MENTION_AFFORDANCE_KEY);
+const composerPlaceholder = (...args: Tail<Parameters<typeof composerPlaceholderWith>>) => composerPlaceholderWith(koFormat, ...args);
+const composerPlaceholderClauses = (...args: Tail<Parameters<typeof composerPlaceholderClausesWith>>) => composerPlaceholderClausesWith(koFormat, ...args);
+const composerFieldLabel = (...args: Tail<Parameters<typeof composerFieldLabelWith>>) => composerFieldLabelWith(koFormat, ...args);
+
 // =============================================================================
 // U4-f 폰 — 쓰던 글은 사라지지 않고, 못 보낼 때는 못 보낸다고 말한다 (감사 H-10)
 //
-// 감사가 이 클라이언트에 대해 적은 두 문장이 이 파일이 지키는 전부다:
+// 이 파일이 지키는 두 불변식(감사 H-10):
 //
-//   *"첨부 없음, 초안 보존 없음(인메모리). 초안 유실이 특히 아픈데, 뒤로가기가
-//     화면을 unmount 한다."*
-//   *"전송 버튼의 유일한 비활성 조건은 빈 텍스트."*
+//   - 뒤로가기로 화면이 언마운트돼도 작성 중 초안이 인메모리에만 묶여 유실되지 않는다.
+//   - 전송 버튼 비활성 조건은 빈 텍스트뿐 아니라 오프라인 전송 불가 상태도 반영한다.
 //
 // 둘은 **한 쌍**이다. 오프라인에서 전송을 막는 것이 정직해지는 유일한 조건이
 // 「그동안 쓴 글이 그대로 있다」이기 때문에, 한쪽만 있으면 다른 쪽이 거짓말이
@@ -298,18 +313,20 @@ describe('초안 수명 — 보낼 때까지, 다만 영원은 아니다', () =>
 });
 
 // -----------------------------------------------------------------------------
-describe('오프라인 — 지금은 못 보낸다고 말하고, 실제로 막는다', () => {
-  it('전송 버튼이 꺼진다 — 문장만 띄우고 열어 두지 않는다', () => {
+describe('오프라인 — 안내 문장·보내기 잠금 없이 그대로 보낸다 (#6027)', () => {
+  it('오프라인에서도 안내 문장이 없고 보내기 단추가 열려 있으며 누르면 onSend 가 호출된다', () => {
     const onSend = jest.fn();
     composer({offline: true, onSend, draftKey: CH});
+    expect(screen.queryByTestId('composer-offline')).toBeNull();
     fireEvent.changeText(screen.getByTestId('composer-input'), '보낼 글');
     const send = screen.getByTestId('composer-send');
-    expect(send.props.accessibilityState.disabled).toBe(true);
+    expect(send.props.accessibilityState.disabled).toBe(false);
+    expect(send.props.accessibilityHint).toBeUndefined();
     fireEvent.press(send);
-    expect(onSend).not.toHaveBeenCalled();
+    expect(onSend).toHaveBeenCalledWith('보낼 글');
   });
 
-  it('막는 동안 쓰던 글은 그대로 있다 — 그래야 문장이 참이다', () => {
+  it('오프라인에서 아직 보내지 않은 초안은 그대로 보존된다', () => {
     composer({offline: true, draftKey: CH});
     fireEvent.changeText(screen.getByTestId('composer-input'), '연결되면 보낼 글');
     expect(screen.getByTestId('composer-input').props.value).toBe(
@@ -318,22 +335,10 @@ describe('오프라인 — 지금은 못 보낸다고 말하고, 실제로 막�
     expect(readDraft(CH)).toBe('연결되면 보낼 글');
   });
 
-  it('이유를 말한다 — 화면에도, 버튼에도', () => {
-    composer({offline: true});
-    expect(screen.getByTestId('composer-offline').props.children).toBe(
-      COMPOSER_OFFLINE_COPY,
-    );
-    // 완성된 문장이라 어절 가운데서 꺾이지 않는다(5a M1, #5288) — `Sentence` 로 그린다. 깨뜨리면(날 `Text` 로) 빨개진다.
-    expect(screen.getByTestId('composer-offline').props.lineBreakStrategyIOS).toBe('hangul-word');
-    // 흐려진 버튼에 먼저 도착하는 길이 있다(로터·직접 탐색). 이유는 버튼도 든다.
-    expect(screen.getByTestId('composer-send').props.accessibilityHint).toBe(
-      COMPOSER_OFFLINE_COPY,
-    );
-  });
-
-  it('연결이 돌아오면 다시 보낼 수 있다', () => {
+  it('오프라인에서 온라인으로 돌아와도 안내 문장은 서지 않는다', () => {
     const onSend = jest.fn();
     const view = composer({offline: true, onSend});
+    expect(screen.queryByTestId('composer-offline')).toBeNull();
     fireEvent.changeText(screen.getByTestId('composer-input'), '보낼 글');
     view.rerender(
       <Composer recipient="place"
@@ -350,23 +355,6 @@ describe('오프라인 — 지금은 못 보낸다고 말하고, 실제로 막�
 
   it('문장에 em-dash 가 없다', () => {
     expect(COMPOSER_OFFLINE_COPY).not.toMatch(/[—–]/);
-  });
-
-  it('레일이 아니라 연결 모델의 게이트를 읽는다 — 두 컴포저 모두', () => {
-    // 전송은 REST POST 다. 레일(웹소켓)이 재연결 중이어도 그 POST 는 나간다 — `useOnline.ts` 머리말이 승인 컨트롤에 대해 이미 적어 둔 판정이고,
-    // 스레드 답글도 같은 POST 다. 막을지는 NetInfo 하나가 아니라 연결 상태 모델의 답이다(#5262): 서버에 닿지 못함도 막고, 실시간만 끊김은 열어 둔다.
-    // 동작은 `threadConnectionGates.test.tsx` 가 원인 셋으로 렌더해 재고, 여기는 옛 배선(NetInfo 만)으로 되돌아가지 않는지만 본다.
-    const code = (file: string) =>
-      fs
-        .readFileSync(path.resolve(__dirname, `../src/${file}`), 'utf8')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/^\s*\/\/.*$/gm, '');
-    const thread = code('features/conversation/ThreadPanel.tsx');
-    expect(thread).toMatch(/const gates = useConnectionGates\(\)/);
-    expect(thread).toMatch(/offline=\{!gates\.canSend\}/);
-    expect(thread).toMatch(/offlineNote=\{composerNote\}/);
-    expect(thread).toMatch(/approvalOffline=\{!gates\.canDecide\}/);
-    expect(thread).not.toMatch(/useOnline/);
   });
 });
 
@@ -931,10 +919,10 @@ describe('#1480 멘션 시트 상한 — 동적 타입 비례 + 도크가 열을
     // 멤버로 세우는 제품에서 「이 후보가 무엇인가」는 부수 정보가 아니다.
     const human = {
       ...AGENT,
-      id: 'm-seongjae',
+      id: 'm-jihu',
       kind: 'human',
-      displayName: '곽성재',
-      handle: 'seongjae',
+      displayName: '한지후',
+      handle: 'jihu',
     } as unknown as RosterMember;
     setWindow({fontScale: 1, height: H});
     composer({directory: makeDirectory([AGENT, human])});
@@ -983,8 +971,8 @@ describe('#1480 멘션 시트 상한 — 동적 타입 비례 + 도크가 열을
 // 재고, 그 세로를 문턱과 대조한다.
 //
 // **문턱은 #4179 가 바꿨다** — 옛 판은 `composerMaxHeight` 가 든 상자의 글자리(기본 크기에서
-// 문장이 언제나 「든다」)였고, 지금은 **알약의 한 줄**(`placeholderRoom`, 성재 결정 2026-10-21
-// 「40 + 문장 한 줄」)이다: 한 줄에 안 드는 문장은 기본 크기에서도 뒷절이 절 경계에서 빠지고,
+// 문장이 언제나 「든다」)였고, 지금은 **알약의 한 줄**(`placeholderRoom`, #4179 한 줄 높이 기준)이다:
+// 한 줄에 안 드는 문장은 기본 크기에서도 뒷절이 절 경계에서 빠지고,
 // 재기 전에는 머리 절로 시작한다(높이가 처음부터 한 줄이게).
 describe('#1479 절 예산 · #4179 한 줄 문턱 — 한 줄에 못 서는 문장은 절 경계에서 접힌다', () => {
   const AX_XXL = 3.143;
@@ -1081,7 +1069,7 @@ describe('#1479 절 예산 · #4179 한 줄 문턱 — 한 줄에 못 서는 문
 
   it('기본 글자 크기에서도 한 줄 예산이다 (#4179) — 두 줄이면 뒷절이 빠지고 한 줄이면 문장 전체다', () => {
     // 옛 판은 여기서 두 줄(`[22, 22]`)도 「든다」였다 — 상자 글자리 110pt 에 44pt 는 넉넉했다. 그것이
-    // 402pt 에서 빈 알약을 72.7pt 로 키웠고(Buzz 53.3pt), 성재 결정이 문턱을 한 줄로 내렸다.
+    // 402pt 에서 빈 알약을 72.7pt 로 키웠고(Buzz 53.3pt), owner 결정이 문턱을 한 줄로 내렸다.
     setWindow({fontScale: 1, height: H});
     composer();
     layoutInput();
@@ -1307,7 +1295,7 @@ describe('로그아웃 — 이 기기에서 내 흔적을 지운다 (H-2)', () =
             {
               id: '11111111-1111-4111-8111-111111111111',
               workspaceId: 'ws-1',
-              displayName: '곽성재',
+              displayName: '한지후',
             } as never
           }>
           <Probe />
@@ -1417,8 +1405,8 @@ describe('컴포저 카피가 한 벌이다 (#1384)', () => {
     // 문장이 아니라 **절**을 받는다 (#1479). 이 클라가 절 예산을 부르면서 소비
     // 지점이 `composerPlaceholder` 에서 `composerPlaceholderClauses` 로 내려갔고,
     // 그것이 여전히 코어의 이름인 것이 이 단정이 지키는 전부다.
-    expect(code).toContain('composerPlaceholderClauses(channelLabel, recipient)');
-    expect(code).toContain('composerFieldLabel(channelLabel, recipient)');
+    expect(code).toContain('composerPlaceholderClauses(formatMessage, channelLabel, recipient)');
+    expect(code).toContain('composerFieldLabel(formatMessage, channelLabel, recipient)');
     // 이음쇠도 코어의 것이다 — 절을 이어 붙이는 것은 `fitComposerPlaceholder`
     // 이고, 이 파일이 이음쇠를 적으면 그것이 두 번째 정본이다.
     expect(code).toContain('fitComposerPlaceholder(');
@@ -1440,3 +1428,6 @@ describe('컴포저 카피가 한 벌이다 (#1384)', () => {
   });
 });
 
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

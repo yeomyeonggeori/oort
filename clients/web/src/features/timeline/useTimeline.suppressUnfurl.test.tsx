@@ -15,17 +15,19 @@ const CH = "00000000-0000-7000-8000-000000000002";
 const ME = "00000000-0000-7000-8000-0000000001ff";
 const MSG = "00000000-0000-7000-8000-00000000e002";
 
-const api = vi.hoisted(() => ({ sendMessage: vi.fn() }));
+const api = vi.hoisted(() => ({
+  sendMessage: vi.fn(),
+  fetchMessages: vi.fn(),
+  fetchMessageUnfurls: vi.fn(),
+}));
 
 vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
   return {
     ...actual,
     ...api,
-    fetchMessages: vi.fn(async () => ({ messages: [], nextBefore: undefined })),
     fetchReactionSnapshot: vi.fn(async () => ({ reactions: [] })),
     fetchChannelPins: vi.fn(async () => ({ pins: [] })),
-    fetchMessageUnfurls: vi.fn(async () => ({ unfurls: [] })),
   };
 });
 
@@ -73,6 +75,8 @@ beforeAll(() => {
   }
 });
 beforeEach(async () => {
+  api.fetchMessages.mockReset().mockResolvedValue({ messages: [], nextBefore: undefined });
+  api.fetchMessageUnfurls.mockReset().mockResolvedValue([]);
   api.sendMessage
     .mockReset()
     .mockResolvedValue({ id: MSG, channelId: CH, seq: 1, authorMemberId: ME, body: "x" } as Message);
@@ -126,5 +130,54 @@ describe("useTimeline.send without a link preview", () => {
     // Same idempotency key, same body, and the preview is still off.
     expect(api.sendMessage.mock.calls[1]?.[2]).toBe(api.sendMessage.mock.calls[0]?.[2]);
     expect(sentOptions(1)).toMatchObject({ suppressUnfurl: true });
+  });
+
+  it("fetches unfurls for ordinary messages with links but makes 0 unfurl requests for signal messages with links (#7468 Medium 3)", async () => {
+    act(() => root?.unmount());
+    api.fetchMessageUnfurls.mockReset().mockResolvedValue([]);
+    api.fetchMessages.mockReset().mockResolvedValue({
+      messages: [
+        {
+          id: "00000000-0000-7000-8000-00000000c001",
+          channelId: CH,
+          seq: 1,
+          hlcTs: 1_700_000_000_000,
+          hlcCount: 0,
+          authorMemberId: ME,
+          type: "text",
+          body: "일반 링크 https://example.com/normal",
+          createdAtMs: 1_700_000_000_000,
+          state: "sent",
+          props: {},
+        },
+        {
+          id: "00000000-0000-7000-8000-00000000c002",
+          channelId: CH,
+          seq: 2,
+          hlcTs: 1_700_000_001_000,
+          hlcCount: 0,
+          authorMemberId: ME,
+          type: "text",
+          body: "신호 링크 https://example.com/signal",
+          createdAtMs: 1_700_000_001_000,
+          state: "sent",
+          props: {
+            source: "external_webhook",
+            webhook_installation_id: "inst-1",
+            webhook_mode: "raw_json",
+            webhook_label: "QA 피드백",
+            webhook_has_raw_payload: true,
+          },
+        },
+      ] as Message[],
+      nextBefore: undefined,
+    });
+
+    root = createRoot(host!);
+    await act(async () => {
+      root?.render(createElement(Probe));
+    });
+    expect(api.fetchMessageUnfurls).toHaveBeenCalledTimes(1);
+    expect(api.fetchMessageUnfurls).toHaveBeenCalledWith(WS, "00000000-0000-7000-8000-00000000c001");
   });
 });

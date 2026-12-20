@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import type { AgentPartialEvent, AgentStatusEvent } from "@/lib/realtime";
 import { centrifugoAgentChannelName, createReplayGate } from "@/lib/realtime";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import {
   agentCoverage,
   agentSubscriptionPairs,
@@ -20,7 +21,27 @@ import {
   resolveAgentWorkingSignals,
   ZOMBIE_CLEAR_MS,
 } from "./agentWorkingSignal";
-import { activityDetail, activityLines, activityText, agentTurnBadgeCopy } from "./turnCopy";
+import {
+  activityDetail,
+  activityLines as rawActivityLines,
+  activityText as rawActivityText,
+  agentTurnBadgeCopy as rawAgentTurnBadgeCopy,
+  type AgentActivityLine,
+  type AgentLivenessLookup,
+  type AgentNameLookup,
+} from "./turnCopy";
+import type { AgentWorkingSignal } from "@momo/core/features/agents/workingSignal";
+
+const activityLines = (
+  turns: readonly AgentWorkingSignal[],
+  nameFor: AgentNameLookup,
+  limit?: number,
+  livenessFor?: AgentLivenessLookup
+) => rawActivityLines(turns, nameFor, koreanFormatMessage, limit, livenessFor);
+const activityText = (line: AgentActivityLine, nowMs?: number) =>
+  rawActivityText(line, koreanFormatMessage, nowMs);
+const agentTurnBadgeCopy = (turns: readonly AgentWorkingSignal[], nameFor: AgentNameLookup) =>
+  rawAgentTurnBadgeCopy(turns, nameFor, koreanFormatMessage);
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const GENERAL = "00000000-0000-7000-8000-000000000201";
@@ -553,7 +574,7 @@ describe("turn copy: the two surfaces say the same thing", () => {
       "김인턴(@kim-intern)이 답하는 중",
     ]);
     // 에이전트가 보고한 단계는 문장을 바꾸지 않고 곁의 보조 글이 된다(#4020).
-    expect(activityLines(turns, nameFor).lines.map((l) => activityDetail(l, NOW))).toEqual([
+    expect(activityLines(turns, nameFor).lines.map((l) => activityDetail(koreanFormatMessage, l, NOW))).toEqual([
       "빌드 확인 중",
       undefined,
     ]);

@@ -19,8 +19,8 @@ import {__resetServerBaseCache} from '../src/storage/serverBase';
 // =============================================================================
 // U4-d / H-11 — 폰에 아바타가 생겼다, 그리고 **모르는 것을 아는 척하지 않는다**
 //
-// 감사가 이 클라이언트에 대해 센 것: *"폰에는 아바타가 정말 없다 —
-// `features/conversation/` 에 `Image`/`require(` 0건."* 이 파일이 그것을 닫는다.
+// 폰 대화 화면(`features/conversation/`)에 아바타 이미지 렌더가 빠져 있던
+// 공백(감사 H-11)을 닫는 계약 시험이다.
 //
 // 지키는 것은 셋이다. **판정을 다시 짓지 않는다**(코어가 답한 것을 그대로
 // 그린다) · **모를 때는 이니셜을 그리지 않는다**(H-11 3번: uuid 첫 글자가 사람
@@ -50,7 +50,7 @@ function member(over: Partial<RosterMember> & {id: string}): RosterMember {
 }
 
 const DIRECTORY = makeDirectory([
-  member({id: SELF, displayName: '곽성재', handle: 'seongjae'}),
+  member({id: SELF, displayName: '한지후', handle: 'jihu'}),
   member({
     id: AGENT,
     kind: 'agent',
@@ -167,7 +167,7 @@ describe('아바타가 선다 — 그리고 코어가 말한 그대로 선다', 
 
   it('이니셜은 이름의 첫 글자다', () => {
     const view = render(<Avatar directory={DIRECTORY} memberId={SELF} />);
-    expect(view.getByTestId('avatar-initial', HIDDEN).props.children).toBe('곽');
+    expect(view.getByTestId('avatar-initial', HIDDEN).props.children).toBe('한');
   });
 
   it('모르는 작성자에게는 글자를 그리지 않는다 — uuid 는 이름이 아니다 (H-11 3)', () => {
@@ -207,7 +207,7 @@ describe('아바타가 선다 — 그리고 코어가 말한 그대로 선다', 
 // -----------------------------------------------------------------------------
 describe('avatarUrl 경로가 개통됐다 — 다만 폰이 실을 수 있는 것만', () => {
   const withAvatar = (avatarUrl: string) =>
-    makeDirectory([member({id: SELF, displayName: '곽성재', avatarUrl})]);
+    makeDirectory([member({id: SELF, displayName: '한지후', avatarUrl})]);
 
   it('상대 주소는 이 기기가 고른 서버 앞에 붙는다', () => {
     // 웹에서는 `/media/…` 로 끝이지만 RN 의 `Image` 에는 문서 오리진이 없다.
@@ -314,7 +314,7 @@ describe('왼쪽 칸이 모든 행에서 같다', () => {
     // 연달아 쓴 다섯 줄의 왼쪽 끝이 두 x 에 서고, 아바타는 묶음의 표지가 아니라
     // 첫 줄만의 장식이 된다.
     expect(messageReserve(true)).toBe(messageReserve(false));
-    // 시안 `.a-m{gap:10px}` + owner 표 「아바타 40」 (DS2-4).
+    // 시안 `.a-m{gap:10px}` + DS2-4 규격 아바타 40px.
     // 화면 왼쪽 끝에서 내용까지 = 행 그릇 바깥 마진 + 안쪽 패딩(#4300: 거터 16 을 바깥 6 +
     // 안쪽 10 으로 나눴다 — 내용 x 는 그대로다).
     expect(ROW_FACE.outer + Number(messageReserve(true))).toBe(
@@ -346,6 +346,7 @@ describe('왼쪽 칸이 모든 행에서 같다', () => {
     expect((flatten(inner.props.style) as {paddingLeft?: number}).paddingLeft).toBe(
       messageReserve(true),
     );
-    expect(view.getByTestId('avatar-human', HIDDEN)).toBeTruthy();
+    // 메아리는 언제나 내 글이고, 내 글 줄에는 얼굴이 없다(#6187 — 말풍선은 오른쪽 끝). 칸의 예약은 서버 사본과 같게 남는다(위 단정).
+    expect(view.queryByTestId('avatar-human', HIDDEN)).toBeNull();
   });
 });

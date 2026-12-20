@@ -4,7 +4,7 @@
 // cmdk 기본 점수(`command-score`)는 **부분수열**이다: 「ai」는 `nav.activity`의
 // a…i에도, `nav.inbox`·`nav.settings`·`nav.directory`의 id에도 걸린다. 게다가
 // 줄의 `value`에 id와 별칭을 통째로 실었으므로 「ai」를 치면 거의 모든 명령이
-// 남았고, 사람이 보기엔 걸러지지 않고 선택만 맞는 줄로 내려갔다(성재 0.1.32 실기).
+// 남았고, 사람이 보기엔 걸러지지 않고 선택만 맞는 줄로 내려갔다(owner 0.1.32 실기).
 //
 // 그래서 명령 줄은 **사람이 읽는 말**(이름·작은 글씨·별칭)만, 그것도 낱말의
 // 앞머리로만 잰다. id는 줄의 정체(`value`)일 뿐 검색 재료가 아니다. 채널·사람
@@ -41,8 +41,8 @@ function tokenScore(token: string, parts: readonly string[]): number {
  * 느슨하게만 맞은 줄의 점수. 글자 그대로의 가장 낮은 점수(부분 문자열 0.6)보다 **아래**,
  * 띄엄띄엄(0.1)보다는 위다 — 글자 그대로 맞은 줄이 늘 앞에 선다 (ADR-0225 D12).
  */
-export const LOOSE_WORD_SCORE = 0.5;
-export const LOOSE_INNER_SCORE = 0.4;
+const LOOSE_WORD_SCORE = 0.5;
+const LOOSE_INNER_SCORE = 0.4;
 
 function looseScore(token: string, lowered: string): number {
   const chars = Array.from(lowered);

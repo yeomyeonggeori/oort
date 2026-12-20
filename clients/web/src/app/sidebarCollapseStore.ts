@@ -9,7 +9,7 @@ import { useSyncExternalStore } from "react";
 //
 // 기기별로 기억한다(localStorage). #1864는 이 상태를 저장하지 않는 셸 수명
 // 상태로 두었으나(AppShell), 레일이 고정되고 접기 단추가 하나가 된 이 범위에서
-// 성재가 「기기별로 기억」을 결재했다(2026-10-01, #3280). 접근이 막히면(사생활 보호
+// 기기별 영속 저장으로 전환했다(#3280). 접근이 막히면(사생활 보호
 // 창·차단) 메모리에만 두고 펼침으로 시작한다.
 // =============================================================================
 
@@ -49,12 +49,12 @@ function notify(): void {
   for (const listener of [...listeners]) listener();
 }
 
-export function getSidebarPinnedOpen(): boolean {
+function getSidebarPinnedOpen(): boolean {
   return pinnedOpen;
 }
 
 /** 사람이 목록을 폈다: 폭 규칙으로 다시 접지 않는다(이번 실행에만). */
-export function pinSidebarListOpen(): void {
+function pinSidebarListOpen(): void {
   if (pinnedOpen) return;
   pinnedOpen = true;
   notify();

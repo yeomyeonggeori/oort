@@ -85,40 +85,36 @@ const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const LANDING_CLASS = landingClass(webRoot);
 
 /**
- * 고정 액션의 두 낱말. 코어 소스에서 읽는다 (gate-quote가 `QUOTE_ACTION_LABEL`에
+ * 고정 액션의 두 낱말. 한국어 사전에서 읽는다(#6044 — 그전에는 코어 소스에서 읽었다. gate-quote가 `QUOTE_ACTION_LABEL`에
  * 대해 하는 것과 같은 규율이고 같은 이유다). `import`가 아니라 정규식인 이유도
  * 같다: 이 게이트는 node가 직접 도는 `.mjs`이고, 코어의 `.ts` 한 줄을 읽자고 TS
  * 로더를 끌어오는 것은 값에 비해 비싸다.
  */
 function canonicalPinCopy(root) {
-  const pins = readFileSync(
-    resolve(root, "../../packages/momo-core/src/features/timeline/pins.ts"),
-    "utf8"
+  // 409 문장은 한국어 사전이 정본이다(#6044): 코어는 키(`timeline.actionFailure.pinLimit`)만 안다.
+  const catalog = JSON.parse(
+    readFileSync(
+      resolve(root, "../../packages/momo-core/src/i18n/catalogs/ko-KR/timeline.json"),
+      "utf8"
+    )
   );
-  const labels = /return pinned \? "([^"]+)" : "([^"]+)";/.exec(pins);
-  if (!labels) {
-    throw new Error(
-      "pinActionLabel의 낱말을 코어에서 찾지 못했다: 게이트가 검사할 문자열의 정본이 사라졌다"
-    );
+  // 고정 단추의 두 낱말도 사전이 정본이다(#6044): 코어는 키(`timeline.pins.actionUnpin` · `timeline.pins.actionPin`)만 안다.
+  const labels = [null, catalog["timeline.pins.actionUnpin"], catalog["timeline.pins.actionPin"]];
+  if (!labels[1] || !labels[2]) {
+    throw new Error("timeline.pins.actionUnpin / actionPin 낱말을 한국어 사전에서 찾지 못했다: 게이트가 검사할 문자열의 정본이 사라졌다");
   }
-  const copy = readFileSync(
-    resolve(root, "../../packages/momo-core/src/features/timeline/actionCopy.ts"),
-    "utf8"
-  );
-  const conflict =
-    /export function pinFailureMessage[\s\S]*?case 409:\s*\n\s*return "([^"]+)";/.exec(
-      copy
-    );
-  if (!conflict) {
-    throw new Error("pinFailureMessage의 409 문장을 코어에서 찾지 못했다");
+  const conflict = [null, catalog["timeline.actionFailure.pinLimit"]];
+  if (!conflict[1]) {
+    throw new Error("timeline.actionFailure.pinLimit 문장을 한국어 사전에서 찾지 못했다");
   }
   // #1149 M2·M4 — 행의 표지, 빈 본문의 서술, 그리고 그 서술 앞에 서는 주(註)
   // 기호. 셋 다 코어에서 읽는 이유는 위와 같다: 게이트가 문자열을 다시 적으면
   // 정본이 바뀐 날 게이트만 혼자 초록으로 남는다.
-  const rowMark = /export const PIN_ROW_MARK = "([^"]+)";/.exec(pins);
-  const emptyBody = /export const PIN_EMPTY_BODY_TEXT = "([^"]+)";/.exec(pins);
-  if (!rowMark || !emptyBody) {
-    throw new Error("PIN_ROW_MARK / PIN_EMPTY_BODY_TEXT 를 코어에서 찾지 못했다");
+  // 두 낱말도 한국어 사전이 정본이다(#6044): 코어는 키(`timeline.pins.rowMark` · `timeline.pins.emptyBody`)만 안다.
+  const rowMark = [null, catalog["timeline.pins.rowMark"]];
+  const emptyBody = [null, catalog["timeline.pins.emptyBody"]];
+  if (!rowMark[1] || !emptyBody[1]) {
+    throw new Error("timeline.pins.rowMark / timeline.pins.emptyBody 를 한국어 사전에서 찾지 못했다");
   }
   const voice = readFileSync(
     resolve(root, "../../packages/momo-core/src/features/timeline/appVoice.ts"),
@@ -211,8 +207,8 @@ const session = {
     id: memberId,
     workspaceId,
     kind: "human",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   },
   realtimeWebSocketUrl: "ws://pin-gate.invalid/connection/websocket",
 };
@@ -236,8 +232,8 @@ const roster = [
     id: memberId,
     kind: "human",
     role: "owner",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   }),
   member({ id: peerId, kind: "human", displayName: "이도현", handle: "dohyun" }),
 ];
@@ -674,7 +670,17 @@ async function login(page) {
   await page.getByTestId("login-password").fill("gate-only");
   await page.getByTestId("login-submit").click();
   await page.getByTestId("channel-item").first().waitFor();
-  await page.getByTestId("channel-item").first().click();
+  // 로그인 직후 앱은 첫 채널을 스스로 연다(주소창 경로는 아직 없다). 이미 떠 있는 채널을 다시 눌러 주소를 붙이면
+  // 대화판이 새로 서서 머리 목록을 한 번 더 읽는다 — 이 게이트가 재는 「콜드 로드 한 번」이 아니라 그 클릭이 낸 읽기다.
+  // 그래서 첫 채널이 이미 떠 있으면 누르지 않는다(안 떠 있을 때만 눌러 연다).
+  const alreadyOpen = await page
+    .locator(`[data-testid="timeline-message"][data-message-id="${COLD_PINNED_MSG}"]`)
+    .waitFor({ timeout: 5000 })
+    .then(
+      () => true,
+      () => false
+    );
+  if (!alreadyOpen) await page.getByTestId("channel-item").first().click();
   await page.waitForFunction(() => window.__pinGateChannelSubscribed(), undefined, {
     timeout: 15_000,
   });
@@ -708,6 +714,8 @@ async function closeAnyMenu(page) {
 }
 
 async function openPinList(page) {
+  await page.getByTestId("channel-title-menu").click();
+  await page.getByTestId("open-pin-list").waitFor();
   await page.getByTestId("open-pin-list").click();
   await page.getByTestId("pin-list").waitFor();
 }
@@ -728,6 +736,8 @@ async function exercise(browser) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
+    // 한국어 문구를 단정한다(#6044): 브라우저 기본(en-US)이면 영어 사전이 서므로 한국어로 고정한다.
+    locale: "ko-KR",
   });
   const page = await context.newPage();
   await installRealtimeSocket(page);
@@ -735,7 +745,7 @@ async function exercise(browser) {
   await login(page);
 
   // ---- 1. 콜드 로드: 채널당 한 번 --------------------------------------------
-  await page.getByTestId("open-pin-list").waitFor();
+  await page.getByTestId("channel-title-menu").waitFor();
   if (traffic.pinReads.length !== 1) {
     throw new Error(
       `the header list must be read exactly once per channel, saw ${traffic.pinReads.length}: ${traffic.pinReads.join(", ")}`
@@ -753,7 +763,7 @@ async function exercise(browser) {
       `the list entry must carry the message the server projected, read "${coldText}"`
     );
   }
-  if (!coldText.includes("곽성재")) {
+  if (!coldText.includes("한지후")) {
     throw new Error(`the list entry must name its author, read "${coldText}"`);
   }
 
@@ -1099,11 +1109,10 @@ async function exercise(browser) {
     `[stop] "${stopText.trim()}" · "${failedText.trim()}" · ${tones.stop} (=수정됨)`
   );
 
-  // ---- 7. 헤더 버튼은 하나의 이름을 갖는다 ------------------------------------
-  // #4591: 이름은 `aria-label` 하나이고, 눈으로 보는 툴팁은 디자인 시스템 `Tooltip`이 **같은 문구**를 말한다.
-  // 예전에는 네이티브 `title`이 그 자리였고 이 단정이 `aria-label === title`을 쟀다. `title`을 같이 두면
-  // 운영체제 툴팁과 디자인 시스템 툴팁이 둘 다 떠서 한 컨트롤에 이름이 둘이다.
-  const trigger = page.getByTestId("open-pin-list");
+  // ---- 7. 헤더 ⋮ 버튼은 하나의 이름을 갖는다 (#4591 · #6680) --------------------
+  // #6680: 고정 목록은 ⋮ 안으로 옮겼다. ⋮ 단추의 `aria-label === Tooltip`과
+  // 네이티브 `title` 부재를 확인하고, ⋮ 안 `open-pin-list` 항목에도 네이티브 `title`이 없음을 확인한다.
+  const trigger = page.getByTestId("channel-title-menu");
   const [ariaLabel, title] = await Promise.all([
     trigger.getAttribute("aria-label"),
     trigger.getAttribute("title"),
@@ -1122,6 +1131,13 @@ async function exercise(browser) {
       `two names for one control is two controls to a reader: aria-label "${ariaLabel}" vs tooltip "${tooltipText}"`
     );
   }
+  await trigger.click();
+  const pinRow = page.getByTestId("open-pin-list");
+  await pinRow.waitFor();
+  if ((await pinRow.getAttribute("title")) !== null) {
+    throw new Error("open-pin-list menu item must not carry a native title");
+  }
+  await page.keyboard.press("Escape");
 
   await context.close();
 }
@@ -1142,6 +1158,8 @@ async function exerciseHonesty(browser) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
+    // 한국어 문구를 단정한다(#6044): 브라우저 기본(en-US)이면 영어 사전이 서므로 한국어로 고정한다.
+    locale: "ko-KR",
   });
   const page = await context.newPage();
   await installRealtimeSocket(page);
@@ -1166,7 +1184,19 @@ async function exerciseHonesty(browser) {
   });
   await login(page);
 
-  await openPinList(page);
+  // 그리고 메뉴 항목과 목록 이름 모두 수를 말하지 않는다. 목록 안에서 고친 거짓말이
+  // ⋮ 메뉴 항목으로 옮겨 가면 고쳐진 것이 아니다 (#6680).
+  await page.getByTestId("channel-title-menu").click();
+  await page.getByTestId("open-pin-list").waitFor();
+  const failedRowLabel =
+    (await page.getByTestId("open-pin-list").getAttribute("aria-label")) ?? "";
+  if (/\d/.test(failedRowLabel)) {
+    throw new Error(
+      `the menu row must not count what it could not read, read "${failedRowLabel}"`
+    );
+  }
+  await page.getByTestId("open-pin-list").click();
+  await page.getByTestId("pin-list").waitFor();
   const failedText =
     (await page.getByTestId("pin-list").textContent()) ?? "";
   if (failedText.includes("고정한 메시지가 없습니다")) {
@@ -1180,13 +1210,11 @@ async function exerciseHonesty(browser) {
   if ((await listedIds(page)).length !== 0) {
     throw new Error("the failed read produced entries out of nowhere");
   }
-  // 그리고 버튼도 수를 말하지 않는다. 목록 안에서 고친 거짓말이 헤더로 옮겨 가면
-  // 고쳐진 것이 아니다.
-  const failedTrigger =
-    (await page.getByTestId("open-pin-list").getAttribute("aria-label")) ?? "";
-  if (/\d/.test(failedTrigger)) {
+  const failedListLabel =
+    (await page.getByTestId("pin-list").getAttribute("aria-label")) ?? "";
+  if (/\d/.test(failedListLabel)) {
     throw new Error(
-      `the header must not count what it could not read, read "${failedTrigger}"`
+      `the pin list must not count what it could not read, read "${failedListLabel}"`
     );
   }
 
@@ -1260,6 +1288,8 @@ async function exerciseKeepsWhatItHas(browser) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
+    // 한국어 문구를 단정한다(#6044): 브라우저 기본(en-US)이면 영어 사전이 서므로 한국어로 고정한다.
+    locale: "ko-KR",
   });
   const page = await context.newPage();
   await installRealtimeSocket(page);
@@ -1407,6 +1437,8 @@ async function captureShots(browser) {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 900 },
       reducedMotion: "reduce",
+      // 한국어 문구를 단정한다(#6044): 브라우저 기본(en-US)이면 영어 사전이 서므로 한국어로 고정한다.
+      locale: "ko-KR",
       colorScheme: scheme,
     });
     const page = await context.newPage();
@@ -1457,6 +1489,8 @@ async function captureShots(browser) {
     const failedContext = await browser.newContext({
       viewport: { width: 1280, height: 900 },
       reducedMotion: "reduce",
+      // 한국어 문구를 단정한다(#6044): 브라우저 기본(en-US)이면 영어 사전이 서므로 한국어로 고정한다.
+      locale: "ko-KR",
       colorScheme: scheme,
     });
     const failedPage = await failedContext.newPage();

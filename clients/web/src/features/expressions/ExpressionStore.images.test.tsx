@@ -162,11 +162,11 @@ describe("ExpressionStore 그림 기억 칸: 바이트 예산 LRU (#5468)", () =
     const image = vi.fn(async (path: string) => path.includes("size=thumb") ? thumb : large);
     const store = new ExpressionStore(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID, { json: vi.fn(), image });
     render(<ExpressionsContext.Provider value={store}><ExpressionImage item={item} size="large" /><ExpressionImage item={item} size="large" /></ExpressionsContext.Provider>);
-    // 두 칸 모두 두 variant(thumb → 보이면 large)를 썼지만, 센 바이트는 서로 다른 두 문자열의 합이다(칸이 쥔 사본은 같은 문자열을 가리킬 뿐이다).
-    await waitFor(() => expect(store.imageCacheStats().bytes).toBe(thumb.length + large.length));
+    // 두 큰 칸이 같은 large 바이트를 가리키므로 저장소에는 한 벌만 남는다.
+    await waitFor(() => expect(store.imageCacheStats().bytes).toBe(large.length));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
-    expect(store.imageCacheStats()).toMatchObject({ entries: 2, bytes: thumb.length + large.length });
-    expect(image).toHaveBeenCalledTimes(2); // 요청도 variant 마다 한 번
+    expect(store.imageCacheStats()).toMatchObject({ entries: 1, bytes: large.length });
+    expect(image).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -59,7 +59,7 @@ export function ChannelPreviewSurface({which}: {which: string}): React.JSX.Eleme
     which === 'notfound'
       ? {kind: 'notFound', key: 'channels.preview.notFound'}
       : which === 'error'
-        ? {kind: 'network', key: 'channels.preview.loadNetwork', values: {reason: '서버에 닿지 못했어요.'}}
+        ? {kind: 'network', key: 'channels.preview.loadNetwork', reasonRef: {key: 'connection.http.unreachable'}}
         : undefined;
   return (
     <ChannelPreviewView

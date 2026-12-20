@@ -4,7 +4,7 @@ import type { GalleryTile } from "@momo/core/design/themeGallery";
 import type { Mode } from "@momo/core/design/themes";
 import { cn } from "@/design/lib/cn";
 import { paintFor } from "@/design/themes/derived";
-import { paintElement } from "@/design/themes/paint";
+import { clearElementPaint, paintElement } from "@/design/themes/paint";
 import { PreviewLayer } from "../shell/ThemePreviewCard";
 import { tileTestId } from "./tileIds";
 
@@ -66,7 +66,10 @@ function PaintedLayer({
   const paint = useMemo(() => paintFor(themeRef, mode, signal), [themeRef, mode, signal]);
   const node = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    if (node.current && paint) paintElement(node.current, paint);
+    const el = node.current;
+    if (!el || !paint) return;
+    paintElement(el, paint);
+    return () => clearElementPaint(el, paint);
   }, [paint]);
   // 변수는 층을 감싼 요소에 꽂는다(`display: contents`라 격자 배치를 건드리지 않고, 변수는 자손으로 물려 내려간다).
   // 타일 안은 글자 없는 미니어처다(#5783): 글자는 타일 아래 이름 한 줄뿐이다.

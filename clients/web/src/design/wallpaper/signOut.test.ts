@@ -13,6 +13,22 @@ const photos = vi.hoisted(() => ({
   available: true,
 }));
 
+const guard = vi.hoisted(() => ({
+  clear: vi.fn(),
+  shouldThrow: false,
+}));
+
+vi.mock("./crashGuard", () => ({
+  defaultWallpaperCrashGuard: () => ({
+    hasPending: () => false,
+    markDrawing: vi.fn(),
+    clear: () => {
+      guard.clear();
+      if (guard.shouldThrow) throw new Error("storage unavailable");
+    },
+  }),
+}));
+
 vi.mock("./idb", () => ({
   defaultPhotoStore: () => {
     if (!photos.available) throw new Error("indexedDB unavailable");
@@ -26,6 +42,8 @@ beforeEach(() => {
   photos.clear.mockReset();
   photos.clear.mockResolvedValue(undefined);
   photos.available = true;
+  guard.clear.mockReset();
+  guard.shouldThrow = false;
 });
 
 describe("forgetWallpaperOnSignOut", () => {
@@ -34,6 +52,18 @@ describe("forgetWallpaperOnSignOut", () => {
     const off = onWallpaperSignOut(heard);
     forgetWallpaperOnSignOut();
     off();
+    expect(photos.clear).toHaveBeenCalledTimes(1);
+    expect(guard.clear).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it("빠져나갈 길 표시 지우기가 던져도 사진 삭제와 구독자 알림은 그대로 간다 (#6628)", () => {
+    guard.shouldThrow = true;
+    const heard = vi.fn();
+    const off = onWallpaperSignOut(heard);
+    expect(() => forgetWallpaperOnSignOut()).not.toThrow();
+    off();
+    expect(guard.clear).toHaveBeenCalledTimes(1);
     expect(photos.clear).toHaveBeenCalledTimes(1);
     expect(heard).toHaveBeenCalledTimes(1);
   });

@@ -50,40 +50,42 @@ import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * 세 액션의 낱말을 코어 소스에서 읽는다(gate-pin이 pins.ts에 하는 것과 같은 규율).
- * 게이트가 문자열을 다시 적으면 정본이 바뀐 날 게이트만 혼자 초록으로 남는다.
+ * 메뉴 낱말은 사전이 정본이다(#6045: `channels.menu.*`). 게이트가 문자열을 다시 적으면 정본이 바뀐 날 게이트만 혼자
+ * 초록으로 남으므로, 두 언어의 사전 값을 읽어 화면 언어의 값과 견준다.
  */
 function canonicalCopy(root) {
-  const model = readFileSync(
-    resolve(root, "../../packages/momo-core/src/features/channels/model.ts"),
-    "utf8"
-  );
-  const mute = /export const CHANNEL_MUTE_LABEL = "([^"]+)";/.exec(model);
-  const unmute = /export const CHANNEL_UNMUTE_LABEL = "([^"]+)";/.exec(model);
-  const leave = /export const CHANNEL_LEAVE_LABEL = "([^"]+)";/.exec(model);
-  const topicView = /export const CHANNEL_TOPIC_VIEW_LABEL = "([^"]+)";/.exec(model);
-  if (!mute || !unmute || !leave || !topicView) {
-    throw new Error(
-      "채널 헤더 메뉴의 낱말을 코어에서 찾지 못했다: 게이트가 검사할 문자열의 정본이 사라졌다"
+  const byLocale = {};
+  for (const locale of ["ko-KR", "en-US"]) {
+    const catalog = JSON.parse(
+      readFileSync(
+        resolve(root, `../../packages/momo-core/src/i18n/catalogs/${locale}/channels.json`),
+        "utf8"
+      )
     );
+    const pick = (key) => {
+      if (typeof catalog[key] !== "string") {
+        throw new Error(`채널 헤더 메뉴의 낱말(${key})을 사전에서 찾지 못했다: 게이트가 검사할 문자열의 정본이 사라졌다`);
+      }
+      return catalog[key];
+    };
+    byLocale[locale] = {
+      mute: pick("channels.menu.muteOn"),
+      unmute: pick("channels.menu.muteOff"),
+      topicView: pick("channels.menu.topicView"),
+    };
   }
-  return {
-    mute: mute[1],
-    unmute: unmute[1],
-    leave: leave[1],
-    topicView: topicView[1],
-  };
+  return byLocale;
 }
 
-const {
-  mute: MUTE_LABEL,
-  unmute: UNMUTE_LABEL,
-  topicView: TOPIC_VIEW_LABEL,
-} = canonicalCopy(webRoot);
+const CHANNEL_MENU_COPY = canonicalCopy(webRoot);
+const menuCopyFor = async (page) =>
+  CHANNEL_MENU_COPY[
+    (await page.evaluate(() => document.documentElement.lang)).startsWith("ko") ? "ko-KR" : "en-US"
+  ];
 
 /**
- * 멤버 패널에서 에이전트 줄을 **눈에 보이게** 가르는 글(#5686): 에이전트 줄이 든 묶음의 머리(「일하는 에이전트 N」·「그 밖의
- * 에이전트 N」·「에이전트 N」). 사전이 정본이라 게이트가 낱말을 다시 적지 않고, 값의 `{count…}` 앞 글만 쓴다.
+ * 멤버 패널에서 에이전트 줄을 **눈에 보이게** 가르는 글(#5686 · #6486): 에이전트 줄이 든 묶음의 머리
+ * (「일하는 에이전트」·「그 밖의 에이전트」·「에이전트」 + 수 칸). 사전의 수 없는 머리글 키가 정본이다.
  */
 const AGENT_HEADING_PREFIXES = Object.fromEntries(
   ["ko-KR", "en-US"].map((locale) => {
@@ -95,11 +97,24 @@ const AGENT_HEADING_PREFIXES = Object.fromEntries(
     );
     return [
       locale,
-      ["groupWorking", "groupAgents", "groupOtherAgents"].map((key) =>
-        catalog[`timeline.memberPanel.${key}`].split("{")[0].trim()
+      ["headingWorking", "headingAgents", "headingOtherAgents"].map((key) =>
+        catalog[`timeline.memberPanel.${key}`].trim()
       ),
     ];
   })
+);
+
+/** 허들 시작 단추의 낭독 이름(#6020부터 사전 `huddles.control.start`). 화면 언어의 사전 값과 견준다. */
+const HUDDLE_START_LABELS = Object.fromEntries(
+  ["ko-KR", "en-US"].map((locale) => [
+    locale,
+    JSON.parse(
+      readFileSync(
+        resolve(webRoot, `../../packages/momo-core/src/i18n/catalogs/${locale}/huddles.json`),
+        "utf8"
+      )
+    )["huddles.control.start"],
+  ])
 );
 
 const proveRedCount = process.env.HEADER_GATE_PROVE_RED_COUNT === "1";
@@ -154,8 +169,8 @@ function roster(selfRole) {
       id: ownerId,
       kind: "human",
       role: selfRole,
-      displayName: "곽성재",
-      handle: "seongjae",
+      displayName: "한지후",
+      handle: "jihu",
     }),
     member({ id: peerId, kind: "human", displayName: "이도현", handle: "dohyun" }),
     member({
@@ -286,7 +301,7 @@ async function installRoutes(context, traffic, options = {}) {
     const method = request.method();
 
     if (path === "/v1/auth/login") {
-      return json(route, session(ownerId, "곽성재", "seongjae"));
+      return json(route, session(ownerId, "한지후", "jihu"));
     }
     if (path === "/v1/auth/realtime-token") {
       return json(route, {
@@ -386,6 +401,7 @@ async function openMenu(page) {
 async function exercise(browser) {
   const traffic = makeTraffic();
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
   });
@@ -407,31 +423,61 @@ async function exercise(browser) {
   if ((await page.getByTestId("channel-topic").count()) !== 0) {
     throw new Error("the channel topic was still drawn in the always-visible header");
   }
-  const controlOrder = await page.evaluate(() => {
-    const group = document.querySelector('[data-testid="channel-header-controls"]');
-    if (!group) return [];
-    const ids = [];
-    const walk = (root) => {
-      for (const child of root.children) {
-        const id = child.getAttribute("data-testid");
-        if (id) ids.push(id);
-        else walk(child);
-      }
+  const controlLayout = await page.evaluate(() => {
+    const controls = document.querySelector('[data-testid="channel-header-controls"]');
+    if (!controls) return { vesselIds: [], outsideIds: [], vesselHasMenu: false };
+    const vessel = controls.querySelector('[data-testid="channel-header-action-group"]');
+    const collect = (root, skip) => {
+      const ids = [];
+      if (!root) return ids;
+      const walk = (node) => {
+        for (const child of node.children) {
+          if (child === skip) continue;
+          const id = child.getAttribute("data-testid");
+          if (id) ids.push(id);
+          else walk(child);
+        }
+      };
+      walk(root);
+      return ids;
     };
-    walk(group);
-    return ids;
+    const vesselIds = collect(vessel, null);
+    const outsideIds = collect(controls, vessel);
+    const menu = controls.querySelector('[data-testid="channel-title-menu"]');
+    const vesselRect = vessel?.getBoundingClientRect() ?? null;
+    const menuRect = menu?.getBoundingClientRect() ?? null;
+    return {
+      vesselIds,
+      outsideIds,
+      vesselHasMenu: Boolean(vessel && menu && vessel.contains(menu)),
+      menuRightOfVessel: Boolean(
+        vesselRect && menuRect && menuRect.left >= vesselRect.right - 0.5
+      ),
+    };
   });
-  const memberIdx = controlOrder.indexOf("channel-member-count");
-  const huddleIdx = controlOrder.indexOf("huddle-surface");
-  const menuIdx = controlOrder.indexOf("channel-title-menu");
-  if (!(memberIdx >= 0 && huddleIdx > memberIdx && menuIdx > huddleIdx)) {
+  const searchIdx = controlLayout.vesselIds.indexOf("channel-search");
+  const memberIdx = controlLayout.vesselIds.indexOf("channel-member-count");
+  const huddleIdx = controlLayout.vesselIds.indexOf("huddle-surface");
+  const menuIdx = controlLayout.outsideIds.indexOf("channel-title-menu");
+  if (
+    !(
+      searchIdx >= 0 &&
+      memberIdx > searchIdx &&
+      huddleIdx > memberIdx &&
+      menuIdx >= 0 &&
+      !controlLayout.vesselHasMenu &&
+      controlLayout.menuRightOfVessel
+    )
+  ) {
     throw new Error(
-      `control group order must be members, huddle, overflow; got ${JSON.stringify(controlOrder)}`
+      `control group order must be [search, members, huddle] in vessel + overflow outside; got ${JSON.stringify(controlLayout)}`
     );
   }
   const huddleStart = page.getByTestId("huddle-start");
-  if ((await huddleStart.getAttribute("aria-label")) !== "허들 시작") {
-    throw new Error("the idle huddle control must keep an aria-label for 허들 시작");
+  const pageLang = await page.evaluate(() => document.documentElement.lang);
+  const startLabel = HUDDLE_START_LABELS[pageLang.startsWith("ko") ? "ko-KR" : "en-US"];
+  if ((await huddleStart.getAttribute("aria-label")) !== startLabel) {
+    throw new Error(`the idle huddle control must keep an aria-label for ${startLabel}`);
   }
 
   await openMenu(page);
@@ -439,6 +485,7 @@ async function exercise(browser) {
   if ((await topic.count()) !== 1) {
     throw new Error("the overflow menu did not offer 주제 보기");
   }
+  const { topicView: TOPIC_VIEW_LABEL } = await menuCopyFor(page);
   if (((await topic.textContent()) ?? "").trim() !== TOPIC_VIEW_LABEL) {
     throw new Error(
       `the topic item must read "${TOPIC_VIEW_LABEL}", read "${(await topic.textContent())?.trim()}"`
@@ -593,6 +640,7 @@ async function exercise(browser) {
     );
   }
   const muteItem = page.getByTestId("channel-mute-toggle");
+  const { mute: MUTE_LABEL, unmute: UNMUTE_LABEL } = await menuCopyFor(page);
   if (((await muteItem.textContent()) ?? "").trim() !== MUTE_LABEL) {
     throw new Error(
       `an unmuted channel's item must read "${MUTE_LABEL}", read "${(await muteItem.textContent())?.trim()}"`
@@ -683,6 +731,7 @@ async function exercise(browser) {
 async function exerciseRosterStates(browser) {
   const loadingTraffic = makeTraffic();
   const loadingContext = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 900, height: 760 },
     reducedMotion: "reduce",
   });
@@ -719,6 +768,7 @@ async function exerciseRosterStates(browser) {
 
   const retryTraffic = makeTraffic();
   const retryContext = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 900, height: 760 },
     reducedMotion: "reduce",
   });
@@ -768,6 +818,7 @@ async function exerciseRosterStates(browser) {
 async function exerciseMemberSeesLeave(browser) {
   const traffic = makeTraffic();
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
   });

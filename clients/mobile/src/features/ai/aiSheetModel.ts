@@ -1,4 +1,5 @@
 import {toolKeyForHarness} from '@momo/core/features/auth/personalAgentCall';
+import {canViewExternalWebhooks} from '@momo/core/features/webhooks/readonlyStatus';
 import {uuidEq, type RosterMember} from '@momo/core/lib/api';
 
 import {HARNESS_LABEL, type HarnessKey, type MacState} from '../work/ask/model';
@@ -96,7 +97,7 @@ export function personalAgentRows(
   return rows;
 }
 
-export interface AiSheetSections {
+interface AiSheetSections {
   /** 에이전트 — N8 「작업 맡기기」·에이전트 목록. 늘 선다. */
   agents: true;
   /** 내 도구 — T6b 「내 맥에 물어보기」. 게이트가 열렸을 때만. */
@@ -108,6 +109,20 @@ export interface AiSheetSections {
    * (설치·허용은 데스크탑·웹). #3388 의 AI 허브가 폰에 서면 이 줄은 그 허브의 「외부 연결」로 옮겨 간다.
    */
   apps: boolean;
+  /**
+   * 외부 연결 › 받는 주소 · 보내는 알림 — 워크스페이스 사람 소유자·관리자에게만 선다(#7473).
+   * 비관리자(담당 사람 포함)·게스트·명부 대기 중에는 두 줄 모두 숨고 요청도 0개다.
+   */
+  externalWebhooks: boolean;
+}
+
+export function canShowExternalWebhookEntries(input: {
+  rosterReady: boolean;
+  rosterError?: unknown;
+  memberKind: string | null | undefined;
+  role: string | null | undefined;
+}): boolean {
+  return canViewExternalWebhooks(input);
 }
 
 export function aiSheetSections(input: {
@@ -115,17 +130,20 @@ export function aiSheetSections(input: {
   personal: readonly PersonalAgentRow[];
   /** `isSurfaceProvided('plugins')` — 판정표 한 칸. 옛 서버에서는 줄을 세우지 않는다. */
   appsProvided: boolean;
+  /** 워크스페이스 사람 소유자·관리자 여부(#7473). 생략하면 거짓. */
+  canManageExternalWebhooks?: boolean;
 }): AiSheetSections {
   return {
     agents: true,
     myTools: input.gateOpen,
     personal: input.gateOpen && input.personal.length > 0,
     apps: input.appsProvided,
+    externalWebhooks: input.canManageExternalWebhooks === true,
   };
 }
 
-export const MAC_ON_LABEL = '내 맥 켜짐';
-export const MAC_OFF_LABEL = '내 맥 꺼짐';
+const MAC_ON_LABEL = '내 맥 켜짐';
+const MAC_OFF_LABEL = '내 맥 꺼짐';
 
 /**
  * 맥 칩. 값이 있을 때만(등록된 맥이 있을 때) 말한다 — 값이 없는 것을 「꺼짐」으로 읽지 않는다.

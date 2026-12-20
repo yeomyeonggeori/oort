@@ -79,7 +79,7 @@ vi.mock("@/features/workspace/useWorkspace", () => ({
     refetch: () => undefined,
     directory: {
       members: [
-        { id: ME, kind: "human", status: "active", role: h.role, displayName: "곽성재", handle: "seongjae" },
+        { id: ME, kind: "human", status: "active", role: h.role, displayName: "한지후", handle: "jihu" },
         ...h.others,
       ],
     },
@@ -101,10 +101,14 @@ function detailWire(manifest: { plugin: { id: string } }) {
   return { plugin: { ...rest, manifest } };
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   Element.prototype.scrollIntoView = vi.fn();
-});
+  // 첫 시험 안에서 동적 import 비용(다국어 생성물 포함)을 물면 부하 때 5초 제한을 넘어
+  // until()의 act()가 겹치며 나머지 시험까지 연쇄 시간 초과가 난다(#3100과 같은 원리).
+  // 훅에서 모듈만 미리 불러 두고, 각 시험의 5초 제한과 모든 단정은 그대로 유지한다.
+  await import("./PluginSection");
+}, 60_000);
 
 beforeEach(() => {
   h.catalog = catalogWire;
@@ -1138,5 +1142,92 @@ describe("앱 화면 v2: 도구 등급 R · A · B (E4)", () => {
     expect(q(el, "plugin-grade-legend")).toBeNull();
     expect(text(el, "plugin-tools")).toContain("위험도: 쓰기");
     expect(text(el, "plugin-tools")).toContain("승인: 네트워크 쓰기");
+  });
+});
+
+describe("#7492 앱 권한 동의와 설치 해제 확인 창(D7)", () => {
+  beforeEach(() => {
+    h.probe.mockResolvedValue([405, 405]);
+  });
+
+  it("앱 권한 동의는 설치 상태를 머리에, 설명을 부제에 두고 읽기·쓰기 두 묶음으로 나누며 고르지 않은 권한을 요청에 넣지 않는다", async () => {
+    installNotion([]);
+    h.role = "member";
+    const el = await mount();
+    await openDetail(el, NOTION);
+    await until(() => q(el, "plugin-scope-grant"));
+    await click(el, "plugin-scope-grant");
+    await until(() => dq("plugin-scope-consent"));
+
+    const dialog = dq("plugin-scope-consent");
+    const header = dialog?.querySelector("[data-dialog-header]") ?? null;
+    const body = dialog?.querySelector("[data-dialog-body]") ?? null;
+    const footer = dialog?.querySelector("[data-dialog-footer]") ?? null;
+    expect(header).not.toBeNull();
+    expect(body).not.toBeNull();
+    expect(footer).not.toBeNull();
+    expect(header?.querySelector("[data-dialog-close]")).toBeNull();
+    expect(header?.className).not.toContain("border-b");
+    expect(footer?.className).not.toContain("border-t");
+    expect(body?.querySelectorAll("[data-dialog-sentinel]")).toHaveLength(2);
+
+    // 앱 아이콘 타일 · 설치 상태 · 부제가 머리에 서고, 실제 스크롤 영역은 본문 안쪽에 있다.
+    const iconTile = header?.querySelector("[data-dialog-header-tile]") ?? null;
+    expect(iconTile?.textContent?.trim()).toBe("N");
+    expect(header?.contains(dq("plugin-scope-installation-signal"))).toBe(true);
+    const descriptionId = dialog?.getAttribute("aria-describedby") ?? "";
+    const description = descriptionId ? document.getElementById(descriptionId) : header?.querySelector("p") ?? null;
+    expect(description).not.toBeNull();
+    expect(header?.contains(description)).toBe(true);
+    expect(description?.textContent).toContain("선택한 권한의 도구가 내 사용자 정책에 추가돼요.");
+    expect(body?.querySelector("[data-dialog-scrollport]")).not.toBeNull();
+
+    // 읽기·쓰기 두 묶음으로 나뉘고 쓰기 표식이 사라진 항목은 0개다.
+    const readGroup = dq("plugin-scope-group-read");
+    const writeGroup = dq("plugin-scope-group-write");
+    expect(readGroup).not.toBeNull();
+    expect(writeGroup).not.toBeNull();
+    expect(readGroup?.querySelector("h3")?.textContent).toBe("Read");
+    expect(writeGroup?.querySelector("h3")?.textContent).toBe("Write");
+    expect(readGroup?.contains(dq("plugin-scope-row-notion:read"))).toBe(true);
+    expect(readGroup?.contains(dq("plugin-scope-row-notion:write"))).toBe(false);
+    expect(writeGroup?.contains(dq("plugin-scope-row-notion:write"))).toBe(true);
+    expect(dq("plugin-scope-badges-notion:write")?.textContent).toContain("위험도: 쓰기");
+
+    // 읽기만 고르고 확인하면 고르지 않은 쓰기 권한은 요청에 추가되지 않는다(0건).
+    await clickDoc("plugin-scope-notion:read");
+    await clickDoc("plugin-scope-confirm");
+    await until(() => dq("plugin-scope-consent") === null);
+    expect(h.grant).toHaveBeenCalledTimes(1);
+    expect(h.grant).toHaveBeenCalledWith(WS, NOTION, "notion:read");
+  });
+
+  it("설치 해제 확인 창도 공용 머리·발을 쓰고 고정 선 0곳 · 닫기 X 0개 · 빨강 채움 확정 단추를 유지한다", async () => {
+    installNotion([]);
+    h.role = "owner";
+    const el = await mount();
+    await openDetail(el, NOTION);
+    await until(() =>
+      [...el.querySelectorAll("button")].some((btn) => btn.textContent?.trim() === "설치 해제")
+    );
+    const uninstallBtn = [...el.querySelectorAll("button")].find(
+      (btn) => btn.textContent?.trim() === "설치 해제"
+    );
+    expect(uninstallBtn).toBeDefined();
+    await act(async () => {
+      uninstallBtn?.click();
+    });
+    await until(() => dq("plugin-uninstall-confirm"));
+
+    const dialog = dq("plugin-uninstall-confirm");
+    const header = dialog?.querySelector("[data-dialog-header]") ?? null;
+    const footer = dialog?.querySelector("[data-dialog-footer]") ?? null;
+    expect(header).not.toBeNull();
+    expect(footer).not.toBeNull();
+    expect(header?.querySelector("[data-dialog-close]")).toBeNull();
+    expect(header?.className).not.toContain("border-b");
+    expect(footer?.className).not.toContain("border-t");
+    const primary = footer?.querySelector("[data-dialog-primary]") ?? null;
+    expect(primary?.className).toContain("bg-danger-fill");
   });
 });

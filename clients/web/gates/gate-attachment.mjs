@@ -55,8 +55,31 @@ import { startGuardedPreview } from "./preview-guard.mjs";
 import { focusReturnsTo } from "./focus.mjs";
 import { exercisePhotoHero } from "./flows/photo-hero.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
+import { readSharedTokensCss } from "../scripts/lib/cssSource.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * 문장은 사전에 있다(#6058): 코어의 표와 판정은 키를 돌려주고, 게이트는 한국어 사전(`ko-KR`)에서 그 키의 값을 읽는다.
+ * 게이트의 브라우저는 `locale: "ko-KR"`로 열려 화면이 그 한국어를 그린다.
+ */
+function koText(key) {
+  const read = (file) =>
+    JSON.parse(
+      readFileSync(
+        resolve(webRoot, "../../packages/momo-core/src/i18n/catalogs/ko-KR", file),
+        "utf8"
+      )
+    );
+  const catalog = {
+    ...read("attachments.json"),
+    ...read("common.json"),
+    ...read("downloads.json"),
+  };
+  const value = catalog[key];
+  if (typeof value !== "string") throw new Error(`사전에 ${key}가 없다`);
+  return value;
+}
 
 /** 첨부 문구의 정본은 코어다. 게이트가 베껴 적으면 두 벌이 갈라진다. */
 function attachCopy() {
@@ -67,12 +90,12 @@ function attachCopy() {
     ),
     "utf8"
   );
-  const block = source.match(/export const ATTACH_COPY = \{([\s\S]*?)\n\} as const;/);
+  const block = source.match(/export const ATTACH_COPY = \{([\s\S]*?)\n\} as const satisfies/);
   if (block === null) throw new Error("코어의 ATTACH_COPY를 읽지 못했다");
   const copy = {};
   for (const line of block[1].split("\n")) {
     const entry = line.match(/^\s{2}(\w+):\s*"([^"]+)",\s*$/);
-    if (entry !== null) copy[entry[1]] = entry[2];
+    if (entry !== null) copy[entry[1]] = koText(entry[2]);
   }
   for (const key of ["uploading", "verifying", "uploaded", "retry", "sendBlocked"]) {
     if (typeof copy[key] !== "string") {
@@ -82,7 +105,7 @@ function attachCopy() {
   return copy;
 }
 
-/** 실패 문구도 코어가 갖는다. `uploadIssueCopy`의 switch 를 그대로 읽는다. */
+/** 실패 문구도 코어가 갖는다. `uploadIssueKey`의 switch 를 읽어 그 키의 한국어 값을 돌려준다. */
 function issueCopy(issue) {
   const source = readFileSync(
     resolve(
@@ -94,21 +117,21 @@ function issueCopy(issue) {
   const found = source.match(
     new RegExp(`case "${issue}":\\s*\\n\\s*return "([^"]+)";`)
   );
-  if (found === null) throw new Error(`uploadIssueCopy(${issue})를 읽지 못했다`);
-  return found[1];
+  if (found === null) throw new Error(`uploadIssueKey(${issue})를 읽지 못했다`);
+  return koText(found[1]);
 }
 
-/** 트레이 상한의 정본은 `tokens.css` 다 (B-2). 여기 베껴 적으면 갈라진다. */
+/** 트레이 상한의 정본은 `tokens.css` 공용 정의다 (B-2). 여기 베껴 적으면 갈라진다. */
 function trayMaxPx() {
-  const css = readFileSync(resolve(webRoot, "src/design/tokens.css"), "utf8");
+  const css = readSharedTokensCss();
   const match = css.match(/--spacing-tray-max:\s*(\d+)px/);
   if (match === null) throw new Error("tokens.css의 --spacing-tray-max를 읽지 못했다");
   return Number(match[1]);
 }
 
-/** 트레이 이미지 카드의 한 변(#5200)의 정본도 `tokens.css` 다. 썸네일은 그 두 배로 그려진다. */
+/** 트레이 이미지 카드의 한 변(#5200)의 정본도 `tokens.css` 공용 정의다. 썸네일은 그 두 배로 그려진다. */
 function trayCardPx() {
-  const css = readFileSync(resolve(webRoot, "src/design/tokens.css"), "utf8");
+  const css = readSharedTokensCss();
   const match = css.match(/--spacing-tray-card:\s*(\d+)px/);
   if (match === null) throw new Error("tokens.css의 --spacing-tray-card를 읽지 못했다");
   return Number(match[1]);
@@ -127,11 +150,11 @@ function issueNext(issue) {
   const found = block.match(
     new RegExp(`case "${issue}":\\s*\\n\\s*return "([^"]+)";`)
   );
-  if (found === null) throw new Error(`uploadIssueNext(${issue})를 읽지 못했다`);
-  return found[1];
+  if (found === null) throw new Error(`uploadIssueNextKey(${issue})를 읽지 못했다`);
+  return koText(found[1]);
 }
 
-/** `text/plain` 이 화면에서 불리는 이름. 정본은 코어의 `formatMimeLabel` 이다. */
+/** `text/plain` 이 화면에서 불리는 이름. 정본은 코어의 `mimeLabelKey` 다. */
 function mimeLabelText() {
   const source = readFileSync(
     resolve(
@@ -140,10 +163,10 @@ function mimeLabelText() {
     ),
     "utf8"
   );
-  const block = source.slice(source.indexOf("export function formatMimeLabel"));
+  const block = source.slice(source.indexOf("export function mimeLabelKey"));
   const found = block.match(/case "text":\s*\n\s*return "([^"]+)";/);
-  if (found === null) throw new Error("formatMimeLabel 의 text 갈래를 읽지 못했다");
-  return found[1];
+  if (found === null) throw new Error("mimeLabelKey 의 text 갈래를 읽지 못했다");
+  return koText(found[1]);
 }
 
 const COPY = attachCopy();
@@ -153,6 +176,8 @@ const MIME_LABEL_TEXT = mimeLabelText();
 const MISMATCH_COPY = issueCopy("mismatch");
 const TOO_LARGE_COPY = issueCopy("too-large");
 const TOO_LARGE_NEXT = issueNext("too-large");
+const DOWNLOADED_COPY = koText("downloads.card.downloaded");
+const RETRY_DOWNLOAD_COPY = koText("downloads.action.retryDownload");
 
 const port = Number(process.env.ATTACH_GATE_PORT || 5199);
 /** 인터셉트되지 않는 진짜 업로드 목적지 (B-3). */
@@ -312,8 +337,8 @@ const session = {
     id: memberId,
     workspaceId,
     kind: "human",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   },
   realtimeWebSocketUrl: "ws://attach-gate.invalid/connection/websocket",
 };
@@ -337,8 +362,8 @@ const roster = [
     id: memberId,
     kind: "human",
     role: "owner",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   }),
   member({ id: peerId, kind: "human", displayName: "이도현", handle: "dohyun" }),
 ];
@@ -768,6 +793,7 @@ function expect(condition, message) {
 async function exerciseComposer(browser) {
   const archive = createArchive();
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
   });
@@ -789,7 +815,7 @@ async function exerciseComposer(browser) {
   );
   await page_.locator('input[type="file"]').first().setInputFiles(logFile);
 
-  // ① 업로드 중: 막대와 퍼센트가 있고, 전송은 막혀 있다.
+  // ① 업로드 중: 이름 · 크기 · 진행 막대만 보이고(Q5 ②), 전송은 막혀 있다.
   const chip = page_.getByTestId("attachment-chip").first();
   await chip.waitFor({ timeout: 10_000 });
   await page_.waitForFunction(
@@ -803,17 +829,40 @@ async function exerciseComposer(browser) {
     (await page_.getByTestId("attachment-chip-progress").count()) === 1,
     "업로드 중인데 진행 막대가 없다"
   );
+  const uploadingBox = await chip.boundingBox();
+  expect(
+    uploadingBox !== null && uploadingBox.height > 0,
+    "업로드 중 칩의 크기를 재지 못했다"
+  );
   {
-    // 상태 줄은 이제 「크기 · 낱말」이다 (design-review M-7: 크기가 가장 궁금한
-    // 순간은 기다리는 동안이다).
-    const line = await chip.getByTestId("attachment-chip-status").innerText();
+    // #6678 (QA 12-09 Q5 ②): 업로드 중 파일 카드의 보이는 줄은 크기만 남기고,
+    // 진행률 낱말은 막대와 낭독(.sr-only · progress aria-label)이 진다.
+    const statusInfo = await chip.getByTestId("attachment-chip-status").evaluate((el) => {
+      const clone = el.cloneNode(true);
+      clone.querySelectorAll(".sr-only").forEach((n) => n.remove());
+      return {
+        visible: (clone.textContent ?? "").trim(),
+        sr: (el.querySelector(".sr-only")?.textContent ?? "").trim(),
+      };
+    });
     expect(
-      line.includes(COPY.uploading),
-      `업로드 중 칩이 "${COPY.uploading}" 라고 말하지 않는다 (읽은 값: ${line})`
+      /\d/.test(statusInfo.visible),
+      `업로드 중인데 크기를 보이지 않는다 (읽은 값: ${statusInfo.visible})`
     );
     expect(
-      /\d/.test(line),
-      `업로드 중인데 크기를 말하지 않는다 (읽은 값: ${line})`
+      !statusInfo.visible.includes(COPY.uploading) && !statusInfo.visible.includes("%"),
+      `업로드 중 파일 카드에 진행률 글이 보인다 (읽은 값: ${statusInfo.visible})`
+    );
+    expect(
+      statusInfo.sr.includes(COPY.uploading),
+      `업로드 중 칩의 낭독 문장에 "${COPY.uploading}" 이 없다 (읽은 값: ${statusInfo.sr})`
+    );
+    const progressLabel = await page_
+      .getByTestId("attachment-chip-progress")
+      .getAttribute("aria-label");
+    expect(
+      progressLabel !== null && progressLabel.includes(COPY.uploading),
+      `진행 막대의 낭독 이름이 없다 (읽은 값: ${progressLabel})`
     );
   }
 
@@ -876,6 +925,15 @@ async function exerciseComposer(browser) {
         .attachmentStatus === "uploaded",
     undefined,
     { timeout: 10_000 }
+  );
+  expect(
+    (await page_.getByTestId("attachment-chip-progress").count()) === 0,
+    "다 올라갔는데 진행 막대가 남아 있다"
+  );
+  const uploadedBox = await chip.boundingBox();
+  expect(
+    uploadedBox !== null && Math.abs(uploadedBox.height - uploadingBox.height) === 0,
+    `다 올라간 뒤 카드 높이가 바뀌었다 (${uploadingBox?.height} -> ${uploadedBox?.height})`
   );
   expect(
     (await page_.getByTestId("attachment-blocked").getAttribute("data-block-reason")) ===
@@ -975,6 +1033,7 @@ async function exerciseFailure(browser) {
   const archive = createArchive();
   archive.setCompleteStatus(409);
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
   });
@@ -1085,6 +1144,7 @@ async function exerciseFailure(browser) {
 async function exerciseTimeline(browser) {
   const archive = createArchive();
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
   });
@@ -1226,6 +1286,7 @@ async function exerciseTimeline(browser) {
 async function exercisePreview(browser) {
   const archive = createArchive();
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
   });
@@ -1345,6 +1406,159 @@ async function exercisePreview(browser) {
   console.log("     PDF 는 opener 없는 application/pdf 창으로 열린다 (#2701)");
 }
 
+// ---- #6674. 파일 카드 · 사진 미리보기 · 라이트박스 내려받기 상태 -----------
+
+async function exerciseDownloadCard(browser) {
+  const archive = createArchive();
+  const context = await browser.newContext({
+    locale: "ko-KR",
+    viewport: { width: 1280, height: 900 },
+    reducedMotion: "reduce",
+  });
+  const page_ = await context.newPage();
+  await installRealtimeSocket(page_);
+  await installRoutes(context, archive);
+  await login(page_);
+  await openChannel(page_);
+
+  const fileRow = page_.locator(
+    `[data-testid="timeline-message"][data-message-id="${FILE_MSG.toLowerCase()}"]`
+  );
+  const imageRow = page_.locator(
+    `[data-testid="timeline-message"][data-message-id="${IMAGE_MSG.toLowerCase()}"]`
+  );
+  const pdfRow = page_.locator(
+    `[data-testid="timeline-message"][data-message-id="${PDF_MSG.toLowerCase()}"]`
+  );
+  await fileRow.waitFor({ timeout: 10_000 });
+  await imageRow.waitFor({ timeout: 10_000 });
+  await page_.waitForFunction(
+    (id) =>
+      document
+        .querySelector(
+          `[data-testid="timeline-message"][data-message-id="${id}"] [data-testid="attachment-image"]`
+        )
+        ?.getAttribute("data-preview") === "ready",
+    IMAGE_MSG.toLowerCase(),
+    { timeout: 15_000 }
+  );
+
+  // ① 받는 중(장면 ②): 카드 크기 · 이웃 자리 이동 0px + 진행 막대와 진행 글자.
+  let releaseFile;
+  const fileHeld = new Promise((done) => {
+    releaseFile = done;
+  });
+  await page_.route(`**/${FILE_ATTACHMENT.id}/content`, async (route) => {
+    await fileHeld;
+    await route.fulfill({
+      status: 200,
+      contentType: "text/plain",
+      body: "line 1\nline 2\n",
+    });
+  });
+
+  const card = fileRow.getByTestId("attachment-card");
+  const beforeCard = await card.boundingBox();
+  const beforeNextRow = await imageRow.boundingBox();
+  expect(beforeCard !== null && beforeNextRow !== null, "파일 카드/이웃 행 상자를 못 읽었다");
+
+  await card.hover();
+  await card.getByTestId("attachment-download").click();
+  await card.getByTestId("attachment-download-progress").waitFor({ timeout: 5_000 });
+
+  const duringCard = await card.boundingBox();
+  const duringNextRow = await imageRow.boundingBox();
+  expect(
+    Math.abs(duringCard.width - beforeCard.width) === 0 &&
+      Math.abs(duringCard.height - beforeCard.height) === 0,
+    `받는 중 카드 크기가 변했다 (${beforeCard.width}x${beforeCard.height} → ${duringCard.width}x${duringCard.height})`
+  );
+  expect(
+    Math.abs(duringNextRow.y - beforeNextRow.y) === 0,
+    `받는 중 이웃 행 자리가 움직였다 (y ${beforeNextRow.y} → ${duringNextRow.y})`
+  );
+  expect(
+    (await card.getByTestId("attachment-download-progress-label").innerText()).trim() !== "",
+    "받는 중 진행 글자가 비어 있다"
+  );
+
+  // ② 다 받음 · 브라우저(장면 ④): 「내려받았어요」만 서고 열기 · Finder에서 보기 0개.
+  releaseFile();
+  await card.getByTestId("attachment-download-done").waitFor({ timeout: 10_000 });
+  expect(
+    (await card.getByTestId("attachment-download-done").innerText()).includes(DOWNLOADED_COPY),
+    "브라우저 완료 표시가 서지 않았다"
+  );
+  expect(
+    (await card.getByTestId("attachment-download-open").count()) === 0 &&
+      (await card.getByTestId("attachment-download-reveal").count()) === 0,
+    "브라우저 카드에 열기 또는 Finder에서 보기가 섰다"
+  );
+
+  // ③ 실패 · 다시 받기(장면 ⑤): 500 실패 → 까닭 + 「다시 받기」 → 재시도 성공.
+  let pdfAttempts = 0;
+  await page_.route(`**/${PDF_ATTACHMENT.id}/content`, async (route) => {
+    pdfAttempts += 1;
+    if (pdfAttempts === 1) {
+      await route.fulfill({ status: 500, contentType: "text/plain", body: "boom" });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/pdf",
+      body: "%PDF-1.4\n%%EOF\n",
+    });
+  });
+
+  const pdfCard = pdfRow.getByTestId("attachment-card");
+  await pdfCard.hover();
+  await pdfCard.getByTestId("attachment-download").click();
+  await pdfCard.getByTestId("attachment-download-failed").waitFor({ timeout: 10_000 });
+  const retryBtn = pdfCard.getByTestId("attachment-download-retry");
+  expect(
+    (await retryBtn.count()) === 1 && (await retryBtn.innerText()).includes(RETRY_DOWNLOAD_COPY),
+    "실패 카드에 다시 받기 단추가 서지 않았다"
+  );
+  await retryBtn.click();
+  await pdfCard.getByTestId("attachment-download-done").waitFor({ timeout: 10_000 });
+
+  // ④ 사진 미리보기 · 라이트박스 공용 상태.
+  let releaseImage;
+  const imageHeld = new Promise((done) => {
+    releaseImage = done;
+  });
+  await page_.route(`**/${IMAGE_ATTACHMENT.id}/content`, async (route) => {
+    await imageHeld;
+    await route.fulfill({ status: 200, contentType: "image/png", body: PREVIEW_PNG });
+  });
+
+  const figure = imageRow.getByTestId("attachment-image");
+  await figure.hover();
+  await figure.getByTestId("attachment-download").click();
+  await figure.getByTestId("attachment-image-download-status").waitFor({ timeout: 5_000 });
+
+  await figure.locator("button").first().click();
+  const lightbox = page_.getByTestId("image-lightbox");
+  await lightbox.getByTestId("image-lightbox-download-status").waitFor({ timeout: 5_000 });
+
+  releaseImage();
+  await lightbox.getByTestId("image-lightbox-download-done").waitFor({ timeout: 10_000 });
+  expect(
+    (await lightbox.getByTestId("attachment-download-open").count()) === 0 &&
+      (await lightbox.getByTestId("attachment-download-reveal").count()) === 0,
+    "브라우저 라이트박스에 열기 또는 Finder에서 보기가 섰다"
+  );
+  await page_.keyboard.press("Escape");
+  await lightbox.waitFor({ state: "detached", timeout: 5_000 });
+  expect(
+    (await figure.getByTestId("attachment-download-done").count()) === 1,
+    "라이트박스 완료 상태가 사진 미리보기에 공유되지 않았다"
+  );
+
+  await context.close();
+  console.log("[6c] 카드 내려받기: 받는 중 0px 이동 · 브라우저 완료 · 실패/다시 받기 · 사진/라이트박스 공유 (#6674)");
+}
+
 // ---- #4775·#4841. 사진 열기·닫기 hero 전환 --------------------------------
 //
 // `gates/flows/photo-hero.mjs` 는 「인증된 대화 화면」과 「그 사진의 여는 버튼」만 받는 흐름인데 어느 게이트에도 이어져
@@ -1358,6 +1572,7 @@ async function exerciseHero(browser) {
   for (const scheme of ["light", "dark"]) {
     const archive = createArchive();
     const context = await browser.newContext({
+      locale: "ko-KR",
       viewport: { width: 1280, height: 900 },
       colorScheme: scheme,
       reducedMotion: "no-preference",
@@ -1446,6 +1661,7 @@ async function exerciseProgress(browser) {
   const sink = startByteSink(sinkPort);
   const archive = createArchive();
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
   });
@@ -1530,6 +1746,7 @@ async function exerciseNarrow(browser) {
     const archive = createArchive();
     archive.setCompleteStatus(409);
     const context = await browser.newContext({
+      locale: "ko-KR",
       viewport: { width, height: 844 },
       reducedMotion: "reduce",
     });
@@ -1608,6 +1825,7 @@ async function exerciseNarrow(browser) {
 async function exerciseOverflow(browser) {
   const archive = createArchive();
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
   });
@@ -1732,6 +1950,7 @@ async function captureShots(browser) {
     if (options.completeStatus) archive.setCompleteStatus(options.completeStatus);
     const sink = options.realUpload ? startByteSink(options.sinkPort) : undefined;
     const context = await browser.newContext({
+      locale: "ko-KR",
       viewport: options.viewport ?? { width: 1280, height: 900 },
       reducedMotion: "reduce",
       colorScheme: options.scheme,
@@ -1967,6 +2186,42 @@ async function captureShots(browser) {
       await context.close();
     }
 
+    // ⑩b #6674 파일 카드 내려받기 상태 (밝게 · 어둡게 · 좁은 폭 390).
+    for (const width of [1280, 390]) {
+      const { context, page_ } = await openBoard({ scheme, viewport: { width, height: 900 } });
+      const fileRow = page_.locator(
+        `[data-testid="timeline-message"][data-message-id="${FILE_MSG.toLowerCase()}"]`
+      );
+      const pdfRow = page_.locator(
+        `[data-testid="timeline-message"][data-message-id="${PDF_MSG.toLowerCase()}"]`
+      );
+      await fileRow.waitFor({ timeout: 10_000 });
+      let releaseSlow;
+      const slowHeld = new Promise((done) => {
+        releaseSlow = done;
+      });
+      await page_.route(`**/${FILE_ATTACHMENT.id}/content`, async (route) => {
+        await slowHeld;
+        await route.fulfill({ status: 200, contentType: "text/plain", body: "line\n" });
+      });
+      await page_.route(`**/${PDF_ATTACHMENT.id}/content`, (route) =>
+        route.fulfill({ status: 500, contentType: "text/plain", body: "error" })
+      );
+      const fileCard = fileRow.getByTestId("attachment-card");
+      await fileCard.hover();
+      await fileCard.getByTestId("attachment-download").click();
+      await fileCard.getByTestId("attachment-download-progress").waitFor({ timeout: 5_000 });
+      const pdfCard = pdfRow.getByTestId("attachment-card");
+      await pdfCard.hover();
+      await pdfCard.getByTestId("attachment-download").click();
+      await pdfCard.getByTestId("attachment-download-failed").waitFor({ timeout: 10_000 });
+      await shot(page_, width === 390 ? `download-card-narrow-${scheme}` : `download-card-active-${scheme}`);
+      releaseSlow();
+      await fileCard.getByTestId("attachment-download-done").waitFor({ timeout: 10_000 });
+      if (width === 1280) await shot(page_, `download-card-done-${scheme}`);
+      await context.close();
+    }
+
     // ⑨ 드래그 강조 (앞 판 증거에 없던 상태).
     {
       const { context, page_ } = await openBoard({ scheme });
@@ -2015,6 +2270,7 @@ async function main() {
       await run("failure", exerciseFailure);
       await run("timeline", exerciseTimeline);
       await run("preview", exercisePreview);
+      await run("download", exerciseDownloadCard);
       await run("hero", exerciseHero);
       if (process.env.ATTACH_GATE_SHOTS === "1") await captureShots(browser);
     } finally {

@@ -6,25 +6,24 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Channel } from "@momo/core/lib/api";
-import type { PinMap } from "@momo/core/features/timeline/pins";
 import { TOOLTIP_DELAY_MS } from "@/design/motion";
 import { resetEscapeLayers } from "@/design/ui/escapeLayer";
-import type { Directory } from "@/features/workspace/useWorkspace";
-import { PinListMenu } from "@/features/timeline/PinListMenu";
 import { ChannelMemberPanel } from "@/features/channels/ChannelContextControls";
 import { HuddleHeaderControl } from "@/features/huddles/HuddleHeaderControl";
 import type { HuddleController } from "@/features/huddles/useHuddle";
 import { ChannelHeaderMenu } from "./ChannelHeaderMenu";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
-// 대화 머리 단추는 전부 디자인 시스템 툴팁이고, 네이티브 `title`은 없다 (#4591).
+// 대화 머리 단추는 전부 디자인 시스템 툴팁이고, 네이티브 `title`은 없다 (#4591 · #6680).
 //
-// 머리 단추 다섯 종(터미널·고정 목록·멤버·허들·⋮)은 지금까지 `title` 속성 하나로 툴팁을 갖고 있었다. 그것은 운영체제가
-// 그리는 툴팁이라 모양도 지연도 디자인 시스템 것이 아니고, `Tooltip`을 얹으면 두 개가 뜬다. 이 시험은 **진짜 컴포넌트를
-// 렌더해** 단추마다 (1) `title`이 없고 (2) 툴팁 래퍼 안에 서고 (3) 가리키면 500ms 뒤 **아래 방향** 툴팁이 뜨고
-// (4) 그 문구가 접근성 이름과 같음을 잰다(문구가 이름과 갈라지면 눈으로 보는 사람과 듣는 사람이 다른 말을 듣는다).
-// 터미널 단추는 ChatShell 안에 있어 `workSurfaceEntryPoints.test.tsx`가 같은 단정을 건다.
-// 소스를 읽는 짝은 `ChatShell.header.test.ts`다(새 머리 단추가 툴팁 없이 들어오는 길을 닫는다).
+// 머리 단추(돋보기·멤버·허들·⋮)는 운영체제가 그리는 `title` 대신 디자인 시스템 `Tooltip`을
+// 쓴다. 이 시험은 **진짜 컴포넌트를 렌더해** 단추마다 (1) `title`이 없고 (2) 툴팁 래퍼 안에
+// 서고 (3) 가리키면 500ms 뒤 **아래 방향** 툴팁이 뜨고 (4) 그 문구가 접근성 이름과 같음을
+// 잰다(돋보기 단추는 ChatShell 안에 있어 `ChatShell.dmLeave.test.tsx` · `workSurfaceEntryPoints.test.tsx`가
+// 같은 단정을 건다). 소스를 읽는 짝은 `ChatShell.header.test.ts`다.
 // =============================================================================
 
 // 마이크 장치 목록은 브라우저 장치 API가 없는 jsdom에서 시험의 관심사가 아니다.
@@ -37,9 +36,12 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 };
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
+// 사전으로 옮긴 낱말(허들 단추, #6020)도 예전처럼 한국어로 잡는다: 제품과 같은 한국어 사전으로 감싼다.
+let ko: AppLocale;
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  ko = await koreanLocale();
 });
 
 afterEach(() => {
@@ -72,7 +74,11 @@ function mount(element: ReactElement): HTMLElement {
       createElement(
         MemoryRouter,
         { initialEntries: [`/c/${CHANNEL_ID}`] },
-        createElement(QueryClientProvider, { client }, element)
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(LocaleProvider, { locale: ko, children: element })
+        )
       )
     );
   });
@@ -139,23 +145,7 @@ interface Case {
   alignEnd?: boolean;
 }
 
-const noPins: PinMap = {};
-const noDirectory = {} as unknown as Directory;
-
 const CASES: Case[] = [
-  {
-    name: "고정 목록",
-    testId: "open-pin-list",
-    label: "고정한 메시지",
-    render: () =>
-      createElement(PinListMenu, {
-        pins: noPins,
-        status: "ready",
-        directory: noDirectory,
-        onJump: vi.fn(),
-        onRetry: vi.fn(),
-      }),
-  },
   {
     name: "멤버",
     testId: "channel-member-count",
@@ -193,6 +183,58 @@ const CASES: Case[] = [
       createElement(HuddleHeaderControl, { huddle: huddleController(), offline: false }),
   },
   {
+    name: "허들 다시 확인 중",
+    testId: "huddle-start",
+    label: "허들 다시 확인 중",
+    render: () =>
+      createElement(HuddleHeaderControl, {
+        huddle: huddleController({ refreshing: true }),
+        offline: false,
+      }),
+  },
+  {
+    name: "허들 참가 알약",
+    testId: "huddle-join",
+    label: "허들 참가",
+    render: () =>
+      createElement(HuddleHeaderControl, {
+        huddle: huddleController({
+          active: {
+            id: "00000000-0000-7000-8000-000000000643",
+            workspaceId: WS,
+            channelId: CHANNEL_ID,
+            startedBy: ME,
+            startedAtMs: 1,
+            participants: [{ memberId: ME, displayName: "팀원 1", joinedAtMs: 1 }],
+          },
+        }),
+        offline: false,
+      }),
+  },
+  {
+    name: "허들 가득 참 잠긴 알약",
+    testId: "huddle-join",
+    label: "가득 찼어요",
+    render: () =>
+      createElement(HuddleHeaderControl, {
+        huddle: huddleController({
+          active: {
+            id: "00000000-0000-7000-8000-000000000643",
+            workspaceId: WS,
+            channelId: CHANNEL_ID,
+            startedBy: ME,
+            startedAtMs: 1,
+            participants: Array.from({ length: 15 }, (_, index) => ({
+              memberId: `00000000-0000-7000-8000-0000000007${String(index).padStart(2, "0")}`,
+              displayName: `팀원 ${index + 1}`,
+              joinedAtMs: index,
+            })),
+          },
+        }),
+        offline: false,
+      }),
+  },
+  {
     name: "허들 다시 불러오기",
     testId: "huddle-error-retry",
     label: "다시 불러오기",
@@ -202,36 +244,7 @@ const CASES: Case[] = [
         offline: false,
       }),
   },
-  {
-    name: "허들 마이크",
-    testId: "huddle-microphone",
-    label: "마이크 끄기",
-    render: () =>
-      createElement(HuddleHeaderControl, {
-        huddle: huddleController({ joined: true }),
-        offline: false,
-      }),
-  },
-  {
-    name: "허들 마이크 선택",
-    testId: "huddle-mic-devices",
-    label: "마이크 선택",
-    render: () =>
-      createElement(HuddleHeaderControl, {
-        huddle: huddleController({ joined: true }),
-        offline: false,
-      }),
-  },
-  {
-    name: "허들 나가기",
-    testId: "huddle-leave",
-    label: "허들 나가기",
-    render: () =>
-      createElement(HuddleHeaderControl, {
-        huddle: huddleController({ joined: true }),
-        offline: false,
-      }),
-  },
+  // 허들 마이크 · 마이크 선택 · 나가기는 머리를 떠나 떠 있는 줄(HuddleBar)로 옮겼다(#2766 시안 19 U1): 머리에는 「참가 중」 칩만 서므로 이 표에 단추가 없다.
 ];
 
 describe("머리 단추의 툴팁 (#4591)", () => {
@@ -267,8 +280,9 @@ describe("머리 단추의 툴팁 (#4591)", () => {
 
   it("누르면 툴팁이 닫힌다: 메뉴가 열린 채 툴팁이 덮지 않는다", () => {
     vi.useFakeTimers();
-    const host = mount(CASES[0].render());
-    const button = host.querySelector<HTMLElement>('[data-testid="open-pin-list"]') as HTMLElement;
+    const menuCase = CASES.find((c) => c.testId === "channel-title-menu")!;
+    const host = mount(menuCase.render());
+    const button = host.querySelector<HTMLElement>('[data-testid="channel-title-menu"]') as HTMLElement;
     tooltipAfterHover(button);
     const down = new MouseEvent("pointerdown", { bubbles: true });
     Object.defineProperty(down, "pointerType", { value: "mouse" });

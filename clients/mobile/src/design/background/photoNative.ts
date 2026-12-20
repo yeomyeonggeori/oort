@@ -11,12 +11,12 @@ import type {PhotoPorts, PickOutcome} from './photo';
 // ADR-0168). picker 가 실패한 **뒤에만** 권한 상태를 물어 거부일 때 안내로 잇는다.
 // =============================================================================
 
-export const BACKGROUND_DIRECTORY = 'oort-background';
+const BACKGROUND_DIRECTORY = 'oort-background';
 
 let cachedDirectory: Directory | null = null;
 
 /** 앱 샌드박스의 Documents 아래. OS 가 용량 부족 때 비우는 캐시 디렉터리가 아니다. */
-export function backgroundDirectory(): Directory {
+function backgroundDirectory(): Directory {
   if (cachedDirectory === null) {
     const dir = new Directory(Paths.document, BACKGROUND_DIRECTORY);
     if (!dir.exists) dir.create({intermediates: true, idempotent: true});

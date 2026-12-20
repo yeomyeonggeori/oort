@@ -1,21 +1,25 @@
 import { useId, useState } from "react";
 import type { LocalHarnessId } from "@momo/core/features/hostedAgents/detect";
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import {
-  PERSONAL_AGENT_COPY as COPY,
+  PERSONAL_AGENT_KEYS as KEYS,
   PERSONAL_HARNESS_WIRE,
   normalizePersonalAlias,
-  personalAgentErrorLine,
+  personalAgentEnabledHint,
+  personalAgentErrorKey,
   personalAliasValid,
   type PersonalAgentSummary,
 } from "@momo/core/features/ai/harnessCard";
+import { LOCAL_AGENT_STAGE_KEYS } from "@momo/core/features/onboarding/localAgentStage";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { Switch } from "@/design/ui/switch";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { PersonalAgentError, type PersonalAgentPort } from "./personalAgentPort";
 
-/** 한 하네스의 개인 에이전트 읽기 값. 서버에 라우트가 없으면 `unavailable`, 못 읽으면 `error`. */
-export type PersonalRead = "loading" | "unavailable" | "error" | "ok";
+/** 한 하네스의 개인 에이전트 읽기 값. 서버에 라우트가 없으면 `unavailable`, 권한이 부족하면 `forbidden`, 못 읽으면 `error`. */
+export type PersonalRead = "loading" | "unavailable" | "forbidden" | "error" | "ok";
 
 export interface PersonalAgentRowProps {
   harness: LocalHarnessId;
@@ -41,6 +45,7 @@ export interface PersonalAgentRowProps {
  * 다시 켜면 같은 멤버가 돌아온다). 서버 거절은 그 자리에서 말한다.
  */
 export function PersonalAgentRow({ harness, read, agent, port, onChanged, offline, toolOff = false }: PersonalAgentRowProps) {
+  const formatMessage = useFormatMessage();
   const labelId = useId();
   const hintId = useId();
   const aliasId = useId();
@@ -50,13 +55,13 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
   const [composing, setComposing] = useState(false);
   const [alias, setAlias] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<PlainMessageKey | null>(null);
   const on = agent?.enabled === true;
   const testId = `tool-card-${harness}`;
 
   const fail = (caught: unknown) => {
     const code = caught instanceof PersonalAgentError ? caught.code : null;
-    setError(personalAgentErrorLine(code));
+    setErrorKey(personalAgentErrorKey(code));
     // 이미 있다거나 못 찾았다면 화면이 낡은 것이다: 목록을 다시 읽는다.
     if (code === "personal_agent_exists" || code === "personal_agent_not_found") onChanged();
   };
@@ -64,11 +69,11 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
   const submit = async () => {
     const normalized = normalizePersonalAlias(alias);
     if (!personalAliasValid(normalized)) {
-      setError(COPY.aliasInvalid);
+      setErrorKey(KEYS.aliasInvalid);
       return;
     }
     setBusy(true);
-    setError(null);
+    setErrorKey(null);
     try {
       await port.enable(PERSONAL_HARNESS_WIRE[harness], normalized);
       setComposing(false);
@@ -85,7 +90,7 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
   const turnOff = async () => {
     if (!agent) return;
     setBusy(true);
-    setError(null);
+    setErrorKey(null);
     try {
       await port.disable(agent.id);
       onChanged();
@@ -96,30 +101,47 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
     }
   };
 
+  const enabledHintText = () => {
+    const label = agent?.label?.trim() ?? "";
+    if (label === "") return formatMessage(KEYS.badgeHint);
+    const ref = personalAgentEnabledHint(label);
+    return formatMessage(ref.key, ref.values);
+  };
+
   return (
-    <div className="flex min-w-0 flex-col gap-2 border-t border-line pt-3" data-testid={`${testId}-personal`} data-read={read}>
+    // 카드 안의 한 칸이다: 가는 선으로 가르지 않고 카드 안 사이(10)로만 떨어진다(시안 10 H8 · H9).
+    <div className="flex min-w-0 flex-col gap-2" data-testid={`${testId}-personal`} data-read={read}>
       <div className="flex min-w-0 items-center gap-3">
         <div className="flex min-w-0 flex-1 flex-col">
           <span
             id={labelId}
-            className={cn("break-keep text-body", read === "unavailable" ? "text-ink-muted" : "text-ink")}
+            className={cn(
+              "break-keep text-body",
+              read === "unavailable" || read === "forbidden" ? "text-ink-muted" : "text-ink"
+            )}
           >
-            {COPY.toggleLabel}
+            {formatMessage(KEYS.toggleLabel)}
           </span>
-          <span id={hintId} className="break-keep text-meta text-ink-muted">
+          <span
+            id={hintId}
+            role={read === "error" ? "alert" : undefined}
+            className="break-keep text-meta text-ink-muted"
+          >
             {read === "unavailable"
-              ? COPY.unavailable
-              : read === "error"
-                ? COPY.loadFailed
-                : offline
-                  ? COPY.offlineHint
-                  : on
-                    ? toolOff
-                      ? COPY.toolOffKeepsAgent
-                      : `${agent?.label ?? ""} ${COPY.badgeHint}`.trim()
-                    : agent
-                      ? COPY.off
-                      : COPY.toggleHint}
+              ? formatMessage(KEYS.unavailable)
+              : read === "forbidden"
+                ? formatMessage(LOCAL_AGENT_STAGE_KEYS.forbiddenTitle)
+                : read === "error"
+                  ? formatMessage(KEYS.loadFailed)
+                  : offline
+                    ? formatMessage(KEYS.offlineHint)
+                    : on
+                      ? toolOff
+                        ? formatMessage(KEYS.toolOffKeepsAgent)
+                        : enabledHintText()
+                      : agent
+                        ? formatMessage(KEYS.off)
+                        : formatMessage(KEYS.toggleHint)}
           </span>
         </div>
         {read === "ok" || read === "loading" ? (
@@ -131,7 +153,7 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
             describedBy={hintId}
             testId={`${testId}-personal-switch`}
             onCheckedChange={(next) => {
-              setError(null);
+              setErrorKey(null);
               if (next) {
                 // 꺼 둔 에이전트가 있으면 그 별칭으로 바로 다시 켠다.
                 if (agent && !agent.enabled) {
@@ -152,8 +174,8 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
             }}
           />
         ) : read === "error" ? (
-          <Button type="button" size="sm" variant="outline" className="tap-target" onClick={onChanged} data-testid={`${testId}-personal-retry`}>
-            {COPY.retry}
+          <Button type="button" size="sm" variant="secondary" className="tap-target" onClick={onChanged} data-testid={`${testId}-personal-retry`}>
+            {formatMessage(KEYS.retry)}
           </Button>
         ) : null}
       </div>
@@ -168,7 +190,7 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
           }}
         >
           <label htmlFor={aliasId} className="text-meta text-ink-muted">
-            {COPY.aliasLabel}
+            {formatMessage(KEYS.aliasLabel)}
           </label>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Input
@@ -176,15 +198,19 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
               value={alias}
               onChange={(event) => {
                 setAlias(event.target.value);
-                setError(null);
+                setErrorKey(null);
               }}
-              placeholder={harness === "claude" ? "my-claude" : "my-codex"}
+              placeholder={formatMessage(
+                harness === "claude"
+                  ? "myTools.personal.aliasPlaceholderClaude"
+                  : "myTools.personal.aliasPlaceholderCodex"
+              )}
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
-              aria-invalid={error !== null}
-              aria-describedby={error ? `${aliasId}-hint ${aliasId}-error` : `${aliasId}-hint`}
+              aria-invalid={errorKey !== null}
+              aria-describedby={errorKey ? `${aliasId}-hint ${aliasId}-error` : `${aliasId}-hint`}
               autoFocus
               className="min-w-0 flex-1 font-mono sm:max-w-xs"
               data-testid={`${testId}-alias-input`}
@@ -197,7 +223,7 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
               disabled={busy || alias.trim() === ""}
               data-testid={`${testId}-alias-submit`}
             >
-              {COPY.enable}
+              {formatMessage(KEYS.enable)}
             </Button>
             <Button
               type="button"
@@ -207,28 +233,28 @@ export function PersonalAgentRow({ harness, read, agent, port, onChanged, offlin
               disabled={busy}
               onClick={() => {
                 setComposing(false);
-                setError(null);
+                setErrorKey(null);
                 refocusSwitch();
               }}
               data-testid={`${testId}-alias-cancel`}
             >
-              {COPY.cancel}
+              {formatMessage(KEYS.cancel)}
             </Button>
           </div>
           <p id={`${aliasId}-hint`} className="break-keep text-meta text-ink-muted">
-            {COPY.aliasHint}
+            {formatMessage(KEYS.aliasHint)}
           </p>
         </form>
       )}
 
-      {error && (
+      {errorKey && (
         <p
           id={`${aliasId}-error`}
           className="break-keep text-meta text-danger"
           role="alert"
           data-testid={`${testId}-personal-error`}
         >
-          {error}
+          {formatMessage(errorKey)}
         </p>
       )}
     </div>

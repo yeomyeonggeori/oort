@@ -1,3 +1,4 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { assertGuideLine } from "@momo/core/features/onboarding/guide";
 import { Button } from "@/design/ui/button";
@@ -9,7 +10,7 @@ import {
   ONBOARDING_ACTION_CLASS,
   ONBOARDING_FIELD_CLASS,
 } from "@/features/onboarding/guide/OnboardingFrame";
-import type { ConnectGuide } from "./connectGuide";
+import type { formatConnectGuide } from "./connectGuide";
 import {
   OnboardingDivider,
   OnboardingFieldBlock,
@@ -24,8 +25,6 @@ import type { DiscoveredServer } from "./discovery";
 /** 셀프호스트 첫날 문서의 「비밀번호 클레임」 절(#2808 Acceptance). */
 export const SELF_HOST_CLAIM_DOC_URL =
   "https://github.com/yeomyeonggeori/oort/blob/main/docs/SELF_HOST_FIRST_DAY.ko.md#%EB%B9%84%EB%B0%80%EB%B2%88%ED%98%B8-%ED%81%B4%EB%A0%88%EC%9E%84";
-
-export const ENTRY_PLACEHOLDER = "https://team.example.com 또는 초대 링크";
 
 /**
  * D0 환영 (ADR-0193 D7·D11, #2808 OB2-2). 시안 「D0 환영 · 세 진입점」.
@@ -48,7 +47,7 @@ export function WelcomeStep({
   notices,
   footer,
 }: {
-  guide: ConnectGuide;
+  guide: ReturnType<typeof formatConnectGuide>;
   entry: string;
   onEntryChange: (value: string) => void;
   entryError: string | null;
@@ -62,13 +61,18 @@ export function WelcomeStep({
   notices?: ReactNode;
   footer?: ReactNode;
 }) {
+  const formatMessage = useFormatMessage();
   const [selfHostOpen, setSelfHostOpen] = useState(false);
   const line = assertGuideLine(guide.line);
+  const linkSlot = "\uFFFC";
+  const [claimHelpBeforeLink, claimHelpAfterLink] = formatMessage(
+    "auth.entry.claimDocsHint", { link: linkSlot }
+  ).split(linkSlot);
   const discoveredBases = new Set(discovery.servers.map((server) => server.base));
   const recentOnly = recent.filter((base) => !discoveredBases.has(base));
   const hint = sameOriginHint
-    ? "초대 링크를 붙여 넣으면 이메일만 물어요. 비워 두면 이 페이지의 서버로 들어가요."
-    : "초대 링크를 붙여 넣으면 이메일만 물어요. claim 링크도 여기 붙여 넣으면 돼요.";
+    ? formatMessage("auth.entry.sameOriginHint")
+    : formatMessage("auth.entry.addressHint");
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -80,10 +84,10 @@ export function WelcomeStep({
       <div className="onboarding-welcome-hero">
         <KomettoFace expression={guide.expression} size="hero" />
         <p className="onboarding-welcome-wordmark" data-testid="onboarding-wordmark">
-          oort
+          {formatMessage("auth.entry.brand")}
         </p>
         <p className="break-keep text-body text-ink-muted" data-testid="onboarding-tagline">
-          사람과 에이전트가 같은 자리에서 일하는 메신저.
+          {formatMessage("auth.entry.tagline")}
         </p>
       </div>
       <div className="onboarding-welcome-form">
@@ -108,7 +112,7 @@ export function WelcomeStep({
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <OnboardingFieldBlock
             id="connect-entry"
-            label="팀 주소나 초대 링크"
+            label={formatMessage("auth.entry.addressLabel")}
             hint={hint}
             hintId="connect-entry-hint"
             error={entryError}
@@ -124,7 +128,7 @@ export function WelcomeStep({
               autoComplete="url"
               autoCapitalize="off"
               spellCheck={false}
-              placeholder={ENTRY_PLACEHOLDER}
+              placeholder={formatMessage("auth.entry.addressPlaceholder")}
               value={entry}
               onChange={(event) => onEntryChange(event.target.value)}
               aria-invalid={entryError !== null || undefined}
@@ -137,14 +141,14 @@ export function WelcomeStep({
             className={ONBOARDING_ACTION_CLASS}
             data-testid="connect-entry-submit"
           >
-            계속
+            {formatMessage("auth.navigation.continue")}
           </Button>
         </form>
 
         {discovery.available && (
           <section aria-labelledby="discovered-servers-title" className="flex flex-col gap-3" data-testid="connect-discovery">
             <OnboardingDivider id="discovered-servers-title">
-              이 네트워크에서 찾은 서버
+              {formatMessage("auth.entry.discoveredServers")}
             </OnboardingDivider>
             {discovery.servers.length > 0 ? (
               <ul className="flex flex-col gap-2">
@@ -165,8 +169,8 @@ export function WelcomeStep({
                 data-testid="connect-discovery-empty"
               >
                 {discovery.searching
-                  ? "이 네트워크에서 팀 서버를 찾고 있어요."
-                  : "이 네트워크에서는 찾은 서버가 없어요. 팀 주소를 받았다면 위 칸에 붙여 넣어요."}
+                  ? formatMessage("auth.entry.searchingServers")
+                  : formatMessage("auth.entry.noServersFound")}
               </p>
             )}
           </section>
@@ -174,7 +178,7 @@ export function WelcomeStep({
 
         {recentOnly.length > 0 && (
           <section aria-labelledby="recent-servers-title" className="flex flex-col gap-3" data-testid="connect-recent-servers">
-            <OnboardingDivider id="recent-servers-title">최근에 들어간 서버</OnboardingDivider>
+            <OnboardingDivider id="recent-servers-title">{formatMessage("auth.entry.recentServers")}</OnboardingDivider>
             <ul className="flex flex-col gap-2">
               {recentOnly.map((base) => (
                 <ServerRow
@@ -200,7 +204,7 @@ export function WelcomeStep({
             onClick={() => setSelfHostOpen((open) => !open)}
             data-testid="connect-self-host-toggle"
           >
-            처음 설치했어요 (셀프호스트)
+            {formatMessage("auth.entry.firstInstall")}
           </button>
           {selfHostOpen && (
             <p
@@ -208,8 +212,7 @@ export function WelcomeStep({
               className="break-keep text-center text-meta text-ink-muted"
               data-testid="connect-self-host"
             >
-              설치가 끝날 때 나온 claim 링크(…/claim/…)를 위 칸에 붙여 넣으세요. 링크를
-              잃었다면{" "}
+              {claimHelpBeforeLink}
               <a
                 href={SELF_HOST_CLAIM_DOC_URL}
                 target="_blank"
@@ -223,9 +226,9 @@ export function WelcomeStep({
                   void openExternalUrl(SELF_HOST_CLAIM_DOC_URL);
                 }}
               >
-                셀프호스트 첫날 안내의 「비밀번호 클레임」 절
+                {formatMessage("auth.entry.claimDocsLink")}
               </a>
-              을 보세요.
+              {claimHelpAfterLink}
             </p>
           )}
         </div>

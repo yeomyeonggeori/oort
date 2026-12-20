@@ -90,10 +90,11 @@ function mount(pending: PendingMessage, handlers: { onResend?: (id: string) => u
 }
 
 describe("PendingRow: 보내지 못한 메시지의 아이콘 둘", () => {
-  it("짧은 「전송 실패」 곁에 새로고침(다시 보내기)과 빨간 X(지우기)가 선다. 글자 단추는 없다", () => {
+  it("글 곁에 새로고침(다시 보내기)과 빨간 X(지우기)만 선다. 줄에 이유 글 · 글자 단추는 없다(#6852)", () => {
     mount(row(), { onResend: vi.fn(), onDiscard: vi.fn() });
-    const failed = screen.getByTestId("pending-failed");
-    expect(failed.textContent).toBe("전송 실패");
+    // #6852: 줄에 「전송 실패」 · 이유 글이 서지 않는다(이유는 풍선 · 낭독). 본문 밖의 보이는 글자 0.
+    expect(screen.queryByTestId("pending-failed")).toBeNull();
+    expect(screen.getByTestId("timeline-pending").textContent).not.toContain("전송 실패");
     const resend = screen.getByRole("button", { name: "다시 보내기" });
     const discard = screen.getByRole("button", { name: "지우기" });
     expect(resend.getAttribute("data-testid")).toBe("pending-resend");
@@ -171,7 +172,7 @@ describe("PendingRow: 보내지 못한 메시지의 아이콘 둘", () => {
     expect(screen.getByTestId("pending-discard")).toBeTruthy();
     cleanup();
     mount(row(), {});
-    expect(screen.getByTestId("pending-failed").textContent).toBe("전송 실패");
+    expect(screen.queryByTestId("pending-failed")).toBeNull();
     expect(screen.queryByTestId("pending-actions")).toBeNull();
   });
 
@@ -192,12 +193,13 @@ describe("PendingRow: 보내지 못한 메시지의 아이콘 둘", () => {
     expect(resend.getAttribute("title")).toBeNull();
     expect(discard.getAttribute("title")).toBeNull();
     // 진짜 초점이어야 `:focus-visible` 이 맞는다(합성 focus 이벤트는 요소를 포커스하지 않는다).
+    // #6852: 풍선은 이유 한 문장과 아이콘의 이름이다(종류를 모르는 실패는 「알 수 없음」의 문장).
     act(() => discard.focus());
-    expect(screen.getByTestId("tooltip").textContent).toBe("지우기");
+    expect(screen.getByTestId("tooltip").textContent).toBe("알 수 없는 문제로 보내지 못했어요 · 지우기");
     act(() => discard.blur());
     expect(screen.queryByTestId("tooltip")).toBeNull();
     act(() => resend.focus());
-    expect(screen.getByTestId("tooltip").textContent).toBe("다시 보내기");
+    expect(screen.getByTestId("tooltip").textContent).toBe("알 수 없는 문제로 보내지 못했어요 · 다시 보내기");
   });
 
   it("첨부가 든 메시지가 실패해도 같은 두 아이콘이 서고 파일 카드가 보인다", () => {

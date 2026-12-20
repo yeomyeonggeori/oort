@@ -109,7 +109,7 @@ export const PHOTO_FAILURE_KEY = {
 } as const satisfies Record<PhotoFailure, PlainMessageKey>;
 
 /** 서버가 배경에 한 일 → 한 줄. `null`(캐리커처)은 줄이 없다. */
-export const PHOTO_CUTOUT_KEY = {
+const PHOTO_CUTOUT_KEY = {
   model: 'expressions.photo.cutoutModel',
   erased: 'expressions.photo.cutoutErased',
   unchanged: 'expressions.photo.cutoutUnchanged',
@@ -693,10 +693,7 @@ export function ExpressionPhotoForm({
         <OutlineButton
           label={formatMessage('expressions.photo.cancel')}
           // 이 단추는 기다리기만 그만둔다. 낭독이 누르기 전에 그 사실을 말한다(`OutlineButton` 에는 힌트 자리가 없다).
-          accessibilityLabel={[
-            formatMessage('expressions.photo.cancel'),
-            formatMessage('expressions.photo.cancelHint'),
-          ].join(' ')}
+          accessibilityLabel={formatMessage('expressions.photo.cancelA11y')}
           onPress={cancel}
           testID="expression-photo-cancel"
         />

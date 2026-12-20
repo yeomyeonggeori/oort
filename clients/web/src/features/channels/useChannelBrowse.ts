@@ -44,6 +44,24 @@ export function useChannelBrowseOpen(): boolean {
   return useContext(ChannelBrowseOpenStateContext);
 }
 
+/** 참여 뒤 대화 화면의 입력창(`#composer-input`)이 서고 inert가 풀리면 초점을 옮긴다(#5959). */
+export function focusComposerSoon(): void {
+  if (typeof document === "undefined") return;
+  let tries = 30;
+  const land = () => {
+    const input = document.getElementById("composer-input");
+    if (input instanceof HTMLTextAreaElement && !input.disabled) {
+      input.focus();
+      if (document.activeElement === input) return;
+    }
+    if ((tries -= 1) > 0 && typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(land);
+    }
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(land);
+  else land();
+}
+
 export interface JoinBrowsedChannel {
   /** 참여를 보내 놓고 답을 기다리는 채널 id. */
   pending: ReadonlySet<string>;
@@ -93,6 +111,7 @@ export function useJoinBrowsedChannel(onJoined: (channel: Channel) => void): Joi
         void client.invalidateQueries({ queryKey: ["read-state", workspaceId] });
         onJoined(channel);
         navigate(`/c/${channel.id}`);
+        focusComposerSoon();
         return channel;
       } catch (error) {
         setFailures((current) => new Map(current).set(channelId, channelJoinFailure(error)));

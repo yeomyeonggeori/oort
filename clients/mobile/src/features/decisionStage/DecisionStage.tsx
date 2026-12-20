@@ -19,10 +19,11 @@ import {
 } from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import type {AgentRunProgress} from '@momo/core/lib/api';
-import type {AgentApprovalCard} from '@momo/core/features/timeline/agentCardModel';
-import {formatMicroUsd} from '@momo/core/features/timeline/agentCardModel';
+import type {AgentApprovalCardModel} from '@momo/core/features/timeline/agentCardModel';
+import {formatMicroUsd, formatPayloadRow} from '@momo/core/features/timeline/agentCardModel';
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
 import {
+  type DecisionStageModel,
   createDecisionStage,
   decisionStageModel,
   decisionStageDragAction,
@@ -44,6 +45,7 @@ import {CloseCircle} from '../../design/SheetChrome';
 import {useStyles} from '../../design/theme';
 
 import {
+  DISABLED_OPACITY,
   ds2Radius,
   font,
   line,
@@ -65,11 +67,12 @@ import {
 import {LinkOnce} from '../conversation/LinkOnce';
 import {ApprovalDecision, decisionReceiptCopy} from '../inbox/ApprovalDecision';
 import type {DecisionStageSource} from './openDecisionStage';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useDecisionStageHero} from './useDecisionStageHero';
 
 export interface DecisionStageEntry {
   id: string;
-  card: AgentApprovalCard;
+  card: AgentApprovalCardModel;
   gate: ApprovalGate | null;
   receipt?: ApprovalReceipt;
   run?: AgentRunProgress;
@@ -106,6 +109,8 @@ export function DecisionStage({
   onClose: () => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const positionLabel = (model: DecisionStageModel) => formatMessage(model.position.key, model.position.values as never);
   // 막은 원인의 문장(#5262): 연결 모델이 없는 곳(하네스·시험)은 undefined 라 기존 문장으로 물러난다.
   const blockedLine = useApprovalBlockedLine();
   // 알림이 새 입구로 들어오면 걷는다(#4667). 영웅 모션으로 돌아가는 `hero.close()` 가 아니라 부모의 `onClose` 다 — 그 모션은
@@ -128,6 +133,7 @@ export function DecisionStage({
       entries.map(entry => ({
         id: entry.id,
         bundle: phoneRequestBundle(
+          formatMessage,
           entry.card,
           directory,
           viewerMemberId,
@@ -138,7 +144,7 @@ export function DecisionStage({
           entry.run,
         ),
       })),
-    [entries, directory, viewerMemberId, receipts, time, offline],
+    [entries, directory, viewerMemberId, receipts, time, offline, formatMessage],
   );
   const [selection, setSelection] = useState(() =>
     createDecisionStage(cards, selectedId),
@@ -312,9 +318,9 @@ export function DecisionStage({
     restoreDrag();
     if (model.allProcessed) {
       setComplete(true);
-      AccessibilityInfo.announceForAccessibility('모두 처리했어요');
+      AccessibilityInfo.announceForAccessibility(formatMessage('timeline.decisionStage.complete'));
     } else setSelection(previous => nextPendingDecisionStage(previous, cards));
-  }, [cards, model.allProcessed, restoreDrag]);
+  }, [cards, model.allProcessed, restoreDrag, formatMessage]);
   useEffect(() => {
     if (!feedback || feedback.receipt.secretOnce) return;
     // The receipt stays long enough to read; an explicit next button also works with VoiceOver.
@@ -331,7 +337,7 @@ export function DecisionStage({
     }
     const receipt: ApprovalReceipt = {
       status: outcome.status,
-      note: decisionReceiptCopy(outcome),
+      note: decisionReceiptCopy(outcome, formatMessage),
       secretOnce: linkOnceFrom(outcome),
     };
     setReceipts(previous => new Map(previous).set(id, receipt));
@@ -341,7 +347,7 @@ export function DecisionStage({
   const summary = (
     <View style={styles.card}>
       <Sentence style={styles.title}>
-        {current?.bundle.headline ?? '결정 보기'}
+        {current?.bundle.headline ?? formatMessage('timeline.decisionStage.title')}
       </Sentence>
       {current?.bundle.valueChips.map((value, index) => (
         <Sentence key={index} style={styles.body}>
@@ -372,10 +378,10 @@ export function DecisionStage({
           execution={entry.card.execution}
           shape="request"
           subject={current.bundle.headline}
-          lead="결정은 버튼을 눌러요"
+          lead={formatMessage('timeline.decisionStage.decideHint')}
           forbiddenCopy={
             entry.card.action?.requiredRole
-              ? roleRequiredCopy(entry.card.action.requiredRole)
+              ? roleRequiredCopy(entry.card.action.requiredRole, formatMessage)
               : null
           }
           testIDPrefix="decision-stage"
@@ -425,9 +431,9 @@ export function DecisionStage({
           </LiquidGlassAllowed.Provider>
           <SafeAreaView style={styles.layout}>
             <View style={styles.header}>
-              <Sentence style={styles.meta}>결정 보기</Sentence>
+              <Sentence style={styles.meta}>{formatMessage('timeline.decisionStage.title')}</Sentence>
               <CloseCircle
-                label="결정 무대 닫기"
+                label={formatMessage('timeline.decisionStage.close')}
                 onPress={() => {
                   void hero.close();
                 }}
@@ -466,7 +472,7 @@ export function DecisionStage({
                   <>
                     <ActivityIndicator />
                     <Sentence style={styles.body}>
-                      결정을 불러오는 중이에요
+                      {formatMessage('timeline.decisionStage.loading')}
                     </Sentence>
                   </>
                 ) : error ? (
@@ -475,11 +481,11 @@ export function DecisionStage({
                     {onRetry ? (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="다시 불러오기"
+                        accessibilityLabel={formatMessage('common.action.reload')}
                         onPress={onRetry}
                         style={styles.control}
                       >
-                        <Sentence style={styles.body}>다시 불러오기</Sentence>
+                        <Sentence style={styles.body}>{formatMessage('common.action.reload')}</Sentence>
                       </Pressable>
                     ) : null}
                   </>
@@ -490,7 +496,7 @@ export function DecisionStage({
                     accessibilityRole="header"
                     lineBreakStrategyIOS="hangul-word"
                   >
-                    모두 처리했어요
+                    {formatMessage('timeline.decisionStage.complete')}
                   </Text>
                 ) : current && entry ? (
                   <>
@@ -505,16 +511,16 @@ export function DecisionStage({
                       testID="decision-stage-drag"
                       accessible
                       accessibilityRole="adjustable"
-                      accessibilityLabel={`${current.bundle.headline}. ${model.positionLabel}`}
+                      accessibilityLabel={`${current.bundle.headline}. ${positionLabel(model)}`}
                       accessibilityHint={
                         flowing
                           ? undefined
-                          : '가로로 끌어 넘겨 보고 세로로 끌어 닫아요. 결정은 버튼을 눌러요.'
+                          : formatMessage('timeline.decisionStage.touchHint')
                       }
                       accessibilityActions={[
-                        {name: 'increment', label: '다음 결정'},
-                        {name: 'decrement', label: '이전 결정'},
-                        {name: 'close', label: '결정 무대 닫기'},
+                        {name: 'increment', label: formatMessage('timeline.decisionStage.next')},
+                        {name: 'decrement', label: formatMessage('timeline.decisionStage.previous')},
+                        {name: 'close', label: formatMessage('timeline.decisionStage.close')},
                       ]}
                       onAccessibilityAction={event => {
                         const action = event.nativeEvent.actionName;
@@ -528,13 +534,13 @@ export function DecisionStage({
                       </Sentence>
                       {flowing ? null : (
                         <Sentence style={styles.meta}>
-                          끌어 넘겨 보기 · 결정은 버튼을 눌러요
+                          {formatMessage('timeline.decisionStage.touchGuide')}
                         </Sentence>
                       )}
                     </View>
                     {offline ? (
                       <Sentence style={styles.body} testID="decision-stage-offline">
-                        {blockedLine ?? '연결이 없어요. 내용을 살펴보고 연결되면 결정해 주세요.'}
+                        {blockedLine ?? formatMessage('timeline.decisionStage.offline')}
                       </Sentence>
                     ) : null}
                     {current.bundle.valueChips.map((value, index) => (
@@ -555,14 +561,14 @@ export function DecisionStage({
                     ))}
                     {entry.card.isReversible !== undefined ? (
                       <Sentence style={styles.body}>
-                        {entry.card.isReversible
-                          ? '되돌릴 수 있어요'
-                          : '실행하면 되돌릴 수 없어요'}
+                        {formatMessage(entry.card.isReversible
+                          ? 'timeline.decisionStage.reversible'
+                          : 'timeline.decisionStage.irreversible')}
                       </Sentence>
                     ) : null}
                     {entry.card.estimatedMicroUsd !== undefined ? (
                       <Sentence style={styles.body}>
-                        예상 비용 {formatMicroUsd(entry.card.estimatedMicroUsd)}
+                        {formatMessage('timeline.decisionStage.estimatedCost', {cost: formatMicroUsd(entry.card.estimatedMicroUsd, formatMessage, 'inline')})}
                       </Sentence>
                     ) : null}
                     {current.bundle.waitingFor ? (
@@ -577,7 +583,7 @@ export function DecisionStage({
                     ) : null}
                     {unconfirmed === current.id ? (
                       <Sentence style={styles.body}>
-                        결정 상태를 확인하지 못했어요. 닫고 다시 열어 주세요.
+                        {formatMessage('timeline.decisionStage.unconfirmed')}
                       </Sentence>
                     ) : null}
                     {/* 「자세히」는 한 번만 선다(#4982). 코어의 조용한 줄(`quietLine`)이 이미 「… · 자세히」로 끝나서, 이 줄을
@@ -586,7 +592,7 @@ export function DecisionStage({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={
-                        expanded ? '자세히 접기' : current.bundle.quietLine
+                        expanded ? formatMessage('chat.request.collapseDetails') : current.bundle.quietLine
                       }
                       onPress={() => setExpanded(value => !value)}
                       accessibilityState={{expanded}}
@@ -604,9 +610,10 @@ export function DecisionStage({
                             return (
                               viewer?.role === 'owner' ||
                               viewer?.role === 'admin' ||
-                              !entry.card.detail.rows.includes(row)
+                              !entry.card.detail.rows.some(detailRow => detailRow === row)
                             );
                           })
+                          .map(row => formatPayloadRow(formatMessage, row))
                           .map((row, index) => (
                             <Sentence key={index} style={styles.body}>
                               {row.label} · {row.value}
@@ -626,11 +633,11 @@ export function DecisionStage({
                         ) : null}
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel="다음 결정 보기"
+                          accessibilityLabel={formatMessage('timeline.decisionStage.nextReview')}
                           style={styles.control}
                           onPress={advance}
                         >
-                          <Sentence style={styles.body}>다음 결정 보기</Sentence>
+                          <Sentence style={styles.body}>{formatMessage('timeline.decisionStage.nextReview')}</Sentence>
                         </Pressable>
                       </View>
                     ) : null}
@@ -641,7 +648,7 @@ export function DecisionStage({
                     style={styles.body}
                     lineBreakStrategyIOS="hangul-word"
                   >
-                    지금 살펴볼 결정이 없어요.
+                    {formatMessage('timeline.decisionStage.empty')}
                   </Text>
                 )}
               </Animated.View>
@@ -668,7 +675,7 @@ export function DecisionStage({
               <View style={styles.header}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="이전 결정"
+                  accessibilityLabel={formatMessage('timeline.decisionStage.previous')}
                   accessibilityState={{disabled: previousDisabled}}
                   disabled={previousDisabled}
                   onPress={() => move('previous')}
@@ -682,7 +689,7 @@ export function DecisionStage({
                     style={styles.body}
                     maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
                   >
-                    이전
+                    {formatMessage('timeline.decisionStage.previousShort')}
                   </Sentence>
                 </Pressable>
                 <Sentence
@@ -691,11 +698,11 @@ export function DecisionStage({
                   accessibilityLiveRegion="polite"
                   testID="decision-stage-position"
                 >
-                  {model.positionLabel}
+                  {positionLabel(model)}
                 </Sentence>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="다음 결정"
+                  accessibilityLabel={formatMessage('timeline.decisionStage.next')}
                   accessibilityState={{disabled: nextDisabled}}
                   disabled={nextDisabled}
                   onPress={() => move('next')}
@@ -706,7 +713,7 @@ export function DecisionStage({
                     style={styles.body}
                     maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
                   >
-                    다음
+                    {formatMessage('timeline.decisionStage.nextShort')}
                   </Sentence>
                 </Pressable>
               </View>
@@ -846,7 +853,7 @@ const buildStyles = (color: Palette) =>
       padding: space.sm,
     },
     // 눌리지 않는 이전/다음/썸네일. 저장소의 비활성 모양(`rowDisabled` 등)과 같은 값이다.
-    controlDisabled: {opacity: 0.55},
+    controlDisabled: {opacity: DISABLED_OPACITY},
     actions: {padding: space.md},
     navigation: {gap: space.xs, paddingBottom: space.sm},
     thumbnails: {flexGrow: 0, flexShrink: 1},

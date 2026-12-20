@@ -10,7 +10,10 @@
 // for character (macOS/iOS parse the same string).
 // =============================================================================
 
+import type { LocaleService } from "../../i18n/context";
 import { ApiError, type MembershipRole } from "../../lib/api";
+
+type FormatMessage = LocaleService["formatMessage"];
 import { causeOfFailure } from "../connection/failure";
 import {
   DEFAULT_ROLE_LABELS,
@@ -115,9 +118,9 @@ export function workHostStatus(host: {
  *
  * The registry re-registers a host as a NEW row every time it pairs, so three
  * live rows can carry the identical `displayName` (the momowebqa ledger has
- * exactly that: "성재 iMac, 집 작업실" three times). A name is therefore not a
+ * exactly that: "지후 iMac, 집 작업실" three times). A name is therefore not a
  * discriminator, in the row and least of all in an accessible name, where three
- * buttons called "성재 iMac, 집 작업실 호스트 ID 복사" are three indistinguishable
+ * buttons called "지후 iMac, 집 작업실 호스트 ID 복사" are three indistinguishable
  * stops in the tab order. UUIDv7 ids share their prefix (time-ordered) and
  * differ in the tail, so the tail is what identifies a row.
  */
@@ -256,29 +259,41 @@ export const INVITE_ROLES: Choice[] = [
 
 /**
  * Invite catalog with workspace `roleLabels` applied. Override wins; empty
- * or absent keeps the Korean default so an unconfigured workspace matches
- * `INVITE_ROLES` exactly.
+ * or absent uses the current locale dictionary when `formatMessage` is given
+ * (or the Korean default without one so unconfigured callers match `INVITE_ROLES`).
  */
-export function inviteRoles(labels?: RoleLabels | null): Choice[] {
+export function inviteRoles(
+  labels?: RoleLabels | null,
+  formatMessage?: FormatMessage
+): Choice[] {
   return INVITE_ROLES.map((choice) => {
     const role = choice.id as RoleKey;
-    const override = labels?.[role];
-    if (typeof override !== "string") return choice;
-    const trimmed = override.trim();
-    if (trimmed === "") return choice;
-    return { ...choice, label: trimmed };
+    const label = roleKeyLabel(role, labels, formatMessage);
+    const detail = formatMessage
+      ? formatMessage(
+          role === "admin"
+            ? "settings.invite.roleDetailAdmin"
+            : "settings.invite.roleDetailMember"
+        )
+      : choice.detail;
+    if (label === choice.label && detail === choice.detail) return choice;
+    return { ...choice, label, detail };
   });
 }
 
 /**
  * A role's name in the invite list. The list reads all four roles, not only the
  * ones `inviteRoles` offers: an invite made before the pause is still a guest row
- * and should read as 게스트 (or the workspace's own word for it), not as the raw
- * wire value. A value no role table knows is shown as it is.
+ * and should read in the active language (or the workspace's own word for it), not
+ * as the raw wire value. A value no role table knows is shown as it is.
  */
-export function inviteRoleName(role: string, labels?: RoleLabels | null): string {
+export function inviteRoleName(
+  role: string,
+  labels?: RoleLabels | null,
+  formatMessage?: FormatMessage
+): string {
   return (ROLE_KEYS as readonly string[]).includes(role)
-    ? roleKeyLabel(role as RoleKey, labels)
+    ? roleKeyLabel(role as RoleKey, labels, formatMessage)
     : role;
 }
 

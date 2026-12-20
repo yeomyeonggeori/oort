@@ -8,6 +8,8 @@
   --band: light-dark(#1c2440, #0d1222);
   --on-band: light-dark(#f4f1ea, #f1eee7);
   --on-band-muted: light-dark(#b9bfd3, #9da4ba);
+  --band-prominent: light-dark(#be7200, #f1eee7);
+  --on-band-prominent: light-dark(#1d1406, #0d1222);
   --surface: light-dark(#fffdf8, #20252f);
   --surface-muted: light-dark(#f5f1e8, #282d38);
   --sheet: light-dark(#f5f1e8, #161a25);
@@ -44,6 +46,8 @@
   --on-signal: light-dark(#fffdf8, #161a25);
   --signal-text: light-dark(#a14981, #f890bc);
   --signal-soft: light-dark(#f4e4e8, #473948);
+  --band-prominent: light-dark(#a84f87, #f1eee7);
+  --on-band-prominent: light-dark(#fffdf8, #0d1222);
 }
 
 :root[data-palette="noeul"][data-signal="hongyeom"] {
@@ -51,6 +55,8 @@
   --on-signal: light-dark(#fffdf8, #161a25);
   --signal-text: light-dark(#a94763, #ff75a1);
   --signal-soft: light-dark(#f6e4e3, #4a3242);
+  --band-prominent: light-dark(#b14e6a, #f1eee7);
+  --on-band-prominent: light-dark(#fffdf8, #0d1222);
 }
 
 :root[data-palette="noeul"][data-signal="hyeseong"] {
@@ -58,6 +64,8 @@
   --on-signal: light-dark(#fffdf8, #161a25);
   --signal-text: light-dark(#b4387d, #ff6cd1);
   --signal-soft: light-dark(#f8e3e7, #4a314b);
+  --band-prominent: light-dark(#bb3e83, #f1eee7);
+  --on-band-prominent: light-dark(#fffdf8, #0d1222);
 }
 
 :root[data-palette="noeul"][data-signal="gamram"] {
@@ -65,4 +73,6 @@
   --on-signal: light-dark(#fffdf8, #161a25);
   --signal-text: light-dark(#2f772b, #8cb858);
   --signal-soft: light-dark(#e2ebdb, #33403a);
+  --band-prominent: light-dark(#357d31, #f1eee7);
+  --on-band-prominent: light-dark(#fffdf8, #0d1222);
 }

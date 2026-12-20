@@ -1,3 +1,4 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
 import type {Approval, Member, ReadState} from '@momo/core/lib/api';
 import {approvalItem, type FeedItem} from '@momo/core/features/inbox/model';
 import {needsMe} from '@momo/core/features/inbox/needsMe';
@@ -21,6 +22,12 @@ import AppShell from '../src/shell/AppShell';
 import {tabAccessibilityLabel} from '../src/shell/ShellChrome';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageCopy} from '@momo/core/testkit';
+
+// 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
+const koCopy = createMessageCopy({messageLocale: 'ko-KR', catalog: koCatalog});
+
 
 // =============================================================================
 // 탭 배지 (#3342, 사이드바·알림 시안 §1.2 · 7)
@@ -42,8 +49,8 @@ const SELF: Member = {
   id: SELF_ID,
   workspaceId: WS,
   kind: 'human',
-  displayName: '곽성재',
-  handle: 'seongjae',
+  displayName: '한지후',
+  handle: 'jihu',
 };
 
 const APPROVAL_A = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
@@ -64,7 +71,7 @@ function approval(id: string, status: Approval['status']): Approval {
 }
 
 function item(id: string, status: Approval['status']): FeedItem {
-  return approvalItem(
+  return approvalItem(koCopy, 
     approval(id, status),
     {name: '김인턴', isAgent: true},
     'general',
@@ -145,10 +152,10 @@ describe('hasUnread — 홈 점 (순수)', () => {
 
 describe('tabAccessibilityLabel', () => {
   it('배지가 말하는 것을 라벨이 그대로 말한다', () => {
-    expect(tabAccessibilityLabel('inbox', 4, false)).toBe('인박스, 나에게 필요한 일 4개');
-    expect(tabAccessibilityLabel('home', 0, true)).toBe('홈, 안 읽은 글 있음');
-    expect(tabAccessibilityLabel('inbox', 0, false)).toBe('인박스');
-    expect(tabAccessibilityLabel('search', 0, false)).toBe('검색');
+    expect(tabAccessibilityLabel(koFormat, 'inbox', 4, false)).toBe('인박스, 나에게 필요한 일 4개');
+    expect(tabAccessibilityLabel(koFormat, 'home', 0, true)).toBe('홈, 안 읽은 글 있음');
+    expect(tabAccessibilityLabel(koFormat, 'inbox', 0, false)).toBe('인박스');
+    expect(tabAccessibilityLabel(koFormat, 'search', 0, false)).toBe('검색');
   });
 });
 
@@ -186,8 +193,8 @@ interface Fixture {
 function installFetch(fixture: Fixture): jest.Mock {
   const roster = [
     {
-      id: SELF_ID, workspaceId: WS, kind: 'human', status: 'active', displayName: '곽성재',
-      handle: 'seongjae', channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0,
+      id: SELF_ID, workspaceId: WS, kind: 'human', status: 'active', displayName: '한지후',
+      handle: 'jihu', channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0,
     },
     {
       id: AGENT_ID, workspaceId: WS, kind: 'agent', status: 'active', displayName: '김인턴',

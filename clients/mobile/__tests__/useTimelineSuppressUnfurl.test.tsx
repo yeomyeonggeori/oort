@@ -1,3 +1,4 @@
+import {stopSendLine} from '../src/features/conversation/sendLine';
 import {act, cleanup, renderHook} from '@testing-library/react-native';
 import {sendMessage, sendThreadReply} from '@momo/core/lib/api';
 
@@ -93,3 +94,6 @@ describe('입력칸 ✕로 끈 전송 (#5016)', () => {
     expect(plain[5]).toBeUndefined();
   });
 });
+
+// 보내기 줄은 세션에 하나라(#6805) 시험 사이에 거둔다: 앞 시험이 남긴 글이 다음 시험의 요청 수에 섞이지 않게.
+afterEach(() => stopSendLine());

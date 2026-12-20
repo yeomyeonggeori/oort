@@ -80,7 +80,7 @@ describe("trackViewportHeight", () => {
     const platform = stubPlatform(744);
     trackViewportHeight();
     // 프레임을 기다리지 않는다: 기다리면 컴포저가 있는 첫 프레임이 844px 셸 안에서
-    // 한 번 그려지고, 그 한 프레임이 성재가 본 화면이다.
+    // 한 번 그려지고, 그 한 프레임이 owner가 본 화면이다.
     expect(platform.properties.get("--app-viewport-height")).toBe("744px");
   });
 

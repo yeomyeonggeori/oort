@@ -1,3 +1,6 @@
+import type {MessageService} from '@momo/core/i18n/types';
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
+
 import type {AgentLiveness, Channel} from '@momo/core/lib/api';
 import {
   isSystemRun,
@@ -12,8 +15,6 @@ import {
   activityDetail,
   agentLabel,
   agentTurnBadgeCopy,
-  TURN_STALE_SENTENCE,
-  UNKNOWN_AGENT_NAME,
 } from '@momo/core/features/agents/turnCopy';
 import {
   channelLabelParts,
@@ -52,8 +53,8 @@ import {
 // ## 「누가 기다리는 일」만 싣는다 (#4285)
 //
 // 부른 사람이 없는 시스템 작업(환영 run, `ServerRunFacts.system`)은 카드에 싣지 않는다.
-// 성재 2026-10-23: 새 멤버가 들어올 때 서버가 만든 환영 작업이 「대기 1번째 · 5시간째
-// 기다려요」로 홈에 떠 있었다 — 아무도 부르지 않은 일을 사람은 자기가 기다리는 줄 안다.
+// 새 멤버 합류 시 서버가 만든 환영 작업이 수 시간째 대기 상태로 홈에 남아 있던 회귀를 막는다 —
+// 아무도 부르지 않은 일을 사람은 자기가 기다리는 줄 안다.
 // 사람이 부른 요청이 아무에게도 가져가지 않은 채 오래 머물면 낱말이 「아직 받지 않았어요」로
 // 바뀌고(`runWaiting`) 카드가 「취소」를 낸다.
 // =============================================================================
@@ -61,12 +62,12 @@ import {
 export type WorkingStep = 0 | 1 | 2 | 3;
 
 /** 세 칸 각각의 이름. 보조기술이 막대 대신 이것을 읽는다. */
-export const WORKING_STEP_LABELS: Readonly<Record<WorkingStep, string>> = {
+const WORKING_STEP_KEYS: Readonly<Record<WorkingStep, PlainMessageKey>> = {
   // 아무도 시작하지 않은 run(ADR-0200): 막대는 한 칸도 켜지 않는다. 「시작함」은 거짓이다.
-  0: '아직 시작 전',
-  1: '시작함',
-  2: '답을 쓰는 중',
-  3: '결정을 기다림',
+  0: 'sidebar.now.stepNotStarted',
+  1: 'sidebar.now.stepStarted',
+  2: 'sidebar.now.stepResponding',
+  3: 'sidebar.now.stepWaiting',
 };
 
 export interface WorkingCardModel {
@@ -175,7 +176,7 @@ export function leadWorkingTurn(
  * 여러 턴이 열려 있으면 **가장 오래된 하나**를 보이고 나머지는 수로 센다 — 한 줄만
  * 보이는 표면이 가장 오래 달린 턴을 보이는 코어 규칙(`byOldestTurn`)과 같다.
  */
-export function buildWorkingCard({
+export function buildWorkingCard(formatMessage: MessageService['formatMessage'], {
   signals,
   nowMs,
   directory,
@@ -201,27 +202,28 @@ export function buildWorkingCard({
   const turn = open[0];
   if (turn === undefined) return null;
 
-  const parts = memberNameParts(directory, turn.memberId, UNKNOWN_AGENT_NAME);
+  const fallbackAgentName = formatMessage('directory.profile.kindAgent');
+  const parts = memberNameParts(directory, turn.memberId, fallbackAgentName);
   const nameFor = (memberId: string) =>
-    memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME);
-  const copy = agentTurnBadgeCopy([turn], nameFor);
+    memberNameParts(directory, memberId, fallbackAgentName);
+  const copy = agentTurnBadgeCopy([turn], nameFor, formatMessage);
   // 사람이 부른 요청을 아직 아무도 가져가지 않았다: 서버 생존 경고가 근거 줄 맨 앞에 서고, N분을
   // 넘으면 「대기 n번째」 대신 「아직 받지 않았어요」다. 가져간 run·다른 상태는 null이다.
   const wait =
     turn.state === 'queued'
-      ? queuedWaitCopy({facts: turn.server, nowMs, liveness})
+      ? queuedWaitCopy(formatMessage, {facts: turn.server, nowMs, liveness})
       : null;
   const uncollected = wait !== null && wait.uncollected;
   // `open` 이 비지 않았으므로 코어는 null 을 주지 않는다.
-  const liveText = wait !== null && uncollected ? wait.word : (copy?.text ?? '작업 중');
+  const liveText = wait !== null && uncollected ? wait.word : (copy?.text ?? formatMessage('sidebar.now.working'));
 
   const channel = channels.find(
     candidate => idKey(candidate.id) === idKey(turn.channelId),
   );
   let place: string | null = null;
-  let conversationTitle = '대화';
+  let conversationTitle = formatMessage('search.row.fallbackTitle');
   if (channel) {
-    const label = channelLabelParts(channel, directory, selfMemberId);
+    const label = channelLabelParts(formatMessage, channel, directory, selfMemberId);
     const text = label.handle ? `${label.text} ${label.handle}` : label.text;
     place = channel.kind === 'dm' ? text : `#${text}`;
     conversationTitle = text;
@@ -234,6 +236,7 @@ export function buildWorkingCard({
       : wait !== null
         ? (wait.detail ?? null)
         : (activityDetail(
+            formatMessage,
             {
               key: turn.memberId,
               memberId: turn.memberId,
@@ -251,17 +254,17 @@ export function buildWorkingCard({
   const others = open.length - 1;
 
   const sentence = [
-    `에이전트 ${agentLabel(parts)}`,
+    formatMessage('sidebar.row.agentAccessible', {name: agentLabel(parts)}),
     liveText,
     place,
     headline,
     detail,
     reason,
     step === 0
-      ? WORKING_STEP_LABELS[0]
-      : `진행 ${step}/3, ${WORKING_STEP_LABELS[step]}`,
-    others > 0 ? `그 밖에 열린 작업 ${others}건` : null,
-    live ? null : TURN_STALE_SENTENCE,
+      ? formatMessage(WORKING_STEP_KEYS[0])
+      : formatMessage('sidebar.now.progressAccessible', {step: String(step), status: formatMessage(WORKING_STEP_KEYS[step])}),
+    others > 0 ? formatMessage('sidebar.now.otherWorkAccessible', {count: String(others)}) : null,
+    live ? null : formatMessage('sidebar.now.stale'),
   ]
     .filter((piece): piece is string => piece !== null && piece !== '')
     .join(', ');

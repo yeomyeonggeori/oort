@@ -47,7 +47,7 @@ export function startKeyboardMemory(): void {
 }
 
 /** 키보드가 지금 가린 높이(pt). 내려가 있으면 0 이다. */
-export function visibleKeyboardHeight(): number {
+function visibleKeyboardHeight(): number {
   return Keyboard.isVisible() ? Keyboard.metrics()?.height ?? 0 : 0;
 }
 
@@ -58,10 +58,4 @@ export function keyboardSlotHeight(fallback: number): number {
   const live = visibleKeyboardHeight();
   if (live > 0) return live;
   return remembered > 0 ? remembered : fallback;
-}
-
-/** 시험이 기억을 비운다. */
-export function __resetKeyboardMemory(): void {
-  remembered = 0;
-  started = false;
 }

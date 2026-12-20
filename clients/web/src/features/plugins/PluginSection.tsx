@@ -1,14 +1,18 @@
 import { type MutableRefObject, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useSession } from "@/app/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogTitle,
+  DialogFooter,
+  DialogGroup,
+  DialogHeader,
+  DialogNote,
 } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
 import { ListboxSelect } from "@/design/ui/listbox-select";
@@ -106,6 +110,7 @@ type PluginManagementAction = Extract<PluginAction, { kind: "install" | "uninsta
 
 export function PluginSection({ offline }: { offline: boolean }) {
   const { workspaceId, session } = useSession();
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const directoryQuery = useDirectory(workspaceId);
   const me = memberFor(directoryQuery.directory, session.member.id);
@@ -211,7 +216,7 @@ export function PluginSection({ offline }: { offline: boolean }) {
       if (action.kind === "grantScopes" || action.kind === "revokeScopes") {
         const kind = action.kind === "grantScopes" ? "grant" : "revoke";
         const outcomes = data as PluginScopeChangeOutcome[];
-        const completion = pluginScopeConsentCompletion(outcomes);
+        const completion = pluginScopeConsentCompletion(formatMessage, outcomes);
         // Keep a receipt even when the dialog stays open. If the user stops
         // after a full failure, the panel still records that an attempt ran.
         setScopeChange({ pluginId: action.pluginId, kind, outcomes });
@@ -240,7 +245,7 @@ export function PluginSection({ offline }: { offline: boolean }) {
   });
 
   const actionError = mutation.isError
-    ? actionErrorForPlugin(mutation.variables, selectedId ?? "", mutation.error)
+    ? actionErrorForPlugin(formatMessage, mutation.variables, selectedId ?? "", mutation.error)
     : null;
 
   useEffect(() => {
@@ -383,7 +388,7 @@ export function PluginSection({ offline }: { offline: boolean }) {
             ? COPY.empty.noneRegistered
             : COPY.empty.filtered}
           actions={catalogQuery.data.plugins.length > 0 ? (
-            <Button variant="outline" size="sm" onClick={() => { setQuery(""); setFilter("all"); }}>
+            <Button variant="secondary" size="sm" onClick={() => { setQuery(""); setFilter("all"); }}>
               필터 지우기
             </Button>
           ) : undefined}
@@ -626,11 +631,12 @@ function PluginDetailPanel({
   grantScopeButtonRef: MutableRefObject<HTMLButtonElement | null>;
   revokeScopeButtonRef: MutableRefObject<HTMLButtonElement | null>;
 }) {
+  const formatMessage = useFormatMessage();
   if (isPending) return <Skeleton ready={false} rows={3} />;
   if (isError || !detail) {
     return (
       <InlineBanner
-        message={isError ? pluginDetailErrorMessage(error) : "앱 상세 정보를 읽지 못했어요."}
+        message={isError ? pluginDetailErrorMessage(formatMessage, error) : "앱 상세 정보를 읽지 못했어요."}
         actionLabel="다시 시도"
         onAction={onRetry}
         testId="plugin-detail-error"
@@ -863,7 +869,7 @@ function PluginActions({
           detail={detail}
           scopes={activeScopes}
           label="내 권한 회수"
-          variant="outline"
+          variant="secondary"
           busy={isScopePending("revoke")}
           blocked={isScopeBlockedBySibling("revoke")}
           offline={offline}
@@ -884,7 +890,7 @@ function PluginActions({
             key="management"
             action={managementAction}
             label="설치 해제"
-            variant="outline"
+            variant="secondary"
             busy={isPending(managementAction)}
             blocked={isBlockedBySibling(managementAction)}
             offline={offline}
@@ -918,7 +924,7 @@ function PluginScopeConsentButton({
   detail: PluginDetail;
   scopes: string[];
   label: string;
-  variant?: "default" | "outline";
+  variant?: "default" | "outline" | "secondary";
   busy: boolean;
   blocked: boolean;
   offline: boolean;
@@ -973,7 +979,7 @@ function PluginActionButton({
 }: {
   action: PluginManagementAction;
   label: string;
-  variant?: "default" | "outline" | "destructive";
+  variant?: "default" | "outline" | "secondary" | "destructive";
   busy: boolean;
   blocked: boolean;
   offline: boolean;
@@ -1027,18 +1033,49 @@ function PluginScopeConsentDialog({
   onDismissError: () => void;
   onConfirm: (scopes: string[]) => void;
 }) {
+  const formatMessage = useFormatMessage();
   // 허용은 권한마다 따로 동의받는다: 허용 창은 아무것도 고르지 않은 채 열리고, 사람이 고른 권한만
   // 요청이 된다. 회수는 거두는 쪽이라 모두 골라 둔 채 열려서 빼는 것으로 좁힌다.
   const [selectedScopes, setSelectedScopes] = useState<string[]>(() =>
     consent.kind === "grant" ? [] : consent.scopes
   );
   const actionErrorRef = useRef<HTMLDivElement>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const isGrant = consent.kind === "grant";
   const selected = new Set(selectedScopes);
   const hasSelection = selectedScopes.length > 0;
   const canConfirm = !pending && hasSelection;
   const appIcon = pluginIconText(consent.plugin);
+
+  const isWriteScope = (scope: string) => {
+    const scopeTools = toolsForPluginScope(consent.plugin.tools, scope);
+    if (scopeTools.length > 0) {
+      return scopeTools.some(
+        (tool) =>
+          tool.risk === "write" ||
+          tool.risk === "admin" ||
+          tool.approvalTier === "workspace_write" ||
+          tool.approvalTier === "network_write"
+      );
+    }
+    const action = scope.split(":", 2)[1];
+    return action === "write" || action === "admin";
+  };
+
+  const readScopes = consent.scopes.filter((scope) => !isWriteScope(scope));
+  const writeScopes = consent.scopes.filter((scope) => isWriteScope(scope));
+  const custodyLines = isGrant ? pluginConsentCustodyLines(consent.plugin) : [];
+  const hasPublisherMetadata =
+    isGrant &&
+    Boolean(
+      consent.plugin.publisherName ||
+        consent.plugin.license ||
+        consent.plugin.provenanceURL ||
+        consent.plugin.egressDomains.length > 0 ||
+        consent.plugin.termsURL ||
+        consent.plugin.privacyPolicyURL
+    );
 
   useEffect(() => {
     if (!error) return;
@@ -1048,10 +1085,103 @@ function PluginScopeConsentDialog({
     return () => window.cancelAnimationFrame(frame);
   }, [error]);
 
+  const renderScopeRow = (scope: string) => {
+    const scopeTools = toolsForPluginScope(consent.plugin.tools, scope);
+    const scopeBadges = scopeRiskAndApprovalBadges(scopeTools);
+    const checked = selected.has(scope);
+    return (
+      <li
+        key={scope}
+        className="p-3"
+        data-testid={`plugin-scope-row-${scope}`}
+      >
+        {/* 진행 중에는 포인터에도 사실대로 말한다. 쓰기 중 체크박스는
+            aria-disabled="true"에 onChange가 조기 반환하는데,
+            cursor-default는 "여긴 클릭 대상이 아님"까지만 말하고
+            "지금은 못 바꿈"은 말하지 않아 포인터 사용자만 모르는
+            상태였다(MOMO-642 3). 체크 표시 자체는 흐리지 않는다 —
+            지금 서버로 보내는 중인 선택이 무엇인지가 그 상태다.
+            커서는 wait다(MOMO-676 M-2). not-allowed는 "이건 원래 안
+            되는 것"이라 말하지만 이 잠김은 쓰기가 끝나면 풀린다. 같은
+            파일의 카탈로그 행이 같은 조건(이 뮤테이션 진행 중)에
+            disabled:cursor-wait를 쓰고 있어, 한 조건에 커서가 둘이라는
+            모순이기도 했다. 한 조건, 한 커서. */}
+        <label className={`flex items-start gap-2 ${pending ? "cursor-wait" : "cursor-pointer hover:bg-surface-hover active:bg-surface-pressed"}`}>
+          <input
+            type="checkbox"
+            checked={checked}
+            aria-disabled={pending || undefined}
+            onChange={(event) => {
+              // Keep a focused checkbox mounted and focusable while
+              // the write is in flight. A disabled control would
+              // drop keyboard focus to body in the desktop shell.
+              if (pending) return;
+              setSelectedScopes((current) => event.target.checked
+                ? [...current, scope]
+                : current.filter((item) => item !== scope));
+            }}
+            className="mt-px size-4 shrink-0 rounded-sm border-line-strong accent-accent focus-visible:focus-ring"
+            data-testid={`plugin-scope-${scope}`}
+          />
+          <span className="flex min-w-0 flex-col gap-1">
+            <span className="text-body font-medium text-ink">{scopeSentence(scope)}</span>
+            <span className="break-all font-mono text-timestamp text-ink-muted">{scope}</span>
+            {/* 위험도·승인 칩은 도구 이름 줄보다 **먼저** 선다(#5094, #5048 D5). 결정의 근거는 이 칩이고, 도구
+                줄은 길이를 정하지 못한다: 출하 GitHub `github:read`는 도구가 26개라 이름 줄이 열 몇 줄로
+                접히고, 그 **뒤**에 서 있던 칩이 760x480 창에서 스크롤 상자 아래(폴드 밖)로 밀렸다. 이제 칩은
+                권한 문장·스코프 id 바로 아래에 서므로 도구가 몇 개든 첫 화면에 남는다. */}
+            {scopeBadges.length > 0 && (
+              <span
+                className="flex flex-wrap gap-1"
+                data-testid={`plugin-scope-badges-${scope}`}
+              >
+                {scopeBadges.map((badge) => (
+                  <StatusChip key={badge.label} tone={badge.tone}>
+                    {badge.label}
+                  </StatusChip>
+                ))}
+              </span>
+            )}
+            {/* 결정 문구는 이 클라이언트의 문장이다(MOMO-642 9).
+                여기 있던 줄은 매니페스트의 tools[].description,
+                즉 배포자가 자기 언어로 쓴 자유 문구였고, 출하 시드
+                4종 전부 영문이라 한국어 결정 화면에 영어가 섞였다.
+                제3자 매니페스트가 어떤 언어로 오든 같은 일이 난다.
+                그래서 이 줄은 그 권한이 여는 도구를 **식별**한다:
+                무엇을 허용하는지는 위의 권한 문장과 위험도·승인
+                칩이 한국어로 말하고, 도구는 스코프 id와 같은
+                방식으로 이름 그대로 선다. 배포자가 쓴 산문은
+                지워지지 않고 증거 표면(앱 상세 > 도구와 권한)에
+                남는다 — 결정 표면과 증거 표면의 구분은 회수
+                다이얼로그에서 배포자·라이선스·출처를 걷어낸 것과
+                같은 선이다(MOMO-642 8). */}
+            {scopeTools.length > 0 && (
+              <span
+                className="text-meta text-ink-muted"
+                data-testid="plugin-scope-tools"
+              >
+                연결된 도구:{" "}
+                <span className="break-all font-mono">
+                  {scopeTools.map((tool) => tool.name).join(", ")}
+                </span>
+              </span>
+            )}
+          </span>
+        </label>
+      </li>
+    );
+  };
+
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !pending) onCancel(); }}>
       <DialogContent
         opener={opener}
+        onOpenAutoFocus={(event) => {
+          if (cancelButtonRef.current) {
+            event.preventDefault();
+            cancelButtonRef.current.focus({ preventScroll: true });
+          }
+        }}
         // SettingsRoute owns Escape outside this modal. Stop it here so an
         // approval cannot accidentally dismiss the whole settings route.
         onEscapeKeyDown={(event) => {
@@ -1068,38 +1198,48 @@ function PluginScopeConsentDialog({
             fixed. Installation is workspace state, not publisher-authored
             identity; all explanatory and publisher detail remains after the
             decision scopes so the first permission evidence stays above fold. */}
-        <div className="flex items-start gap-2 border-b border-line p-4">
-          <DialogTitle className="min-w-0 flex-1" data-testid="plugin-scope-consent-title">
-            {isGrant ? `${consent.plugin.name} 앱에 권한을 허용할까요?` : `${consent.plugin.name} 앱 권한을 회수할까요?`}
-          </DialogTitle>
-          {isGrant && consent.plugin.installed && consent.plugin.enabled && (
-            // 중립 톤이다. 이건 상태 진술이지 승인 권유가 아니다. ok 초록으로
-            // 두면 폴드 위 유일한 색이 "설치됨"에 붙어, 아래 위험도 칩보다 먼저
-            // 눈에 들어오며 승인을 권하는 것처럼 읽혔다(MOMO-642 7). 이 화면에서
-            // 색은 위험 신호의 것이다.
-            <span data-testid="plugin-scope-installation-signal">
-              <StatusChip tone="muted">워크스페이스 설치됨</StatusChip>
+        <DialogHeader
+          icon={<span className="text-body font-semibold text-ink">{appIcon}</span>}
+          title={
+            <span data-testid="plugin-scope-consent-title">
+              {isGrant ? `${consent.plugin.name} 앱에 권한을 허용할까요?` : `${consent.plugin.name} 앱 권한을 회수할까요?`}
             </span>
-          )}
-        </div>
+          }
+          chip={
+            isGrant && consent.plugin.installed && consent.plugin.enabled ? (
+              // 중립 톤이다. 이건 상태 진술이지 승인 권유가 아니다. ok 초록으로
+              // 두면 폴드 위 유일한 색이 "설치됨"에 붙어, 아래 위험도 칩보다 먼저
+              // 눈에 들어오며 승인을 권하는 것처럼 읽혔다(MOMO-642 7). 이 화면에서
+              // 색은 위험 신호의 것이다.
+              <span data-testid="plugin-scope-installation-signal">
+                <StatusChip tone="muted">워크스페이스 설치됨</StatusChip>
+              </span>
+            ) : undefined
+          }
+          description={
+            isGrant
+              ? "선택한 권한의 도구가 내 사용자 정책에 추가돼요."
+              : "선택한 권한으로 사용할 수 있던 도구가 내 사용자 정책에서 제거돼요."
+          }
+        />
 
-        <div
-          className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4 scroll-pt-1"
+        <DialogBody
           aria-busy={pending || undefined}
           data-testid="plugin-scope-consent-body"
+          scrollClassName="scroll-pt-1"
           onFocusCapture={(event) => {
             // Radix FocusScope moves focus with preventScroll, so a ring can
             // exist below this inner viewport after autofocus or Tab wrapping.
             // Make the scroll owner follow the focused body control explicitly;
             // the fixed footer never enters this handler.
             const target = event.target;
-            if (!(target instanceof HTMLElement)) return;
+            if (!(target instanceof HTMLElement) || target.hasAttribute("data-dialog-scrollport")) return;
             window.requestAnimationFrame(() => {
               target.scrollIntoView({ block: "nearest" });
             });
           }}
         >
-          <fieldset className="flex flex-col gap-2" aria-busy={pending || undefined}>
+          <fieldset className="flex min-w-0 flex-col gap-2" aria-busy={pending || undefined}>
             <legend className="text-body font-semibold text-ink">
               {isGrant ? "허용할 권한" : "회수할 권한"}
             </legend>
@@ -1123,144 +1263,51 @@ function PluginScopeConsentDialog({
             >
               {consent.scopes.length}개 중 {selectedScopes.length}개 선택
             </p>
-            <ul className="flex flex-col overflow-hidden rounded-md border border-line">
-              {consent.scopes.map((scope) => {
-                const scopeTools = toolsForPluginScope(consent.plugin.tools, scope);
-                const scopeBadges = scopeRiskAndApprovalBadges(scopeTools);
-                const checked = selected.has(scope);
-                return (
-                  <li
-                    key={scope}
-                    className="border-b border-line p-3 last:border-b-0"
-                    data-testid={`plugin-scope-row-${scope}`}
-                  >
-                    {/* 진행 중에는 포인터에도 사실대로 말한다. 쓰기 중 체크박스는
-                        aria-disabled="true"에 onChange가 조기 반환하는데,
-                        cursor-default는 "여긴 클릭 대상이 아님"까지만 말하고
-                        "지금은 못 바꿈"은 말하지 않아 포인터 사용자만 모르는
-                        상태였다(MOMO-642 3). 체크 표시 자체는 흐리지 않는다 —
-                        지금 서버로 보내는 중인 선택이 무엇인지가 그 상태다.
-                        커서는 wait다(MOMO-676 M-2). not-allowed는 "이건 원래 안
-                        되는 것"이라 말하지만 이 잠김은 쓰기가 끝나면 풀린다. 같은
-                        파일의 카탈로그 행이 같은 조건(이 뮤테이션 진행 중)에
-                        disabled:cursor-wait를 쓰고 있어, 한 조건에 커서가 둘이라는
-                        모순이기도 했다. 한 조건, 한 커서. */}
-                    <label className={`flex items-start gap-2 ${pending ? "cursor-wait" : "cursor-pointer hover:bg-surface-hover active:bg-surface-pressed"}`}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        aria-disabled={pending || undefined}
-                        onChange={(event) => {
-                          // Keep a focused checkbox mounted and focusable while
-                          // the write is in flight. A disabled control would
-                          // drop keyboard focus to body in the desktop shell.
-                          if (pending) return;
-                          setSelectedScopes((current) => event.target.checked
-                            ? [...current, scope]
-                            : current.filter((item) => item !== scope));
-                        }}
-                        className="mt-px size-4 shrink-0 rounded-sm border-line-strong accent-accent focus-visible:focus-ring"
-                        data-testid={`plugin-scope-${scope}`}
-                      />
-                      <span className="flex min-w-0 flex-col gap-1">
-                        <span className="text-body font-medium text-ink">{scopeSentence(scope)}</span>
-                        <span className="break-all font-mono text-timestamp text-ink-muted">{scope}</span>
-                        {/* 위험도·승인 칩은 도구 이름 줄보다 **먼저** 선다(#5094, #5048 D5). 결정의 근거는 이 칩이고, 도구
-                            줄은 길이를 정하지 못한다: 출하 GitHub `github:read`는 도구가 26개라 이름 줄이 열 몇 줄로
-                            접히고, 그 **뒤**에 서 있던 칩이 760x480 창에서 스크롤 상자 아래(폴드 밖)로 밀렸다. 이제 칩은
-                            권한 문장·스코프 id 바로 아래에 서므로 도구가 몇 개든 첫 화면에 남는다. */}
-                        {scopeBadges.length > 0 && (
-                          <span
-                            className="flex flex-wrap gap-1"
-                            data-testid={`plugin-scope-badges-${scope}`}
-                          >
-                            {scopeBadges.map((badge) => (
-                              <StatusChip key={badge.label} tone={badge.tone}>
-                                {badge.label}
-                              </StatusChip>
-                            ))}
-                          </span>
-                        )}
-                        {/* 결정 문구는 이 클라이언트의 문장이다(MOMO-642 9).
-                            여기 있던 줄은 매니페스트의 tools[].description,
-                            즉 배포자가 자기 언어로 쓴 자유 문구였고, 출하 시드
-                            4종 전부 영문이라 한국어 결정 화면에 영어가 섞였다.
-                            제3자 매니페스트가 어떤 언어로 오든 같은 일이 난다.
-                            그래서 이 줄은 그 권한이 여는 도구를 **식별**한다:
-                            무엇을 허용하는지는 위의 권한 문장과 위험도·승인
-                            칩이 한국어로 말하고, 도구는 스코프 id와 같은
-                            방식으로 이름 그대로 선다. 배포자가 쓴 산문은
-                            지워지지 않고 증거 표면(앱 상세 > 도구와 권한)에
-                            남는다 — 결정 표면과 증거 표면의 구분은 회수
-                            다이얼로그에서 배포자·라이선스·출처를 걷어낸 것과
-                            같은 선이다(MOMO-642 8). */}
-                        {scopeTools.length > 0 && (
-                          <span
-                            className="text-meta text-ink-muted"
-                            data-testid="plugin-scope-tools"
-                          >
-                            연결된 도구:{" "}
-                            <span className="break-all font-mono">
-                              {scopeTools.map((tool) => tool.name).join(", ")}
-                            </span>
-                          </span>
-                        )}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
+            {readScopes.length > 0 && (
+              <DialogGroup
+                title={formatMessage("timeline.workRecord.kindRead")}
+                summary={`${readScopes.filter((scope) => selected.has(scope)).length}/${readScopes.length}`}
+                divided={false}
+                data-testid="plugin-scope-group-read"
+              >
+                <ul className="flex flex-col divide-y divide-line">
+                  {readScopes.map(renderScopeRow)}
+                </ul>
+              </DialogGroup>
+            )}
+            {writeScopes.length > 0 && (
+              <DialogGroup
+                title={formatMessage("common.dialogGroup.write")}
+                summary={`${writeScopes.filter((scope) => selected.has(scope)).length}/${writeScopes.length}`}
+                divided={false}
+                data-testid="plugin-scope-group-write"
+              >
+                <ul className="flex flex-col divide-y divide-line">
+                  {writeScopes.map(renderScopeRow)}
+                </ul>
+              </DialogGroup>
+            )}
           </fieldset>
 
-          <div className="flex flex-col gap-3">
-            {/* 악수 글리프는 캡션과 한 몸이다. 4R이 고정 헤더를 제목만 남기면서
-                이 장식은 권한 목록과 설명 사이에 라벨 없이 떠 있었고, 회수
-                다이얼로그에서도 그려져 연결을 끊는 화면에서 momo→앱 화살표가
-                반대말을 했다(MOMO-642 1). 이제 문장 옆에 서서 그 문장이 캡션이
-                되고, 방향이 반대인 회수에서는 그리지 않는다. */}
-            {isGrant ? (
-              <div className="flex items-center gap-3">
-                <span className="flex shrink-0 items-center gap-2" aria-hidden="true">
-                  <span
-                    className="flex h-control shrink-0 items-center justify-center whitespace-nowrap rounded-sm border border-line bg-surface-hover px-2 text-meta font-semibold text-ink"
-                    data-testid="plugin-scope-momo-mark"
-                  >
-                    oort
-                  </span>
-                  <ArrowRight className="size-4 text-ink-muted" />
-                  <span className="flex size-control shrink-0 items-center justify-center rounded-sm border border-line bg-surface-hover text-body font-semibold text-ink">{appIcon}</span>
-                </span>
-                <DialogDescription className="min-w-0 flex-1">
-                  선택한 권한의 도구가 내 사용자 정책에 추가돼요.
-                </DialogDescription>
-              </div>
-            ) : (
-              <DialogDescription>
-                선택한 권한으로 사용할 수 있던 도구가 내 사용자 정책에서 제거돼요.
-              </DialogDescription>
-            )}
-            {isGrant && pluginConsentCustodyLines(consent.plugin).length > 0 && (
-              // 허용이 무엇을 맡기는 일이 아닌지 결정 앞에서 말한다(ADR-0113 D1-A). 두 줄은 서로
-              // 다른 사실이라 목록으로 선다.
-              <ul
-                // 안심 문장은 결정의 근거라서 곁의 설명(muted)보다 한 단 위, 본문 톤이다(design-review M2).
-                className="flex flex-col gap-1 text-body text-ink"
-                data-testid="plugin-consent-custody"
-              >
-                {pluginConsentCustodyLines(consent.plugin).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            )}
-            {isGrant && consent.plugin.installed && consent.plugin.enabled && managerNames.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-meta text-ink-muted">
-                  문의할 수 있는 관리자: {managerNames.join(", ")}
-                </span>
-              </div>
-            )}
-          </div>
+          {custodyLines.length > 0 && (
+            // 허용이 무엇을 맡기는 일이 아닌지 결정 앞에서 말한다(ADR-0113 D1-A). 두 줄은 서로
+            // 다른 사실이라 목록으로 선다.
+            <ul
+              // 안심 문장은 결정의 근거라서 곁의 설명(muted)보다 한 단 위, 본문 톤이다(design-review M2).
+              className="flex flex-col gap-1 text-body text-ink"
+              data-testid="plugin-consent-custody"
+            >
+              {custodyLines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+
+          {isGrant && consent.plugin.installed && consent.plugin.enabled && managerNames.length > 0 && (
+            <DialogNote kind="scope">
+              문의할 수 있는 관리자: {managerNames.join(", ")}
+            </DialogNote>
+          )}
 
           {error && (
             <div ref={actionErrorRef}>
@@ -1291,22 +1338,25 @@ function PluginScopeConsentDialog({
               바꾸지 않고, 결정과 무관한 여섯 줄이 "무엇을 잃는가"를 아래로 민다.
               앱 상세 패널이 이 증거를 언제든 그대로 보여주므로 사라지는 정보는
               없다. */}
-          {isGrant && (
-            <dl className="flex flex-col gap-2 border-t border-line pt-3">
-              {consent.plugin.publisherName && <DetailRow label="배포자" value={consent.plugin.publisherVerified ? `${consent.plugin.publisherName}, oort 레지스트리가 확인했어요` : consent.plugin.publisherName} />}
-              {consent.plugin.license && <DetailRow label="라이선스" value={pluginLicenseLabel(consent.plugin.license)} />}
-              {consent.plugin.provenanceURL && <DetailLink label="출처" href={consent.plugin.provenanceURL} />}
-              {consent.plugin.egressDomains.length > 0 && <DetailRow label="외부 연결" value={consent.plugin.egressDomains.join(", ")} />}
-              {consent.plugin.termsURL && <DetailLink label="이용약관" href={consent.plugin.termsURL} />}
-              {consent.plugin.privacyPolicyURL && <DetailLink label="개인정보 처리방침" href={consent.plugin.privacyPolicyURL} />}
-            </dl>
+          {hasPublisherMetadata && (
+            <DialogGroup divided={false} wellClassName="p-3">
+              <dl className="flex flex-col gap-2">
+                {consent.plugin.publisherName && <DetailRow label="배포자" value={consent.plugin.publisherVerified ? `${consent.plugin.publisherName}, oort 레지스트리가 확인했어요` : consent.plugin.publisherName} />}
+                {consent.plugin.license && <DetailRow label="라이선스" value={pluginLicenseLabel(consent.plugin.license)} />}
+                {consent.plugin.provenanceURL && <DetailLink label="출처" href={consent.plugin.provenanceURL} />}
+                {consent.plugin.egressDomains.length > 0 && <DetailRow label="외부 연결" value={consent.plugin.egressDomains.join(", ")} />}
+                {consent.plugin.termsURL && <DetailLink label="이용약관" href={consent.plugin.termsURL} />}
+                {consent.plugin.privacyPolicyURL && <DetailLink label="개인정보 처리방침" href={consent.plugin.privacyPolicyURL} />}
+              </dl>
+            </DialogGroup>
           )}
-        </div>
+        </DialogBody>
 
-        <div className="flex items-center justify-end gap-2 border-t border-line p-4">
+        <DialogFooter>
           <Button
-            variant="outline"
-            size="sm"
+            ref={cancelButtonRef}
+            type="button"
+            variant="secondary"
             aria-disabled={pending || undefined}
             // 한 푸터, 한 폭(MOMO-676 M-3). 결정 버튼이 라벨로 상태를 말하느라
             // 최소 폭을 갖는데 취소만 내용 폭(47px)이면 푸터가 3:1로 기울고,
@@ -1314,15 +1364,16 @@ function PluginScopeConsentDialog({
             // 채움이 하지 폭이 하지 않는다.
             className={cn("min-w-action", pending && "opacity-50")}
             data-testid="plugin-scope-cancel"
+            data-dialog-cancel=""
             onClick={() => { if (!pending) onCancel(); }}
           >
-            취소
+            {formatMessage("common.action.cancel")}
           </Button>
           <Button
             ref={confirmButtonRef}
-            size="sm"
+            type="button"
+            busy={pending}
             aria-disabled={!pending && !hasSelection ? true : undefined}
-            aria-busy={pending || undefined}
             // 막힌 이유를 말하는 문장은 이 라벨 하나뿐이다(MOMO-642 6이 중복
             // 힌트 <p>와 aria-describedby를 지운 뒤로). 그런데 그것을 흐리게 만든
             // 것이 opacity-50이었다: 채움과 라벨이 함께 50%로 합성돼 요구 문장이
@@ -1355,19 +1406,19 @@ function PluginScopeConsentDialog({
               !hasSelection && "bg-accent-soft text-ink hover:opacity-100"
             )}
             data-testid="plugin-scope-confirm"
+            data-dialog-primary=""
             onClick={() => {
               if (!canConfirm) return;
               onConfirm(selectedScopes);
             }}
           >
-            {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
             {pending
               ? "변경 중"
               : !hasSelection
                 ? "권한을 하나 이상 선택"
                 : isGrant ? "선택한 권한 허용" : "선택한 권한 회수"}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -1381,6 +1432,7 @@ function ConfirmPluginAction({ action, pending, opener, onCancel, onConfirm }: {
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const copy = pluginActionConfirmation(action);
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !pending) onCancel(); }}>
@@ -1391,31 +1443,18 @@ function ConfirmPluginAction({ action, pending, opener, onCancel, onConfirm }: {
         onEscapeKeyDown={(event) => event.stopPropagation()}
         // 제목과 설명이 한국어 산문이다(MOMO-676 M-5).
         className="break-keep"
+        data-testid="plugin-uninstall-confirm"
       >
-        <div className="flex flex-col gap-3 p-4">
-          <DialogTitle>{copy.title}</DialogTitle>
-          <DialogDescription>{copy.description}</DialogDescription>
-          {/* 같은 규칙이지만 같은 숫자는 아니다(MOMO-676 M-3). 규칙은 "한 푸터의
-              두 버튼은 같은 폭, 그 폭은 그 푸터가 보일 수 있는 가장 긴 라벨이
-              정한다"이고, 144px는 동의 다이얼로그의 "권한을 하나 이상 선택"
-              (실측 127px)에서 나온 값이다. 이 푸터의 실측은 취소 47px · 설치
-              해제 69px · 스피너를 단 "변경 중" 82px이라 라벨 스왑이 13px밖에
-              안 움직이는데, 144px를 빌려오면 47px 옆에 144px가 서서 3:1이 된다.
-              여기 가장 긴 상태를 14px 여유로 담는 96px를 양쪽이 함께 쓴다. */}
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" className="min-w-action-sm" disabled={pending} onClick={onCancel}>취소</Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              aria-busy={pending || undefined}
-              className="min-w-action-sm"
-              onClick={() => { if (!pending) onConfirm(); }}
-            >
-              {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-              {pending ? "변경 중" : copy.confirmLabel}
-            </Button>
-          </div>
-        </div>
+        <DialogHeader title={copy.title} description={copy.description} />
+        <DialogFooter
+          cancelLabel={formatMessage("common.action.cancel")}
+          cancelDisabled={pending}
+          onCancel={onCancel}
+          primaryLabel={pending ? "변경 중" : copy.confirmLabel}
+          primaryTone="destructive"
+          primaryBusy={pending}
+          onPrimary={() => { if (!pending) onConfirm(); }}
+        />
       </DialogContent>
     </Dialog>
   );

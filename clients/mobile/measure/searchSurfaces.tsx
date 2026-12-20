@@ -1,19 +1,33 @@
 import type {Channel, MessageSearchHit, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory, memberNameParts} from '@momo/core/features/workspace/directory';
 import React from 'react';
-import {Screen} from '../src/design/atoms';
+import {ScrollView, StyleSheet, Text, useWindowDimensions} from 'react-native';
+import {Screen, STACK_PILL_SCALE} from '../src/design/atoms';
+import {feedChannelSource, FeedListRow, FeedWell} from '../src/design/feedRowParts';
+import {useStyles} from '../src/design/theme';
+import {font, line, space, type Palette} from '../src/design/tokens';
+import {useFormatMessage} from '../src/i18n/useFormatMessage';
 import {ConversationPickerSheet, type PickerItem} from '../src/features/search/ConversationPickerSheet';
-import {matchChannels, matchPeople, type SearchKind} from '../src/features/search/localSearch';
+import {
+  highlightParts,
+  matchChannels,
+  matchPeople,
+  suggestChannels,
+  suggestPeople,
+  type MatchRanges,
+  type SearchKind,
+} from '../src/features/search/localSearch';
 import {ResultRow, type RecentSearchRow, type RecentTile} from '../src/features/search/SearchRows';
 import type {MessageSearch} from '../src/features/search/useMessageSearch';
 import {SearchView} from '../src/screens/SearchScreen';
 import type {SearchPhase} from '@momo/core/features/search/searchModel';
 
 // =============================================================================
-// 검색 탭의 캡처 표면 (#5365). 서버 없이 **배송되는 `SearchView` 와 `ConversationPickerSheet`** 에 장면을 건넨다 — 옛 `SearchBody` 하네스와
-// 같은 방법이다(서버가 주지 않는 빈 결과·오류·찬 최근 목록을 사진으로 남긴다). 사람·채널은 지어낸 이름이다.
+// 검색 탭의 캡처 표면 (#5365 · #7513 IFS-3). 서버 없이 **배송되는 `SearchView` 와 `ConversationPickerSheet`** 에 장면을 건넨다 — 옛 `SearchBody` 하네스와
+// 같은 방법이다(서버가 주지 않는 빈 결과·오류·찬 최근 목록·제안·한 대화 0건을 사진으로 남긴다). 사람·채널은 지어낸 이름이다.
 //
-//   -momoMeasure SEARCH-HOME | SEARCH-ALL | SEARCH-MESSAGES | SEARCH-PICKER      (라이트: LIGHT-SEARCH-…)
+//   -momoMeasure SEARCH-HOME | SEARCH-SUGGEST | SEARCH-ALL | SEARCH-MESSAGES | SEARCH-SCOPED-EMPTY | SEARCH-SCOPED-LONG | SEARCH-PICKER | SEARCH-S4
+//   (라이트: LIGHT-SEARCH-…)
 //   (옛 이름 SEARCH-IDLE · SEARCH-SEARCHING · SEARCH-EMPTY · SEARCH-ERROR · SEARCH-RESULTS 는 같은 화면의 해당 상태다)
 // =============================================================================
 
@@ -75,6 +89,7 @@ const LAUNCH = channel(1, '출시-준비', 'public');
 const LUNA_PROJECT = channel(2, '루나-프로젝트', 'public');
 const LUNA_DESIGN = channel(3, '루나-디자인', 'private');
 const LUNCH = channel(4, '점심', 'public');
+const LONG_SCOPE = channel(5, '루나-design-system-릴리스-노트-자동화-검토-채널', 'public');
 const CHANNELS = [LAUNCH, LUNA_PROJECT, LUNA_DESIGN, LUNCH];
 const DMS = [dm(1, INTERN), dm(2, HARU), dm(3, DAON)];
 
@@ -121,12 +136,7 @@ const HITS: MessageSearchHit[] = [
   hit(5, LUNA_PROJECT.id, HARU, 3, '다음 주 루나 데모 준비는 제가 맡을게요.'),
 ];
 
-const TITLES = new Map<string, string>([
-  ...CHANNELS.map(c => [c.id, c.name ?? ''] as const),
-  [DMS[0].id, '김인턴'],
-  [DMS[1].id, '하루'],
-  [DMS[2].id, '다온'],
-]);
+const ALL_CHANNELS = [...CHANNELS, ...DMS];
 
 function messageSearch(
   query: string,
@@ -162,22 +172,108 @@ const PICKER_ITEMS: PickerItem[] = [
 
 export type SearchSurfaceWhich =
   | 'home'
+  | 'suggest'
   | 'all'
   | 'messages'
+  | 'scoped-empty'
+  | 'scoped-long'
   | 'picker'
   | 'searching'
   | 'empty'
-  | 'error';
+  | 'error'
+  | 's4';
+
+/**
+ * S4 파일 결과 시험·캡처 전용 틀(#7513 AC6 · Q13).
+ *
+ * 서버에 파일 검색 경로가 없으므로(ADR-0201) 실제 검색 탭(`SearchScreen`)에는 파일 칩·파일 결과·파일 요청을 두지 않고
+ * 표본 하네스와 계약 시험에서만 이 틀을 확인한다.
+ */
+export function SearchFileSpecimen({
+  fileName = '루나-일정표.pdf',
+  ranges = [[0, 2]],
+  source = '다온 · #루나-프로젝트',
+  date = '2026. 11. 4.',
+  meta = 'PDF · 2.4MB',
+}: {
+  fileName?: string;
+  ranges?: MatchRanges;
+  source?: string;
+  date?: string;
+  meta?: string;
+} = {}): React.JSX.Element {
+  const styles = useStyles(buildSpecimenStyles);
+  const formatMessage = useFormatMessage();
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
+  const parts = highlightParts(fileName, ranges);
+  return (
+    <FeedWell testID="search-s4-specimen-card">
+      <FeedListRow
+        lead={{kind: 'tile', icon: 'file', tone: 'neutral'}}
+        title={
+          <Text
+            lineBreakStrategyIOS="hangul-word"
+            numberOfLines={largeType ? 2 : 1}
+            style={styles.fileTitle}>
+            {parts.map((part, index) =>
+              part.match ? (
+                <Text key={index} style={styles.fileMatch} testID="search-s4-match">
+                  {part.text}
+                </Text>
+              ) : (
+                part.text
+              ),
+            )}
+          </Text>
+        }
+        source={source}
+        time={date}
+        preview={meta}
+        accessibilityLabel={formatMessage('search.row.fileLabel', {
+          name: fileName,
+          source,
+          date,
+          meta,
+        })}
+        onPress={() => {}}
+        testID="search-s4-specimen"
+      />
+    </FeedWell>
+  );
+}
 
 /** `which` 장면 하나. 어느 것이든 같은 `SearchView` 를 그린다 — 다른 것은 데이터뿐이다. */
 export function SearchSurface({which}: {which: SearchSurfaceWhich}): React.JSX.Element {
-  const home = which === 'home';
-  const query = home ? '' : which === 'empty' ? '없는말' : '루나';
-  const kind: SearchKind = which === 'messages' || which === 'picker' ? 'messages' : 'all';
+  const styles = useStyles(buildSpecimenStyles);
+  const formatMessage = useFormatMessage();
+  if (which === 's4') {
+    return (
+      <Screen>
+        <ScrollView contentContainerStyle={styles.s4Scroll} testID="search-s4-surface">
+          <SearchFileSpecimen />
+        </ScrollView>
+      </Screen>
+    );
+  }
+  const home = which === 'home' || which === 'suggest';
+  const scopedEmpty = which === 'scoped-empty';
+  const scopedLong = which === 'scoped-long';
+  const query = home
+    ? ''
+    : scopedEmpty
+      ? '회의록2'
+      : scopedLong
+        ? '루나'
+        : which === 'empty'
+          ? '없는말'
+          : '루나';
+  const kind: SearchKind =
+    which === 'messages' || which === 'picker' || scopedEmpty || scopedLong ? 'messages' : 'all';
   const phase: SearchPhase =
     which === 'searching'
       ? 'searching'
-      : which === 'empty'
+      : which === 'empty' || scopedEmpty
         ? 'empty'
         : which === 'error'
           ? 'error'
@@ -186,7 +282,12 @@ export function SearchSurface({which}: {which: SearchSurfaceWhich}): React.JSX.E
             : 'results';
   const hits = phase === 'results' ? HITS : [];
   const search = messageSearch(query, phase, hits);
-  const showsLocal = which !== 'empty' && !home;
+  const showsLocal = which !== 'empty' && !scopedEmpty && !scopedLong && !home;
+  const scope = scopedEmpty
+    ? {id: LAUNCH.id, title: LAUNCH.name ?? '', isPrivate: false}
+    : scopedLong
+      ? {id: LONG_SCOPE.id, title: LONG_SCOPE.name ?? '', isPrivate: false}
+      : null;
   return (
     <>
       <Screen>
@@ -195,29 +296,37 @@ export function SearchSurface({which}: {which: SearchSurfaceWhich}): React.JSX.E
           directory={DIRECTORY}
           kind={kind}
           onKind={() => {}}
-          onExit={() => {}}
           onSubmit={() => {}}
           inputLabel="measure"
-          scope={null}
+          scope={scope}
           onPickScope={() => {}}
           onClearScope={() => {}}
           channels={showsLocal ? matchChannels(CHANNELS, query, 'ko-KR') : []}
           people={showsLocal ? matchPeople(ROSTER, SELF_ID, query) : []}
+          suggestedChannels={suggestChannels(CHANNELS)}
+          suggestedPeople={suggestPeople(ROSTER, SELF_ID)}
           localPending={false}
-          recentTiles={RECENT_TILES}
-          recentSearches={RECENT_SEARCHES}
+          recentTiles={which === 'suggest' ? [] : RECENT_TILES}
+          recentSearches={which === 'suggest' ? [] : RECENT_SEARCHES}
           onOpenRecent={() => {}}
           onPickRecentSearch={() => {}}
+          onRemoveRecentSearch={() => {}}
           onClearRecentSearches={() => {}}
           onOpenChannel={() => {}}
           onOpenPerson={() => {}}
+          onOpenSuggestedChannel={() => {}}
+          onOpenSuggestedPerson={() => {}}
           renderMessage={item => (
             <ResultRow
               key={item.messageId}
               hit={item}
               query={query}
-              channelTitle={TITLES.get(item.channelId) ?? ''}
+              channelTitle={feedChannelSource({
+                channel: ALL_CHANNELS.find(c => c.id === item.channelId),
+                formatMessage,
+              })}
               authorName={memberNameParts(DIRECTORY, item.authorMemberId, '').name}
+              directory={DIRECTORY}
               onPress={() => {}}
             />
           )}
@@ -237,3 +346,22 @@ export function SearchSurface({which}: {which: SearchSurfaceWhich}): React.JSX.E
     </>
   );
 }
+
+const buildSpecimenStyles = (color: Palette) =>
+  StyleSheet.create({
+    s4Scroll: {
+      paddingVertical: space.lg,
+    },
+    fileTitle: {
+      flexShrink: 1,
+      fontSize: font.body,
+      lineHeight: line.heading,
+      fontWeight: '600',
+      color: color.text,
+    },
+    fileMatch: {
+      color: color.text,
+      fontWeight: '700',
+      backgroundColor: color.accentSurfaceStrong,
+    },
+  });

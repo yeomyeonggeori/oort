@@ -1,3 +1,4 @@
+import {CAMERA_PHOTO_JPEG_QUALITY} from '@momo/core/features/attachments/imageSanitizePolicy';
 import {Directory, File, Paths} from 'expo-file-system';
 import {ImageManipulator, SaveFormat} from 'expo-image-manipulator';
 import * as MediaLibrary from 'expo-media-library/legacy';
@@ -31,13 +32,16 @@ import {addPermissionFromResponse, libraryExtension, type SavePorts} from './sav
 // `saveToLibraryAsync` 가 이 파일 밖에서 나타나면 빨개진다.
 // =============================================================================
 
-/** HEIC·HEIF 를 JPEG 로 다시 쓸 때의 품질. 사진에서 눈에 띄는 손실이 없는 값이고 크기는 원본 HEIC 의 2~3배다. */
-export const HEIC_JPEG_QUALITY = 0.9;
+/** HEIC·HEIF 를 JPEG 로 다시 쓸 때의 품질(#7344 · #7346 공통 규칙 0.8). */
+export const HEIC_JPEG_QUALITY = CAMERA_PHOTO_JPEG_QUALITY;
 
 /** 앱 캐시 아래 복사본이 사는 디렉터리. OS 가 용량이 모자라면 비우는 자리다. */
 export const PHOTO_ATTACH_DIRECTORY = 'oort-photo-attach';
 
 function toAsset(asset: MediaLibrary.Asset): PhotoAsset {
+  const isScreenshot = Array.isArray(asset.mediaSubtypes)
+    ? asset.mediaSubtypes.includes('screenshot')
+    : false;
   return {
     id: asset.id,
     uri: asset.uri,
@@ -45,6 +49,7 @@ function toAsset(asset: MediaLibrary.Asset): PhotoAsset {
     width: asset.width,
     height: asset.height,
     creationTimeMs: asset.creationTime,
+    ...(isScreenshot ? {isScreenshot: true} : {}),
   };
 }
 
@@ -69,9 +74,12 @@ const gateway: PhotoFileGateway = {
     await new File(uri).copy(target);
     return target.uri;
   },
-  async toJpeg(uri) {
+  async toJpeg(uri, resize) {
     const context = ImageManipulator.manipulate(uri);
     try {
+      if (resize !== undefined) {
+        context.resize({width: resize.width, height: resize.height});
+      }
       const rendered = await context.renderAsync();
       try {
         const saved = await rendered.saveAsync({

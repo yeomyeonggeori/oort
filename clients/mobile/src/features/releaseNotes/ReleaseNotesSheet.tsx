@@ -18,9 +18,9 @@ import {useStyles} from '../../design/theme';
 import {font, line, SHEET, space, type Palette} from '../../design/tokens';
 import {usePushPrompt} from '../../push/PushProvider';
 import {
-  isNotifyPrimerHeld,
+  isPhoneOnboardingHeld,
   qrKeyEnrollmentArmed,
-  subscribeNotifyPrimerHeld,
+  subscribePhoneOnboardingHeld,
 } from '../onboarding/phoneFlow';
 import {BulletLine} from './BulletLine';
 import {markReleaseNoteSeen, useLastSeenReleaseNote} from './seenStore';
@@ -171,14 +171,14 @@ export function ReleaseNotesLaunchHost({
   const note = useMemo(() => noteForPhoneBuild(notes, build), [notes, build]);
   const [shown, setShown] = useState<ReleaseNote | null>(null);
   const decided = useRef(false);
-  // 첫 연결 흐름(M3 알림 미리 안내, QR 직후 기기 키 시트)은 Modal 이라 이 시트와 겹치면 한쪽이 서지 못한다. 그 흐름 중이면
+  // 첫 연결 흐름(M3 알림 미리 안내, P3 「준비됐어요」 #6785, QR 직후 기기 키 시트)은 Modal 이라 이 시트와 겹치면 한쪽이 서지 못한다. 그 흐름 중이면
   // 기다리고, QR 직후 기기 키 시트가 걸려 있던 실행(`qrKeyEnrollmentArmed`)에서는 이번 실행에 올리지 않는다: 새로 연결한
   // 폰은 업데이트가 아니라 처음이고, 같은 소식을 다음 실행에 한 번 본다(`DeviceKeyLinkGate` 와 같은 읽기).
   const {gate} = usePushPrompt();
   const primerHeld = useSyncExternalStore(
-    subscribeNotifyPrimerHeld,
-    isNotifyPrimerHeld,
-    isNotifyPrimerHeld,
+    subscribePhoneOnboardingHeld,
+    isPhoneOnboardingHeld,
+    isPhoneOnboardingHeld,
   );
   const [linkedJustNow] = useState(qrKeyEnrollmentArmed);
   const quiet = idle && !linkedJustNow && !primerHeld && PRIMER_GATES[gate] !== true;

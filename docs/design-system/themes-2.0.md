@@ -230,7 +230,7 @@ WCAG 2.1 상대 휘도로 계산했다. 텍스트 기준은 4.5, 비텍스트 �
 | 축 | 폰 | 웹·데스크탑 |
 |---|---|---|
 | 반경 사다리 | `10` 배지 · `14` 행 선택·입력 · `20` 카드·묶음 · `27` 컴포저(원 반경 18 + 사방 여백 9, #4179 — 26 이던 것을 Buzz 동심 실측으로 올림) · `30` 시트 상단 · `pill` | `6` 코드 칩 · `10` 배지·태그 · `14` 행·입력 · `18` 본문 판 · `20` 카드 · `pill` |
-| 타입 | large-title 30/36 800 · title 24/30 800 · headline 17/22 700 · body 16/23 · callout 15/21 · subhead 13.5/19 · caption 12/16 500 | display 22 · title 17 · heading 16 · body 15/22 · label 14 · code 13 · meta 12 · caption 11 (#3774 Accepted, 시안 값이 아니라 토큰 정본). 기본 글자 크기 단계의 값이고 글자 크기 설정이 배율을 곱한다(아래) |
+| 타입 | display 30/36 · title 22/28 · heading 17/22 · body 16/23 · label 13/18 · meta 12/16 · caption 11/14 (`clients/mobile/src/design/tokens.ts`의 `font` · `line`; 굵기 800은 폐지, #3774) | display 22 · title 17 · heading 16 · body 15/22 · label 14 · code 13 · meta 12 · caption 11 (#3774 Accepted, 시안 값이 아니라 토큰 정본). 기본 글자 크기 단계의 값이고 글자 크기 설정이 배율을 곱한다(아래) |
 | 내비 기하 | 탭바 높이 64, 인셋 좌 16·하 30 · FAB 64 · 시트 상단 58 | 사이드바 268 · 판 인셋 8 · 판 반경 18 |
 | 간격 | 현행 리듬 `{4,8,12,16,24,32}`에 `20`(폰 헤더 좌우 인셋) 하나를 더한다 | 현행 리듬 |
 | 고도 | rest·float 2단(ADR-0179 D6). RN `shadow*`/`elevation` | `--elevation-rest`·`--elevation-float` |
@@ -473,6 +473,8 @@ Buzz의 30–90%는 왼쪽 열을 어기므로 옮기지 않는다. 오른쪽 �
 
 불가 9건은 `catppuccin`·`everforest`·`kanagawa`·`material`·`rose-pine`·`snazzy-light`의 라이트, `solarized`의 라이트와 다크, `one`의 다크(0.96)다. 하한 1.00인 8건은 불투명(α=1)에서도 `ink`가 7:1에 못 미친다(대비 4.50~6.77). ADR-0189 증보 3 D6에 표가 있다. 하한이 정확히 95%인 테마는 지금 카탈로그에 없다.
 
+대화 뒤에도 그림을 깔면 판 색으로 하한을 따로 구한다(증보 7 D2). 첫 파티의 밝게·어둡게 하한은 새벽하늘 64·76%, 흑연 63·73%, 노을띠 66·78%다. 8비트로 반올림한 뒤 최악 합성에서 본문 7:1을 밑돌면 알파를 한 단계 올린다.
+
 ### 9.4 불가·공존
 
 - 불가일 때: 유리는 토글을 비활성으로 두고 이유를 말한다(제안 「이 테마에서는 글자가 읽히도록 유리 배경을 쓸 수 없어요.」). 배경화면도 비활성이다(제안 「이 테마에서는 글자 대비 때문에 배경 사진을 쓸 수 없어요.」).
@@ -482,7 +484,7 @@ Buzz의 30–90%는 왼쪽 열을 어기므로 옮기지 않는다. 오른쪽 �
 ## 10. 배경화면 — 웹·데스크탑 (증보 3 D4)
 
 - **종류**: 없음 / 단색 8 / 기본 제공 6 / 내 사진 / 「기본으로」. 폰의 `BACKDROP_SOLIDS`·`BACKDROP_PRESETS`와 모델을 core `wallpaper.ts`로 복사한다(폰 import 교체는 AP-6). 움직이는 배경은 P2다(AP-8).
-- **자리**: `.app-shell`의 배경 맨 아래 층(`--shell-layer-wallpaper`, AP-1a가 층 변수로 쪼갠다). 보이는 곳은 사이드바 열·창 가장자리(판 인셋 8px)·상단 줄이다. 본문 판·카드·시트는 그 위(불투명)라 읽기가 안전하다.
+- **자리**: `.app-shell`의 배경 맨 아래 층(`--shell-layer-wallpaper`, AP-1a가 층 변수로 쪼갠다). 보이는 곳은 사이드바 열·창 가장자리(판 인셋 8px)·상단 줄이다. 기본 상태의 본문 판은 불투명하다. 「대화 뒤에도 깔기」를 켜면 채널·DM 본문에만 판 색 한 겹이 서고 대화 머리·입력창·옆 판은 불투명하다. 맥 앱은 시스템의 투명도 줄이기를 네이티브로 읽을 수 있는 빌드에서만 이 선택지를 연다.
 - **scrim**: 폰 `scrim.ts`의 `blend`·`worstCaseBackdrops`·`minimumScrimAlpha`·`fitForeground`를 core로 올려(AP-1c) 바닥색 한 겹을 α = 하한으로 얹고, 글자 역할은 최악 합성 위로 보정한다(4.5·3 + 여유 0.3). 불가·힌트 판정은 §9.
 - **사진 처리**: `<input type="file" accept="image/*">` → `createImageBitmap` → canvas에서 긴 변 ≤ 2560px → JPEG 재인코딩(품질 0.85 → 0.7 → 0.55 → 0.4, 그래도 크면 해상도 0.75배 → 0.56배)으로 1.5MB 이하. 끝까지 크면 거절하고 이유를 말한다. 항상 재인코딩이라 EXIF(위치 포함)가 벗겨진다. 상한은 웹 화면에 맞춘 제안값이다(폰은 1600px·1MB).
 - **저장**: IndexedDB(DB `momo-appearance`, 스토어 `blobs`, 키 `wallpaper`). 프로덕션 코드의 IndexedDB 전례가 없어 AP-4가 Tauri 웹뷰의 영속성·쿼터를 실측한다. CSP가 `img-src 'self' data:`라 `blob:` URL은 쓸 수 없다.
@@ -522,36 +524,39 @@ Buzz의 30–90%는 왼쪽 열을 어기므로 옮기지 않는다. 오른쪽 �
 
 ### 11.4 `oort-theme` v1
 
-```jsonc
+웹·맥의 설정 › 모양 › 「이 세팅」에서 마지막으로 적용한 모양을 `<이름>.oort-theme.json` 파일로 내보내고 가져온다. 가져오기 창에서 받은 값을 확인하고 「적용」을 누르면, 고친 색이 있을 때는 내 테마에 새 id로 저장하고 고르며, 고친 색이 없거나 사이드바 색만 있을 때는 내 테마를 만들지 않고 그 기본 테마를 그대로 고른다(사이드바 색은 파일에 든 모드의 지금 모양에 얹는다). 파일의 바탕은 `oort:`로 시작하는 기본 테마 참조나 이 빌드에 있는 `catalog:` 참조로 적는다. 예는 [ADR-0186](../adr/0186-agent-workspace-actions.md) 증보 2026-12-03 A C10-6의 값 중 이 칸에서 쓰는 값만 담았다.
+
+```json
 {
   "format": "oort-theme",
   "version": 1,
-  "id": "midnight-dev",                  // /^[a-z0-9]+(-[a-z0-9]+)*$/, 40자 이하. 저장 시 user:<id>
-  "name": "한밤 개발자",                   // 1~40자, 제어문자 제거, 일반 텍스트로만 표시
-  "author": "kwak",                      // 선택, 40자 이하
-  "license": "CC0-1.0",                  // 선택, 40자 이하, 정보용
-  "extends": "catalog:nord",             // 선택: "oort:<dawnsky|graphite|noeul>" 또는 "catalog:<id>"
-  "seed": {                              // extends가 없으면 필수. 최소 한 모드
-    "light": { "bg": "#fdf6e3", "fg": "#586e75", "comment": "#93a1a1",
-               "added": "#859900", "deleted": "#dc322f", "modified": "#b58900",
-               "accent": "#268bd2", "agent": "#2aa198", "sidebar": "#eee8d5" },
-    "dark":  { "bg": "#002b36", "fg": "#839496" }
-  },
-  "signal": { "custom": "#ff7b72" },     // 선택: null | { "preset": id } | { "custom": "#RRGGBB" } (기존 신호 규칙·보정·거절 그대로)
-  "overrides": {                         // 선택. 모드별. 허용 키 9개뿐
-    "dark": { "canvas": ["#101418", "#0d1117", "#0b0f14"], "surface": "#161b22",
-              "ink": "#e6edf3", "ink-muted": "#9aa7b4", "agent": "#79c0ff",
-              "ok": "#3fb950", "warn": "#d29922", "danger": "#f85149", "band": "#0b1020" },
-    "light": { "band": "#eee8d5" }
-  },
-  "wallpaper": { "kind": "preset", "id": "bam" }   // none | solid | preset (image는 기본 제외)
-  // "wallpaper": { "kind": "image", "dataUrl": "data:image/jpeg;base64,..." }  ← 내보낼 때 「사진 포함」을 고른 경우만, 1.5MB 이하
+  "id": "look",
+  "name": "한밤 개발자",
+  "extends": "oort:dawnsky",
+  "scheme": "system",
+  "signal": null,
+  "overrides": { "dark": { "canvas": "#101418" } },
+  "wallpaper": { "kind": "none" },
+  "text": { "fontSize": "default", "density": "comfortable", "fontSans": null, "fontMono": null }
 }
 ```
 
-- 검증: 크기 256KB 이하(이미지 없음) 또는 2.2MB 이하(이미지 포함), 깊이 8 이하, 색은 전부 `#RRGGBB`만 통과, 모르는 키는 버리고 경고, `id`·`name` 정규화, `format`·`version` 불일치는 거절한다. 값이 하나도 CSS 문자열로 그대로 가지 않는다. `export → import`가 같은 파생 결과를 낸다(속성 시험).
-- `extends`와 `seed`가 함께 있을 때의 우선순위는 AP-5가 정한다. 모듈 위치는 `packages/momo-core/src/design/userTheme.ts`(+시험)이고 폰도 같은 파서를 쓴다.
-- 사용자 테마는 최대 20개, 개당 8KB 이하(이미지 제외)이며 id는 `user:<slug>`다. 저장은 `momo.web.userThemes.v1`이다.
+| 열쇠 | 이 칸에서 쓰는 값 |
+|---|---|
+| `format`·`version` | `"oort-theme"`·`1`. 어긋나면 거절한다 |
+| `id`·`name` | id는 소문자·숫자 묶음을 하이픈으로 이은 40자 이하의 값이며 내보낼 때는 `look`이다. 이름은 1~40자이고 제어 문자·보이지 않는 글자·글 방향을 바꾸는 글자는 거절한다. 주소·경로·홈 참조 꼴의 이름은 내보내지 않으며(저장 단추가 막힌다), 가져올 때 그런 이름은 기본 이름 `look`으로 받고 창의 「조정」에 알린다 |
+| `extends` | 기본 테마 `oort:dawnsky`·`oort:graphite`·`oort:noeul` 또는 이 빌드에 있는 `catalog:<id>` |
+| `scheme` | `system`·`light`·`dark` |
+| `signal` | `null`, `{ "preset": id }`, `{ "custom": "#RRGGBB" }` 가운데 하나 |
+| `overrides` | `light`·`dark`마다 §11.3의 아홉 역할과 `#RRGGBB`만 쓴다 |
+| `wallpaper` | `{ "kind": "none" }` 또는 `kind`가 `solid`·`preset`인 값. 단색과 기본 제공 배경에는 등록된 `id`와 선택 값 `behindConversation`(참·거짓)을 쓴다 |
+| `text` | `fontSize`는 `smaller`·`default`·`larger`, `density`는 `compact`·`comfortable`·`spacious`. `fontSans`·`fontMono`는 설정 규칙을 따르는 64자 이하 글꼴 이름 또는 `null`(시스템 서체) |
+
+- 검증 상한은 UTF-8 **8,192바이트**, 깊이 **8**(맨 위 객체가 1), 모든 객체의 열쇠를 합해 **64**다. 파일을 풀기 전에 크기부터 확인한다. 받는 기기는 빠진 꾸미기 칸의 값을 그대로 둔다. 모르는 열쇠는 버리고 이름과 수를 알린다. 아는 꾸미기 칸에 틀린 값이 있거나 대비를 맞출 수 없으면 파일 전체를 거절한다. 읽은 값만 다시 직렬화하며 파일 원문이 CSS·HTML·주소로 들어가는 길은 없다. 파일에 적힌 `author`·`license`는 화면에 표시하지 않는다.
+- 사진은 바이트·주소·참조 어느 형태로도 이 파일에 넣지 않는다. 사진 배경을 쓰는 기기에서 내보내면 배경 칸 전체가 빠진다. 받는 기기가 쓰던 사진 배경도 그대로 둔다. 사진이 든 파일(파일 전체 2,200,000바이트 이하)은 아직 지원하지 않는다. [#6248](https://github.com/yeomyeonggeori/oort/issues/6248)이 별도로 연다.
+- 폰의 파일 처리는 색 모드·테마·강조색·배경 가운데 지원하는 값만 다룬다. 사이드바 띠를 포함해 고친 색이 한 칸이라도 든 파일은 보기만 가능하다. 파일을 고르고 결과를 보여 주는 폰 화면은 아직 없다. [#6260](https://github.com/yeomyeonggeori/oort/issues/6260)
+- 실제 모양에 잠시 입어 보기, 대화 공유, 내 기기끼리 맞추기는 아직 열리지 않았다. [입어 보기 #6245](https://github.com/yeomyeonggeori/oort/issues/6245) · [공유 #6244](https://github.com/yeomyeonggeori/oort/issues/6244) · [맞추기 #6246](https://github.com/yeomyeonggeori/oort/issues/6246)
+- 사용자 테마는 최대 20개, 개당 8KB 이하이며 저장할 때 새 `user:<slug>` 참조를 쓴다. 저장은 `momo.web.userThemes.v1`이다.
 
 ### 11.5 사이드바 색 (D5)
 
@@ -567,7 +572,7 @@ Buzz의 30–90%는 왼쪽 열을 어기므로 옮기지 않는다. 오른쪽 �
 |---|---|---|---|---|
 | 글자 크기 | 작게·기본·크게 = 메시지 본문 14·15·16px(±0.1) | `fontSize` | 루트 `data-font-size` → `--type-scale` → `--type-rem` → `--text-*`. 다른 글자 역할도 비례하고 브라우저 줌과 직교한다. 터치 입력 칸의 `--field-text-floor`(16px)는 변하지 않는다 | AP-2a |
 | 대화 밀도 | 촘촘하게·편하게·여유롭게 | `density` | 루트 `data-density`. 값은 §5의 표이고 AP-2a가 대화 표면에서 읽어 옮긴다 | AP-2a |
-| 선택한 항목 강조 | 켬·끔 | `prominentActive` | 루트 `data-prominent-active`. 선택 행이 `--primary` 채움과 `--on-primary` 글자(4.5:1, 띠 위 사이드바에서도) | AP-2b |
+| 선택한 항목 강조 | 켬·끔 | `prominentActive` | 루트 `data-prominent-active`. 띠 없는 자리에서는 `--primary` 채움과 `--on-primary` 글자를 쓴다. 띠 위에서는 코어(`prominent.ts`)가 켬 채움·끔 채움 대비 3:1 이상, 켬 채움·띠 바탕 대비 3:1 이상, 채움 위 글자 대비 4.5:1 이상을 모두 채우는 첫 후보(`--on-band` → 강조색 `--signal` → `--primary` → 명도 보정)를 `--band-prominent`·`--on-band-prominent`로 풀어 꽂는다 | AP-2b |
 | 스레드 배치 | 옆에 열기(`split`)·겹쳐 열기(`focus`) | `threadLayout` | 루트 `data-thread-layout`. `focus`는 폭과 무관하게 겹쳐 열린다. `split`은 현행(900px 미만에서 자동 겹침)이고 행 설명이 그 사실을 말한다 | AP-2b |
 
 - 컨트롤은 소비자와 같은 PR에서만 공개한다(S0 핸드오프 R4). 눌러도 안 바뀌는 컨트롤은 한 번도 나가지 않는다.

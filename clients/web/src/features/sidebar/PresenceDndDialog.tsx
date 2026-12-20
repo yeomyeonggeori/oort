@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
-import { PRESENCE_WRITE_FAILED } from "@momo/core/features/presence/model";
+import { PRESENCE_WRITE_FAILED_KEY } from "@momo/core/features/presence/model";
 import type { RosterMember } from "@momo/core/lib/api";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
 import { PauseUntilDialog } from "@/features/settings/PauseUntilDialog";
-import { useSelfPresenceWrite } from "./useSelfPresenceWrite";
+import { useSelfPresenceQueue } from "./useSelfPresenceChoice";
 
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 // =============================================================================
 // 방해 금지의 기한 다이얼로그 (ADR-0204 D2, #2899). 프로필 메뉴의 「방해 금지」 항목이
 // 연다. 방해 금지는 기한을 고르고 나서야 켜지고, 쓰기는 `PUT /presence`
 // `{status: "dnd", dndUntilMs}` **하나**다. 서버가 같은 트랜잭션에서 알림 일시 중지를
 // 묶어 켜므로(ADR-0124 증보 2) 알림 규칙을 따로 쓰지 않는다 — 쓰면 묶음이 끊긴다.
-// 대신 `useSelfPresenceWrite` 가 쓰기가 끝나면 규칙 질의를 다시 읽게 한다.
+// 대신 쓰기 큐가 쓰기가 끝나면 규칙 질의를 다시 읽게 한다. 쓰기는 프로필 메뉴의 고르기와 **같은 한 줄의 큐**에 선다
+// (`useSelfPresenceQueue`, #6082 r1 H1): 메뉴에서 고른 값이 아직 나가는 중이면 그 뒤에 나가서 서버가 받는 차례가 고른 차례다.
 // =============================================================================
 
 export function PresenceDndDialog({
@@ -31,7 +33,9 @@ export function PresenceDndDialog({
   /** 시험이 시계를 고정한다. */
   nowMs?: number;
 }) {
-  const write = useSelfPresenceWrite(workspaceId, selfMemberId);
+  const formatMessage = useFormatMessage();
+  const { queue } = useSelfPresenceQueue(workspaceId, selfMemberId);
+  const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
@@ -49,18 +53,19 @@ export function PresenceDndDialog({
       opener={opener}
       running={running}
       currentUntilMs={running ? selfMember?.dndUntilMs : undefined}
-      pending={write.isPending}
+      pending={pending}
       failure={failure}
       nowMs={nowMs}
       onConfirm={(untilMs) => {
         setFailure(null);
-        write.mutate(
-          { status: "dnd", dndUntilMs: untilMs },
-          {
-            onSuccess: () => onOpenChange(false),
-            onError: () => setFailure(PRESENCE_WRITE_FAILED),
-          }
-        );
+        setPending(true);
+        void queue
+          .enqueue({ status: "dnd", dndUntilMs: untilMs }, { announce: false })
+          .then((outcome) => {
+            setPending(false);
+            if (outcome === "failed") setFailure(formatMessage(PRESENCE_WRITE_FAILED_KEY));
+            else if (outcome !== "ended") onOpenChange(false);
+          });
       }}
     />
   );

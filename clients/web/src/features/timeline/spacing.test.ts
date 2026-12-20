@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readSharedTokensCss } from "../../../scripts/lib/cssSource.mjs";
 import { ROOT_ATTRIBUTES } from "@momo/core/design/appearance";
 import { DENSITY, DENSITY_IDS, type DensityId } from "@momo/core/design/density";
 import {
@@ -37,10 +38,7 @@ import {
 // 컴파일되는지를 묻는 유일한 방법은 그 파일을 읽는 것이다.
 // =============================================================================
 
-const TOKENS_CSS_PATH = fileURLToPath(
-  new URL("../../design/tokens.css", import.meta.url)
-);
-const TOKENS_CSS = readFileSync(TOKENS_CSS_PATH, "utf8");
+const TOKENS_CSS = readSharedTokensCss();
 
 /**
  * `tokens.css`가 실제로 선언한 `--spacing-*` 단계들.
@@ -287,9 +285,9 @@ describe("행을 그리는 파일이 전부 이 다리를 건넌다 (M-1)", () =
 
 describe("임의값을 클래스에 적어 넣지 못한다", () => {
   it("이 레포의 표 밖은 거부한다", () => {
-    expect(() => spacingPx("pt-[13px]")).toThrow(/간격 표에 없는/);
-    expect(() => spacingPx("py-7")).toThrow(/간격 표에 없는/);
+    expect(() => spacingPx("pt-[13px]")).toThrow(/MOMO_SPACING_SCALE_STEP_UNDEFINED/);
+    expect(() => spacingPx("py-7")).toThrow(/MOMO_SPACING_SCALE_STEP_UNDEFINED/);
     // 리듬 축이 아닌 이름도 간격으로는 못 쓴다: `py-pane`은 320px짜리 여백이 된다.
-    expect(() => spacingPx("py-pane")).toThrow(/간격 표에 없는/);
+    expect(() => spacingPx("py-pane")).toThrow(/MOMO_SPACING_SCALE_STEP_UNDEFINED/);
   });
 });

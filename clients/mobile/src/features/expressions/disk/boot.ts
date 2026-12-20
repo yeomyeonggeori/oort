@@ -14,7 +14,7 @@ import type {PhoneDiskBackend} from './port';
 // =============================================================================
 
 /** 현재 로그인한 `(워크스페이스, 멤버)`(없으면 `null`). */
-export interface CurrentCompartment {
+interface CurrentCompartment {
   workspaceId: string;
   memberId: string;
 }

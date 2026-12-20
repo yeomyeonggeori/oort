@@ -40,6 +40,10 @@
 // 전에 인용을 취소하고, PLACE는 DOM에서 블록을 본문 아래로 옮기고, ACCENT는 인용 머리의
 // 글자를 앰버로 칠한다. 제품 소스 줄을
 // 지우거나 단언을 빼라고 요구하지 않으므로 증명은 반복 가능하다.
+//
+// 꼴 (#6999): 1 ~ 11번을 줄 보기 장면(개인 설정 `bubble.layout = "row"`)에서 먼저, 기본 꼴인 말풍선 장면에서 다시 돈다.
+// 말풍선에서 인용 카드는 답한 글의 말풍선 안에 서고(2번), 프로필 사진은 모양 묶음 끝 말풍선 옆에만 선다(11번) — 인용 글(42)은
+// 같은 사람이 이어 지운 글(43)이 뒤따라 묶음 끝이 아니라서, 그 묶음의 사진은 지운 글의 말풍선 옆에 선다.
 
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -49,6 +53,7 @@ import { startGuardedPreview } from "./preview-guard.mjs";
 import { focusReturnsTo } from "./focus.mjs";
 import { landingClass } from "./landing-class.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
+import { assertLayout, openLayout } from "./message-layout.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 착지 행 클래스: 정본은 제품 소스(`inbox/anchor.ts`)다. 값을 베끼지 않는다(gates/landing-class.mjs, #5048).
@@ -64,17 +69,20 @@ const LANDING_CLASS = landingClass(webRoot);
  * 못한다. 상수 한 줄을 읽는 데 TS 로더를 끌어오는 것은 값에 비해 비싸다.
  */
 function canonicalActionLabel(root) {
-  const source = readFileSync(
-    resolve(root, "../../packages/momo-core/src/features/timeline/quote.ts"),
-    "utf8"
+  // 낱말의 정본은 한국어 사전이다(#6044): 코어는 키(`timeline.quote.action`)만 안다.
+  const catalog = JSON.parse(
+    readFileSync(
+      resolve(root, "../../packages/momo-core/src/i18n/catalogs/ko-KR/timeline.json"),
+      "utf8"
+    )
   );
-  const match = /export const QUOTE_ACTION_LABEL = "([^"]+)"/.exec(source);
-  if (!match) {
+  const text = catalog["timeline.quote.action"];
+  if (typeof text !== "string" || text === "") {
     throw new Error(
-      "QUOTE_ACTION_LABEL을 코어에서 찾지 못했다: 게이트가 검사할 낱말의 정본이 사라졌다"
+      "timeline.quote.action 낱말을 한국어 사전에서 찾지 못했다: 게이트가 검사할 낱말의 정본이 사라졌다"
     );
   }
-  return match[1];
+  return text;
 }
 const port = Number(process.env.QUOTE_GATE_PORT || 5191);
 const origin = `http://127.0.0.1:${port}`;
@@ -118,8 +126,8 @@ const session = {
     id: memberId,
     workspaceId,
     kind: "human",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   },
   realtimeWebSocketUrl: "ws://quote-gate.invalid/connection/websocket",
 };
@@ -143,8 +151,8 @@ const roster = [
     id: memberId,
     kind: "human",
     role: "owner",
-    displayName: "곽성재",
-    handle: "seongjae",
+    displayName: "한지후",
+    handle: "jihu",
   }),
   member({
     id: peerId,
@@ -503,19 +511,23 @@ async function openRowMenu(page, messageId) {
   await page.getByTestId("message-action-menu").waitFor();
 }
 
-async function exercise(browser) {
+async function exercise(browser, layout) {
   const traffic = makeTraffic();
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
+    locale: "ko-KR",
   });
   await context.grantPermissions(["clipboard-read", "clipboard-write"], {
     origin,
   });
+  await openLayout(context, layout);
   const page = await context.newPage();
   await installRealtimeSocket(page);
   await installRoutes(context, traffic);
   await login(page);
+  await rowLocator(page, QUOTING_MSG).waitFor();
+  await assertLayout(page, layout, "gate-quote");
 
   // ---- 1. 렌더: 페이지가 동봉한 값으로 그린다 --------------------------------
   const quoting = rowLocator(page, QUOTING_MSG);
@@ -527,7 +539,7 @@ async function exercise(browser) {
       `the quote block did not carry the original's text, read "${blockText}"`
     );
   }
-  if (!blockText.includes("곽성재")) {
+  if (!blockText.includes("한지후")) {
     throw new Error(
       `the quote block did not name the quoted author, read "${blockText}"`
     );
@@ -581,6 +593,8 @@ async function exercise(browser) {
         const metaEl = box.querySelector('[data-testid="message-meta"]');
         const card = head?.closest('[data-testid="quote-card"]') ?? null;
         return {
+          // 말풍선 꼴에서 인용 카드는 답한 글의 말풍선 안에 선다(#6999). 줄 꼴에는 말풍선이 없다.
+          inBubble: card !== null && card.closest(".bubble-shape") !== null,
           quote: head === null ? -1 : order.indexOf(head),
           meta: metaEl === null ? -1 : order.indexOf(metaEl),
           body: bodyEl === null ? -1 : order.indexOf(bodyEl),
@@ -609,6 +623,12 @@ async function exercise(browser) {
   if (placement.quoting.quote > placement.quoting.body) {
     throw new Error(
       `the quote block did not sit above the body (quote at ${placement.quoting.quote}, body at ${placement.quoting.body})`
+    );
+  }
+  if (placement.quoting.inBubble !== (layout === "bubble")) {
+    throw new Error(
+      `the quote card stood ${placement.quoting.inBubble ? "inside" : "outside"} a bubble in the ${layout} layout: ` +
+        "말풍선 꼴에서 인용 카드는 답한 글의 말풍선 안 윗칸이다 (#6999)"
     );
   }
   if (!placement.quoting.sameCard) {
@@ -1151,7 +1171,20 @@ async function exercise(browser) {
   if (rowStops !== 1) {
     throw new Error(`the profile avatar changed one message row into ${rowStops} tab stops`);
   }
-  const avatar = quoting.getByTestId("row-avatar-profile");
+  // 말풍선 꼴의 사진은 모양 묶음 끝 말풍선 옆에만 선다: 인용 글(42) 다음의 같은 사람 지운 글(43)이 그 묶음의 끝이다(#6999).
+  const avatarRow = layout === "row" ? quoting : rowLocator(page, DELETED_MSG);
+  if (layout === "bubble") {
+    if ((await quoting.getByTestId("bubble-avatar-profile").count()) !== 0) {
+      throw new Error("a bubble that does not end its group drew the profile avatar");
+    }
+    const avatarRowStops = await avatarRow.evaluate(
+      (row) => (row.matches('[tabindex="0"]') ? 1 : 0) + row.querySelectorAll('[tabindex="0"]').length
+    );
+    if (avatarRowStops !== 1) {
+      throw new Error(`the profile avatar changed one message row into ${avatarRowStops} tab stops`);
+    }
+  }
+  const avatar = avatarRow.getByTestId(layout === "row" ? "row-avatar-profile" : "bubble-avatar-profile");
   await avatar.focus();
   await page.keyboard.press("Enter");
   const profile = page.getByTestId("member-profile-dialog");
@@ -1204,6 +1237,7 @@ async function exerciseTouch(browser, menuKeys) {
     viewport: { width: 800, height: 900 },
     hasTouch: true,
     reducedMotion: "reduce",
+    locale: "ko-KR",
   });
   await context.grantPermissions(["clipboard-read", "clipboard-write"], {
     origin,
@@ -1272,6 +1306,7 @@ async function captureShots(browser) {
       viewport: { width: 1280, height: 900 },
       reducedMotion: "reduce",
       colorScheme: scheme,
+      locale: "ko-KR",
     });
     const page = await context.newPage();
     await installRealtimeSocket(page);
@@ -1299,7 +1334,9 @@ async function main() {
   try {
     const browser = await chromium.launch();
     try {
-      const menuKeys = await exercise(browser);
+      // 줄 보기 장면이 먼저다: 위 red proof가 그 장면에서 기대한 문장으로 붉다(#6999).
+      await exercise(browser, "row");
+      const menuKeys = await exercise(browser, "bubble");
       await exerciseTouch(browser, menuKeys);
       if (process.env.QUOTE_GATE_SHOTS === "1") await captureShots(browser);
     } finally {

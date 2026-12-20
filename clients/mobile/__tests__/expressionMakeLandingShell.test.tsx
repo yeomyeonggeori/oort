@@ -12,6 +12,9 @@ import {
   within,
 } from '@testing-library/react-native';
 import React from 'react';
+import {File} from 'expo-file-system';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -268,6 +271,17 @@ describe('「AI와 만들기」 요청 뒤 (#4962)', () => {
       expect(screen.getByTestId(`expression-make-agent-${HELPER}`)).toBeTruthy(),
     );
     await press('expression-make-chip-bounce');
+    // 올리기 전 정리(#7346)가 읽을 실제 사진 바이트.
+    new File('file:///cache/ImagePicker/dance.png').write(
+      new Uint8Array(
+        readFileSync(
+          join(
+            __dirname,
+            '../../../packages/momo-core/src/features/attachments/__fixtures__/image-sanitize/clean/photo-clean.png',
+          ),
+        ),
+      ),
+    );
     imagePicker.__state.result = {
       canceled: false,
       assets: [

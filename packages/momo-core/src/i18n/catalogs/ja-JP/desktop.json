@@ -1,1 +1,16 @@
-{}
+{
+  "desktop.adeDrawer.close": "作業一覧を閉じる",
+  "desktop.agentWorkPanel.close": "作業パネルを閉じる",
+  "desktop.terminalDock.expand": "ターミナルを拡大",
+  "desktop.terminalDock.shortNotice": "ウィンドウの高さが足りないためターミナルを折りたたみました",
+  "desktop.terminalDock.timelineAtMin": "タイムラインはすでに最小の高さです",
+  "desktop.terminalDock.close": "ターミナルを閉じる",
+  "desktop.workPanel.expandWide": "パネルを広く表示",
+  "desktop.workPanel.narrowPanel": "パネルを狭く表示",
+  "desktop.workPanel.close": "作業セッションを閉じる",
+  "desktop.workConsole.expandDetail": "セッション詳細を広く表示",
+  "desktop.workConsole.showSessionList": "セッション一覧を表示",
+  "desktop.sessionList.search": "セッションを検索",
+  "desktop.sessionList.groupByRepo": "グループ化: リポジトリ",
+  "desktop.sessionList.groupByStatus": "グループ化: ステータス"
+}

@@ -1,1 +1,4 @@
-{}
+{
+  "blocked.changeDoorbell.offline": "オフラインのため、今はドアベルの変更や試験ができません。",
+  "blocked.changeDoorbell.serverUnreachable": "サーバーに届かないため、今はドアベルの変更や試験ができません。"
+}

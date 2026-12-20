@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Card } from "@/design/ui/card";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isOperatorDenied } from "@momo/core/features/settings/model";
 import {
@@ -65,8 +66,8 @@ function limitTestIds(base: string) {
     save: `${base}-save`,
     error: `${base}-error`,
     status: `${base}-status`,
-    headline: `${base}-headline`,
-    detail: `${base}-detail`,
+    headlineTestId: `${base}-headline`,
+    detailTestId: `${base}-detail`,
     resets: `${base}-resets`,
   };
 }
@@ -233,12 +234,12 @@ function LimitItem({
       ) : null}
 
       {copy.headline !== null ? (
-        <p className="break-keep text-meta font-semibold text-ink" data-numeric data-testid={ids.headline}>
+        <p className="break-keep text-meta font-semibold text-ink" data-numeric data-testid={ids.headlineTestId}>
           {copy.headline}
         </p>
       ) : null}
       {copy.detail !== null ? (
-        <p className="break-keep text-meta text-ink-muted" data-numeric data-testid={ids.detail}>
+        <p className="break-keep text-meta text-ink-muted" data-numeric data-testid={ids.detailTestId}>
           {copy.detail}
         </p>
       ) : null}
@@ -316,8 +317,9 @@ export function TeamAiLimitsSection({
       : null;
 
   return (
+    <Card className="min-w-0 p-card">
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col" data-testid="team-ai-limits">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-3 border-b border-line pb-2">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-3 pb-2">
         <h3 id={titleId} className="text-body font-bold text-ink">
           {formatMessage("settings.aiLimits.title")}
         </h3>
@@ -362,5 +364,6 @@ export function TeamAiLimitsSection({
         )}
       </ul>
     </section>
+    </Card>
   );
 }

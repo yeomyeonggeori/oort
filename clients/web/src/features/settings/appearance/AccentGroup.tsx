@@ -1,15 +1,18 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { effectiveScheme, modesOf } from "@momo/core/design/themeResolve";
+import { effectiveScheme } from "@momo/core/design/themeResolve";
 import {
   ACCENT_THEMES,
   setAccent,
+  themeModes,
   useAccentId,
   useAppearance,
   useSystemScheme,
   type AccentId,
 } from "@/design/theme";
+import { useUserThemes } from "@/design/userThemes";
 import { defaultSignalFor, presetsFor } from "@/design/themes/derived";
 import { paintElement } from "@/design/themes/paint";
+import { useFormatMessage } from "../../../i18n/useFormatMessage";
 import { AccentSwatch } from "./AccentSwatch";
 
 // =============================================================================
@@ -40,11 +43,14 @@ interface Chip {
 type Chips = Readonly<Record<AccentId, Chip>>;
 
 function useChips(): Chips | null {
-  const { theme, scheme } = useAppearance();
+  const { theme, scheme, overrides } = useAppearance();
   const system = useSystemScheme();
-  const mode = effectiveScheme(scheme, modesOf(theme)) ?? system;
+  // 내 테마를 고쳐 저장하면 같은 참조라도 칩이 달라진다: 목록이 바뀌면 다시 푼다.
+  const themes = useUserThemes();
+  // 모드는 루트 스탬프와 같은 조회로 정한다(다크만 있는 바탕 위의 내 테마는 다크).
+  const mode = effectiveScheme(scheme, themeModes(theme)) ?? system;
   return useMemo(() => {
-    const presets = presetsFor(theme, mode);
+    const presets = presetsFor(theme, mode, overrides);
     const fallback = defaultSignalFor(theme, mode);
     if (!presets || !fallback) return null;
     const chips = { dawn: { paint: fallback, reason: null } } as Record<AccentId, Chip>;
@@ -54,12 +60,11 @@ function useChips(): Chips | null {
         : { paint: null, reason: outcome.message };
     }
     return chips;
-  }, [theme, mode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 목록(`themes`)은 `presetsFor`가 저장소에서 읽는다: 바뀌면 다시 푼다.
+  }, [theme, mode, overrides, themes]);
 }
 
 const REASON_ID = "appearance-accent-unavailable";
-/** 저장된 선택이 이 테마·모드에서 거절돼 화면이 기본 신호로 서 있을 때 이유 줄 끝에 붙는 한 문장(폰도 같은 말을 한다). */
-const STORED_REJECTED_COPY = "고른 강조색은 이 테마에서 쓸 수 없어 기본 색으로 보여요.";
 
 /** 같은 이유로 거절된 칩은 한 줄로 묶는다(「성운·홍염: …」). 같은 문장을 칩마다 되풀이하지 않는다. */
 function reasonText(unavailable: readonly { id: AccentId; label: string }[], chips: Chips | null): string {
@@ -101,6 +106,7 @@ function Swatch({ id, label, checked, chip }: { id: AccentId; label: string; che
 }
 
 export default function AccentGroup({ isDawnsky }: { isDawnsky: boolean }) {
+  const formatMessage = useFormatMessage();
   const accent = useAccentId();
   const chips = useChips();
   // 고른 프리셋이 이 테마·모드에서 못 쓰는 것이면 화면은 이미 테마의 기본 신호로 서 있으므로 「기본」 칩을 고른
@@ -110,13 +116,17 @@ export default function AccentGroup({ isDawnsky }: { isDawnsky: boolean }) {
   const shown: AccentId = storedRejected ? "dawn" : accent;
   return (
     <fieldset data-testid="accent-choice" className="m-0 min-w-0 border-0 p-0">
-      <legend className="sr-only">강조색</legend>
+      <legend className="sr-only">{formatMessage("settings.themeCard.accentLabel")}</legend>
       <div className="flex flex-wrap" data-testid="accent-chip-row">
         {ACCENT_THEMES.map((theme) => (
           <Swatch
             key={theme.id}
             id={theme.id}
-            label={theme.id === ACCENT_THEMES[0].id && !isDawnsky ? "기본" : theme.label}
+            label={
+              theme.id === ACCENT_THEMES[0].id && !isDawnsky
+                ? formatMessage("settings.themeCard.accentDefault")
+                : theme.label
+            }
             checked={shown === theme.id}
             chip={chips?.[theme.id]}
           />
@@ -124,8 +134,11 @@ export default function AccentGroup({ isDawnsky }: { isDawnsky: boolean }) {
       </div>
       {unavailable.length > 0 ? (
         <p id={REASON_ID} data-testid="accent-unavailable" className="mt-2 break-keep text-meta text-ink-muted">
-          {reasonText(unavailable, chips)}
-          {storedRejected ? ` ${STORED_REJECTED_COPY}` : ""}
+          {storedRejected
+            ? formatMessage("settings.themeCard.accentUnavailableWithFallback", {
+                reasons: reasonText(unavailable, chips),
+              })
+            : reasonText(unavailable, chips)}
         </p>
       ) : null}
     </fieldset>

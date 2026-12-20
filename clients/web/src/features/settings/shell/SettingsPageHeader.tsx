@@ -1,5 +1,6 @@
 import { forwardRef, type ReactNode } from "react";
-import { SCOPE_LABELS, type SettingsScope } from "../settingsNav";
+import { useFormatMessage } from "../../../i18n/useFormatMessage";
+import { settingsScopeLabel, type SettingsScope } from "../settingsNav";
 import { ScopeChip } from "./ScopeChip";
 
 // 페이지 머리 (#3578). 보이는 `h1` 하나가 그 페이지의 제목이다(옛 sr-only 「설정」 h1과
@@ -19,6 +20,7 @@ export const SettingsPageHeader = forwardRef<
     scopeVisible?: boolean;
   }
 >(function SettingsPageHeader({ title, description, scope, scopeVisible = true }, ref) {
+  const formatMessage = useFormatMessage();
   // aria-live: 목록에서 다른 페이지를 고르면 포커스는 목록에 남으므로, 바뀐 제목을
   // 보조기술이 읽게 한다(처음 그릴 때는 읽지 않는다).
   return (
@@ -44,7 +46,7 @@ export const SettingsPageHeader = forwardRef<
       ) : null}
       {scope && !scopeVisible ? (
         <span className="sr-only" data-testid="settings-scope-sr" data-scope={scope}>
-          {SCOPE_LABELS[scope]}
+          {settingsScopeLabel(scope, { formatMessage })}
         </span>
       ) : null}
     </header>

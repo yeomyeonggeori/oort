@@ -68,7 +68,7 @@ export function PillButton({
   );
 }
 
-/** 알약 단추를 한 줄(좁으면 줄바꿈)로 세우는 틀. 주 행동이 맨 끝이다. */
+/** 알약 단추를 한 줄(좁으면 줄바꿈)로 세우는 틀. 읽기·초점 차례는 `children` 차례를 그대로 따른다. */
 export function PillRow({
   children,
 }: {

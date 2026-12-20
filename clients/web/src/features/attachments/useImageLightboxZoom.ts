@@ -23,6 +23,7 @@ import {
   type LightboxGeometry,
   type LightboxView,
 } from "@/features/attachments/imageLightboxModel";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 이미지 미리보기의 확대 (#4770).
@@ -108,6 +109,7 @@ export interface ImageLightboxZoom {
  *   닫았다 다시 열 때도 맞춤에서 시작한다.
  */
 export function useImageLightboxZoom({ resetKey, enabled = true }: { resetKey: string | null; enabled?: boolean }): ImageLightboxZoom {
+  const formatMessage = useFormatMessage();
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
   const fitCleanups = useRef(new Set<() => void>());
@@ -120,7 +122,9 @@ export function useImageLightboxZoom({ resetKey, enabled = true }: { resetKey: s
   const [zoomed, setZoomed] = useState(false);
   const [maxed, setMaxed] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [label, setLabel] = useState(() => lightboxZoomLabel(LIGHTBOX_FIT_VIEW.zoom, null));
+  const [label, setLabel] = useState(() =>
+    lightboxZoomLabel(formatMessage, LIGHTBOX_FIT_VIEW.zoom, null)
+  );
 
   const viewerRef = useCallback((node: HTMLElement | null) => {
     viewerNode.current = node;
@@ -174,9 +178,9 @@ export function useImageLightboxZoom({ resetKey, enabled = true }: { resetKey: s
       if (photoNode.current !== null) applyView(photoNode.current, next, smooth);
       setZoomed(!isLightboxFit(next.zoom));
       setMaxed(next.zoom >= LIGHTBOX_MAX_ZOOM);
-      setLabel(lightboxZoomLabel(next.zoom, fitScale()));
+      setLabel(lightboxZoomLabel(formatMessage, next.zoom, fitScale()));
     },
-    [applyView, fitScale]
+    [applyView, fitScale, formatMessage]
   );
 
   const photoRef = useCallback(

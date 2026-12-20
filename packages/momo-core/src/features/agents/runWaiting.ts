@@ -1,3 +1,4 @@
+import type { MessageService } from "../../i18n/types";
 import type { AgentLiveness, AgentLivenessState } from "../../lib/api";
 import { livenessView } from "./liveness";
 import { runPhaseDetail, runPhaseLabel } from "./runPhase";
@@ -7,8 +8,8 @@ import type { ServerRunFacts } from "./workingSignal";
 // runWaiting: 아무도 가져가지 않은 채 오래 머무는 「사람이 부른 일」을 정직하게 말한다
 // (ADR-0200 증보 3 E6, #4285 — 서버 짝은 #4284 `woken_not_collected`).
 //
-// 2026-10-23·24 성재의 폰 캡처 둘: 홈 카드의 「대기 1번째 · 5시간째 기다려요」, DM 아래의
-// 「grok: 대기 1번째 17시간째 기다려요」. 둘 다 서버가 말한 사실(대기 1번째, 5시간)이었지만
+// 회귀 배경: 홈 카드의 대기 문구와 DM 아래 경과 문구가 수 시간째 그대로 남는 사례가 있었다.
+// 둘 다 서버가 말한 사실(대기 1번째, 경과 시간)이었지만
 // 사람은 「에이전트가 곧 가져간다」로 읽었다. 에이전트는 깨어나 ping만 보내고 받은편지함을
 // 읽지 않았고, 서버는 그것을 D4 `woken_not_collected`로 이미 알고 있었다. 화면이 그 판정을
 // 말하지 않은 것이 문제다.
@@ -56,12 +57,19 @@ export const UNCOLLECTED_AFTER_MS = 5 * 60_000;
  */
 export const UNCOLLECTED_WORD = "아직 받지 않았어요";
 
+/** 「아직 받지 않았어요」. */
+export function uncollectedWord(
+  formatMessage: MessageService["formatMessage"]
+): string {
+  return formatMessage("sidebar.now.uncollected");
+}
+
 /**
  * 에이전트의 확인 박자(#4621 「확인 박자 추정」, ADR-0200 증보). 루틴형 에이전트는 실시간으로
  * 연결돼 있지 않고 정해진 간격으로 깨어나 일을 가져간다 — 그래서 「연결이 꺼져 있을 수 있어요」는
  * 사실이 아니라 「다음 확인을 기다리는 중」이 사실이다.
  *
- * 값은 서버가 파생해 내려준다. 이 타입은 그 모양을 받을 자리일 뿐이고, 서버 필드가 아직 없는
+ * 값은 서버가 파생해 내려준다. 이 타입은 그 모양을 담는 자리일 뿐이고, 서버 필드가 아직 없는
  * 동안 표면은 `undefined`를 넘긴다(지어내지 않는다).
  */
 export interface RoutineHint {
@@ -190,11 +198,14 @@ export function isUncollected(
  */
 export function runStateWord(
   facts: ServerRunFacts,
-  nowMs?: number,
-  routine?: Pick<RoutineHint, "expectedCheckAtMs">
+  nowMs: number | undefined,
+  routine: Pick<RoutineHint, "expectedCheckAtMs"> | undefined,
+  formatMessage: MessageService["formatMessage"]
 ): string {
-  if (nowMs !== undefined && isUncollected(facts, nowMs, routine)) return UNCOLLECTED_WORD;
-  return runPhaseLabel(facts);
+  if (nowMs !== undefined && isUncollected(facts, nowMs, routine)) {
+    return uncollectedWord(formatMessage);
+  }
+  return runPhaseLabel(facts, formatMessage);
 }
 
 /**
@@ -207,22 +218,25 @@ export function runStateWord(
 export function waitingLead(
   liveness: Pick<AgentLiveness, "state" | "lastSignalAtMs"> | null | undefined,
   nowMs: number,
-  form: "text" | "short" = "text"
+  form: "text" | "short" = "text",
+  formatMessage?: MessageService["formatMessage"]
 ): string | undefined {
   if (liveness === null || liveness === undefined) return undefined;
-  const view = livenessView(liveness, nowMs);
+  const view = livenessView(liveness, nowMs, formatMessage);
   if (view.tone !== "warn" && liveness.state !== "inactive") return undefined;
   return form === "short" ? view.short : view.text;
 }
 
 /** 「연결이 꺼져 있을 수 있어요」가 서는가. 외부 에이전트(`liveness` 있음)의 서버 판정에 근거가 있을 때만. */
 export function uncollectedReason(
-  liveness: Pick<AgentLiveness, "state"> | null | undefined
+  liveness: Pick<AgentLiveness, "state"> | null | undefined,
+  formatMessage?: MessageService["formatMessage"]
 ): string | undefined {
   if (liveness === null || liveness === undefined) return undefined;
-  return CONNECTION_DOUBT_STATES.has(liveness.state)
-    ? CONNECTION_MAYBE_OFF_SENTENCE
-    : undefined;
+  if (!CONNECTION_DOUBT_STATES.has(liveness.state)) return undefined;
+  return formatMessage
+    ? formatMessage("sidebar.now.connectionMaybeOff")
+    : CONNECTION_MAYBE_OFF_SENTENCE;
 }
 
 export interface QueuedWaitCopy {
@@ -240,7 +254,7 @@ export interface QueuedWaitCopy {
  * 사람이 부른 채 아직 아무도 가져가지 않은 run의 말. 그 밖의 run(가져감·시스템 작업·모르는
  * run)에는 null이다 — 부르는 쪽이 기존 규칙을 그대로 쓴다.
  */
-export function queuedWaitCopy({
+export function queuedWaitCopy(formatMessage: MessageService["formatMessage"], {
   facts,
   nowMs,
   liveness,
@@ -261,18 +275,18 @@ export function queuedWaitCopy({
 }): QueuedWaitCopy | null {
   if (!isUntakenHumanRun(facts)) return null;
   const uncollected = isUncollected(facts, nowMs, routine);
-  const pieces = [waitingLead(liveness, nowMs, form), runPhaseDetail(facts, nowMs)];
+  const pieces = [waitingLead(liveness, nowMs, form, formatMessage), runPhaseDetail(facts, nowMs, formatMessage)];
   const detail = pieces
     .filter((piece): piece is string => piece !== undefined && piece !== "")
     .join(" · ");
   return {
     uncollected,
-    word: runStateWord(facts, nowMs, routine),
+    word: uncollected ? uncollectedWord(formatMessage) : runPhaseLabel(facts, formatMessage),
     detail: detail === "" ? undefined : detail,
     reason: uncollected
       ? routine !== undefined
         ? routineWaitText(routine)
-        : uncollectedReason(liveness)
+        : uncollectedReason(liveness, formatMessage)
       : undefined,
   };
 }

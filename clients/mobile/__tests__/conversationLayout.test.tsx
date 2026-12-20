@@ -4,6 +4,7 @@ import {Keyboard, Text, View} from 'react-native';
 
 
 import {space} from '../src/design/tokens';
+import {useComposerPanel} from '../src/features/conversation/composerPanel';
 import {ConversationLayout, KEYBOARD_GAP} from '../src/features/conversation/ConversationLayout';
 
 // =============================================================================
@@ -162,3 +163,28 @@ it.each([0, 20, 34])(
     expect(resting - (pane.props.bottomInset as number)).toBe(KEYBOARD_GAP);
   },
 );
+
+it('resetPanel 이 켜지면 열려 있던 키보드 자리 창을 닫아 bottomInset 과 도크 자리를 제자리로 돌린다 (#6028)', () => {
+  let openPanel: ((height: number) => void) | null = null;
+  function Probe() {
+    const panel = useComposerPanel();
+    openPanel = panel ? panel.open : null;
+    return <View testID="composer-slot" />;
+  }
+  const mounted = render(
+    <ConversationLayout list={<Text>목록</Text>} composer={<Probe />} resetPanel={false} />,
+  );
+  const restingInset = screen.getByTestId('conversation-layout').props.bottomInset as number;
+
+  act(() => {
+    openPanel?.(300);
+  });
+  expect(screen.getByTestId('composer-panel-room')).toBeTruthy();
+  expect(screen.getByTestId('conversation-layout').props.bottomInset).toBeGreaterThanOrEqual(300);
+
+  mounted.rerender(
+    <ConversationLayout list={<Text>목록</Text>} composer={<Probe />} resetPanel={true} />,
+  );
+  expect(screen.queryByTestId('composer-panel-room')).toBeNull();
+  expect(screen.getByTestId('conversation-layout').props.bottomInset).toBe(restingInset);
+});

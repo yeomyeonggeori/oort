@@ -19,6 +19,7 @@ import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
 import {font, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {CONFIRM_GUARD_MS} from '../inbox/ApprovalDecision';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useSession} from '../../session/useSession';
 
 // =============================================================================
@@ -102,6 +103,7 @@ export function StopTurnControl({
   initialArmed?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const {workspaceId} = useSession();
   const [armed, setArmed] = useState(initialArmed);
   const [busy, setBusy] = useState(false);
@@ -144,7 +146,7 @@ export function StopTurnControl({
       onOutcome(receipt);
     } catch (error) {
       // 실패 문장도 낱말 한 벌을 따른다: 「취소」 버튼 뒤에 「중단하지 못했어요」가 서지 않는다.
-      const outcome = wording.failure(error);
+      const outcome = wording.failure(formatMessage, error);
       // 이미 끝난 실행은 더 물어볼 것이 없다. 확인 단계를 접는다 — 남겨 두면
       // 존재하지 않는 실행을 다시 멈추라고 권하는 버튼이 화면에 남는다.
       if (outcome.kind === 'alreadyOver') setArmed(false);
@@ -153,7 +155,7 @@ export function StopTurnControl({
     } finally {
       setBusy(false);
     }
-  }, [agentName, armed, busy, onOutcome, runId, wording, workspaceId]);
+  }, [agentName, armed, busy, formatMessage, onOutcome, runId, wording, workspaceId]);
 
   if (!armed) {
     return (

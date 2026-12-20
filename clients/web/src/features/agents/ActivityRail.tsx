@@ -1,9 +1,10 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useRef, useState, type RefObject } from "react";
 import { activityRail, type ActivityRail, type RailAgent } from "@momo/core/features/agents/activityRail";
 import {
   agentLabel,
-  TURN_STALE_SENTENCE,
-  UNKNOWN_AGENT_NAME,
+  turnStaleSentence,
+  unknownAgentName,
 } from "@momo/core/features/agents/turnCopy";
 import { cn } from "@/design/lib/cn";
 import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
@@ -35,8 +36,8 @@ import { useVisibleThoughtRuns } from "./visibleThoughtRuns";
 // ## #1749의 「죽은 세로 밴드는 없다」와의 관계
 //
 // 작성 중(사람)의 줄은 액션 행의 가로 슬롯으로 내려갔고 별도 세로 예약 행을 없앴다. 이 레일은 그
-// 판단을 **뒤집는다**: 타임라인을 미는 것(밀림)이 죽은 밴드보다 비싸다는 owner 결정(#4577 「ㄱㄱ」,
-// 2026-10-26)이 근거다. 대신 밴드가 죽어 보이지 않게, **에이전트가 있는 대화에서만** 서고(`isRailReserved`: 에이전트
+// 판단을 **뒤집는다**: 타임라인을 미는 것(밀림)이 죽은 밴드보다 비싸다는 #4577 권장 A 결정이
+// 근거다. 대신 밴드가 죽어 보이지 않게, **에이전트가 있는 대화에서만** 서고(`isRailReserved`: 에이전트
 // DM·활동 중인 에이전트 멤버가 있는 채널, planner 결정 4) 폼의 윗 여백을 이 칸이 대신한다(폼의 `data-rail:pt-0`).
 // 사람만 있는 대화에는 칸도 없고 입력창 위 간격은 폼의 윗 여백뿐이다(#1749 그대로: 600px 이상 8, 폰 13).
 // 에이전트 대화의 간격은 24다(칸 24).
@@ -164,12 +165,14 @@ function RailLine({
   directory: Directory;
   channelId: string;
 }) {
+  const formatMessage = useFormatMessage();
+  const staleSentence = turnStaleSentence(formatMessage);
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const tail = rail.text.slice(rail.leadLabel.length);
   // 연결이 끊긴 레일은 얼굴·점을 걷고 이름을 에이전트색에서 내린다: 지금 아무도 일하는 중이 아니라는
   // 것이 확인된 것이 아니고, 기억하던 주장을 확인된 것처럼 그리지 않는다(SKILL §5 offline).
-  const accessibleName = live ? rail.label : `${rail.label} ${TURN_STALE_SENTENCE}`;
+  const accessibleName = live ? rail.label : `${rail.label} ${staleSentence}`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -178,7 +181,7 @@ function RailLine({
           type="button"
           // 이름을 명시한다: 자식에 맡기면 줄이 잘렸을 때 잘린 글이 접근성 이름이 된다.
           aria-label={`${accessibleName} 일하는 에이전트 보기`}
-          title={live ? rail.text : `${rail.text} ${TURN_STALE_SENTENCE}`}
+          title={live ? rail.text : `${rail.text} ${staleSentence}`}
           data-testid="composer-working-open"
           className={cn(RAIL_LINE_CLASS, live && rail.needsHuman ? "text-warn" : "text-ink-muted")}
         >
@@ -216,7 +219,7 @@ function RailLine({
             // 254px라 에이전트 글이 0으로 양보한 자리(간격 8 포함 262)에 전문이 들어간다. 문장은 한 상수(`TURN_STALE_SENTENCE`)
             // 그대로다: 보이는 글과 읽히는 글이 달라지지 않는다.
             <span className="min-w-0 truncate text-timestamp text-warn" data-testid="composer-working-stale">
-              {TURN_STALE_SENTENCE}
+              {staleSentence}
             </span>
           )}
         </button>
@@ -312,6 +315,7 @@ export function ComposerActivityRail({
   reserved: boolean;
   live: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const signals = useAgentWorkingSignals();
   const nowMs = useTickingNow(hasChannelTurn(signals, channelId) && live);
   const approvalWaits = useApprovalWaits();
@@ -325,8 +329,9 @@ export function ComposerActivityRail({
   );
   const rail = activityRail(
     turns.filter((turn) => turn.runId === undefined || !visibleThoughtRuns.has(turn.runId.toLowerCase())),
-    (memberId) => memberNameParts(directory, memberId, UNKNOWN_AGENT_NAME),
-    nowMs
+    (memberId) => memberNameParts(directory, memberId, unknownAgentName(formatMessage)),
+    nowMs,
+    { formatMessage }
   );
   if (!reserved && rail === null) return null;
   return <ActivityRailView rail={rail} live={live} directory={directory} channelId={channelId} />;

@@ -1,5 +1,7 @@
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import type { LocaleService } from "../../i18n/context";
+import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import {
   bool,
   num,
@@ -8,8 +10,12 @@ import {
   stringArrayField,
   WireShapeError,
 } from "../../lib/wire";
-import { DEFAULT_ROLE_LABELS } from "../directory/model";
-import { oauthRequestExpiry } from "../hostedAgents/oauthConsent";
+import { ROLE_KEYS, roleKeyLabel, type RoleKey } from "../directory/model";
+import { isOauthRequestExpired } from "../hostedAgents/oauthConsent";
+
+// 문구는 `i18n/catalogs/<언어>/cliLogin.json`에 있다. 여기는 어느 자리가 어느 키를 읽는지만 정하고, 문장은 화면이
+// 그릴 때 지금 언어로 푼다. 값 둘 이상을 엮어 문장을 짓는 함수만 `formatMessage`를 첫 인자로 받는다.
+type FormatMessage = LocaleService["formatMessage"];
 
 // =============================================================================
 // 명령줄(oort CLI) 브라우저 로그인 동의 (ADR-0216 D6-나, #4700).
@@ -46,23 +52,71 @@ export const CLI_SCOPE_CHANNELS_READ = "dev:channels:read";
 export const CLI_SCOPE_MESSAGES_READ = "dev:messages:read";
 export const CLI_SCOPE_MESSAGES_WRITE = "dev:messages:write";
 export const CLI_SCOPE_INBOX_READ = "dev:inbox:read";
+export const CLI_SCOPE_SEARCH = "dev:search";
+export const CLI_SCOPE_REACTIONS_WRITE = "dev:reactions:write";
+export const CLI_SCOPE_DMS_OPEN = "dev:dms:open";
+export const CLI_SCOPE_READ_STATE_WRITE = "dev:read-state:write";
+export const CLI_SCOPE_MEMBERS_READ = "dev:members:read";
 
-/** 서버 `DEV_SCOPES`와 같은 이름·같은 순서(openapi `DevScope`). */
+/** 서버 `DEV_SCOPES`와 같은 이름·같은 순서(openapi `DevScope`, ADR-0216 D15). */
 export const CLI_SCOPES = [
   CLI_SCOPE_IDENTITY,
   CLI_SCOPE_CHANNELS_READ,
   CLI_SCOPE_MESSAGES_READ,
   CLI_SCOPE_MESSAGES_WRITE,
   CLI_SCOPE_INBOX_READ,
+  CLI_SCOPE_SEARCH,
+  CLI_SCOPE_REACTIONS_WRITE,
+  CLI_SCOPE_DMS_OPEN,
+  CLI_SCOPE_READ_STATE_WRITE,
+  CLI_SCOPE_MEMBERS_READ,
 ] as const;
 
 export type CliScope = (typeof CLI_SCOPES)[number];
 
-const READ_ONLY_SCOPES: readonly CliScope[] = [
+/**
+ * 업무 화면 계약 전에는 발급·동의에 담을 수 없는 범위(ADR-0216 D15 · D19).
+ * `CLI_SCOPES`에 넣지 않아 파서(`keepKnownScopes`)와 전송 본문 어디에도 실리지 않는다.
+ */
+export const CLI_WORK_SCOPES = ["dev:work:read", "dev:work:write"] as const;
+
+/** 「읽기」 3범위: 읽기에 딸린 범위들이 모두 함께 필요로 하는 선행 범위(ADR-0216 D15). */
+export const CLI_READ_SCOPES: readonly CliScope[] = [
+  CLI_SCOPE_CHANNELS_READ,
+  CLI_SCOPE_MESSAGES_READ,
+  CLI_SCOPE_INBOX_READ,
+];
+
+/** 「읽기만」 프리셋과 게스트 역할 상한(ADR-0216 D4 · D29). */
+export const CLI_READ_ONLY_SCOPES: readonly CliScope[] = [
   CLI_SCOPE_IDENTITY,
   CLI_SCOPE_CHANNELS_READ,
   CLI_SCOPE_MESSAGES_READ,
   CLI_SCOPE_INBOX_READ,
+];
+
+/** 「읽기와 보내기」 프리셋: 읽기 + 메시지 보내기만(나머지 5개 추가 범위는 직접 고르기에서만 연다). */
+export const CLI_READ_SEND_SCOPES: readonly CliScope[] = [
+  CLI_SCOPE_IDENTITY,
+  CLI_SCOPE_CHANNELS_READ,
+  CLI_SCOPE_MESSAGES_READ,
+  CLI_SCOPE_MESSAGES_WRITE,
+  CLI_SCOPE_INBOX_READ,
+];
+
+/** 읽기에 딸린 범위 5종(ADR-0216 D15). 하나라도 켜면 읽기도 함께 켜진다. */
+export const CLI_READ_DEPENDENT_SCOPES: readonly CliScope[] = [
+  CLI_SCOPE_MESSAGES_WRITE,
+  CLI_SCOPE_SEARCH,
+  CLI_SCOPE_REACTIONS_WRITE,
+  CLI_SCOPE_DMS_OPEN,
+  CLI_SCOPE_READ_STATE_WRITE,
+];
+
+/** 고른 채널만 쓰는 요청에는 추가할 수 없는 범위 2종(ADR-0216 D22 · D28). */
+export const CLI_UNRESTRICTED_ONLY_SCOPES: readonly CliScope[] = [
+  CLI_SCOPE_DMS_OPEN,
+  CLI_SCOPE_MEMBERS_READ,
 ];
 
 export function isCliScope(value: string): value is CliScope {
@@ -89,12 +143,20 @@ export interface CliConsentPreview {
   serverHost: string;
   workspaceName: string;
   memberDisplayName: string;
-  /** 서버가 보낸 역할을 한글로 푼 것. 모르는 역할이면 null(이름만 그린다). */
-  roleLabel: string | null;
+  /** 서버가 보낸 알려진 역할 키. 유효한 역할이 아니면 파서가 거절한다. 화면이 현재 언어로 푼다(`cliConsentRoleLabel`). */
+  role: RoleKey;
   deviceName: string | null;
   /** 요청이 담은 범위(이 빌드가 아는 것만). 허용할 수 있는 범위의 상한이다. */
   requestedScopes: CliScope[];
-  /** 「읽기와 보내기」를 고를 수 있는가: 서버가 true라 했고 요청에 쓰기가 있을 때만. */
+  /** 요청 ∩ 워크스페이스 관리자 상한 ∩ 역할 상한(지금 실제로 승인할 수 있는 범위). */
+  approvableScopes: CliScope[];
+  /** 요청 중 워크스페이스 관리자 상한에 막힌 범위. */
+  cappedScopes: CliScope[];
+  /** 요청 중 호출자 역할 상한에 막힌 범위. */
+  roleDeniedScopes: CliScope[];
+  /** 고른 채널만 쓰는 요청 여부(ADR-0216 D22 · D28). true면 새 DM · 멤버 보기를 추가할 수 없다. */
+  channelRestricted: boolean;
+  /** 「읽기와 보내기」를 고를 수 있는가: 서버가 true라 했고 쓰기가 승인 가능하며 게스트가 아닐 때만. */
   canSend: boolean;
   expiresAtMs: number;
   accessMinutes: number;
@@ -130,17 +192,23 @@ export function displayDeviceName(raw: string): string | null {
   return kept === "" ? null : kept;
 }
 
-function roleLabelOf(role: string | undefined): string | null {
+function roleKeyOf(role: string | undefined): RoleKey | null {
   if (role === undefined) return null;
-  return Object.prototype.hasOwnProperty.call(DEFAULT_ROLE_LABELS, role)
-    ? DEFAULT_ROLE_LABELS[role as keyof typeof DEFAULT_ROLE_LABELS]
-    : null;
+  return (ROLE_KEYS as readonly string[]).includes(role) ? (role as RoleKey) : null;
+}
+
+/** 동의 화면의 역할 이름. 알려진 역할 키가 있으면 현재 언어 사전에서 푼다. */
+export function cliConsentRoleLabel(
+  preview: { role: RoleKey | null },
+  formatMessage?: FormatMessage
+): string | null {
+  return preview.role !== null ? roleKeyLabel(preview.role, undefined, formatMessage) : null;
 }
 
 /**
- * preview 한 줄을 이름 붙은 필드로 다시 짓는다 (규율 1). 필수 칸이 하나라도 빠지면
- * 반쯤 그린 화면 대신 `WireShapeError`를 던진다: 신뢰를 내주는 자리라 읽지 못한
- * 필드가 있으면 아무것도 그리지 않는 것이 맞다.
+ * preview 한 줄을 이름 붙은 필드로 다시 짓는다 (규율 1). 필수 칸(정책 배열 셋과 유효한 역할 포함)이
+ * 하나라도 빠지거나 보내기 판정(`canSend`)이 승인 가능 범위와 어긋나면 반쯤 그린 화면 대신
+ * `WireShapeError`를 던진다: 신뢰를 내주는 자리라 정책을 확인하지 못하면 승인 화면을 열지 않는다.
  */
 export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
   const row = record(wire);
@@ -148,19 +216,28 @@ export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
   const serverHost = str(row, "serverHost");
   const workspaceName = str(row, "workspaceName");
   const memberDisplayName = str(row, "memberDisplayName");
+  const role = roleKeyOf(str(row, "role"));
   const requestedRaw = stringArrayField(row, "requestedScopes");
+  const approvableRaw = stringArrayField(row, "approvableScopes");
+  const cappedRaw = stringArrayField(row, "cappedScopes");
+  const roleDeniedRaw = stringArrayField(row, "roleDeniedScopes");
   const canSendWire = bool(row, "canSend");
   const expiresAtMs = num(row, "expiresAtMs");
   const accessMinutes = num(row, "accessMinutes");
   const idleDays = num(row, "idleDays");
   const maxDays = num(row, "maxDays");
   const rawDeviceName = row?.deviceName;
+  const rawChannelRestricted = row?.channelRestricted;
   if (
     !clientName ||
     !serverHost ||
     !workspaceName ||
     !memberDisplayName ||
+    role === null ||
     requestedRaw === null ||
+    approvableRaw === null ||
+    cappedRaw === null ||
+    roleDeniedRaw === null ||
     canSendWire === undefined ||
     expiresAtMs === undefined ||
     accessMinutes === undefined ||
@@ -168,23 +245,54 @@ export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
     maxDays === undefined ||
     (rawDeviceName !== undefined &&
       rawDeviceName !== null &&
-      typeof rawDeviceName !== "string")
+      typeof rawDeviceName !== "string") ||
+    (rawChannelRestricted !== undefined && typeof rawChannelRestricted !== "boolean")
   ) {
     throw new WireShapeError();
   }
   const requestedScopes = keepKnownScopes(requestedRaw);
   // 아는 범위가 하나도 없는 요청은 허용해도 열리는 것이 없다. 그 버튼을 그리지 않는다.
   if (requestedScopes.length === 0) throw new WireShapeError();
+  const isGuest = role === "guest";
+  const channelRestricted = rawChannelRestricted === true;
+  const requestedSet = new Set<CliScope>(requestedScopes);
+  const cappedScopes = keepKnownScopes(cappedRaw).filter((scope) => requestedSet.has(scope));
+  const roleDeniedFromWire = keepKnownScopes(roleDeniedRaw).filter((scope) =>
+    requestedSet.has(scope)
+  );
+  const roleDeniedScopes = isGuest
+    ? keepKnownScopes([
+        ...roleDeniedFromWire,
+        ...requestedScopes.filter((scope) => !CLI_READ_ONLY_SCOPES.includes(scope)),
+      ])
+    : roleDeniedFromWire;
+  const blockedSet = new Set<CliScope>([...cappedScopes, ...roleDeniedScopes]);
+  const approvableFromWire = keepKnownScopes(approvableRaw);
+  const approvableScopes = approvableFromWire.filter((scope) => {
+    if (!requestedSet.has(scope) || blockedSet.has(scope)) return false;
+    if (isGuest && !CLI_READ_ONLY_SCOPES.includes(scope)) return false;
+    if (channelRestricted && CLI_UNRESTRICTED_ONLY_SCOPES.includes(scope)) return false;
+    return true;
+  });
+  const wireHasSend = approvableFromWire.includes(CLI_SCOPE_MESSAGES_WRITE);
+  const effectiveCanSend = !isGuest && approvableScopes.includes(CLI_SCOPE_MESSAGES_WRITE);
+  if (canSendWire !== wireHasSend || canSendWire !== effectiveCanSend) {
+    throw new WireShapeError();
+  }
   return {
     clientName,
     serverHost,
     workspaceName,
     memberDisplayName,
-    roleLabel: roleLabelOf(str(row, "role")),
+    role,
     deviceName:
       typeof rawDeviceName === "string" ? displayDeviceName(rawDeviceName) : null,
     requestedScopes,
-    canSend: canSendWire && requestedScopes.includes(CLI_SCOPE_MESSAGES_WRITE),
+    approvableScopes,
+    cappedScopes,
+    roleDeniedScopes,
+    channelRestricted,
+    canSend: effectiveCanSend,
     expiresAtMs,
     accessMinutes,
     idleDays,
@@ -192,20 +300,371 @@ export function parseCliConsentPreview(wire: unknown): CliConsentPreview {
   };
 }
 
-// ---- 허용 범위(프리셋 둘) ---------------------------------------------------
+// ---- 허용 범위(프리셋 셋 + 직접 고르기) --------------------------------------
 
-/** 고르는 것은 프리셋 둘뿐이다. 채널 고르기는 이번 범위 밖이다(ADR-0216 후속). */
-export type CliScopePreset = "read" | "read-send";
+/** 세 갈래 프리셋: 읽기만 · 읽기와 보내기 · 직접 고르기(ADR-0216 D15). */
+export type CliScopePreset = "read" | "read-send" | "custom";
 
 export const CLI_DEFAULT_PRESET: CliScopePreset = "read";
 
-/** 프리셋을 허용했을 때 실제로 열리는 범위: 읽기만은 요청 ∩ 읽기, 보내기는 요청 전체. */
+/** 직접 고르기의 선택 단위 9개(현재 7개 + 업무 계약 전 2개, ADR-0216 D15). */
+export const CLI_SCOPE_GROUP_ORDER = [
+  "read",
+  "send",
+  "search",
+  "reactions",
+  "dms",
+  "read_state",
+  "members",
+  "work_read",
+  "work_write",
+] as const;
+
+export type CliScopeGroupId = (typeof CLI_SCOPE_GROUP_ORDER)[number];
+
+export const CLI_SELECTABLE_SCOPE_GROUPS = [
+  "read",
+  "send",
+  "search",
+  "reactions",
+  "dms",
+  "read_state",
+  "members",
+] as const;
+
+export type CliSelectableScopeGroupId = (typeof CLI_SELECTABLE_SCOPE_GROUPS)[number];
+
+export const CLI_READ_DEPENDENT_GROUPS: readonly CliSelectableScopeGroupId[] = [
+  "send",
+  "search",
+  "reactions",
+  "dms",
+  "read_state",
+];
+
+export const CLI_UNRESTRICTED_ONLY_GROUPS: readonly CliSelectableScopeGroupId[] = [
+  "dms",
+  "members",
+];
+
+export type CliScopeGroupLockReason =
+  | "not-requested"
+  | "capped"
+  | "role-denied"
+  | "channel-restricted"
+  | "pre-contract";
+
+export type CliScopeGroupState = "allowed" | CliScopeGroupLockReason;
+
+export interface CliScopeGroupChoice {
+  id: CliScopeGroupId;
+  label: string;
+  detail: string;
+  state: CliScopeGroupState;
+  disabled: boolean;
+}
+
+const GROUP_SCOPES: Readonly<Record<CliSelectableScopeGroupId, readonly CliScope[]>> = {
+  read: CLI_READ_SCOPES,
+  send: [CLI_SCOPE_MESSAGES_WRITE],
+  search: [CLI_SCOPE_SEARCH],
+  reactions: [CLI_SCOPE_REACTIONS_WRITE],
+  dms: [CLI_SCOPE_DMS_OPEN],
+  read_state: [CLI_SCOPE_READ_STATE_WRITE],
+  members: [CLI_SCOPE_MEMBERS_READ],
+};
+
+const GROUP_LABEL_KEYS = {
+  read: "cliLogin.custom.readLabel",
+  send: "cliLogin.custom.sendLabel",
+  search: "cliLogin.custom.searchLabel",
+  reactions: "cliLogin.custom.reactionsLabel",
+  dms: "cliLogin.custom.dmsLabel",
+  read_state: "cliLogin.custom.readStateLabel",
+  members: "cliLogin.custom.membersLabel",
+  work_read: "cliLogin.custom.workReadLabel",
+  work_write: "cliLogin.custom.workWriteLabel",
+} as const satisfies Record<CliScopeGroupId, PlainMessageKey>;
+
+const GROUP_DETAIL_KEYS = {
+  read: "cliLogin.custom.readDetail",
+  send: "cliLogin.custom.sendDetail",
+  search: "cliLogin.custom.searchDetail",
+  reactions: "cliLogin.custom.reactionsDetail",
+  dms: "cliLogin.custom.dmsDetail",
+  read_state: "cliLogin.custom.readStateDetail",
+  members: "cliLogin.custom.membersDetail",
+} as const satisfies Record<CliSelectableScopeGroupId, PlainMessageKey>;
+
+const GROUP_LOCK_REASON_KEYS = {
+  "not-requested": "cliLogin.custom.notRequested",
+  capped: "cliLogin.custom.capped",
+  "role-denied": "cliLogin.custom.roleDenied",
+  "channel-restricted": "cliLogin.custom.channelRestricted",
+  "pre-contract": "cliLogin.custom.workUnavailable",
+} as const satisfies Record<CliScopeGroupLockReason, PlainMessageKey>;
+
+/** 프리셋·직접 고르기 판정이 읽는 미리 보기 범위 요약. 정책 배열 셋과 유효한 역할이 모두 있어야 승인 가능하다. */
+export type CliScopePreviewLike = Pick<CliConsentPreview, "canSend" | "requestedScopes"> &
+  Partial<
+    Pick<
+      CliConsentPreview,
+      "approvableScopes" | "cappedScopes" | "roleDeniedScopes" | "channelRestricted"
+    >
+  > & {
+    role?: RoleKey | null;
+  };
+
+interface NormalizedPreviewScopes {
+  policyValid: boolean;
+  role: RoleKey | null;
+  requested: CliScope[];
+  approvable: CliScope[];
+  capped: CliScope[];
+  roleDenied: CliScope[];
+  channelRestricted: boolean;
+  canSend: boolean;
+}
+
+function normalizePreviewScopes(preview: CliScopePreviewLike): NormalizedPreviewScopes {
+  const role = roleKeyOf(preview.role ?? undefined);
+  const isGuest = role === "guest";
+  const channelRestricted = preview.channelRestricted === true;
+  const requested = keepKnownScopes(preview.requestedScopes);
+  const hasPolicyArrays =
+    Array.isArray(preview.approvableScopes) &&
+    Array.isArray(preview.cappedScopes) &&
+    Array.isArray(preview.roleDeniedScopes);
+  if (role === null || !hasPolicyArrays) {
+    return {
+      policyValid: false,
+      role,
+      requested,
+      approvable: [],
+      capped: [],
+      roleDenied: [],
+      channelRestricted,
+      canSend: false,
+    };
+  }
+  const requestedSet = new Set<CliScope>(requested);
+  const capped = keepKnownScopes(preview.cappedScopes ?? []).filter((s) => requestedSet.has(s));
+  const wireRoleDenied = keepKnownScopes(preview.roleDeniedScopes ?? []).filter((s) =>
+    requestedSet.has(s)
+  );
+  const roleDenied = isGuest
+    ? keepKnownScopes([
+        ...wireRoleDenied,
+        ...requested.filter((s) => !CLI_READ_ONLY_SCOPES.includes(s)),
+      ])
+    : wireRoleDenied;
+  const blocked = new Set<CliScope>([...capped, ...roleDenied]);
+  const approvableFromInput = keepKnownScopes(preview.approvableScopes ?? []);
+  const approvable = approvableFromInput.filter((s) => {
+    if (!requestedSet.has(s) || blocked.has(s)) return false;
+    if (isGuest && !CLI_READ_ONLY_SCOPES.includes(s)) return false;
+    if (channelRestricted && CLI_UNRESTRICTED_ONLY_SCOPES.includes(s)) return false;
+    return true;
+  });
+  const wireHasSend = approvableFromInput.includes(CLI_SCOPE_MESSAGES_WRITE);
+  const effectiveCanSend = !isGuest && approvable.includes(CLI_SCOPE_MESSAGES_WRITE);
+  if (preview.canSend !== wireHasSend || preview.canSend !== effectiveCanSend) {
+    return {
+      policyValid: false,
+      role,
+      requested,
+      approvable: [],
+      capped,
+      roleDenied,
+      channelRestricted,
+      canSend: false,
+    };
+  }
+  return {
+    policyValid: true,
+    role,
+    requested,
+    approvable,
+    capped,
+    roleDenied,
+    channelRestricted,
+    canSend: effectiveCanSend,
+  };
+}
+
+/** 미리 보기 응답에 세 정책 배열 · 유효한 역할 · 일관된 보내기 판정이 모두 갖춰졌는가. */
+export function isCliPreviewPolicyValid(preview: CliScopePreviewLike): boolean {
+  return normalizePreviewScopes(preview).policyValid;
+}
+
+/** 직접 고르기의 한 항목 상태: 선택 가능하거나 잠긴 이유(요청 밖 · 상한 밖 · 역할 밖 · 채널 한정 · 업무 계약 전). */
+export function cliScopeGroupState(
+  preview: CliScopePreviewLike,
+  group: CliScopeGroupId
+): CliScopeGroupState {
+  if (group === "work_read" || group === "work_write") return "pre-contract";
+  const sets = normalizePreviewScopes(preview);
+  if (!sets.policyValid) return "capped";
+  if (sets.channelRestricted && CLI_UNRESTRICTED_ONLY_GROUPS.includes(group)) {
+    return "channel-restricted";
+  }
+  if (group === "read") {
+    const requestedRead = CLI_READ_SCOPES.filter((s) => sets.requested.includes(s));
+    if (requestedRead.length === 0) return "not-requested";
+    const approvableRead = CLI_READ_SCOPES.filter((s) => sets.approvable.includes(s));
+    if (approvableRead.length > 0) return "allowed";
+    if (requestedRead.some((s) => sets.capped.includes(s))) return "capped";
+    if (requestedRead.some((s) => sets.roleDenied.includes(s))) return "role-denied";
+    return "capped";
+  }
+  const scope = GROUP_SCOPES[group][0];
+  if (!scope || !sets.requested.includes(scope)) return "not-requested";
+  if (sets.capped.includes(scope)) return "capped";
+  if (sets.roleDenied.includes(scope) || sets.role === "guest") return "role-denied";
+  if (!sets.approvable.includes(scope)) return "capped";
+  if (CLI_READ_DEPENDENT_GROUPS.includes(group)) {
+    const readState = cliScopeGroupState(preview, "read");
+    if (readState !== "allowed") return readState;
+    if (CLI_READ_SCOPES.some((s) => sets.capped.includes(s))) return "capped";
+  }
+  return "allowed";
+}
+
+function isSelectableGroupId(value: string): value is CliSelectableScopeGroupId {
+  return (CLI_SELECTABLE_SCOPE_GROUPS as readonly string[]).includes(value);
+}
+
+/** 직접 고르기 선택을 허용 가능한 교집합 + 읽기 의존 폐포로 정규화한다. */
+export function normalizeCliCustomGroups(
+  preview: CliScopePreviewLike,
+  selected: readonly string[]
+): CliSelectableScopeGroupId[] {
+  const kept = new Set<CliSelectableScopeGroupId>();
+  for (const raw of selected) {
+    if (!isSelectableGroupId(raw)) continue;
+    if (cliScopeGroupState(preview, raw) === "allowed") kept.add(raw);
+  }
+  const hasDependent = CLI_READ_DEPENDENT_GROUPS.some((group) => kept.has(group));
+  if (hasDependent) {
+    if (cliScopeGroupState(preview, "read") === "allowed") {
+      kept.add("read");
+    } else {
+      for (const group of CLI_READ_DEPENDENT_GROUPS) kept.delete(group);
+    }
+  }
+  return CLI_SELECTABLE_SCOPE_GROUPS.filter((group) => kept.has(group));
+}
+
+/** 직접 고르기의 처음 값: 읽기가 허용되면 읽기만 켜고(최소 권한), 아니면 빈 목록. */
+export function initialCliCustomGroups(
+  preview: CliScopePreviewLike
+): CliSelectableScopeGroupId[] {
+  return cliScopeGroupState(preview, "read") === "allowed" ? ["read"] : [];
+}
+
+/**
+ * 직접 고르기 체크박스 토글 규칙(ADR-0216 D15):
+ * - 읽기에 딸린 범위(보내기 · 검색 · 반응 · 새 DM · 읽음 처리)를 켜면 읽기도 함께 켜진다.
+ * - 읽기를 끄면 읽기에 딸린 범위도 함께 꺼져 의존이 깨진 조합을 만들지 않는다.
+ * - 잠긴 항목(요청 밖 · 상한 밖 · 역할 밖 · 채널 한정 · 업무 둘)은 선택에 들어갈 수 없다.
+ */
+export function nextCliCustomGroups(
+  preview: CliScopePreviewLike,
+  current: readonly string[],
+  nextRaw: readonly string[]
+): CliSelectableScopeGroupId[] {
+  const prev = normalizeCliCustomGroups(preview, current);
+  const removedRead = prev.includes("read") && !nextRaw.includes("read");
+  if (removedRead) {
+    const remaining = nextRaw.filter(
+      (id) =>
+        id !== "read" &&
+        !(CLI_READ_DEPENDENT_GROUPS as readonly string[]).includes(id)
+    );
+    return normalizeCliCustomGroups(preview, remaining);
+  }
+  return normalizeCliCustomGroups(preview, nextRaw);
+}
+
+/** 직접 고르기 목록 9개(현재 7개 + 업무 계약 전 2개)와 각 항목의 잠금 사유. */
+export function cliCustomScopeChoices(
+  formatMessage: FormatMessage,
+  preview: CliScopePreviewLike
+): CliScopeGroupChoice[] {
+  return CLI_SCOPE_GROUP_ORDER.map((id) => {
+    const state = cliScopeGroupState(preview, id);
+    const detail =
+      state === "allowed" && isSelectableGroupId(id)
+        ? formatMessage(GROUP_DETAIL_KEYS[id])
+        : formatMessage(GROUP_LOCK_REASON_KEYS[state === "allowed" ? "pre-contract" : state]);
+    return {
+      id,
+      label: formatMessage(GROUP_LABEL_KEYS[id]),
+      detail,
+      state,
+      disabled: state !== "allowed",
+    };
+  });
+}
+
+/** 이 요청에서 승인할 수 있는 범위가 하나 이상 남아 있는가(정책 불완전 또는 전부 상한 차단이면 false). */
+export function cliHasApprovableScope(preview: CliScopePreviewLike): boolean {
+  const sets = normalizePreviewScopes(preview);
+  if (!sets.policyValid || sets.approvable.length === 0) return false;
+  if (sets.role === "guest") {
+    const readState = cliScopeGroupState(preview, "read");
+    if (readState === "allowed") return true;
+    return sets.capped.length === 0 && sets.approvable.includes(CLI_SCOPE_IDENTITY);
+  }
+  if (CLI_SELECTABLE_SCOPE_GROUPS.some((group) => cliScopeGroupState(preview, group) === "allowed")) {
+    return true;
+  }
+  return (
+    sets.capped.length === 0 &&
+    sets.roleDenied.length === 0 &&
+    sets.approvable.includes(CLI_SCOPE_IDENTITY)
+  );
+}
+
+/** 프리셋을 허용했을 때 실제로 열리는 범위: 읽기만은 요청 ∩ 읽기, 읽기와 보내기는 요청 ∩ 읽기+보내기. */
 export function cliGrantedScopes(
   requested: readonly CliScope[],
-  preset: CliScopePreset
+  preset: Exclude<CliScopePreset, "custom">
 ): CliScope[] {
-  if (preset === "read-send") return [...requested];
-  return requested.filter((scope) => READ_ONLY_SCOPES.includes(scope));
+  if (preset === "read-send") {
+    return requested.filter((scope) => CLI_READ_SEND_SCOPES.includes(scope));
+  }
+  return requested.filter((scope) => CLI_READ_ONLY_SCOPES.includes(scope));
+}
+
+/**
+ * 미리 보기(요청 ∩ 상한 ∩ 역할)와 고른 프리셋·직접 선택에서 실제로 승인할 범위 교집합을 계산한다.
+ * 어떤 입력에서도 요청 밖 · 상한 밖 · 역할 밖 · 채널 한정 금지 · 업무 범위를 넣지 않는다.
+ */
+export function cliGrantedScopesForPreview(
+  preview: CliScopePreviewLike,
+  preset: CliScopePreset,
+  customGroups: readonly string[] = []
+): CliScope[] {
+  const sets = normalizePreviewScopes(preview);
+  if (!cliHasApprovableScope(preview)) return [];
+  const effective = effectiveCliPreset(preset, preview);
+  if (sets.role === "guest" || effective === "read") {
+    return sets.approvable.filter((scope) => CLI_READ_ONLY_SCOPES.includes(scope));
+  }
+  if (effective === "read-send") {
+    return sets.approvable.filter((scope) => CLI_READ_SEND_SCOPES.includes(scope));
+  }
+  const normalizedGroups = normalizeCliCustomGroups(preview, customGroups);
+  if (normalizedGroups.length === 0) return [];
+  const wanted = new Set<CliScope>();
+  if (sets.approvable.includes(CLI_SCOPE_IDENTITY)) wanted.add(CLI_SCOPE_IDENTITY);
+  for (const group of normalizedGroups) {
+    for (const scope of GROUP_SCOPES[group]) {
+      if (sets.approvable.includes(scope)) wanted.add(scope);
+    }
+  }
+  return CLI_SCOPES.filter((scope) => wanted.has(scope));
 }
 
 export interface CliScopePresetChoice {
@@ -215,64 +674,173 @@ export interface CliScopePresetChoice {
   disabled?: boolean;
 }
 
-const SCOPE_PLAIN: Record<CliScope, string> = {
-  [CLI_SCOPE_IDENTITY]: "내가 누구인지 확인",
-  [CLI_SCOPE_CHANNELS_READ]: "채널 목록 읽기",
-  [CLI_SCOPE_MESSAGES_READ]: "채널의 메시지와 스레드 읽기",
-  [CLI_SCOPE_MESSAGES_WRITE]: "내 이름으로 메시지 보내기",
-  [CLI_SCOPE_INBOX_READ]: "받은 편지함 읽기",
-};
+const SCOPE_PLAIN_KEYS = {
+  [CLI_SCOPE_IDENTITY]: "cliLogin.scope.identity",
+  [CLI_SCOPE_CHANNELS_READ]: "cliLogin.scope.channelsRead",
+  [CLI_SCOPE_MESSAGES_READ]: "cliLogin.scope.messagesRead",
+  [CLI_SCOPE_MESSAGES_WRITE]: "cliLogin.scope.messagesWrite",
+  [CLI_SCOPE_INBOX_READ]: "cliLogin.scope.inboxRead",
+  [CLI_SCOPE_SEARCH]: "cliLogin.scope.search",
+  [CLI_SCOPE_REACTIONS_WRITE]: "cliLogin.scope.reactionsWrite",
+  [CLI_SCOPE_DMS_OPEN]: "cliLogin.scope.dmsOpen",
+  [CLI_SCOPE_READ_STATE_WRITE]: "cliLogin.scope.readStateWrite",
+  [CLI_SCOPE_MEMBERS_READ]: "cliLogin.scope.membersRead",
+} as const satisfies Record<CliScope, PlainMessageKey>;
 
-/** 허용했을 때 열리는 일을 사람 말로, 정규 순서로. */
-export function cliScopeSentences(granted: readonly CliScope[]): string[] {
+/** 허용했을 때 열리는 일의 문장 키, 정규 순서로. 화면이 지금 언어로 푼다. */
+export function cliScopeSentenceKeys(granted: readonly CliScope[]): PlainMessageKey[] {
   return CLI_SCOPES.filter((scope) => granted.includes(scope)).map(
-    (scope) => SCOPE_PLAIN[scope]
+    (scope) => SCOPE_PLAIN_KEYS[scope]
   );
 }
 
 /**
- * 프리셋 둘과 그 설명. 설명은 **이 요청이 실제로 담은 범위**에서 풀어쓴다: 요청에
- * 받은 편지함이 없으면 「읽기만」의 설명에도 없다. 그래서 고르는 줄이 곧 허용되는
- * 일의 목록이고, 따로 결과 상자를 두지 않는다.
+ * 프리셋과 그 설명. 게스트는 「읽기만」 1개만 세우고(ADR-0216 D29), 그 밖의 역할은
+ * 「읽기만」 · 「읽기와 보내기」 · 「직접 고르기」 세 갈래를 세운다(ADR-0216 D15).
+ * 설명은 **이 요청에서 실제로 승인 가능한 범위**에서 풀어쓴다.
  */
 export function cliScopePresetChoices(
-  preview: Pick<CliConsentPreview, "canSend" | "requestedScopes">
+  formatMessage: FormatMessage,
+  preview: CliScopePreviewLike
 ): CliScopePresetChoice[] {
-  const reads = cliScopeSentences(cliGrantedScopes(preview.requestedScopes, "read"));
-  const readSend = cliScopeSentences(
-    cliGrantedScopes(preview.requestedScopes, "read-send")
+  const sets = normalizePreviewScopes(preview);
+  const describe = (granted: readonly CliScope[]): string =>
+    cliScopeSentenceKeys(granted)
+      .map((key) => formatMessage(key))
+      .join(CLI_SCOPE_JOINER);
+
+  const requestedRead = CLI_READ_SCOPES.filter((s) => sets.requested.includes(s));
+  const approvableRead = CLI_READ_SCOPES.filter((s) => sets.approvable.includes(s));
+  const readCapped =
+    requestedRead.length > 0 &&
+    approvableRead.length === 0 &&
+    requestedRead.some((s) => sets.capped.includes(s));
+  const readGranted = sets.approvable.filter((s) => CLI_READ_ONLY_SCOPES.includes(s));
+  const readDisabled =
+    readCapped ||
+    (requestedRead.length > 0 && approvableRead.length === 0) ||
+    readGranted.length === 0;
+
+  const readChoice: CliScopePresetChoice = {
+    id: "read",
+    label: formatMessage(CLI_PRESET_READ_LABEL_KEY),
+    detail: readCapped
+      ? formatMessage(CLI_PRESET_READ_CAPPED_KEY)
+      : readDisabled
+        ? formatMessage(CLI_PRESET_READ_UNAVAILABLE_KEY)
+        : formatMessage("cliLogin.preset.detail", {
+            scopes: describe(readGranted),
+            note: formatMessage(CLI_PRESET_READ_CLOSED_KEY),
+          }),
+    ...(readDisabled ? { disabled: true } : {}),
+  };
+
+  if (sets.role === "guest") {
+    return [readChoice];
+  }
+
+  const sendBlockedByReadCap =
+    requestedRead.length > 0 && CLI_READ_SCOPES.some((s) => sets.capped.includes(s));
+  const sendEnabled = sets.canSend && !readDisabled && !sendBlockedByReadCap;
+  const sendGranted = sets.approvable.filter((s) => CLI_READ_SEND_SCOPES.includes(s));
+  const sendDisabledReason =
+    sets.capped.includes(CLI_SCOPE_MESSAGES_WRITE) || sendBlockedByReadCap
+      ? CLI_PRESET_SEND_CAPPED_KEY
+      : sets.roleDenied.includes(CLI_SCOPE_MESSAGES_WRITE)
+        ? CLI_PRESET_SEND_ROLE_DENIED_KEY
+        : CLI_PRESET_SEND_UNAVAILABLE_KEY;
+
+  const sendChoice: CliScopePresetChoice = {
+    id: "read-send",
+    label: formatMessage(CLI_PRESET_SEND_LABEL_KEY),
+    detail: sendEnabled
+      ? formatMessage("cliLogin.preset.detail", {
+          scopes: describe(sendGranted),
+          note: formatMessage(CLI_PRESET_SEND_CAUTION_KEY),
+        })
+      : formatMessage(sendDisabledReason),
+    ...(sendEnabled ? {} : { disabled: true }),
+  };
+
+  const hasCustomAllowed = CLI_SELECTABLE_SCOPE_GROUPS.some(
+    (group) => cliScopeGroupState(preview, group) === "allowed"
   );
-  return [
-    {
-      id: "read",
-      label: CLI_PRESET_READ_LABEL,
-      detail: `${reads.join(CLI_SCOPE_JOINER)}. ${CLI_PRESET_READ_CLOSED}`,
-    },
-    {
-      id: "read-send",
-      label: CLI_PRESET_SEND_LABEL,
-      detail: preview.canSend
-        ? `${readSend.join(CLI_SCOPE_JOINER)}. ${CLI_PRESET_SEND_CAUTION}`
-        : CLI_PRESET_SEND_UNAVAILABLE,
-      ...(preview.canSend ? {} : { disabled: true }),
-    },
-  ];
+  const customChoice: CliScopePresetChoice = {
+    id: "custom",
+    label: formatMessage(CLI_PRESET_CUSTOM_LABEL_KEY),
+    detail: hasCustomAllowed
+      ? formatMessage(CLI_PRESET_CUSTOM_DETAIL_KEY)
+      : formatMessage(CLI_CONSENT_ALL_CAPPED_KEY),
+    ...(hasCustomAllowed ? {} : { disabled: true }),
+  };
+
+  return [readChoice, sendChoice, customChoice];
 }
 
-/** 고른 프리셋을 쓸 수 있는 값으로 접는다. 고를 수 없는 프리셋은 「읽기만」으로 돌아간다. */
+/** 고른 프리셋을 쓸 수 있는 값으로 접는다. 게스트는 늘 「읽기만」이고, 고를 수 없는 프리셋은 열린 쪽으로 돌아간다. */
 export function effectiveCliPreset(
   preset: CliScopePreset,
-  preview: Pick<CliConsentPreview, "canSend">
+  preview: Pick<CliConsentPreview, "canSend"> &
+    Partial<
+      Pick<
+        CliConsentPreview,
+        "requestedScopes" | "approvableScopes" | "cappedScopes" | "roleDeniedScopes" | "channelRestricted"
+      >
+    > & {
+      role?: RoleKey | null;
+    }
 ): CliScopePreset {
-  return preset === "read-send" && !preview.canSend ? "read" : preset;
+  if (preview.role === "guest") return "read";
+  const hasRichScopes = preview.requestedScopes !== undefined;
+  const canSendNow = hasRichScopes
+    ? (() => {
+        const sets = normalizePreviewScopes(preview as CliScopePreviewLike);
+        const readCapped =
+          CLI_READ_SCOPES.some((s) => sets.requested.includes(s)) &&
+          CLI_READ_SCOPES.some((s) => sets.capped.includes(s));
+        return sets.canSend && !readCapped;
+      })()
+    : preview.canSend;
+  if (preset === "read-send" && !canSendNow) {
+    if (
+      hasRichScopes &&
+      cliScopeGroupState(preview as CliScopePreviewLike, "read") !== "allowed" &&
+      CLI_SELECTABLE_SCOPE_GROUPS.some(
+        (group) => cliScopeGroupState(preview as CliScopePreviewLike, group) === "allowed"
+      )
+    ) {
+      return "custom";
+    }
+    return "read";
+  }
+  if (
+    preset === "custom" &&
+    hasRichScopes &&
+    !CLI_SELECTABLE_SCOPE_GROUPS.some(
+      (group) => cliScopeGroupState(preview as CliScopePreviewLike, group) === "allowed"
+    )
+  ) {
+    return "read";
+  }
+  if (
+    preset === "read" &&
+    hasRichScopes &&
+    cliScopeGroupState(preview as CliScopePreviewLike, "read") !== "allowed" &&
+    CLI_SELECTABLE_SCOPE_GROUPS.some(
+      (group) => cliScopeGroupState(preview as CliScopePreviewLike, group) === "allowed"
+    )
+  ) {
+    return "custom";
+  }
+  return preset;
 }
 
 // ---- 전송 본문 --------------------------------------------------------------
 
 /**
- * approve 본문. 「읽기만」은 `approvedScopes`를 **싣지 않는다**: 서버는 생략을
- * 「읽기만 ∩ 요청」으로 읽고, 빈 배열이나 null은 400이다. 「읽기와 보내기」는
- * 요청 범위 전체를 싣는다(서버가 허용 ⊆ 요청을 다시 검사한다).
+ * approve 본문. 「읽기만」은 요청의 읽기 범위가 상한에 걸리지 않았을 때 `approvedScopes`를
+ * **싣지 않는다**(서버는 생략을 「읽기만 ∩ 요청」으로 읽고, 빈 배열이나 null은 400이다).
+ * 「읽기와 보내기」·「직접 고르기」·일부 읽기 상한 차단 시에는 허용된 교집합을 싣는다.
  */
 export interface CliApproveRequest {
   request: string;
@@ -288,13 +856,52 @@ export function buildCliApprove(input: {
   request: string;
   currentPassword: string;
   preset: CliScopePreset;
-  requestedScopes: readonly CliScope[];
+  requestedScopes?: readonly CliScope[];
+  preview?: CliScopePreviewLike;
+  customGroups?: readonly string[];
 }): CliApproveRequest {
   const body: CliApproveRequest = {
     request: input.request,
     currentPassword: input.currentPassword,
   };
-  if (input.preset === "read-send") body.approvedScopes = [...input.requestedScopes];
+  if (input.preview !== undefined) {
+    const sets = normalizePreviewScopes(input.preview);
+    const effective = effectiveCliPreset(input.preset, input.preview);
+    const granted = cliGrantedScopesForPreview(
+      input.preview,
+      effective,
+      input.customGroups ?? []
+    );
+    if (effective === "read") {
+      const requestedRead = sets.requested.filter((s) => CLI_READ_ONLY_SCOPES.includes(s));
+      const sameAsDefault =
+        granted.length === requestedRead.length &&
+        granted.every((scope, index) => scope === requestedRead[index]);
+      if (!sameAsDefault && granted.length > 0) {
+        body.approvedScopes = granted;
+      }
+      return body;
+    }
+    if (granted.length > 0) {
+      body.approvedScopes = granted;
+    }
+    return body;
+  }
+  const requested = keepKnownScopes(input.requestedScopes ?? []);
+  if (input.preset === "read-send") {
+    body.approvedScopes = cliGrantedScopes(requested, "read-send");
+  } else if (input.preset === "custom") {
+    const syntheticPreview: CliScopePreviewLike = {
+      canSend: requested.includes(CLI_SCOPE_MESSAGES_WRITE),
+      requestedScopes: requested,
+    };
+    const granted = cliGrantedScopesForPreview(
+      syntheticPreview,
+      "custom",
+      input.customGroups ?? []
+    );
+    if (granted.length > 0) body.approvedScopes = granted;
+  }
   return body;
 }
 
@@ -387,6 +994,9 @@ export const CLI_ERROR_PASSWORD_UNAVAILABLE = "current_password_unavailable";
 export const CLI_ERROR_REQUEST_NOT_FOUND = "dev_login_request_not_found";
 export const CLI_ERROR_ALREADY_DECIDED = "dev_login_already_decided";
 export const CLI_ERROR_CREDENTIAL_LIMIT = "dev_credential_limit";
+export const CLI_ERROR_SCOPE_CAPPED = "dev_scope_capped";
+export const CLI_ERROR_SCOPE_DENIED = "dev_scope_denied";
+export const CLI_ERROR_SCOPE_COMBINATION = "dev_scope_combination";
 
 export type CliConsentAction = "preview" | "approve" | "deny";
 
@@ -403,19 +1013,22 @@ function retryAfterOf(error: unknown): number | undefined {
   return error instanceof CliLoginApiError ? error.retryAfterSeconds : undefined;
 }
 
-/** 「N초 뒤」·「약 N분 뒤」. 모르면 null. */
-export function cliRetryWhen(seconds: number | undefined): string | null {
+/** 「N초 뒤」·「약 N분 뒤」(`cliLogin.retry.*`). 모르면 null. */
+export function cliRetryWhen(
+  formatMessage: FormatMessage,
+  seconds: number | undefined
+): string | null {
   if (seconds === undefined || !Number.isFinite(seconds) || seconds < 1) return null;
   const whole = Math.ceil(seconds);
-  if (whole <= 90) return `${whole}초 뒤`;
-  return `약 ${Math.ceil(whole / 60)}분 뒤`;
+  if (whole <= 90) return formatMessage("cliLogin.retry.inSeconds", { seconds: whole });
+  return formatMessage("cliLogin.retry.inMinutes", { minutes: Math.ceil(whole / 60) });
 }
 
-function waitSentence(error: unknown): string {
-  const when = cliRetryWhen(retryAfterOf(error));
+function waitSentence(formatMessage: FormatMessage, error: unknown): string {
+  const when = cliRetryWhen(formatMessage, retryAfterOf(error));
   return when === null
-    ? CLI_CONSENT_RETRY_LATER
-    : `${when}에 다시 시도해 주세요.`;
+    ? formatMessage(CLI_CONSENT_RETRY_LATER_KEY)
+    : formatMessage("cliLogin.failure.retryAt", { when });
 }
 
 /**
@@ -423,37 +1036,45 @@ function waitSentence(error: unknown): string {
  * STATUS와 코드로만 가르고 서버 문장은 이어 붙이지 않는다.
  */
 export function cliConsentFailureMessage(
+  formatMessage: FormatMessage,
   action: CliConsentAction,
   error: unknown
 ): string {
-  const prefix = cliActionPrefix(action);
-  if (error instanceof NetworkError) return `${prefix} ${error.message}`;
-  if (error instanceof WireShapeError) return `${prefix} ${CLI_CONSENT_RERUN}`;
+  const lead = formatMessage(CLI_ACTION_LEAD_KEYS[action]);
+  const framed = (detail: string): string =>
+    formatMessage("cliLogin.failure.frame", { lead, detail });
+  if (error instanceof NetworkError) return framed(networkErrorMessage(formatMessage, error));
+  if (error instanceof WireShapeError) return framed(formatMessage(CLI_CONSENT_RERUN_KEY));
   if (error instanceof ApiError) {
-    if (error.status === 400) return `${prefix} ${CLI_CONSENT_RERUN}`;
+    if (
+      error.status === 400 &&
+      (error.code === CLI_ERROR_SCOPE_CAPPED || error.code === CLI_ERROR_SCOPE_DENIED)
+    ) {
+      return formatMessage(CLI_CONSENT_SCOPE_CHANGED_KEY);
+    }
+    if (error.status === 400) return framed(formatMessage(CLI_CONSENT_RERUN_KEY));
     if (error.status === 429) {
-      return `${prefix} 요청이 너무 잦아요. ${waitSentence(error)}`;
+      return framed(
+        formatMessage("cliLogin.failure.tooMany", { wait: waitSentence(formatMessage, error) })
+      );
     }
     if (error.status === 503) {
-      return `${prefix} 서버가 잠깐 바빠요. ${waitSentence(error)}`;
+      return framed(
+        formatMessage("cliLogin.failure.busy", { wait: waitSentence(formatMessage, error) })
+      );
     }
     if (error.status === 409 && error.code === CLI_ERROR_CREDENTIAL_LIMIT) {
-      return CLI_CONSENT_CREDENTIAL_LIMIT;
+      return formatMessage(CLI_CONSENT_CREDENTIAL_LIMIT_KEY);
     }
   }
-  return `${prefix} ${CLI_CONSENT_RETRY_LATER}`;
+  return framed(formatMessage(CLI_CONSENT_RETRY_LATER_KEY));
 }
 
-function cliActionPrefix(action: CliConsentAction): string {
-  switch (action) {
-    case "preview":
-      return "로그인 요청을 불러오지 못했어요.";
-    case "approve":
-      return "허용을 저장하지 못했어요.";
-    case "deny":
-      return "거절을 저장하지 못했어요.";
-  }
-}
+const CLI_ACTION_LEAD_KEYS = {
+  preview: "cliLogin.failure.previewLead",
+  approve: "cliLogin.failure.approveLead",
+  deny: "cliLogin.failure.denyLead",
+} as const satisfies Record<CliConsentAction, PlainMessageKey>;
 
 /** 로그인 세션이 끝난 경우. 화면은 이때만 다시 로그인으로 되돌린다. */
 export function isCliSessionExpired(error: unknown): boolean {
@@ -490,13 +1111,16 @@ export type CliDecisionOutcome =
   | { kind: "session-expired" }
   | { kind: "terminal"; terminal: CliTerminalKind }
   | { kind: "wrong-password" }
-  | { kind: "failure"; message: string };
+  | { kind: "scope-changed"; error: ApiError }
+  | { kind: "failure"; action: Exclude<CliConsentAction, "preview">; error: unknown };
 
 /**
  * 결정(허용·거절) 실패를 어떻게 접는가.
  *
  *   401 → 로그인으로 되돌린다.
  *   403 `current_password_incorrect` → 폼에 남아 비밀번호만 다시 받는다.
+ *   400 `dev_scope_capped` · `dev_scope_denied` → 승인 사이에 상한·역할이 바뀐 거절이라
+ *       성공 화면으로 가지 않고 폼에 남아 다시 확인할 안내 1개를 세운다(ADR-0216 D16).
  *   종료로 접히는 것(`cliTerminalOf`) → 종료 화면.
  *   그 밖 → 폼 위 배너로 사유와 기다릴 시간을 말한다.
  */
@@ -512,13 +1136,22 @@ export function classifyCliDecisionError(
   ) {
     return { kind: "wrong-password" };
   }
+  if (
+    action === "approve" &&
+    error instanceof ApiError &&
+    error.status === 400 &&
+    (error.code === CLI_ERROR_SCOPE_CAPPED || error.code === CLI_ERROR_SCOPE_DENIED)
+  ) {
+    return { kind: "scope-changed", error };
+  }
   // 200인데 읽을 수 없는 응답: 서버가 결정을 기록했을 수 있어 다시 누르게 하지 않는다.
   if (error instanceof WireShapeError) {
     return { kind: "terminal", terminal: "redirect-refused" };
   }
   const terminal = cliTerminalOf(error);
   if (terminal !== null) return { kind: "terminal", terminal };
-  return { kind: "failure", message: cliConsentFailureMessage(action, error) };
+  // 문장은 화면이 지금 언어로 짓는다(`cliConsentFailureMessage`).
+  return { kind: "failure", action, error };
 }
 
 // ---- 화면 선택 (순수) -------------------------------------------------------
@@ -528,7 +1161,7 @@ export type CliConsentScreen =
   | { kind: "returning" }
   | { kind: "form" }
   | { kind: "terminal"; terminal: CliTerminalKind }
-  | { kind: "retry"; message: string };
+  | { kind: "retry"; error: unknown };
 
 export interface CliConsentScreenInput {
   /** 결정(허용·거절)이 낸 종료. 있으면 폼으로 되돌아가지 않는다. */
@@ -557,13 +1190,13 @@ export function cliConsentScreen(input: CliConsentScreenInput): CliConsentScreen
     if (isCliSessionExpired(input.previewError)) return { kind: "loading" };
     const terminal = cliTerminalOf(input.previewError);
     if (terminal !== null) return { kind: "terminal", terminal };
-    return {
-      kind: "retry",
-      message: cliConsentFailureMessage("preview", input.previewError),
-    };
+    return { kind: "retry", error: input.previewError };
   }
   if (input.data === null) return { kind: "loading" };
-  if (oauthRequestExpiry(input.data.expiresAtMs, input.nowMs).expired) {
+  if (!isCliPreviewPolicyValid(input.data)) {
+    return { kind: "retry", error: new WireShapeError() };
+  }
+  if (isOauthRequestExpired(input.data.expiresAtMs, input.nowMs)) {
     return { kind: "terminal", terminal: "expired" };
   }
   return { kind: "form" };
@@ -572,6 +1205,8 @@ export function cliConsentScreen(input: CliConsentScreenInput): CliConsentScreen
 export interface CliDecideEnablement {
   /** 비밀번호 칸에 무엇이든 들어 있다(허용에만 필요하다). */
   hasPassword: boolean;
+  /** 승인할 수 있는 범위가 하나 이상 골라져 있다(기본 true로 기존 호출자 호환). */
+  hasScopes?: boolean;
   offline: boolean;
   /** 허용·거절 요청이 떠 있다. */
   busy: boolean;
@@ -579,128 +1214,146 @@ export interface CliDecideEnablement {
   decided: boolean;
 }
 
-/** 허용을 지금 누를 수 있는가. 비밀번호가 있고 셋 모두 막지 않을 때만. */
+/** 허용을 지금 누를 수 있는가. 비밀번호와 허용할 범위가 있고 셋 모두 막지 않을 때만. */
 export function cliCanApprove(input: CliDecideEnablement): boolean {
-  return input.hasPassword && !input.offline && !input.busy && !input.decided;
+  return (
+    input.hasPassword &&
+    (input.hasScopes ?? true) &&
+    !input.offline &&
+    !input.busy &&
+    !input.decided
+  );
 }
 
 /** 거절은 비밀번호 없이도 누를 수 있다. 거절은 아무 권한도 열지 않는다. */
-export function cliCanDeny(input: Omit<CliDecideEnablement, "hasPassword">): boolean {
+export function cliCanDeny(input: Omit<CliDecideEnablement, "hasPassword" | "hasScopes">): boolean {
   return !input.offline && !input.busy && !input.decided;
 }
 
 // ---- 문구 -------------------------------------------------------------------
 
-export const CLI_CONSENT_TITLE = "터미널 로그인 승인";
-
-export const CLI_CONSENT_LEAD =
-  "터미널의 oort CLI가 내 계정으로 이 워크스페이스에 연결하려고 해요.";
+export const CLI_CONSENT_TITLE_KEY = "cliLogin.consent.title" satisfies PlainMessageKey;
+export const CLI_CONSENT_LEAD_KEY = "cliLogin.consent.lead" satisfies PlainMessageKey;
 
 /** 중계 피싱을 막는 한 줄(ADR-0216 T4): 터미널에 보이는 값과 대조한다. */
-export const CLI_CONSENT_CHECK_NOTE =
-  "터미널에 표시된 서버 주소와 기기 이름이 아래와 같을 때만 허용해 주세요. 다르거나 내가 시작한 로그인이 아니면 허용하지 말고 거절해 주세요.";
+export const CLI_CONSENT_CHECK_NOTE_KEY = "cliLogin.consent.checkNote" satisfies PlainMessageKey;
 
-export const CLI_CONSENT_CLIENT_KEY = "클라이언트";
-export const CLI_CONSENT_HOST_KEY = "서버 호스트";
-export const CLI_CONSENT_DEVICE_KEY = "기기 이름";
-export const CLI_CONSENT_DEVICE_MISSING = "기기 이름을 보내지 않았어요";
-export const CLI_CONSENT_WORKSPACE_KEY = "워크스페이스";
-export const CLI_CONSENT_MEMBER_KEY = "승인하는 사람";
+export const CLI_CONSENT_CLIENT_KEY = "cliLogin.consent.clientLabel" satisfies PlainMessageKey;
+export const CLI_CONSENT_HOST_KEY = "cliLogin.consent.hostLabel" satisfies PlainMessageKey;
+export const CLI_CONSENT_DEVICE_KEY = "cliLogin.consent.deviceLabel" satisfies PlainMessageKey;
+export const CLI_CONSENT_DEVICE_MISSING_KEY = "cliLogin.consent.deviceMissing" satisfies PlainMessageKey;
+export const CLI_CONSENT_WORKSPACE_KEY = "cliLogin.consent.workspaceLabel" satisfies PlainMessageKey;
+export const CLI_CONSENT_MEMBER_KEY = "cliLogin.consent.memberLabel" satisfies PlainMessageKey;
 
 /** 기기 이름이 보증된 값이 아니라는 사실. 이름이 있든 없든 늘 붙는다. */
-export const CLI_CONSENT_DEVICE_NOTE = "기기 이름은 연결하는 쪽이 정한 값이에요.";
+export const CLI_CONSENT_DEVICE_NOTE_KEY = "cliLogin.consent.deviceNote" satisfies PlainMessageKey;
 
-export const CLI_PRESET_LEGEND = "허용할 범위";
-export const CLI_PRESET_HINT =
-  "허용한 뒤에는 범위를 바꿀 수 없어서, 바꾸려면 새로 연결해야 해요.";
-export const CLI_PRESET_READ_LABEL = "읽기만";
-export const CLI_PRESET_SEND_LABEL = "읽기와 보내기";
+export const CLI_PRESET_LEGEND_KEY = "cliLogin.consent.presetLegend" satisfies PlainMessageKey;
+export const CLI_PRESET_HINT_KEY = "cliLogin.consent.presetHint" satisfies PlainMessageKey;
+export const CLI_PRESET_READ_LABEL_KEY = "cliLogin.preset.readLabel" satisfies PlainMessageKey;
+export const CLI_PRESET_SEND_LABEL_KEY = "cliLogin.preset.sendLabel" satisfies PlainMessageKey;
+export const CLI_PRESET_CUSTOM_LABEL_KEY = "cliLogin.preset.customLabel" satisfies PlainMessageKey;
+export const CLI_PRESET_CUSTOM_DETAIL_KEY = "cliLogin.preset.customDetail" satisfies PlainMessageKey;
 /** 설명 안에서 허용되는 일들을 잇는 구분자. */
 export const CLI_SCOPE_JOINER = " · ";
-export const CLI_PRESET_READ_CLOSED = "보내기, 고치기, 지우기와 설정 변경은 할 수 없어요.";
-export const CLI_PRESET_SEND_CAUTION =
-  "보낸 메시지는 바로 전송되고 고치거나 지울 수 없어요. 멘션은 에이전트를 깨울 수 있어요.";
-export const CLI_PRESET_SEND_UNAVAILABLE =
-  "이 로그인 요청에는 메시지 보내기가 들어 있지 않아서 고를 수 없어요.";
+export const CLI_PRESET_READ_CLOSED_KEY = "cliLogin.preset.readClosed" satisfies PlainMessageKey;
+export const CLI_PRESET_READ_CAPPED_KEY = "cliLogin.preset.readCapped" satisfies PlainMessageKey;
+export const CLI_PRESET_READ_UNAVAILABLE_KEY =
+  "cliLogin.preset.readUnavailable" satisfies PlainMessageKey;
+export const CLI_PRESET_SEND_CAUTION_KEY = "cliLogin.preset.sendCaution" satisfies PlainMessageKey;
+export const CLI_PRESET_SEND_UNAVAILABLE_KEY =
+  "cliLogin.preset.sendUnavailable" satisfies PlainMessageKey;
+export const CLI_PRESET_SEND_CAPPED_KEY = "cliLogin.preset.sendCapped" satisfies PlainMessageKey;
+export const CLI_PRESET_SEND_ROLE_DENIED_KEY =
+  "cliLogin.preset.sendRoleDenied" satisfies PlainMessageKey;
+export const CLI_PRESET_GUEST_NOTE_KEY = "cliLogin.preset.guestNote" satisfies PlainMessageKey;
+
+export const CLI_CUSTOM_LEGEND_KEY = "cliLogin.custom.legend" satisfies PlainMessageKey;
+export const CLI_CUSTOM_HINT_KEY = "cliLogin.custom.hint" satisfies PlainMessageKey;
+export const CLI_CUSTOM_PICK_AT_LEAST_ONE_KEY =
+  "cliLogin.custom.pickAtLeastOne" satisfies PlainMessageKey;
+export const CLI_CONSENT_ALL_CAPPED_KEY = "cliLogin.consent.allCapped" satisfies PlainMessageKey;
+export const CLI_CONSENT_SCOPE_CHANGED_KEY =
+  "cliLogin.consent.scopeChanged" satisfies PlainMessageKey;
+export const CLI_CONSENT_RECHECK_ACTION_KEY =
+  "cliLogin.consent.recheckAction" satisfies PlainMessageKey;
 
 /** 연결의 수명. 숫자는 서버가 preview로 준 값이다. */
 export function cliConsentLifetime(preview: {
   maxDays: number;
   idleDays: number;
   accessMinutes: number;
-}): string {
-  return `연결은 최대 ${preview.maxDays}일 유지되고, ${preview.idleDays}일 동안 쓰지 않으면 끊겨요. 로그인 상태는 ${preview.accessMinutes}분마다 자동으로 갱신돼요. 비밀번호를 바꾸면 이 연결도 바로 끊겨요.`;
+}): MessageRef<"cliLogin.consent.lifetime"> {
+  return {
+    key: "cliLogin.consent.lifetime",
+    values: {
+      maxDays: preview.maxDays,
+      idleDays: preview.idleDays,
+      accessMinutes: preview.accessMinutes,
+    },
+  };
 }
 
-export const CLI_CONSENT_PASSWORD_LABEL = "현재 비밀번호";
-export const CLI_CONSENT_PASSWORD_HINT =
-  "허용하기 전에 내 비밀번호를 한 번 더 확인해요.";
-export const CLI_CONSENT_PASSWORD_WRONG =
-  "비밀번호가 맞지 않아요. 다시 입력해 주세요.";
+export const CLI_CONSENT_PASSWORD_LABEL_KEY = "cliLogin.consent.passwordLabel" satisfies PlainMessageKey;
+export const CLI_CONSENT_PASSWORD_HINT_KEY = "cliLogin.consent.passwordHint" satisfies PlainMessageKey;
+export const CLI_CONSENT_PASSWORD_WRONG_KEY = "cliLogin.consent.passwordWrong" satisfies PlainMessageKey;
 
-export const CLI_CONSENT_APPROVE_LABEL = "허용";
-export const CLI_CONSENT_APPROVE_BUSY = "허용 중";
-export const CLI_CONSENT_DENY_LABEL = "거절";
-export const CLI_CONSENT_DENY_BUSY = "거절 중";
+export const CLI_CONSENT_APPROVE_LABEL_KEY = "cliLogin.consent.approve" satisfies PlainMessageKey;
+export const CLI_CONSENT_APPROVE_BUSY_KEY = "cliLogin.consent.approveBusy" satisfies PlainMessageKey;
+export const CLI_CONSENT_DENY_LABEL_KEY = "cliLogin.consent.deny" satisfies PlainMessageKey;
+export const CLI_CONSENT_DENY_BUSY_KEY = "cliLogin.consent.denyBusy" satisfies PlainMessageKey;
 
-export const CLI_CONSENT_OFFLINE_NOTE =
-  "연결이 끊겼어요. 허용과 거절은 다시 연결된 뒤에 할 수 있어요.";
+export const CLI_CONSENT_OFFLINE_NOTE_KEY = "cliLogin.consent.offlineNote" satisfies PlainMessageKey;
 
-export const CLI_CONSENT_RETRY_LATER = "잠시 뒤에 다시 시도해 주세요.";
+export const CLI_CONSENT_RETRY_LATER_KEY = "cliLogin.consent.retryLater" satisfies PlainMessageKey;
 
 /** 다시 눌러도 달라지지 않는 실패의 다음 걸음. */
-export const CLI_CONSENT_RERUN = "터미널에서 oort login을 다시 실행해 주세요.";
+export const CLI_CONSENT_RERUN_KEY = "cliLogin.consent.rerun" satisfies PlainMessageKey;
 
-export const CLI_CONSENT_CREDENTIAL_LIMIT =
-  "이 계정으로 로그인한 기기가 너무 많아요. 쓰지 않는 기존 연결을 정리한 뒤 다시 시도해 주세요.";
+export const CLI_CONSENT_CREDENTIAL_LIMIT_KEY =
+  "cliLogin.consent.credentialLimit" satisfies PlainMessageKey;
 
 /** 결정 뒤 터미널로 돌아가는 짧은 종료. */
-export const CLI_CONSENT_RETURNING =
-  "결정을 저장했어요. 터미널로 돌아가는 중이에요.";
+export const CLI_CONSENT_RETURNING_KEY = "cliLogin.consent.returning" satisfies PlainMessageKey;
 
-export const CLI_CONSENT_SIGNIN_DETAIL =
-  "이 로그인 요청을 확인하려면 먼저 이 워크스페이스에 로그인해야 해요. 로그인하면 이 요청으로 돌아와요.";
+export const CLI_CONSENT_SIGNIN_DETAIL_KEY = "cliLogin.consent.signinDetail" satisfies PlainMessageKey;
 
-export const CLI_CONSENT_LOADING_SR = "로그인 요청을 불러오는 중이에요.";
+export const CLI_CONSENT_LOADING_SR_KEY = "cliLogin.consent.loadingSr" satisfies PlainMessageKey;
 
-export const CLI_CONSENT_RETRY_ACTION = "다시 시도";
-export const CLI_CONSENT_DISMISS_ACTION = "닫기";
+/** 다시 시도 단추는 공용 낱말이다. */
+export const CLI_CONSENT_RETRY_ACTION_KEY = "common.action.retry" satisfies PlainMessageKey;
+/** 알림을 닫는 닫기(Dismiss)는 이 화면의 문장이다 — 대화 상자를 닫는 `common.action.close`가 아니다. */
+export const CLI_CONSENT_DISMISS_ACTION_KEY = "cliLogin.consent.dismiss" satisfies PlainMessageKey;
 
-export interface CliTerminalCopy {
-  headline: string;
-  detail: string;
+export interface CliTerminalCopyKeys {
+  headline: PlainMessageKey;
+  detail: PlainMessageKey;
 }
 
 /** 종료 화면의 문구. 모두 「아무것도 허용되지 않았다」를 먼저 말한다. */
-export const CLI_TERMINAL_COPY: Readonly<Record<CliTerminalKind, CliTerminalCopy>> = {
+export const CLI_TERMINAL_KEYS: Readonly<Record<CliTerminalKind, CliTerminalCopyKeys>> = {
   "not-found": {
-    headline: "요청이 만료됐거나 올바르지 않아요.",
-    detail:
-      "이 화면에서는 아무것도 허용되지 않았어요. 터미널에서 oort login을 다시 실행해 주세요.",
+    headline: "cliLogin.terminal.notFoundHeadline",
+    detail: "cliLogin.terminal.notFoundDetail",
   },
   expired: {
-    headline: "이 로그인 요청이 만료됐어요.",
-    detail:
-      "만료된 요청은 허용할 수 없어요. 터미널에서 oort login을 다시 실행해 주세요.",
+    headline: "cliLogin.terminal.expiredHeadline",
+    detail: "cliLogin.terminal.expiredDetail",
   },
   "already-decided": {
-    headline: "이미 처리된 요청이에요.",
-    detail:
-      "결정은 한 번만 기록돼요. 필요하면 터미널에서 oort login을 다시 실행해 주세요.",
+    headline: "cliLogin.terminal.alreadyDecidedHeadline",
+    detail: "cliLogin.terminal.alreadyDecidedDetail",
   },
   "access-denied": {
-    headline: "이 워크스페이스에서는 명령줄 접근을 만들 수 없어요.",
-    detail:
-      "관리자가 허용해야 쓸 수 있어요. 필요하면 워크스페이스 관리자에게 문의해 주세요. 이 화면에서는 아무것도 허용되지 않았어요.",
+    headline: "cliLogin.terminal.accessDeniedHeadline",
+    detail: "cliLogin.terminal.accessDeniedDetail",
   },
   "password-unavailable": {
-    headline: "이 계정은 비밀번호를 확인할 수 없어요.",
-    detail:
-      "이 계정에는 비밀번호가 없어서 허용 전에 확인할 수 없어요. 지금은 이 방법으로 명령줄에 연결할 수 없고, 이 화면에서는 아무것도 허용되지 않았어요.",
+    headline: "cliLogin.terminal.passwordUnavailableHeadline",
+    detail: "cliLogin.terminal.passwordUnavailableDetail",
   },
   "redirect-refused": {
-    headline: "터미널로 돌아갈 주소를 확인하지 못했어요.",
-    detail:
-      "서버 응답에서 이 기기의 터미널(127.0.0.1)로 돌아가는 주소를 확인하지 못해서 따라가지 않았어요. 터미널에서 oort login을 다시 실행해 주세요.",
+    headline: "cliLogin.terminal.redirectRefusedHeadline",
+    detail: "cliLogin.terminal.redirectRefusedDetail",
   },
 };

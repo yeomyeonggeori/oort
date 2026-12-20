@@ -303,10 +303,10 @@ mod tests {
             hosted_skip_notice_body_with_owner(
                 HostedSkipReason::DirectMessageAwaitingOwner,
                 "Claude Code",
-                Some("성재"),
+                Some("멤버 A"),
             ),
             "이 대화는 Claude Code의 소유자 승인이 필요해서 전달하지 못했어요. \
-             성재님에게 이 대화를 승인해 달라고 부탁해 주세요."
+             멤버 A님에게 이 대화를 승인해 달라고 부탁해 주세요."
         );
         assert!(
             hosted_skip_notice_body(HostedSkipReason::DirectMessageAwaitingOwner, "hermes")

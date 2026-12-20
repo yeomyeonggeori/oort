@@ -1,4 +1,8 @@
 import type { PresenceStatus } from "../../lib/api";
+import type { PlainMessageKey } from "../../i18n/keys";
+import type { MessageService } from "../../i18n/types";
+
+// 문구와 만료 시각 템플릿은 `i18n/catalogs/<언어>/presence.json`에 있다.
 
 // =============================================================================
 // Custom member status (ADR-0176 / A-42). Orthogonal to declared presence
@@ -16,14 +20,14 @@ export const CUSTOM_STATUS_EMOJI_MAX = 32;
  * 폰은 이 값을 읽지 않는다 — 폰 StatusPage 는 이모지·글만 채운다.
  */
 export const CUSTOM_STATUS_PRESETS = [
-  { id: "meeting", label: "회의 중", emoji: "📅", expiry: "1h" },
-  { id: "commute", label: "이동 중", emoji: "🚶", expiry: "30m" },
-  { id: "sick", label: "병가", emoji: "🤒", expiry: "today" },
-  { id: "vacation", label: "휴가", emoji: "🌴", expiry: "none" },
-  { id: "wfh", label: "재택", emoji: "🏠", expiry: "today" },
+  { id: "meeting", labelKey: "presence.statusPreset.meeting", emoji: "📅", expiry: "1h" },
+  { id: "commute", labelKey: "presence.statusPreset.commute", emoji: "🚶", expiry: "30m" },
+  { id: "sick", labelKey: "presence.statusPreset.sick", emoji: "🤒", expiry: "today" },
+  { id: "vacation", labelKey: "presence.statusPreset.vacation", emoji: "🌴", expiry: "none" },
+  { id: "wfh", labelKey: "presence.statusPreset.wfh", emoji: "🏠", expiry: "today" },
 ] as const satisfies readonly {
   id: string;
-  label: string;
+  labelKey: PlainMessageKey;
   emoji: string;
   expiry: Exclude<StatusExpiryChoice, "custom">;
 }[];
@@ -34,28 +38,27 @@ export type StatusExpiryChoice = "none" | "30m" | "1h" | "today" | "custom";
 
 export const STATUS_EXPIRY_OPTIONS: readonly {
   id: StatusExpiryChoice;
-  label: string;
+  labelKey: PlainMessageKey;
 }[] = [
-  { id: "none", label: "지우지 않음" },
-  { id: "30m", label: "30분" },
-  { id: "1h", label: "1시간" },
-  { id: "today", label: "오늘까지" },
-  { id: "custom", label: "시각 고르기" },
+  { id: "none", labelKey: "presence.statusExpiry.none" },
+  { id: "30m", labelKey: "presence.statusExpiry.min30" },
+  { id: "1h", labelKey: "presence.statusExpiry.hour1" },
+  { id: "today", labelKey: "presence.statusExpiry.today" },
+  { id: "custom", labelKey: "presence.statusExpiry.custom" },
 ];
 
-export const CUSTOM_STATUS_DIALOG_TITLE = "상태 설정";
-export const CUSTOM_STATUS_MENU_LABEL = "상태 설정";
-export const CUSTOM_STATUS_SAVE_LABEL = "상태 저장";
-export const CUSTOM_STATUS_SAVING_LABEL = "저장 중…";
-export const CUSTOM_STATUS_CLEAR_LABEL = "상태 지우기";
-export const CUSTOM_STATUS_CANCEL_LABEL = "취소";
-export const CUSTOM_STATUS_TEXT_LABEL = "상태 글";
-export const CUSTOM_STATUS_TEXT_PLACEHOLDER = "지금 하는 일";
-export const CUSTOM_STATUS_EMOJI_LABEL = "상태 이모지 고르기";
-export const CUSTOM_STATUS_EMOJI_CLEAR_LABEL = "이모지 지우기";
-export const CUSTOM_STATUS_EXPIRY_LABEL = "만료";
-export const CUSTOM_STATUS_DIALOG_DESCRIPTION =
-  "이모지와 짧은 글로 지금 하는 일을 알립니다.";
+export const CUSTOM_STATUS_DIALOG_TITLE_KEY = "presence.statusDialog.title" satisfies PlainMessageKey;
+export const CUSTOM_STATUS_MENU_LABEL_KEY = "presence.statusDialog.menuLabel" satisfies PlainMessageKey;
+export const CUSTOM_STATUS_SAVE_LABEL_KEY = "presence.statusDialog.save" satisfies PlainMessageKey;
+export const CUSTOM_STATUS_SAVING_LABEL_KEY = "presence.statusDialog.saving" satisfies PlainMessageKey;
+export const CUSTOM_STATUS_CLEAR_LABEL_KEY = "presence.statusDialog.clear" satisfies PlainMessageKey;
+export const CUSTOM_STATUS_CANCEL_LABEL_KEY = "common.action.cancel" satisfies PlainMessageKey;
+export const CUSTOM_STATUS_TEXT_LABEL_KEY = "presence.statusDialog.textLabel" satisfies PlainMessageKey;
+export const CUSTOM_STATUS_TEXT_PLACEHOLDER_KEY = "presence.statusDialog.textPlaceholder" satisfies PlainMessageKey;
+export const CUSTOM_STATUS_EMOJI_LABEL_KEY = "presence.statusDialog.emojiLabel" satisfies PlainMessageKey;
+export const CUSTOM_STATUS_EMOJI_CLEAR_LABEL_KEY = "presence.statusDialog.emojiClear" satisfies PlainMessageKey;
+export const CUSTOM_STATUS_EXPIRY_LABEL_KEY = "presence.statusDialog.expiryLabel" satisfies PlainMessageKey;
+export const CUSTOM_STATUS_DIALOG_DESCRIPTION_KEY = "presence.statusDialog.description" satisfies PlainMessageKey;
 
 export interface PresenceWrite {
   status: PresenceStatus;
@@ -232,12 +235,12 @@ export function localTimeInputValue(atMs: number): string {
   return `${hour}:${minute}`;
 }
 
-export function customStatusFailureMessage(): string {
-  return "상태를 저장하지 못했습니다. 다시 시도하세요.";
+export function customStatusFailureKey(): PlainMessageKey {
+  return "presence.statusDialog.saveFailed";
 }
 
-export function customStatusClearFailureMessage(): string {
-  return "상태를 지우지 못했습니다. 다시 시도하세요.";
+export function customStatusClearFailureKey(): PlainMessageKey {
+  return "presence.statusDialog.clearFailed";
 }
 
 // ---- 폰 프로필 시트의 상태 글 편집 (#2848) -----------------------------------
@@ -290,15 +293,26 @@ export function customStatusDraftWrite(
 /**
  * 만료 시각의 짧은 이름 — 「18:00까지」, 날이 다르면 「9월 28일 18:00까지」.
  * 시안 A 프로필 시트의 두 번째 알약(`집중 모드 · 18:00까지`)이 쓰는 꼴이다.
+ * 한국어 24시간·월일 모양을 지키려고 지역 달력 숫자를 떼어 사전 템플릿으로 푼다.
  */
-export function statusExpiryShortLabel(atMs: number, nowMs: number): string {
+export function statusExpiryShortLabel(
+  formatMessage: MessageService["formatMessage"],
+  atMs: number,
+  nowMs: number
+): string {
   const at = new Date(atMs);
   const now = new Date(nowMs);
-  const clock = localTimeInputValue(atMs);
+  const time = localTimeInputValue(atMs);
   const sameDay =
     at.getFullYear() === now.getFullYear() &&
     at.getMonth() === now.getMonth() &&
     at.getDate() === now.getDate();
-  if (sameDay) return `${clock}까지`;
-  return `${at.getMonth() + 1}월 ${at.getDate()}일 ${clock}까지`;
+  if (sameDay) {
+    return formatMessage("presence.statusExpiry.untilToday", { time });
+  }
+  return formatMessage("presence.statusExpiry.untilDate", {
+    month: String(at.getMonth() + 1),
+    day: String(at.getDate()),
+    time,
+  });
 }

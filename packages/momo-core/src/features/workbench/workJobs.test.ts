@@ -2,9 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   agentReportedFromWire,
   fetchWorkJobs,
-  resetWorkJobsDetection,
   sharedWorkSessionFromWire,
-  workJobsKnownLegacy,
   type SharedWorkSession,
 } from "../../lib/api";
 import { installCoreHost, resetCoreHost } from "../../runtime/host";
@@ -15,14 +13,14 @@ import {
   inProgressCount,
   inProgressLabel,
   initialWorkFilter,
-  itemsForFilter,
   reportedSummary,
   requesterToAgent,
   searchWithFilter,
   toolCountsText,
   workFilterFromSearch,
-  workJobRow,
+  workJobRow as buildWorkJobRow,
   workJobSections,
+  keepNeedsMeSlots,
   awaitingMeItem,
   rowNeedsMe,
   workJobResultHasControls,
@@ -32,6 +30,12 @@ import {
 } from "./workJobs";
 import { approvalWaitingLine } from "../timeline/requestBundle";
 import { createMessageService, loadMessageCatalog } from "../../i18n";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const workJobRow = (item: Parameters<typeof buildWorkJobRow>[0], nowMs: number) =>
+  buildWorkJobRow(item, nowMs, ko);
 
 const ME = "00000000-0000-7000-8000-000000000101";
 const OTHER = "00000000-0000-7000-8000-000000000102";
@@ -235,26 +239,89 @@ describe("줄 모델 (ADR-0202 D1)", () => {
     expect(workJobSections(rows, () => false).map((s) => s.key)).toEqual(["now", "done"]);
   });
 
-  it("붙든 줄(방금 그 자리에서 결정함, 수리 4회차)은 끝났어도 「응답 필요」의 그 칸에 남고 「끝난 일」에 두 번 서지 않는다", () => {
-    // 서버는 거부하면 run을 바로 끝낸다(`stopped`).
-    const rejected = workJobRow(
-      row(wireRun({ runId: "00000000-0000-7000-8000-0000000000c5", state: "stopped", endedAtMs: NOW, phase: "cancelled" })),
-      NOW
-    );
-    const next = workJobRow(row(wireRun({ runId: "00000000-0000-7000-8000-0000000000c6", phase: "awaiting_approval" })), NOW);
-    const ended = workJobRow(row(wireRun({ runId: "00000000-0000-7000-8000-0000000000c7", state: "done", endedAtMs: NOW })), NOW);
-    expect(rejected.finished).toBe(true);
-    const rows = [rejected, next, ended];
-    const sections = workJobSections(rows, (r) => r.id === next.id, (r) => r.id === rejected.id);
-    expect(sections.map((s) => [s.key, s.rows.map((r) => r.id)])).toEqual([
-      ["needsMe", [rejected.id, next.id]],
-      ["done", [ended.id]],
-    ]);
-    // 붙들지 않으면 예전대로 「끝난 일」이다.
-    expect(workJobSections(rows, (r) => r.id === next.id).map((s) => [s.key, s.rows.map((r) => r.id)])).toEqual([
-      ["needsMe", [next.id]],
-      ["done", [rejected.id, ended.id]],
-    ]);
+  describe("「응답 필요」의 칸은 화면에 떠 있는 동안 자리를 지킨다 (#5738)", () => {
+    const runRowOf = (n: number, over: Record<string, unknown> = {}) =>
+      workJobRow(row(wireRun({ runId: `00000000-0000-7000-8000-0000000000c${n}`, phase: "awaiting_approval", ...over })), NOW);
+    const ask = (n: number, approval: string | null = `a${n}`, over: Record<string, unknown> = {}) => ({
+      row: runRowOf(n, over),
+      askId: approval,
+      facts: `facts-${n}-${approval}`,
+    });
+    const none = { decidedHere: new Set<string>(), sending: new Set<string>() };
+
+    it("처음 본 순서를 지키고, 서버가 순서를 바꿔도 칸은 그대로다", () => {
+      const first = keepNeedsMeSlots<string>([], [ask(1), ask(2), ask(3)], none);
+      const reordered = keepNeedsMeSlots(first, [ask(3), ask(1), ask(2)], none);
+      expect(reordered.map((s) => s.row.id)).toEqual(first.map((s) => s.row.id));
+      // 같은 입력을 두 번 넣어도 같다(그리기가 두 번 돌아도 칸이 늘지 않는다).
+      expect(keepNeedsMeSlots(reordered, [ask(3), ask(1), ask(2)], none)).toEqual(reordered);
+    });
+
+    it("내가 결정한 칸은 빠지지 않고 그 자리의 결과 칸이 되고, 원장이 그 승인을 다시 내놓아도 되살아나지 않는다", () => {
+      const first = keepNeedsMeSlots<string>([], [ask(1), ask(2), ask(3)], none);
+      const key1 = first[0]!.key;
+      // 원장이 아직 A를 내놓는 동안에도(결정이 막 닿음) 내가 결정했으면 결과 칸이다.
+      const decided = keepNeedsMeSlots(first, [ask(1), ask(2), ask(3)], { ...none, decidedHere: new Set([key1]) });
+      expect(decided.map((s) => [s.askId, s.settled])).toEqual([["a1", "mine"], ["a2", null], ["a3", null]]);
+      // 결정이 닿아 원장이 A를 뺐다 → 칸 셋 그대로. 다시 내놓아도(낡은 읽기) A는 새 칸으로 서지 않는다.
+      const gone = keepNeedsMeSlots(decided, [ask(2), ask(3)], none);
+      expect(gone.map((s) => s.settled)).toEqual(["mine", null, null]);
+      expect(keepNeedsMeSlots(gone, [ask(1), ask(2), ask(3)], none)).toEqual(gone);
+    });
+
+    it("내가 결정하지 않았는데 묻지 않게 된 칸(다른 기기의 결정·만료·run 끝남)도 그 자리의 결과 칸이고, 아래 칸은 올라오지 않는다", () => {
+      const first = keepNeedsMeSlots<string>([], [ask(1), ask(2), ask(3)], none);
+      const elsewhere = keepNeedsMeSlots(first, [ask(1), ask(3)], none);
+      expect(elsewhere.map((s) => [s.row.id, s.settled])).toEqual([
+        [first[0]!.row.id, null],
+        [first[1]!.row.id, "elsewhere"],
+        [first[2]!.row.id, null],
+      ]);
+      // 칸은 처음 본 줄로 그린다(목록에서 줄이 빠지거나 바뀌어도).
+      expect(elsewhere[1]!.row).toBe(first[1]!.row);
+      expect(elsewhere[1]!.facts).toBe("facts-2-a2");
+    });
+
+    it("보내는 중인 칸은 원장이 답보다 먼저 그 승인을 빼도 「다른 곳에서」가 되지 않는다 — 답이 오면 결정이 닿았는지로 갈린다", () => {
+      const first = keepNeedsMeSlots<string>([], [ask(1), ask(2)], none);
+      const key1 = first[0]!.key;
+      const sending = keepNeedsMeSlots(first, [ask(2)], { ...none, sending: new Set([key1]) });
+      expect(sending.map((s) => s.settled)).toEqual([null, null]);
+      expect(keepNeedsMeSlots(sending, [ask(2)], { ...none, decidedHere: new Set([key1]) }).map((s) => s.settled)).toEqual(["mine", null]);
+      // 실패했는데 원장이 이미 그 승인을 뺐다면(다른 곳에서 끝남) 그때 결과 칸이 된다.
+      expect(keepNeedsMeSlots(sending, [ask(2)], none).map((s) => s.settled)).toEqual(["elsewhere", null]);
+    });
+
+    it("새로 온 요청은 맨 아래에 붙는다 — 서버가 맨 앞에 줘도. 같은 run의 다음 승인도 새 요청이라 맨 아래 새 칸이다", () => {
+      const first = keepNeedsMeSlots<string>([], [ask(1), ask(2)], none);
+      const arrived = keepNeedsMeSlots(first, [ask(4), ask(1), ask(2)], none);
+      expect(arrived.map((s) => s.row.id)).toEqual([first[0]!.row.id, first[1]!.row.id, runRowOf(4).id]);
+      // A를 결정했고, 같은 run이 다음 승인(a9)을 묻는다: A의 결과 칸은 그 자리, 다음 승인은 맨 아래.
+      const decided = keepNeedsMeSlots(arrived, [ask(2), ask(4), ask(1, "a9")], { ...none, decidedHere: new Set([first[0]!.key]) });
+      expect(decided.map((s) => [s.row.id, s.askId, s.settled])).toEqual([
+        [first[0]!.row.id, "a1", "mine"],
+        [first[1]!.row.id, "a2", null],
+        [runRowOf(4).id, "a4", null],
+        [first[0]!.row.id, "a9", null],
+      ]);
+      expect(new Set(decided.map((s) => s.key)).size).toBe(4);
+    });
+
+    it("id가 없는 권한 요청(내 맥 세션)은 결과 칸이 된 뒤 다시 물으면 맨 아래 새 칸이다(열쇠가 겹치지 않는다)", () => {
+      const session = workJobRow(row(wireSession({ sessionId: "00000000-0000-7000-8000-0000000000d2" })), NOW);
+      const permission = { row: session, askId: null, facts: "p" };
+      const first = keepNeedsMeSlots<string>([], [permission, ask(1)], none);
+      const answered = keepNeedsMeSlots(first, [ask(1)], none);
+      expect(answered.map((s) => s.settled)).toEqual(["elsewhere", null]);
+      const again = keepNeedsMeSlots(answered, [ask(1), permission], none);
+      expect(again.map((s) => [s.row.id, s.settled])).toEqual([
+        [session.id, "elsewhere"],
+        [first[1]!.row.id, null],
+        [session.id, null],
+      ]);
+      expect(again[2]!.key).not.toBe(again[0]!.key);
+      expect(keepNeedsMeSlots(again, [ask(1), permission], none)).toEqual(again);
+    });
   });
 
   it("주인에게 열린 권한 요청이 있는 줄의 칩은 「응답 필요」다 — 돌거나 대기 중인 줄만(#5593 수리 M2)", () => {
@@ -324,22 +391,13 @@ describe("필터 (ADR-0202 D2)", () => {
     expect(searchWithFilter("", "team")).toBe("?who=team");
   });
 
-  it("새 서버는 who로 골라 보냈으니 다시 거르지 않고, 옛 서버만 「내 것」을 화면이 고른다", () => {
-    const mineRun = row(wireRun());
-    const otherSession = row(wireSession());
-    expect(itemsForFilter([mineRun, otherSession], "mine", ME, "jobs")).toHaveLength(2);
-    expect(itemsForFilter([mineRun, otherSession], "mine", ME, "legacy")).toEqual([mineRun]);
-    expect(itemsForFilter([mineRun, otherSession], "team", ME, "legacy")).toHaveLength(2);
-  });
-
   it("문구에 「명사+중」 진행 낱말이 없다", () => {
     for (const text of Object.values(WORK_JOBS_COPY)) expect(text).not.toMatch(/[가-힣] 중$/);
   });
 });
 
-describe("fetchWorkJobs 기능 감지 (ADR-0202 D4)", () => {
+describe("fetchWorkJobs (ADR-0202 D4)", () => {
   beforeEach(() => {
-    resetWorkJobsDetection();
     installCoreHost({
       apiBase: () => "https://oort.test",
       absoluteApiBase: () => "https://oort.test",
@@ -358,7 +416,6 @@ describe("fetchWorkJobs 기능 감지 (ADR-0202 D4)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     resetCoreHost();
-    resetWorkJobsDetection();
   });
 
   function json(body: unknown, status = 200) {
@@ -368,55 +425,34 @@ describe("fetchWorkJobs 기능 감지 (ADR-0202 D4)", () => {
     });
   }
 
-  it("새 서버: include=runs,jobs·who를 보내고, who를 되울리면 그 답을 그대로 쓴다", async () => {
-    const fetchMock = vi.fn(async () => json({ sessions: [wireRun()], nextCursor: null, who: "mine" }));
+  it("include=runs,jobs·who·limit·cursor를 보내고 응답을 그대로 읽는다", async () => {
+    const fetchMock = vi.fn(async () => json({ sessions: [wireRun()], nextCursor: "cur-2", who: "mine" }));
     vi.stubGlobal("fetch", fetchMock);
-    const page = await fetchWorkJobs("ws", { who: "mine", limit: 50 });
+    const page = await fetchWorkJobs("ws", { who: "mine", limit: 50, cursor: "cur-1" });
     const url = String((fetchMock.mock.calls[0] as unknown[])[0]);
     expect(url).toContain("include=runs%2Cjobs");
     expect(url).toContain("who=mine");
-    expect(page.mode).toBe("jobs");
+    expect(url).toContain("limit=50");
+    expect(url).toContain("cursor=cur-1");
+    expect(page.sessions).toHaveLength(1);
+    expect(page.nextCursor).toBe("cur-2");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("배포된 서버(include=runs만 알아봄, who를 되울리지 않음): include=runs로 다시 읽고, 다음부터는 묻지 않는다", async () => {
-    const fetchMock = vi.fn(async (input: unknown) => {
-      const url = String(input);
-      // 실제 배포 서버처럼: "runs"가 아니면 run 줄을 빼고 세션 줄만, who는 모른다.
-      return url.includes("include=runs&") || url.endsWith("include=runs")
-        ? json({ sessions: [wireSession(), wireRun()], nextCursor: null })
-        : json({ sessions: [wireSession()], nextCursor: null });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const page = await fetchWorkJobs("WS", { who: "mine" });
-    expect(page.mode).toBe("legacy");
-    // 소리 없이 run 줄을 잃지 않는다.
-    expect(page.sessions.map((s) => s.source)).toEqual(["session", "run"]);
-    expect(workJobsKnownLegacy("ws")).toBe(true);
-    await fetchWorkJobs("ws", { who: "team" });
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(String((fetchMock.mock.calls[2] as unknown[])[0])).not.toContain("jobs");
-  });
+  it("400·500 실패는 물러서지 않고 한 번의 요청 뒤 그대로 올린다", async () => {
+    const fetch400 = vi.fn(async () => json({ error: "bad request" }, 400));
+    vi.stubGlobal("fetch", fetch400);
+    await expect(fetchWorkJobs("ws", { who: "team" })).rejects.toBeTruthy();
+    expect(fetch400).toHaveBeenCalledTimes(1);
 
-  it("400(모르는 include 값)도 같은 물러서기다", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(json({ error: "unknown include" }, 400))
-      .mockResolvedValueOnce(json({ sessions: [wireRun()], nextCursor: null }));
-    vi.stubGlobal("fetch", fetchMock);
-    const page = await fetchWorkJobs("ws", { who: "team" });
-    expect(page.mode).toBe("legacy");
-    expect(page.sessions).toHaveLength(1);
-  });
-
-  it("400이 아닌 실패는 물러서지 않고 그대로 올린다(아픈 서버를 옛 서버로 만들지 않는다)", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "boom" }, 500)));
+    const fetch500 = vi.fn(async () => json({ error: "boom" }, 500));
+    vi.stubGlobal("fetch", fetch500);
     await expect(fetchWorkJobs("ws", { who: "mine" })).rejects.toBeTruthy();
-    expect(workJobsKnownLegacy("ws")).toBe(false);
+    expect(fetch500).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("보기 전환 낱말 — owner 2026-11-09 「내것 -> 내 작업으로」", () => {
+describe("보기 전환 낱말 — 필터 라벨은 「내 작업」으로 통일한다", () => {
   it("작업 목록과 옛 팀 보드가 같은 낱말 「내 작업」을 쓴다 — 웹·데스크탑·폰이 이 상수를 읽는다", () => {
     expect(WORK_JOBS_COPY.filterMine).toBe("내 작업");
     expect(TEAM_BOARD_COPY.filterMine).toBe("내 작업");
@@ -555,7 +591,7 @@ describe("결과 칸의 종류 — 한 판정 (#5640 수리 1회차)", () => {
   });
 
   it("결정자가 아닌 줄의 대기 줄은 카드의 문장 그대로다", () => {
-    expect(approvalWaitingLine()).toBe("관리자의 승인을 기다려요");
-    expect(approvalWaitingLine("이서연")).toBe("이서연 님의 승인을 기다려요");
+    expect(approvalWaitingLine(ko)).toBe("관리자의 승인을 기다려요");
+    expect(approvalWaitingLine(ko, "이서연")).toBe("이서연 님의 승인을 기다려요");
   });
 });
