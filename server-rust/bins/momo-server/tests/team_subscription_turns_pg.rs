@@ -24,18 +24,27 @@ use common::{
     login, serve_state_with_connect_info, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD,
 };
 use momo_agent::team_subscription::{
-    recheck_and_acquire_team_subscription_turn_in_tx, TeamSubscriptionCancelReason,
-    TeamSubscriptionStartVerdict, SKIP_TEAM_SUBSCRIPTION_HOURLY_LIMIT,
-    SKIP_TEAM_SUBSCRIPTION_LIMIT_ZERO, SKIP_TEAM_SUBSCRIPTION_LOGIN_UNAVAILABLE,
+    on_member_unavailable_for_team_subscriptions_in_tx,
+    recheck_and_acquire_team_subscription_turn_in_tx, record_login_reconnected_in_tx,
+    TeamSubscriptionCancelReason, TeamSubscriptionDepartureReason, TeamSubscriptionStartVerdict,
+    SKIP_TEAM_SUBSCRIPTION_HOURLY_LIMIT, SKIP_TEAM_SUBSCRIPTION_LIMIT_ZERO,
+    SKIP_TEAM_SUBSCRIPTION_LOGIN_UNAVAILABLE, SKIP_TEAM_SUBSCRIPTION_SIGNAL_UNSUPPORTED,
 };
 use momo_db::sqlx;
 use momo_db::tenant::with_tenant_tx;
 use momo_db::PgPool;
+use momo_messaging::{send_message_in_tx, MessageType, NewMessage};
 use momo_outbox::claim_agent_job_batch;
 use momo_server::config::RateLimitConfig;
+use momo_server::routes::webhook_ingress::{
+    signal_run_in_tx, SignalDispatchRuntime, SignalMessageContext,
+};
 use momo_server::AppState;
 use momo_test_support::{
     ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool, test_lock,
+};
+use momo_webhook::{
+    AddressGateState, AutomationStage, IngressStatus, RemainingChecks, SignalAddress,
 };
 use serde_json::{json, Value};
 use std::path::Path;
@@ -66,6 +75,8 @@ fn team_subscription_lockdown_blocks_match_across_three_files() {
     let (_, mig) = extract("server/Migrations/288_team_subscription_turns.sql");
     let (dev_full, dev) = extract("infra/rust/sql/bootstrap_roles.sql");
     let (rt_full, rt) = extract("infra/rust/sql/bootstrap_runtime_roles.sql");
+    let (dev_in_full, dev_in) = extract("infra/rust/sql/roles/dev/bootstrap.sql.in");
+    let (rt_in_full, rt_in) = extract("infra/rust/sql/roles/runtime/bootstrap.sql.in");
     assert_eq!(
         mig, dev,
         "migration 288 and bootstrap_roles.sql lockdown must match"
@@ -74,9 +85,19 @@ fn team_subscription_lockdown_blocks_match_across_three_files() {
         mig, rt,
         "migration 288 and bootstrap_runtime_roles.sql lockdown must match"
     );
+    assert_eq!(
+        mig, dev_in,
+        "migration 288 and roles/dev/bootstrap.sql.in lockdown must match"
+    );
+    assert_eq!(
+        mig, rt_in,
+        "migration 288 and roles/runtime/bootstrap.sql.in lockdown must match"
+    );
     for (name, full) in [
         ("bootstrap_roles.sql", &dev_full),
         ("bootstrap_runtime_roles.sql", &rt_full),
+        ("roles/dev/bootstrap.sql.in", &dev_in_full),
+        ("roles/runtime/bootstrap.sql.in", &rt_in_full),
     ] {
         let broad = full
             .rfind("ON ALL TABLES IN SCHEMA public")
@@ -824,6 +845,75 @@ async fn ac4_waiting_turn_pre_execution_recheck_blocks_departed_lost_permission_
         v_arch,
         TeamSubscriptionStartVerdict::Cancel(TeamSubscriptionCancelReason::AgentIneligible)
     );
+
+    // 4d. Channel guest (`ms.role = 'guest'`) while waiting -> Cancel(RequesterIneligible).
+    send_mention(
+        &http,
+        &base,
+        &arch_tok,
+        ws,
+        ch,
+        "hermes_one",
+        "waiting-before-channel-guest",
+    )
+    .await;
+    let r_guest = latest_run_for(&su, ws, a1).await.expect("r_guest");
+    sqlx::query(
+        "UPDATE membership SET role = 'guest'::membership_role \
+          WHERE workspace_id = $1 AND channel_id = $2 AND member_id = $3",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(arch_caller)
+    .execute(&su)
+    .await
+    .expect("demote to channel guest");
+    let v_guest = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(recheck_and_acquire_team_subscription_turn_in_tx(
+            conn, ws, r_guest,
+        ))
+    })
+    .await
+    .expect("recheck after channel guest demotion");
+    assert_eq!(
+        v_guest,
+        TeamSubscriptionStartVerdict::Cancel(TeamSubscriptionCancelReason::RequesterIneligible)
+    );
+
+    // 4e. Resting agent (`team_agent_lifecycle.state = 'resting'`, even if `paused = false`) -> Cancel(AgentIneligible).
+    send_mention(
+        &http,
+        &base,
+        &owner_tok,
+        ws,
+        ch,
+        "hermes_one",
+        "waiting-before-resting",
+    )
+    .await;
+    let r_rest = latest_run_for(&su, ws, a1).await.expect("r_rest");
+    sqlx::query(
+        "INSERT INTO team_agent_lifecycle (workspace_id, agent_member_id, state, updated_by) \
+         VALUES ($1, $2, 'resting', $3) \
+         ON CONFLICT (workspace_id, agent_member_id) DO UPDATE SET state = 'resting'",
+    )
+    .bind(ws)
+    .bind(a1)
+    .bind(owner)
+    .execute(&su)
+    .await
+    .expect("mark agent resting");
+    let v_rest = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(recheck_and_acquire_team_subscription_turn_in_tx(
+            conn, ws, r_rest,
+        ))
+    })
+    .await
+    .expect("recheck after resting");
+    assert_eq!(
+        v_rest,
+        TeamSubscriptionStartVerdict::Cancel(TeamSubscriptionCancelReason::AgentIneligible)
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -963,6 +1053,35 @@ async fn ac5_login_owner_departure_or_suspension_stops_runs_notifies_admins_and_
         .await
         .expect("owner reconnect");
     assert_eq!(o_rec.status(), 200);
+    let o_rec_json: Value = o_rec.json().await.expect("reconnect json");
+    assert!(
+        o_rec_json["generation"].as_i64().unwrap_or(0) >= 2,
+        "reconnect must advance generation to >= 2"
+    );
+
+    // Stale departure callback for old owner after reconnect must not overwrite new active owner (TOCTOU guard).
+    let stale_loss = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(on_member_unavailable_for_team_subscriptions_in_tx(
+            conn,
+            ws,
+            steward,
+            TeamSubscriptionDepartureReason::OwnerSuspended,
+        ))
+    })
+    .await
+    .expect("stale departure after reconnect");
+    assert!(stale_loss.stopped_login_keys.is_empty());
+    assert!(stale_loss.cancelled_run_ids.is_empty());
+    assert!(stale_loss.notices.is_empty());
+    let live_status: String = sqlx::query_scalar(
+        "SELECT status FROM team_subscription_login_state \
+          WHERE workspace_id = $1 AND login_key = 'operator_env:openai-codex'",
+    )
+    .bind(ws)
+    .fetch_one(&su)
+    .await
+    .expect("login state after stale callback");
+    assert_eq!(live_status, "active");
 
     send_mention(
         &http,
@@ -986,6 +1105,48 @@ async fn ac5_login_owner_departure_or_suspension_stops_runs_notifies_admins_and_
     .await
     .expect("acquire reopened run");
     assert_eq!(v_reopened, TeamSubscriptionStartVerdict::Acquired);
+
+    // Fresh reconnect on a login with no prior state row starts at generation = 2, invalidating gen-1 waiting turns.
+    let fresh_agent =
+        seed_team_subscription_agent(&su, ws, ch, owner, "fresh_sub", Some("anthropic")).await;
+    send_mention(
+        &http,
+        &base,
+        &member_tok,
+        ws,
+        ch,
+        "fresh_sub",
+        "before-fresh-reconnect",
+    )
+    .await;
+    let pre_rec_run = latest_run_for(&su, ws, fresh_agent)
+        .await
+        .expect("pre_rec_run");
+    let (_, fresh_state) = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(record_login_reconnected_in_tx(
+            conn,
+            ws,
+            "operator_env:anthropic",
+            owner,
+            "login_relay",
+        ))
+    })
+    .await
+    .expect("fresh reconnect");
+    assert_eq!(fresh_state.generation, 2);
+    let v_stale_gen = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(recheck_and_acquire_team_subscription_turn_in_tx(
+            conn,
+            ws,
+            pre_rec_run,
+        ))
+    })
+    .await
+    .expect("recheck pre-reconnect gen-1 turn");
+    assert_eq!(
+        v_stale_gen,
+        TeamSubscriptionStartVerdict::Cancel(TeamSubscriptionCancelReason::LoginOwnerUnavailable)
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1128,19 +1289,188 @@ async fn ac6_personal_subscription_and_personal_agents_are_never_limited() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a migrated pg18+pgvector DB"]
-async fn rls_and_role_lockdown_enforced_across_workspaces() {
+async fn webhook_signal_fails_closed_for_team_subscription_agent() {
     let _guard = test_lock().await;
     let su = superuser_pool().await;
     ensure_schema_and_roles();
     let app = momo_app_pool().await;
 
+    let ws = seed_workspace(&su, "sig").await;
+    let (owner, _) = seed_human(&su, ws, "owner", "owner").await;
+    let ch = seed_channel(&su, ws, owner, &[owner]).await;
+    let agent =
+        seed_team_subscription_agent(&su, ws, ch, owner, "sig_sub", Some("openai-codex")).await;
+
+    // Seed a dedicated webhook author + webhook_installation bound to this channel and team subscription agent.
+    let hook_author = Uuid::new_v4();
+    let audit_id = Uuid::new_v4();
+    let plug_id = Uuid::new_v4();
+    let addr_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, handle, display_name, status) \
+         VALUES ($1, $2, 'agent', 'hook_author', 'Hook Author', 'active')",
+    )
+    .bind(hook_author)
+    .bind(ws)
+    .execute(&su)
+    .await
+    .expect("seed hook author");
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         VALUES ($1, $2, $3, 'member'::membership_role)",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(hook_author)
+    .execute(&su)
+    .await
+    .expect("seat hook author in channel");
+    sqlx::query(
+        "INSERT INTO audit_log (id, workspace_id, actor_member_id, action) \
+         VALUES ($1, $2, $3, 'webhook.issued')",
+    )
+    .bind(audit_id)
+    .bind(ws)
+    .bind(owner)
+    .execute(&su)
+    .await
+    .expect("seed webhook audit");
+    sqlx::query(
+        "INSERT INTO workspace_plugin_install \
+           (id, workspace_id, plugin_id, installed_by, installed_audit_id) \
+         VALUES ($1, $2, 'external_webhook', $3, $4)",
+    )
+    .bind(plug_id)
+    .bind(ws)
+    .bind(owner)
+    .bind(audit_id)
+    .execute(&su)
+    .await
+    .expect("seed plugin install");
+    sqlx::query(
+        "INSERT INTO webhook_installation \
+           (id, workspace_id, channel_id, plugin_install_id, author_member_id, mode, label, \
+            created_by, created_audit_id) \
+         VALUES ($1, $2, $3, $4, $5, 'raw_json', 'sub-signal', $6, $7)",
+    )
+    .bind(addr_id)
+    .bind(ws)
+    .bind(ch)
+    .bind(plug_id)
+    .bind(hook_author)
+    .bind(owner)
+    .bind(audit_id)
+    .execute(&su)
+    .await
+    .expect("seed webhook_installation");
+
+    let gate = AddressGateState {
+        ingress_status: IngressStatus::Active,
+        automation_paused: false,
+        assigned_agent_id: Some(agent),
+        automation_stage: AutomationStage::OpenWork,
+    };
+    let open = RemainingChecks {
+        assignee_person_valid: true,
+        execution_site_confirmed: true,
+        switches_on: true,
+        group_idle: true,
+    };
+    let rt = SignalDispatchRuntime {
+        gateway_enabled: false,
+        hosted_delivery_enabled: false,
+        context_max_messages: 20,
+        instance_id: None,
+    };
+
+    with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let sent = send_message_in_tx(
+                conn,
+                ws,
+                NewMessage {
+                    channel_id: ch,
+                    author_member_id: hook_author,
+                    message_type: MessageType::Text,
+                    body: Some("webhook alert".into()),
+                    props: json!({"source": "external_webhook"}),
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: None,
+                    run_id: None,
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+            let _ = signal_run_in_tx(
+                conn,
+                SignalAddress {
+                    workspace_id: ws,
+                    address_id: addr_id,
+                    channel_id: ch,
+                },
+                SignalMessageContext {
+                    signal_id: Uuid::new_v4(),
+                    message_id: sent.message.id,
+                    message_seq: sent.message.seq,
+                    author_member_id: hook_author,
+                    body: "webhook alert",
+                    hlc_ts: sent.message.hlc_ts,
+                    group_key: "alert-1",
+                    self_reentry: false,
+                },
+                &gate,
+                open,
+                &rt,
+            )
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect("signal dispatch tx");
+
+    assert_eq!(
+        run_count(&su, ws).await,
+        0,
+        "webhook signals must not enqueue runs on team subscription agents"
+    );
+    let skip_reason: String = sqlx::query_scalar(
+        "SELECT detail->>'reason' FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'agent.mention.skipped' \
+          ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(ws)
+    .fetch_one(&su)
+    .await
+    .expect("signal skip audit row");
+    assert_eq!(skip_reason, SKIP_TEAM_SUBSCRIPTION_SIGNAL_UNSUPPORTED);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18+pgvector DB"]
+async fn rls_and_role_lockdown_enforced_across_workspaces() {
+    let _guard = test_lock().await;
+    let su = superuser_pool().await;
+    ensure_schema_and_roles();
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool().await;
+
     let ws_a = seed_workspace(&su, "rlsa").await;
     let ws_b = seed_workspace(&su, "rlsb").await;
     let (owner_a, _) = seed_human(&su, ws_a, "owner", "ownera").await;
+    let (member_a, _) = seed_human(&su, ws_a, "member", "membera").await;
     let _ = seed_human(&su, ws_b, "owner", "ownerb").await;
+    let ch_a = seed_channel(&su, ws_a, owner_a, &[owner_a, member_a]).await;
+    let agent_a =
+        seed_team_subscription_agent(&su, ws_a, ch_a, owner_a, "rls_sub_a", Some("openai-codex"))
+            .await;
 
+    // Seed 1 row in each of the 4 new tables in ws_a.
     sqlx::query(
-        "INSERT INTO team_subscription_turn_policy (workspace_id, max_concurrent_per_requester, max_hourly_per_requester, updated_by) \
+        "INSERT INTO team_subscription_turn_policy \
+           (workspace_id, max_concurrent_per_requester, max_hourly_per_requester, updated_by) \
          VALUES ($1, 3, 40, $2)",
     )
     .bind(ws_a)
@@ -1149,24 +1479,123 @@ async fn rls_and_role_lockdown_enforced_across_workspaces() {
     .await
     .expect("seed policy a");
 
-    // Workspace B reads 0 rows from Workspace A's policy.
-    let visible_to_b: i64 = with_tenant_tx(&app, ws_b, |conn| {
-        Box::pin(async move {
-            let n: i64 = sqlx::query_scalar("SELECT count(*) FROM team_subscription_turn_policy")
-                .fetch_one(&mut *conn)
-                .await?;
-            Ok(n)
+    sqlx::query(
+        "INSERT INTO team_subscription_login_state \
+           (workspace_id, login_key, owner_member_id, owner_source, status, generation) \
+         VALUES ($1, 'operator_env:openai-codex', $2, 'connection_register', 'active', 1)",
+    )
+    .bind(ws_a)
+    .bind(owner_a)
+    .execute(&su)
+    .await
+    .expect("seed login state a");
+
+    let run_a = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO agent_run (id, workspace_id, channel_id, agent_member_id, status, idempotency_key, input) \
+         VALUES ($1, $2, $3, $4, 'queued'::run_status, $5, '{}'::jsonb)",
+    )
+    .bind(run_a)
+    .bind(ws_a)
+    .bind(ch_a)
+    .bind(agent_a)
+    .bind(format!("rls-run-{run_a}"))
+    .execute(&su)
+    .await
+    .expect("seed run a");
+
+    sqlx::query(
+        "INSERT INTO team_subscription_turn \
+           (workspace_id, run_id, agent_member_id, channel_id, requester_member_id, \
+            login_key, login_generation, status) \
+         VALUES ($1, $2, $3, $4, $5, 'operator_env:openai-codex', 1, 'waiting')",
+    )
+    .bind(ws_a)
+    .bind(run_a)
+    .bind(agent_a)
+    .bind(ch_a)
+    .bind(member_a)
+    .execute(&su)
+    .await
+    .expect("seed turn a");
+
+    sqlx::query(
+        "INSERT INTO team_subscription_admin_notification \
+           (workspace_id, recipient_member_id, login_key, departed_owner_member_id, \
+            reason, dedup_key, summary_line) \
+         VALUES ($1, $2, 'operator_env:openai-codex', $2, 'owner_suspended', 'rls-dedup-1', 'stopped')",
+    )
+    .bind(ws_a)
+    .bind(owner_a)
+    .execute(&su)
+    .await
+    .expect("seed admin notification a");
+
+    const TABLES: [&str; 4] = [
+        "team_subscription_turn_policy",
+        "team_subscription_login_state",
+        "team_subscription_turn",
+        "team_subscription_admin_notification",
+    ];
+
+    // Positive control: Workspace A reads its own row in every one of the 4 tables.
+    for table in TABLES {
+        let q = format!("SELECT count(*) FROM {table}");
+        let visible_to_a: i64 = with_tenant_tx(&app, ws_a, move |conn| {
+            let q = q.clone();
+            Box::pin(async move {
+                let n: i64 = sqlx::query_scalar(&q).fetch_one(&mut *conn).await?;
+                Ok(n)
+            })
         })
+        .await
+        .unwrap_or_else(|e| panic!("read {table} as ws_a: {e}"));
+        assert_eq!(visible_to_a, 1, "ws_a must see its own row in {table}");
+    }
+
+    // Negative control: Workspace B reads 0 rows from Workspace A across all 4 tables.
+    for table in TABLES {
+        let q = format!("SELECT count(*) FROM {table}");
+        let visible_to_b: i64 = with_tenant_tx(&app, ws_b, move |conn| {
+            let q = q.clone();
+            Box::pin(async move {
+                let n: i64 = sqlx::query_scalar(&q).fetch_one(&mut *conn).await?;
+                Ok(n)
+            })
+        })
+        .await
+        .unwrap_or_else(|e| panic!("read {table} as ws_b: {e}"));
+        assert_eq!(visible_to_b, 0, "ws_b must see 0 rows in {table}");
+    }
+
+    // Empty GUC reads 0 rows without error across all 4 tables.
+    let mut conn = app.acquire().await.expect("conn");
+    for table in TABLES {
+        let q = format!("SELECT count(*) FROM {table}");
+        let empty_guc: i64 = sqlx::query_scalar(&q)
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap_or_else(|e| panic!("empty guc on {table}: {e}"));
+        assert_eq!(empty_guc, 0, "empty GUC must see 0 rows in {table}");
+    }
+
+    // Actual runtime execution role (`momo_worker`) executes pre-execution recheck and acquires slot.
+    let worker_verdict = with_tenant_tx(&worker, ws_a, move |conn| {
+        Box::pin(recheck_and_acquire_team_subscription_turn_in_tx(
+            conn, ws_a, run_a,
+        ))
     })
     .await
-    .expect("read as ws_b");
-    assert_eq!(visible_to_b, 0);
+    .expect("momo_worker pre-execution recheck");
+    assert_eq!(worker_verdict, TeamSubscriptionStartVerdict::Acquired);
 
-    // Empty GUC reads 0 rows without error.
-    let mut conn = app.acquire().await.expect("conn");
-    let empty_guc: i64 = sqlx::query_scalar("SELECT count(*) FROM team_subscription_turn_policy")
-        .fetch_one(&mut *conn)
-        .await
-        .expect("empty guc");
-    assert_eq!(empty_guc, 0);
+    // Role lockdown: `momo_worker` holds 0 privileges on `team_subscription_admin_notification`.
+    let worker_notif_err =
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM team_subscription_admin_notification")
+            .fetch_one(&worker)
+            .await;
+    assert!(
+        worker_notif_err.is_err(),
+        "momo_worker must be denied SELECT on team_subscription_admin_notification"
+    );
 }

@@ -42,6 +42,8 @@ pub const SKIP_TEAM_SUBSCRIPTION_HOURLY_LIMIT: &str = "team_subscription_hourly_
 pub const SKIP_TEAM_SUBSCRIPTION_LIMIT_ZERO: &str = "team_subscription_turn_limit_zero";
 pub const SKIP_TEAM_SUBSCRIPTION_LOGIN_UNAVAILABLE: &str =
     "team_subscription_login_owner_unavailable";
+pub const SKIP_TEAM_SUBSCRIPTION_SIGNAL_UNSUPPORTED: &str =
+    "team_subscription_signal_not_supported";
 
 /// Pre-execution cancel reasons (stored in `team_subscription_turn.cancel_reason`).
 pub const CANCEL_REASON_REQUESTER_INELIGIBLE: &str = "requester_ineligible";
@@ -513,6 +515,7 @@ async fn is_active_channel_human_in_tx(
               AND m.deleted_at IS NULL \
               AND wm.role <> 'guest' \
               AND ms.left_at IS NULL \
+              AND ms.role <> 'guest' \
          )",
     )
     .bind(workspace_id)
@@ -720,7 +723,7 @@ pub async fn recheck_and_acquire_team_subscription_turn_in_tx(
                   AND c.archived_at IS NULL \
                   AND ms.left_at IS NULL \
                   AND COALESCE(ap.paused, false) = false \
-                  AND COALESCE(tal.state, 'active') <> 'archived' \
+                  AND COALESCE(tal.state, 'active') = 'active' \
              )",
         )
         .bind(workspace_id)
@@ -811,6 +814,7 @@ pub async fn recheck_and_acquire_team_subscription_turn_in_tx(
 /// Settle a turn row when its `agent_run` ends (`finish_run_in_tx` or `cancel_run_in_tx`).
 pub(crate) async fn settle_turn_on_run_end_in_tx(
     conn: &mut PgConnection,
+    workspace_id: Uuid,
     run_id: Uuid,
     completed: bool,
     cancel_reason: Option<&str>,
@@ -821,8 +825,9 @@ pub(crate) async fn settle_turn_on_run_end_in_tx(
                 SET status = 'completed', \
                     finished_at = COALESCE(finished_at, now()), \
                     updated_at = now() \
-              WHERE run_id = $1 AND status IN ('waiting', 'running')",
+              WHERE workspace_id = $1 AND run_id = $2 AND status IN ('waiting', 'running')",
         )
+        .bind(workspace_id)
         .bind(run_id)
         .execute(&mut *conn)
         .await?;
@@ -830,11 +835,12 @@ pub(crate) async fn settle_turn_on_run_end_in_tx(
         sqlx::query(
             "UPDATE team_subscription_turn \
                 SET status = 'cancelled', \
-                    cancel_reason = COALESCE(cancel_reason, $2), \
+                    cancel_reason = COALESCE(cancel_reason, $3), \
                     finished_at = COALESCE(finished_at, now()), \
                     updated_at = now() \
-              WHERE run_id = $1 AND status IN ('waiting', 'running')",
+              WHERE workspace_id = $1 AND run_id = $2 AND status IN ('waiting', 'running')",
         )
+        .bind(workspace_id)
         .bind(run_id)
         .bind(cancel_reason)
         .execute(&mut *conn)
@@ -939,7 +945,7 @@ pub async fn record_login_reconnected_in_tx(
         "INSERT INTO team_subscription_login_state \
            (workspace_id, login_key, owner_member_id, owner_source, status, \
             stopped_reason, stopped_at, reconnected_by, reconnected_at, generation, updated_at) \
-         VALUES ($1, $2, $3, $4, 'active', NULL, NULL, $3, now(), 1, now()) \
+         VALUES ($1, $2, $3, $4, 'active', NULL, NULL, $3, now(), 2, now()) \
          ON CONFLICT (workspace_id, login_key) DO UPDATE \
            SET owner_member_id = EXCLUDED.owner_member_id, \
                owner_source = EXCLUDED.owner_source, \
@@ -1058,7 +1064,7 @@ pub async fn on_member_unavailable_for_team_subscriptions_in_tx(
             .execute(&mut *conn)
             .await?;
 
-        let generation: i64 = sqlx::query_scalar(
+        let generation: Option<i64> = sqlx::query_scalar(
             "INSERT INTO team_subscription_login_state \
                (workspace_id, login_key, owner_member_id, owner_source, status, \
                 stopped_reason, stopped_at, generation, updated_at) \
@@ -1068,14 +1074,21 @@ pub async fn on_member_unavailable_for_team_subscriptions_in_tx(
                    stopped_reason = EXCLUDED.stopped_reason, \
                    stopped_at = now(), \
                    updated_at = now() \
+             WHERE team_subscription_login_state.owner_member_id = $3 \
+               AND team_subscription_login_state.status = 'active' \
              RETURNING generation",
         )
         .bind(workspace_id)
         .bind(&login_key)
         .bind(departed_member_id)
         .bind(reason.as_str())
-        .fetch_one(&mut *conn)
+        .fetch_optional(&mut *conn)
         .await?;
+
+        let Some(generation) = generation else {
+            // Reconnected to another active owner or already stopped while awaiting the lock.
+            continue;
+        };
 
         // Cancel all waiting turns & runs on this login.
         let waiting_runs: Vec<Uuid> = sqlx::query_scalar(

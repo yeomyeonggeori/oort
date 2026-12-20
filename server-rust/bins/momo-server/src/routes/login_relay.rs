@@ -776,7 +776,8 @@ async fn poll_of(
                 let ws = ready.workspace_id;
                 let agent_id = ready.agent;
                 let actor = ready.actor;
-                let _ = agent_tenant_tx(&state.pool, ws, move |conn| {
+                let via_token = ready.via_token;
+                let reconnect_outcome = agent_tenant_tx(&state.pool, ws, move |conn| {
                     Box::pin(async move {
                         if let Some(target) =
                             momo_agent::team_subscription::resolve_team_subscription_target_in_tx(
@@ -792,12 +793,35 @@ async fn poll_of(
                                     )
                                 })
                                 .unwrap_or(target.login_key);
-                            let _ = momo_agent::team_subscription::record_login_reconnected_in_tx(
+                            let (previous_owner, login_state) =
+                                momo_agent::team_subscription::record_login_reconnected_in_tx(
+                                    conn,
+                                    ws,
+                                    &key,
+                                    actor,
+                                    "login_relay",
+                                )
+                                .await?;
+                            write_audit(
                                 conn,
-                                ws,
-                                &key,
-                                actor,
-                                "login_relay",
+                                &AuditEntry::new(
+                                    ws,
+                                    crate::routes::team_subscription_turns::RECONNECT_AUDIT_ACTION,
+                                )
+                                .by(actor)
+                                .about(agent_id)
+                                .target("workspace", ws)
+                                .via_token(via_token)
+                                .with_schema(
+                                    crate::routes::team_subscription_turns::RECONNECT_AUDIT_SCHEMA,
+                                    json!({
+                                        "login_key": login_state.login_key,
+                                        "previous_owner_member_id": previous_owner.map(|id| id.to_string()),
+                                        "new_owner_member_id": login_state.owner_member_id.to_string(),
+                                        "owner_source": login_state.owner_source,
+                                        "generation": login_state.generation,
+                                    }),
+                                ),
                             )
                             .await?;
                         }
@@ -805,6 +829,14 @@ async fn poll_of(
                     })
                 })
                 .await;
+                if settle_db("login_relay.team_subscription_reconnect", reconnect_outcome).is_err()
+                {
+                    tracing::warn!(
+                        workspace_id = %ws,
+                        agent_id = %agent_id,
+                        "team subscription login reconnect could not be recorded"
+                    );
+                }
             }
         }
     }
